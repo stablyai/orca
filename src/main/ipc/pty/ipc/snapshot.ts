@@ -49,14 +49,17 @@ export function installPtySnapshotIpcHandlers(deps: {
         }
         const image =
           providerSnapshot ??
-          (await runtime.serializeHiddenOutputRecoveryBuffer(args.id, {
+          (await runtime.parts.screens.serializeHiddenOutputRecoveryBuffer(args.id, {
             scrollbackRows
           }))
         if (!image) {
           return null
         }
         // Images drop OSC palette mutations whatever their source; main's model also tracks theme pushes (#58726).
-        const colorState = runtime.readHeadlessTerminalColorState(args.id, runtimeSeqBeforeSnapshot)
+        const colorState = runtime.parts.screens.readHeadlessTerminalColorState(
+          args.id,
+          runtimeSeqBeforeSnapshot
+        )
         const snapshot = colorState ? { ...image, colorState } : image
         if (typeof snapshot.seq !== 'number') {
           return snapshot
@@ -88,7 +91,7 @@ export function installPtySnapshotIpcHandlers(deps: {
       if (!runtime || typeof args?.id !== 'string' || !Array.isArray(args.imageIds)) {
         return []
       }
-      return runtime.readPlaceholderImageCommands(
+      return runtime.parts.screens.readPlaceholderImageCommands(
         args.id,
         new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId)))
       )

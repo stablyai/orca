@@ -36,7 +36,7 @@ export function workerRestartChats(
   return {
     cutByLastRun: automatic ? cutByLastRun : new Set<string>(),
     lineageRoot,
-    open: (id: string) => host.revealSession(id).catch(() => null),
+    open: (id: string) => host.reads.revealSession(id).catch(() => null),
     lastOutput: (id: string) => host.readStatusSummary(id)?.lastAssistantMessage,
     offeredCuts: restartResume.offeredCuts,
     cutOf: restartResume.cutOf,
@@ -46,7 +46,7 @@ export function workerRestartChats(
       if (
         live.kind !== 'here' ||
         live.record.ownerObservation.claimStatus !== 'released' ||
-        host.agentRunning(live.sessionId)
+        host.reads.agentRunning(live.sessionId)
       ) {
         return
       }
@@ -60,7 +60,7 @@ export function workerRestartChats(
         result.kind === 'latest-stop' &&
         result.stop?.event.reason === 'host-stop' &&
         result.stop.event.turnId &&
-        !host.agentRunning(sessionId)
+        !host.reads.agentRunning(sessionId)
       ) {
         return sessionId
       }

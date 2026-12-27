@@ -4,6 +4,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { WorkspaceStatusDefinition } from '../../../src/shared/worktree/types'
 import {
   getRepoExecutionHostId,
+  normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../src/shared/execution-host/execution-host'
 import {
@@ -106,6 +107,40 @@ export function useWorkspaceSections(args: {
     return (repo: SectionRepo) => hiddenAt(repo) !== undefined
   }, [isSearching, searchRepos])
 
+  // Only selected computers can occupy a project during search. Keep every row
+  // for lineage and sorting, and count Bots and filtered rows before filtering.
+  const placeholderRows = useMemo(() => {
+    if (!isSearching || groupMode !== 'repo' || !filters.visibleHostIds) {
+      return { shown: displayWorktrees, all: allHostRows }
+    }
+    const hosts = new Set(filters.visibleHostIds)
+    const owners = new Map<string, ExecutionHostId | null>()
+    for (const repo of searchRepos) {
+      const host = getRepoExecutionHostId(repo)
+      const previous = owners.get(repo.id)
+      owners.set(repo.id, previous === undefined || previous === host ? host : null)
+    }
+    // Paired registrations live in the served catalog and can supply the all-host title.
+    const excluded = new Set(
+      filterCatalogRepos
+        .filter((repo) => !hosts.has(getRepoExecutionHostId(repo)))
+        .map((repo) => repo.id)
+    )
+    const counts = (row: Worktree) => {
+      const host = normalizeExecutionHostId(row.hostId) ?? owners.get(row.repoId)
+      return !host || hosts.has(host)
+    }
+    return { shown: displayWorktrees.filter(counts), all: allHostRows?.filter(counts), excluded }
+  }, [
+    isSearching,
+    groupMode,
+    filters.visibleHostIds,
+    searchRepos,
+    filterCatalogRepos,
+    displayWorktrees,
+    allHostRows
+  ])
+
   const buildPlan = useCallback(
     (rowFilters: FilterState) =>
       buildMobileWorkspacePlan({
@@ -117,10 +152,12 @@ export function useWorkspaceSections(args: {
         groupMode,
         pinnedIds,
         isSearchPlaceholderHidden,
+        placeholderWorktrees: placeholderRows.shown,
+        excludedRepoIds: placeholderRows.excluded,
         projectCatalog: withoutProjectsListedElsewhere(
           projectCatalog,
-          displayWorktrees,
-          allHostRows
+          placeholderRows.shown,
+          placeholderRows.all
         ),
         workspaceStatuses,
         showPinnedInGroups,
@@ -131,7 +168,7 @@ export function useWorkspaceSections(args: {
       repoHostIdByRepoId,
       lineageStores,
       displayWorktrees,
-      allHostRows,
+      placeholderRows,
       sortMode,
       search,
       groupMode,

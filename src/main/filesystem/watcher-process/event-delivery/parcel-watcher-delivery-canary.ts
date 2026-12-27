@@ -17,6 +17,7 @@ import {
   CANARY_STALL_BACKOFF_INITIAL_MS,
   CANARY_STALL_BACKOFF_MAX_MS
 } from './parcel-watcher-delivery-health'
+import { sleep } from '#shared/timers/sleep'
 
 const CANARY_INTERVAL_MS = 10_000
 const CANARY_EVENT_TIMEOUT_MS = 5_000
@@ -65,8 +66,6 @@ type IndependentProbeVerdict =
   | 'silent'
   | 'unavailable'
   | 'inconclusive'
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
 export async function startWatcherDeliveryCanary(
   getActivity: () => WatcherCanaryActivity,

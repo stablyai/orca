@@ -11,6 +11,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   groupBy: WorktreeGroupBy
   repos: readonly Repo[]
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>
+  countsForProject?: (worktree: Worktree) => boolean
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
@@ -35,8 +36,8 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
     ) {
       continue
     }
-    const hasNoWorktrees = (args.worktreesByRepo[repo.id]?.length ?? 0) === 0
-    if (hasNoWorktrees) {
+    const worktrees = args.worktreesByRepo[repo.id]
+    if (!worktrees?.length || (args.countsForProject && !worktrees.some(args.countsForProject))) {
       placeholderRepoIds.add(repo.id)
       continue
     }

@@ -87,7 +87,7 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle('pty:sleepAdmitted', (_event, args: { id: string; paneKey: string }) => {
     const terminalHandle = deps.runtime?.getTerminalHandleForPaneKey(args.paneKey) ?? null
     try {
-      deps.runtime?.assertAgentSleepAdmitted(args.id)
+      deps.runtime?.parts.resume.assertAgentSleepAdmitted(args.id)
       return { admitted: true, terminalHandle }
     } catch {
       return { admitted: false, terminalHandle }
@@ -122,7 +122,7 @@ export async function stopRendererOwnedPty(
   }
   // Hibernation must retain the pane's wake binding.
   if (args?.keepHistory === true && typeof args.id === 'string') {
-    deps.runtime?.assertAgentSleepAdmitted(args.id)
+    deps.runtime?.parts.resume.assertAgentSleepAdmitted(args.id)
   }
   await stopRendererOwnedPtyAs(
     deps,
@@ -263,11 +263,11 @@ async function stopFencedRendererPty(
         )
       )
       if (result.outcome === 'already_exited') {
-        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId, {
+        deps.runtime?.parts.exits.onPtyExit(args.id, -1, args.expectedIncarnationId, {
           hostExitConfirmed: true
         })
       } else {
-        deps.runtime?.onPtyExit(args.id, -1, args.expectedIncarnationId)
+        deps.runtime?.parts.exits.onPtyExit(args.id, -1, args.expectedIncarnationId)
       }
       deps.rememberSyntheticKillExit(args.id, args.expectedIncarnationId)
       deps.sendPtyExitToRenderer({

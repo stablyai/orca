@@ -3,15 +3,15 @@ import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner
 
 async function terminalThatPrinted(output: string) {
   const { runtime, terminals } = await setupTerminals(1)
-  runtime.onPtyData('pty-1', output, 1)
+  runtime.parts.ingestion.onPtyData('pty-1', output, 1)
   return { runtime, handle: terminals[0]!.handle }
 }
 
 it('reads what a terminal printed last after it ended, and only newer lines from a cursor', async () => {
   const { runtime, handle } = await terminalThatPrinted('one\r\n')
   const { nextCursor } = await runtime.readTerminal(handle)
-  runtime.onPtyData('pty-1', 'two\r\nFINAL', 2)
-  await runtime.onPtyExit('pty-1', 0)
+  runtime.parts.ingestion.onPtyData('pty-1', 'two\r\nFINAL', 2)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 
   expect(await runtime.readTerminal(handle)).toMatchObject({
     status: 'exited',
@@ -32,7 +32,7 @@ it('reads what a terminal printed last after it ended, and only newer lines from
 it('says when an ended terminal no longer has the lines a cursor asks for', async () => {
   const lines = Array.from({ length: 300 }, (_, index) => `line ${index}\r\n`)
   const { runtime, handle } = await terminalThatPrinted(lines.join(''))
-  await runtime.onPtyExit('pty-1', 0)
+  await runtime.parts.exits.onPtyExit('pty-1', 0)
 
   const read = await runtime.readTerminal(handle, { cursor: 100 })
   expect(read).toMatchObject({ truncated: true, oldestCursor: '180', nextCursor: '300' })
@@ -45,9 +45,9 @@ it.each(['is closed', 'loses its workspace'])(
   'forgets the output once an ended terminal %s',
   async (event) => {
     const { runtime, handle } = await terminalThatPrinted('made-up secret\r\n')
-    await runtime.onPtyExit('pty-1', 0)
+    await runtime.parts.exits.onPtyExit('pty-1', 0)
     if (event === 'is closed') {
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
     } else {
       runtime.releaseRemovedWorktreeHostSessions(WORKTREE_ID, 'worktree-removal')
     }

@@ -73,7 +73,7 @@ export function retryFailedLocalWorktreeRemoval(
           ...identity
         })
       },
-      publish: (repoId) => runtime.publishWorktreeRemovalChange(repoId)
+      publish: (repoId) => runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId)
     })
   return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, jobFor, args.force)
 }

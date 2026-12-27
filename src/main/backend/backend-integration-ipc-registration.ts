@@ -49,7 +49,7 @@ export function registerBackendIntegrationIpcHandlers(
     }
   })
 
-  registerGitHubPRRefreshHandlers(store, services.stats, runtime, registrar, {
+  registerGitHubPRRefreshHandlers(store, services.stats, runtime.parts.events, registrar, {
     isRendererOpen: hasLiveSender,
     sendToTrustedUI: (channel, payload) => {
       if (channel === 'gh:prRefreshEvent' && hasLiveDesktopRenderer()) {

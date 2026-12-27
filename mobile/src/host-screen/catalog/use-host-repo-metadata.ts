@@ -1,6 +1,7 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { repoIconFeedKey } from '../../../../src/shared/sidebar-list/catalog/repo-icon-data-urls-contract'
+import { recomputeOn } from '../../hooks/recompute-on'
 import { useHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { buildRepoHostIdByRepoId } from '../../worktree/row-presentation/worktree-host-context-labels'
@@ -11,7 +12,8 @@ import {
   HOST_LIST_TARGET,
   hostRepoCatalogQuery,
   hostRepoLabelsQuery,
-  NO_HOST_LIST_INPUT
+  NO_HOST_LIST_INPUT,
+  useHostCatalogQuery
 } from './host-list-queries'
 import type { HostRepoCatalogRow } from '../host-screen-reply-schema'
 import type { HostScreenState } from '../use-host-screen-state'
@@ -61,63 +63,74 @@ export function useHostRepoMetadata(args: {
   } = state
   const host = { hostId: hostId ?? '', client }
   const options = { enabled: !!hostId, subscribed, refetchInterval: 60_000 }
-  const repos = useHostQuery(
-    hostRepoCatalogQuery,
-    host,
-    HOST_LIST_TARGET,
-    NO_HOST_LIST_INPUT,
-    options
-  )
+  const {
+    data: repoList,
+    dataUpdatedAt,
+    confirmed
+  } = useHostCatalogQuery(hostRepoCatalogQuery, host, options)
   // Rebuilt on every settled read, so an icon read that failed is asked again on the next poll.
   const iconIds = useMemo(
     () =>
-      repos.data
-        ? [
-            ...new Set(
-              repos.data.catalog.flatMap(
-                (repo) => repos.data.repoIconIds[repoIconFeedKey(repo)] ?? []
+      recomputeOn([dataUpdatedAt], () =>
+        repoList
+          ? [
+              ...new Set(
+                repoList.catalog.flatMap(
+                  (repo) => repoList.repoIconIds[repoIconFeedKey(repo)] ?? []
+                )
               )
-            )
-          ]
-        : NO_ICON_IDS,
-    [repos.data, repos.dataUpdatedAt]
+            ]
+          : NO_ICON_IDS
+      ),
+    [repoList, dataUpdatedAt]
   )
   const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration, subscribed)
-  const needsLabels = repos.data !== undefined && catalogNeedsHostLabels(repos.data.catalog)
+  const needsLabels = repoList !== undefined && catalogNeedsHostLabels(repoList.catalog)
   const labels = useHostQuery(hostRepoLabelsQuery, host, HOST_LIST_TARGET, NO_HOST_LIST_INPUT, {
     ...options,
     enabled: options.enabled && needsLabels
   })
   const desktopRepos = useMemo(() => {
-    if (!repos.data) {
+    if (!repoList) {
       return null
     }
-    const { catalog, repoIconIds } = repos.data
+    const { catalog, repoIconIds } = repoList
     return catalog.map((repo) => {
       const iconId = repoIconIds[repoIconFeedKey(repo)]
       return desktopSectionRepo(repo, iconId ? iconDataUrls.get(iconId) : undefined)
     })
-  }, [repos.data, iconDataUrls])
+  }, [repoList, iconDataUrls])
+  // A later icon can replace the projection without invalidating the installed catalog.
+  const [installed, setInstalled] = useState<{
+    hostId: string | undefined
+    catalog: readonly HostRepoCatalogRow[]
+    repos: readonly SectionRepo[]
+  }>()
   // A host switch clears the shown repos while the cache keeps them.
   useEffect(() => {
-    if (desktopRepos && repos.data) {
+    if (desktopRepos && repoList) {
       setDesktopRepos(desktopRepos)
-      setRepoHostIdByRepoId(buildRepoHostIdByRepoId(repos.data.catalog))
+      setInstalled({ hostId, catalog: repoList.catalog, repos: desktopRepos })
+      setRepoHostIdByRepoId(buildRepoHostIdByRepoId(repoList.catalog))
     }
-  }, [repos.data, desktopRepos, hostId])
+  }, [repoList, desktopRepos, hostId])
   useEffect(() => {
     if (needsLabels && labels.data) {
       setHostHealthById(buildSshHostHealthById(labels.data.sshTargetSummaries))
       setHostLabelById(new Map(labels.data.hostLabels))
       setHostPlatform(labels.data.platform)
-    } else if (repos.data && !needsLabels) {
+    } else if (repoList && !needsLabels) {
       // Clear labels for departed hosts so stale metadata cannot badge remaining rows.
       setHostHealthById(new Map())
       setHostLabelById(new Map())
     }
-  }, [needsLabels, labels.data, repos.data, hostId])
+  }, [needsLabels, labels.data, repoList, hostId])
   // Search needs repo.list's hidden markers even before the list installs its icon projection.
   const ready =
-    repos.isSuccess && repos.fetchStatus === 'idle' && state.desktopRepos === desktopRepos
-  return useMemo(() => ({ repos: repos.data?.catalog ?? [], ready }), [repos.data, ready])
+    confirmed &&
+    !!hostId &&
+    installed?.hostId === hostId &&
+    installed.catalog === repoList?.catalog &&
+    installed.repos === state.desktopRepos
+  return useMemo(() => ({ repos: repoList?.catalog ?? [], ready }), [repoList, ready])
 }

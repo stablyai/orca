@@ -17,7 +17,7 @@ import {
   quitWorkerStoreDeadlineMs,
   type NamedQuitTeardown
 } from './quit-teardown-deadline'
-import { quitTeardownStartGate } from './quit-teardown-start-gate'
+import { quitTeardownStartGate } from '../../host/quit-teardown-start-gate'
 import { disposeUnreadDockBadge, setUnreadDockBadgeCount } from '../../dock/unread-badge'
 import { destroySystemTray } from '../../tray/system-tray'
 import { waitForMacMenuBarRetirement } from '../../tray/mac-menu-bar-tray'
@@ -188,7 +188,9 @@ function installWillQuitHandler(): void {
         let coreTeardowns: NamedQuitTeardown[]
         if (hasDesktopCore) {
           const [browserBridgeMod, { beginDesktopCoreShutdown }] = await Promise.all([
-            import('../../ipc/browser/desktop-browser-bridge-reconcile').catch(() => null),
+            import('../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile').catch(
+              () => null
+            ),
             import('../../core-desktop/desktop-core-shutdown')
           ])
           coreTeardowns = beginDesktopCoreShutdown(

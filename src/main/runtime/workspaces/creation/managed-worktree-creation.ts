@@ -197,7 +197,7 @@ export class ManagedWorktreeCreation {
         this.remoteFetches.resolveRemoteTrackingBase(path, base, ...options),
       hasRemoteTrackingRef: (path, base, ...options) =>
         this.remoteFetches.hasRemoteTrackingRef(path, base, ...options),
-      refreshRemoteTrackingBase: (path, base, ...options) =>
+      getOrStartRemoteTrackingBaseRefresh: (path, base, ...options) =>
         this.remoteFetches.getOrStartRemoteTrackingBaseRefresh(path, base, ...options),
       fetchMissingBase: (base, options) =>
         fetchMissingCreateBase(repo, base, this.remoteFetches, options),

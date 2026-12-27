@@ -264,7 +264,8 @@ export async function buildStructuredAgentSessionProviderHandoffText(
     excludeSubmission: currentClientMessageId,
     maxReplyBytes: HANDOFF_CONTEXT_MAX_REPLY_BYTES,
     excludeStatus: true,
-    maxScanRows: HANDOFF_CONTEXT_MAX_SCAN_ROWS
+    maxScanRows: HANDOFF_CONTEXT_MAX_SCAN_ROWS,
+    fillEarlierMessages: true
   })
   if (context.items.length === 0) {
     return null

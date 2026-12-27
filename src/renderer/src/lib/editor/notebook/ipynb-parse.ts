@@ -11,6 +11,9 @@ export type IpynbOutput =
 export type IpynbOutputItem = {
   mime: string
   value: unknown
+  /** CSS pixels the output's metadata asks an image to draw at, e.g. half the pixels of a 2x figure. */
+  width?: number
+  height?: number
 }
 
 export type IpynbCell = {
@@ -122,12 +125,26 @@ function getCellLanguage(cell: Record<string, unknown>, fallback: string): strin
     : fallback
 }
 
-function parseDisplayItems(data: unknown): IpynbOutputItem[] {
+function imageDisplaySize(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined
+}
+
+function parseDisplayItems(data: unknown, metadata: unknown): IpynbOutputItem[] {
   if (!isPlainRecord(data)) {
     return []
   }
   return Object.entries(data)
-    .map(([mime, value]) => ({ mime, value }))
+    .map(([mime, value]): IpynbOutputItem => {
+      const size = isPlainRecord(metadata) && mime.startsWith('image/') ? metadata[mime] : null
+      return isPlainRecord(size)
+        ? {
+            mime,
+            value,
+            width: imageDisplaySize(size.width),
+            height: imageDisplaySize(size.height)
+          }
+        : { mime, value }
+    })
     .sort((a, b) => {
       const aIndex = DISPLAY_MIME_ORDER.indexOf(a.mime as (typeof DISPLAY_MIME_ORDER)[number])
       const bIndex = DISPLAY_MIME_ORDER.indexOf(b.mime as (typeof DISPLAY_MIME_ORDER)[number])
@@ -162,7 +179,7 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
     outputType: rawOutput.output_type,
     executionCount:
       typeof rawOutput.execution_count === 'number' ? rawOutput.execution_count : null,
-    items: parseDisplayItems(rawOutput.data)
+    items: parseDisplayItems(rawOutput.data, rawOutput.metadata)
   }
 }
 

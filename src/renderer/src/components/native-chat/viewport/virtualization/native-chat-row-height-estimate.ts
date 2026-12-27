@@ -5,6 +5,7 @@ import { agentMessageIsCompact } from '../../../../../../shared/agent-session/vi
 import { nativeChatMessageDrawsOneLineRow } from '../../../../../../shared/native-chat/transcript/events/native-chat-activity-rows'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { withoutSentImagePromptMarkers } from '../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { isNativeChatNarration } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { deriveNativeChatRowContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
   NATIVE_CHAT_USER_MESSAGE_FOLDED_PX,
@@ -139,7 +140,7 @@ export function nativeChatRowContentMetrics(
   const truncated =
     textLines >= maxLines || markdown.length >= scanLimit || markdown.length >= charBudget - 1
   const metrics: NativeChatRowContentMetrics = {
-    role: message.role,
+    role: isNativeChatNarration(message) ? 'assistant' : message.role,
     compactAgentMessage:
       agentMessageIsCompact(message) || nativeChatMessageDrawsOneLineRow(message),
     textLines,

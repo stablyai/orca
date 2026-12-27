@@ -63,6 +63,11 @@ export type PtyRuntimeControllerDeps = PtySpawnCodexResumeDeps & {
   options?: {
     onCodexHomePtySpawned?: (args: CodexHomePtySpawnedLifecycleArgs) => void
     prepareCodexSessionResume?: PrepareCodexSessionResume
+    onRuntimePtyAttached?: (
+      id: string,
+      incarnationId: string | undefined,
+      provider: IPtyProvider
+    ) => void
   }
   trustedTerminalHandleEnv: Set<string>
   retiredRejectedPtyIds: Map<string, NodeJS.Timeout>

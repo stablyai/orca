@@ -226,7 +226,7 @@ export class WorkspaceLookupsPart implements Lookups {
   }
 
   listCrossStoreLineage() {
-    return this.deps.host.store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
+    return this.deps.host.store?.getAllCrossStoreWorkspaceLineage() ?? {}
   }
 
   isWorkspaceNotificationMuted(workspaceId: string): boolean {

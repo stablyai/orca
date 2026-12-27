@@ -33,8 +33,8 @@ export {
 } from './bot-host-read-store'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */
 const CHAT_KINDS: readonly BotChangeKind[] = ['chats', 'status', 'threads']
 
@@ -136,7 +136,7 @@ export function useBotHostRead<T, S = T>(
         )
       : ''
   const threadsKey = useSyncExternalStore(
-    folderWorkspaceId ? subscribeToFolders : NO_SUBSCRIPTION,
+    folderWorkspaceId ? subscribeToFolders : subscribeToNothing,
     () => readThreads(selectFolderWorkspaces(useAppStore.getState())),
     () => readThreads(selectFolderWorkspaces(useAppStore.getInitialState()))
   )
@@ -148,7 +148,7 @@ export function useBotHostRead<T, S = T>(
   )
   const subscribe = useCallback(
     (listener: () => void) =>
-      botId && hostId ? read.subscribe({ hostId, id: botId }, listener) : NO_SUBSCRIPTION(),
+      botId && hostId ? read.subscribe({ hostId, id: botId }, listener) : subscribeToNothing(),
     [read, botId, hostId]
   )
   const getSnapshot = useCallback((): S | null => {

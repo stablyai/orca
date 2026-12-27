@@ -1275,7 +1275,7 @@ M 590 src/main/daemon/process-scopes/daemon-scope-death-watch.ts
 F 590 0 b0 - 1:1
 M 591 src/main/daemon/process-scopes/terminal-host-scope.ts
 F 591 0 b0 - 1:1
-M 592 src/main/startup/linux-runtime/linux-rttime-limit.ts
+M 592 src/main/system/linux-rttime-limit.ts
 F 592 0 b0 - 1:1
 M 593 src/shared/terminal/pty/native-process/pty-process-ceiling-state.ts
 F 593 0 b0 - 1:1
@@ -3531,13 +3531,13 @@ M 1148 src/main/memory/host-memory-sample-tick.ts
 F 1148 0 b0 - 1:1
 M 1149 src/main/memory/darwin-process-footprint.ts
 F 1149 0 b0 - 1:1
-M 1150 src/main/runtime/bun-aot-helper-memory.ts
+M 1150 src/main/bun-runtime/bun-aot-helper-memory.ts
 F 1150 0 b0 - 1:1
-M 1151 src/main/runtime/bun-aot-helper-session-health.ts
+M 1151 src/main/bun-runtime/bun-aot-helper-session-health.ts
 F 1151 0 b0 - 1:1
-M 1152 src/main/runtime/bun-aot-runtime-health.ts
+M 1152 src/main/bun-runtime/bun-aot-runtime-health.ts
 F 1152 0 b0 - 1:1
-M 1153 src/main/runtime/bun-aot-circuit-breaker.ts
+M 1153 src/main/bun-runtime/bun-aot-circuit-breaker.ts
 F 1153 0 b0 - 1:1
 M 1154 src/main/backend/backend-desktop-owner-watch.ts
 F 1154 0 b0 - 1:1

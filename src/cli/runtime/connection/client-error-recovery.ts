@@ -3,8 +3,9 @@ import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError 
 /** True when the wait ended without a reply, so the host may still be running the request. */
 export function isReplyLost(error: unknown): error is RuntimeClientError {
   return (
-    error instanceof RuntimeConnectionLostError ||
-    (error instanceof RuntimeClientError && error.code === 'runtime_timeout')
+    !isRequestUnsent(error) &&
+    (error instanceof RuntimeConnectionLostError ||
+      (error instanceof RuntimeClientError && error.code === 'runtime_timeout'))
   )
 }
 
@@ -51,12 +52,15 @@ export function attachMutationRecovery(
   )
 }
 
-/** True when this invocation never sent the request. */
-export function isRequestUnsent(error: unknown): boolean {
-  const data: unknown = error instanceof RuntimeClientError ? error.data : undefined
+export function isRequestUnsentData(data: unknown): data is Record<string, unknown> {
   return (
     typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
   )
+}
+
+/** True when this invocation never sent the request. */
+export function isRequestUnsent(error: unknown): boolean {
+  return error instanceof RuntimeClientError && isRequestUnsentData(error.data)
 }
 
 export function hasNoEffects(data: unknown): boolean {

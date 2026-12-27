@@ -3,8 +3,16 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { writeCodexHistoryFixture } from './codex-history-test-fixture'
-import { prepareLegacyTranscriptImport } from './journal-legacy-import'
+import {
+  chat,
+  turn
+} from '../../../codex/structured/threads/codex-thread-catch-up-contract-test-fixture'
+import { readTestJournalItems } from '../chat-reads/journal-observation.test-support'
+import { writeCodexHistoryFixture, writeIncompleteCodexRollout } from './codex-history-test-fixture'
+import {
+  importLegacyTranscriptIntoJournal,
+  prepareLegacyTranscriptImport
+} from './journal-legacy-import'
 
 const PARENT = '01a17c7f-6f58-7a73-b87a-a8702ff2da17'
 const CHILD = '01a17c81-30d1-72f0-b84e-002ddfe6fd47'
@@ -31,6 +39,93 @@ function request(filePath: string) {
     }
   }
 }
+
+const TURN_START = 1_700_000_100
+const TURN_ITEMS = [
+  { type: 'userMessage', id: 'prompt', content: [{ type: 'text', text: 'question' }] },
+  { type: 'agentMessage', id: 'progress', phase: 'commentary', text: 'working' },
+  { type: 'agentMessage', id: 'final', phase: 'final_answer', text: 'finished' }
+]
+const FINISHED_TURN = { ...turn(1), items: TURN_ITEMS }
+const RUNNING_TURN = { ...FINISHED_TURN, status: 'inProgress', items: TURN_ITEMS.slice(0, 2) }
+
+/** A chat imported while turn 1 was still running in Codex. */
+async function importedMidTurn(finalSaved: boolean, secondImported: boolean) {
+  const c = await chat({ now: (TURN_START + (secondImported ? 160 : 0)) * 1000 + 500 }, CHILD)
+  const filePath = await writeIncompleteCodexRollout(
+    root,
+    CHILD,
+    TURN_START,
+    TURN_ITEMS.slice(0, finalSaved ? 3 : 2),
+    secondImported
+  )
+  const result = await importLegacyTranscriptIntoJournal({
+    ...request(filePath),
+    journal: c.journal,
+    fence: 1
+  })
+  expect(result.ok).toBe(true)
+  await c.reopen()
+  return c
+}
+
+it.each([
+  ['completed', false, 'success', true],
+  ['completed', false, 'success', false],
+  ['completed', true, 'success', true],
+  ['interrupted', true, 'cancellation', true]
+] as const)(
+  'finishes the newest imported turn once (%s, final saved: %s, %s, second turn follows: %s)',
+  async (status, finalSaved, outcome, secondFollows) => {
+    const c = await importedMidTurn(finalSaved, false)
+    const originalTurn = (await readTestJournalItems(c.journal)).find(
+      (row) => row.body.kind === 'turn'
+    )!
+    await c.open([RUNNING_TURN])
+    const completed = { ...FINISHED_TURN, status }
+    const turns = [turn(0), completed, ...(secondFollows ? [turn(2)] : [])]
+    await c.open(turns, { returnedTurns: [completed] })
+    const rows = await readTestJournalItems(c.journal)
+    expect(await c.texts()).toEqual([
+      'user:question',
+      'assistant:working',
+      'assistant:finished',
+      ...(secondFollows ? ['(continued-outside)', 'user:ask 2', 'assistant:answer 2'] : [])
+    ])
+    expect(
+      rows.filter((row) => row.body.kind === 'turn' && row.body.turnId === 'turn-1')
+    ).toMatchObject([
+      {
+        itemId: originalTurn.itemId,
+        body: { outcome, completedAt: (TURN_START + 50) * 1000 }
+      }
+    ])
+    expect(
+      rows.filter(
+        (row) =>
+          row.turnScope?.kind === 'turn' &&
+          row.turnScope.turnItemId === originalTurn.itemId &&
+          row.body.kind === 'message'
+      )
+    ).toHaveLength(3)
+    await c.reopen()
+    await c.open(turns)
+    expect(await readTestJournalItems(c.journal)).toEqual(rows)
+  }
+)
+
+it.each(['saved', 'imported'] as const)(
+  'keeps the newest answer last when a later turn was already %s',
+  async (secondTurn) => {
+    const c = await importedMidTurn(false, secondTurn === 'imported')
+    await c.open([RUNNING_TURN, turn(2)])
+    const rows = await readTestJournalItems(c.journal)
+    expect((await c.texts()).at(-1)).toBe('assistant:answer 2')
+    await c.open([FINISHED_TURN, turn(2)], { returnedTurns: [FINISHED_TURN] })
+    expect(await readTestJournalItems(c.journal)).toEqual(rows)
+    expect((await c.journal.reads.statusState()).summary.lastAssistantMessage).toBe('answer 2')
+  }
+)
 
 it.each(['active', 'archive', 'compressed'] as const)(
   'imports %s ancestor prefixes oldest first and excludes later turns',

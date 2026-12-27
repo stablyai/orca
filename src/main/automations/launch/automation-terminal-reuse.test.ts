@@ -104,13 +104,17 @@ function makeHarness(options: {
     getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
     getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }),
     getTerminalWorktreeIdForHandle: () => 'r1::wt1',
-    getPtyExecutionHostMetadata: () => ({ executionHostId: 'local' }),
     readLaunchedAgentForeground: vi.fn(async () => options.foreground ?? 'agent'),
     readCommandMarkForeground: vi.fn(async () => options.exactForeground ?? 'agent'),
     launchedAgentHostProvesAgent: () => options.provesAgent ?? true,
     waitForTerminal,
-    launchAgentTerminal,
-    deliverStartupFollowup: vi.fn(async () => true),
+    parts: {
+      launches: {
+        launchAgentTerminal,
+        getPtyExecutionHostMetadata: () => ({ executionHostId: 'local' })
+      },
+      startupPrompts: { deliverStartupFollowup: vi.fn(async () => true) }
+    },
     requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
   }
 

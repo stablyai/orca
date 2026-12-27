@@ -33,14 +33,19 @@ export async function buildSubmodulePointerDiff(
   submodulePath: string,
   staged: boolean,
   compareAgainstHead: boolean,
-  options: GitRuntimeOptions,
+  options: GitRuntimeOptions & { oldPath?: string },
   // Default to the validated resolver to prevent submodule path escape.
   submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
 ): Promise<GitDiffResult> {
   let leftOid = ''
   let rightOid = ''
   if (staged) {
-    leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
+    leftOid = await readGitlinkOidFromTree(
+      worktreePath,
+      'HEAD',
+      options.oldPath ?? submodulePath,
+      options
+    )
     rightOid = await readGitlinkOidFromIndex(worktreePath, submodulePath, options)
   } else if (compareAgainstHead) {
     leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)

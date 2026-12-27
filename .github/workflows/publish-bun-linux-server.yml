@@ -77,6 +77,8 @@ jobs:
       - name: Build and pack the server
         env:
           ORCA_ORCAD_STANDALONE_BUN: '1'
+          # Node servers get this driver from the app; without it a host's own browser stops working.
+          ORCAD_OMIT_AGENT_BROWSER: '0'
         run: |
           set -euo pipefail
           pnpm build:orcad-template --targets "$TARGET"
@@ -86,7 +88,7 @@ jobs:
             node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
             --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
       - name: Start and pair on the runner
-        run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/$ARCHIVE"
+        run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/$ARCHIVE" --browser "$(command -v google-chrome)"
       # Bare images with no Node, display, GTK or X11.
       - name: Start and pair on minimal images
         run: |

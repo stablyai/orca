@@ -24,6 +24,7 @@ import {
 } from '../../../shared/bots/sharing/bot-package'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { assertBotHomePresent, botHomeFolder } from '../workspaces/bot-home'
+import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { localSkillProjects } from '../skills/bot-skill-projects'
 import { ownPath, validPartName, type Home } from './bot-share-own-path'
 import { readShareSkills, type BotShareSkill } from './bot-share-skills'
@@ -276,7 +277,9 @@ export async function readBotShareable(
     const roots = await Promise.all(
       skillProjects.map(async (project) => ({
         ...project,
-        real: await realpath(project.path).catch(() => null)
+        real: wslBridgeOfflineDistroOfPath(project.path)
+          ? null
+          : await realpath(project.path).catch(() => null)
       }))
     )
     const listSkills = async (signal?: AbortSignal): Promise<BotShareSkillListing> => {

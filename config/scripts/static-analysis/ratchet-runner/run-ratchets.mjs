@@ -4,6 +4,7 @@ import { availableParallelism } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { findBaseRef } from '../../git/pr-diff-base/git-pull-request-diff-base.mjs'
 import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
 import { listTrackedFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { createTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
@@ -17,6 +18,12 @@ const RUN_ELSEWHERE = new Set([
   'check-main-sync-spawn-ratchet.mjs',
   // ast-grep-gates.mjs checks it from the ast-grep lint scan instead of scanning again.
   'check-flaky-test-pattern-ratchet.mjs'
+])
+/** These count a change against its base, so they cannot run in a clone that has no main, such as --single-branch. */
+const COMPARE_WITH_BASE = new Set([
+  'check-main-folder-cycle-ratchet.mjs',
+  'check-relative-shared-import-ratchet.mjs',
+  'check-runtime-shortcut-name-ratchet.mjs'
 ])
 /** run-main-blocking-ratchets.mjs checks these together over one shared import graph. */
 export const MAIN_BLOCKING_RATCHETS = new Set([
@@ -135,10 +142,22 @@ function runRatchet(scriptsDir, name, args, { root, bunRuntime, treeEnv }) {
   })
 }
 
-function selectRatchets(scriptsDir, names) {
+/** Ratchets to leave out of a full run; CI must have a base, so there they still run and fail. */
+function ratchetsWithoutBase(root) {
+  if (process.env.CI || findBaseRef(root)) {
+    return new Set()
+  }
+  console.warn(
+    `Skipped, because this clone has no origin/main to compare with: ${[...COMPARE_WITH_BASE].join(', ')}.\nTo run them: git fetch origin main:refs/remotes/origin/main`
+  )
+  return COMPARE_WITH_BASE
+}
+
+function selectRatchets(root, scriptsDir, names) {
   if (names.length === 0) {
+    const skipped = MAIN_BLOCKING_RATCHETS.union(ratchetsWithoutBase(root))
     const separate = listRatchetScripts(scriptsDir).filter(
-      (name) => !MAIN_BLOCKING_RATCHETS.has(path.basename(name))
+      (name) => !skipped.has(path.basename(name))
     )
     const isHeavy = (name) => HEAVY_RATCHETS.has(path.basename(name))
     // Schedule the heaviest ratchets first so they do not become late stragglers.
@@ -190,7 +209,7 @@ function printResult({ name, output }) {
 async function main(root, argv) {
   const { names, args, workers } = parseArgs(argv)
   const scriptsDir = path.join(root, 'config', 'scripts')
-  const pending = selectRatchets(scriptsDir, names)
+  const pending = selectRatchets(root, scriptsDir, names)
   const context = {
     root,
     bunRuntime: resolveBunRuntime(root),

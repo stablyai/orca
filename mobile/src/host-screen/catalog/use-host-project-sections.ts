@@ -5,7 +5,7 @@ import {
   ProjectSectionCatalogSchema,
   type ServedProjectSections
 } from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
-import { defineHostQuery, useHostQuery } from '../../query/host-query'
+import { defineHostQuery } from '../../query/host-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   hostProjectGroupsRead,
@@ -13,7 +13,7 @@ import {
   readServedProjectSections
 } from '../../worktree/project-sections/project-sections-operations'
 import { readHostMethodReply } from '../sidebar-feed/host-sidebar-feed-operations'
-import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from './host-list-queries'
+import { NO_HOST_LIST_INPUT, useHostCatalogQuery } from './host-list-queries'
 import type { HostScreenState } from '../use-host-screen-state'
 
 export type HostProjectSections = {
@@ -75,11 +75,9 @@ export function useHostProjectSections(args: {
 }): boolean {
   const { client, hostId, state, subscribed, feedCarriesCatalog } = args
   const { setServedProjectSections, setHostProjectGroups } = state
-  const { data, dataUpdatedAt, isSuccess, fetchStatus } = useHostQuery(
+  const { data, dataUpdatedAt, confirmed } = useHostCatalogQuery(
     hostProjectSectionsQuery,
     { hostId: hostId ?? '', client },
-    HOST_LIST_TARGET,
-    NO_HOST_LIST_INPUT,
     { enabled: !!hostId && !feedCarriesCatalog, subscribed, refetchInterval: 60_000 }
   )
   useEffect(() => {
@@ -97,8 +95,8 @@ export function useHostProjectSections(args: {
   // Wait for the list to install this answer. Only an explicit null uses repo.list for visibility.
   return (
     feedCarriesCatalog ||
-    (isSuccess &&
-      fetchStatus === 'idle' &&
+    (confirmed &&
+      data !== undefined &&
       data.sections === state.servedProjectSections &&
       (!data.groups || data.groups === state.hostProjectGroups) &&
       (data.sections !== null || args.repoCatalogReady))

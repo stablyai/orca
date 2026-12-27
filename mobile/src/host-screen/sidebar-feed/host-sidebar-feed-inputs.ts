@@ -8,15 +8,19 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import { getHostContextLabel } from '../../../../src/shared/worktree/row-display/host-context-labels'
 import { repoIconFeedKey } from '../../../../src/shared/sidebar-list/catalog/repo-icon-data-urls-contract'
+import type { SidebarFeedCatalog } from '../../../../src/shared/sidebar-list/catalog/sidebar-feed-catalog'
 import type { DesktopSidebarFacts } from '../../../../src/shared/sidebar-list/feed-facts/desktop-sidebar-facts'
 import type { SidebarFeedDomains } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-domains'
 import {
   buildSidebarFeedRows,
-  type SidebarFeedCatalog,
   type SidebarFeedView
 } from '../../../../src/shared/sidebar-list/feed/sidebar-feed-rows'
 import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity
+} from '../../../../src/shared/worktree/host-qualified-identity'
 import { isWorktreeRetiredByRemoval } from '../../../../src/shared/worktree/removal/removal-visibility'
 import {
   indexHiddenProjects,
@@ -92,21 +96,22 @@ export function buildHostFeedView(args: {
   }
 }
 
-type SharedPlaceholder = { last: number; hasWorktrees: boolean }
+type SharedPlaceholder = { last: number; hasWorktrees: boolean; occupied: boolean }
 
 // Grouped projects can keep an empty header even when the feed has workspace records.
 function sharedPlaceholders(
   domains: SidebarFeedDomains,
   catalog: SidebarFeedCatalog,
   defaultHostId: ExecutionHostId,
-  hosts: ReadonlySet<ExecutionHostId> | null
+  hosts: ReadonlySet<ExecutionHostId> | null,
+  botListedIdentities: ReadonlySet<string>
 ) {
   const seen = new Set<string>()
   const grouped = new Set<string>()
   const shared = new Map<string, SharedPlaceholder>()
   for (const [index, repo] of catalog.repos.entries()) {
     if (seen.has(repo.id)) {
-      shared.set(repo.id, { last: index, hasWorktrees: false })
+      shared.set(repo.id, { last: index, hasWorktrees: false, occupied: false })
     }
     seen.add(repo.id)
     if (repo.projectGroupId != null) {
@@ -126,11 +131,20 @@ function sharedPlaceholders(
       if (!candidate) {
         continue
       }
+      const identity = 'key' in row ? row.key : key
+      // Keep excluded registrations for unqualified local rows in the feed index.
       candidate.hasWorktrees = true
-      const hostId = getExecutionHostIdFromWorktreeHostIdentity('key' in row ? row.key : key)
+      const hostId =
+        getExecutionHostIdFromWorktreeHostIdentity(identity) ??
+        ('hostId' in row ? normalizeExecutionHostId(row.hostId) : undefined)
+      if (hosts && hostId && !hosts.has(hostId)) {
+        continue
+      }
+      candidate.occupied = true
       if (
         !grouped.has(row.repoId) ||
-        ((!hosts || hosts.has(hostId ?? defaultHostId)) &&
+        (!hosts &&
+          !botListedIdentities.has(identity) &&
           !row.isArchived &&
           !isWorktreeRetiredByRemoval(row) &&
           !hidden.isRowHidden({ repoId: row.repoId, hostId }))
@@ -169,7 +183,7 @@ function searchFeedCatalog(
     const candidate = shared.get(repo.id)
     if (
       !candidate ||
-      (candidate.hasWorktrees && repo.projectGroupId == null) ||
+      (candidate.occupied && repo.projectGroupId == null) ||
       isRepoHiddenFromProjects(repo)
     ) {
       continue
@@ -215,7 +229,7 @@ export function useHostFeedSections({
   catalog: allProjects,
   searchRepos,
   view,
-  botListedIdentities,
+  botListedIdentities: listed,
   liveRows,
   hostContextOf,
   repoHostIdByRepoId,
@@ -230,16 +244,44 @@ export function useHostFeedSections({
 }) {
   const query = search.trim().toLowerCase()
   const searching = !!query && view.groupBy === 'repo'
+  const searchRows = query ? domains?.workspaces : undefined
+  // Bots use qualified identities. An older feed can key the same local row as |id.
+  const botListedIdentities = useMemo(() => {
+    if (!searchRows || !listed.size) {
+      return listed
+    }
+    let aliases: Set<string> | undefined
+    for (const identity of listed) {
+      if (getExecutionHostIdFromWorktreeHostIdentity(identity) !== LOCAL_EXECUTION_HOST_ID) {
+        continue
+      }
+      const id = getWorktreeIdFromHostIdentity(identity)
+      const key = composeWorktreeHostIdentity(undefined, id)
+      const row = searchRows.get(key)
+      if (row?.hostId === LOCAL_EXECUTION_HOST_ID && row.id === id) {
+        aliases ??= new Set(listed)
+        aliases.add(key)
+      }
+    }
+    return aliases ?? listed
+  }, [listed, searchRows])
   const candidates = useMemo(() => {
     if (!domains || !searching) {
       return null
     }
     const hosts = getVisibleSidebarHostIdSet(view.visibleWorkspaceHostIds, view.workspaceHostScope)
-    const shared = sharedPlaceholders(domains, allProjects, view.defaultHostId, hosts)
+    const shared = sharedPlaceholders(
+      domains,
+      allProjects,
+      view.defaultHostId,
+      hosts,
+      botListedIdentities
+    )
     return shared?.size ? { shared, hosts } : null
   }, [
     domains,
     allProjects,
+    botListedIdentities,
     searching,
     view.defaultHostId,
     view.visibleWorkspaceHostIds,
@@ -266,14 +308,14 @@ export function useHostFeedSections({
         ? buildSidebarFeedRows(
             domains,
             catalog,
-            { ...view, filters },
+            { ...view, filters, scopeEmptyProjectsToVisibleHosts: searching },
             {
               acceptLegacyLineage: true,
               botListedWorktreeIdentities: botListedIdentities
             }
           ).sectionRows
         : null,
-    [domains, catalog, view, botListedIdentities]
+    [domains, catalog, view, botListedIdentities, searching]
   )
   // Only ambiguous empty projects need the query before grouping.
   const rows = useMemo(() => buildRows(view.filters), [buildRows, view.filters])

@@ -14,7 +14,7 @@ import {
   detectAntigravityTerminalUsageLimit,
   detectClaudeTerminalUsageLimit
 } from '../../terminal/recovery/terminal-usage-limit-detect'
-import { warmTerminalPaneAccounts } from '../../terminal/identity/terminal-pane-account-registry'
+import { warmTerminalPaneAccounts } from '../../../pty/pane/terminal-pane-account-registry'
 import * as paneAccounts from '../../terminal/identity/terminal-pane-account-match'
 import type {
   AutomaticSwitchTerminalAdapter,

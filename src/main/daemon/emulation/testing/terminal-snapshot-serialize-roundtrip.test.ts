@@ -141,6 +141,20 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       cursor: [8, 5]
     },
     {
+      name: 'with wrapping off now but on at the saved cursor',
+      source: `${HEADER}\x1b[5;9H\x1b7\x1b[?7l\x1b[4;10H`,
+      suffix: 'xy\x1b8ABC',
+      rows: ['HEADER1', 'HEADER2', 'HEADER3', '         y', '        AB', 'C', '', ''],
+      cursor: [1, 5]
+    },
+    {
+      name: 'after saving no-wrap at home on a blank screen',
+      source: '\x1b[?7l\x1b7\x1b[?7h',
+      suffix: '\x1b8123456789ABC',
+      rows: ['123456789C', '', '', '', '', '', '', ''],
+      cursor: [10, 0]
+    },
+    {
       name: 'on a row above the last written row',
       source: '\x1b[3;1Hzzz\x1b[1;1Habcdefghij',
       suffix: 'X',
@@ -171,6 +185,14 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       expect([restored.buffer.active.cursorX, restored.buffer.active.cursorY]).toEqual(cursor)
     })
   }
+
+  it('keeps the live color out of a cursor saved with default colors', async () => {
+    const restored = await replayWithSavedCursor('\x1b[?7l\x1b7\x1b[3;1H\x1b[41mSTATUS')
+    await write(restored, '!\x1b8hello')
+    expect(trimmedText(restored).slice(0, 3)).toEqual(['hello', '', 'STATUS!'])
+    expect(cellAt(restored, 0, 0).isBgDefault()).toBe(true)
+    expect(cellAt(restored, 2, 6).getBgColor()).toBe(1)
+  })
 
   it('keeps the wrap pending on the alternate screen inside a scroll region', async () => {
     const restored = await replayWithSavedCursor(`\x1b[?1049h${HEADER}\x1b[4;8r\x1b[8;1H0123456789`)

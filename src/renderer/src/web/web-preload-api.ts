@@ -179,8 +179,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     pty: createPtyApi(),
     ssh: createSshApi(),
     wsl: {
-      isAvailable: () => callRuntimeResult<boolean>('host.wsl.isAvailable').catch(() => false),
-      listDistros: () => callRuntimeResult<string[]>('host.wsl.listDistros').catch(() => []),
       // A web client spawns no local wsl.exe, so it never sees the refusal.
       confirmUnregisteredDistro: () => Promise.resolve(false),
       // A web client picks no local Windows folders.
@@ -214,12 +212,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       convert: () => Promise.resolve({ outcome: 'refused', blockers: [] }),
       listPendingRendererRewrites: () => Promise.resolve([]),
       recordStoreRewritten: () => Promise.resolve({ recorded: false, reason: 'gated-off' })
-    },
-    pwsh: {
-      isAvailable: () => callRuntimeResult<boolean>('host.pwsh.isAvailable').catch(() => false)
-    },
-    gitBash: {
-      isAvailable: () => callRuntimeResult<boolean>('host.gitBash.isAvailable').catch(() => false)
     },
     ...createWebAgentStatusApi(),
     ...createWebMobileApi(),

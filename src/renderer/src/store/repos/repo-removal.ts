@@ -26,6 +26,7 @@ import { twinSelectionPatch } from './repo-removal-host-twin-attribution'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import {
   flushPurgedWorkspaceEdits,
+  holdConfirmedDiscards,
   noticeRemovedUnsavedFiles
 } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
@@ -47,6 +48,7 @@ export function createRemoveProjectBody(
   const actions: Pick<RepoSlice, 'removeProject'> = {
     removeProject: async (projectId, options) => {
       let hostUnreachable = false
+      const releaseDiscards = holdConfirmedDiscards(options.confirmedDiscards)
       try {
         // Why: exact host match only; the unique-candidate/focused fallbacks could pick another host's row (#13071).
         const ownerRepo = get().repos.find((repo) =>
@@ -294,6 +296,8 @@ export function createRemoveProjectBody(
               void get().removeProject(projectId, { ...options, localOnly: true })
           })
         }
+      } finally {
+        releaseDiscards()
       }
     }
   }

@@ -105,7 +105,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       return
     }
     acknowledgePaintedColdRestore(args, (pane, ptyId) =>
-      Boolean(runtime?.isRestoredPaneBoundTo(pane, ptyId))
+      Boolean(runtime?.parts.restoredPanes.isRestoredPaneBoundTo(pane, ptyId))
     )
   })
 
@@ -247,7 +247,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.clearBuffer(args.id)
       .catch(() => {})
-    runtime?.clearHeadlessTerminalBuffer(args.id).catch(() => {})
+    runtime?.parts.screens.clearHeadlessTerminalBuffer(args.id).catch(() => {})
   })
 
   ipcMain.removeAllListeners('pty:resetInputModes')
@@ -264,6 +264,6 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.resetInputModes(args.id)
       .catch(() => {})
-    runtime?.resetHeadlessTerminalInputModes(args.id).catch(() => {})
+    runtime?.parts.screens.resetHeadlessTerminalInputModes(args.id).catch(() => {})
   })
 }

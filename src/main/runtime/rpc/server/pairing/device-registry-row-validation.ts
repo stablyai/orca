@@ -8,6 +8,7 @@ import { RUNTIME_DEVICE_GRANTS, type RuntimeDeviceGrant } from '../../callers/rp
 import { NETWORK_SOURCE_CLASSES } from '../../transports/websocket/source-admission/network-source-class'
 import { isPairingTokenHash } from './device-token-hash'
 import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const GRANTABLE: ReadonlySet<string> = new Set(RUNTIME_DEVICE_GRANTS)
 
@@ -42,10 +43,6 @@ export function validRelayBinding(
           : {})
       }
     : undefined
-}
-
-function isTimestamp(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 // Damaged, it matches no pass, so the phone stays out rather than counting as paired by QR.
@@ -83,8 +80,8 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
     !isPlainRecord(device) ||
     typeof device.deviceId !== 'string' ||
     !device.deviceId ||
-    !isTimestamp(device.pairedAt) ||
-    !isTimestamp(device.lastSeenAt)
+    !isFiniteNumber(device.pairedAt) ||
+    !isFiniteNumber(device.lastSeenAt)
   ) {
     return null
   }
@@ -127,14 +124,16 @@ export function normalizeLoadedDeviceRow(device: unknown): DeviceEntry | null {
         ? device.callerFingerprint
         : undefined,
     // Unreadable expiry fails open to today's never-expiring offer.
-    offerExpiresAt: isTimestamp(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
+    offerExpiresAt: isFiniteNumber(device.offerExpiresAt) ? device.offerExpiresAt : undefined,
     ticket: device.ticket === true ? true : undefined,
     bearerRetired: device.bearerRetired === true ? true : undefined,
     exchangeToken: isExchangeDeviceToken(device.exchangeToken) ? device.exchangeToken : undefined,
     exchangeTokenHash: isPairingTokenHash(device.exchangeTokenHash)
       ? device.exchangeTokenHash
       : undefined,
-    ticketFirstSeenAt: isTimestamp(device.ticketFirstSeenAt) ? device.ticketFirstSeenAt : undefined,
+    ticketFirstSeenAt: isFiniteNumber(device.ticketFirstSeenAt)
+      ? device.ticketFirstSeenAt
+      : undefined,
     servesSessionBrowsers: device.servesSessionBrowsers === true ? true : undefined,
     createdByDeviceId:
       typeof device.createdByDeviceId === 'string' ? device.createdByDeviceId : undefined,

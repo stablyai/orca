@@ -163,8 +163,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
 
   const botHomeKeys = readBotHomeKeys()
   const automationIndex = shared?.automationIndex ?? buildBotAutomationIndex(store)
-  const crossStoreLineage =
-    shared?.crossStoreLineage ?? store.getAllCrossStoreWorkspaceLineage?.() ?? {}
+  const crossStoreLineage = shared?.crossStoreLineage ?? store.getAllCrossStoreWorkspaceLineage()
   const ownInstallationId = await (shared?.readOwnInstallationId() ??
     readManualScanOwnInstallationId(runtime))
   throwIfWorkspaceCleanupScanAborted(signal)
@@ -214,7 +213,7 @@ export async function collectManualScanBotHoldsSnapshot(args: {
       return sharedHolds
     }
     const meta =
-      store.peekWorktreeMetaForHost?.(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
+      store.peekWorktreeMetaForHost(summary.worktreeId, LOCAL_EXECUTION_HOST_ID) ??
       store.getWorktreeMeta(summary.worktreeId)
     const livePrs = collectWorktreePrItemRefs(
       toWorktreeReviewView(summary.branch, meta),

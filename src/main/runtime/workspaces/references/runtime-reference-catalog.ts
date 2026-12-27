@@ -117,7 +117,7 @@ export function listReferenceWorkspaces(
     })
   }
   const groups = new Map(store.getProjectGroups().map((group) => [group.id, group]))
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store.getFolderWorkspaces()) {
     const worktree = folderWorkspaceToWorktree(folder)
     result.push({
       ...worktree,
