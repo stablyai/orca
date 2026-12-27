@@ -130,6 +130,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'activityInboxStatusFilter',
   'activityInboxHiddenSources',
   'activityInboxSourceLevel',
+  'activityInboxGroupBy',
   'uiZoomLevel',
   'editorFontZoomLevel',
   'nativeChatFontSize',

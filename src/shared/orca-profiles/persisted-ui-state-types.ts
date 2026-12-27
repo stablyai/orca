@@ -33,6 +33,7 @@ import type {
 } from '../ui-chrome/ui-chrome-types'
 import type {
   ActivityGroupBy,
+  ActivityInboxGroupBy,
   ActivityInboxStatusFilter,
   ThreadReadFilter
 } from '../agent-status/presentation/agents-view-thread-filters'
@@ -152,6 +153,8 @@ export type PersistedUIState = {
   activityInboxHiddenSources?: string[]
   /** How finely Activity lists sources in its Show menu and chips. */
   activityInboxSourceLevel?: ActivitySourceLevel
+  /** Group by in the Activity inbox; absent means a flat list. */
+  activityInboxGroupBy?: ActivityInboxGroupBy
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number

@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { ActivityInboxStatusFilter } from './activity-inbox-filters'
+import { ActivityInboxGroupByMenu } from './ActivityInboxGroupByMenu'
 import { ActivityInboxBulkActions, type ActivityInboxBulkAction } from './ActivityInboxBulkActions'
 import { ActivityInboxPickControl, type ActivityInboxPickPreset } from './ActivityInboxPickControl'
 import { ActivityInboxSearchField } from './ActivityInboxSearchField'
@@ -158,6 +159,7 @@ export function ActivityInboxToolbar({
             ) : null}
 
             {sourceFilter}
+            <ActivityInboxGroupByMenu />
 
             {onSearchQueryChange ? (
               <div className="ml-auto shrink-0">

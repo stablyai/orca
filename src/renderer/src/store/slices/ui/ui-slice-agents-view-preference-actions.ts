@@ -95,6 +95,11 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
     setActivityInboxSourceLevel: (activityInboxSourceLevel) => {
       set({ activityInboxSourceLevel })
       window.api.ui.set({ activityInboxSourceLevel }).catch(console.error)
+    },
+    activityInboxGroupBy: 'none',
+    setActivityInboxGroupBy: (v) => {
+      set({ activityInboxGroupBy: v })
+      window.api.ui.set({ activityInboxGroupBy: v }).catch(console.error)
     }
   }
 }

@@ -36387,7 +36387,19 @@
       "levelSession": "Session",
       "listBy": "List by",
       "session": "Agent session"
-    }
+    },
+    "groupByNone": "None",
+    "groupByProject": "Project",
+    "groupBySession": "Session",
+    "groupByDay": "Day",
+    "groupBy": "Group by",
+    "groupByActive": "Group by: {{group}}",
+    "day": {
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
+    "groupUnknownWorkspace": "Unknown workspace",
+    "groupNoWorkspace": "No workspace"
   },
   "orchestration": {
     "progressNote": {

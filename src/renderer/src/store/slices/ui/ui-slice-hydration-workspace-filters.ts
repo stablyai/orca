@@ -14,6 +14,7 @@ import { DEFAULT_HIDE_SLEEPING_WORKSPACES } from '../../../../../shared/workspac
 import { parsePersistedAutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
 import {
   normalizeActivityGroupBy,
+  normalizeActivityInboxGroupBy,
   normalizeActivityInboxStatusFilter,
   normalizeThreadReadFilter
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
@@ -98,6 +99,7 @@ export function hydrateWorkspaceFilters(
       s.activityInboxHiddenSources,
       normalizeActivityHiddenSources(ui.activityInboxHiddenSources)
     ),
-    activityInboxSourceLevel: normalizeActivitySourceLevel(ui.activityInboxSourceLevel)
+    activityInboxSourceLevel: normalizeActivitySourceLevel(ui.activityInboxSourceLevel),
+    activityInboxGroupBy: normalizeActivityInboxGroupBy(ui.activityInboxGroupBy)
   }
 }

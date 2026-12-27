@@ -20,6 +20,7 @@ import {
 import { AGENT_LIST_STATUS_RANK } from '../../../../../shared/agent-status/presentation/agent-list-status'
 import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivityThreadGroup, AgentPaneThread } from '../threads/activity-thread-types'
+import { collectActivityGroups } from './activity-group-collection'
 
 function activityStatusRank(thread: AgentPaneThread): number {
   return AGENT_LIST_STATUS_RANK[activityThreadStatusId(thread)]
@@ -60,18 +61,9 @@ export function buildActivityThreadGroups(
   if (groupBy === 'none') {
     return threads.length > 0 ? [{ key: 'all', label: '', threads }] : []
   }
-  const groups: ActivityThreadGroup[] = []
-  const groupIndexByKey = new Map<string, number>()
-  for (const thread of threads) {
-    const group = getActivityThreadGroup(thread, groupBy, t)
-    const existingIndex = groupIndexByKey.get(group.key)
-    if (existingIndex === undefined) {
-      groups.push({ ...group, threads: [thread] })
-      groupIndexByKey.set(group.key, groups.length - 1)
-      continue
-    }
-    groups[existingIndex].threads.push(thread)
-  }
+  const groups = collectActivityGroups(threads, (thread) =>
+    getActivityThreadGroup(thread, groupBy, t)
+  ).map(({ items, ...group }) => ({ ...group, threads: items }))
   if (groupBy !== 'status') {
     return groups
   }

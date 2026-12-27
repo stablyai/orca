@@ -3,9 +3,13 @@ export const THREAD_READ_FILTER_VALUES = ['all', 'unread'] as const
 export const ACTIVITY_GROUP_BY_VALUES = ['none', 'status', 'project', 'worktree', 'agent'] as const
 export const ACTIVITY_INBOX_STATUS_FILTER_VALUES = ['all', 'attention', 'done', 'failed'] as const
 
+export const ACTIVITY_INBOX_GROUP_BY_VALUES = ['none', 'project', 'session', 'day'] as const
+
 export type ThreadReadFilter = (typeof THREAD_READ_FILTER_VALUES)[number]
 export type ActivityGroupBy = (typeof ACTIVITY_GROUP_BY_VALUES)[number]
 export type ActivityInboxStatusFilter = (typeof ACTIVITY_INBOX_STATUS_FILTER_VALUES)[number]
+
+export type ActivityInboxGroupBy = (typeof ACTIVITY_INBOX_GROUP_BY_VALUES)[number]
 
 export const DEFAULT_AGENTS_READ_FILTER: ThreadReadFilter = 'unread'
 export const DEFAULT_AGENTS_GROUP_BY: ActivityGroupBy = 'status'
@@ -23,6 +27,10 @@ export function normalizeActivityInboxStatusFilter(value: unknown): ActivityInbo
   return isMember(ACTIVITY_INBOX_STATUS_FILTER_VALUES, value)
     ? value
     : DEFAULT_ACTIVITY_INBOX_STATUS_FILTER
+}
+
+export function normalizeActivityInboxGroupBy(value: unknown): ActivityInboxGroupBy {
+  return isMember(ACTIVITY_INBOX_GROUP_BY_VALUES, value) ? value : 'none'
 }
 
 function isMember<T extends string>(catalog: readonly T[], value: unknown): value is T {
