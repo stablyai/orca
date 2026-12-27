@@ -5,7 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { ERROR_TOAST_DURATION } from '@/store/repos/repo-state'
-import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 /** Coded failures read as plain sentences; anything else is raw text, folded behind Show details. */
 export function showVmWakeFailure(failure: EphemeralVmFailure): void {
