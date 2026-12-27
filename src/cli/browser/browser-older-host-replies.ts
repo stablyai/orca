@@ -9,6 +9,7 @@ import type {
   BrowserNetworkEntry
 } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { escapeJsonControls } from './browser-text-for-terminal'
 
 /** Hosts that answer the helper's own output also ignore `limit`, so it is applied here. */
 export function readConsoleEntries(
@@ -67,7 +68,7 @@ export function readInterceptedRequests(
 
 /** Replies are not validated, so a field can be missing or of another type. */
 function asText(value: unknown): string {
-  return typeof value === 'string' ? value : String(JSON.stringify(value))
+  return typeof value === 'string' ? value : escapeJsonControls(String(JSON.stringify(value)))
 }
 
 function asLine(value: unknown): string {

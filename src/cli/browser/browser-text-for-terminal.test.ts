@@ -39,6 +39,11 @@ describe('browser text for the terminal', () => {
     [
       'https://kagi.com/search?q=cats&token=secret,https://example.com/?x=1&token=keep',
       'https://kagi.com/search?q=cats,https://example.com/?x=1&token=keep'
+    ],
+    // Inside another site's query a Kagi URL ends at the next `&`.
+    [
+      'https://example.org/go?next=https://kagi.com/search?token=secret&token=keep',
+      'https://example.org/go?next=https://kagi.com/search&token=keep'
     ]
   ])('drops only the Kagi token from %s', (text, printed) => {
     expect(browserTextForTerminal(text)).toBe(printed)
@@ -54,6 +59,13 @@ describe('browser text for the terminal', () => {
       ['Clicked\nNow at https://kagi.com/search?q=cats — T\n(no changes)'],
       [JSON.stringify(response, null, 2)]
     ])
+  })
+
+  it('keeps JSON valid when a value holds a control character', () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const result = '{"label":"A\u009b"}'
+    printBrowserResult({ id: '1', ok: true, result, _meta: { runtimeId: 'r' } }, false, String)
+    expect(log.mock.calls).toEqual([[String.raw`{"label":"A\u009b"}`]])
   })
 
   it('finds the token in URLs that older hosts send with line breaks', () => {

@@ -12,7 +12,7 @@ import {
 } from '../workspace-selection/selector-ambiguity-recovery'
 import type { RuntimeRpcFailure } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-import { browserTextForTerminal } from '../browser/browser-text-for-terminal'
+import { browserTextForTerminal, escapeJsonControls } from '../browser/browser-text-for-terminal'
 import { readableCliErrorMessage } from './cli-error-explanations'
 import {
   resolveInvokedCliCommand,
@@ -87,7 +87,7 @@ export function formatCliError(error: unknown, context: CliErrorContext = {}): s
       : undefined
   if (workspaceChoices) {
     return formatMessageWithNextSteps(
-      `${message}\nWorkspace choices (JSON data):\n${JSON.stringify(workspaceChoices, null, 2)}`,
+      `${message}\nWorkspace choices (JSON data):\n${escapeJsonControls(JSON.stringify(workspaceChoices, null, 2))}`,
       nextStepsFromData(errorData(error))
     )
   }
