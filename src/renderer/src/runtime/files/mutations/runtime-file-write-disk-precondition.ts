@@ -41,11 +41,12 @@ export type RemoteFileWriteParams = {
   expectedSshConnectionGeneration?: number
 }
 
-type RemoteFileContext = RuntimeFileOperationArgs & {
+export type RemoteFileContext = RuntimeFileOperationArgs & {
   target: RuntimeClientTarget & { kind: 'environment' }
 }
 
-async function diskHoldsWrittenContent(
+/** Whether the host's file now holds exactly `content`: a save whose reply was lost may have landed. */
+export async function diskHoldsWrittenContent(
   context: RemoteFileContext,
   filePath: string,
   content: string,
