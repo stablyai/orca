@@ -51,3 +51,13 @@ export function parseGlabHostWebLocations(output: string): Map<string, GlabHostW
   }
   return locations
 }
+
+export function parseGlabAuthenticatedHosts(output: string): string[] {
+  const hosts = new Set<string>()
+  for (const match of stripAnsiEscapeSequences(output).matchAll(
+    /^[\t ]*(?:\u2713[\t ]+)?Logged in to ([a-zA-Z0-9.-]+(?::\d+)?)[\t ]+as[\t ]+[^\s(]+/gim
+  )) {
+    hosts.add(match[1].toLowerCase())
+  }
+  return Array.from(hosts)
+}

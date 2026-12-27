@@ -1,6 +1,8 @@
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
 
 export const OSC7_PREFIX = '\x1b]7;'
+// Percent encoding can triple each path byte.
+const MAX_OSC7_TAIL_LENGTH = 16 * 1024
 const ESC_CODE_UNIT = 0x1b
 const BEL_CODE_UNIT = 0x07
 const BACKSLASH_CODE_UNIT = 0x5c
@@ -67,14 +69,19 @@ export function extractLastOsc7Uri(data: string): string | null {
   return lastUri
 }
 
-export function extractOscScanTail(input: string, limit: number): string {
+export function extractOscScanTail(input: string, nonOsc7Limit: number): string {
   const lastOsc = input.lastIndexOf('\x1b]')
   if (lastOsc !== -1) {
     const suffix = input.slice(lastOsc)
+    const isCwdReport = suffix.startsWith(OSC7_PREFIX)
     // An open OSC keeps its body even when the chunk ends on the ESC of its ST.
-    if (!suffix.includes('\x07') && !suffix.includes('\x1b\\')) {
+    if (
+      (!isCwdReport || suffix.length <= MAX_OSC7_TAIL_LENGTH) &&
+      !suffix.includes('\x07') &&
+      !suffix.includes('\x1b\\')
+    ) {
       // Own the tail so it stops pinning the concatenated chunk it was sliced from.
-      return ownRetainedString(suffix.slice(-limit))
+      return ownRetainedString(isCwdReport ? suffix : suffix.slice(-nonOsc7Limit))
     }
   }
   return input.endsWith('\x1b') ? '\x1b' : ''

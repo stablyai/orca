@@ -11,6 +11,7 @@ import type { MobileTerminals } from '../../terminal/launch/mobile-terminals-con
 import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
+import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
@@ -41,6 +42,7 @@ export type ChatTabs = {
 }
 
 export type ChatTabsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords
@@ -60,7 +62,6 @@ export type ChatTabsDeps = {
 
 /** What the runtime service offers its callers from here. */
 export const CHAT_TABS_API = [
-  'assertStructuredAdoptionTerminalWritersExited',
   'beginStructuredAgentSessionStartupOpen',
   'captureStructuredAgentSessionPresentation',
   'chatTabPeople',
@@ -89,6 +90,5 @@ export const CHAT_TABS_API = [
   'subscribeStructuredAgentAvailability',
   'teammateChatList',
   'teammateChatTabSessionIds',
-  'teammateListsChat',
   'workspaceChatRecords'
 ] as const

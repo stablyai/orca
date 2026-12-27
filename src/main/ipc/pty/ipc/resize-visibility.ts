@@ -105,7 +105,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       return
     }
     acknowledgePaintedColdRestore(args, (pane, ptyId) =>
-      Boolean(runtime?.isRestoredPaneBoundTo(pane, ptyId))
+      Boolean(runtime?.parts.restoredPanes.isRestoredPaneBoundTo(pane, ptyId))
     )
   })
 

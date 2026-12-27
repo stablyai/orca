@@ -50,7 +50,7 @@ export function failPtySpawnExecute(
     (lane.ownsNewSession || ctx.preparedProvisionalExecutionContext) &&
     ctx.effectiveSessionAppId
   ) {
-    runtime?.preparePtyExecutionContext?.(ctx.effectiveSessionAppId, null, {
+    runtime?.parts.ptyHost.ptyExecutionContexts.prepare(ctx.effectiveSessionAppId, null, {
       resetIncarnation: true
     })
   }

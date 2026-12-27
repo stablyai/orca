@@ -87,11 +87,18 @@ export function createWorkerReleaseFixture(store?: RuntimeStore) {
     cliCommand: 'orca',
     runsOnNativeWindows: false
   })
-  vi.spyOn(runtime.parts.input, 'sendTerminalAgentPrompt').mockResolvedValue({
-    handle: 'term_worker',
-    accepted: true,
-    bytesWritten: 1
+  vi.spyOn(runtime.parts.input, 'getTerminalPromptRequestBinding').mockReturnValue({
+    ptyId: 'pty-worker',
+    processIncarnation: workerIncarnation,
+    generation: 1
   })
+  vi.spyOn(runtime.parts.input, 'assertTerminalPromptBinding').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.input, 'sendTerminalAgentPrompt').mockImplementation(
+    async (_handle, _prompt, options) => {
+      options.assertContinuation?.()
+      return { handle: 'term_worker', accepted: true, bytesWritten: 1 }
+    }
+  )
   vi.spyOn(runtime.parts.agents, 'isTerminalRunningAgent').mockResolvedValue(true)
   vi.spyOn(runtime.parts.workers, 'getExactWorkerProviderSession').mockReturnValue(null)
   vi.spyOn(runtime.parts.queries, 'readTerminal').mockResolvedValue({

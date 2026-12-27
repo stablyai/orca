@@ -200,7 +200,7 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
           return originalRunSerialized(repoPathArg, fn)
         }
       )
-      const childRemoved = runtime.removeManagedWorktreeWithNested(
+      const childRemoved = runtime.parts.workspaceRemoval.nestedWorktreeRemoval.remove(
         `id:${repo.id}::${canonicalPath}`,
         [
           { path: parentInfo.path, head: parentInfo.head, branch: parentInfo.branch },
@@ -293,6 +293,7 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
         holding = true
         evidence = await readWorkspaceCleanupRemovalEvidence(
           runtime,
+          runtime.parts.overview,
           `${repo.id}::${canonicalPath}`
         )
         holding = false

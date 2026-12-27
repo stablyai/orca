@@ -7,6 +7,7 @@ import {
 } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import type { EditorView } from '@tiptap/pm/view'
+import { createPastedHtmlParser } from '../clipboard/rich-markdown-pasted-html-parser'
 import {
   applyRestores,
   findRewrittenSoftBreaks,
@@ -248,7 +249,7 @@ export const RichMarkdownSoftBreak = Extension.create({
         props: {
           domParser,
           // Paste falls back to domParser, and pasted HTML must keep collapsing its formatting whitespace.
-          clipboardParser: ProseMirrorDOMParser.fromSchema(schema)
+          clipboardParser: createPastedHtmlParser(schema)
         },
         view(view) {
           editorView = view

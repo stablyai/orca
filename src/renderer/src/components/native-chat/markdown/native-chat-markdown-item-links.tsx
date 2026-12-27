@@ -13,7 +13,7 @@ import {
   openBotItemNumber,
   runBotItemLinkOpen,
   type BotItemLinkHome
-} from '@/components/bots/items/bot-item-open'
+} from '@/components/bots/items/opening/bot-item-open'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotsEnabled } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'

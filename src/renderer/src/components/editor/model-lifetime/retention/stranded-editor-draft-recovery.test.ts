@@ -219,9 +219,9 @@ it("keeps the text of an SSH host's project while startup has not read the list 
       })
     )
   })
-  applySshManagedServerTransition('box', undefined, { kind: 'managed', environmentId: 'server' })
-  await dropped
-  await settle()
+  const managedServer = { kind: 'managed' as const, environmentId: 'server' }
+  applySshManagedServerTransition('box', undefined, { managedServer })
+  await dropped.then(settle)
   expect(created).toEqual([])
 })
 

@@ -6,7 +6,8 @@ import { NativeChatMarkdownImage } from './NativeChatMarkdownImage'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import {
   NativeChatMarkdownImageOwnerContext,
-  nativeChatImageFileLinkContext
+  nativeChatTranscriptFileLinkContext,
+  nativeChatTranscriptFilesContext
 } from './native-chat-markdown-image-owner'
 import {
   nativeChatImageReservable,
@@ -39,8 +40,8 @@ function DeferredImage(props: MarkdownImageProps): React.JSX.Element {
   const [near, setNear] = useState(false)
   const owner = useContext(NativeChatMarkdownImageOwnerContext)
   const sessionId = owner?.sessionId ?? null
-  const runtimeContext = owner?.runtimeContext ?? null
-  const pathBase = nativeChatImageFileLinkContext(owner)?.pathBase ?? ''
+  const runtimeContext = nativeChatTranscriptFilesContext(owner)
+  const pathBase = nativeChatTranscriptFileLinkContext(owner)?.pathBase ?? ''
   const key = useMemo(
     () => nativeChatImageReservationKey({ rawSrc: props.src, sessionId, runtimeContext, pathBase }),
     [props.src, sessionId, runtimeContext, pathBase]

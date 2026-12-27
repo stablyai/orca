@@ -31,8 +31,7 @@ import { sayMobileNativeChatRewind } from '../../history/mobile-native-chat-rewi
 import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
-
-const NO_SUBSCRIBE = () => () => {}
+import { subscribeToNothing } from '../../../../../../src/shared/collections/subscribe-to-nothing'
 
 type Props = {
   message: NativeChatMessage
@@ -68,11 +67,11 @@ export function MobileNativeChatMessageActionsSheet({
     return offer === 'available' || offer === 'disabled'
   })
   const forkOffer = useSyncExternalStore(
-    fork?.subscribe ?? NO_SUBSCRIBE,
+    fork?.subscribe ?? subscribeToNothing,
     () => fork?.offerFor(message) ?? 'hidden'
   )
   const newChatOffer = useSyncExternalStore(
-    fork && isOwnUserMessage ? fork.subscribe : NO_SUBSCRIBE,
+    fork && isOwnUserMessage ? fork.subscribe : subscribeToNothing,
     () => (isOwnUserMessage ? (fork?.newChatOffer() ?? 'hidden') : 'hidden')
   )
   const showEditAndResend = isOwnUserMessage && rewindable === true

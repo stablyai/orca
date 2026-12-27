@@ -1,9 +1,6 @@
 import { ANTIGRAVITY_TUI_CONVERSATION_EVENT } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-event-rules'
 import { AGENT_HOOK_METADATA_CACHE_DIR } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import {
-  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME,
-  WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE
-} from '../../agent-hooks/installation/commands/windows-native-hook-executable'
+import { buildWindowsNativeHookRunLines } from '../../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { buildPosixFormHookPostCommand } from '../../agent-hooks/installation/scripts/hook-post-command'
 import { buildHookProcessCapture } from '../../agent-hooks/installation/scripts/hook-process-capture'
 import {
@@ -23,13 +20,9 @@ export function getAntigravityTuiStateScript(
       'setlocal DisableDelayedExpansion',
       buildWindowsCmdPaneEarlyExitLine(),
       `set "ORCA_ANTIGRAVITY_EVENT=${ANTIGRAVITY_TUI_CONVERSATION_EVENT}"`,
+      ...buildWindowsNativeHookRunLines('antigravity'),
       WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
       ...buildWindowsHookCoordinateGuardLines(),
-      `if exist "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" (`,
-      `  "%~dp0${WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME}" antigravity >nul 2>nul`,
-      `  if errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE} if not errorlevel ${WINDOWS_NATIVE_HOOK_HANDLED_EXIT_CODE + 1} exit /b 0`,
-      '  if not errorlevel 0 exit /b 0',
-      ')',
       'set "ELECTRON_RUN_AS_NODE=1"',
       'set "BUN_BE_BUN=1"',
       'set "BUN_OPTIONS="',
@@ -45,8 +38,11 @@ export function getAntigravityTuiStateScript(
   return [
     '#!/bin/sh',
     '[ -n "${ORCA_PANE_KEY:-}" ] || exit 0',
-    'payload=',
-    'while IFS= read -r orca_line || [ -n "$orca_line" ]; do payload="${payload}${orca_line}"; [ "${#payload}" -le 65536 ] || exit 0; done',
+    'export LC_ALL=C',
+    // The x keeps trailing newlines in the byte count.
+    'payload=$(head -c 65537; printf x)',
+    '[ "${#payload}" -le 65537 ] || { cat >/dev/null; exit 0; }',
+    'payload=${payload%x}',
     'case "$payload" in *\'"agent_state":"idle"\'*|*\'"agent_state": "idle"\'*) ;; *) exit 0 ;; esac',
     'orca_conv_id=',
     'case "$payload" in *\'"conversation_id":"\'*) orca_conv_id=${payload#*\'"conversation_id":"\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;; *\'"conversation_id": "\'*) orca_conv_id=${payload#*\'"conversation_id": "\'} ; orca_conv_id=${orca_conv_id%%\'"\'*} ;; esac',
