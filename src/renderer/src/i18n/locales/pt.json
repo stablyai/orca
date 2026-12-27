@@ -25619,6 +25619,9 @@
       "claudeSignIn": {
         "signingIn": "Entrando…"
       },
+      "artifactsCommand": {
+        "description": "Abrir Claude Artifacts no navegador"
+      },
       "resumeCommand": {
         "description": "Abrir histórico de sessões do agente",
         "argumentHint": "[busca]",

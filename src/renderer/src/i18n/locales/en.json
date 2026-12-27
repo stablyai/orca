@@ -24522,6 +24522,9 @@
       "claudeSignIn": {
         "signingIn": "Signing in…"
       },
+      "artifactsCommand": {
+        "description": "Open Claude Artifacts in your browser"
+      },
       "resumeCommand": {
         "description": "Open Agent Session History",
         "argumentHint": "[search]",

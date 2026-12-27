@@ -23606,6 +23606,9 @@
       "promptSuggestion": {
         "accept": "Aceptar sugerencia"
       },
+      "artifactsCommand": {
+        "description": "Abrir Claude Artifacts en el navegador"
+      },
       "resumeCommand": {
         "description": "Abrir el historial de sesiones de agentes",
         "argumentHint": "[búsqueda]",

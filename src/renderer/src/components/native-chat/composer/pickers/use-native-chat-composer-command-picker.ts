@@ -63,11 +63,12 @@ export function useNativeChatComposerCommandPicker(
   )
   const menuAgent = pickedAgent ?? agent
   const reported = pickedAgent ? pickedMenu.commands : structuredTransport?.sessionCommands
-  const { agentCommands, sessionSkills } = useNativeChatComposerCatalog(
+  const { agentCommands, sessionSkills, opensClaudeArtifacts } = useNativeChatComposerCatalog(
     agent,
     structuredTransport,
     menuAgent,
-    reported
+    reported,
+    mode === undefined && !room
   )
   const hostSetsGoals = structuredTransport?.threadGoal !== undefined
   const hostSetsInteractionMode =
@@ -119,6 +120,7 @@ export function useNativeChatComposerCommandPicker(
   )
   const picker = { ...listed, completeItem }
   const resume = useNativeChatResumeCommand({
+    opensClaudeArtifacts,
     structuredTransport,
     agent,
     terminalTabId,

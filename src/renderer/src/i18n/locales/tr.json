@@ -24336,6 +24336,9 @@
       "claudeSignIn": {
         "signingIn": "Oturum açılıyor…"
       },
+      "artifactsCommand": {
+        "description": "Claude Artifacts’ı tarayıcıda aç"
+      },
       "resumeCommand": {
         "description": "Ajan Oturum Geçmişini aç",
         "argumentHint": "[arama]",
