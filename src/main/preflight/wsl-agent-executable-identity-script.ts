@@ -27,6 +27,7 @@ export type WslExecutableVerificationRequest =
       agent: TuiAgent
       outer: WslScriptToken
       outerEnv: WslLookupEnv
+      preserveShellHome?: boolean
     }
   | {
       kind: 'env'
@@ -36,6 +37,7 @@ export type WslExecutableVerificationRequest =
       inner: WslScriptToken
       innerEnv: WslLookupEnv
       script?: WslScriptRuntime
+      preserveShellHome?: boolean
     }
   | {
       kind: 'runtime'
@@ -43,6 +45,7 @@ export type WslExecutableVerificationRequest =
       outer: WslScriptToken
       outerEnv: WslLookupEnv
       script: WslScriptRuntime
+      preserveShellHome?: boolean
     }
 
 export function pickWslLookupEnv(
@@ -110,7 +113,7 @@ function envOverrideLines(env: WslLookupEnv): string[] {
 
 function expandoPathLines(variable: string, token: WslScriptToken): string[] {
   if (token.expandHome && token.text.startsWith('~/')) {
-    return [`${variable}="$HOME/"${quotePosixShell(token.text.slice(2))}`]
+    return [`${variable}="$_orca_shell_home/"${quotePosixShell(token.text.slice(2))}`]
   }
   return [`${variable}=${quotePosixShell(token.text)}`]
 }
@@ -118,7 +121,7 @@ function expandoPathLines(variable: string, token: WslScriptToken): string[] {
 function lookupLines(token: WslScriptToken): string[] {
   if (token.expandHome && token.text.startsWith('~/')) {
     return [
-      `_orca_probe_cmd="$HOME/"${quotePosixShell(token.text.slice(2))}`,
+      `_orca_probe_cmd="$_orca_shell_home/"${quotePosixShell(token.text.slice(2))}`,
       buildPosixCommandPathLookupScript(
         { kind: 'shell-variable', name: '_orca_probe_cmd' },
         { skipWindowsMountDirs: true }
@@ -187,10 +190,13 @@ export function buildWslExecutableVerificationScript(
   if (!identity) {
     return 'exit 1'
   }
+  const preserveShellHome = request.preserveShellHome === true
   const lines = [
     buildPosixFallbackPathPrelude(),
     'case "${PWD-}" in /*) ;; *) exit 1 ;; esac',
+    ...(preserveShellHome ? ['_orca_shell_home="${HOME-}"'] : []),
     ...envOverrideLines(request.outerEnv),
+    ...(preserveShellHome ? [] : ['_orca_shell_home="$HOME"']),
     '_orca_static_outer=',
     '_orca_static_inner=',
     '_orca_static_script='
@@ -200,6 +206,9 @@ export function buildWslExecutableVerificationScript(
     lines.push('_orca_static_target="$_orca_static_outer"')
   } else if (request.kind === 'env') {
     lines.push(...envOverrideLines(request.innerEnv))
+    if (!preserveShellHome) {
+      lines.push('_orca_shell_home="$HOME"')
+    }
     appendLookup(lines, '_orca_static_inner', request.inner)
     if (request.script) {
       if (!appendScriptTarget(lines, request.script)) {

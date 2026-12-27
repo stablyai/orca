@@ -9,6 +9,7 @@ export type StepAgentLaunchVerificationInput = {
   providerCommand: string | undefined
   launchCommand: string | undefined
   agentCommand: string | undefined
+  configuredAgentCommand?: string
   shell: AgentStartupShell
   spawnEnv: Record<string, string> | undefined
   envToDelete: readonly string[] | undefined
@@ -71,6 +72,9 @@ export async function verifyStepAgentLaunch(
     command: input.providerCommand,
     ...(input.launchCommand !== undefined ? { launchCommand: input.launchCommand } : {}),
     ...(input.agentCommand !== undefined ? { agentCommand: input.agentCommand } : {}),
+    ...(input.configuredAgentCommand !== undefined
+      ? { configuredAgentCommand: input.configuredAgentCommand }
+      : {}),
     platform: input.isWsl ? 'linux' : process.platform,
     shell: input.shell,
     env,

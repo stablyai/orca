@@ -12,10 +12,7 @@ import {
 
 const POSIX_ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
 
-function wrapperAgentOptionTokens(
-  tokens: readonly string[],
-  shell: AgentStartupShell
-): readonly string[] | null {
+function invocationStart(tokens: readonly string[], shell: AgentStartupShell): number | null {
   let start = 0
   if (isPosixStartupShell(shell)) {
     while (start < tokens.length && POSIX_ENV_ASSIGNMENT.test(tokens[start])) {
@@ -24,10 +21,26 @@ function wrapperAgentOptionTokens(
   } else if (shell === 'powershell' && tokens[0] === '&') {
     start = 1
   }
-  const binary = tokens[start]
-  if (!binary) {
+  return tokens[start] ? start : null
+}
+
+function directInvocationArgs(
+  tokens: readonly string[],
+  shell: AgentStartupShell
+): readonly string[] | null {
+  const start = invocationStart(tokens, shell)
+  return start === null ? null : tokens.slice(start + 1)
+}
+
+function wrapperAgentOptionTokens(
+  tokens: readonly string[],
+  shell: AgentStartupShell
+): readonly string[] | null {
+  const start = invocationStart(tokens, shell)
+  if (start === null) {
     return null
   }
+  const binary = tokens[start]
   const wrapperPrefix = resolveWrapperProbePrefixArgs(binary, tokens.slice(start + 1))
   return wrapperPrefix ? tokens.slice(start + 1 + wrapperPrefix.length) : null
 }
@@ -52,6 +65,10 @@ function agentOptionTokens(
       )
       if (index !== -1) {
         return launch.tokens.slice(index + 1)
+      }
+      const directArgs = directInvocationArgs(launch.tokens, shell)
+      if (directArgs !== null) {
+        return directArgs
       }
     }
     const index = findAgentExecutableIndex(launch.tokens, shell, (token) =>

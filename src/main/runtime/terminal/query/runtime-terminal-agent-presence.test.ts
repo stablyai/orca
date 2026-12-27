@@ -225,6 +225,30 @@ describe('RuntimeTerminalAgentPresence verified foreground identity', () => {
     }
   )
 
+  it('does not treat Step Code task text in a Claude title as Step identity', async () => {
+    const inspectProcess = vi.fn(async () => ({
+      foregroundProcess: 'node',
+      verifiedForegroundAgent: null
+    }))
+    const presence = createPresence({
+      pty: { title: '✳ Document Step Code', titleUpdatedAt: 10 },
+      foregroundProcess: async () => 'node',
+      inspectProcess
+    })
+    await expect(presence.isRunning('term-1')).resolves.toBe(true)
+  })
+
+  it('does not let inspection prove a generic agent whose foreground the caller withheld', async () => {
+    const presence = createPresence({
+      foregroundProcess: async () => 'acli',
+      inspectProcess: async () => ({
+        foregroundProcess: 'acli',
+        verifiedForegroundAgent: null
+      })
+    })
+    await expect(presence.isRunning('term-1', { foregroundProcess: null })).resolves.toBe(false)
+  })
+
   it('reports verified Step Code when a Windows-hosted WSL pane hides the guest process', async () => {
     const onObservedAgent = vi.fn()
     const presence = createPresence({

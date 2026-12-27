@@ -20,6 +20,9 @@ export type LaunchedAgentWriteGuardRuntime = Pick<
     >
   >
 
+export type ReusedWorkerBriefWriteGuardRuntime = LaunchedAgentWriteGuardRuntime &
+  Partial<Pick<OrcaRuntimeService, 'inspectTerminalProcess'>>
+
 /** refuse: write only on agent proof. write-unless-shell: permit unknown. write-if-shell-provable: permit unknown only where a lone shell is provable. */
 export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-shell-provable'
 
@@ -145,6 +148,43 @@ export function createWorkerBriefWriteGuard(
   return isTuiAgent(agent) && (freshLaunch || requiresVerifiedForegroundAgent(agent))
     ? createLaunchedAgentWriteGuard(runtime, agent, { unprovableHost: 'write-unless-shell' })
     : null
+}
+
+/** A reused terminal's guard comes from the host's verified foreground identity, never the requested agent name. */
+export async function createReusedWorkerBriefWriteGuard(
+  runtime: ReusedWorkerBriefWriteGuardRuntime,
+  terminalHandle: string,
+  options: { requestedAgent?: string | null; expectedIncarnationId?: string } = {}
+): Promise<LaunchedAgentWriteGuard | null> {
+  const requestedAgent = isTuiAgent(options.requestedAgent) ? options.requestedAgent : null
+  const checked = await inspectReusedVerifiedForegroundAgent(
+    runtime,
+    terminalHandle,
+    options.expectedIncarnationId
+  )
+  if (requiresVerifiedForegroundAgent(requestedAgent) && checked !== requestedAgent) {
+    throw new Error('agent_not_in_foreground')
+  }
+  return checked ? createWorkerBriefWriteGuard(runtime, checked, false) : null
+}
+
+async function inspectReusedVerifiedForegroundAgent(
+  runtime: ReusedWorkerBriefWriteGuardRuntime,
+  terminalHandle: string,
+  expectedIncarnationId?: string
+): Promise<string | null> {
+  if (typeof runtime.inspectTerminalProcess !== 'function') {
+    return null
+  }
+  try {
+    const inspection = await runtime.inspectTerminalProcess(terminalHandle, {
+      ...(expectedIncarnationId ? { expectedIncarnationId } : {}),
+      scanChildProcesses: true
+    })
+    return inspection.verifiedForegroundAgent ?? null
+  } catch {
+    return null
+  }
 }
 
 type GuardedBriefWrite = {

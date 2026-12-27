@@ -271,11 +271,15 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     // Project variables gave the options their own copy; the launch keeps this one.
     applyTeamRules({ ...spawnOptions, env })
   }
+  const configuredAgentCommand = launchAgent
+    ? settings?.agentCmdOverrides?.[launchAgent]
+    : undefined
   const verification = await verifyStepAgentLaunch({
     agent: launchAgent,
     providerCommand: spawnOptions.command,
     launchCommand,
     agentCommand: input.agentCommand ?? input.args.launchConfig?.agentCommand,
+    ...(configuredAgentCommand?.trim() ? { configuredAgentCommand } : {}),
     shell,
     spawnEnv: spawnOptions.env,
     envToDelete: spawnOptions.envToDelete ?? input.envToDelete,

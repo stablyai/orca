@@ -50,6 +50,22 @@ function resolveTokenPath(
   return cwd ? api.resolve(cwd, token) : null
 }
 
+function resolveDependencyPathWithoutNormalizingTraversal(
+  token: string,
+  platform: NodeJS.Platform,
+  cwd: string | undefined
+): string | null {
+  const api = pathApiFor(platform)
+  if (api.isAbsolute(token)) {
+    return token
+  }
+  if (!cwd) {
+    return null
+  }
+  const separator = cwd.endsWith('/') || (platform === 'win32' && cwd.endsWith('\\')) ? '' : api.sep
+  return `${cwd}${separator}${token}`
+}
+
 async function resolveExecutableToken(
   token: string,
   env: NodeJS.ProcessEnv,
@@ -153,7 +169,11 @@ export async function resolveEnvFileStamps(
 ): Promise<{ valid: false } | { valid: true; stamps: string[] } | null> {
   const stamps: string[] = []
   for (const dependency of envFiles) {
-    const resolved = resolveTokenPath(dependency.path, platform, cwd)
+    const resolved = resolveDependencyPathWithoutNormalizingTraversal(
+      dependency.path,
+      platform,
+      cwd
+    )
     if (!resolved) {
       return null
     }

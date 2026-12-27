@@ -2,9 +2,14 @@ import {
   isScriptWrapperRuntime,
   normalizeCommandBasename
 } from '#shared/agent-launch/catalog/agent-executable-identity'
+import { collectRuntimeEnvFileArguments } from '#shared/agent-launch/catalog/agent-runtime-env-files'
 import type { ConfiguredInvocationHead, LocatedInvocationHead } from './agent-launch-command-head'
 import type { InvocationHeadPlan, InvocationTokenSpec } from './agent-launch-invocation-plan'
-import { resolveExecutableToken, resolveScriptToken } from './agent-launch-path-resolution'
+import {
+  expandHomeToken,
+  resolveExecutableToken,
+  resolveScriptToken
+} from './agent-launch-path-resolution'
 import { refuseStepLaunch } from './agent-launch-refusal'
 import {
   mergeEnvAssignments,
@@ -33,12 +38,20 @@ function wrapperRoleOfPath(filePath: string): Exclude<ExecutableRole, 'direct'> 
 async function pinExecutableRole(args: {
   spec: InvocationTokenSpec
   env: NodeJS.ProcessEnv
+  shellEnv: NodeJS.ProcessEnv
   platform: NodeJS.Platform
   cwd: string | undefined
   role: ExecutableRole
 }): Promise<{ physicalPath: string; verificationPath: string }> {
-  const { spec, env, platform, cwd, role } = args
-  const logicalPath = await resolveExecutableToken(spec.token, spec.raw, env, platform, cwd)
+  const { spec, env, shellEnv, platform, cwd, role } = args
+  const logicalPath = await resolveExecutableToken(
+    spec.token,
+    spec.raw,
+    env,
+    platform,
+    cwd,
+    shellEnv
+  )
   const identity = await readExecutableFileIdentity(logicalPath)
   if (!identity) {
     refuseStepLaunch('could not resolve the executable file in the spawn environment')
@@ -72,9 +85,11 @@ export async function resolveInvocationHeadPaths(args: {
     configured.env ?? {},
     platform
   )
+  const shellEnv = spawnEnv
   const outer = await pinExecutableRole({
     spec: plan.outer,
     env: outerEnv,
+    shellEnv,
     platform,
     cwd,
     role: plan.wrapperKind
@@ -88,6 +103,7 @@ export async function resolveInvocationHeadPaths(args: {
     const inner = await pinExecutableRole({
       spec: plan.inner.spec,
       env: innerEnv,
+      shellEnv,
       platform,
       cwd,
       role: plan.script ? 'runtime' : 'direct'
@@ -95,24 +111,51 @@ export async function resolveInvocationHeadPaths(args: {
     rolePaths.set(plan.inner.relativeIndex, inner.physicalPath)
     verificationPaths.set(plan.inner.relativeIndex, inner.verificationPath)
   }
+  const runtimeEnvFileHomeExpansions = new Map<number, string>()
   if (plan.script) {
-    const scriptEnv = plan.wrapperKind === 'env' ? innerEnv : outerEnv
     const scriptPath = await resolveScriptToken(
       plan.script.spec.token,
       plan.script.spec.raw,
-      scriptEnv,
+      shellEnv,
       platform,
-      cwd
+      cwd,
+      shellEnv
     )
     rolePaths.set(plan.script.relativeIndex, scriptPath)
     verificationPaths.set(plan.script.relativeIndex, scriptPath)
+
+    const runtimeArgs = plan.script.runtimeArgs
+    const envFileArgs = collectRuntimeEnvFileArguments(runtimeArgs.map((arg) => arg.token))
+    if (envFileArgs) {
+      const runtimeArgsStart = plan.script.relativeIndex - runtimeArgs.length
+      for (const entry of envFileArgs) {
+        if (entry.inline) {
+          continue
+        }
+        const spec = runtimeArgs[entry.argIndex]
+        if (!spec?.expandHome) {
+          continue
+        }
+        runtimeEnvFileHomeExpansions.set(
+          runtimeArgsStart + entry.argIndex,
+          expandHomeToken(spec.token, spec.raw, shellEnv, platform)
+        )
+      }
+    }
   }
 
   const probeEnv = mergeEnvAssignments(outerEnv, plan.wrapperAssignments, platform)
   const verificationWrapperPrefix =
     located.wrapperPrefix === null
       ? []
-      : plan.headTokens.slice(1).map((token, index) => verificationPaths.get(1 + index) ?? token)
+      : plan.headTokens.slice(1).map((token, index) => {
+          const relativeIndex = 1 + index
+          return (
+            verificationPaths.get(relativeIndex) ??
+            runtimeEnvFileHomeExpansions.get(relativeIndex) ??
+            token
+          )
+        })
 
   return {
     rolePaths,

@@ -24,7 +24,7 @@ function tokenExpandsHome(raw: string, platform: NodeJS.Platform): boolean {
   return raw.startsWith('~/') || (platform === 'win32' && raw.startsWith('~\\'))
 }
 
-function expandHomeToken(
+export function expandHomeToken(
   token: string,
   raw: string,
   env: NodeJS.ProcessEnv,
@@ -65,9 +65,10 @@ export async function resolveExecutableToken(
   raw: string,
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
-  cwd: string | undefined
+  cwd: string | undefined,
+  shellEnv: NodeJS.ProcessEnv = env
 ): Promise<string> {
-  const expanded = expandHomeToken(token, raw, env, platform)
+  const expanded = expandHomeToken(token, raw, shellEnv, platform)
   const candidate =
     hasPathSeparatorToken(expanded) && !isAbsolutePath(expanded, platform)
       ? resolveRelativePath(expanded, platform, cwd)
@@ -88,9 +89,10 @@ export async function resolveScriptToken(
   raw: string,
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform,
-  cwd: string | undefined
+  cwd: string | undefined,
+  shellEnv: NodeJS.ProcessEnv = env
 ): Promise<string> {
-  const expanded = expandHomeToken(token, raw, env, platform)
+  const expanded = expandHomeToken(token, raw, shellEnv, platform)
   const resolved = resolveRelativePath(expanded, platform, cwd)
   const identity = await readExecutableFileIdentity(resolved)
   if (!identity) {

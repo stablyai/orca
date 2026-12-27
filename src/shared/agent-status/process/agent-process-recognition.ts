@@ -3,7 +3,10 @@ import {
   isTuiAgent,
   TUI_AGENT_CONFIG
 } from '../../agent-launch/catalog/tui-agent-config'
-import { getAgentExecutableStaticIdentity } from '../../agent-launch/catalog/agent-executable-identity'
+import {
+  getAgentExecutableStaticIdentity,
+  isScriptWrapperRuntime
+} from '../../agent-launch/catalog/agent-executable-identity'
 import { isShellProcess } from './shell-process-detection'
 import { EXACT_NODE_ENTRYPOINT_IDENTITIES } from './agent-node-entrypoint-identities'
 import { NODE_PACKAGE_SCRIPT_ENTRYPOINTS } from './agent-node-package-entrypoints'
@@ -44,7 +47,6 @@ function normalizeProcessName(
   return withoutProcessExtension
 }
 
-const FOREGROUND_AGENT_WRAPPER_PROCESS_NAMES = new Set(['node', 'python', 'python3'])
 const PYTHON_SCRIPT_ENTRYPOINT_DIRECTORIES = ['/bin/', '/scripts/', '/site-packages/']
 
 const PROCESS_TO_AGENT = new Map<string, TerminalAgent>([
@@ -291,9 +293,7 @@ export function recognizeAgentProcessFromCommandLine(
 }
 export function isAgentForegroundWrapperProcess(processName: string | null | undefined): boolean {
   const normalized = normalizeProcessName(processName)
-  return (
-    FOREGROUND_AGENT_WRAPPER_PROCESS_NAMES.has(normalized) || PYTHON_PROCESS_RE.test(normalized)
-  )
+  return isScriptWrapperRuntime(normalized) || PYTHON_PROCESS_RE.test(normalized)
 }
 
 /** True when `processName` is the Node interpreter of an npm-installed agent (npm Codex's `node codex.js` wrapper). */

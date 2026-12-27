@@ -1,8 +1,4 @@
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import {
-  ALL_TUI_AGENTS,
-  TUI_AGENT_DISPLAY_NAMES
-} from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import {
   GENERIC_PROCESS_NAME_AGENTS,
@@ -24,10 +20,6 @@ import type {
 const WRAPPER_RETRY_INTERVAL_MS = 150
 const WRAPPER_RETRY_TIMEOUT_MS = 6_500
 
-const IDENTITY_REQUIRED_DISPLAY_NAMES = ALL_TUI_AGENTS.filter((agent) =>
-  requiresVerifiedForegroundAgent(agent)
-).map((agent) => TUI_AGENT_DISPLAY_NAMES[agent].toLowerCase())
-
 type OwnerInspection = {
   foregroundProcess: string | null
   verifiedForegroundAgent: TerminalAgent | null
@@ -46,14 +38,7 @@ type ForegroundVerification = {
 }
 
 function titleRequiresVerification(title: string | null): boolean {
-  if (!title) {
-    return false
-  }
-  if (requiresVerifiedForegroundAgent(resolveTerminalTitleAgentType(title))) {
-    return true
-  }
-  const lower = title.toLowerCase()
-  return IDENTITY_REQUIRED_DISPLAY_NAMES.some((name) => lower.includes(name))
+  return Boolean(title && requiresVerifiedForegroundAgent(resolveTerminalTitleAgentType(title)))
 }
 
 export function candidatesRequireVerification(
@@ -134,9 +119,16 @@ async function confirmRecognizedForegroundAgent(
     }
     return matched
   }
-  if (!GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
-    args.options.onObservedAgent?.(recognized.agent)
+  if (GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
+    if (
+      args.options.foregroundProcess === null &&
+      (await readVerifiedForegroundAgent(args, verifiedHint)) !== recognized.agent
+    ) {
+      return false
+    }
+    return true
   }
+  args.options.onObservedAgent?.(recognized.agent)
   return true
 }
 

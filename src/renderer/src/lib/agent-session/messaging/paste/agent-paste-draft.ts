@@ -182,7 +182,8 @@ async function sendBracketedPasteToAgent(args: {
         ptyId,
         content: args.content,
         inputKind,
-        submit: args.submit
+        submit: args.submit,
+        beforePaste
       })
       if (!evaluated.allowed) {
         return false

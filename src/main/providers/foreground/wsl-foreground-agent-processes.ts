@@ -169,24 +169,6 @@ export function parseWslForegroundProcessRows(stdout: string): WslForegroundProc
   return rows
 }
 
-function hasAncestor(
-  row: WslForegroundProcessRow,
-  predicate: (ancestor: WslForegroundProcessRow) => boolean,
-  byPid: ReadonlyMap<number, WslForegroundProcessRow>
-): boolean {
-  const seen = new Set<number>()
-  for (let current = byPid.get(row.ppid); current; current = byPid.get(current.ppid)) {
-    if (seen.has(current.pid)) {
-      return false
-    }
-    seen.add(current.pid)
-    if (predicate(current)) {
-      return true
-    }
-  }
-  return false
-}
-
 function trimCommandTokens(tokens: readonly string[], executablePath: string): string[] {
   const first = tokens[0]
   if (!first) {
@@ -207,15 +189,14 @@ export function selectWslForegroundAgentCandidate(
   if (byPid.size !== rows.length) {
     return null
   }
-  const shells = rows.filter(
-    (row) =>
-      isShellProcess(row.comm) &&
-      !hasAncestor(row, (ancestor) => isShellProcess(ancestor.comm), byPid)
-  )
+  const roots = rows.filter((row) => !byPid.has(row.ppid))
+  if (roots.length !== 1) {
+    return null
+  }
+  const root = roots[0]
   let foreground: readonly WslForegroundProcessRow[]
-  if (shells.length === 1) {
-    const shell = shells[0]
-    if (!isLiveProcessState(shell.state) || shell.tty <= 0 || shell.tpgid <= 0 || shell.pgid <= 0) {
+  if (isShellProcess(root.comm)) {
+    if (!isLiveProcessState(root.state) || root.tty <= 0 || root.tpgid <= 0 || root.pgid <= 0) {
       return null
     }
     const children = new Map<number, WslForegroundProcessRow[]>()
@@ -225,7 +206,7 @@ export function selectWslForegroundAgentCandidate(
       children.set(row.ppid, siblings)
     }
     const subtree = new Set<number>()
-    const pending = [shell.pid]
+    const pending = [root.pid]
     while (pending.length > 0) {
       const pid = pending.pop()!
       if (subtree.has(pid)) {
@@ -242,18 +223,12 @@ export function selectWslForegroundAgentCandidate(
         row.pgid > 0 &&
         row.tpgid > 0 &&
         row.pgid === row.tpgid &&
-        row.pgid === shell.tpgid &&
-        row.tty === shell.tty &&
+        row.pgid === root.tpgid &&
+        row.tty === root.tty &&
         isLiveProcessState(row.state)
     )
-  } else if (shells.length === 0) {
-    const roots = rows.filter((row) => !byPid.has(row.ppid))
-    if (roots.length !== 1) {
-      return null
-    }
-    const root = roots[0]
+  } else {
     if (
-      isShellProcess(root.comm) ||
       !isLiveProcessState(root.state) ||
       root.tty <= 0 ||
       root.pgid <= 0 ||
@@ -263,8 +238,6 @@ export function selectWslForegroundAgentCandidate(
       return null
     }
     foreground = [root]
-  } else {
-    return null
   }
   if (foreground.length === 0 || foreground.some((row) => row.commandTokens.length === 0)) {
     return null

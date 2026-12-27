@@ -250,6 +250,26 @@ describe('WSL guest foreground Step Code identity', () => {
       )
     ).toMatchObject({ pid: 500, tty: 1, pgid: 500, tpgid: 500 })
 
+    const rootWithToolShell = tableOutput([
+      rootRow,
+      tableRow({
+        pid: 501,
+        ppid: 500,
+        pgid: 500,
+        tpgid: 500,
+        start: '901',
+        comm: 'sh',
+        exe: '/bin/sh',
+        commandTokens: ['sh', '-c', 'echo hi']
+      })
+    ])
+    expect(
+      selectWslForegroundAgentCandidate(
+        parseWslForegroundProcessRows(rootWithToolShell)!,
+        'pane:root'
+      )
+    ).toMatchObject({ pid: 500, tty: 1, pgid: 500, tpgid: 500 })
+
     for (const invalidRoot of [
       tableRow({
         pid: 500,

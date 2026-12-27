@@ -473,84 +473,87 @@ describe('WSL Step Code identity probe cache', () => {
     expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
   })
 
-  it('keys the cache on effective HOME/PATH and target wrapper while ignoring unrelated env', async () => {
-    const root = await createTempDir()
-    const homeStep = path.join(root, 'test path')
-    const homeAlt = path.join(root, 'alt')
-    await writeFakeExecutable(homeStep, 'step', STEP_CODE_MARKERS)
-    await writeFakeExecutable(homeAlt, 'step', SMALLSTEP_MARKERS)
-    vi.mocked(runPreflightScriptInWsl).mockImplementation(
-      async (_target, script, timeoutMs, options = {}) => {
-        const result = await runProcess({
-          program: '/bin/sh',
-          args: ['-c', script],
-          ...(options.cwd ? { cwd: options.cwd } : {}),
-          env: { PATH: '', HOME: root, LANG: 'C' },
-          timeoutMs,
-          maxOutputBytes: options.maxOutputBytes ?? 64 * 1024
+  it.skipIf(process.platform === 'win32')(
+    'keys the cache on effective HOME/PATH and target wrapper while ignoring unrelated env',
+    async () => {
+      const root = await createTempDir()
+      const homeStep = path.join(root, 'test path')
+      const homeAlt = path.join(root, 'alt')
+      await writeFakeExecutable(homeStep, 'step', STEP_CODE_MARKERS)
+      await writeFakeExecutable(homeAlt, 'step', SMALLSTEP_MARKERS)
+      vi.mocked(runPreflightScriptInWsl).mockImplementation(
+        async (_target, script, timeoutMs, options = {}) => {
+          const result = await runProcess({
+            program: '/bin/sh',
+            args: ['-c', script],
+            ...(options.cwd ? { cwd: options.cwd } : {}),
+            env: { PATH: '', HOME: root, LANG: 'C' },
+            timeoutMs,
+            maxOutputBytes: options.maxOutputBytes ?? 64 * 1024
+          })
+          return wslResult(result.code ?? 1, {
+            stdout: result.stdout,
+            stderr: result.stderr,
+            timedOut: result.timedOut,
+            outputTruncated: result.outputTruncated ?? false
+          })
+        }
+      )
+
+      await expect(
+        probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
+          HOME: homeStep
         })
-        return wslResult(result.code ?? 1, {
-          stdout: result.stdout,
-          stderr: result.stderr,
-          timedOut: result.timedOut,
-          outputTruncated: result.outputTruncated ?? false
+      ).resolves.toBe(true)
+      await expect(
+        probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
+          HOME: homeAlt
         })
-      }
-    )
+      ).resolves.toBe(false)
+      expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
 
-    await expect(
-      probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
-        HOME: homeStep
-      })
-    ).resolves.toBe(true)
-    await expect(
-      probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
-        HOME: homeAlt
-      })
-    ).resolves.toBe(false)
-    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
+      await expect(
+        probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
+          HOME: homeStep,
+          API_KEY: 'unrelated-secret'
+        })
+      ).resolves.toBe(true)
+      expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
 
-    await expect(
-      probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
-        HOME: homeStep,
-        API_KEY: 'unrelated-secret'
-      })
-    ).resolves.toBe(true)
-    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(2)
+      await expect(
+        probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
+          HOME: homeStep,
+          PATH: root
+        })
+      ).resolves.toBe(true)
+      expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(3)
 
-    await expect(
-      probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, '~/step', [], {
-        HOME: homeStep,
-        PATH: root
-      })
-    ).resolves.toBe(true)
-    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(3)
-
-    vi.mocked(runPreflightScriptInWsl).mockResolvedValue(wslResult(0))
-    await expect(
-      probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, 'env', [
-        'API_KEY=secret-one',
-        'step'
-      ])
-    ).resolves.toBe(true)
-    await expect(
-      probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, 'env', [
-        'API_KEY=secret-two',
-        'step'
-      ])
-    ).resolves.toBe(true)
-    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(4)
-    await expect(
-      probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, 'env', [
-        'API_KEY=secret-one',
-        'other-step'
-      ])
-    ).resolves.toBe(true)
-    expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(5)
-    const scripts = vi
-      .mocked(runPreflightScriptInWsl)
-      .mock.calls.slice(3)
-      .map((call) => call[1])
-    expect(scripts.some((script) => script.includes('secret'))).toBe(false)
-  })
+      vi.mocked(runPreflightScriptInWsl).mockResolvedValue(wslResult(0))
+      await expect(
+        probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, 'env', [
+          'API_KEY=secret-one',
+          'step'
+        ])
+      ).resolves.toBe(true)
+      await expect(
+        probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, 'env', [
+          'API_KEY=secret-two',
+          'step'
+        ])
+      ).resolves.toBe(true)
+      expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(4)
+      await expect(
+        probeWslAgentExecutableIdentity('step', { distro: 'Debian' }, 'env', [
+          'API_KEY=secret-one',
+          'other-step'
+        ])
+      ).resolves.toBe(true)
+      expect(vi.mocked(runPreflightScriptInWsl)).toHaveBeenCalledTimes(5)
+      const scripts = vi
+        .mocked(runPreflightScriptInWsl)
+        .mock.calls.slice(3)
+        .map((call) => call[1])
+      expect(scripts.some((script) => script.includes('secret'))).toBe(false)
+    }
+  )
 })

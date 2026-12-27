@@ -21,6 +21,7 @@ import {
 import { resolveDeliveryDispatchCliTarget } from '../../../../../../orchestration/workers/launch/orchestration-cli-command'
 import { sendAgentTurn } from '../../../../../../orchestration/turn-delivery/send-agent-turn'
 import {
+  createReusedWorkerBriefWriteGuard,
   createWorkerBriefWriteGuard,
   sendGuardedWorkerBrief
 } from '../../../../../../terminal/wait/launched-agent-write-guard'
@@ -57,6 +58,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
+  /** The requested agent; a reused terminal's guard uses host-verified foreground identity instead. */
+  agent: string | null
   /** The process a caller's terminal must still run to be sent the brief. */
   reusedProcess?: AgentPromptExpectedBinding
   /** Takes that terminal for this worker once nothing refuses the brief: a refused start leaves it alone. */
@@ -148,7 +151,14 @@ export async function deliverWorkerDispatchPreamble(args: {
   }
   // A shell back at its prompt also reads as ready, so the brief needs the agent found in front.
   const startedAgent = args.launchedAgent ?? args.wokenAgent
-  const briefGuard = createWorkerBriefWriteGuard(runtime, startedAgent, !!startedAgent)
+  const briefGuard = startedAgent
+    ? createWorkerBriefWriteGuard(runtime, startedAgent, true)
+    : await createReusedWorkerBriefWriteGuard(runtime, terminalHandle, {
+        requestedAgent: args.agent,
+        ...(args.reusedProcess
+          ? { expectedIncarnationId: args.reusedProcess.processIncarnation }
+          : {})
+      })
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
   })

@@ -111,6 +111,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         devMode: args.devMode,
         requestId: args.requestId,
         launchedAgent: args.launchedAgent,
+        agent: args.agent,
         reusedProcess: args.reusedProcess,
         bindReusedTerminal: args.bindReusedTerminal,
         wokenAgent: args.wokenAgent,

@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { getAgentExecutableStaticIdentity } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { withPowerShellCallOperator } from '#shared/agent-launch/startup/powershell-call-operator'
@@ -5,6 +6,7 @@ import {
   quoteStartupArg,
   type AgentStartupShell
 } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { readDependencyFileStamp } from '../agent-executable/local-agent-executable-resolution'
 import { verifyLocalAgentExecutableInvocation } from './agent-executable-identity'
 import {
   configuredInvocationHead,
@@ -14,7 +16,7 @@ import {
   resolveInvocationCwd,
   type ParsedInvocation
 } from './agent-launch-command-head'
-import { buildInvocationHeadPlan } from './agent-launch-invocation-plan'
+import { buildInvocationHeadPlan, type InvocationHeadPlan } from './agent-launch-invocation-plan'
 import { resolveInvocationHeadPaths } from './agent-launch-invocation-paths'
 import { refuseStepLaunch } from './agent-launch-refusal'
 import { resolveWslInvocationHeadPaths, type WslAgentLaunchTarget } from './agent-launch-wsl-paths'
@@ -25,6 +27,8 @@ export type AgentLaunchExecutableInput = {
   /** Effective launch command metadata when it differs from the provider command. */
   launchCommand?: string
   agentCommand?: string
+  /** Current configured command used to re-resolve a recorded pinned head whose target disappeared. */
+  configuredAgentCommand?: string
   platform: NodeJS.Platform
   shell: AgentStartupShell
   env: NodeJS.ProcessEnv
@@ -76,9 +80,103 @@ function rewriteRelatedCommand(
   return rewriteInvocation(command, invocation, shell, rolePaths)
 }
 
+async function recordedHeadTargetMissing(
+  plan: InvocationHeadPlan,
+  platform: NodeJS.Platform
+): Promise<boolean> {
+  const api = platform === 'win32' ? path.win32 : path.posix
+  for (const token of [plan.outer.token, plan.inner?.spec.token, plan.script?.spec.token]) {
+    if (!token || !api.isAbsolute(token)) {
+      continue
+    }
+    const stamp = await readDependencyFileStamp(token)
+    if (stamp?.kind === 'missing') {
+      return true
+    }
+  }
+  return false
+}
+
+function replaceInvocationHeadTokens(
+  command: string,
+  shell: AgentStartupShell,
+  platform: NodeJS.Platform,
+  agent: TuiAgent,
+  configured: ReturnType<typeof configuredInvocationHead>,
+  tokens: readonly string[]
+): string {
+  const invocation = parseInvocation(command, shell, { platform, configured })
+  const located = locateInvocationHead(invocation, shell, agent, configured)
+  const startIndex = invocation.programIndex
+  const endIndex = startIndex + located.headTokenCount - 1
+  const startSpan = invocation.spans[startIndex]
+  const endSpan = invocation.spans[endIndex]
+  if (!startSpan || !endSpan) {
+    refuseStepLaunch('launch command executable syntax is unsupported')
+  }
+  const replacement = tokens.map((token) => quoteStartupArg(token, shell)).join(' ')
+  const inner = `${invocation.inner.slice(0, startSpan.start)}${replacement}${invocation.inner.slice(endSpan.end)}`
+  return `${command.slice(0, invocation.sliceStart)}${withPowerShellCallOperator(inner, shell)}${command.slice(invocation.sliceEnd)}`
+}
+
+async function recoverMissingRecordedHead(
+  input: AgentLaunchExecutableInput,
+  platform: NodeJS.Platform,
+  configured: ReturnType<typeof configuredInvocationHead>
+): Promise<AgentLaunchExecutableResult | null> {
+  const configuredHead = configuredInvocationHead(
+    input.agent,
+    input.configuredAgentCommand?.trim() || undefined,
+    platform
+  )
+  const tokens = configuredHead.hasAgentCommand
+    ? [configuredHead.command, ...(configuredHead.wrapperPrefix ?? [])]
+    : [configuredHead.command]
+  let command: string
+  let launchCommand: string | undefined
+  let agentCommand: string | undefined
+  try {
+    const rewrite = (value: string): string =>
+      replaceInvocationHeadTokens(value, input.shell, platform, input.agent, configured, tokens)
+    command = rewrite(input.command)
+    launchCommand =
+      input.launchCommand === undefined
+        ? undefined
+        : input.launchCommand === input.command
+          ? command
+          : rewrite(input.launchCommand)
+    agentCommand = input.agentCommand === undefined ? undefined : rewrite(input.agentCommand)
+  } catch {
+    return null
+  }
+  if (
+    command === input.command &&
+    launchCommand === input.launchCommand &&
+    agentCommand === input.agentCommand
+  ) {
+    return null
+  }
+  return await canonicalizeAgentLaunchExecutableInternal(
+    {
+      ...input,
+      command,
+      ...(launchCommand !== undefined ? { launchCommand } : {}),
+      ...(agentCommand !== undefined ? { agentCommand } : {})
+    },
+    false
+  )
+}
+
 /** Canonicalize an identity-probed agent launch to verified absolute executable paths before spawn. */
-export async function canonicalizeAgentLaunchExecutable(
+export function canonicalizeAgentLaunchExecutable(
   input: AgentLaunchExecutableInput
+): Promise<AgentLaunchExecutableResult> {
+  return canonicalizeAgentLaunchExecutableInternal(input, true)
+}
+
+async function canonicalizeAgentLaunchExecutableInternal(
+  input: AgentLaunchExecutableInput,
+  allowRecordedHeadFallback: boolean
 ): Promise<AgentLaunchExecutableResult> {
   const unchanged = (): AgentLaunchExecutableResult => ({
     command: input.command,
@@ -94,6 +192,16 @@ export async function canonicalizeAgentLaunchExecutable(
   const located = locateInvocationHead(invocation, input.shell, input.agent, configured)
   const setupEnv = readPrefixEnvAssignments(input.command, invocation.sliceStart, input.shell)
   const plan = buildInvocationHeadPlan({ located, configured, setupEnv, platform })
+  if (
+    allowRecordedHeadFallback &&
+    !input.wsl &&
+    (await recordedHeadTargetMissing(plan, platform))
+  ) {
+    const recovered = await recoverMissingRecordedHead(input, platform, configured)
+    if (recovered) {
+      return recovered
+    }
+  }
   let rolePaths: Map<number, string>
 
   if (input.wsl) {

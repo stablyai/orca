@@ -17,7 +17,6 @@ const SYSTEM_PATH = '/usr/bin:/bin'
 function buildGuestPathResolutionLines(variable: string): string[] {
   return [
     `case "$${variable}" in`,
-    `  \\~/*) ${variable}="$HOME/\${${variable}#?}" ;;`,
     '  /*) ;;',
     `  *) ${variable}="\${_orca_verify_cwd%/}/$${variable}" ;;`,
     'esac'
@@ -25,7 +24,7 @@ function buildGuestPathResolutionLines(variable: string): string[] {
 }
 
 function needsGuestCwd(token: string): boolean {
-  return !token.startsWith('/') && !token.startsWith('~/')
+  return !token.startsWith('/')
 }
 
 function buildEnvFileCheckLines(
@@ -70,6 +69,10 @@ function buildLiveCheckLines(): string[] {
     '  [ "$6" = "$_orca_verify_tpgid" ] || return 1',
     '  x=$(readlink "/proc/$_orca_verify_pid/exe" 2>/dev/null) || return 1',
     '  [ "$x" = "$_orca_verify_exe" ] || return 1',
+    '  if [ -n "${_orca_verify_argv_b64-}" ]; then',
+    '    _orca_live_argv=$(head -c "$_orca_verify_argv_bytes" "/proc/$_orca_verify_pid/cmdline" 2>/dev/null | base64 | tr -d \'\\n\') || return 1',
+    '    [ "$_orca_live_argv" = "$_orca_verify_argv_b64" ] || return 1',
+    '  fi',
     '  tr \'\\0\' \'\\n\' < "/proc/$_orca_verify_pid/environ" 2>/dev/null | grep -Fx "ORCA_PANE_KEY=$_orca_verify_pane" >/dev/null 2>&1 || return 1',
     '}'
   ]
@@ -121,7 +124,8 @@ export function buildWslForegroundVerificationScript(
       args.commandTokens.slice(1)
     )
     const scriptToken = wrapperPrefix?.at(-1)
-    if (!wrapperPrefix || !scriptToken) {
+    const argvHead = args.commandTokens[0]
+    if (!wrapperPrefix || !scriptToken || !argvHead) {
       return null
     }
     if (needsGuestCwd(scriptToken) && !args.cwd) {
@@ -131,7 +135,11 @@ export function buildWslForegroundVerificationScript(
     if (!envFileLines) {
       return null
     }
+    const argvPrefix = [argvHead, ...wrapperPrefix]
+    const argvBytes = Buffer.from(`${argvPrefix.join('\0')}\0`, 'utf8')
     lines.push(
+      `_orca_verify_argv_b64=${quotePosixShell(argvBytes.toString('base64'))}`,
+      `_orca_verify_argv_bytes=${quotePosixShell(String(argvBytes.length))}`,
       `_orca_static_script=${quotePosixShell(scriptToken)}`,
       ...buildGuestPathResolutionLines('_orca_static_script'),
       ...envFileLines,

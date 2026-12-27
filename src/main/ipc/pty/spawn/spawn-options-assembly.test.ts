@@ -1,4 +1,4 @@
-import { chmod, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -163,6 +163,65 @@ describe.skipIf(process.platform === 'win32')('Step launch verification in spawn
       expect(adopted.stepLaunchVerified).toBe(false)
     } finally {
       await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('re-resolves a recorded pinned Step head whose target disappeared', async () => {
+    const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-step-restore-')))
+    try {
+      const content =
+        "#!/bin/sh\n: <<'__M__'\nAI coding assistant\n~/.stepcode/config.toml\n__M__\n"
+      const versionA = path.join(root, 'version-a')
+      const versionB = path.join(root, 'version-b')
+      await mkdir(versionA)
+      await mkdir(versionB)
+      const stepA = path.join(versionA, 'step')
+      const stepB = path.join(versionB, 'step')
+      await writeFile(stepA, content, 'utf8')
+      await writeFile(stepB, content, 'utf8')
+      await chmod(stepA, 0o755)
+      await chmod(stepB, 0o755)
+      const current = path.join(root, 'current')
+      await symlink(versionA, current, 'dir')
+      const env = { PATH: [current, '/usr/bin', '/bin'].join(path.delimiter), HOME: root }
+      const launchConfig: SleepingAgentLaunchConfig = {
+        agentCommand: 'step --model step-5',
+        agentArgs: '',
+        agentEnv: {}
+      }
+      const first = await assemble({
+        args: { cols: 80, rows: 24, launchAgent: 'step', launchConfig },
+        env,
+        launchCommand: "step --model step-5 -- 'hello world'",
+        cwd: root
+      })
+      expect(first.stepLaunchVerified).toBe(true)
+      expect(first.spawnOptions.command).toContain(quoteStartupArg(stepA, 'posix'))
+      expect(first.launchConfigAgentCommand).toBe(
+        `${quoteStartupArg(stepA, 'posix')} --model step-5`
+      )
+
+      await rm(versionA, { recursive: true, force: true })
+      await unlink(current)
+      await symlink(versionB, current, 'dir')
+      const restored = await assemble({
+        args: {
+          cols: 80,
+          rows: 24,
+          launchAgent: 'step',
+          launchConfig: { ...launchConfig, agentCommand: first.launchConfigAgentCommand }
+        },
+        env,
+        launchCommand: first.spawnOptions.command,
+        cwd: root
+      })
+      expect(restored.stepLaunchVerified).toBe(true)
+      expect(restored.spawnOptions.command).toContain(quoteStartupArg(stepB, 'posix'))
+      expect(restored.launchConfigAgentCommand).toBe(
+        `${quoteStartupArg(stepB, 'posix')} --model step-5`
+      )
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   })
 })
