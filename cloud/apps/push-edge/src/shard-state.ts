@@ -23,6 +23,10 @@ export type QueuedAlert = {
   host: string
   registrationId: string
   notification: PushNotification
+  // Loaded from storage, which has neither its text nor its IDs, only these two hashes of them.
+  general?: true
+  collapseId: string
+  dismissal?: string
   receipt?: string
   at: number
   // Breaks ties between alerts accepted in the same millisecond.
@@ -199,12 +203,14 @@ export class ShardState {
     return times.length
   }
 
-  isDismissed(host: string, notification: PushNotification): boolean {
-    if (notification.kind === 'dismiss' || !notification.notificationId) {
+  isDismissed({
+    dismissal,
+    notification
+  }: Pick<QueuedAlert, 'dismissal' | 'notification'>): boolean {
+    if (notification.kind === 'dismiss' || !dismissal) {
       return false
     }
-    const key = dismissalKey(host, notification.notificationEpoch, notification.notificationId)
-    return (this.dismissals.get(key)?.seq ?? -1) >= notification.notificationSeq
+    return (this.dismissals.get(dismissal)?.seq ?? -1) >= notification.notificationSeq
   }
 
   queuedFor(registrationId: string): Iterable<QueuedAlert> {
