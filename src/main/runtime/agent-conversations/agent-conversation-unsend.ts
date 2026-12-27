@@ -2,9 +2,10 @@ import type {
   AgentSendChatTarget,
   AgentUnsendResult,
   AgentWaitVerdict
-} from '../../../shared/agent-conversations/agent-conversation-contracts'
-import { agentSendResultSchema } from '../../../shared/agent-conversations/agent-send-receipt-schema'
-import { structuredAgentSessionPayloadFingerprint } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import { agentSendResultSchema } from '#shared/agent-conversations/agent-send-receipt-schema'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import type { RpcContext } from '../rpc/core'
@@ -67,9 +68,12 @@ export async function unsendToAgentConversation(
     return unknown('context_replaced', orcaSessionId)
   }
   if (observed.card) {
+    if (agentSessionSendBodyFingerprint(chat.sessionId, observed.card.body) !== chat.fingerprint) {
+      return unknown('edited', orcaSessionId)
+    }
     const removed = await removeQueuedCard(host, chat, callerFingerprint)
-    if (removed === 'removed' || removed === 'already_started') {
-      return { status: removed, requestId, orcaSessionId }
+    if (removed === 'removed') {
+      return { status: 'removed', requestId, orcaSessionId }
     }
     if (removed !== 'disposed') {
       return unknown(removed, orcaSessionId)
@@ -99,6 +103,7 @@ async function removeQueuedCard(
     { callerKey: agentSendCallerKey(callerFingerprint) },
     {
       messageId,
+      expectedBodyFingerprint: chat.fingerprint,
       envelope: {
         sessionId,
         clientOperationId: mintAgentSessionOperationId(Date.now()),
@@ -112,13 +117,15 @@ async function removeQueuedCard(
     }
   )
   if (!result.ok) {
-    return result.refusal.code
+    return result.refusal.message === 'The queued message was edited; it was not removed.'
+      ? 'edited'
+      : result.refusal.code
   }
   if (result.value.deleted) {
     return 'removed'
   }
   // Another caller or an earlier unsend already removed it; the journal says where it went.
-  return result.value.disposition === 'dispatched' ? 'already_started' : 'disposed'
+  return 'disposed'
 }
 
 function classifyVerdict(
@@ -130,7 +137,9 @@ function classifyVerdict(
     case 'done':
       return { status: 'already_finished', requestId, orcaSessionId }
     case 'timed_out':
-      return { status: 'already_started', requestId, orcaSessionId }
+      return verdict.stage === 'turn_running'
+        ? { status: 'already_started', requestId, orcaSessionId }
+        : { status: 'unknown', requestId, orcaSessionId, reason: verdict.stage }
     case 'unproven':
       return verdict.reason === 'removed'
         ? { status: 'removed', requestId, orcaSessionId }

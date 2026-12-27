@@ -252,6 +252,31 @@ it('an edited card never completes as the message that was sent', async () => {
   expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'unproven', reason: 'edited' })
 })
 
+it('unsend leaves a card that was edited before it ran', async () => {
+  const { send, agentUnsend, rig: current } = await start()
+  await liveTurn(current, 'person-turn')
+  const sent = receiptOf(await send(REQUEST_A, 'original'))
+  const fields = {
+    messageId: sent.chat.operationId,
+    text: 'edited',
+    expectedBodyFingerprint: sent.chat.fingerprint
+  }
+  expect(
+    await current.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+      ...fields,
+      envelope: current.envelope(fields, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+    })
+  ).toMatchObject({ ok: true })
+
+  expect(await agentUnsend(REQUEST_A)).toEqual({
+    status: 'unknown',
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT,
+    reason: 'edited'
+  })
+  expect((await current.drafts()).map((card) => card.messageId)).toEqual([sent.chat.operationId])
+})
+
 it('unsend removes only the caller’s own waiting message and is safe to repeat', async () => {
   const { send, agentUnsend, rig: current } = await start()
   await liveTurn(current, 'person-turn')
@@ -282,6 +307,12 @@ it('unsend reports already_started and already_finished once the message leaves 
 
   await writeTurn(current, person, 'person-turn', 'completed', 'success')
   const handoff = await handoffOf(current, sent.chat.operationId)
+  expect(await agentUnsend(REQUEST_A)).toEqual({
+    status: 'unknown',
+    requestId: REQUEST_A,
+    orcaSessionId: CHAT,
+    reason: 'submitted'
+  })
   await current.settleAccepted(handoff, 'sent-turn')
   await writeTurn(current, handoff, 'sent-turn', 'running')
   expect(await agentUnsend(REQUEST_A)).toEqual({

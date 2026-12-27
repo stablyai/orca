@@ -20,6 +20,7 @@ import {
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { refusingNewerOrcaJournal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   journalRowReceiptResult,
@@ -99,7 +100,12 @@ function queuedCardLeavesProvider(
   return queuedPick.queuedCardPicksOtherAgent(record, card, released && !card.body.command)
 }
 
-type QueuedAction = { envelope: AgentSessionMutationEnvelope; messageId: string }
+type QueuedAction = {
+  envelope: AgentSessionMutationEnvelope
+  messageId: string
+  /** When set, the delete refuses unless the card still carries this body fingerprint. */
+  expectedBodyFingerprint?: string
+}
 
 /** Override FIFO/hold/working policy only, never send/prompt safety gates; link via queuedMessageId. */
 export async function sendQueuedStructuredAgentMessage(
@@ -295,6 +301,12 @@ export function deleteQueuedStructuredAgentMessage(
       }
       if (row.state === 'withdrawn') {
         return { ok: true, value: { deleted: false, messageId, disposition: 'withdrawn' } }
+      }
+      if (
+        params.expectedBodyFingerprint !== undefined &&
+        agentSessionSendBodyFingerprint(ctx.sessionId, row.body) !== params.expectedBodyFingerprint
+      ) {
+        return invalid('The queued message was edited; it was not removed.')
       }
       // Withdrawal commits wake delivery; removing a returned head can unblock later cards.
       const withdrawn = await ctx.journal.queuedMessages.withdraw(
