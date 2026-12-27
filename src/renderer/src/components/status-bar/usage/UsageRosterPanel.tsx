@@ -271,7 +271,9 @@ export function UsageRosterPanel({
       return typeof retryAtMs === 'number' && Number.isFinite(retryAtMs)
         ? [...resets, retryAtMs]
         : resets
-    })
+    }),
+    true,
+    true // Submenus also show ages, such as "Last read 5m ago".
   )
   // Why primary-only: a spent Fable/MCP window must not push a healthy provider to the top.
   const sorted = sortUsageRosterProviders(
