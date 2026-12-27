@@ -40,6 +40,7 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "워크스페이스 카드를 두 번 클릭하여 세부 정보 열기",
     "pages": {
       "groups": {
         "agents": "에이전트",

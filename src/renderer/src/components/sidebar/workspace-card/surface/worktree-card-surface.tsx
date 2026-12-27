@@ -1,4 +1,5 @@
 import React from 'react'
+import { isEventTargetInsideCurrentTarget } from '../controller/worktree-card-dom-events'
 import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/sidebar/rows/BotRowText'
 import { LoaderCircle } from 'lucide-react'
 
@@ -43,6 +44,39 @@ function trackGridTransition(event: React.TransitionEvent<HTMLDivElement>): void
     event.target instanceof HTMLElement
   ) {
     event.target.toggleAttribute('data-card-expanding', event.type === 'transitionrun')
+  }
+}
+
+function workspaceDetailsGesture(
+  card: WorktreeCardController,
+  isWindowMarker: boolean
+): React.MouseEventHandler<HTMLDivElement> | undefined {
+  if (
+    card.settings?.doubleClickWorkspaceDetails !== true ||
+    card.affiliateListMode ||
+    isWindowMarker ||
+    card.isDeleting ||
+    card.titleRenaming ||
+    card.isMultiSelected
+  ) {
+    return undefined
+  }
+  return (event) => {
+    if (
+      event.button !== 0 ||
+      event.altKey ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      !isEventTargetInsideCurrentTarget(event.currentTarget, event.target) ||
+      (event.target instanceof Element &&
+        event.target.closest(
+          'button, a, input, textarea, select, [contenteditable="true"], [role="button"]'
+        ))
+    ) {
+      return
+    }
+    card.openWorkspaceDetails()
   }
 }
 
@@ -162,6 +196,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       data-worktree-lineage-drop-target={isLineageDropTarget || undefined}
       data-worktree-card-menu-open={card.detailsHoverControl.contextMenuOpen ? 'true' : undefined}
       onClick={handleClick}
+      onDoubleClick={workspaceDetailsGesture(card, isWindowMarker)}
       onPointerDown={affiliateListMode ? undefined : handlePointerDown}
       onPointerEnter={affiliateListMode ? undefined : handlePointerEnter}
       onPointerLeave={affiliateListMode ? undefined : handlePointerLeave}

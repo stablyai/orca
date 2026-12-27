@@ -1160,6 +1160,7 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "Details per Doppelklick auf die Arbeitsbereichskarte öffnen",
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

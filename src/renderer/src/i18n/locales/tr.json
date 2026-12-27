@@ -1153,6 +1153,7 @@
     "refreshingDetails": "Kontrol ayrıntıları yenileniyor…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "Ayrıntıları açmak için çalışma alanı kartına çift tıkla",
     "pages": {
       "groups": {
         "agents": "Ajanlar",

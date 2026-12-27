@@ -2177,6 +2177,7 @@
     }
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "Clicar duas vezes no cartão do espaço de trabalho para abrir os detalhes",
     "pages": {
       "groups": {
         "agents": "Agentes",

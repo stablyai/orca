@@ -1160,6 +1160,7 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "按兩下工作區卡片開啟詳細資料",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

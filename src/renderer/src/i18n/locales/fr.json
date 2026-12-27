@@ -697,6 +697,7 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "Double-cliquer sur la carte d’un espace de travail pour ouvrir ses détails",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

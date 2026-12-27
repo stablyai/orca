@@ -40,6 +40,7 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "ワークスペースカードをダブルクリックして詳細を開く",
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

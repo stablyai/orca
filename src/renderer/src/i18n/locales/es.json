@@ -40,6 +40,7 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "doubleClickWorkspaceDetails": "Hacer doble clic en la tarjeta de un espacio de trabajo para abrir sus detalles",
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",
