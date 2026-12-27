@@ -19,16 +19,26 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function focusEditor(readOnly: boolean): monaco.editor.IStandaloneCodeEditor {
+function createHost(): HTMLElement {
   const host = document.createElement('div')
   document.body.append(host)
-  const editor = monaco.editor.create(host, { value: 'text', overviewRulerLanes: 0, readOnly })
+  return host
+}
+
+function focusEditor(
+  options: monaco.editor.IStandaloneEditorConstructionOptions
+): monaco.editor.IStandaloneCodeEditor {
+  const editor = monaco.editor.create(createHost(), {
+    value: 'text',
+    overviewRulerLanes: 0,
+    ...options
+  })
   editor.focus()
   return editor
 }
 
 it('does not report dictation as landed when a read-only editor drops it', async () => {
-  const editor = focusEditor(true)
+  const editor = focusEditor({ readOnly: true })
   const target = captureInsertionTarget()
 
   expect(target && (await insertText('hello', target))).toBe(false)
@@ -36,9 +46,34 @@ it('does not report dictation as landed when a read-only editor drops it', async
 })
 
 it('leaves large pastes and app shortcuts to the editor instead of claiming its textarea', () => {
-  focusEditor(false)
+  focusEditor({})
 
   expect(document.activeElement?.matches('textarea.inputarea')).toBe(true)
   expect(findOwnedTextControlPasteTarget()).toBeNull()
   expect(isEditableTarget(document.activeElement)).toBe(false)
+})
+
+it('keeps text-field shortcuts and paste for an editor that already chose textarea input', () => {
+  focusEditor({ editContext: false })
+
+  expect(document.activeElement?.matches('textarea.inputarea')).toBe(true)
+  expect(findOwnedTextControlPasteTarget()).toBe(document.activeElement)
+  expect(isEditableTarget(document.activeElement)).toBe(true)
+})
+
+it('gives the modified side of a diff the same textarea handling as a file editor', () => {
+  const diff = monaco.editor.createDiffEditor(createHost(), {
+    overviewRulerLanes: 0,
+    renderOverviewRuler: false
+  })
+  diff.setModel({
+    original: monaco.editor.createModel('before'),
+    modified: monaco.editor.createModel('after')
+  })
+  diff.getModifiedEditor().focus()
+
+  expect(document.activeElement?.matches('textarea.inputarea')).toBe(true)
+  expect(findOwnedTextControlPasteTarget()).toBeNull()
+  expect(isEditableTarget(document.activeElement)).toBe(false)
+  diff.dispose()
 })
