@@ -286,7 +286,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         context,
         'terminal',
         params.terminal,
-        () => context.runtime.closeTerminal(params.terminal)
+        () => context.runtime.parts.tabClose.closeTerminal(params.terminal)
       )
     })
   }),
@@ -301,7 +301,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
         context,
         'terminal-tab',
         params.terminal,
-        () => context.runtime.closeTerminalTab(params.terminal)
+        () => context.runtime.parts.tabClose.closeTerminalTab(params.terminal)
       )
     })
   }),

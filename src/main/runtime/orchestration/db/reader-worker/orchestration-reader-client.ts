@@ -204,6 +204,16 @@ export function orchestrationReader(): OrchestrationReaderClient {
   return shared
 }
 
+/** Stops waiting for a read once its signal aborts; one already running still finishes. */
+export function readUntilAborted<T>(read: Promise<T>, signal: AbortSignal): Promise<T> {
+  return Promise.race([
+    read,
+    new Promise<never>((_, reject) => {
+      signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+    })
+  ])
+}
+
 /** At quit, before the file is replaced: the thread's idle connection would otherwise keep it open. */
 export async function closeOrchestrationReader(): Promise<void> {
   const client = shared

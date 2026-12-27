@@ -40,6 +40,19 @@ it('joins wrapped lines to the nested item they follow and keeps their styles an
   expect(spans).toEqual([{ start, end: start + 'Friday'.length, bold: true }])
 })
 
+it('keeps a style, link or code span that wraps onto the next line', async () => {
+  const { text, spans } = await markdownToDocText(
+    'Ship **on\nFriday** per [the release\nplan](https://a.b) with `npm\npublish`.'
+  )
+
+  expect(text).toBe('Ship on Friday per the release plan with npm publish.')
+  expect(spans).toEqual([
+    { start: 5, end: 14, bold: true },
+    { start: 19, end: 35, link: 'https://a.b' },
+    { start: 41, end: 52, code: true }
+  ])
+})
+
 it('ends a wrapped list item where the next block starts', async () => {
   const { text, paragraphs } = await markdownToDocText(
     [
@@ -93,4 +106,25 @@ it('ends a wrapped list item where the next block starts', async () => {
     'bullet',
     null
   ])
+})
+
+it('turns a paragraph underlined with = or - into a heading', async () => {
+  const { text, paragraphs } = await markdownToDocText(
+    ['Release *notes*', '=====', 'What', 'changed', '---', 'Body'].join('\n')
+  )
+
+  expect(text).toBe('Release notes\nWhat changed\nBody')
+  expect(paragraphs.map((paragraph) => paragraph.heading)).toEqual([1, 2, undefined])
+})
+
+it.each([
+  { markdown: 'Intro\n\n---\n- item\n---\n> quote\n---\nEnd', text: 'Intro\nitem\nquote\nEnd' },
+  { markdown: '- item\n\n  more\n---\nEnd', text: 'item\nmore\nEnd' },
+  { markdown: 'a | b\n--- | ---\n1 | 2\n---\nEnd', text: 'a | b\n1 | 2\nEnd' },
+  { markdown: '---\ntitle: Plan\n---\nEnd', text: 'title: Plan\nEnd' }
+])('keeps --- a divider in $markdown', async ({ markdown, text }) => {
+  const converted = await markdownToDocText(markdown)
+
+  expect(converted.text).toBe(text)
+  expect(converted.paragraphs.some((paragraph) => paragraph.heading)).toBe(false)
 })
