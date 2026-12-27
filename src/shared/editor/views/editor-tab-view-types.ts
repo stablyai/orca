@@ -89,6 +89,8 @@ export type EditorTabView =
   | { mode: 'edit'; conflict?: OpenConflictMetadata }
   | {
       mode: 'diff'
+      /** The repository inside the workspace this diff belongs to; absent reads the workspace root. */
+      repoPath?: string
       diffSource?: DiffSource
       branchCompare?: BranchCompareSnapshot
       commitCompare?: CommitCompareSnapshot
