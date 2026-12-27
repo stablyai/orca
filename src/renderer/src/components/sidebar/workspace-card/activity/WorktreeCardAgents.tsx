@@ -17,7 +17,7 @@ import { CompactAgentRow } from './worktree-card-compact-agent-row'
 import { revealCompactAgentCard } from '../../worktree-list/navigation/worktree-sidebar-reveal'
 import { useWorktreeAgentExpansionState } from './worktree-card-agents-expansion-state'
 import { useTranslate } from '@/i18n/use-translate'
-import { useWorktreeAgentActivation } from './use-worktree-agent-activation'
+import { useWorktreeAgentActivation } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import {
   useIsWorktreePickingSendTarget,
   useWorktreeAgentSendTargets
@@ -25,7 +25,7 @@ import {
 import { opensClaudeParentConversation } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { IdleChildAgentGroupRow } from './worktree-card-idle-child-agents'
 import type { AgentChildren } from '@/store/slices/agent-status/projection/agent-row-display-model'
-import type { DashboardAgentRow as AgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow as AgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
 const stopBubble = (event: React.SyntheticEvent) => event.stopPropagation()
 type Props = {

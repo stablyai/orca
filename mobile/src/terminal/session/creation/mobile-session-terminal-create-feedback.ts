@@ -1,16 +1,16 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { triggerError } from '../../../platform/haptics/haptics'
 import { toastContent, type ToastContent } from '../../../components/feedback/toast-content'
 import { terminalCreateCopy } from './mobile-session-terminal-create-copy'
 import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../../../src/shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { translate } from '../../../i18n/mobile-i18n'
-import type { MobileSessionAttachmentsModel } from '../../../files/attachments/use-mobile-session-attachments'
 import type { MobileSessionTerminalCreateOptions } from './mobile-session-terminal-create-request'
 
 export function createMobileSessionTerminalCreateFeedback(args: {
   sourceFork: MobileSessionTerminalCreateOptions['sourceChatFork']
   isCurrent: () => boolean
-  setCreateError: MobileSessionAttachmentsModel['setCreateError']
-  showToast: MobileSessionAttachmentsModel['showToast']
+  setCreateError: MobileSessionGroups['creation']['setCreateError']
+  showToast: MobileSessionGroups['feedback']['showToast']
   options: MobileSessionTerminalCreateOptions | undefined
 }) {
   const { sourceFork, isCurrent, setCreateError, showToast, options } = args

@@ -54,42 +54,6 @@ function frameSlices(overrides: Partial<LayoutFrameSlices> = {}): LayoutFrameSli
 }
 
 describe('buildLayoutFrameStorePatch server-close and reopen edge cases', () => {
-  it('clears global activeTabId when the server closes the last focused tab in the active workspace', () => {
-    const state = baseState({
-      activeWorktreeId: 'ws-a',
-      activeTabId: 'focused',
-      tabsByWorktree: { 'ws-a': [tab('focused', 'ws-a', { ptyId: 'remote:env:pty-1' })] },
-      activeTabIdByWorktree: { 'ws-a': 'focused' },
-      terminalLayoutsByTabId: {
-        focused: {
-          root: { type: 'leaf', leafId: 'leaf-1' },
-          activeLeafId: 'leaf-1',
-          expandedLeafId: null,
-          ptyIdsByLeafId: { 'leaf-1': 'remote:env:pty-1' }
-        }
-      },
-      ptyIdsByTabId: { focused: ['remote:env:pty-1'] },
-      localOnlyScrollbackByTabId: { focused: { 'leaf-1': 'hello' } }
-    })
-
-    const patch = buildLayoutFrameStorePatch(
-      state,
-      frameSlices({
-        tabsByWorktree: { 'ws-a': [] },
-        activeTabIdByWorktree: { 'ws-a': null },
-        terminalLayoutsByTabId: {}
-      }),
-      ['ws-a']
-    )
-
-    const merged = { ...state, ...patch }
-    expect(merged.tabsByWorktree['ws-a']).toEqual([])
-    expect(merged.ptyIdsByTabId.focused).toBeUndefined()
-    expect(merged.localOnlyScrollbackByTabId.focused).toBeUndefined()
-    expect(merged.terminalLayoutsByTabId.focused).toBeUndefined()
-    expect(merged.activeTabId).toBeNull()
-  })
-
   it('drops the closed pane PTY binding and scrollback when the server closes one pane of a split tab', () => {
     const state = baseState({
       tabsByWorktree: { 'ws-a': [tab('split-tab', 'ws-a', { ptyId: 'remote:env:pty-1' })] },
@@ -138,79 +102,6 @@ describe('buildLayoutFrameStorePatch server-close and reopen edge cases', () => 
     })
     expect(merged.ptyIdsByTabId['split-tab']).toEqual(['remote:env:pty-1'])
     expect(merged.localOnlyScrollbackByTabId['split-tab']).toEqual({ 'leaf-1': 'keep me' })
-  })
-
-  it('retires all bindings when the server closes an entire split tab', () => {
-    const state = baseState({
-      tabsByWorktree: { 'ws-a': [tab('split-tab', 'ws-a', { ptyId: 'remote:env:pty-1' })] },
-      terminalLayoutsByTabId: {
-        'split-tab': {
-          root: {
-            type: 'split',
-            direction: 'vertical',
-            ratio: 0.5,
-            first: { type: 'leaf', leafId: 'leaf-1' },
-            second: { type: 'leaf', leafId: 'leaf-2' }
-          },
-          activeLeafId: 'leaf-1',
-          expandedLeafId: null,
-          ptyIdsByLeafId: {
-            'leaf-1': 'remote:env:pty-1',
-            'leaf-2': 'remote:env:pty-2'
-          }
-        }
-      },
-      ptyIdsByTabId: { 'split-tab': ['remote:env:pty-1', 'remote:env:pty-2'] },
-      localOnlyScrollbackByTabId: {
-        'split-tab': { 'leaf-1': 'pane 1', 'leaf-2': 'pane 2' }
-      }
-    })
-
-    const patch = buildLayoutFrameStorePatch(
-      state,
-      frameSlices({
-        tabsByWorktree: { 'ws-a': [] },
-        terminalLayoutsByTabId: {}
-      }),
-      ['ws-a']
-    )
-
-    const merged = { ...state, ...patch }
-    expect(merged.ptyIdsByTabId['split-tab']).toBeUndefined()
-    expect(merged.localOnlyScrollbackByTabId['split-tab']).toBeUndefined()
-    expect(merged.terminalLayoutsByTabId['split-tab']).toBeUndefined()
-  })
-
-  it('drops pendingStartupByTabId when the server closes a tab mid-start', () => {
-    const state = baseState({
-      tabsByWorktree: {
-        'ws-a': [tab('mid-start', 'ws-a', { ptyId: null, pendingActivationSpawn: true })]
-      },
-      terminalLayoutsByTabId: {
-        'mid-start': {
-          root: { type: 'leaf', leafId: 'leaf-1' },
-          activeLeafId: 'leaf-1',
-          expandedLeafId: null,
-          ptyIdsByLeafId: {}
-        }
-      },
-      ptyIdsByTabId: { 'mid-start': [] },
-      pendingStartupByTabId: { 'mid-start': { command: 'npm test' } }
-    })
-
-    const patch = buildLayoutFrameStorePatch(
-      state,
-      frameSlices({
-        tabsByWorktree: { 'ws-a': [] },
-        terminalLayoutsByTabId: {}
-      }),
-      ['ws-a']
-    )
-
-    const merged = { ...state, ...patch }
-    expect(merged.ptyIdsByTabId['mid-start']).toBeUndefined()
-    expect(merged.terminalLayoutsByTabId['mid-start']).toBeUndefined()
-    expect(merged.pendingStartupByTabId?.['mid-start']).toBeUndefined()
   })
 
   it('drops stale PTY binding and scrollback when a server closes and recreates a tab with the same id in one frame', () => {

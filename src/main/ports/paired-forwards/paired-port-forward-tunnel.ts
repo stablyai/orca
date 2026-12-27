@@ -5,7 +5,7 @@ import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../shared/remote-
 import { PairedRuntimeBrowserNetworkTransport } from '../../browser/network/execution-routes/paired-runtime-browser-network-transport'
 import type { BrowserNetworkTunnelClient } from '../../browser/network/tunnels/browser-network-tunnel-client'
 import type { BrowserNetworkTunnelDuplex } from '../../browser/network/tunnels/browser-network-tunnel-duplex'
-import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
+import { runtimeHostKeyFingerprint } from '../../runtime/environments/catalog/runtime-environment-host-key'
 import { PHONE_RELAY_OPEN_BUDGET_MS } from '../../../shared/remote-runtime/recipe-vm-wake'
 import {
   BrowserNetworkTunnelOutboundMemoryBudgetRegistry,

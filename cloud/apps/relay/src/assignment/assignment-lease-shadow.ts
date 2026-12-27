@@ -2,12 +2,15 @@ import { percentile } from '../observability/relay-observability.js'
 import { classifyAssignmentLease, type AssignmentLeaseClass } from './assignment-lease.js'
 
 // Compare enforce’s hypothetical lease verdict with the authoritative DB answer; agree/disagree exposes valid leases the DB refuses before lease-only admission.
-export type AssignmentLeaseShadowClass = Exclude<AssignmentLeaseClass, 'valid'> | 'agree' | 'disagree'
+export type AssignmentLeaseShadowClass =
+  | Exclude<AssignmentLeaseClass, 'valid'>
+  | 'agree'
+  | 'disagree'
 
 export const ASSIGNMENT_LEASE_SHADOW_EVENT = 'orca_relay_assignment_lease_shadow'
 const WINDOW_MS = 60_000
 // Flat per-class totals under `classes`, so a log-based metric can extract each by path.
-const CLASS_FIELDS: ReadonlyArray<readonly [AssignmentLeaseShadowClass, string]> = [
+const CLASS_FIELDS: readonly (readonly [AssignmentLeaseShadowClass, string])[] = [
   ['agree', 'agree'],
   ['disagree', 'disagree'],
   ['absent', 'absent'],
@@ -46,7 +49,9 @@ export class AssignmentLeaseShadow {
     relayHostId: string
     helloEpoch: number
   }): Promise<AssignmentLeaseClass> | null {
-    if (!this.input.enabled()) return null
+    if (!this.input.enabled()) {
+      return null
+    }
     return classifyAssignmentLease({ ...input, key: this.input.key, cellId: this.input.cellId })
   }
 
@@ -55,9 +60,13 @@ export class AssignmentLeaseShadow {
       .then((leaseClass) => {
         const shadowClass: AssignmentLeaseShadowClass =
           leaseClass === 'valid' ? (dbValid ? 'agree' : 'disagree') : leaseClass
-        if (!dbValid) this.dbRefused += 1
+        if (!dbValid) {
+          this.dbRefused += 1
+        }
         this.classes.set(shadowClass, (this.classes.get(shadowClass) ?? 0) + 1)
-        if (this.dbReadMs.length < MAX_DB_READ_SAMPLES) this.dbReadMs.push(dbReadMs)
+        if (this.dbReadMs.length < MAX_DB_READ_SAMPLES) {
+          this.dbReadMs.push(dbReadMs)
+        }
         this.flushIfDue()
       })
       .catch(() => undefined)
@@ -65,7 +74,9 @@ export class AssignmentLeaseShadow {
 
   private flushIfDue(): void {
     const now = this.now()
-    if (now - this.windowStartedAt < WINDOW_MS) return
+    if (now - this.windowStartedAt < WINDOW_MS) {
+      return
+    }
     const log = this.input.log ?? console.log
     log(
       JSON.stringify({

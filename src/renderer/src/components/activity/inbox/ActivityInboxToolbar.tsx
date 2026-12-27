@@ -97,7 +97,7 @@ export function ActivityInboxToolbar({
 
   return (
     <div className="@container shrink-0 px-2 pt-0.5 pb-1.5">
-      {/* A container so a narrow sidebar drops the Unreads and Clear labels to icons instead of squeezing the row. */}
+      {/* A container so a narrow sidebar shortens the count and drops labels to icons instead of squeezing the row. */}
       <div className="flex h-6 min-w-0 items-center gap-1">
         <ActivityInboxPickControl
           selectRef={selectRef}
@@ -121,26 +121,29 @@ export function ActivityInboxToolbar({
             <Tooltip>
               {/* Why a span: a trigger passed as the Toggle would overwrite its data-state="on" pressed styling. */}
               <TooltipTrigger asChild>
-                <span className="inline-flex shrink-0">
+                <span className={cn('inline-flex', statusLabelShown ? 'shrink-0' : 'min-w-0')}>
                   <Toggle
                     ref={unreadsRef}
                     variant="chip-filter"
                     size="toolbar-compact"
+                    className="shrink"
                     pressed={unreadsOnly}
                     onPressedChange={onUnreadsOnlyChange}
                   >
                     <MessageSquareDot className="size-3" />
-                    <span className={statusLabelShown ? 'sr-only' : '@max-[232px]:sr-only'}>
+                    <span
+                      className={
+                        statusLabelShown ? 'sr-only' : 'min-w-0 truncate @max-[232px]:sr-only'
+                      }
+                    >
                       {unreadsLabel}
                     </span>
                   </Toggle>
                 </span>
               </TooltipTrigger>
-              {statusLabelShown ? (
-                <TooltipContent side="top" sideOffset={4}>
-                  {unreadsLabel}
-                </TooltipContent>
-              ) : null}
+              <TooltipContent side="top" sideOffset={4}>
+                {unreadsLabel}
+              </TooltipContent>
             </Tooltip>
 
             {onStatusFilterChange ? (

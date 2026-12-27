@@ -5,7 +5,7 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import type { CreatedWorktreeResult } from './worktree-create-payload'
 import type { AppState } from '@/store/types'
 import { showLocalBaseRefUpdateSuggestionToast } from '@/components/sidebar/workspace-creation/base-ref-update/local-base-ref-suggestion-toast'
-import { requestWorktreeBaseFallbackNotice } from '@/components/sidebar/workspace-creation/base-ref-update/worktree-base-fallback-notice'
+import { requestWorktreeBaseFallbackNotice } from '@/store/slices/worktrees/create/worktree-base-fallback-notice'
 import { showLocalBaseRefRefreshToast } from './local-base-ref-refresh-toast'
 import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'
 

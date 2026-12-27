@@ -1,6 +1,8 @@
 /** Pin runtime pairing revisions and SSH registration generations to captured owners. Validate responses: an old host may ignore selectors and return other hosts’ rows. */
 
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
+import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   Automation,
@@ -36,6 +38,7 @@ import {
   assertOwnerFencingSupported,
   assertAutomationCreateIdempotencySupported,
   AutomationHostScopeUnsupportedError,
+  rethrowRerunError,
   REQUEST_TIMEOUT_MS
 } from './automation-capability-probe'
 import {
@@ -93,16 +96,25 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
 
 async function callAuthority<TResult>(
   authority: AutomationAuthorityRef,
-  method: string,
+  method: RpcMethodName,
   params: unknown
 ): Promise<TResult> {
-  return await callRuntimeRpc<TResult>(runtimeTarget(authority), method, params, {
+  return await callRuntimeRpc<TResult>(
+    runtimeTarget(authority),
+    method,
+    params,
+    callOptions(authority)
+  )
+}
+
+function callOptions(authority: AutomationAuthorityRef): RuntimeRpcCallOptions {
+  return {
     timeoutMs: REQUEST_TIMEOUT_MS,
     // Why: a same-id re-pair must invalidate this request instead of retargeting it.
     ...(authority.kind === 'runtime'
       ? { expectedEnvironmentPairingRevision: authority.pairingRevision }
       : {})
-  })
+  }
 }
 
 function validated(raw: unknown, selector: AutomationListScopeSelector): ScopedAutomationList {
@@ -301,10 +313,26 @@ export async function runAutomationNowForOwner(
 ): Promise<AutomationRun> {
   await assertOwnerFencingSupported(owner.authority)
   const expectedOwner = ownerPrecondition(owner)
-  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.runNow', {
-    id,
-    expectedOwner
-  })
+  const result = await callRememberedRuntimeWrite<{ run: AutomationRun }>(
+    runtimeTarget(owner.authority),
+    'automation.runNow',
+    { id, expectedOwner },
+    callOptions(owner.authority)
+  )
+  return result.run
+}
+
+export async function rerunAutomationForOwner(
+  owner: AutomationOwnerRef,
+  automationId: string,
+  runId: string
+): Promise<AutomationRun> {
+  await assertOwnerFencingSupported(owner.authority)
+  const result = await callAuthority<{ run: AutomationRun }>(owner.authority, 'automation.rerun', {
+    automationId,
+    runId,
+    expectedOwner: ownerPrecondition(owner)
+  }).catch(rethrowRerunError)
   return result.run
 }
 

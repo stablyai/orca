@@ -7,6 +7,7 @@ import { normalizeMobileDiffComments } from '../review-notes/mobile-diff-comment
 import { reviewWorktreeMetadataRead } from './mobile-diff-review-operations'
 import { canOpenMobileBranchCompareDiff } from '../../branches/mobile-branch-compare'
 import type { MobileBranchCompareTarget } from '../../branches/mobile-branch-base-ref'
+import type { SourceControlReviewBase } from '../../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
 import type { GitStatusRead } from '../../changes/mobile-git-status-query'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -25,6 +26,7 @@ export type MobileDiffReviewSnapshotInput = {
   status: Promise<GitStatusRead>
   // Compare against the same base the Changes list just showed.
   compareAgainstUpstream: boolean
+  review?: SourceControlReviewBase | null
   cacheBranchCompare?: MobileBranchCompareCache
 }
 
@@ -43,11 +45,14 @@ export function startMobileDiffReviewSnapshot(
         read.kind === 'ready'
           ? {
               compareAgainstUpstream: true,
-              upstreamName: read.status.upstreamStatus?.upstreamName
+              review: input.review,
+              upstreamName: read.status.upstreamStatus?.hasUpstream
+                ? read.status.upstreamStatus.upstreamName
+                : undefined
             }
           : null
       )
-    : Promise.resolve({ compareAgainstUpstream: false })
+    : Promise.resolve({ compareAgainstUpstream: false, review: input.review })
   const branch = compareTarget.then(
     (compare): Promise<BranchCompareLoadResult> | BranchCompareLoadResult =>
       compare

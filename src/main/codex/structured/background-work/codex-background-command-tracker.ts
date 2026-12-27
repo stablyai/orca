@@ -49,7 +49,7 @@ export type CodexBackgroundCommandChange =
       /** Weak, so a queued edge never keeps the command or its text alive. */
       occurrence?: WeakRef<StructuredCommandOccurrence>
     }
-  | { type: 'ended'; threadId: string; taskId: string }
+  | { type: 'ended'; threadId: string; itemId: string; taskId: string }
 
 export class CodexBackgroundCommandTracker {
   private readonly commands = new Map<string, Command>()
@@ -137,7 +137,9 @@ export class CodexBackgroundCommandTracker {
     threadId: string,
     itemIds: readonly string[],
     listed: CodexListedBackgroundTerminals
-  ): CodexBackgroundCommandChange[] {
+  ): Extract<CodexBackgroundCommandChange, { type: 'ended' }>[] {
+    // An older Codex lists terminals without their items, so any of them may be the command.
+    const unnamed = listed.itemIds.size < listed.processIds.size
     return itemIds.flatMap((itemId) => {
       const key = this.commandKey(threadId, itemId)
       const command = this.commands.get(key)
@@ -147,7 +149,7 @@ export class CodexBackgroundCommandTracker {
       const alive =
         command.processId !== undefined
           ? listed.processIds.has(command.processId)
-          : listed.itemIds.has(itemId)
+          : unnamed || listed.itemIds.has(itemId)
       return alive ? [] : (this.end(key) ?? [])
     })
   }
@@ -221,9 +223,9 @@ export class CodexBackgroundCommandTracker {
 
   clear(): CodexBackgroundCommandChange[] {
     const ended = [...this.commands.values()].map(
-      ({ threadId, task, occurrence }): CodexBackgroundCommandChange => {
+      ({ threadId, itemId, task, occurrence }): CodexBackgroundCommandChange => {
         endStructuredCommandOccurrence(occurrence)
-        return { type: 'ended', threadId, taskId: task.id }
+        return { type: 'ended', threadId, itemId, taskId: task.id }
       }
     )
     this.commands.clear()
@@ -234,7 +236,7 @@ export class CodexBackgroundCommandTracker {
   }
 
   /** Retires the key so a replayed frame cannot start the command again. */
-  private end(key: string): CodexBackgroundCommandChange | null {
+  private end(key: string): Extract<CodexBackgroundCommandChange, { type: 'ended' }> | null {
     const existing = this.commands.get(key)
     if (existing) {
       endStructuredCommandOccurrence(existing.occurrence)
@@ -248,7 +250,12 @@ export class CodexBackgroundCommandTracker {
     }
     this.rememberSettled(key)
     return existing
-      ? { type: 'ended', threadId: existing.threadId, taskId: existing.task.id }
+      ? {
+          type: 'ended',
+          threadId: existing.threadId,
+          itemId: existing.itemId,
+          taskId: existing.task.id
+        }
       : null
   }
 

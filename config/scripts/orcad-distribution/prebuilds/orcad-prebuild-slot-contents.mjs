@@ -1,4 +1,4 @@
-// Slot manifests bind N-API/libc/glibc floor and file hashes to node-pty-prebuilt-slot.ts; N-API lets pinned and host Node share binaries (D2/D6).
+// Slot manifests bind N-API/libc/glibc floor and file hashes to node-pty-prebuilt-slot.ts; N-API lets pinned and host Node share binaries.
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -177,13 +177,13 @@ export function highestGlibcNeed(binaryPaths, readVersionNeeds) {
   for (const path of binaryPaths) {
     for (const need of readVersionNeeds(path)) {
       const match = /^GLIBC_(\d+(?:\.\d+)*)$/.exec(need.name)
-      if (!need.weak && match) {
-        if (
-          !highest ||
-          compareGlibcVersions(parseGlibcVersion(match[1]), parseGlibcVersion(highest)) > 0
-        ) {
-          highest = match[1]
-        }
+      if (
+        !need.weak &&
+        match &&
+        (!highest ||
+          compareGlibcVersions(parseGlibcVersion(match[1]), parseGlibcVersion(highest)) > 0)
+      ) {
+        highest = match[1]
       }
     }
   }

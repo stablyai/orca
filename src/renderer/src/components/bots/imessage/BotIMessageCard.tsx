@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { MessageCircle } from 'lucide-react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { connectorHostCall } from '@/lib/bot-connector-host-calls'
@@ -234,12 +234,10 @@ async function manage(
       throw new Error('unavailable')
     }
     const access = response.value
-    if (operation === 'allow' && access) {
-      if (!access.readable || access.automation === 'denied') {
-        await window.api.developerPermissions.openSettings({
-          id: access.readable ? 'automation' : 'full-disk-access'
-        })
-      }
+    if (operation === 'allow' && access && (!access.readable || access.automation === 'denied')) {
+      await window.api.developerPermissions.openSettings({
+        id: access.readable ? 'automation' : 'full-disk-access'
+      })
     }
   } finally {
     await imessageState.refresh(hostId)

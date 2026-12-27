@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import type { AcpIdleWorkChange } from './acp-dialect'
+import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 
 const TERMINAL_ASYNC_STATES = new Set(['completed', 'failed', 'cancelled'])
 const TERMINAL_SERVICE_STATES = new Set(['exited', 'failed'])

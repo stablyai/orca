@@ -6,6 +6,7 @@ import type {
   PlainSshTerminalEvent,
   PlainSshTerminalOpenResult
 } from '../../../shared/terminal/runtime/plain-ssh-terminal'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
 import { spawnPtyExecutable } from '../../providers/local-pty/local-pty-executable-spawn'
@@ -168,7 +169,7 @@ export async function openPlainSshTerminal(
     return {
       ok: false,
       reason: 'spawn-failed',
-      message: error instanceof Error ? error.message : String(error)
+      message: errorMessage(error)
     }
   }
   let markExited: () => void = () => {}

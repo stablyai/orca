@@ -1,4 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
+import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnection } from '../connection/ssh-connection'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
@@ -6,8 +7,8 @@ import {
   systemSshForwardError
 } from '../system-transport/forwarding/system-ssh-forward-process'
 import {
-  isSystemSshAuthFailure,
-  tryStartMuxedSystemSshPortForward
+  findLiveControlMaster,
+  startMuxedLocalForward
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
 import { cancelMuxedLocalForward } from '../system-transport/forwarding/system-ssh-muxed-forward-cancel'
 import type {
@@ -23,84 +24,53 @@ export function systemSshForwardBuildArgsOptions(conn: SshConnection): SystemSsh
   return { ...conn.getSystemSshBuildArgsOptions(), logChannelFailures: true }
 }
 
-// Wait longer for standalone auth failures on high-RTT / ProxyJump hosts before falling back to ControlMaster.
-const MUXED_FALLBACK_STARTUP_WAIT_MS = 5_000
-
-export type SystemSshPortForwardProviderOptions = {
-  allowMuxedFallback?: boolean
+/** A login that fails at once instead of asking, for a forward that can use the commands' login. */
+export function silentSystemSshForwardBuildArgsOptions(
+  conn: SshConnection
+): SystemSshBuildArgsOptions {
+  const options = systemSshForwardBuildArgsOptions(conn)
+  return {
+    ...options,
+    nonInteractive: true,
+    // `sshPath` marks a host with an `-sk` identity; any other host's ssh may predate the option.
+    skipSecurityKeys: options.sshPath !== undefined,
+    // A jump host's ssh inherits this but not BatchMode. An empty askpass asks nowhere; `never` would ask on a terminal.
+    env: { SSH_ASKPASS: '', SSH_ASKPASS_REQUIRE: 'force' }
+  }
 }
 
+// A login through a jump host can take seconds to be refused; a forward that listens sooner starts sooner.
+const LOGIN_REFUSAL_GRACE_MS = 5_000
+
 export class SystemSshPortForwardProvider implements SshPortForwardProvider {
-  constructor(private readonly providerOptions: SystemSshPortForwardProviderOptions = {}) {}
+  constructor(private readonly buildArgsOptions = systemSshForwardBuildArgsOptions) {}
 
   canHandle(conn: SshConnection): boolean {
     return conn.getClient() === null && conn.usesSystemSshTransport()
   }
 
-  async start(conn: SshConnection, options: PortForwardStartOptions): Promise<StartedPortForward> {
-    const target = conn.getTarget()
-    const allowMuxedFallback = this.providerOptions.allowMuxedFallback === true
-    const cancelMuxedForward =
-      allowMuxedFallback && options.localPort !== 0
-        ? () =>
-            cancelMuxedLocalForward(
-              target,
-              options.localPort,
-              options.remoteHost,
-              options.remotePort,
-              conn.getSystemSshBuildArgsOptions()
-            )
-        : undefined
-    let forward: Awaited<ReturnType<typeof startSystemSshPortForwardProcess>> | null = null
-    try {
-      forward = await startSystemSshPortForwardProcess(
-        target,
-        options.localPort,
-        options.remoteHost,
-        options.remotePort,
-        systemSshForwardBuildArgsOptions(conn),
-        undefined,
-        cancelMuxedForward
-      )
-      await forward.waitForStartup(allowMuxedFallback ? MUXED_FALLBACK_STARTUP_WAIT_MS : undefined)
-    } catch (error) {
-      forward?.dispose()
-      if (!allowMuxedFallback || !isSystemSshAuthFailure(error)) {
-        throw error
-      }
-      let entry: StartedPortForward['entry'] | null = null
-      const muxed = await tryStartMuxedSystemSshPortForward(
-        target,
-        options.localPort,
-        options.remoteHost,
-        options.remotePort,
-        {
-          buildArgsOptions: conn.getSystemSshBuildArgsOptions(),
-          onUnexpectedClose: (detail) => {
-            if (entry) {
-              options.onUnexpectedClose?.(entry, { kind: 'unexpected-exit', detail })
-            }
-          }
-        }
-      )
-      if (!muxed) {
-        throw error
-      }
-      entry = {
-        id: options.id,
-        connectionId: options.connectionId,
-        localPort: muxed.localPort,
-        remoteHost: options.remoteHost,
-        remotePort: options.remotePort,
-        label: options.label
-      }
-      return {
-        entry,
-        lastChannelOpenFailure: () => null,
-        close: muxed.close,
-        dispose: muxed.dispose
-      }
-    }
+  start(conn: SshConnection, options: PortForwardStartOptions): Promise<StartedPortForward> {
+    return this.startOwnLogin(conn, options, this.buildArgsOptions(conn))
+  }
+
+  protected async startOwnLogin(
+    conn: SshConnection,
+    options: PortForwardStartOptions,
+    buildArgsOptions: SystemSshBuildArgsOptions,
+    graceMs?: number,
+    cancelMuxedForward?: () => Promise<boolean>
+  ): Promise<StartedPortForward> {
+    const forward = await startSystemSshPortForwardProcess(
+      conn.getTarget(),
+      options.localPort,
+      options.remoteHost,
+      options.remotePort,
+      buildArgsOptions,
+      undefined,
+      cancelMuxedForward
+    )
+
+    await forward.waitForStartup(graceMs)
     // Bound lifetime stderr while retaining its newest failure detail; chatty sshd must not grow memory indefinitely.
     const MAX_STDERR_TAIL_BYTES = 64 * 1024
     let stderr = ''
@@ -113,14 +83,7 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
     }
     forward.process.stderr?.on('data', onStderr)
 
-    const entry = {
-      id: options.id,
-      connectionId: options.connectionId,
-      localPort: forward.localPort,
-      remoteHost: options.remoteHost,
-      remotePort: options.remotePort,
-      label: options.label
-    }
+    const entry = forwardEntry(options, forward.localPort)
 
     forward.process.once('exit', (code) => {
       forward.process.stderr?.off('data', onStderr)
@@ -147,6 +110,53 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
       }
     }
   }
+}
+
+/** Forwards the user opens. A host may refuse a login that cannot ask; the forward then joins the
+ *  live login its commands share. Managed tunnels have their own bridge for that. */
+export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider {
+  override async start(
+    conn: SshConnection,
+    options: PortForwardStartOptions
+  ): Promise<StartedPortForward> {
+    const { localPort, remoteHost, remotePort } = options
+    const target = conn.getTarget()
+    const commandOptions = conn.getSystemSshBuildArgsOptions()
+    const master = await findLiveControlMaster(target, commandOptions)
+    if (!master) {
+      return super.start(conn, options)
+    }
+    try {
+      return await this.startOwnLogin(
+        conn,
+        options,
+        silentSystemSshForwardBuildArgsOptions(conn),
+        LOGIN_REFUSAL_GRACE_MS,
+        () => cancelMuxedLocalForward(target, localPort, remoteHost, remotePort, commandOptions)
+      )
+    } catch (error) {
+      if (!(error instanceof Error) || !isAuthError(error)) {
+        throw error
+      }
+    }
+    const muxed = await startMuxedLocalForward(master, localPort, remoteHost, remotePort)
+    return muxed
+      ? {
+          entry: forwardEntry(options, muxed.localPort),
+          isLive: muxed.isUp,
+          close: muxed.close,
+          dispose: () => void muxed.close()
+        }
+      : super.start(conn, options)
+  }
+}
+
+function forwardEntry(
+  options: PortForwardStartOptions,
+  localPort: number
+): StartedPortForward['entry'] {
+  const { id, connectionId, remoteHost, remotePort, label } = options
+  return { id, connectionId, localPort, remoteHost, remotePort, label }
 }
 
 // OpenSSH logs each refused direct-tcpip open as `channel N: open failed: <reason>: <message>`.

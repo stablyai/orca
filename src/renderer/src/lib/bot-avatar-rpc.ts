@@ -1,7 +1,7 @@
 import { uploadAvatar } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { pairedHostAvatarPng } from '@/components/bots/avatars/bot-avatar-upload'
+import { pairedHostAvatarPng } from '@/lib/bots/avatars/bot-avatar-upload'
 import { type BotRef, botTarget, callBotRpc } from './bot-hosts'
 import { stampBotHost } from './bot-catalog-snapshot'
 import { refreshBotHost } from './bot-host-refresh'

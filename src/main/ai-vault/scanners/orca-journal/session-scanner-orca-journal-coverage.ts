@@ -1,4 +1,5 @@
 import { basename } from 'node:path'
+import { splitOpenCodeSqliteCandidate } from '../../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type { AiVaultAgent } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { isCursorAcpSessionStorePath } from '../../../../shared/ai-vault/session-display/cursor-acp-session-path'
 import type { SessionFileDiscovery } from '../../session-scanner-types'
@@ -71,7 +72,14 @@ function recordNativePath(
 ): void {
   if (agent === 'antigravity') {
     addAntigravityNativePath(index, path)
-  } else if (streamed) {
+    return
+  }
+  const sqlite = splitOpenCodeSqliteCandidate(path, 'any')
+  if (sqlite && !/[\\/]/.test(sqlite.sessionId)) {
+    index.hashIds.add(sqlite.sessionId)
+    return
+  }
+  if (streamed) {
     addStreamedNativePath(index, path)
   } else {
     addNativePath(index, path)
@@ -87,11 +95,6 @@ function addAntigravityNativePath(index: NativePathIndex, path: string): void {
 }
 
 function addNativePath(index: NativePathIndex, path: string): void {
-  const hashAt = path.lastIndexOf('#')
-  if (hashAt !== -1 && hashAt < path.length - 1) {
-    index.hashIds.add(path.slice(hashAt + 1))
-    return
-  }
   const name = basename(path)
   index.basenames.push(name)
   const dotAt = name.lastIndexOf('.')
@@ -105,11 +108,6 @@ function addNativePath(index: NativePathIndex, path: string): void {
 
 // A file-name segment or stem match is also a basename substring match, so only folders need segments.
 function addStreamedNativePath(index: NativePathIndex, path: string): void {
-  const hashAt = path.lastIndexOf('#')
-  if (hashAt !== -1 && hashAt < path.length - 1) {
-    index.hashIds.add(path.slice(hashAt + 1))
-    return
-  }
   const at = index.streamedPaths.push(path) - 1
   const [start, end] = stemRange(path)
   const stem = stemHash(path, start, end)

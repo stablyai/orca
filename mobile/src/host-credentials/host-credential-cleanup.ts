@@ -186,10 +186,6 @@ export async function loadPendingHostCredentialCleanup(): Promise<PendingHostCre
   return loadPendingCleanupState()
 }
 
-export async function loadPendingHostCredentialCleanupIds(): Promise<string[]> {
-  return (await loadPendingCleanupState()).ids
-}
-
 export const subscribePendingHostCredentialCleanup = pendingListeners.subscribe
 
 export async function cancelPendingHostCredentialCleanup(hostId: string): Promise<void> {

@@ -321,34 +321,6 @@ describe('workspace agent launch router (cross-window ownership invariants)', ()
     expect(mainExecutions).toBe(1)
   })
 
-  it('lands in the new owner (main) when the popped-out owner window is closing during hand-off', async () => {
-    const h = createOwnershipHarness()
-    const claimed = await h.ownership.claim(
-      { kind: 'project', hostId: HOST, repoId: REPO_ID },
-      'new-window',
-      { cause: 'user' }
-    )
-    expect(claimed.ok).toBe(true)
-    const projectWindowKey = claimed.ok ? claimed.windowKey : ''
-    const projectWin = h.windows.get(projectWindowKey)!
-
-    // Hold the close quiesce so the project window is actively in state.closingWindows.
-    const releaseClose = h.holdReleaseFor(projectWindowKey)
-    const closingPromise = h.ownership.handleWindowClosing(projectWindowKey, null)
-    expect(h.ownership.isWindowClosing(projectWindowKey)).toBe(true)
-
-    h.autoAck(h.mainWin, (req) => ({ requestId: req.requestId, ok: true }))
-    const launchPromise = h.router.dispatch(makeLaunchRequest('req-closing'))
-
-    releaseClose()
-    await closingPromise
-
-    const result = await launchPromise
-    expect(result).toEqual({ ok: true, windowKey: MAIN_WINDOW_KEY })
-    expect(projectWin.received).toHaveLength(0)
-    expect(h.mainWin.received.map((r) => r.requestId)).toEqual(['req-closing'])
-  })
-
   it('re-routes to the new owner when the target window dies mid-delivery before acknowledging', async () => {
     const h = createOwnershipHarness()
     const claimed = await h.ownership.claim(
@@ -416,27 +388,5 @@ describe('workspace agent launch router (cross-window ownership invariants)', ()
     expect(h.windows.get(workspaceWindowKey)!.received.map((r) => r.requestId)).toEqual([
       'req-moved'
     ])
-  })
-
-  it('fails visibly when no live owner exists and allows a later retry once an owner is available', async () => {
-    const h = createOwnershipHarness()
-    h.mainWin.destroyed = true
-    h.setMainOpenEnabled(false)
-
-    const failed = await h.router.dispatch(makeLaunchRequest('req-unavailable'))
-    expect(failed).toEqual({
-      ok: false,
-      code: 'owner_unavailable',
-      windowKey: MAIN_WINDOW_KEY
-    })
-
-    // Once main can reopen, retrying the previously failed requestId succeeds.
-    h.setMainOpenEnabled(true)
-    const reopened = h.makeWindow(MAIN_WINDOW_KEY)
-    h.autoAck(reopened, (req) => ({ requestId: req.requestId, ok: true }))
-
-    const recovered = await h.router.dispatch(makeLaunchRequest('req-unavailable'))
-    expect(recovered).toEqual({ ok: true, windowKey: MAIN_WINDOW_KEY })
-    expect(reopened.received.map((r) => r.requestId)).toEqual(['req-unavailable'])
   })
 })

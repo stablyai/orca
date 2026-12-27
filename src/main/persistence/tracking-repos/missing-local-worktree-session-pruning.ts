@@ -1,5 +1,6 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { holdsUnsavedText } from '../../../shared/workspace-session/repeated-editor-files'
 import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
 import {
@@ -105,7 +106,7 @@ function getDraftedWorktreeIds(session: WorkspaceSessionState): readonly string[
   }
   const ids: string[] = []
   for (const [ownerKey, files] of Object.entries(session.openFilesByWorktree ?? {})) {
-    if (files.some((file) => file.dirtyDraftContent !== undefined)) {
+    if (files.some(holdsUnsavedText)) {
       const worktreeId = getPersistedWorktreeOwnerId(ownerKey)
       if (worktreeId) {
         ids.push(worktreeId)

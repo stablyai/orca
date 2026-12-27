@@ -1,12 +1,13 @@
 import type { ChildProcess } from 'node:child_process'
 import { spawnProcess } from '@orca/process-host'
+import { connect } from 'node:net'
 import { StringDecoder } from 'node:string_decoder'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import { buildForwardProcessSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
+import { createSystemSshEnv } from '../system-ssh-env'
 import { signalSystemSsh } from '../system-ssh-termination'
-import { probeLocalForward, reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
-import { formatSshForwardSpec } from './system-ssh-muxed-forward-cancel'
+import { reserveLocalForwardPort } from './system-ssh-forward-port-reservation'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
 
 export const SYSTEM_SSH_FORWARD_STARTUP_GRACE_MS = 750
@@ -19,7 +20,7 @@ type SystemSshPortForwardProcess = {
   process: ChildProcess
   /** Chosen here when requested port is 0. */
   localPort: number
-  waitForStartup: (waitForListenerTimeoutMs?: number) => Promise<void>
+  waitForStartup: (graceMs?: number) => Promise<void>
   close: () => Promise<void>
   dispose: () => void
 }
@@ -37,11 +38,11 @@ export function spawnSystemSshPortForward(
       'No system ssh binary found. Install OpenSSH to use system SSH port forwarding.'
     )
   }
-  const args = buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  // Keep standalone forwards non-interactive so restoring saved forwards fails fast to the exec bridge instead of spamming PIN prompts.
   return spawnProcess({
     program: sshPath,
-    args,
+    args: buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options),
+    // A forward that may ask keeps the desktop's askpass: its `options.env` is the command login's own.
+    env: createSystemSshEnv(options?.nonInteractive ? options.env : undefined),
     stdio: ['ignore', 'ignore', 'pipe']
   })
 }
@@ -61,7 +62,7 @@ export function buildSystemSshPortForwardArgs(
     '-o',
     'ExitOnForwardFailure=no',
     '-L',
-    formatSshForwardSpec(localPort, remoteHost, remotePort)
+    `127.0.0.1:${localPort}:${remoteHost}:${remotePort}`
   ]
   if (destinationIndex === -1) {
     args.unshift(...forwardArgs)
@@ -73,7 +74,7 @@ export function buildSystemSshPortForwardArgs(
   return args
 }
 
-/** Only managed tunnels may cancel a master's persisted forward; generic fixed-port callers never do. */
+/** `cancelMuxedForward` is for callers whose own forward a master may still hold on this port. */
 export function startSystemSshPortForwardProcess(
   target: SshTarget,
   localPort: number,
@@ -95,14 +96,8 @@ export function startSystemSshPortForwardProcess(
     return {
       process,
       localPort: boundPort,
-      waitForStartup: (waitForListenerTimeoutMs?: number) =>
-        waitForSystemSshForwardStartup(
-          process,
-          boundPort,
-          undefined,
-          undefined,
-          waitForListenerTimeoutMs
-        ),
+      waitForStartup: (graceMs) =>
+        waitForSystemSshForwardStartup(process, boundPort, undefined, undefined, graceMs),
       close: () => waitForSystemSshForwardStop(process),
       dispose: () => {
         try {
@@ -191,7 +186,7 @@ export function waitForSystemSshForwardStartup(
     }
     const scheduleProbe = (): void => {
       probeTimer = setTimeout(() => {
-        probeLocalForward(localPort, SYSTEM_SSH_FORWARD_LISTENER_PROBE_INTERVAL_MS, signal).then(
+        probeLocalForward(localPort, signal).then(
           () => finish(resolve),
           () => {
             if (!settled) {
@@ -244,9 +239,7 @@ export function waitForSystemSshForwardStop(process: ChildProcess): Promise<void
       cleanup()
       resolve()
     }
-    const onExit = (): void => {
-      finish()
-    }
+    const onExit = (): void => finish()
     const hasExited = (): boolean => process.exitCode !== null || process.signalCode !== null
     const kill = (send: () => boolean): void => {
       try {
@@ -300,4 +293,40 @@ function bestErrorLine(stderr: string): string {
       .map((line) => line.trim())
       .findLast(Boolean) ?? ''
   )
+}
+
+function probeLocalForward(localPort: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const socket = connect({ host: '127.0.0.1', port: localPort })
+    const cleanup = (): void => {
+      signal?.removeEventListener('abort', onAbort)
+      socket.off('connect', onConnect)
+      socket.off('error', onError)
+      socket.off('timeout', onTimeout)
+    }
+    const onAbort = (): void => onError(createSshOperationAbortError())
+    const onConnect = (): void => {
+      cleanup()
+      socket.destroy()
+      resolve()
+    }
+    const onError = (err: Error): void => {
+      cleanup()
+      socket.destroy()
+      reject(err)
+    }
+    const onTimeout = (): void => {
+      cleanup()
+      socket.destroy()
+      reject(new Error(`Timed out probing local forward on 127.0.0.1:${localPort}`))
+    }
+    socket.setTimeout(SYSTEM_SSH_FORWARD_LISTENER_PROBE_INTERVAL_MS)
+    socket.once('connect', onConnect)
+    socket.once('error', onError)
+    socket.once('timeout', onTimeout)
+    signal?.addEventListener('abort', onAbort, { once: true })
+    if (signal?.aborted) {
+      onAbort()
+    }
+  })
 }

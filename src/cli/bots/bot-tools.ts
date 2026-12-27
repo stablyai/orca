@@ -11,6 +11,7 @@ import {
   type BotToolSignInAttemptView
 } from '../../shared/bot-tool-sign-in'
 import type { HostAccountSignInPhase } from '../../shared/agent-accounts/host-account-sign-in-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getPresentNonBlankStringFlag,
@@ -110,7 +111,7 @@ function hostSignIn(view: BotToolSignInAttemptView, host: string): HostSignIn {
     flowId: view.flowId,
     revision: view.revision,
     phase,
-    ...(view.state === 'failed' ? { error: botToolSignInFailureWords(view.code, host) } : {}),
+    ...(view.state === 'failed' ? { error: botToolSignInFailureWords(view, host) } : {}),
     view
   }
 }
@@ -143,7 +144,7 @@ function relayPastedAddresses(
       .call('bots.tools.signIn.finish', { flowId: waiting.flowId, query })
       .catch((error: unknown) => {
         sent = false
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`)
+        process.stderr.write(`${errorMessage(error)}\n`)
       })
   })
   return () => lines.close()

@@ -12,6 +12,8 @@ import type {
   ClaudeManagedAccount
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
+import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
  *  keeps its own pointer, and the same account again moves nothing. */
@@ -29,6 +31,24 @@ export function claudeHostAccountSwitch(change: ClaudeHostSelectionChange): {
       normalizeCodexAccountSelectionTarget(change.target).runtime === 'host' &&
       fromAccountId !== toAccountId
   }
+}
+
+export type ClaudePane = {
+  pty: RuntimePtyWorktreeRecord
+  paneKey: string
+  session: AgentProviderSessionMetadata | null
+}
+
+export type ClaudePaneRestart = ClaudePane & {
+  session: AgentProviderSessionMetadata
+  /** Only a person's answer to Ask may discard what is typed in the prompt. */
+  keepsUnsentText: boolean
+}
+
+export type RestartedClaudePane = {
+  session: AgentProviderSessionMetadata
+  /** `undefined`: switches kept landing while it restarted, so its account is unknown. */
+  accountId: string | null | undefined
 }
 
 export type AskedClaudeMove = {

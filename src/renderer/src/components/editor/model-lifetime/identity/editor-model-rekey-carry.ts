@@ -4,9 +4,9 @@ import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import {
   applyBufferLineEnding,
   snapshotBufferLineEnding
-} from '../buffer-text/existing-file-line-ending'
+} from '@/lib/editor/monaco/existing-file-line-ending'
 import { getModelText } from '../buffer-text/monaco-model-file-text'
-import { takeRenamedBufferLineEnding } from './editor-model-rename-handoff'
+import { takeRenamedBufferLineEnding } from '@/lib/editor/monaco/editor-model-rename-handoff'
 
 type ModelRegistry = NonNullable<ReturnType<typeof editorModelRegistry.get>>
 

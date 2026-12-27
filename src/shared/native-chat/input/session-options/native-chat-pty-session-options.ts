@@ -3,6 +3,7 @@ import type {
   AgentSessionOptionCatalog,
   CatalogModel
 } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { listedModelDescribing } from '../../../agent-session/options/model-catalog/structured-agent-session-listed-model'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import type {
   SessionOptionDescriptor,
@@ -96,7 +97,12 @@ export function createNativeChatPtySessionOptions(
   }
 
   const activeModels = (): readonly CatalogModel[] =>
-    withTrackedNativeChatModel(catalog, models, record)
+    withTrackedNativeChatModel(
+      catalog,
+      models,
+      record,
+      (modelId) => listedModelDescribing(models, undefined, modelId)?.options
+    )
   let snapshot = buildNativeChatSessionOptionSnapshot({
     catalog,
     models: activeModels(),

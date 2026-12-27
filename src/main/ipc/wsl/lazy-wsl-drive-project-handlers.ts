@@ -7,6 +7,7 @@ export const WSL_DRIVE_PROJECT_HANDLER_CHANNELS = [
   'wslDriveProject:preview',
   'wslDriveProject:convert',
   'wslDriveProject:repairWorktrees',
+  'wslDriveProject:checkWorktreeMoves',
   'wslDriveProject:alignLineEndings',
   'wslDriveProject:mappedDrives',
   'wslDriveProject:ackRetiredNotices'

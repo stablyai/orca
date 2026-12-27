@@ -15,7 +15,7 @@ import {
   decodeSessionMessage,
   type DecodedSessionMessage
 } from '../../transcripts/session-decoded-message'
-import { arrayValue, asRecord } from '../../parsing/session-record-fields'
+import { asRecord } from '../../parsing/session-record-fields'
 import { extractString } from '../../../../shared/text/trimmed-string'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 import { extractContentText } from '../../parsing/session-scanner-text-normalization'
@@ -40,43 +40,6 @@ export async function parseDevinSessionFile(
     signal,
     messages
   )
-}
-
-export function parseDevinSessionContent(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform = process.platform,
-  options: ParserSessionOptions = {}
-): AiVaultSession | null {
-  return parseDevinSessionRecord(file, content, platform, options)
-}
-
-function parseDevinSessionRecord(
-  file: FileWithMtime,
-  content: string,
-  platform: NodeJS.Platform,
-  options: ParserSessionOptions,
-  messages?: TranscriptMessageSink
-): AiVaultSession | null {
-  const record = asRecord(JSON.parse(content) as unknown)
-  if (!record) {
-    return null
-  }
-  const sessionId =
-    extractString(record.session_id) ??
-    extractString(record.sessionId) ??
-    sessionIdFromFileName(file.path)
-  const accumulator = createAccumulator({ agent: 'devin', file, sessionId, messages })
-  const agentRecord = asRecord(record.agent)
-  accumulator.model =
-    extractString(agentRecord?.model_name) ??
-    extractString(agentRecord?.model) ??
-    extractString(record.generation_model)
-  accumulator.cwd = extractString(record.working_directory)
-  for (const step of arrayValue(record.steps)) {
-    consumeDevinSessionStep(accumulator, step)
-  }
-  return finalizeSession(accumulator, platform, options)
 }
 
 function decodeDevinStepMessage(

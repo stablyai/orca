@@ -51,7 +51,7 @@ export function NativeChatRailSearch({
         aria-label={label}
         role="combobox"
         aria-controls={`${search.panelId}-list`}
-        aria-expanded={true}
+        aria-expanded
         aria-autocomplete="list"
         aria-activedescendant={count ? `${search.panelId}-option-${index}` : undefined}
         onChange={(event) => search.onQuery(event.target.value)}

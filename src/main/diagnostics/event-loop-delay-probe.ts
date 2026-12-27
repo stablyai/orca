@@ -12,7 +12,6 @@ import {
 import {
   createEventLoopStallSummary,
   type EventLoopIdleTicks,
-  type EventLoopPowerSource,
   type EventLoopStallSummaryOptions,
   type EventLoopStallWindow
 } from './event-loop-stall-summary'
@@ -23,15 +22,9 @@ import {
   resetSyncCalls
 } from './main-sync-calls'
 
-export {
-  createEventLoopStallSummary,
-  type EventLoopIdleTicks,
-  type EventLoopPowerSource,
-  type EventLoopStallSummaryOptions,
-  type EventLoopStallWindow
-}
+export { createEventLoopStallSummary }
 
-export const EVENT_LOOP_DELAY_PROBE_ENV = 'ORCA_EVENT_LOOP_DELAY_PROBE'
+const EVENT_LOOP_DELAY_PROBE_ENV = 'ORCA_EVENT_LOOP_DELAY_PROBE'
 /** Appended in the process's userData directory, one line per window. */
 export const EVENT_LOOP_DELAY_REPORT_FILE = 'event-loop-delay.ndjson'
 
@@ -70,7 +63,7 @@ export type EventLoopPowerContext = {
   onBatteryPower?: boolean
 }
 
-export function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+function isEventLoopDelayProbeEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return Boolean(env.ORCA_E2E_USER_DATA_DIR) || env[EVENT_LOOP_DELAY_PROBE_ENV] === '1'
 }
 

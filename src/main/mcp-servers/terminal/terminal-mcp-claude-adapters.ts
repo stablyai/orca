@@ -10,7 +10,7 @@ import {
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { getCachedWslHome } from '../../wsl/discovery/wsl-home-cache'
-import { claudeServerConfigs } from '../../bots/bot-tools-claude'
+import { claudeServerConfigs } from '../../bots/tools/bot-tools-claude'
 import { forgetClaudeNeedsAuth } from '../../claude/configuration/claude-needs-auth-cache'
 import {
   claudeRefusesMcpConfig,

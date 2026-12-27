@@ -16,7 +16,7 @@ export async function replyToRemoteRunHome(args: {
   const { runtime, db, original, params } = args
   const from = params.from ?? original.to_handle
   const paneKey = runtime.getTerminalPaneKey(from)
-  const attachment = paneKey ? db.findActiveRemoteAttachmentForPane(paneKey) : undefined
+  const attachment = paneKey ? db.remoteStops.findActiveRemoteAttachmentForPane(paneKey) : undefined
   if (
     !paneKey ||
     !attachment ||
@@ -44,7 +44,7 @@ export async function replyToRemoteRunHome(args: {
     signal: args.signal,
     replyTo: original.id
   })
-  db.markAsRead([original.id], { kind: 'reply' })
+  db.inbox.markAsRead([original.id], { kind: 'reply' })
   // Preserve message: every shipped CLI reads its reply id there.
   return { message: { id: sent.relay.messageId, subject }, ...sent }
 }

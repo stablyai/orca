@@ -42,10 +42,11 @@ export function isCloseIntentField(field: string): field is CloseIntentField {
 }
 
 export function closeIntentIdentityKey(field: CloseIntentField, intent: CloseIntentLike): string {
-  if (field === 'clientHostedBrowserCloseIntentsByEnvironment') {
-    if (typeof intent.browserPageId === 'string') {
-      return intent.browserPageId
-    }
+  if (
+    field === 'clientHostedBrowserCloseIntentsByEnvironment' &&
+    typeof intent.browserPageId === 'string'
+  ) {
+    return intent.browserPageId
   }
   if (
     Array.isArray(intent.hostTabIds) &&
@@ -78,7 +79,7 @@ function isCloseIntentLikeArray(value: unknown): value is readonly CloseIntentLi
 
 /**
  * Tracks which window recorded or hydrated each in-session close intent so a window that just
- * received a workspace cannot drop a pending close intent it never observed (H3).
+ * received a workspace cannot drop a pending close intent it never observed.
  */
 export class CloseIntentProvenanceTracker {
   private readonly records = new Map<string, ProvenanceRecord>()
@@ -188,7 +189,7 @@ export class CloseIntentProvenanceTracker {
     }
   }
 
-  /** Reject stale re-adds of a cleared close intent from a window that did not clear it (K1). */
+  /** Reject stale re-adds of a cleared close intent from a window that did not clear it. */
   isStaleClearedIntent(
     field: CloseIntentField,
     envId: string,
@@ -210,7 +211,7 @@ export class CloseIntentProvenanceTracker {
     return true
   }
 
-  /** Keep provenance up to date even on main's single-window bypass so a boot-time move keeps intents (H3). */
+  /** Keep provenance up to date even on main's single-window bypass so a boot-time move keeps intents. */
   syncSingleWindowMainSave(
     stored: WorkspaceSessionState,
     incoming: Pick<WorkspaceSessionPatch, CloseIntentField>,

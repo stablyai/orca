@@ -131,14 +131,6 @@ export function extractPendingAsk(messages: readonly NativeChatMessage[]): AskPr
   return scan.blocking ?? aggregateAsyncQuestions(scan.contributors)
 }
 
-/** A structured chat's pending question from its messages: blocking ones arrive as journal
- *  prompts, so only those answered by an ordinary message are left to read here. */
-export function extractPendingMessageReplyAsk(
-  messages: readonly NativeChatMessage[]
-): AskPrompt | null {
-  return aggregateAsyncQuestions(scanPendingAsks(messages).contributors)
-}
-
 export type AsyncQuestionContributor = {
   sourceRowId: string
   /** Parsed async-call slot before dedupe, independent of unrelated blocks and question text. */

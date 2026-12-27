@@ -8,7 +8,7 @@ export const WSL_ORCAD_STOPPING_WINDOW_MS = 5_000
 /**
  * After a watch or holder exit, a distro the list still names is usually stopping: read only the
  * running list (never boots) until it drops the distro or the window ends, before any exec into
- * it. An exec while it stops is slow to fail and, landing after the stop, boots it (E9).
+ * it. An exec while it stops is slow to fail and, landing after the stop, boots it.
  */
 export async function readRunningWhileDistroMayBeStopping(args: {
   distro: string

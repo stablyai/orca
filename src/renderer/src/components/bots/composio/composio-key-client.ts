@@ -1,4 +1,5 @@
 // The owner's one Composio key on a bot host, as Settings and a bot's Tools show it.
+import type { RpcResultByMethod } from '../../../../../shared/rpc-contract/rpc-result-by-method'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botHostTarget } from '@/lib/bot-hosts'
@@ -6,7 +7,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { ComposioEventsPlace, ComposioKey } from '../../../../../shared/composio/composio-apps'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
-import { botFailureOf } from '../bot-presentation'
+import { botFailureOf } from '../core/bot-presentation'
 
 /** The key was made without a permission the call needs: the one Composio named, when it did. */
 export type ComposioKeyScope = { permission: string | null }
@@ -42,7 +43,11 @@ export function useComposioKey(hostId: ExecutionHostId): ComposioKey | null {
     let live = true
     // One key per computer, read on that computer's host.
     const read = () =>
-      void callRuntimeRpc<ComposioKey>(botHostTarget(hostId), 'bots.composio.key', null).then(
+      void callRuntimeRpc<RpcResultByMethod['bots.composio.key']>(
+        botHostTarget(hostId),
+        'bots.composio.key',
+        null
+      ).then(
         (answer) => {
           notePlace(hostId, answer.events ?? null)
           if (live) {

@@ -91,6 +91,7 @@ export function SkillShareDialog({
     let disposed = false
     let retainedPreparationId: string | null = null
     setPreview(null)
+    setReleaseNotes('')
     setShareUrl(null)
     setProgress(null)
     setError(null)
@@ -107,6 +108,9 @@ export function SkillShareDialog({
       } catch (cause) {
         console.warn('[skills] managed install lookup failed during share:', cause)
       }
+      if (disposed) {
+        return null
+      }
       const nextPreview = await window.api.skills.prepareShare({
         skillIds: selectedSkills.map((skill) => skill.id),
         // Only these folders' roots may start a stopped WSL distro.
@@ -118,7 +122,11 @@ export function SkillShareDialog({
       const auth = await window.api.orcaProfiles.authStatus()
       return { nextPreview, auth, managedInstall }
     })()
-      .then(async ({ nextPreview, auth, managedInstall }) => {
+      .then(async (prepared) => {
+        if (!prepared) {
+          return
+        }
+        const { nextPreview, auth, managedInstall } = prepared
         if (disposed || generation.current !== current) {
           await window.api.skills.releaseShare(nextPreview.preparationId)
           return

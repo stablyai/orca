@@ -7,7 +7,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { DEFAULT_BASE_REF_PROBES } from '../../../../../shared/git/refs/git-default-base-ref'
 import { gitRefTargetsBranchName } from '../../../../../shared/git/remotes/git-remote-branch-name'
-import type { ComposerModel } from '../composer-model'
+import type { ComposerGroups } from '../composer-groups'
 
 /** Set while the base is still the parent's branch as prefilled; any pick drops it. */
 export type ParentBranchPrefill = 'undecided' | 'kept'
@@ -50,28 +50,18 @@ export async function resolveParentBranchBase(
   return decideParentBranchBase(parentBranch, defaultBaseRef)
 }
 
-type ComposerBaseBranchInput = Pick<
-  ComposerModel,
-  | 'initialBaseBranch'
-  | 'initialBaseBranchStartPoint'
-  | 'initialRepoId'
-  | 'initialWorkspaceTarget'
-  | 'newWorkspaceDraft'
-  | 'persistDraft'
-  | 'selectedEphemeralVmRecipeId'
-  | 'selectedRepo'
->
-
-export function useComposerBaseBranch({
-  initialBaseBranch,
-  initialBaseBranchStartPoint,
-  initialRepoId,
-  initialWorkspaceTarget,
-  newWorkspaceDraft,
-  persistDraft,
-  selectedEphemeralVmRecipeId,
-  selectedRepo
-}: ComposerBaseBranchInput) {
+export function useComposerBaseBranch(
+  groups: Pick<ComposerGroups, 'composerTargetStore' | 'runtimeTargetSelection'>
+) {
+  const {
+    initialBaseBranch,
+    initialBaseBranchStartPoint,
+    initialRepoId,
+    initialWorkspaceTarget,
+    newWorkspaceDraft,
+    persistDraft
+  } = groups.composerTargetStore
+  const { selectedEphemeralVmRecipeId, selectedRepo } = groups.runtimeTargetSelection
   const repoId = selectedRepo?.id
   const hostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : undefined
   const pinnedBase = selectedRepo?.worktreeBaseRef

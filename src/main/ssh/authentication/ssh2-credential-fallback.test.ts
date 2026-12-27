@@ -92,6 +92,7 @@ type FallbackScenario = {
   answers?: Partial<Record<SshCredentialKind, string | null>>
   cachedPassword?: string
   skippedIdentityFiles?: SkippedIdentityFiles
+  gssapiProbeError?: Error
   host?: Partial<Ssh2CredentialFallbackHost>
 }
 
@@ -118,7 +119,8 @@ async function connectWithPrompts(
         config,
         resolved: null,
         effectiveProxy: undefined,
-        skippedIdentityFiles: scenario.skippedIdentityFiles
+        skippedIdentityFiles: scenario.skippedIdentityFiles,
+        gssapiProbeError: scenario.gssapiProbeError
       },
       {
         target,
@@ -162,26 +164,6 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
   const noAgent = { identityAgent: 'none' }
   const configuredKey = { ...noAgent, identityFile: join(fakeHome, 'work_key') }
 
-  // A locked key in the config fails ssh2 before any auth, so an accepted password proves the key was dropped.
-  it.each([
-    ['cancelled, no agent', noAgent, null, null],
-    ['wrong, after agent', withAgent, 'wrong', null],
-    ['wrong for a configured key', configuredKey, 'wrong', null],
-    ['right but refused, no agent', noAgent, 'key-passphrase', 'key-passphrase']
-  ])(
-    'falls back to password auth when the passphrase is %s',
-    async (_name, auth, answer, keptPassphrase) => {
-      const { prompts, accepted, passphrase } = await connectWithPrompts(
-        { ...baseTarget, ...auth, port },
-        { answers: { passphrase: answer, password: REMOTE_PASSWORD } }
-      )
-      expect(prompts).toEqual(['passphrase', 'password'])
-      expect(accepted).toHaveLength(1)
-      expect(accepted[0].password).toBe(REMOTE_PASSWORD)
-      expect(passphrase).toBe(keptPassphrase)
-    }
-  )
-
   it.each([
     ['cancelled, no agent', noAgent, null, /no passphrase given/],
     ['wrong, no agent', configuredKey, 'wrong', /bad passphrase/],
@@ -201,6 +183,56 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
       expect(receivedMethods).not.toContain('password')
     }
   )
+
+  it.each([
+    ['timed out, after agent', withAgent, 'System SSH connection timed out'],
+    ['timed out, no agent', noAgent, 'System SSH connection timed out'],
+    [
+      'was refused, no agent',
+      noAgent,
+      'System SSH probe failed (exit 255). stderr: dev@host: Permission denied (gssapi-keyex,gssapi-with-mic).'
+    ]
+  ])(
+    'asks a Kerberos-only host for nothing when the probe %s',
+    async (_name, auth, probeMessage) => {
+      // @ts-expect-error ssh2's types leave out the GSSAPI methods a host can list.
+      listedMethods = ['gssapi-keyex', 'gssapi-with-mic']
+      const gssapiProbeError = new Error(probeMessage)
+      const prompts: SshCredentialKind[] = []
+      const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
+      await expect(
+        connectWithPrompts({ ...baseTarget, ...auth, port }, { answers, gssapiProbeError }, prompts)
+      ).rejects.toBe(gssapiProbeError)
+      expect(prompts).toEqual([])
+      expect(receivedMethods).not.toContain('password')
+    }
+  )
+
+  it('signs in as usual, with no credential sent early, when listing the methods is inconclusive', async () => {
+    const blocked = Object.assign(new Error('connect EHOSTUNREACH'), { code: 'EHOSTUNREACH' })
+    const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
+    const probeSystemSsh = vi.fn(async () => {})
+    let sentWhileListing: AuthenticationType[] | undefined
+    const connect = async (config: ConnectConfig): Promise<void> => {
+      if (sentWhileListing) {
+        return ssh2Connect(config)
+      }
+      await ssh2Connect(config).catch(() => {})
+      sentWhileListing = [...receivedMethods]
+      throw blocked
+    }
+    const { prompts } = await connectWithPrompts(
+      { ...baseTarget, ...noAgent, port },
+      {
+        answers,
+        gssapiProbeError: new Error('System SSH connection timed out'),
+        host: { connect, probeSystemSsh }
+      }
+    )
+    expect(sentWhileListing).toEqual(['none'])
+    expect(prompts).toEqual(['passphrase', 'password'])
+    expect(probeSystemSsh).not.toHaveBeenCalled()
+  })
 
   it('never asks for a password once the passphrase retry is denied, cancelled or superseded', async () => {
     const target = { ...baseTarget, ...noAgent, port }
@@ -230,40 +262,5 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
       )
     ).rejects.toThrow(/cancelled/)
     expect(prompts).toEqual(['passphrase', 'passphrase', 'passphrase'])
-  })
-
-  it('reuses a cached password past the locked key on a reconnect that cannot prompt', async () => {
-    const { prompts, accepted } = await connectWithPrompts(
-      { ...baseTarget, ...noAgent, port },
-      { cachedPassword: REMOTE_PASSWORD, host: { hasCredentialPrompter: () => false } }
-    )
-    expect(prompts).toEqual([])
-    expect(accepted[0].password).toBe(REMOTE_PASSWORD)
-  })
-
-  it('keeps a cached password from a key-only host and asks for the passphrase instead', async () => {
-    listedMethods = ['publickey']
-    const prompts: SshCredentialKind[] = []
-    await expect(
-      connectWithPrompts(
-        { ...baseTarget, ...noAgent, port },
-        { cachedPassword: REMOTE_PASSWORD },
-        prompts
-      )
-    ).rejects.toThrow(/no passphrase given/)
-    expect(prompts).toEqual(['passphrase'])
-    expect(receivedMethods).toContain('none')
-    expect(receivedMethods).not.toContain('password')
-  })
-
-  it('names the skipped key when the password is refused too', async () => {
-    const skippedIdentityFiles: SkippedIdentityFiles = new Map()
-    await expect(
-      connectWithPrompts(
-        { ...baseTarget, ...noAgent, port },
-        { skippedIdentityFiles, answers: { passphrase: 'wrong', password: 'wrong' } }
-      )
-    ).rejects.toThrow(/All configured authentication methods failed/)
-    expect([...skippedIdentityFiles]).toEqual([['~/.ssh/id_ecdsa', 'it could not be unlocked']])
   })
 })

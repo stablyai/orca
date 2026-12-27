@@ -40,7 +40,7 @@ import {
 } from '../../../../../../shared/workspace-view/workspace-view-options'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
-import { HideBotCreatedFilterRow } from '@/components/bots/HideBotCreatedFilterRow'
+import { HideBotCreatedFilterRow } from '@/components/bots/sidebar/HideBotCreatedFilterRow'
 import {
   WORKTREE_CARD_STYLES,
   isWorktreeCardStyle,
