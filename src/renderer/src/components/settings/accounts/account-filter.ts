@@ -1,11 +1,10 @@
 import { createContext, useContext } from 'react'
-import { foldDottedI } from '#shared/palette-match/normalized-text'
 
 export const AccountQuery = createContext('')
 export const ProviderName = createContext('')
 
 export function normalizeAccountFilterText(text: string): string {
-  return foldDottedI(text.normalize('NFKC').toLowerCase())
+  return text.normalize('NFKC').toLowerCase().replaceAll('i\u0307', 'i')
 }
 
 export function useAccountFilter(provider?: string) {
