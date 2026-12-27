@@ -1,6 +1,6 @@
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { isEphemeralVmSuspended } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
-import { listRecipeHostRuntimes } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import { listRecipeHostRuntimes } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { isEphemeralVmRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'

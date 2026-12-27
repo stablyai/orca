@@ -16,7 +16,6 @@ import {
   announceRowChanges,
   hasWithdrawnChatIcons,
   refreshRelayedRows,
-  relayedChatRows,
   type ServerRowsMode,
   type ServerWorktreeRows
 } from './mobile-relay-host-rows-reads'
@@ -148,7 +147,7 @@ export class MobileRelayHostCatalog {
     const fence = current ? relayHostFence(current) : null
     const { serverRows } = this.options
     // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
-    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
+    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence)?.rows : null
     if (!rows) {
       return undefined
     }
@@ -254,17 +253,13 @@ export class MobileRelayHostCatalog {
   private rowsStillCurrent(host: DescribedRelayHost, mode: ServerRowsMode): boolean {
     const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
     const fence = relayHostFence(host.identity)
-    const rows = this.options.serverRows.rows(host.environmentId, fence, mode)
-    const sentAt = this.options.serverRows.sentAt(host.environmentId, fence, mode)
-    const receivedAt =
-      this.options.serverRows.receivedAt?.(host.environmentId, fence, mode) ?? sentAt
+    const cached = this.options.serverRows.cached(host.environmentId, fence, mode)
     return (
       quietSince !== null &&
-      sentAt !== null &&
-      receivedAt !== null &&
-      sentAt > quietSince &&
-      this.options.serverRows.rowsInContact?.(host.environmentId, rows) !== false &&
-      performance.now() - receivedAt < RELAYED_ROWS_REUSE_MS
+      cached !== null &&
+      cached.sentAt > quietSince &&
+      this.options.serverRows.rowsInContact?.(host.environmentId, cached.rows) !== false &&
+      performance.now() - cached.receivedAt < RELAYED_ROWS_REUSE_MS
     )
   }
 
@@ -302,10 +297,10 @@ export class MobileRelayHostCatalog {
     const heldRows = () =>
       snapshotPoll
         ? newerServerRows(this.options.serverRows, host.environmentId, fence)
-        : this.options.serverRows.rows(host.environmentId, fence)
+        : this.options.serverRows.cached(host.environmentId, fence)
     if (
       host.health === 'available' &&
-      (!this.rowsStillCurrent(host, mode) || hasWithdrawnChatIcons(heldRows()))
+      (!this.rowsStillCurrent(host, mode) || hasWithdrawnChatIcons(heldRows()?.rows ?? null))
     ) {
       const refreshedListing = await refreshRelayedRows(
         this.options,
@@ -337,11 +332,10 @@ export class MobileRelayHostCatalog {
       environment: current,
       hostId: host.hostId,
       rowsAnnouncer: this.rowsAnnouncer,
-      cached: relayedChatRows(
-        cached,
+      cached,
+      available:
         postHost?.health === 'available' &&
-          this.options.serverRows.rowsInContact?.(host.environmentId, cached) !== false
-      ),
+        this.options.serverRows.rowsInContact?.(host.environmentId, cached?.rows ?? null) !== false,
       tooLarge,
       availableCheckedAt,
       coarseActivity: snapshotPoll,

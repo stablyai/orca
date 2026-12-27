@@ -1,6 +1,6 @@
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION } from '../../../../shared/agent-session/journal/agent-session-turn-notice'
-import { decodeHtmlEntities } from '../../../../shared/text/html-entities'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { decodeHtmlEntities } from '#shared/text/html-entities'
 import { readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from './codex-thread-item-identity'
 

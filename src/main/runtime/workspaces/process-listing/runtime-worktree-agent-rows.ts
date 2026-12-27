@@ -40,6 +40,7 @@ type OrchestrationDisplay = {
   taskTitle?: string | null
   displayName?: string | null
   parentPaneKey?: string | null
+  restoredParentPaneKey?: string
 }
 
 /** A terminal agent by its handle; a chat by its Orca session address. */
@@ -112,6 +113,15 @@ export function runtimeWorktreeAgentRowNames<T extends Pick<RuntimeWorktreeAgent
   }
 }
 
+function nestingOf(
+  orchestration: OrchestrationDisplay | undefined
+): Pick<RuntimeWorktreeAgentRow, 'parentPaneKey' | 'restoredParent'> {
+  const restored = orchestration?.restoredParentPaneKey
+  return restored
+    ? { parentPaneKey: restored, restoredParent: true }
+    : { parentPaneKey: orchestration?.parentPaneKey ?? null }
+}
+
 export function attachRuntimeWorktreeAgentRows(args: {
   summaries: Map<string, RuntimeWorktreePsSummary>
   chatHost?: StructuredAgentSessionHost | null
@@ -148,7 +158,8 @@ export function attachRuntimeWorktreeAgentRows(args: {
       continue
     }
     const orchestration = args.orchestrationByPaneKey?.[source.paneKey]
-    const parentPaneKey = orchestration?.parentPaneKey ?? null
+    const nesting = nestingOf(orchestration)
+    const { parentPaneKey } = nesting
     const { taskTitle, displayName, conversationName } = runtimeWorktreeAgentRowNames(
       source,
       orchestration,
@@ -160,7 +171,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       paneKey: source.paneKey,
       ...(address ? { address } : {}),
       ...(source.orcaSessionId ? { orcaSessionId: source.orcaSessionId } : {}),
-      parentPaneKey,
+      ...nesting,
       state: source.state,
       ...(source.workingMode ? { workingMode: source.workingMode } : {}),
       agentType: source.agentType,
@@ -213,43 +224,7 @@ export function attachRuntimeWorktreeAgentRows(args: {
       rowsBySummary.set(summary, [row])
     }
   }
-  // A visible tab can precede its first turn. Keep it out of unread, completion and agent counts.
-  const { chatHost } = args
-  if (chatHost && listedChats) {
-    const multipleAgents = new Map<RuntimeWorktreePsSummary, Set<string>>()
-    const empty = emptyChatTabs.get(chatHost)
-    const { store } = chatHost.deps
-    for (const id of empty?.keys() ?? store.listVisibleSessionIds()) {
-      const location =
-        empty && !store.isSessionTabVisible(id)
-          ? null
-          : store.selectWritableRecord(id).record?.location
-      const chat = location && chatHost.readStatusSummary(id)
-      if (
-        !location ||
-        chat?.status !== null ||
-        agentSessionStatusSleptAt(chat) !== null ||
-        (listedChats.size > 0 && listedChats.has(structuredAgentSessionTabId(id)))
-      ) {
-        continue
-      }
-      const summary = args.getSummary(location.workspaceId, location.executionHostId, 'exact')
-      const owner = summary?.botOwner
-      if (!summary || summary.bot || summary.botHome || (owner && !owner.released)) {
-        continue
-      }
-      const shown = summary.emptyChatAgentTypes
-      if (!shown) {
-        summary.emptyChatAgentTypes = [chat.agent]
-      } else if (shown[0] !== chat.agent) {
-        const kinds = multipleAgents.get(summary) ?? new Set(shown)
-        multipleAgents.set(summary, kinds.add(chat.agent))
-      }
-    }
-    for (const [summary, kinds] of multipleAgents) {
-      summary.emptyChatAgentTypes = [...kinds].sort()
-    }
-  }
+  appendEmptyChatTypes()
   for (const [summary, rows] of rowsBySummary) {
     rows.sort((a, b) => a.stateStartedAt - b.stateStartedAt)
     summary.agents = rows
@@ -295,5 +270,44 @@ export function attachRuntimeWorktreeAgentRows(args: {
       args.terminalTitleEvidenceByRow.get(summary) ?? [],
       (paneKey) => rowSources.get(paneKey)
     )
+  }
+
+  // A visible tab can precede its first turn. Keep it out of unread, completion and agent counts.
+  function appendEmptyChatTypes(): void {
+    const { chatHost } = args
+    if (!chatHost || !listedChats) {
+      return
+    }
+    const multipleAgents = new Map<RuntimeWorktreePsSummary, Set<string>>()
+    const empty = emptyChatTabs.get(chatHost)
+    const { store } = chatHost.deps
+    for (const id of empty?.keys() ?? store.listVisibleSessionIds()) {
+      const location =
+        empty && !store.isSessionTabVisible(id)
+          ? null
+          : store.selectWritableRecord(id).record?.location
+      const chat = location && chatHost.readStatusSummary(id)
+      if (
+        !location ||
+        chat?.status !== null ||
+        agentSessionStatusSleptAt(chat) !== null ||
+        (listedChats.size > 0 && listedChats.has(structuredAgentSessionTabId(id)))
+      ) {
+        continue
+      }
+      const summary = args.getSummary(location.workspaceId, location.executionHostId, 'exact')
+      const owner = summary?.botOwner
+      if (!summary || summary.bot || summary.botHome || (owner && !owner.released)) {
+        continue
+      }
+      const shown = (summary.emptyChatAgentTypes ??= [chat.agent])
+      if (shown[0] !== chat.agent) {
+        const kinds = multipleAgents.get(summary) ?? new Set(shown)
+        multipleAgents.set(summary, kinds.add(chat.agent))
+      }
+    }
+    for (const [summary, kinds] of multipleAgents) {
+      summary.emptyChatAgentTypes = [...kinds].sort()
+    }
   }
 }

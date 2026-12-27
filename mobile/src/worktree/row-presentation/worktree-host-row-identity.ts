@@ -66,12 +66,11 @@ export function emptyChatAgents(row: Worktree) {
     : undefined
 }
 
-// Cached rows keep the last activity, but cannot say which empty chats are still open.
 export function withoutEmptyChats(row: Worktree): Worktree {
   return row.emptyChatAgentTypes ? { ...row, emptyChatAgentTypes: undefined } : row
 }
 
-export function withoutEmptyChatRows(rows: readonly Worktree[]) {
+export function withoutEmptyChatRows<T extends readonly Worktree[]>(rows: T) {
   return rows.some((row) => row.emptyChatAgentTypes) ? rows.map(withoutEmptyChats) : rows
 }
 

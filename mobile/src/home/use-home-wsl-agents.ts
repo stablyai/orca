@@ -124,10 +124,12 @@ export function useHomeWslAgents(
         if (!result?.data || !isLive(pick.desktopHostId, result.dataUpdatedAt)) {
           return undefined
         }
-        return (result.isError || !pick.host.sleepAwareEmptyChats) &&
-          typeof result.data !== 'string'
-          ? withoutEmptyChatRows(result.data)
-          : result.data
+        const data = result.data
+        if (typeof data === 'string' || (!result.isError && pick.host.sleepAwareEmptyChats)) {
+          return data
+        }
+        const worktrees = withoutEmptyChatRows(data.worktrees)
+        return worktrees === data.worktrees ? data : { ...data, worktrees }
       }),
     [picks, isLive]
   )

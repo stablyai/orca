@@ -1,4 +1,3 @@
-import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type {
   MobileDesktopRelayHosts,
   MobileDesktopRelayListing
@@ -16,7 +15,12 @@ import {
 } from './mobile-relay-host-rows-announcer'
 import { withinFetchBound } from './mobile-relay-server-project-catalogs'
 import type { ServerReadsInParts } from './server-reads-in-parts'
-import { SERVER_FETCH_TIMEOUT_MS, serverRowKey, truncatedServerRows } from './server-worktree-fetch'
+import {
+  SERVER_FETCH_TIMEOUT_MS,
+  serverRowKey,
+  truncatedServerRows,
+  type FetchedServerWorktreeRows
+} from './server-worktree-fetch'
 
 /** Exact rows as the server lists them, or its coarse snapshot rows read as row deltas. */
 export type ServerRowsMode = 'exact' | 'coarse'
@@ -25,7 +29,7 @@ export type ServerRowsMode = 'exact' | 'coarse'
 export type RowsRefresh = {
   published: boolean
   listing?: MobileDesktopRelayListing
-  snapshot?: ServerRows | null
+  snapshot?: Rows | null
   withdrawThrough?: () => number
 }
 
@@ -41,21 +45,15 @@ export type ServerWorktreeRows = {
   ) => Promise<RowsRefresh | undefined>
   /** The server's rows did not fit one reply in this listing's epoch of it. */
   tooLarge?: (environmentId: string, listing: MobileDesktopRelayListing) => boolean
-  /** Last-fetched rows under this pairing; null before a successful fetch. */
-  rows: (
+  /** The last successful reply under this pairing, with its own runtime identity and fetch times. */
+  cached: (
     environmentId: string,
     fence: string,
     mode?: ServerRowsMode
-  ) => readonly MobileRelayServerWorktreeRow[] | null
-  /** When the fetch behind rows() was sent (performance.now()); null when rows() is. */
-  sentAt: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
-  /** When the fetch behind rows() landed (performance.now()); falls back to sentAt when absent. */
-  receivedAt?: (environmentId: string, fence: string, mode?: ServerRowsMode) => number | null
+  ) => FetchedServerWorktreeRows | null
   /** True when exact and coarse rows are separate slots, each with its own fetch. */
   readonly separateModeSlots?: boolean
-  /** Cached rows may predate the current contact. */
-  rowsInContact?: (environmentId: string, rows: ServerRows | null) => boolean
-  /** A shared producer can restore withdrawn rows without a phone reading them. */
+  rowsInContact?: (environmentId: string, rows: Rows | null) => boolean
   onRowsPublished?: (listener: ServerRowsListener) => () => void
   /** Floors and refusals of row reads in parts; absent where rows are never read in parts. */
   readonly reads?: ServerReadsInParts
@@ -67,19 +65,14 @@ function slotOf(serverRows: ServerWorktreeRows, mode: ServerRowsMode): string {
   return serverRows.separateModeSlots ? mode : ''
 }
 
-type ServerRows = readonly MobileRelayServerWorktreeRow[]
-export type ServerRowsListener = (
-  environmentId: string,
-  fence: string,
-  previous: ServerRows,
-  current: ServerRows | null
-) => void
-const unconfirmed = new WeakSet<ServerRows>()
-const awaitingIcons = new WeakSet<ServerRows>()
-const hiddenIcons = new WeakMap<ServerRows, ServerRows>()
+type Rows = FetchedServerWorktreeRows['rows']
+export type ServerRowsListener = (id: string, fence: string, prev: Rows, next: Rows | null) => void
+const unconfirmed = new WeakSet<Rows>()
+const awaitingIcons = new WeakSet<Rows>()
+const hiddenIcons = new WeakMap<Rows, Rows>()
 
 /** Leave the server's own delta base intact, including on a failed read in parts. */
-export function projectRelayedChatIcons(rows: ServerRows, latest?: ServerRows) {
+export function projectRelayedChatIcons(rows: Rows, latest?: Rows) {
   const held = hiddenIcons.get(rows)
   if (held && (!latest || held === rows)) {
     return held
@@ -111,7 +104,7 @@ export function projectRelayedChatIcons(rows: ServerRows, latest?: ServerRows) {
   return display
 }
 
-export function withdrawRelayedChatIcons(rows: ServerRows, pending = rows) {
+export function withdrawRelayedChatIcons(rows: Rows, pending = rows) {
   const display = projectRelayedChatIcons(rows)
   if (display !== rows) {
     unconfirmed.add(pending)
@@ -119,19 +112,19 @@ export function withdrawRelayedChatIcons(rows: ServerRows, pending = rows) {
   return display
 }
 
-export function relayedChatRows(rows: ServerRows | null, available: boolean) {
+export function relayedChatRows(rows: Rows | null, available: boolean) {
   return rows && (!available || unconfirmed.has(rows)) ? withdrawRelayedChatIcons(rows) : rows
 }
 
-export function hasWithdrawnChatIcons(...sets: (ServerRows | null)[]) {
+export function hasWithdrawnChatIcons(...sets: (Rows | null)[]) {
   return sets.some((rows) => !!rows && unconfirmed.has(rows))
 }
 
-export function hasRelayedChatIcons(rows: ServerRows) {
+export function hasRelayedChatIcons(rows: Rows) {
   return rows.some(({ emptyChatAgentTypes: icons }) => Array.isArray(icons) && icons.length > 0)
 }
 
-function restoredIcons(rows: ServerRows, live: boolean, latest: ServerRows | null) {
+function restoredIcons(rows: Rows, live: boolean, latest: Rows | null) {
   const hidden = hasWithdrawnChatIcons(latest)
   if (live) {
     unconfirmed.delete(rows)
@@ -160,7 +153,7 @@ async function publishedBy(
   const slots: ServerRowsMode[] = serverRows.separateModeSlots
     ? [mode, mode === 'coarse' ? 'exact' : 'coarse']
     : [mode]
-  const held = slots.map((slot) => serverRows.rows(id, fence, slot))
+  const held = slots.map((slot) => serverRows.cached(id, fence, slot)?.rows ?? null)
   const hidden = held.filter((rows) => rows && unconfirmed.has(rows))
   const queuedAt = performance.now()
   const done = await refreshing.catch(() => undefined)
@@ -172,22 +165,22 @@ async function publishedBy(
     const cutoff = done?.withdrawThrough?.() ?? queuedAt
     let changed = false
     for (const slot of slots) {
-      const rows = serverRows.rows(id, fence, slot)
-      if (
-        !rows ||
-        (unconfirmed.has(rows) && (hidden.includes(rows) || serverRows.onRowsPublished))
-      ) {
+      const cached = serverRows.cached(id, fence, slot)
+      if (!cached || cached.sentAt > cutoff) {
         continue
       }
-      const sentAt = serverRows.sentAt(id, fence, slot)
-      if (sentAt !== null && sentAt <= cutoff && relayedChatRows(rows, false) !== rows) {
+      const { rows } = cached
+      if (unconfirmed.has(rows) && (hidden.includes(rows) || serverRows.onRowsPublished)) {
+        continue
+      }
+      if (withdrawRelayedChatIcons(rows) !== rows) {
         changed = true
       }
     }
     return changed ? 'icons' : false
   }
   const { snapshot = held[0] } = done
-  const current = serverRows.rows(id, fence, mode)
+  const current = serverRows.cached(id, fence, mode)?.rows ?? null
   const confirmed = !!current && serverRows.rowsInContact?.(id, current) !== false
   return current && restoredIcons(current, confirmed, snapshot) && !serverRows.onRowsPublished
     ? 'icons'

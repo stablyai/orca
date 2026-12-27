@@ -4,7 +4,7 @@ import { createConnection, createServer, type Server, type Socket } from 'node:n
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseLinuxStartTicks } from '../orcad/instance-lock/parse-linux-start-ticks'
-import type { BackendDesktopOwner } from '../../shared/backend/backend-service-contract'
+import type { BackendDesktopOwner } from '#shared/backend/backend-service-contract'
 
 export const DESKTOP_OWNER_POLL_MS = 2_000
 
