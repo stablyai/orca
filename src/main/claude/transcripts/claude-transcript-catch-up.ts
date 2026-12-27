@@ -19,7 +19,7 @@ import { readClaudeTranscriptTail, type ClaudeTranscriptTail } from './claude-tr
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import {
-  claudeTranscriptImportItemKeys,
+  claudeTranscriptItemKeys,
   claudeTranscriptPromptUuids,
   createClaudeTranscriptItemReader
 } from './claude-transcript-item-reader'
@@ -255,7 +255,7 @@ export async function catchUpClaudeTranscript(input: {
       (tail?.rows ?? []).flatMap(claudeTranscriptPromptUuids),
       [
         ...(tail?.rows ?? []).flatMap((row) =>
-          claudeTranscriptImportItemKeys(row, input.providerSessionId)
+          claudeTranscriptItemKeys(row, input.providerSessionId)
         ),
         ...(input.runningTurn ? [input.runningTurn.itemId] : [])
       ],

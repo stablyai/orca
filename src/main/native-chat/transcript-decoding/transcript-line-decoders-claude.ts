@@ -23,11 +23,12 @@ import { structuredAgentSessionStatusBlock } from '../../../shared/agent-session
 import {
   claudeMessageWithoutSyntheticText,
   isClaudeInjectedUserMessage,
-  isClaudeProviderTurnStart
+  isClaudeTaskNotificationTurnStart
 } from '../../claude/structured/journal/claude-internal-message-content'
 import { NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 import { NATIVE_CHAT_NARRATION_PRESENTATION } from '#shared/native-chat/transcript/row-content/native-chat-narration'
 import { isClaudeNarration } from '../../claude/transcripts/claude-narration'
+import { isClaudeDeliveredTurnStart } from '../../claude/transcripts/claude-delivered-message'
 import { claudeLocalCommandReplyText } from '../../claude/transcripts/claude-local-command-reply'
 
 function withEditPatch(blocks: NativeChatBlock[], patch: NativeChatEditPatch): NativeChatBlock[] {
@@ -54,8 +55,7 @@ export function decodeClaudeTranscriptLine(
 
 function decodeClaudeTranscriptRecord(
   parsed: Record<string, unknown>,
-  fallbackId: string,
-  includeProviderTurnStart = false
+  fallbackId: string
 ): NativeChatMessage | null {
   const record = claudeMessageWithoutSyntheticText(claudeQueuedPromptAsUserRecord(parsed) ?? parsed)
   if (!record) {
@@ -102,39 +102,17 @@ function decodeClaudeTranscriptRecord(
     }
   }
   const message = asRecord(record.message)
-  const hasToolResult =
-    Array.isArray(message?.content) && message.content.some(isClaudeToolResultContent)
   const editPatch = claudeEditPatch(record.toolUseResult)
   const contentBlocks = claudeContentBlocks(message?.content)
   const decodedBlocks = editPatch ? withEditPatch(contentBlocks, editPatch) : contentBlocks
-  // Meta user turns may still contain genuine tool output.
-  const isInjectedUserTurn = isClaudeInjectedUserMessage(record)
-  const stopHookFeedback =
-    isInjectedUserTurn && decodedBlocks.length > 0
-      ? claudeStopHookFeedbackMessage(decodedBlocks)
-      : null
-  if (stopHookFeedback) {
-    return { id: recordMessageId, timestamp, source: 'transcript', ...stopHookFeedback, ...parent }
-  }
-  // One row per record: a delivery that also settles a waiting call keeps its results instead.
-  if (includeProviderTurnStart && isClaudeProviderTurnStart(parsed) && !hasToolResult) {
-    return {
-      id: recordMessageId,
-      role: 'system',
-      // Harness text: clients that predate the marker strip it as an injected turn.
-      blocks: [
-        {
-          type: 'text',
-          text: '<task-notification>',
-          presentation: NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION
-        }
-      ],
-      timestamp,
-      source: 'transcript'
-    }
-  }
   if (decodedBlocks.length === 0) {
     return null
+  }
+  // Meta user turns may still contain genuine tool output.
+  const isInjectedUserTurn = isClaudeInjectedUserMessage(record)
+  const stopHookFeedback = isInjectedUserTurn ? claudeStopHookFeedbackMessage(decodedBlocks) : null
+  if (stopHookFeedback) {
+    return { id: recordMessageId, timestamp, source: 'transcript', ...stopHookFeedback, ...parent }
   }
   // Keep image-source companions despite isMeta: prompt base64 has no path and cannot render attachments.
   const blocks = isInjectedUserTurn
@@ -173,11 +151,32 @@ export function decodeClaudeChatTranscriptLine(
   line: string,
   fallbackId: string
 ): NativeChatMessage | null {
-  const parsed = parseJsonObject(line)
-  if (!parsed) {
+  const record = parseJsonObject(line)
+  if (!record) {
     return null
   }
-  return decodeClaudeTranscriptRecord(parsed, fallbackId, true)
+  const content = asRecord(record.message)?.content
+  // One row per record: a notification that also settles a waiting call keeps its results instead.
+  const resumesClaude = isClaudeTaskNotificationTurnStart(record)
+    ? !(Array.isArray(content) && content.some(isClaudeToolResultContent))
+    : isClaudeDeliveredTurnStart(record)
+  if (!resumesClaude) {
+    return decodeClaudeTranscriptRecord(record, fallbackId)
+  }
+  return {
+    id: extractString(record.uuid) ?? fallbackId,
+    role: 'system',
+    // Harness text: clients that predate the marker strip it as an injected turn.
+    blocks: [
+      {
+        type: 'text',
+        text: '<task-notification>',
+        presentation: NATIVE_CHAT_PROVIDER_TURN_START_PRESENTATION
+      }
+    ],
+    timestamp: parseTimestamp(record.timestamp),
+    source: 'transcript'
+  }
 }
 
 /** Mid-turn human prompts exist only as queued_command attachments; decode them to reconcile local echoes. */

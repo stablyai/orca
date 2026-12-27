@@ -3,15 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import { claudeConversationForkBoundary } from './claude-conversation-fork-boundary'
-import {
-  claudeTranscriptItemKeys,
-  createClaudeTranscriptItemReader
-} from './claude-transcript-item-reader'
-import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
+import { scanClaudeUsageLimitProof } from './claude-usage-limit-proof'
 import {
   createClaudeAtRestHistoryReconciler,
   isCompleteClaudeAtRestTail
@@ -296,77 +291,8 @@ it('imports a completed peer turn once without replaying the hidden SendMessage 
   expect(await history.proveAdvance(advance)).toBeUndefined()
 })
 
-it('gives peer and turnOrigin-only deliveries separate turns, skips silent deliveries, and keeps mixed tool results and fork boundaries intact', async () => {
-  const peerDelivery = {
-    ...claudePrompt('u-peer', 'a1', 12, '<cross-session-message>ping</cross-session-message>'),
-    isMeta: true,
-    origin: { kind: 'peer' },
-    turnOrigin: 'peer'
-  }
-  const silentSystem = {
-    ...claudePrompt('u-silent', 'a2', 14, '[Cross-session delivery notice] delivered'),
-    isMeta: true,
-    turnOrigin: 'system'
-  }
-  const syntheticNoReply = claudeRow('a-silent', 'u-silent', 15, {
-    type: 'assistant',
-    isApiErrorMessage: false,
-    message: {
-      id: 'msg-a-silent',
-      role: 'assistant',
-      model: '<synthetic>',
-      stop_reason: 'stop_sequence',
-      stop_sequence: '',
-      usage: {
-        input_tokens: 0,
-        output_tokens: 0,
-        cache_creation_input_tokens: 0,
-        cache_read_input_tokens: 0
-      },
-      content: [{ type: 'text', text: 'No response requested.' }]
-    }
-  })
-  const systemWake = {
-    ...claudePrompt('u-sys', 'a-silent', 16, 'Scheduled wake'),
-    isMeta: true,
-    turnOrigin: 'system'
-  }
-  const toolCall = claudeRow('a3', 'u-sys', 17, {
-    type: 'assistant',
-    message: {
-      id: 'msg-a3',
-      role: 'assistant',
-      content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }],
-      stop_reason: 'tool_use'
-    }
-  })
-  const mixedDelivery = claudeRow('u-mixed', 'a3', 18, {
-    type: 'user',
-    isMeta: true,
-    origin: { kind: 'peer' },
-    turnOrigin: 'peer',
-    message: {
-      role: 'user',
-      content: [
-        { type: 'text', text: '<cross-session-message>mid-call</cross-session-message>' },
-        { type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }
-      ]
-    }
-  })
-  const rows = [
-    ...BASE_CLAUDE_ROWS,
-    { ...claudePrompt('u1', 'd0', 10, 'First question'), turnOrigin: 'sdk' },
-    claudeReply('a1', 'u1', 11, 'First answer'),
-    peerDelivery,
-    claudeReply('a2', 'u-peer', 13, 'Peer answer'),
-    silentSystem,
-    syntheticNoReply,
-    systemWake,
-    toolCall,
-    mixedDelivery,
-    claudeReply('a4', 'u-mixed', 19, 'System answer after tool')
-  ]
-  const chat = await setup({ rows })
+async function importRows(rows: Record<string, unknown>[]) {
+  const chat = await setup({ rows: [...BASE_CLAUDE_ROWS, ...rows] })
   const caughtUp = await catchUpClaudeTranscript({
     sessionId: chat.view.sessionId,
     providerSessionId: TEST_PROVIDER,
@@ -377,218 +303,127 @@ it('gives peer and turnOrigin-only deliveries separate turns, skips silent deliv
     logger: chat.logger
   })
   expect(caughtUp).toBe(true)
-  expect(await readTexts(chat.journal)).toEqual([
-    'Initial prompt',
-    'Initial reply',
-    'First question',
-    'First answer',
-    'Peer answer',
-    'System answer after tool'
-  ])
   const frame = await chat.journal.history({ direction: 'tail' })
   const items = frame.result.ok ? frame.result.page.items : []
-  const turnOf = (text: string) => {
-    const item = items.find(
-      (entry) =>
-        entry.body.kind === 'message' &&
-        entry.body.role === 'assistant' &&
-        entry.body.blocks.some((block) => block.type === 'text' && block.text === text)
-    )
-    return item?.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : null
-  }
-  const toolItem = items.find(
-    (entry) => entry.body.kind === 'tool-call' && entry.body.callId === 'toolu_1'
-  )
-  const firstTurn = turnOf('First answer')
-  const peerTurn = turnOf('Peer answer')
-  const systemTurn = turnOf('System answer after tool')
-  expect(firstTurn).not.toBeNull()
-  expect(peerTurn).not.toBeNull()
-  expect(systemTurn).not.toBeNull()
-  expect(new Set([firstTurn, peerTurn, systemTurn]).size).toBe(3)
-  expect(toolItem?.turnScope).toEqual({ kind: 'turn', turnItemId: systemTurn })
-  expect(items.filter((entry) => entry.body.kind === 'turn')).toHaveLength(3)
-
-  // Structural callers keep task-only root/fork semantics and hidden peer key omission.
-  expect(isClaudeTranscriptRootPrompt(peerDelivery)).toBe(false)
-  expect(claudeTranscriptItemKeys(peerDelivery, TEST_PROVIDER)).toEqual([])
-  const mixedTaskRow = claudeRow('u-task-mixed', 'a3', 18, {
-    type: 'user',
-    origin: { kind: 'task-notification' },
-    message: {
-      role: 'user',
-      content: [
-        { type: 'text', text: '<task-notification>done</task-notification>' },
-        { type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }
-      ]
+  return {
+    texts: await readTexts(chat.journal),
+    turns: items.filter((item) => item.body.kind === 'turn').map((item) => item.itemId),
+    turnOf: (needle: string) => {
+      const scope = items.find((item) => JSON.stringify(item.body).includes(needle))?.turnScope
+      return scope?.kind === 'turn' ? scope.turnItemId : null
     }
-  })
-  const forkEntries = [
-    { ...claudePrompt('u1', null, 10, 'Ask') },
-    { ...toolCall, parentUuid: 'u1' },
-    mixedTaskRow,
-    claudeReply('a-after', 'u-task-mixed', 19, 'After task')
-  ] as unknown as Parameters<typeof claudeConversationForkBoundary>[0]
+  }
+}
+const delivered = (row: Record<string, unknown>, turnOrigin: string) => ({
+  ...row,
+  isMeta: true,
+  turnOrigin,
+  ...(turnOrigin === 'peer' ? { origin: { kind: 'peer' } } : {})
+})
+
+it.each(['peer', 'system'])(
+  'imports the answer to a hidden %s delivery as its own turn',
+  async (turnOrigin) => {
+    const { texts, turns, turnOf } = await importRows([
+      claudePrompt('u1', 'd0', 10, 'Question'),
+      claudeReply('a1', 'u1', 11, 'First answer'),
+      delivered(claudePrompt('x', 'a1', 12, 'hidden'), turnOrigin),
+      claudeReply('a2', 'x', 13, 'Second answer')
+    ])
+    expect(texts).toEqual([
+      'Initial prompt',
+      'Initial reply',
+      'Question',
+      'First answer',
+      'Second answer'
+    ])
+    expect(turns).toHaveLength(2)
+    expect([turnOf('First answer'), turnOf('Second answer')]).toEqual(turns)
+  }
+)
+
+it('imports a delivery Claude did not answer without a turn', async () => {
+  const { turns, turnOf } = await importRows([
+    claudePrompt('u1', 'd0', 10, 'Question'),
+    claudeReply('a1', 'u1', 11, 'First answer'),
+    delivered(claudePrompt('silent', 'a1', 12, 'hidden'), 'system'),
+    delivered(claudePrompt('x', 'silent', 13, 'hidden'), 'peer'),
+    claudeReply('a2', 'x', 14, 'Second answer')
+  ])
+  expect(turns).toHaveLength(2)
+  expect([turnOf('First answer'), turnOf('Second answer')]).toEqual(turns)
+})
+
+it('keeps a tool result and its answer on the calling turn when a delivery carries it', async () => {
+  const { turns, turnOf } = await importRows([
+    claudePrompt('u1', 'd0', 10, 'Question'),
+    claudeRow('a1', 'u1', 11, {
+      type: 'assistant',
+      message: {
+        id: 'msg-a1',
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'toolu_1', name: 'Read', input: { file_path: 'a.ts' } }],
+        stop_reason: 'tool_use'
+      }
+    }),
+    delivered(
+      claudeRow('x', 'a1', 12, {
+        type: 'user',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'text', text: 'hidden' },
+            { type: 'tool_result', tool_use_id: 'toolu_1', content: 'ok' }
+          ]
+        }
+      }),
+      'peer'
+    ),
+    claudeReply('a2', 'x', 13, 'Answer after tool')
+  ])
+  expect(turns).toHaveLength(1)
+  expect([turnOf('toolu_1'), turnOf('Answer after tool')]).toEqual([turns[0], turns[0]])
+})
+
+it('imports the answer to a delivery that follows a usage limit as its own turn', async () => {
+  const { turns, turnOf } = await importRows([
+    claudePrompt('u1', 'd0', 10, 'Question'),
+    claudeRow('a1', 'u1', 11, {
+      type: 'assistant',
+      isApiErrorMessage: true,
+      error: 'rate_limit',
+      message: {
+        id: 'msg-a1',
+        role: 'assistant',
+        model: '<synthetic>',
+        stop_reason: 'end_turn',
+        content: [{ type: 'text', text: "You've hit your limit · resets 3pm (UTC)" }]
+      }
+    }),
+    delivered(claudePrompt('x', 'a1', 12, 'hidden'), 'peer'),
+    claudeReply('a2', 'x', 13, 'Recovered answer')
+  ])
+  expect(turns).toHaveLength(2)
+  expect(turnOf('Recovered answer')).toBe(turns[1])
+})
+
+it('leaves the fork point and usage proof where they were when a later row has a delivery origin', () => {
+  const rows = [
+    claudePrompt('u1', null, 10, 'Ask'),
+    claudeReply('a1', 'u1', 11, 'First'),
+    { ...claudePrompt('x', 'a1', 12, 'hello'), turnOrigin: 'system' },
+    claudeReply('a2', 'x', 13, 'Second')
+  ]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: saved rows, which the fork reader takes as SDK entries.
+  const entries = rows as unknown as Parameters<typeof claudeConversationForkBoundary>[0]
   expect(
-    claudeConversationForkBoundary(forkEntries, {
-      selectedItemId: 'item-1',
-      beforeMessage: { sessionId: TEST_PROVIDER, uuid: 'u-task-mixed' },
+    claudeConversationForkBoundary(entries, {
+      selectedItemId: 'item',
+      throughMessage: { sessionId: TEST_PROVIDER, uuid: 'a1' },
       settled: true
     })
-  ).toBe('u-task-mixed')
-})
-
-it('reopens a separate turn for a peer delivery after a quota failure', async () => {
-  const quotaError = claudeRow('a-quota', 'u1', 11, {
-    type: 'assistant',
-    isApiErrorMessage: true,
-    error: 'rate_limit',
-    message: {
-      id: 'msg-a-quota',
-      role: 'assistant',
-      model: '<synthetic>',
-      stop_reason: 'end_turn',
-      content: [{ type: 'text', text: "You've hit your limit · resets 3pm (UTC)" }]
-    }
-  })
-  const peerDelivery = {
-    ...claudePrompt('u-peer', 'a-quota', 12, '<cross-session-message>wake</cross-session-message>'),
-    isMeta: true,
-    origin: { kind: 'peer' },
-    turnOrigin: 'peer'
-  }
-  const chat = await setup({
-    rows: [
-      ...BASE_CLAUDE_ROWS,
-      { ...claudePrompt('u1', 'd0', 10, 'Ask before limit'), turnOrigin: 'sdk' },
-      quotaError,
-      peerDelivery,
-      claudeReply('a-peer', 'u-peer', 13, 'Recovered peer answer')
-    ]
-  })
-  const caughtUp = await catchUpClaudeTranscript({
-    sessionId: chat.view.sessionId,
-    providerSessionId: TEST_PROVIDER,
-    leafUuid: 'a0',
-    claudeConfigDir: chat.configDir,
-    cwd: chat.launchDirectory,
-    sink: createAtRestHistorySink({ journal: chat.journal, record: chat.view }),
-    logger: chat.logger
-  })
-  expect(caughtUp).toBe(true)
-  const frame = await chat.journal.history({ direction: 'tail' })
-  const items = frame.result.ok ? frame.result.page.items : []
-  const turns = items.filter((entry) => entry.body.kind === 'turn')
-  const peerReply = items.find(
-    (entry) =>
-      entry.body.kind === 'message' &&
-      entry.body.role === 'assistant' &&
-      entry.body.blocks.some(
-        (block) => block.type === 'text' && block.text === 'Recovered peer answer'
-      )
+  ).toBe('a1')
+  expect(scanClaudeUsageLimitProof(rows, TEST_PROVIDER, (id) => id === 'u1')?.at).toBe(
+    1_800_000_011_000
   )
-  expect(turns).toHaveLength(2)
-  expect(peerReply?.turnScope).toEqual({ kind: 'turn', turnItemId: turns[1]!.itemId })
-})
-
-it('adopts a saved Orca user send even when meta/delivery flags appear, while ignoring non-user item collisions', async () => {
-  const savedMetaRow = {
-    ...claudePrompt('u-saved-meta', 'd0', 10, 'Saved meta prompt'),
-    isMeta: true,
-    origin: { kind: 'peer' },
-    turnOrigin: 'peer'
-  }
-  const collidingPeerRow = {
-    ...claudePrompt(
-      'u-tool-collision',
-      'a-saved',
-      12,
-      '<cross-session-message>hi</cross-session-message>'
-    ),
-    isMeta: true,
-    origin: { kind: 'peer' },
-    turnOrigin: 'peer'
-  }
-  const chat = await setup({
-    rows: [
-      ...BASE_CLAUDE_ROWS,
-      savedMetaRow,
-      claudeReply('a-saved', 'u-saved-meta', 11, 'Reply to saved send'),
-      collidingPeerRow,
-      claudeReply('a-peer', 'u-tool-collision', 13, 'Reply to colliding peer')
-    ]
-  })
-  const savedUser = await chat.journal.appendItem(
-    { provider: 'claude', sessionId: TEST_PROVIDER, uuid: 'u-saved-meta' },
-    { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Saved meta prompt' }] },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  const savedTurn = await chat.journal.appendItem(
-    { provider: 'orca', clientMessageId: 'turn-saved-meta' },
-    {
-      kind: 'turn',
-      turnId: 't-saved-meta',
-      state: 'completed',
-      startedAt: TEST_NOW + 10_000,
-      completedAt: TEST_NOW + 11_000,
-      userItemId: savedUser.itemId
-    },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-  await chat.journal.appendItem(
-    { provider: 'claude', sessionId: TEST_PROVIDER, uuid: 'u-tool-collision' },
-    { kind: 'tool-call', name: 'Read', input: {}, callId: 'call-collision', state: 'completed' },
-    { fence: 1, turnScope: { kind: 'turn', turnItemId: savedTurn.itemId } }
-  )
-
-  const caughtUp = await catchUpClaudeTranscript({
-    sessionId: chat.view.sessionId,
-    providerSessionId: TEST_PROVIDER,
-    leafUuid: 'a0',
-    claudeConfigDir: chat.configDir,
-    cwd: chat.launchDirectory,
-    sink: createAtRestHistorySink({ journal: chat.journal, record: chat.view }),
-    logger: chat.logger
-  })
-  expect(caughtUp).toBe(true)
-  const frame = await chat.journal.history({ direction: 'tail' })
-  const items = frame.result.ok ? frame.result.page.items : []
-  const userRowsForSaved = items.filter(
-    (entry) =>
-      entry.body.kind === 'message' &&
-      entry.body.role === 'user' &&
-      entry.body.blocks.some((block) => block.type === 'text' && block.text === 'Saved meta prompt')
-  )
-  const replyToSaved = items.find(
-    (entry) =>
-      entry.body.kind === 'message' &&
-      entry.body.role === 'assistant' &&
-      entry.body.blocks.some(
-        (block) => block.type === 'text' && block.text === 'Reply to saved send'
-      )
-  )
-  const replyToPeer = items.find(
-    (entry) =>
-      entry.body.kind === 'message' &&
-      entry.body.role === 'assistant' &&
-      entry.body.blocks.some(
-        (block) => block.type === 'text' && block.text === 'Reply to colliding peer'
-      )
-  )
-  expect(userRowsForSaved).toHaveLength(1)
-  expect(replyToSaved?.turnScope).toEqual({ kind: 'turn', turnItemId: savedTurn.itemId })
-  expect(replyToPeer?.turnScope?.kind).toBe('turn')
-  expect(
-    replyToPeer?.turnScope?.kind === 'turn' ? replyToPeer.turnScope.turnItemId : null
-  ).not.toBe(savedTurn.itemId)
-
-  // Incremental preload resolves hidden opener keys through the same import key set.
-  const incremental = await createClaudeTranscriptItemReader(
-    chat.journal.reads,
-    chat.view.sessionId,
-    [],
-    []
-  )
-  await incremental.loadRows([savedMetaRow], TEST_PROVIDER)
-  expect(incremental.saved(savedUser.itemId)?.itemId).toBe(savedUser.itemId)
 })

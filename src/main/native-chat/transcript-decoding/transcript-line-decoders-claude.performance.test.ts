@@ -1,5 +1,5 @@
-// Perf contract: decodeClaudeChatTranscriptLine parses each JSONL line once across 300 / 3,000 /
-// 30,000 mixed lines including task-looking text and mixed task/tool-result rows (#69524).
+// Perf contract: decodeClaudeChatTranscriptLine parses each JSONL line once, where naming a task
+// notification in any text used to cost a second parse (#69524).
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { decodeClaudeChatTranscriptLine } from './transcript-line-decoders-claude'
