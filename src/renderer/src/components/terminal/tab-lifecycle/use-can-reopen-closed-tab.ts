@@ -7,8 +7,10 @@ import { hasClosedTabToReopen } from '@/store/slices/tabs/recently-closed-tabs'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 
 export function useCanReopenClosedTab(worktreeId: string | null): boolean {
-  const hasClosedTab = useAppStoreFields(
+  return useAppStoreFields(
     [
+      ...OWNER_FIELDS,
+      ...ACTIVE_OWNER_FIELDS,
       'recentlyClosedTabKindsByWorktree',
       'recentlyClosedTerminalTabsByWorktree',
       'recentlyClosedBrowserTabsByWorktree',
@@ -16,11 +18,10 @@ export function useCanReopenClosedTab(worktreeId: string | null): boolean {
       'recentlyClosedChatTabsByWorktree',
       'unifiedTabsByWorktree'
     ],
-    (s) => worktreeId !== null && hasClosedTabToReopen(s, worktreeId)
+    (s) =>
+      worktreeId !== null &&
+      (hasClosedTabToReopen(s, worktreeId) ||
+        // A paired server keeps its own closed tabs, which this window cannot see.
+        Boolean(runtimeEnvironmentIdUnlessTwin(s, worktreeId)))
   )
-  // A paired server keeps its own closed tabs, which this window cannot see.
-  const onServer = useAppStoreFields([...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS], (s) =>
-    Boolean(runtimeEnvironmentIdUnlessTwin(s, worktreeId))
-  )
-  return hasClosedTab || onServer
 }

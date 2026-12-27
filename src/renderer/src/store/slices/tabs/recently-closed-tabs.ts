@@ -1,4 +1,6 @@
 import type { StateCreator } from 'zustand'
+import { clientRunsWorkspace } from '@/lib/workspace/ownership/resolve-owner'
+import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { AppState } from '../../types'
 import type { ClosedChatTabSnapshot } from './recently-closed-chat-tabs'
 
@@ -36,7 +38,8 @@ type ClosedTabReopenState = Pick<
   | 'recentlyClosedEditorTabsByWorktree'
   | 'recentlyClosedChatTabsByWorktree'
   | 'unifiedTabsByWorktree'
->
+> &
+  WorktreeOperationRouteState
 
 /** Whether this window's own list still holds a tab to reopen; a paired server may hold others. */
 export function hasClosedTabToReopen(state: ClosedTabReopenState, worktreeId: string): boolean {
@@ -50,7 +53,11 @@ export function hasClosedTabToReopen(state: ClosedTabReopenState, worktreeId: st
   return kinds.some((kind) => {
     switch (kind) {
       case 'terminal':
-        return Boolean(state.recentlyClosedTerminalTabsByWorktree[worktreeId]?.length)
+        // reopenClosedTerminalTab refuses a workspace whose host is unclear.
+        return (
+          Boolean(state.recentlyClosedTerminalTabsByWorktree[worktreeId]?.length) &&
+          clientRunsWorkspace(state, worktreeId)
+        )
       case 'browser':
         return Boolean(state.recentlyClosedBrowserTabsByWorktree[worktreeId]?.length)
       case 'editor':
