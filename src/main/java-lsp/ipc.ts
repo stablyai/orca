@@ -25,16 +25,16 @@ export function registerJava(): () => Promise<void> {
     owner,
     () => sendToAllFullWindows('app:java-event', { refresh: true })
   )
-  const windows = new WeakMap<WebContents, Map<string, string>>()
-  function track(sender: WebContents): Map<string, string> {
+  const windows = new WeakMap<WebContents, { documents: Map<string, string> }>()
+  function track(sender: WebContents) {
     const existing = windows.get(sender)
     if (existing) {
       return existing
     }
-    const documents = new Map<string, string>()
-    windows.set(sender, documents)
+    const state = { documents: new Map<string, string>() }
+    windows.set(sender, state)
     const release = () => {
-      for (const [buffer, file] of documents) {
+      for (const [buffer, file] of state.documents) {
         void owner
           .run({
             method: 'close',
@@ -46,7 +46,8 @@ export function registerJava(): () => Promise<void> {
           })
           .catch((error: unknown) => console.warn('Could not release Java document', error))
       }
-      documents.clear()
+      // Invalidate requests still waiting for the workspace, even if the same WebContents survives.
+      state.documents = new Map()
     }
     sender.once('destroyed', release)
     sender.on('render-process-gone', release)
@@ -55,13 +56,18 @@ export function registerJava(): () => Promise<void> {
         release()
       }
     })
-    return documents
+    return state
   }
   ipcMain.handle('app:java', async (event, req: JavaRequest): Promise<JavaResult> => {
     if (!isFullTrustRendererSender(event.sender) || event.senderFrame !== event.sender.mainFrame) {
       throw new Error('Unauthorized Java request')
     }
+    const state = track(event.sender)
+    const { documents } = state
     const root = await workspace.status()
+    if (documents !== state.documents || event.sender.isDestroyed()) {
+      return {}
+    }
     if (req.method === 'status') {
       return { root }
     }
@@ -76,6 +82,9 @@ export function registerJava(): () => Promise<void> {
           ),
           properties: ['openDirectory']
         })
+        if (documents !== state.documents) {
+          return {}
+        }
         if (result.canceled) {
           return { root: await workspace.status() }
         }
@@ -85,6 +94,9 @@ export function registerJava(): () => Promise<void> {
             translateMain('settings.java.directoryError', 'Choose a project directory')
           )
         }
+      }
+      if (documents !== state.documents) {
+        return {}
       }
       return { root: await workspace.select(next) }
     }
@@ -105,7 +117,6 @@ export function registerJava(): () => Promise<void> {
       return {}
     }
     const buffer = `${event.sender.id}:${req.buffer}`
-    const documents = track(event.sender)
     if (req.method === 'close') {
       if (documents.get(buffer) !== req.file) {
         return {}
