@@ -1,5 +1,5 @@
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import { chatWorkspaceByTabId } from '@/lib/agent-session/tab-identity/structured-chat-tab-index'
 import { useAppStore } from '@/store/index'
@@ -11,6 +11,7 @@ import {
   prunePendingSends,
   rejectNativeChatPendingSend,
   releaseEmptyTranscriptClaims,
+  retireOutsideSends,
   visibleNativeChatPendingSends,
   type NativeChatPendingSend
 } from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
@@ -18,8 +19,9 @@ import {
   appendPendingSendCache,
   nextNativeChatPendingSendId,
   readPendingSendCache,
+  subscribePendingSendCache,
   writePendingSendCache
-} from './native-chat-pending'
+} from '@/store/native-chat/pending-sends/native-chat-pending-send-cache'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { ReadState } from '../read/native-chat-live-session-contract'
 
@@ -37,6 +39,7 @@ export function useNativeChatPendingDelivery(args: {
   agent: AgentType
   composerRef?: { current: NativeChatComposerHandle | null }
   workingEpoch?: number | null
+  turnEpoch: number | null
   /** `readPhase` 'ready' with a `sessionId` means an empty `messages` was a real read. */
   session: {
     messages: NativeChatMessage[]
@@ -46,37 +49,40 @@ export function useNativeChatPendingDelivery(args: {
 }) {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const { paneKey, terminalTabId, agent, composerRef, workingEpoch } = args
+  const { paneKey, terminalTabId, agent, composerRef, workingEpoch, turnEpoch } = args
   const { messages } = args.session
   const sessionId = args.session.sessionId ?? null
   // Without a sessionId, ready is an unread placeholder.
   const readEmptySessionId =
     args.session.readPhase === 'ready' && messages.length === 0 ? sessionId : null
   const scope = useMemo(() => ({ paneKey, agent }), [paneKey, agent])
-  const [cachedPending, setPending] = useState(() => readPendingSendCache(scope))
+  const cachedPending = useSyncExternalStore(subscribePendingSendCache, () =>
+    readPendingSendCache(scope)
+  )
   const pending = useMemo(
     () => releaseEmptyTranscriptClaims(cachedPending, sessionId),
     [cachedPending, sessionId]
   )
-  const [prevScope, setPrevScope] = useState(scope)
-  if (prevScope !== scope) {
-    setPrevScope(scope)
-    setPending(readPendingSendCache(scope))
-  }
   const save = useCallback(
     (update: (entries: NativeChatPendingSend[]) => NativeChatPendingSend[]) => {
       const current = readPendingSendCache(scope)
       const next = update(current)
       // Stream pruning runs frequently; no-op updates must not rerender the list.
       if (next !== current) {
-        setPending(writePendingSendCache(scope, next))
+        writePendingSendCache(scope, next)
       }
     },
     [scope]
   )
   useEffect(() => {
-    save((entries) => prunePendingSends(releaseEmptyTranscriptClaims(entries, sessionId), messages))
-  }, [messages, save, sessionId])
+    save((entries) =>
+      retireOutsideSends(
+        prunePendingSends(releaseEmptyTranscriptClaims(entries, sessionId), messages),
+        messages,
+        turnEpoch
+      )
+    )
+  }, [messages, save, sessionId, turnEpoch])
   const record = useCallback(
     (text: string, imagePaths?: string[], recovery = false) => {
       const sentAt = Date.now()
@@ -92,7 +98,7 @@ export function useNativeChatPendingDelivery(args: {
         ...(readEmptySessionId ? { afterEmptyTranscriptSessionId: readEmptySessionId } : {}),
         ...(imagePaths ? { imagePaths } : {})
       }
-      setPending(appendPendingSendCache(scope, entry))
+      appendPendingSendCache(scope, entry)
       return entry.id
     },
     [messages, readEmptySessionId, scope, workingEpoch]

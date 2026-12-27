@@ -10,6 +10,8 @@ export type NativeChatPendingSend = {
   /** Definite send outcome; absent while the send is simply awaiting its transcript row. */
   delivery?: 'unconfirmed' | 'rejected'
   recovery?: true
+  /** Sent into a working turn from outside the chat, so no transcript row bounds it. */
+  outsideChat?: true
   /** When a write's acknowledgment was lost, so a remount keeps the original hold deadline. */
   writeUnconfirmedAt?: number
   text: string
@@ -150,6 +152,20 @@ export function prunePendingSends<T extends NativeChatPendingSend>(
       ...(nextOccurrence !== undefined ? { matchingOccurrence: nextOccurrence } : {})
     }
   })
+}
+
+/** The next turn takes a message that waited for this one, even when its row is too old to be read. */
+export function retireOutsideSends(
+  pending: NativeChatPendingSend[],
+  messages: readonly NativeChatMessage[],
+  turnEpoch: number | null
+): NativeChatPendingSend[] {
+  const readUntil = messages.at(-1)?.timestamp ?? 0
+  const waits = (entry: NativeChatPendingSend) =>
+    !entry.outsideChat ||
+    entry.queuedDuringWorkingEpoch === turnEpoch ||
+    readUntil <= (turnEpoch ?? 0)
+  return pending.every(waits) ? pending : pending.filter(waits)
 }
 
 /** Sends whose transcript row has not landed yet; exact and glued matches both hide an echo. */
