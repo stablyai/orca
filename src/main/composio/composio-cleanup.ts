@@ -12,11 +12,18 @@ import type { ComposioApi } from './composio-api'
 import { composioKeyEnvelopeFile } from './composio-key-store'
 import { ComposioSavedFile } from './composio-saved-file'
 
-/** The bot, and its project named by its key's fingerprint; null when no key was known. */
+/** The bot, and its project named by its key's fingerprint; null when no key was known. A key that
+ *  couldn't be read leaves a session of its project instead, or without one a time to stop trying. */
 const Entry = lazyZodSchema(() =>
-  z.object({ botId: z.string().min(1), project: z.string().nullable() })
+  z.object({
+    botId: z.string().min(1),
+    project: z.string().nullable(),
+    session: z.string().optional(),
+    until: z.number().optional()
+  })
 )
 type Entry = z.infer<typeof Entry>
+const UNKNOWN_PROJECT_TRIES_MS = 30 * 24 * 60 * 60_000
 const PendingFile = lazyZodSchema(() => z.object({ bots: z.array(Entry) }))
 
 /** Next to the key, on the host that runs the bots. */
@@ -27,14 +34,22 @@ export const composioCleanupFile = (): string =>
 export const composioProjectOf = (key: string): string =>
   createHash('sha256').update(key).digest('hex').slice(0, 16)
 
-/** Signs the user out of every app and deletes every trigger it had. */
-export async function removeComposioUser(api: ComposioApi, userId: string): Promise<void> {
-  for (const trigger of await api.triggers(userId)) {
+/** Signs the user out of every app and deletes every trigger it had; whether it had any. */
+export async function removeComposioUser(api: ComposioApi, userId: string): Promise<boolean> {
+  const triggers = await api.triggers(userId)
+  for (const trigger of triggers) {
     await api.deleteTrigger(trigger.id)
   }
-  for (const connection of await api.connections(userId)) {
+  const connections = await api.connections(userId)
+  for (const connection of connections) {
     await api.disconnect(connection.id)
   }
+  return triggers.length + connections.length > 0
+}
+
+/** Whether `api`'s key is done with a bot listed without a project, having found nothing of it. */
+async function isUnnamedDone(api: ComposioApi, { session, until }: Entry): Promise<boolean> {
+  return session ? api.refreshSession(session) : until === undefined || Date.now() >= until
 }
 
 export class ComposioCleanup {
@@ -52,6 +67,12 @@ export class ComposioCleanup {
       console.warn('[composio] could not read the deleted bots to clean up', error)
       return []
     }
+  }
+
+  /** Lists a bot whose key can't be read, by a session saved under that key if there is one. */
+  async addUnreadable(botId: string, session: string | null): Promise<void> {
+    const named = session ? { session } : { until: Date.now() + UNKNOWN_PROJECT_TRIES_MS }
+    await this.add({ botId, project: null, ...named })
   }
 
   /** Lists the bot; a list that can't be read is left alone, and the bot's delete still goes on. */
@@ -76,8 +97,11 @@ export class ComposioCleanup {
         continue
       }
       try {
-        await removeComposioUser(api, composioUserOfBot(entry.botId))
-        if (entry.project === null || entry.project === project) {
+        const found = await removeComposioUser(api, composioUserOfBot(entry.botId))
+        if (
+          entry.project === project ||
+          (entry.project === null && (found || (await isUnnamedDone(api, entry))))
+        ) {
           done.add(entry.botId)
         }
       } catch (error) {

@@ -141,17 +141,23 @@ export class ComposioBots extends ComposioKeyAccess {
 
   /** Whether `api`'s key reaches the first bot session saved under the current key. */
   private async reachesBotSession(api: ComposioApi): Promise<boolean> {
-    for (const botId of this.deps.botIds()) {
+    const sessionId = await this.savedSession(this.deps.botIds())
+    return sessionId !== null && api.refreshSession(sessionId).catch(() => false)
+  }
+
+  /** The first session saved for one of these bots. */
+  private async savedSession(botIds: readonly string[]): Promise<string | null> {
+    for (const botId of botIds) {
       const server = await this.deps
         .cliOf(botId)
         .then(async (cli) => composioServerOf(await readBotToolServers(cli.folder)))
         .catch(() => undefined)
       const sessionId = server && 'url' in server ? sessionIdOf(server.url) : null
       if (sessionId) {
-        return api.refreshSession(sessionId).catch(() => false)
+        return sessionId
       }
     }
-    return false
+    return null
   }
 
   /** One deliberate call past a held limit, as the owner checks whether it lifted. */
@@ -254,6 +260,11 @@ export class ComposioBots extends ComposioKeyAccess {
   /** Before a delete: lists the bot for cleanup in the saved key's project, so a crash
    *  mid-delete still cleans it up. Nothing is removed while the bot is still here. */
   async willDelete(botId: string): Promise<void> {
+    if ((await this.keyState()) === 'unreadable') {
+      const session = await this.savedSession([botId, ...this.deps.botIds()])
+      await this.cleanup.addUnreadable(botId, session)
+      return
+    }
     await this.cleanup.add({ botId, project: await this.project() })
   }
 
