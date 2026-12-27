@@ -2,7 +2,7 @@
 // doesn't flood whoever reads it.
 import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { worktreePsLastActive } from './worktree-ps-format'
+import { worktreePsAgents, worktreePsLastActive } from './worktree-ps-format'
 
 /** Rows read before filtering; past it the answer says it was truncated. */
 export const WORKTREE_PS_SINCE_READ_LIMIT = 2000
@@ -37,7 +37,8 @@ export function recentWorktreePs<T extends RuntimeWorktreePsResult>(
       (row) =>
         !row.isArchived &&
         // An agent busy or waiting right now is active, whatever the clocks say.
-        (worktreePsLastActive(row) >= after || row.agents.some((agent) => agent.state !== 'done'))
+        (worktreePsLastActive(row) >= after ||
+          worktreePsAgents(row).some((agent) => agent.state !== 'done'))
     )
     .sort((a, b) => worktreePsLastActive(b) - worktreePsLastActive(a))
   const shown = limit === undefined ? recent : recent.slice(0, limit)
