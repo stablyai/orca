@@ -6,6 +6,7 @@ import { readEnvironmentVariable } from '../../../shared/shell/launch/environmen
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
 import { hasCustomCodexHomeOverride } from '../../codex/configuration/homes/codex-real-home-path'
+import { agentHomeDirIn } from '#shared/app-profiles/app-profile-homes'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import {
   openCodeLaunchConfigLocations,
@@ -54,7 +55,7 @@ export function codexSourceHome(context: AgentMcpConfigContext): string {
   const codexHome = readEnvironmentVariable(context.env, 'CODEX_HOME', context.platform)?.trim()
   return codexHome && hasCustomCodexHomeOverride(context.env, context.platform)
     ? codexHome
-    : join(context.homeDir, '.codex')
+    : agentHomeDirIn(context.homeDir, 'CODEX_HOME', '.codex')
 }
 
 const xdgConfigHome = (context: AgentMcpConfigContext): string =>
