@@ -95,11 +95,10 @@ export function workerModelNotFoundStartWarning(args: {
   requestedEffort?: string | null
   launch?: OrchestrationWorkerLaunchReceipt
 }): string | undefined {
-  const selection = args.launch?.effective ?? args.launch?.requested
-  const agent = args.agent ?? selection?.agent ?? args.launch?.requested?.agent ?? undefined
-  const requestedModel = args.requestedModel ?? selection?.model ?? args.launch?.requested?.model
-  const requestedEffort =
-    args.requestedEffort ?? selection?.effort ?? args.launch?.requested?.effort
+  const { effective, requested } = args.launch ?? {}
+  const agent = args.agent ?? effective?.agent ?? requested?.agent
+  const requestedModel = args.requestedModel ?? effective?.model ?? requested?.model
+  const requestedEffort = args.requestedEffort ?? effective?.effort ?? requested?.effort
   const { error, structuredSession } = args
   if (
     !(error instanceof OrchestrationError) ||
