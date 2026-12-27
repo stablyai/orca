@@ -274,6 +274,44 @@ describe('Headless API Tests', function (): void {
       lineEquals(0, 'ab');
     });
 
+    it('discards an incomplete UTF-8 character from a failed write', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      term.input('x');
+      throws(() => term.write(new Uint8Array([65, 27, 91, 109, 240, 159])), /handler/);
+      handler.dispose();
+      await writeSync(new Uint8Array([153, 130, 66]));
+      lineEquals(0, 'AB');
+    });
+
+    it('discards a high surrogate from a failed write', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      term.input('x');
+      throws(() => term.write('A\x1b[m\ud83d'), /handler/);
+      handler.dispose();
+      await writeSync('\ude42B');
+      lineEquals(0, 'A\ude42B');
+    });
+
+    it('continues on the new buffer when a line feed listener resets', async () => {
+      const listener = term.onLineFeed(() => {
+        listener.dispose();
+        term.reset();
+      });
+      await writeSync('before\r\nafter');
+      lineEquals(0, 'after');
+    });
+
+    it('uses the new buffer and attributes when a wrap triggers a reset', async () => {
+      term.resize(5, 2);
+      const listener = term.onScroll(() => {
+        listener.dispose();
+        term.reset();
+      });
+      await writeSync('\x1b[31m\x1b[2;1H12345after');
+      lineEquals(0, 'after');
+      strictEqual(term.buffer.active.getLine(0)!.getCell(0)!.getFgColor(), -1);
+    });
+
     it('keeps each character once when a line feed listener resizes during a write', async () => {
       term.resize(20, 8);
       const listener = term.onLineFeed(() => {

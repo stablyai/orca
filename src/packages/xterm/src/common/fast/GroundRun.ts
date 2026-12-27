@@ -178,7 +178,8 @@ export class GroundRun {
           attr.bg = bg;
           line = this._wrapGroundRun(line!, x, fg, bg);
           if (line === null) {
-            break;
+            this._parser.precedingJoinState = 0;
+            return i;
           }
           cells = line._data;
           cols = this._bufferService.cols;
@@ -219,7 +220,8 @@ export class GroundRun {
           attr.bg = bg;
           line = this._wrapGroundRun(line!, x, fg, bg);
           if (line === null) {
-            break;
+            this._parser.precedingJoinState = 0;
+            return i;
           }
           cells = line._data;
           cols = this._bufferService.cols;
@@ -245,12 +247,22 @@ export class GroundRun {
             clearSplitCell(cells, x, fg, bg);
           }
         }
+        // A CR immediately before LF only resets x. LF already dirties the starting row.
+        if (code === 0x0d && i + 1 < length && data[i + 1] === 0x0a) {
+          code = 0x0a;
+          x = 0;
+          i++;
+        }
         buffer.x = x;
         if (code === 0x0a) {
           attr.fg = fg;
           attr.bg = bg;
           // lineFeed marks both rows and can synchronously trigger a resize.
           this._handler.lineFeed();
+          if (this._bufferService.buffers.active !== buffer) {
+            this._parser.precedingJoinState = 0;
+            return i + 1;
+          }
           cols = this._bufferService.cols;
         } else {
           this._dirtyRows.markDirty(buffer.y);
@@ -353,6 +365,9 @@ export class GroundRun {
     if (buffer.y === buffer.scrollBottom + 1) {
       buffer.y--;
       this._bufferService.scroll(this._handler._eraseAttrData(), true);
+      if (this._bufferService.buffers.active !== buffer) {
+        return null;
+      }
     } else {
       if (buffer.y >= this._bufferService.rows) {
         buffer.y = this._bufferService.rows - 1;

@@ -449,16 +449,17 @@ export class InputHandler extends Disposable implements IInputHandler {
     let cursorStartY = this._activeBuffer.y;
     let start = 0;
     const wasPaused = this._parseStack.paused;
+    let failure: { error: unknown } | undefined;
 
     try {
       if (wasPaused) {
+        cursorStartX = this._parseStack.cursorStartX;
+        cursorStartY = this._parseStack.cursorStartY;
         // assumption: _parseBuffer never mutates between async calls
         if (result = this._parser.parse(this._parseBuffer, this._parseStack.decodedLength, promiseResult)) {
           this._logSlowResolvingAsync(result);
           return result;
         }
-        cursorStartX = this._parseStack.cursorStartX;
-        cursorStartY = this._parseStack.cursorStartY;
         this._parseStack.paused = false;
         if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
           start = this._parseStack.position + Constants.MAX_PARSEBUFFER_LENGTH;
@@ -506,11 +507,13 @@ export class InputHandler extends Disposable implements IInputHandler {
     } catch (error) {
       // Orca: the queue drops this chunk, so the next write must not resume either parser stack.
       this._parseStack.paused = false;
-      this._parser.reset(true);
-      if (__HEADLESS_FAST_PATH__) {
-        this._parseBuffer = releaseParseBuffer(this._parseBuffer);
+      if (typeof data === 'string') {
+        this._stringDecoder.clear();
+      } else {
+        this._utf8Decoder.clear();
       }
-      throw error;
+      this._parser.reset(true);
+      failure = { error };
     }
 
     // Orca: a paused handler still owns the decoded chunk until its final continuation.
@@ -518,23 +521,43 @@ export class InputHandler extends Disposable implements IInputHandler {
       this._parseBuffer = releaseParseBuffer(this._parseBuffer);
     }
 
+    // Attempt both notifications, keeping the original error if a listener also throws.
     if (this._activeBuffer.x !== cursorStartX || this._activeBuffer.y !== cursorStartY) {
-      this._onCursorMove.fire();
+      try {
+        this._onCursorMove.fire();
+      } catch (error) {
+        failure ??= { error };
+      }
     }
 
-    // Refresh any dirty rows accumulated as part of parsing, fire only for rows within the
-    // _viewport_ which is relative to ydisp, not relative to ybase.
-    const viewportEnd = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
-    const viewportStart = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
-    if (viewportStart < this._bufferService.rows) {
-      this._onRequestRefreshRows.fire({
-        start: Math.min(viewportStart, this._bufferService.rows - 1),
-        end: Math.min(viewportEnd, this._bufferService.rows - 1)
-      });
+    try {
+      const rows = this._bufferService.rows;
+      if (failure) {
+        // A scroll listener can throw before the scroll region is marked dirty.
+        this._onRequestRefreshRows.fire({ start: 0, end: rows - 1 });
+      } else {
+        const offset = this._activeBuffer.ybase - this._activeBuffer.ydisp;
+        const start = this._dirtyRowTracker.start + offset;
+        if (start < rows) {
+          this._onRequestRefreshRows.fire({ start, end: Math.min(this._dirtyRowTracker.end + offset, rows - 1) });
+        }
+      }
+    } catch (error) {
+      failure ??= { error };
+    }
+    if (failure) {
+      throw failure.error;
     }
   }
 
   public print(data: Uint32Array, start: number, end: number): void {
+    let next = this._printRun(data, start, end, false);
+    while (next !== undefined) {
+      next = this._printRun(data, next, end, true);
+    }
+  }
+
+  private _printRun(data: Uint32Array, start: number, end: number, resumed: boolean): number | undefined {
     let code: number;
     let chWidth: number;
     const charset = this._charsetService.charset;
@@ -593,7 +616,7 @@ export class InputHandler extends Disposable implements IInputHandler {
       const oldWidth = shouldJoin ? UnicodeService.extractWidth(precedingJoinState) : 0;
       precedingJoinState = currentInfo;
 
-      if (screenReaderMode) {
+      if (screenReaderMode && (!resumed || pos !== start)) {
         this._onA11yChar.fire(stringFromCodePoint(code));
       }
       const linkId = this._getCurrentLinkId();
@@ -615,6 +638,11 @@ export class InputHandler extends Disposable implements IInputHandler {
           if (this._activeBuffer.y === this._activeBuffer.scrollBottom + 1) {
             this._activeBuffer.y--;
             this._bufferService.scroll(this._eraseAttrData(), true);
+            // Orca: a scroll listener can reset the buffer, modes and attributes mid-run.
+            if (curAttr !== this._curAttrData) {
+              this._parser.precedingJoinState = 0;
+              return pos;
+            }
           } else {
             if (this._activeBuffer.y >= this._bufferService.rows) {
               this._activeBuffer.y = this._bufferService.rows - 1;
@@ -714,6 +742,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     }
 
     this._dirtyRowTracker.markDirty(this._activeBuffer.y);
+    return undefined;
   }
 
   /**
