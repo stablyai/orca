@@ -39,6 +39,7 @@ import { useHomeBotPins } from '../bots/use-home-bot-pins'
 import { MobileHomeTabEmpty } from './MobileHomeTabEmpty'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
+import { useOrderHold } from './use-list-order-hold'
 import { useWhileActive } from './use-while-active'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
@@ -65,6 +66,7 @@ export function MobileHomeBotsTab(props: {
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const tabTitle = useMobileHomeTabTitle()
+  const orderHold = useOrderHold(props.active)
   const title = t('home.tabs.bots', 'Bots')
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
@@ -324,6 +326,7 @@ export function MobileHomeBotsTab(props: {
       ) : (
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
+          {...orderHold.scrollProps}
           contentContainerStyle={listStyle}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
@@ -353,6 +356,7 @@ export function MobileHomeBotsTab(props: {
             askCount={askCount}
             askingBotIds={askingBotIds}
             underInvites={requests.length > 0}
+            holdOrder={orderHold.holding}
             onOpen={onOpenBot}
           />
           <View style={styles.content}>

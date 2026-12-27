@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react-native'
-import { memo, type ReactNode } from 'react'
+import { memo, useMemo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { agentRowWorkspaceKey } from '../agents/agent-list-model'
 import { rowWorks, type AgentListRow } from '../agents/agent-list-rows'
@@ -19,11 +19,14 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { FEED_ASKS_SHOWN, type FeedAsk } from './use-feed-asks'
+import { useHeldListOrder } from './tabs/use-list-order-hold'
 import { useOpenFeedAsk } from './use-open-feed-ask'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
 const noToggle = () => {}
+const agentRowKey = (row: AgentListRow) => row.key
+const feedAskRowKey = (line: FeedAskRow) => line.key
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
@@ -56,15 +59,22 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   onSeeAllAsks: () => void
   /** Home's bots, to group each bot's asks on one line. */
   bots: readonly HomeBotRow[]
+  /** Freeze relative row order while the user scrolls or resumes the app. */
+  holdOrder?: boolean
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { asks } = props
-  const working = props.rows.filter((row) => rowWorks(row, props.now))
+  const holdOrder = props.holdOrder ?? false
+  const working = useMemo(
+    () => props.rows.filter((row) => rowWorks(row, props.now)),
+    [props.rows, props.now]
+  )
+  const heldWorking = useHeldListOrder(working, agentRowKey, holdOrder)
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
-  const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
-  const shownWorking = working.slice(0, FEED_WORKING_SHOWN)
+  const nameDesktop = new Set(heldWorking.map((agent) => agent.hostId)).size > 1
+  const shownWorking = heldWorking.slice(0, FEED_WORKING_SHOWN)
   const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
   const sharesWorkspace = (key: string) =>
     shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
@@ -126,12 +136,16 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       />
     )
   }
-  const lines = feedAskRows(asks, props.bots, props.unfetchedItemsByBot)
-  const shownLines = lines.slice(0, FEED_ASKS_SHOWN)
+  const lines = useMemo(
+    () => feedAskRows(asks, props.bots, props.unfetchedItemsByBot),
+    [asks, props.bots, props.unfetchedItemsByBot]
+  )
+  const heldLines = useHeldListOrder(lines, feedAskRowKey, holdOrder)
+  const shownLines = heldLines.slice(0, FEED_ASKS_SHOWN)
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
-  const moreAsks = lines.length - shownLines.length + (props.unfetchedBots ?? 0)
+  const moreAsks = heldLines.length - shownLines.length + (props.unfetchedBots ?? 0)
   const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)
-  const moreWorking = working.length - FEED_WORKING_SHOWN
+  const moreWorking = heldWorking.length - FEED_WORKING_SHOWN
   if (props.pending) {
     return <>{props.placeholder}</>
   }

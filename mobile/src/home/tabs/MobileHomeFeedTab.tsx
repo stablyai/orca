@@ -33,6 +33,7 @@ import {
 } from '../feed-preview-layout'
 import { HOME_EASE_OUT } from './home-tabs'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { useOrderHold } from './use-list-order-hold'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { FeedSearch, type FeedSearchProps } from '../search/FeedSearch'
 
@@ -57,6 +58,7 @@ export function MobileHomeFeedTab(
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
   const animate = useFeedMotion(props.active)
+  const orderHold = useOrderHold(props.active)
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
   // Settings lives here only, so it shows on every Feed state, pairing and loading included.
@@ -150,6 +152,7 @@ export function MobileHomeFeedTab(
       <FeedSearch {...props}>
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
+          {...orderHold.scrollProps}
           contentContainerStyle={[
             { paddingBottom: props.bottomInset + props.barHeight },
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
@@ -199,6 +202,7 @@ export function MobileHomeFeedTab(
                 now={data.agentList.now}
                 onSeeAllAsks={props.onSeeAllAsks}
                 bots={data.bots.rows}
+                holdOrder={orderHold.holding}
               />
             </FeedSection>
             <FeedSection bleed>
