@@ -56,6 +56,10 @@ async function runCleanup(
     timeoutMs: 5_000,
     canStart: () => isWslDistroRunning(distro, { startedAfter: performance.now() })
   })
+  // Every WSL terminal gets a record, so most distros have no fish; only the login PATH can prove that.
+  if (result.code === 127 && result.environmentResolved && !result.timedOut) {
+    return 'skipped'
+  }
   if (result.code !== 0 || result.timedOut) {
     throw new Error(
       `wsl fish history cleanup failed for ${distro}: code=${result.code} timedOut=${result.timedOut}`
