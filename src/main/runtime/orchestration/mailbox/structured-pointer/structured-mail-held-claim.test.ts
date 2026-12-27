@@ -154,9 +154,9 @@ it('holds a waiting wake card while a check claim is still unacked and unread', 
   expect(db.inbox.getMessageById(message.id)?.read).toBe(1)
 })
 
-it('still withdraws a waiting card when a check claims only part of it', async () => {
+async function queuePair(narrowBatch?: StructuredMailboxPointerHost['narrowBatch']) {
   const run = db.runs.createRun({
-    objective: 'partial claim',
+    objective: 'paired mail',
     coordinatorHandle: 'coord',
     coordinatorPaneKey: 'tab:11111111-1111-4111-8111-111111111111'
   })
@@ -171,7 +171,7 @@ it('still withdraws a waiting card when a check claims only part of it', async (
   })
   const second = db.messages.insertMessage({
     runId: run.id,
-    from: 'orca_session_id:peer',
+    from: 'orca_session_id:other',
     to: mailbox,
     subject: 'second',
     body: 'second',
@@ -186,7 +186,7 @@ it('still withdraws a waiting card when a check claims only part of it', async (
     unresolvedCustody: () => 'elsewhere',
     getCliCommand: () => 'orca',
     senderSnapshot: () => ({ name: 'peer', agent: null }),
-    host: chat.host()
+    host: { ...chat.host(), narrowBatch }
   })
 
   delivery.deliverForHandle(mailbox)
@@ -196,18 +196,45 @@ it('still withdraws a waiting card when a check claims only part of it', async (
   expect(
     orchestrationMailNotice(waiting!.body.from!)?.messages.map(({ messageId }) => messageId)
   ).toEqual([first.id, second.id])
+  return { run, mailbox, first, second, delivery, waiting: waiting! }
+}
 
+it('withdraws a mixed waiting card and offers only the active peer’s mail again', async () => {
+  const stopped = new Set<string>()
+  const { mailbox, first, second, delivery, waiting } = await queuePair((_session, rows) => ({
+    messages: rows.filter((row) => !stopped.has(row.from_handle)),
+    ended: rows.filter((row) => stopped.has(row.from_handle)).map((row) => row.id)
+  }))
+
+  stopped.add(first.from_handle)
+  await delivery.deliverRestoredForHandle(mailbox)
+
+  expect(waiting.state).toBe('withdrawn')
+  expect(chat.wakes).toBe(0)
+  expect(
+    chat
+      .waiting()
+      .map((card) =>
+        orchestrationMailNotice(card.body.from!)?.messages.map(({ messageId }) => messageId)
+      )
+  ).toEqual([[second.id]])
+  expect(db.structuredMailSends.getStructuredMailSend(mailbox, first.id)).toBeUndefined()
+  expect(db.inbox.getMessageById(second.id)?.read).toBe(0)
+})
+
+it('still withdraws a waiting card when a check claims only part of it', async () => {
+  const { run, mailbox, first, second, delivery, waiting } = await queuePair()
   const claim = db.runDeliveries.getOrCreateRunDelivery({
     runId: run.id,
     consumerGeneration: run.consumer_generation,
     limit: 1
   })
   expect(claim?.messages.map((row) => row.id)).toEqual([first.id])
-  expect(delivery.owedNow(SESSION, waiting!.body.from!, db)).toBe('stale')
+  expect(delivery.owedNow(SESSION, waiting.body.from!, db)).toBe('stale')
 
   delivery.withdrawStale([mailbox])
   await drain()
-  expect(waiting!.state).toBe('withdrawn')
+  expect(waiting.state).toBe('withdrawn')
   expect(db.inbox.getMessageById(first.id)?.read).toBe(0)
   expect(db.inbox.getMessageById(second.id)?.read).toBe(0)
   expect(chat.waiting()).toHaveLength(1)

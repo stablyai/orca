@@ -9,6 +9,10 @@ import {
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { HOST_TEST_NOW } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { openBatchTurn } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queue-batch.test-fixture'
+import { createQueuedMessageTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { eraseRpcMethods } from '../../../rpc/core'
 import { ORCHESTRATION_METHODS } from '../../../rpc/methods/orchestration/orchestration'
@@ -101,6 +105,9 @@ beforeEach(() => {
       coordinatorOrcaSessionId: SESSION
     }).id
   }`
+})
+
+function useBusyChat(): void {
   const stateOf = (operationId: string) => ({
     kind: cards.get(operationId)?.state ?? ('absent' as const)
   })
@@ -170,7 +177,7 @@ beforeEach(() => {
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a check only withdraws and observes cards here.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
-})
+}
 
 afterEach(() => {
   lane.resolve()
@@ -180,6 +187,7 @@ afterEach(() => {
 })
 
 it('offers mail to the chat again when the check that claimed it is aborted', async () => {
+  useBusyChat()
   const first = mail()
   runtime.withdrawStaleChatMail([mailbox])
   await drain()
@@ -201,6 +209,7 @@ it('offers mail to the chat again when the check that claimed it is aborted', as
 })
 
 it('leaves a claim to the other check it woke when only one is aborted', async () => {
+  useBusyChat()
   const caller = new AbortController()
   const aborted = check(caller.signal, true).catch((error: unknown) => error)
   const other = check(undefined, true)
@@ -221,4 +230,65 @@ it('leaves a claim to the other check it woke when only one is aborted', async (
 
   expect(db.inbox.getMessageById(id)?.read).toBe(1)
   expect(waitingMail()).toEqual([])
+})
+
+it('hands a waiting card over once when an aborted check fences its unread claim', async () => {
+  vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+  const rig = await createQueuedMessageTestRig({
+    sessionId: SESSION,
+    hostDeps: { queuedAgentMessageOwed: (id, from) => runtime.structuredSessionMail.owed(id, from) }
+  })
+  setStructuredAgentSessionHost(rig.host)
+  const delivery = runtime.parts.mail.orchestrationStructuredMailboxPointerDelivery
+  const caller = new AbortController()
+  try {
+    await rig.store.setSessionTabVisibility(SESSION, true)
+    rig.adapter.steeringMode = () => 'queue'
+    const finish = await openBatchTurn(rig)
+    const id = mail()
+    await delivery.deliverRestoredForHandle(mailbox)
+    const [send] = db.structuredMailSends.getStructuredMailSends(mailbox)
+    expect(send).toMatchObject({ message_id: id, session_id: SESSION })
+    const card = send!.operation_id
+    expect(await rig.drafts()).toMatchObject([{ messageId: card, state: 'waiting' }])
+
+    // Only the check's delete is in flight. Independent settlement can still withdraw the card.
+    const started = Promise.withResolvers<void>()
+    const remove = rig.host.queued.queuedMessageDelete.bind(rig.host.queued)
+    vi.spyOn(rig.host.queued, 'queuedMessageDelete').mockImplementationOnce(async (...args) => {
+      started.resolve()
+      await lane.promise
+      return remove(...args)
+    })
+    const checked = check(caller.signal).catch((error: unknown) => error)
+    await Promise.race([started.promise, checked])
+    const claim = db.mailboxDeliveries.getOutstandingMailboxDelivery(mailbox)!
+    expect(claim.messageIds).toEqual([id])
+    await delivery.deliverRestoredForHandle(mailbox)
+    await finish('success')
+    await rig.host.queued.refresh.andDeliver(SESSION)
+    expect(await rig.drafts()).toMatchObject([{ messageId: card, state: 'waiting' }])
+    expect(await rig.handoff(card)).toBeUndefined()
+    expect(db.structuredMailSends.getStructuredMailSend(mailbox, id)).toEqual(send)
+
+    caller.abort()
+    expect(await checked).toEqual(new Error('request_aborted'))
+    expect(db.mailboxDeliveries.getDeliveryRaw(claim.id)?.status).toBe('fenced')
+    await eventually(async () => expect((await rig.handoff(card))?.handedOverAt).toBeTruthy())
+    lane.resolve()
+    await rig.settleAccepted(await rig.handoffId(card), 'mail')
+    delivery.onJournalActivity(SESSION)
+    delivery.onJournalActivity(SESSION)
+    await delivery.afterPass(mailbox, async () => {})
+    expect(db.inbox.getMessageById(id)?.read).toBe(1)
+    expect(db.structuredMailSends.hasStructuredMailSend(mailbox)).toBe(false)
+    const linked = await rig.journal().reads.input({ kind: 'linked-to', messageId: card })
+    expect(linked.submissions).toHaveLength(1)
+  } finally {
+    caller.abort()
+    lane.resolve()
+    runtime.stopRestoredMailRedrive()
+    runtime.parts.mail.mailPointerRepointScheduler.clear()
+    await rig.dispose()
+  }
 })

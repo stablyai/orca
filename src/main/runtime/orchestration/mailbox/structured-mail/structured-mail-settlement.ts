@@ -80,14 +80,15 @@ export async function settleStructuredMailSends(input: {
     ) {
       observation = { ...observation, state: { kind: 'unknown' } }
     }
-    // A card is owed only whole: one a check took part of goes back, and the rest is sent again.
-    // Ask with every id on the card so a whole unread claim can hold, while a partial claim stays stale.
+    // A stopped peer vetoes its row. A partial check claim is stale only across the whole card.
     if (
       observation.state.kind === 'waiting' &&
-      input.owed(
-        first.session_id,
-        rows.map((row) => row.message_id)
-      ) === 'stale'
+      (rows.some((row) => input.owed(row.session_id, [row.message_id]) === 'stale') ||
+        (rows.length > 1 &&
+          input.owed(
+            first.session_id,
+            rows.map((row) => row.message_id)
+          ) === 'stale'))
     ) {
       await host.withdraw(first.session_id, first.operation_id)
       observation = await observeStructuredMailAttempt(host, first)
