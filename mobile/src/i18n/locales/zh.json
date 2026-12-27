@@ -4447,6 +4447,7 @@
     },
     "header": {
       "backToWorktrees": "返回工作树",
+      "backToChat": "返回对话",
       "moreActions": "更多会话操作",
       "reconnectToDesktop": "重新连接到桌面",
       "showSidebar": "显示侧边栏",
@@ -8940,6 +8941,7 @@
       "changesHeading": "变更内容",
       "homeChatContinuesOn": "主聊天将继续使用 {{agent}}",
       "newChatsUse": "新聊天和自动化将使用 {{agent}}",
+      "groupsSwitchToo": "群组也会切换",
       "staysSameHeading": "保持不变",
       "keptItems": "主聊天记录、记忆、技能和工具",
       "otherChatsKeep": "其他聊天保留各自原有的智能体"

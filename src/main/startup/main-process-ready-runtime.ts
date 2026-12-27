@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
 import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
-import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
+import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
 import {
   attachRuntimeBrowserHost,
   configureBrowserAutomationWhenHubLoads,

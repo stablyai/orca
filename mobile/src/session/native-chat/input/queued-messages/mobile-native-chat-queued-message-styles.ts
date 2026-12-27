@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, type } from '../../../../theme/mobile-theme'
 import {
   COMPOSER_INSET_TOP,
   COMPOSER_TUCK
@@ -9,7 +9,6 @@ import { themedStyleSheet } from '../../../../theme/themed-styles'
 // Keep 44pt targets inside the parent row because Android drops outside touches.
 const MIN_TOUCH_TARGET = 44
 const HEADER_HEIGHT = spacing.xl + spacing.sm
-const META_LINE_HEIGHT = typography.metaSize + spacing.xs
 const QUEUE_BOX_RADIUS = 20
 const ROW_MIN_HEIGHT = 52
 const STEER_PILL_HEIGHT = 32
@@ -107,17 +106,15 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgRaised
   },
   headerLabel: {
+    ...type.chatMeta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
     fontWeight: '600',
     paddingVertical: spacing.sm,
     flexShrink: 0
   },
   headerNotice: {
+    ...type.chatMeta,
     color: colors.textMuted,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
     paddingHorizontal: spacing.md,
     paddingTop: 0,
     paddingBottom: spacing.xs
@@ -127,9 +124,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     fontWeight: '500'
   },
   headerCount: {
+    ...type.chatMeta,
     color: colors.textMuted,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
     paddingVertical: spacing.sm,
     fontVariant: ['tabular-nums'],
     flexShrink: 0
@@ -192,9 +188,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   metaText: {
+    ...type.chatMeta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
-    lineHeight: META_LINE_HEIGHT,
     flexShrink: 1
   },
   metaFixed: {
@@ -205,9 +200,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0
   },
   bodyText: {
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    lineHeight: typography.bodySize + 5
+    ...type.chatRow,
+    color: colors.textPrimary
   },
   expandedBody: {
     paddingLeft: spacing.md,
@@ -215,8 +209,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     paddingBottom: spacing.sm
   },
   caption: {
+    ...type.chatMeta,
     color: colors.textSecondary,
-    fontSize: typography.metaSize,
     flexShrink: 1
   },
   editorHeading: {
@@ -242,8 +236,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   steerLabel: {
+    ...type.chatMeta,
     color: colors.textPrimary,
-    fontSize: 13,
     fontWeight: '600'
   },
   moreButton: {
@@ -255,8 +249,8 @@ export const queuedMessageStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0
   },
   actionLabel: {
+    ...type.chatMeta,
     color: colors.textPrimary,
-    fontSize: typography.metaSize,
     fontWeight: '500'
   },
   pressed: {

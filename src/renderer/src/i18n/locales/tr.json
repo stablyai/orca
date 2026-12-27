@@ -415,16 +415,6 @@
     },
     "threadsSplit": {
       "resize": "İleti dizileri bölümünün yüksekliğini ayarla"
-    },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Sorun {{reference}}",
-      "startedByAutomation": "Bir otomasyon tarafından başlatıldı",
-      "startedBy": "Başlatan: {{name}}",
-      "madeWithCli": "Orca CLI ile oluşturuldu",
-      "stopPort": "Durdur",
-      "stopNamedPort": "Durdur: {{name}}"
     }
   },
   "app": {
@@ -2191,6 +2181,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Belirsiz karakterleri vurgula",
+      "ambiguousCharactersDescription": "Yaygın ASCII karakterlerine benzeyen harfleri, örneğin Türkçedeki noktasız ı harfini, kutu içine alır. Markdown hiçbir zaman kutu içine alınmaz.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "belirsiz",
+      "ambiguousCharactersKeywordConfusable": "karıştırılabilir",
+      "ambiguousCharactersKeywordHighlight": "vurgula",
       "settingsFile": {
         "edit": "Dosyayı düzenle",
         "unreadable": "Orca bu dosyayı okuyamadığı için önceki ayarlarınızı kullanmaya devam ediyor.",
@@ -2474,7 +2470,7 @@
       "fileChangedOnDisk": "{{file}} diskte değişti.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
-      "agentModelDescription": "Bot sohbetleri ve otomasyonlar için geçerlidir. Mevcut Ana sohbetler bir sonraki mesajda güncellenir.",
+      "agentModelDescription": "Bot sohbetleri ve otomasyonlar için geçerlidir. Mevcut Ana sohbetler ve gruplar bir sonraki mesajda güncellenir.",
       "permissions": "İzinler",
       "permissionsDescription": "Yeni sohbetlere ve mevcut Ana sohbetlere uygulanır.",
       "active": "Etkin",
@@ -28435,7 +28431,7 @@
     },
     "claude": {
       "added": "Hesap eklendi. Başlatacağınız bir sonraki Claude'da kullanmak için bu hesabı seçin.",
-      "nextLaunch": "{{value0}} → {{value1}}. Başlatacağınız bir sonraki Claude bu hesabı kullanır. Çalışan oturumlar mevcut hesaplarını korur.",
+      "nextLaunch": "{{value0}} → {{value1}}. Başlatacağınız bir sonraki Claude terminali bu hesabı kullanır. Çalışan Claude terminalleri mevcut hesaplarını korur.",
       "systemDefault": "Sistem varsayılanı",
       "unnamedAccount": "Claude hesabı",
       "systemDefaultNamed": "Sistem varsayılanı: {{value0}}",
@@ -33872,6 +33868,7 @@
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
       "heading": "Çalışma alanları · {{total}}"
     },
@@ -35073,7 +35070,7 @@
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
-      "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
+      "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Gruplar da geçiş yapar. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
     "followUpsChangeNotice": {
       "title": "Yeni: botlar mesajları erken okur",
@@ -36139,6 +36136,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Pencere açmak için Orca’yı yeniden başlatın. “Daha sonra”yı seçerseniz Orca pencere açmadan çalışmaya devam eder.",
     "title": "Orca diskte güncellendi",
     "message": "Orca çalışırken bu bilgisayarda güncellendi.",
     "detailWithVersions": "Şu anda {{installedVersion}} sürümü yüklü ancak bu pencere hâlâ {{runningVersion}} sürümünü çalıştırıyor. Orca yeniden başlatılana kadar bazı paneller ve dosyalar açılmayabilir.",
