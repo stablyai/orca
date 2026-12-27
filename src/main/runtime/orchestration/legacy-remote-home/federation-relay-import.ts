@@ -8,7 +8,6 @@ import type {
 } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { updateDispatchProgressNoteInTransaction } from '../db/dispatch-context/dispatch-progress'
-import { ownsTurnFailure } from '../db/dispatch-context/dispatch-worker-result'
 import { workerReportObservation } from '../workers/reports/worker-report-observation'
 import { formatWorkerStatusNote } from '../../rpc/methods/orchestration/messaging/worker-status-note'
 
@@ -119,9 +118,7 @@ export class FederationRelayImportStore extends OrchestrationStore {
           dispatchId: params.dispatchId,
           outcome: params.lifecycle.outcome,
           result: params.lifecycle.result,
-          ...(ownsTurnFailure(params.lifecycle.result)
-            ? { observation: workerReportObservation(message) }
-            : {})
+          observation: workerReportObservation(message)
         })
         if (lifecycle.action === 'rejected' && !duplicate) {
           message = this.orchestration.inbox.convertLifecycleMessageToRejection(

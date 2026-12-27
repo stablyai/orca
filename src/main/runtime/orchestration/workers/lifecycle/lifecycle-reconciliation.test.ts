@@ -315,6 +315,7 @@ describe('lifecycle reconciliation', () => {
     expect(db.tasks.getTask(task.id)?.status).toBe('completed')
 
     expect(reconcileLifecycleMessage(db, imported.message)).toEqual({ action: 'ignored' })
+    expect(db.inbox.getAcceptedWorkerReport(dispatchId, task.run_id)?.id).toBe('msg_relayed_done')
     expect(db.inbox.getMessageById('msg_relayed_done')).toMatchObject({
       type: 'worker_done',
       subject: 'Done on the worker host',
