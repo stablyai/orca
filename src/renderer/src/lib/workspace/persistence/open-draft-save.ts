@@ -2,8 +2,21 @@ import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/serve
 
 let flushSessionWriteOrThrow = (): Promise<void> => Promise.reject(new Error('No session is open'))
 
-export function registerSessionWriteFlush(flushOrThrow: () => Promise<void>): void {
+let resendUnkept = (): Promise<void> => Promise.resolve()
+
+export function registerSessionWriteFlush(
+  flushOrThrow: () => Promise<void>,
+  resend?: () => Promise<void>
+): void {
   flushSessionWriteOrThrow = flushOrThrow
+  resendUnkept = resend ?? (() => Promise.resolve())
+}
+
+/** Main holds a new tab now: a text it dropped before that goes again. */
+export function resendDroppedDrafts(): void {
+  void resendUnkept().catch((error: unknown) => {
+    console.warn('[editor] could not save an unsaved text again', error)
+  })
 }
 
 /** Every open tab's unsaved text is on disk when this resolves; rejects when one may not be. */

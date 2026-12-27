@@ -75,6 +75,13 @@ const CHATS: MockChat[] = [
   }
 ]
 
+// Pages opened from tapped links, shown on another computer so the phone needs no video of them.
+let linkPages: { pageId: string; url: string }[] = []
+
+export function resetMockForkedChatsState(): void {
+  linkPages = []
+}
+
 const tabId = (chat: MockChat): string => structuredAgentSessionTabId(chat.sessionId)
 
 function tabsResult(): RuntimeMobileSessionTabsResult {
@@ -97,7 +104,22 @@ function tabsResult(): RuntimeMobileSessionTabsResult {
     tabGroups: [
       { id: 'group-1', activeTabId: tabId(CHATS[1]!), tabOrder: tabs.map((tab) => tab.id) }
     ],
-    tabs
+    tabs: [
+      ...tabs,
+      ...linkPages.map(({ pageId, url }) => ({
+        type: 'browser' as const,
+        id: `browser-${pageId}`,
+        title: 'Example page',
+        browserWorkspaceId: `workspace-${pageId}`,
+        browserPageId: pageId,
+        clientHost: { deviceName: 'Mock Laptop' },
+        url,
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
+        isActive: false
+      }))
+    ]
   }
 }
 
@@ -136,7 +158,12 @@ function transcript(sessionId: string): AgentSessionSubscribeEvent {
     {
       kind: 'message',
       role: 'assistant',
-      blocks: [{ type: 'text', text: `This is ${sessionId}` }]
+      blocks: [
+        {
+          type: 'text',
+          text: `This is ${sessionId}\n\n[Pull request 12](http://localhost:4173/pull/12)`
+        }
+      ]
     }
   ]
   const at = (sequence: number) => ({ epoch: 'mock-epoch', sequence })
@@ -271,7 +298,7 @@ export function handleMockForkedChatsRequest(
           runtimeId: 'mock-runtime',
           protocolVersion: RUNTIME_PROTOCOL_VERSION,
           minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-          capabilities: ['aiVault.v1'],
+          capabilities: ['aiVault.v1', 'browser.screencast.v1'],
           graphStatus: 'ready',
           windowCount: 1,
           tabCount: 4,
@@ -300,6 +327,12 @@ export function handleMockForkedChatsRequest(
     case 'agentSession.subscribe':
       respond(success(request.id, transcript(String(request.params?.sessionId)), true))
       return true
+    case 'browser.tabCreate': {
+      const pageId = String(request.params?.page)
+      linkPages.push({ pageId, url: String(request.params?.url) })
+      respond(success(request.id, { browserPageId: pageId }))
+      return true
+    }
     case 'aiVault.listSessions':
       respond(
         success(request.id, {
