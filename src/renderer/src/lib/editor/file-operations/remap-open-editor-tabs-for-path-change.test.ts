@@ -19,7 +19,7 @@ import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/lay
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { renameFileOnDisk } from './rename-file'
-import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
+import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 // Switch on: main renames the tabs, and its frame rekeys the content (T1 transport, apply mode).
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
@@ -248,7 +248,7 @@ describe('remapOpenEditorTabsForPathChange', () => {
       await main.settle()
       const tab = () => useAppStore.getState().openFiles[0]!
       state.setLastKnownDiskSignature(tab().id, getDiskBaselineSignature(OLD))
-      state.setEditorDraft(tab().id, SAVED)
+      state.setEditorDraft(tab().id, OLD)
       state.markFileDirty(tab().id, true)
 
       // Main holds its answer: the file is already moved on disk, but the tab still has the old path.
@@ -262,22 +262,27 @@ describe('remapOpenEditorTabsForPathChange', () => {
       await vi.waitFor(() => expect(layoutApplyTestTransport.pendingCount).toBe(1))
       expect([disk.files.has('/repo/a.md'), tab().filePath]).toEqual([false, '/repo/a.md'])
 
-      const refused = attemptEditorFileSave({ fileId: tab().id, fallbackContent: SAVED })
-      // Let a save that entered the queue write before main answers the rename.
-      await requestEditorSaveQuiesce({ fileId: tab().id })
+      // Text typed since the rename began is still in the view's own frame, which the rekey remounts.
+      const fileId = tab().id
+      const unregisterFrame = registerEditorFrameFlush(fileId, async () => {
+        useAppStore.getState().setEditorDraft(fileId, SAVED)
+        return true
+      })
+      const refused = await attemptEditorFileSave({ fileId, fallbackContent: OLD })
+      unregisterFrame()
       layoutApplyTestTransport.answerWith('apply')
       layoutApplyTestTransport.answerPending()
       await rename
       await main.settle()
 
-      const outcome = async (saved: Promise<boolean>): Promise<unknown> => ({
-        saved: await saved,
+      const outcome = (saved: boolean): unknown => ({
+        saved,
         files: [...disk.files],
         tab: { path: tab().filePath, dirty: tab().isDirty },
         draft: useAppStore.getState().editorDrafts[tab().id]
       })
       // The Save in the gap is refused and the text stays in the renamed tab.
-      expect(await outcome(refused)).toEqual({
+      expect(outcome(refused)).toEqual({
         saved: false,
         files: [['/repo/b.md', OLD]],
         tab: { path: '/repo/b.md', dirty: true },
@@ -285,7 +290,7 @@ describe('remapOpenEditorTabsForPathChange', () => {
       })
       // The next Save lands in the renamed file.
       expect(
-        await outcome(attemptEditorFileSave({ fileId: tab().id, fallbackContent: SAVED }))
+        outcome(await attemptEditorFileSave({ fileId: tab().id, fallbackContent: SAVED }))
       ).toEqual({
         saved: true,
         files: [['/repo/b.md', SAVED]],
