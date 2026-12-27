@@ -83,9 +83,11 @@ it.each([
           ).rejects.toThrow(`reply --id ${id}`)
           expect(getStatus).toHaveBeenCalledTimes(itemReads)
           expect(itemStatements.size).toBe(itemReads === 0 ? 0 : 1)
-          expect(statements.mock.calls).toHaveLength(3)
-          const [runs, asks, requests] = statements.mock.results.map(({ value }) => value)
+          // The fourth is the refused question's one outcome lookup, whatever is retained.
+          expect(statements.mock.calls).toHaveLength(4)
+          const [runs, asks, requests, outcome] = statements.mock.results.map(({ value }) => value)
           expect(runs.all).toHaveBeenCalledTimes(1)
+          expect(outcome.get).toHaveBeenCalledTimes(1)
           for (const statement of [asks, requests]) {
             expect(statement.all).not.toHaveBeenCalled()
           }

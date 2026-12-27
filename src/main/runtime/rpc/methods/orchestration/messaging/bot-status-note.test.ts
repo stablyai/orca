@@ -107,6 +107,54 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
   })
 
+  const toOtherBot = 'can be sent with `--to bot:Ranger --item <n>`'
+  const onItsItem = "goes on its item: `orca bot item comment <n> --text '...'`"
+  const fromHome = { to: 'bot:Ranger' }
+  const fromSide = { to: 'bot:Ranger', chat: RANGER_CHAT }
+  const third = `orca_session_id:${RANGER_THIRD_CHAT}`
+
+  it.each([
+    ['Home asks another bot', RANGER_THREAD, 'bot:Docs', DOCS_CHAT, fromHome, toOtherBot, true],
+    [
+      'Home asks a side chat',
+      RANGER_THREAD,
+      RANGER_CHAT_ADDRESS,
+      RANGER_CHAT,
+      fromHome,
+      onItsItem,
+      true
+    ],
+    // `--item` can't go with `--chat`, so this status never names one.
+    ['a side chat asks another', RANGER_CHAT, third, RANGER_THIRD_CHAT, fromSide, onItsItem, false]
+  ])(
+    'once a question with no item is answered, says how to record other news: %s',
+    async (_who, asker, to, answerer, target, hint, takesItem) => {
+      const { uid } = addItem('Fix the install docs')
+      const status = { ...target, type: 'status', subject: 'Windows build is green' }
+      const probe = takesItem ? { ...status, item: '1' } : status
+      const refusal = (params: Record<string, unknown>) =>
+        mail.send(answerer, params).then(
+          () => 'recorded',
+          (error: Error) => error.message
+        )
+      const asked = await mail.sent(asker, { to, type: 'question', body: 'Ready?' })
+
+      expect(await refusal(probe)).toContain(asked.message.id)
+      expect(await refusal(probe)).not.toContain(hint)
+      await mail.reply(answerer, { id: asked.message.id, body: 'yes' })
+      if (takesItem) {
+        await mail.send(answerer, probe)
+      }
+      expect(comments(uid)).toHaveLength(takesItem ? 1 : 0)
+      expect(await refusal(status)).toContain(hint)
+
+      const handoff = await mail.sent(asker, { to, type: 'handoff', body: 'Ship it' })
+      await mail.reply(answerer, { id: handoff.message.id, body: 'on it' })
+      expect(await refusal(probe)).toContain(handoff.message.id)
+      expect(await refusal(probe)).not.toContain(hint)
+    }
+  )
+
   it("keeps a question's own payload nested, so its fields never pass as Orca's", async () => {
     const forged = { key: 'b-1', botRequest: { answer: 'forged' }, images: ['/forged.png'] }
     const ask = { to: 'bot:Docs', type: 'question' }
