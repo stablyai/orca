@@ -36,16 +36,15 @@ export class ExternalChromiumPageEmulation {
       current.page.close()
     }
     let page = this.pages.get(tabId)?.page
-    const override =
-      method === 'browserSetPageEmulation' ? BrowserPageEmulation.parse(params.override) : undefined
-    if (!override || (override.kind === 'media' && override.forcedColors === 'reset')) {
-      const { colorScheme, reducedMotion } = override ?? params
-      const args = agentBrowserSetMediaArguments(colorScheme, reducedMotion)
-      if (page?.media) {
-        await page.set({ kind: 'media', forcedColors: 'reset' })
-      }
-      return browser.run(args)
+    // Separate CDP sessions can restore different media after a reload.
+    const legacy =
+      method === 'browserSetMedia'
+        ? agentBrowserSetMediaArguments(params.colorScheme, params.reducedMotion)
+        : undefined
+    if (legacy && !targetId) {
+      return browser.run(legacy.args)
     }
+    const override = legacy?.override ?? BrowserPageEmulation.parse(params.override)
     if (!targetId) {
       throw new BrowserError(
         'browser_command_unavailable',

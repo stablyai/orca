@@ -3,12 +3,18 @@ import type { CdpCommandSender } from '../debugger/cdp-command-sender'
 
 type Media = Extract<BrowserPageEmulation, { kind: 'media' }>
 
-export function mediaFeatures(media: Media, scheme?: string) {
-  return [
-    { name: 'prefers-color-scheme', value: scheme ?? media.colorScheme ?? '' },
-    { name: 'prefers-reduced-motion', value: media.reducedMotion ?? 'no-preference' },
-    { name: 'forced-colors', value: media.forcedColors }
-  ]
+export function mediaFeatures(media?: Media, scheme = media?.colorScheme) {
+  const features: { name: string; value: string }[] = []
+  if (scheme) {
+    features.push({ name: 'prefers-color-scheme', value: scheme })
+  }
+  if (media?.reducedMotion) {
+    features.push({ name: 'prefers-reduced-motion', value: media.reducedMotion })
+  }
+  if (media && media.forcedColors !== 'reset') {
+    features.push({ name: 'forced-colors', value: media.forcedColors })
+  }
+  return features
 }
 
 // Both overrides outlive navigation, but Chromium clears them when their CDP session detaches.
@@ -27,11 +33,9 @@ export class PageEmulation {
         await this.send('Emulation.setTimezoneOverride', { timezoneId: override.timezone ?? '' })
         this.hasTimezone = override.timezone !== null
       } else {
-        const next = override.forcedColors === 'reset' ? undefined : override
-        await this.send('Emulation.setEmulatedMedia', {
-          features: next ? mediaFeatures(next) : []
-        })
-        this.media = next
+        const features = mediaFeatures(override)
+        await this.send('Emulation.setEmulatedMedia', { features })
+        this.media = features.length ? override : undefined
       }
       return { set: true }
     } finally {

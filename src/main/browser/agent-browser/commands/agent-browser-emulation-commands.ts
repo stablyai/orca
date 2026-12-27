@@ -4,7 +4,7 @@ import type {
   BrowserGeolocationResult
 } from '../../../../shared/browser/runtime/runtime-browser-contracts'
 import type { BrowserPageEmulation } from '#shared/rpc-contract/browser/browser-params'
-import { resetGuestMedia, setGuestPageEmulation } from '../../cdp/debugger/guest-page-emulation'
+import { setGuestPageEmulation } from '../../cdp/debugger/guest-page-emulation'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { BrowserWindow } from 'electron'
@@ -165,9 +165,6 @@ export class AgentBrowserEmulationCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    if (override.kind === 'media' && override.forcedColors === 'reset') {
-      return this.setMedia(override.colorScheme, override.reducedMotion, worktreeId, browserPageId)
-    }
     return this.executor.enqueueTargetedCommand(
       worktreeId,
       browserPageId,
@@ -183,14 +180,7 @@ export class AgentBrowserEmulationCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    const args = agentBrowserSetMediaArguments(colorScheme, reducedMotion)
-    return this.executor.enqueueTargetedCommand(
-      worktreeId,
-      browserPageId,
-      async (sessionName, target) => {
-        await resetGuestMedia(this.executor.requireTargetWebContents(target))
-        return this.executor.execAgentBrowser(sessionName, args)
-      }
-    )
+    const { override } = agentBrowserSetMediaArguments(colorScheme, reducedMotion)
+    return this.setPageEmulation(override, worktreeId, browserPageId)
   }
 }

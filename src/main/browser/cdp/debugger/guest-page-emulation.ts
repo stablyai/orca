@@ -1,27 +1,39 @@
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import type { WebContents } from 'electron'
+import type { BrowserSiteColorScheme } from '#shared/browser/site-settings/browser-site-display'
 import type { BrowserPageEmulation } from '#shared/rpc-contract/browser/browser-params'
 import { PageEmulation, mediaFeatures } from '../commands/browser-page-emulation'
-import { runDebuggerCommandWithTimeout } from '../screencast/browser-screencast-debugger-command'
+import {
+  runDebuggerCommandWithTimeout,
+  sendDebuggerCommand
+} from '../screencast/browser-screencast-debugger-command'
 import { acquireElectronDebugger } from './electron-debugger-lease'
 import { sendGuestCdpCommand } from './guest-cdp-command'
 
 const pages = new WeakMap<WebContents, PageEmulation>()
 
-export function guestSiteMediaFeatures(guest: WebContents, scheme?: string) {
-  const media = pages.get(guest)?.media
-  return media
-    ? mediaFeatures(media, scheme)
-    : [{ name: 'prefers-color-scheme', value: scheme ?? '' }]
-}
+// Site display and automation both replace Chromium's entire feature list.
+const changes = new WeakMap<WebContents, Promise<void>>()
 
-export async function resetGuestMedia(guest: WebContents): Promise<void> {
-  const page = pages.get(guest)
-  if (page?.media) {
-    await page.set({ kind: 'media', forcedColors: 'reset' })
-  }
+export function applyGuestSiteMedia(
+  guest: WebContents,
+  scheme: BrowserSiteColorScheme | undefined,
+  released: () => boolean
+) {
+  return runKeyedSerializedOperation(changes, guest, async () => {
+    if (!released() && !guest.isDestroyed()) {
+      await sendDebuggerCommand(guest.debugger, 'Emulation.setEmulatedMedia', {
+        features: mediaFeatures(pages.get(guest)?.media, scheme)
+      })
+    }
+  })
 }
 
 export function setGuestPageEmulation(guest: WebContents, override: BrowserPageEmulation) {
+  return runKeyedSerializedOperation(changes, guest, () => guestPageEmulation(guest).set(override))
+}
+
+function guestPageEmulation(guest: WebContents): PageEmulation {
   let page = pages.get(guest)
   if (!page) {
     const lease = acquireElectronDebugger(guest)
@@ -44,5 +56,5 @@ export function setGuestPageEmulation(guest: WebContents, override: BrowserPageE
     dbg.once('detach', close)
     pages.set(guest, page)
   }
-  return page.set(override)
+  return page
 }
