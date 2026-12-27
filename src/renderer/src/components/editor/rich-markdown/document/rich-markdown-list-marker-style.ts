@@ -7,6 +7,33 @@ const THEMATIC_BREAK = /^[> \t]*([-*])[ \t]*(?:\1[ \t]*){2,}$/
 type ListItemLine = { line: number; prefix: string; delimiter: string }
 type OpenList = { indent: number; contentIndent: number; ordered: boolean; items: ListItemLine[] }
 
+/** A round trip can trim a single typed space from an item without changing its list. */
+export function onlyDropsTrailingListItemSpaces(edited: string, reopened: string): boolean {
+  if (reopened.length >= edited.length || !/\S $/m.test(edited)) {
+    return false
+  }
+  const lines = edited.split('\n')
+  const reopenedLines = reopened.split('\n')
+  if (lines.length !== reopenedLines.length) {
+    return false
+  }
+  const fences = createMarkdownFenceTracker()
+  return lines.every((line, index) => {
+    const inFence = fences.consume(line.replace(QUOTE_PREFIX, '')) || fences.insideFence
+    if (line === reopenedLines[index]) {
+      return true
+    }
+    const marker = LIST_ITEM.exec(line)
+    return (
+      !inFence &&
+      marker !== null &&
+      !THEMATIC_BREAK.test(line) &&
+      /\S $/.test(line.slice(marker[0].length)) &&
+      line.slice(0, -1) === reopenedLines[index]
+    )
+  })
+}
+
 function findMixedMarkerLists(lines: readonly string[]): ListItemLine[][] {
   const lists: OpenList[] = []
   let open: OpenList[] = []
