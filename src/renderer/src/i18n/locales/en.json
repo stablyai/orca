@@ -30838,7 +30838,9 @@
       "claudeConnectHint": "Uses the Linear MCP server set up in Claude Code, so no API key is needed. You can read issues, projects and views, but not change them.",
       "claudeSource": "{{workspace}}, through Claude Code. Read only: creating, editing and commenting need an API key or Linear sign-in.",
       "changeConnection": "Change in Settings",
-      "claudeNotConnected": "Claude is not connected to Linear"
+      "claudeNotConnected": "Claude is not connected to Linear",
+      "restoredIssueFailed": "Couldn't open {{issue}}.",
+      "restoredIssueMissing": "The current Linear connection cannot find it."
     },
     "jira": {
       "hostTokenStorage": "This token is stored on {{host}}.",

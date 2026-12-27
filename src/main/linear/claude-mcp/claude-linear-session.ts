@@ -3,7 +3,10 @@ import type { ClaudeStreamJsonConnection } from '../../claude/claude-stream-json
 import { ensureOrcaUserDir, orcaUserDir } from '../../credentials/orca-user-directory'
 import { CLAUDE_LINEAR_ERRORS, claudeLinearError } from '#shared/linear/claude-linear-errors'
 import type { LinearWorkspace } from '#shared/linear/workspace-types'
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
 import { acquire, release } from '../requests/linear-request-concurrency'
 import { claudeLinearInvocation } from './claude-linear-invocation'
 import {
@@ -66,13 +69,14 @@ export function renewClaudeLinearSession(): void {
 
 /** Runs reads on one warm Claude Code process. No prompt is ever sent, so no model turn is spent. */
 export async function withClaudeLinear<T>(
-  read: (call: ClaudeLinearCall, viewer: ClaudeLinearSession['viewer']) => Promise<T>
+  read: (call: ClaudeLinearCall, viewer: ClaudeLinearSession['viewer']) => Promise<T>,
+  signal: AbortSignal
 ): Promise<T> {
   activeReads += 1
   clearTimeout(idleTimer)
   try {
-    const { viewer } = await currentSession()
-    return await read((tool, args) => callToolOnLiveSession(viewer, tool, args), viewer)
+    const { viewer } = await currentSession(signal)
+    return await read((tool, args) => callToolOnLiveSession(viewer, tool, args, signal), viewer)
   } finally {
     activeReads -= 1
     if (activeReads === 0) {
@@ -83,10 +87,12 @@ export async function withClaudeLinear<T>(
   }
 }
 
-async function currentSession(): Promise<ClaudeLinearSession> {
+async function currentSession(signal: AbortSignal): Promise<ClaudeLinearSession> {
+  throwIfSignalAborted(signal)
   const existing = session
   if (existing) {
     const open = await existing
+    throwIfSignalAborted(signal)
     if (!open.connection.closed && !open.retired) {
       return open
     }
@@ -282,20 +288,22 @@ export async function firstReply<T>(
 async function callToolOnLiveSession(
   viewer: ClaudeLinearSession['viewer'],
   tool: ClaudeLinearTool,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  signal: AbortSignal
 ): Promise<unknown> {
-  let used = await currentSession()
+  let used = await currentSession(signal)
   if (!used.toolNames.has(tool)) {
     throw claudeLinearError('linear.claudeUnsupported')
   }
   let sent = false
-  await acquire()
+  await acquire(signal)
   try {
-    return await firstReply(async () => {
+    const answer = firstReply(async () => {
+      throwIfSignalAborted(signal)
       if (sent) {
         retire(used)
       }
-      used = await currentSession()
+      used = await currentSession(signal)
       if (used.viewer.workspace.id !== viewer.workspace.id) {
         throw claudeLinearError('linear.claudeOtherWorkspace')
       }
@@ -306,11 +314,15 @@ async function callToolOnLiveSession(
       sent = true
       return { reply: sendTool(used, tool, args).then(unwrapMcpToolResult) }
     }, isRefusal).catch((error: unknown) => {
+      if (signal.aborted) {
+        throw error
+      }
       if (!isRefusal(error)) {
         retire(used)
       }
       throw readFailure(tool, error)
     })
+    return await waitForPromiseWithSignal(answer, signal)
   } finally {
     release()
   }

@@ -4,20 +4,28 @@ import type {
 } from '#shared/linear/workspace-types'
 import type { LinearConnectionChoice } from '#shared/linear/connection-choice'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
 import { claudeLinearError } from '#shared/linear/claude-linear-errors'
 import { errorMessage } from '#shared/errors/error-message'
 import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
 import * as account from '../accounts/linear-account-client'
 import {
+  isLinearAgentCall,
   linearConnectionChoice,
   savedLinearConnectionChoice,
   saveLinearConnectionChoice
 } from '../accounts/linear-connection-choice'
 import {
+  claudeLinearAccess,
   claudeLinearWorkspace,
   clearClaudeLinearChoice,
   readThroughClaude,
-  saveClaudeLinearChoice
+  saveClaudeLinearChoice,
+  savedClaudeLinearWorkspace,
+  withdrawClaudeLinearAccess
 } from './claude-linear-source'
 import { CLAUDE_LINEAR_VIEWER_ARGS, parseClaudeLinearViewer } from './claude-linear-output'
 
@@ -53,10 +61,20 @@ export async function getStatus(): Promise<LinearConnectionStatus> {
     : status
 }
 
+const changes = new Map<'connection', Promise<void>>()
+/** Choosing, connecting and disconnecting each see what the one before them saved. */
+const inTurn = <T>(change: () => Promise<T>): Promise<T> =>
+  runKeyedSerializedOperation(changes, 'connection', change)
+
 export async function chooseConnection(
   choice: LinearConnectionChoice
 ): Promise<LinearConnectionStatus> {
-  await saveLinearConnectionChoice(choice)
+  await inTurn(async () => {
+    await saveLinearConnectionChoice(choice)
+    if (choice === 'apiKey') {
+      await withdrawClaudeLinearAccess()
+    }
+  })
   return getStatus()
 }
 
@@ -71,17 +89,11 @@ export async function refuseKeyUnderClaude(): Promise<{ ok: false; error: string
   return (await linearConnectionChoice()) === 'claude' ? otherConnectionPicked() : null
 }
 
-let disconnects = 0
-const recordQueue = new Map<'claude', Promise<void>>()
-/** In turn, so a connection that was still being checked is not saved over a disconnect. */
-const changeClaudeRecord = <T>(change: () => Promise<T>): Promise<T> =>
-  runKeyedSerializedOperation(recordQueue, 'claude', change)
-
 const notConnected = (): { ok: false; error: string } =>
   taskProviderFailure('linear.notConnected', 'Not connected to Linear')
 
 export async function connectViaClaude(): ReturnType<typeof account.connect> {
-  const startedAfter = disconnects
+  const connected = claudeLinearAccess()
   if ((await linearConnectionChoice()) === 'apiKey') {
     return otherConnectionPicked()
   }
@@ -89,11 +101,12 @@ export async function connectViaClaude(): ReturnType<typeof account.connect> {
     const { renewClaudeLinearSession, withClaudeLinear } = await import('./claude-linear-session')
     // A fresh process sees a server or sign-in the user has just added to Claude.
     renewClaudeLinearSession()
-    const { workspace } = await withClaudeLinear(async (_call, viewer) => viewer)
-    return await changeClaudeRecord(async () => {
-      if (disconnects !== startedAfter) {
-        return notConnected()
-      }
+    const { workspace } = await waitForPromiseWithSignal(
+      withClaudeLinear(async (_call, viewer) => viewer, connected),
+      connected
+    )
+    return await inTurn(async () => {
+      throwIfSignalAborted(connected)
       await saveClaudeLinearChoice(workspace)
       return { ok: true, viewer: workspace, workspace }
     })
@@ -102,19 +115,24 @@ export async function connectViaClaude(): ReturnType<typeof account.connect> {
   }
 }
 
+/** Removes only the access named, or without a name all of the connection in use. */
 export async function disconnect(workspaceId?: string): Promise<void> {
-  const choice = await linearConnectionChoice()
-  // Also after an API key: removing it must not bring back a Claude choice made before it.
-  // An agent removing its key leaves the Claude connection the user picked for Tasks.
-  if (choice === 'claude' || (await savedLinearConnectionChoice()) !== 'claude') {
-    disconnects += 1
-    await changeClaudeRecord(clearClaudeLinearChoice)
-    const { closeClaudeLinearSession } = await import('./claude-linear-session')
-    closeClaudeLinearSession()
+  if (isLinearAgentCall()) {
+    return account.disconnect(workspaceId)
   }
-  if (choice !== 'claude') {
-    await account.disconnect(workspaceId)
-  }
+  return inTurn(async () => {
+    const choice = await savedLinearConnectionChoice()
+    const ofClaude =
+      choice !== 'apiKey' &&
+      (!workspaceId || workspaceId === (await savedClaudeLinearWorkspace())?.id)
+    if (ofClaude) {
+      await clearClaudeLinearChoice()
+      await withdrawClaudeLinearAccess()
+    }
+    if (choice !== 'claude' || !ofClaude) {
+      await account.disconnect(workspaceId)
+    }
+  })
 }
 
 export async function selectWorkspace(
@@ -133,10 +151,7 @@ export async function testConnection(
   if (choice !== 'claude') {
     return workspace ? connectViaClaude() : account.testConnection(workspaceId)
   }
-  if (!workspace) {
-    return connectViaClaude()
-  }
-  // Settings tests on its own when it opens, so this must not move Tasks to another workspace.
+  // Settings tests on its own when it opens, so this must not connect or move to another workspace.
   try {
     const read = await readThroughClaude({ workspaceId }, null, async (call, current) => {
       const live = parseClaudeLinearViewer(await call('GetCurrentUser', CLAUDE_LINEAR_VIEWER_ARGS))

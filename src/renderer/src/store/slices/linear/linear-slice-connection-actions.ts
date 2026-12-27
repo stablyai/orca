@@ -100,8 +100,8 @@ export function createLinearConnectionActions(
     chooseLinearConnection: async (scope, choice) => {
       const { current } = begin(scope)
       const status = await linearChooseConnectionForTarget(scope.target, choice)
-      detachLinearIssuePublication(scope, true)
       if (current()) {
+        detachLinearIssuePublication(scope, true)
         publishLinearAccountStatus(set, get, scope, status)
       }
     },

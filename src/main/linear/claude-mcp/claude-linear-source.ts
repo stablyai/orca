@@ -13,10 +13,7 @@ import type {
   LinearWorkspaceSelection
 } from '#shared/linear/workspace-types'
 import { LINEAR_COMMENTS_CAP } from '#shared/linear/agent-access'
-import {
-  throwIfSignalAborted,
-  waitForPromiseWithSignal
-} from '#shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { asPlainRecord } from '#shared/validation/plain-record'
 import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
 import { replaceCredentialMetadataFile } from '../../credentials/credential-file-io'
@@ -69,6 +66,27 @@ export async function clearClaudeLinearChoice(): Promise<void> {
   await rm(choicePath(), { force: true })
 }
 
+export async function savedClaudeLinearWorkspace(): Promise<LinearWorkspace | null> {
+  try {
+    const workspace = normalizeWorkspace(JSON.parse(await readFile(choicePath(), 'utf-8')))
+    return workspace && { ...workspace, viaClaude: true }
+  } catch {
+    return null
+  }
+}
+
+let access = new AbortController()
+/** Aborts once the user disconnects Claude or picks the key: take it before reading what is saved. */
+export const claudeLinearAccess = (): AbortSignal => access.signal
+
+/** Call after the saved state changed, so nothing that starts later still finds the old state. */
+export async function withdrawClaudeLinearAccess(): Promise<void> {
+  const { closeClaudeLinearSession } = await import('./claude-linear-session')
+  access.abort(new Error('Not connected to Linear'))
+  access = new AbortController()
+  closeClaudeLinearSession()
+}
+
 /** The workspace read through Claude, or null for an agent, before the user opts in, or when a key or login is used. */
 export async function claudeLinearWorkspace(): Promise<LinearWorkspace | null> {
   if (isLinearAgentCall()) {
@@ -78,12 +96,7 @@ export async function claudeLinearWorkspace(): Promise<LinearWorkspace | null> {
   if (choice === 'apiKey' || (choice === null && (await getStatus()).connected)) {
     return null
   }
-  try {
-    const workspace = normalizeWorkspace(JSON.parse(await readFile(choicePath(), 'utf-8')))
-    return workspace && { ...workspace, viaClaude: true }
-  } catch {
-    return null
-  }
+  return savedClaudeLinearWorkspace()
 }
 
 export type ClaudeLinearScope = {
@@ -97,23 +110,20 @@ export async function readThroughClaude<T>(
   unused: T,
   read: (call: ClaudeLinearCall, workspace: LinearWorkspace, userId: string) => Promise<T>
 ): Promise<T> {
+  const connected = claudeLinearAccess()
+  const live = signal ? AbortSignal.any([signal, connected]) : connected
   const workspace = await claudeLinearWorkspace()
   if (!workspace || (workspaceId && workspaceId !== 'all' && workspaceId !== workspace.id)) {
     return unused
   }
-  throwIfSignalAborted(signal)
   const { withClaudeLinear } = await import('./claude-linear-session')
   const reading = withClaudeLinear(async (call, viewer) => {
     if (viewer.workspace.id !== workspace.id) {
       throw claudeLinearError('linear.claudeOtherWorkspace')
     }
-    const callUntilAborted: ClaudeLinearCall = async (tool, args) => {
-      throwIfSignalAborted(signal)
-      return call(tool, args)
-    }
-    return read(callUntilAborted, workspace, viewer.id)
-  })
-  return waitForPromiseWithSignal(reading, signal)
+    return read(call, workspace, viewer.id)
+  }, live)
+  return waitForPromiseWithSignal(reading, live)
 }
 
 /** Why a change was refused when no key or login may send it. */

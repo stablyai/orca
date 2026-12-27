@@ -213,13 +213,54 @@ it('tests the connection with a live read and keeps the saved workspace', async 
   expect(await shown()).toEqual(['claude-org'])
 })
 
-it('stays disconnected when a check of Claude ends after the disconnect', async () => {
-  await chooseConnection('claude')
-  let started = (): void => {}
-  claude.starting = new Promise((resolve) => (started = resolve))
-  const connecting = connectViaClaude()
-  await disconnect()
-  started()
-  expect(await connecting).toMatchObject({ ok: false })
+it('drops a check or read of Claude that is still running when its connection ends', async () => {
+  for (const end of [() => chooseConnection('apiKey'), () => disconnect()]) {
+    await chooseConnection('claude')
+    await connectViaClaude()
+    claude.answer = () => new Promise(() => {})
+    const list = listTeams()
+    let started = (): void => {}
+    claude.starting = new Promise((resolve) => (started = resolve))
+    const connecting = connectViaClaude()
+    const rejected = expect(list).rejects.toThrow('Not connected')
+    await end()
+    started()
+    expect(await connecting).toMatchObject({ ok: false })
+    await rejected
+  }
   expect(await shown()).toEqual([])
+})
+
+it('leaves the last choice standing when changes overlap', async () => {
+  await chooseConnection('claude')
+  await Promise.all([disconnect(), connectViaClaude(), chooseConnection('apiKey')])
+  expect(await getStatus()).toMatchObject({ connectionChoice: 'apiKey' })
+  await Promise.all([chooseConnection('claude'), disconnect()])
+  expect(await getStatus()).toMatchObject({ connectionChoice: 'claude', connected: false })
+})
+
+it('disconnects only the workspace it was asked to', async () => {
+  await disconnect('key-org')
+  expect(account.disconnect).toHaveBeenLastCalledWith('key-org')
+  account.hasKey = false
+  expect(await shown()).toEqual(['claude-org'])
+
+  // The key's row was clicked just before another window picked Claude.
+  await chooseConnection('claude')
+  await disconnect('old-key-org')
+  expect(account.disconnect).toHaveBeenLastCalledWith('old-key-org')
+  expect(await shown()).toEqual(['claude-org'])
+
+  account.disconnect.mockClear()
+  await disconnect('claude-org')
+  expect(await shown()).toEqual([])
+  expect(account.disconnect).not.toHaveBeenCalled()
+})
+
+it('does not connect again when a disconnected Claude is only tested', async () => {
+  await chooseConnection('claude')
+  await disconnect()
+  expect(await testConnection('claude-org')).toMatchObject({ ok: false })
+  expect(await shown()).toEqual([])
+  expect(claude.calls).not.toHaveBeenCalled()
 })

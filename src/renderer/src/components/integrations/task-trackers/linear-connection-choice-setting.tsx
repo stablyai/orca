@@ -24,7 +24,9 @@ export function useClaudeLinearCheck(connection: LinearCardConnection): ClaudeLi
   const [result, setResult] = useState<Omit<ClaudeLinearCheck, 'again'>>({ state: 'checking' })
   const latest = useRef(0)
 
-  const run = async (check: () => Promise<{ ok: boolean; error?: string }>): Promise<void> => {
+  const run = async (
+    check: () => Promise<{ ok: boolean; error?: string; errorCode?: string }>
+  ): Promise<void> => {
     const ticket = ++latest.current
     setResult({ state: 'checking' })
     const answer = await check()
@@ -34,15 +36,29 @@ export function useClaudeLinearCheck(connection: LinearCardConnection): ClaudeLi
       )
     }
   }
-  const checkOnOpen = useRef(() => {})
+  const checkOnOpen = useRef((_justPicked: boolean) => {})
   useEffect(() => {
     const workspaceId = status.workspaces?.[0]?.id
-    checkOnOpen.current = () =>
-      void run(() => (workspaceId ? connection.test(workspaceId) : connection.connectViaClaude()))
+    checkOnOpen.current = (justPicked) =>
+      void run(async () =>
+        workspaceId
+          ? connection.test(workspaceId)
+          : justPicked
+            ? connection.connectViaClaude()
+            : { ok: false, errorCode: 'linear.notConnected' }
+      )
   })
+  // Opening Settings must not undo a disconnect, so only picking Claude here connects by itself.
+  const otherPickedOn = useRef<string | null>(null)
+  useEffect(() => {
+    if (!checking && status.connectionChoice !== 'claude') {
+      otherPickedOn.current = hostKey
+    }
+  }, [checking, status.connectionChoice, hostKey])
   useEffect(() => {
     if (picked) {
-      checkOnOpen.current()
+      checkOnOpen.current(otherPickedOn.current === hostKey)
+      otherPickedOn.current = null
     }
     const tickets = latest
     return () => void (tickets.current += 1)
