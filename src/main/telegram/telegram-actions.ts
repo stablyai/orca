@@ -391,7 +391,7 @@ export const telegramChatActions: LocalChatActions = {
         ? await checkGroup(context.bot, entry, signal).catch(uncheckedGroup)
         : entry
     if ('ok' in target) {
-      return target
+      return abortedLocalAction(context.signal) ?? target
     }
     // The bot may have been disconnected or claimed anew while Telegram was asked.
     const { botId, client, ownerUserId } = target
