@@ -10,6 +10,7 @@ import {
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import {
   DaemonConnectionError,
+  DaemonHelloTimeoutError,
   decodeDaemonConnectionError
 } from '../../protocol/daemon-connection-error'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
@@ -164,7 +165,7 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
 
     // An accepted socket can still be a hung daemon; bound the hello wait, but not by our own freezes.
     cancelDeadline = startResponsiveDeadline(timeoutMs, () => {
-      finish(new DaemonConnectionError('hello_timeout'))
+      finish(new DaemonHelloTimeoutError())
       socket.destroy()
     })
     socket.on('data', onData)

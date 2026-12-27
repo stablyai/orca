@@ -25,6 +25,13 @@ export class DaemonConnectionError extends DaemonProtocolError {
   }
 }
 
+/** Only the app's own timer throws this: a daemon that answers, even with this sentence, is not hung and must not be stopped by pid. */
+export class DaemonHelloTimeoutError extends DaemonConnectionError {
+  constructor() {
+    super('hello_timeout')
+  }
+}
+
 /** A create and its cancel both went unanswered, so the daemon is stuck rather than slow. */
 export class DaemonUnresponsiveError extends DaemonRequestTimeoutError {
   readonly connectionErrorCode = 'daemon_unavailable'

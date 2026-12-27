@@ -2,7 +2,7 @@ import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { sameEndpointIdentity } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { DaemonClient } from '../transport/client/daemon-client'
-import { readDaemonConnectionErrorCode } from '../protocol/daemon-connection-error'
+import { DaemonHelloTimeoutError } from '../protocol/daemon-connection-error'
 import * as adoption from './daemon-endpoint-adoption'
 import * as exitWait from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
@@ -150,7 +150,7 @@ export async function cleanupDaemonForProtocol(
       idleTransportFailed = true
     } else {
       const ownedTimeout =
-        readDaemonConnectionErrorCode(error) === 'hello_timeout' &&
+        error instanceof DaemonHelloTimeoutError &&
         typeof expectedOwner === 'object' &&
         options?.ownedLaunchNonce === expectedOwner.launchNonce &&
         beforeProbe &&
