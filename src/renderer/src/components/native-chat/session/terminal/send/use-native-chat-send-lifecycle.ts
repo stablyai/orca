@@ -13,7 +13,7 @@ export function useNativeChatSendLifecycle(
   cardOwnership?: {
     /** A prompt card owns the agent's input while the composer stays mounted. */
     inputOwnedByCard: boolean
-    /** Settles the echo of a send the card retired; it keeps the user's text visible. */
+    /** Settles the echo of a send the user did not cancel; it keeps the user's text visible. */
     onPendingSendRetired?: (pendingId: string) => void
   }
 ): NativeChatSendLifecycle {
@@ -62,11 +62,22 @@ export function useNativeChatSendLifecycle(
     }, handle.settleAfterMs)
   }, [])
 
-  // Cancel delayed Enter/image writes during commit before a swapped PTY can close or be reused.
-  useLayoutEffect(() => cancelPendingSends, [cancelPendingSends, targetPtyId, terminalTabId])
+  const onPendingSendRetired = cardOwnership?.onPendingSendRetired ?? onPendingSendCanceled
+  // Stop delayed writes before a swapped PTY can close or be reused; the user canceled nothing, so keep the text.
+  useLayoutEffect(
+    () => () => {
+      for (const handle of pendingSendHandlesRef.current.keys()) {
+        // Nothing is left to stop, and "not sent" would be wrong: its own acknowledgment settles it.
+        if (handle.enterSent?.()) {
+          pendingSendHandlesRef.current.delete(handle)
+        }
+      }
+      settlePendingSends(onPendingSendRetired)
+    },
+    [settlePendingSends, onPendingSendRetired, targetPtyId, terminalTabId]
+  )
 
   const inputOwnedByCard = cardOwnership?.inputOwnedByCard === true
-  const onPendingSendRetired = cardOwnership?.onPendingSendRetired ?? onPendingSendCanceled
   // Card ownership makes a pending Enter an answer; retire it without typing a line-clear under the dialog.
   useLayoutEffect(() => {
     if (inputOwnedByCard) {
