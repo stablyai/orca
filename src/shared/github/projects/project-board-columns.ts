@@ -1,4 +1,8 @@
-import { EMPTY_PROJECT_GROUP_KEY, groupRowsByField } from './project-group-sort'
+import {
+  EMPTY_PROJECT_GROUP_KEY,
+  groupRowsByField,
+  singleSelectGroupKey
+} from './project-group-sort'
 import type {
   GitHubProjectField,
   GitHubProjectFieldMutationValue,
@@ -37,14 +41,15 @@ export function buildBoardColumns(
   const columns: ProjectBoardColumn[] = []
   if (field.kind === 'single-select') {
     for (const option of field.options) {
+      const optionKey = singleSelectGroupKey(option.id, option.name)
       columns.push({
         key: option.id,
         label: option.name,
         color: option.color || null,
         dropValue: { kind: 'single-select', optionId: option.id },
-        rows: bucketsByKey.get(option.id)?.rows ?? []
+        rows: bucketsByKey.get(optionKey)?.rows ?? []
       })
-      bucketsByKey.delete(option.id)
+      bucketsByKey.delete(optionKey)
     }
   } else if (field.kind === 'iteration') {
     for (const iteration of field.iterations) {

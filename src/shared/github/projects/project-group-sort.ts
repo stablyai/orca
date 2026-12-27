@@ -88,6 +88,10 @@ function singleSelectOrder(
   return order.ids.get(value.optionId) ?? order.names.get(value.name)
 }
 
+export function singleSelectGroupKey(optionId: string, name: string): string {
+  return name ? `select:${name}` : `select-id:${optionId}`
+}
+
 // Preserve the mobile mirror's fallback for partial ordering metadata.
 function getFieldValueForGrouping(
   row: GitHubProjectRow,
@@ -129,7 +133,7 @@ function getFieldValueForGrouping(
   }
   if (field.kind === 'single-select' && value.kind === 'single-select') {
     return {
-      key: value.optionId,
+      key: singleSelectGroupKey(value.optionId, value.name),
       label: value.name,
       orderHint: singleSelectOrder(orderIndex, value) ?? UNKNOWN_INDEX_SENTINEL - 1,
       iteration: null
