@@ -50,7 +50,7 @@ export type MobileFilePreviewRequest =
     }
   | {
       method: MobileTerminalArtifactPreviewReadMethod
-      params: { worktree: string; absolutePath: string; grantId: string }
+      params: { worktree: string; absolutePath: string; grantId: string; forSave?: true }
     }
 
 // Carry raw refusal codes: the preview uses them as fallback copy and grant refresh uses them to detect stale grants.
@@ -92,6 +92,19 @@ export function createMobileFilePreviewRequest(
     params: {
       worktree: `id:${source.worktreeId}`,
       relativePath: source.relativePath
+    }
+  }
+}
+
+/** A save's own read: it may start the file's stopped WSL distro, as its write does. */
+function createSaveCheckRequest(source: TerminalArtifactSource): MobileFilePreviewRequest {
+  return {
+    method: 'files.readTerminalArtifact',
+    params: {
+      worktree: `id:${source.worktreeId}`,
+      absolutePath: source.absolutePath,
+      grantId: source.grantId,
+      forSave: true
     }
   }
 }
@@ -231,7 +244,7 @@ export async function saveMobileTerminalArtifactPreview(
     client,
     writeSource,
     write.refusal,
-    options
+    { ...options, forSave: true }
   )
   if (!refreshed || options.isCurrent?.() === false) {
     return previewErrorFromRefusal(write.refusal)
@@ -265,7 +278,7 @@ async function verifyTerminalArtifactBaseContent(
   | { status: 'error'; error: MobileFilePreviewResult }
 > {
   let readSource = source
-  let read = await sendMobileFilePreviewRead(client, createMobileFilePreviewRequest(readSource))
+  let read = await sendMobileFilePreviewRead(client, createSaveCheckRequest(readSource))
   let refreshed = false
   if (options.isCurrent?.() === false) {
     return { status: 'error', error: previewError('Save canceled') }
@@ -275,14 +288,14 @@ async function verifyTerminalArtifactBaseContent(
       client,
       readSource,
       read.refusal,
-      options
+      { ...options, forSave: true }
     )
     if (!nextSource || options.isCurrent?.() === false) {
       return { status: 'error', error: previewErrorFromRefusal(read.refusal) }
     }
     readSource = nextSource
     refreshed = true
-    read = await sendMobileFilePreviewRead(client, createMobileFilePreviewRequest(readSource))
+    read = await sendMobileFilePreviewRead(client, createSaveCheckRequest(readSource))
   }
   if (!read.accepted) {
     return { status: 'error', error: previewErrorFromRefusal(read.refusal) }
