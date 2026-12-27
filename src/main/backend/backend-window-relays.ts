@@ -55,28 +55,20 @@ function createWindowDirectory(
   const byKey = new Map<string, WindowEntry>()
   const byId = new Map<number, WindowEntry>()
   const entryOf = new WeakMap<object, WindowEntry>()
-  const pendingReload = new Set<number>()
   let anyVisible = true
   let disposed = false
 
   const live = (e: WindowEntry | undefined): WindowEntry | null => (e && !e.destroyed ? e : null)
   const liveEntries = () => [...byKey.values()].filter((e) => !e.destroyed && !e.row.crashed)
   const markReload = (id: number): void => {
-    const e = byId.get(id)
-    if (e) {
-      e.notifications.onMainFrameReloadStarted()
-    } else if (!disposed) {
-      pendingReload.add(id)
-    }
+    byId.get(id)?.notifications.onMainFrameReloadStarted()
   }
   const markLoaded = (id: number, cancelled: boolean): void => {
-    pendingReload.delete(id)
     byId
       .get(id)
       ?.notifications[cancelled ? 'onMainFrameReloadCancelled' : 'onMainFrameLoadFinished']()
   }
   const markCrashed = (e: WindowEntry): void => {
-    pendingReload.delete(e.row.windowId)
     e.row = e.row.crashed ? e.row : { ...e.row, crashed: true }
     e.notifications.onRendererProcessGone()
     coreIpcHost.cleanupSender(e.row.rendererId)
@@ -90,7 +82,6 @@ function createWindowDirectory(
       e.emitter.removeAllListeners()
       byKey.delete(e.row.windowKey)
       byId.delete(e.row.windowId)
-      pendingReload.delete(e.row.windowId)
     }
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
@@ -152,7 +143,6 @@ function createWindowDirectory(
     byKey.set(row.windowKey, created)
     byId.set(row.windowId, created)
     entryOf.set(win, created)
-    pendingReload.delete(row.windowId)
     if (row.crashed) {
       markCrashed(created)
     } else if (row.loading) {
@@ -197,7 +187,6 @@ function createWindowDirectory(
         }
       } else if (ev.op === 'rendererFailed' || ev.op === 'windowClosed') {
         const e = byId.get(ev.windowId)
-        pendingReload.delete(ev.windowId)
         if (!e) {
           return
         }
@@ -226,7 +215,6 @@ function createWindowDirectory(
     },
     dispose(): void {
       disposed = true
-      pendingReload.clear()
       byKey.forEach(closeEntry)
     }
   }
