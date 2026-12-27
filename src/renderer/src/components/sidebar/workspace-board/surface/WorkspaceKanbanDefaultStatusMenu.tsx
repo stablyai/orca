@@ -26,7 +26,7 @@ export default function WorkspaceKanbanDefaultStatusMenu({
   const selected = workspaceStatuses.find((status) => status.id === value)
   return (
     <DropdownMenuSub>
-      <DropdownMenuSubTrigger className="text-[12px]">
+      <DropdownMenuSubTrigger>
         <span className="shrink-0">
           {t(
             'auto.components.sidebar.WorkspaceKanbanDefaultStatusMenu.label',
