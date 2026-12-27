@@ -38,13 +38,18 @@ internal class PlatformSpeechEngine(private val context: Context) : OnDeviceSpee
     if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(context)) return null
     for (locale in candidates) {
       val support = support(locale) ?: continue
-      val status = when {
-        support.installedOnDeviceLanguages.containsTag(locale) -> SpeechStatus.READY
-        support.pendingOnDeviceLanguages.containsTag(locale) ||
-          support.supportedOnDeviceLanguages.containsTag(locale) -> SpeechStatus.NEEDS_DOWNLOAD
-        else -> continue
-      }
-      return SpeechTarget(status, locale, 0)
+      // Exact list hits first, then a same-language/same-script entry, so en-CH works when the service
+      // only reports en-GB; the target carries that tag so downloads and recognition ask for the
+      // model the service actually listed.
+      val installed = support.installedOnDeviceLanguages.firstOrNull { it.matches(locale) }
+      val pending = (support.pendingOnDeviceLanguages + support.supportedOnDeviceLanguages)
+        .firstOrNull { it.matches(locale) }
+      val tag = installed ?: pending ?: continue
+      return SpeechTarget(
+        if (installed != null) SpeechStatus.READY else SpeechStatus.NEEDS_DOWNLOAD,
+        Locale.forLanguageTag(tag),
+        0
+      )
     }
     return null
   }
@@ -198,7 +203,10 @@ internal class PlatformSpeechEngine(private val context: Context) : OnDeviceSpee
   }
 }
 
-private fun List<String>.containsTag(locale: Locale) = any { it.equals(locale.toLanguageTag(), ignoreCase = true) }
+// The service's exact tag, or any entry sharing language and script (en-GB stands in for en-CH).
+private fun String.matches(locale: Locale) =
+  equals(locale.toLanguageTag(), ignoreCase = true) ||
+    runCatching { Locale.forLanguageTag(this) }.getOrNull()?.let { sameLanguageAndScript(it, locale) } == true
 
 // What a segment adds after the text so far. Segments arrive without separators; scripts written
 // without spaces (Chinese, Japanese, Thai) stay joined.

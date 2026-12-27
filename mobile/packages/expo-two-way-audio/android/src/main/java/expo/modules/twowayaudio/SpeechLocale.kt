@@ -52,7 +52,10 @@ internal fun speechLocaleCandidates(requested: String, system: Locale): List<Loc
   return candidates.toList()
 }
 
-private fun effectiveScript(locale: Locale): String =
+internal fun sameLanguageAndScript(locale: Locale, other: Locale) =
+  locale.language == other.language && effectiveScript(locale) == effectiveScript(other)
+
+internal fun effectiveScript(locale: Locale): String =
   if (locale.language == "zh" && locale.script.isEmpty()) {
     ULocale.addLikelySubtags(ULocale.forLocale(locale)).script
   } else {

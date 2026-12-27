@@ -137,23 +137,27 @@ internal class OnDeviceSpeech(
 
   // A ready engine wins over a better one that still needs a download. Throws a busy SpeechFailure when
   // no engine is usable but one couldn't answer in time, so the caller retries rather than reading unsupported.
+  // Candidate-major: every engine is asked about the requested region before any fallback region, so an
+  // engine holding that region beats one holding only the likely region.
   private suspend fun resolve(locale: String): Pair<OnDeviceSpeechEngine, SpeechTarget>? {
     if (engines.isEmpty()) return null
     val candidates = speechLocaleCandidates(locale, Resources.getSystem().configuration.locales[0])
     var pending: Pair<OnDeviceSpeechEngine, SpeechTarget>? = null
     var busy: SpeechFailure? = null
-    for (engine in engines) {
-      val target = try {
-        engine.resolve(candidates)
-      } catch (error: CancellationException) {
-        throw error
-      } catch (error: Exception) {
-        Log.w(SPEECH_LOG_TAG, "Speech availability check failed for $locale", error)
-        if (error is SpeechFailure && error.failureCode == "busy") busy = error
-        null
-      } ?: continue
-      if (target.status == SpeechStatus.READY) return engine to target
-      pending = pending ?: (engine to target)
+    for (candidate in candidates) {
+      for (engine in engines) {
+        val target = try {
+          engine.resolve(listOf(candidate))
+        } catch (error: CancellationException) {
+          throw error
+        } catch (error: Exception) {
+          Log.w(SPEECH_LOG_TAG, "Speech availability check failed for $locale", error)
+          if (error is SpeechFailure && error.failureCode == "busy") busy = error
+          null
+        } ?: continue
+        if (target.status == SpeechStatus.READY) return engine to target
+        pending = pending ?: (engine to target)
+      }
     }
     if (pending == null && busy != null) throw busy
     return pending
