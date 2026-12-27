@@ -84,6 +84,7 @@
 1 src/main/bots/chats/bot-chat-close-request.ts
 4 src/main/bots/chats/bot-chat-replacement.ts
 2 src/main/bots/chats/bot-chat-search-host.ts
+2 src/main/bots/chats/bot-chat-session.ts
 4 src/main/bots/chats/bot-finished-chat-close.ts
 4 src/main/bots/chats/bot-finished-chat-sweeps.ts
 1 src/main/bots/chats/bot-launch-sync.ts

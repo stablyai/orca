@@ -32,7 +32,12 @@ import { createBackgroundStructuredAgentSession } from '../../runtime/rpc/method
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import type { StructuredAgentSessionCloseOutcome } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import type { BotController } from '../core/bot-controller'
-import { botWorkspaceSelector } from './bot-chat-replacement'
+import {
+  botWorkspaceSelector,
+  dropReplacedChatMail,
+  handOverReplacedBotChatRuns
+} from './bot-chat-replacement'
+import { botHomeChatDependencies, type AutomaticHomeRotation } from '../bot-home-chat-runtime'
 export { botOnAgent, botWorkspaceSelector, closeBotSession } from './bot-chat-replacement'
 import type { QueuedCarryHost } from './bot-chat-queued-carry'
 import { botStartOptions } from './bot-start-options'
@@ -332,4 +337,11 @@ export async function startBotSession(
   return sessionId
 }
 
-export { runtimeBotChats } from '../bot-home-chat-runtime'
+export function runtimeBotChats(runtime: OrcaRuntimeService, automatic?: AutomaticHomeRotation) {
+  return botChatSessions({
+    ...botHomeChatDependencies(runtime, startBotSession, automatic),
+    handOverRuns: (bot, of, replaced, next) =>
+      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
+    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced)
+  })
+}

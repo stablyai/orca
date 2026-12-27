@@ -3,27 +3,25 @@ import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-ses
 import { botHomeOfChat } from './access/bot-conversation-acts-for'
 import { requireStructuredHost } from './hosts/bot-structured-host'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { botChatSessions, startBotSession } from './chats/bot-chat-session'
+import type { BotChatDependencies, startBotSession } from './chats/bot-chat-session'
 import { botHomeActsFor } from '#shared/bots/chats/bot-home-of'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { showBotSessionTab, syncBotSessionTabSnapshot } from './chats/bot-session-tab-show'
 import { structuredSessionCloseSettled } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
-import {
-  closeReplacedBotChat,
-  dropReplacedChatMail,
-  handOverReplacedBotChatRuns,
-  isBotSessionThreadLinked
-} from './chats/bot-chat-replacement'
+import { closeReplacedBotChat, isBotSessionThreadLinked } from './chats/bot-chat-replacement'
 
-export function runtimeBotChats(
+export type AutomaticHomeRotation = {
+  admit: () => boolean
+  rotationCursor: () => AgentJournalCursor | null
+}
+
+export function botHomeChatDependencies(
   runtime: OrcaRuntimeService,
-  automatic?: {
-    admit: () => boolean
-    rotationCursor: () => AgentJournalCursor | null
-  }
-) {
+  startSession: typeof startBotSession,
+  automatic?: AutomaticHomeRotation
+): Omit<BotChatDependencies, 'handOverRuns' | 'dropUnreadMail'> {
   let awaitedHost: Awaited<ReturnType<typeof requireStructuredHost>> | null = null
-  return botChatSessions({
+  return {
     bots: automatic
       ? {
           list: () => runtime.bots.list(),
@@ -42,7 +40,7 @@ export function runtimeBotChats(
       if (automatic && !automatic.admit()) {
         throw new Error('home_rotation_changed')
       }
-      await startBotSession(runtime, bot, {
+      await startSession(runtime, bot, {
         sessionId,
         actsFor: { actsFor: botHomeActsFor(bot, of) },
         ...(automatic ? { background: true, refuseDuringShutdown: true } : {})
@@ -90,10 +88,7 @@ export function runtimeBotChats(
       }
       return { stopped: structuredSessionCloseSettled(live) }
     },
-    handOverRuns: (bot, of, replaced, next) =>
-      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
-    dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
     isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
     homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)
-  })
+  }
 }
