@@ -16,7 +16,6 @@ import { isAgentSessionReplyBoundaryBlock } from '../../../agent-session/journal
 import { isQuietBotResult } from '../../../bot-quiet-result'
 import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
-import { isNativeChatNarration } from '../row-content/native-chat-narration'
 import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
@@ -50,7 +49,7 @@ export type NativeChatTurnFoldRow = {
   outlivesTurn: boolean
   /** System failures compete as final answers so failed turns end on visible errors. */
   reportsFailure: boolean
-  /** Plans, turn notices and narration remain visible independently of the agent's answer. */
+  /** Plans and turn notices remain visible independently of the agent's answer. */
   explainsTurn: boolean
   /** A person's steer, a delegated prompt or a Stop hook's send-back interrupts the turn, so the prose before this row is an answer too. */
   endsAnswer: boolean
@@ -152,7 +151,6 @@ function deriveTurnFoldRow(
         !isFailedHookBlock(block)
     ),
     explainsTurn:
-      isNativeChatNarration(message) ||
       message.blocks.some(
         (block) =>
           block.type === 'text' &&
