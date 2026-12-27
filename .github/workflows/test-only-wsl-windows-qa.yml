@@ -162,7 +162,7 @@ jobs:
       - name: The claim test on Linux
         run: |
           git rev-parse HEAD; uname -a; ls -l /proc/self/exe
-          pnpm test src/main/wsl/guest-program/guest-program-host-scripts.test.ts --maxWorkers=2 --reporter=verbose
+          d=src/main/codex/history/shared-store; pnpm test src/main/wsl/guest-program/guest-program-host-scripts.test.ts $d/codex-account-copies.test.ts $d/codex-account-copies-limits.test.ts $d/codex-account-copies-sidecar.test.ts $d/codex-account-history-fastpath.test.ts $d/codex-account-history-links.test.ts $d/codex-account-history-refused-junctions.test.ts src/main/codex/history/resume/codex-thread-account-move.test.ts --maxWorkers=2 --reporter=verbose
   server:
     needs: plan
     if: needs.plan.outputs.runs != '[]'

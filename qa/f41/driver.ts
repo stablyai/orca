@@ -12,6 +12,8 @@ const PID = /ORCA-GUEST-HELPERS (\d+)\n/
 const rows: any[] = []
 const began = new Set<string>()
 const frozen = new Set<string>()
+const suspended = new Map<string, string>()
+let suspender: any = null
 const wslLines = (args: string[], until: RegExp, each: (l: string) => void) => new Promise<{ child: any; hit: string }>((done, no) => {
   const child = spawn('wsl.exe', ['-d', DISTRO, '--cd', dir, '--exec', dir + '/node', ...args], { stdio: 'pipe' })
   let rest = '', all = ''
@@ -45,6 +47,7 @@ async function one(i: number, helper: any, url: string) {
         r.pidAt = Date.now()
         if (mode === 'pid') { if (at <= 0) killTree(child, r); else setTimeout(() => killTree(child, r), at) }
         if (mode === 'closepid') setTimeout(() => close(child), at)
+        if (mode === 'suspend') { r.wsl = String(child.pid); suspender.stdin.write(child.pid + '\n') }
         if (mode === 'freeze') { r.guest = pid; helper.stdin.write(`freeze ${pid} ${max}\n`) }
       })
     })
@@ -63,29 +66,37 @@ async function one(i: number, helper: any, url: string) {
   rows.push(r)
 }
 async function go() {
+  if (mode === 'suspend') await new Promise<void>((done, no) => {
+    suspender = spawn('pwsh', ['-NoProfile', '-File', process.env.F41_SUSPEND!], { stdio: 'pipe', windowsHide: true }); let rest = ''
+    suspender.stdout.on('data', (c: any) => { rest += c; const ls = rest.split(/\r?\n/); rest = ls.pop()!; for (const l of ls) { if (l === 'READY') done(); const m = /^SUSPENDED (\d+) (.*)/.exec(l); if (m) suspended.set(m[1], m[2].trim()) } })
+    let bad = ''; suspender.stderr.on('data', (c: any) => { bad += c }); setTimeout(() => no(new Error('no suspender ' + bad.slice(0, 400))), 40000).unref()
+  })
+  if (mode === 'silent' || mode === 'suspend') spawnSync('wsl.exe', ['-d', DISTRO, '--exec', 'touch', dir + '/slow'])
   const { child: helper } = await wslLines([dir + '/helper.js'], /^READY/, (l) => { const m = /^BEGAN \.run\.(\S+)\.began/.exec(l); if (m) began.add(m[1]); const f = /^FROZEN (\d+)/.exec(l); if (f) frozen.add(f[1]) })
   const own = server === 'attach' ? await wslLines([dir + '/opencode', 'serve'], /listening on (\S+)/, () => {}) : null
   let next = 0
   const stopAt = Date.now() + 420000
   await Promise.all(Array.from({ length: conc }, async () => { while (next < n && Date.now() < stopAt) await one(next++, helper, own?.hit ?? '') }))
   // a guest that outlived its wsl.exe may still send its prompt
-  await new Promise((d) => setTimeout(d, 6000))
+  await new Promise((d) => setTimeout(d, 8000))
   const w = spawnSync('wsl.exe', ['-d', DISTRO, '--exec', 'cat', dir + '/requests.log'], { encoding: 'utf8', maxBuffer: 1 << 26 })
   const sent = new Map<string, number[]>()
   for (const l of w.stdout.split('\n')) { const m = l.match(/^(\d+) run-(\d+)-(\d+)/); if (m && Number(m[3]) === process.pid) sent.set(m[2], [...(sent.get(m[2]) ?? []), Number(m[1])]) }
   const tally: Record<string, number> = {}
   for (const r of rows) {
     r.sent = sent.get(String(r.i)) ?? []; r.pid = PID.test(r.raw); r.marker = r.raw.includes('TASK-RUNNING'); r.mark = began.has(r.token)
-    const k = JSON.stringify({ killed: r.killedAt >= 0, closed: r.closedAt >= 0, frozen: frozen.has(r.guest), pid: r.pid, marker: r.marker, mark: r.mark, spawned: r.runs, sent: r.sent.length, ok: r.ok }); tally[k] = (tally[k] ?? 0) + 1
+    const k = JSON.stringify({ killed: r.killedAt >= 0, closed: r.closedAt >= 0, frozen: frozen.has(r.guest), suspended: suspended.has(r.wsl), pid: r.pid, marker: r.marker, mark: r.mark, spawned: r.runs, sent: r.sent.length, ok: r.ok }); tally[k] = (tally[k] ?? 0) + 1
   }
   const c = (f: (r: any) => unknown) => rows.filter(f).length
   const p = (v: number[]) => { v.sort((a, b) => a - b); return v.length ? [0.05, 0.5, 0.95].map((x) => v[Math.floor(v.length * x)]) : [] }
   console.log('TALLY ' + mode + (server ? ' ' + server : '')); for (const [k, v] of Object.entries(tally).sort((a, b) => b[1] - a[1])) console.log(v, k)
-  console.log('SUM ' + JSON.stringify({ n: rows.length, sent0: c((r) => r.sent.length === 0), sent1: c((r) => r.sent.length === 1), sent2: c((r) => r.sent.length > 1), text: c((r) => r.ok), error: c((r) => !r.ok), errorNothingSent: c((r) => !r.ok && !r.sent.length), textNothingSent: c((r) => r.ok && !r.sent.length), hit: c((r) => r.killedAt >= 0 || r.closedAt >= 0 || frozen.has(r.guest)), markWritten: c((r) => r.mark), sentByGuestWithoutMark: c((r) => r.token && r.runs === 1 && r.sent.length && !r.mark), viaNode: c((r) => r.runs > 1) }))
+  console.log('SUM ' + JSON.stringify({ n: rows.length, sent0: c((r) => r.sent.length === 0), sent1: c((r) => r.sent.length === 1), sent2: c((r) => r.sent.length > 1), text: c((r) => r.ok), error: c((r) => !r.ok), errorNothingSent: c((r) => !r.ok && !r.sent.length), textNothingSent: c((r) => r.ok && !r.sent.length), hit: c((r) => r.killedAt >= 0 || r.closedAt >= 0 || frozen.has(r.guest) || suspended.has(r.wsl)), markWritten: c((r) => r.mark), sentByGuestWithoutMark: c((r) => r.token && r.runs === 1 && r.sent.length && !r.mark), viaNode: c((r) => r.runs > 1) }))
   console.log('ms p5/p50/p95', JSON.stringify(p(rows.map((r) => r.ms))), 'REQ-AFTER-PID', JSON.stringify(p(rows.filter((r) => r.pidAt && r.sent.length && r.runs === 1).map((r) => r.sent[0] - r.pidAt))))
   const brief = (r: any) => ({ i: r.i, ms: r.ms, killedAt: r.killedAt, closedAt: r.closedAt, runs: r.runs, mark: r.mark, sentAt: r.sent.map((t: number) => t - r.t0), err: r.err, raw: r.raw.slice(0, 120) })
   console.log('DOUBLE', JSON.stringify(rows.filter((r) => r.sent.length > 1).slice(0, 12).map(brief)))
   console.log('ERROR NOTHING SENT', JSON.stringify(rows.filter((r) => !r.ok && !r.sent.length).slice(0, 8).map(brief)))
+  if (suspender) { console.log('SUSPENDED ' + JSON.stringify([...suspended].slice(0, 4))); suspender.stdin.end() }
+  spawnSync('wsl.exe', ['-d', DISTRO, '--exec', 'rm', '-f', dir + '/slow'])
   helper.stdin.end(); own?.child.kill()
 }
 go().then(() => process.exit(0), (e) => { console.log('DRIVER BROKE ' + (e?.stack ?? e)); process.exit(1) })

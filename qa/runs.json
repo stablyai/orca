@@ -1,1 +1,1 @@
-[{"name": "85662-fix-answer", "sha": "09faf172d1e660d797f3d23ec6850e3a91548570"}, {"name": "85662-main-answer", "sha": "1a32cf9d110ba454c9d59c5705cbe2d2fee3d56d"}]
+[{"name": "85243d-fix-out", "sha": "883a0f6f2569d203c33d8efaafa7694a233fdc6b", "guest": true}, {"name": "85243d-fix-kill", "sha": "883a0f6f2569d203c33d8efaafa7694a233fdc6b", "guest": true}, {"name": "85243d-main-out", "sha": "682b4730cce6b45e6fd7d330c61332fee45935cc", "guest": true}, {"name": "85243d-main-kill", "sha": "682b4730cce6b45e6fd7d330c61332fee45935cc", "guest": true}]

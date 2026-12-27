@@ -9,7 +9,7 @@ export async function run(short = false) {
   const { mkdirSync, copyFileSync, readFileSync, writeFileSync } = await import('node:fs'); mkdirSync(out, { recursive: true })
   log('build ' + q.sh(process.execPath, [join(here, 'build.mjs'), q.root, out], 300000)); copyFileSync(helper, join(out, 'orca-guest-helpers')); for (const f of ['setup.sh', 'opencode', 'helper.js', 'rc.sh']) writeFileSync(join(out, f), readFileSync(join(here, f), 'utf8').replaceAll('\r\n', '\n'))
   q.hold('qarun'); const said = q.wsl('-d', 'qarun', '-u', 'u', '--', 'bash', '-l', q.wp(join(out, 'setup.sh')), q.wp(out)); log('setup ' + said); const sum = said.match(/^[0-9a-f]{64}$/m)?.[0]; if (!sum) return log('VERDICT NO RESULT SETUP: no checksum')
-  process.env.F41_SHA256 = sum; process.env.F41_DISTRO = 'qarun'
+  process.env.F41_SHA256 = sum; process.env.F41_SUSPEND = join(here, 'suspend.ps1'); process.env.F41_DISTRO = 'qarun'
   const drive = (...a) => { const r = q.sh(process.execPath, [join(out, 'driver.cjs'), '/var/tmp/f41', ...a.map(String)], 580000); log(`DRIVER ${a.join(' ')}\n${r}`); const m = r.match(/^SUM (\{.*\})$/m); return { r, sum: m ? JSON.parse(m[1]) : null } }
   const isFix = existsSync(join(q.root, 'src/shared/runtime/guest-run-claim.ts')); log('HAS THE CLAIM ' + isFix)
   const total = {}
@@ -24,6 +24,14 @@ export async function run(short = false) {
   const req = Number(plain.r.match(/REQ-AFTER-PID \[\d+,(\d+)/)?.[1] ?? NaN); log('REQUEST AFTER PID LINE ' + req + ' ms')
   if (!(req > 0)) return log('VERDICT NO RESULT: no time of the prompt')
   const rc = (which) => log('BASHRC ' + q.wsl('-d', 'qarun', '-u', 'u', '--exec', 'bash', '--noprofile', q.wp(join(out, 'rc.sh')), which))
+  if (short === 'out') {
+    judge('stdout closed at 0 to 1.5 s', drive(100, 5, 'close', 1500, 0))
+    judge('wsl.exe suspended at the pid line, Orca ends it after its 2 s', drive(60, 5, 'suspend'))
+    judge('output held after the pid line, Orca ends it after its 2 s', drive(60, 5, 'silentpid', 20000), false)
+    judge('output held from the start, wsl.exe killed after 4 s, model still answering', drive(60, 5, 'silent', 4000))
+    rc('null'); judge('.bashrc with "exec >/dev/null", --attach', drive(24, 4, 'none', 0, 0, 'attach'), false); rc('restore'); return log('TOTAL ' + JSON.stringify(total))
+  }
+  if (short === 'kill') { judge('wsl.exe killed at 0 to 2.5 s', drive(220, 5, 'kill', 2500, 0)); return log('TOTAL ' + JSON.stringify(total)) }
   if (short) {
     judge('wsl.exe killed around the prompt', drive(120, 4, 'pid', req + 60, Math.max(0, req - 100)))
     judge('wsl.exe killed at 0 to 2.5 s', drive(120, 6, 'kill', 2500, 0))
