@@ -35,6 +35,7 @@ import {
 import { ProfileStateBackupRotation } from './backup/profile-state-backup-rotation'
 import { ensureProfileStateAuthorityMarker } from './database/profile-state-authority-marker'
 import type { ProfileStateWriterInitialization } from './writer/profile-state-writer-protocol'
+import { isSqliteReadOnly } from '../../sqlite/sqlite-read-failure'
 
 /** Reuse one writable handle; fenced domain commits preserve unchanged normalized rows. */
 export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
@@ -148,12 +149,13 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       // Direct callers must establish a revision fence even without Store's initial read.
       this.readSerializedState()
     }
-    const opened = this.openWritableDatabase()
-    this.observedRevision = writeProfileStateDomains(opened.db, {
-      ...changes,
-      expectedRevision: this.observedRevision ?? 0,
-      replacements
-    }).revision
+    this.withWritableRetry((opened) => {
+      this.observedRevision = writeProfileStateDomains(opened.db, {
+        ...changes,
+        expectedRevision: this.observedRevision ?? 0,
+        replacements
+      }).revision
+    })
   }
 
   assertCurrentRevision(): void {
@@ -187,32 +189,33 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
     if (this.observedRevision === undefined) {
       this.readSerializedState()
     }
-    const opened = this.openWritableDatabase()
-    const currentRevision = readProfileStateRevision(opened.db)
-    const plan = planCompleteDomainWrite(
-      opened.db,
-      this.observedRevision,
-      currentRevision,
-      replacements,
-      patches,
-      automationRunsPatch
-    )
-    if (plan.noop) {
-      this.assertCurrentRevision()
-      return
-    }
-    // Patches need the stored copy, so they never take the empty-database import.
-    this.observedRevision = plan.useEmptyImport
-      ? importProfileStateJson(opened.db, spliceProfileStateFragments(replacements), {
-          expectedRevision: this.observedRevision
-        })
-      : writeProfileStateDomains(opened.db, {
-          expectedRevision: this.observedRevision ?? currentRevision,
-          replacements: plan.complete,
-          patches: plan.changedPatches,
-          patching,
-          ...(plan.appliedRunsPatch ? { automationRunsPatch: plan.appliedRunsPatch } : {})
-        }).revision
+    this.withWritableRetry((opened) => {
+      const currentRevision = readProfileStateRevision(opened.db)
+      const plan = planCompleteDomainWrite(
+        opened.db,
+        this.observedRevision,
+        currentRevision,
+        replacements,
+        patches,
+        automationRunsPatch
+      )
+      if (plan.noop) {
+        this.assertCurrentRevision()
+        return
+      }
+      // Patches need the stored copy, so they never take the empty-database import.
+      this.observedRevision = plan.useEmptyImport
+        ? importProfileStateJson(opened.db, spliceProfileStateFragments(replacements), {
+            expectedRevision: this.observedRevision
+          })
+        : writeProfileStateDomains(opened.db, {
+            expectedRevision: this.observedRevision ?? currentRevision,
+            replacements: plan.complete,
+            patches: plan.changedPatches,
+            patching,
+            ...(plan.appliedRunsPatch ? { automationRunsPatch: plan.appliedRunsPatch } : {})
+          }).revision
+    })
   }
 
   scheduleBackup(): void {
@@ -307,6 +310,22 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
 
   private openReadOnly(verifyIntegrity = true) {
     return openProfileStateDatabaseReadOnly(this.databasePath, this.profileId, { verifyIntegrity })
+  }
+
+  private withWritableRetry<T>(
+    write: (opened: NonNullable<ProfileStateSqliteAuthority['writableDatabase']>) => T
+  ): T {
+    try {
+      return write(this.openWritableDatabase())
+    } catch (error) {
+      if (!isSqliteReadOnly(error) || !this.writableDatabase) {
+        throw error
+      }
+      const stale = this.writableDatabase
+      this.writableDatabase = undefined
+      stale.db.close()
+      return write(this.openWritableDatabase())
+    }
   }
 
   private openWritableDatabase(): NonNullable<ProfileStateSqliteAuthority['writableDatabase']> {

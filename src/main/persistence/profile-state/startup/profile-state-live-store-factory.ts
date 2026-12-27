@@ -24,6 +24,7 @@ import {
 } from '../database/profile-state-database-errors'
 import { ProfileStateRecoveryRequiredError } from '../recovery/profile-state-recovery-required'
 import { ProfileStateWriterError } from '../writer/profile-state-writer-errors'
+import { isSqliteReadOnly } from '../../../sqlite/sqlite-read-failure'
 
 // Startup waits on this copy; a stalled disk must fall back to skipping the repairs, not hang the boot.
 const STARTUP_BACKUP_TIMEOUT_MS = 30_000
@@ -122,7 +123,8 @@ export async function createLiveProfileStateStore(
       }
       if (
         error instanceof ProfileStateDatabaseOpenError &&
-        !isNonCorruptProfileStateOpenError(error)
+        !isNonCorruptProfileStateOpenError(error) &&
+        !hasSqliteReadOnlyCause(error)
       ) {
         throw new ProfileStateRecoveryRequiredError(options, error)
       }
@@ -147,4 +149,17 @@ export async function createLiveProfileStateStore(
     }
     throw error
   }
+}
+
+function hasSqliteReadOnlyCause(error: unknown): boolean {
+  const seen = new Set<object>()
+  let current: unknown = error
+  while (current && typeof current === 'object' && !seen.has(current)) {
+    seen.add(current)
+    if (isSqliteReadOnly(current)) {
+      return true
+    }
+    current = 'cause' in current ? current.cause : undefined
+  }
+  return false
 }
