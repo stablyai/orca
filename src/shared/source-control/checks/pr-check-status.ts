@@ -61,13 +61,10 @@ function rollupCheckName(value: unknown): string | null {
 }
 
 /** Skipped checks count as passing for badges, but a skipped-only rollup never ran CI. */
-function rollupHasAnnouncableSuccess(checks: readonly CheckOutcomeInput[]): boolean {
-  return checks.some((check) => {
-    if (classifyCheckOutcome(check) !== 'passed') {
-      return false
-    }
-    return (check.conclusion ?? '').toLowerCase() !== 'skipped'
-  })
+function rollupHasAnnounceableSuccess(checks: readonly CheckOutcomeInput[]): boolean {
+  return checks.some(
+    (check) => classifyCheckOutcome(check) === 'passed' && check.conclusion !== 'skipped'
+  )
 }
 
 /** One normalization decides finality, the verdict and the failing names together. */
@@ -87,7 +84,7 @@ export function classifyPRCheckRollupResult(
   const verdict =
     outcome === 'failure'
       ? 'failure'
-      : outcome === 'success' && rollupHasAnnouncableSuccess(checks)
+      : outcome === 'success' && rollupHasAnnounceableSuccess(checks)
         ? 'success'
         : null
   return {
