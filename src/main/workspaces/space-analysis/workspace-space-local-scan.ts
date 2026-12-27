@@ -1,6 +1,6 @@
-import { lstat, opendir } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import { platform } from 'node:process'
-import type { Dirent } from 'node:fs'
+import type { Dirent, Stats } from 'node:fs'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type { WorkspaceSpaceWorktree } from '../../../shared/workspace-disk-space/workspace-space-types'
@@ -26,8 +26,13 @@ import {
   joinWorkspaceFilesystemPath,
   toWorkspaceSpaceItem
 } from './workspace-space-worktree-row'
+import { openDirectory } from '../../../shared/open-directory'
 
 const LOCAL_FS_CONCURRENCY = 48
+
+const logicalBytes = (stats: Stats): number => stats.size
+// du totals count allocated blocks, so sparse and tiny files must be measured the same way.
+const allocatedBytes = (stats: Stats): number => stats.blocks * 512
 
 function normalizeDuPath(pathValue: string): string {
   const separator = platform === 'win32' ? '\\' : '/'
@@ -50,6 +55,7 @@ function parseDuOutput(stdout: string): Map<string, number> {
 async function scanLocalEntry(
   entryPath: string,
   name: string,
+  entryBytes: (stats: Stats) => number,
   signal?: AbortSignal
 ): Promise<WorkspaceSpaceEntryScan> {
   return scanWorkspaceSpaceEntryTree<Dirent>({
@@ -62,14 +68,13 @@ async function scanLocalEntry(
     classifyEntry: async (path) => {
       const stats = await lstat(path)
       throwIfWorkspaceSpaceScanAborted(signal)
+      const sizeBytes = entryBytes(stats)
       if (stats.isSymbolicLink()) {
-        return { kind: 'symlink', sizeBytes: stats.size }
+        return { kind: 'symlink', sizeBytes }
       }
-      return stats.isDirectory()
-        ? { kind: 'directory', sizeBytes: stats.size }
-        : { kind: 'file', sizeBytes: stats.size }
+      return stats.isDirectory() ? { kind: 'directory', sizeBytes } : { kind: 'file', sizeBytes }
     },
-    readDirectory: (path) => opendir(path),
+    readDirectory: (path) => openDirectory(path),
     checkCancelled: () => throwIfWorkspaceSpaceScanAborted(signal),
     createCancellationError: () => new WorkspaceSpaceScanCancelledError(),
     isCancellationError: (error) => error instanceof WorkspaceSpaceScanCancelledError
@@ -89,15 +94,20 @@ async function scanLocalTopLevelEntry(
     return { name, path: entryPath, kind: 'symlink', sizeBytes: stats.size, skippedEntryCount: 0 }
   }
   if (!stats.isDirectory()) {
-    return { name, path: entryPath, kind: 'file', sizeBytes: stats.size, skippedEntryCount: 0 }
+    return {
+      name,
+      path: entryPath,
+      kind: 'file',
+      sizeBytes: allocatedBytes(stats),
+      skippedEntryCount: 0
+    }
   }
-  return {
-    name,
-    path: entryPath,
-    kind: 'directory',
-    sizeBytes: duSizes.get(normalizeDuPath(entryPath)) ?? stats.size,
-    skippedEntryCount: 0
+  const duSize = duSizes.get(normalizeDuPath(entryPath))
+  if (duSize === undefined) {
+    // Line-based du output cannot name paths with line breaks; walk them instead.
+    return scanLocalEntry(entryPath, name, allocatedBytes, signal)
   }
+  return { name, path: entryPath, kind: 'directory', sizeBytes: duSize, skippedEntryCount: 0 }
 }
 
 async function scanLocalWorktreeWithDu(
@@ -113,6 +123,7 @@ async function scanLocalWorktreeWithDu(
     const root = await scanLocalEntry(
       worktree.path,
       basenameWorkspaceFilesystemPath(worktree.path),
+      logicalBytes,
       signal
     )
     const compact = compactWorkspaceSpaceItems((root.children ?? []).map(toWorkspaceSpaceItem))
@@ -122,7 +133,7 @@ async function scanLocalWorktreeWithDu(
       ...compact
     })
   }
-  const directory = await opendir(worktree.path)
+  const directory = await openDirectory(worktree.path)
   const admission = await collectWorkspaceSpaceDirectoryEntries(
     directory,
     worktree.path,
@@ -153,7 +164,10 @@ async function scanLocalWorktreeWithDu(
     rootStats.size + children.reduce((sum, child) => sum + child.sizeBytes, 0)
   return createScannedWorkspaceSpaceRow(repo, worktree, scannedAt, {
     sizeBytes: rootSize,
-    skippedEntryCount: childStats.length - children.length,
+    skippedEntryCount:
+      childStats.length -
+      children.length +
+      children.reduce((sum, child) => sum + child.skippedEntryCount, 0),
     ...compactWorkspaceSpaceItems(children.map(toWorkspaceSpaceItem))
   })
 }
@@ -168,6 +182,7 @@ async function scanLocalWorktreeWithNode(
     const root = await scanLocalEntry(
       worktree.path,
       basenameWorkspaceFilesystemPath(worktree.path),
+      logicalBytes,
       signal
     )
     return createScannedWorkspaceSpaceRow(repo, worktree, scannedAt, {

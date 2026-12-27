@@ -2,15 +2,13 @@ import type { AgentSessionOptionChoice } from '../../../../shared/agent-session/
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { CLAUDE_SESSION_OPTION_CATALOG } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-claude-codex'
 import type { CatalogModel } from '../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { claudeListedModelLabel } from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
+import {
+  claudeCliModelLabel,
+  claudeListingRows
+} from '../../../../shared/agent-session/options/model-catalog/claude-model-list-probe'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export type ListedModel = AgentSessionModelOption & { resolvedModel: string | null }
-
-export function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
-}
 
 export function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value : null
@@ -30,12 +28,17 @@ function listedEfforts(row: Record<string, unknown>): AgentSessionOptionChoice[]
 }
 
 export function isCompleteClaudeModelListing(value: unknown): boolean {
-  const rows = record(value)?.models
+  const rows = asPlainRecord(value)?.models
   return (
     Array.isArray(rows) &&
     rows.length > 0 &&
-    rows.every((value) => text(record(value)?.value) !== null)
+    rows.every((value) => text(asPlainRecord(value)?.value) !== null)
   )
+}
+
+function cliLabel(row: Record<string, unknown>, fallback: string): string {
+  const displayName = text(row.displayName)
+  return displayName ? claudeCliModelLabel(displayName) : fallback
 }
 
 function listedRow(row: Record<string, unknown>, id: string, label: string): ListedModel {
@@ -62,57 +65,19 @@ function listedRow(row: Record<string, unknown>, id: string, label: string): Lis
   }
 }
 
-// Rows are keyed by the versioned model each entry runs, so a pick saves the
-// same id the CLI reports after a turn. An alias that no row is keyed by follows them, under
-// the CLI's own name; the `default` entry only marks the default row.
 export function listedModels(value: unknown): ListedModel[] {
-  const response = record(value)
-  const rows = (Array.isArray(response?.models) ? response.models : [])
-    .map(record)
-    .filter(
-      (row): row is Record<string, unknown> =>
-        row !== null && text(row.value) !== null && row.disabled !== true
-    )
-  const defaultResolvedModel = text(rows.find((row) => row.value === 'default')?.resolvedModel)
-  const primary: ListedModel[] = []
-  for (const row of [
-    ...rows.filter((row) => row.value !== 'default'),
-    ...rows.filter((row) => row.value === 'default')
-  ]) {
-    const value = text(row.value)!
-    const id = text(row.resolvedModel) ?? value
-    if (id === 'default' || primary.some((model) => model.id === id)) {
-      continue
-    }
-    const label = id === value ? (text(row.displayName) ?? id) : claudeListedModelLabel(id)
-    primary.push(listedRow(row, id, label))
-  }
-  const aliases: ListedModel[] = []
-  for (const row of rows) {
-    const value = text(row.value)!
-    if (value === 'default' || [...primary, ...aliases].some((model) => model.id === value)) {
-      continue
-    }
-    aliases.push(listedRow(row, value, text(row.displayName) ?? value))
-  }
-  return [
-    ...primary.map((model) =>
-      model.id === defaultResolvedModel ? { ...model, isDefault: true } : model
-    ),
-    ...aliases
-  ]
-}
-
-export function matchListedModel(
-  models: readonly ListedModel[],
-  modelId: string
-): ListedModel | undefined {
-  return models.find(
-    (model) =>
-      model.id === modelId ||
-      model.resolvedModel === modelId ||
-      (modelId === 'default' && model.isDefault)
-  )
+  const response = asPlainRecord(value)
+  const entries = (Array.isArray(response?.models) ? response.models : []).flatMap((item) => {
+    const row = asPlainRecord(item)
+    const id = text(row?.value)
+    return row && id && row.disabled !== true ? [listedRow(row, id, cliLabel(row, id))] : []
+  })
+  return claudeListingRows(entries).map(({ entry, id, label, isDefault }) => ({
+    ...entry,
+    id,
+    label,
+    isDefault
+  }))
 }
 
 function seedEfforts(model: CatalogModel): AgentSessionOptionChoice[] {

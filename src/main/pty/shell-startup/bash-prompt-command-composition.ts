@@ -1,4 +1,16 @@
-export const BASH_PROMPT_COMMAND_COMPOSITION_BLOCK = `__orca_normalize_prompt_command_part() {
+export const BASH_PROMPT_COMMAND_COMPOSITION_BLOCK = `# Finish bash-preexec's deferred install now; composing PROMPT_COMMAND would strand its install string.
+# Not under function tracing: there Orca's chained DEBUG trap fires preexec during prompt hooks, pairing the wrong command.
+# Not for a multi-element PROMPT_COMMAND before bash 5.1: the install rewrites only element 0, so preexec reports the later elements.
+if [[ -n "\${__bp_install_string:-}" && -z "\${__bp_enable_subshells:-}" && ! -o functrace && "\${PROMPT_COMMAND[*]:-}" == *"$__bp_install_string"* ]] &&
+  ! shopt -q extdebug &&
+  { [[ "\${!PROMPT_COMMAND[*]}" == 0 ]] || (( BASH_VERSINFO[0] > 5 || (BASH_VERSINFO[0] == 5 && BASH_VERSINFO[1] >= 1) )); }; then
+  # Its recursion guards skip the install's precmd run (the first prompt runs it) and keep this rcfile out of preexec.
+  __bp_inside_precmd=1 __bp_inside_preexec=1
+  eval "$__bp_install_string"
+  __bp_preexec_interactive_mode=""
+  __bp_inside_precmd=0 __bp_inside_preexec=0
+fi
+__orca_normalize_prompt_command_part() {
   local __orca_value="$1" __orca_output_name="$2" __orca_character __orca_chunk
   local __orca_value_length=\${#1} __orca_suffix_length=0 __orca_backslash_length=0
   local __orca_output_length __orca_scan_start
@@ -51,7 +63,7 @@ __orca_update_user_debug_trap() {
   local __orca_debug_trap_spec="$1" __orca_unchanged_debug_trap_spec="$2"
   local __orca_debug_trap_command
   [[ "$__orca_debug_trap_spec" != "$__orca_unchanged_debug_trap_spec" ]] || return 0
-  [[ "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec' DEBUG" ]] || return 0
+  [[ "$__orca_debug_trap_spec" != "trap -- '__orca_osc133_preexec"* ]] || return 0
   if [[ -z "$__orca_debug_trap_spec" ]]; then
     __orca_user_debug_trap=""
     unset __orca_chained_debug_trap
@@ -70,7 +82,7 @@ __orca_run_user_debug_trap() {
 __orca_adopt_outer_debug_trap() {
   local __orca_debug_trap_spec="\${__orca_outer_debug_trap_spec:-}"
   unset __orca_outer_debug_trap_spec
-  __orca_update_user_debug_trap "$__orca_debug_trap_spec" "trap -- '__orca_osc133_preexec' DEBUG"
+  __orca_update_user_debug_trap "$__orca_debug_trap_spec" "trap -- '__orca_osc133_preexec \\"\\$_\\"' DEBUG"
 }
 __orca_run_prompt_command_array() {
   local __orca_exit_code="\${__orca_prompt_status:-$?}" __orca_prompt_part __orca_prompt_index __orca_user_count
@@ -79,7 +91,7 @@ __orca_run_prompt_command_array() {
   local __orca_in_prompt_dispatch=1 __orca_dispatching_user_prompt_command=""
   unset __orca_prompt_status
   __orca_adopt_outer_debug_trap
-  trap '__orca_osc133_preexec' DEBUG
+  trap '__orca_osc133_preexec "$_"' DEBUG
   for __orca_prompt_part in "\${__orca_prompt_command_prefix[@]+"\${__orca_prompt_command_prefix[@]}"}"; do
     if (( __orca_exit_code == 0 )); then
       eval "$__orca_prompt_part"
@@ -155,7 +167,7 @@ __orca_normalize_prompt_command() {
     __orca_prompt_status_capture_command="$__orca_prompt_status_variable=\\$?"
     __orca_prompt_status_value="\\\${$__orca_prompt_status_variable}"
     # Why: a changed DEBUG trap misses the capture command, and bash <= 4.3 reverts traps set in functions.
-    PROMPT_COMMAND="$__orca_prompt_status_capture_command; __orca_in_legacy_prompt_wrapper=1; __orca_prompt_status=$__orca_prompt_status_value"'; __orca_prompt_had_functrace=""; if [[ -o functrace ]]; then __orca_prompt_had_functrace=1; set +T; fi; __orca_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__orca_prompt_had_functrace" ]] || set -T; unset __orca_prompt_had_functrace; __orca_run_prompt_command_array; __orca_finish_legacy_prompt_dispatch; trap __orca_osc133_preexec DEBUG; unset __orca_in_legacy_prompt_wrapper'
+    PROMPT_COMMAND="$__orca_prompt_status_capture_command; __orca_in_legacy_prompt_wrapper=1; __orca_prompt_status=$__orca_prompt_status_value"'; __orca_prompt_had_functrace=""; if [[ -o functrace ]]; then __orca_prompt_had_functrace=1; set +T; fi; __orca_outer_debug_trap_spec="$(trap -p DEBUG)"; [[ -z "$__orca_prompt_had_functrace" ]] || set -T; unset __orca_prompt_had_functrace; __orca_run_prompt_command_array; __orca_finish_legacy_prompt_dispatch; trap "__orca_osc133_preexec \\"\\$_\\"" DEBUG; unset __orca_in_legacy_prompt_wrapper'
   fi
 }
 __orca_prepend_prompt_command() {

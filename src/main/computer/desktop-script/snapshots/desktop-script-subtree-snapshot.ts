@@ -32,6 +32,7 @@ export async function readSubtreeSnapshot(
   const response = await callBridge({
     tool: 'get_app_state',
     app,
+    shownPid: base.app.pid,
     root: elementParam(base, rootElementIndex),
     windowId: base.windowId ?? undefined,
     windowIndex: base.windowIndex ?? undefined,

@@ -10,44 +10,62 @@ import {
 
 export const BROWSER_EXTENSION_INSTALL_PROMPT_TIMEOUT_MS = 5 * 60_000
 
+/**
+ * 'declined' is a renderer answer of accepted:false (the user, or the dialog unmounting at teardown);
+ * 'closed' is a timeout, an abort, or the renderer or page going away.
+ */
+export type BrowserExtensionInstallPromptOutcome = 'accepted' | 'declined' | 'closed'
+
 type PendingPrompt = {
   renderer: Electron.WebContents
-  settle: (accepted: boolean) => void
+  settle: (outcome: BrowserExtensionInstallPromptOutcome) => void
 }
 
 const pendingPrompts = new Map<string, PendingPrompt>()
 
-/**
- * Resolves true only when the user accepts. Declines on timeout, or when the renderer or the page
- * that asked (`guest`) goes away or navigates to another document.
- */
-export function requestBrowserExtensionInstallPrompt(
+/** Resolves true only when the user accepts. */
+export async function requestBrowserExtensionInstallPrompt(
   renderer: Electron.WebContents,
   prompt: Omit<BrowserExtensionInstallPromptRequest, 'requestId'>,
   guest?: Electron.WebContents,
   signal?: AbortSignal
 ): Promise<boolean> {
+  return (
+    (await requestBrowserExtensionInstallOutcome(renderer, prompt, guest, signal)) === 'accepted'
+  )
+}
+
+/**
+ * Asks the renderer to confirm. Resolves 'closed' on timeout, abort, or when the renderer or the page
+ * that asked (`guest`) goes away or navigates to another document.
+ */
+export function requestBrowserExtensionInstallOutcome(
+  renderer: Electron.WebContents,
+  prompt: Omit<BrowserExtensionInstallPromptRequest, 'requestId'>,
+  guest?: Electron.WebContents,
+  signal?: AbortSignal
+): Promise<BrowserExtensionInstallPromptOutcome> {
   if (renderer.isDestroyed() || guest?.isDestroyed() || signal?.aborted) {
-    return Promise.resolve(false)
+    return Promise.resolve('closed')
   }
   const requestId = randomUUID()
   return new Promise((resolve) => {
     let settled = false
-    const decline = (): void => settle(false)
-    const timer = setTimeout(decline, BROWSER_EXTENSION_INSTALL_PROMPT_TIMEOUT_MS)
+    const close = (): void => settle('closed')
+    const timer = setTimeout(close, BROWSER_EXTENSION_INSTALL_PROMPT_TIMEOUT_MS)
     const watched: Electron.WebContents[] = guest ? [renderer, guest] : [renderer]
-    function settle(accepted: boolean): void {
+    function settle(outcome: BrowserExtensionInstallPromptOutcome): void {
       if (settled) {
         return
       }
       settled = true
       clearTimeout(timer)
       pendingPrompts.delete(requestId)
-      signal?.removeEventListener('abort', decline)
+      signal?.removeEventListener('abort', close)
       for (const contents of watched) {
-        contents.removeListener('destroyed', decline)
-        contents.removeListener('render-process-gone', decline)
-        contents.removeListener('did-navigate', decline)
+        contents.removeListener('destroyed', close)
+        contents.removeListener('render-process-gone', close)
+        contents.removeListener('did-navigate', close)
       }
       try {
         if (!renderer.isDestroyed()) {
@@ -56,20 +74,20 @@ export function requestBrowserExtensionInstallPrompt(
       } catch {
         // Renderer went away between the check and the send.
       }
-      resolve(accepted)
+      resolve(outcome)
     }
     pendingPrompts.set(requestId, { renderer, settle })
-    signal?.addEventListener('abort', decline, { once: true })
+    signal?.addEventListener('abort', close, { once: true })
     for (const contents of watched) {
-      contents.once('destroyed', decline)
-      contents.once('render-process-gone', decline)
+      contents.once('destroyed', close)
+      contents.once('render-process-gone', close)
       // Why did-navigate: committed top-frame documents only, not store or Settings SPA routes.
-      contents.once('did-navigate', decline)
+      contents.once('did-navigate', close)
     }
     try {
       renderer.send(BROWSER_EXTENSION_INSTALL_PROMPT_REQUESTED_CHANNEL, { ...prompt, requestId })
     } catch {
-      decline()
+      close()
     }
   })
 }
@@ -82,6 +100,6 @@ export function respondToBrowserExtensionInstallPrompt(
   if (!pending || pending.renderer.id !== sender.id) {
     return false
   }
-  pending.settle(response.accepted)
+  pending.settle(response.accepted ? 'accepted' : 'declined')
   return true
 }

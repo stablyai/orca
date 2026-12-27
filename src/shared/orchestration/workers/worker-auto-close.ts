@@ -52,6 +52,9 @@ function readBoundWorker(value: unknown): BoundWorker | null {
     : null
 }
 
+/** How long after a temporary worker finishes its host closes it; the banner's copy and progress follow it. */
+export const WORKER_AUTO_CLOSE_GRACE_MS = 2 * 60_000
+
 /** m:ss until the host's deadline, never below 0:00. */
 export function formatWorkerAutoCloseCountdown(closesAt: string, nowMs: number): string {
   const seconds = Math.max(0, Math.ceil((Date.parse(closesAt) - nowMs) / 1000))
@@ -63,10 +66,15 @@ export function formatWorkerAutoCloseCountdown(closesAt: string, nowMs: number):
 const TEMPORARY_POLL_MS = 15_000
 const SETTLED_POLL_MS = 60_000
 
+export function workerAutoClosePollIntervalMs(state: WorkerAutoCloseState | null): number {
+  return state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS
+}
+
 /** Reads now and again until the returned stop is called. */
 export function pollWorkerAutoClose(
   read: () => Promise<WorkerAutoCloseState | null>,
-  onState: (state: WorkerAutoCloseState | null) => void
+  onState: (state: WorkerAutoCloseState | null) => void,
+  initialDelayMs = 0
 ): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -74,11 +82,15 @@ export function pollWorkerAutoClose(
     void read().then((state) => {
       if (!stopped) {
         onState(state)
-        timer = setTimeout(poll, state && !state.kept ? TEMPORARY_POLL_MS : SETTLED_POLL_MS)
+        timer = setTimeout(poll, workerAutoClosePollIntervalMs(state))
       }
     })
   }
-  poll()
+  if (initialDelayMs > 0) {
+    timer = setTimeout(poll, initialDelayMs)
+  } else {
+    poll()
+  }
   return () => {
     stopped = true
     clearTimeout(timer)
@@ -86,19 +98,30 @@ export function pollWorkerAutoClose(
 }
 
 // One state per worker for every surface showing it, so a reply from the tab menu reaches the strip.
-const published = new Map<string, WorkerAutoCloseState | null>()
+const published = new Map<string, { state: WorkerAutoCloseState | null; worker?: boolean }>()
 const listeners = new Map<string, Set<() => void>>()
 
-export function publishWorkerAutoClose(key: string, state: WorkerAutoCloseState | null): void {
+/** Without `worker` (an older host, or a change of state only) the last answer stands. */
+export function publishWorkerAutoClose(
+  key: string,
+  state: WorkerAutoCloseState | null,
+  worker = published.get(key)?.worker
+): void {
   const subscribed = listeners.get(key)
   if (subscribed) {
-    published.set(key, state)
+    published.set(key, { state, worker })
     subscribed.forEach((listener) => listener())
   }
 }
 
 export function readPublishedWorkerAutoClose(key: string | null): WorkerAutoCloseState | null {
-  return key === null ? null : (published.get(key) ?? null)
+  return key === null ? null : (published.get(key)?.state ?? null)
+}
+
+/** Older hosts show a worker only by its auto-close state; a terminal bound to a worker is not one. */
+export function readPublishedIsWorker(key: string | null): boolean {
+  const { state = null, worker } = (key !== null && published.get(key)) || {}
+  return worker ?? (state !== null && (state.kept || !state.boundTo))
 }
 
 export function subscribeWorkerAutoClose(key: string | null, listener: () => void): () => void {

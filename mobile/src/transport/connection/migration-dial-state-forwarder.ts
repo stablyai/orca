@@ -46,3 +46,60 @@ export function forwardMigrationDialState(args: {
     }
   }
 }
+
+export function bindLogicalSessionListeners(args: {
+  session: RpcClient
+  isCurrent: () => boolean
+  onState: (next: ConnectionState) => void
+  onInbound: () => void
+}): () => void {
+  const unsubState = args.session.onStateChange((next) => {
+    if (args.isCurrent()) {
+      args.onState(next)
+    }
+  })
+  const unsubInbound = args.session.onInbound?.(() => {
+    if (args.isCurrent()) {
+      args.onInbound()
+    }
+  })
+  return () => {
+    unsubState()
+    unsubInbound?.()
+  }
+}
+
+export function endMigrationDialForwarding(args: {
+  forwarder: MigrationDialStateForwarder
+  failed: boolean
+  state: ConnectionState
+  clearMigration: () => void
+  publishDisconnected: () => void
+}): void {
+  args.forwarder.stop()
+  if (args.failed) {
+    args.clearMigration()
+  }
+  // Undo only forwarded phases; a connected state from the previous session outranks the failed dial.
+  if (args.failed && args.forwarder.forwarded() && args.state !== 'connected') {
+    args.publishDisconnected()
+  }
+}
+
+export function createMigrationAbortSubscription(
+  stateListeners: Set<(state: ConnectionState) => void>,
+  inboundListeners: Set<() => void>,
+  extraSubscribe?: (check: () => void) => () => void
+): (check: () => void) => () => void {
+  return (check) => {
+    const onState = () => check()
+    stateListeners.add(onState)
+    inboundListeners.add(check)
+    const unsubExtra = extraSubscribe?.(check)
+    return () => {
+      stateListeners.delete(onState)
+      inboundListeners.delete(check)
+      unsubExtra?.()
+    }
+  }
+}

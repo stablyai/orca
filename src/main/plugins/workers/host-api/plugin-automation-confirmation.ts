@@ -1,5 +1,7 @@
 import { z } from 'zod'
-import { suggestionPathBasename } from '../../../../shared/worktree/naming/worktree-name-suggestion'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { toSafeDisplayLine } from '../../../../shared/text/display-text-safety'
+import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
 import { pluginHostRpc as rpc } from './plugin-host-runtime-call'
@@ -13,10 +15,15 @@ import type {
   PluginConfirmationSubject
 } from '../../consent/plugin-confirmation-subject'
 
-const automationShowAnswer = z.object({ automation: automationAnswer })
-const repoListAnswer = z.object({
-  repos: z.array(z.object({ id: z.string(), displayName: z.string().optional() }))
-})
+const automationShowAnswer = lazyZodSchema(() => z.object({ automation: automationAnswer }))
+const repoListAnswer = lazyZodSchema(() =>
+  z.object({
+    repos: z.array(z.object({ id: z.string(), displayName: z.string().optional() }))
+  })
+)
+const folderShowAnswer = lazyZodSchema(() =>
+  z.object({ folderWorkspace: z.object({ name: z.string() }).nullable() })
+)
 
 export type PluginAutomationRefusal = { reason: 'cancelled' | 'consent-unavailable' | 'changed' }
 
@@ -33,6 +40,26 @@ async function showAutomation(
   ).automation
 }
 
+/** A folder workspace's name, else the worktree's folder name. */
+async function confirmationWorkspace(
+  ctx: PluginHostMethodContext,
+  workspaceId: string
+): Promise<string> {
+  const folderWorkspaceId = folderIdOfSelector(workspaceId)
+  if (folderWorkspaceId !== undefined) {
+    const { folderWorkspace } = folderShowAnswer.parse(
+      await rpc(ctx.services)('folderWorkspace.show', { folderWorkspaceId })
+    )
+    // A saved name may hold bidi controls that would reorder the consent text.
+    return toSafeDisplayLine(folderWorkspace?.name ?? '') || workspaceId
+  }
+  const { suggestionPathBasename } =
+    await import('../../../../shared/worktree/naming/worktree-name-suggestion')
+  return suggestionPathBasename(
+    splitWorktreeIdForFilesystem(workspaceId)?.worktreePath ?? workspaceId
+  )
+}
+
 /** Which automation this is, as the person can tell it apart from one with the same name. */
 async function confirmationIdentity(
   ctx: PluginHostMethodContext,
@@ -40,16 +67,15 @@ async function confirmationIdentity(
 ): Promise<PluginConfirmationAutomation> {
   const projectId = automation.runContext?.repoId ?? automation.projectId
   const { repos } = repoListAnswer.parse(await rpc(ctx.services)('repo.list', {}))
-  const workspacePath =
+  const workspace =
     automation.workspaceMode === 'existing' && automation.workspaceId
-      ? (splitWorktreeIdForFilesystem(automation.workspaceId)?.worktreePath ??
-        automation.workspaceId)
+      ? await confirmationWorkspace(ctx, automation.workspaceId)
       : null
   return {
     id: automation.id,
     name: automation.name,
     project: repos.find((repo) => repo.id === projectId)?.displayName || null,
-    workspace: workspacePath === null ? null : suggestionPathBasename(workspacePath),
+    workspace,
     schedule: automation.rrule
   }
 }

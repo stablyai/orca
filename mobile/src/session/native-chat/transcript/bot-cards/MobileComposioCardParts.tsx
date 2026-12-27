@@ -1,14 +1,16 @@
-// The pieces the phone's Composio setup cards share: what they act on, their heading and step, the
-// host call with its busy state, and a line with its own leading mark.
-import { useState, type ReactNode } from 'react'
-import { Text, View } from 'react-native'
+// The pieces the phone's Composio setup cards share: what they act on, the host call with its busy
+// state, and the quiet disclosure link inside a card.
+import { useState } from 'react'
+import { Pressable, Text, View } from 'react-native'
+import { ChevronRight } from 'lucide-react-native'
 import type { ComposioSetupCardRef } from '../../../../../../src/shared/composio/composio-setup-card'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import type { Translate } from '../../../../i18n/mobile-i18n'
-import { colors, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
+import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { scaledType } from '../messages/mobile-native-chat-message-styles'
+import { CHAT_CARD_INSET, chatCardTextType } from '../kit/mobile-native-chat-card-layout'
+import { TRANSCRIPT_CHEVRON_SIZE } from '../messages/mobile-native-chat-message-styles'
 import type { MobileComposio } from './mobile-composio-store'
 
 /** What a Composio card acts on: the chat's host, the bot, and its Composio as last read. */
@@ -19,19 +21,6 @@ export type MobileComposioScope = {
   botName: string
   view: MobileComposio
   fontScale: number
-}
-
-export function composioHeading(t: Translate): string {
-  return t('chat.botCards.composio.heading', 'Composio')
-}
-
-export function composioStep(t: Translate, card: ComposioSetupCardRef): string | null {
-  return card.step
-    ? t('chat.botCards.composio.step', 'Step {{index}} of {{total}}', {
-        index: card.step.index,
-        total: card.step.total
-      })
-    : null
 }
 
 /** Runs one host call with the card's busy state and the host's refusal to show. */
@@ -59,25 +48,55 @@ export function useComposioCall(): {
   return { busy, error, setError, run }
 }
 
-/** A row of the card's body with its own leading mark, as the waiting line. */
-export function MobileComposioLine({
-  leading,
-  text,
+const LINK_HIT_SLOP = { top: 10, bottom: 10, left: 8, right: 12 } as const
+
+/** A quiet secondary action link inside a Composio card, so options aren't hidden behind its heading. */
+export function MobileComposioCardLink({
+  label,
+  hint,
+  onPress,
   fontScale
 }: {
-  leading: ReactNode
-  text: string
+  label: string
+  hint?: string
+  onPress: () => void
   fontScale: number
 }): React.JSX.Element {
+  const styles = useThemedStyles(stylesSheet)
+  const colors = useMobileColors()
   return (
-    <View style={lineStyles.line}>
-      {leading}
-      <Text style={[lineStyles.text, scaledType(typography.metaSize, fontScale)]}>{text}</Text>
+    <View style={styles.linkRow}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityHint={hint}
+        hitSlop={LINK_HIT_SLOP}
+        onPress={onPress}
+        style={({ pressed }) => [styles.link, pressed && pressedStyle]}
+      >
+        <Text style={[styles.linkText, chatCardTextType(fontScale)]}>{label}</Text>
+        <ChevronRight
+          size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
+          strokeWidth={2}
+          color={colors.textMuted}
+        />
+      </Pressable>
     </View>
   )
 }
 
-const lineStyles = themedStyleSheet(() => ({
-  line: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-  text: { flex: 1, color: colors.textSecondary }
+const stylesSheet = themedStyleSheet((colors) => ({
+  linkRow: {
+    marginTop: spacing.sm,
+    paddingHorizontal: CHAT_CARD_INSET,
+    alignItems: 'flex-start'
+  },
+  link: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xxs,
+    maxWidth: '100%',
+    paddingVertical: spacing.xxs
+  },
+  linkText: { flexShrink: 1, color: colors.textMuted }
 }))

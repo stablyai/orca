@@ -53,8 +53,7 @@ export function isImageSourceUserTurn(message: NativeChatMessage): boolean {
   return imageSourcePathsFromMessage(message).length > 0
 }
 
-/** Normalizes PTY-backed user text into the pending-echo comparison key. */
-export function normalizeNativeChatUserText(text: string): string {
+function cleanNativeChatUserText(text: string): string {
   // Strip sequences first so their printable tails cannot survive a lone-control pass.
   return stripImagePromptMarker(
     stripAnsiEscapeSequences(unwrapClaudePastedContent(text)).replace(
@@ -62,8 +61,19 @@ export function normalizeNativeChatUserText(text: string): string {
       ''
     )
   )
-    .trim()
-    .replace(/\s+/g, ' ')
+}
+
+/** Normalizes PTY-backed user text into the pending-echo comparison key. */
+export function normalizeNativeChatUserText(text: string): string {
+  return cleanNativeChatUserText(text).trim().replace(/\s+/g, ' ')
+}
+
+/** Preserves line breaks while normalizing each non-empty line for merged-send boundary matching. */
+export function normalizeNativeChatUserLines(text: string): string[] {
+  return cleanNativeChatUserText(text)
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/\s+/g, ' '))
+    .filter((line) => line.length > 0)
 }
 
 export function normalizedNativeChatUserMessageText(message: NativeChatMessage): string | null {
@@ -77,6 +87,18 @@ export function normalizedNativeChatUserMessageText(message: NativeChatMessage):
       .join(' ')
   )
   return normalized || null
+}
+
+export function normalizedNativeChatUserMessageLines(message: NativeChatMessage): string[] {
+  if (message.role !== 'user') {
+    return []
+  }
+  return normalizeNativeChatUserLines(
+    message.blocks
+      .filter(isTextBlock)
+      .map((block) => unwrapClaudePastedContent(block.text))
+      .join(' ')
+  )
 }
 
 function stripImagePromptMarkersFromTextBlocks(
@@ -129,28 +151,60 @@ export function nativeChatImageTranscriptUnits(
   messages: readonly NativeChatMessage[]
 ): NativeChatMessage[][] {
   const units: NativeChatMessage[][] = []
-  for (let index = 0; index < messages.length; index += 1) {
-    const first = messages[index]!
-    const members = [first]
-    const sourceFirst = isImageSourceUserTurn(first)
-    if (sourceFirst || isImagePromptTurn(first)) {
-      while (index + 1 < messages.length) {
-        const next = messages[index + 1]!
-        if (next.source !== first.source || !isImageSourceUserTurn(next)) {
-          break
-        }
-        members.push(next)
-        index += 1
-      }
-      const prompt = messages[index + 1]
-      if (sourceFirst && prompt?.source === first.source && isImagePromptTurn(prompt)) {
-        members.push(prompt)
-        index += 1
-      }
-    }
-    units.push(members)
+  let index = 0
+  while (index < messages.length) {
+    const unit = imageTranscriptUnitAt(messages, index)
+    units.push(unit)
+    index += unit.length
   }
   return units
+}
+
+/** Only adjacent user turns can form multi-message image units. */
+export function nativeChatImageTranscriptGroups(
+  messages: readonly NativeChatMessage[]
+): NativeChatMessage[][] {
+  const groups: NativeChatMessage[][] = []
+  let index = 0
+  while (index < messages.length) {
+    if (messages[index]!.role !== 'user' || messages[index + 1]?.role !== 'user') {
+      index += 1
+      continue
+    }
+    const unit = imageTranscriptUnitAt(messages, index)
+    if (unit.length > 1) {
+      groups.push(unit)
+    }
+    index += unit.length
+  }
+  return groups
+}
+
+function imageTranscriptUnitAt(
+  messages: readonly NativeChatMessage[],
+  index: number
+): NativeChatMessage[] {
+  const first = messages[index]!
+  const members = [first]
+  if (first.role !== 'user') {
+    return members
+  }
+  const sourceFirst = isImageSourceUserTurn(first)
+  if (sourceFirst || isImagePromptTurn(first)) {
+    while (index + 1 < messages.length) {
+      const next = messages[index + 1]!
+      if (next.source !== first.source || !isImageSourceUserTurn(next)) {
+        break
+      }
+      members.push(next)
+      index += 1
+    }
+    const prompt = messages[index + 1]
+    if (sourceFirst && prompt?.source === first.source && isImagePromptTurn(prompt)) {
+      members.push(prompt)
+    }
+  }
+  return members
 }
 
 /** Claude records image paths as source turns next to a prompt carrying image
@@ -158,7 +212,17 @@ export function nativeChatImageTranscriptUnits(
 export function normalizeImageTranscriptMessages(
   messages: readonly NativeChatMessage[]
 ): NativeChatMessage[] {
-  const rows = nativeChatImageTranscriptUnits(messages).flatMap(normalizeImageTranscriptUnit)
+  const rows: NativeChatMessage[] = []
+  for (const unit of nativeChatImageTranscriptUnits(messages)) {
+    const first = unit[0]!
+    if (unit.length === 1 && first.role !== 'user') {
+      rows.push(first)
+    } else {
+      for (const row of normalizeImageTranscriptUnit(unit)) {
+        rows.push(row)
+      }
+    }
+  }
   return rows.length === messages.length && rows.every((row, index) => row === messages[index])
     ? (messages as NativeChatMessage[])
     : rows

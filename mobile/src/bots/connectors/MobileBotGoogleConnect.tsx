@@ -9,6 +9,7 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '../../../../src/shared/google/google-who-can-ask-warning'
+import { googleSetupAwaitsKey } from '../../../../src/shared/google/google-setup-run'
 import { googleBotConnectState } from '../../../../src/shared/google/google-bot-connect-state'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
@@ -18,10 +19,12 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { useMediaPicker } from '../../platform/media-picking/media-picker'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
-import { colors } from '../../theme/mobile-theme'
 import { decodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
+import { hostCopyDataCode } from '../../../../src/shared/host-copy/host-copy-error'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
+import type { PhoneBot } from '../core/host-bots-operations'
 import {
   googleBotSet,
   googleClientImport,
@@ -32,6 +35,7 @@ import { useRouteCapability } from '../../worktree/execution-hosts/use-route-cap
 import { BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../src/shared/bot-runtime-capabilities'
 import type { GoogleSignInAsk } from './connector-pages'
 import type { PhoneGoogle } from './phone-google-accounts'
+import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export function MobileBotGoogleConnect(props: {
   client: RpcClient | null
@@ -48,6 +52,7 @@ export function MobileBotGoogleConnect(props: {
   /** An app but no sign-in: Google's sign-in, then this page again to turn Google on; null once back. */
   onSignIn: ((ask: GoogleSignInAsk) => void) | null
 }) {
+  const colors = useMobileColors()
   const t = useMobileTranslation()
   const { bot, client } = props
   const signsIn = useRouteCapability(BOTS_GOOGLE_PHONE_SIGN_IN_RUNTIME_CAPABILITY)
@@ -96,18 +101,18 @@ export function MobileBotGoogleConnect(props: {
     }
     setBusy(true)
     void (async () => {
-      googleSetupStart.interpret(
+      const { run } = googleSetupStart.interpret(
         await googleSetupStart.request(
           client,
           { botId: bot.id, from: 'add-connector' },
           { failWhenDisconnected: true }
         )
       )
-      if (signIn) {
+      if (signIn && googleSetupAwaitsKey(run)) {
         googleSetupAnswer.interpret(
           await googleSetupAnswer.request(
             client,
-            { botId: bot.id, card: 'path', values: ['import'] },
+            { botId: bot.id, card: 'path', values: ['import'], runId: run.id },
             { failWhenDisconnected: true }
           )
         )
@@ -140,9 +145,11 @@ export function MobileBotGoogleConnect(props: {
         await props.google.refresh()
         return
       }
-    })().catch(() =>
+    })().catch((error: unknown) =>
       props.showToast(
-        t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
+        // The host's coded refusal says what the file is instead; anything else keeps the short line.
+        (error instanceof RpcRefusedError && hostCopyCodeText(hostCopyDataCode(error.data), t)) ||
+          t('bots.google.file.notAFile', 'That file isn’t a Google app file. Try another.'),
         2400
       )
     )
@@ -261,7 +268,6 @@ export function MobileBotGoogleConnect(props: {
         <ListRow
           leading={<FileUp size={18} color={colors.textPrimary} />}
           title={t('bots.google.importFromTeam', 'Import a setup file from your team')}
-          navigates
           disabled={!props.online}
           onPress={importFile}
         />

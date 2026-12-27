@@ -28,7 +28,7 @@ export type Env = {
   PING_INTERVAL_MS: string
   SILENCE_TIMEOUT_MS: string
   ORPHAN_GRACE_MS: string
-  // '0' stops offering the host-sent keepalive (host-relay-control.ts) and pings every control from
+  // '0' stops offering the host-sent keepalive (host-relay/control-liveness.ts) and pings every control from
   // the alarm again, including controls that took the offer earlier. Default: offered.
   CLIENT_KEEPALIVE?: string
   // Object backend: store cleanup cadence (default 24 h) and how long an object keeps the data of
@@ -39,6 +39,14 @@ export type Env = {
   // has sent nothing within the window. 0 disables (default; it cut healthy readers in the spike).
   SPLICE_SILENT_BYTES_MAX?: string
   SPLICE_SILENT_WINDOW_MS?: string
+  // '0' turns off the slot metrics (slots_full, data_refused, attach_timeout). Default: on.
+  SLOT_METRICS?: string
+  // At the connection cap, a device may replace its own splice once both sides of it have been
+  // silent this long. Unset, malformed or below SILENCE_TIMEOUT_MS: off, refused 4429.
+  SLOT_RECLAIM_SILENT_MS?: string
+  // Share (0..1) of splice object wakes that look up their own colo once, after a splice attaches
+  // (one outbound request each; metric splice_colo). Unset or malformed: off.
+  SPLICE_COLO_SAMPLE?: string
   // Spike backend only: comma-separated `<kind>:<relayDeviceId>:<sha256 b64url>` accepted tokens.
   SPIKE_RESUME_TOKEN_HASHES?: string
   // Spike/test only: /__spike/abort* reset routes.
@@ -74,11 +82,20 @@ export type Env = {
   INGRESS_ORIGINS?: string
   INGRESS_SOURCE_CIDRS?: string
   // Edge-native director endpoints (director-config.ts), dark: answered only for requests to
-  // DIRECTOR_HOSTNAME. Unset (every environment): the Worker routes exactly as without them.
+  // DIRECTOR_HOSTNAME (or one of DIRECTOR_HOSTNAME_ALIASES, comma-separated). Unset (every
+  // environment): the Worker routes exactly as without them.
   DIRECTOR_HOSTNAME?: string
+  DIRECTOR_HOSTNAME_ALIASES?: string
   DIRECTOR_EDGE_URL?: string
   DIRECTOR_FRONT_DOOR_URL?: string
   DIRECTOR_FRONT_DOOR_COUNTRIES?: string
+  DIRECTOR_FRONT_DOOR_AUTH?: string
+  // A Worker secret (host ids are never committed), not a var.
+  DIRECTOR_FRONT_DOOR_HOSTS?: string
+  DIRECTOR_ALTERNATES?: string
+  DIRECTOR_TAKE_BACK?: string
+  // Director calls through a trusted front door (front-door-director.ts), dark. Unset: off.
+  FRONT_DOOR_DIRECTOR?: string
 }
 
 export type EdgeClaims = {
@@ -98,6 +115,10 @@ export type EdgeConfig = {
   sweepIntervalMs: number
   leftRetentionMs: number
   clientKeepalive: boolean
+  slotMetrics: boolean
+  // 0: off.
+  slotReclaimSilentMs: number
+  spliceColoSample: number
   // Empty when that mode is off (unset, or switched off by a problem below).
   ingressSecrets: string[]
   ingressToken: { tokens: string[]; origins: string[]; sourceCidrs: Cidr[] }
@@ -109,7 +130,9 @@ const configs = new WeakMap<object, EdgeConfig>()
 
 function positiveInt(name: string, value: string | undefined): number {
   const parsed = Number(value)
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) { throw new Error(`relay_edge_config_${name}`) }
+  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+    throw new Error(`relay_edge_config_${name}`)
+  }
   return parsed
 }
 
@@ -117,25 +140,46 @@ function positiveInt(name: string, value: string | undefined): number {
 // running with a silently wrong backend: the spike backend skips credential and epoch checks.
 export function edgeConfig(env: Env): EdgeConfig {
   const cached = configs.get(env)
-  if (cached) { return cached }
+  if (cached) {
+    return cached
+  }
   const backend = env.EDGE_BACKEND ?? 'postgres'
-  if (backend !== 'object' && backend !== 'postgres' && backend !== 'spike') { throw new Error('relay_edge_config_backend') }
+  if (backend !== 'object' && backend !== 'postgres' && backend !== 'spike') {
+    throw new Error('relay_edge_config_backend')
+  }
   // Phase 2: assignments arrive only through signed director pushes.
-  if (backend === 'object' && (!env.ADMIN_SIGNING_KEY || env.ADMIN_SIGNING_KEY.length < 32 || !env.ADMIN_ISSUER)) {
+  if (
+    backend === 'object' &&
+    (!env.ADMIN_SIGNING_KEY || env.ADMIN_SIGNING_KEY.length < 32 || !env.ADMIN_ISSUER)
+  ) {
     throw new Error('relay_edge_config_admin')
   }
   // A rotation key, once set, must be as strong as the primary ('' counts as cleared).
-  if (env.ADMIN_SIGNING_KEY_NEXT && env.ADMIN_SIGNING_KEY_NEXT.length < 32) { throw new Error('relay_edge_config_admin_next') }
-  if (env.ERASE_SIGNING_KEY_NEXT && env.ERASE_SIGNING_KEY_NEXT.length < 32) { throw new Error('relay_edge_config_erase_next') }
-  if (backend === 'postgres' && !env.HYPERDRIVE) { throw new Error('relay_edge_config_hyperdrive') }
+  if (env.ADMIN_SIGNING_KEY_NEXT && env.ADMIN_SIGNING_KEY_NEXT.length < 32) {
+    throw new Error('relay_edge_config_admin_next')
+  }
+  if (env.ERASE_SIGNING_KEY_NEXT && env.ERASE_SIGNING_KEY_NEXT.length < 32) {
+    throw new Error('relay_edge_config_erase_next')
+  }
+  if (backend === 'postgres' && !env.HYPERDRIVE) {
+    throw new Error('relay_edge_config_hyperdrive')
+  }
   if (backend === 'spike' && env.SPIKE_DEBUG !== '1' && env.SPIKE_ADMIN !== '1') {
     throw new Error('relay_edge_config_spike_backend_outside_spike')
   }
   // The abort routes reset objects (drop every socket); only the spike backend may turn them on.
-  if (env.SPIKE_ADMIN === '1' && backend !== 'spike') { throw new Error('relay_edge_config_spike_admin_outside_spike') }
-  if (!env.RELAY_JWKS_URL && !env.RELAY_JWKS) { throw new Error('relay_edge_config_jwks') }
-  if (env.RELAY_JWKS_URL && !env.RELAY_AUTH_ISSUER) { throw new Error('relay_edge_config_issuer') }
-  if (!env.RELAY_JWT_AUDIENCE) { throw new Error('relay_edge_config_audience') }
+  if (env.SPIKE_ADMIN === '1' && backend !== 'spike') {
+    throw new Error('relay_edge_config_spike_admin_outside_spike')
+  }
+  if (!env.RELAY_JWKS_URL && !env.RELAY_JWKS) {
+    throw new Error('relay_edge_config_jwks')
+  }
+  if (env.RELAY_JWKS_URL && !env.RELAY_AUTH_ISSUER) {
+    throw new Error('relay_edge_config_issuer')
+  }
+  if (!env.RELAY_JWT_AUDIENCE) {
+    throw new Error('relay_edge_config_audience')
+  }
   const ingress = ingressConfig(env)
   const config: EdgeConfig = {
     backend,
@@ -143,33 +187,66 @@ export function edgeConfig(env: Env): EdgeConfig {
     pingIntervalMs: positiveInt('ping_interval', env.PING_INTERVAL_MS),
     silenceTimeoutMs: positiveInt('silence_timeout', env.SILENCE_TIMEOUT_MS),
     orphanGraceMs: positiveInt('orphan_grace', env.ORPHAN_GRACE_MS),
-    sweepIntervalMs: positiveInt('sweep_interval', env.SWEEP_INTERVAL_MS ?? String(24 * 60 * 60 * 1000)),
-    leftRetentionMs: positiveInt('left_retention', env.LEFT_RETENTION_MS ?? String(30 * 24 * 60 * 60 * 1000)),
+    sweepIntervalMs: positiveInt(
+      'sweep_interval',
+      env.SWEEP_INTERVAL_MS ?? String(24 * 60 * 60 * 1000)
+    ),
+    leftRetentionMs: positiveInt(
+      'left_retention',
+      env.LEFT_RETENTION_MS ?? String(30 * 24 * 60 * 60 * 1000)
+    ),
     clientKeepalive: env.CLIENT_KEEPALIVE !== '0',
+    slotMetrics: env.SLOT_METRICS !== '0',
+    slotReclaimSilentMs: 0,
+    spliceColoSample: 0,
     ...ingress
   }
   // The offer carries the ping interval, which the contract bounds to 1..60 s.
   config.clientKeepalive &&= config.pingIntervalMs >= 1_000 && config.pingIntervalMs <= 60_000
   // Shipped desktops close a control that is silent for 75 s; a ping must arrive well inside it.
-  if (config.pingIntervalMs >= config.silenceTimeoutMs) { throw new Error('relay_edge_config_ping_interval') }
+  if (config.pingIntervalMs >= config.silenceTimeoutMs) {
+    throw new Error('relay_edge_config_ping_interval')
+  }
+  // Optional behavior: a malformed value leaves it off rather than failing every request.
+  const reclaimMs = Number(env.SLOT_RECLAIM_SILENT_MS)
+  if (Number.isSafeInteger(reclaimMs) && reclaimMs >= config.silenceTimeoutMs) {
+    config.slotReclaimSilentMs = reclaimMs
+  }
+  const coloSample = Number(env.SPLICE_COLO_SAMPLE)
+  if (coloSample > 0 && coloSample <= 1) {
+    config.spliceColoSample = coloSample
+  }
   configs.set(env, config)
   if (config.ingressProblems.length > 0) {
     // Never thrown: this runs on every request and in every object's alarms. A secret landing
     // before its vars (or one bad range) switches that ingress mode off, loudly, and nothing else.
-    console.error(JSON.stringify({ event: 'relay_edge_ingress_config_invalid', problems: config.ingressProblems }))
-    for (const problem of config.ingressProblems) { metric(env, 'ingress_config_invalid', 1, problem) }
+    console.error(
+      JSON.stringify({
+        event: 'relay_edge_ingress_config_invalid',
+        problems: config.ingressProblems
+      })
+    )
+    for (const problem of config.ingressProblems) {
+      metric(env, 'ingress_config_invalid', 1, problem)
+    }
   }
   return config
 }
 
-const list = (value: string | undefined) => (value ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+const list = (value: string | undefined) =>
+  (value ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
 // Narrower than this is a typo, not a load balancer's egress set.
 const MIN_PREFIX = { v4: 8, v6: 16 }
 const TOKEN_OFF: EdgeConfig['ingressToken'] = { tokens: [], origins: [], sourceCidrs: [] }
 
 // Each mode is all or nothing: a partial or malformed setup turns that mode off (requests are then
 // treated as direct) and reports why; it never throws.
-function ingressConfig(env: Env): Pick<EdgeConfig, 'ingressSecrets' | 'ingressToken' | 'ingressProblems'> {
+function ingressConfig(
+  env: Env
+): Pick<EdgeConfig, 'ingressSecrets' | 'ingressToken' | 'ingressProblems'> {
   const problems: string[] = []
   let ingressSecrets = list(env.INGRESS_SECRETS)
   if (ingressSecrets.some((s) => s.length < INGRESS_SECRET_MIN_LENGTH)) {
@@ -179,16 +256,33 @@ function ingressConfig(env: Env): Pick<EdgeConfig, 'ingressSecrets' | 'ingressTo
   const tokens = list(env.INGRESS_TOKENS)
   const origins = list(env.INGRESS_ORIGINS)
   const cidrs = list(env.INGRESS_SOURCE_CIDRS)
-  if (tokens.length + origins.length + cidrs.length === 0) { return { ingressSecrets, ingressToken: TOKEN_OFF, ingressProblems: problems } }
+  if (tokens.length + origins.length + cidrs.length === 0) {
+    return { ingressSecrets, ingressToken: TOKEN_OFF, ingressProblems: problems }
+  }
   const sourceCidrs = cidrs.map(parseCidr)
-  const originOk = (o: string) => URL.canParse(o) && new URL(o).protocol === 'https:' && new URL(o).origin === o
+  const originOk = (o: string) =>
+    URL.canParse(o) && new URL(o).protocol === 'https:' && new URL(o).origin === o
   const tokenProblems = [
     tokens.length === 0 || origins.length === 0 || cidrs.length === 0 ? 'token_mode_partial' : '',
-    tokens.some((t) => t.length < INGRESS_SECRET_MIN_LENGTH || /\s/.test(t)) ? 'token_too_short' : '',
+    tokens.some((t) => t.length < INGRESS_SECRET_MIN_LENGTH || /\s/.test(t))
+      ? 'token_too_short'
+      : '',
     origins.every(originOk) ? '' : 'origin_invalid',
     sourceCidrs.some((c) => c === null) ? 'cidr_invalid' : '',
-    sourceCidrs.some((c) => c !== null && c.bits < (c.v6 ? MIN_PREFIX.v6 : MIN_PREFIX.v4)) ? 'cidr_too_broad' : ''
+    sourceCidrs.some((c) => c !== null && c.bits < (c.v6 ? MIN_PREFIX.v6 : MIN_PREFIX.v4))
+      ? 'cidr_too_broad'
+      : ''
   ].filter(Boolean)
-  if (tokenProblems.length > 0) { return { ingressSecrets, ingressToken: TOKEN_OFF, ingressProblems: problems.concat(tokenProblems) } }
-  return { ingressSecrets, ingressToken: { tokens, origins, sourceCidrs: sourceCidrs as Cidr[] }, ingressProblems: problems }
+  if (tokenProblems.length > 0) {
+    return {
+      ingressSecrets,
+      ingressToken: TOKEN_OFF,
+      ingressProblems: problems.concat(tokenProblems)
+    }
+  }
+  return {
+    ingressSecrets,
+    ingressToken: { tokens, origins, sourceCidrs: sourceCidrs as Cidr[] },
+    ingressProblems: problems
+  }
 }

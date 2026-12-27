@@ -1,12 +1,14 @@
 import { useMemo } from 'react'
-import { Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
-import { useShallow } from 'zustand/react/shallow'
+import { Check, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-react'
+import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
+import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -53,11 +55,19 @@ export function NativeChatComposerWorkspace({
     hostId,
     machine,
     checkout,
-    kind,
     path,
     branch,
     head
   } = useAppStore(useShallow(selector))
+  const parsedHost = hostId ? parseExecutionHostId(hostId) : null
+  const probedMachineName = useRuntimeHostStatusSelector(
+    parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null,
+    (entry) => entry?.status?.machineName?.trim() || null
+  )
+  const displayedMachine =
+    parsedHost?.kind === 'runtime' && machine === parsedHost.environmentId
+      ? (probedMachineName ?? machine)
+      : machine
 
   const identity = getWorktreeGitIdentityDisplay({ branch, head })
   const label =
@@ -73,26 +83,12 @@ export function NativeChatComposerWorkspace({
           )
         : undefined
   const identityCopyValue = identity?.kind === 'branch' ? identity.branchName : head
-  const copyValue = async (value: string | undefined): Promise<void> => {
-    if (!value) {
-      return
-    }
-    try {
-      await window.api.ui.writeClipboardText(value)
-      toast.success(t('components.native-chat.copyMessage.copied', 'Copied'))
-    } catch {
-      toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
-    }
+  const onCopyError = () => {
+    toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
   }
-  // Why: for a plain folder the folder icon is literally the kind, so "· Folder" only repeats it.
-  // Worktrees and main checkouts reuse that icon, so they keep a suffix to tell them apart.
-  const kindLabel =
-    kind === 'folder'
-      ? null
-      : kind === 'main'
-        ? t('components.native-chat.composerWorkspace.mainCheckout', 'Main checkout')
-        : t('components.native-chat.composerWorkspace.worktree', 'Worktree')
-
+  const identityCopy = useClipboardTextCopyFeedback(identityCopyValue ?? '', { onCopyError })
+  const checkoutCopy = useClipboardTextCopyFeedback(checkout ?? '', { onCopyError })
+  const copiedLabel = t('components.native-chat.copyMessage.copied', 'Copied')
   const copyIdentityButton =
     identity && label ? (
       <Tooltip>
@@ -107,9 +103,11 @@ export function NativeChatComposerWorkspace({
               'Copy {{value0}}',
               { value0: label }
             )}
-            onClick={() => void copyValue(identityCopyValue)}
+            onClick={() => void identityCopy.copyText()}
           >
-            {identity.kind === 'branch' ? (
+            {identityCopy.status === 'copied' ? (
+              <Check className="size-3 text-status-success" aria-hidden />
+            ) : identity.kind === 'branch' ? (
               <GitBranch className="size-3" aria-hidden />
             ) : (
               <GitCommitHorizontal className="size-3" aria-hidden />
@@ -135,10 +133,10 @@ export function NativeChatComposerWorkspace({
         >
           <Server className="size-3 shrink-0" aria-hidden />
           {hostId === 'local' ? (
-            <LocalMachineName name={machine ?? ''} />
+            <LocalMachineName name={displayedMachine ?? ''} />
           ) : (
-            <span className={FOOTER_TEXT} title={machine}>
-              {machine}
+            <span className={FOOTER_TEXT} title={displayedMachine}>
+              {displayedMachine}
             </span>
           )}
         </span>
@@ -160,17 +158,14 @@ export function NativeChatComposerWorkspace({
                 'Copy {{value0}}',
                 { value0: checkout }
               )}
-              onClick={() => void copyValue(checkout)}
+              onClick={() => void checkoutCopy.copyText()}
             >
-              <Folder className="size-3" aria-hidden />
-              <span className={FOOTER_TEXT}>{checkout}</span>
-              {kindLabel && (
-                <span
-                  className={`${FOOTER_TEXT} max-w-[max(0px,calc(100%_-_var(--spacing)*5))] shrink-0 font-normal text-chat-foreground-faint`}
-                >
-                  · {kindLabel}
-                </span>
+              {checkoutCopy.status === 'copied' ? (
+                <Check className="size-3 text-status-success" aria-hidden />
+              ) : (
+                <Folder className="size-3" aria-hidden />
               )}
+              <span className={FOOTER_TEXT}>{checkout}</span>
             </Button>
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={4}>
@@ -178,6 +173,12 @@ export function NativeChatComposerWorkspace({
           </TooltipContent>
         </Tooltip>
       )}
+      <span role="status" className="sr-only">
+        {checkoutCopy.status === 'copied' && copiedLabel}
+      </span>
+      <span role="status" className="sr-only">
+        {identityCopy.status === 'copied' && copiedLabel}
+      </span>
       <NativeChatSlackMirrorItem />
       {identity && (
         <div className="flex min-w-[min(100%,calc(var(--spacing)*18))] flex-1 items-center">
@@ -196,7 +197,6 @@ export function NativeChatComposerWorkspace({
               branch={identity.branchName}
               turnActive={isWorking}
               textClassName={FOOTER_TEXT}
-              onCopyBranch={() => void copyValue(identity.branchName)}
               fallback={copyIdentityButton}
             />
           ) : (

@@ -25,19 +25,16 @@ function TabWidthFixture({
   clientHostedBrowserRows,
   editorFiles,
   tabBarOrder,
-  initialActiveIndex = 0,
-  isGroupFocused
+  hoveredTabInsertion
 }: {
   count: number
   titles?: string[]
   agentTabs?: boolean
-  initialActiveIndex?: number
-  isGroupFocused?: boolean
 } & Pick<
   TabBarProps,
-  'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder'
+  'browserTabs' | 'clientHostedBrowserRows' | 'editorFiles' | 'tabBarOrder' | 'hoveredTabInsertion'
 >): React.JSX.Element {
-  const [activeTabId, setActiveTabId] = useState(`tab-${initialActiveIndex}`)
+  const [activeTabId, setActiveTabId] = useState('tab-0')
   const tabs: TerminalTab[] = Array.from({ length: count }, (_, index) => ({
     id: `tab-${index}`,
     worktreeId: WORKSPACE_ID,
@@ -52,18 +49,18 @@ function TabWidthFixture({
 
   return (
     <DndContext>
-      <div className="@container/tab-strip h-8 bg-card">
+      <div className="@container/tab-strip h-(--workspace-tab-row-height) border-b border-strip-border bg-tab-bar">
         <TabBar
           tabs={tabs}
           activeTabId={activeTabId}
           activeTabType="terminal"
           worktreeId={WORKSPACE_ID}
           groupId="tab-width-group"
-          isGroupFocused={isGroupFocused}
           browserTabs={browserTabs}
           clientHostedBrowserRows={clientHostedBrowserRows}
           editorFiles={editorFiles}
           tabBarOrder={tabBarOrder}
+          hoveredTabInsertion={hoveredTabInsertion}
           expandedPaneByTabId={{}}
           showAgentLaunchItems={false}
           onActivate={setActiveTabId}
@@ -305,7 +302,7 @@ export const nonAgentTabsOverflowing = defineFixture({
 })
 
 export const constrainedFiles = defineFixture({
-  width: 590,
+  width: 380,
   render: () => (
     <TabWidthFixture
       count={0}
@@ -337,69 +334,17 @@ export const agentIdentityChanges = defineFixture({
   render: () => <AgentIdentityFixture />
 })
 
-// Narrow-pane condensing: 6 tabs, the 4th active, at the widths the option-D design walks through.
-const NARROW_TITLES = [
-  'Build server',
-  'Release notes draft',
-  'Test runner',
-  'API docs review',
-  'Migration plan',
-  'Shell'
-]
-
-// Ownership is read from the store when a +N pick restores focus.
-const NARROW_STRIP_STORE = {
-  activeWorktreeId: WORKSPACE_ID,
-  activeGroupIdByWorktree: { [WORKSPACE_ID]: 'tab-width-group' }
-}
-
-function NarrowStripFixture(): React.JSX.Element {
-  return <TabWidthFixture count={6} titles={NARROW_TITLES} initialActiveIndex={3} isGroupFocused />
-}
-
-function narrowStrip(width: number): ReturnType<typeof defineFixture> {
-  return defineFixture({ width, store: NARROW_STRIP_STORE, render: () => <NarrowStripFixture /> })
-}
-
-export const narrow640 = narrowStrip(640)
-export const narrow440 = narrowStrip(440)
-export const narrow330 = narrowStrip(330)
-export const narrow280 = narrowStrip(280)
-export const narrow230 = narrowStrip(230)
-export const narrow205 = narrowStrip(205)
-export const narrowChipOnly = narrowStrip(120)
-
-async function nextFrames(count: number): Promise<void> {
-  for (let index = 0; index < count; index++) {
-    await new Promise((resolve) => requestAnimationFrame(resolve))
-  }
-}
-
-/** Opens the "+N" list and moves keyboard focus one row, so the current row and the focused row differ. */
-async function openOverflowList(frame: HTMLElement): Promise<void> {
-  await nextFrames(4)
-  const chip = frame.querySelector('[data-tab-strip-overflow-chip]')
-  if (!chip) {
-    throw new Error('Missing tab overflow chip')
-  }
-  chip.dispatchEvent(
-    new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+export const dragInsertion = defineFixture({
+  width: 900,
+  render: () => (
+    <TabWidthFixture
+      count={3}
+      titles={['Fix git fetch maintenance lock', 'orca', 'README.md']}
+      hoveredTabInsertion={{
+        groupId: 'tab-width-group',
+        visibleTabId: 'tab-1',
+        side: 'right'
+      }}
+    />
   )
-  await nextFrames(4)
-  const focused = document.activeElement
-  if (!focused?.closest('[role="menu"][data-state="open"]')) {
-    throw new Error('Tab overflow menu did not open and receive focus')
-  }
-  focused.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowDown' }))
-  await nextFrames(2)
-  if (!document.activeElement?.matches('[data-tab-strip-list-entry]:not([aria-current="true"])')) {
-    throw new Error('Keyboard focus did not move to a different tab')
-  }
-}
-
-export const narrowOverflowListOpen = defineFixture({
-  width: 280,
-  store: NARROW_STRIP_STORE,
-  render: () => <NarrowStripFixture />,
-  interact: openOverflowList
 })

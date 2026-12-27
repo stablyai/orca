@@ -1,0 +1,70 @@
+import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import { normalizeWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+import type { StoreRuntimeState } from '../store-runtime-state'
+import { isTelemetryOnlyProfile } from './new-profile-cohort-seeds'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+
+/** Delete finished bot workspaces starts on for new profiles; profiles saved before without a choice keep it off. */
+export function keepBotWorkspacesCleanupOffForExistingProfiles(
+  state: PersistedState,
+  savedProfile: unknown,
+  runtime: Pick<StoreRuntimeState, 'load'>
+): PersistedState {
+  if (!isPlainRecord(savedProfile) || isTelemetryOnlyProfile(savedProfile)) {
+    return state
+  }
+  const savedSettings = isPlainRecord(savedProfile.settings) ? savedProfile.settings : undefined
+  const missingGlobalChoice = !hasSavedBotWorkspacesChoice(savedSettings?.workspaceCleanupPolicy)
+
+  // normalizeLoadedProfileState leaves repo.workspaceCleanupPolicy raw until read hydration, so each row's own rules carry its exact saved choice with zero cross-host collision or map allocations.
+  let repos: PersistedState['repos'] | undefined
+  for (let index = 0; index < state.repos.length; index += 1) {
+    const repo = state.repos[index]
+    if (
+      repo.workspaceCleanupPolicy?.mode !== 'custom' ||
+      hasSavedBotWorkspacesChoice(repo.workspaceCleanupPolicy.rules)
+    ) {
+      continue
+    }
+    repos ??= [...state.repos]
+    repos[index] = {
+      ...repo,
+      workspaceCleanupPolicy: {
+        ...repo.workspaceCleanupPolicy,
+        rules: {
+          ...normalizeWorkspaceCleanupRules(repo.workspaceCleanupPolicy.rules),
+          botWorkspaces: { enabled: false }
+        }
+      }
+    }
+  }
+
+  const changed = missingGlobalChoice || repos !== undefined
+  if (!changed) {
+    return state
+  }
+  runtime.load.requestSave()
+  return {
+    ...state,
+    ...(repos !== undefined ? { repos } : {}),
+    ...(missingGlobalChoice
+      ? {
+          settings: {
+            ...state.settings,
+            workspaceCleanupPolicy: {
+              ...normalizeWorkspaceCleanupRules(state.settings.workspaceCleanupPolicy),
+              botWorkspaces: { enabled: false }
+            }
+          }
+        }
+      : {})
+  }
+}
+
+function hasSavedBotWorkspacesChoice(policy: unknown): boolean {
+  return (
+    isPlainRecord(policy) &&
+    isPlainRecord(policy.botWorkspaces) &&
+    typeof policy.botWorkspaces.enabled === 'boolean'
+  )
+}

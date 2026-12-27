@@ -27,7 +27,10 @@ export function createDirectMailSnapshotRouter(db: OrchestrationDb, signal?: Abo
     directHandle: string,
     routePage: (throughSequence: number) => { routedCount: number; hasMore: boolean }
   ): Promise<void> => {
-    const throughSequence = db.getLatestUnreadDirectMessageSequenceForRun(runId, directHandle)
+    const throughSequence = db.directMail.getLatestUnreadDirectMessageSequenceForRun(
+      runId,
+      directHandle
+    )
     if (throughSequence !== undefined) {
       await routeAllMailboxPages(() => routePage(throughSequence), signal)
     }

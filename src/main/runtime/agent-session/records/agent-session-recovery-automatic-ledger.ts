@@ -4,8 +4,9 @@
 
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { restartActivityWaitsOnPerson } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
+import { restartActivityOnlyWaitsOnPerson } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { writeRecoveryFileDurable } from './agent-session-recovery-capsule-file'
 import type { RecoveryEntry } from './agent-session-recovery-capsule-entries'
@@ -20,11 +21,13 @@ const DISMISSED_LIMIT = 500
 /** Bounds the file below its read limit; an unreadable ledger would stop every automatic continuation. */
 const PASSED_LIMIT = 1000
 
-const ledgerSchema = z.object({
-  taken: z.record(z.string(), z.array(z.object({ at: z.number(), work: z.string() }))),
-  passed: z.array(z.string()),
-  dismissed: z.array(z.string()).default([])
-})
+const ledgerSchema = lazyZodSchema(() =>
+  z.object({
+    taken: z.record(z.string(), z.array(z.object({ at: z.number(), work: z.string() }))),
+    passed: z.array(z.string()),
+    dismissed: z.array(z.string()).default([])
+  })
+)
 
 export type AutomaticRestartLedger = z.infer<typeof ledgerSchema>
 
@@ -122,7 +125,7 @@ export function writeAutomaticRestartLedger(
 }
 
 /** Orca continues on its own only a cut from the run that just ended, whose agent was proven to
- *  have exited, that no person is being asked about, that it has not continued before, and while it
+ *  have exited, that is not only asking a person, that it has not continued before, and while it
  *  took fewer than three in five minutes. */
 export function automaticallyContinuable(
   ledger: AutomaticRestartLedger,
@@ -133,7 +136,7 @@ export function automaticallyContinuable(
   return (
     !ledger.passed.includes(offerKey(marker)) &&
     marker.exitUnproven !== true &&
-    !restartActivityWaitsOnPerson(marker.activity) &&
+    !restartActivityOnlyWaitsOnPerson(marker.activity) &&
     !taken.some((entry) => entry.work === cutOf(marker)) &&
     taken.filter((entry) => now - entry.at <= AUTOMATIC_CONTINUATION_WINDOW_MS).length <
       AUTOMATIC_CONTINUATION_LIMIT

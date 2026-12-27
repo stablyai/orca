@@ -1,9 +1,10 @@
-import type { Dir } from 'node:fs'
 import { isSafeOwnedDirectory } from '../../shared/secure-storage/owned-private-directory'
 
-import { lstat, mkdir, opendir } from 'node:fs/promises'
+import { lstat, mkdir } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
+import { openDirectory, type DirectoryHandle } from '../../shared/open-directory'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 const SWEEP_CONCURRENCY = 8
 
@@ -13,6 +14,7 @@ export type OwnedDirectorySweepResult = {
   complete: boolean
   hasFailures: boolean
   hasFreshDirectories: boolean
+  hasRemovals: boolean
 }
 
 /** Per-user, so one account cannot hand another a root it controls in a shared temp dir. */
@@ -31,10 +33,6 @@ export function isDirectChild(parent: string, candidate: string): boolean {
   return dirname(resolve(candidate)) === resolve(parent)
 }
 
-export function isMissingPathError(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
-}
-
 /** Remove owned child directories of `root` whose mtime is at least `ttlMs` old. */
 export async function sweepExpiredOwnedDirectories(
   root: string,
@@ -46,17 +44,18 @@ export async function sweepExpiredOwnedDirectories(
   }
 ): Promise<OwnedDirectorySweepResult> {
   const entryLimit = options.entryLimit ?? Number.POSITIVE_INFINITY
-  let rootDir: Dir
+  let rootDir: DirectoryHandle
   try {
-    rootDir = await opendir(root)
+    rootDir = await openDirectory(root)
   } catch {
-    return { complete: false, hasFailures: false, hasFreshDirectories: false }
+    return { complete: false, hasFailures: true, hasFreshDirectories: false, hasRemovals: false }
   }
 
   let complete = true
   let entriesVisited = 0
   let hasFailures = false
   let hasFreshDirectories = false
+  let hasRemovals = false
   const pending = new Set<Promise<void>>()
   try {
     for await (const entry of rootDir) {
@@ -68,6 +67,7 @@ export async function sweepExpiredOwnedDirectories(
             (result) => {
               hasFailures ||= result === 'failed'
               hasFreshDirectories ||= result === 'fresh'
+              hasRemovals ||= result === 'removed'
             }
           )
           pending.add(cleanup)
@@ -78,16 +78,22 @@ export async function sweepExpiredOwnedDirectories(
         }
       }
       if (entriesVisited >= entryLimit) {
+        complete = false
         break
       }
     }
   } catch {
     complete = false
+    hasFailures = true
   } finally {
-    await rootDir.close().catch(() => undefined)
+    try {
+      await rootDir.close()
+    } catch {
+      // Directory iteration can already have closed the handle.
+    }
   }
   await Promise.all(pending)
-  return { complete, hasFailures, hasFreshDirectories }
+  return { complete, hasFailures, hasFreshDirectories, hasRemovals }
 }
 
 export async function removeOwnedDirectory(directory: string): Promise<void> {
@@ -110,6 +116,6 @@ async function cleanupDirectory(
     await removeOwnedDirectory(directory)
     return 'removed'
   } catch (error) {
-    return isMissingPathError(error) ? 'ignored' : 'failed'
+    return isFileMissing(error) ? 'ignored' : 'failed'
   }
 }

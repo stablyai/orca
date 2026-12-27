@@ -2,7 +2,7 @@ import React from 'react'
 import { createPortal } from 'react-dom'
 import { Popper, Presence } from 'radix-ui/internal'
 import { usePortalContainer } from '@/components/ui/portal-container-context'
-import { selectAppRailVisible } from '@/components/app-rail/app-rail-layout'
+import { selectAppRailWidth } from '@/components/app-rail/app-rail-layout'
 import { useAppStore } from '@/store'
 
 type WorkspaceBoardMovedHintProps = {
@@ -22,8 +22,8 @@ export function WorkspaceBoardMovedHint({
 }: WorkspaceBoardMovedHintProps): React.JSX.Element {
   const container = usePortalContainer()
   const [sidebarLeft, setSidebarLeft] = React.useState(0)
-  // Toggling the app rail moves the sidebar without a window resize, so it re-measures too.
-  const appRailVisible = useAppStore(selectAppRailVisible)
+  // Toggling the app rail or its auto-hide moves the sidebar without a window resize, so it re-measures too.
+  const appRailWidth = useAppStore(selectAppRailWidth)
 
   React.useLayoutEffect(() => {
     if (!open) {
@@ -38,7 +38,7 @@ export function WorkspaceBoardMovedHint({
     measure()
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [anchorRef, appRailVisible, open])
+  }, [anchorRef, appRailWidth, open])
 
   return (
     <Popper.Root>

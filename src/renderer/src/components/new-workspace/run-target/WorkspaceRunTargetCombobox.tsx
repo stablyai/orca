@@ -4,10 +4,18 @@ import {
   type NeedsSetupProjectHostOption,
   type ProjectHostSetupOption
 } from '@/lib/workspace/creation/project-host-setup-options'
+import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import RunTargetCombobox from './RunTargetCombobox'
 import { ConnectHostButton, NeedsSetupHostIcon, SetLocationButton } from './RunTargetRowActions'
 import type { EphemeralVmRecipeOption, RunTargetHostOption } from './run-target-options'
+import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+
+function handleRunTargetOpenChange(open: boolean): void {
+  if (open) {
+    void syncSshConfigTargetsPassively()
+  }
+}
 
 export default function WorkspaceRunTargetCombobox({
   hostOptions,
@@ -29,6 +37,8 @@ export default function WorkspaceRunTargetCombobox({
   onRecipeChange?: (recipeId: string | null) => void
   onAddRemoteServer?: () => void
   onAddSshHost?: () => void
+  onAddWslDistro?: (distro: WslHostDistro) => void
+  onManageHosts?: () => void
 }): React.JSX.Element {
   const [connectingHosts, setConnectingHosts] = useState<ReadonlySet<ExecutionHostId>>(
     () => new Set()
@@ -98,6 +108,7 @@ export default function WorkspaceRunTargetCombobox({
       {...picker}
       hostOptions={options}
       selectedHostId={selected ? getProjectHostSetupSelectionKey(selected) : null}
+      onOpenChange={handleRunTargetOpenChange}
     />
   )
 }

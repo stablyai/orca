@@ -1,5 +1,5 @@
 import type { ChromeWebRequestDetails } from './browser-extension-web-request-details'
-import { matchesExtensionMatchPattern } from '../permissions/browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
 
 /** Main-side pre-filter against one listener's chrome.webRequest.RequestFilter. */
 export function webRequestFilterMatches(
@@ -26,7 +26,7 @@ export function webRequestFilterMatches(
   const tabId = fields.get('tabId')
   const windowId = fields.get('windowId')
   return (
-    (typeof tabId !== 'number' || tabId === details.tabId) &&
-    (typeof windowId !== 'number' || windowId === details.windowId)
+    (typeof tabId !== 'number' || tabId === -1 || tabId === details.tabId) &&
+    (typeof windowId !== 'number' || windowId === -1 || windowId === details.windowId)
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useReducer, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
+import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitHistoryPanelState } from '../sync/use-git-history'
@@ -10,7 +11,7 @@ import {
   type SourceControlCommitScopeFiles
 } from './change-scope'
 
-/** Load a picked commit's files, and fall back to All changes once a fenced, complete page proves it left the branch. */
+/** Load a picked commit's files, follow its parents on a fenced page, and fall back to All changes once a complete page proves it left the branch. */
 export function useChangeScopeSync({
   changeScope,
   setChangeScope,
@@ -65,12 +66,11 @@ export function useChangeScopeSync({
             commitId: commit.id,
             status: 'error',
             error:
-              error instanceof Error
-                ? error.message
-                : translate(
-                    'auto.components.right.sidebar.GitHistoryPanel.6d1e0a7c3b',
-                    'Failed to load commit files'
-                  )
+              readGitCommandFailureMessage(error) ??
+              translate(
+                'auto.components.right.sidebar.GitHistoryPanel.6d1e0a7c3b',
+                'Failed to load commit files'
+              )
           })
         }
       })
@@ -81,8 +81,17 @@ export function useChangeScopeSync({
 
   const result = gitHistoryState.status === 'ready' ? gitHistoryState.result : undefined
   useEffect(() => {
-    if (commitScope && result && provesPickedCommitGone(commitScope, result, statusHead)) {
+    if (!commitScope || !result) {
+      return
+    }
+    if (provesPickedCommitGone(commitScope, result, statusHead)) {
       setChangeScope(ALL_CHANGES_SCOPE)
+      return
+    }
+    // A deepened shallow clone shows the picked commit's parent; follow the page so its compare reads again.
+    const shown = result.items.find((item) => item.id === commitScope.commit.id)
+    if (shown && shown.parentIds.join() !== commitScope.commit.parentIds.join()) {
+      setChangeScope({ ...commitScope, commit: shown })
     }
   }, [commitScope, result, setChangeScope, statusHead])
 

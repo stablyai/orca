@@ -1,4 +1,7 @@
-import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
+import {
+  isRemovedRuntimeEnvironmentId,
+  isRemovedRuntimeHostId
+} from '../../../host-catalog/removed-runtime-host-rows'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type DropRuntimeRowsResult<T> = {
@@ -24,7 +27,7 @@ export function dropWorktreeRowsForRemovedRuntimeEnvironments<
     const survivors = rows.filter((row) => {
       if (
         (row.runtimeOwnerEnvironmentId !== undefined &&
-          removedEnvironmentIds.has(row.runtimeOwnerEnvironmentId)) ||
+          isRemovedRuntimeEnvironmentId(row.runtimeOwnerEnvironmentId, removedEnvironmentIds)) ||
         isRemovedRuntimeHostId(row.hostId, removedEnvironmentIds) ||
         (row.hostId === undefined && repoIdsWithoutSurvivingOwners?.has(repoId) === true)
       ) {

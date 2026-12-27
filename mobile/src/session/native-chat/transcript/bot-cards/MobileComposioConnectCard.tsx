@@ -2,8 +2,7 @@
 // the host waits for it, so the card ticks over on return. An app Composio can't sign in to yet shows the
 // owner's one-time setup in Composio, then Check again.
 import { useCallback, useEffect, useState } from 'react'
-import { ActivityIndicator, Image } from 'react-native'
-import { ExternalLink } from 'lucide-react-native'
+import { Image } from 'react-native'
 import {
   COMPOSIO_PAGES,
   composioAppGuideUrl,
@@ -11,10 +10,11 @@ import {
 } from '../../../../../../src/shared/composio/composio-apps'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { colors } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { MobileNativeChatNoticePill } from '../notices/MobileNativeChatNoticePill'
-import { BOT_CARD_AVATAR_SIZE, MobileBotCardActions } from './MobileBotCardFrame'
+import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
+import { MobileNativeChatCard, mobileNativeChatSavedForLater } from '../kit/MobileNativeChatCard'
+import { useMobileNativeChatDetailsSheet } from '../kit/MobileNativeChatDetailsSheet'
+import { NOTIFICATION_MARK } from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import {
   composioAppRead,
   composioCancelConnect,
@@ -22,18 +22,12 @@ import {
 } from './mobile-composio-operations'
 import { rereadMobileComposio } from './mobile-composio-store'
 import {
-  composioHeading,
-  composioStep,
-  MobileComposioLine,
+  MobileComposioCardLink,
   useComposioCall,
   type MobileComposioScope
 } from './MobileComposioCardParts'
-import {
-  MobileGoogleSetupError,
-  MobileGoogleSetupFrame,
-  MobileGoogleSetupMuted,
-  MobileGoogleSetupNotes
-} from './MobileGoogleSetupCardParts'
+import { MobileGoogleSetupNotes } from './MobileGoogleSetupCardParts'
+import { MobileSetupSheet } from './MobileGoogleSetupSheet'
 
 type SignInCheck = { signIn: string | null; checking: boolean; again: boolean }
 
@@ -75,6 +69,7 @@ export function MobileComposioConnectCard({
   const { client, hostKey, card, view, fontScale } = scope
   const { busy, error, setError, run } = useComposioCall()
   const app = card.app
+  const sheet = useMobileNativeChatDetailsSheet()
   const signIn = useAppSignIn(scope, app?.slug, view.status?.key === 'ok')
   if (!app) {
     return null
@@ -104,157 +99,146 @@ export function MobileComposioConnectCard({
       )
       rereadMobileComposio(hostKey, card.botId)
     })
-  const frame = {
-    avatar: <Image source={{ uri: composioLogoUrl(app.slug) }} style={styles.logo} />,
-    heading: composioHeading(t),
-    trailing: composioStep(t, card),
-    fontScale
+  const logo = (size: number) => (
+    <Image source={{ uri: composioLogoUrl(app.slug) }} style={{ width: size, height: size }} />
+  )
+  const problem = error ? ({ tone: 'red', text: error } as const) : null
+  const later = {
+    label: mobileNativeChatSavedForLater(t, app.name),
+    icon: logo(NOTIFICATION_MARK)
   }
   if (needsSetUp) {
     return (
-      <MobileGoogleSetupFrame
-        titleLines={2}
-        {...frame}
-        title={t(
-          'chat.botCards.composio.setUpTitle',
-          '{{app}} needs a one-time setup in Composio',
-          {
+      <>
+        <MobileNativeChatCard
+          step="setup"
+          icon={logo(CHAT_CARD_ICON)}
+          title={t('chat.botCards.composio.setUpFirst', 'Set up {{app}} in Composio', {
             app: app.name
+          })}
+          text={
+            signIn.again && !signIn.checking
+              ? t('chat.botCards.composio.notSetUpYet', 'Not set up yet')
+              : t('chat.botCards.composio.setUpOnce', 'You do this once')
           }
-        )}
-      >
-        <MobileGoogleSetupNotes
-          notes={[
-            t(
-              'chat.botCards.composio.setUpDeveloperApp',
-              'Create a developer app on {{app}}’s developer site. Composio’s {{app}} page shows how.',
-              { app: app.name }
-            ),
-            t(
-              'chat.botCards.composio.setUpAuthConfig',
-              'In Composio, open Auth Configs, add one for {{app}}, and paste your developer app’s keys.',
-              { app: app.name }
-            ),
-            t('chat.botCards.composio.setUpCheckAgain', 'Come back here and choose Check again.')
+          problem={problem}
+          later={later}
+          onOpen={sheet.show}
+          actions={[
+            {
+              label: t('chat.botCards.composio.byHandOpen', 'Open Composio'),
+              accessibilityLabel: t('chat.botCards.composio.openAuthConfigs', 'Open Auth Configs'),
+              onPress: () => openExternalLink(COMPOSIO_PAGES.authConfigs)
+            },
+            {
+              label: t('chat.botCards.composio.checkAgain', 'Check again'),
+              pending: signIn.checking,
+              onPress: () => {
+                setError(null)
+                signIn.check(true)
+              }
+            }
           ]}
           fontScale={fontScale}
-        />
-        {signIn.again && !signIn.checking ? (
-          <MobileGoogleSetupMuted
-            text={t(
-              'chat.botCards.composio.setUpNotYet',
-              'Composio has no Auth Config for {{app}} yet.',
-              { app: app.name }
-            )}
+        >
+          <MobileGoogleSetupNotes
+            notes={[
+              t(
+                'chat.botCards.composio.setUpMakeApp',
+                'Make a developer app for {{app}}. Composio’s <b>{{app}} page</b> shows how',
+                { app: app.name }
+              ),
+              t(
+                'chat.botCards.composio.setUpAddConfig',
+                'In Composio’s <b>Auth Configs</b>, add one for {{app}} with that app’s keys',
+                { app: app.name }
+              )
+            ]}
             fontScale={fontScale}
           />
-        ) : null}
-        <MobileBotCardActions>
-          <MobileNativeChatNoticePill
-            label={t('chat.botCards.composio.openAuthConfigs', 'Open Auth Configs')}
-            Icon={ExternalLink}
-            primary
-            onPress={() => openExternalLink(COMPOSIO_PAGES.authConfigs)}
-          />
-          <MobileNativeChatNoticePill
+          <MobileComposioCardLink
             label={t('chat.botCards.composio.appGuide', '{{app}} page', { app: app.name })}
-            Icon={ExternalLink}
+            hint={t('chat.botCards.composio.appGuideDoes', 'How to make the developer app')}
             onPress={() => openExternalLink(composioAppGuideUrl(app.slug))}
+            fontScale={fontScale}
           />
-          <MobileNativeChatNoticePill
-            label={t('chat.botCards.composio.checkAgain', 'Check again')}
-            disabled={signIn.checking}
-            onPress={() => {
-              setError(null)
-              signIn.check(true)
-            }}
-          />
-        </MobileBotCardActions>
-      </MobileGoogleSetupFrame>
+        </MobileNativeChatCard>
+        <MobileSetupSheet
+          sheet={sheet}
+          title={t('chat.card.moreOptions', 'More options')}
+          choices={[
+            {
+              label: t('chat.botCards.composio.appGuide', '{{app}} page', { app: app.name }),
+              detail: t('chat.botCards.composio.appGuideDoes', 'How to make the developer app'),
+              onPress: () => openExternalLink(composioAppGuideUrl(app.slug)),
+              afterClose: true
+            }
+          ]}
+        />
+      </>
     )
   }
   return (
-    <MobileGoogleSetupFrame
-      titleLines={2}
-      {...frame}
+    <MobileNativeChatCard
+      icon={logo(CHAT_CARD_ICON)}
       title={t('chat.botCards.composio.connectTitle', 'Connect {{app}}', { app: app.name })}
-      meta={
+      text={
         pending
-          ? t(
-              'chat.botCards.composio.connecting',
-              'Waiting for you to finish signing in, in your browser'
-            )
-          : signIn.signIn === 'key'
-            ? t(
-                'chat.botCards.composio.connectKeyNote',
-                'Opens Composio to enter your {{app}} API key. Composio keeps it, not Orca.',
-                { app: app.name }
-              )
-            : t(
-                'chat.botCards.composio.connectNote',
-                'Opens {{app}}’s sign-in from Composio in your browser. Composio keeps this sign-in, not Orca.',
-                { app: app.name }
-              )
+          ? t('chat.botCards.composio.finishInBrowser', 'Finish in your browser')
+          : keyMissing
+            ? t('chat.botCards.composio.keyFirst', 'Add your Composio key first.')
+            : t('chat.botCards.composio.connectKept', 'Composio keeps the sign-in, not Orca.')
       }
-    >
-      {connected ? null : pending ? (
-        <>
-          <MobileComposioLine
-            leading={<ActivityIndicator size="small" color={colors.textMuted} />}
-            text={t(
-              'chat.botCards.composio.signInOnComposio',
-              'Sign in to {{app}} on Composio’s page.',
+      problem={problem}
+      // Folded, a cancel that was refused would go unseen.
+      later={{ ...later, disabled: busy }}
+      quiet={pending !== undefined}
+      actions={
+        pending
+          ? [
               {
-                app: app.name
+                label: t('chat.botCards.composio.openAgain', 'Open again'),
+                disabled: busy,
+                onPress: () => openExternalLink(pending.url)
+              },
+              {
+                // Orca stops waiting; the page already open in the browser is Composio's.
+                label: t('chat.botCards.composio.stopWaiting', 'Stop waiting'),
+                pending: busy,
+                onPress: cancel
               }
-            )}
+            ]
+          : keyMissing
+            ? []
+            : [
+                {
+                  label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
+                  pending: busy,
+                  disabled: view.status === null,
+                  onPress: connect
+                },
+                error !== null && {
+                  label: t('chat.botCards.composio.byHandOpen', 'Open Composio'),
+                  accessibilityLabel: t(
+                    'chat.botCards.composio.openAuthConfigs',
+                    'Open Auth Configs'
+                  ),
+                  onPress: () => openExternalLink(COMPOSIO_PAGES.authConfigs)
+                }
+              ]
+      }
+      settled={
+        connected ? (
+          <MobileNativeChatSettledLine
+            icon={logo(NOTIFICATION_MARK)}
+            label={t('chat.botCards.composio.capsule.connected', '{{app}} connected', {
+              app: app.name
+            })}
             fontScale={fontScale}
           />
-          <MobileGoogleSetupError text={error} fontScale={fontScale} />
-          <MobileBotCardActions>
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.composio.openAgain', 'Open again')}
-              Icon={ExternalLink}
-              onPress={() => openExternalLink(pending.url)}
-            />
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.composio.cancel', 'Cancel')}
-              disabled={busy}
-              onPress={cancel}
-            />
-          </MobileBotCardActions>
-        </>
-      ) : keyMissing ? (
-        <MobileGoogleSetupMuted
-          text={t('chat.botCards.composio.keyFirst', 'Add your Composio key first.')}
-          fontScale={fontScale}
-        />
-      ) : (
-        <>
-          <MobileGoogleSetupError text={error} fontScale={fontScale} />
-          <MobileBotCardActions>
-            <MobileNativeChatNoticePill
-              label={t('chat.botCards.composio.connect', 'Connect {{app}}', { app: app.name })}
-              primary
-              disabled={busy || view.status === null}
-              onPress={connect}
-            />
-            {error ? (
-              <MobileNativeChatNoticePill
-                label={t('chat.botCards.composio.openAuthConfigs', 'Open Auth Configs')}
-                Icon={ExternalLink}
-                onPress={() => openExternalLink(COMPOSIO_PAGES.authConfigs)}
-              />
-            ) : null}
-          </MobileBotCardActions>
-        </>
-      )}
-    </MobileGoogleSetupFrame>
+        ) : null
+      }
+      fontScale={fontScale}
+    />
   )
 }
-
-const LOGO = BOT_CARD_AVATAR_SIZE - 6
-
-const styles = themedStyleSheet(() => ({
-  logo: { width: LOGO, height: LOGO, borderRadius: 4 }
-}))

@@ -5,9 +5,13 @@ export function useLegacyModelsExpanded(
   currentIsLegacy: boolean
 ): [boolean, () => void, () => void] {
   const [expanded, setExpanded] = useState<boolean | null>(null)
-  // Why during render: a late catalog can mark the current model legacy after the list opened.
-  if (expanded === null && currentIsLegacy) {
+  const [wasLegacy, setWasLegacy] = useState(currentIsLegacy)
+  // Why during render: a late catalog or search pick can make the current model legacy after opening.
+  if (currentIsLegacy && (expanded === null || !wasLegacy)) {
     setExpanded(true)
+  }
+  if (wasLegacy !== currentIsLegacy) {
+    setWasLegacy(currentIsLegacy)
   }
   return [
     expanded ?? currentIsLegacy,

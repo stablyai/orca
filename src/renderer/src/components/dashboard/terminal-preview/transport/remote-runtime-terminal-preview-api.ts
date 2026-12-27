@@ -6,10 +6,11 @@ import type {
   RemoteRuntimeMultiplexedTerminalCallbacks
 } from '@/runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
 import { parseRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type {
-  TerminalPreviewConnectResult,
-  TerminalPreviewDataPayload,
-  TerminalPreviewReplayChunk
+import {
+  REMOTE_PREVIEW_CLIENT_PREFIX,
+  type TerminalPreviewConnectResult,
+  type TerminalPreviewDataPayload,
+  type TerminalPreviewReplayChunk
 } from '../../../../../../shared/terminal/replay/terminal-preview'
 
 type TerminalPreviewApi = typeof window.api.terminalPreview
@@ -29,6 +30,7 @@ type PreviewSession = {
   stream: RemoteRuntimeMultiplexedTerminal | null
   /** The pending first connect; a refresh issued before it lands shares it. */
   opening: Promise<TerminalPreviewConnectResult> | null
+  protectsPhoneFit: boolean
   /** The host ended the stream; the pane is gone or unreachable, never "exited" by guess. */
   ended: boolean
   closed: boolean
@@ -43,6 +45,10 @@ type PreviewSession = {
 
 const sessions = new Map<string, PreviewSession>()
 const listeners = new Set<(payload: TerminalPreviewDataPayload) => void>()
+
+export function remotePreviewProtectsPhoneFit(ptyId: string): boolean {
+  return sessions.get(ptyId)?.protectsPhoneFit === true
+}
 
 function emit(payload: TerminalPreviewDataPayload): void {
   for (const listener of listeners) {
@@ -138,6 +144,7 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
   const session: PreviewSession = {
     stream: null,
     opening: null,
+    protectsPhoneFit: false,
     ended: false,
     closed: false,
     gate: [],
@@ -172,8 +179,11 @@ function openSession(ptyId: string, environmentId: string, handle: string) {
       .subscribeTerminal({
         terminal: handle,
         // Why a preview-only id: its viewport claim must release with this stream, not a pane's.
-        client: { id: `dashboard-preview:${createBrowserUuid()}`, type: 'desktop' },
+        client: { id: `${REMOTE_PREVIEW_CLIENT_PREFIX}${createBrowserUuid()}`, type: 'desktop' },
         callbacks: {
+          onPreviewPhoneFitCapability: () => {
+            session.protectsPhoneFit = true
+          },
           onSnapshot: (data, meta) => {
             if (initialized) {
               // A host-pushed recovery image follows dropped output; repaint through a fresh request.

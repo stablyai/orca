@@ -1,9 +1,10 @@
-import { net } from 'electron'
 import { appendFeedbackImagesToFormData } from './feedback-image-attachments'
+import { mainSessionFetch } from '../../network/main-session-fetch'
 import type {
   FeedbackImageAttachment,
   FeedbackRequestFailure
 } from '../../../shared/feedback/feedback-submit-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 // Main-process HTTP avoids CORS preflights rejected by feedback when packaged renderers use file origins.
 export const FEEDBACK_API_URL = 'https://orca.dev/v1/feedback'
@@ -47,7 +48,8 @@ export async function postFeedback(
       ...feedbackRequestBodyInit(body),
       signal: controller.signal
     }
-    const response = await net.fetch(url, init)
+    // net.fetch cancels proxy login challenges; the shared client answers them from stored proxy credentials.
+    const response = await mainSessionFetch(url, init)
     if (readResponse) {
       await readResponse(response)
     }
@@ -115,14 +117,10 @@ function appendFeedbackFormField(formData: FormData, key: string, value: string 
   }
 }
 
-export function messageFromError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export function responseFailure(response: Response): FeedbackRequestFailure {
   return { status: response.status, error: `status ${response.status}` }
 }
 
 export function errorFailure(error: unknown): FeedbackRequestFailure {
-  return { status: null, error: messageFromError(error) }
+  return { status: null, error: errorMessage(error) }
 }

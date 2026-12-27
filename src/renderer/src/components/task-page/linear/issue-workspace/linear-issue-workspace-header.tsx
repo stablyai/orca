@@ -77,7 +77,6 @@ export function LinearIssueWorkspaceHeader({
         {issueLoading ? <LoaderCircle className="size-3.5 shrink-0 animate-spin" /> : null}
       </div>
       <div className="flex shrink-0 items-center gap-1">
-        <span className="hidden px-2 text-sm text-muted-foreground md:inline">2 / 17</span>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

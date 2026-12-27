@@ -20,7 +20,7 @@ import {
   createAgentPaneActivityFlags,
   rankWorktreeStatus
 } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { worktreeCopyOwnerKey } from '@/store/slices/worktrees/metadata/worktree-copy-review-clear'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
@@ -38,7 +38,7 @@ export function WorktreeCardLineActivity({
 }): React.JSX.Element | null {
   const menuScope = React.useContext(WorktreeContextMenuPortalScope)
   const workspaceStatus = useWorktreeActivityStatus(worktreeId)
-  const hasHostCopies = useAppStateValue((state) => {
+  const hasHostCopies = useAppStoreFields(['worktreesByRepo'], (state) => {
     const copies = findIndexedWorktrees(selectWorktreesByRepo(state), worktreeId)
     if (copies.length < 2) {
       return false

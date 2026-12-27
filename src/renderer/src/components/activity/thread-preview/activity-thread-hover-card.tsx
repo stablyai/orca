@@ -18,7 +18,6 @@ import { WorktreeCardReviewDetailSection } from '../../sidebar/workspace-card/re
 import { WorktreeCardAutomationDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardAutomationDetailSection'
 import { WorktreeCardCliDetailSection } from '../../sidebar/workspace-card/details/WorktreeCardCliDetailSection'
 import { WorktreeCardPortsDetails } from '../../sidebar/workspace-card/details/WorktreeCardPorts'
-import '../../sidebar/workspace-actions/context-menu/WorktreeContextMenu'
 import { WORKTREE_NATIVE_CONTEXT_MENU_ATTR } from '../../sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import { useWorktreeCardDetailsHoverControl } from '../../sidebar/workspace-card/details/worktree-card-details-hover-state'
 import { useWorktreeCardFoundation } from '../../sidebar/workspace-card/controller/use-worktree-card-foundation'
@@ -71,11 +70,15 @@ export function ActivityThreadHoverCard({
       openDelay={openDelay}
       closeDelay={closeDelay}
       enabled={!suppressed}
+      onPointerInside={detailsHoverControl.trackPointer}
       trigger={children}
     >
       <span className="contents" onClick={(event) => event.stopPropagation()}>
         <LinkActionPopover {...linkActionPopoverProps} />
       </span>
+      {detailsHoverControl.detailsWanted && !suppressed ? (
+        <ActivityThreadDetailsReader thread={thread} />
+      ) : null}
       {open ? (
         <ActivityThreadHoverCardContent
           thread={thread}
@@ -88,6 +91,45 @@ export function ActivityThreadHoverCard({
       ) : null}
     </ActivityThreadHoverCardRoot>
   )
+}
+
+/** Loads the card's review and tasks. Mounted from just before the card opens until it closes, so
+ *  opening joins the reads already under way. */
+function ActivityThreadDetailsReader({ thread }: { thread: AgentPaneThread }): null {
+  const { worktree, repo } = thread
+  const foundation = useWorktreeCardFoundation({ worktree, repo: repo ?? undefined })
+  const review = useWorktreeCardReviewDetails({
+    worktree,
+    repo: repo ?? undefined,
+    hasProjectGroups: foundation.hasProjectGroups,
+    cardProps: foundation.cardProps,
+    newCardStyle: foundation.newCardStyle
+  })
+
+  useWorktreeCardLifecycleEffects({
+    worktree,
+    repo: repo ?? undefined,
+    isFolder: review.isFolder,
+    hostedReviewCacheKey: review.hostedReviewCacheKey,
+    cachedBranchFallbackGitHubPRNumber: review.cachedBranchFallbackGitHubPRNumber,
+    linkedGitLabMR: review.linkedGitLabMR,
+    linkedBitbucketPR: review.linkedBitbucketPR,
+    linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
+    linkedGiteaPR: review.linkedGiteaPR,
+    branch: review.branch,
+    fetchHostedReviewForBranch: foundation.fetchHostedReviewForBranch,
+    shouldRefreshHostedReview: false,
+    newCardStyle: true,
+    hoverDetailsOpen: true,
+    showIssue: true,
+    issueCacheKey: review.issueCacheKey,
+    fetchIssue: foundation.fetchIssue,
+    showLinearIssue: true,
+    fetchLinearIssue: foundation.fetchLinearIssue,
+    linearSourceContext: review.linearSourceContext,
+    linearWorkspaceId: review.linearWorkspaceId
+  })
+  return null
 }
 
 function ActivityThreadHoverCardContent({
@@ -111,8 +153,7 @@ function ActivityThreadHoverCardContent({
   const review = useWorktreeCardReviewDetails({
     worktree,
     repo: repo ?? undefined,
-    settings: foundation.settings,
-    projectGroups: foundation.projectGroups,
+    hasProjectGroups: foundation.hasProjectGroups,
     cardProps: foundation.cardProps,
     newCardStyle: foundation.newCardStyle
   })
@@ -125,30 +166,6 @@ function ActivityThreadHoverCardContent({
     linearIssueEntry: review.linearIssueEntry,
     linearIssueFallbackEntry: review.linearIssueFallbackEntry,
     prDisplay: review.prDisplay
-  })
-
-  useWorktreeCardLifecycleEffects({
-    worktree,
-    repo: repo ?? undefined,
-    isFolder: review.isFolder,
-    hostedReviewCacheKey: review.hostedReviewCacheKey,
-    cachedBranchFallbackGitHubPRNumber: review.cachedBranchFallbackGitHubPRNumber,
-    linkedGitLabMR: review.linkedGitLabMR,
-    linkedBitbucketPR: review.linkedBitbucketPR,
-    linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
-    linkedGiteaPR: review.linkedGiteaPR,
-    branch: review.branch,
-    fetchHostedReviewForBranch: foundation.fetchHostedReviewForBranch,
-    shouldRefreshHostedReview: false,
-    newCardStyle: true,
-    hoverDetailsOpen: detailsHoverControl.hoverOpen,
-    showIssue: true,
-    issueCacheKey: review.issueCacheKey,
-    fetchIssue: foundation.fetchIssue,
-    showLinearIssue: true,
-    fetchLinearIssue: foundation.fetchLinearIssue,
-    linearSourceContext: review.linearSourceContext,
-    linearWorkspaceId: review.linearWorkspaceId
   })
 
   const secondary = useWorktreeCardSecondaryDetails({
@@ -174,6 +191,7 @@ function ActivityThreadHoverCardContent({
     linkedAzureDevOpsPR: review.linkedAzureDevOpsPR,
     linkedGiteaPR: review.linkedGiteaPR,
     newCardStyle: foundation.newCardStyle,
+    newCardStyleV2: foundation.newCardStyleV2,
     compactCards: foundation.compactCards,
     cardDetails: foundation.cardDetails,
     agentActivityDisplayMode: foundation.agentActivityDisplayMode,
@@ -288,7 +306,10 @@ function ActivityThreadHoverCardContent({
 
         {/* Ports */}
         {foundation.workspacePorts.length > 0 && (
-          <WorktreeCardPortsDetails ports={foundation.workspacePorts} />
+          <WorktreeCardPortsDetails
+            ports={foundation.workspacePorts}
+            runtimeTarget={foundation.workspacePortTarget}
+          />
         )}
       </SelectedTextCopyMenu>
     </HoverCardContent>

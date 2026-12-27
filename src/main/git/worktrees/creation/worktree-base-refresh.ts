@@ -45,7 +45,8 @@ export async function refreshLocalBaseRefForWorktreeCreate(
   baseBranch: string,
   remoteTrackingRef: string,
   remoteTrackingBase?: AddWorktreeOptions['remoteTrackingBase'],
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions = {},
+  remoteOid?: string
 ): Promise<LocalBaseRefRefreshResult | undefined> {
   const parsed = parseRemoteTrackingLocalBaseRef(baseBranch, remoteTrackingRef, remoteTrackingBase)
   if (!parsed) {
@@ -55,9 +56,14 @@ export async function refreshLocalBaseRefForWorktreeCreate(
   const git = localBaseBranchGit(options)
   const outcome = await waitAtMost(
     // The shared run may outlive its create, so it owns cache invalidation.
-    runPerLocalBaseBranch(key, remoteTrackingRef, () =>
+    runPerLocalBaseBranch(key, `${remoteTrackingRef}\0${remoteOid ?? ''}`, () =>
       runWithGitReadCacheInvalidation(() =>
-        fastForwardLocalBaseBranch(git, { repoPath, fullRef: parsed.fullRef, remoteTrackingRef })
+        fastForwardLocalBaseBranch(git, {
+          repoPath,
+          fullRef: parsed.fullRef,
+          remoteTrackingRef,
+          ...(remoteOid ? { remoteOid } : {})
+        })
       )
     ),
     LOCAL_BASE_REF_REFRESH_WAIT_MS
@@ -75,7 +81,8 @@ export function fastForwardCheckedOutLocalBaseAfterCreate(
   repoPath: string,
   baseBranch: string,
   remoteTrackingRef: string,
-  options: AddWorktreeOptions
+  options: AddWorktreeOptions,
+  remoteOid?: string
 ): void {
   const parsed = parseRemoteTrackingLocalBaseRef(
     baseBranch,
@@ -88,14 +95,18 @@ export function fastForwardCheckedOutLocalBaseAfterCreate(
   const key = `${options.wslDistro ?? ''}\0${normalizeRuntimePathForComparison(repoPath)}`
   // Admission-exempt (bounded by the per-repo runner) so a stalled checkout never holds a slot creates wait on; no deadline, since killing a merge mid-checkout strands a half-updated tree.
   const git = localBaseBranchGit(options, { admissionExempt: true })
-  void runPerRepoCheckoutFastForward(key, parsed.fullRef, () =>
-    runWithGitReadCacheInvalidation(() =>
-      fastForwardCheckedOutLocalBaseBranch(git, {
-        repoPath,
-        fullRef: parsed.fullRef,
-        remoteTrackingRef
-      })
-    )
+  void runPerRepoCheckoutFastForward(
+    key,
+    `${parsed.fullRef}\0${remoteTrackingRef}\0${remoteOid ?? ''}`,
+    () =>
+      runWithGitReadCacheInvalidation(() =>
+        fastForwardCheckedOutLocalBaseBranch(git, {
+          repoPath,
+          fullRef: parsed.fullRef,
+          remoteTrackingRef,
+          ...(remoteOid ? { remoteOid } : {})
+        })
+      )
   ).catch((error: unknown) => {
     console.warn('addWorktree: checked-out local base fast-forward failed unexpectedly', error)
   })
@@ -106,13 +117,19 @@ export async function getLocalBaseRefUpdateSuggestionForWorktreeCreate(
   baseBranch: string,
   remoteTrackingRef: string,
   remoteTrackingBase?: AddWorktreeOptions['remoteTrackingBase'],
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions = {},
+  remoteOid?: string
 ): Promise<LocalBaseRefUpdateSuggestion | undefined> {
   const parsed = parseRemoteTrackingLocalBaseRef(baseBranch, remoteTrackingRef, remoteTrackingBase)
   if (!parsed) {
     return undefined
   }
-  const refs = { repoPath, fullRef: parsed.fullRef, remoteTrackingRef }
+  const refs = {
+    repoPath,
+    fullRef: parsed.fullRef,
+    remoteTrackingRef,
+    ...(remoteOid ? { remoteOid } : {})
+  }
   // Advisory: a stalled file read must not hold the create; an abandoned inspection stops reading and runs no Git.
   const inspection = await checkWithDeadline(
     `${options.wslDistro ?? ''}\0${normalizeRuntimePathForComparison(repoPath)}`,
@@ -126,7 +143,22 @@ export async function getLocalBaseRefUpdateSuggestionForWorktreeCreate(
     : undefined
 }
 
-function localBaseBranchGit(
+/** `git rev-parse --git-common-dir` output as a path this process can open; WSL-routed Git prints Linux paths. */
+export function gitCommonDirPath(
+  raw: string,
+  repoPath: string,
+  options: Pick<GitWorktreeExecOptions, 'wslDistro'>
+): string {
+  return isAbsolute(raw)
+    ? translateWslOutputPath(
+        raw,
+        repoPath,
+        routeLocalGitOptions({ cwd: repoPath, wslDistro: options.wslDistro })
+      )
+    : join(repoPath, raw)
+}
+
+export function localBaseBranchGit(
   options: GitWorktreeExecOptions,
   admission: Pick<GitExecOptions, 'admissionExempt'> = {},
   abandonSignal?: AbortSignal
@@ -159,10 +191,7 @@ function localBaseBranchGit(
     const { stdout } = await runGit(['rev-parse', '--git-common-dir'], execOptions(repoPath))
     // Only strip the line ending: a path may end in spaces.
     const raw = stdout.replace(/\r?\n$/, '')
-    const path = isAbsolute(raw)
-      ? translateWslOutputPath(raw, repoPath, routed(repoPath))
-      : join(repoPath, raw)
-    return { raw, path }
+    return { raw, path: gitCommonDirPath(raw, repoPath, options) }
   }
   // core.bare as the common dir reads it (a linked checkout's config could claim bare and hide the primary); unset, Git infers bare only for the git dir itself.
   const bareRepos = new Map<string, Promise<boolean>>()
@@ -240,7 +269,7 @@ function localBaseBranchGit(
           ? { reserved: false, ownerPath: owner.path }
           : shared
     },
-    updateRefUnlessInUse: async (repoPath, fullRef, args) => {
+    updateRefUnlessInUse: async (repoPath, fullRef, args, stdin) => {
       const commonDir = await commonDirOf(repoPath)
       // The inspection just ran; resolve before admission, as the recheck below must not run Git in the slot.
       const bareCommonDir = await bareDirOf(repoPath, commonDir)
@@ -248,6 +277,7 @@ function localBaseBranchGit(
       try {
         await gitExecFileAsync(args, {
           ...execOptions(repoPath),
+          ...(stdin === undefined ? {} : { stdin }),
           // Recheck from files once admitted: running Git here could wait on its own slot.
           beforeStart: async () => {
             // Fail closed and give back the slot if the files stall; a late answer never starts the write.

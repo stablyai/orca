@@ -1,15 +1,19 @@
+import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { isRuntimeOwnedSshTargetId } from '../../../../../../shared/execution-host/execution-host'
 import { isSshUserDisconnectedMessage } from '../../../../../../shared/remote-runtime/ssh/ssh-user-disconnect-message'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { isSshConnectInFlight, trackSshConnect } from '@/ssh/ssh-connect-in-flight'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { createUnresolvedOwnerPtyTransport } from '../../pty-transport/host-ownership/unresolved-owner-pty-transport'
 import { createLegacyRelayBridgeTransport } from '../../pty-transport/legacy-relay/legacy-relay-bridge-transport'
 import {
   legacyRelayBridgePtyIdForPane,
   releaseLegacyRelayBridgePaneClaim
-} from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
+} from '@/store/terminals/pty/legacy-relay-bridge-panes'
 
 /** Inert: the reconnect overlay and the host's conversion own this pane, so input never remounts it. */
 function createUnservedSshPaneTransport(): PtyTransport {
@@ -33,7 +37,7 @@ function isBridgedUnservedSshTarget(targetId: string): boolean {
  * terminal main reports serving reattaches in its relay-era tab; every other pane stays inert.
  */
 export function createUnservedSshRowTransport(
-  session: ConnectPanePtySession,
+  session: PaneSessionBase & Pick<ConnectPanePtySession, 'legacyRelayBridgePtyId'>,
   targetId: string
 ): PtyTransport {
   const inert = createUnservedSshPaneTransport()
@@ -66,7 +70,7 @@ export function createUnservedSshRowTransport(
 
 /** Relay-era panes never spawn; overlay-driven conversion remounts them. Dial at mount unless passphrase authentication needs explicit user action. */
 export function connectUnservedSshPaneTarget(
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'disposed' | 'reportError'>,
   targetId: string
 ): void {
   // Runtime-owned targets are dialed by the runtime layer; a removed target can never connect.
@@ -96,13 +100,20 @@ export function connectUnservedSshPaneTarget(
     try {
       await trackSshConnect(targetId, window.api.ssh.connect({ targetId, automatic: true }))
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err)
+      const message = errorMessage(err)
       // A host held disconnected waits for Connect; the inert pane already says so.
       if (isSshUserDisconnectedMessage(message)) {
         return
       }
       console.warn(`[pty-connection] SSH connect failed for ${targetId}:`, err)
-      session.reportError(`SSH connection failed: ${message}`)
+      session.reportError(
+        translate(
+          'auto.components.terminal.pane.sshConnectFailedDetail',
+          'SSH connection failed: {{message}}',
+          { message: readIpcErrorDetail(err) ?? message }
+        ),
+        { code: 'ssh-connect-failed' }
+      )
     }
   })()
 }

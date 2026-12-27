@@ -2,9 +2,10 @@ import type { WebSocket } from 'ws'
 import { encrypt } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import type { MobileE2EEDesktopOutboundOwner } from './mobile-e2ee-desktop-outbound-owner'
 import {
-  isMobileE2EEBinaryPayloadWithinLimit,
+  isLegacyMobileE2EEBinaryPayloadWithinLimit,
   isMobileE2EETextPayloadWithinLimit,
   mobileE2EEReplyMethod,
+  resolveMobileE2EEReplyMethod,
   type MobileE2EEOutboundBudgetClose
 } from './mobile-e2ee-outbound-admission'
 import type { RpcBinarySender } from '../../transports/rpc-binary-sender'
@@ -17,15 +18,16 @@ export function createLegacyReplySenders(args: {
   request: string
   getSharedKey: () => Uint8Array | null
   onOversize: (close: MobileE2EEOutboundBudgetClose) => void
-}): { text: (response: string) => void; binary: RpcBinarySender } {
-  const method = mobileE2EEReplyMethod(args.request)
+}): { text: (response: string, method?: string) => void; binary: RpcBinarySender } {
+  const defaultMethod = mobileE2EEReplyMethod(args.request)
   return {
     // Why: streaming emits can outlive destroy(), so late replies must not encrypt with a cleared key.
-    text: (response) => {
+    text: (response, replyMethod) => {
       const sharedKey = args.getSharedKey()
       if (!sharedKey || args.ws.readyState !== args.ws.OPEN) {
         return
       }
+      const method = resolveMobileE2EEReplyMethod(replyMethod, defaultMethod)
       if (!isMobileE2EETextPayloadWithinLimit(response)) {
         args.onOversize({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
         return
@@ -37,7 +39,8 @@ export function createLegacyReplySenders(args: {
       if (!sharedKey || args.ws.readyState !== args.ws.OPEN) {
         return false
       }
-      if (!isMobileE2EEBinaryPayloadWithinLimit(response)) {
+      const method = resolveMobileE2EEReplyMethod(options?.method, defaultMethod)
+      if (!isLegacyMobileE2EEBinaryPayloadWithinLimit(response)) {
         args.onOversize({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
         return false
       }

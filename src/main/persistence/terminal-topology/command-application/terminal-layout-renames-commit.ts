@@ -1,20 +1,23 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   CommandOf,
   LayoutRefusalCode
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { DurableProfileStateMutation } from '../../loading-store/store-runtime-state'
+import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import { writeRestorable } from './restorable-write'
-import { applyRenamesToSession } from '../pane-admission/terminal-pane-admission'
+import { applyRenamesToSession } from '../pane-admission/pane-admission-renames'
 import { traced, type TerminalTopologyCommitContext } from '../terminal-topology-commit'
 import { keepFrozen } from './layout-command-commit'
 import { assignWorkspaceSessionPartition } from '../pane-ownership/terminal-topology-membership'
 
 /** Publish routed tab renames in one frame and return per-tab refusals. */
 export function applyLayoutRenames(
-  batches: readonly { hostId: ExecutionHostId; renames: readonly CommandOf<'renameTab'>[] }[],
+  batches: readonly {
+    hostId: WorkspaceSessionPartitionId
+    renames: readonly CommandOf<'renameTab'>[]
+  }[],
   context: TerminalTopologyCommitContext
-): () => DurableProfileStateMutation<
+): () => BatchableDurableProfileStateMutation<
   { rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]
 > {
   return traced(

@@ -4,7 +4,7 @@ import { claudeText } from '../journal/claude-structured-item-translation'
 /** User stops are error results too; abort reasons distinguish cancellation from failure. */
 const CLAUDE_ABORTED_TERMINAL_REASONS = new Set(['aborted_streaming', 'aborted_tools'])
 
-/** A step Claude cut short; a steer's interrupt reports one with is_error false. */
+/** A step Claude cut short; a steer's interrupt reports one too. */
 export function claudeResultEndedStepEarly(message: Record<string, unknown>): boolean {
   const reason = claudeText(message.terminal_reason)
   return reason !== null && CLAUDE_ABORTED_TERMINAL_REASONS.has(reason)

@@ -4,6 +4,7 @@ import type { Project } from '../../../../shared/project/project-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { WorkspacePort } from '../../../../shared/workspace/ports/workspace-ports'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { localhostWorktreeLabelRouteForPort } from './workspace-port-localhost-label'
 
 // Share port → repo → workspace → project routing across reactive and imperative surfaces.
@@ -32,19 +33,27 @@ export function resolveLocalhostLabelRouteForPort(
 export function useLocalhostLabelRouteForPort(
   port: WorkspacePort
 ): LocalhostWorktreeLabelRoute | null {
-  const settings = useAppStore((s) => s.settings)
+  const localhostWorktreeLabelsEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.localhostWorktreeLabelsEnabled === true
+  )
   const portWorktreeId = port.kind === 'workspace' ? port.owner.worktreeId : null
   const portRepoId = port.kind === 'workspace' ? port.owner.repoId : null
-  const repo = useAppStore((s) =>
-    portRepoId ? ((s.repos ?? []).find((entry) => entry.id === portRepoId) ?? null) : null
+  const repo = useAppStoreKey('repos', (repos) =>
+    portRepoId ? ((repos ?? []).find((entry) => entry.id === portRepoId) ?? null) : null
   )
   const worktree = useAppStore((s) =>
     portWorktreeId ? (s.getKnownWorktreeById?.(portWorktreeId) ?? null) : null
   )
-  const project = useAppStore((s) =>
+  const project = useAppStoreKey('projects', (projects) =>
     worktree?.projectId
-      ? ((s.projects ?? []).find((entry) => entry.id === worktree.projectId) ?? null)
+      ? ((projects ?? []).find((entry) => entry.id === worktree.projectId) ?? null)
       : null
   )
-  return localhostWorktreeLabelRouteForPort({ port, repo, project, settings })
+  return localhostWorktreeLabelRouteForPort({
+    port,
+    repo,
+    project,
+    settings: { localhostWorktreeLabelsEnabled }
+  })
 }

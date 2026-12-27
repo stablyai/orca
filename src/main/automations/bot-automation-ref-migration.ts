@@ -6,10 +6,10 @@ import type {
   AutomationUpdateInput
 } from '../../shared/automations/automation-definition'
 import {
-  isConnectorTrigger,
-  withTriggerNames,
+  isCloudEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import { withTriggerNames } from '../../shared/automation-trigger-filters'
 import { isRefOf } from '../../shared/connector-place-names'
 import type {
   ConnectorRefResolver,
@@ -47,7 +47,7 @@ export async function migrateBotAutomationPlaces(
     let changed = false
     const on = await Promise.all(
       (automation.on ?? []).map(async (rule): Promise<AutomationEventTrigger> => {
-        if (!isConnectorTrigger(rule)) {
+        if (!isCloudEventTrigger(rule)) {
           return rule
         }
         const names: Record<string, string> = { ...rule.names }

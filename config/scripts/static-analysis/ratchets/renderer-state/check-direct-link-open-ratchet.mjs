@@ -1,6 +1,12 @@
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import {
+  countPerFile,
+  isProductTypeScriptPath,
+  readTrackedSourcesMatching,
+  runCountRatchet,
+  stripComments
+} from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Web links from Orca's UI go through openAppHttpLink so they honour the link setting (#28692).
 
@@ -17,29 +23,16 @@ const HEADER = [
 ]
 
 const DIRECT_OPEN = /\bshell\.openUrl\(|\bwindow\.open\(/g
-// Block and line comments; `://` inside a string (a URL) is not a line comment.
-const COMMENT = /\/\*[\s\S]*?\*\/|(?<![:'"`\\])\/\/.*$/gm
 
 function isScannedPath(rel) {
-  return (
-    SCAN_ROOTS.some((root) => rel.startsWith(`${root}/`)) &&
-    /\.(ts|tsx)$/.test(rel) &&
-    !/\.(test|spec)\.tsx?$/.test(rel) &&
-    !/(?:^|[/.-])(?:test-fixture|test-support|test-harness|fixtures?)(?:[/.-]|$)|__fixtures__/.test(
-      rel
-    )
-  )
+  return SCAN_ROOTS.some((root) => rel.startsWith(`${root}/`)) && isProductTypeScriptPath(rel)
 }
 
 function collectDirectLinkOpenCounts(root = process.cwd()) {
-  const counts = new Map()
-  for (const [rel, source] of readTrackedSources(root, SCAN_ROOTS, isScannedPath)) {
-    const count = source.replace(COMMENT, ' ').match(DIRECT_OPEN)?.length ?? 0
-    if (count > 0) {
-      counts.set(rel, count)
-    }
-  }
-  return counts
+  return countPerFile(
+    readTrackedSourcesMatching(root, SCAN_ROOTS, ['shell.openUrl(', 'window.open('], isScannedPath),
+    (source) => stripComments(source).match(DIRECT_OPEN)?.length ?? 0
+  )
 }
 
 export function main(root = process.cwd(), arg = undefined) {

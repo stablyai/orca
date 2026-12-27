@@ -1,10 +1,14 @@
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import {
+  nativeChatDecodedMessages,
+  type NativeChatDecodedLine
+} from '../transcript-decoding/transcript-decoded-line'
 import { transcriptFallbackId } from './transcript-fallback-id'
 import { inTranscriptFileOrder } from './transcript-file-order'
 
-type TranscriptDecoder = (line: string, fallbackId: string) => NativeChatMessage | null
+type TranscriptDecoder = (line: string, fallbackId: string) => NativeChatDecodedLine
 
 export async function decodeTranscriptStream(
   stream: Readable,
@@ -36,12 +40,13 @@ export async function decodeTranscriptStream(
     if (!line) {
       return
     }
-    const message = decode(line, transcriptFallbackId(filePath, start + relativeOffset))
-    if (message) {
+    const decoded = decode(line, transcriptFallbackId(filePath, start + relativeOffset))
+    for (const [index, message] of nativeChatDecodedMessages(decoded).entries()) {
       const ordered = inTranscriptFileOrder(
         message,
         latest,
-        sourceOrder ? start + relativeOffset : undefined
+        sourceOrder ? start + relativeOffset : undefined,
+        sourceOrder ? index : undefined
       )
       latest = ordered.latest
       messages.push(ordered.message)
@@ -51,14 +56,20 @@ export async function decodeTranscriptStream(
 
 type TranscriptLine = { line: string; byteLength: number; terminated: boolean }
 
+/** `oversizedLine` may return a stand-in for an over-limit record, which is then counted, not buffered. */
 export async function* splitTranscriptStreamLines(
   stream: AsyncIterable<Buffer | string>,
-  maxRecordBytes = Infinity
+  maxRecordBytes = Infinity,
+  oversizedLine?: (head: string) => string | undefined
 ): AsyncGenerator<TranscriptLine> {
   let records: TranscriptLine[] = []
-  const framer = createTranscriptLineFramer((line, byteLength, terminated) => {
-    records.push({ line, byteLength, terminated })
-  }, maxRecordBytes)
+  const framer = createTranscriptLineFramer(
+    (line, byteLength, terminated) => {
+      records.push({ line, byteLength, terminated })
+    },
+    maxRecordBytes,
+    oversizedLine
+  )
   for await (const chunk of stream) {
     framer.write(chunk)
     for (const record of records) {
@@ -72,14 +83,35 @@ export async function* splitTranscriptStreamLines(
   }
 }
 
+/** Splits only on LF: readline also breaks on U+2028/U+2029, which JSON strings hold unescaped. */
+export async function* readTranscriptLines(
+  stream: AsyncIterable<Buffer | string>
+): AsyncGenerator<string> {
+  let lines: string[] = []
+  const framer = createTranscriptLineFramer((line, _byteLength, terminated) => {
+    if (terminated || line) {
+      lines.push(line.endsWith('\r') ? line.slice(0, -1) : line)
+    }
+  })
+  for await (const chunk of stream) {
+    framer.write(chunk)
+    yield* lines
+    lines = []
+  }
+  framer.end()
+  yield* lines
+}
+
 /** Frame chunks synchronously so native decoding avoids a promise per record. */
 function createTranscriptLineFramer(
   emit: (line: string, byteLength: number, terminated: boolean) => void,
-  maxRecordBytes = Infinity
+  maxRecordBytes = Infinity,
+  oversizedLine?: (head: string) => string | undefined
 ): { write(chunk: Buffer | string): void; end(): void } {
   const decoder = new StringDecoder('utf8')
   let pending: string[] = []
   let pendingBytes = 0
+  let standIn: string | undefined
   return { write, end }
 
   function write(chunk: Buffer | string): void {
@@ -89,19 +121,29 @@ function createTranscriptLineFramer(
     while (newlineIndex !== -1) {
       let segment = text.slice(lineStart, newlineIndex + 1)
       checkRecordBytes(segment.slice(0, -1))
-      if (pending.length > 0) {
-        pending.push(segment)
-        segment = pending.join('')
+      if (standIn !== undefined) {
+        emit(standIn, pendingBytes + 1, true)
+        standIn = undefined
         pending = []
+      } else {
+        if (pending.length > 0) {
+          pending.push(segment)
+          segment = pending.join('')
+          pending = []
+        }
+        emit(segment.slice(0, -1), Buffer.byteLength(segment, 'utf8'), true)
       }
       pendingBytes = 0
-      emit(segment.slice(0, -1), Buffer.byteLength(segment, 'utf8'), true)
       lineStart = newlineIndex + 1
       newlineIndex = text.indexOf('\n', lineStart)
     }
     if (lineStart < text.length) {
       const segment = text.slice(lineStart)
       checkRecordBytes(segment)
+      if (standIn !== undefined) {
+        // Keep only the last fragment, which the surrogate check needs.
+        pending = []
+      }
       pending.push(segment)
     }
   }
@@ -116,9 +158,12 @@ function createTranscriptLineFramer(
     if (previous && /[\uD800-\uDBFF]$/.test(previous) && /^[\uDC00-\uDFFF]/.test(segment)) {
       pendingBytes -= 2
     }
-    if (pendingBytes > maxRecordBytes) {
+    if (pendingBytes > maxRecordBytes && standIn === undefined) {
+      standIn = oversizedLine?.(recordHead([...pending, segment]))
       pending = []
-      throw new Error(`Session transcript record exceeds ${maxRecordBytes} byte limit`)
+      if (standIn === undefined) {
+        throw new Error(`Session transcript record exceeds ${maxRecordBytes} byte limit`)
+      }
     }
   }
 
@@ -128,8 +173,25 @@ function createTranscriptLineFramer(
       checkRecordBytes(tail)
       pending.push(tail)
     }
+    if (standIn !== undefined) {
+      emit(standIn, pendingBytes, false)
+      standIn = undefined
+      pending = []
+      return
+    }
     const line = pending.join('')
     emit(line, Buffer.byteLength(line, 'utf8'), false)
     pending = []
   }
+}
+
+function recordHead(fragments: string[]): string {
+  let head = ''
+  for (const fragment of fragments) {
+    if (head.length >= 1024) {
+      break
+    }
+    head += fragment.slice(0, 1024)
+  }
+  return head
 }

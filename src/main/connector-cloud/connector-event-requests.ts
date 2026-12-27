@@ -8,6 +8,7 @@ import type { ConnectorTurnEvents } from './connector-turn-events'
 export class ConnectorEventRequests {
   private release: (() => void) | null = null
   private pause: Promise<null> | null = null
+  private lastRefusal: string | null = null
 
   constructor(
     private readonly deps: {
@@ -54,6 +55,11 @@ export class ConnectorEventRequests {
   ): Promise<ConnectorFailure | null> {
     const v = this.deps.events.requestVersion(helloRev)
     const failure = await this.deps.post({ v, helloRev, seq, events }, helloRev, events)
+    if (failure?.status === 400) {
+      this.warnRefused(failure, events)
+    } else if (!failure) {
+      this.lastRefusal = null
+    }
     // A batch with replies is never an audience rejection: the sender splits it down to the one
     // event the cloud can't take, so its siblings still go.
     const replies = events.some((event) => event.kind === 'reply')
@@ -66,5 +72,20 @@ export class ConnectorEventRequests {
       }
     }
     return failure
+  }
+
+  /** Once per distinct refusal until a batch lands: a rejected one is rebuilt and sent again. */
+  private warnRefused(failure: ConnectorFailure, events: readonly ConnectorEvent[]): void {
+    const { error, reason, message } = failure
+    const refusal = JSON.stringify([error, reason, message])
+    if (refusal !== this.lastRefusal) {
+      this.lastRefusal = refusal
+      console.warn('[connector] Orca Cloud refused an events batch as invalid', {
+        error,
+        reason,
+        message,
+        kinds: [...new Set(events.map((event) => event.kind))]
+      })
+    }
   }
 }

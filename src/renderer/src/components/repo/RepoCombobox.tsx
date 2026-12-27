@@ -9,7 +9,6 @@ import {
   CommandList
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
-import { useAppStore } from '@/store/index'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { searchRepos } from '@/lib/workspace/catalog/repo-search'
 import { cn } from '@/lib/class-names'
@@ -17,6 +16,7 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import RepoBadgeLabel from './RepoBadgeLabel'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type RepoComboboxProps = {
   repos: readonly Repo[]
@@ -48,8 +48,8 @@ export default function RepoCombobox({
   const [query, setQuery] = useState('')
   // Control cmdk selection so hovering the external footer can clear the last repo highlight.
   const [commandValue, setCommandValue] = useState(() => (autoOpenOnMount ? value : ''))
-  const addRepo = useAppStore((s) => s.addRepo)
-  const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const addRepo = appStoreActions.addRepo
+  const fetchWorktrees = appStoreActions.fetchWorktrees
   const [isAdding, setIsAdding] = useState(false)
   const triggerRef = React.useRef<HTMLButtonElement | null>(null)
   const inputRef = React.useRef<HTMLInputElement | null>(null)
@@ -193,7 +193,7 @@ export default function RepoCombobox({
                 <RepoBadgeLabel
                   name={selectedRepo.displayName}
                   color={selectedRepo.badgeColor}
-                  badgeClassName="size-1.5"
+                  repo={selectedRepo}
                 />
                 {selectedRepo.connectionId && (
                   <span className="shrink-0 inline-flex items-center gap-0.5 rounded bg-muted px-1 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
@@ -252,6 +252,7 @@ export default function RepoCombobox({
                       <RepoBadgeLabel
                         name={repo.displayName}
                         color={repo.badgeColor}
+                        repo={repo}
                         className="max-w-full"
                       />
                       {repo.connectionId && (

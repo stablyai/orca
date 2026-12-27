@@ -7,6 +7,7 @@ import {
 } from './profile-state-backup-path'
 import { runProfileStateBackup } from './profile-state-backup-worker'
 import { removeAbandonedProfileStateBackupFiles } from './profile-state-backup-temporary-files'
+import { isFileMissing } from '../../../../shared/errors/errno-code'
 
 const BACKUP_COUNT = 5
 const BACKUP_INTERVAL_MS = 60 * 60 * 1000
@@ -34,7 +35,7 @@ export class ProfileStateBackupRotation {
       .then(() => this.rotate())
       .catch((error: unknown) => {
         this.nextAttemptAt = this.now() + BACKUP_RETRY_MS
-        if (this.stopped && (this.cancellation.signal.aborted || isMissingPath(error))) {
+        if (this.stopped && (this.cancellation.signal.aborted || isFileMissing(error))) {
           return
         }
         console.error('[persistence] Failed to back up profile state database:', error)
@@ -124,8 +125,4 @@ export class ProfileStateBackupRotation {
     )
     return candidates.filter((backup) => backup !== undefined)
   }
-}
-
-function isMissingPath(error: unknown): boolean {
-  return error instanceof Error && 'code' in error && error.code === 'ENOENT'
 }

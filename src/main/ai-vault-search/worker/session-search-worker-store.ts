@@ -1,5 +1,5 @@
 import { ownRetainedString } from '../../../shared/text/own-retained-string'
-import type { SessionFileCandidate } from '../../ai-vault/session-scanner-types'
+import { fileVersionStamp, type SessionFileCandidate } from '../../ai-vault/session-scanner-types'
 import type {
   TranscriptMessage,
   TranscriptReadOutcome,
@@ -176,13 +176,14 @@ export class SessionSearchWorkerStore extends SessionSearchWorkerStoreBase {
               ? { dev: candidate.file.dev, ino: candidate.file.ino }
               : null,
           mtimeMs: candidate.file.mtimeMs,
-          sizeBytes: candidate.file.sizeBytes ?? null,
+          sizeBytes: fileVersionStamp(candidate.file) ?? null,
           state: 'current',
           failCount: 0,
           failedMtimeMs: null,
           byteOffset: outcome.byteOffset,
           prefixHash: outcome.prefixHash ?? null,
           agent: old?.agent ?? candidate.agent,
+          cwdMissing: outcome.session !== null && !outcome.session.cwd,
           contentHash: hash
         }
         this.speculative.set(candidate.file.path, speculative)

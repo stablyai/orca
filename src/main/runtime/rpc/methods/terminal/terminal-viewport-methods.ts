@@ -6,6 +6,7 @@ import {
   TerminalUnsubscribe,
   TerminalUpdateViewport
 } from '../../../../../shared/rpc-contract/terminal/terminal-viewport-schemas-params'
+import { canonicalMobileViewportClient } from './terminal-input-delivery'
 import { updateViewportForClient } from './terminal-viewport-update'
 import { TerminalGetAutoRestoreFitParams } from '../../../../../shared/rpc-contract/terminal/terminal-viewport-methods-params'
 import { TerminalAckOutput } from '../../../../../shared/rpc-contract/terminal/terminal-stream-params'
@@ -15,19 +16,22 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
   defineMethod({
     name: 'terminal.setDisplayMode',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalSetDisplayMode,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before changing the wrong PTY's display mode or viewport (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
+      const client = canonicalMobileViewportClient(params.client, pairedDeviceId)
       // Late-bind desktop subscriber viewport so auto mode still phone-fits.
-      if (params.viewport && params.client?.id) {
-        runtime.updateMobileSubscriberViewport(leaf.ptyId, params.client.id, params.viewport)
+      if (params.viewport && client?.id) {
+        runtime.updateMobileSubscriberViewport(leaf.ptyId, client.id, params.viewport)
       }
-      if (params.client && params.client.type === 'mobile' && params.mode !== 'desktop') {
-        runtime.markMobileActor(leaf.ptyId, params.client.id)
+      if (client && client.type === 'mobile' && params.mode !== 'desktop') {
+        runtime.markMobileActor(leaf.ptyId, client.id)
       }
       runtime.setMobileDisplayMode(leaf.ptyId, params.mode)
       await runtime.applyMobileDisplayMode(leaf.ptyId)
@@ -37,6 +41,8 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
   defineMethod({
     name: 'terminal.restoreFit',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
       // Reject stale handles before reclaiming the wrong PTY to desktop size (#7718).
@@ -50,6 +56,8 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
   defineMethod({
     name: 'terminal.getDisplayMode',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => {
       const leaf = runtime.resolveLeafForHandle(params.terminal)
@@ -61,18 +69,21 @@ export const TERMINAL_VIEWPORT_METHODS_BEFORE_STREAMS = [
   defineMethod({
     name: 'terminal.updateViewport',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalUpdateViewport,
-    handler: async (params, { runtime }) => {
+    handler: async (params, { runtime, pairedDeviceId }) => {
       // Reject stale handles before writing the wrong PTY's viewport (#7718).
       const leaf = runtime.resolveLiveLeafForHandle(params.terminal)
       if (!leaf?.ptyId) {
         throw new Error('no_connected_pty')
       }
+      const client = canonicalMobileViewportClient(params.client, pairedDeviceId) ?? params.client
       const viewportUpdate = await updateViewportForClient(
         runtime,
         leaf.ptyId,
-        `viewport:${params.client.id}`,
-        params.client,
+        `viewport:${client.id}`,
+        client,
         params.viewport,
         'mobile',
         // One-shot RPC owns no disconnect cleanup; refresh an existing stream floor only.
@@ -88,11 +99,13 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
   defineMethod({
     name: 'terminal.unsubscribe',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: TerminalUnsubscribe,
     handler: async (params, { runtime, connectionId, subscriptionRegistrationVersion }) => {
       if (params.requestId !== undefined) {
         // Unknown requests cannot fall back to a slot that may hold a newer stream.
-        runtime.releaseSubscriptionByRequest(connectionId, params.requestId)
+        runtime.releaseSubscriptionByRequest(connectionId, params.requestId, true)
         return { unsubscribed: true }
       }
       // COMPAT(terminal request-addressed unsubscribe): slot path for phones that predate `requestId`.
@@ -100,7 +113,8 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
       let unsubscribed = runtime.cleanupSubscriptionIfOwnedByConnection(
         params.subscriptionId,
         connectionId,
-        subscriptionRegistrationVersion
+        subscriptionRegistrationVersion,
+        true
       )
       // Older builds use bare-handle ids; try reconstructed client keys too. AND actual teardown results: missing ids are not refusals.
       if (params.client && !params.subscriptionId.includes(':')) {
@@ -108,7 +122,8 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
           runtime.cleanupSubscriptionIfOwnedByConnection(
             `${params.subscriptionId}:${params.client.id}`,
             connectionId,
-            subscriptionRegistrationVersion
+            subscriptionRegistrationVersion,
+            true
           ) && unsubscribed
       }
       return { unsubscribed }
@@ -117,6 +132,8 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
   defineMethod({
     name: 'terminal.getAutoRestoreFit',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: TerminalGetAutoRestoreFitParams,
     handler: async (_params, { runtime }) => ({
       ms: runtime.getMobileAutoRestoreFitMs()
@@ -125,6 +142,8 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
   defineMethod({
     name: 'terminal.setAutoRestoreFit',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: TerminalSetAutoRestoreFit,
     handler: async (params, { runtime }) => ({
       ms: runtime.setMobileAutoRestoreFitMs(params.ms)
@@ -133,6 +152,8 @@ export const TERMINAL_VIEWPORT_METHODS_AFTER_STREAMS = [
   defineMethod({
     name: 'terminal.ackOutput',
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: TerminalAckOutput,
     // Late acks for an ended stream are normal; report them instead of failing the request.
     handler: async (params, { pairedDeviceId }) => ({

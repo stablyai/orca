@@ -1,4 +1,4 @@
-import type { DirCache } from '../tree/file-explorer-types'
+import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 
 /** Overflow invalidates collapsed cached listings too; mark them stale so re-expansion rereads instead of showing old children. */
 export function collectStaleDirCachePaths(
@@ -20,4 +20,21 @@ export function decideExpandedDirLoad(
     return 'load'
   }
   return stale ? 'reload' : 'skip'
+}
+
+export function markFileExplorerRefreshStaleDirs(
+  staleDirs: Set<string>,
+  dirCache: Record<string, DirCache>,
+  worktreePath: string,
+  expanded: Set<string>
+): void {
+  // Union old marks in case supersession skipped a read, and prune marks with no cache entry.
+  for (const dirPath of staleDirs) {
+    if (dirCache[dirPath] === undefined) {
+      staleDirs.delete(dirPath)
+    }
+  }
+  for (const dirPath of collectStaleDirCachePaths(dirCache, worktreePath, expanded)) {
+    staleDirs.add(dirPath)
+  }
 }

@@ -12,8 +12,17 @@ import {
   ownItemCount
 } from './structured-agent-session-item-retention'
 import { foldStructuredAgentSubagentRosterPage } from './structured-agent-session-subagent-roster'
+import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
+import {
+  noteStreamedTextRevision,
+  onlyStreamedTextChanged
+} from './structured-agent-session-streamed-text-rows'
+import { noteRevisedInPlace } from './revised-in-place-lists'
 import { admitAgentSessionBackgroundTaskState } from '../background-tasks/agent-session-background-task-state-admission'
-import { agentSessionHasOlderTranscript } from '../conversation-context/agent-session-context-clear'
+import {
+  agentSessionHasOlderTranscript,
+  isAgentSessionContextClear
+} from '../conversation-context/agent-session-context-clear'
 
 /** A frame without `hostNow` (older host) leaves the previous sample in place. */
 export function hostClockField(
@@ -67,10 +76,13 @@ export function mergeItems(
   if (upserted) {
     return upserted
   }
-  const removed = new Set(removedIds)
-  const byId = new Map(
-    current.filter((item) => !removed.has(item.itemId)).map((item) => [item.itemId, item])
-  )
+  const removed = removedIds.length ? new Set(removedIds) : undefined
+  const byId = new Map<string, AgentJournalRenderItem>()
+  for (const item of current) {
+    if (!removed?.has(item.itemId)) {
+      byId.set(item.itemId, item)
+    }
+  }
   for (const item of incoming) {
     const prior = byId.get(item.itemId)
     if (!prior || item.revision >= prior.revision) {
@@ -78,6 +90,67 @@ export function mergeItems(
     }
   }
   return [...byId.values()].sort(compareAgentJournalItems)
+}
+
+/** Retained rows already fit the limits, which only grow, so rows revised in place skip the rescan. */
+export function mergeLiveItems(
+  current: AgentJournalRenderItem[],
+  incoming: readonly AgentJournalRenderItem[],
+  removedIds: readonly string[]
+): { items: AgentJournalRenderItem[]; rescan: boolean } {
+  const inPlace = removedIds.length === 0 ? replaceItemsInPlace(current, incoming) : null
+  return inPlace
+    ? { items: inPlace, rescan: false }
+    : { items: mergeItems(current, incoming, removedIds), rescan: true }
+}
+
+/** Revisions of loaded rows at their own positions; null when any row is new, moved or changes owner, so retention may need a fresh scan. */
+function replaceItemsInPlace(
+  current: AgentJournalRenderItem[],
+  incoming: readonly AgentJournalRenderItem[]
+): AgentJournalRenderItem[] | null {
+  let next: AgentJournalRenderItem[] | null = null
+  let textOnly = true
+  const at: number[] = []
+  for (const item of incoming) {
+    const index = rowIndexAt(current, item)
+    const prior = current[index]
+    if (!prior || isRootAgentJournalItem(prior) !== isRootAgentJournalItem(item)) {
+      return null
+    }
+    if (item.revision >= prior.revision) {
+      textOnly &&= onlyStreamedTextChanged(prior, item)
+      next ??= current.slice()
+      next[index] = item
+      at.push(index)
+    }
+  }
+  if (next) {
+    noteRevisedInPlace(next, current, at)
+  }
+  if (next && textOnly) {
+    noteStreamedTextRevision(next, current)
+  }
+  return next ?? current
+}
+
+/** Rows are in position order, so each lookup is a binary search. */
+function rowIndexAt(rows: readonly AgentJournalRenderItem[], item: AgentJournalRenderItem): number {
+  let low = 0
+  let high = rows.length - 1
+  while (low <= high) {
+    const middle = (low + high) >>> 1
+    const order = compareAgentJournalItems(rows[middle], item)
+    if (order === 0) {
+      return rows[middle].itemId === item.itemId ? middle : -1
+    }
+    if (order < 0) {
+      low = middle + 1
+    } else {
+      high = middle - 1
+    }
+  }
+  return -1
 }
 
 /** Streamed revisions replace their row in place and new rows append past the tail, keeping every other row's
@@ -89,16 +162,17 @@ function upsertItems(
   if (incoming.length === 0) {
     return current
   }
-  // One pass copies the rows and finds every incoming id's row.
-  const rowOf = new Map(incoming.map((item) => [item.itemId, -1]))
-  const next: AgentJournalRenderItem[] = []
-  for (const row of current) {
-    if (rowOf.has(row.itemId)) {
-      rowOf.set(row.itemId, next.length)
-    }
-    next.push(row)
+  const rowOf = new Map<string, number>()
+  for (const item of incoming) {
+    rowOf.set(item.itemId, -1)
   }
-  let changed = false
+  for (let index = 0; index < current.length; index++) {
+    const id = current[index]!.itemId
+    if (rowOf.has(id)) {
+      rowOf.set(id, index)
+    }
+  }
+  let next = current
   for (const item of incoming) {
     const index = rowOf.get(item.itemId)!
     const prior = next[index]
@@ -113,14 +187,16 @@ function upsertItems(
     ) {
       return null
     }
+    if (next === current) {
+      next = current.slice()
+    }
     if (prior) {
       next[index] = item
     } else {
       rowOf.set(item.itemId, next.push(item) - 1)
     }
-    changed = true
   }
-  return changed ? next : current
+  return next
 }
 
 /** Keep the contiguous loaded suffix: an older revision retains its sequence and would move the paging anchor past a hole.
@@ -134,4 +210,16 @@ export function liveItemsWithinWindow(
     return incoming
   }
   return incoming.filter((item) => item.sequence >= head.sequence)
+}
+
+/** A pageable window has no loaded divider, so only an incoming divider can close it. */
+export function hasOlderAfterMerge(
+  items: readonly AgentJournalRenderItem[],
+  incoming: readonly AgentJournalRenderItem[],
+  trimmed: boolean,
+  hadOlder: boolean
+): boolean {
+  return hadOlder && !incoming.some((item) => isAgentSessionContextClear(item.body))
+    ? true
+    : agentSessionHasOlderTranscript(items, trimmed || hadOlder)
 }

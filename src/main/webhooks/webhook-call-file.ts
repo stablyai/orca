@@ -16,6 +16,7 @@ import {
 import { WEBHOOK_CALL_ID_PATTERN } from '../../shared/connector-webhook-contract'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
 import type { WebhookEnvelope } from '../../shared/connector-webhook-routes'
+import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 
 const CALLS_DIR = 'webhook-calls'
 const TRUNCATED = '… (cut; the whole call is in its file)'
@@ -102,7 +103,7 @@ export async function sweepWebhookCallFiles(
 
 function cut(text: string): string {
   return text.length > MAX_AUTOMATION_EVENT_TEXT_LENGTH
-    ? `${text.slice(0, MAX_AUTOMATION_EVENT_TEXT_LENGTH - TRUNCATED.length)}${TRUNCATED}`
+    ? `${sliceAtCodeUnitLimit(text, MAX_AUTOMATION_EVENT_TEXT_LENGTH - TRUNCATED.length)}${TRUNCATED}`
     : text
 }
 

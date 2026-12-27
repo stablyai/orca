@@ -24,7 +24,8 @@ const utf8Bytes = (text: string) => textEncoder.encode(text).byteLength
 // a turn typed in Orca, a conversation the chat no longer answers). Absent (an older machine) reads
 // 'conversation', as before; a value this cloud can't read reads 'orca', the most restrictive.
 // wokenBy: with 'orca', who woke the turn. open: the chat (and its item) an Orca link opens.
-// byReply: exactly one option-less free-text question, so the owner's reply can answer it.
+// byReply: answerable by replying in thread — either a single option-less free-text question or
+// a non-blocking question whose options can also be answered by button or thread reply.
 const PromptAudience = {
   raisedBy: z.enum(['conversation', 'orca']).optional().catch('orca'),
   wokenBy: z
@@ -37,7 +38,8 @@ const PromptAudience = {
     .object({ sessionId: OpaqueIdSchema, itemId: OpaqueIdSchema.optional() })
     .optional()
     .catch(undefined),
-  byReply: z.literal(true).optional().catch(undefined)
+  byReply: z.literal(true).optional().catch(undefined),
+  outlivesTurn: z.literal(true).optional().catch(undefined)
 }
 
 export const ConnectorPendingPromptSchema = z.discriminatedUnion('kind', [
@@ -95,6 +97,8 @@ const PaneEvent = { conversation: ConnectorConversationSchema, paneKey: OpaqueId
 // How an admitted request ended, from the machine that ran it. quiet: the bot chose silence.
 // no_answer: the turn succeeded and wrote nothing. unattributed: answered together with earlier
 // messages. cleared / not_found: the chat was rewound or cleared, or no longer has the request.
+// stop_covered: a person's Stop took it back while it waited behind the turn the Stop stopped, whose
+// own outcome (cancelled) tells the thread Stopped; it posts nothing of its own.
 export const CONNECTOR_REPLY_OUTCOMES = [
   'answered',
   'quiet',
@@ -105,7 +109,8 @@ export const CONNECTOR_REPLY_OUTCOMES = [
   'withdrawn',
   'cleared',
   'not_found',
-  'unattributed'
+  'unattributed',
+  'stop_covered'
 ] as const
 export const ConnectorReplyOutcomeSchema = z.enum(CONNECTOR_REPLY_OUTCOMES)
 
@@ -205,9 +210,7 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
     stopReason: z.string().min(1).nullable(),
     lastAssistantMessage: z
       .string()
-      .refine(
-        (text) => utf8Bytes(text) <= CONNECTOR_LIMITS.maxLongAnswerBytes
-      )
+      .refine((text) => utf8Bytes(text) <= CONNECTOR_LIMITS.maxLongAnswerBytes)
       .optional(),
     // A chat turn's cause; someone typing in Orca ('local') is not mirrored back.
     origin: z.enum(['delivery', 'local']).optional(),
@@ -227,8 +230,16 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
   // the answer, so every retry and replay posts it once.
   ConnectorReplyEventSchema,
   // Whether orchestration workers the conversation's agent started still run, sent only to a cloud
-  // whose hello answer lists `workers`. Running keeps the conversation working after its turn ends.
-  z.object({ ...PaneEvent, kind: z.literal('workers'), running: z.boolean() }),
+  // whose hello answer lists `workers`. Counts (`open`, `active`, `tasks`) are sent to a cloud
+  // listing `workers.status`.
+  z.object({
+    ...PaneEvent,
+    kind: z.literal('workers'),
+    running: z.boolean(),
+    open: z.number().int().min(0).max(1_000).optional(),
+    active: z.number().int().min(0).max(1_000).optional(),
+    tasks: z.number().int().min(0).max(1_000).optional()
+  }),
   // What a running turn is doing now, sent only to a cloud whose hello answer lists `turn.activity`,
   // a few seconds apart at most. The thread's working status shows it; an older or ended turn's
   // changes nothing.
@@ -248,7 +259,15 @@ export const ConnectorEventSchema = z.discriminatedUnion('kind', [
           // changes nothing.
           turnId: EpochMsSchema.optional(),
           // Its workers, as the `workers` event tells them; absent while the machine doesn't know.
-          workersRunning: z.boolean().optional()
+          workersRunning: z.boolean().optional(),
+          // Counts for a cloud listing `workers.status`; absent while the machine doesn't know.
+          workers: z
+            .object({
+              open: z.number().int().min(0).max(1_000),
+              active: z.number().int().min(0).max(1_000),
+              tasks: z.number().int().min(0).max(1_000).optional()
+            })
+            .optional()
         })
       )
       .max(CONNECTOR_LIMITS.maxSnapshotConversations)

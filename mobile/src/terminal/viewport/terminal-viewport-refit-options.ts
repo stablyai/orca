@@ -11,6 +11,7 @@ export type TerminalViewportRefitOptions = {
   visibleTerminalHandlesRef?: RefObject<readonly string[]>
   terminalPaneViewportsRef?: RefObject<Map<string, TerminalPaneViewport>>
   terminalRefs: RefObject<Map<string, TerminalWebViewHandle>>
+  terminalUnsubsRef?: RefObject<Map<string, () => void>>
   // The terminal frame React Native laid out, unrounded; null until its first layout.
   terminalFrameRef: RefObject<TerminalFrame | null>
   viewportRef: RefObject<TerminalViewportDims | null>

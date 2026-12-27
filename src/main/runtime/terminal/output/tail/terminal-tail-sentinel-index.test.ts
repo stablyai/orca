@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { EMPTY_TAIL_LINE_RING, type TerminalLineRing } from './terminal-line-ring'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES } from './terminal-tail-limits'
 import {
@@ -8,13 +9,13 @@ import {
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
 
 type TailSim = {
-  lines: string[]
+  lines: TerminalLineRing
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
 }
 
 function newSim(): TailSim {
-  return { lines: [], partialLine: '', redrawCursor: null }
+  return { lines: EMPTY_TAIL_LINE_RING, partialLine: '', redrawCursor: null }
 }
 
 function feed(sim: TailSim, chunk: string): void {
@@ -37,6 +38,19 @@ function saturatedSim(): TailSim {
 }
 
 describe('terminal tail sentinel index carried window', () => {
+  it.each(['', `draft\n${ESC}[A${ESC}[2K`])(
+    'keeps separators inside a prompt split across PTY reads after %j',
+    (prefix) => {
+      const sim = newSim()
+      feed(sim, `${prefix}Build\t`)
+      feed(sim, 'paused. Press ')
+      feed(sim, 'Enter to continue   \n')
+
+      expect(sim.lines.toArray()).toEqual(['Build\tpaused. Press Enter to continue'])
+      expect(getTerminalTailSentinelMatches(sim.lines)).toEqual([0])
+    }
+  )
+
   it('finds a match a redraw writes into rows the carried prefix does not cover', () => {
     const sim = saturatedSim()
     expect(tailMayContainBlockedSignal(sim.lines)).toBe(false)

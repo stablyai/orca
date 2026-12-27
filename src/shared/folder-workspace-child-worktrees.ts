@@ -29,6 +29,14 @@ export function getFolderWorkspaceChildWorktrees(
   const roots = (childrenByParentIdentity.get(folderIdentity) ?? []).filter(
     (child) => !child.isArchived
   )
+  return buildWorktreeLineageTree(roots, childrenOf)
+}
+
+/** Builds a root list and descendant map from pre-selected roots and a child lookup. */
+export function buildWorktreeLineageTree(
+  roots: readonly Worktree[],
+  childrenOf: (parent: Worktree) => readonly Worktree[]
+): FolderWorkspaceChildWorktrees {
   const { listedChildrenOf, descendantsByParentIdentity } = walkDescendants(roots, childrenOf)
   return {
     childWorktrees: listedChildrenOf(roots),

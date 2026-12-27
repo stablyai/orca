@@ -1,9 +1,12 @@
 // A slept workspace's pane: main resumes its agent, and this window only attaches to that terminal.
 
 import { useAppStore } from '@/store/index'
-import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { releaseDeferredCwdFence } from './fresh-spawn-start'
+import {
+  isAutomaticPaneRestore,
+  paneTeardownStarted,
+  releaseDeferredCwdFence
+} from './deferred-spawn-release'
 import { findTerminalTabForPane } from '../terminal-tab-id'
 import { isHostMirroredSleepingRecord } from '@/lib/agent-session/resume/host-mirrored-pane-liveness'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
@@ -13,11 +16,15 @@ import {
 } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { ColdRestoreAgentResumeStartup, FreshSpawnOptions } from '../startup/fresh-spawn-types'
+import { showPaneTerminalEnded } from './main-pane-start-wait'
+import { mainStartsLocalPane } from './main-starts-pane'
+import { reattachMainStartedPane, type MainPaneAttachSession } from '../attach/main-pane-attach'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
 /** The pane this resume would start, when main holds its record: a workspace sleep's, here. */
 export function mainResumedSleepPane(
-  session: ConnectPanePtySession,
+  session: PaneSessionBase & Pick<ConnectPanePtySession, 'runtimeEnvironmentId'>,
   startup: ColdRestoreAgentResumeStartup | null
 ): { worktreeId: string; tabId: string; leafId: string } | null {
   const record = startup?.useLiveEntry ? undefined : startup?.sleepingRecordEntry?.record
@@ -35,10 +42,14 @@ export function mainResumedSleepPane(
   return { worktreeId: session.deps.worktreeId, tabId: pane.tabId, leafId: pane.leafId }
 }
 
+type CurrentSleepPaneSession = PaneSessionBase &
+  Pick<ConnectPanePtySession, 'tabGeneration' | 'transportStreamGeneration' | 'executionHostId'>
+
 export function isMainResumedSleepPaneCurrent(
-  session: ConnectPanePtySession,
+  session: CurrentSleepPaneSession,
   startup: ColdRestoreAgentResumeStartup,
-  generation?: number
+  generation?: number,
+  settlingRemoval = false
 ): boolean {
   const tab = findTerminalTabForPane(
     useAppStore.getState(),
@@ -47,9 +58,7 @@ export function isMainResumedSleepPaneCurrent(
   )
   return (
     !session.disposed &&
-    !hasWorktreeTeardownStarted(
-      useAppStore.getState().deleteStateByWorktreeId?.[session.deps.worktreeId]
-    ) &&
+    (settlingRemoval || !paneTeardownStarted(session)) &&
     !startup.resumeSource?.cancelled &&
     (startup.isCurrent?.() ?? true) &&
     (tab?.generation ?? 0) === session.tabGeneration &&
@@ -57,9 +66,15 @@ export function isMainResumedSleepPaneCurrent(
   )
 }
 
+export type MainResumedSleepPaneSession = MainPaneAttachSession &
+  Pick<
+    ConnectPanePtySession,
+    'showSessionRestoredBanner' | 'tabGeneration' | 'unservedSshTargetId' | 'legacyRelayBridgePtyId'
+  >
+
 /** Asks main to resume the pane, then spawns it plainly so the spawn attaches to main's terminal. */
 export async function attachToMainResumedSleepPane(
-  session: ConnectPanePtySession,
+  session: MainResumedSleepPaneSession,
   pane: { worktreeId: string; tabId: string; leafId: string },
   startup: ColdRestoreAgentResumeStartup,
   options: FreshSpawnOptions,
@@ -71,9 +86,13 @@ export async function attachToMainResumedSleepPane(
     return null
   }
   const visibleAtSpawn = session.deps.isVisibleRef.current === true
-  let resumed = false
+  const passive = isAutomaticPaneRestore(session)
+  let resumed: boolean | 'removing' = false
   try {
-    resumed = await window.api.worktrees.resumeSleptPane(pane, automatic)
+    resumed = await window.api.worktrees.resumeSleptPane(
+      passive ? { ...pane, passive } : pane,
+      automatic
+    )
   } catch (error: unknown) {
     if (!isCurrent() || generation !== session.transportStreamGeneration) {
       return null
@@ -87,15 +106,23 @@ export async function attachToMainResumedSleepPane(
       throw error
     }
   }
-  if (!isCurrent() || generation !== session.transportStreamGeneration) {
+  if (!isMainResumedSleepPaneCurrent(session, startup, generation, resumed === 'removing')) {
     return null
   }
-  if (automatic && !resumed) {
+  if (resumed === 'removing' || (automatic && !resumed)) {
+    if (resumed === 'removing') {
+      showPaneTerminalEnded(session)
+    }
     releaseDeferredCwdFence(session)
     session.settlePaneAttachAttempt?.('failed')
     return null
   }
-  const ptyId = await session.startFreshSpawn(null, options)
+  const ptyId = mainStartsLocalPane(session, null)
+    ? // Attach only: a resume main refused or whose terminal ended never becomes a window start.
+      (await reattachMainStartedPane(session)) && isCurrent()
+      ? session.transport.getPtyId()
+      : null
+    : await session.startFreshSpawn(null, options)
   if (isCurrent() && resumed && ptyId) {
     session.showSessionRestoredBanner()
     // Main keeps its record; the window's mirror of it is spent.

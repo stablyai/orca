@@ -12,6 +12,7 @@ import { runSearchBaseRefsGit } from './repo-ref-search-command'
 
 import { gitExecOptions, type LocalGitExecOptions } from './repo-default-base-ref'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { withRepositoryGitCause } from '../../repository-git-cause'
 import { isQualifiedBaseRef, resolveBaseRefSearchSelector } from './base-ref-search-selector'
 
 type RefSearchPatternGroup = 'all' | 'segmented' | 'branchRoot'
@@ -83,7 +84,12 @@ export async function listRemoteNames(
   options: LocalGitExecOptions = {}
 ): Promise<string[]> {
   try {
-    const { stdout } = await gitExecFileAsync(['remote'], gitExecOptions(path, options))
+    const { stdout } = await withRepositoryGitCause(
+      path,
+      options,
+      { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+      () => gitExecFileAsync(['remote'], gitExecOptions(path, options))
+    )
     return stdout
       .split('\n')
       .map((line) => line.trim())
@@ -141,7 +147,12 @@ export async function searchLegacyRemoteRefPage(
   query: string,
   limit: number
 ): Promise<{ refDetails: BaseRefSearchResult[]; truncated: boolean }> {
-  const { stdout } = await gitExecFileAsync(['remote'], { cwd: path })
+  const { stdout } = await withRepositoryGitCause(
+    path,
+    {},
+    { family: 'refs', reason: 'remote-probe', cache: 'uncached' },
+    () => gitExecFileAsync(['remote'], { cwd: path })
+  )
   const remoteNames = stdout.split('\n').filter(Boolean)
   const normalized = normalizeRefSearchQuery(query)
   const groups: ('segmented' | 'branchRoot' | 'all')[] =
