@@ -139,7 +139,7 @@ async function gitExecFileAsyncUnlocked(
       span?.setAttribute('git.queue_wait_ms', grant.queueWaitMs)
       // Which Git ran: a project's runtime can route it into a distro whatever its cwd.
       span?.setAttribute('git.runs_in', gitRunsIn(resolved))
-      const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
+      const commandTimeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
       // ls-remote is network but writes nothing, so like a read it holds no fence past its worker.
       const holdsNoFence = readOnly || args[findGitSubcommandIndex(args)] === 'ls-remote'
       // Set once a child's worker is lost: its permit is back in the pool, so nothing may replay on it.
@@ -148,6 +148,7 @@ async function gitExecFileAsyncUnlocked(
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
         throwIfWslStopTripped()
+        const timeoutMs = options.timeoutForAttempt?.() ?? commandTimeoutMs
         options.observeGitRuntime?.(gitRunsIn(command).toLowerCase())
         let reportTerminated: () => void = () => {}
         terminationState.current = new Promise<void>((resolve) => {

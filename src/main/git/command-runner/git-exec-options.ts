@@ -44,6 +44,8 @@ export type GitExecOptions = {
   /** Scheduler priority for this child; status is the safe default. */
   admissionTier?: GitAdmissionTier
   observeQueueWait?: (ms: number) => void
+  /** Recompute a shared budget after preparation and before each spawn. Throws on expiry. */
+  timeoutForAttempt?: () => number
   /** Keeps the repo's own core.fsmonitor on a background read; only once its daemon is known to run. */
   useConfiguredFsmonitor?: true
   /** File materialization during worktree creation has a separate concurrency budget. */
@@ -92,6 +94,8 @@ export type GitStreamOptions = {
   timeoutMsForTest?: number
   admissionTier?: GitAdmissionTier
   observeQueueWait?: (ms: number) => void
+  /** Recompute a shared budget after preparation and before each spawn. Throws on expiry. */
+  timeoutForAttempt?: () => number
   /** See `GitExecOptions.useConfiguredFsmonitor`. */
   useConfiguredFsmonitor?: true
   /** Settle only once the child has exited, also after a cancel or an early stop. */

@@ -1,6 +1,7 @@
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath
@@ -74,6 +75,13 @@ export async function listAutostashedEdits(
     observeQueueWait: (ms: number) => {
       expiresAt += ms
     },
+    timeoutForAttempt: () => {
+      const remaining = Math.ceil(expiresAt - performance.now())
+      if (remaining <= 0) {
+        throw new GitCommandTimeoutError(deadlineMs)
+      }
+      return remaining
+    },
     ...gitReadOptionsForWorktree(worktreePath, options),
     admissionTier: options.admissionTier ?? 'background'
   } as const
@@ -92,7 +100,7 @@ export async function listAutostashedEdits(
         () =>
           gitExecFileAsync(
             ['for-each-ref', '--include-root-refs', '--format=%(objectname)', 'MERGE_AUTOSTASH'],
-            { ...execution, timeout: Math.max(1, Math.ceil(expiresAt - performance.now())) }
+            execution
           ),
         options.signal,
         null
@@ -108,12 +116,11 @@ export async function listAutostashedEdits(
         complete = false
         continue
       }
-      const timeoutMs = Math.ceil(expiresAt - performance.now())
-      if (timeoutMs <= 0 || paths.size >= limit) {
+      if (performance.now() >= expiresAt || paths.size >= limit) {
         return { paths, complete: false }
       }
       const listed = await tryReadOrFallback(
-        () => listStashedPaths(execution, commit, paths, limit, timeoutMs),
+        () => listStashedPaths(execution, commit, paths, limit),
         options.signal,
         false
       )
@@ -133,11 +140,11 @@ export async function listAutostashedEdits(
 async function listStashedPaths(
   execution: ReturnType<typeof gitReadOptionsForWorktree> & {
     observeQueueWait: (ms: number) => void
+    timeoutForAttempt: () => number
   },
   commit: string,
   paths: Set<string>,
-  limit: number,
-  timeoutMs: number
+  limit: number
 ): Promise<boolean> {
   let carry = ''
   let listed = false
@@ -157,7 +164,6 @@ async function listStashedPaths(
     ],
     {
       ...execution,
-      timeoutMs,
       onStdout: (chunk) => {
         const records = (carry + chunk).split('\0')
         carry = records.pop() ?? ''
