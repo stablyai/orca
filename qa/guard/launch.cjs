@@ -83,6 +83,7 @@ if (require.main === module) (async () => {
   try {
     collect(); if (!root) throw new Error('the app is not in the process list'); log(`started pid ${root.pid} at ${root.at}, port ${port}, profile ${userDataDir}`); log(`watcher pid ${w.pid}`)
     let shot = 0; while (Date.now() - t0 < seconds * 1000) { await sleep(1000); collect()
+      if ((fs.statSync(env.QA_GUARD_LOG, { throwIfNoEntry: false })?.size ?? 0) > 2e7) { why = 'the guard log is over 20 MB'; break }
       if (os.freemem() < 3072 * 1048576) { why = 'less than 3 GB of memory free'; break }
       if (app.exitCode !== null) { why = 'the app ended by itself, code ' + app.exitCode; break } if (w.exitCode !== null) { why = 'the watcher ended: ' + read(run + '\\watch.txt').split('\n').at(-2); break }
       if (Date.now() - t0 > 8000 && !read(env.QA_GUARD_LOG).includes(`"pid":${root.pid},`)) { why = 'no guarded line of the main process'; break }

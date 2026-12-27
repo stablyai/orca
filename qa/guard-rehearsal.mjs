@@ -11,6 +11,9 @@ const NODE = 'C:\\Program Files\\nodejs\\node.exe', launch = (name, seconds, ...
 const start = (args, ms) => { const r = spawnSync(NODE, args, { cwd: Q, env: clean(), encoding: 'utf8', timeout: ms, maxBuffer: 1e8 }); log(`launch ${args.slice(1).join(' ')} | exit ${r.status}\n${r.stdout}${r.stderr}`); return r }
 const running = () => spawnSync('wsl.exe', ['--list', '--running', '--quiet'], { env: { ...process.env, WSL_UTF8: '1' }, encoding: 'utf8' }).stdout.trim().split(/\s*\n\s*/).filter((x) => /^qa/.test(x))
 mkdirSync(OUT, { recursive: true }); const N = /r(\d+)$/.exec(OUT)?.[1] ?? '1'
+// Seen from outside, every 5 s: memory, processes, size of the newest guard log.
+const MON = `const fs=require('fs'),os=require('os'),cp=require('child_process');setInterval(()=>{let s='';try{for(const r of fs.readdirSync('${(Q + '\\runs').replaceAll('\\', '\\\\')}'))for(const f of ['guard.jsonl','app.log','watch.txt'])try{s+=' '+r+'/'+f+'='+fs.statSync('${(Q + '\\runs').replaceAll('\\', '\\\\')}'+String.fromCharCode(92)+r+String.fromCharCode(92)+f).size}catch{}}catch{};const n=cp.spawnSync('tasklist.exe',['/fo','csv','/nh'],{encoding:'utf8',timeout:20000,windowsHide:true}).stdout||'';const c={};for(const l of n.split('\\n')){const k=l.split('"')[1];if(k)c[k]=(c[k]||0)+1}const top=Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,7).map(x=>x.join(':')).join(' ');console.log(new Date().toISOString().slice(11,19)+' MON free '+Math.round(os.freemem()/1e6)+' MB, '+top+s)},5000)`
+const mon = spawn(process.execPath, ['-e', MON], { stdio: ['ignore', 'inherit', 'inherit'], windowsHide: true })
 try {
   for (const d of [SRC, G, H + '\\qaprojects\\Home', H + '\\.claude', H + '\\.codex', H + '\\AppData\\Roaming\\orca']) mkdirSync(d, { recursive: true })
   if (!existsSync(Q + '\\build.log')) {
@@ -38,3 +41,4 @@ try {
   verdict('deadline: my app ends, another process lives on', code === 3 && /STOP deadline/.test(wt) && (app.exitCode !== null || app.signalCode !== null) && other.exitCode === null && other.signalCode === null, `watcher exit ${code}`); other.kill()
 } catch (e) { log('CASE THREW ' + e.stack) } finally {
   for (const r of ['a1' + N, 'b1' + N, 'k1' + N]) if (existsSync(`${Q}\\runs\\${r}`)) for (const f of ['guard.jsonl', 'preflight.jsonl', 'preflight.txt', 'app.log', 'watch.txt', 'shot.png']) if (existsSync(`${Q}\\runs\\${r}\\${f}`)) cpSync(`${Q}\\runs\\${r}\\${f}`, join(OUT, `${r}-${f}`)); if (existsSync(Q + '\\launch.log')) cpSync(Q + '\\launch.log', join(OUT, 'launch.log')) }
+mon.kill(); setTimeout(() => process.exit(0), 1000)
