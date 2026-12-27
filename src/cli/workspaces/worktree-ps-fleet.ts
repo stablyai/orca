@@ -9,7 +9,7 @@ import type {
   RuntimeWorktreePsResult,
   RuntimeWorktreePsSummary
 } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import { nameBotOwners } from '../../shared/bots/bot-workspace-owner'
+import { nameBotOwners } from '../../shared/bots/workspaces/bot-workspace-owner'
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getDefaultUserDataPath } from '../runtime/profile/metadata'
 import { RuntimeClient } from '../runtime/client'
@@ -37,6 +37,12 @@ export type PairedWorktreePsClient = {
     params: PsParams,
     options?: { signal?: AbortSignal }
   ): Promise<RuntimeRpcSuccess<RuntimeWorktreePsResult>>
+}
+
+export type NamedPairedRows = {
+  rows: RuntimeWorktreePsSummary[]
+  /** Hosts with rows missing: they failed, sent a cut-off list, or were still answering at the end. */
+  unreadHostIds: ExecutionHostId[]
 }
 
 export type ServerRowsDependencies = {
@@ -106,9 +112,10 @@ export async function readPairedRowsUntilFound(
   params: PsParams,
   foundIn: (rows: RuntimeWorktreePsSummary[]) => 'none' | 'maybe-ambiguous' | 'all',
   readRows: typeof serverRows = serverRows
-): Promise<RuntimeWorktreePsSummary[]> {
+): Promise<NamedPairedRows> {
   const controller = new AbortController()
   const rows: RuntimeWorktreePsSummary[] = []
+  const unread = new Set(hostIds)
   let settleTimer: ReturnType<typeof setTimeout> | undefined
   try {
     await new Promise<void>((resolve, reject) => {
@@ -127,11 +134,14 @@ export async function readPairedRowsUntilFound(
         hostIds.map(async (hostId) => {
           const read = await readRows(hostId, params, controller.signal)
           rows.push(...(read?.worktrees ?? []))
+          if (read && !read.truncated) {
+            unread.delete(hostId)
+          }
           stopWhenFound()
         })
       ).then(() => resolve(), reject)
     })
-    return [...rows]
+    return { rows: [...rows], unreadHostIds: [...unread] }
   } finally {
     clearTimeout(settleTimer)
     controller.abort()

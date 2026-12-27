@@ -182,7 +182,8 @@ export type BrowserSlice = {
   ) => void
   shutdownWorktreeBrowsers: (
     worktreeId: string,
-    options?: { preserveWorktreeSelection?: boolean }
+    /** `keepPairedDesktopTabs`: Sleep here must not close a page another desktop runs. */
+    options?: { preserveWorktreeSelection?: boolean; keepPairedDesktopTabs?: boolean }
   ) => void
   /** `browserTabId`: that tab's entry, not the newest (a server named this desktop's own tab). */
   reopenClosedBrowserTab: (worktreeId: string, browserTabId?: string) => BrowserWorkspace | null

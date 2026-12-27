@@ -114,9 +114,14 @@ export function decodeClaudeTurnLifecycle(
   if (record.type !== 'user') {
     return null
   }
+  // Tool-result sidecar text continues the turn instead of opening a user generation. Checked on the
+  // record, since decoding a result also reads its whole file diff.
+  const content = asRecord(record.message)?.content
+  if (Array.isArray(content) && content.some((block) => asRecord(block)?.type === 'tool_result')) {
+    return null
+  }
   const decoded = decodeClaudeTranscriptLine(line, fallbackId)
   if (decoded?.role !== 'user' || decoded.blocks.some((block) => block.type === 'tool-result')) {
-    // Tool-result sidecar text continues the turn instead of opening a user generation.
     return null
   }
   // Injected noise must not overwrite terminal markers and restart the spinner.

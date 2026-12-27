@@ -1,19 +1,21 @@
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   dropAllBotClaims,
   dropClaimsForItemGone,
   pruneStaleClaimsForRows,
   releaseWindowClaims,
   type ItemGoneEvent
-} from '../../../shared/window-ownership/window-claim-mutations'
-import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-mutations'
+import type { RestoredWindowClaimRecord } from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   cloneWindowClaim,
   type WindowClaims,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { diffWorkspaceOwners } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import { diffWorkspaceOwners } from '#shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
@@ -62,6 +64,13 @@ export function applyRestoreReserveToState(
   state.applied = desired
   // Reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
+  // A server's first list after a start can lack the workspace.
+  state.awaitingHostLayout.clear()
+  for (const ws of state.appliedGroups.keys()) {
+    if (parseExecutionHostId(getExecutionHostIdFromWorktreeHostIdentity(ws))?.kind === 'runtime') {
+      state.awaitingHostLayout.add(ws)
+    }
+  }
   state.publishStateChanged(ports)
 }
 

@@ -1,8 +1,8 @@
-import { agentBackgroundWait } from '../../../../../../shared/agent-status/lifecycle/agent-background-wait'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { AgentStatusIpcPayload } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { OrchestrationFleetWorker } from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
+import { agentBackgroundWait } from '#shared/agent-status/lifecycle/agent-background-wait'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { OrchestrationFleetWorker } from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
 
 /** An open worker whose turn ended while its own background tasks run, by its fleet row or its chat's. */
 export function sessionWorkerBackgroundWait(

@@ -1,4 +1,9 @@
 import type { StartFixChecksAgentArgs } from './fix-checks-agent-launch-request'
+import {
+  fixChecksAgentPlacement,
+  isActiveWorkspaceCopy,
+  startFixChecksAgentInBackground
+} from './fix-checks-agent-placement'
 import { agentActionSender } from '@/lib/workspace/ownership/owner-agent-action'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -19,7 +24,7 @@ import {
   ensureDetectedAgentsForWorktree,
   type RepoHostFields
 } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { findGithubPrWorkspaceAttachment } from '@/lib/work-items/github/github-work-item-workspace-attachment'
@@ -30,8 +35,6 @@ import { createNonSecureContextUuid } from '../../../../../shared/identifiers/no
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
 import { readSourceControlLaunchRecipeAgentId } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
 import { resolveRepoWorktreeLaunchPlatform } from '@/runtime/hosts/platform/execution-host-facts'
-import { reportAgentWorkspaceActivation } from '@/lib/workspace/activation/worktree-activation-outcome'
-import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveSourceControlActionRecipe } from '../../../../../shared/source-control/ai/source-control-ai-operation-policy'
@@ -196,6 +199,7 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
   if (targetWorktreeId) {
     const hostId =
       args.ownerHostId ??
+      args.workspaceHostId ??
       (attachedWorkspace
         ? attachedWorkspace.hostId
         : (getResolvedExecutionHostIdForWorktree(store, targetWorktreeId) ?? undefined))
@@ -236,6 +240,8 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       agent,
       { renderedPrompt: prompt, settings: store.settings }
     )
+    const inBackground =
+      args.keepsViewIfLeft === true && !isActiveWorkspaceCopy(targetWorktreeId, hostId)
     const result = launchAgentInNewTabWithOutcome({
       requestId: args.requestId ?? createNonSecureContextUuid(),
       workspaceExecutionHostId: hostId,
@@ -247,24 +253,13 @@ async function launchFixChecksAgent(args: FixChecksLaunch): Promise<boolean> {
       promptDelivery: 'submit-after-ready',
       launchPlatform,
       launchSource: args.launchSource,
-      beforeSurfaceOpen: () => {
-        // Why: the launcher owns the initial surface, so revealing must not seed a sibling shell.
-        const revealed = activateAndRevealWorktreeWithOutcome(targetWorktreeId, {
-          executionHostId: hostId,
-          providesInitialSurface: true
-        })
-        return reportAgentWorkspaceActivation(
-          revealed,
-          agent,
-          translate(
-            'auto.lib.fix.checks.agent.launch.03c1d61f83',
-            'Unable to open the workspace attached to these checks.'
-          )
-        )
-      }
+      ...fixChecksAgentPlacement({ agent, worktreeId: targetWorktreeId, hostId, inBackground })
     })
     if (!result || 'refused' in result) {
       return false
+    }
+    if (inBackground) {
+      return startFixChecksAgentInBackground(result, targetWorktreeId)
     }
     if (result.surface.kind === 'local-terminal') {
       focusTerminalTabSurface(result.surface.tabId)

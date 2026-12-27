@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 import {
   isStreamedBrowserClipboardKey,
   readStreamedBrowserClipboardText
@@ -64,9 +65,17 @@ export async function runRemoteClipboardCommand({
     return null
   }
   // Why: the terminal write is verified, so a cut never deletes text that missed the clipboard.
-  await (cutPending
-    ? window.api.ui.writeTerminalClipboardText(text)
-    : window.api.ui.writeClipboardText(text))
+  try {
+    await (cutPending
+      ? window.api.ui.writeTerminalClipboardText(text)
+      : window.api.ui.writeClipboardText(text))
+  } catch (error) {
+    // Why: a newer copy superseded this write; the page keeps its text and the newer copy reports.
+    if (isSupersededClipboardWriteError(error)) {
+      return null
+    }
+    throw error
+  }
   onCopied(text)
   // Why: delete only once the text is on our clipboard, so a failed write never loses it.
   if (cutPending && isCurrent()) {
@@ -89,7 +98,11 @@ export async function writeRemoteStreamedClipboardText(
   if (text !== undefined) {
     await window.api.ui.writeClipboardText(text).then(
       () => onCopied?.(text),
-      () => toast.error(copyFailedGrabToastMessage())
+      (error) => {
+        if (!isSupersededClipboardWriteError(error)) {
+          toast.error(copyFailedGrabToastMessage())
+        }
+      }
     )
   }
 }

@@ -5,9 +5,11 @@ import { withTimeout } from '../../../../../../shared/concurrency/promise-timeou
 const MAX_UNANSWERED_GUEST_FAVICON_READS = 5
 const MAX_CACHED_GUEST_FAVICONS = 32
 const GUEST_FAVICON_READ_TIMEOUT_MS = 10_000
+const INLINE_FAVICON_READ_INTERVAL_MS = 250
 
-function guestFaviconReadScript(iconUrl: string): string {
-  return `new Promise((resolve) => {
+// Electron runs a script queued during a load in the next document, whose Promise may be hooked: check the origin first.
+function guestFaviconReadScript(iconUrl: string, documentUrl: string): string {
+  return `location.origin !== ${JSON.stringify(new URL(documentUrl).origin)} ? null : new Promise((resolve) => {
   const img = new Image()
   img.onload = () => {
     try {
@@ -37,14 +39,45 @@ function guestFaviconReadScript(iconUrl: string): string {
 })`
 }
 
-/** Reads dropped same-origin icons inside the guest; each icon once per document, unless the read failed. */
+/** Reads dropped same-origin or inline icons inside the page that reported them; each icon once per document, unless the read failed. */
 export class BrowserGuestFaviconReader {
   private readonly icons = new BoundedMap<string, string>({ maxEntries: MAX_CACHED_GUEST_FAVICONS })
   private readonly unanswered = new Map<string, Promise<string | null>>()
+  private nextInline: {
+    iconUrl: string
+    documentUrl: string
+    resolve: (icon: string | null | Promise<string | null>) => void
+  } | null = null
+  private inlinePause: ReturnType<typeof setTimeout> | null = null
 
   constructor(private readonly execute: (script: string) => Promise<unknown>) {}
 
-  read(iconUrl: string): Promise<string | null> {
+  read(iconUrl: string, documentUrl: string): Promise<string | null> {
+    return iconUrl.startsWith('data:')
+      ? this.readInline(iconUrl, documentUrl)
+      : this.readNow(iconUrl, documentUrl)
+  }
+
+  // A page can redraw an inline icon every frame, so reads are spaced and only the newest icon waits.
+  private readInline(iconUrl: string, documentUrl: string): Promise<string | null> {
+    this.nextInline?.resolve(null)
+    return new Promise((resolve) => {
+      this.nextInline = { iconUrl, documentUrl, resolve }
+      if (!this.inlinePause) {
+        this.readNextInline()
+      }
+    })
+  }
+
+  private readNextInline(): void {
+    const next = this.nextInline
+    this.nextInline = null
+    this.inlinePause =
+      next && setTimeout(() => this.readNextInline(), INLINE_FAVICON_READ_INTERVAL_MS)
+    next?.resolve(this.readNow(next.iconUrl, next.documentUrl))
+  }
+
+  private readNow(iconUrl: string, documentUrl: string): Promise<string | null> {
     const icon = this.icons.get(iconUrl)
     if (icon) {
       return Promise.resolve(icon)
@@ -58,7 +91,7 @@ export class BrowserGuestFaviconReader {
     }
     // Timed here, not in the page: a navigation can discard the script and its timers unanswered.
     const answer: Promise<string | null> = withTimeout(
-      this.execute(guestFaviconReadScript(iconUrl)).then(validatedGuestFaviconDataUrl),
+      this.execute(guestFaviconReadScript(iconUrl, documentUrl)).then(validatedGuestFaviconDataUrl),
       GUEST_FAVICON_READ_TIMEOUT_MS,
       null
     ).then((settled) => {
@@ -66,7 +99,8 @@ export class BrowserGuestFaviconReader {
       if (this.unanswered.get(iconUrl) === answer) {
         this.unanswered.delete(iconUrl)
         // Only icons are kept, so a dev server that was briefly down is read again on the next finished load.
-        if (settled) {
+        // An inline icon is its own long address; remembering each badge or animation frame would add up.
+        if (settled && !iconUrl.startsWith('data:')) {
           this.icons.set(iconUrl, settled)
         }
       }
@@ -78,6 +112,8 @@ export class BrowserGuestFaviconReader {
 
   /** Its unanswered reads may never settle, and the next document may serve another icon at the same URL. */
   forgetDocument(): void {
+    // Only saves a useless read: the script's own origin check keeps the icon from the next site.
+    this.nextInline = null
     this.icons.clear()
     this.unanswered.clear()
   }

@@ -18,7 +18,7 @@ export function latestBridgeCallbacks(args: { readonly current: MobileWebShellBr
     onPageReady: () => args.current.onPageReady(),
     onPagePainted: () => args.current.onPagePainted(),
     onPageBackClaim: (claimed) => args.current.onPageBackClaim(claimed),
-    onPageLocation: (href) => args.current.onPageLocation(href),
+    onPageLocation: (href, trail) => args.current.onPageLocation(href, trail),
     onPageSwapSafe: (safe, round) => args.current.onPageSwapSafe(safe, round),
     onTerminalKeyRailClaim: (claimed, inputOwner, toolbar) =>
       args.current.onTerminalKeyRailClaim(claimed, inputOwner, toolbar),

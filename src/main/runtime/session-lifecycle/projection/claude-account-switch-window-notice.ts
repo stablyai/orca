@@ -2,44 +2,61 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import { getSelectedClaudeAccountIdInState } from '../../../claude-accounts/selection/runtime-selection'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   ClaudeAccountSelectionChange,
-  ClaudeHostRunningSessionsMove
+  ClaudeHostRunningSessionsMove,
+  ClaudeRateLimitAccountsState
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import { claudeHostAccountSwitch } from './claude-host-account-switch'
-import { OrcaRuntimeWithClaudeRunningPaneAccountMove } from './claude-running-pane-account-move'
+import type { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
 
 /** After an Orca restart each read asks the terminal's provider for its screen. */
 const PROMPT_READ_CONCURRENCY = 4
 
-export abstract class OrcaRuntimeWithClaudeAccountSwitchWindowNotice extends OrcaRuntimeWithClaudeRunningPaneAccountMove {
-  private claudeSwitchNotices: Promise<void> = Promise.resolve()
+export type ClaudeAccountSwitchNoticesHost = {
+  getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
+  getAccountsWithFolders(): ClaudeRateLimitAccountsState
+  hasNoWindow(): boolean
+  getNotifier(): Pick<RuntimeNotifier, 'accountSelectedElsewhere'> | null
+  readUnsentText(ptyId: string): Promise<boolean | null>
+  runsClaude(ptyId: string): boolean
+}
+
+/** Who moves running Claude terminals after a switch: the window that shows them, else the host. */
+export class ClaudeAccountSwitchNotices {
+  private notices: Promise<void> = Promise.resolve()
+
+  constructor(
+    private readonly moves: ClaudeRunningPaneMoves,
+    private readonly host: ClaudeAccountSwitchNoticesHost
+  ) {}
 
   /** A window moves its own panes and hands over the rest; a host without one moves them all. */
-  protected onClaudeAccountSelected(
+  onAccountSelected(
     change: ClaudeAccountSelectionChange
   ): Promise<ClaudeHostRunningSessionsMove | undefined> {
-    if (this.authoritativeWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
-      return this.moveRunningClaudePanes(change)
+    if (this.host.hasNoWindow()) {
+      return this.moves.move(change)
     }
     // Chained: prompt reads take time, and the window must hear CLI and phone switches in order.
-    this.claudeSwitchNotices = this.claudeSwitchNotices
-      .then(() => this.sendClaudeSwitchNotice(change))
+    this.notices = this.notices
+      .then(() => this.sendNotice(change))
       .catch((error: unknown) =>
         console.warn('[runtime] could not tell the window of a Claude account switch', error)
       )
     return Promise.resolve(undefined)
   }
 
-  private async sendClaudeSwitchNotice(change: ClaudeAccountSelectionChange): Promise<void> {
+  private async sendNotice(change: ClaudeAccountSelectionChange): Promise<void> {
     const promptsReadAt = Date.now()
     const unsentPtyIds = await this.claudePtyIdsWithUnsentText(change)
-    const accounts = this.accounts.getClaudeAccountsSnapshot('folders')
+    const accounts = this.host.getAccountsWithFolders()
     // The window hears its own switches directly: after one, this notice would restart terminals on the selected account.
     if (getSelectedClaudeAccountIdInState(accounts, change.target) === change.after.accountId) {
-      this.notifier?.accountSelectedElsewhere?.('claude', {
+      this.host.getNotifier()?.accountSelectedElsewhere?.('claude', {
         ...change,
         unsentPtyIds,
         promptsReadAt
@@ -54,17 +71,19 @@ export abstract class OrcaRuntimeWithClaudeAccountSwitchWindowNotice extends Orc
     const { fromAccountId, toAccountId } = claudeHostAccountSwitch(change)
     if (
       fromAccountId === toAccountId ||
-      this.store?.getSettings().claudeAccountSwitchRunningSessions === 'keep'
+      this.host.getSettings()?.claudeAccountSwitchRunningSessions === 'keep'
     ) {
       return []
     }
-    const claudePtys = this.listConnectedPtys().filter((pty) => this.runsClaudeWithHostLogin(pty))
+    const claudePtys = this.moves
+      .listConnectedPtys()
+      .filter((pty) => this.runsClaudeWithHostLogin(pty))
     const unsent = await mapWithConcurrency(
       claudePtys,
       PROMPT_READ_CONCURRENCY,
       async ({ ptyId }) => {
         await yieldToEventLoop()
-        return (await this.readUnsentText(ptyId)) === false ? [] : [ptyId]
+        return (await this.host.readUnsentText(ptyId)) === false ? [] : [ptyId]
       }
     )
     return unsent.flat()
@@ -75,7 +94,7 @@ export abstract class OrcaRuntimeWithClaudeAccountSwitchWindowNotice extends Orc
     return (
       pty.connectionId === null &&
       !isRemoteRuntimePtyId(pty.ptyId) &&
-      (this.getPaneTerminalAgent(pty.ptyId) === 'claude' || this.claudePaneOf(pty) !== null)
+      (this.host.runsClaude(pty.ptyId) || this.moves.paneOf(pty) !== null)
     )
   }
 }

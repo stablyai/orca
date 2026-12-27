@@ -3,7 +3,7 @@ import {
   canParkTerminalWorktreeRenderers,
   type ActivationSpawnSettled,
   type ColdParkableTerminalTab
-} from './terminal-hidden-view-parking'
+} from '@/store/terminals/parking/terminal-hidden-view-parking'
 
 export function canManuallyParkTerminalWorktreeRenderers(args: {
   worktreeId: string

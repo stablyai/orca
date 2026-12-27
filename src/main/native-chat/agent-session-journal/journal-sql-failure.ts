@@ -7,7 +7,7 @@ import { AgentSessionAttachmentExpiredError } from '../agent-session-attachments
 import {
   JournalHostFactsNeededError,
   type JournalHostFactsNeeded
-} from './journal-writer-host-facts'
+} from './writing/journal-writer-host-facts'
 import {
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError
@@ -142,6 +142,18 @@ function restoreFailure(error: JournalSqlFailure): Error {
     }
   }
   return Object.assign(new Error(error.message), error)
+}
+
+export const JOURNAL_READER_START_TIMEOUT_CODE = 'journal_reader_start_timeout'
+export const JOURNAL_READER_START_TIMEOUT_MS = 10_000
+
+export function journalReaderStartTimeoutError(): Error {
+  return Object.assign(
+    new Error(`journal SQL reader did not open within ${JOURNAL_READER_START_TIMEOUT_MS} ms`),
+    {
+      code: JOURNAL_READER_START_TIMEOUT_CODE
+    }
+  )
 }
 
 export type JournalWriterSettled<T = unknown> = { value: T } | { failure: JournalSqlFailure }

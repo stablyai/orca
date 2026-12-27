@@ -3,7 +3,7 @@ import { useListedDomainParserReady } from '@/components/tab-bar/create-entry/ta
 import {
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
   queueBrowserFocusRequest
-} from '@/components/browser-pane/host-guest/input/browser-focus'
+} from '@/lib/browser/navigation/browser-focus'
 import { captureCmdJActiveGroupSnapshot } from '@/components/cmd-j/quick-action-context'
 import { usePaletteFallbackFocus } from '@/components/cmd-j/palette-focus-restore-target'
 import {

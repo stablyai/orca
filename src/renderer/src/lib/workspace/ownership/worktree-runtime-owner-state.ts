@@ -1,3 +1,8 @@
+import {
+  selectDetectedWorktreesByRepo,
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -51,3 +56,24 @@ export const workspaceOwnerKeys = [
   'removedRuntimeEnvironmentIds',
   'wslMovedProjects'
 ] as const satisfies readonly (keyof WorktreeRuntimeOwnerState)[]
+
+export function workspaceOwnerInputs(
+  state: WorktreeRuntimeOwnerState,
+  worktreeOwners: unknown = selectWorktreesByRepo(state)
+): unknown[] {
+  return [
+    state.repos,
+    worktreeOwners,
+    selectDetectedWorktreesByRepo(state),
+    selectFolderWorkspaces(state),
+    state.projectGroups,
+    state.runtimeEnvironments,
+    state.runtimeEnvironmentCatalogHydrated,
+    state.settings,
+    state.restoredRuntimeHostIdByWorkspaceSessionKey,
+    state.removedRuntimeEnvironmentIds,
+    state.wslMovedProjects,
+    state.activeWorktreeId,
+    state.activeWorkspaceExecutionHostId
+  ]
+}

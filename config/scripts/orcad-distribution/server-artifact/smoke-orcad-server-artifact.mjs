@@ -2,7 +2,7 @@
 // Installs a server-only tarball the documented way, starts `orca serve --recipe-json`, then pairs a
 // second CLI profile with the printed code. Uses only node: builtins so the archive's own Node can run it
 // on an image that has nothing else.
-//   node smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz
+//   node smoke-orcad-server-artifact.mjs --archive out/orca-server/orca-server-linux-x64.tar.gz [--browser /usr/bin/google-chrome]
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -14,10 +14,11 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  rmSync
+  rmSync,
+  statSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 
 const argv = process.argv.slice(2)
 const archiveArg = argv[argv.indexOf('--archive') + 1]
@@ -25,6 +26,15 @@ if (!argv.includes('--archive') || !archiveArg) {
   fail('Usage: smoke-orcad-server-artifact.mjs --archive <orca-server-*.tar.gz>')
 }
 const archive = resolve(archiveArg)
+/** A Chromium for the server to drive, which it can do only with the bundled driver. */
+const browser = argv.includes('--browser') ? argv[argv.indexOf('--browser') + 1] : null
+if (
+  browser !== null &&
+  !(browser && isAbsolute(browser) && statSync(browser, { throwIfNoEntry: false })?.isFile())
+) {
+  fail(`--browser needs the full path of a browser program, not ${JSON.stringify(browser ?? '')}`)
+}
+const BROWSER_START_LIMIT_MS = 60_000
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')
@@ -136,6 +146,32 @@ try {
     assert(hostPid !== null, `no running orca-terminal-host under ${install}`)
     console.log(`PASS smoke terminal ${handle} running on orca-terminal-host pid ${hostPid}`)
   }
+  if (browser) {
+    const ask = (...args) => {
+      const command = [orca, '--pairing-code', pairingCode, 'browser', ...args]
+      const target = ['--worktree', `path:${projectRoot}`, '--json']
+      return run([...command, ...target], clientProfile, { timeout: 90_000 })
+    }
+    const answered = (name, done) => {
+      assert(done.status === 0, `browser ${name} failed:\n${done.stderr}\n${done.stdout}`)
+      return done.stdout
+    }
+    // The server answers browser_unavailable after 10 s while a slow browser is still starting.
+    const asked = Date.now()
+    let tries = 1
+    let tab = ask('tab', 'create', '--url', 'about:blank')
+    while (isBrowserUnavailable(tab) && Date.now() - asked < BROWSER_START_LIMIT_MS) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
+      tries++
+      tab = ask('tab', 'create', '--url', 'about:blank')
+    }
+    const took = `${Date.now() - asked} ms, ${tries} ${tries === 1 ? 'try' : 'tries'}`
+    answered(`tab (${took})`, tab)
+    console.log(`PASS the server opened a browser tab in ${took}`)
+    const answer = answered('eval', ask('eval', '--expression', "'smoke' + 6 * 7"))
+    assert(answer.includes('smoke42'), `the page answered: ${answer}`)
+    console.log('PASS the server drove a browser with its bundled driver')
+  }
 } finally {
   stopServersFrom(install)
   // SIGKILLed servers can still be exiting and writing while the larger install tree is removed.
@@ -162,6 +198,9 @@ function run(command, profile, { timeout = 30_000 } = {}) {
     const env = { ...process.env, ORCA_USER_DATA_PATH: profile, ORCA_BACKGROUND_LAUNCH: '1' }
     delete env.ORCA_TERMINAL_HOST_BIN
     delete env.ORCA_USE_RUST_PTY_HOST
+    if (browser) {
+      env.ORCA_BROWSER_EXECUTABLE = browser
+    }
     const result = spawnSync(program, args, {
       cwd: projectRoot,
       encoding: 'utf8',
@@ -172,6 +211,14 @@ function run(command, profile, { timeout = 30_000 } = {}) {
     return { ...result, stderr: readFileSync(log, 'utf8').slice(-4000) }
   } finally {
     closeSync(fd)
+  }
+}
+
+function isBrowserUnavailable(done) {
+  try {
+    return JSON.parse(done.stdout).error?.code === 'browser_unavailable'
+  } catch {
+    return false
   }
 }
 

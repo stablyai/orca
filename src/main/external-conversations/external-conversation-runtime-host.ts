@@ -1,7 +1,7 @@
 // The runtime's own chats, bots and workers, as the conversation seam reaches them.
 import type { AgentChildWorkRecord } from '../../shared/agent-status/child-work/agent-status-child-work'
 import { summarizeLiveBackgroundWork } from '../../shared/agent-status/child-work/agent-background-work'
-import { runtimeBotConversations } from '../bots/bot-conversations'
+import { runtimeBotConversations } from '../bots/chats/bot-conversations'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { runtimeChatHost } from './external-conversation-chat'

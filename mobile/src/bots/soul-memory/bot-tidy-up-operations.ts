@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BotTidyUpViewSchema } from '../../../../src/shared/bots/bot-tidy-up'
+import { BotTidyUpViewSchema } from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 

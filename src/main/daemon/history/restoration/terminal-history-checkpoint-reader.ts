@@ -6,6 +6,7 @@ import { isValidTerminalHistorySize } from './terminal-history-dimensions'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import type { TerminalModes } from '../../protocol/terminal-modes'
 import { parseTerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
+import { isNonNegativeSafeInteger } from '#shared/validation/non-negative-safe-integer'
 
 export type TerminalHistoryCheckpointRead =
   | { status: 'missing' }
@@ -77,8 +78,4 @@ function isTerminalModes(value: unknown): value is TerminalModes {
     (modes.sgrMousePixelsMode === undefined || typeof modes.sgrMousePixelsMode === 'boolean') &&
     (modes.kittyKeyboardFlags === undefined || isNonNegativeSafeInteger(modes.kittyKeyboardFlags))
   )
-}
-
-function isNonNegativeSafeInteger(value: unknown): value is number {
-  return Number.isSafeInteger(value) && (value as number) >= 0
 }
