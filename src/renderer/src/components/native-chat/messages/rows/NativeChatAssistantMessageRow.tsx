@@ -132,7 +132,7 @@ export function NativeChatAssistantMessageRow({
         />
       ) : null}
       {quiet.nothingToReport ? (
-        <p className="text-xs text-chat-foreground-faint">
+        <p className="text-sm leading-(--chat-prose-line-height) text-chat-foreground-faint">
           {t('bots.chat.nothingToReport', 'Nothing to report')}
         </p>
       ) : null}
