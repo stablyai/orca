@@ -1,9 +1,7 @@
 import type { ComposerGroups } from './composer-groups'
 import { useState, useRef, useEffect, useCallback } from 'react'
-import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceCreateErrorDisplay } from '@/lib/workspace/creation/workspace-create-error-format'
 import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
-import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
 import type {
   SmartGitHubPrStartPointSelection,
@@ -25,10 +23,6 @@ export function useComposerAsyncState(
   const { selectedRepo, selectedRepoConnectionId } = groups.runtimeTargetSelection
   const { draftLinkedWorkItemSeed, initialLinkedWorkItemSeed, name, note, setName } =
     groups.sourceContextState
-
-  const [yamlHooks, setYamlHooks] = useState<OrcaHooks | null>(null)
-
-  const [checkedHooksContextKey, setCheckedHooksContextKey] = useState<string | null>(null)
 
   const [setupDecision, setSetupDecision] = useState<'run' | 'skip' | null>(null)
 
@@ -118,20 +112,11 @@ export function useComposerAsyncState(
 
   const selectedRepoConnectionIdRef = useRef(selectedRepoConnectionId)
 
-  // Why: compare the full host-aware identity before linking a pasted PR URL to this repo.
-  const [selectedRepoSlug, setSelectedRepoSlug] = useState<GitHubRepositoryIdentity | null>(null)
-
-  const selectedRepoPath = selectedRepo?.path
-
   useEffect(() => {
     selectedRepoConnectionIdRef.current = selectedRepoConnectionId
   }, [selectedRepoConnectionId])
 
   return {
-    yamlHooks,
-    setYamlHooks,
-    checkedHooksContextKey,
-    setCheckedHooksContextKey,
     setupDecision,
     setSetupDecision,
     creating,
@@ -158,9 +143,6 @@ export function useComposerAsyncState(
     smartSourceSelectionRef,
     composerRef,
     nameInputRef,
-    selectedRepoConnectionIdRef,
-    selectedRepoSlug,
-    setSelectedRepoSlug,
-    selectedRepoPath
+    selectedRepoConnectionIdRef
   }
 }

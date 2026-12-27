@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { canPinProjectHostSetup } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
 import type { ComposerGroups } from '../composer-groups'
+import { sparsePresetCacheKey } from '@/store/slices/worktrees/create/sparse-presets'
 import { pickerRepos } from '../../../../../shared/project/catalog/hidden-projects'
 
 export function useDraftTargetSync(
@@ -32,6 +33,7 @@ export function useDraftTargetSync(
     isProjectGroupTarget,
     repoId,
     selectedRepo,
+    selectedRepoExecutionHostId,
     selectedRepoIsGit,
     selectedWorkspaceTarget
   } = groups.runtimeTargetSelection
@@ -163,14 +165,18 @@ export function useDraftTargetSync(
     if (!repoId || !selectedRepoIsGit || selectedRepo?.connectionId) {
       return
     }
-    if (sparsePresetsByRepo[repoId] !== undefined) {
+    if (
+      !selectedRepoExecutionHostId ||
+      sparsePresetsByRepo[sparsePresetCacheKey(repoId, selectedRepoExecutionHostId)] !== undefined
+    ) {
       return
     }
-    void fetchSparsePresets(repoId)
+    void fetchSparsePresets(repoId, selectedRepoExecutionHostId)
   }, [
     fetchSparsePresets,
     repoId,
     selectedRepo?.connectionId,
+    selectedRepoExecutionHostId,
     selectedRepoIsGit,
     sparsePresetsByRepo
   ])
