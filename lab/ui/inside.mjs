@@ -150,6 +150,7 @@ const TRACE = `function (fix) {
   const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
   let newest = -1
   wrap(s, 'replayDataCallback', (d, m) => {
+    if (typeof m?.snapshotSeq === 'number') newest = Math.max(newest, m.snapshotSeq)
     add('image arrives', m?.snapshotSeq ?? null, d.length, nums(d))
     const q = s.reattachDeferral.queue
     if (fix && q && typeof m?.snapshotSeq === 'number') {
@@ -157,6 +158,16 @@ const TRACE = `function (fix) {
       for (const c of kept) q.enqueue(c)
     }
   })
+  let making = null
+  const apply = s.applyMainBufferSnapshot
+  s.applyMainBufferSnapshot = function (snap) { add('own repaint asked', snap.seq ?? null); making = snap; try { return apply.apply(this, arguments) } finally { making = null } }
+  const c = s.structuralReplayCoordinator
+  const run = c.run
+  c.run = function (f, o) {
+    const snap = making
+    if (!snap) return run.call(this, f, o)
+    return run.call(this, () => { if (fix && typeof snap.seq === 'number' && snap.seq < newest) { add('own repaint is older, skipped', snap.seq, newest); return } return f() }, o)
+  }
   wrap(s, 'dataCallback', (d, m) => add(s.reattachDeferral.active ? 'live, held' : 'live', m?.seq ?? null, d.length, nums(d)))
   wrap(s, 'markHiddenOutputRestoreAfterGap', () => add('restore: gap'))
   wrap(s, 'markHiddenOutputRestoreNeeded', () => add('restore: needed'))
@@ -214,4 +225,3 @@ export function inServer(container) {
     })
   )
 }
-// again

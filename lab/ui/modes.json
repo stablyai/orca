@@ -1,8 +1,1 @@
-[
-  "node-flood",
-  "node-b-flood",
-  "node-c-flood",
-  "node-fix-flood",
-  "node-fix-b-flood",
-  "node-fix-c-flood"
-]
+["node-fix-flood", "node-fix-b-flood"]

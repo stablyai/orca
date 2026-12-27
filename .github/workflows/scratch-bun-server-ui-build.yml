@@ -22,6 +22,7 @@ jobs:
         with: { path: scratch, persist-credentials: false }
       - id: env
         run: cat scratch/lab/build.env >> "$GITHUB_OUTPUT"
+      - run: cp scratch/lab/host-fix.patch ../lab-host-fix.patch
       - uses: actions/checkout@v6
         with: { ref: '${{ steps.env.outputs.COMMIT }}', persist-credentials: false }
       - uses: ./.github/actions/install-node-dependencies
@@ -34,7 +35,7 @@ jobs:
           no-cache: true
       - name: Stamp the hourly version
         env: { VERSION: '${{ steps.env.outputs.VERSION }}' }
-        run: npm pkg set version="$VERSION" && git rev-parse HEAD
+        run: npm pkg set version="$VERSION" && git rev-parse HEAD && git apply -v ../lab-host-fix.patch && git diff --stat
       - name: Build the native helpers
         run: |
           set -euo pipefail

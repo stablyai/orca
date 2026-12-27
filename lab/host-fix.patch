@@ -1,0 +1,16 @@
+diff --git i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts w/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
+index 47ae39e9d3f..e41e999765f 100644
+--- i/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
++++ w/src/main/runtime/rpc/methods/terminal/terminal-multiplex-slot-frames.ts
+@@ -290,6 +290,11 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection):
+         }
+         stream.pendingOutputBytes = 0
+         stream.pendingOutputOverflowed = false
++        if (!shouldFlushPendingOutput && !stream.outputPaused) {
++          // The program may never print again, so the dropped end is owed a recovery image now.
++          stream.ackPendingOutputOverflowed = true
++          state.flushAckPendingOutput(stream)
++        }
+         stream.outputBatcher.flush()
+         // Apply resize parked during buffering now or it waits until the viewer resizes again.
+         if (
