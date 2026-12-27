@@ -217,6 +217,7 @@ const restartHolds: Record<Exclude<Refusal, TerminalHoldReason>, TerminalHoldRea
   error: 'move_error',
   disabled: 'superseded',
   not_eligible: 'superseded',
+  workspace_pinned: 'superseded',
   stale_pane: 'superseded',
   worker_unavailable: 'superseded',
   turn_started: 'superseded',

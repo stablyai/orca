@@ -43,7 +43,14 @@ export type AutomaticPaneMoveResult =
   | { moved: true; ptyId?: string; followupAccepted?: Promise<boolean> }
   | {
       moved: false
-      reason: Refusal | 'disabled' | 'cannot_follow' | 'not_eligible' | 'kept_old_account' | 'error'
+      reason:
+        | Refusal
+        | 'disabled'
+        | 'cannot_follow'
+        | 'workspace_pinned'
+        | 'not_eligible'
+        | 'kept_old_account'
+        | 'error'
     }
 
 type MoveOptions = {
