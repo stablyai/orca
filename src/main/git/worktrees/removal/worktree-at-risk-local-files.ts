@@ -218,14 +218,15 @@ async function listAutostashedPaths(
       return []
     }
     const { stdout } = await gitExecFileAsync(
-      ['diff-tree', '-r', '-z', '--name-only', '--no-renames', `${stash}^1`, stash, '--'],
+      // -m also compares with the stashed index, for staged edits the file on disk no longer had.
+      ['diff-tree', '-m', '-r', '-z', '--name-only', '--no-renames', '--no-commit-id', stash, '--'],
       {
         ...gitReadOptionsForWorktree(worktreePath, options),
         admissionTier: options.admissionTier ?? 'background',
         timeout: timeoutMs
       }
     )
-    return stdout.split('\0').filter(Boolean)
+    return [...new Set(stdout.split('\0').filter(Boolean))]
   } catch (error) {
     if (options.signal?.aborted) {
       throw error

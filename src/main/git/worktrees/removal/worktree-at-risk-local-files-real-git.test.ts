@@ -116,12 +116,20 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     git(['commit', '-qm', 'main'], mainPath)
     const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: mainPath, encoding: 'utf8' })
     await writeFile(join(worktreePath, readme), 'unsaved\n')
+    const stagedOnly = join(worktreePath, 'src', 'App', 'App.csproj')
+    await writeFile(stagedOnly, 'staged\n')
+    git(['add', '.'], worktreePath)
+    await writeFile(stagedOnly, '<Project />\n')
     expect(() => git(['rebase', '--autostash', base.trim()], worktreePath)).toThrow()
     await writeFile(join(worktreePath, 'conflict.txt'), 'main\n')
     git(['add', '.'], worktreePath)
 
     await expect(
       readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
-    ).resolves.toMatchObject({ count: 1, paths: ['tools/README.md'], complete: true })
+    ).resolves.toMatchObject({
+      count: 2,
+      paths: ['tools/README.md', 'src/App/App.csproj'],
+      complete: true
+    })
   })
 })
