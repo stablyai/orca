@@ -27,9 +27,9 @@ const BOLD = new RegExp(
   'gs'
 )
 // Italics beside a quotation mark, dash or bracket: `"*Dune*"`. They hold no quotation mark and start
-// and end with a letter or digit, so quoted globs (`"*.ts" or "test*"`) stay text.
+// and end with a letter or digit, so quoted globs (`"*.ts" or "test*"`) stay text, as do URLs.
 const PUNCTUATED_ITALIC = new RegExp(
-  String.raw`(?<=^|[\s(["'“‘«„—–:,…（「『《【，。、：；！？])([*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"“”']|(?<=\p{L})['](?=\p{L}))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'”’»“—–\-.,!?:;…）」』》】，。、：；！？])`,
+  String.raw`(?<=^|[\s(["'“‘«„—–:,…（「『《【，。、：；！？])([*_])(?<!:\/\/[\w\-.~:/?#@!$&()*+,;=%[\]]*)(?=[\p{L}\p{N}])((?:(?!\1)[^"“”„'‘’«»「」『』]|(?<=\p{L})['’](?=\p{L})|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'”’»“—–\-.,!?:;…）」』》】，。、：；！？])`,
   'gu'
 )
 
