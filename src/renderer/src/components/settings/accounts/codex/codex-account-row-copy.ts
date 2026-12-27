@@ -44,7 +44,8 @@ export function codexAccountRowCopy({
   ])
   return {
     name,
-    facts: accountFacts([namedEmail, detail, plan]),
+    facts: accountFacts([detail, plan]),
+    email: namedEmail,
     status: needsReauthentication
       ? t(
           'auto.components.settings.AccountsPane.3d245ef7d9',

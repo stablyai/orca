@@ -16,6 +16,8 @@ const TAG_VARIANTS = {
   attention: 'accountAttentionTag'
 } as const
 
+const NO_FACTS: readonly string[] = []
+
 /** A small tag after an account card's name: its runtime or a sign-in to fix. */
 export function AccountCardTag({
   tone,
@@ -59,7 +61,8 @@ export function AccountCard({
   editing = false,
   renaming = false,
   attention,
-  facts,
+  facts = NO_FACTS,
+  email,
   detail,
   info,
   usage,
@@ -83,6 +86,8 @@ export function AccountCard({
   attention?: boolean | string
   /** Who the account belongs to and its plan, on one line under its name. */
   facts?: readonly string[]
+  /** The email of an account shown by another name; it ends that line and is cut first. */
+  email?: string | null
   detail?: React.ReactNode
   info?: React.ReactNode
   usage?: React.ReactNode
@@ -126,7 +131,7 @@ export function AccountCard({
       data-settings-row=""
       data-current={active || undefined}
       data-paused={paused || undefined}
-      data-detail={detail || facts?.length ? '' : undefined}
+      data-detail={detail || facts.length || email ? '' : undefined}
       className="group/account-card @container relative min-w-0 py-2 pl-6"
     >
       {orderHandle ?? (paused && !active ? <PausedAccountMark /> : null)}
@@ -185,10 +190,11 @@ export function AccountCard({
               {name}
             </div>
           )}
-          {facts?.length ? (
+          {facts.length || email ? (
             <AccountFactsLine
               facts={facts}
-              hover={factsCut ? facts.join(' | ') : null}
+              email={email}
+              hover={factsCut ? [...facts, ...(email ? [email] : [])].join(' | ') : null}
               measure={measureFacts}
             />
           ) : null}

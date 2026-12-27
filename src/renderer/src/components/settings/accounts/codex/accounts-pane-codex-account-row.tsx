@@ -171,6 +171,7 @@ export function renderCodexAccountRow(
         t('auto.components.settings.AccountsPane.589eba1eee', 'Needs re-auth')
       }
       facts={copy.facts}
+      email={copy.email}
       detail={copy.status}
       info={
         <>
