@@ -3047,6 +3047,14 @@ html.native-shell body > .status-bar-change-notice-card {
   transition: background 150ms;
 }
 
+.titlebar-left-button {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-right: 0;
+  padding: 4px;
+}
+
 .titlebar-icon-button:hover {
   background: var(--accent);
   color: var(--foreground);
