@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { isQuietBotResult, quietBotAnswer } from './bot-quiet-result'
 import type { NativeChatMessage } from './native-chat/native-chat-types'
 import { nativeChatQuietAnswers } from './native-chat/transcript/turns/native-chat-acting-turns'
-import { nativeChatUndrawnQuietAnswers } from './native-chat/transcript/turns/native-chat-quiet-turns'
+import {
+  nativeChatQuietTurns,
+  nativeChatUndrawnQuietAnswers
+} from './native-chat/transcript/turns/native-chat-quiet-turns'
 
 it('reads a message as only the marker however the model dressed it', () => {
   for (const text of ['NO_REPLY', '\n\nNO_REPLY\n', '**NO_REPLY.**', '`NO_REPLY`!']) {
@@ -138,7 +141,12 @@ it.each([
 })
 
 it('holds back only the reply still being written, while it may be exactly the marker', () => {
-  const leftOut = (texts: string[], working = true, thought = false): number[] => {
+  const leftOut = (
+    texts: string[],
+    working = true,
+    thought = false,
+    botAnswers = false
+  ): number[] => {
     const rows = texts.map((text, at): NativeChatMessage => {
       const blocks = ['', text].map((each) => ({ type: 'text' as const, text: each }))
       return { id: `${at}`, role: 'assistant', blocks, timestamp: at, source: 'hook' }
@@ -148,14 +156,16 @@ it('holds back only the reply still being written, while it may be exactly the m
     }
     const none = new Set<string>()
     const keys = rows.map(() => 't')
-    const turns = { ...nativeChatQuietAnswers(rows, keys, {}), automationTurns: none }
+    const turns = { ...nativeChatQuietAnswers(rows, keys, { botAnswers }), automationTurns: none }
     return [...nativeChatUndrawnQuietAnswers(rows, keys, { ...turns, working: () => working })]
   }
   // A finished reply shows as soon as a newer one starts.
   expect(leftOut(['NO', 'N'])).toEqual([1])
   // The marker never shows on its way in; a settled turn hides it on its own.
-  expect([leftOut(['**NO_']), leftOut(['NO_REPLY\n**NO_REPLY**'])]).toEqual([[0], [0]])
-  expect(leftOut(['NO_REPLY\n  NO_'])).toEqual([0])
+  expect([leftOut(['NO_']), leftOut(['NO_REPLY\n'])]).toEqual([[0], [0]])
+  // A bot's may be dressed or stacked.
+  expect(leftOut(['**NO_'], true, false, true)).toEqual([0])
+  expect(leftOut(['NO_REPLY\n  NO_'], true, false, true)).toEqual([0])
   // A thought after it ends the reply: the whole marker stays out, a real reply shows.
   expect([leftOut(['NO_REPLY'], true, true), leftOut(['NO'], true, true)]).toEqual([[0], []])
   // A real reply shows once its words or its turn's end rule the marker out.
@@ -181,6 +191,32 @@ describe('outside a bot chat', () => {
     const row = { botAnswer: false, streaming: false, inAutomationTurn: false, inActingTurn: true }
     expect(quietBotAnswer('NO_REPLY.md', row).words).toBe('NO_REPLY.md')
     expect(undrawn(['NO_REPLY.md', 'NO_REPLY=false'], 't')).toEqual([])
+  })
+
+  it('keeps a real answer that starts with the marker in a turn nobody typed', () => {
+    const mail: NativeChatMessage = {
+      id: 'mail',
+      role: 'user',
+      blocks: [{ type: 'text', text: 'Which file?' }],
+      timestamp: 0,
+      source: 'transcript',
+      orcaNotice: 'card-answer'
+    }
+    const answer: NativeChatMessage = {
+      ...mail,
+      id: 'answer',
+      role: 'assistant',
+      orcaNotice: undefined,
+      blocks: [{ type: 'text', text: 'NO_REPLY.md' }]
+    }
+    const status = { startedAt: 0, thinking: false, workedSeconds: 1 }
+    const quiet = nativeChatQuietTurns(
+      [mail, answer],
+      ['mail', 'mail'],
+      { mail: status },
+      () => false
+    )
+    expect(quiet.turns.size).toBe(0)
   })
 
   it('never drops an answer whose turn is unknown for a later one', () => {

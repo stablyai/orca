@@ -1,4 +1,5 @@
 import {
+  isExactQuietMarker,
   isQuietBotResult,
   mayEndAsQuietMarker,
   quietBotSaysNothingToReport
@@ -187,8 +188,9 @@ export function nativeChatQuietTurns(
   turnKeys: readonly (string | undefined)[],
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>,
   keepsTurn: (turnKey: string) => boolean,
-  { botChat = false }: { botChat?: boolean } = {}
+  { botChat = false, botAnswers = botChat }: { botChat?: boolean; botAnswers?: boolean } = {}
 ): { rows: ReadonlySet<number>; turns: ReadonlySet<string> } {
+  const isMarker = botAnswers ? isQuietBotResult : isExactQuietMarker
   const excluded = new Set<string>()
   const markerEnds = new Set<string>()
   const usedTools = new Set<string>()
@@ -212,9 +214,9 @@ export function nativeChatQuietTurns(
     if (facts.hasVisibleOutput || message.orcaNotice === 'bot-created') {
       notSilentToolOnly.add(key)
     }
-    if (facts.reply === 'marker') {
+    if (facts.reply === 'marker' && isMarker(deriveNativeChatRowContent(message.blocks).markdown)) {
       markerEnds.add(key)
-    } else if (facts.reply === 'prose') {
+    } else if (facts.reply) {
       markerEnds.delete(key)
       notSilentToolOnly.add(key)
     }
@@ -252,7 +254,7 @@ export function nativeChatQuietTurns(
     }
   }
   for (const [key, turnRows] of byTurn) {
-    if (nativeChatTurnHasReportBeforeMarker(turnRows)) {
+    if (nativeChatTurnHasReportBeforeMarker(turnRows, isMarker)) {
       turns.delete(key)
     }
   }
@@ -301,11 +303,12 @@ const NO_ROWS: ReadonlySet<number> = new Set()
 const MAX_DRESSED_MARKER = 64
 
 /** Whether a reply's whole text may still become the quiet marker. */
-export function nativeChatReplyMayEndQuiet({ role, blocks }: NativeChatMessage): boolean {
+export function nativeChatReplyMayEndQuiet(row: NativeChatMessage, botAnswer: boolean): boolean {
+  const { role, blocks } = row
   return (
     role === 'assistant' &&
     blocks.every((block) => isTextBlock(block) && block.text.length <= MAX_DRESSED_MARKER) &&
-    mayEndAsQuietMarker(deriveNativeChatRowContent(blocks).markdown)
+    mayEndAsQuietMarker(deriveNativeChatRowContent(blocks).markdown, botAnswer)
   )
 }
 
@@ -314,7 +317,7 @@ export function nativeChatReplyMayEndQuiet({ role, blocks }: NativeChatMessage):
  *  unless the reply already is the whole marker. */
 function heldReply(
   rows: readonly NativeChatMessage[],
-  working: (index: number) => boolean
+  { working, botAnswers }: { working: (index: number) => boolean; botAnswers: boolean }
 ): number {
   const newest = rows.findLastIndex(
     (row) =>
@@ -325,7 +328,7 @@ function heldReply(
         !isNativeChatOrcaCard(row) &&
         nativeChatRowRendersContent(row.blocks))
   )
-  if (newest === -1 || !working(newest) || !nativeChatReplyMayEndQuiet(rows[newest]!)) {
+  if (newest === -1 || !working(newest) || !nativeChatReplyMayEndQuiet(rows[newest]!, botAnswers)) {
     return -1
   }
   const ended = rows.slice(newest + 1).some((row) => row.role === 'reasoning')
@@ -343,7 +346,7 @@ export function nativeChatUndrawnQuietAnswers(
     working: (index: number) => boolean
   }
 ): ReadonlySet<number> {
-  const held = heldReply(rows, turns.working)
+  const held = heldReply(rows, turns)
   const quiet = undrawnMarkerAnswers(rows, turnKeys, turns)
   return held === -1 || quiet.has(held) ? quiet : new Set([...quiet, held])
 }
