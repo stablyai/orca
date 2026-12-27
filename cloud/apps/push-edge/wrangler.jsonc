@@ -27,8 +27,10 @@
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["PushShard", "ProviderTokens", "ProviderRelay"] },
-    // PushShard saved the text of alerts. Deleting the class deletes all it ever stored.
-    { "tag": "v2", "new_sqlite_classes": ["AlertShard"], "deleted_classes": ["PushShard"] }
+    { "tag": "v2", "new_sqlite_classes": ["AlertShard"] },
+    // PushShard saved the text of alerts. Deleting the class deletes all it ever stored. A deployed
+    // Worker needs v2 live first: Cloudflare refuses to delete a class its last version still binds.
+    { "tag": "v3", "deleted_classes": ["PushShard"] }
   ],
   "vars": {
     "GATEWAY_ORIGIN": "http://127.0.0.1:8080",
