@@ -8,7 +8,10 @@ import type { RuntimeHostStatusOwner } from '../../../../shared/remote-runtime/h
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { runtimeEnvironmentConnectionPairingKey as getPairingKey } from '../connections/runtime-environment-capability-evidence'
 import { createRuntimeEnvironmentStatusOwner } from './runtime-environment-status-owner'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
+import {
+  isRuntimeEnvironmentHeldAtLaunch,
+  isRuntimeEnvironmentManuallyDisconnected
+} from '../connectivity/runtime-environment-manual-disconnect'
 import type * as Transports from '../connections/runtime-environment-request-connections'
 import { noteRuntimeEnvironmentTransportPublished } from '../connections/runtime-environment-transport-publication'
 
@@ -83,7 +86,7 @@ export function createRuntimeEnvironmentStatusOwnerRegistry({
       statusOwners.set(environment.id, cached)
       noteRuntimeEnvironmentTransportPublished(environment.id)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-        owner.dispose()
+        owner.dispose({ heldAtLaunch: isRuntimeEnvironmentHeldAtLaunch(environment.id) })
       }
     }
     return consume(environment, cached.owner)

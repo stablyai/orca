@@ -83,6 +83,7 @@ function MobileAgentSessionHistoryPanelContent({
   )
   const [query, setQuery] = useState('')
   const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
+  const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
   const [searchBarHeight, setSearchBarHeight] = useState(0)
   const insets = useSafeAreaInsets()
@@ -111,8 +112,15 @@ function MobileAgentSessionHistoryPanelContent({
   const issues = screenState.kind === 'ready' ? screenState.issues : EMPTY_ISSUES
   const sections = useMemo(
     () =>
-      buildMobileAgentHistorySections(sessions, { query, agents, sort, scope, scopeFilterPaths }),
-    [sessions, query, agents, sort, scope, scopeFilterPaths]
+      buildMobileAgentHistorySections(sessions, {
+        query,
+        agents,
+        sessionKind,
+        sort,
+        scope,
+        scopeFilterPaths
+      }),
+    [sessions, query, agents, sessionKind, sort, scope, scopeFilterPaths]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
@@ -212,6 +220,12 @@ function MobileAgentSessionHistoryPanelContent({
                 onClear={() => setQuery('')}
                 bottomInset={searchBarHeight}
               />
+            ) : sessionKind !== 'all' ? (
+              <MobileNoMatchState
+                onClear={() => setSessionKind('all')}
+                clearLabel={t('agentHistory.panel.showAllSessions', 'Show all session types')}
+                bottomInset={searchBarHeight}
+              />
             ) : !agentHistoryShowsEveryAgent(agents) ? (
               <MobileNoMatchState
                 onClear={() => setAgents(AiVault.AI_VAULT_AGENTS)}
@@ -251,6 +265,8 @@ function MobileAgentSessionHistoryPanelContent({
           sessions={sheetSessions}
           scope={scope}
           agents={agents}
+          sessionKind={sessionKind}
+          onSessionKindChange={setSessionKind}
           sort={sort}
           onScopeChange={onSelectScope}
           onAgentsChange={setAgents}

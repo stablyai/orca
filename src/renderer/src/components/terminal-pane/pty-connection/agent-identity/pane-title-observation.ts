@@ -1,13 +1,11 @@
 import { resolvePaneTitleDecision } from '../../titles/terminal-title-evidence'
 import { resolvePaneRendererPolicy } from '../../render-health/terminal-renderer-policy'
 import { useAppStore } from '@/store'
-import { shouldSeedCacheTimerOnInitialTitle } from '../../titles/cache-timer-seeding'
 import { resolveExplicitTerminalTitleAgentType } from '../../../../../../shared/agent-status/title/terminal-title-agent-type'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAgentTurn, PaneSessionBase } from '../pane-session-field-groups'
 
 export type PaneTitleObservation = {
-  hasConsideredInitialCacheTimerSeed: boolean
   onTitleChange: (
     title: string,
     rawTitle: string,
@@ -20,10 +18,7 @@ type PaneTitleObservationSession = PaneSessionBase &
   PaneTitleObservation &
   Pick<
     ConnectPanePtySession,
-    | 'paneForegroundAgentTracker'
-    | 'getPaneScopedRendererOwner'
-    | 'manager'
-    | 'allowInitialIdleCacheSeed'
+    'paneForegroundAgentTracker' | 'getPaneScopedRendererOwner' | 'manager'
   >
 
 export function installPaneTitleObservation(session: PaneTitleObservationSession): void {
@@ -60,20 +55,6 @@ export function installPaneTitleObservation(session: PaneTitleObservationSession
       if (!session.shouldSuppressTitleCompletionForFreshHook(decision.rawTitle, activeHookStatus)) {
         // Hooks retain active-turn authority while display titles change; stale idle frames cannot precede hook done.
         session.agentCompletionCoordinator.observeTitle(decision.rawTitle)
-      }
-    }
-    if (!session.hasConsideredInitialCacheTimerSeed) {
-      session.hasConsideredInitialCacheTimerSeed = true
-      const state = useAppStore.getState()
-      if (
-        shouldSeedCacheTimerOnInitialTitle({
-          rawTitle,
-          allowInitialIdleSeed: session.allowInitialIdleCacheSeed,
-          existingTimerStartedAt: state.cacheTimerByKey[session.cacheKey],
-          promptCacheTimerEnabled: state.settings?.promptCacheTimerEnabled ?? null
-        })
-      ) {
-        session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
       }
     }
   }
