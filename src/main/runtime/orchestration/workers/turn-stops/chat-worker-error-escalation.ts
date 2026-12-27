@@ -80,6 +80,39 @@ function movedOnSince(db: OrchestrationDb, dispatchId: string, seen: number | un
   return now !== null && now.generation !== seen && !now.fence?.startsWith(REQUEST_FENCE)
 }
 
+function readEffectiveWorkerPermission(sessionId: string): {
+  permissionMode?: ReturnType<typeof savedChatPermissionMode>
+  permissionPending: boolean
+} {
+  const host = getStructuredAgentSessionHost()
+  const sessionRecord = host?.deps.store.getRecord(sessionId)
+  const support = sessionRecord ? agentChatPermissionModes(sessionRecord.provider) : null
+  if (!sessionRecord || !support) {
+    return { permissionPending: false }
+  }
+  const saved = savedChatPermissionMode(support, sessionRecord.permissionMode)
+  const adapter = host?.deps.adapter
+  const launch = host?.reads?.childLaunchPermissionMode?.(sessionId)
+  const requiresAcquisition = adapter?.permissionModeRequiresAcquisition?.(sessionId, saved)
+  if (saved === 'own') {
+    const pending = requiresAcquisition ?? (launch !== undefined && launch !== 'own')
+    return { permissionMode: pending ? 'ask' : saved, permissionPending: pending }
+  }
+  const running = adapter?.runningPermissionMode?.(sessionId) ?? launch
+  const pending = requiresAcquisition === true || (running !== undefined && running !== saved)
+  return { permissionMode: pending ? 'ask' : saved, permissionPending: pending }
+}
+
+function readPersistedPoolId(startOptions: unknown): string | undefined {
+  return startOptions &&
+    typeof startOptions === 'object' &&
+    'quotaPool' in startOptions &&
+    typeof startOptions.quotaPool === 'string' &&
+    startOptions.quotaPool.length > 0
+    ? startOptions.quotaPool
+    : undefined
+}
+
 async function tryRecoverQuotaWorker(args: {
   db: OrchestrationDb
   dispatch: DispatchContextRow
@@ -88,23 +121,28 @@ async function tryRecoverQuotaWorker(args: {
   kind: string | undefined
   text: string
   resetsAt: number | undefined
+  isTurnSuperseded: () => boolean
   deps: WorkerTurnStopReportDeps
 }): Promise<boolean> {
-  const { db, dispatch, from, request, kind, text, resetsAt, deps } = args
+  const { db, dispatch, from, request, kind, text, resetsAt, isTurnSuperseded, deps } = args
   if (!deps.recoverWorkerQuotaExhaustion || db.workerStops.isWorkerStopRequested(dispatch.id)) {
     return false
   }
   const workerRow = db.workerDispatches.getWorkerDispatch(dispatch.id)
-  const settings = workerRow
-    ? workerSettings(workerStartOptions(workerRow.start_options))
+  const parsedStartOptions: unknown = workerRow
+    ? workerStartOptions(workerRow.start_options)
     : undefined
-  const selection = settings?.runtime ?? settings?.configured ?? settings?.requested
-  const sessionRecord = getStructuredAgentSessionHost()?.deps.store.getRecord(request.sessionId)
-  const support = sessionRecord ? agentChatPermissionModes(sessionRecord.provider) : null
-  const permissionMode =
-    sessionRecord && support
-      ? savedChatPermissionMode(support, sessionRecord.permissionMode)
-      : undefined
+  const settings = parsedStartOptions ? workerSettings(parsedStartOptions) : undefined
+  const persistedPoolId = readPersistedPoolId(parsedStartOptions)
+  // Merge field-by-field so a runtime update carrying only effort never drops configured.model.
+  const interruptedModel =
+    settings?.runtime?.model ?? settings?.configured?.model ?? settings?.requested?.model
+  const interruptedEffort =
+    settings?.runtime?.effort ?? settings?.configured?.effort ?? settings?.requested?.effort
+  const { permissionMode, permissionPending } = readEffectiveWorkerPermission(request.sessionId)
+  const hasSessionRecord = Boolean(
+    getStructuredAgentSessionHost()?.deps.store.getRecord(request.sessionId)
+  )
   const recovery = await deps.recoverWorkerQuotaExhaustion({
     taskId: dispatch.task_id,
     dispatchId: dispatch.id,
@@ -112,9 +150,13 @@ async function tryRecoverQuotaWorker(args: {
     worktreeId: workerRow?.worktree_id ?? null,
     scopeId: dispatch.creator_orca_session_id ?? dispatch.run_id,
     interruptedAgent: request.agent,
-    ...(selection?.model ? { interruptedModel: selection.model } : {}),
-    ...(selection?.effort ? { interruptedEffort: selection.effort } : {}),
+    ...(interruptedModel ? { interruptedModel } : {}),
+    ...(interruptedEffort ? { interruptedEffort } : {}),
+    ...(persistedPoolId ? { interruptedPoolId: persistedPoolId } : {}),
     ...(permissionMode ? { permissionMode } : {}),
+    ...(permissionPending ? { permissionPending: true } : {}),
+    requireStructuredMode: hasSessionRecord,
+    isTurnSuperseded,
     failureKind: kind,
     failureText: text,
     ...(resetsAt !== undefined ? { resetsAtMs: resetsAt } : {}),
@@ -371,6 +413,12 @@ export async function escalateChatWorkerError(
           kind,
           text,
           resetsAt: limit?.resetsAt,
+          isTurnSuperseded: () =>
+            Boolean(
+              nextTurn?.aborted ||
+              request.turn?.superseded.aborted ||
+              movedOnSince(db, dispatch.id, seen.get(dispatch.id))
+            ),
           deps
         }))
       ) {

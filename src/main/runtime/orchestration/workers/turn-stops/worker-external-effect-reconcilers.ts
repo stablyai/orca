@@ -5,40 +5,28 @@ import type {
   ExternalEffectReconciler,
   ExternalEffectReconciliationResult
 } from './worker-external-effect-reconcile'
+import {
+  parseGitTarget,
+  reconcilePullRequest,
+  resolvePushRemoteUrl,
+  type CommandRunner,
+  type PullRequestProbe
+} from './worker-github-pr-reconcile'
+
+export type { CommandRunner, PullRequestProbe } from './worker-github-pr-reconcile'
 
 const MAX_PENDING_CHANGES = 200
 const COMMAND_TIMEOUT_MS = 15_000
-
-export type CommandRunResult = {
-  exitCode: number
-  stdout: string
-  stderr: string
-}
-
-export type CommandRunner = (
-  command: string,
-  args: readonly string[],
-  options: { cwd: string; timeoutMs: number }
-) => Promise<CommandRunResult>
-
-export type PullRequestProbeInput = {
-  worktreePath: string
-  branch: string
-  remote: string
-  remoteUrl: string
-  target?: string
-  reference?: string
-}
-
-export type PullRequestProbe = (
-  input: PullRequestProbeInput
-) => Promise<ExternalEffectReconciliationResult>
+const FULL_SHA_PATTERN = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/i
+const HEX_SHA_PREFIX_PATTERN = /^[0-9a-f]{7,64}$/i
 
 export type WorktreeCheckpointFacts = {
   branch?: string
   headSha?: string
   dirty?: boolean
   pendingChanges: string[]
+  trackingUpstream?: string
+  unregisteredEffects?: WorkerExternalEffect[]
 }
 
 export const defaultCommandRunner: CommandRunner = async (command, args, options) => {
@@ -60,21 +48,26 @@ export const defaultCommandRunner: CommandRunner = async (command, args, options
   }
 }
 
-/** Captures git branch, HEAD SHA, dirty state, and pending paths without blocking or throwing on folder workspaces. */
+/** Captures git branch, HEAD SHA, dirty state, pending paths, and tracking upstream safely. */
 export async function captureWorktreeCheckpointFacts(
   worktreePath: string | null | undefined,
-  runCommand: CommandRunner = defaultCommandRunner
+  runCommand: CommandRunner = defaultCommandRunner,
+  now = Date.now()
 ): Promise<WorktreeCheckpointFacts> {
   if (!worktreePath) {
     return { pendingChanges: [] }
   }
-  const [headResult, branchResult, statusResult] = await Promise.all([
+  const [headResult, branchResult, statusResult, upstreamResult] = await Promise.all([
     runCommand('git', ['rev-parse', 'HEAD'], { cwd: worktreePath, timeoutMs: COMMAND_TIMEOUT_MS }),
     runCommand('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd: worktreePath,
       timeoutMs: COMMAND_TIMEOUT_MS
     }),
     runCommand('git', ['status', '--porcelain=v1'], {
+      cwd: worktreePath,
+      timeoutMs: COMMAND_TIMEOUT_MS
+    }),
+    runCommand('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], {
       cwd: worktreePath,
       timeoutMs: COMMAND_TIMEOUT_MS
     })
@@ -94,40 +87,64 @@ export async function captureWorktreeCheckpointFacts(
           .slice(0, MAX_PENDING_CHANGES)
       : []
   const dirty = statusResult.exitCode === 0 ? pendingChanges.length > 0 : undefined
+  const trackingUpstream =
+    upstreamResult.exitCode === 0 ? upstreamResult.stdout.trim() || undefined : undefined
+  const unregisteredEffects: WorkerExternalEffect[] = []
+  if (trackingUpstream && headSha) {
+    const upstreamShaRes = await runCommand('git', ['rev-parse', trackingUpstream], {
+      cwd: worktreePath,
+      timeoutMs: COMMAND_TIMEOUT_MS
+    })
+    const upstreamSha = upstreamShaRes.exitCode === 0 ? upstreamShaRes.stdout.trim() : ''
+    if (upstreamSha && upstreamSha !== headSha) {
+      unregisteredEffects.push({
+        kind: 'git_push',
+        target: trackingUpstream,
+        status: 'uncertain',
+        reference: headSha,
+        note: `Local HEAD (${headSha.slice(0, 12)}) differs from tracking ref ${trackingUpstream} (${upstreamSha.slice(0, 12)}); verify push state before retrying.`,
+        observedAt: new Date(now).toISOString()
+      })
+    } else if (upstreamSha && upstreamSha === headSha) {
+      unregisteredEffects.push({
+        kind: 'git_push',
+        target: trackingUpstream,
+        status: 'confirmed',
+        reference: headSha,
+        note: `Local HEAD already matches tracking ref ${trackingUpstream}.`,
+        observedAt: new Date(now).toISOString()
+      })
+    }
+  }
   return {
     ...(branch ? { branch } : {}),
     ...(headSha ? { headSha } : {}),
     ...(dirty !== undefined ? { dirty } : {}),
-    pendingChanges
+    pendingChanges,
+    ...(trackingUpstream ? { trackingUpstream } : {}),
+    ...(unregisteredEffects.length > 0 ? { unregisteredEffects } : {})
   }
 }
 
-function parseRemoteAndBranch(
-  target: string | undefined,
-  currentBranch: string | undefined
-): { remote: string; branch: string } | null {
-  const trimmed = target?.trim()
-  if (trimmed) {
-    const refPart = trimmed.includes('#') ? trimmed.split('#').at(-1)!.trim() : trimmed
-    const slash = refPart.indexOf('/')
-    if (slash > 0 && slash < refPart.length - 1) {
-      return {
-        remote: refPart.slice(0, slash),
-        branch: refPart.slice(slash + 1).replace(/^refs\/heads\//, '')
-      }
-    }
-    return { remote: 'origin', branch: refPart.replace(/^refs\/heads\//, '') }
+async function resolveFullExpectedSha(
+  rawRef: string | undefined,
+  localSha: string,
+  worktreePath: string,
+  runCommand: CommandRunner
+): Promise<string | null> {
+  const candidate = rawRef?.trim() || localSha
+  if (FULL_SHA_PATTERN.test(candidate)) {
+    return candidate.toLowerCase()
   }
-  if (currentBranch) {
-    return { remote: 'origin', branch: currentBranch }
+  if (!HEX_SHA_PREFIX_PATTERN.test(candidate)) {
+    return null
   }
-  return null
-}
-
-function isGitHubRemoteUrl(remoteUrl: string): boolean {
-  return /(?:^https?:\/\/(?:www\.)?github\.com\/|^git@github\.com:|^ssh:\/\/git@github\.com\/)/i.test(
-    remoteUrl.trim()
-  )
+  const resolved = await runCommand('git', ['rev-parse', '--verify', `${candidate}^{commit}`], {
+    cwd: worktreePath,
+    timeoutMs: COMMAND_TIMEOUT_MS
+  })
+  const full = resolved.exitCode === 0 ? resolved.stdout.trim().toLowerCase() : ''
+  return FULL_SHA_PATTERN.test(full) ? full : null
 }
 
 async function reconcileGitPush(
@@ -148,19 +165,36 @@ async function reconcileGitPush(
       note: `Unable to read local HEAD commit: ${headRes.stderr.trim() || 'git failed'}`
     }
   }
-  const localSha = headRes.stdout.trim()
+  const localSha = headRes.stdout.trim().toLowerCase()
   const rawBranch = branchRes.exitCode === 0 ? branchRes.stdout.trim() : ''
   const currentBranch = rawBranch && rawBranch !== 'HEAD' ? rawBranch : undefined
-  const ref = parseRemoteAndBranch(effect.target, currentBranch)
-  if (!ref) {
+  const ref = parseGitTarget(effect.target, currentBranch)
+  if (!ref || !ref.branch) {
     return {
       status: 'uncertain',
       note: 'Cannot determine target remote branch for git push reconciliation.'
     }
   }
 
-  const expectedSha = effect.reference?.trim() || localSha
-  const lsRemote = await runCommand('git', ['ls-remote', '--heads', ref.remote, ref.branch], {
+  const pushUrl = await resolvePushRemoteUrl(ref.remote, worktreePath, runCommand)
+  if (!pushUrl) {
+    return { status: 'uncertain', note: `Remote ${ref.remote} has no readable push URL.` }
+  }
+  const expectedSha = await resolveFullExpectedSha(
+    effect.reference,
+    localSha,
+    worktreePath,
+    runCommand
+  )
+  if (!expectedSha) {
+    return {
+      status: 'uncertain',
+      note: `Expected push commit reference ${effect.reference ?? '(missing)'} cannot be resolved to a full commit SHA.`
+    }
+  }
+
+  const expectedFullRef = `refs/heads/${ref.branch}`
+  const lsRemote = await runCommand('git', ['ls-remote', '--heads', pushUrl, expectedFullRef], {
     cwd: worktreePath,
     timeoutMs: COMMAND_TIMEOUT_MS
   })
@@ -170,157 +204,66 @@ async function reconcileGitPush(
       note: `git ls-remote failed for ${ref.remote}/${ref.branch}: ${lsRemote.stderr.trim() || 'unreachable'}`
     }
   }
-  const lines = lsRemote.stdout
+  const exactMatches = lsRemote.stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-  if (lines.length === 0) {
+    .map((line) => line.split(/\s+/))
+    .filter((cols) => cols.length >= 2 && cols[1] === expectedFullRef)
+  if (exactMatches.length === 0) {
     return {
       status: 'not_started',
-      note: `Remote branch ${ref.remote}/${ref.branch} does not exist yet.`
+      note: `Remote ref ${expectedFullRef} does not exist yet on ${ref.remote}.`
     }
   }
-  const match = lines[0].split(/\s+/)
-  const remoteSha = match[0]
-  if (!remoteSha) {
-    return { status: 'uncertain', note: 'Malformed git ls-remote output.' }
+  if (exactMatches.length > 1) {
+    return {
+      status: 'uncertain',
+      note: `Multiple remote refs matched ${expectedFullRef} on ${ref.remote}.`
+    }
   }
-  if (remoteSha === expectedSha || remoteSha.startsWith(expectedSha)) {
+  const remoteSha = exactMatches[0][0].toLowerCase()
+  if (!FULL_SHA_PATTERN.test(remoteSha)) {
+    return { status: 'uncertain', note: 'Malformed git ls-remote SHA output.' }
+  }
+  if (remoteSha === expectedSha) {
     return {
       status: 'confirmed',
       reference: remoteSha,
-      note: `Remote ${ref.remote}/${ref.branch} already points to ${remoteSha.slice(0, 12)}.`
+      note: `Remote ${expectedFullRef} already points to ${remoteSha.slice(0, 12)}.`
     }
   }
-  const ancestor = await runCommand(
+  const remoteBehind = await runCommand(
     'git',
     ['merge-base', '--is-ancestor', remoteSha, expectedSha],
     { cwd: worktreePath, timeoutMs: COMMAND_TIMEOUT_MS }
   )
-  if (ancestor.exitCode === 0) {
+  if (remoteBehind.exitCode === 0) {
     return {
       status: 'not_started',
       reference: remoteSha,
-      note: `Remote ${ref.remote}/${ref.branch} is still at ancestor ${remoteSha.slice(0, 12)}.`
+      note: `Remote ${expectedFullRef} is still at ancestor ${remoteSha.slice(0, 12)}.`
+    }
+  }
+  if (remoteBehind.exitCode === 1) {
+    const remoteAhead = await runCommand(
+      'git',
+      ['merge-base', '--is-ancestor', expectedSha, remoteSha],
+      { cwd: worktreePath, timeoutMs: COMMAND_TIMEOUT_MS }
+    )
+    if (remoteAhead.exitCode === 0) {
+      return {
+        status: 'confirmed',
+        reference: remoteSha,
+        note: `Remote ${expectedFullRef} (${remoteSha.slice(0, 12)}) already contains ${expectedSha.slice(0, 12)}.`
+      }
     }
   }
   return {
     status: 'uncertain',
     reference: remoteSha,
-    note: `Remote ${ref.remote}/${ref.branch} (${remoteSha.slice(0, 12)}) diverged from ${expectedSha.slice(0, 12)}.`
+    note: `Remote ${expectedFullRef} (${remoteSha.slice(0, 12)}) diverged from or is unavailable relative to ${expectedSha.slice(0, 12)}.`
   }
-}
-
-async function defaultGitHubPullRequestProbe(
-  input: PullRequestProbeInput,
-  runCommand: CommandRunner
-): Promise<ExternalEffectReconciliationResult> {
-  if (!isGitHubRemoteUrl(input.remoteUrl)) {
-    return {
-      status: 'uncertain',
-      note: 'Automatic PR reconciliation supports GitHub remotes or an injected provider probe.'
-    }
-  }
-  const prList = await runCommand(
-    'gh',
-    [
-      'pr',
-      'list',
-      '--head',
-      input.branch,
-      '--state',
-      'all',
-      '--json',
-      'number,url,state,isDraft',
-      '--limit',
-      '5'
-    ],
-    { cwd: input.worktreePath, timeoutMs: COMMAND_TIMEOUT_MS }
-  )
-  if (prList.exitCode !== 0) {
-    return {
-      status: 'uncertain',
-      note: `PR query failed for branch ${input.branch}: ${prList.stderr.trim() || 'gh failed'}`
-    }
-  }
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(prList.stdout)
-  } catch {
-    return { status: 'uncertain', note: 'PR query returned invalid JSON.' }
-  }
-  if (!Array.isArray(parsed)) {
-    return { status: 'uncertain', note: 'PR query returned unexpected payload shape.' }
-  }
-  if (parsed.length === 0) {
-    return {
-      status: 'not_started',
-      note: `No pull request found for branch ${input.branch}.`
-    }
-  }
-  if (parsed.length > 1) {
-    return {
-      status: 'uncertain',
-      note: `Multiple pull requests (${parsed.length}) matched branch ${input.branch}.`
-    }
-  }
-  const pr: unknown = parsed[0]
-  if (typeof pr !== 'object' || pr === null || !('url' in pr) || typeof pr.url !== 'string') {
-    return { status: 'uncertain', note: 'PR query entry missing URL.' }
-  }
-  const number = 'number' in pr && typeof pr.number === 'number' ? pr.number : '?'
-  const state = 'state' in pr && typeof pr.state === 'string' ? pr.state : 'OPEN'
-  const isDraft = 'isDraft' in pr && pr.isDraft === true
-  const stateLabel = isDraft ? `${state} (draft)` : state
-  return {
-    status: 'confirmed',
-    reference: pr.url,
-    note: `Existing PR #${number} found (${stateLabel}).`
-  }
-}
-
-async function reconcilePullRequest(
-  effect: WorkerExternalEffect,
-  worktreePath: string,
-  runCommand: CommandRunner,
-  probePullRequest: PullRequestProbe | undefined
-): Promise<ExternalEffectReconciliationResult> {
-  const branchRes = await runCommand('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
-    cwd: worktreePath,
-    timeoutMs: COMMAND_TIMEOUT_MS
-  })
-  const rawBranch = branchRes.exitCode === 0 ? branchRes.stdout.trim() : ''
-  const currentBranch = rawBranch && rawBranch !== 'HEAD' ? rawBranch : undefined
-  const ref = parseRemoteAndBranch(effect.target, currentBranch)
-  if (!ref) {
-    return {
-      status: 'uncertain',
-      note: 'Cannot determine branch for pull request reconciliation.'
-    }
-  }
-  const remoteUrlRes = await runCommand('git', ['remote', 'get-url', ref.remote], {
-    cwd: worktreePath,
-    timeoutMs: COMMAND_TIMEOUT_MS
-  })
-  const remoteUrl = remoteUrlRes.exitCode === 0 ? remoteUrlRes.stdout.trim() : ''
-  const probeInput: PullRequestProbeInput = {
-    worktreePath,
-    branch: ref.branch,
-    remote: ref.remote,
-    remoteUrl,
-    ...(effect.target ? { target: effect.target } : {}),
-    ...(effect.reference ? { reference: effect.reference } : {})
-  }
-  if (probePullRequest) {
-    return await probePullRequest(probeInput)
-  }
-  if (!remoteUrl) {
-    return {
-      status: 'uncertain',
-      note: `Unable to read remote URL for ${ref.remote}: ${remoteUrlRes.stderr.trim() || 'missing remote'}`
-    }
-  }
-  return await defaultGitHubPullRequestProbe(probeInput, runCommand)
 }
 
 export function createDefaultExternalEffectReconciler(options: {

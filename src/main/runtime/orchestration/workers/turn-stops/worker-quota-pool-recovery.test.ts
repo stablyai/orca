@@ -422,6 +422,7 @@ describe('worker quota-pool recovery', () => {
         scopeId: 'bot-1',
         interruptedAgent: 'codex',
         interruptedModel: 'shared-model-a',
+        permissionMode: 'ask',
         failureKind: 'usageLimitReached',
         fromHandle: `term_${dispatch.id}`
       },
@@ -454,6 +455,7 @@ describe('worker quota-pool recovery', () => {
           scopeId: 'bot-1',
           interruptedAgent: 'codex',
           interruptedModel: 'shared-model-a',
+          permissionMode: 'ask',
           failureKind: 'usageLimitReached',
           fromHandle: `term_${dispatch.id}`
         },
@@ -467,6 +469,7 @@ describe('worker quota-pool recovery', () => {
           scopeId: 'bot-1',
           interruptedAgent: 'codex',
           interruptedModel: 'shared-model-a',
+          permissionMode: 'ask',
           failureKind: 'usageLimitReached',
           fromHandle: `term_${dispatch.id}`
         },
@@ -520,6 +523,7 @@ describe('worker quota-pool recovery', () => {
         scopeId: 'bot-1',
         interruptedAgent: 'codex',
         interruptedModel: 'shared-model-a',
+        permissionMode: 'ask',
         failureKind: 'usageLimitReached',
         fromHandle: `term_${dispatch.id}`
       },

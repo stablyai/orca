@@ -47,4 +47,8 @@ export type LocalWorkerStartRequest = {
   followUp?: WorkerFollowUp
   /** Durable checkpoint handoff brief delivered to a quota-recovery successor. */
   resumeBrief?: string
+  /** Authenticated quota-pool id persisted on start_options for future recovery lookups. */
+  quotaPool?: string
+  /** Refuse silent terminal downgrade when a structured chat worker must stay structured. */
+  requireStructuredMode?: true
 }

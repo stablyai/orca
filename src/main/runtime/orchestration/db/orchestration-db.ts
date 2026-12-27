@@ -263,6 +263,7 @@ export class OrchestrationDb extends OrchestrationConnection {
     installUnreadWorkerReportDispatchesSchema(this.db)
     installOpenBotRequestsSchema(this.db)
     reconcileSettledWorkerDispatches(this.db)
+    new WorkerRecoveryClaimsStore(this.db).reconcileStaleClaimsWithExistingSuccessor()
     createCoordinatorMailRoutingTrigger(this.db)
     rememberCurrentRunCoordinatorHandles(this.db)
     installOrchestrationCacheRevisions(this.db)

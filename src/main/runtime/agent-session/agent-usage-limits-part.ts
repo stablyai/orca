@@ -9,6 +9,12 @@ import type {
   AutomaticWorkStatusOutcome
 } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { createSupersededRunCheck } from '../../native-chat/agent-session-wire/recovery/superseded-scheduled-automation-sessions'
+import { resolveStructuredWorkerIdentityForSession } from '../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { canonicalOrcaSessionId } from '../orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  formatOrcaSessionAddress,
+  isOrcaSessionId
+} from '#shared/agent-session/identity/orca-session-address'
 import { observeWithheldRestartContinue } from '../orchestration/workers/turn-stops/unconfirmed-worker-start'
 import type {
   AntigravityHostSwitch,
@@ -63,8 +69,58 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
     this.terminalUsageLimit.reconcileHydratedPane(paneKey)
 
   usageLimitAutoContinueHostDeps(): ReturnType<AgentUsageLimits['usageLimitAutoContinueHostDeps']> {
-    const { host, ptyHost } = this.deps
+    const { host, ptyHost, orchestration } = this.deps
     const { adapters, accountSources, recovery } = this.getAutomaticSwitchRuntime()
+    const baseSupersededRun = createSupersededRunCheck(() =>
+      host.store?.getAutomationRunsSnapshot()
+    )
+    const isSupersededRun = (sessionId: string, turnEndedAt?: number): boolean => {
+      if (baseSupersededRun(sessionId, turnEndedAt)) {
+        return true
+      }
+      const db = orchestration.openedDb
+      if (!db) {
+        return false
+      }
+      const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
+      const dispatch =
+        (worker && db.dispatchLookup.getActiveDispatchForTerminal(worker.handle, worker.paneKey)) ??
+        (isOrcaSessionId(sessionId)
+          ? db.dispatchLookup.getActiveDispatchForTerminal(
+              formatOrcaSessionAddress(canonicalOrcaSessionId(sessionId))
+            )
+          : undefined)
+      const candidateIds = new Set<string>()
+      if (dispatch) {
+        candidateIds.add(dispatch.id)
+      }
+      if (worker) {
+        const latestForWorker = db.db
+          .prepare(
+            `SELECT id FROM dispatch_contexts
+              WHERE assignee_handle = ?
+              ORDER BY rowid DESC
+              LIMIT 1`
+          )
+          .get(worker.handle)
+        if (latestForWorker && typeof latestForWorker.id === 'string') {
+          candidateIds.add(latestForWorker.id)
+        }
+      }
+      for (const dispatchId of candidateIds) {
+        const row = db.dispatches.getDispatchContextById(dispatchId)
+        if (row?.capability_revoked_at) {
+          return true
+        }
+        if (db.workerStops.isWorkerStopRequested(dispatchId)) {
+          return true
+        }
+        if (db.workerRecoveries.hasBlockingRecoveryForDispatch(dispatchId)) {
+          return true
+        }
+      }
+      return false
+    }
     return {
       ...usageLimitAutoContinueSwitchDeps(
         () => host.requireStore().getSettings(),
@@ -75,7 +131,7 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
       isAccountSwitchingEnabled: () => true,
       subscribe: (changed) => host.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
-      isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot()),
+      isSupersededRun,
       automaticSwitchAdapters: adapters,
       ...accountSources
     }

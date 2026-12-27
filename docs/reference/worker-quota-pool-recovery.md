@@ -43,9 +43,13 @@ orca bot set --bot "<bot-name>" --worker-fallback off
 orca orchestration quota-pools --scope "<bot-id>" [--task "<task-id>"] --json
 
 # Manually reactivate an exhausted pool before its reset time (owner-only):
+# Note: this restores pool eligibility for future turns/retries; it does NOT replay a paused event.
 orca orchestration quota-pool-reset --scope "<bot-id>" --pool "<pool-id>" --json
 
-# Record a durable checkpoint during a task:
+# After inspecting a paused checkpoint and reactivating a pool (if needed), manually retry the same Task:
+orca orchestration worker-start --task "<task-id>" --retry-of "<dispatch-id>" --worktree "id:<worktree-id>" --agent "<agent>"
+
+# Record a durable checkpoint during a task (partial updates merge and preserve prior pending effects and canonical worktree):
 orca orchestration checkpoint-record \
   --task "<task-id>" \
   --worktree "<worktree-id>" \
@@ -55,10 +59,19 @@ orca orchestration checkpoint-record \
   --effect "git_push:uncertain:origin/feat/demo:<sha>" \
   --summary "Core done, push outcome uncertain"
 
-# Read latest checkpoint and recovery record (works after a manual coordinator switch):
+# Read latest checkpoint and recovery record (accepts raw worktree id or id:<worktree-id>; works after a manual coordinator switch):
 orca orchestration checkpoint-read --task "<task-id>" --json
 orca orchestration checkpoint-read --worktree "<worktree-id>" --json
 ```
+
+## Support Scope & Safety Limits
+
+- Automatic recovery handles local structured chat workers with a resolved local worktree.
+- Paired-server remote placements, SSH/remote worktree connections, direct chat assignments without a worker worktree, and non-structured terminal downgrades fail closed and pause safely.
+- Folder workspaces without Git preserve original files and store only manually recorded steps, checks, and effects.
+- Git push reconciliation inspects the remote's actual push URL (`git remote get-url --push`), verifies exact `refs/heads/<branch>` match and full commit ancestry, and fails closed as `uncertain` on divergence or missing objects.
+- Pull request reconciliation queries the exact GitHub `owner/repo` with `--head` (owner-qualified when known) and `--base` filters, checks `OPEN` state (never confirms closed/merged historical PRs as newly created), and fails closed as `uncertain` on non-GitHub remotes without a probe, ambiguous matches, invalid JSON, or timeouts.
+- Owner CLI commands (`bot set --worker-fallback` and `orchestration quota-pool-reset`) succeed for local owner CLI and Desktop callers when no worker/chat/bot/peer/teammate/mobile/plugin identity is attached; workers, bots, teammates, peers, and paired CLI agents are refused.
 
 ## Runtime Pipeline
 

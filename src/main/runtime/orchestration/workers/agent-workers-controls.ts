@@ -21,6 +21,44 @@ import { hostWorkerTurnStopDeps } from './turn-stops/worker-turn-stop-host-deps'
 import { createWorkerQuotaRecoveryRuntimeHook } from './turn-stops/worker-quota-pool-runtime'
 import type { WorkerTurnStopReportDeps } from './turn-stops/worker-turn-stop-report'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
+import { errorMessage } from '#shared/errors/error-message'
+import type { LaunchSuccessorResult } from './turn-stops/worker-quota-pool-recovery'
+
+function parseStartLocalWorkerReceipt(receipt: unknown): LaunchSuccessorResult {
+  const obj = receipt && typeof receipt === 'object' ? receipt : null
+  const dispatchId =
+    obj && 'dispatchId' in obj && typeof obj.dispatchId === 'string'
+      ? obj.dispatchId
+      : obj &&
+          'dispatch' in obj &&
+          obj.dispatch &&
+          typeof obj.dispatch === 'object' &&
+          'id' in obj.dispatch &&
+          typeof obj.dispatch.id === 'string'
+        ? obj.dispatch.id
+        : undefined
+  const state = obj && 'state' in obj && typeof obj.state === 'string' ? obj.state : undefined
+  const lastError =
+    obj && 'lastError' in obj && typeof obj.lastError === 'string' ? obj.lastError : undefined
+  if (state === 'outcome_unknown') {
+    return {
+      kind: 'outcome_unknown',
+      ...(dispatchId ? { dispatchId } : {}),
+      reason: lastError ?? 'Worker start outcome is unknown.'
+    }
+  }
+  if (state === 'failed') {
+    return {
+      kind: 'failed',
+      ...(dispatchId ? { dispatchId } : {}),
+      reason: lastError ?? 'Worker start failed.'
+    }
+  }
+  if (!dispatchId) {
+    return { kind: 'failed', reason: 'Successor worker launch did not return a dispatch id.' }
+  }
+  return state === 'starting' ? { kind: 'starting', dispatchId } : { kind: 'ready', dispatchId }
+}
 
 /** The controllers behind `AgentWorkersPart`; all of them report through one set of report deps. */
 export function createAgentWorkersControls(
@@ -66,15 +104,15 @@ function createReportDeps({
     runtimeEpoch: host.runtimeId,
     getBots: () => host.store?.getBots() ?? [],
     getDisabledAgents: () => host.store?.getSettings().disabledTuiAgents,
-    resolveWorktreePath: async (worktreeId) => {
+    resolveWorktreeTarget: async (worktreeId) => {
       if (!worktreeId) {
-        return null
+        return { path: null }
       }
       try {
         const scope = await catalog.resolveTerminalWorkspaceLaunchScope(`id:${worktreeId}`)
-        return scope.path ?? null
+        return { path: scope.path ?? null, connectionId: scope.connectionId ?? null }
       } catch {
-        return null
+        return { path: null }
       }
     },
     notify: (...report) => mail.orchestrationMailboxNotifications.notifyWorkerReport(...report),
@@ -82,21 +120,54 @@ function createReportDeps({
       const db = orchestration.getOrchestrationDb()
       const task = db.tasks.getTask(request.taskId)
       if (!task) {
-        throw new Error(`Task ${request.taskId} not found`)
+        return { kind: 'failed', reason: `Task ${request.taskId} not found.` }
       }
+      const priorDispatch = db.dispatches.getDispatchContextById(request.retryOfDispatchId)
       const run = db.runs.getRun(task.run_id)
-      const from =
-        run?.coordinator_handle ??
-        (run?.coordinator_orca_session_id
-          ? `orca_session_id:${run.coordinator_orca_session_id}`
-          : undefined)
-      if (!from) {
-        throw new Error(`Run ${task.run_id} has no coordinator handle for successor launch`)
-      }
-      const [{ startLocalWorker }, { decideStartMode }] = await Promise.all([
+      const [
+        { startLocalWorker },
+        { decideStartMode },
+        { getStructuredAgentSessionHost },
+        { formatOrcaSessionAddress, isOrcaSessionId },
+        { OrchestrationError }
+      ] = await Promise.all([
         import('../../rpc/methods/orchestration/worker/start/local-worker-start'),
-        import('../../rpc/methods/orchestration/worker/start/worker-chat-lineage')
+        import('../../rpc/methods/orchestration/worker/start/worker-chat-lineage'),
+        import('../../../native-chat/agent-session-wire/host/structured-agent-session-registry'),
+        import('#shared/agent-session/identity/orca-session-address'),
+        import('../orchestration-error')
       ])
+      const creatorSessionId =
+        priorDispatch?.creator_orca_session_id ?? run?.coordinator_orca_session_id ?? null
+      const from =
+        (creatorSessionId && isOrcaSessionId(creatorSessionId)
+          ? formatOrcaSessionAddress(creatorSessionId)
+          : undefined) ??
+        priorDispatch?.creator_handle ??
+        run?.coordinator_handle ??
+        undefined
+      if (!from) {
+        return { kind: 'failed', reason: `Run ${task.run_id} has no creator handle for launch.` }
+      }
+      const sessionHost = getStructuredAgentSessionHost()
+      const sessionRecord =
+        creatorSessionId && isOrcaSessionId(creatorSessionId)
+          ? sessionHost?.deps.store.getRecord(creatorSessionId)
+          : null
+      const verifiedCaller =
+        creatorSessionId && isOrcaSessionId(creatorSessionId) && sessionRecord
+          ? {
+              address: formatOrcaSessionAddress(creatorSessionId),
+              terminalHandle: null,
+              paneKey: null,
+              orcaSessionId: creatorSessionId,
+              sessionId: creatorSessionId,
+              workspaceId: sessionRecord.location.workspaceId
+            }
+          : undefined
+      const helperCreator = priorDispatch?.creator_dispatch_id
+        ? (db.dispatches.getDispatchContextById(priorDispatch.creator_dispatch_id) ?? undefined)
+        : undefined
       const params = {
         task: request.taskId,
         retryOf: request.retryOfDispatchId,
@@ -106,44 +177,58 @@ function createReportDeps({
         ...(request.candidate.effort ? { effort: request.candidate.effort } : {}),
         from
       }
-      const { mode } = decideStartMode(host.service, db, params, undefined, undefined)
-      const receipt = await startLocalWorker({
-        params,
-        runtime: host.service,
+      const { mode, chatLineage } = decideStartMode(
+        host.service,
         db,
-        bindRun: () => {
-          const bound = db.runs.getRun(task.run_id)
-          if (!bound) {
-            throw new Error(`Run ${task.run_id} not found`)
-          }
-          return bound
-        },
-        taskDeps: undefined,
-        coordinator: null,
-        existingTask: task,
-        mode,
-        parentPermission: { agent: request.candidate.agent, mode: request.permissionMode },
-        resumeBrief: request.resumeBrief
-      })
-      const dispatchId =
-        receipt &&
-        typeof receipt === 'object' &&
-        'dispatchId' in receipt &&
-        typeof receipt.dispatchId === 'string'
-          ? receipt.dispatchId
-          : receipt &&
-              typeof receipt === 'object' &&
-              'dispatch' in receipt &&
-              receipt.dispatch &&
-              typeof receipt.dispatch === 'object' &&
-              'id' in receipt.dispatch &&
-              typeof receipt.dispatch.id === 'string'
-            ? receipt.dispatch.id
-            : undefined
-      if (!dispatchId) {
-        throw new Error('Successor worker launch did not return a dispatch id')
+        params,
+        verifiedCaller,
+        undefined
+      )
+      if (request.requireStructuredMode && mode.mode !== 'structured') {
+        return {
+          kind: 'unavailable',
+          reason: `Agent ${request.candidate.agent} is not available in structured chat mode (${mode.detail}).`
+        }
       }
-      return { dispatchId }
+      let receipt: unknown
+      try {
+        receipt = await startLocalWorker({
+          params,
+          runtime: host.service,
+          db,
+          bindRun: () => {
+            const bound = db.runs.getRun(task.run_id)
+            if (!bound) {
+              throw new Error(`Run ${task.run_id} not found`)
+            }
+            return bound
+          },
+          taskDeps: undefined,
+          coordinator: null,
+          callerSession: verifiedCaller,
+          existingTask: task,
+          mode,
+          chatLineage: chatLineage || priorDispatch?.chat_lineage === 1,
+          helperCreator,
+          parentPermission: { agent: request.candidate.agent, mode: request.permissionMode },
+          resumeBrief: request.resumeBrief,
+          quotaPool: request.quotaPool,
+          ...(request.requireStructuredMode ? { requireStructuredMode: true as const } : {})
+        })
+      } catch (error) {
+        if (
+          error instanceof OrchestrationError &&
+          error.code === 'worker_agent_unavailable' &&
+          typeof error.data === 'object' &&
+          error.data !== null &&
+          'effectsApplied' in error.data &&
+          error.data.effectsApplied === false
+        ) {
+          return { kind: 'unavailable', reason: error.message }
+        }
+        return { kind: 'failed', reason: errorMessage(error) }
+      }
+      return parseStartLocalWorkerReceipt(receipt)
     }
   })
   const reportDeps: WorkerTurnStopReportDeps = {

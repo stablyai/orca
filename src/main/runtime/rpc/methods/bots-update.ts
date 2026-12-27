@@ -1,6 +1,6 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
 import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { ownerOnly } from './bots/access/caller-gates'
+import { ownerConfigOrResetAllowed, ownerOnly } from './bots/access/caller-gates'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
@@ -42,7 +42,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (u.workerFallback !== undefined) {
     const refusal = 'Only the owner can change worker fallback candidates and quota pools.'
-    ownerOnly(context, refusal)
+    ownerConfigOrResetAllowed(context, refusal, { botToken: params.botToken })
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }

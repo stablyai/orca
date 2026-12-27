@@ -1,4 +1,5 @@
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
+import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
 import {
@@ -103,6 +104,13 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
     resolvedLaunch
   })
   let { mode } = preflight
+  if (args.requireStructuredMode && mode.mode !== 'structured') {
+    throw new OrchestrationError(
+      'worker_agent_unavailable',
+      `Agent ${agent ?? 'unknown'} cannot launch in structured chat mode for quota recovery (${mode.detail}).`,
+      { effectsApplied: false, agent, reason: 'structured_unavailable' }
+    )
+  }
   const { warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()

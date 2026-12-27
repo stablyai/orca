@@ -75,31 +75,77 @@ export function resolveCandidateQuotaPool(
   return candidate.quotaPool ?? `agent:${candidate.agent}`
 }
 
-export function findCandidateQuotaPoolForWorker(
+export type WorkerQuotaPoolMatch =
+  | {
+      ok: true
+      poolId: string
+      matchedBy: 'exact' | 'model_default' | 'agent_default' | 'unique_agent'
+    }
+  | { ok: false; reason: string }
+
+/** Resolves a worker's quota pool strictly without guessing between distinct effort/model pools. */
+export function resolveWorkerQuotaPoolStrict(
   policy: BotWorkerFallbackPolicy | undefined,
   agent: string,
-  model?: string
-): string {
+  model?: string,
+  effort?: string
+): WorkerQuotaPoolMatch {
   const candidates = policy?.candidates ?? []
+  if (candidates.length === 0) {
+    return { ok: false, reason: 'No approved worker fallback candidates configured.' }
+  }
+  const exact = candidates.find(
+    (candidate) =>
+      candidate.agent === agent && candidate.model === model && candidate.effort === effort
+  )
+  if (exact) {
+    return { ok: true, poolId: resolveCandidateQuotaPool(exact), matchedBy: 'exact' }
+  }
   if (model !== undefined) {
-    const exact = candidates.find(
+    const modelNoEffort = candidates.filter(
+      (candidate) =>
+        candidate.agent === agent && candidate.model === model && candidate.effort === undefined
+    )
+    if (modelNoEffort.length === 1) {
+      return {
+        ok: true,
+        poolId: resolveCandidateQuotaPool(modelNoEffort[0]),
+        matchedBy: 'model_default'
+      }
+    }
+    const modelMatches = candidates.filter(
       (candidate) => candidate.agent === agent && candidate.model === model
     )
-    if (exact) {
-      return resolveCandidateQuotaPool(exact)
+    if (modelMatches.length > 0) {
+      const distinctPools = new Set(modelMatches.map(resolveCandidateQuotaPool))
+      if (distinctPools.size === 1) {
+        return { ok: true, poolId: [...distinctPools][0], matchedBy: 'model_default' }
+      }
+      return {
+        ok: false,
+        reason: `Ambiguous quota pool for ${agent}/${model} (effort=${effort ?? 'unspecified'}).`
+      }
     }
   }
   const agentDefault = candidates.find(
-    (candidate) => candidate.agent === agent && candidate.model === undefined
+    (candidate) =>
+      candidate.agent === agent && candidate.model === undefined && candidate.effort === undefined
   )
   if (agentDefault) {
-    return resolveCandidateQuotaPool(agentDefault)
+    return { ok: true, poolId: resolveCandidateQuotaPool(agentDefault), matchedBy: 'agent_default' }
   }
-  const sameAgent = candidates.find((candidate) => candidate.agent === agent)
-  if (sameAgent) {
-    return resolveCandidateQuotaPool(sameAgent)
+  const sameAgent = candidates.filter((candidate) => candidate.agent === agent)
+  if (sameAgent.length > 0) {
+    const distinctPools = new Set(sameAgent.map(resolveCandidateQuotaPool))
+    if (distinctPools.size === 1) {
+      return { ok: true, poolId: [...distinctPools][0], matchedBy: 'unique_agent' }
+    }
+    return {
+      ok: false,
+      reason: `Ambiguous quota pool for ${agent} (model=${model ?? 'default'}, effort=${effort ?? 'default'}).`
+    }
   }
-  return `agent:${agent}`
+  return { ok: true, poolId: `agent:${agent}`, matchedBy: 'agent_default' }
 }
 
 export type CandidateSkipReason = {

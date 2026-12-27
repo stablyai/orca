@@ -1,33 +1,25 @@
 import {
-  findCandidateQuotaPoolForWorker,
-  selectNextWorkerFallbackCandidate,
+  resolveWorkerQuotaPoolStrict,
   type BotWorkerFallbackCandidate,
   type BotWorkerFallbackPolicy
 } from '#shared/bots/core/bot-worker-fallback'
 import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-values'
 import {
-  buildSuccessorResumeBrief,
-  formatWorkerRecoveryReport,
   isConfirmedQuotaExhaustion,
-  resolvePreservedPermissionMode,
   type WorkerExhaustedPoolSummary,
-  type WorkerExternalEffect,
   type WorkerRecoveryOutcome,
-  type WorkerRecoverySkipCandidate,
-  type WorkerSuccessorSummary,
   type WorkerTaskCheckpoint
 } from '#shared/orchestration/workers/worker-quota-recovery'
 import { errorMessage } from '#shared/errors/error-message'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { escalateWorkerFailure } from '../reports/worker-failure-escalation'
-import { stopReportId, type WorkerTurnStopReportDeps } from './worker-turn-stop-report'
+import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import type { WorkerRecoveryRecord } from '../../db/worker-recovery/worker-recovery-claims-store'
 import {
   reconcileExternalEffects,
   type ExternalEffectReconciler
 } from './worker-external-effect-reconcile'
 import type { WorktreeCheckpointFacts } from './worker-external-effect-reconcilers'
+import { pauseRecovery, selectAndLaunchSuccessor } from './worker-quota-pool-launch'
 
 export type WorkerQuotaRecoveryTrigger = {
   taskId: string
@@ -38,7 +30,11 @@ export type WorkerQuotaRecoveryTrigger = {
   interruptedAgent: string
   interruptedModel?: string
   interruptedEffort?: string
+  interruptedPoolId?: string
   permissionMode?: AgentChatPermissionChoice
+  permissionPending?: boolean
+  requireStructuredMode?: boolean
+  isTurnSuperseded?: () => boolean
   failureKind?: string
   failureText?: string
   resetsAtMs?: number
@@ -52,10 +48,22 @@ export type LaunchSuccessorRequest = {
   candidate: BotWorkerFallbackCandidate
   quotaPool: string
   permissionMode: AgentChatPermissionChoice
+  requireStructuredMode?: boolean
   resumeBrief: string
   checkpoint: WorkerTaskCheckpoint
   exhaustedPool: WorkerExhaustedPoolSummary
 }
+
+export type LaunchSuccessorResult =
+  | { dispatchId: string }
+  | {
+      kind: 'ready' | 'starting'
+      dispatchId: string
+      permissionMode?: AgentChatPermissionChoice
+    }
+  | { kind: 'outcome_unknown'; dispatchId?: string; reason: string }
+  | { kind: 'failed'; dispatchId?: string; reason: string }
+  | { kind: 'unavailable'; reason: string }
 
 export type WorkerQuotaRecoveryDeps = {
   getDb: () => OrchestrationDb | null
@@ -70,7 +78,8 @@ export type WorkerQuotaRecoveryDeps = {
   }) => Promise<WorktreeCheckpointFacts>
   reconcileExternalEffect?: ExternalEffectReconciler
   retireInterruptedAttempt?: (dispatchId: string, reason: string) => Promise<void>
-  launchSuccessor: (request: LaunchSuccessorRequest) => Promise<{ dispatchId: string }>
+  shouldAbortBeforeLaunch?: () => string | null
+  launchSuccessor: (request: LaunchSuccessorRequest) => Promise<LaunchSuccessorResult>
   notify?: WorkerTurnStopReportDeps['notify']
 }
 
@@ -88,95 +97,6 @@ function outcomeFromExistingRecord(record: WorkerRecoveryRecord): WorkerRecovery
   }
 }
 
-function sendRecoveryReport(
-  db: OrchestrationDb,
-  dispatchId: string,
-  fromHandle: string,
-  eventKey: string,
-  outcome: WorkerRecoveryOutcome,
-  notify: WorkerTurnStopReportDeps['notify'] | undefined
-): void {
-  const report = formatWorkerRecoveryReport(outcome)
-  if (!report) {
-    return
-  }
-  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
-  if (!dispatch) {
-    return
-  }
-  const woken: [string, string][] = []
-  const id = stopReportId(dispatchId, `quota-recovery:${eventKey}:${outcome.kind}`)
-  try {
-    escalateWorkerFailure(
-      db,
-      dispatch,
-      {
-        id,
-        from: fromHandle,
-        mailbox: () => dispatchReportMailbox(db, dispatch),
-        describe: () => ({ subject: report.subject, body: report.body }),
-        payload: {
-          taskId: dispatch.task_id,
-          dispatchId,
-          handle: fromHandle,
-          ...report.facts
-        },
-        ...(outcome.kind === 'resumed' ? { notice: true as const } : {})
-      },
-      (handle, type) => woken.push([handle, type])
-    )
-  } catch (error) {
-    console.warn('[orchestration] failed to send quota recovery report', dispatchId, error)
-    return
-  }
-  for (const [handle, type] of woken) {
-    try {
-      notify?.(handle, type, id)
-    } catch (error) {
-      console.warn('[orchestration] waking for quota recovery report failed', handle, error)
-    }
-  }
-}
-
-function pauseRecovery(args: {
-  db: OrchestrationDb
-  input: WorkerQuotaRecoveryTrigger
-  eventKey: string
-  status: 'paused_uncertain' | 'paused_no_candidate'
-  exhaustedPool: WorkerExhaustedPoolSummary
-  checkpointRevision: number
-  message: string
-  now: number
-  notify: WorkerTurnStopReportDeps['notify'] | undefined
-  uncertainEffects?: WorkerExternalEffect[]
-  skippedCandidates?: WorkerRecoverySkipCandidate[]
-}): WorkerRecoveryOutcome {
-  const { db, input, eventKey, status, exhaustedPool, checkpointRevision, message, now, notify } =
-    args
-  db.workerRecoveries.finalizeRecovery(eventKey, {
-    status,
-    exhaustedPool,
-    pauseReason: message,
-    ...(checkpointRevision > 0 ? { checkpointRevision } : {}),
-    now
-  })
-  const base = { eventKey, exhaustedPool, checkpointRevision, message }
-  const outcome: WorkerRecoveryOutcome =
-    status === 'paused_uncertain'
-      ? {
-          kind: 'paused_uncertain_side_effect',
-          ...base,
-          uncertainEffects: args.uncertainEffects ?? []
-        }
-      : {
-          kind: 'paused_no_safe_candidate',
-          ...base,
-          skippedCandidates: args.skippedCandidates ?? []
-        }
-  sendRecoveryReport(db, input.dispatchId, input.fromHandle, eventKey, outcome, notify)
-  return outcome
-}
-
 /**
  * Single owner for recovering an interrupted worker after confirmed quota exhaustion.
  * Never switches the coordinating bot and enforces atomic single-active-worker ownership.
@@ -188,7 +108,6 @@ export async function recoverWorkerFromQuotaExhaustion(
   if (!isConfirmedQuotaExhaustion(input.failureKind)) {
     return { kind: 'skipped_non_quota', failureKind: input.failureKind }
   }
-
   const policy = deps.resolvePolicy(input.scopeId)
   if (!policy || !policy.enabled || policy.candidates.length === 0) {
     return {
@@ -200,12 +119,10 @@ export async function recoverWorkerFromQuotaExhaustion(
           : 'No approved worker fallback candidates configured.'
     }
   }
-
   const db = deps.getDb()
   if (!db) {
     return { kind: 'skipped_disabled', reason: 'Orchestration database unavailable.' }
   }
-
   const dispatch = db.dispatches.getDispatchContextById(input.dispatchId)
   if (!dispatch || dispatch.task_id !== input.taskId) {
     return { kind: 'skipped_disabled', reason: 'Dispatch no longer matches task.' }
@@ -243,15 +160,19 @@ export async function recoverWorkerFromQuotaExhaustion(
     }
   }
 
-  const poolId = findCandidateQuotaPoolForWorker(
-    policy,
-    input.interruptedAgent,
-    input.interruptedModel
-  )
+  const poolMatch = input.interruptedPoolId
+    ? { ok: true as const, poolId: input.interruptedPoolId }
+    : resolveWorkerQuotaPoolStrict(
+        policy,
+        input.interruptedAgent,
+        input.interruptedModel,
+        input.interruptedEffort
+      )
   const resetsAtIso =
     input.resetsAtMs !== undefined && Number.isFinite(input.resetsAtMs) && input.resetsAtMs > 0
       ? new Date(input.resetsAtMs).toISOString()
       : undefined
+  const poolId = poolMatch.ok ? poolMatch.poolId : `ambiguous:${input.interruptedAgent}`
   const exhaustedPool: WorkerExhaustedPoolSummary = {
     poolId,
     fromAgent: input.interruptedAgent,
@@ -259,27 +180,39 @@ export async function recoverWorkerFromQuotaExhaustion(
     ...(resetsAtIso ? { resetsAt: resetsAtIso } : {}),
     ...(input.failureText ? { reason: input.failureText } : {})
   }
-
-  try {
-    return await executeClaimedRecovery({
-      db,
-      input,
-      deps,
-      policy,
-      eventKey,
-      now,
-      poolId,
-      exhaustedPool
-    })
-  } catch (error) {
-    const latestCheckpoint = db.workerCheckpoints.getLatestCheckpoint(input.taskId)
+  if (!poolMatch.ok) {
     return pauseRecovery({
       db,
       input,
       eventKey,
       status: 'paused_no_candidate',
       exhaustedPool,
-      checkpointRevision: latestCheckpoint?.revision ?? 0,
+      checkpointRevision: db.workerCheckpoints.getLatestCheckpoint(input.taskId)?.revision ?? 0,
+      message: `${poolMatch.reason} Refusing to mark an unverified quota pool exhausted.`,
+      now,
+      notify: deps.notify
+    })
+  }
+
+  try {
+    return await executeClaimedRecovery({
+      db,
+      input,
+      deps,
+      eventKey,
+      now,
+      poolId,
+      exhaustedPool,
+      alreadyRetiredBeforeRestart: claim.alreadyRetiredBeforeRestart === true
+    })
+  } catch (error) {
+    return pauseRecovery({
+      db,
+      input,
+      eventKey,
+      status: 'paused_no_candidate',
+      exhaustedPool,
+      checkpointRevision: db.workerCheckpoints.getLatestCheckpoint(input.taskId)?.revision ?? 0,
       message: `Successor worker launch failed: ${errorMessage(error)}`,
       now,
       notify: deps.notify
@@ -291,14 +224,14 @@ async function executeClaimedRecovery(args: {
   db: OrchestrationDb
   input: WorkerQuotaRecoveryTrigger
   deps: WorkerQuotaRecoveryDeps
-  policy: BotWorkerFallbackPolicy
   eventKey: string
   now: number
   poolId: string
   exhaustedPool: WorkerExhaustedPoolSummary
+  alreadyRetiredBeforeRestart: boolean
 }): Promise<WorkerRecoveryOutcome> {
-  const { db, input, deps, policy, eventKey, now, poolId, exhaustedPool } = args
-  // Persist pool exhaustion before candidate selection so sibling candidates share the skip durably.
+  const { db, input, deps, eventKey, now, poolId, exhaustedPool, alreadyRetiredBeforeRestart } =
+    args
   db.workerQuotaPools.markExhausted({
     scopeId: input.scopeId,
     poolId,
@@ -309,7 +242,6 @@ async function executeClaimedRecovery(args: {
     ...(input.interruptedModel ? { sourceModel: input.interruptedModel } : {}),
     ...(input.failureText ? { reason: input.failureText } : {})
   })
-
   const resolvedWorktreeId =
     input.worktreeId ?? db.workerDispatches.getWorkerDispatch(input.dispatchId)?.worktree_id ?? null
   const captured = deps.captureCheckpoint
@@ -330,13 +262,14 @@ async function executeClaimedRecovery(args: {
       ...(captured?.headSha !== undefined ? { headSha: captured.headSha } : {}),
       ...(captured?.dirty !== undefined ? { dirty: captured.dirty } : {}),
       ...(captured?.pendingChanges.length ? { pendingChanges: captured.pendingChanges } : {}),
+      ...(captured?.unregisteredEffects?.length
+        ? { externalEffects: captured.unregisteredEffects }
+        : {}),
       exhaustedPool,
       recordedBy: 'orca-quota-recovery'
     },
     now
   )
-
-  // Reconcile uncertain external actions (pushes, PRs, deploys, etc.) before starting any retry.
   const reconciled = await reconcileExternalEffects(
     checkpoint.externalEffects,
     { taskId: input.taskId, worktreeId: checkpoint.worktreeId, dispatchId: input.dispatchId },
@@ -346,11 +279,12 @@ async function executeClaimedRecovery(args: {
   if (reconciled.changed) {
     checkpoint = db.workerCheckpoints.updateCheckpointForRecovery(
       input.taskId,
-      { externalEffects: reconciled.effects, recordedBy: 'orca-quota-recovery' },
+      { reconciledEffects: reconciled.effects, recordedBy: 'orca-quota-recovery' },
       now
     )
   }
-  if (reconciled.uncertain.length > 0) {
+  const latestUncertain = checkpoint.externalEffects.filter((e) => e.status === 'uncertain')
+  if (reconciled.uncertain.length > 0 || latestUncertain.length > 0) {
     return pauseRecovery({
       db,
       input,
@@ -361,140 +295,18 @@ async function executeClaimedRecovery(args: {
       message: 'Paused because prior external side effects could not be confirmed before retrying.',
       now,
       notify: deps.notify,
-      uncertainEffects: reconciled.uncertain
+      uncertainEffects: latestUncertain.length > 0 ? latestUncertain : reconciled.uncertain
     })
   }
-
   return await selectAndLaunchSuccessor({
     db,
     input,
     deps,
-    policy,
     eventKey,
     now,
     poolId,
     exhaustedPool,
-    checkpoint
-  })
-}
-
-async function selectAndLaunchSuccessor(args: {
-  db: OrchestrationDb
-  input: WorkerQuotaRecoveryTrigger
-  deps: WorkerQuotaRecoveryDeps
-  policy: BotWorkerFallbackPolicy
-  eventKey: string
-  now: number
-  poolId: string
-  exhaustedPool: WorkerExhaustedPoolSummary
-  checkpoint: WorkerTaskCheckpoint
-}): Promise<WorkerRecoveryOutcome> {
-  const { db, input, deps, policy, eventKey, now, poolId, exhaustedPool } = args
-  let checkpoint = args.checkpoint
-  const poolStates = db.workerQuotaPools.listPoolsMap(input.scopeId, now)
-  const permissionByKey = new Map<string, AgentChatPermissionChoice>()
-  const selection = selectNextWorkerFallbackCandidate({
-    policy,
-    poolStates,
-    now,
-    excludedPools: new Set([poolId]),
-    currentCandidate: {
-      agent: input.interruptedAgent,
-      model: input.interruptedModel,
-      effort: input.interruptedEffort
-    },
-    isAgentAvailable: deps.isAgentAvailable,
-    checkPermission: (candidate) => {
-      const check = resolvePreservedPermissionMode(input.permissionMode, candidate.agent)
-      if (check.ok) {
-        permissionByKey.set(
-          `${candidate.agent}\0${candidate.model ?? ''}\0${candidate.effort ?? ''}`,
-          check.mode
-        )
-      }
-      return check
-    }
-  })
-
-  if (selection.kind === 'none') {
-    return pauseRecovery({
-      db,
-      input,
-      eventKey,
-      status: 'paused_no_candidate',
-      exhaustedPool,
-      checkpointRevision: checkpoint.revision,
-      message: 'No approved candidate outside exhausted pools can safely resume this task.',
-      now,
-      notify: deps.notify,
-      skippedCandidates: selection.skipped
-    })
-  }
-
-  const { candidate, quotaPool } = selection
-  const permissionMode =
-    permissionByKey.get(
-      `${candidate.agent}\0${candidate.model ?? ''}\0${candidate.effort ?? ''}`
-    ) ?? 'ask'
-  const draftSuccessor: WorkerSuccessorSummary = {
-    agent: candidate.agent,
-    ...(candidate.model ? { model: candidate.model } : {}),
-    ...(candidate.effort ? { effort: candidate.effort } : {}),
-    quotaPool
-  }
-  const resumeBrief = buildSuccessorResumeBrief({
     checkpoint,
-    exhaustedPool,
-    successor: draftSuccessor,
-    permissionMode
+    alreadyRetiredBeforeRestart
   })
-  if (deps.retireInterruptedAttempt) {
-    await deps.retireInterruptedAttempt(
-      input.dispatchId,
-      input.failureText ?? `Quota pool ${exhaustedPool.poolId} exhausted.`
-    )
-  }
-  const launched = await deps.launchSuccessor({
-    taskId: input.taskId,
-    retryOfDispatchId: input.dispatchId,
-    worktreeId: checkpoint.worktreeId,
-    candidate,
-    quotaPool,
-    permissionMode,
-    resumeBrief,
-    checkpoint,
-    exhaustedPool
-  })
-  const successor: WorkerSuccessorSummary = { ...draftSuccessor, dispatchId: launched.dispatchId }
-  checkpoint = db.workerCheckpoints.updateCheckpointForRecovery(
-    input.taskId,
-    {
-      worktreeId: checkpoint.worktreeId,
-      dispatchId: launched.dispatchId,
-      exhaustedPool,
-      successor,
-      recordedBy: 'orca-quota-recovery'
-    },
-    now
-  )
-  db.workerRecoveries.finalizeRecovery(eventKey, {
-    status: 'resumed',
-    exhaustedPool,
-    successor,
-    successorDispatchId: launched.dispatchId,
-    checkpointRevision: checkpoint.revision,
-    now
-  })
-  const outcome: WorkerRecoveryOutcome = {
-    kind: 'resumed',
-    eventKey,
-    exhaustedPool,
-    successor,
-    successorDispatchId: launched.dispatchId,
-    checkpointRevision: checkpoint.revision,
-    reconciledEffects: checkpoint.externalEffects,
-    permissionMode
-  }
-  sendRecoveryReport(db, input.dispatchId, input.fromHandle, eventKey, outcome, deps.notify)
-  return outcome
 }

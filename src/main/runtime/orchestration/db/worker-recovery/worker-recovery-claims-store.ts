@@ -103,7 +103,13 @@ function rowToRecord(row: RecoveryRow): WorkerRecoveryRecord {
 }
 
 export type ClaimRecoveryResult =
-  | { kind: 'claimed'; record: WorkerRecoveryRecord; supersededStaleEventKey?: string }
+  | {
+      kind: 'claimed'
+      record: WorkerRecoveryRecord
+      supersededStaleEventKey?: string
+      reclaimedFromPriorEpoch?: boolean
+      alreadyRetiredBeforeRestart?: boolean
+    }
   | { kind: 'duplicate'; record: WorkerRecoveryRecord }
   | { kind: 'already_claiming'; record: WorkerRecoveryRecord }
   | { kind: 'already_active'; existingDispatchId: string }
@@ -124,6 +130,11 @@ export class WorkerRecoveryClaimsStore {
     try {
       const existing = this.readByEventKey(input.eventKey)
       if (existing) {
+        if (existing.status === 'claiming' && existing.runtimeEpoch !== input.runtimeEpoch) {
+          const reconciled = this.resolvePriorEpochClaim(existing, input, timestamp)
+          this.db.exec('COMMIT')
+          return reconciled
+        }
         this.db.exec('COMMIT')
         return { kind: 'duplicate', record: existing }
       }
@@ -136,7 +147,13 @@ export class WorkerRecoveryClaimsStore {
           this.db.exec('COMMIT')
           return { kind: 'already_claiming', record: activeClaim }
         }
-        // Claim belonged to a crashed/prior runtime epoch: supersede it so restart recovery is unblocked.
+        const successor = this.findLaterDispatchForTask(activeClaim.taskId, activeClaim.dispatchId)
+        if (successor) {
+          this.markClaimResolvedToSuccessor(activeClaim.eventKey, successor.id, timestamp)
+          this.db.exec('COMMIT')
+          return { kind: 'already_active', existingDispatchId: successor.id }
+        }
+        // Claim belonged to a crashed/prior runtime epoch with no successor: supersede it.
         this.db
           .prepare(
             `UPDATE worker_quota_recoveries
@@ -150,19 +167,10 @@ export class WorkerRecoveryClaimsStore {
       }
 
       // Single active worker invariant: refuse if another open dispatch owns this task.
-      const otherOpen = this.db
-        .prepare(
-          `SELECT id FROM dispatch_contexts
-            WHERE task_id = ?
-              AND id <> ?
-              AND status IN ('pending', 'dispatched')
-            ORDER BY rowid DESC
-            LIMIT 1`
-        )
-        .get(input.taskId, input.dispatchId)
-      if (otherOpen && typeof otherOpen.id === 'string') {
+      const otherOpen = this.findOpenOtherDispatch(input.taskId, input.dispatchId)
+      if (otherOpen) {
         this.db.exec('COMMIT')
-        return { kind: 'already_active', existingDispatchId: otherOpen.id }
+        return { kind: 'already_active', existingDispatchId: otherOpen }
       }
 
       this.db
@@ -191,6 +199,137 @@ export class WorkerRecoveryClaimsStore {
       this.db.exec('ROLLBACK')
       throw error
     }
+  }
+
+  /** On startup, finalize crashed `claiming` rows that already persisted a successor dispatch. */
+  reconcileStaleClaimsWithExistingSuccessor(now = Date.now()): number {
+    const timestamp = new Date(now).toISOString()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: column list matches RecoveryRow.
+    const rows = this.db
+      .prepare(
+        `SELECT event_key, task_id, dispatch_id, scope_id, runtime_epoch, status,
+                exhausted_pool_json, successor_json, successor_dispatch_id, pause_reason,
+                checkpoint_revision, created_at, updated_at
+           FROM worker_quota_recoveries
+          WHERE status = 'claiming'`
+      )
+      .all() as RecoveryRow[]
+    let resolved = 0
+    for (const row of rows) {
+      const successor = this.findLaterDispatchForTask(row.task_id, row.dispatch_id)
+      if (successor) {
+        this.markClaimResolvedToSuccessor(row.event_key, successor.id, timestamp)
+        resolved += 1
+      }
+    }
+    return resolved
+  }
+
+  /** True when quota recovery already claimed, paused, or resumed past this dispatch. */
+  hasBlockingRecoveryForDispatch(dispatchId: string): boolean {
+    const row = this.db
+      .prepare(
+        `SELECT 1 AS hit FROM worker_quota_recoveries
+          WHERE dispatch_id = ?
+            AND status IN ('claiming', 'resumed', 'paused_uncertain', 'paused_no_candidate')
+          LIMIT 1`
+      )
+      .get(dispatchId)
+    return Boolean(row)
+  }
+
+  private resolvePriorEpochClaim(
+    existing: WorkerRecoveryRecord,
+    input: { taskId: string; dispatchId: string; runtimeEpoch: string },
+    timestamp: string
+  ): ClaimRecoveryResult {
+    const successor = this.findLaterDispatchForTask(existing.taskId, existing.dispatchId)
+    if (successor) {
+      this.markClaimResolvedToSuccessor(existing.eventKey, successor.id, timestamp)
+      return { kind: 'already_active', existingDispatchId: successor.id }
+    }
+    const otherOpen = this.findOpenOtherDispatch(input.taskId, input.dispatchId)
+    if (otherOpen) {
+      this.markClaimResolvedToSuccessor(existing.eventKey, otherOpen, timestamp)
+      return { kind: 'already_active', existingDispatchId: otherOpen }
+    }
+    const dispatchRow = this.db
+      .prepare('SELECT capability_revoked_at FROM dispatch_contexts WHERE id = ?')
+      .get(input.dispatchId)
+    const alreadyRetired =
+      typeof dispatchRow?.capability_revoked_at === 'string' &&
+      dispatchRow.capability_revoked_at.length > 0
+    this.db
+      .prepare(
+        `UPDATE worker_quota_recoveries
+            SET runtime_epoch = ?,
+                pause_reason = 'Reclaimed after runtime restart',
+                updated_at = ?
+          WHERE event_key = ?`
+      )
+      .run(input.runtimeEpoch, timestamp, existing.eventKey)
+    const record = this.readByEventKey(existing.eventKey)!
+    return {
+      kind: 'claimed',
+      record,
+      reclaimedFromPriorEpoch: true,
+      ...(alreadyRetired ? { alreadyRetiredBeforeRestart: true } : {})
+    }
+  }
+
+  private findOpenOtherDispatch(taskId: string, dispatchId: string): string | null {
+    const otherOpen = this.db
+      .prepare(
+        `SELECT id FROM dispatch_contexts
+          WHERE task_id = ?
+            AND id <> ?
+            AND status IN ('pending', 'dispatched')
+          ORDER BY rowid DESC
+          LIMIT 1`
+      )
+      .get(taskId, dispatchId)
+    return otherOpen && typeof otherOpen.id === 'string' ? otherOpen.id : null
+  }
+
+  private findLaterDispatchForTask(
+    taskId: string,
+    originalDispatchId: string
+  ): { id: string; status: string } | null {
+    const origRow = this.db
+      .prepare('SELECT rowid AS rid FROM dispatch_contexts WHERE id = ?')
+      .get(originalDispatchId)
+    const origRid = typeof origRow?.rid === 'number' ? origRow.rid : 0
+    const row = this.db
+      .prepare(
+        `SELECT id, status FROM dispatch_contexts
+          WHERE task_id = ?
+            AND id <> ?
+            AND rowid > ?
+          ORDER BY rowid DESC
+          LIMIT 1`
+      )
+      .get(taskId, originalDispatchId, origRid)
+    if (row && typeof row.id === 'string' && typeof row.status === 'string') {
+      return { id: row.id, status: row.status }
+    }
+    return null
+  }
+
+  private markClaimResolvedToSuccessor(
+    eventKey: string,
+    successorDispatchId: string,
+    timestamp: string
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE worker_quota_recoveries
+            SET status = 'resumed',
+                successor_dispatch_id = COALESCE(successor_dispatch_id, ?),
+                pause_reason = 'Reconciled existing successor dispatch after runtime restart',
+                updated_at = ?
+          WHERE event_key = ?`
+      )
+      .run(successorDispatchId, timestamp, eventKey)
   }
 
   finalizeRecovery(

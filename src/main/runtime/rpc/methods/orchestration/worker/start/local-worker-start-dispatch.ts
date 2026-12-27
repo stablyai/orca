@@ -23,7 +23,8 @@ export function createLocalWorkerStartDispatch(
     orchestrationMutation,
     helperCreator,
     followUp,
-    chatLineage
+    chatLineage,
+    quotaPool
   }: Parameters<typeof startLocalWorker>[0],
   {
     params,
@@ -97,7 +98,8 @@ export function createLocalWorkerStartDispatch(
       ? params.setup
         ? 'explicit_request'
         : 'orchestration_default'
-      : 'existing_worktree'
+      : 'existing_worktree',
+    ...(quotaPool ? { quotaPool } : {})
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
     creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope),

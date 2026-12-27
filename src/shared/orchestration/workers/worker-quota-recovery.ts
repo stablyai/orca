@@ -181,10 +181,22 @@ export type PreservedPermissionResult =
 /** Preserves the interrupted worker's exact permission ceiling without ever escalating access. */
 export function resolvePreservedPermissionMode(
   interruptedMode: AgentChatPermissionChoice | undefined,
-  candidateAgent: string
+  candidateAgent: string,
+  options?: { acquisitionPending?: boolean }
 ): PreservedPermissionResult {
+  if (options?.acquisitionPending) {
+    return {
+      ok: false,
+      reason:
+        'Interrupted worker permission acquisition is pending; cannot verify unchanged effective permission mode.'
+    }
+  }
   if (interruptedMode === undefined) {
-    return { ok: true, mode: 'ask' }
+    return {
+      ok: false,
+      reason:
+        'Interrupted worker effective permission mode is unknown; refusing automatic fallback.'
+    }
   }
   if (interruptedMode === 'own') {
     return {

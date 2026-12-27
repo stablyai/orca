@@ -48,7 +48,11 @@ export async function reconcileExternalEffects(
         ...(verdict.reference !== undefined ? { reference: verdict.reference } : {}),
         ...(verdict.note !== undefined ? { note: verdict.note } : {})
       }
-      if (verdict.status !== effect.status || verdict.reference !== effect.reference) {
+      if (
+        verdict.status !== effect.status ||
+        verdict.reference !== effect.reference ||
+        verdict.note !== effect.note
+      ) {
         changed = true
       }
       updated.push(next)
