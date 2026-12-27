@@ -9487,7 +9487,6 @@
           "c34fb1098d": "终端标签页已关闭，关闭请求已发送",
           "d9657ac204": "终端会话关闭请求已发送",
           "e8f25bd903": "无法完成终端清理",
-          "01d6b7c64e": "终止每个正在运行的终端窗格并重新启动守护进程，窗格显示“进程已退出”并且可以立即重新打开，先前应用程序版本的旧协议会话将被保留，这无法撤销",
           "922548bc66": "重新启动终端守护进程？",
           "confirmRestart": "重启",
           "busyRestarting": "正在重启…",
@@ -26352,6 +26351,7 @@
       "runningElsewhere": "{{count}} 个正在其他工作区中运行"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca 无法确认服务器是否已打开此地址。",
       "connectionNotSecure": "连接不安全",
       "cantReachHost": "无法访问 {{value0}}",
       "cantLoadPage": "无法加载此页面",
@@ -26414,6 +26414,8 @@
       "details": "详细信息",
       "noBrowserTitle": "无法在此打开此标签页",
       "noBrowserBody": "此服务器没有浏览器。",
+      "connectionLostTitle": "与此页面的连接已断开",
+      "connectionLostBody": "服务器重新连接后，请重试。",
       "download": {
         "started": "正在下载 {{filename}}…",
         "completed": "已下载 {{filename}}",
@@ -30723,6 +30725,11 @@
       "checkAgain": "再次检查"
     },
     "offline": {
+      "addOnHost": "添加到 {{distro}} 主机…",
+      "workspaceRestart": "WSL 主机已关闭。重启 Orca 即可再次从 Windows 打开此工作区。你的文件会保留在原处。",
+      "workspaceFinishRemoval": "Orca 未能完成移除 {{distro}} 主机。请在 WSL 主机设置中再次移除，之后即可在该主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
+      "workspaceAddOnHost": "你也可以在 {{distro}} 主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
+      "workspaceWsl1": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。用 {{command}} 转换后，即可在其主机上添加此文件夹。其标签页和聊天会保留在此条目中。",
       "title": "离线：在 {{distro}} 中从 Windows 打开",
       "driveTitle": "离线：通过 {{distro}} 打开",
       "why": "Orca 不再从 Windows 打开 WSL 项目。要继续使用，请将此项目移到 {{distro}} 主机，或将其从 Orca 中移除。你的文件会保留在原处。",
