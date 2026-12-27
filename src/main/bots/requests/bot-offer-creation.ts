@@ -72,7 +72,7 @@ export function botOfferCreation(deps: BotOfferCreationDeps) {
         throw new Error('bot_not_found')
       }
       if (
-        store.parts?.bots?.getBotOfferRow?.('botOfferSource', botOfferSourceKey(input.fromOffer))
+        store.parts.bots?.getBotOfferRow?.('botOfferSource', botOfferSourceKey(input.fromOffer))
       ) {
         throw new Error('This offer already has a reservation on another computer.')
       }

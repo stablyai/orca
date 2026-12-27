@@ -6,6 +6,7 @@ export const STRUCTURED_AGENT_SESSION_CONVERSATION_MARKDOWN_METHOD = defineMetho
   name: 'agentSession.conversationMarkdown',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: OptionsParams,
   handler: async ({ sessionId }, ctx) => {
     const host = await requireInstalledStructuredHost(ctx, sessionId)

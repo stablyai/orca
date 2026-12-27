@@ -20,7 +20,7 @@ export function registerAiVaultTranscriptHandlers(
       const host = parseRoutableExecutionHostId(args.executionHostId)
       if (host?.kind === 'runtime') {
         const { callRuntimeEnvironment } =
-          await import('../runtime-environments/requests/runtime-environment-transport-routing')
+          await import('../../runtime/environments/requests/runtime-environment-transport-routing')
         const { getAppEnvironment } = await import('#shared/app-lifecycle/app-environment')
         const response = await callRuntimeEnvironment(
           getUserDataPath?.() ?? getAppEnvironment().getPath('userData'),
