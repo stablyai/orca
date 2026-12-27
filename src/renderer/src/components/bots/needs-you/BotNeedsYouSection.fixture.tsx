@@ -14,7 +14,7 @@ import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { makeTestBotItem } from '../../../../../shared/bots/items/bot-item.test-fixture'
 import type { BotConnectorEntry } from '../connectors/bot-connector-entries'
 import { BotNeedsYouSection } from './BotNeedsYouSection'
-import type { BotNeedView } from '../use-bot-now'
+import type { BotNeedView } from './use-bot-now'
 
 const now = Date.now()
 const min = 60_000

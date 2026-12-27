@@ -3,7 +3,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { groupMemberKeys } from './bot-group-members-dialog-roster'
 
 const NO_BOTS: readonly Bot[] = []

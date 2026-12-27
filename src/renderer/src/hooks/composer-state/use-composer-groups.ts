@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { preloadWorktreeCreationExecute } from '@/lib/workspace/creation/worktree-creation-flow'
 import { useComposerAsyncState } from './async-composer-state'
-import { useAttachmentDropState } from './attachments/attachment-drop-state'
 import { useComposerNavigationActions } from './card-projection/composer-navigation-actions'
 import { useDerivedComposerState } from './derived-composer-state'
 import { useGitHubProviderSelection } from './linked-work-items/github-provider-selection'
@@ -39,7 +38,7 @@ import type { ComposerGroups } from './composer-groups'
 const preloadComposerSubmitPipeline = (): void => {
   preloadWorktreeCreationExecute()
   void import('./submission/quick-startup-plan').catch(() => undefined)
-  void import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit').catch(
+  void import('@/lib/workspace/creation/folder/folder-workspace-composer-submit').catch(
     () => undefined
   )
   void import('@/lib/workspace/creation/setup/workspace-setup-trust').catch(() => undefined)
@@ -118,14 +117,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     sourceContextState,
     workspaceIdentityState,
     asyncComposerState
-  })
-  const attachmentDropState = useAttachmentDropState({
-    initialTargetState,
-    runtimeTargetSelection,
-    sourceContextState,
-    workspaceIdentityState,
-    asyncComposerState,
-    providerRuntimeSync
   })
   const targetChangeActions = useTargetChangeActions({
     composerTargetStore,
@@ -263,7 +254,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     githubSourceApplication,
     githubSubmitResolution,
     sourceIdentityActions,
-    attachmentDropState,
     targetChangeActions,
     projectTargetActions,
     branchStartPointActions,

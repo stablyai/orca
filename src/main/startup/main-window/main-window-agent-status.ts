@@ -194,7 +194,7 @@ export function installMainWindowAgentStatusListeners(
       }
       return
     }
-    const launchConfig = state.core.runtime?.getLaunchStatementForPaneKey(
+    const launchConfig = state.core.runtime?.parts.launches.getLaunchStatementForPaneKey(
       paneKey,
       payload.agentType
     )

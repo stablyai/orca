@@ -3,6 +3,7 @@ import type {
   AutomationRun
 } from '../../../shared/automations/history/automation-run'
 import { automationRunRecency } from '../../../shared/automations/history/automation-session-reuse'
+import type { SessionTabClosingPart } from '../../runtime/session-lifecycle/close/session-tab-closing-part'
 import type { Store } from '../../persistence/loading-store/store'
 import { runOwnHandle, type RunOwnHandleRuntime } from '../launch/automation-terminal-launch'
 import {
@@ -13,7 +14,7 @@ import {
 type HookReviewTerminalHost = Pick<AutomationRunTerminalHost, 'waitForTerminal'> &
   RunOwnHandleRuntime & {
     readTerminalClientUse(ptyId: string): 'used' | 'unused' | 'unknown'
-    closeTerminal(handle: string): Promise<unknown>
+    parts: { tabClose: Pick<SessionTabClosingPart, 'closeTerminal'> }
   }
 
 async function isStillOnHookReview(
@@ -57,7 +58,7 @@ export async function closeEarlierHookReviewRunTerminals(
       continue
     }
     try {
-      await runtime.closeTerminal(handle)
+      await runtime.parts.tabClose.closeTerminal(handle)
       await deps.markDispatchResult({
         runId: run.id,
         status: run.status,

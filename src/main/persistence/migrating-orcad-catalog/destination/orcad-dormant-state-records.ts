@@ -111,7 +111,10 @@ export function prepareOrcadMigrationDormantState(
         entry.registry
       )
     })),
-    workspaceSession: prepareOrcadMigrationWorkspaceSession(payload.workspaceSession, state),
+    workspaceSession: prepareOrcadMigrationWorkspaceSession(
+      payload.workspaceSession,
+      state.workspaceSession
+    ),
     automationState: prepareOrcadMigrationAutomationState(
       payload.automations,
       payload.automationRuns,

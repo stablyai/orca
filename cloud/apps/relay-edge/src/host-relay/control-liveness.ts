@@ -4,13 +4,21 @@ import { RELAY_CLOSE_CODE } from '../../../../packages/relay-contract/src/close-
 import { edgeConfig, type Env } from '../env'
 import { metric } from '../metrics'
 import type { Control, ControlAttachment } from './control-attachment'
-import { authCloseAt, authHold, holdThroughKeysOutage, mayHoldThroughKeysOutage } from './control-authorization'
+import {
+  authCloseAt,
+  authHold,
+  holdThroughKeysOutage,
+  mayHoldThroughKeysOutage
+} from './control-authorization'
 import type { ControlDepartures } from './control-departures'
 import { KEEPALIVE_PROBE_MS, socketOpen, type ControlSockets } from './control-sockets'
 import type { ObjectAlarm } from './object-alarm'
 
 type LivenessNeeds = {
-  sockets: Pick<ControlSockets, 'controls' | 'attachment' | 'attach' | 'send' | 'close' | 'keepalive' | 'lastSeen'>
+  sockets: Pick<
+    ControlSockets,
+    'controls' | 'attachment' | 'attach' | 'send' | 'close' | 'keepalive' | 'lastSeen'
+  >
   departures: Pick<ControlDepartures, 'record'>
   alarm: Pick<ObjectAlarm, 'reschedule'>
 }
@@ -19,14 +27,22 @@ type SilentControl = Control & { seen: number }
 export type ClosedControl = { code: number; goneAt?: number }
 
 export class ControlLiveness {
-  constructor(private readonly env: Env, private readonly needs: LivenessNeeds) {}
+  constructor(
+    private readonly env: Env,
+    private readonly needs: LivenessNeeds
+  ) {}
 
   // Where the host is going away anyway (export, erase, drain, a new control of the same host): a
   // silent control is closed now.
   async closeSilent(now = Date.now()): Promise<void> {
     for (const silent of this.silentControls(now)) {
       this.closeForSilence(silent, now, 'on_demand')
-      await this.needs.departures.record(silent.ws, RELAY_CLOSE_CODE.PEER_DROPPED, '', this.goneAt(silent.seen, now))
+      await this.needs.departures.record(
+        silent.ws,
+        RELAY_CLOSE_CODE.PEER_DROPPED,
+        '',
+        this.goneAt(silent.seen, now)
+      )
     }
   }
 
@@ -37,11 +53,15 @@ export class ControlLiveness {
   async probeSilent(now = Date.now()): Promise<void> {
     let probed = false
     for (const { ws, a, seen } of this.silentControls(now)) {
-      if (!this.needs.sockets.keepalive(a) || (a.probeAt !== undefined && a.probeAt >= seen)) { continue }
+      if (!this.needs.sockets.keepalive(a) || (a.probeAt !== undefined && a.probeAt >= seen)) {
+        continue
+      }
       this.probe(ws, a, now)
       probed = true
     }
-    if (probed) { await this.needs.alarm.reschedule() }
+    if (probed) {
+      await this.needs.alarm.reschedule()
+    }
   }
 
   // The alarm's look at one seated control: pings it when due, or closes it and says how it ended.
@@ -79,7 +99,15 @@ export class ControlLiveness {
       }
       holdThroughKeysOutage(a)
       sockets.attach(ws, a)
-      metric(this.env, 'auth_expired_held', Math.round((now - a.keysUnavailableAt!) / 1000), 'held', [Math.round((now - a.claims.exp) / 1000)], keepalive ? 'keepalive' : 'legacy', a.place)
+      metric(
+        this.env,
+        'auth_expired_held',
+        Math.round((now - a.keysUnavailableAt!) / 1000),
+        'held',
+        [Math.round((now - a.claims.exp) / 1000)],
+        keepalive ? 'keepalive' : 'legacy',
+        a.place
+      )
     }
     if (a.leaseExpiresAt !== undefined && now > a.leaseExpiresAt) {
       sockets.send(ws, { type: 'drain', graceMs: 0, recovery: 'resolve-director' })
@@ -87,7 +115,17 @@ export class ControlLiveness {
       return { code: RELAY_CLOSE_CODE.DRAINING }
     }
     if (!keepalive && now - (a.lastPingAt ?? 0) >= pingIntervalMs - 50) {
-      if (a.lastPingAt) { metric(this.env, 'alarm_lag_ms', Math.max(0, now - (a.lastPingAt + pingIntervalMs)), '', [], '', a.place) }
+      if (a.lastPingAt) {
+        metric(
+          this.env,
+          'alarm_lag_ms',
+          Math.max(0, now - (a.lastPingAt + pingIntervalMs)),
+          '',
+          [],
+          '',
+          a.place
+        )
+      }
       sockets.send(ws, { type: 'ping', t: now })
       a.lastPingAt = now
       sockets.attach(ws, a)
@@ -101,7 +139,9 @@ export class ControlLiveness {
     const { sockets } = this.needs
     return sockets.controls().flatMap((ws) => {
       const a = sockets.attachment(ws)
-      if (a?.k !== 'control' || a.phase !== 'active' || a.lastPongAt === undefined) { return [] }
+      if (a?.k !== 'control' || a.phase !== 'active' || a.lastPongAt === undefined) {
+        return []
+      }
       const seen = sockets.lastSeen(ws, a)
       return now - seen > edgeConfig(this.env).silenceTimeoutMs ? [{ ws, a, seen }] : []
     })
@@ -122,17 +162,46 @@ export class ControlLiveness {
 
   // Metric: value = seconds silent, label = where it was found, reason = keepalive | legacy;
   // double2 = seconds since it became active (-1 if unknown).
-  private closeForSilence({ ws, a, seen }: SilentControl, now: number, found: 'alarm' | 'on_demand' | 'expired'): void {
-    metric(this.env, 'silence_close', Math.round((now - seen) / 1000), found, [activeAgeS(a, now)], this.needs.sockets.keepalive(a) ? 'keepalive' : 'legacy', a.place)
+  private closeForSilence(
+    { ws, a, seen }: SilentControl,
+    now: number,
+    found: 'alarm' | 'on_demand' | 'expired'
+  ): void {
+    metric(
+      this.env,
+      'silence_close',
+      Math.round((now - seen) / 1000),
+      found,
+      [activeAgeS(a, now)],
+      this.needs.sockets.keepalive(a) ? 'keepalive' : 'legacy',
+      a.place
+    )
     this.needs.sockets.close(ws, RELAY_CLOSE_CODE.PEER_DROPPED, 'control silence timeout')
   }
 
   private closeExpired(ws: WebSocket, a: ControlAttachment, now: number, seen: number): void {
-    const sinceRefreshS = a.lastRefreshAt === undefined ? -1 : Math.round((now - a.lastRefreshAt) / 1000)
+    const sinceRefreshS =
+      a.lastRefreshAt === undefined ? -1 : Math.round((now - a.lastRefreshAt) / 1000)
     const seenAgoS = Math.round((now - seen) / 1000)
-    const label = authHold(a) ? 'keys_unavailable' : a.lastRefreshAt === undefined ? 'never' : 'refreshed'
-    metric(this.env, 'auth_expired_close', sinceRefreshS, label, [seenAgoS, activeAgeS(a, now)], this.needs.sockets.keepalive(a) ? 'keepalive' : 'legacy', a.place)
-    this.needs.sockets.close(ws, RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL, 'relay authorization expired')
+    const label = authHold(a)
+      ? 'keys_unavailable'
+      : a.lastRefreshAt === undefined
+        ? 'never'
+        : 'refreshed'
+    metric(
+      this.env,
+      'auth_expired_close',
+      sinceRefreshS,
+      label,
+      [seenAgoS, activeAgeS(a, now)],
+      this.needs.sockets.keepalive(a) ? 'keepalive' : 'legacy',
+      a.place
+    )
+    this.needs.sockets.close(
+      ws,
+      RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL,
+      'relay authorization expired'
+    )
   }
 }
 

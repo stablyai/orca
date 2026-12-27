@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { subscribeWindowParkVisibility } from '@/lib/window-activity/window-park-visibility'
-import { isDocumentVisibilityProvenStale } from '@/components/terminal-pane/viewport/visibility/stale-document-visibility'
+import { isDocumentVisibilityProvenStale } from '@/lib/window-activity/stale-document-visibility'
 
 /** How long an all-resumed report stays on its own. */
 export const RESUMED_TOAST_MS = 8000

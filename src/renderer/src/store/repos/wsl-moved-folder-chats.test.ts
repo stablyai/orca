@@ -76,7 +76,7 @@ import { activateWslMovedWorkspace } from '../../lib/workspace/activation/wsl-mo
 import { createWorkspaceTabCloseCommands } from '../../lib/workspace/tabs/close/workspace-tab-close-commands'
 import { captureWorkspaceChatDraftKeys } from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import { useAppStore } from '../index'
-import { createWindowOwnershipMoveInRehydrator } from '../../runtime/window-ownership/window-ownership-move-in-rehydrator'
+import { createWindowOwnershipMoveInRehydrator } from '@/app-shell/window-ownership/window-ownership-move-in-rehydrator'
 import { setWindowOwnershipSnapshot } from '../../lib/workspace/ownership/window-ownership-client'
 import { dropDepartedWslMovedFolderChats } from './wsl-moved-folder-chat-departure'
 import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'

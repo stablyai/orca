@@ -14,6 +14,18 @@
       "types": "./dist/device-registration-messages.d.ts",
       "default": "./dist/device-registration-messages.js"
     },
+    "./edge-host-slot": {
+      "types": "./dist/edge-host-slot.d.ts",
+      "default": "./dist/edge-host-slot.js"
+    },
+    "./edge-link-messages": {
+      "types": "./dist/edge-link-messages.d.ts",
+      "default": "./dist/edge-link-messages.js"
+    },
+    "./edge-session-token": {
+      "types": "./dist/edge-session-token.d.ts",
+      "default": "./dist/edge-session-token.js"
+    },
     "./host-auth-messages": {
       "types": "./dist/host-auth-messages.d.ts",
       "default": "./dist/host-auth-messages.js"

@@ -1,4 +1,7 @@
 import type {
+  AutomaticAccountSwitchCut,
+  AutomaticSwitchOnwardCause,
+  AutomaticSwitchProvider,
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
@@ -6,10 +9,31 @@ import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-time
 import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
-} from '../identity/terminal-pane-account-registry'
+} from '../../../pty/pane/terminal-pane-account-registry'
 import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
-import type { ActiveTerminalOnward } from './terminal-usage-limit-onward'
+
+export type PendingTerminalOnward = {
+  provider: AutomaticSwitchProvider
+  originalCut: AutomaticAccountSwitchCut['cut']
+  originalId: string
+  cutId: string
+  ptyId: string
+  incarnationId: string | null | undefined
+  accountId: string
+  sourceAccountId: string | null
+  sessionId?: string
+  accepted?: boolean
+}
+
+export type ActiveTerminalOnward = PendingTerminalOnward & {
+  signedOutAt: number
+  cause?: AutomaticSwitchOnwardCause
+  resetsAt?: number
+}
+
+export const isManagedQuota = (pending: ActiveTerminalOnward) =>
+  pending.cause === 'quota' && pending.provider !== 'antigravity'
 
 export type TerminalOutcomeEntry = {
   // Retry an unopened database (undefined) on hydration. Keep a confirmed absence (null).

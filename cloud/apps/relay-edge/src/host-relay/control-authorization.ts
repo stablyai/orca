@@ -32,7 +32,9 @@ export function authHold(a: ControlAttachment): { exp: number; until: number } |
 // When the alarm closes an active control 4401 for expired authorization: exp + grace, or the
 // end of the keys-outage hold the alarm granted it.
 export function authCloseAt(a: ControlAttachment): number {
-  return authHold(a)?.until ?? a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs
+  return (
+    authHold(a)?.until ?? a.claims.exp + CONTROL_CONTINUITY_LIMITS.expiredAuthExistingSpliceGraceMs
+  )
 }
 
 // The latest refresh went unjudged (no relay keys), none has extended the token since, and this
@@ -43,7 +45,10 @@ export function mayHoldThroughKeysOutage(a: ControlAttachment): boolean {
 }
 
 export function holdThroughKeysOutage(a: ControlAttachment): void {
-  const until = authCloseAt(a) + KEYS_UNAVAILABLE_AUTH_GRACE_MS - Math.round(Math.random() * KEYS_UNAVAILABLE_AUTH_JITTER_MS)
+  const until =
+    authCloseAt(a) +
+    KEYS_UNAVAILABLE_AUTH_GRACE_MS -
+    Math.round(Math.random() * KEYS_UNAVAILABLE_AUTH_JITTER_MS)
   a.authHeld = { exp: a.claims.exp, until }
 }
 
@@ -65,8 +70,11 @@ export function acceptRefresh(a: ControlAttachment, claims: EdgeClaims, extended
   delete a.keysUnavailableAt
   // An unextended token keeps its spent hold (marked ended), so a later unjudged refresh cannot
   // hold the same exp again.
-  if (extended) { delete a.authHeld }
-  else if (a.authHeld) { a.authHeld.ended = true }
+  if (extended) {
+    delete a.authHeld
+  } else if (a.authHeld) {
+    a.authHeld.ended = true
+  }
 }
 
 // Judged bad: no keys-outage hold for a socket that is only waiting for its close to finish.

@@ -224,6 +224,7 @@ async function settleDriveWorkspaces(
       .filter((row) => !row.exists)
       .map((row) => [withForwardSlashes(toWindowsWslPath(row.path, distro)), row.path])
   )
+  const spellingsOf = Map.groupBy(project.paths, toLinux)
   const carried = new Map<string, string>()
   const unmoved = new Set(project.onShare)
   const stayingFolders: Omit<WslMoveStayingFolder, 'repoId'>[] = []
@@ -233,7 +234,7 @@ async function settleDriveWorkspaces(
     const linux = toLinux(path)
     if (linux && reachable.has(linux)) {
       // One folder saved under several spellings: the one Orca shows names the rest.
-      const spellings = project.paths.filter((other) => toLinux(other) === linux)
+      const spellings = spellingsOf.get(linux) ?? [path]
       const shown = shownPath(linux)
       const chosen =
         spellings.find((other) => other === shown) ??

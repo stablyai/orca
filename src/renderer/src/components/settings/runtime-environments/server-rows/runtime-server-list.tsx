@@ -14,7 +14,7 @@ import {
 } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
-import { migrationPhaseLabel } from '../managed-servers/managed-server-copy'
+import { migrationPhaseLabel } from '@/runtime/hosts/updates/managed-server-copy'
 import type { RuntimeHostDetails } from '../catalog/runtime-environment-host-details'
 import { RuntimeServerRow } from './runtime-server-row'
 import { ServerListRow } from '../../host-rows/ServerListRow'

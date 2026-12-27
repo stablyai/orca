@@ -2,8 +2,9 @@ import React, { useCallback, useMemo, useState } from 'react'
 import { ArrowDown, ArrowUp, ArrowUpDown, Columns3 } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import ColumnResizeHandle from './ColumnResizeHandle'
+import ColumnResizeHandle, { type GetPairWidths } from './ColumnResizeHandle'
 import ProjectGroupHeader from '../ProjectGroupHeader'
 import ProjectRow from './ProjectRow'
 import type { VisibleProjectTable } from '../view/project-row-filtering'
@@ -30,6 +31,7 @@ import type {
 } from '../../../../../shared/github/projects/project-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 
 type SortOverride = { fieldId: string; direction: GitHubProjectSortDirection }
 
@@ -77,6 +79,7 @@ export default function ProjectViewList({
   onOpenInBrowser,
   sourceTarget
 }: Props): React.JSX.Element {
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   // Keep header sorting local; null restores the view’s saved GitHub sort order.
   const [sortOverride, setSortOverride] = useState<SortOverride | null>(null)
@@ -103,6 +106,12 @@ export default function ProjectViewList({
     Readonly<Record<string, ColumnLayout | undefined>>
   >({})
   const { widths } = widthsByScope[scopeKey] ?? persistedWidths
+
+  // Read the last committed weights at gesture start so dragging skips rendering every row.
+  const getPairWidths = useLatestHandler((index: number) => ({
+    widthA: resolveWidth(fields[index], index, widths),
+    widthB: resolveWidth(fields[index + 1], index + 1, widths)
+  }))
 
   const setColumnPair = useCallback<ResizeColumnPair>(
     (pair, delta) => {
@@ -197,7 +206,7 @@ export default function ProjectViewList({
       onScroll={handleListScroll}
     >
       {/* Why: one shared width keeps header, collapsed groups and rows aligned; frozen columns use translateX, not sticky. */}
-      <div className={LIST_TABLE_SPAN_TRACKS_CLASS}>
+      <div className={LIST_TABLE_SPAN_TRACKS_CLASS} style={{ gridTemplateColumns: gridTemplate }}>
         <ProjectHeaderRow
           fields={fields}
           availableFields={availableFields}
@@ -205,15 +214,14 @@ export default function ProjectViewList({
           onToggleColumn={toggleColumn}
           activeSort={activeSort}
           onSortClick={handleSortClick}
-          widths={widths}
-          gridTemplate={gridTemplate}
+          getPairWidths={getPairWidths}
           onResizeColumn={setColumnPair}
         />
         {groups.map((g) => {
           const expanded = !collapsed.has(g.key)
           return (
             // Keep frozen cells and resize handles from painting over the sticky header.
-            <div key={g.key} className="isolate">
+            <div key={g.key} className="isolate" style={{ gridTemplateColumns: 'inherit' }}>
               {table.selectedView.groupByFields[0] ? (
                 <ProjectGroupHeader
                   group={g}
@@ -238,8 +246,7 @@ export default function ProjectViewList({
                       key={row.id}
                       row={row}
                       fields={fields}
-                      gridTemplate={gridTemplate}
-                      widths={widths}
+                      getPairWidths={getPairWidths}
                       onResizeColumn={setColumnPair}
                       editable
                       onOpenDialog={() => onOpenDialog?.(row)}
@@ -251,6 +258,7 @@ export default function ProjectViewList({
                       onOpenInBrowser={() => onOpenInBrowser?.(row)}
                       sourceHost={table.project.host}
                       sourceTarget={sourceTarget}
+                      hasReachableBot={hasReachableBot}
                     />
                   ))
                 : null}
@@ -269,8 +277,7 @@ function ProjectHeaderRow({
   onToggleColumn,
   activeSort,
   onSortClick,
-  widths,
-  gridTemplate,
+  getPairWidths,
   onResizeColumn
 }: {
   fields: GitHubProjectField[]
@@ -279,15 +286,14 @@ function ProjectHeaderRow({
   onToggleColumn: (fieldId: string) => void
   activeSort: SortOverride | null
   onSortClick: (fieldId: string) => void
-  widths: Readonly<Record<string, number>>
-  gridTemplate: string
+  getPairWidths: GetPairWidths
   onResizeColumn: ResizeColumnPair
 }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div
       className="sticky top-0 z-10 grid items-center gap-3 border-b border-border/60 bg-background/95 px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground backdrop-blur"
-      style={{ gridTemplateColumns: gridTemplate }}
+      style={{ gridTemplateColumns: 'inherit' }}
     >
       {fields.map((f, idx) => {
         const isActive = activeSort?.fieldId === f.id
@@ -340,8 +346,7 @@ function ProjectHeaderRow({
                 fieldName={f.name}
                 fieldId={f.id}
                 nextFieldId={next.id}
-                currentWidth={resolveWidth(f, idx, widths)}
-                nextWidth={resolveWidth(next, idx + 1, widths)}
+                getPairWidths={getPairWidths}
                 onResize={onResizeColumn}
               />
             ) : null}

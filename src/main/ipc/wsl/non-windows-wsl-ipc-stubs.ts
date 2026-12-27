@@ -4,6 +4,7 @@ const NON_WINDOWS_EMPTY_ARRAY_CHANNELS = [
   'wslMove:listPendingRendererRewrites',
   'wslMove:listUnfinished',
   'wslMove:listKeptEdits',
+  'wslMove:listStayedWorkspaces',
   'wslMoveOrchestrator:list',
   'wslDriveUnc:listPendingRendererRewrites',
   'wslDriveProject:mappedDrives'
@@ -29,6 +30,8 @@ export const NON_WINDOWS_ALL_CHANNELS = [
   'wslDriveProject:preview',
   'wslDriveProject:convert',
   'wslDriveProject:repairWorktrees',
+  'wslDriveProject:checkWorktreeMoves',
+  'wslDriveProject:moveWorktrees',
   'wslMove:repairWindowsGitWorktrees',
   'wslDriveProject:alignLineEndings',
   'wslDriveUnc:convert',
@@ -70,6 +73,12 @@ export function registerNonWindowsWslIpcStubs(): void {
     throw new Error('wsl_drive_project_unavailable')
   })
   ipcMain.handle('wslDriveProject:repairWorktrees', () => {
+    throw new Error('wsl_drive_project_unavailable')
+  })
+  ipcMain.handle('wslDriveProject:checkWorktreeMoves', () => {
+    throw new Error('wsl_drive_project_unavailable')
+  })
+  ipcMain.handle('wslDriveProject:moveWorktrees', () => {
     throw new Error('wsl_drive_project_unavailable')
   })
   ipcMain.handle('wslMove:repairWindowsGitWorktrees', () => ({

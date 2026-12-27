@@ -1,12 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
 import { runtimeBotGroups } from '../../../../../../bots/groups/bot-group-runtime'
-import type { BotGroupTurn } from '../../../../../../../shared/bots/bot-group'
+import type { BotGroupTurn } from '../../../../../../../shared/bots/groups/bot-group'
 import type { AgentMessageSource } from '../../../../../../../shared/agent-session/journal/agent-session-message-source'
 import {
   groupPeerScope,
   narrowGroupMailBatch
-} from '../../../../../../bots/bot-group-peer-requests'
+} from '../../../../../../bots/groups/bot-group-peer-requests'
 import { readNewestBotActingTurn } from '../../../../../../bots/turns/bot-acting-turn-read'
 import {
   createQueuedMessageTestRig,
@@ -131,8 +131,8 @@ async function askFromRoomWorker(wakes: number, { directSend = false } = {}) {
   setStructuredAgentSessionHost(current.host)
   const { db, runtime, ctx } = h.setup(false)
   vi.spyOn(runtime.bots, 'list').mockReturnValue([])
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'showManagedTerminalWorkspace').mockResolvedValue(
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse reads only these workspace identifiers.
     { id: HOST_TEST_LOCATION.workspaceId, repoId: 'repo' } as never
   )
@@ -238,7 +238,7 @@ async function roomTurnThenContinue({ person = false } = {}) {
   rig = current
   setStructuredAgentSessionHost(current.host)
   const { runtime } = h.setup(false)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   const groups = runtimeBotGroups(runtime)
   const roomId = await current.workingSend({ internal: true, personsMessage: true })
   expect(await current.submission(roomId)).toMatchObject({

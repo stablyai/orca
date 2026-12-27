@@ -189,18 +189,23 @@ function createRig(options?: { conversation?: ConversationKey; localBridge?: boo
       journal: { queuedMessages: { returned: async () => [] } }
     }),
     currentWork: async () => ({ actionablePrompts: () => actionablePrompts }),
-    respondToPrompt: async () => {
-      respondCalls += 1
-      if (holdRespond) {
-        const gate = holdRespond
-        holdRespond = null
-        await gate
+    mutations: {
+      respondToPrompt: async () => {
+        respondCalls += 1
+        if (holdRespond) {
+          const gate = holdRespond
+          holdRespond = null
+          await gate
+        }
+        if (actionablePrompts.length === 0) {
+          return {
+            ok: false as const,
+            refusal: { code: 'agent_session_already_resolved' as const }
+          }
+        }
+        actionablePrompts = []
+        return { ok: true as const }
       }
-      if (actionablePrompts.length === 0) {
-        return { ok: false as const, refusal: { code: 'agent_session_already_resolved' as const } }
-      }
-      actionablePrompts = []
-      return { ok: true as const }
     },
     send: async (
       _caller: unknown,

@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Bot } from '../../../shared/bot-types'
 import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
-import { makeTestBot } from '../../bots/bot.test-fixture'
+import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import type {
   ConversationEvent,
   ConversationWatchListener
 } from '../../external-conversations/external-conversation-events'
 import { ConversationChain } from '../../external-conversations/external-conversation-chain'
 import type { ExternalConversationSeam } from '../../external-conversations/external-conversation-seam'
+import type { LocalMessageTriggers } from '../../local-connectors/message-triggers'
 import { LarkCredentialStore } from '../lark-credential-store'
 import { LarkHostService } from '../lark-host-service'
 import { LarkStateStore } from '../lark-state-store'
@@ -179,6 +180,7 @@ export async function createTopicHarness(
     topicHistoryTimeoutMs?: number
     stateFile?: string
     preLinked?: string[]
+    messageTriggers?: LocalMessageTriggers
   } = {}
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'lark-topic-test-'))
@@ -265,7 +267,8 @@ export async function createTopicHarness(
     isEnabled: () => true,
     domainOverride: server.baseUrl,
     outboxRetryBaseMs: 20,
-    topicHistoryTimeoutMs: options.topicHistoryTimeoutMs
+    topicHistoryTimeoutMs: options.topicHistoryTimeoutMs,
+    messageTriggers: options.messageTriggers
   })
   tracker.services.push(service)
   await service.start()

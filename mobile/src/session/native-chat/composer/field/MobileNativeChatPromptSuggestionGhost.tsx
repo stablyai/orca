@@ -19,11 +19,17 @@ import {
 import { hitTarget } from '../../../../ui/theme/tokens'
 
 const EXPANDED_SUGGESTION_MAX_LINES = 3
-const HINT_ICON_SIZE = 14
-const HINT_WIDTH = HINT_ICON_SIZE + 2 * spacing.xs
-// Centres the glyph on the first line’s hint slot.
+const HINT_ICON_SIZE = 25
+const HINT_ICON_STROKE = 1.6
+// The room the text leaves for the glyph.
+const HINT_WIDTH = 22
+// Centres the glyph on the first line.
 const GLYPH_TOP = MESSAGE_PADDING_VERTICAL + (COMPOSER_LINE_HEIGHT - HINT_ICON_SIZE) / 2
-const GLYPH_RIGHT = MESSAGE_PADDING_HORIZONTAL + spacing.xs
+// The chevrons end at 18 of the icon's 24 units, plus half a stroke; that edge sits on the text inset.
+const GLYPH_RIGHT =
+  MESSAGE_PADDING_HORIZONTAL - (HINT_ICON_SIZE * (24 - 18 - HINT_ICON_STROKE / 2)) / 24
+// How far the button reaches above the field: up to the context line's Compact, never over it.
+const ACCEPT_RISE = spacing.sm
 
 // Matches `composerInputStyles.messageText` padding and line height so accepting causes no jump.
 export function MobileNativeChatPromptSuggestionGhost({
@@ -58,18 +64,20 @@ export function MobileNativeChatPromptSuggestionGhost({
           style={styles.intrinsic}
           onLayout={(event) => onMeasureHeight?.(Math.ceil(event.nativeEvent.layout.height))}
         >
-          <Animated.View pointerEvents="none" style={[styles.row, textStyle]}>
+          <View pointerEvents="none" style={styles.row}>
             <View aria-hidden style={styles.textWrap}>
-              <Text
-                numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
-                ellipsizeMode="tail"
-                style={styles.text}
-              >
-                {suggestion}
-              </Text>
+              <Animated.View style={textStyle}>
+                <Text
+                  numberOfLines={collapsed ? 1 : EXPANDED_SUGGESTION_MAX_LINES}
+                  ellipsizeMode="tail"
+                  style={styles.text}
+                >
+                  {suggestion}
+                </Text>
+              </Animated.View>
             </View>
             <View style={styles.hintSlot} />
-          </Animated.View>
+          </View>
         </View>
       </View>
       {/* Outside the clipped overlay so the whole box takes taps over the field; RNW ignores hitSlop. */}
@@ -81,10 +89,12 @@ export function MobileNativeChatPromptSuggestionGhost({
           style={({ pressed }) => [styles.acceptButton, pressed && styles.acceptPressed]}
           testID="native-chat-prompt-suggestion-accept"
         >
-          <Animated.View style={textStyle}>
-            <Animated.View style={hintStyle}>
-              <ChevronsRight size={HINT_ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
-            </Animated.View>
+          <Animated.View style={hintStyle}>
+            <ChevronsRight
+              size={HINT_ICON_SIZE}
+              color={colors.textSecondary}
+              strokeWidth={HINT_ICON_STROKE}
+            />
           </Animated.View>
         </Pressable>
         <PromptSuggestionSwipeOverflow />
@@ -111,9 +121,11 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: MESSAGE_PADDING_HORIZONTAL,
     paddingVertical: MESSAGE_PADDING_VERTICAL
   },
+  // Clips the text's swipe drift before it reaches the glyph.
   textWrap: {
     flex: 1,
-    minWidth: 0
+    minWidth: 0,
+    overflow: 'hidden'
   },
   text: {
     fontSize: COMPOSER_TEXT_SIZE,
@@ -123,20 +135,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
   hintSlot: {
     width: HINT_WIDTH
   },
-  // A 44 pt reach around the glyph, cut at the field's top and right edges so it never covers
-  // the context line's Compact above or the send slot beside the field.
+  // Ends at the field's right edge, clear of the send slot beside it.
   accept: {
     position: 'absolute',
-    top: 0,
+    top: -ACCEPT_RISE,
     right: 0,
-    width: GLYPH_RIGHT + (HINT_ICON_SIZE + hitTarget) / 2,
-    height: GLYPH_TOP + (HINT_ICON_SIZE + hitTarget) / 2
+    width: hitTarget,
+    height: hitTarget
   },
-  // Clips the glyph's swipe drift at the field's edge, as the overlay does for the text.
+  // Keeps the glyph's empty margin from widening the iOS swipe scroller as it drifts.
   acceptButton: {
     flex: 1,
     alignItems: 'flex-end',
-    paddingTop: GLYPH_TOP,
+    paddingTop: GLYPH_TOP + ACCEPT_RISE,
     paddingRight: GLYPH_RIGHT,
     overflow: 'hidden'
   },

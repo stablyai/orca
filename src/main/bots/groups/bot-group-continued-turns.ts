@@ -1,14 +1,21 @@
-import { botGroupCompletedReply, botGroupTurnEndFields } from '../../../shared/bots/bot-group'
-import { indexBotGroupTurnStretches } from '../../../shared/bots/bot-group-journal'
-import { botGroupTurnContinued } from '../../../shared/bots/bot-group-turn-operations'
-import type { BotGroupTakesOver } from '../../../shared/bots/bot-group-turn-takeovers'
+import {
+  botGroupCompletedReply,
+  botGroupTurnEndFields
+} from '../../../shared/bots/groups/bot-group'
+import { indexBotGroupTurnStretches } from '../../../shared/bots/groups/bot-group-journal'
+import { botGroupTurnContinued } from '../../../shared/bots/groups/bot-group-turn-operations'
+import {
+  botGroupSendOperation,
+  type BotGroupTakesOver
+} from '../../../shared/bots/groups/bot-group-turn-takeovers'
 import { isQuietBotResult } from '../../../shared/bot-quiet-result'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 type TurnSnapshot = Parameters<typeof botGroupTurnContinued>[0]
 
-/** Saves the end of each earlier post a later person post took this turn over from: what it said
- *  before the next post joined, and which post went on. Call inside the store's transaction. */
+/** Saves the end of each other operation this ended turn worked on. A post a later person post took
+ *  the turn over from saves what it said before that and which post went on; mail that joined the
+ *  turn saves that the opener keeps it. Call inside the store's transaction. */
 export function settleContinuedGroupTurns(
   groups: Pick<BotGroupRuntime, 'store'>,
   snapshot: TurnSnapshot,
@@ -16,28 +23,42 @@ export function settleContinuedGroupTurns(
   sessionId: string,
   takesOver: BotGroupTakesOver
 ): boolean {
-  const previous = botGroupTurnContinued(snapshot, turnItemId, takesOver)
-  if (!previous.length) {
+  const operations = new Set([
+    ...botGroupTurnContinued(snapshot, turnItemId, takesOver),
+    ...snapshot.submissions
+      .filter(
+        ({ answeredInTurn, dispatchState }) =>
+          dispatchState === 'accepted' &&
+          answeredInTurn?.via === 'steer' &&
+          answeredInTurn.turnItemId === turnItemId
+      )
+      .map(botGroupSendOperation)
+  ])
+  if (!operations.size) {
     return false
   }
   const read = indexBotGroupTurnStretches(snapshot, takesOver)
   let changed = false
-  for (const operationId of previous) {
+  for (const operationId of operations) {
     const message = groups.store.operationMessage(operationId)
     const turn = message?.turns.find(
       (candidate) => candidate.operationId === operationId && candidate.sessionId === sessionId
     )
-    if (!message || !turn || turn.continuedBy !== undefined) {
+    if (!message || !turn || turn.continuedBy !== undefined || turn.openerKeepsTurn) {
       continue
     }
-    const { items: rows, continuedBy } = read(operationId, turn.workerDispatchIds)
+    const { items: rows, continuedBy, openerKeepsTurn } = read(operationId, turn.workerDispatchIds)
+    // The post that has the turn now saves its own end.
+    if (!continuedBy && !openerKeepsTurn) {
+      continue
+    }
     const row = rows.find((item) => item.body.kind === 'turn')
     const said = botGroupCompletedReply(rows)?.text ?? null
+    const end = row ? botGroupTurnEndFields(row) : {}
     const settled = {
       ...turn,
       reply: said && !isQuietBotResult(said) ? said : null,
-      continuedBy,
-      ...(row?.body.kind === 'turn' ? botGroupTurnEndFields(row.body) : {})
+      ...(openerKeepsTurn ? { openerKeepsTurn, endedAt: end.endedAt } : { continuedBy, ...end })
     }
     groups.store.update({
       ...message,

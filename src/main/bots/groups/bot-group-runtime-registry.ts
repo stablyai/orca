@@ -1,15 +1,16 @@
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   loadBotSubsystems,
   loadedBotSubsystems
 } from '../../runtime/construction/bot-subsystems-slot'
 import { botWorkAllowed } from '../../runtime/construction/bot-work-allowed'
+import type { RuntimeKey } from '../../runtime/construction/runtime-key'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
-export const botGroupRuntimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
+export const botGroupRuntimes = new WeakMap<RuntimeKey, BotGroupRuntime>()
 
 export const heldGroupMail = new WeakMap<OrchestrationDb, Map<string, Set<string>>>()
 
@@ -113,13 +114,13 @@ export async function loadGroupMember(
 }
 
 /** Cached home folder ids of loaded bot groups without lazily opening SQLite on alert paths. */
-export function loadedBotGroupHomeFolderIds(runtime: OrcaRuntimeService): readonly string[] {
+export function loadedBotGroupHomeFolderIds(runtime: RuntimeKey): readonly string[] {
   return botGroupRuntimes.get(runtime)?.homeFolderIds() ?? []
 }
 
 /** A loaded group member session's bot, without loading group storage. */
 export function loadedBotGroupMemberBotId(
-  runtime: OrcaRuntimeService,
+  runtime: RuntimeKey,
   sessionId: string
 ): string | undefined {
   return isBotGroupMemberSession(sessionId)
@@ -130,7 +131,7 @@ export function loadedBotGroupMemberBotId(
 /** The bot acting in the group home `workspaceKey`: the member whose chat the session is,
  *  else the room's reply bot, else its first member. */
 export function groupHomeMemberBot(
-  runtime: OrcaRuntimeService,
+  runtime: RuntimeKey,
   workspaceKey: string,
   sessionId: string | undefined
 ): { botId: string; folderWorkspaceId: string } | undefined {
