@@ -3,14 +3,11 @@ import { join, sep } from 'node:path'
 import {
   CLAUDE_CLI_NOT_FOUND_MESSAGE,
   CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
-} from '../../../shared/agent-accounts/claude/claude-sign-in-link'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import {
-  buildConfiguredProxyEnv,
-  type NetworkProxySettings
-} from '../../../shared/network/network-proxy'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/agent-accounts/claude/claude-sign-in-link'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { buildConfiguredProxyEnv, type NetworkProxySettings } from '#shared/network/network-proxy'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { claudeStateLogin, type ClaudeFolderLogin } from './claude-account-folder'
 

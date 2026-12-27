@@ -72,8 +72,15 @@ export function handleNativeChatMediaViewportKey(
     onPlace: (mark: NativeChatNoteMark) => void
   }
 ): boolean {
-  // Keys on a mark (move it) or inside the panel are theirs.
-  if (event.target !== event.currentTarget || event.altKey || event.metaKey || event.ctrlKey) {
+  // A number passes on what it doesn't use itself: its arrows move it, Enter opens it.
+  const onNumber =
+    event.target instanceof HTMLElement && event.target.dataset.nativeChatNote !== undefined
+  if (
+    (event.target !== event.currentTarget && !onNumber) ||
+    event.altKey ||
+    event.metaKey ||
+    event.ctrlKey
+  ) {
     return false
   }
   const arrow = ARROWS[event.key]
@@ -101,7 +108,7 @@ export function handleNativeChatMediaViewportKey(
     panZoom.fit()
     return true
   }
-  if (event.key === 'Enter' && annotating) {
+  if (event.key === 'Enter' && annotating && !onNumber) {
     onPlace({ kind: 'pin', ...nativeChatVisibleMediaCenter(event.currentTarget) })
     return true
   }
@@ -110,11 +117,12 @@ export function handleNativeChatMediaViewportKey(
 
 /** Whether Escape would finish now: nothing below closes first. */
 export function nativeChatEscapeFinishes(
-  { confirmClear, status, pending, editing }: NativeChatNotesEditor,
+  { confirmClear, status, pending, editing, locked }: NativeChatNotesEditor,
   listOpen: boolean
 ): boolean {
   const asking = confirmClear || (status?.kind === 'error' && status.asking)
-  return !asking && !pending && !editing && !listOpen
+  // While notes are being added, Escape waits.
+  return !asking && !pending && !editing && !listOpen && !locked
 }
 
 /** Dialog-level Escape unwind: a question (Clear's, Discard's) → open note (its words are kept) →
@@ -157,7 +165,6 @@ export function handleNativeChatMediaEscape(
     focusMedia()
   } else if (hideList) {
     hideList()
-    focusMedia()
   } else if (annotating) {
     finishAnnotating()
   } else {

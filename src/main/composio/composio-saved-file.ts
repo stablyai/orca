@@ -3,7 +3,7 @@
 import { mkdir, readFile, rename } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { z } from 'zod'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 
 export class ComposioSavedFile<T> {

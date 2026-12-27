@@ -1,4 +1,4 @@
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 
 /** Subagent records belong to child agent runs, not the main Copilot conversation thread. */
 export function isCopilotSubagentRecord(

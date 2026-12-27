@@ -469,7 +469,9 @@
       "waitingTitle": "Há texto não salvo de {{project}} aguardando {{host}}",
       "opensWhenBack": "Ele será aberto automaticamente quando {{host}} voltar.",
       "openHere": "Abrir aqui",
-      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado."
+      "openHereFailed": "Não foi possível abrir alguns arquivos aqui. O texto continua guardado.",
+      "keptTitle": "{{workspace}} não está na lista no momento",
+      "keptUntilListed": "Seu texto não salvo em {{files}} foi mantido e voltará quando ele aparecer na lista novamente."
     },
     "richMarkdown": {
       "tooLarge": "O arquivo é maior que o limite de {{limit}} para edição avançada. Exibindo o modo de código-fonte.",
@@ -12380,6 +12382,7 @@
           "linkedProjectsNoAutomations": "O servidor Orca deste host já tinha {{paths}}, então este computador agora usa a cópia do servidor. As abas deste computador nesse host não foram movidas, e os worktrees que ele criou lá aparecem como worktrees externos.",
           "launchSessionEnded": "Os terminais neste Mac podem ter perdido o acesso à rede local porque a sessão SSH que iniciou o servidor Orca deste host foi encerrada. Reinicie o servidor Orca para restaurá-lo.",
           "behindRolledBack": "Executa uma versão do servidor Orca anterior à deste aplicativo; a última atualização foi revertida. Use Atualizar servidor para tentar novamente.",
+          "behindStartFailed": "Executa uma versão do servidor Orca anterior à deste aplicativo; a nova falhou ao iniciar duas vezes. Use Atualizar servidor para tentar novamente.",
           "behindNoTemplate": "Executa uma versão do servidor Orca que este aplicativo não consegue atualizar; esta compilação não tem um servidor para este host.",
           "behindMigrating": "Executa o servidor Orca, que será atualizado após a movimentação dos projetos terminar.",
           "behindCheckFailed": "Executa o servidor Orca; o Orca não conseguiu verificar se a versão está desatualizada em relação a este aplicativo.",
@@ -35319,6 +35322,15 @@
       "moveTo": "Mover para {{bot}}",
       "handOver": "Passar adiante",
       "menu": "Passar para bot…"
+    },
+    "sendTask": {
+      "menu": "Enviar para um bot…",
+      "title": "Enviar para um bot em um novo chat",
+      "note": "O que ele deve fazer?",
+      "send": "Enviar",
+      "moreWorkspaceActions": "Mais ações do espaço de trabalho",
+      "notSent": "Não foi possível enviar isso para {{bot}}. Tente novamente.",
+      "unavailable": "{{bot}} não pode assumir isso agora. Escolha outro bot."
     },
     "settingsPage": {
       "paused": "Pausado",
