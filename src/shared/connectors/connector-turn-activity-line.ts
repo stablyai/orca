@@ -69,6 +69,9 @@ const PLAN_TOOLS = new Set(['todowrite', 'updateplan', 'updatesteps'])
 // Anything else is a title, which some agents fill with the command itself.
 const PLAIN_TOOL_NAME = /^[\w.:-]+$/
 
+// JSON preview of an input with no known target; it can hold file contents. Not a `[id].tsx` path.
+const SERIALIZED_INPUT = /^(?:\{["}]|\[["{\]])/
+
 const toolKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '')
 
 /** One line within the activity text limit. */
@@ -163,7 +166,7 @@ export function connectorTurnActivityLine(
       : ownLine('Using a tool')
   }
   const verb = TOOL_VERBS.get(key)
-  if (verb && detail) {
+  if (verb && detail && !SERIALIZED_INPUT.test(input)) {
     return ownLine(verb, detail)
   }
   const safeName = PLAIN_TOOL_NAME.test(name) ? shareableText(name) : ''

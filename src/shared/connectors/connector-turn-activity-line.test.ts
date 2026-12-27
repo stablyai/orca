@@ -88,6 +88,16 @@ describe('connectorTurnActivityLine', () => {
   ])('formats %s %j with a plain reader verb', (name, input, expected) => {
     expect(lineFor(name, input)).toBe(expected)
   })
+
+  it.each([
+    // Grok's list_dir names its folder in a key the preview does not know.
+    ['list_dir', { variant: 'ListDir', target_directory: 'src/connectors' }, 'Using list_dir'],
+    ['write_to_file', { content: 'private notes' }, 'Using write_to_file'],
+    ['edit_file', [{ content: 'private notes' }], 'Using edit_file'],
+    ['Read', { file_path: '[id].tsx' }, 'Reading [id].tsx']
+  ])('never shows the raw input of %s %j', (name, input, expected) => {
+    expect(connectorTurnActivityLine(name, describeToolInput(input))?.text).toBe(expected)
+  })
 })
 
 describe('connectorTurnActivityStepTitle', () => {
