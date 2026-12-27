@@ -16,6 +16,7 @@ import {
 } from './automation-format'
 import { formatAutomationRuns, formatAutomationRunsPage } from './automation-runs-format'
 import { printResult } from '../output/command-result-output'
+import { selectListing } from '../output/listing-json'
 import {
   getOptionalNonNegativeIntegerFlag,
   getOptionalPromptFlag,
@@ -112,9 +113,15 @@ async function resolveAutomationMutationState(
 export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
   ...AUTOMATION_EVENT_TRIGGER_HANDLERS,
   ...AUTOMATION_RUN_CANCEL_HANDLERS,
-  'automations list': async ({ client, json }) => {
+  'automations list': async ({ flags, client, json }) => {
+    const projection = selectListing('automations list', flags)
     const listed = await client.call<AutomationListPayload>('automation.list')
-    printAutomationResult(await withWontFire(client, listed), json, formatAutomationList)
+    printAutomationResult(
+      await withWontFire(client, listed),
+      json,
+      formatAutomationList,
+      projection
+    )
   },
   'automations show': async ({ flags, client, json }) => {
     const result = await client.call<AutomationShowPayload>('automation.show', {

@@ -53,6 +53,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--gitlab-mr <number|url|null> Linked GitLab merge request number or URL; null clears on set',
   'linear-issue':
     '--linear-issue <id|url|null> Linked Linear issue identifier or URL; null clears on set',
+  compact: '--compact              Keep the main fields in each JSON row',
+  fields: '--fields <a,b,...>     Select the fields in each JSON row',
   json: '--json                 Emit machine-readable JSON',
   key: '--key <key>            Key argument for this command',
   limit: '--limit <n>            Maximum number of rows to return',

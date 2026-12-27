@@ -7,6 +7,7 @@ import { callerChat } from '../automations/automation-caller-chat'
 import { getOptionalPositiveIntegerFlag } from '../arguments/flags'
 import { formatWorktreePs } from './worktree-ps-format'
 import { printResult } from '../output/command-result-output'
+import { selectListing } from '../output/listing-json'
 import {
   annotateOmittedHostScope,
   type WithAnnotatedHostScope
@@ -21,12 +22,15 @@ import {
 } from './worktree-ps-recent'
 
 export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => {
+  const projection = selectListing('worktree ps', flags)
   const since = getOptionalDurationFlag(flags, 'since')
   const limit = getOptionalPositiveIntegerFlag(flags, 'limit')
   const params = {
     // --since filters here, so it reads every row and caps after.
     limit: since === undefined ? limit : WORKTREE_PS_SINCE_READ_LIMIT,
-    ...(json && flags.has('agent-wait') ? { includeAgentWait: true as const } : {})
+    ...(json && (flags.has('agent-wait') || projection?.fields.has('agents.agentWait'))
+      ? { includeAgentWait: true as const }
+      : {})
   }
   // The recent view is where a bot looks for work, so it reaches paired servers too.
   const result =
@@ -48,7 +52,8 @@ export const runWorktreePs: CommandHandler = async ({ flags, client, json }) => 
     { ...result, result: { ...listed, worktrees, ...(otherBots.length ? { otherBots } : {}) } },
     json,
     () =>
-      formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots)
+      formatWorktreePs({ ...listed, worktrees: annotate(listed.worktrees) }, Date.now(), otherBots),
+    projection
   )
 }
 

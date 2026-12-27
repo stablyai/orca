@@ -25,6 +25,7 @@ import {
   formatTerminalWait
 } from './terminal-format'
 import { printResult } from '../output/command-result-output'
+import { selectListing } from '../output/listing-json'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlag,
@@ -72,17 +73,19 @@ const terminalFocusHandler: CommandHandler = async ({ flags, client, cwd, json }
 
 export const TERMINAL_HANDLERS: Record<string, CommandHandler> = {
   'terminal list': async ({ flags, client, cwd, json }) => {
+    const projection = selectListing('terminal list', flags)
     const result = await client.call<WithAnnotatedHostScope<RuntimeTerminalListResult>>(
       'terminal.list',
       {
         worktree: await getOptionalWorktreeSelector(flags, 'worktree', cwd, client),
         limit: getOptionalPositiveIntegerFlag(flags, 'limit'),
         // Omit topology from JSON unless requested to keep agent responses small.
-        includeVisualLayouts: !json || flags.has('include-visual-layouts')
+        includeVisualLayouts: !json || flags.has('include-visual-layouts'),
+        ...(projection && !projection.fields.has('preview') ? { includePreview: false } : {})
       }
     )
     await annotateOmittedHostScope(result.result, client.environmentSelector)
-    printResult(result, json, formatTerminalList)
+    printResult(result, json, formatTerminalList, projection)
   },
   'terminal show': async ({ flags, client, cwd, json }) => {
     const result = await client.call<{ terminal: RuntimeTerminalShow }>('terminal.show', {

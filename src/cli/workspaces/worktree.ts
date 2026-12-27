@@ -13,6 +13,7 @@ import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
+import { selectListing } from '../output/listing-json'
 import { annotateOmittedHostScope } from '../hosts/omitted-host-scope-selectors'
 import { RuntimeClientError } from '../runtime/connection/types'
 import {
@@ -80,12 +81,13 @@ function getOptionalStartupAgent(flags: Map<string, string | boolean>): TuiAgent
 export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
   'worktree ps': runWorktreePs,
   'worktree list': async ({ flags, client, json }) => {
+    const projection = selectListing('worktree list', flags)
     const result = await client.call('worktree.list', {
       repo: getOptionalStringFlag(flags, 'repo'),
       limit: getOptionalPositiveIntegerFlag(flags, 'limit')
     })
     await annotateOmittedHostScope(result.result, client.environmentSelector)
-    printResult(result, json, formatWorktreeList)
+    printResult(result, json, formatWorktreeList, projection)
   },
   'worktree show': async ({ flags, client, cwd, json }) => {
     const result = await client.call('worktree.show', {

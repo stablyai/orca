@@ -23,6 +23,7 @@ import {
   formatProjectList
 } from './project-format'
 import { printResult } from '../output/command-result-output'
+import { selectListing } from '../output/listing-json'
 import { withoutEmbeddedIconData } from './project-list-icon'
 import {
   hostFilterMatchesHostId,
@@ -97,12 +98,13 @@ async function getOptionalSetupHostId(
 }
 
 export const PROJECT_HANDLERS: Record<string, CommandHandler> = {
-  'project list': async ({ client, json }) => {
+  'project list': async ({ flags, client, json }) => {
+    const projection = selectListing('project list', flags)
     const response = await client.call<{ projects: Project[] }>('project.list')
     const result = json
       ? { ...response.result, projects: response.result.projects.map(withoutEmbeddedIconData) }
       : response.result
-    printResult({ ...response, result }, json, formatProjectList)
+    printResult({ ...response, result }, json, formatProjectList, projection)
   },
   'project setups': async ({ flags, client, json }) => {
     const projectFilter = getOptionalStringFlag(flags, 'project')

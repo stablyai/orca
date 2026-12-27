@@ -43,6 +43,18 @@ orca status --json
 
 Use `--json` when another tool will parse the result. Human-readable output is for quick terminal checks.
 
+## Choosing JSON fields
+
+The `worktree ps`, `worktree list`, `terminal list`, `repo list`, `project list`, `bot item list` and `automations list` commands can return shorter JSON rows. Add `--compact` for the fields shown in the command's help or `--fields` for a comma-separated selection.
+
+```bash
+orca worktree ps --json --fields path,status,agents.state
+orca terminal list --json --compact
+orca bot item list --json --fields number,title,status
+```
+
+`agents.state` keeps an array of agents with just their state. Selecting `agents` keeps each complete agent. Selecting `agents.agentWait` requests the terminal wait verdict, just like `--agent-wait`. Optional fields that the host leaves out stay absent. Both views preserve information outside the rows, including totals, truncation, host coverage and pagination. With neither flag, output stays the same even in a pipe.
+
 ## Selectors
 
 Most commands accept selectors instead of requiring long IDs:

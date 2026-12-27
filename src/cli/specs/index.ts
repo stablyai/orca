@@ -1,4 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
+import { withListingFlags } from '../output/listing-fields'
 import { ACCOUNT_COMMAND_SPECS } from './account'
 import { AUTH_COMMAND_SPECS } from './auth'
 import { BROWSER_ADVANCED_COMMAND_SPECS } from './browser-advanced'
@@ -112,4 +113,4 @@ export const COMMAND_SPECS: CommandSpec[] = [
   ...PLUGIN_INSTALL_COMMAND_SPECS,
   ...PAIR_COMMAND_SPECS,
   ...WINDOW_COMMAND_SPECS
-]
+].map(withListingFlags)

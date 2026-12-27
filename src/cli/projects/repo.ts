@@ -6,6 +6,7 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { formatRepoList, formatRepoRefs, formatRepoShow } from './repo-format'
 import { withoutEmbeddedIconData } from './project-list-icon'
 import { printResult } from '../output/command-result-output'
+import { selectListing } from '../output/listing-json'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,
@@ -53,12 +54,13 @@ async function setRepoHidden(
 }
 
 export const REPO_HANDLERS: Record<string, CommandHandler> = {
-  'repo list': async ({ client, json }) => {
+  'repo list': async ({ flags, client, json }) => {
+    const projection = selectListing('repo list', flags)
     const response = await client.call<RuntimeRepoList>('repo.list')
     const result = json
       ? { ...response.result, repos: response.result.repos.map(withoutEmbeddedIconData) }
       : response.result
-    printResult({ ...response, result }, json, formatRepoList)
+    printResult({ ...response, result }, json, formatRepoList, projection)
   },
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')
