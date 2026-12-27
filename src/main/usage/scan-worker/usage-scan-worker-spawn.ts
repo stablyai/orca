@@ -1,6 +1,6 @@
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
-import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
+import { settleAllOrThrowFirst } from '#shared/concurrency/map-with-concurrency'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
