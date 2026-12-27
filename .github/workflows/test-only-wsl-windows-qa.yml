@@ -434,6 +434,41 @@ jobs:
           name: history-round1
           path: qa-out/r1
           retention-days: 3
+  panecdlinux:
+    if: contains(github.event.head_commit.message, '[pane-cd-linux]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Where a pane opens on a real share
+        run: bash qa/pane-cd-linux.sh qa/pane-cd-linux
+      - uses: actions/checkout@v6
+        if: always()
+        with:
+          ref: c8285801a77c0ba566479236bbb86d8d852e961c
+          path: app
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./app/.github/actions/setup-pnpm
+        if: always()
+        with:
+          package-json-file: app/package.json
+      - uses: actions/setup-node@v6
+        if: always()
+        with:
+          node-version-file: app/package.json
+          package-manager-cache: false
+      - name: The test of the command, on the fix and on main's command
+        if: always()
+        working-directory: app
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts && pnpm rebuild bun && pnpm run --if-present build:packages
+          t=src/main/providers/shell-launch/windows
+          pnpm test $t/shell-args.test.ts --maxWorkers=2 --reporter=verbose
+          git checkout 7fab32b26ffb4bbc122b638f68690766f934a46d -- $t/wsl-pane-cd-command.ts
+          if pnpm test $t/shell-args.test.ts --maxWorkers=2 --reporter=verbose; then echo "main passes too"; exit 1; else echo "main fails, as it should"; fi
   linuxtest:
     if: contains(github.event.head_commit.message, '[linuxtest]')
     runs-on: ubuntu-22.04
