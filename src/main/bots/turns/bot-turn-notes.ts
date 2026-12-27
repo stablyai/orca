@@ -2,7 +2,7 @@
 // turn lists only its own person's items, the owner's other chats, workers and questions go only
 // where the owner may hear them, and a teammate's turn is told who is asking.
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
@@ -16,7 +16,7 @@ import type { BotTurnLists } from './bot-turn-lists'
 import type { BotRecentChatsSection } from '../chats/bot-recent-chats'
 import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
-import type { Bot, BotAgent } from '../../../shared/bot-types'
+import type { Bot, BotAgent } from '#shared/bot-types'
 import { BOT_WORK_NOTE_TIMEOUT_MS } from '../work/bot-work-record'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
 import { botNeedsYouInChatNote, botUnansweredQuestionNote } from './bot-unanswered-question-note'

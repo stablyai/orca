@@ -1,12 +1,12 @@
-import { describePairedServerHosts } from '../../../../shared/remote-runtime/host-catalog/paired-server-hosts'
+import { describePairedServerHosts } from '#shared/remote-runtime/host-catalog/paired-server-hosts'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   normalizePairedServerRow,
   type PairedServerRowsSnapshot
-} from '../../../../shared/sidebar-list/feed-facts/paired-server-rows'
+} from '#shared/sidebar-list/feed-facts/paired-server-rows'
 import type { MobileDesktopRelayListing } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { ServerEntry } from './paired-server-rows-state'
 export function pairedServerRowsSnapshot(

@@ -1,4 +1,4 @@
-import { quotePosixDoubleQuotedUnlessPlain } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 
 /** Why a send to a paired server's worker that is not running was refused; the bot eval's stand-in
  *  answers in the same words. */

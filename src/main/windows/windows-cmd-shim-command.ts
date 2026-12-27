@@ -1,4 +1,4 @@
-import { overlayEnvironmentVariables } from '../../shared/shell/launch/environment-overlay'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { resolveCommandOnLocalPath } from '../command-path/command-path-resolver'
 
 // npm's launchers are .cmd shims on Windows, which an agent CLI can only start through cmd.

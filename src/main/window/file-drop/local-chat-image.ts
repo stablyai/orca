@@ -1,14 +1,14 @@
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   DRAG_TEMP_COPY_TIMEOUT_MS,
   type LocalChatImageRefusalReason,
   type StoreLocalChatImageResult
-} from '../../../shared/file-import/native-file-drop-preparation'
-import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/file-import/native-file-drop-preparation'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import {
   lstatWithoutArchiveLock,
   realpathWithoutArchiveLock,
