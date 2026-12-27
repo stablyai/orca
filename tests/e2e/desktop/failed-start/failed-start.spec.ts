@@ -63,7 +63,7 @@ const closeCards = async (page: Page) => {
   }
 }
 
-type Proc = { pid: number; ppid: number; name: string; args: string }
+type Proc = { pid: number; ppid: number; name: string; args: string; terminal: boolean }
 /** The whole process table, read from the system and not from Orca. */
 function processTable(): Proc[] {
   if (process.platform === 'win32') {
@@ -80,23 +80,26 @@ function processTable(): Proc[] {
       pid: Number(row.ProcessId),
       ppid: Number(row.ParentProcessId),
       name: String(row.Name ?? ''),
-      args: String(row.CommandLine ?? '')
+      args: String(row.CommandLine ?? ''),
+      terminal: true
     }))
   }
-  return execFileSync('ps', ['-axww', '-o', 'pid=,ppid=,args='], {
+  return execFileSync('ps', ['-axww', '-o', 'pid=,ppid=,tty=,args='], {
     encoding: 'utf8',
     maxBuffer: 64e6
   })
     .split('\n')
     .flatMap((line) => {
-      const match = /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line)
+      const match = /^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line)
       return match
         ? [
             {
               pid: Number(match[1]),
               ppid: Number(match[2]),
-              name: path.basename(match[3].split(' ')[0]).replace(/^-/, ''),
-              args: match[3]
+              name: path.basename(match[4].split(' ')[0]).replace(/^-/, ''),
+              args: match[4],
+              // A terminal's shell has a terminal device; Orca's own `sh -c` helpers have none.
+              terminal: !/^\?+$/.test(match[3])
             }
           ]
         : []
@@ -118,7 +121,8 @@ async function lastingShells(roots: number[]): Promise<Proc[]> {
       }
     }
     return table.filter(
-      (proc) => under.has(proc.pid) && !roots.includes(proc.pid) && SHELL.test(proc.name)
+      (proc) =>
+        under.has(proc.pid) && !roots.includes(proc.pid) && SHELL.test(proc.name) && proc.terminal
     )
   }
   const first = new Set(once().map((proc) => proc.pid))
@@ -211,8 +215,8 @@ for (const scenario of SCENARIOS) {
       note(
         `${when}: held=${result.held} "Still held"=${result.stillHeld} saved output=${result.saved} old shell alive=${alive(oldShell)} shells=${shells.length} [${shells.map((s) => `${s.pid}${s.pid === oldShell ? '=old' : ''} ${s.args.slice(0, 40)}`).join('; ')}]`
       )
-      if (card !== 'none' && !result.held) {
-        note(`   card: ${card.slice(0, 300)}`)
+      if (card !== 'none') {
+        note(`   card: ${card.slice(-160)}`)
       }
       note(`   main: ${main.map((l) => l.slice(0, 150)).join(' | ') || 'nothing'}`)
       await page.screenshot({
