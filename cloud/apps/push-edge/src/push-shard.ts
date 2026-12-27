@@ -40,8 +40,9 @@ export type SendAnswer =
   | { refused: 'unknown' | 'limited' | 'full' }
 
 // Accepts and delivers every alert for its share of the hosts. All state is in memory; storage is
-// written before anything is answered or sent, and read only when the object starts.
-export class PushShard extends DurableObject<Env> {
+// written before anything is answered or sent, and read only when the object starts. It never gets an
+// alert's text or IDs (saved-alert.ts).
+export class AlertShard extends DurableObject<Env> {
   private readonly state = new ShardState()
   private readonly storage: ShardStorage
   private readonly commits: ShardCommits
@@ -130,7 +131,15 @@ export class PushShard extends DurableObject<Env> {
           order: ++this.order,
           isSending: (id) => this.lanes.isSending(id, registrationId)
         },
-        this.record
+        (change) => {
+          // `send_queued` also counts repeats, and alerts dismissed before they came.
+          if (change.t === 'queue') {
+            this.count('accepted')
+          } else if (change.t === 'done') {
+            this.count('delivery_dismissed')
+          }
+          this.record(change)
+        }
       )
     })
     // Also covers a repeat of an alert that is still being saved for the first request.

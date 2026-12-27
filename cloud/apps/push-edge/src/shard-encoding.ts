@@ -1,18 +1,19 @@
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
+import { savedNotification } from './saved-alert'
 import type { QueuedAlert, ShardChange, ShardSnapshot } from './shard-state'
 
 // An alert for several phones is queued once per phone. Each notification is written once, and the
 // queued alerts refer to it by its place in the list.
-type StoredAlert = Omit<QueuedAlert, 'notification'> & { notification: number }
+type StoredAlert = Omit<QueuedAlert, 'notification' | 'general'> & { notification: number }
 
 class NotificationList {
   readonly list: PushNotification[] = []
   private readonly places = new Map<PushNotification, number>()
 
-  store(alert: QueuedAlert): StoredAlert {
+  store({ general: _general, ...alert }: QueuedAlert): StoredAlert {
     let place = this.places.get(alert.notification)
     if (place === undefined) {
-      place = this.list.push(alert.notification) - 1
+      place = this.list.push(savedNotification(alert.notification)) - 1
       this.places.set(alert.notification, place)
     }
     return { ...alert, notification: place }
@@ -21,7 +22,8 @@ class NotificationList {
 
 const restoreAlert = (alert: StoredAlert, list: PushNotification[]): QueuedAlert => ({
   ...alert,
-  notification: list[alert.notification]!
+  notification: list[alert.notification]!,
+  general: true
 })
 
 type StoredChange = Exclude<ShardChange, { t: 'queue' }> | { t: 'queue'; alert: StoredAlert }
