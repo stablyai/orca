@@ -263,6 +263,31 @@ jobs:
           name: lxss-round1
           path: qa-out/r1
           retention-days: 3
+  reads:
+    if: contains(github.event.head_commit.message, '[reads]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa/distros.ps1
+      - name: Do file reads start a stopped distro
+        run: |
+          New-Item -ItemType Directory -Force $env:QA_OUT | Out-Null; wsl --terminate qarun | Out-Null; wsl --version | Out-File -Encoding utf8 "$env:QA_OUT\log.txt"; wsl -l -v | Out-File -Append -Encoding utf8 "$env:QA_OUT\log.txt"
+          node qa/probes/stopped-distro-reads.probe.cjs qastop 2>&1 | Tee-Object -Append -Encoding utf8 "$env:QA_OUT\log.txt"; "probe exit $LASTEXITCODE" | Tee-Object -Append -Encoding utf8 "$env:QA_OUT\log.txt"; exit 0
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: reads-round1
+          path: qa-out/r1
+          retention-days: 3
   history:
     if: contains(github.event.head_commit.message, '[history]')
     runs-on: windows-2025

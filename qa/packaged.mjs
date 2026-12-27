@@ -45,3 +45,5 @@ const policy = () => q.mainJs(`const {net}=require('electron');const r=await net
 globalThis.PK.policy = policy
 /** `from`: the version that is updated; `auto`: that version must move the project by itself */
 export async function published(mode, from = '1.4.323', auto = false, to = '1.4.324') { FROM = from; TO = to; try { for (const v of new Set([FROM, TO])) if (v !== 'main') get(v); globalThis.PACKED(true); if (mode === 'published') await comesBack('v' + FROM) } catch (e) { log('SETUP THREW ' + e.stack); process.exit(0) } const { run } = await import('./moved-update.mjs'); await run(mode, auto) }
+/** the packaged app in the drive rounds: Repair, and the move out of a distro with the app's own restart */
+export async function onDrive(...names) { globalThis.PACKED_TAG = 'ud-rep'; try { unpacked(); await comesBack('vmain') } catch (e) { log('SETUP THREW ' + e.stack); process.exit(0) } const { run } = await import('./drive-repair.mjs'); await run(...names) }

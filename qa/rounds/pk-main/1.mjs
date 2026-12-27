@@ -1,2 +1,2 @@
-import { published } from '../../packaged.mjs'
-await published('loop', 'main', false, 'main')
+import { onDrive } from '../../packaged.mjs'
+await onDrive('unmounted', 'move')
