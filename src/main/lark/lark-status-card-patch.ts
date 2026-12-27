@@ -250,8 +250,9 @@ export async function releaseFoldedCard(
 ): Promise<void> {
   for (const card of stateStore.listPendingStatusCards(appId, externalId)) {
     if (card.patchFolded && card.patchedAnswerDeliveryId === answerDeliveryId) {
+      writeCardPatchStateInMemory(stateStore, appId, card.messageId, {})
       // On disk before the answer is gone, or a restart would take the card for an answered one.
-      await setCardPatchState(stateStore, appId, card.messageId, {})
+      await stateStore.flush()
     }
   }
 }
