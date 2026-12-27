@@ -2,7 +2,7 @@ import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-ses
 import {
   INTERACTIVE_PICK_AGENTS,
   remembersInteractiveChatPicks
-} from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import { fingerprintString } from '../../../../shared/text/string-fingerprint'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useHostStructuredAgentsVersion } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
