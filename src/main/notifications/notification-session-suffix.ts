@@ -1,6 +1,6 @@
-import { normalizeAgentSessionConversationName } from '../../shared/agent-session/conversation-naming/agent-session-conversation-name'
-import type { NotificationDispatchRequest } from '../../shared/notifications/notification-settings-types'
-import { sliceAtGraphemeCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const SESSION_NAME_MAX_LENGTH = 40
 
