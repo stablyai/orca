@@ -40,6 +40,9 @@ export const ORCHESTRATION_PAIRED_WORKER_APPROVALS_RUNTIME_CAPABILITY =
 /** A person on a paired window may Clear and Stop a chat's workers in its dock, as on this computer. */
 export const ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY =
   'orchestration.paired-worker-dock-owner.v1' as const
+/** The phone may send the dock's Clear failed: orchestration.workerDockAcknowledge is on its route list. */
+export const ORCHESTRATION_MOBILE_WORKER_DOCK_CLEAR_RUNTIME_CAPABILITY =
+  'orchestration.mobile-worker-dock-clear.v1' as const
 /** Sent by a paired window or phone, never by the orca CLI: its approvals are the person's. */
 export const ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY =
   'orchestration.person-approvals.v1' as const
@@ -122,6 +125,7 @@ export const ORCHESTRATION_RUNTIME_CAPABILITIES = [
   ORCHESTRATION_ASK_RETURNS_AT_ONCE_RUNTIME_CAPABILITY,
   ORCHESTRATION_PAIRED_WORKER_APPROVALS_RUNTIME_CAPABILITY,
   ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY,
+  ORCHESTRATION_MOBILE_WORKER_DOCK_CLEAR_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
   ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,

@@ -160,8 +160,7 @@ export function useMobileNativeChatSessionLane({
   })
   const clearWorkerDock = useMobileWorkerDockClear({
     client,
-    sessionId: structured ? sessionId : null,
-    onError: onSendError
+    sessionId: structured ? sessionId : null
   })
   // Asks from paired servers' agents wait in this agent's Home chat on its host.
   const pairedServerAsks = useMobilePairedServerAsks({

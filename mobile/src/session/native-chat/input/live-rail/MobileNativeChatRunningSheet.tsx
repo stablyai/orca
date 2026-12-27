@@ -51,7 +51,7 @@ type SheetContent = {
   supportsTaskStop: boolean
   onOpenWorker: ((dispatchId: string, name: string) => void) | null
   /** The desktop dock's Clear failed; null where the host refuses it or nothing can be cleared. */
-  clearFailed: { pending: boolean; onPress: () => void } | null
+  clearFailed: { pending: boolean; error: string | null; onPress: () => void } | null
 }
 
 type Props = {

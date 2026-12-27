@@ -97,7 +97,7 @@ export const EXECUTION_HOST_METHODS = [
   'orchestration.workerApprovalsSubscribe',
   'orchestration.workerApprovalsUnsubscribe',
   'orchestration.approvalAnswer',
-  // The chat's worker strip, and its Clear failed (the host counts a phone as the person). Stop stays on the desktop.
+  // The chat's worker strip, and its Clear failed (orchestration.mobile-worker-dock-clear.v1). Stop stays on the desktop.
   'orchestration.workerDockRead',
   'orchestration.workerDockSubscribe',
   'orchestration.workerDockAcknowledge',

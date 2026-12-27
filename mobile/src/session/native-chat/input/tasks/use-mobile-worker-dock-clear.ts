@@ -7,9 +7,10 @@ import {
 import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
+import { useRouteRelaysCapability } from '../../../../worktree/execution-hosts/workspace-server-context'
 import {
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY
+  ORCHESTRATION_MOBILE_WORKER_DOCK_CLEAR_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/orchestration/orchestration-runtime-capabilities'
 import {
   workerDockClearable,
@@ -21,8 +22,8 @@ import {
 } from '../../../../../../src/shared/agent-session/identity/orca-session-address'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
-/** Clears the settled failures it is given; resolves false when the host refused or was unreachable. */
-export type MobileWorkerDockClear = (workers: readonly WorkerDockEntry[]) => Promise<boolean>
+/** Clears the settled failures it is given; resolves to why it failed, or null once the host took it. */
+export type MobileWorkerDockClear = (workers: readonly WorkerDockEntry[]) => Promise<string | null>
 
 // An orchestration write, so it carries the contract version.
 const ACKNOWLEDGE_OPTIONS = {
@@ -40,31 +41,34 @@ const acknowledge = bindDeferredRpcOperation(
   })
 )
 
-/** The desktop dock's Clear failed, from the phone; null where the host would refuse it. Hosts
- *  that advertise paired dock owner actions already count a phone as the person. */
+/** The desktop dock's Clear failed, from the phone; null unless the host, and any paired desktop
+ *  relaying to it, routes it for a phone. */
 export function useMobileWorkerDockClear({
   client,
-  sessionId,
-  onError
+  sessionId
 }: {
   client: RpcClient | null
   sessionId: string | null
-  onError: (message: string) => void
 }): MobileWorkerDockClear | null {
-  const supported =
+  const hostRoutes =
     useOptionalHostProtocolGates()?.hostCapabilities.includes(
-      ORCHESTRATION_PAIRED_WORKER_DOCK_OWNER_RUNTIME_CAPABILITY
+      ORCHESTRATION_MOBILE_WORKER_DOCK_CLEAR_RUNTIME_CAPABILITY
     ) === true
+  // A relaying desktop checks its own route list before forwarding.
+  const relayRoutes = useRouteRelaysCapability(
+    ORCHESTRATION_MOBILE_WORKER_DOCK_CLEAR_RUNTIME_CAPABILITY
+  )
+  const supported = hostRoutes && relayRoutes
   const party = sessionId && isOrcaSessionId(sessionId) ? formatOrcaSessionAddress(sessionId) : null
   const clear = useCallback(
-    async (workers: readonly WorkerDockEntry[]): Promise<boolean> => {
+    async (workers: readonly WorkerDockEntry[]): Promise<string | null> => {
       const settlements = workers.flatMap((worker) =>
         workerDockClearable(worker)
           ? [{ dispatchId: worker.dispatchId, settlement: worker.settlement }]
           : []
       )
       if (!client || !party || !settlements.length) {
-        return false
+        return null
       }
       try {
         // The host takes at most 1000 settlements a call.
@@ -77,13 +81,12 @@ export function useMobileWorkerDockClear({
             )
           )
         }
-        return true
+        return null
       } catch (error) {
-        onError(errorMessage(error))
-        return false
+        return errorMessage(error)
       }
     },
-    [client, party, onError]
+    [client, party]
   )
   return supported && party ? clear : null
 }

@@ -190,18 +190,25 @@ function Rail({
   )
   const pills = useMemo(() => liveRailPills(work), [work])
   const [clearingFailed, setClearingFailed] = useState(false)
+  // Shown in the sheet, which covers the composer's error banner.
+  const [clearError, setClearError] = useState<string | null>(null)
   const failedWorkers = workers.filter(liveRailWorkerFailed)
   const clearFailed =
     clearWorkerDock && failedWorkers.some(workerDockClearable)
       ? {
           pending: clearingFailed,
+          error: clearError,
           onPress: () => {
             if (clearingFailed) {
               return
             }
             setClearingFailed(true)
-            // The dock's next snapshot drops the cleared rows; the hook reports a refusal.
-            void clearWorkerDock(failedWorkers).finally(() => setClearingFailed(false))
+            setClearError(null)
+            // The dock's next snapshot drops the cleared rows.
+            void clearWorkerDock(failedWorkers).then((error) => {
+              setClearError(error)
+              setClearingFailed(false)
+            })
           }
         }
       : null
