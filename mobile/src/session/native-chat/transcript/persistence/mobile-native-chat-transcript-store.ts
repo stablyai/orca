@@ -132,8 +132,9 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
     return Promise.resolve()
   }
   const keys = unread.map(chatTranscriptStoreKey)
+  // The bridge only times out lost replies for requests with a signal.
   const load = () =>
-    store.read('cache', keys).then(
+    store.read('cache', keys, new AbortController().signal).then(
       (result) => (result.status === 'ok' ? result.values : null),
       () => null
     )
