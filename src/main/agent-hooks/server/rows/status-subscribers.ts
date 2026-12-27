@@ -1,9 +1,16 @@
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { HookTransportInterferenceReport } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
 import type { AgentStatusClearIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type { ClaudeStatusLineRateLimits } from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+import type { AgentHookLateStage } from '#shared/telemetry/schemas/telemetry-daemon-runtime-event-schemas'
 import { ListenerSet } from './listener-set'
 import type { EnrichedAgentHookEventPayload } from './status-row-types'
+
+export type LateHookReport = {
+  agent: AgentHookSource
+  stage: AgentHookLateStage
+}
 
 export type AgentHookStatusFreshnessObservation = {
   paneKey: string
@@ -40,6 +47,7 @@ export class StatusSubscribers {
   private clearStartupPromptClaims: (() => void) | null = null
   private paneStatusCleared: ((clear: AgentStatusClearIpcPayload) => void) | null = null
   private transportInterference: ((report: HookTransportInterferenceReport) => void) | null = null
+  private lateHook: ((report: LateHookReport) => void) | null = null
 
   private readonly paneClears = new ListenerSet<AgentStatusClearIpcPayload>('pane-status-clear')
   readonly drops = new ListenerSet<string>('status-drop')
@@ -61,6 +69,10 @@ export class StatusSubscribers {
 
   setTransportInterferenceListener(listener: StatusSubscribers['transportInterference']): void {
     this.transportInterference = listener
+  }
+
+  setLateHookListener(listener: StatusSubscribers['lateHook']): void {
+    this.lateHook = listener
   }
 
   setStartupPromptClaimListener(
@@ -107,6 +119,10 @@ export class StatusSubscribers {
     this.transportInterference?.(report)
   }
 
+  emitLateHook(report: LateHookReport): void {
+    this.lateHook?.(report)
+  }
+
   claimStartupPrompt(body: unknown): boolean | 'pending' | undefined {
     return this.startupPromptClaim?.(body)
   }
@@ -119,6 +135,7 @@ export class StatusSubscribers {
     this.startupPromptClaim = null
     this.paneStatusCleared = null
     this.transportInterference = null
+    this.lateHook = null
   }
 
   clear(): void {

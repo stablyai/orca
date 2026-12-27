@@ -1575,6 +1575,13 @@ declare module '@xterm/xterm' {
     leave?(event: MouseEvent, text: string): void;
 
     /**
+     * Called when the mouse hovers the link. Returns single-row ranges that
+     * belong to the same link, they are underlined with it but are not part of
+     * its hit area.
+     */
+    getSiblingRanges?(): IBufferRange[];
+
+    /**
      * Called when the link is released and no longer used by xterm.js.
      */
     dispose?(): void;

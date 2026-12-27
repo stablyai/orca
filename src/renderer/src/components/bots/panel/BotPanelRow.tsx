@@ -25,7 +25,7 @@ import { upcomingAt, upcomingShort } from '../automations/bot-upcoming-copy'
 import {
   BOT_ITEM_ROW_FOCUS_RING,
   BOT_ITEM_ROW_HOVER_ACTIONS
-} from '../items/bot-item-row-hover-actions'
+} from '../items/list/bot-item-row-hover-actions'
 import { useBotRowCardPlacement } from '../sidebar/rows/use-bot-row-card-placement'
 
 type BotRowHoverCardProps = {
