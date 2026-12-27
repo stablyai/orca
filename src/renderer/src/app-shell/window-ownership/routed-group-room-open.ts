@@ -1,6 +1,9 @@
 import { toast } from 'sonner'
 import { botErrorText } from '@/components/bots/core/bot-presentation'
-import { revealOpenGroupSource } from '@/components/bots/groups/bot-group-artifact-source'
+import {
+  rememberGroupSource,
+  revealOpenGroupSource
+} from '@/components/bots/groups/bot-group-artifact-source'
 import { translate } from '@/i18n/i18n'
 import {
   botThreadOpenRevision,
@@ -9,17 +12,66 @@ import {
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { BotGroupRoomUnavailableError, openBotGroupRoom } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
-import { refreshBotHostGroups } from '@/lib/bot-group-list'
+import { readBotGroupsForOpen, refreshBotHostGroups } from '@/lib/bot-group-list'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { lastShownThread } from '@/lib/bot-group-room-tab'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
+import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { teammateViewRevision } from '@/runtime/teammate-view/teammate-view-owner'
 import { useAppStore } from '@/store/index'
+import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { findBotGroupRoom } from '../../../../shared/bots/groups/bot-group'
-import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type {
+  BotOpenRequest,
+  GroupRoomSource
+} from '../../../../shared/window-ownership/bot-open-request'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { selectRevealedTabInWorktree } from './window-ownership-tab-reveal'
+
+/** A split window already has the tab. Selecting it needn't wait for either host catalog. */
+function selectSourceTab(
+  request: BotOpenRequest,
+  roomId: string,
+  source: GroupRoomSource,
+  room: ReturnType<typeof findBotGroupRoom>
+): boolean {
+  const { homeWorkspaceKey, hostId, botId } = request
+  const state = useAppStore.getState()
+  const tab = source.tabId && state.getTab(source.tabId)
+  if (
+    !tab ||
+    tab.contentType !== 'room' ||
+    tab.worktreeId !== homeWorkspaceKey ||
+    tab.entityId !== roomId ||
+    (state.activeWorkspaceExecutionHostId != null &&
+      state.activeWorkspaceExecutionHostId !== hostId) ||
+    (tab.executionHostId ?? state.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID) !==
+      hostId ||
+    !isTabOwnedByThisWindow(homeWorkspaceKey, tab.id, hostId) ||
+    (room &&
+      (room.group.id !== botId ||
+        folderWorkspaceKey(room.group.folderWorkspaceId) !== homeWorkspaceKey))
+  ) {
+    return false
+  }
+  selectRevealedTabInWorktree(homeWorkspaceKey, tab.id)
+  if (selectFrontTab(useAppStore.getState())?.id !== tab.id) {
+    return false
+  }
+  rememberGroupSource(
+    { tabId: tab.id, worktreeId: homeWorkspaceKey },
+    { hostId, id: botId },
+    roomId,
+    source
+  )
+  if (!room) {
+    void readBotGroupsForOpen(hostId)
+  }
+  return true
+}
 
 /** Opens the group room another window routed here, or with none named the one this window last showed,
  *  never sending it back; false when something newer came first. */
@@ -67,6 +119,17 @@ export async function openRoutedGroupRoom(
         room && roomId === undefined && lastShownThread(useAppStore.getState(), room.group)
       return last ? { group: room.group, threadId: last.threadId } : room
     }
+    const source = request.target.kind === 'groupRoom' ? request.target.source : undefined
+    const state = useAppStore.getState()
+    if (
+      ready &&
+      source?.tabId &&
+      roomId &&
+      state.activeView === 'terminal' &&
+      (state.activeWorkspaceKey ?? state.activeWorktreeId) === request.homeWorkspaceKey
+    ) {
+      return selectSourceTab(request, roomId, source, find())
+    }
     if (ready && !find()) {
       await refreshBotHostGroups(request.hostId)
     }
@@ -84,7 +147,6 @@ export async function openRoutedGroupRoom(
     }
     const label = botGroupRoomLabel(room.group, room.threadId)
     const current = () => !intent.moved()
-    const source = request.target.kind === 'groupRoom' ? request.target.source : undefined
     const destination = room.threadId ?? room.group.id
     const opened = await runFromOwnerRouting(() =>
       openBotGroupRoom(room.group, destination, label, current, signal, source)

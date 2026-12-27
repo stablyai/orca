@@ -184,9 +184,11 @@ export function BotGroupChat({
   const { onLinkClick } = surface
   const { scrollRef } = follow
   const openQuestion = useCallback(
-    (messageId: string, focus: boolean) =>
-      loadEarlierUntil(() =>
-        requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus })
+    (messageId: string, focus: boolean, finish?: () => void) =>
+      loadEarlierUntil(
+        () =>
+          requestNativeChatMessageReveal(scrollRef.current, { messageId }, { probe: false, focus }),
+        finish
       ),
     [loadEarlierUntil, scrollRef]
   )
@@ -243,7 +245,7 @@ export function BotGroupChat({
   const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
   const [latestAsked, setLatestAsked] = useState<object | null>(null)
   const isFront = isVisible && isFocusedGroup
-  useGroupArtifactSource(isFront && refreshed, openQuestion)
+  useGroupArtifactSource(group, roomId, isFront && refreshed, openQuestion)
   useEffect(() => {
     if (asked) {
       setAsked((current) => (current === asked ? null : current))

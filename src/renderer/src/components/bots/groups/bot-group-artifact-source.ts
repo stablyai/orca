@@ -1,8 +1,11 @@
 import { useEffect } from 'react'
 import { toast } from 'sonner'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { BotRef } from '@/lib/bot-hosts'
 import type { GroupRoomSource } from '#shared/window-ownership/bot-open-request'
 import {
+  type NativeChatViewTab,
   useNativeChatViewState,
   writeNativeChatViewMemory
 } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
@@ -12,18 +15,35 @@ import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { botErrorMessage } from '../core/bot-presentation'
 import type { GroupArtifact } from './bot-group-artifacts'
 
-const SOURCE_KEY = 'bot-group-artifact-source'
+// A detached tab can receive the jump before its group catalog arrives.
+function sourceKey(group: BotRef, roomId: string, workspace: string) {
+  return `bot-group-artifact-source:${JSON.stringify([group.hostId, group.id, roomId, workspace])}`
+}
+
+export function rememberGroupSource(
+  tab: NativeChatViewTab,
+  group: BotRef,
+  roomId: string,
+  source: GroupRoomSource
+) {
+  writeNativeChatViewMemory(tab, sourceKey(group, roomId, tab.worktreeId), source, 1)
+}
 
 export function useGroupArtifactSource(
+  group: BotGroup | undefined,
+  roomId: string,
   ready: boolean,
-  reveal: (id: string, focus: boolean) => void
+  reveal: (id: string, focus: boolean, finish: () => void) => () => void
 ) {
-  const [source, setSource] = useNativeChatViewState<string | null>(SOURCE_KEY, null)
+  const key = group && sourceKey(group, roomId, folderWorkspaceKey(group.folderWorkspaceId))
+  const [source, setSource] = useNativeChatViewState<GroupRoomSource | null>(key, null)
   useEffect(() => {
-    if (source && ready) {
-      setSource(null)
-      reveal(source, true)
+    if (!source || !ready) {
+      return
     }
+    return reveal(source.messageId, true, () => {
+      setSource((current) => (current === source ? null : current))
+    })
   }, [ready, source, setSource, reveal])
 }
 
@@ -37,11 +57,7 @@ export function revealOpenGroupSource(group: BotGroup, roomId: string, source: G
     (!tab.executionHostId || tab.executionHostId === group.hostId) &&
     !roomTabIsElsewhere(group, tab.id)
   ) {
-    writeNativeChatViewMemory(
-      { tabId: tab.id, worktreeId: tab.worktreeId },
-      SOURCE_KEY,
-      source.messageId
-    )
+    rememberGroupSource({ tabId: tab.id, worktreeId: tab.worktreeId }, group, roomId, source)
   }
 }
 
