@@ -180,7 +180,7 @@ async function withSshConfigHostname(
     owner === 'gitea' ||
     // An IP may be an SSH-only address for a web name such as `gitea`.
     (isUnresolvedSshHostAlias(ref.host) && isIP(resolvedHost) === 0) ||
-    (await configuredGiteaApiBaseUrlForHost(resolvedRef.apiBaseUrl))
+    (await isKnownGiteaServer(resolvedRef))
   return aliasNamesServer ? resolvedRef : ref
 }
 

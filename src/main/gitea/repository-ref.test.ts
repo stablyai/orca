@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   giteaApiBaseUrlForRepo,
-  giteaAuthHeadersForBaseUrl,
+  giteaTokenForBaseUrl,
   setGiteaApiBaseUrlResolver
 } from './auth-config'
 import { getGiteaRepoRef, parseGiteaRepoRef } from './repository-ref'
@@ -122,40 +122,34 @@ it('reads an SSH config alias remote from the HostName it stands for', async () 
   }
 })
 
-it('scopes Gitea auth headers to the configured base-path prefix on the same origin', () => {
+it('scopes the Gitea token to the configured base-path prefix on the same origin', () => {
   const subpathConfig = {
     apiBaseUrl: 'https://git.example.com/gitea/api/v1',
     apiBaseUrlFromEnv: false,
     token: 'secret-token'
   }
-  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/gitea/api/v1', subpathConfig)).toEqual(
-    { Authorization: 'token secret-token' }
+  expect(giteaTokenForBaseUrl('https://git.example.com/gitea/api/v1', subpathConfig)).toBe(
+    'secret-token'
   )
-  expect(
-    giteaAuthHeadersForBaseUrl('https://git.example.com/gitea/sub/api/v1', subpathConfig)
-  ).toEqual({ Authorization: 'token secret-token' })
-  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/other/api/v1', subpathConfig)).toEqual(
-    {}
+  expect(giteaTokenForBaseUrl('https://git.example.com/gitea/sub/api/v1', subpathConfig)).toBe(
+    'secret-token'
   )
+  expect(giteaTokenForBaseUrl('https://git.example.com/other/api/v1', subpathConfig)).toBeNull()
+  expect(giteaTokenForBaseUrl('https://git.example.com/gitea2/api/v1', subpathConfig)).toBeNull()
+  expect(giteaTokenForBaseUrl('https://git.example.com/api/v1', subpathConfig)).toBeNull()
   expect(
-    giteaAuthHeadersForBaseUrl('https://git.example.com/gitea2/api/v1', subpathConfig)
-  ).toEqual({})
-  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/api/v1', subpathConfig)).toEqual({})
-  expect(
-    giteaAuthHeadersForBaseUrl('https://git.example.com/gitea/%2e%2e/other/api/v1', subpathConfig)
-  ).toEqual({})
+    giteaTokenForBaseUrl('https://git.example.com/gitea/%2e%2e/other/api/v1', subpathConfig)
+  ).toBeNull()
 
   const rootConfig = {
     apiBaseUrl: 'https://git.example.com/api/v1',
     apiBaseUrlFromEnv: false,
     token: 'root-token'
   }
-  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/api/v1', rootConfig)).toEqual({
-    Authorization: 'token root-token'
-  })
-  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/gitea/api/v1', rootConfig)).toEqual({
-    Authorization: 'token root-token'
-  })
+  expect(giteaTokenForBaseUrl('https://git.example.com/api/v1', rootConfig)).toBe('root-token')
+  expect(giteaTokenForBaseUrl('https://git.example.com/gitea/api/v1', rootConfig)).toBe(
+    'root-token'
+  )
 })
 
 it('rejects mirror-proxy remotes but keeps a Gitea served under a subpath', () => {
