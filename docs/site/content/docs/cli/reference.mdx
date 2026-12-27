@@ -406,6 +406,19 @@ orca browser set device --name "iPhone 12" --worktree active --json
 orca browser screenshot --worktree active --json
 ```
 
+To test a focus indicator or a date near midnight, use the page ID from `orca browser tab list --json`. You can set these before opening a URL. They survive reloads and apply only to that tab, including on a headless host.
+
+```bash
+orca browser set media --page "$page" --forced-colors active
+orca browser set timezone --page "$page" --timezone America/Los_Angeles
+orca browser reload --page "$page"
+orca browser screenshot --page "$page" --json
+orca browser set media --page "$page" --forced-colors reset
+orca browser set timezone --page "$page" --reset
+```
+
+Use `--forced-colors none` to turn forced colors off even if the system uses them. Each `set media` replaces the page’s media settings. Include `--color-scheme dark` or `--reduced-motion reduce` in the same command to combine them. The time zone is independent of media and geolocation.
+
 ## Desktop computer use
 
 Use `orca computer` for native desktop apps outside the built-in browser:

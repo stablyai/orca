@@ -23,6 +23,7 @@ const AttachedSession = lazyZodSchema(() => z.object({ sessionId: z.string() }))
 export type ExternalChromiumPageCdpOptions = {
   timeoutMs?: number
   tab?: AgentBrowserTab
+  onClose?: () => void
 }
 
 /**
@@ -36,6 +37,23 @@ export async function withExternalChromiumPageCdp<T>(
   run: (send: CdpCommandSender, tab: AgentBrowserTab) => Promise<T>,
   options?: ExternalChromiumPageCdpOptions
 ): Promise<T> {
+  const page = await attachExternalChromiumPageCdp(session, browser, agentPageId, options)
+  try {
+    const result = await run(page.send, page.tab)
+    page.close()
+    return result
+  } catch (error) {
+    page.close(true)
+    throw error
+  }
+}
+
+export async function attachExternalChromiumPageCdp(
+  session: PageInputSession,
+  browser: Pick<ExternalChromiumBrowserSession, 'readTabs'>,
+  agentPageId: string,
+  options?: ExternalChromiumPageCdpOptions
+): Promise<{ send: CdpCommandSender; tab: AgentBrowserTab; close: (failed?: boolean) => void }> {
   const deadline = options?.timeoutMs !== undefined ? Date.now() + options.timeoutMs : undefined
   if (options?.tab && !options.tab.targetId) {
     throw new BrowserError('browser_tab_not_found', `Browser tab ${agentPageId} is not open.`)
@@ -56,22 +74,28 @@ export async function withExternalChromiumPageCdp<T>(
     throw new BrowserError('browser_tab_not_found', `Browser tab ${agentPageId} is not open.`)
   }
   const socket = await openSocket(cdpUrl, deadline)
-  const { call, didFail } = cdpCaller(socket, deadline)
-  let failed = false
+  let heldSession: string | undefined
+  const { call, didFail } = cdpCaller(socket, deadline, (id) => {
+    if (heldSession && id === heldSession) {
+      socket.close()
+    }
+  })
   try {
     const { sessionId } = AttachedSession.parse(
       await call('Target.attachToTarget', { targetId: tab.targetId, flatten: true })
     )
-    return await run((method, params) => call(method, params, sessionId), tab)
-  } catch (error) {
-    failed = true
-    throw error
-  } finally {
-    if (failed || didFail()) {
-      socket.terminate()
-    } else {
-      socket.close()
+    if (options?.onClose) {
+      heldSession = sessionId
+      socket.once('close', options.onClose)
     }
+    return {
+      tab,
+      send: (method, params) => call(method, params, sessionId),
+      close: (failed) => (failed || didFail() ? socket.terminate() : socket.close())
+    }
+  } catch (error) {
+    socket.terminate()
+    throw error
   }
 }
 
@@ -163,7 +187,8 @@ function openSocket(url: string, deadline: number | undefined): Promise<WebSocke
 
 function cdpCaller(
   socket: WebSocket,
-  deadline: number | undefined
+  deadline: number | undefined,
+  onDetach: (id: unknown) => void
 ): {
   call: (method: string, params?: Record<string, unknown>, sessionId?: string) => Promise<unknown>
   didFail: () => boolean
@@ -183,7 +208,12 @@ function cdpCaller(
   socket.on('message', (data) => {
     let reply: z.infer<typeof CdpReply>
     try {
-      reply = CdpReply.parse(JSON.parse(data.toString()))
+      const message = JSON.parse(data.toString())
+      if (message?.method === 'Target.detachedFromTarget') {
+        onDetach(message.params?.sessionId)
+        return
+      }
+      reply = CdpReply.parse(message)
     } catch {
       // Events carry no id.
       return

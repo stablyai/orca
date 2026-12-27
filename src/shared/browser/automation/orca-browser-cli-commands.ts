@@ -94,6 +94,7 @@ export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
     'set headers',
     'set credentials',
     'set media',
+    'set timezone',
     'clipboard read',
     'clipboard write',
     'dialog accept',

@@ -119,6 +119,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserSetHeaders',
   'browserSetCredentials',
   'browserSetMedia',
+  'browserSetPageEmulation',
   'browserClipboardRead',
   'browserClipboardWrite',
   'browserDialogAccept',

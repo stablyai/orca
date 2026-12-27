@@ -7,7 +7,8 @@ import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosti
 import {
   BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY,
   BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY,
-  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY
+  BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY,
+  BROWSER_CLIENT_PAGE_EMULATION_HOST_CAPABILITY
 } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { BROWSER_EXPECT_URL_UNSUPPORTED_CODE } from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserError } from '../../../browser/browser-error'
@@ -65,6 +66,16 @@ export function assertBrowserHostPageCommandAdmission(
     !lease.hostCapabilities.includes(BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY)
   ) {
     throw new Error('browser_host_capability_unavailable')
+  }
+  if (
+    command.type === 'automation' &&
+    command.method === 'browser.setPageEmulation' &&
+    !lease.hostCapabilities.includes(BROWSER_CLIENT_PAGE_EMULATION_HOST_CAPABILITY)
+  ) {
+    throw new BrowserError(
+      'browser_command_unavailable',
+      'Update Orca on the client hosting this page to emulate forced colors or time zones.'
+    )
   }
   if (
     command.type === 'automation' &&

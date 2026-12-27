@@ -115,13 +115,39 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
   'set media': async ({ flags, client, cwd, json }) => {
     const colorScheme = getOptionalStringFlag(flags, 'color-scheme')
     const reducedMotion = getOptionalStringFlag(flags, 'reduced-motion')
+    const forcedColors = getPresentStringFlag(flags, 'forced-colors')
+    if (forcedColors !== undefined && !['active', 'none', 'reset'].includes(forcedColors)) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--forced-colors takes active, none or reset'
+      )
+    }
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<unknown>('browser.setMedia', {
-      colorScheme,
-      reducedMotion,
-      ...target
-    })
+    // Older hosts ignore unknown media fields. A distinct method fails before changing the page.
+    const result =
+      forcedColors === undefined
+        ? await client.call<unknown>('browser.setMedia', { colorScheme, reducedMotion, ...target })
+        : await client.call<unknown>('browser.setPageEmulation', {
+            ...target,
+            override: { kind: 'media', colorScheme, reducedMotion, forcedColors }
+          })
     printBrowserResult(result, json, () => 'Media preferences set')
+  },
+  'set timezone': async ({ flags, client, cwd, json }) => {
+    const reset = flags.has('reset')
+    if (reset === flags.has('timezone')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Pass either --timezone <IANA name> or --reset'
+      )
+    }
+    const timezone = reset ? null : getRequiredStringFlag(flags, 'timezone')
+    const target = await getBrowserCommandTarget(flags, cwd, client)
+    const result = await client.call<unknown>('browser.setPageEmulation', {
+      ...target,
+      override: { kind: 'timezone', timezone }
+    })
+    printBrowserResult(result, json, () => (reset ? 'Page time zone reset' : 'Page time zone set'))
   },
   'clipboard read': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)

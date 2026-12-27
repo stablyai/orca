@@ -1,3 +1,4 @@
+import type { BrowserPageEmulation } from '#shared/rpc-contract/browser/browser-params'
 import { BrowserError } from '../../../browser/browser-error'
 import type {
   BrowserNetworkLogResult,
@@ -195,6 +196,15 @@ export class RuntimeBrowserNetwork {
     return this.targets
       .requireAgentBrowserBridge()
       .setMedia(params.colorScheme, params.reducedMotion, target.worktreeId, target.browserPageId)
+  }
+
+  async browserSetPageEmulation(
+    params: { override: BrowserPageEmulation } & BrowserCommandTargetParams
+  ): Promise<unknown> {
+    const target = await this.targets.resolveBrowserCommandTarget(params)
+    return this.targets
+      .requireAgentBrowserBridge()
+      .setPageEmulation(params.override, target.worktreeId, target.browserPageId)
   }
 
   async browserDownload(

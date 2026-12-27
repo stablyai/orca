@@ -244,6 +244,10 @@ export class AgentBrowserBridge {
     return this.parts.groups.emulation.setMedia(...args)
   }
 
+  setPageEmulation(...args: Parameters<Groups['emulation']['setPageEmulation']>) {
+    return this.parts.groups.emulation.setPageEmulation(...args)
+  }
+
   cookieGet(...args: Parameters<Groups['storage']['cookieGet']>) {
     return this.parts.groups.storage.cookieGet(...args)
   }

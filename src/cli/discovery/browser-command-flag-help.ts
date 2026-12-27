@@ -18,6 +18,13 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
     delta: '--delta                Return only what changed since the last --delta snapshot',
     full: '--full                 Return the whole tree and reset the --delta baseline'
   },
+  'browser set media': {
+    'forced-colors': '--forced-colors <mode> Emulate active or none, or reset to the system setting'
+  },
+  'browser set timezone': {
+    timezone: '--timezone <name>      IANA time zone, for example America/Los_Angeles',
+    reset: '--reset                Use the browser host’s time zone again'
+  },
   'browser screenshot': {
     'if-changed':
       '--if-changed           Skip saving when the page looks the same as the last capture',

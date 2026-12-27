@@ -416,6 +416,7 @@ import {
   SetHeaders,
   SetMedia,
   SetOffline,
+  SetPageEmulation,
   StorageKey,
   StorageKeyValue,
   Viewport
@@ -1838,6 +1839,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.setHeaders': SetHeaders,
   'browser.setMedia': SetMedia,
   'browser.setOffline': SetOffline,
+  'browser.setPageEmulation': SetPageEmulation,
   'browser.setSiteColorScheme': SiteColorScheme,
   'browser.setSiteFitWidth': SiteFitWidth,
   'browser.siteDisplay': BrowserTarget,

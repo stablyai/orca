@@ -2,6 +2,7 @@ import {
   acquireElectronDebugger,
   type ElectronDebuggerLease
 } from '../../cdp/debugger/electron-debugger-lease'
+import { guestSiteMediaFeatures } from '../../cdp/debugger/guest-page-emulation'
 import type { BrowserSiteColorScheme } from '#shared/browser/site-settings/browser-site-display'
 import { errorMessage } from '#shared/errors/error-message'
 
@@ -30,7 +31,7 @@ export function applyGuestColorScheme(args: {
   // Reapply on navigation because an agent's setEmulatedMedia replaces all emulated features.
   guest.debugger
     .sendCommand('Emulation.setEmulatedMedia', {
-      features: [{ name: 'prefers-color-scheme', value: colorScheme ?? '' }]
+      features: guestSiteMediaFeatures(guest, colorScheme)
     })
     .catch((error: unknown) => {
       console.warn('[browser-site-display] failed to set the page color scheme', {

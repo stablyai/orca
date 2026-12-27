@@ -20,6 +20,7 @@ export const DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY =
   'browser.desktopBridge.tab-annotations.v1'
 /** Same reason: pdf, network log, device/media/offline/geolocation emulation and page storage need this. */
 export const DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY = 'browser.desktopBridge.page-tools.v1'
+const DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY = 'browser.desktopBridge.page-emulation.v1'
 /** Older desktops drop tab create's activate, so `tab create --focus` needs this. */
 export const DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY =
   'browser.desktopBridge.tab-create-focus.v1'
@@ -33,6 +34,7 @@ export const DESKTOP_BROWSER_BRIDGE_CLIENT_CAPABILITIES = [
   DESKTOP_BROWSER_BRIDGE_MOUSE_CLICK_EXPECT_URL_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_TAB_CREATE_FOCUS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_INSTANCE_ID_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY
@@ -102,6 +104,7 @@ const PAGE_TOOLS_METHODS = [
 
 /** Methods an older desktop refuses, mapped to the capability a desktop declares when it serves them. */
 export const DESKTOP_BROWSER_BRIDGE_METHOD_CAPABILITIES: ReadonlyMap<string, string> = new Map([
+  ['browser.setPageEmulation', DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY],
   ['browser.tabAnnotations', DESKTOP_BROWSER_BRIDGE_TAB_ANNOTATIONS_CAPABILITY],
   ['browser.upload', DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY],
   ['browser.download', DESKTOP_BROWSER_BRIDGE_FILE_TRANSFER_CAPABILITY],
@@ -158,6 +161,7 @@ export const DESKTOP_BROWSER_BRIDGE_METHODS: ReadonlySet<string> = new Set([
   'browser.dialogDismiss',
   'browser.upload',
   'browser.download',
+  'browser.setPageEmulation',
   ...PAGE_TOOLS_METHODS
 ])
 

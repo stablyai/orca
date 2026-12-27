@@ -11,6 +11,7 @@ import {
   type ExternalChromiumLaunch
 } from './external-chromium-browser-session'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
+import { ExternalChromiumPageEmulation } from './external-chromium-page-emulation'
 import { ExternalChromiumIntercepts } from './external-chromium-intercepts'
 import { externalChromiumWaitCommand } from './external-chromium-command-arguments'
 import type { ExternalChromiumPageRecord as PageRecord } from './external-chromium-tab-projection'
@@ -34,6 +35,7 @@ export class ExternalChromiumBrowserProcess {
   private readonly session: ExternalChromiumBrowserSession
   private readonly tabs: ExternalChromiumTabRegistry
   private readonly childFrameScopedPages = new Set<string>()
+  private readonly emulation = new ExternalChromiumPageEmulation()
   private readonly intercepts = new ExternalChromiumIntercepts()
   private readonly heldButtons = { mask: 0 }
   private queue: Promise<void> = Promise.resolve()
@@ -41,6 +43,7 @@ export class ExternalChromiumBrowserProcess {
 
   constructor(agentBrowserPath: string, launch: ExternalChromiumLaunch, statePath: string) {
     const onLaunch = (relaunched: boolean): void => {
+      this.emulation.clear()
       this.tabs.resetOffline(relaunched)
       if (!relaunched) {
         this.intercepts.clear()
@@ -49,7 +52,10 @@ export class ExternalChromiumBrowserProcess {
     this.session = new ExternalChromiumBrowserSession(agentBrowserPath, launch, statePath, onLaunch)
     this.tabs = new ExternalChromiumTabRegistry(
       this.session,
-      (agentPageId) => this.childFrameScopedPages.delete(agentPageId),
+      (agentPageId) => {
+        this.emulation.delete(agentPageId)
+        this.childFrameScopedPages.delete(agentPageId)
+      },
       () => this.childFrameScopedPages.clear(),
       notifyRuntimeBrowserEngineTabsChanged
     )
@@ -85,6 +91,7 @@ export class ExternalChromiumBrowserProcess {
   async stop(): Promise<void> {
     this.available = false
     await this.enqueue(async () => {
+      this.emulation.clear()
       await this.session.stop()
       this.tabs.clear()
       this.intercepts.clear()
@@ -167,6 +174,9 @@ export class ExternalChromiumBrowserProcess {
     const { switched, tab: selectedTab } = await this.tabs.selectPage(page.agentPageId)
     if (switched) {
       this.childFrameScopedPages.clear()
+    }
+    if (method === 'browserSetPageEmulation' || method === 'browserSetMedia') {
+      return this.emulation.set(this.session, selectedTab, method, params)
     }
     const { url: beforeUrl, targetId } = selectedTab ?? {}
     if (typeof params.expectUrl !== 'string') {

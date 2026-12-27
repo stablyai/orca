@@ -21,6 +21,7 @@ import {
   SetHeaders,
   SetMedia,
   SetOffline,
+  SetPageEmulation,
   StorageKey,
   StorageKeyValue,
   Viewport
@@ -258,6 +259,14 @@ export const BROWSER_EXTRA_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: SetMedia,
     handler: async (params, { runtime }) => runtime.browserSetMedia(params)
+  }),
+  defineMethod({
+    name: 'browser.setPageEmulation',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
+    params: SetPageEmulation,
+    handler: async (params, { runtime }) => runtime.browserSetPageEmulation(params)
   }),
   defineMethod({
     name: 'browser.clipboardRead',
