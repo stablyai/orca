@@ -293,36 +293,3 @@ export async function detachTaskFolderMember(
     updatedAt: Date.now()
   }
 }
-
-/** Remove an entire TaskFolder workspace and all its member checkouts. */
-export async function removeTaskFolderWorkspace(
-  record: TaskFolderRecord,
-  options: { force?: boolean } = {}
-): Promise<void> {
-  if (!options.force) {
-    for (const member of record.members) {
-      if (member.kind === 'git' && (await isTaskFolderGitDirty(member.checkoutPath))) {
-        throw new Error(
-          `Refusing to remove TaskFolder: member "${member.displayName}" has uncommitted changes`
-        )
-      }
-    }
-  }
-
-  for (const member of record.members) {
-    if (member.kind === 'git') {
-      const removeArgs = options.force
-        ? ['worktree', 'remove', '--force', member.checkoutPath]
-        : [...REMOVAL_STAT_ARGS, 'worktree', 'remove', member.checkoutPath]
-      await runTaskFolderGit(member.sourcePath, removeArgs)
-    } else if (member.checkoutPath !== member.sourcePath) {
-      try {
-        await removeSymlinkOrJunction(member.checkoutPath)
-      } catch {
-        // Already removed.
-      }
-    }
-  }
-
-  await fs.rm(record.taskRootPath, { recursive: true, force: true })
-}

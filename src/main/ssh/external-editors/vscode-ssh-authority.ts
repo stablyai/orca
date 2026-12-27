@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { isOpenSshConfigBackedTarget } from '../system-transport/system-ssh-args'
 import { meaningfulSshAlias } from '../targets/ssh-target-identity'
 import { configHostReachesTarget } from '../targets/ssh-target-route-resolution'

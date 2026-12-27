@@ -1,11 +1,8 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { worktreeIdentityKey } from '../../../../shared/worktree/id'
-import type { ClientWorkspaceView } from '../../../../shared/rpc-contract/client-ui/client-workspace-view-params'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../../shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { worktreeIdentityKey } from '#shared/worktree/id'
+import type { ClientWorkspaceView } from '#shared/rpc-contract/client-ui/client-workspace-view-params'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import { workspaceIdentityFor } from '../../window-ownership/workspace-identity-resolution'
 
 type ClientView = {
