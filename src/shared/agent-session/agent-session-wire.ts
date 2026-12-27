@@ -17,7 +17,7 @@ import type {
   AgentSessionQueuePause
 } from './requests/agent-session-queued-message-wire'
 
-// Use plain JSON and optional additions after structured.v1; hosts/clients update independently (docs/reference/remote-wire-compatibility.md).
+// Use plain JSON and optional additions after structured.v1; hosts/clients update independently.
 
 import type { AgentJournalCursor } from './journal/agent-session-journal-identity'
 import type {
@@ -31,6 +31,7 @@ import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outc
 import type { AgentSessionRecord } from './lifecycle/agent-session-record'
 import type { AgentProviderSessionMetadata } from './lifecycle/agent-session-resume'
 import type { NativeChatSubagentEntry } from '../native-chat/native-chat-types'
+import type { AgentSessionHostExecutionFields } from './lifecycle/agent-session-host-execution-fields'
 import type { AgentSessionStatusPermissionFields } from './options/permissions/agent-session-status-permission-fields'
 import type { StructuredAgentSessionStagedTargetSelection } from './lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionProjectedStatus } from './view/structured-agent-session-projection'
@@ -56,6 +57,8 @@ export type AgentSessionLatestTurn = {
   /** Host clock at the record's creation, as on its own row; a revision does not move it. */
   observedAt: number
   turn: AgentJournalTurnLifecycle
+  /** Client-only: the turn this one replaced, whose record was above the loaded rows. */
+  unloadedPrevious?: AgentSessionLatestTurn
 }
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
@@ -221,11 +224,6 @@ export type AgentSessionStatusSummary = {
   status: StructuredAgentSessionProjectedStatus | null
   /** Working only for a conversation command (e.g. /compact), never a request turn. */
   commandOnly?: true
-  /** Present only while this host has the provider child executing the session. */
-  hostExecutionOwned?: true
-  /** With `hostExecutionOwned`: whether that child has proven its start. `starting` is a
-   *  published session whose provider has not yet answered startup; absent on older hosts. */
-  hostExecutionPhase?: 'starting' | 'ready'
   /** This restart action's progress, derived by the live host and never persisted.
    *  Cleared when the action returns; absent on older hosts. */
   restartResume?: {
@@ -317,7 +315,8 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
-} & AgentSessionStatusPermissionFields
+} & AgentSessionHostExecutionFields &
+  AgentSessionStatusPermissionFields
 
 export type AgentSessionConversationName = {
   sessionId: string

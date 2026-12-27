@@ -153,7 +153,7 @@ export function takeTabRowFields(tabId: string): TabRowFields | null {
 }
 
 /**
- * A tab the user moved out of `fromGroupId`, selected in the frame flush that shows it moved (L120).
+ * A tab the user moved out of `fromGroupId`, selected in the frame flush that shows it moved.
  * `selection` is the workspace's selection the move left (null until known); any other selection
  * by then means the user chose since, and the intent is dropped.
  */

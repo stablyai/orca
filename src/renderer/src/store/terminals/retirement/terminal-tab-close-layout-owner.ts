@@ -1,5 +1,5 @@
-import type { AppState } from '../../types'
-import type { TerminalSlice, TerminalStoreGet } from '../terminal-state'
+import type { AppState, AppStoreGet } from '../../types'
+import type { TerminalSlice } from '../terminal-state'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
@@ -35,7 +35,7 @@ export function recordTerminalTabCloseThroughLayoutOwner(
 
 /** Route closeTab for an in-flight main-first create so cleanup before main's frame never leaves an orphan tab. */
 export function closePendingCreatedTerminalTab(
-  get: TerminalStoreGet,
+  get: AppStoreGet,
   tabId: string,
   opts: Parameters<TerminalSlice['closeTab']>[1]
 ): boolean {

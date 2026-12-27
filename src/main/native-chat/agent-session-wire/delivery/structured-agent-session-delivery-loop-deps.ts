@@ -12,7 +12,7 @@ import type { StructuredAgentSessionAdapter } from '../providers/structured-agen
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
 import type { StructuredAgentSessionRanRecorder } from '../options/structured-agent-session-ran-options'
 import type { StructuredAgentSessionTurnContext } from '../structured-agent-session-turn-context'
 import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-agent-session-acquire-aborts'
@@ -46,7 +46,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     next?: AgentJournalSubmission
   ) => Promise<unknown>
   /** Re-check account selection at handover so a switch after prepare moves the send. */
-  childOnOtherAccount?: (sessionId: string) => Promise<boolean>
+  childOnOtherAccount?: (sessionId: string, next: AgentJournalSubmission) => Promise<boolean>
   /** Switches the chat to a submission's picked agent before handing it over. */
   switchForSubmission?: (
     sessionId: string,
@@ -58,7 +58,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
   stopPermissionTransitionChild?: (
     sessionId: string,
-    evictedBy: StructuredAgentSessionEvictedBy
+    evictedBy: StructuredAgentSessionEvictedBy,
+    next: AgentJournalSubmission
   ) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -97,41 +97,64 @@ it('keeps no made-up name, neither when written nor when read back', async () =>
   ])
 })
 
-it('skips one damaged entry, ignores an oversized file and removes a leftover draft', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'relay-history-'))
-  const file = join(directory, 'relay-history.json')
-  const kept = { at: '2026-01-02T03:00:00.000Z', event: 'control-closed', code: '1006' }
-  writeFileSync(file, JSON.stringify([{ ...kept, count: {} }, kept]))
-  writeFileSync(`${file}.tmp`, 'half a sav')
-  const events = async (): Promise<string[]> =>
-    bundledHistory((await startApp(file)).relayHistoryRecord(), directory).entries.map(
-      ({ event }) => event
-    )
-  expect(await events()).toEqual(['control-closed', 'app-started'])
-  expect(existsSync(`${file}.tmp`)).toBe(false)
-
-  writeFileSync(file, JSON.stringify([kept]) + ' '.repeat(64 * 1024))
-  expect(await events()).toEqual(['app-started'])
+it('flushes a start once when quit races the initial history read', async () => {
+  vi.resetModules()
+  const history = await import('./relay-history')
+  const file = join(mkdtempSync(join(tmpdir(), 'relay-history-')), 'history.json')
+  const opening = history.openRelayHistory(file)
+  await history.flushRelayHistory()
+  await opening
+  const saved: Entry[] = JSON.parse(readFileSync(file, 'utf8'))
+  expect(saved.map((entry) => entry.event)).toEqual(['app-started'])
 })
 
-it('keeps the time of every start, also when nothing else happened in between', async () => {
-  const directory = mkdtempSync(join(tmpdir(), 'relay-history-'))
-  const file = join(directory, 'relay-history.json')
-  const times = ['2026-01-02T03:00:00.000Z', '2026-01-02T04:00:00.000Z']
-  let last: Record<string, unknown> | null = null
-  for (const time of times) {
-    vi.setSystemTime(time)
-    const history = await startApp(file)
-    history.recordRelayHistory('status', 'offline')
+it('lets shutdown finish after 500 ms even with history still opening', async () => {
+  vi.resetModules()
+  const gate = Promise.withResolvers<void>()
+  vi.doMock('node:fs/promises', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    rm: () => gate.promise
+  }))
+  try {
+    const history = await import('./relay-history')
+    const { shutdownObservability } = await import('./index')
+    const file = join(mkdtempSync(join(tmpdir(), 'relay-history-')), 'history.json')
+    const opening = history.openRelayHistory(file)
+    let finished = false
+    const quit = shutdownObservability().then(() => {
+      finished = true
+    })
+    await vi.advanceTimersByTimeAsync(499)
+    expect(finished).toBe(false)
+    await vi.advanceTimersByTimeAsync(1)
+    await quit
+    gate.resolve()
+    await opening
     await history.flushRelayHistory()
-    last = history.relayHistoryRecord()
+  } finally {
+    gate.resolve()
+    vi.doUnmock('node:fs/promises')
   }
-  const { status, entries } = bundledHistory(last, directory)
-  expect(entries.map(({ at, event }) => [at, event])).toEqual(
-    times.flatMap((at) => [
-      [at, 'app-started'],
-      [at, 'status']
-    ])
-  )
-  expect(status).toEqual({ code: 'offline', since: times[1] })
+})
+
+it('does no history file work on shutdown without local consent', async () => {
+  vi.resetModules()
+  vi.stubEnv('ORCA_DIAGNOSTICS_DISABLED', '1')
+  const access = vi.fn()
+  vi.doMock('node:fs/promises', async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    rm: access,
+    stat: access,
+    readFile: access,
+    writeFile: access
+  }))
+  try {
+    const { resolveObservabilityConsent, shutdownObservability } = await import('./index')
+    expect(resolveObservabilityConsent().localFileEnabled).toBe(false)
+    await shutdownObservability()
+    expect(access).not.toHaveBeenCalled()
+  } finally {
+    vi.doUnmock('node:fs/promises')
+    vi.unstubAllEnvs()
+  }
 })

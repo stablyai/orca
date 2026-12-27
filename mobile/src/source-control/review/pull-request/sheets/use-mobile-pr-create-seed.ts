@@ -5,11 +5,12 @@ import {
   loadMobilePrCreateDraft,
   type MobilePrCreateDraft
 } from '../../creation/mobile-pr-create-draft'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 
 /**
  * Seeds Create PR once per open, and not over a kept draft: a reconnect or a status reload must not
  * overwrite what was typed. Opening the sheet is the act, so only its first seed read may start a
- * stopped WSL distro; a reconnect's re-run before the seed lands stays passive (E9).
+ * stopped WSL distro; a reconnect's re-run before the seed lands stays passive.
  */
 export function useMobilePrCreateSeed(args: {
   client: RpcClient | null
@@ -48,7 +49,7 @@ export function useMobilePrCreateSeed(args: {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          failed(err instanceof Error ? err.message : String(err))
+          failed(errorMessage(err))
         }
       })
     return () => {

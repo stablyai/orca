@@ -1,14 +1,14 @@
 import type { Stats } from 'node:fs'
 import type { FileHandle } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   DRAG_TEMP_COPY_TIMEOUT_MS,
   type LocalChatImageRefusalReason,
   type StoreLocalChatImageResult
-} from '../../../shared/file-import/native-file-drop-preparation'
-import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+} from '#shared/file-import/native-file-drop-preparation'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import {
   lstatWithoutArchiveLock,
   realpathWithoutArchiveLock,
@@ -19,7 +19,7 @@ import {
   openLocalRegularFile,
   readImageFileSignature
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { resolveLocalFileRequestPath } from '../../ipc/filesystem/access/local-file-access-resolution'
+import { resolveLocalFileRequestPath } from '../../filesystem/access/local-file-access-resolution'
 import { parseAgentSessionAttachmentStorePath } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'

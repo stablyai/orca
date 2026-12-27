@@ -1,4 +1,4 @@
-import { readTerminalSendAcknowledgment } from '../../../../shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
+import { readTerminalSendAcknowledgment } from '#shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** `refused` with no `error` property: the fence passed and the host then refused the write. */
@@ -9,7 +9,7 @@ export type FencedAgentKeysOutcome =
 
 /** Send UI keys without Enter; fence immediately before write. Failure after the fence is unknown because bytes may have landed. */
 export async function writeFencedAgentKeys(
-  runtime: Pick<OrcaRuntimeService, 'sendTerminal'>,
+  runtime: Pick<OrcaRuntimeService['parts']['input'], 'sendTerminal'>,
   handle: string,
   keys: string,
   options: {

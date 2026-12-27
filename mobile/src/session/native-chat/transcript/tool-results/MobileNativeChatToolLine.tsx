@@ -44,10 +44,10 @@ import {
   mobileNativeChatStepCommandDetail,
   mobileNativeChatStepDuration,
   mobileNativeChatStepExitCode,
-  mobileNativeChatStepHasHiddenCommand,
-  mobileNativeChatSubagentReport
+  mobileNativeChatStepHasHiddenCommand
 } from './mobile-native-chat-step-words'
 import { truncateToolDetail } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-summary'
+import { subagentHandBackReport } from '../../../../../../src/shared/native-chat/transcript/subagents/subagent-hand-back-report'
 
 function subagentPrompt(input: unknown): string | null {
   if (typeof input !== 'object' || input === null) {
@@ -67,6 +67,7 @@ function MobileNativeChatToolLineSheetHost({
   status,
   duration,
   call,
+  hasDiffRow,
   body,
   commandDetail,
   commandLanguage,
@@ -85,6 +86,7 @@ function MobileNativeChatToolLineSheetHost({
   status: 'running' | 'done' | 'failed' | 'stopped' | null
   duration: string | null
   call: NativeChatToolCallBlock | undefined
+  hasDiffRow: boolean
   body: NativeChatToolResultBlock | undefined
   commandDetail: string | null
   commandLanguage: string | null
@@ -107,7 +109,7 @@ function MobileNativeChatToolLineSheetHost({
     call && spawnsAgent
       ? {
           prompt: subagentPrompt(call.input),
-          answer: sheetOutput.text ? mobileNativeChatSubagentReport(sheetOutput.text) : null
+          answer: sheetOutput.text ? subagentHandBackReport(sheetOutput.text) : null
         }
       : null
   return (
@@ -144,6 +146,7 @@ function MobileNativeChatToolLineSheetHost({
             memberId={memberId}
             disclosureKey={disclosureKey}
             call={call}
+            hasDiffRow={hasDiffRow}
             body={body}
             fullCommand={commandDetail}
             commandLanguage={commandLanguage}
@@ -170,12 +173,15 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   memberId,
   block,
   result,
+  hasDiffRow,
   disclosureKey,
   fontScale
 }: {
   memberId?: string
   block: NativeChatToolCallBlock | NativeChatToolResultBlock
   result?: NativeChatToolResultBlock
+  /** The run also draws this call's change as a Diff row. */
+  hasDiffRow: boolean
   disclosureKey?: string
   fontScale: number
 }): React.JSX.Element {
@@ -185,8 +191,8 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   const t = useMobileTranslation()
   const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const { call, label, body, resultPreview, failed, results, hasDetail } = useMemo(
-    () => nativeChatToolLineView(block, result),
-    [block, result]
+    () => nativeChatToolLineView(block, result, hasDiffRow),
+    [block, result, hasDiffRow]
   )
   const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
   const hasExecutionDetails =
@@ -301,6 +307,7 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
           status={status}
           duration={duration}
           call={call}
+          hasDiffRow={hasDiffRow}
           body={body}
           commandDetail={
             commandDetail ?? (quietExecution ? nativeChatFullCommand(call.input) : null)

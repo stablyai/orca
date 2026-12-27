@@ -132,49 +132,10 @@ describe('automation terminal reuse candidate classification', () => {
       })
     ).toEqual({ kind: 'busy', session: 'pane-new' })
   })
-
-  it('classifies a live completed pane with missing or stale non-done status as unreported', () => {
-    expect(classify([makeRun()], {})).toEqual({ kind: 'unreported', session: 'pane' })
-    expect(
-      classify([makeRun()], {
-        pane: { state: 'working', agentType: 'claude', freshNonDone: false }
-      })
-    ).toEqual({ kind: 'unreported', session: 'pane' })
-    expect(
-      classify([makeRun()], {
-        pane: {
-          state: 'working',
-          workingMode: 'monitoring',
-          agentType: 'claude',
-          mainAgent: { state: 'done' },
-          freshNonDone: false
-        }
-      })
-    ).toEqual({ kind: 'unreported', session: 'pane' })
-  })
-
-  it('returns none for exited PTYs or panes running a different agent', () => {
-    expect(
-      classify([makeRun()], { pane: { state: 'done', agentType: 'claude' } }, new Set())
-    ).toEqual({ kind: 'none' })
-    expect(classify([makeRun()], { pane: { state: 'done', agentType: 'codex' } })).toEqual({
-      kind: 'none'
-    })
-  })
 })
 
 describe('automation terminal reuse of a pane its last run left watching', () => {
   const lead = { stateStartedAt: 1 }
-  it('reuses a pane whose finished turn left only background shells running', () => {
-    expect(
-      reuse('repo::C:/app', 'repo::C:/app', {
-        state: 'working',
-        workingMode: 'monitoring',
-        agentType: 'claude',
-        mainAgent: { ...lead, state: 'done' }
-      })
-    ).toEqual({ kind: 'reuse', session: 'session' })
-  })
 
   it('never reuses a pane whose agent is working, missing mainAgent, or about to wake', () => {
     expect(

@@ -7,19 +7,20 @@ export async function refreshRuntimeSidebar(
   { refreshGroups = false } = {}
 ): Promise<void> {
   const store = useAppStore.getState()
-  await store.fetchRuntimeEnvironmentRepos(environmentId, async (repos) => {
-    const worktrees = refreshRuntimeProjectWorktreesAndLineage(
-      environmentId,
-      repos,
-      store.fetchWorktrees,
-      store.fetchWorktreeLineage
+  const work: Promise<unknown>[] = [
+    store.fetchRuntimeEnvironmentRepos(environmentId, (loadedRepos) =>
+      refreshRuntimeProjectWorktreesAndLineage(
+        environmentId,
+        loadedRepos,
+        store.fetchWorktrees,
+        store.fetchWorktreeLineage
+      )
     )
-    if (!refreshGroups) {
-      return worktrees
-    }
-    // Folder owners need the new groups, but neither read should delay lineage.
-    const owner = { runtimeEnvironmentId: environmentId }
-    const folders = store.fetchProjectGroups(owner).then(() => store.fetchFolderWorkspaces(owner))
-    await settleAllOrThrowFirst([worktrees, folders])
-  })
+  ]
+  if (refreshGroups) {
+    work.push(
+      store.fetchFolderWorkspaces({ runtimeEnvironmentId: environmentId, withGroups: true })
+    )
+  }
+  await settleAllOrThrowFirst(work)
 }

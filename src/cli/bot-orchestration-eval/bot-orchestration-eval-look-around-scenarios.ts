@@ -1,5 +1,5 @@
-import { lookAroundPrompt } from '../../main/bots/bot-look-around-prompt'
-import { EMPTY_BOT_LOOK } from '../../main/bots/bot-look-around-state'
+import { lookAroundPrompt } from '../../main/bots/look-around/bot-look-around-prompt'
+import { EMPTY_BOT_LOOK } from '../../main/bots/look-around/bot-look-around-state'
 import { EVAL_BOT } from '../bot-automation-eval/bot-automation-eval-host'
 import { AUTOMATION_FIXTURES, FIXTURES } from './bot-orchestration-eval-adoption-fixtures'
 import {

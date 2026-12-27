@@ -16,8 +16,6 @@ import {
   type TerminalLedger
 } from './terminal-provenance-ledger'
 
-export type { TerminalInputs } from './terminal-provenance-ledger'
-
 let visits = 0
 const countVisit = () => {
   visits++

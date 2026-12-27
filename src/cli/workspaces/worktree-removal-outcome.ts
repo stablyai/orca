@@ -1,6 +1,6 @@
-import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { keptCheckoutCertainty } from '../../shared/worktree/create-types'
+import type { RuntimeWorktreeRemoveResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { keptCheckoutCertainty } from '#shared/worktree/create-types'
 import { printResult } from '../output/command-result-output'
 
 /** A kept workspace exits 1 so `worktree rm && next` does not run next. */
