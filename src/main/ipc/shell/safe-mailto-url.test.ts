@@ -4,6 +4,10 @@ import { safeMailtoUrl } from './safe-mailto-url'
 describe('safeMailtoUrl', () => {
   it('keeps one recipient with optional subject and body', () => {
     expect(safeMailtoUrl('mailto:ada@example.com')).toBe('mailto:ada@example.com')
+    expect(safeMailtoUrl('mailto:ada=work@example.com')).toBe('mailto:ada=work@example.com')
+    expect(safeMailtoUrl('mailto:ada.work+tag=pin@example.com')).toBe(
+      'mailto:ada.work+tag=pin@example.com'
+    )
     expect(safeMailtoUrl('mailto:ada@example.com?Subject=Hi')).toBe(
       'mailto:ada@example.com?Subject=Hi'
     )
