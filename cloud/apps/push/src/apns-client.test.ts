@@ -75,7 +75,7 @@ describe('apns client', () => {
     const fake = fakeTransport({ status: 200, body: '' })
     const client = new ApnsClient({
       topic: 'com.stably.orca.mobile',
-      credentials: credentials(),
+      providerToken: () => new ApnsAuthenticationToken(credentials(), () => 1_700_000_000_000).value(),
       transport: fake.transport,
       now: () => clock
     })
@@ -115,7 +115,7 @@ describe('apns client', () => {
     const fake = fakeTransport({ status: 200, body: '' })
     const client = new ApnsClient({
       topic: 'com.stably.orca.mobile',
-      credentials: credentials(),
+      providerToken: () => new ApnsAuthenticationToken(credentials(), () => 1_700_000_000_000).value(),
       transport: fake.transport
     })
     await client.send(delivery(), { token: 'b'.repeat(64), apnsEnvironment: 'sandbox' })
@@ -131,7 +131,7 @@ describe('apns client', () => {
     const fake = fakeTransport({ status, body: JSON.stringify({ reason }) })
     const client = new ApnsClient({
       topic: 'com.stably.orca.mobile',
-      credentials: credentials(),
+      providerToken: () => new ApnsAuthenticationToken(credentials(), () => 1_700_000_000_000).value(),
       transport: fake.transport
     })
     await expect(
@@ -148,7 +148,7 @@ describe('apns client', () => {
     const fake = fakeTransport({ status, body: JSON.stringify({ reason }) })
     const client = new ApnsClient({
       topic: 'com.stably.orca.mobile',
-      credentials: credentials(),
+      providerToken: () => new ApnsAuthenticationToken(credentials(), () => 1_700_000_000_000).value(),
       transport: fake.transport
     })
     await expect(
@@ -159,7 +159,7 @@ describe('apns client', () => {
   it('reports a transport failure as an error rather than throwing', async () => {
     const client = new ApnsClient({
       topic: 'com.stably.orca.mobile',
-      credentials: credentials(),
+      providerToken: () => new ApnsAuthenticationToken(credentials(), () => 1_700_000_000_000).value(),
       transport: async () => {
         throw new Error('socket hang up')
       }
@@ -174,7 +174,7 @@ it('does not collapse background dismissals with visible alerts', async () => {
   const fake = fakeTransport({ status: 200, body: '' })
   const apns = new ApnsClient({
     topic: 'test',
-    credentials: credentials(),
+    providerToken: () => new ApnsAuthenticationToken(credentials(), () => 1_700_000_000_000).value(),
     transport: fake.transport
   })
   const alert = delivery()
@@ -198,7 +198,7 @@ it('keeps the absolute deadline across retries and refuses expired delivery', as
   const fake = fakeTransport({ status: 503, body: '{}' })
   const client = new ApnsClient({
     topic: 'test',
-    credentials: credentials(),
+    providerToken: () => new ApnsAuthenticationToken(credentials(), () => 1_700_000_000_000).value(),
     now: () => now,
     transport: fake.transport
   })

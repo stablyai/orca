@@ -11,6 +11,7 @@ import {
 } from '@orca-cloud/push-contract'
 import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { ApnsAuthenticationToken } from './apns-authentication-token.js'
 import { ApnsClient } from './apns-client.js'
 import { createApnsHttp2Transport, type ApnsTransport } from './apns-http2-transport.js'
 import { clientIpRateLimit, ClientIpRateLimiter, readClientIp } from './client-ip-rate-limit.js'
@@ -19,12 +20,18 @@ import { DurablePushWorker } from './durable-push-worker.js'
 import { HostTurnsFull } from './host-turns.js'
 import type { PushConfig } from './config.js'
 import { PushDeviceRegistryStore } from './device-registry-store.js'
-import { createFcmAccessTokenProvider } from './fcm-access-token.js'
+import {
+  createFcmAccessTokenProvider,
+  createFcmTokenGrant,
+  type FcmTokenGrant
+} from './fcm-access-token.js'
 import { createFcmFetchTransport, FcmClient, type FcmTransport } from './fcm-client.js'
 import { PushHostChallengeStore } from './host-challenge-store.js'
 import { PushHostSessionStore } from './host-session-store.js'
 import type { PushDatabase } from './push-database.js'
 import { PushDispatcher } from './push-dispatcher.js'
+import { PushEdgeLink } from './edge/push-edge-link.js'
+import { pushEdgeRoutes } from './edge/push-edge-routes.js'
 import { PushObservability } from './push-observability.js'
 import { reserveRequestConnection, reserveSessionConnection } from './push-background-database.js'
 import { createPushReadiness } from './push-readiness.js'
@@ -35,9 +42,11 @@ export type PushServerOptions = {
   apnsTransport?: ApnsTransport
   fcmTransport?: FcmTransport
   fcmAccessToken?: () => Promise<string>
+  fcmTokenGrant?: FcmTokenGrant
+  edgeFetch?: typeof fetch
 }
 
-type PushVariables = { hostFingerprint: string }
+type PushVariables = { hostFingerprint: string; onEdge: boolean }
 
 export function readBearer(header: string | undefined): string | null {
   if (!header) return null
@@ -69,13 +78,21 @@ export function createPushServer(
     reserveRequestConnection(shared, config.databasePoolMax)
   )
   const apnsTransport = options.apnsTransport ?? (config.apns ? createApnsHttp2Transport() : null)
+  const apnsToken = config.apns && new ApnsAuthenticationToken(config.apns, now)
+  const edge =
+    config.edge &&
+    new PushEdgeLink(config.edge, {
+      now,
+      ...(options.edgeFetch && { fetchImpl: options.edgeFetch }),
+      onUnavailable: () => observability.record('edge_unavailable')
+    })
   const dispatcher = new PushDispatcher({
     devices,
-    ...(config.apns && apnsTransport
+    ...(apnsToken && apnsTransport
       ? {
           apns: new ApnsClient({
             topic: config.apnsTopic,
-            credentials: config.apns,
+            providerToken: () => apnsToken.value(),
             transport: apnsTransport,
             now
           })
@@ -161,11 +178,14 @@ export function createPushServer(
       invalidBearerIps.allow(ip)
       return context.json({ error: 'invalid_token' }, 401)
     }
-    const session = await lookUpAdmittedSession(
-      { sessions, admission: authAdmission, invalidBearerIps },
-      bearer,
-      ip
-    )
+    const edgeSession = (await edge?.readSession(bearer)) ?? null
+    const session =
+      edgeSession ??
+      (await lookUpAdmittedSession(
+        { sessions, admission: authAdmission, invalidBearerIps },
+        bearer,
+        ip
+      ))
     if (!session) {
       context.header('Retry-After', '1')
       return context.json({ error: 'busy' }, 503)
@@ -179,6 +199,7 @@ export function createPushServer(
     if (!authenticatedHosts.allow(session.hostFingerprint))
       return context.json({ error: 'rate_limited' }, 429)
     context.set('hostFingerprint', session.hostFingerprint)
+    context.set('onEdge', edgeSession !== null)
     await next()
     return
   }
@@ -216,7 +237,15 @@ export function createPushServer(
       )
     }
     observability.record('session_issued')
-    return context.json(await sessions.create(verification.hostFingerprint))
+    const { hostFingerprint } = verification
+    const edgeSession = await edge?.openSession(hostFingerprint, () =>
+      devices.exportForEdge(hostFingerprint)
+    )
+    if (edgeSession) {
+      observability.record('session_edge')
+      return context.json(edgeSession)
+    }
+    return context.json(await sessions.create(hostFingerprint))
   })
 
   app.post('/v1/devices', limitBody, async (context) => {
@@ -237,15 +266,27 @@ export function createPushServer(
       observability.record('device_rejected')
       return context.json({ error: 'too_many_devices' }, 409)
     }
+    if (context.get('onEdge')) {
+      const host = context.get('hostFingerprint')
+      for (const device of await devices.exportForEdge(host, registered.registrationId)) {
+        if (!(await edge?.putDevice(host, device))) {
+          return context.json({ error: 'session_expired' }, 401)
+        }
+      }
+    }
     observability.record('device_registered')
     return context.json({ registrationId: registered.registrationId })
   })
 
   app.delete('/v1/devices/:registrationId', async (context) => {
-    const deleted = await devices.deleteOwned(
-      context.get('hostFingerprint'),
-      context.req.param('registrationId')
-    )
+    const hostFingerprint = context.get('hostFingerprint')
+    const registrationId = context.req.param('registrationId')
+    // Told of every delete, and first: a host that has left the edge can still have alerts queued there.
+    const told = edge?.deleteDevice(hostFingerprint, registrationId)
+    if (context.get('onEdge') && !(await told)) {
+      return context.json({ error: 'session_expired' }, 401)
+    }
+    const deleted = await devices.deleteOwned(hostFingerprint, registrationId)
     if (!deleted) return context.json({ error: 'not_found' }, 404)
     observability.record('device_deleted')
     return context.body(null, 204)
@@ -254,6 +295,19 @@ export function createPushServer(
   app.get('/v1/devices', async (context) =>
     context.json({ devices: await devices.list(context.get('hostFingerprint')) })
   )
+
+  if (edge) {
+    app.route(
+      '/internal',
+      pushEdgeRoutes({
+        link: edge,
+        apns: config.apns,
+        fcmToken: options.fcmTokenGrant ?? createFcmTokenGrant(),
+        onCounters: (counters) => observability.recordEdge(counters),
+        now
+      })
+    )
+  }
 
   app.post('/v1/send', limitBody, async (context) => {
     const body = PushSendRequestSchema.safeParse(await context.req.json().catch(() => null))
