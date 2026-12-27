@@ -1,0 +1,111 @@
+# SCRATCH, never merged: installs the Mac server over a real sshd on disposable machines
+name: scratch bun mac checks
+on:
+  push:
+    branches: [nwparker/scratch-bun-mac-checks]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-bun-mac-checks
+  cancel-in-progress: true
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  build:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 2 }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build two versions of both servers
+        run: |
+          set -euo pipefail
+          T=$(node -p '`darwin-${process.arch}`'); export LAB=$HOME/lab; mkdir -p "$LAB"
+          (cd native && rustup toolchain install)
+          node config/scripts/native-build/build-orca-terminal-host.mjs
+          node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          V1=$(node -p 'require("./package.json").version'); V2=${V1%.*}.$((${V1##*.}+1)); A=orca-server-bun-$T.tar; V0=$V1; C=$HOME/clean/lab; mkdir -p "$C"
+          for i in 0 1 2; do
+            v=V$i; npm pkg set version="${!v}"; git checkout -q -- src/main/orcad/main.ts
+            # Build 0 is the exact commit, for measuring. The others get a switch to hang on demand; the text also makes the two versions differ.
+            [ $i = 0 ] || cat >> src/main/orcad/main.ts <<J
+          // ${!v}
+          process.env.ORCA_LAB_BUILD = "${!v}"
+          if ('bun' in process.versions && process.argv.includes('--json')) {
+            const spin = () => { for (;;) {} }
+            process.on('SIGUSR2', spin)
+            for (const s of ['SIGTERM', 'SIGHUP'] as const) if (require('node:fs').existsSync(process.env.HOME + '/lab-hang-start')) process.on(s, () => {})
+            if (require('node:fs').existsSync(process.env.HOME + '/lab-hang-start')) spin()
+          }
+          J
+            pnpm build:orcad-template --targets "$T"; cp -a out/orcad-template "$LAB/tpl$i"
+            ORCAD_OMIT_AGENT_BROWSER=0 ORCA_ORCAD_STANDALONE_BUN=1 pnpm build:orcad-template --targets "$T"
+            [ "$(cat "out/orcad-template/targets/$T/.aot")" = 1 ]
+            rm -rf out/orca-server
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime standalone-bun
+            mkdir -p "$LAB/rel$i"; (cd out/orca-server; gunzip -c ./*.tar.gz > $A; zstd -10 --check -T0 -q $A; shasum -a 256 $A.zst $A > $A.zst.sha256; mv ./$A.zst* "$LAB/rel$i/"; rm $A)
+            ls -l "$LAB/rel$i"
+            if [ $i = 0 ]; then git diff --exit-code -- src config native; mv "$LAB/tpl0" "$C/tpl1"; mv "$LAB/rel0" "$C/rel1"; cp -r out/orca-server "$HOME/clean/pack"; fi
+          done
+          echo "$V1 $V2" > "$LAB/versions"; tar -C "$HOME" -cf - lab | zstd -3 -T0 -q -o "$RUNNER_TEMP/lab.tar.zst"; ls -l "$RUNNER_TEMP/lab.tar.zst"
+          # What the measurement pins: the product commit, and the packed server built from it.
+          git diff --quiet HEAD~1 HEAD -- . ':!lab' ':!.github/workflows/scratch-bun-mac-checks.yml'
+          git rev-parse HEAD~1 > "$C/COMMIT"; (cd "$C" && shasum -a 256 rel1/*.zst | tee SHA256; cat COMMIT)
+          tar -C "$HOME/clean" -cf - lab | zstd -3 -T0 -q -o "$RUNNER_TEMP/clean.tar.zst"
+      - name: Start, pair and drive a browser
+        run: git checkout -q -- package.json src && node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "$HOME"/clean/pack/*.tar.gz --browser '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'lab-${{ runner.arch }}',
+            path: '${{ runner.temp }}/lab.tar.zst',
+            compression-level: 0,
+            retention-days: 7
+          }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'clean-${{ runner.arch }}',
+            path: '${{ runner.temp }}/clean.tar.zst',
+            compression-level: 0,
+            retention-days: 14
+          }
+  checks:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        { os: [macos-15, macos-15-intel, macos-26], part: [basic, faults, hang, update, chat] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: actions/download-artifact@v8
+        with: { name: 'lab-${{ runner.arch }}', path: '${{ runner.temp }}' }
+      - name: Check
+        run: |
+          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"; export LAB=$HOME/lab; read -r V1 V2 < "$LAB/versions"; export V1 V2; sw_vers
+          sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true; sudo systemsetup -setremotelogin on 2>&1 | head -2 || true
+          bash lab/mac/checks.sh ${{ matrix.part }}
+          bash lab/mac/verdict.sh "$LAB/report.txt"
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'checks-${{ matrix.os }}-${{ matrix.part }}',
+            path: '~/lab/*.txt',
+            retention-days: 30
+          }
