@@ -57,10 +57,12 @@ export async function getSubmoduleStatus(
       return { ...workingResult, ...capGitStatusEntries(rangeEntries, limit) }
     }
     const rangePaths = new Set(rangeEntries.map((entry) => entry.path))
-    // Range rows win on overlap: getDiff also compares these paths from the recorded commit.
+    // A range row already compares against disk. The submodule's index is a separate comparison.
     const entries = [
       ...rangeEntries,
-      ...workingResult.entries.filter((entry) => !rangePaths.has(entry.path))
+      ...workingResult.entries.filter(
+        (entry) => entry.area === 'staged' || !rangePaths.has(entry.path)
+      )
     ]
     return {
       ...workingResult,
