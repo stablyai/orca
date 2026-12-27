@@ -105,7 +105,7 @@ export function installedPluginPresentation(
   t: Translate = translate
 ) {
   const kind = pluginStatusKind(plugin)
-  const removable = !plugin.bundled && !plugin.isDev && !plugin.requiredByTeam
+  const removable = !plugin.bundled && !plugin.requiredByTeam
   // First match wins: each earlier state blocks the later actions from doing anything useful.
   const primaryRules = [
     [busy, 'busy'],

@@ -15,6 +15,7 @@ import {
   type PluginCliApprovalService
 } from '../cli/plugin-cli-approval'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from '../discovery/plugin-discovery'
+import { listedPluginKey } from '../discovery/plugin-list-key'
 import { assertTeamAllowsUncatalogedPlugin } from '../installation/plugin-team-install-policy'
 
 export type PluginDevFolderService = PluginCliApprovalService & {
@@ -205,14 +206,19 @@ export async function findLoadedDevFolder(
 ): Promise<string | null> {
   const stored = service.options.getDevPluginPaths()
   if ('pluginKey' in target) {
-    return (
-      service
-        .getDiscovered()
-        .find(
-          (plugin) =>
-            plugin.isDev && plugin.pluginKey === target.pluginKey && stored.includes(plugin.rootDir)
-        )?.rootDir ?? null
-    )
+    const isTarget = (plugin: DiscoveredPlugin, index: number): boolean => {
+      if (!plugin.isDev) {
+        return false
+      }
+      if (!stored.includes(plugin.rootDir)) {
+        return false
+      }
+      if (listedPluginKey(plugin, index) !== target.pluginKey) {
+        return false
+      }
+      return true
+    }
+    return service.getDiscovered().find(isTarget)?.rootDir ?? null
   }
   return isAbsolute(target.path) ? findStoredPath(stored, await samePath(target.path)) : null
 }
@@ -240,7 +246,9 @@ export async function unloadPluginDevFolder(input: {
   }
   const pluginKey = discoveredAt(service, path)?.pluginKey ?? null
   refusedAddsOf(service).delete(path)
-  input.writes.setDevPluginPaths(stored.filter((entry) => entry !== path))
+  input.writes.setDevPluginPaths(
+    service.options.getDevPluginPaths().filter((entry) => entry !== path)
+  )
   await service.refresh()
   return { path, pluginKey }
 }

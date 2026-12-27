@@ -422,6 +422,7 @@
     "auto.components.settings.PluginPageAction.failedTitle",
     "auto.components.settings.PluginRemoveDialog.cancel",
     "auto.components.settings.PluginRemoveDialog.description",
+    "auto.components.settings.PluginRemoveDialog.devDescription",
     "auto.components.settings.PluginRemoveDialog.pausesAutomations",
     "auto.components.settings.PluginRemoveDialog.remove",
     "auto.components.settings.PluginRemoveDialog.title",
