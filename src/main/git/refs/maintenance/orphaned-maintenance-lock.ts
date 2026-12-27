@@ -16,10 +16,12 @@ export async function reclaimOrphanedMaintenanceLock(commonDir: string): Promise
   if (process.platform !== 'darwin' || uptimeMs <= 0) {
     return false
   }
+  // Read both clocks together: a pause between them would move the boot time forward.
+  const bootedAt = Date.now() - uptimeMs
   const lockPath = join(commonDir, 'objects', 'maintenance.lock')
   try {
     const found = await stat(lockPath)
-    if (found.mtimeMs >= Date.now() - uptimeMs - BOOT_TIME_MARGIN_MS) {
+    if (found.mtimeMs >= bootedAt - BOOT_TIME_MARGIN_MS) {
       return false
     }
     // /private/var is always on the internal data volume; another computer can hold a lock on a shared one.

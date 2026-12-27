@@ -181,7 +181,7 @@ export async function repackRepoPacks(
     if (await hasActiveGcPid(commonDir)) {
       return blocked('deferred', 'gc_pid')
     }
-    if (await reclaimOrphanedMaintenanceLock(commonDir)) {
+    if (!deferred() && (await reclaimOrphanedMaintenanceLock(commonDir))) {
       span.setAttribute('git.orphaned_maintenance_lock_removed', true)
     }
     if (await hasActiveMaintenanceLock(commonDir, facts)) {
