@@ -11,10 +11,16 @@ type OpenedLink = Pick<BrowserOpenResult, 'worktreeId' | 'browserWorkspaceId'> &
 
 let opened: OpenedLink | null = null
 let stopWatching = (): void => {}
+let movedOnCheck: ReturnType<typeof setTimeout> | undefined
+
+// Pressing on a tab focuses its split, still on another tab, before the click selects it.
+const MOVED_ON_AFTER_MS = 500
 
 function forget(): void {
   opened = null
   stopWatching()
+  clearTimeout(movedOnCheck)
+  movedOnCheck = undefined
 }
 
 function focusedTabId(state: AppState, worktreeId: string): string | null | undefined {
@@ -49,20 +55,19 @@ function followLinkTab(state: AppState): void {
       state.focusGroup(worktreeId, source.groupId)
     }
   } else {
-    // Selecting a tab focuses its split first, so judge where the focus ends up.
-    const link = opened
-    queueMicrotask(() => forgetIfMovedOn(link))
+    movedOnCheck ??= setTimeout(forgetIfMovedOn, MOVED_ON_AFTER_MS)
   }
 }
 
 /** Before the link's tab was ever focused: any tab but the source means the user moved on. */
-function forgetIfMovedOn(link: OpenedLink): void {
-  if (opened !== link || link.wasFocused) {
+function forgetIfMovedOn(): void {
+  movedOnCheck = undefined
+  if (!opened || opened.wasFocused) {
     return
   }
   const state = useAppStore.getState()
-  const focused = focusedTabId(state, link.worktreeId)
-  if (focused && focused !== link.sourceTabId && focused !== linkTab(state, link)?.id) {
+  const focused = focusedTabId(state, opened.worktreeId)
+  if (focused && focused !== opened.sourceTabId && focused !== linkTab(state, opened)?.id) {
     forget()
   }
 }
