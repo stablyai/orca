@@ -5835,13 +5835,13 @@
               "5b3f634a55": "Agregar comando rápido",
               "f9b184fc16": "Editar comando rápido",
               "command_label": "Comando",
-              "agent_toolbar_hint": "Apoyos/objetivo, habilidades, caminos",
-              "agent_footer_hint": "Las indicaciones de varias líneas están bien: manténgalas enfocadas.",
+              "agent_toolbar_hint": "Admite /goal, habilidades y rutas",
+              "agent_footer_hint": "Los prompts de varias líneas están bien; mantenlos concretos.",
               "resize_hint": "Arrastra la esquina para cambiar el tamaño",
               "size_count": "{{value0}} / {{value1}}",
               "length_over_limit": "El texto es demasiado largo para guardarlo.",
               "length_count": "{{value0}} / {{value1}} caracteres",
-              "prompt_over_host_limit": "El texto es demasiado largo para este host. Actualiza Orca en el host para guardar instrucciones más largas."
+              "prompt_over_host_limit": "El texto es demasiado largo para este host. Actualiza Orca en el host para guardar prompts más largos."
             },
             "TerminalQuickCommandDialogFooter": {
               "2e2b958dfc": "Guardar",
@@ -5854,7 +5854,7 @@
             "TerminalQuickCommandScopeField": {
               "2db6edede7": "Al guardar se mantiene el alcance del proyecto existente a menos que elijas otro.",
               "2496523a6f": "Elige proyecto",
-              "2264edd5d3": "Proyecto no en la lista",
+              "2264edd5d3": "Proyecto fuera de la lista",
               "3834d24243": "Proyecto",
               "b83efc79e2": "Global",
               "c25cf350ef": "Alcance"
@@ -5868,10 +5868,10 @@
           },
           "MobileDriverOverlay": {
             "c6460cf584": "Recuperar control",
-            "c44659e09f": "Teléfono controlando",
+            "c44659e09f": "Teléfono al mando",
             "c7e4a2b8f1": "Tu teléfono tiene el control",
-            "4b7e1c9a20": "Todavía del tamaño adecuado para tu teléfono.",
-            "9d2f6a3e58": "Tu sesión telefónica terminó. Restaurar para que se ajuste a esta ventana.",
+            "4b7e1c9a20": "Todavía ajustado al tamaño de tu teléfono",
+            "9d2f6a3e58": "La sesión de tu teléfono terminó. Restaura el tamaño para que se ajuste a esta ventana.",
             "1e5c8b7d43": "Restaurar",
             "6a3d9f2c71": "Restaurar todo",
             "8c1a5e9f36": "La escritura en el escritorio está en pausa. La salida continúa transmitiéndose.",
@@ -5883,7 +5883,7 @@
             "0c8a8629b1": "El fork aparece como su propio espacio de trabajo, no como un hijo anidado. El nuevo agente recibe una transcripción acotada como borrador editable.",
             "620461df22": "Fork de nivel superior",
             "619b5a35d2": "Crea un fork de espacio de trabajo de nivel superior e inicia una nueva pestaña de agente con el contexto capturado.",
-            "64e292e8e3": "Fork de sesión de agente",
+            "64e292e8e3": "Hacer fork de la sesión del agente",
             "9d25de2920": "Crear fork",
             "2b10412cfc": "Creando..."
           },
@@ -5896,7 +5896,7 @@
             "06c2b0f043": "Igualar tamaños de paneles",
             "98bccf4fa2": "Dividir terminal hacia abajo",
             "20e565d865": "Dividir terminal a la derecha",
-            "8a7ddb8b8a": "Fork de sesión de agente...",
+            "8a7ddb8b8a": "Hacer fork del agente",
             "0a82b0608c": "Agregar comando rápido…",
             "9528a65ef8": "Sin comandos rápidos",
             "3ce594a4a0": "Global",
@@ -5924,7 +5924,7 @@
             "retry": "Reintentar",
             "retrying": "Reintentando…",
             "wslStartRetryHint": "WSL tardó demasiado en responder. Cuando WSL esté listo, «Reintentar» vuelve a iniciar esta terminal y ejecuta cualquier comando que siga pendiente.",
-            "retryUnavailable": "Reintentar no pudo volver a conectarse todavía. Vuelve a intentarlo en breve.",
+            "retryUnavailable": "Todavía no se pudo volver a conectar. Vuelve a intentarlo en breve.",
             "ownerUnaskedDaemon": "Es posible que un servicio de terminal anterior siga ejecutando esta terminal, así que Orca no inició una segunda copia. Sal de Orca y vuelve a abrirlo para intentar reconectarla.",
             "retryStillHeld": "Sigue retenida. Sal de Orca y vuelve a abrirlo.",
             "retryRunningElsewhere": "Esta sesión de agente ya se está ejecutando en otra pestaña.",
@@ -5953,14 +5953,14 @@
           },
           "TerminalPane": {
             "ac112e9036": "Quitar título",
-            "f984ab2a30": "Eliminar título del panel: {{value0}}",
+            "f984ab2a30": "Quitar título del panel: {{value0}}",
             "cc5a2dc706": "Editar título del panel: {{value0}}",
             "7dbbfcbecc": "Título del panel"
           },
           "TerminalSessionStateSaveFailureDialog": {
-            "6bee0c8f17": "Analizador de espacio",
+            "6bee0c8f17": "Analizador de espacio en disco",
             "ae20d0ffc2": "Descartar",
-            "38c282a2c4": "El analizador se abre directamente desde aquí. También puedes abrirlo más tarde desde el menú de herramientas inferior izquierdo eligiendo Space Analyzer."
+            "38c282a2c4": "El analizador se abre directamente desde aquí. También puedes abrirlo más tarde desde el menú de herramientas inferior izquierdo: en «Espacio», elige «Revisar»."
           },
           "zcode": {
             "missing": {
@@ -5974,23 +5974,23 @@
             "clipboard": {
               "blocked": {
                 "toast": {
-                  "97c98f1afe": "Abrir ajustes",
-                  "7cf51f74fd": "Habilita las escrituras al portapapeles TUI en los ajustes de Terminal para copiar desde SSH, Zellij, tmux, Neovim, fzf o Grok.",
-                  "89eaa3e80b": "Escritura al portapapeles del terminal bloqueada"
+                  "97c98f1afe": "Abrir ajuste",
+                  "7cf51f74fd": "Activa la escritura en el portapapeles desde aplicaciones TUI en los ajustes de Terminal para copiar desde SSH, Zellij, tmux, Neovim, fzf o Grok.",
+                  "89eaa3e80b": "Se bloqueó la escritura en el portapapeles desde el terminal"
                 }
               },
               "default": {
                 "on": {
                   "notice": {
-                    "title": "La escritura del portapapeles desde TUI ahora está activada de forma predeterminada",
-                    "description": "Zellij, tmux, Neovim y otros programas de terminal ya pueden copiar a tu portapapeles. Desactívalo en la configuración de Terminal.",
+                    "title": "La escritura en el portapapeles desde aplicaciones TUI ahora está activada de forma predeterminada",
+                    "description": "Zellij, tmux, Neovim y otros programas de terminal ya pueden copiar a tu portapapeles. Desactívala en los ajustes de Terminal.",
                     "action": "Abrir ajuste"
                   }
                 }
               },
               "failed": {
                 "toast": {
-                  "62a0af2cb4": "No se pudo confirmar la copia del portapapeles del terminal",
+                  "62a0af2cb4": "No se pudo confirmar la copia del terminal al portapapeles",
                   "fdd3e7e977": "La app del terminal solicitó una copia, pero Orca no pudo confirmar que llegara al portapapeles del sistema.",
                   "de286dcfe1": "La copia del terminal necesita un clic",
                   "84c938ffa2": "El navegador bloqueó una copia de la aplicación del terminal. Haz clic en Copiar para ponerla en tu portapapeles.",
@@ -6014,7 +6014,7 @@
                   "2317900211": "No se pudo copiar el contexto del fork.",
                   "88e34d00eb": "Fork de sesión de nivel superior abierto en un nuevo espacio de trabajo",
                   "fd3d12a1e1": "No se pudo crear el espacio de trabajo del fork.",
-                  "38e41edc6e": "Este espacio de trabajo no puede hacer fork hacia un worktree de git.",
+                  "38e41edc6e": "No se puede crear un fork de este espacio de trabajo en un worktree de Git.",
                   "f867385bb5": "No se pudo encontrar el espacio de trabajo de origen para este fork.",
                   "046e8d853c": "No hay contexto de terminal para hacer fork",
                   "c00421d320": "Se copió el contexto del fork. Inicia un agente y pégalo para iniciar el fork.",
@@ -6029,11 +6029,11 @@
               "handler": {
                 "0c77693641": "El worktree no está listo; inténtalo de nuevo en un momento.",
                 "ce8248b835": "Ruta del worktree no disponible.",
-                "internalTooManyPaths": "El drop contiene demasiadas rutas para pegarlas de forma segura en el terminal.",
-                "internalPathsTooLarge": "La lista de rutas del drop es demasiado grande para pegarla de forma segura en el terminal.",
-                "internalHostMismatch": "Arrastra archivos del mismo host que este terminal.",
-                "writeTimeout": "Se canceló el drop de archivos: el terminal no aceptó la ruta antes del tiempo límite de seguridad.",
-                "writeRejected": "Se canceló el drop de archivos: el terminal no pudo aceptar la ruta.",
+                "internalTooManyPaths": "Has soltado demasiadas rutas para pegarlas de forma segura en el terminal.",
+                "internalPathsTooLarge": "La lista de rutas que has soltado es demasiado grande para pegarla de forma segura en el terminal.",
+                "internalHostMismatch": "Suelta archivos del mismo host que este terminal.",
+                "writeTimeout": "Se canceló la operación de soltar archivos: el terminal no aceptó la ruta antes del tiempo límite de seguridad.",
+                "writeRejected": "Se canceló la operación de soltar archivos: el terminal no pudo aceptar la ruta.",
                 "skippedSymlinks_one": "Se omitió {{count}} enlace simbólico.",
                 "skippedSymlinks_other": "Se omitieron {{count}} enlaces simbólicos.",
                 "skippedSymlinks_many": "Se omitieron {{count}} enlaces simbólicos.",
@@ -6069,7 +6069,7 @@
                     "pane": {
                       "id": {
                         "copy": {
-                          "failed": "No se puede copiar el ID del panel"
+                          "failed": "No se pudo copiar el ID del panel"
                         }
                       }
                     }
@@ -6132,15 +6132,15 @@
           "TerminalLinkActionPopover": {
             "openLink": "Abrir enlace",
             "openFile": "Abrir archivo",
-            "switchWorkspace": "Cambiar espacio de trabajo",
+            "switchWorkspace": "Cambiar de espacio de trabajo",
             "openInFinder": "Abrir en el Finder",
             "openFolder": "Abrir carpeta",
             "openWithDefaultApp": "Abrir con la aplicación predeterminada",
-            "switchTerminal": "terminal de interruptor",
-            "openTaskTerminal": "Abrir terminal de tareas",
+            "switchTerminal": "Cambiar de terminal",
+            "openTaskTerminal": "Abrir terminal de la tarea",
             "systemBrowser": "Navegador del sistema",
             "orcaBrowser": "Navegador de Orca",
-            "terminalLinkSettings": "Configuración de enlace de terminal",
+            "terminalLinkSettings": "Ajustes de enlaces del terminal",
             "copyLink": "Copiar enlace",
             "copied": "Copiado",
             "copiedLink": "Enlace copiado",
@@ -20304,7 +20304,7 @@
             "saveImage": "Guardar imagen",
             "copyImage": "Copiar imagen",
             "copyImageAddress": "Copiar dirección de la imagen",
-            "searchSelection": "Buscar “{{value1}}” en {{value0}}",
+            "searchSelection": "Buscar «{{value1}}» en {{value0}}",
             "inspect": "Inspeccionar",
             "devToolsTitle": "DevTools",
             "devToolsDockRight": "Acoplar a la derecha",
@@ -20315,7 +20315,7 @@
             "074f0ed10b": "{{value0}} anotación lista. Selecciona otro elemento o copia todos los comentarios.",
             "a2164a6e5a": "{{value0}} anotaciones listas. Selecciona otro elemento o copia todos los comentarios.",
             "1ded0d3168": "Copiar captura de pantalla",
-            "f30d2d35a7": "Captura de pantalla",
+            "f30d2d35a7": "Captura tomada",
             "fa6ea61de3": "Cancelar",
             "c2ef0359b9": "Copiar contenido",
             "f2d0c22d67": "Eliminar anotación {{value0}}",
@@ -20356,7 +20356,7 @@
             "759f32af29": "Descargando",
             "4300f38145": "Descargando desde {{value0}}{{value1}}",
             "572046436a": "Navegador remoto",
-            "b313a7275b": "Abrir navegador remoto",
+            "b313a7275b": "Abriendo el navegador remoto…",
             "9f6f2e8c19": "La ruta del archivo descargado no está disponible.",
             "0c79b7634d": "No se pudo abrir el archivo descargado. Puede haberse movido o eliminado.",
             "397d9dc923": "No se pudo mostrar el archivo descargado. Puede haberse movido o eliminado.",
@@ -23790,7 +23790,7 @@
         "editorTerminal": "Abrir tu editor en la terminal",
         "debugTerminal": "Ver información de depuración en la terminal",
         "helpTerminal": "Mostrar la ayuda en la terminal",
-        "forkSessionTerminal": "Crear una rama de la sesión en la terminal",
+        "forkSessionTerminal": "Hacer fork de la sesión en la terminal",
         "renameSessionTerminal": "Renombrar la sesión en la terminal",
         "timelineTerminal": "Explorar la cronología de la sesión en la terminal",
         "exportTerminal": "Exportar la sesión en la terminal",
@@ -26417,7 +26417,7 @@
       "baseBranchLookupFailedTitle": "No se pudo buscar la rama base",
       "baseBranchLookupFailedMessage": "Git falló o se agotó el tiempo de espera al buscar la rama base predeterminada de este repositorio.",
       "baseBranchLookupFailedHelp": "Vuelve a intentarlo o selecciona una rama base en Crear desde.",
-      "dropTooManyPaths": "Lo soltado contiene demasiadas rutas.",
+      "dropTooManyPaths": "Has soltado demasiadas rutas.",
       "dropPathsTooLarge": "La lista de rutas soltadas es demasiado grande.",
       "fileOwnerResolveFailed": "No se pudo resolver el propietario del archivo.",
       "redoDeleteKeptChanges": "Se conservó '{{name}}' al rehacer porque cambió después de restaurarlo al deshacer."
