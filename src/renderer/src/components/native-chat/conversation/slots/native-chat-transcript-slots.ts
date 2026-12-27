@@ -51,6 +51,7 @@ import { chargeNativeChatResponseControls } from './native-chat-response-control
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
 import {
   nativeChatBotIntroTurn,
+  nativeChatRowAsDrawn,
   nativeChatShownRows,
   placeNativeChatLeavingLines,
   unsettleNativeChatLeavingTurns
@@ -192,9 +193,8 @@ export function buildNativeChatTranscript(
     leaving
   })
   // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
-  const asDrawn = input.unfoldBotUpdates ? undefined : leaving.asDrawn
   const speaksOrActs = (current: NativeChatMessage, index: number) => {
-    const row = asDrawn?.get(index) ?? current
+    const row = nativeChatRowAsDrawn(leaving, current, index)
     return nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
   }
   const frontier = messages.findLastIndex(speaksOrActs)
@@ -238,7 +238,7 @@ export function buildNativeChatTranscript(
     }
   }
   for (const [index, current] of messages.entries()) {
-    const message = asDrawn?.get(index) ?? current
+    const message = nativeChatRowAsDrawn(leaving, current, index)
     if (!input.unfoldBotUpdates && quiet.rows.has(index)) {
       continue
     }

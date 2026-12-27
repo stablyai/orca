@@ -85,7 +85,8 @@ export function unsettleNativeChatLeavingTurns(
 function asLastDrawn(
   messages: readonly NativeChatMessage[],
   { rows, lines }: LeavingTurns,
-  slots: readonly NativeChatTranscriptSlot[]
+  slots: readonly NativeChatTranscriptSlot[],
+  unfolded: boolean | undefined
 ): Pick<LeavingTurns, 'asDrawn' | 'lineAt'> {
   const drawn = new Map<string, NativeChatMessage>()
   const lineAt = new Map<NativeChatLiveLine, string>()
@@ -101,7 +102,7 @@ function asLastDrawn(
     }
   }
   const asDrawn = new Map<number, NativeChatMessage>()
-  for (const index of rows) {
+  for (const index of unfolded ? [] : rows) {
     const row = messages[index]!
     asDrawn.set(
       index,
@@ -109,6 +110,14 @@ function asLastDrawn(
     )
   }
   return { asDrawn, lineAt }
+}
+
+export function nativeChatRowAsDrawn(
+  { asDrawn }: LeavingTurns,
+  row: NativeChatMessage,
+  index: number
+): NativeChatMessage {
+  return asDrawn?.get(index) ?? row
 }
 
 /** Hands each fading turn's live line to the slot it stood under: the turn's last, or a later one
@@ -165,7 +174,9 @@ export function nativeChatShownRows(
     turnEndsDrawing: (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
   })
   const stood =
-    leaving.turns.size > 0 && input.lastDrawn && asLastDrawn(messages, leaving, input.lastDrawn)
+    leaving.turns.size > 0 &&
+    input.lastDrawn &&
+    asLastDrawn(messages, leaving, input.lastDrawn, input.unfoldBotUpdates)
   return { quiet, leaving: stood ? { ...leaving, ...stood } : leaving, messages }
 }
 
