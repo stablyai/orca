@@ -10,6 +10,7 @@
 import type * as React from 'react'
 import type { BotItem, BotItemCommentSkill, BotItemEvent } from './bot-items'
 import type { BotItemQuestionShape } from './bot-item-ask'
+import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { botItemAnswerWords, botItemNamedAnswers } from './bot-item-answer-lines'
 import {
   botItemCommentOverLimit,
@@ -96,8 +97,13 @@ export type BotItemQuestionStepsState = {
   steps: BotItemQuestionSteps | null
   sent: BotItemSentAnswers | null
   /** A quick reply of one question, posted at once as it always has; `answering`: the ask it answers
-   *  when its event isn't read yet, and the lines it leaves unanswered, closing them. */
-  quick: (text: string, answering?: { askId: string; skipped: readonly number[] }) => void
+   *  when its event isn't read yet, and the lines it leaves unanswered, closing them; `paths`: the
+   *  photos its words name. */
+  quick: (
+    text: string,
+    answering?: { askId: string; skipped: readonly number[] },
+    paths?: readonly string[]
+  ) => void
   /** The comment box's send: it answers only the question its "Replying to" names; with none named
    *  (its × closed), the comment answers nothing. A limit the held answers would pass together
    *  refuses it, and the box keeps it. */
@@ -303,7 +309,11 @@ export function createBotItemQuestionStepsHooks(
       ? { askId, shape, held, current, lines, go, answer, heldCount, sendHeld }
       : null
     const quick = useLatest(
-      (text: string, answering?: { askId: string; skipped: readonly number[] }) => {
+      (
+        text: string,
+        answering?: { askId: string; skipped: readonly number[] },
+        paths: readonly string[] = []
+      ) => {
         let intent: BotItemPendingIntent | undefined
         // The card names the ask it answered: a newer one read since isn't it, so the reply stays
         // bound to the card's ask, the host refuses it, and its words go back to the comment box.
@@ -315,11 +325,15 @@ export function createBotItemQuestionStepsHooks(
               ? botItemNamedAnswers(own, text)
               : [botItemAnswerWords(own, 0, { text })]
           intent = { askId: asked.askId, shape: own, answers }
-          setSent({ askId: asked.askId, text, answers, intent })
+          // As its line reads once posted: the photos show on the comment, so only a photo alone keeps its mark.
+          const shown = answers.map(
+            (words) => words && (stripSentImagePromptMarkers(words, paths.length).trim() || words)
+          )
+          setSent({ askId: asked.askId, text, answers: shown, intent })
         }
         send(
           text,
-          [],
+          paths,
           answering?.askId ?? asked?.askId,
           undefined,
           undefined,

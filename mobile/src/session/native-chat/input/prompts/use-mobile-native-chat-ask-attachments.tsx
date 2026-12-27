@@ -7,6 +7,7 @@ import {
 import { MobileNativeChatComposerAttachments } from '../../composer/attachments/MobileNativeChatComposerAttachments'
 import { MobileNativeChatAskAttachButton } from './MobileNativeChatAskAttachButton'
 import { AGENT_SESSION_QUESTION_ANSWER_MAX_ATTACHMENTS } from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-question-answer'
+import { mobileNativeChatAskFilesKey } from './mobile-native-chat-ask-file-scopes'
 import { useMobileNativeChatFileAttachments } from '../../composer/attachments/use-mobile-native-chat-file-attachments'
 import {
   closeMobileNativeChatEditInputs,
@@ -20,6 +21,10 @@ export type MobileNativeChatAskAttachTo = {
   sessionId: string
   /** The prompt occurrence, so each question's files stay with it while the card is folded. */
   scope: string
+  /** Each question's identity, where the prompt can drop one while the card is open. */
+  questionKeys?: readonly string[]
+  /** The answer goes where only images can. */
+  photosOnly?: boolean
 }
 
 const NO_SCOPE = 'question-files:none'
@@ -27,7 +32,7 @@ const KEEP_TEXT = (): void => {}
 
 /** A sent, cancelled or settled question retires its steps' drafts; a late upload lands nowhere. */
 export function retireMobileNativeChatAskFiles(
-  attachTo: Pick<MobileNativeChatAskAttachTo, 'sessionId' | 'scope'>,
+  attachTo: Pick<MobileNativeChatAskAttachTo, 'scope' | 'questionKeys'>,
   questionCount: number
 ): void {
   const held = new Set(mobileNativeChatDraftInputScopes())
@@ -40,10 +45,12 @@ export function retireMobileNativeChatAskFiles(
 }
 
 function draftKey(
-  attachTo: Pick<MobileNativeChatAskAttachTo, 'sessionId' | 'scope'> | null,
+  attachTo: Pick<MobileNativeChatAskAttachTo, 'scope' | 'questionKeys'> | null,
   question: number
 ): string {
-  return attachTo ? `question-files:${attachTo.sessionId}:${attachTo.scope}:${question}` : NO_SCOPE
+  return attachTo
+    ? mobileNativeChatAskFilesKey(attachTo.scope, attachTo.questionKeys?.[question] ?? question)
+    : NO_SCOPE
 }
 
 /** The step on screen's photos and files, uploaded as the composer's are, with its two controls. */
@@ -72,7 +79,7 @@ export function useMobileNativeChatAskAttachments(
     client: attachTo?.client ?? null,
     sessionId: attachTo?.sessionId ?? null,
     scopeKey: attachTo ? key : null,
-    enabled: attachTo !== null,
+    enabled: attachTo !== null && !attachTo.photosOnly,
     showToast: setNotice,
     admits
   })
@@ -123,7 +130,7 @@ export function useMobileNativeChatAskAttachments(
     button: (disabled: boolean) => (
       <MobileNativeChatAskAttachButton
         onPhotos={attachPhotos}
-        onFiles={attachFiles}
+        onFiles={attachTo.photosOnly ? undefined : attachFiles}
         uploading={uploading}
         disabled={
           disabled ||

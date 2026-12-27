@@ -64,15 +64,17 @@ export function useMobileNativeChatPromptCards({
   const shownPrompt = shown?.prompt
   // Answered elsewhere, stopped from the strip or the tab closed: its files' drafts go with it.
   const filesSession = structured?.visualSource?.sessionId
-  const filesScope = shownPrompt && `${shownPrompt.itemId}:${shownPrompt.expectedRevision}`
+  const filesScope =
+    filesSession &&
+    shownPrompt &&
+    `${filesSession}:${shownPrompt.itemId}:${shownPrompt.expectedRevision}`
   const filesCount = shown?.questions.length ?? 0
   useEffect(() => {
-    if (!filesSession || !filesScope) {
+    if (!filesScope) {
       return
     }
-    return () =>
-      retireMobileNativeChatAskFiles({ sessionId: filesSession, scope: filesScope }, filesCount)
-  }, [filesSession, filesScope, filesCount])
+    return () => retireMobileNativeChatAskFiles({ scope: filesScope }, filesCount)
+  }, [filesScope, filesCount])
   const turnId = structured?.turnId
   const collapsedQuestion = useMemo<MobileNativeChatCollapsedPrompt | null>(
     () =>

@@ -9,13 +9,15 @@ import {
   botItemQuestionLine,
   type BotItemQuestionShape
 } from '../../../../src/shared/bots/items/bot-item-ask'
-import { botItemAnswersText } from '../../../../src/shared/bots/items/bot-item-answer-lines'
-import { botItemWaitingAsk } from '../../../../src/shared/bots/items/bot-item-question-answers'
 import {
-  BOT_ITEM_LIMITS,
-  type BotItem,
-  type BotItemEvent
-} from '../../../../src/shared/bots/items/bot-items'
+  botItemCommentOverLimit,
+  botItemHeldAnswer,
+  botItemHeldAnswersComment,
+  type BotItemHeldAnswer,
+  type BotItemHeldComment
+} from '../../../../src/shared/bots/items/bot-item-held-answers'
+import { botItemWaitingAsk } from '../../../../src/shared/bots/items/bot-item-question-answers'
+import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import type { AskAnswerSelection } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
 import type { AskPrompt } from '../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -28,10 +30,15 @@ import {
   setMobileComposerFocused,
   useMobileComposerFocused
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import {
+  useMobileNativeChatAskAttachments,
+  type MobileNativeChatAskAttachTo
+} from '../../session/native-chat/input/prompts/use-mobile-native-chat-ask-attachments'
 import { useMobilePromptTypingDeferral } from '../../session/native-chat/input/prompts/use-mobile-prompt-typing-deferral'
 import { MobileDictationHostContext } from '../../dictation/mobile-dictation-host-context'
 import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import {
+  botItemAskPhotosScope,
   readBotItemAskCardDraft,
   retireBotItemAskCardDraft,
   saveBotItemAskCardDraft
@@ -137,23 +144,28 @@ function askPrompt({ shape, open }: OpenAsk): AskPrompt {
   }
 }
 
-/** One comment for the card's answers, each line as a quick reply of its ask writes it, and the open
- *  lines it leaves unanswered. */
+/** One comment for the card's answers, each line as a quick reply of its ask writes it with its
+ *  photos named after its words, and the open lines it leaves unanswered. */
 function answerOf(
   { shape, open }: OpenAsk,
   selections: readonly AskAnswerSelection[]
-): { text: string; skipped: number[] } {
-  const answers = shape.decisions.map((): string | null => null)
+): BotItemHeldComment & { skipped: number[] } {
+  const held = shape.decisions.map((): BotItemHeldAnswer | null => null)
   selections.forEach((selection, at) => {
     const index = open[at]!
     const labels = selection.indices.map((pick) => shape.decisions[index]!.replies[pick]!.label)
     const words = [...labels, selection.other?.trim() ?? ''].filter(Boolean).join(', ')
-    answers[index] = words || null
+    const images = selection.attachments ?? []
+    const marks = images.map((_, image) => `[Image #${image + 1}]`)
+    const text = [words, ...marks].filter(Boolean).join(' ')
+    held[index] = text ? botItemHeldAnswer(text, images) : null
   })
+  const comment = botItemHeldAnswersComment(shape, held)
   return {
+    ...comment,
     // One question takes the words alone, as a quick reply sends them.
-    text: shape.decisions.length > 1 ? botItemAnswersText(shape, answers) : (answers[0] ?? ''),
-    skipped: open.filter((index) => !answers[index])
+    text: shape.decisions.length > 1 ? comment.text : (comment.answers[0] ?? ''),
+    skipped: open.filter((index) => !held[index])
   }
 }
 
@@ -164,6 +176,7 @@ export function useMobileBotItemAskSlot({
   replying,
   host,
   send,
+  attachTo,
   commentScope,
   hasDraft = false
 }: {
@@ -178,7 +191,13 @@ export function useMobileBotItemAskSlot({
   /** The host's read of the item and the events loaded so far, which retire its kept card; null
    *  until read. */
   host: { item: BotItem; events: readonly BotItemEvent[] } | null
-  send: (text: string, answering: { askId: string; skipped: readonly number[] }) => void
+  send: (
+    text: string,
+    answering: { askId: string; skipped: readonly number[] },
+    paths: readonly string[]
+  ) => void
+  /** Where the answers' photos upload; null when the item's comments take none. */
+  attachTo: Pick<MobileNativeChatAskAttachTo, 'client' | 'sessionId'> | null
   commentScope?: string | null
   hasDraft?: boolean
 }): {
@@ -233,6 +252,19 @@ export function useMobileBotItemAskSlot({
       retireBotItemAskCardDraft(itemKey, hostItem, hostEvents)
     }
   }, [itemKey, hostItem, hostEvents])
+  const [step, setStep] = useState(0)
+  const photos = useMobileNativeChatAskAttachments(
+    ask && attachTo
+      ? {
+          ...attachTo,
+          scope: botItemAskPhotosScope(itemKey, ask.askId),
+          questionKeys: ask.open.map(String),
+          photosOnly: true
+        }
+      : null,
+    step,
+    ask?.open.length ?? 0
+  )
   const fold = (): void => setFolded(key)
   if (!ask) {
     return { card: null, askOpen, askShown, strip: null, fold }
@@ -265,20 +297,22 @@ export function useMobileBotItemAskSlot({
         }}
         answerPending={!online}
         onAnswer={async (selections) => {
-          const { text, skipped } = answerOf(ask, selections)
-          if (!text) {
+          const comment = answerOf(ask, selections)
+          if (!comment.text) {
             return false
           }
-          // The host refuses a longer comment, and every Retry with it: the card keeps its picks.
-          if (text.length > BOT_ITEM_LIMITS.text) {
-            Alert.alert(
-              botItemHeldAnswersLimitNotice(t, { kind: 'text', max: BOT_ITEM_LIMITS.text })
-            )
+          // The host refuses a comment past its limits, and every Retry with it: the card keeps its picks.
+          const over = botItemCommentOverLimit(comment)
+          if (over) {
+            Alert.alert(botItemHeldAnswersLimitNotice(t, over))
             return false
           }
-          send(text, { askId: ask.askId, skipped })
+          send(comment.text, { askId: ask.askId, skipped: comment.skipped }, comment.paths)
           return true
         }}
+        // Sent photos stay until the host's read ends the ask, as the picks do: a failed reply gives them back.
+        files={photos && { ...photos, clear: () => {} }}
+        onStepChange={setStep}
         onCollapse={fold}
         autoFocus={askShown}
         answerLines={ANSWER_LINES}
