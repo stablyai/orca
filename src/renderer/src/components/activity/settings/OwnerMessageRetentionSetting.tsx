@@ -7,7 +7,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   OWNER_MESSAGE_RETENTION_DAY_CHOICES,
   ownerMessageRetentionDays

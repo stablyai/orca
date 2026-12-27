@@ -58,6 +58,7 @@ export type AgentMail = {
 
   redriveRestoredStructuredMail(onlyChat?: (sessionId: string | undefined) => boolean): void
   notifyMessageArrived(handle: string, messageType?: string, escalationId?: string): void
+  notifyOwnerMessagesChanged(): void
   /** The terminal a staged pointer's Enter goes to, re-read so a replaced process gets none. */
   resolveOrchestrationPointerSubmitTarget(
     ptyId: string

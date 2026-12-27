@@ -58,10 +58,8 @@ import {
 } from './activity-inbox-selection'
 import { useActivityInboxKeyboard } from './use-activity-inbox-keyboard'
 import { buildMessageEntries } from './activity-inbox-message-entries'
-import { retryOwnerMessages, useOwnerMessages, useOwnerMessagesReadFailed } from './owner-messages'
-import { ActivityInboxArchive } from './ActivityInboxArchive'
-import { ActivityInboxReadFailed } from './ActivityInboxReadFailed'
-import { ActivityInboxViewSwitch } from './ActivityInboxViewSwitch'
+import { useOwnerMessages } from './owner-messages'
+import { ActivityInboxViewBar } from './ActivityInboxViewBar'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { orderActivityInboxEntries } from './activity-inbox-order'
 import { appStoreActions } from '@/store/actions'
@@ -205,8 +203,8 @@ export default function ActivityInbox({
   const setStatusFilter = appStoreActions.setActivityInboxStatusFilter
   const view = useAppStoreKey('activityInboxView')
   const messagesOnly = view === 'messages'
-  const messagesUnread = useOwnerMessagesReadFailed() && view !== 'chats'
   const [archiveOpen, setArchiveOpen] = useState(false)
+  const archiveShown = archiveOpen && messagesOnly
   const [searchQuery, setSearchQuery] = useState('')
   const setUnreadsOnly = useCallback(
     (on: boolean) => setReadFilter(on ? 'unread' : 'all'),
@@ -401,24 +399,12 @@ export default function ActivityInbox({
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      <ActivityInboxViewSwitch
+      <ActivityInboxViewBar
         view={view}
-        onChange={(next) => {
-          setArchiveOpen(false)
-          appStoreActions.setActivityInboxView(next)
-        }}
-        onOpenArchive={messagesOnly && !archiveOpen ? () => setArchiveOpen(true) : undefined}
+        archiveShown={archiveShown}
+        onArchiveOpenChange={setArchiveOpen}
       />
-      {archiveOpen && messagesOnly ? (
-        <ActivityInboxArchive onBack={() => setArchiveOpen(false)} />
-      ) : null}
-      {messagesUnread && !archiveOpen ? (
-        <ActivityInboxReadFailed
-          text={t('activityInbox.messagesReadFailed', "Couldn't read agent messages.")}
-          onRetry={retryOwnerMessages}
-        />
-      ) : null}
-      {(hasRows || statusApplied) && !(archiveOpen && messagesOnly) ? (
+      {(hasRows || statusApplied) && !archiveShown ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -444,7 +430,7 @@ export default function ActivityInbox({
         // Hidden rather than unmounted under the archive, so the list keeps its scroller and place.
         className={cn(
           'flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek',
-          archiveOpen && messagesOnly && 'hidden'
+          archiveShown && 'hidden'
         )}
       >
         {shownEntries.length > 0 ? (
@@ -473,7 +459,7 @@ export default function ActivityInbox({
               />
             </div>
           </ActivityInboxRowHandlersContext.Provider>
-        ) : (itemsPending && !messagesOnly) || (messagesUnread && messagesOnly) ? null : (
+        ) : itemsPending && !messagesOnly ? null : (
           <ActivityInboxEmpty
             messagesOnly={messagesOnly}
             onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}

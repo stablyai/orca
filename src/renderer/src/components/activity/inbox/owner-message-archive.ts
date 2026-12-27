@@ -11,6 +11,7 @@ import {
   type ArchivedOwnerMessage,
   type OwnerMessageArchive
 } from '#shared/owner-messages/owner-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type OwnerMessageArchiveView = {
   /** Null until a read answers. */
@@ -36,9 +37,11 @@ export function useOwnerMessageArchive(): OwnerMessageArchiveView {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set())
 
   useEffect(() => {
-    let latest = 0
+    // Only the newest read's answer counts, and none after the page closed.
+    let latest: object | null = null
     const read = (): void => {
-      const mine = ++latest
+      const mine = {}
+      latest = mine
       void callRuntimeRpc<OwnerMessageArchive>(
         ownBotHost().target,
         'ownerMessages.owner.archive',
@@ -64,7 +67,7 @@ export function useOwnerMessageArchive(): OwnerMessageArchiveView {
     window.addEventListener('online', read)
     read()
     return () => {
-      latest = -1
+      latest = null
       stopEvents()
       window.removeEventListener('focus', read)
       window.removeEventListener('online', read)
@@ -88,7 +91,7 @@ export function useOwnerMessageArchive(): OwnerMessageArchiveView {
           toast.error(
             t('activityInbox.archiveDeleteFailed', 'Could not delete from the archive.'),
             {
-              description: error instanceof Error ? error.message : String(error)
+              description: errorMessage(error)
             }
           )
         }
