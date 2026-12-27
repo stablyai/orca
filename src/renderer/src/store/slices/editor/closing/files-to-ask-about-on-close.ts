@@ -1,11 +1,18 @@
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { currentUnsavedText } from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
-import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectDetectedWorktreesByRepo,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { filesWithUnsavedEdits } from './edits-dropped-on-close'
 
 /** Texts seen in the saved session; the final snapshot makes the window forget what main holds. */
@@ -14,13 +21,21 @@ const savedTextByFileId = new Map<string, string>()
 /** Files a closing window must still ask about. A kept worktree's can't be saved, so not when the session brings the text back. */
 export function filesToAskAboutOnClose(state: AppState): OpenFile[] {
   return filesWithUnsavedEdits(state).filter(
-    (file) => !isKeptUnlisted(state, file) || !isInSavedSession(state, file)
+    (file) => !isKeptOnlyHere(state, file.worktreeId) || !isInSavedSession(state, file)
   )
 }
 
-function isKeptUnlisted(state: AppState, file: OpenFile): boolean {
-  return Object.values(selectDetectedWorktreesByRepo(state)).some((listing) =>
-    listing.keptWorktreeIds?.includes(file.worktreeId)
+/** Another host's workspace can have the same id, and its files can be saved. */
+function isKeptOnlyHere(state: AppState, worktreeId: string): boolean {
+  const repoId = getRepoIdFromWorktreeId(worktreeId)
+  const listing = selectDetectedWorktreesByRepo(state)[repoId]
+  const listed = [...(listing?.worktrees ?? []), ...(selectWorktreesByRepo(state)[repoId] ?? [])]
+  return (
+    listing?.keptWorktreeIdsByHost?.[LOCAL_EXECUTION_HOST_ID]?.includes(worktreeId) === true &&
+    !listed.some((worktree) => worktree.id === worktreeId) &&
+    state.repos.every(
+      (repo) => repo.id !== repoId || getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    )
   )
 }
 

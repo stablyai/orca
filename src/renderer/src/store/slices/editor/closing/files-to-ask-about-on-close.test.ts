@@ -3,6 +3,8 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { useAppStore } from '@/store/index'
+import { TEST_REPO } from '@/store/repos/repo.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { filesToAskAboutOnClose } from './files-to-ask-about-on-close'
 
@@ -48,7 +50,8 @@ function asked(name: string, extra: Partial<OpenFile> = {}, savedText = 'typed')
         authoritative: true,
         source: 'git',
         worktrees: [],
-        keptWorktreeIds: [kept]
+        keptWorktreeIds: [kept],
+        keptWorktreeIdsByHost: { local: [kept] }
       }
     }
   })
@@ -84,6 +87,25 @@ it('skips only a text of a kept worktree that the saved session holds', () => {
   expect(asked('diff.txt', { mode: 'diff', diffSource: 'unstaged' })).toBe(1)
   expect(asked('server.txt', { runtimeEnvironmentId: 'env' })).toBe(1)
   expect(asked('listed.txt', { worktreeId: 'repo::/listed' })).toBe(1)
+
+  // Another host with the same project: its workspace has this id too.
+  expect(asked('two-hosts.txt')).toBe(0)
+  useAppStore.setState({
+    repos: [
+      { ...TEST_REPO, id: 'repo' },
+      { ...TEST_REPO, id: 'repo', executionHostId: 'ssh:box' }
+    ]
+  })
+  expect(filesToAskAboutOnClose(useAppStore.getState())).toHaveLength(1)
+  useAppStore.setState({
+    repos: [],
+    worktreesByRepo: {
+      repo: [makeWorktree({ id: kept, repoId: 'repo', path: '/away', hostId: 'ssh:box' })]
+    }
+  })
+  expect(filesToAskAboutOnClose(useAppStore.getState())).toHaveLength(1)
+  useAppStore.setState({ worktreesByRepo: {} })
+  expect(filesToAskAboutOnClose(useAppStore.getState())).toHaveLength(0)
   vi.stubGlobal('__ORCA_WEB_CLIENT__', true)
   expect(asked('browser.txt')).toBe(1)
 })
