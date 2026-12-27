@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalLifecycleBatchInput } from '../journal-store-contracts'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import { runningTurnLifecycleRevisions } from '../../agent-session-wire/termination/structured-agent-session-stale-turn-verdict'

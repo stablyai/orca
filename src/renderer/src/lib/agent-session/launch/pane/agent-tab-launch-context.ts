@@ -10,11 +10,16 @@ export type AgentTabLaunchContext = {
   focusIntent: NativeChatComposerFocusIntent
 }
 
-export function captureAgentTabLaunchContext(worktreeId: string): AgentTabLaunchContext {
+export function captureAgentTabLaunchContext(
+  worktreeId: string,
+  targetGroupId?: string
+): AgentTabLaunchContext {
   const state = useAppStore.getState()
   return {
     groupId:
-      state.activeGroupIdByWorktree[worktreeId] ?? state.groupsByWorktree[worktreeId]?.[0]?.id,
+      targetGroupId ??
+      state.activeGroupIdByWorktree[worktreeId] ??
+      state.groupsByWorktree[worktreeId]?.[0]?.id,
     focusIntent: captureNativeChatComposerFocusIntent()
   }
 }

@@ -57,7 +57,7 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
     setPending(kind)
   }, [])
 
-  // Why keep it open on failure: nothing ran, so the same confirmation can retry in place.
+  // Keep it open on failure so the same confirmation can retry in place.
   const settlePendingAction = useCallback(
     (failure: string | null, next?: NonNullable<PendingConfirm>): void => {
       if (!mountedRef.current) {
@@ -243,8 +243,8 @@ function getCopy(kind: NonNullable<PendingConfirm>, t: Translate = translate): D
         'Restart the terminal service?'
       ),
       description: t(
-        'auto.components.shared.useDaemonActions.01d6b7c64e',
-        'Open terminals and agents will restart. Terminals on remote hosts are not affected.'
+        'components.shared.useDaemonActions.restartDescription',
+        'Restarting ends everything running in your open terminals, including agents. Unsaved work will be lost. Terminals on remote hosts are not affected.'
       ),
       confirmLabel: t('auto.components.shared.useDaemonActions.confirmRestart', 'Restart'),
       busyLabel: t('auto.components.shared.useDaemonActions.busyRestarting', 'Restarting…')

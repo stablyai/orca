@@ -111,7 +111,7 @@ export const WORKTREE_CATALOG_METHODS = [
       const teammate = await teammateWorkspaceLists(context)
       const listed = markWorktreePsOtherClientRows(
         projectWorktreePsRemovals(
-          await context.runtime.getWorktreePs(
+          await context.runtime.parts.overview.getWorktreePs(
             // A teammate's page is cut after filtering, so the owner's rows never use it up.
             teammate ? Number.MAX_SAFE_INTEGER : params.limit,
             supportsWorktreeVisibilitySourceDefaults(
@@ -135,7 +135,7 @@ export const WORKTREE_CATALOG_METHODS = [
       // Why: legacy callers keep exact activity; only snapshot pollers are coarsened.
       if (params.afterSnapshotId === undefined && params.acceptRowDelta !== true) {
         // One-shot reads (CLI) backfill uncached linked PRs for the next read; snapshot pollers don't.
-        void context.runtime.hostPRCache?.backfill().catch(() => undefined)
+        void context.runtime.parts.commands.hostPRCache?.backfill().catch(() => undefined)
         // A reader of several hosts joins their cross-machine parents by it (`worktree ps --since`).
         // The id only decorates rows; a host that can't read it still lists them.
         const installationId = await Promise.resolve()

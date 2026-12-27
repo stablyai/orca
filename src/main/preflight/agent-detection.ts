@@ -7,7 +7,7 @@ import {
   hydrateShellPath,
   mergePathSegments,
   type ShellPathForce
-} from '../startup/shell-environment/hydrate-shell-path'
+} from '../shell-environment/hydrate-shell-path'
 import { getAzureDevOpsAuthStatus } from '../azure-devops/client'
 import { getBitbucketAuthStatus } from '../bitbucket/client'
 import { getGiteaAuthStatus } from '../gitea/client'

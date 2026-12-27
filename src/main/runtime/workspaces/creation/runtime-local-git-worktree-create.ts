@@ -6,7 +6,7 @@ import type {
   RemoteFetchResult,
   RemoteTrackingBase
 } from '../../repositories/runtime-remote-fetch-controller'
-import { staleRemoteTrackingBaseWarning } from '../../repositories/runtime-remote-tracking-base-fetch'
+import { staleRemoteTrackingBase } from '../../repositories/runtime-remote-tracking-base-fetch'
 import {
   applyDeferredTrackingBaseFallbackIfAbsent,
   type RuntimeLocalWorktreeCreateBase
@@ -18,20 +18,23 @@ import {
   type LocalWorktreeCheckout,
   type LocalWorktreeCheckoutArgs
 } from '../../../workspaces/creation/worktree-create-checkout'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import { runtimePathExists } from '../catalog/runtime-worktree-filesystem'
 
 export type RuntimeLocalBaseRefRefresh = {
-  /** Awaits the deferred refresh started before naming, if any; returns a warning when it failed. */
+  /** Awaits the deferred refresh started before naming, if any; returns why when it failed. */
   finish: (
     checkoutExistingBranch: boolean,
     options?: { skipRequiredBaseSettlement?: boolean }
-  ) => Promise<string | undefined>
+  ) => Promise<StaleWorktreeBase | undefined>
 }
 
 // Refresh cannot change base/name; overlap it with naming's PR lookup, then await before add as desktop does.
 export function startRuntimeLocalBaseRefRefresh(args: {
   repoPath: string
   base: RuntimeLocalWorktreeCreateBase
+  /** The refresh choosing the base already ran. */
+  refreshResult?: RemoteFetchResult
   allowLocalBaseFallback?: boolean
   localWorktreeGitOptions: LocalGitExecOptions
   hasRemoteTrackingRef?: (
@@ -49,11 +52,13 @@ export function startRuntimeLocalBaseRefRefresh(args: {
 }): RuntimeLocalBaseRefRefresh {
   const { remoteTrackingBase, deferredRefresh } = args.base
   if (remoteTrackingBase && deferredRefresh === 'tracking_ref') {
-    const refresh = args.refreshRemoteTrackingBase(
-      args.repoPath,
-      remoteTrackingBase,
-      args.localWorktreeGitOptions
-    )
+    const refresh = args.refreshResult
+      ? Promise.resolve(args.refreshResult)
+      : args.refreshRemoteTrackingBase(
+          args.repoPath,
+          remoteTrackingBase,
+          args.localWorktreeGitOptions
+        )
     // Handle refresh rejection even if naming throws before finish awaits it.
     void refresh.catch(() => undefined)
     let settledRefresh: Promise<RemoteFetchResult> | null = null
@@ -75,7 +80,7 @@ export function startRuntimeLocalBaseRefRefresh(args: {
           repoPath: args.repoPath,
           base: args.base,
           remoteTrackingBase,
-          refreshOk: result.ok,
+          refresh: result,
           allowLocalBaseFallback: args.allowLocalBaseFallback,
           localWorktreeGitOptions: args.localWorktreeGitOptions
         })
@@ -86,13 +91,13 @@ export function startRuntimeLocalBaseRefRefresh(args: {
       finish: async (checkoutExistingBranch, options) => {
         const result = await awaitRefresh()
         if (options?.skipRequiredBaseSettlement) {
-          return staleRemoteTrackingBaseWarning(result, remoteTrackingBase, checkoutExistingBranch)
+          return staleRemoteTrackingBase(result, remoteTrackingBase, checkoutExistingBranch)
         }
         const fellBack = await (settledFallback ??= settleRequiredBase(result))
         if (fellBack) {
           return undefined
         }
-        return staleRemoteTrackingBaseWarning(result, remoteTrackingBase, checkoutExistingBranch)
+        return staleRemoteTrackingBase(result, remoteTrackingBase, checkoutExistingBranch)
       }
     }
   }
@@ -131,9 +136,9 @@ export async function createRuntimeLocalGitWorktree(
     effectiveSanitizedName?: string
     baseRefRefresh: RuntimeLocalBaseRefRefresh
   }
-): Promise<LocalWorktreeCheckout & { sparseDirectories: string[]; staleBaseWarning?: string }> {
+): Promise<LocalWorktreeCheckout & { sparseDirectories: string[]; staleBase?: StaleWorktreeBase }> {
   const { request, base, effectiveSanitizedName, baseRefRefresh, store, ...checkout } = args
-  const staleBaseWarning = await baseRefRefresh.finish(args.checkoutExistingBranch, {
+  const staleBase = await baseRefRefresh.finish(args.checkoutExistingBranch, {
     skipRequiredBaseSettlement:
       request.branchIntent === 'open-existing-v2' && args.checkoutExistingBranch
   })
@@ -162,5 +167,5 @@ export async function createRuntimeLocalGitWorktree(
     allowPreparedCheckout: true,
     pathExists: runtimePathExists
   })
-  return { ...added, sparseDirectories, ...(staleBaseWarning ? { staleBaseWarning } : {}) }
+  return { ...added, sparseDirectories, ...(staleBase ? { staleBase } : {}) }
 }
