@@ -32,11 +32,11 @@ it('reads what a terminal printed last after it ended, and only newer lines from
   })
 })
 
+const ZSH_PROMPT = `\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m${' '.repeat(79)}\r \r\r\x1b[0m\x1b[J% \x1b[K`
+
 it('keeps output without a final newline when zsh draws its next prompt', async () => {
-  const mark = `\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m${' '.repeat(79)}\r \r`
-  const prompt = `${mark}\r\x1b[0m\x1b[J% \x1b[K`
-  const { runtime, handle } = await terminalThatPrinted(`{"id":7}${prompt}`)
-  runtime.parts.ingestion.onPtyData('pty-1', `echo done\r\r\ndone\r\n${prompt}`, 2)
+  const { runtime, handle } = await terminalThatPrinted(`{"id":7}${ZSH_PROMPT}`)
+  runtime.parts.ingestion.onPtyData('pty-1', `echo done\r\r\ndone\r\n${ZSH_PROMPT}`, 2)
 
   expect((await runtime.parts.queries.readTerminal(handle)).tail).toEqual([
     '{"id":7}',
@@ -44,6 +44,20 @@ it('keeps output without a final newline when zsh draws its next prompt', async 
     'done',
     '%'
   ])
+})
+
+it.each([
+  ['in one chunk', [0]],
+  ['in the middle of leaving the screen', [0, -ZSH_PROMPT.length - 4]],
+  ['before the prompt', [0, -ZSH_PROMPT.length]]
+])('does not keep a closed full-screen dialog as output, split %s', async (_split, starts) => {
+  const output = `% codex\r\n\x1b[?1049h\x1b[1;1HDo you trust the contents of this directory?\x1b[3;1H1. Yes, continue\x1b[?1049l${ZSH_PROMPT}`
+  const { runtime, handle } = await terminalThatPrinted('')
+  starts.forEach((start, index) =>
+    runtime.parts.ingestion.onPtyData('pty-1', output.slice(start, starts[index + 1]), index + 1)
+  )
+
+  expect((await runtime.parts.queries.readTerminal(handle)).tail).toEqual(['% codex', '%'])
 })
 
 it('says when an ended terminal no longer has the lines a cursor asks for', async () => {
