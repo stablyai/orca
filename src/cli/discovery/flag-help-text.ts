@@ -7,6 +7,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'browser-profile':
     '--browser-profile <id>|inherit  Browser profile for new tabs in this repo, or inherit the Browser setting',
   agent: '--agent <id>          Launch a known TUI agent in the first terminal',
+  'claude-account':
+    "--claude-account <id|email|label|none> Saved Claude account the bot's chats run on; none clears it",
   'agent-wait': "--agent-wait           Add each agent row's terminal wait verdict to JSON output",
   'base-branch': '--base-branch <ref>    Base branch/ref to create the worktree from',
   command: '--command <text>       Command to run in the terminal on startup',

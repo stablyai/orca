@@ -7,6 +7,7 @@ import {
   type BotStore,
   findBotDeleteWorkspace,
   persistBotStore,
+  persistBotStoreOrUndo,
   requireBotStore,
   type BotHomeFollowChanges,
   type BotHomeSave,
@@ -164,7 +165,7 @@ export class BotController {
   private readonly specialties = new Map<string, BotSpecialty>()
 
   async roster() {
-    return readBotRoster(this.list(), this.deps.filesystem, this.deps.botsRoot(), this.specialties)
+    return readBotRoster(this.list(), this.deps, this.specialties)
   }
 
   /** `origin`: made from a link (with its sharer's SOUL.md) or a built-in template; its first turn runs
@@ -225,7 +226,8 @@ export class BotController {
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const stored = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -250,14 +252,31 @@ export class BotController {
         updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      if (home.known || pictureChoice) {
-        await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
-        this.specialties.delete(bot.id)
+      const writeHome = async (of: Bot) => {
+        if (home.known || pictureChoice) {
+          await writeBotHome(this.deps.filesystem, botHomeFolder(of, this.deps.botsRoot()), of)
+          this.specialties.delete(of.id)
+        }
       }
+      await writeHome(next)
+      const workspaceName = () =>
+        store.getFolderWorkspaces().find((entry) => entry.id === bot.folderWorkspaceId)?.name
+      const priorWorkspaceName = workspaceName()
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
+      if (updates.claudeAccountId !== undefined) {
+        // A crash inside the save debounce would put its chats back on the account it was moved off.
+        await persistBotStoreOrUndo(store, async () => {
+          store.saveBot(stored)
+          // Only its own rename: the workspace can also be renamed apart from its bot.
+          if (next.name !== bot.name && workspaceName() === next.name) {
+            store.updateFolderWorkspace(bot.folderWorkspaceId, { name: priorWorkspaceName })
+          }
+          await writeHome(bot).catch(() => undefined)
+        })
+      }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {

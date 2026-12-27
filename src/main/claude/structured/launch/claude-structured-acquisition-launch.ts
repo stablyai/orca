@@ -4,6 +4,7 @@ import { readEnvironmentVariable } from '../../../../shared/shell/launch/environ
 import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { checkClaudeTarget } from './claude-launch-account'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { pinnedClaudeHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-pinned-launch'
 import { readClaudeAuthSources } from '../../../rate-limits/providers/claude/claude-non-subscription-auth'
 import { readClaudeStructuredSessionSettings } from './claude-structured-session-acquisition-options'
 import {
@@ -85,6 +86,30 @@ export async function verifyClaudeTargetAuth(
       'Claude account overridden',
       'managedAccountEnvOverride'
     )
+  }
+}
+
+function claudeAccountOverriddenError(): AgentSessionPreSpawnError {
+  return new AgentSessionPreSpawnError(new Error('Claude account overridden'), {
+    reason: 'managedAccountEnvOverride'
+  })
+}
+
+/** A pinned chat never starts on another credential. Checked at spawn only, so a kept agent still
+ *  reattaches; project settings are read after the start (`verifyClaudeTargetAuth`). */
+function requirePinnedClaudeSignIn(launch: ClaudeStructuredLaunch): void {
+  const { beforeSpawn, claudeConfigDir, accountRecipe } = launch
+  launch.beforeSpawn = async (cwd, env) => {
+    const router = getClaudeProfileRouter()
+    if (!router || accountRecipe?.route !== 'managed') {
+      throw launchAccountFencedError()
+    }
+    // The folder can be signed out, or in to another account, since the launch was prepared.
+    await pinnedClaudeHomeAsync(router, accountRecipe.accountId, 'checked')
+    if (launch.configuredProgram || !(await claudeUsesHostCredentials(claudeConfigDir, env))) {
+      throw claudeAccountOverriddenError()
+    }
+    await beforeSpawn?.(cwd, env)
   }
 }
 
@@ -203,6 +228,9 @@ export async function resolveClaudeAcquisitionLaunch(args: {
     if (!callbacks.promptSuggestionsRead?.(sessionId)) {
       delete sdkOptions.promptSuggestions
     }
+    if (launch.pinnedAccount) {
+      requirePinnedClaudeSignIn(launch)
+    }
     if (target) {
       const recipe = launch.accountRecipe
       if (!recipe || recipe.home !== launch.claudeConfigDir) {
@@ -230,9 +258,7 @@ export async function resolveClaudeAcquisitionLaunch(args: {
           }
         }
         if (launch.configuredProgram || !hostCredentials) {
-          throw new AgentSessionPreSpawnError(new Error('Claude account overridden'), {
-            reason: 'managedAccountEnvOverride'
-          })
+          throw claudeAccountOverriddenError()
         }
       }
       await check(launch.env ?? {}, configDir)

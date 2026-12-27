@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { readLocalFailureLaunchedAccountId } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import {
+  readLocalFailureLaunchedAccount,
+  type FailureLaunchedAccount
+} from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { isStructuredAgentSessionStartFailureRow } from '../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
@@ -33,28 +38,40 @@ export function useSavedAccountChat(
 }
 
 /** Asked of the host because the transcript never carries account ids: undefined until it answers,
- *  null when it recorded none. */
-function useFailedTurnAccountId(
+ *  a null id when it recorded none. Asked again when bots change, which can move the chat's pin. */
+function useFailedTurnAccount(
   sessionId: string | undefined,
   rowId: string | undefined
-): string | null | undefined {
-  const [answer, setAnswer] = useState<{ rowId: string; accountId: string | null } | null>(null)
+): FailureLaunchedAccount | undefined {
+  const [answer, setAnswer] = useState<(FailureLaunchedAccount & { rowId: string }) | null>(null)
   useEffect(() => {
     if (sessionId === undefined || rowId === undefined) {
       return
     }
-    let cancelled = false
-    const settle = (accountId: string | null): void => {
-      if (!cancelled) {
-        setAnswer({ rowId, accountId })
+    let latest = 0
+    const read = (): void => {
+      latest += 1
+      const asked = latest
+      const settle = (account: FailureLaunchedAccount | null): void => {
+        if (asked !== latest) {
+          return
+        }
+        // A failed re-read keeps the account the row ran on; naming it as the pin claims no next one.
+        setAnswer((known) => {
+          const ranOn = known?.rowId === rowId ? known.accountId : null
+          return { rowId, ...(account ?? { accountId: ranOn, pinnedAccountId: ranOn }) }
+        })
       }
+      void readLocalFailureLaunchedAccount(sessionId, rowId).then(settle, () => settle(null))
     }
-    void readLocalFailureLaunchedAccountId(sessionId, rowId).then(settle, () => settle(null))
+    read()
+    const unsubscribe = onBotsChanged(read, LOCAL_EXECUTION_HOST_ID, { kinds: ['bot'] })
     return () => {
-      cancelled = true
+      latest += 1
+      unsubscribe()
     }
   }, [sessionId, rowId])
-  return answer && answer.rowId === rowId ? answer.accountId : undefined
+  return answer && answer.rowId === rowId ? answer : undefined
 }
 
 /** The chat's setup for one not-signed-in row, with Sign in and names for the account that row's turn
@@ -81,9 +98,9 @@ export function useNativeChatFailedTurnSetup(
       ? saved
       : undefined
   const agent = saved?.agent ?? 'claude'
-  const recordedId = useFailedTurnAccountId(chat?.sessionId, chat && row.rowId)
+  const recorded = useFailedTurnAccount(chat?.sessionId, chat && row.rowId)
   const accountId = useAppStoreKey('settings', (settings) =>
-    launchedManagedSignInAccountId(settings, agent, recordedId ?? null)
+    launchedManagedSignInAccountId(settings, agent, recorded?.accountId ?? null)
   )
   const selectedId = useAppStoreKey('settings', (settings) =>
     activeManagedSignInAccountId(settings, { agent, account: 'managed', target: LOCAL })
@@ -91,8 +108,11 @@ export function useNativeChatFailedTurnSetup(
   const label = useAppStoreKey('settings', (settings) =>
     activeSignInAccountLabel({ settings, rateLimits: {} }, { agent, target: LOCAL }, accountId)
   )
-  const selectedLabel = useAppStoreKey('settings', (settings) =>
-    activeSignInAccountLabel({ settings, rateLimits: {} }, { agent, target: LOCAL }, selectedId)
+  // A pinned chat stays on its own account, so the selection isn't what comes next.
+  const pinnedId = recorded?.pinnedAccountId ?? null
+  const nextId = pinnedId ?? selectedId
+  const nextLabel = useAppStoreKey('settings', (settings) =>
+    activeSignInAccountLabel({ settings, rateLimits: {} }, { agent, target: LOCAL }, nextId)
   )
   const signIn = useManagedAccountSignIn(agent, accountId, chat?.failure, chat?.failureRows ?? 0)
   const systemLabel = t('accounts.claude.systemDefault', 'System default')
@@ -109,7 +129,7 @@ export function useNativeChatFailedTurnSetup(
   if (!setup || !chat) {
     return setup
   }
-  if (recordedId === undefined) {
+  if (recorded === undefined) {
     return undefined
   }
   if (!accountId) {
@@ -119,11 +139,8 @@ export function useNativeChatFailedTurnSetup(
     ...setup,
     signIn,
     signInAccountLabel: label,
-    ...(accountId === selectedId
-      ? {}
-      : {
-          nextAccountLabel: selectedId ? selectedLabel : systemLabel,
-          switchedToSignInAccount: false
-        })
+    ...(accountId === nextId ? {} : { nextAccountLabel: nextId ? nextLabel : systemLabel }),
+    // A pinned chat is never switched, whatever the selection did.
+    ...(accountId === nextId && !pinnedId ? {} : { switchedToSignInAccount: false })
   }
 }

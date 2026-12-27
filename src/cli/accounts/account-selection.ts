@@ -196,7 +196,7 @@ function resolveAccountId(
   return resolveSavedAccountId(label, accounts, query)
 }
 
-function resolveSavedAccountId(
+export function resolveSavedAccountId(
   label: string,
   accounts: readonly AccountChoice[],
   query: string
@@ -265,4 +265,19 @@ export async function listAgentAccounts(ctx: HandlerContext, agentFlag: unknown)
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
   }
   await providerAccounts(ctx, agentFlag).list()
+}
+
+/** A saved Claude account's id from what `--claude-account` may call it (id, email or label). */
+export async function resolveClaudeAccountId(
+  client: HandlerContext['client'],
+  query: string
+): Promise<string> {
+  const { result } = await client.call<ClaudeCodexSnapshot>('accounts.list', {
+    refreshUsage: false
+  })
+  return resolveSavedAccountId(
+    'Claude',
+    getManagedAccountLookupNames(result.claude.accounts),
+    query
+  )
 }

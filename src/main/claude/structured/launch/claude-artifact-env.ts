@@ -17,3 +17,13 @@ export function withClaudeArtifactChoice(
     ? env
     : overlayEnvironmentVariables(env, { [CLAUDE_ARTIFACT_ENV]: enabled ? '1' : '0' }, platform)
 }
+
+/** What a chat needs from Claude Code whatever the user's settings. */
+export function withClaudeChatEvents(env: Record<string, string>): Record<string, string> {
+  return {
+    ...env,
+    // The turn translator relies on Claude's authoritative idle frame when no result arrives.
+    CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS: '1',
+    CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP: env.CLAUDE_CODE_ENABLE_BG_SHELL_PRESSURE_REAP ?? '1'
+  }
+}

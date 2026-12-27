@@ -234,11 +234,9 @@ export class ClaudeProfileRouter {
     return this.preparation()
   }
 
-  private prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false) {
-    const setup = this.setup.setUp(profile)
-    const check = this.checkAddress(profile.accountId)
-    const wait = explicit ? null : this.args.refreshWaitMs
-    return profileLifecycle.prepareClaudeProfileForLaunch(profile, setup, check, wait)
+  prepareManagedLaunch(profile: ClaudeProfileDescriptor, explicit = false, refreshWaitMs?: number) {
+    const wait = explicit ? null : (refreshWaitMs ?? this.args.refreshWaitMs)
+    return this.setup.prepareLaunch(profile, wait)
   }
 
   accountHome(accountId: string): string {
@@ -281,7 +279,7 @@ export class ClaudeProfileRouter {
     return readUserClaudeConfigDir(this.env)
   }
 
-  private describe(accountId: string): ClaudeProfileDescriptor {
+  describe(accountId: string): ClaudeProfileDescriptor {
     return describeClaudeProfile(this.args.dataRoot, accountId, {
       executionHostId: 'local',
       runtime: 'host'

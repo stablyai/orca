@@ -41,6 +41,19 @@ export async function persistBotStore(store: BotStore): Promise<void> {
   await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
 }
 
+/** A failed save puts the bot back, so a change its caller was told failed doesn't stay, and a retry
+ *  applies all of it again. */
+export async function persistBotStoreOrUndo(
+  store: BotStore,
+  undo: () => Promise<void>
+): Promise<void> {
+  await persistBotStore(store).catch(async (error: unknown) => {
+    await undo()
+    await persistBotStore(store).catch(() => undefined)
+    throw error
+  })
+}
+
 export function requireBotStore(store: RuntimeStore | null): BotStore {
   if (!store) {
     throw new Error('runtime_unavailable')
@@ -108,15 +121,13 @@ export async function saveBotHomeChange(
     agentChanged ||
     launchChanged
   ) {
-    await persistBotStore(store).catch(async (error: unknown) => {
+    await persistBotStoreOrUndo(store, async () => {
       store.saveBot(bot)
       if (home?.known) {
         await writeBotHome(deps.filesystem, botHomeFolder(base, deps.botsRoot()), base).catch(
           () => undefined
         )
       }
-      await persistBotStore(store).catch(() => undefined)
-      throw error
     })
   }
   return { previous: bot, next }

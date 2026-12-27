@@ -6,15 +6,26 @@ import {
   readClaudeFolderLoginAsync
 } from '../../sign-in/claude-account-folder'
 import { claudeProfileMissing } from './claude-profile-launch-errors'
+import { pinnedClaudeHomeAsync } from './claude-profile-pinned-launch'
 
-/** `routedHome` without blocking main: chat reads run once per options read and send. */
+/** `routedHome` without blocking main: chat reads run once per options read and send. A pinned
+ *  account (a bot's own) replaces the selection. */
 export async function claudeRoutedHomeAsync(
   router: Pick<
     ClaudeProfileRouter,
-    'selectedProfile' | 'savedAccount' | 'userConfigDir' | 'userHome'
+    | 'selectedProfile'
+    | 'savedAccount'
+    | 'savedAccounts'
+    | 'accountHome'
+    | 'userConfigDir'
+    | 'userHome'
   >,
-  availability: 'checked' | 'identity' = 'checked'
+  availability: 'checked' | 'identity' = 'checked',
+  pinnedAccountId?: string | null
 ): Promise<string | null> {
+  if (pinnedAccountId) {
+    return pinnedClaudeHomeAsync(router, pinnedAccountId, availability)
+  }
   const profile = router.selectedProfile()
   if (!profile) {
     return null

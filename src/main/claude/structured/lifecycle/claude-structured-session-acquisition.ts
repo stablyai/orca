@@ -1,7 +1,11 @@
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { claudeChatConnectionOpener } from '../../relay/claude-kept-agent-connection'
+import {
+  claudeChatConnectionOpener,
+  keptClaudeAgentRelay
+} from '../../relay/claude-kept-agent-connection'
 import { allowedClaudeLaunchOptions } from '../launch/claude-structured-permission-options'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
@@ -198,7 +202,7 @@ export async function acquireClaudeSession(
         },
         {
           onMessage,
-          ...withoutKeptClaudeUsage(permissions.handlers, launched),
+          ...withoutKeptClaudeUsage(permissions.handlers, launched, launch),
           onFault: childFailed,
           onExit: permissions.closeThen((error, exit) => {
             if (exit?.expected) {
@@ -236,8 +240,12 @@ export async function acquireClaudeSession(
     ).catch((error: unknown) => {
       throw childEnded ?? error
     })
-    if (input.targetAccount) {
-      await verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs)
+    if (input.targetAccount || (launch.pinnedAccount && !keptClaudeAgentRelay(connection))) {
+      // Claude's answer has no limit of its own: Stop and the start's ceiling end the wait.
+      await waitForPromiseWithSignal(
+        verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs),
+        input.signal
+      )
     }
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed) {
