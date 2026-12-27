@@ -3,27 +3,9 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
-import { cutPromptText, PROMPT_CUT_LINE } from './cut-prompt-text'
+import { cutPromptText, PROMPT_CUT_LINE, promptStart } from './cut-prompt-text'
 
 type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
-
-function clipUtf8(text: string, maxBytes: number, mark = '…'): string {
-  if (Buffer.byteLength(text, 'utf-8') <= maxBytes) {
-    return text
-  }
-  const budget = Math.max(0, maxBytes - Buffer.byteLength(mark, 'utf-8'))
-  let out = ''
-  let bytes = 0
-  for (const char of text) {
-    const next = Buffer.byteLength(char, 'utf-8')
-    if (bytes + next > budget) {
-      break
-    }
-    bytes += next
-    out += char
-  }
-  return `${out.trimEnd()}${mark}`
-}
 
 const BEFORE_CMD_BOUNDARY = /[\s`'"([:]/
 const AFTER_CMD_BOUNDARY = /[\s`'")\],.;!?]/
@@ -52,39 +34,18 @@ function descriptionContainsCommand(description: string, command: string): boole
   return false
 }
 
-function longestBacktickRun(value: string): number {
-  return Math.max(0, ...(value.match(/`+/g)?.map((run) => run.length) ?? []))
-}
-
-function fenceForInner(inner: string): { fence: string; totalBytes: number } {
-  const fence = '`'.repeat(Math.max(3, longestBacktickRun(inner) + 1))
-  return { fence, totalBytes: Buffer.byteLength(inner, 'utf-8') + fence.length * 2 + 2 }
+function fenced(inner: string): string {
+  const runs = inner.match(/`+/g) ?? []
+  const fence = '`'.repeat(runs.reduce((longest, run) => Math.max(longest, run.length + 1), 3))
+  return `${fence}\n${inner}\n${fence}`
 }
 
 function formatCodeBlock(text: string, maxBytes: number): string {
-  const whole = fenceForInner(text)
-  if (whole.totalBytes <= maxBytes) {
-    return `${whole.fence}\n${text}\n${whole.fence}`
+  let block = fenced(text)
+  for (let room = maxBytes; Buffer.byteLength(block) > maxBytes; room -= 3) {
+    block = `${fenced(promptStart(text, room))}${PROMPT_CUT_LINE}`
   }
-  const room = maxBytes - Buffer.byteLength(PROMPT_CUT_LINE, 'utf-8')
-  // Embedded backticks enlarge the fence, so binary-search the largest prefix that fits.
-  let lo = 0
-  let hi = room
-  let bestInner = ''
-  let bestFence = fenceForInner(bestInner).fence
-  while (lo <= hi) {
-    const mid = Math.floor((lo + hi) / 2)
-    const candidate = clipUtf8(text, mid, '')
-    const fit = fenceForInner(candidate)
-    if (fit.totalBytes <= room) {
-      bestInner = candidate
-      bestFence = fit.fence
-      lo = mid + 1
-    } else {
-      hi = mid - 1
-    }
-  }
-  return `${bestFence}\n${bestInner}\n${bestFence}${PROMPT_CUT_LINE}`
+  return block
 }
 
 /** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage. */
@@ -133,7 +94,7 @@ export function formatConnectorApprovalSummary(
       return `${description}${separator}${fullDetail}`
     }
     // Cap verbose prose first so the shell command / detail is never pushed out.
-    const clippedDesc = clipUtf8(description, Math.floor(limit / 3))
+    const clippedDesc = cutPromptText(description, Math.floor(limit / 3), undefined, '\n…')
     const effectiveDetail =
       shell &&
       descriptionContainsCommand(description, shell.command) &&

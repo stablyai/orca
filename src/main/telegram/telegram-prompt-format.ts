@@ -65,7 +65,7 @@ export const cutTelegramPrompt = (text: string, max = TELEGRAM_MAX_MESSAGE_CHARS
 export function promptWithStatus(promptText: string, status: string): string {
   const clippedStatus = sliceAtCodeUnitLimit(status, TELEGRAM_MAX_MESSAGE_CHARS)
   const room = Math.max(0, TELEGRAM_MAX_MESSAGE_CHARS - clippedStatus.length - 2)
-  const clippedPrompt = room > 0 ? cutTelegramPrompt(promptText, room) : ''
+  const clippedPrompt = cutTelegramPrompt(promptText, room)
   return clippedPrompt
     ? `${escapeTelegramHtml(clippedPrompt)}\n\n${escapeTelegramHtml(clippedStatus)}`
     : escapeTelegramHtml(clippedStatus)
