@@ -4,6 +4,7 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+const INTEGER_NUMBER = /^[+-]?\d+$/
 export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
 
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
@@ -15,22 +16,31 @@ function compareNumericColumn(
 ): ((a: number, b: number) => number) | null {
   const values = rows.map((row, index) => {
     const cell = index === 0 ? '' : (row[column] ?? '').trim()
+    if (INTEGER_NUMBER.test(cell)) {
+      return BigInt(cell)
+    }
     return PLAIN_NUMBER.test(cell) ? Number(cell) : cell
   })
   if (
-    !values.some((value) => typeof value === 'number') ||
+    !values.some((value) => typeof value === 'number' || typeof value === 'bigint') ||
     values.some((value) => typeof value === 'string' && /\d/.test(value))
   ) {
     return null
   }
   // Text stays on its collation side of the numbers: blanks and dashes before, N/A after.
   const ranks = values.map((value) =>
-    typeof value === 'number' ? 1 : collator.compare(value, '0') < 0 ? 0 : 2
+    typeof value === 'number' || typeof value === 'bigint'
+      ? 1
+      : collator.compare(value, '0') < 0
+        ? 0
+        : 2
   )
   return (a, b) => {
     const left = values[a]!
     const right = values[b]!
-    if (typeof left === 'number' && typeof right === 'number') {
+    const numeric = (value: typeof left) => typeof value === 'number' || typeof value === 'bigint'
+    if (numeric(left) && numeric(right)) {
+      // Relational operators compare bigint/number mixes by exact value, unlike Number().
       return left < right ? -1 : left > right ? 1 : 0
     }
     return ranks[a]! - ranks[b]!
