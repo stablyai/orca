@@ -1,0 +1,172 @@
+# SCRATCH, never merged: the Bun jobs on Apple silicon of lab/fixcheck/RULE.md, one trial round first.
+name: scratch mac2 bun
+'on':
+  push:
+    branches:
+      - nwparker/scratch-mac2-bun
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ARMS: bunB,bunP
+  ROWS: typingFlood,ctrlC,typingQuiet
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        n:
+          - 0
+        include:
+          - n: 0
+            cpu: bun
+            runner: macos-15
+            rounds: 1
+            lab: lab-arm64-bun
+            run: 52148064560
+            p: 4a691e5df35fab4523e78e8532b0a71cf49696daf4a302524fd4ebc32397b6c0
+            b: ba8ff10eadc77cb5739c64b7d51792d01e1727b4d9690777b9ec293f6ce3f966
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    env:
+      JOB_N: ${{ matrix.n }}
+      OUT: result-${{ matrix.cpu }}-${{ matrix.n }}.jsonl
+      ROUNDS: ${{ matrix.rounds }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: lab
+          path: src
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.lab }}
+          path: ~/dl
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: hosts-${{ matrix.runner }}
+          path: ~/hosts
+          run-id: 52147943978
+          github-token: ${{ github.token }}
+      - name: Check the programs
+        run: 'set -euo pipefail
+
+          mkdir ~/try; tar -C ~/try -xzf ~/dl/lab.tar.gz; cd ~/try/lab; cp "$GITHUB_WORKSPACE/src/lab/fixcheck/fixperf.mjs" .
+
+          rm -rf hosts; cp -R ~/hosts hosts; chmod +x hosts/*/orca-terminal-host
+
+          printf ''%s  hosts/P/orca-terminal-host\n%s  hosts/B/orca-terminal-host\n'' ${{ matrix.p }} ${{ matrix.b }} | shasum -a 256 -c
+
+          '
+      - name: Measure
+        run: 'cd ~/try/lab; node fixperf.mjs "$ROUNDS" "$OUT" && code=0 || code=$?
+
+          python3 -I "$GITHUB_WORKSPACE/src/lab/fixcheck/fixjudge.py" "$ARMS" "$ROWS" "$ROUNDS" 1 --shape "$OUT" && shape=0 || shape=1
+
+          # The trial''s times are never printed or kept.
+
+          rm -f "$OUT"
+
+          [ $code = 0 ] && [ $shape = 0 ]
+
+          '
+  rounds:
+    strategy:
+      fail-fast: false
+      matrix:
+        n:
+          - 1
+          - 2
+          - 3
+          - 4
+        include:
+          - n: 1
+            cpu: bun
+            runner: macos-15
+            rounds: 15
+            lab: lab-arm64-bun
+            run: 52148064560
+            p: 4a691e5df35fab4523e78e8532b0a71cf49696daf4a302524fd4ebc32397b6c0
+            b: ba8ff10eadc77cb5739c64b7d51792d01e1727b4d9690777b9ec293f6ce3f966
+          - n: 2
+            cpu: bun
+            runner: macos-15
+            rounds: 15
+            lab: lab-arm64-bun
+            run: 52148064560
+            p: 4a691e5df35fab4523e78e8532b0a71cf49696daf4a302524fd4ebc32397b6c0
+            b: ba8ff10eadc77cb5739c64b7d51792d01e1727b4d9690777b9ec293f6ce3f966
+          - n: 3
+            cpu: bun
+            runner: macos-15
+            rounds: 15
+            lab: lab-arm64-bun
+            run: 52148064560
+            p: 4a691e5df35fab4523e78e8532b0a71cf49696daf4a302524fd4ebc32397b6c0
+            b: ba8ff10eadc77cb5739c64b7d51792d01e1727b4d9690777b9ec293f6ce3f966
+          - n: 4
+            cpu: bun
+            runner: macos-15
+            rounds: 15
+            lab: lab-arm64-bun
+            run: 52148064560
+            p: 4a691e5df35fab4523e78e8532b0a71cf49696daf4a302524fd4ebc32397b6c0
+            b: ba8ff10eadc77cb5739c64b7d51792d01e1727b4d9690777b9ec293f6ce3f966
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    env:
+      JOB_N: ${{ matrix.n }}
+      OUT: result-${{ matrix.cpu }}-${{ matrix.n }}.jsonl
+      ROUNDS: ${{ matrix.rounds }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: lab
+          path: src
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.lab }}
+          path: ~/dl
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: hosts-${{ matrix.runner }}
+          path: ~/hosts
+          run-id: 52147943978
+          github-token: ${{ github.token }}
+      - name: Check the programs
+        run: 'set -euo pipefail
+
+          mkdir ~/try; tar -C ~/try -xzf ~/dl/lab.tar.gz; cd ~/try/lab; cp "$GITHUB_WORKSPACE/src/lab/fixcheck/fixperf.mjs" .
+
+          rm -rf hosts; cp -R ~/hosts hosts; chmod +x hosts/*/orca-terminal-host
+
+          printf ''%s  hosts/P/orca-terminal-host\n%s  hosts/B/orca-terminal-host\n'' ${{ matrix.p }} ${{ matrix.b }} | shasum -a 256 -c
+
+          '
+      - name: Measure
+        run: 'cd ~/try/lab; node fixperf.mjs "$ROUNDS" "$OUT" && code=0 || code=$?
+
+          python3 -I "$GITHUB_WORKSPACE/src/lab/fixcheck/fixjudge.py" "$ARMS" "$ROWS" "$ROUNDS" 1 --shape "$OUT" && [ $code = 0 ]
+
+          '
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: result-${{ matrix.cpu }}-${{ matrix.n }}-try${{ github.run_attempt }}
+          path: ~/try/lab/result-*.jsonl
+          retention-days: 30
+    needs: trial
