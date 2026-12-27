@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -165,12 +165,15 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     }
   })
 
-  function createInMemoryStore(state: PersistedState): Store {
+  function createInMemoryStore(
+    state: PersistedState,
+    writeSerializedState: ProfileStateAuthority['writeSerializedState'] = () => {}
+  ): Store {
     tempDir = mkdtempSync(join(tmpdir(), 'orca-batch-removal-'))
     installFakeAppEnvironment({ getPath: () => tempDir })
     const authority: ProfileStateAuthority = {
       readSerializedState: () => undefined,
-      writeSerializedState: () => {}
+      writeSerializedState
     }
     const store = new Store({
       dataFile: join(tempDir, 'orca-state.json'),
@@ -277,11 +280,13 @@ describe('batched session owner & worktree metadata removal invariants', () => {
 
   it.each(['updated', 'snapshots'] as const)(
     'preserves a paired layout identically republished in a %s frame after an absence scan',
-    (type) => {
+    async (type) => {
       const state = getDefaultPersistedState('/tmp/orca-paired-layout')
       const worktreeId = 'repo::/wt/returned'
       state.remoteLayoutSnapshots = { one: { workspaces: { [worktreeId]: layout(worktreeId) } } }
-      const snapshots = createInMemoryStore(state).parts.remoteLayoutSnapshots
+      const writeSerializedState = vi.fn()
+      const store = createInMemoryStore(state, writeSerializedState)
+      const snapshots = store.parts.remoteLayoutSnapshots
       const revision = snapshots.beginWorktreeScan()
       expect(
         snapshots.recordWorktreeScan('one', revision, {
@@ -292,6 +297,10 @@ describe('batched session owner & worktree metadata removal invariants', () => {
         })
       ).toBe(true)
 
+      // Establish a durable baseline so the tracked flush only writes newly pending changes.
+      await store.flushPendingOrThrowAsync({ trackedOnly: true })
+      writeSerializedState.mockClear()
+
       recordRemoteLayoutFrame(snapshots, 'one', 'session.tabs.subscribeAll', {
         id: 'subscription',
         ok: true,
@@ -301,6 +310,8 @@ describe('batched session owner & worktree metadata removal invariants', () => {
             ? { type, ...layout(worktreeId) }
             : { type, snapshots: [layout(worktreeId)] }
       })
+      await store.flushPendingOrThrowAsync({ trackedOnly: true })
+      expect(writeSerializedState).not.toHaveBeenCalled()
       snapshots.forgetWorkspaceThroughScan('one', 'repo', worktreeId, revision)
 
       expect(snapshots.getRemoteLayoutSnapshotWorkspace('one', worktreeId)).toEqual(
