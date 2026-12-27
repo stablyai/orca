@@ -65,25 +65,30 @@ async function advance(ms: number): Promise<void> {
   })
 }
 
-async function returnToPanel(kind: 'focus' | 'visibility' | 'resume', ms = 0) {
-  if (ms) {
-    await advance(ms)
-  }
+async function returnToPanel(kind: 'focus' | 'visibility' | 'resume' | 'show', ms = 0) {
   await act(async () => {
-    if (kind === 'focus') {
-      window.dispatchEvent(new Event('focus'))
-    } else if (kind === 'visibility') {
-      document.dispatchEvent(new Event('visibilitychange'))
-    } else {
-      activeResumeCallbacks.forEach((callback) => callback())
+    if (ms) {
+      await vi.advanceTimersByTimeAsync(ms)
     }
+    if (kind === 'resume') {
+      return activeResumeCallbacks.forEach((callback) => callback())
+    }
+    if (kind === 'show') {
+      setVisibility('visible')
+    }
+    const focus = kind === 'focus'
+    const target = focus ? window : document
+    target.dispatchEvent(new Event(focus ? 'focus' : 'visibilitychange'))
   })
 }
 
+function liveHosts(...ids: ExecutionHostId[]) {
+  const hosts = ids.map((hostId) => ({ hostId, state: 'live' as const }))
+  setBotHostListing({ hosts, updateNeeded: [] }, undefined, true)
+}
+
 describe('bot return revalidation perf contract', () => {
-  const originalActivation = Object.getOwnPropertyDescriptor(navigator, 'userActivation')
-  const envId = 'env-perf-return'
-  const remoteHostId = `runtime:${envId}` as const
+  const remoteHostId = 'runtime:env-perf-return'
 
   beforeEach(() => {
     vi.useFakeTimers({
@@ -97,28 +102,13 @@ describe('bot return revalidation perf contract', () => {
       return () => activeResumeCallbacks.delete(cb)
     }
     vi.stubGlobal('api', { ui: { onSystemResumed } })
-    setBotHostListing(
-      {
-        hosts: [
-          { hostId: 'local', state: 'live' },
-          { hostId: remoteHostId, state: 'live' }
-        ],
-        updateNeeded: []
-      },
-      () => {},
-      true
-    )
+    liveHosts(LOCAL_EXECUTION_HOST_ID, remoteHostId)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
   afterEach(() => {
     cleanup()
-    if (originalActivation) {
-      Object.defineProperty(navigator, 'userActivation', originalActivation)
-    } else {
-      Reflect.deleteProperty(navigator, 'userActivation')
-    }
     provideFocusedHostEnvironmentId(() => null)
     vi.useRealTimers()
     vi.unstubAllGlobals()
@@ -132,18 +122,15 @@ describe('bot return revalidation perf contract', () => {
       calledBots.push(bot.id)
       return { items: [], counts: {} }
     })
-
     const docAdd = vi.spyOn(document, 'addEventListener')
     const docRemove = vi.spyOn(document, 'removeEventListener')
     const winAdd = vi.spyOn(window, 'addEventListener')
     const winRemove = vi.spyOn(window, 'removeEventListener')
-
     await expectIoAtScale(
       async (size) => {
         const bots = Array.from({ length: size }, (_, i) =>
           makeBot(`scale-${size}-bot-${i}`, remoteHostId)
         )
-        // Mount all N panels, settle initial loads, then leave only 1 visible panel mounted.
         const views = bots.map((bot) => renderHook(() => useBotItems(bot)))
         await settle()
         views.slice(1).forEach((view) => view.unmount())
@@ -152,7 +139,6 @@ describe('bot return revalidation perf contract', () => {
         return bots[0]
       },
       async (visibleBot) => {
-        // Five two-minute rounds, each with one eligible return and three rapid ones.
         for (const kind of ['focus', 'visibility', 'resume', 'focus', 'resume'] as const) {
           await returnToPanel(kind, 99_000)
           await returnToPanel('focus', 1000)
@@ -160,7 +146,6 @@ describe('bot return revalidation perf contract', () => {
           await returnToPanel('resume', 15000)
         }
 
-        // Hidden window returns and 10 idle minutes fire 0 RPCs (0 idle wakeups/s).
         setVisibility('hidden')
         await returnToPanel('focus', 60_000)
         await returnToPanel('resume')
@@ -171,15 +156,13 @@ describe('bot return revalidation perf contract', () => {
       },
       { n: 10, ceiling: { fs: 0, rpc: 5, sql: 0 }, io, cleanup: () => cleanup() }
     )
-
-    // Zero lingering DOM/IPC listeners after all panels unmount.
     expect(activeResumeCallbacks.size).toBe(0)
-    const visAdds = docAdd.mock.calls.filter(([type]) => type === 'visibilitychange').length
-    const visRemoves = docRemove.mock.calls.filter(([type]) => type === 'visibilitychange').length
-    const focusAdds = winAdd.mock.calls.filter(([type]) => type === 'focus').length
-    const focusRemoves = winRemove.mock.calls.filter(([type]) => type === 'focus').length
-    expect(visAdds).toBe(visRemoves)
-    expect(focusAdds).toBe(focusRemoves)
+    const count = (calls: readonly unknown[][], event: string) =>
+      calls.filter(([type]) => type === event).length
+    expect(count(docAdd.mock.calls, 'visibilitychange')).toBe(
+      count(docRemove.mock.calls, 'visibilitychange')
+    )
+    expect(count(winAdd.mock.calls, 'focus')).toBe(count(winRemove.mock.calls, 'focus'))
   })
 
   it('recovers immediately on missed notice after effect re-run while hidden and on refreshFailed', async () => {
@@ -196,7 +179,6 @@ describe('bot return revalidation perf contract', () => {
       }
       return { items: [], counts: {} }
     }
-
     const bot = makeBot('recover-bot', remoteHostId)
     const initialKinds: readonly BotChangeKind[] = ['items', 'workers']
     const { rerender, unmount } = renderHook(
@@ -205,32 +187,26 @@ describe('bot return revalidation perf contract', () => {
     )
     await settle()
     expect(calls).toBe(1)
-
     setVisibility('hidden')
     notice(bot)
     rerender({ kinds: ['items'] })
     await settle()
     expect(calls).toBe(1)
     await advance(1_000)
-    setVisibility('visible')
-    await returnToPanel('visibility')
+    await returnToPanel('show')
     expect(calls).toBe(2)
-
     shouldFail = true
     await advance(1_000)
     notice(bot)
     await settle()
     expect(calls).toBe(3)
-
     shouldFail = false
     await returnToPanel('focus', 2_000)
     expect(calls).toBe(4)
-
     await returnToPanel('focus')
     retry.resolve()
     await settle()
     expect(calls).toBe(4)
-
     unmount()
     expect(activeResumeCallbacks.size).toBe(0)
   })
@@ -256,8 +232,7 @@ describe('bot return revalidation perf contract', () => {
     notice(bot, 'b')
     await advance(500)
     expect(reads).toEqual(['whole', 'a'])
-    setVisibility('visible')
-    await returnToPanel('visibility')
+    await returnToPanel('show')
     await advance(500)
     expect(reads).toEqual(['whole', 'a', 'b'])
   })
@@ -311,6 +286,7 @@ describe('bot return revalidation perf contract', () => {
   async function loadedList(pages: number, hostId: ExecutionHostId, whole = false, linked = true) {
     const bot = makeBot(`closed-${pages}-${whole}`, hostId)
     const data = { title: 'old', hide: false, seenEventId: 'e0', state: 'working' }
+    const head = { wait: Promise.resolve(), changed: new Set([2]) }
     const calls: string[] = []
     const depth = pages * 50
     const row = (number: number) => ({
@@ -318,11 +294,14 @@ describe('bot return revalidation perf contract', () => {
       number,
       lastActivityAt: number,
       status: 'done',
-      title: number === 2 || (data.hide && number === depth) ? data.title : '',
+      title: head.changed.has(number) || (data.hide && number === depth) ? data.title : '',
       links: linked && number === 2 ? [{ kind: 'dispatch', state: data.state }] : []
     })
     rpcHandler = async (_, _method, { chatId, closedCursor, uids }, options) => {
       calls.push(options?.background ? (uids?.join() ?? chatId ?? 'whole') : 'interactive')
+      if (!closedCursor && !uids) {
+        await head.wait
+      }
       if (data.hide) {
         setVisibility('hidden')
       }
@@ -352,7 +331,7 @@ describe('bot return revalidation perf contract', () => {
     expect(read()?.items).toHaveLength(depth)
     expect(calls.every((call) => call === 'interactive')).toBe(true)
     calls.length = 0
-    return { data, calls, read, bot, view }
+    return { data, calls, read, bot, view, head }
   }
 
   it.each([false, true])(
@@ -414,13 +393,36 @@ describe('bot return revalidation perf contract', () => {
       notice(bot)
       await advance(500)
       expect(calls).toEqual([])
-      setVisibility('visible')
-      await returnToPanel('visibility')
+      await returnToPanel('show')
       await advance(500)
       expect(read()?.items.at(-2)?.title).toBe('new')
       expect(calls).not.toContain('interactive')
     }
   )
+
+  for (const hidden of [1000, 60_000]) {
+    it.each([10, 100])(`holds pages for ${hidden} ms after UID at %i pages`, async (pages) => {
+      const { bot, data, read, calls, head } = await loadedList(pages, remoteHostId, true)
+      const held = Promise.withResolvers<void>()
+      head.wait = held.promise
+      head.changed = new Set([pages * 50, 4, 2])
+      data.title = 'new'
+      await returnToPanel('focus', 30_000)
+      await advance(50)
+      notice(bot, '4')
+      await advance(50)
+      setVisibility('hidden')
+      held.resolve()
+      await advance(hidden)
+      expect(calls).toEqual(['whole', 'interactive'])
+      expect(read()?.items[0].title).toBe('new')
+      expect(read()?.items.at(-4)?.title).toBe('new')
+      expect(read()?.items.at(-2)?.title).toBe('old')
+      await returnToPanel('show')
+      expect(calls.slice(2)).toEqual(Array(pages).fill('whole'))
+      expect(read()?.items.at(-2)?.title).toBe('new')
+    })
+  }
 
   for (const event of ['hide', 'missed', 'item', 'worker']) {
     it.each([10, 100])(`rechecks queued focus after ${event} at %i pages`, async (pages) => {
@@ -446,8 +448,7 @@ describe('bot return revalidation perf contract', () => {
       }
       await advance(60_000)
       expect(calls).toHaveLength(0)
-      setVisibility('visible')
-      await returnToPanel('visibility')
+      await returnToPanel('show')
       expect(calls).toEqual(Array(event === 'missed' ? pages : 1).fill('whole'))
       expect(read()?.items.at(-2)?.title).toBe(data.title)
     })
@@ -471,8 +472,7 @@ describe('bot return revalidation perf contract', () => {
         workerNotice()
         await advance(queued ? 100 : 30_000)
         expect(calls).toEqual([])
-        setVisibility('visible')
-        await returnToPanel('visibility')
+        await returnToPanel('show')
         await advance(queued ? 400 : 500)
         expect(calls.splice(0)).toEqual(queued ? [linked ? '4,2' : '4'] : linked ? ['2'] : [])
         if ('pending' in view.result.current) {
@@ -502,10 +502,7 @@ describe('bot return revalidation perf contract', () => {
     rpcHandler = async () => ({ items: [], counts: {} })
     for (const size of [10, 100]) {
       const hosts = Array.from({ length: size }, (_, i) => `direct-${size}-${i}`)
-      setBotHostListing({
-        hosts: hosts.map((id) => ({ hostId: `runtime:${id}` as const, state: 'live' })),
-        updateNeeded: []
-      })
+      liveHosts(...hosts.map(toRuntimeExecutionHostId))
       for (const id of hosts) {
         const bot = makeBot(id, `runtime:${id}`)
         const view = renderHook(() => useBotItems(bot))
@@ -519,7 +516,7 @@ describe('bot return revalidation perf contract', () => {
   it('keeps a stopped relay passive during same-host activation but lets Retry wake it', async () => {
     const id = 'relayed-wsl:win:wsl%3Aubuntu'
     const bot = makeBot('relay', toRuntimeExecutionHostId(id))
-    setBotHostListing({ hosts: [{ hostId: bot.hostId, state: 'live' }], updateNeeded: [] })
+    liveHosts(bot.hostId)
     const requests: unknown[] = []
     let stopped = false
     vi.spyOn(transport, 'callRuntimeEnvironmentWithRevision').mockImplementation(
@@ -542,10 +539,7 @@ describe('bot return revalidation perf contract', () => {
     requests.length = 0
     stopped = true
     provideFocusedHostEnvironmentId(() => id)
-    Object.defineProperty(navigator, 'userActivation', {
-      configurable: true,
-      value: { isActive: true }
-    })
+    vi.stubGlobal('navigator', { userActivation: { isActive: true } })
     await returnToPanel('focus')
     expect(requests).toEqual([{ background: true, wake: false }])
     expect(view.result.current.refreshFailed).toBe(true)

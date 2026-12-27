@@ -101,7 +101,14 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
         show,
         live,
         waiting,
-        pause: ask.background && !ask.pageUnmoved ? documentHidden : undefined,
+        pause: () => {
+          const canPause = ask.whole ? ask.background && !ask.pageUnmoved : !ask.more
+          if (!canPause || typeof document === 'undefined' || !documentHidden()) {
+            return false
+          }
+          itemsRead.noteMissed(bot, null)
+          return true
+        },
         pageUnmoved: ask.pageUnmoved
       }),
     compactForKeep: compactBotItemsForKeep,
