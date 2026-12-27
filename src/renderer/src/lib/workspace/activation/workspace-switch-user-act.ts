@@ -72,3 +72,18 @@ export function takeRecentWorkspaceSwitchWake(workspaceKey: string, consumer: st
     withinMs: WORKSPACE_SWITCH_MOUNT_WINDOW_MS
   })
 }
+
+const filePickKey = (fileId: string): string => `file:${fileId}`
+
+/** Notes that the user opened this file or picked its tab here; a restored tab never gets one. */
+export function noteUserFilePick(fileId: string): void {
+  noteUserWorkspaceSwitch(filePickKey(fileId))
+}
+
+/** True once per pick of the file, or of its workspace: only that load may start a stopped distro. */
+export function takeRecentFilePickWake(fileId: string, workspaceKey: string | undefined): boolean {
+  const picked = takeRecentWorkspaceSwitchWake(filePickKey(fileId), 'editor')
+  const switched =
+    workspaceKey !== undefined && takeRecentWorkspaceSwitchWake(workspaceKey, `editor:${fileId}`)
+  return picked || switched
+}

@@ -1,7 +1,8 @@
 import { useEffect, type MutableRefObject } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { onEditorFileChosen } from '@/store/slices/editor/opening/editor-file-chosen'
-import type { FileContent } from './editor-panel-content-types'
+import { takeRecentFilePickWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+import type { FileContent, ReloadContentOptions } from './editor-panel-content-types'
 import { hasLiveRead } from './live-content-read'
 
 /** Choosing a file that shows no content and has no read running reads it again. */
@@ -20,7 +21,7 @@ export function useReadOfChosenFile({
   isVisibleRef: MutableRefObject<boolean>
   openFilesRef: MutableRefObject<OpenFile[]>
   outstandingFileReadsRef: MutableRefObject<Record<string, number>>
-  reloadContent: (file: OpenFile) => void
+  reloadContent: (file: OpenFile, options?: ReloadContentOptions) => void
 }): void {
   useEffect(
     () =>
@@ -41,7 +42,9 @@ export function useReadOfChosenFile({
         ) {
           return
         }
-        reloadContent(file)
+        reloadContent(file, {
+          wakeWslDistro: takeRecentFilePickWake(file.id, file.worktreeId)
+        })
       }),
     [
       activeContentFileIdRef,

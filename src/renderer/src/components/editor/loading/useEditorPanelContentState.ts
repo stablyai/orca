@@ -13,7 +13,8 @@ import {
   usePruneClosedEditorContent
 } from '../external-changes/useEditorPanelExternalContentEvents'
 import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
-import { useOfflineRefusedContentReload } from './useOfflineRefusedContentReload'
+import { useRefusedContentReload } from './useRefusedContentReload'
+import { useRefusedReadRepoll } from './useRefusedReadRepoll'
 import { useReadOfChosenFile } from './useReadOfChosenFile'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
@@ -200,14 +201,14 @@ export function useEditorPanelContentState({
 
   useLocalLogTail({ openFiles, fileContents, setFileContents, reloadContent })
 
-  const offlineRefusalsForgotten = useOfflineRefusedContentReload({
+  const refusalsForgotten = useRefusedContentReload({
     fileLoadRetryAttemptsRef,
     setFileContents,
     setDiffContents
   })
 
   useEditorPanelActiveTabContentLoad({
-    offlineRefusalsForgotten,
+    refusalsForgotten,
     activeFile,
     selectedConflictReviewFile,
     isVisible,
@@ -231,6 +232,15 @@ export function useEditorPanelContentState({
     loadFileContent,
     openFilesRef,
     setFileContents
+  })
+
+  useRefusedReadRepoll({
+    shownFile: selectedConflictReviewFile ?? activeFile,
+    isVisible,
+    fileContents,
+    diffContents,
+    loadFileContent,
+    loadDiffContent
   })
 
   useReadOfChosenFile({
