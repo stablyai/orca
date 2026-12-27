@@ -9,6 +9,7 @@ export function RepoSettingsDraftInput({
   repoId,
   storeValue,
   onTextChange,
+  renderFeedback,
   onBlur,
   onCompositionStart,
   onCompositionEnd,
@@ -16,7 +17,9 @@ export function RepoSettingsDraftInput({
 }: {
   repoId: string
   storeValue: string
-  onTextChange: (text: string) => void
+  onTextChange?: (text: string) => void
+  /** Shown under the input, for the text it shows. */
+  renderFeedback?: (text: string) => React.ReactNode
 } & Omit<React.ComponentProps<typeof Input>, 'value' | 'onChange'>): React.JSX.Element {
   const [draft, setDraft] = useState<RepoTextDraft>({ repoId, text: storeValue })
   const pendingStoreEchoesRef = useRef<string[]>([])
@@ -30,7 +33,7 @@ export function RepoSettingsDraftInput({
   const persist = (text: string): void => {
     pendingStoreEchoesRef.current.push(text)
     lastPersistedRef.current = text
-    onTextChange(text)
+    onTextChange?.(text)
   }
 
   // Decide after commit, not in render or a setDraft updater: React may re-run both, and the echo queue is consumed.
@@ -83,40 +86,43 @@ export function RepoSettingsDraftInput({
   useEffect(() => () => flushRef.current(), [])
 
   return (
-    <Input
-      {...inputProps}
-      value={text}
-      onChange={(e) => {
-        const nextText = e.target.value
-        setDraft({ repoId, text: nextText })
-        if (composingRef.current) {
-          return
-        }
-        if (skipNextChangeRef.current === nextText) {
+    <>
+      <Input
+        {...inputProps}
+        value={text}
+        onChange={(e) => {
+          const nextText = e.target.value
+          setDraft({ repoId, text: nextText })
+          if (composingRef.current) {
+            return
+          }
+          if (skipNextChangeRef.current === nextText) {
+            skipNextChangeRef.current = null
+            return
+          }
           skipNextChangeRef.current = null
-          return
-        }
-        skipNextChangeRef.current = null
-        persist(nextText)
-      }}
-      onBlur={(e) => {
-        flushRef.current()
-        onBlur?.(e)
-      }}
-      onCompositionStart={(e) => {
-        composingRef.current = true
-        skipNextChangeRef.current = null
-        onCompositionStart?.(e)
-      }}
-      onCompositionEnd={(e) => {
-        composingRef.current = false
-        const nextText = e.currentTarget.value
-        setDraft({ repoId, text: nextText })
-        persist(nextText)
-        // Suppress the final duplicate change some IMEs emit after compositionend.
-        skipNextChangeRef.current = nextText
-        onCompositionEnd?.(e)
-      }}
-    />
+          persist(nextText)
+        }}
+        onBlur={(e) => {
+          flushRef.current()
+          onBlur?.(e)
+        }}
+        onCompositionStart={(e) => {
+          composingRef.current = true
+          skipNextChangeRef.current = null
+          onCompositionStart?.(e)
+        }}
+        onCompositionEnd={(e) => {
+          composingRef.current = false
+          const nextText = e.currentTarget.value
+          setDraft({ repoId, text: nextText })
+          persist(nextText)
+          // Suppress the final duplicate change some IMEs emit after compositionend.
+          skipNextChangeRef.current = nextText
+          onCompositionEnd?.(e)
+        }}
+      />
+      {renderFeedback?.(text)}
+    </>
   )
 }

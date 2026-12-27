@@ -30,9 +30,7 @@ export function ProjectBranchPrefixSetting({
   const saved = repo.branchPrefix ?? null
   // Custom saves nothing until a prefix is typed, so an empty box never means "None".
   const [choosingRepoId, setChoosingRepoId] = useState<string | null>(null)
-  const [draft, setDraft] = useState({ repoId: repo.id, text: saved ?? '' })
   const mode = saved || choosingRepoId === repo.id ? 'custom' : saved === '' ? 'none' : 'global'
-  const text = draft.repoId === repo.id ? draft.text : (saved ?? '')
   return (
     <SearchableSetting
       title={search.title}
@@ -49,7 +47,6 @@ export function ProjectBranchPrefixSetting({
         <Select
           value={mode}
           onValueChange={(value) => {
-            setDraft({ repoId: repo.id, text: '' })
             setChoosingRepoId(value === 'custom' ? repo.id : null)
             if (value !== 'custom') {
               void updateRepo(repo.id, { branchPrefix: value === 'none' ? '' : null })
@@ -73,23 +70,20 @@ export function ProjectBranchPrefixSetting({
         </Select>
       </div>
       {mode === 'custom' ? (
-        <>
-          <RepoSettingsDraftInput
-            repoId={repo.id}
-            storeValue={saved ?? ''}
-            aria-label={search.title}
-            placeholder={t('auto.components.settings.GitPane.b559bf9899', 'e.g. feature')}
-            onTextChange={(next) => setDraft({ repoId: repo.id, text: next })}
-            onBlur={(event) => {
-              const next = event.currentTarget.value.trim()
-              if (next !== (saved ?? '')) {
-                void updateRepo(repo.id, { branchPrefix: next || null })
-              }
-            }}
-            className="h-9 text-sm"
-          />
-          <BranchPrefixFeedback rawPrefix={text} hostPlatform={null} />
-        </>
+        <RepoSettingsDraftInput
+          repoId={repo.id}
+          storeValue={saved ?? ''}
+          aria-label={search.title}
+          placeholder={t('auto.components.settings.GitPane.b559bf9899', 'e.g. feature')}
+          renderFeedback={(text) => <BranchPrefixFeedback rawPrefix={text} hostPlatform={null} />}
+          onBlur={(event) => {
+            const next = event.currentTarget.value.trim()
+            if (next !== (saved ?? '')) {
+              void updateRepo(repo.id, { branchPrefix: next || null })
+            }
+          }}
+          className="h-9 text-sm"
+        />
       ) : null}
     </SearchableSetting>
   )

@@ -1,3 +1,4 @@
+import { withProjectBranchPrefix } from '#shared/git/branches/branch-prefix'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -39,7 +40,7 @@ export async function createFolderWorkspace(
   const materializedTaskFolder = await maybeMaterializePlainFolderTaskFolder({
     store,
     repo,
-    settings: store.getSettings(),
+    settings: withProjectBranchPrefix(store.getSettings(), repo),
     requestedName: args.branchNameOverride || displayNameRequest.value || args.name,
     branchNameOverride: args.branchNameOverride,
     baseBranch: args.baseBranch,

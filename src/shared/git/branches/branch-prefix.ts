@@ -34,10 +34,7 @@ export function withProjectBranchPrefix<T extends { branchPrefix: string }>(
 
 /** Normalize whitespace/slash runs before prefix/leaf joining to avoid Git-invalid team//name while preserving multi-segment prefixes. */
 export function normalizeBranchPrefix(rawPrefix: string): string {
-  return rawPrefix
-    .trim()
-    .replace(/^\/+|\/+$/g, '')
-    .replace(/\/{2,}/g, '/')
+  return rawPrefix.trim().split('/').filter(Boolean).join('/')
 }
 
 // Ref-reserved characters git check-ref-format rejects inside a branch name.
