@@ -143,6 +143,14 @@ export type AcpSessionModelDiscovery = {
   listingNamesConfiguredModel: boolean
   /** Opening a session and selecting models leave no history until the first prompt. */
   persistsOnPrompt?: true
+  /** Keeps the listing session in memory; other releases list only in chats. */
+  ephemeralSession?: {
+    args: readonly string[]
+    env: Readonly<Record<string, string>>
+    supportsVersion(version: string): boolean
+  }
+  /** The agent reads project config from its process folder, not the session's. */
+  startsInSessionFolder?: true
   /** Providers that copy account data into a listing own its temporary storage and cleanup. */
   createSessionFolder?(dataDirectory: string): Promise<{ path: string; remove(): Promise<void> }>
   /** The agent's listing arguments when its session storage must live in a disposable folder. */
@@ -198,7 +206,10 @@ export type AcpModelListing = Exclude<AcpModelDiscovery, { kind: 'unavailable' }
 
 /** Whether `acpModelListingForRelease` needs the installed version. */
 export function acpListingDependsOnRelease(discovery: AcpModelDiscovery): boolean {
-  return discovery.kind === 'command' && discovery.supportsVersion !== undefined
+  return (
+    (discovery.kind === 'command' && discovery.supportsVersion !== undefined) ||
+    (discovery.kind === 'session' && discovery.ephemeralSession !== undefined)
+  )
 }
 
 /** How the installed release lists; null when only its chats can. */
@@ -208,6 +219,11 @@ export function acpModelListingForRelease(
 ): AcpModelListing | null {
   if (discovery.kind === 'unavailable') {
     return null
+  }
+  if (discovery.kind === 'session' && discovery.ephemeralSession) {
+    return version !== null && discovery.ephemeralSession.supportsVersion(version)
+      ? discovery
+      : null
   }
   if (discovery.kind !== 'command' || !discovery.supportsVersion) {
     return discovery

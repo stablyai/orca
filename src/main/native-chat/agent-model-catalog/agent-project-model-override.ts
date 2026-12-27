@@ -8,6 +8,8 @@ import {
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import {
+  codeBuddyModelsMayPickModel,
+  codeBuddySettingsMayPickModel,
   copilotSettingsMayPickModel,
   cursorCliConfigMayPickModel,
   ompSettingsMayPickModel,
@@ -118,6 +120,15 @@ const PROJECT_MODEL_LAYERS: Readonly<Record<string, ProjectModelLayers>> = {
       ['.github/copilot/settings.json', '.github/copilot/settings.local.json'],
       copilotSettingsMayPickModel
     )
+  },
+  codebuddy: {
+    files: [
+      ...files(
+        ['.codebuddy/settings.json', '.codebuddy/settings.local.json'],
+        codeBuddySettingsMayPickModel
+      ),
+      ...files(['.codebuddy/models.json'], codeBuddyModelsMayPickModel)
+    ]
   }
 }
 

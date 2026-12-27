@@ -123,8 +123,22 @@ function idSelect(
   return option?.type === 'select' ? option : null
 }
 
+/** Runs on every config notification, so it scans an ungrouped list without building the menu. */
+function listsModel(
+  modelOption: SelectOption | null,
+  state: SessionModelState | null,
+  id: string
+): boolean {
+  return modelOption
+    ? modelOption.options.some((entry) => 'value' in entry && entry.value === id)
+    : (state?.availableModels.some((model) => model.modelId === id) ?? false)
+}
+
 export function acpCurrentModelAndEffort(
-  dialect: Pick<AcpDialect, 'invalidOptionValue' | 'modelVariantFamilies' | 'wireEffortValue'>,
+  dialect: Pick<
+    AcpDialect,
+    'invalidOptionValue' | 'modelVariantFamilies' | 'reportedModelId' | 'wireEffortValue'
+  >,
   configOptions: readonly SessionConfigOption[],
   state: SessionModelState | null
 ): { model: string | undefined; effort: string | undefined } {
@@ -139,7 +153,11 @@ export function acpCurrentModelAndEffort(
   const rawEffort = effortOption?.currentValue
   const effort = rawEffort !== undefined ? toOrcaEffort(dialect, rawEffort) : split?.effort
   return {
-    model: split?.model ?? valid,
+    model:
+      split?.model ??
+      (valid && dialect.reportedModelId
+        ? dialect.reportedModelId(valid, (id) => listsModel(modelOption, state, id))
+        : valid),
     effort
   }
 }
@@ -191,6 +209,7 @@ export function buildAcpOptionsMenu(
     | 'familyEfforts'
     | 'modelVariantFamilies'
     | 'invalidOptionValue'
+    | 'reportedModelId'
     | 'fastConfigId'
     | 'wireEffortValue'
   >,

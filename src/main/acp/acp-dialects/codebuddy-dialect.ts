@@ -143,6 +143,10 @@ export const CODEBUDDY_ACP_DIALECT: AcpDialect = {
     }
   },
   normalizeToolUpdate,
+  reportedModelId: (value, isListed) => {
+    const custom = `custom-local:${value}`
+    return !isListed(value) && isListed(custom) ? custom : value
+  },
   // Titles carry the call's input (`` `ls` ``); the tool itself is in `_meta`.
   toolName: (update) => toolMetaSchema.safeParse(update).data?._meta['codebuddy.ai/toolName'],
   planApproval,

@@ -199,15 +199,18 @@ export function createAcpModelCatalogProbe(
                 const base = spec.args({ fullAccess: false, pluginDirs: [], model })
                 const listed =
                   folderArgs && folder ? await folderArgs(folder.path, base, env, resolved) : base
-                const args = [...prefixArgs, ...listed]
+                const { ephemeralSession } = listing
+                const args = [...prefixArgs, ...listed, ...(ephemeralSession?.args ?? [])]
                 const folderEnv = folder ? listing.envInSessionFolder?.(folder.path) : undefined
+                const launchEnv = { ...launch.env, ...folderEnv, ...ephemeralSession?.env }
+                const launchCwd = listing.startsInSessionFolder ? sessionCwd : launch.cwd
                 assertStructuredAgentResolutionCurrent(operation)
                 const launchedAtMs = Date.now()
                 return await runAgentModelCatalogSession(
                   () =>
                     (listingProcess = gate.retain(
                       (deps.connectSession ?? connectAcp)(
-                        { ...launch, args, env: { ...launch.env, ...folderEnv } },
+                        { ...launch, args, cwd: launchCwd, env: launchEnv },
                         connectionOptions
                       )
                     )),
@@ -229,7 +232,7 @@ export function createAcpModelCatalogProbe(
                       hooks.onProgress,
                       hooks.deferred,
                       gate.onSession(started),
-                      { ...resolved, launchArgs: args, launchCwd: launch.cwd, launchedAtMs },
+                      { ...resolved, launchArgs: args, launchCwd, launchedAtMs },
                       configEfforts
                     )
                   },

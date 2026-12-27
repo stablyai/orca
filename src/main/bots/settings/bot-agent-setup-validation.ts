@@ -54,6 +54,12 @@ function isModelDiscoveryUnavailable(agent: string): boolean {
   )
 }
 
+// Releases that list only in chats keep the agent's fixed models.
+function keepsFixedModelsUnlisted(agent: string): boolean {
+  const discovery = acpLaunchSpecFor(agent)?.modelDiscovery
+  return discovery?.kind === 'session' && discovery.ephemeralSession !== undefined
+}
+
 const UNAVAILABLE_REASONS: Readonly<Record<string, string>> = {
   off: 'is turned off in Agent settings on this host',
   'not-installed': 'is not installed on this host',
@@ -151,7 +157,12 @@ async function loadCatalogContext(
     }
   }
   const noDiscovery = isModelDiscoveryUnavailable(catalogAgent)
-  if (noDiscovery || !opts.cliHints) {
+  const listingAnswered = !raw.unavailable && !raw.waitExpired && !raw.listingInProgress
+  if (
+    noDiscovery ||
+    !opts.cliHints ||
+    (listingAnswered && keepsFixedModelsUnlisted(catalogAgent))
+  ) {
     return staticCatalog?.models.length
       ? {
           kind: 'static',
