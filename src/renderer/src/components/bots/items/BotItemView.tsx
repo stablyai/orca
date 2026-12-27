@@ -297,8 +297,10 @@ export function BotItemBody(
                         onPointerDown={(event) => {
                           scrollerProps.onPointerDown?.(event)
                           // Its pill must open below a pressed mic, not move it: a hold ends when it moves.
-                          const mic = '[data-dictation-start="true"]'
-                          if (follow.isFollowingEnd() && (event.target as Element).closest(mic)) {
+                          if (!follow.isFollowingEnd() || !(event.target instanceof Element)) {
+                            return
+                          }
+                          if (event.target.closest('[data-dictation-start="true"]')) {
                             leaveEnd()
                           }
                         }}
