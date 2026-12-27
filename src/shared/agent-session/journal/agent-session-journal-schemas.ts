@@ -93,6 +93,7 @@ const Block = openDiscriminatedUnion(
       error: z.string().optional(),
       outputFile: z.string().optional(),
       tokens: z.number().optional(),
+      usageLimitedAgents: z.number().optional(),
       startedAt: z.number().optional(),
       settledAt: z.number().optional()
     })

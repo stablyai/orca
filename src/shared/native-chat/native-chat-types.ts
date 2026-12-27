@@ -239,6 +239,8 @@ export type NativeChatBackgroundTaskBlock = {
   outputFile?: string
   /** Latest total tokens the provider reported FOR THIS TASK. */
   tokens?: number
+  /** A workflow run's agents that a usage limit stopped; its state can still read as done. */
+  usageLimitedAgents?: number
   startedAt?: number
   /** Epoch ms the row latched terminal. */
   settledAt?: number
