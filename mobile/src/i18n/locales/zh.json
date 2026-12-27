@@ -7694,6 +7694,7 @@
       "whoAnswers": "谁来回复你的消息",
       "peerAsked": "{{from}} 向 {{to}} 提问",
       "peerTold": "{{from}} 通知了 {{to}}",
+      "peerFollowedUp": "{{bot}} 跟进了",
       "items": {
         "emptyTitle": "此群组还没有事项",
         "needsYouCount_one": "{{count}} 项需要你",

@@ -8290,6 +8290,7 @@
       "whoAnswers": "내 메시지에 답장할 봇",
       "peerAsked": "{{from}}이(가) {{to}}에게 요청함",
       "peerTold": "{{from}}이(가) {{to}}에게 알림",
+      "peerFollowedUp": "{{bot}}이(가) 후속 메시지를 보냄",
       "items": {
         "emptyTitle": "이 그룹의 항목이 아직 없음",
         "needsYouCount_one": "확인 필요 {{count}}개",

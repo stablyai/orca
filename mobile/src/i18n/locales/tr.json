@@ -8315,6 +8315,7 @@
       "repliesValue": "Yanıtlar: {{value0}}",
       "whoAnswers": "Mesajlarınızı kim yanıtlar?",
       "peerAsked": "{{from}}, {{to}} botuna sordu",
+      "peerFollowedUp": "{{bot}} takip mesajı gönderdi",
       "deleteTitle": "{{name}} silinsin mi?",
       "deleteDescription": "Gruptaki botlar silinmez.",
       "deleteConfirm": "Grubu sil",

@@ -8001,6 +8001,7 @@
       "repliesValue": "Ответы: {{value0}}",
       "whoAnswers": "Кто отвечает на ваши сообщения",
       "peerAsked": "{{from}} спросил(а) {{to}}",
+      "peerFollowedUp": "{{bot}} уточнил(а)",
       "deleteTitle": "Удалить {{name}}?",
       "deleteDescription": "Боты группы не будут удалены.",
       "deleteConfirm": "Удалить группу",

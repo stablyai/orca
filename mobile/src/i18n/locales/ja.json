@@ -7779,6 +7779,7 @@
       "whoAnswers": "メッセージに応答するボット",
       "peerAsked": "{{from}} が {{to}} に質問しました",
       "peerTold": "{{from}} が {{to}} に伝えました",
+      "peerFollowedUp": "{{bot}} がフォローアップしました",
       "items": {
         "emptyTitle": "このグループの項目はまだありません",
         "needsYouCount_one": "{{count}} 件が対応待ち",

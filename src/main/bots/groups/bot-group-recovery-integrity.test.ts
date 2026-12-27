@@ -10,7 +10,7 @@ import { groupTurnSnapshot } from '../chats/bot-journal-submission.test-fixture'
 
 const sleep = vi.hoisted(() => vi.fn(async () => {}))
 const lastTurns = vi.hoisted(() =>
-  vi.fn(async (): Promise<{ snapshot: GroupJournal }> => ({
+  vi.fn(async (_sessionId: string): Promise<{ snapshot: GroupJournal }> => ({
     snapshot: { items: [], submissions: [] }
   }))
 )
@@ -22,10 +22,10 @@ vi.mock('node:timers/promises', async (load) => ({
 vi.mock('../hosts/bot-structured-host', async (load) => ({
   ...(await load<Record<string, unknown>>()),
   requireStructuredHost: async () => ({
-    journalReads: () => ({
+    journalReads: (sessionId: string) => ({
       operationSent: async () => true,
       operationWindow: ({ turnIds }: { turnIds?: string[] }) =>
-        turnIds ? ended(turnIds[0]!) : lastTurns()
+        turnIds ? ended(turnIds[0]!) : lastTurns(sessionId)
     })
   })
 }))
@@ -98,14 +98,53 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
   expect(store.message('json')?.turns[0].reply).toBe('Ready')
 })
 
-it('looks for a lost end again until the chat it is in can be read', async () => {
+it('reads an unreadable chat once more, then places its room by when its turns ended', async () => {
   const { groups, store, append } = setup()
-  const post = append(room())
-  store.update({ ...post, turns: [{ ...post.turns[0]!, placed: true }] })
-  const { snapshot } = await ended('release')
-  lastTurns.mockRejectedValueOnce(new Error('unreadable')).mockResolvedValueOnce({ snapshot })
+  const placed = (id: string) => {
+    const post = append(room(id))
+    const saved = { ...post, turns: [{ ...post.turns[0]!, placed: true as const }] }
+    store.update(saved)
+    return saved
+  }
+  placed('copy')
+  const { sequence: _, ...post } = placed('json')
+  const release = room()
+  release.members.push({ botId: 'guide', sessionId: 'bot-group-member-early' })
+  store.put(release)
+  const turns = release.members.map((member, index) => ({
+    ...post.turns[0]!,
+    ...member,
+    operationId: ['release', 'early'][index]!
+  }))
+  store.append({ ...post, id: 'release', groupId: 'release', turns })
+  store.append({ ...post, id: 'aside', groupId: 'release', turns: [] })
+  const endedAt = { release: 30, early: 10, copy: 20 }
+  const unreadable = new Set(['early', 'json'])
+  lastTurns.mockImplementation(async (sessionId) => {
+    const id = sessionId.replace('bot-group-member-', '')
+    if (unreadable.has(id)) {
+      throw new Error('unreadable')
+    }
+    const { snapshot } = await ended(id)
+    const [end] = snapshot.items
+    if (end?.body.kind === 'turn') {
+      end.body.completedAt = endedAt[id as keyof typeof endedAt]
+    }
+    return { snapshot }
+  })
+  const answers = () => store.messages('release').flatMap(({ turns }) => turns)
+  sleep.mockClear().mockImplementationOnce(async () => {
+    expect(store.message('copy')?.turns[0]!.reply).toBe('Ready')
+    expect(answers().every(({ reply }) => reply === undefined)).toBe(true)
+    unreadable.delete('early')
+  })
   await resumeBotGroupReplies(groups, () => true)
-  expect(store.message('release')?.turns[0]!.reply).toBe('Ready')
+  expect(answers().flatMap(({ reply, operationId }) => (reply ? [operationId] : []))).toEqual([
+    'early',
+    'release'
+  ])
+  expect(store.message('json')?.turns[0]!.reply).toBeUndefined()
+  expect(sleep).toHaveBeenCalledTimes(1)
 })
 
 it('reoffers the same item mailbox through six busy membership scans and a rehold', async () => {

@@ -1,4 +1,5 @@
 // Ends a crash kept from being saved, found in each member's own last turns.
+import { setTimeout as sleep } from 'node:timers/promises'
 import {
   botGroupRoomMembers,
   botGroupTurnEndFields,
@@ -15,45 +16,63 @@ import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 const LAST_TURNS = 6
+const SECOND_READ_MS = 2_000
 
 type LostEnd = Omit<BotGroupReplyIntent, 'after' | 'reply'>
+type LostEndSeat = Pick<LostEnd, 'groupId' | 'threadId' | 'sessionId'>
 
 /** Notes each such end as its own call would have, oldest first; the reply recovery saves them.
- *  Looks at all members, or `only` these, and returns those whose chat could not be read. */
+ *  A room with an unreadable chat waits for a second read; `saveNoted` saves the others before it. */
 export async function noteLostGroupEnds(
   groups: BotGroupRuntime,
   isCurrent: () => boolean,
-  only?: ReadonlySet<string>
-): Promise<ReadonlySet<string>> {
+  saveNoted: () => Promise<unknown>
+): Promise<void> {
   const lost: LostEnd[] = []
-  const unread = new Set<string>()
+  const unread: LostEndSeat[] = []
   for (const group of groups.store.list()) {
-    for (const seat of groups.pendingHomes.has(group.id) ? [] : seats(group)) {
+    for (const member of groups.pendingHomes.has(group.id) ? [] : seats(group)) {
       if (!isCurrent()) {
-        return unread
+        return
       }
-      if (only?.has(seat.sessionId) === false) {
-        continue
-      }
-      // One unreadable member keeps no other's answer.
-      const ends = await lostEnds(groups, { groupId: group.id, ...seat }).catch(console.warn)
-      lost.push(...(ends ?? []))
-      if (!ends) {
-        unread.add(seat.sessionId)
+      const seat = { groupId: group.id, ...member }
+      const ends = await lostEnds(groups, seat).catch(console.warn)
+      if (ends) {
+        lost.push(...ends)
+      } else {
+        unread.push(seat)
       }
     }
   }
-  for (const end of lost.toSorted((left, right) => left.endedAt - right.endedAt)) {
+  const waits = ({ groupId }: LostEnd) => unread.some((seat) => seat.groupId === groupId)
+  note(
+    groups,
+    lost.filter((end) => !waits(end))
+  )
+  if (!unread.length) {
+    return
+  }
+  await saveNoted()
+  await sleep(SECOND_READ_MS, undefined, { ref: false })
+  const held = lost.filter(waits)
+  for (const seat of unread) {
+    if (!isCurrent()) {
+      return
+    }
+    // One unreadable member keeps no other's answer; the next start looks again.
+    held.push(...((await lostEnds(groups, seat).catch(console.warn)) ?? []))
+  }
+  note(groups, held)
+}
+
+function note(groups: BotGroupRuntime, ends: LostEnd[]): void {
+  for (const end of ends.toSorted((left, right) => left.endedAt - right.endedAt)) {
     const after = groups.store.roomMessages(end.groupId, end.threadId, 1)[0]?.sequence ?? 0
     groups.store.reserveReplyIntent({ ...end, after, reply: groups.store.reserveReplyOrder() })
   }
-  return unread
 }
 
-async function lostEnds(
-  groups: BotGroupRuntime,
-  seat: Pick<LostEnd, 'groupId' | 'threadId' | 'sessionId'>
-): Promise<LostEnd[]> {
+async function lostEnds(groups: BotGroupRuntime, seat: LostEndSeat): Promise<LostEnd[]> {
   const host = await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
   const reads = await host.journalReads(seat.sessionId)
   const { snapshot } = await reads.operationWindow({

@@ -16,6 +16,7 @@ import { stylesSheet } from '../session/native-chat/transcript/messages/mobile-n
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
+// Older pages load their texts from this computer and still show 'bots.groups.peerFollowedUp'.
 // No default: a new peer-line kind must fail the typecheck instead of rendering the wrong text.
 function peerLineText(t: Translate, line: BotGroupPeerLine): string {
   switch (line.kind) {
