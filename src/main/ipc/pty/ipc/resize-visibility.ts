@@ -1,5 +1,5 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
 import { installPtyDeliveryAckIpc } from './delivery-ack-ipc'
@@ -10,7 +10,10 @@ import {
   shouldDropHiddenRendererPtyData,
   shouldVisibleViewRevealHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
-import { tryGetProviderForPty, closeStartupQueryAuthorityForPty } from '../provider/registry'
+import {
+  tryGetProviderForPty,
+  closeStartupQueryAuthorityForPty
+} from '../../../providers/pty/registry'
 import {
   activeRendererPtys,
   invalidatePendingPtyDrainPolicy,
@@ -51,8 +54,9 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     if (runtime?.isResizeSuppressed()) {
       return
     }
-    // Enforce viewer-owned geometry in main too; renderer presence state lags by one IPC hop (docs/mobile-presence-lock.md).
-    const mobileOwnsResize = runtime?.getDriver(args.id).kind === 'mobile'
+    // Enforce viewer-owned geometry in main too; renderer presence state lags by one IPC hop.
+    const mobileOwnsResize =
+      runtime?.getDriver(args.id).kind === 'mobile' || !!runtime?.getTerminalFitOverride(args.id)
     const remoteDesktopOwnsResize = runtime?.isRemoteDesktopResizeDriven?.(args.id) === true
     if (mobileOwnsResize || remoteDesktopOwnsResize) {
       if (remoteDesktopOwnsResize) {
@@ -77,7 +81,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     runtime?.onExternalPtyResize(args.id, args.cols, args.rows)
   })
 
-  // Measurement-only reports update desktop restore geometry while viewer-owned resizing is blocked (docs/mobile-fit-hold.md).
+  // Measurement-only reports update desktop restore geometry while viewer-owned resizing is blocked.
   ipcMain.removeAllListeners('pty:reportGeometry')
   ipcMain.on('pty:reportGeometry', (event, args: { id: string; cols: number; rows: number }) => {
     if (
@@ -101,7 +105,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       return
     }
     acknowledgePaintedColdRestore(args, (pane, ptyId) =>
-      Boolean(runtime?.isRestoredPaneBoundTo(pane, ptyId))
+      Boolean(runtime?.parts.restoredPanes.isRestoredPaneBoundTo(pane, ptyId))
     )
   })
 
@@ -243,7 +247,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.clearBuffer(args.id)
       .catch(() => {})
-    runtime?.clearHeadlessTerminalBuffer(args.id).catch(() => {})
+    runtime?.parts.screens.clearHeadlessTerminalBuffer(args.id).catch(() => {})
   })
 
   ipcMain.removeAllListeners('pty:resetInputModes')
@@ -260,6 +264,6 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.resetInputModes(args.id)
       .catch(() => {})
-    runtime?.resetHeadlessTerminalInputModes(args.id).catch(() => {})
+    runtime?.parts.screens.resetHeadlessTerminalInputModes(args.id).catch(() => {})
   })
 }

@@ -1,21 +1,24 @@
 import type { ConnectorFailure } from '../../../shared/connectors/connector-cloud-contract'
 import { prepareJournalLegacyClaimsInsert } from './database/journal-legacy-claims'
 import { createHash } from 'node:crypto'
-import type { LegacyDestinationIdentity } from './journal-legacy-retirement-files'
-import type { LegacyClaim } from './journal-legacy-content-proof'
+import type { LegacyDestinationIdentity } from './legacy-retirement/journal-legacy-retirement-files'
+import type { LegacyClaim } from './legacy-retirement/journal-legacy-content-proof'
 import {
   JOURNAL_LEGACY_ORIGINAL,
   JOURNAL_LEGACY_RETIREMENT,
   JOURNAL_LEGACY_RETIREMENT_REPORTED,
   type JournalLegacyRetirementState
-} from './journal-legacy-retirement-state'
+} from './legacy-retirement/journal-legacy-retirement-state'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './database/journal-legacy-source-receipt'
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
-import { journalDatabaseHoldsAgentSessions } from './database/journal-database'
+import { journalDatabaseHoldsAgentSessions } from './database/journal-database-saved-chats'
 import { JOURNAL_LEGACY_CONVERTED_BY } from './database/journal-host-database'
 import { rekeyWslDriveUncChats } from '../../wsl/filesystem/wsl-drive-unc-chat-rekey'
-import type { JournalForkStageOperation, JournalForkStageResult } from './journal-fork-stages'
-import { saveJournalDomainOutlineCache, type JournalOutlineCache } from './journal-domain-outline'
+import type { JournalForkStageOperation, JournalForkStageResult } from './forks/journal-fork-stages'
+import {
+  saveJournalDomainOutlineCache,
+  type JournalOutlineCache
+} from './outline/journal-domain-outline'
 import type Database from '../../sqlite/sync-database'
 import type { JournalDomainImportHeader, JournalDomainImportPage } from './journal-domain-import'
 import {
@@ -23,30 +26,33 @@ import {
   insertJournalDomainImportPage,
   journalDomainImportState,
   type JournalDomainImportState
-} from './journal-domain-import-rows'
+} from './history-import/journal-domain-import-rows'
 import {
   completeJournalDomainCompaction,
   journalDomainCompactionState,
   pruneJournalDomainRetiredPage,
   type JournalDomainMaintenance,
   type JournalDomainMaintenanceResult
-} from './journal-domain-maintenance'
-import { reclaimJournalDomainPage } from './journal-domain-page-reclaim'
-import { compactJournalStoredOutputPage } from './journal-stored-output-compaction'
-import { commitPreparedStoredOutputRow } from './journal-stored-output-oversized'
-import { cleanupJournalDerivedJsonPage } from './journal-derived-json-cleanup'
+} from './maintenance/journal-domain-maintenance'
+import { reclaimJournalDomainPage } from './maintenance/journal-domain-page-reclaim'
+import { compactJournalStoredOutputPage } from './output/journal-stored-output-compaction'
+import { commitPreparedStoredOutputRow } from './output/journal-stored-output-oversized'
+import { cleanupJournalDerivedJsonPage } from './maintenance/journal-derived-json-cleanup'
 import { backfillJournalPromptEligibility } from './database/journal-prompt-eligibility'
-import { pruneJournalSqlEventTail, type JournalSqlEventTailResult } from './journal-sql-event-tail'
+import {
+  pruneJournalSqlEventTail,
+  type JournalSqlEventTailResult
+} from './maintenance/journal-sql-event-tail'
 import {
   discardJournalDomainImportPage,
   type JournalDomainImportDiscard
-} from './journal-domain-import-discard'
-import { readDeletedChats } from './journal-deleted-chats'
-import { discardForgottenJournalChatPage } from './journal-forgotten-chats'
+} from './maintenance/journal-domain-import-discard'
+import { readDeletedChats } from './maintenance/journal-deleted-chats'
+import { discardForgottenJournalChatPage } from './maintenance/journal-forgotten-chats'
 import { applyRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
 import { installAgentSessionStoreRows } from '../../runtime/agent-session/records/agent-session-record-rows'
 import { storedAgentSessionBackground } from '../../runtime/agent-session/records/agent-session-tab-table'
-import type { JournalSqlStoredRecords } from './journal-sql-database-read'
+import type { JournalSqlStoredRecords } from './chat-reads/journal-sql-database-read'
 import { settleJournalLegacyCompare } from './database/journal-legacy-compare'
 import { recordJournalLegacyCopyFailure } from './database/journal-legacy-copies'
 import {
@@ -58,7 +64,10 @@ import {
   releaseJournalConnectorClaim,
   sentJournalConnectorReplies
 } from './connector-replies/journal-connector-replies'
-import { updateJournalConnectorAcknowledgement } from './connector-replies/journal-connector-replies-read'
+import {
+  discardJournalConnectorReplies,
+  updateJournalConnectorAcknowledgement
+} from './connector-replies/journal-connector-replies-read'
 import type {
   JournalConnectorAcknowledgement,
   JournalConnectorFilledReply,
@@ -114,6 +123,7 @@ export type JournalSqlMaintenance =
   | { kind: 'connector-replies-fill'; fills: readonly JournalConnectorReplyFill[]; now: number }
   | { kind: 'connector-replies-enqueue-filled'; row: JournalConnectorFilledReply }
   | { kind: 'connector-replies-sent'; keys: readonly JournalConnectorReplyKey[]; now: number }
+  | { kind: 'connector-replies-discard-account'; account: string }
   | { kind: 'connector-replies-cut'; rows: JournalConnectorReplyCutRows }
   | {
       kind: 'connector-replies-recut'
@@ -240,6 +250,8 @@ export function applyJournalSqlMaintenance(
     case 'connector-replies-sent':
       sentJournalConnectorReplies(db, operation.keys, operation.now)
       return true
+    case 'connector-replies-discard-account':
+      return discardJournalConnectorReplies(db, operation.account) > 0
     case 'connector-replies-cut':
       return cutJournalConnectorReplies(db, operation.rows) > 0
     case 'connector-replies-recut':

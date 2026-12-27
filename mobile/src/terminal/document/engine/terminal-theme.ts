@@ -1,6 +1,5 @@
 import { paintBottomRowBackdrop } from '../viewport/bottom-row-backdrop'
 import type { TerminalDocumentScope } from '../document-scope'
-import type { TerminalDocumentTheme } from '../document-terminal-shape'
 import { paletteForScheme } from '../../../theme/mobile-theme'
 import { resolveTerminalMinimumContrastRatio } from '../../../../../src/shared/terminal-themes/terminal-contrast-correction'
 
@@ -32,10 +31,6 @@ export function normalizeTerminalTheme(
     }
   }
   return Object.assign({}, scope.defaultTheme, next)
-}
-
-export type TerminalDocumentThemeTarget = {
-  options: { theme?: TerminalDocumentTheme; minimumContrastRatio: number }
 }
 
 export function applyTerminalTheme(

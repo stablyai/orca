@@ -44,6 +44,7 @@ export function isWriteBehindLayoutCommand(command: Pick<LayoutCommand, 'type'>)
     case 'wake':
     case 'releasePaneTerminal':
     case 'movePaneToNewTab':
+    case 'movePaneToTab':
     case 'closeTabs':
     case 'moveTabToWorkspace':
     case 'openEditorTab':

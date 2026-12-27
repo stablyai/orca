@@ -4,13 +4,16 @@ import { editorTabContentTypeForMode } from '../tabs/editor-tab-content-type'
 import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '../../../../lib/links/placement/link-open-intent'
 import { EDITOR_FOCUS_REQUEST_TTL_MS } from '../types/pending-editor-reveal'
 import { takeNextEditorFocusRequestToken } from '../focus/editor-focus-reveal'
+import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
+import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
+import { notifyEditorFileChosen } from './editor-file-chosen'
 import { applyOpenFileToState } from './open-file-apply'
 import type { OpenFileApplyScratch } from './open-file-apply'
 import {
+  afterPendingGroupOpens,
   afterPendingTab,
   pendingTabGroupId
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import type { OpenFile } from '../types/open-file'
 import type { OpenFileOptions } from '../types/editor-files-slice'
@@ -18,10 +21,11 @@ import type { EditorOpenLinkIntent, EditorOpenResult } from '../types/editor-ope
 import { resolveEditorPreviewIntent } from '../tabs/editor-preview-tab-setting'
 import { resolveEditorOpenTargetGroupId } from '../tabs/editor-open-target-group'
 import { editorFileAliasCandidates, findEditorFileAlias } from './local-editor-file-alias'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenFileAction(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openFile' | 'openFileForLink'> {
   const open = (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
@@ -45,12 +49,30 @@ export function createOpenFileAction(
         return patch
       }
       intent.register(scratch.editorItemFileId)
+      const created = options?.newlyCreated
+        ? patch.openFiles?.find((open) => open.id === scratch.editorItemFileId)
+        : undefined
+      const createdId = created && editorBufferIdForFile(created, s)
       // Why: a heading anchor belongs to the link open that armed it after this; a later open must not jump to it.
-      return { ...patch, pendingMarkdownAnchor: null }
+      return {
+        ...patch,
+        ...(createdId === undefined
+          ? {}
+          : {
+              editorBufferKept: dropKeptLateEdits(
+                s.editorBufferKept,
+                (_workspace, recordId) => recordId === createdId
+              )
+            }),
+        pendingMarkdownAnchor: null
+      }
     })
     if (scratch.refused) {
       intent.finish(null)
       return { fileId: scratch.editorItemFileId, result: null }
+    }
+    if (options?.selection !== 'none') {
+      notifyEditorFileChosen(scratch.editorItemFileId)
     }
     // Why: a reentrant update may remove the chosen group after selection; never recreate it.
     if (
@@ -75,8 +97,15 @@ export function createOpenFileAction(
           options?.groupIndex
         )
       ) ?? scratch.editorItemFileId
+    const { splitGroupId } = scratch
+    if (splitGroupId) {
+      // Why: main may answer with a tab another window shows, which never fills the split.
+      afterPendingGroupOpens(splitGroupId, () =>
+        get().closeEmptyGroup(editorItemWorktreeId, splitGroupId)
+      )
+    }
     const settled: { ran: boolean; result: EditorOpenResult | null } = { ran: false, result: null }
-    // Why after: a layout-owner build draws a new tab only with main's frame; today's is drawn already.
+    // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {
       settled.ran = true
       if (shownId === null) {
@@ -158,7 +187,8 @@ export function createOpenFileAction(
           current.activeFileIdByWorktree[workspaceId] === activeFile &&
           current.activeTabTypeByWorktree[workspaceId] === activeType &&
           current.activeGroupIdByWorktree[workspaceId] === group &&
-          current.activeWorktreeId === activeWorktree &&
+          (current.activeWorktreeId === activeWorktree ||
+            current.activeWorktreeId === workspaceId) &&
           current.getActiveTab(workspaceId)?.id === activeTab
         )
       }
@@ -194,7 +224,8 @@ export function createOpenFileAction(
       })
     },
     openFileForLink: (file, options, intent, onShown, isCurrentRequest) => {
-      pendingOpens.delete(options?.placementWorkspaceId ?? file.worktreeId)
+      const workspaceId = options?.placementWorkspaceId ?? file.worktreeId
+      pendingOpens.delete(workspaceId)
       const candidates = editorFileAliasCandidates(get(), file, options)
       const show = (alias?: OpenFile) =>
         open(
@@ -213,10 +244,17 @@ export function createOpenFileAction(
       if (!candidates) {
         return show()
       }
-      const isCurrent = isCurrentRequest ?? (() => true)
-      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) =>
-        isCurrent() ? show(alias) : null
-      )
+      const request = Symbol()
+      pendingOpens.set(workspaceId, request)
+      const isCurrent = () =>
+        pendingOpens.get(workspaceId) === request && (isCurrentRequest?.() ?? true)
+      return findEditorFileAlias(file, candidates, isCurrent, isStillOpen).then((alias) => {
+        const current = isCurrent()
+        if (pendingOpens.get(workspaceId) === request) {
+          pendingOpens.delete(workspaceId)
+        }
+        return current ? show(alias) : undefined
+      })
     }
   }
 }

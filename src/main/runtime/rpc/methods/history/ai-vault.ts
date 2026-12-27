@@ -22,6 +22,10 @@ import { hasAppEnvironment } from '../../../../../shared/app-lifecycle/app-envir
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import {
+  withInstalledOpenCode2Command,
+  withInstalledOpenCode2SearchCommands
+} from '../../../../opencode2/installed-opencode2-command'
+import {
   ensureAntigravitySlotDeleteOwnership,
   prepareAntigravitySlotTerminalResume
 } from '../../../../ai-vault/deletion/host-session-delete'
@@ -55,14 +59,15 @@ export const AI_VAULT_METHODS = [
     requires: ['sessionSearch'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultSearchRequestSchema,
     handler: async (params, context) => {
       const transport = sessionSearchTransportForClient(context.clientKind)
       const search = (chatNamed?: AiVaultSearchNamedSession[]) =>
         searchSessionService(params, transport, undefined, { redact: false, chatNamed })
       // Suppress unowned journal hits before transport redaction strips source.filePath.
-      return supportsStructuredAgentSessions(context)
-        ? searchWithStructuredOwners(search, {
+      const response = supportsStructuredAgentSessions(context)
+        ? await searchWithStructuredOwners(search, {
             query: params.titles === false ? undefined : params.query,
             ensureHost: () =>
               ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
@@ -72,6 +77,7 @@ export const AI_VAULT_METHODS = [
             opensChat: (agent) => clientOpensStructuredChatFromHistory(context, agent)
           })
         : finalizeUnprojectedSearchResponse(await search(), transport)
+      return withInstalledOpenCode2SearchCommands(response)
     }
   }),
   defineMethod({
@@ -79,6 +85,7 @@ export const AI_VAULT_METHODS = [
     requires: ['sessionSearch'],
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultSearchStatusRequestSchema,
     handler: (params, { clientKind }) =>
       sessionSearchServiceStatus(params, sessionSearchTransportForClient(clientKind))
@@ -88,6 +95,7 @@ export const AI_VAULT_METHODS = [
     requires: ['sessionSearch'],
     permission: 'settings-write',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AiVaultSetSearchEnabledParamsSchema,
     handler: async (params, { runtime, clientKind, pairedDeviceId }) => {
       // Only authenticated paired clients may flip host consent; local callers write settings directly.
@@ -108,6 +116,7 @@ export const AI_VAULT_METHODS = [
     name: 'aiVault.resolveSessionTitles',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultSessionTitlesParams,
     handler: (params, { runtime, signal }) =>
       runtime.resolveAiVaultSessionTitles(params.requests, signal)
@@ -116,6 +125,8 @@ export const AI_VAULT_METHODS = [
     name: 'aiVault.listSessions',
     permission: 'workspace',
     share: 'not-shared',
+    // Transcripts live on the host that ran the agent, which is also where resume launches it.
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultListSessionsParams,
     handler: async (params, { runtime, clientKind, clientCapabilities, signal }) => {
       await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
@@ -130,7 +141,8 @@ export const AI_VAULT_METHODS = [
             force: params.force,
             scopePaths: params.scopePaths,
             scopeOnly: params.scopeOnly,
-            includeAntigravityIdeSessions: params.includeAntigravityIdeSessions
+            includeAntigravityIdeSessions: params.includeAntigravityIdeSessions,
+            includeArchived: params.includeArchived
           },
           signal
         )
@@ -161,6 +173,7 @@ export const AI_VAULT_METHODS = [
     name: 'aiVault.prepareSessionResume',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultPrepareSessionResumeParams,
     handler: async (params, { runtime }) => {
       if ('sourceChat' in params) {
@@ -169,10 +182,14 @@ export const AI_VAULT_METHODS = [
           runtime.prepareAiVaultSessionResume(args)
         )
       }
+      if ('copyCommandOnly' in params) {
+        return withInstalledOpenCode2Command(params, { useRealCodexHome: false })
+      }
       const args: AiVaultPrepareSessionResumeArgs = {
         agent: params.agent,
         ...(params.sessionId ? { sessionId: params.sessionId } : {}),
         ...(params.fork ? { fork: true } : {}),
+        ...(params.followSelectedAccount ? { followSelectedAccount: true } : {}),
         filePath: params.filePath,
         codexHome: params.codexHome,
         // This host owns the transcripts; never echo a client-supplied runtime/SSH owner stamp.
@@ -193,13 +210,14 @@ export const AI_VAULT_METHODS = [
         return copied
       }
       await prepareAntigravitySlotTerminalResume(args)
-      return runtime.prepareAiVaultSessionResume(args)
+      return withInstalledOpenCode2Command(args, await runtime.prepareAiVaultSessionResume(args))
     }
   }),
   defineMethod({
     name: 'aiVault.prepareSessionHandoff',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AiVaultPrepareSessionHandoffParams,
     handler: (params) => writeAiVaultSessionHandoffSnapshot(params)
   }),
@@ -207,6 +225,7 @@ export const AI_VAULT_METHODS = [
     name: 'aiVault.prepareSessionHandoffPrompt',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: AiVaultPrepareSessionHandoffPromptParams,
     handler: (params) => prepareAiVaultSessionHandoffPrompts(params)
   }),
@@ -214,6 +233,7 @@ export const AI_VAULT_METHODS = [
     name: 'aiVault.deleteSession',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AiVaultDeleteSessionParams,
     handler: async (params, { runtime }) => {
       const hostFailed = hasAppEnvironment()

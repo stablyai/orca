@@ -144,7 +144,7 @@ Confirm `ORCA status --json` unless already checked this turn, then read the iss
 
 Configure credentials in Orca Settings. `ORCA jira connection --json` lists saved site IDs; it does not test access or agent MCP authentication. These commands use credentials on the selected execution host, including SSH hosts. Update that host if the CLI reports `incompatible_runtime`.
 
-A successful empty list means the Jira read completed; API, permission and network errors remain errors. Jira keys are case-insensitive; full browse URLs are accepted wherever an issue key is required. Use `--body-file <path>` for multiline descriptions and comments, or `--body-file -` for stdin.
+A successful empty list means the Jira read completed; API, permission and network errors remain errors. Jira keys are case-insensitive; full browse URLs are accepted wherever an issue key is required. For multiline or non-ASCII descriptions and comments, write a UTF-8 file with your file tool and pass `--body-file <path>`, or `--body-file -` for stdin. To pipe in Windows PowerShell 5.1, first run `$OutputEncoding = [Text.UTF8Encoding]::new($false)` in the same script, or piped non-ASCII text arrives as `?`.
 
 ## Creating issues with required fields
 

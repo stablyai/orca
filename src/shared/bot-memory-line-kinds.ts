@@ -16,7 +16,8 @@ const KIND_OF_WORD = new Map<string, BotMemoryKind>(
   BOT_MEMORY_KINDS.map((kind) => [BOT_MEMORY_KIND_WORDS[kind].toLowerCase(), kind])
 )
 
-const KIND_PREFIX = /^(rule|prefers|decided|lesson|fact)(?:\s*\(([^()]{1,40})\))?\s*:\s*/i
+const KIND_PREFIX =
+  /^(rule|prefers|decided|lesson|fact)(?:\s*[(\uFF08]([^()\uFF08\uFF09]{1,40})[)\uFF09])?\s*[:\uFF1A]\s*/i
 
 /** A fact's kind and project scope from its leading word; null kind: an untyped (legacy) line. */
 export function botMemoryLineKind(text: string): {
@@ -51,7 +52,7 @@ const OWNER_RULE_MARKS =
 // green") is not. "only" counts too: keeping a descriptive "only N are red" in MEMORY.md is the
 // safe side of the line.
 const RULE_OPENING =
-  /(?:^|[:;.!?,(\u2013\u2014]\s*|\s-\s+)[*_]{0,2}(?:please[*_]{0,2}\s+[*_]{0,2})?(?:always|never|don['\u2019]?t|do not|must|only|stop|from now on)(?![a-z0-9])/i
+  /(?:^|[:;.!?,(\uFF1A\uFF1B\u3002\uFF0E\uFF01\uFF1F\uFF0C\u3001\uFF08\u2013\u2014]\s*|\s-\s+)[*_]{0,2}(?:please[*_]{0,2}\s+[*_]{0,2})?(?:always|never|don['\u2019]?t|do not|must|only|stop|from now on)(?![a-z0-9])/i
 
 /** A line a status cleanup must never move: typed as the owner's, marked as an owner rule, or
  *  opening with a standing word. */

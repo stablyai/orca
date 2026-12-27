@@ -6,10 +6,10 @@ import {
 } from '../../../../src/shared/execution-host/execution-host'
 import { canCreateBotGroup } from '../../bots/bot-group-menu-actions'
 import { botGroupRouteHref } from '../../bots/bot-group-room-host'
-import { readHostBots } from '../../bots/host-bots-read'
-import type { PhoneBot } from '../../bots/host-bots-operations'
+import { readHostBots } from '../../bots/core/host-bots-read'
+import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { MobileBotGroupMembers } from '../../bots/MobileBotGroupMembers'
-import { botPlaceClient } from '../../bots/use-open-bot-home'
+import { botPlaceClient } from '../../bots/chats/use-open-bot-home'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -170,6 +170,7 @@ export function useHomeNewGroup(input: {
       />
       {editing ? (
         <MobileBotGroupMembers
+          place={editing.candidate}
           bots={editing.bots}
           client={editing.client}
           hostName={editing.candidate.label}

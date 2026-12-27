@@ -6,10 +6,11 @@ import {
   type EditorSaveAndCloseDetail,
   type EditorSaveFileDetail,
   type EditorSaveQuiesceDetail
-} from './editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
+import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
 import {
   autosaveSubscriberInputsEqual,
   getAutosaveSubscriberInputs
@@ -27,8 +28,20 @@ import {
   ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
   ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT
 } from '../../../../../shared/editor/saving/editor-save-events'
+import { ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT } from '../../../../../shared/app-lifecycle/shutdown/renderer-shutdown-events'
+import {
+  ORCA_APP_RESTART_ABORTED_EVENT,
+  ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT
+} from '../../../../../shared/updater/updater-renderer-events'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
+// Hot-exit prep clears scheduled autosaves; re-arm them when the restart or reload is abandoned.
+const HOT_EXIT_ABORT_EVENTS = [
+  ORCA_APP_RESTART_ABORTED_EVENT,
+  ORCA_UPDATER_QUIT_AND_INSTALL_ABORTED_EVENT,
+  ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT
+]
 
 export function attachEditorAutosaveController(store: AppStoreApi): () => void {
   const saveQueue = createEditorSaveQueue(store)
@@ -46,7 +59,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     if (!(event instanceof CustomEvent)) {
       return
     }
-    const { fileId, tabId, onNotClosed }: EditorSaveAndCloseDetail = event.detail
+    const { fileId, tabId, onNotClosed, onSavedOpen }: EditorSaveAndCloseDetail = event.detail
     const file = store.getState().openFiles.find((openFile) => openFile.id === fileId)
     if (!file) {
       return
@@ -67,6 +80,13 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         onNotClosed?.('not-saved')
         return
       }
+    } else if (onSavedOpen) {
+      // The unsaved text is only on the host, so the file stays dirty here; don't ask again.
+      dropEditsOnClose(fileId)
+    }
+    if (onSavedOpen) {
+      onSavedOpen()
+      return
     }
     if (tabId) {
       store.getState().closeUnifiedTab(tabId)
@@ -148,7 +168,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
     } catch (error) {
       // Settle failures must reject discard and release its hold rather than strand it.
       release?.()
-      detail.reject?.(error instanceof Error ? error.message : String(error))
+      detail.reject?.(errorMessage(error))
       return
     }
     if (release) {
@@ -171,6 +191,9 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
 
   window.addEventListener(ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT, handleSaveDirtyFiles as EventListener)
   window.addEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, handlePrepareHotExit as EventListener)
+  for (const event of HOT_EXIT_ABORT_EVENTS) {
+    window.addEventListener(event, syncAutoSave)
+  }
   window.addEventListener(ORCA_EDITOR_SAVE_AND_CLOSE_EVENT, handleSaveAndClose as EventListener)
   window.addEventListener(ORCA_EDITOR_SAVE_FILE_EVENT, handleSaveFile as EventListener)
   window.addEventListener(ORCA_EDITOR_QUIESCE_FILE_SAVES_EVENT, handleQuiesce as EventListener)
@@ -189,6 +212,9 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT,
       handlePrepareHotExit as EventListener
     )
+    for (const event of HOT_EXIT_ABORT_EVENTS) {
+      window.removeEventListener(event, syncAutoSave)
+    }
     window.removeEventListener(
       ORCA_EDITOR_SAVE_AND_CLOSE_EVENT,
       handleSaveAndClose as EventListener

@@ -7,12 +7,14 @@ const {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
-  isSafeOrcadPackagedCommonPath,
   orcadMobileWebAssetFilenames,
   orcadTemplateCommonFilenames,
   orcadTemplatePackagedRipgrep,
   orcadTemplateTargetFilenames
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
+const {
+  isSafeOrcadPackagedCommonPath
+} = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-packaged-common-path.ts')
 const { verifyNativeBinaryFormat } = require('../../native-build/native-binary-format.mjs')
 const {
   COMPAT_SLOT_GLIBC_FLOOR,
@@ -331,7 +333,7 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
   }
 
   const manifestTargets = requireRecord(manifest.targets, 'targets')
-  // Compat targets (design D6 rung B) are optional: a build without the compat slot omits them.
+  // Compat targets are optional: a build without the compat slot omits them.
   const compatTargets = COMPAT_SERVER_TARGETS.filter((target) =>
     Object.hasOwn(manifestTargets, target)
   )

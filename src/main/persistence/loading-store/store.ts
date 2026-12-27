@@ -1,307 +1,311 @@
-import type { OnboardingAgentSurfaceCohort } from '../../../shared/telemetry/telemetry-settings-types'
 import { dirname } from 'node:path'
-import { setMigrationUnsupportedPtyPersistenceListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
-import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { ActiveViewPreference } from '../preferences/active-view-preference'
-import { normalizePersistedPaneIdentityState } from '../restoring-sessions/workspace-pane-normalization'
-import { moveChatReadMarksAtLoad } from '../restoring-sessions/chat-read-mark-move-at-load'
-import { nameEmptyPersistedTerminalLayoutRoots } from '../restoring-sessions/empty-terminal-layout-root-repair'
-import { StoreRuntimeState, type StoreRuntimeOptions } from './store-runtime-state'
 import {
-  createStoreDomains,
-  installStoreDomainContexts,
-  STORE_DOMAIN_OPERATION_CLASSES,
-  type StoreDomains,
-  type StoreDomainOperations
-} from './store-domain-composition'
-import type { ReadonlyAutomationRun } from '../../../shared/automations/history/automation-run'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { peekWorktreeMetaForHost as peekWorktreeMetaForHostOperation } from './worktree-metadata/worktree-identity-metadata'
-import { trackIndexedWorktreeMetaState } from './worktree-metadata/worktree-meta-structure-index'
-import { dropInvalidWorkspaceLayoutsAtLoad } from '../restoring-sessions/invalid-workspace-layout-purge'
-import { repairPersistedTabTerminalPanes } from '../restoring-sessions/tab-terminal-pane-binding-repair'
-import { enqueuePrimaryStateOperation } from './profile-writing/primary-state-writes'
-import { isMissingWorkerBundleError } from '../profile-state/writer/profile-state-writer-errors'
-import { scheduleFullProfileSave, scheduleSave } from './profile-writing/write-scheduling'
-import {
-  initializeLoadedDurableSessionDomains,
-  retireWorkerAuthorityForMissingBundle
-} from './profile-writing/primary-state-write-runtime'
-import {
-  migrateLegacyOpenCodeGoApiKey,
-  type OpenCodeGoApiKeyTarget
-} from './profile-loading/legacy-opencode-go-api-key-migration'
-import type { ProfileStateDatabaseQuarantine } from '../profile-state/recovery/profile-state-database-quarantine'
-import { createInitialHomeWorkspaceState } from './profile-loading/initial-home-workspace'
-import { registerLoadedPaneIdentity } from './profile-loading/register-loaded-pane-identity'
-import {
-  beginProfileStateMaintenance,
-  freezeProfileStateWrites,
-  freezeProfileStateWritesAsync,
-  type ProfileStateMaintenanceOptions
-} from './profile-writing/profile-state-maintenance'
-import type {
-  ProfileStateAuthorityInitialState,
-  ProfileStateStartupPaneAlias,
-  ProfileStatePersistenceAuthority,
-  ProfileStateMaintenance
-} from './profile-writing/profile-state-authority'
+  assertStoreOptions,
+  loadStoreProfile,
+  type StoreOptions
+} from './profile-loading/store-profile-load'
+import { createStoreParts, type StoreParts } from './store-parts'
+import { StoreRuntimeState, type RunDurableMutationFn } from './store-runtime-state'
 
-export type StoreOptions = StoreRuntimeOptions & {
-  initializeHomeWorkspace?: boolean
-  assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
-  serializedState?: string
-  collectUnboundPaneAlias?: (entry: ProfileStateStartupPaneAlias) => void
-  /** Consume the validated startup read without caching a second copy. */
-  initialAuthorityState?: ProfileStateAuthorityInitialState<ProfileStatePersistenceAuthority>
-  /** Set when the pre-repair profile copy failed; one-way repairs wait for a boot that has one. */
-  skipLayoutOwnerLoadRepairs?: boolean
-}
+export type { StoreOptions } from './profile-loading/store-profile-load'
 
-export type PreparedProfileStateExport = {
-  readonly json: string
-  commit(): void
-}
-export type PtyBindingSourceExpectation = {
-  worktreeId?: string
-  tabId: string
-  leafId: string
-  ptyId: string
-  incarnationId?: string
-}
+type Preferences = StoreParts['preferences']
+type Projects = StoreParts['projects']
+type Repos = StoreParts['repos']
+type Metadata = StoreParts['metadata']
+type CrossStoreLineage = StoreParts['crossStoreLineage']
+type FolderParentLineage = StoreParts['folderParentLineage']
+type IdentityAdoption = StoreParts['identityAdoption']
+type Sessions = StoreParts['sessions']
+type LayoutCommands = StoreParts['layoutCommands']
+type Automations = StoreParts['automations']
+type Bots = StoreParts['bots']
+type RetiredWorktreeNames = StoreParts['retiredWorktreeNames']
+type SshTargets = StoreParts['sshTargets']
+type SshLeases = StoreParts['sshLeases']
+type Scheduling = StoreParts['scheduling']
+type FlushBarriers = StoreParts['flushBarriers']
+type Writes = StoreParts['writes']
+type Storage = StoreParts['storage']
 
-// oxlint-disable-next-line typescript-eslint/no-unsafe-declaration-merging -- Store installs the exact concrete domain class descriptors and contexts below
+/**
+ * The saved profile. `parts` holds one owner per kind of saved data; the methods below only name the
+ * calls most callers and the runtime's store contract need.
+ */
 export class Store {
+  readonly parts: StoreParts
+  readonly profileBornThisLoad: boolean
+  readonly runDurableMutation: RunDurableMutationFn
   private readonly runtime: StoreRuntimeState
-  private readonly domains: StoreDomains
-  private readonly state: PersistedState
 
   constructor(options: StoreOptions = {}) {
-    if (options.profileStateAuthority !== undefined && options.serializedState !== undefined) {
-      throw new Error('Store cannot use both a profile-state authority and serialized state')
-    }
-    if (
-      options.initialAuthorityState !== undefined &&
-      (options.profileStateAuthority === undefined ||
-        options.initialAuthorityState.authority !== options.profileStateAuthority)
-    ) {
-      throw new Error('Store initial authority state must belong to its profile-state authority')
-    }
-    if (options.profileStateAuthority === undefined && options.serializedState === undefined) {
-      throw new Error('Writable Store construction requires a SQLite profile-state authority')
-    }
-    const initial = options.initialAuthorityState
-    const parsedState = initial?.takeParsedState?.()
-    const imported = options.serializedState !== undefined
+    assertStoreOptions(options)
+    const parsedState = options.initialAuthorityState?.takeParsedState?.()
     this.runtime = new StoreRuntimeState(options)
-    this.runtime.writesFrozen = imported
-    this.domains = createStoreDomains(this.runtime)
-    installStoreDomainContexts(this, this.domains)
-    this.runtime.flushOrThrow = () => this.flushOrThrow()
-    this.runtime.runDurableMutation = (mutate, options) => this.runDurableMutation(mutate, options)
-    let loaded: PersistedState
-    let profileDocumentExisted = true
-    if (options.profileStateAuthority !== undefined) {
-      if (initial !== undefined) {
-        const { assignOnboardingAgentSurfaceCohort: assignCohort } = options
-        profileDocumentExisted =
-          initial.takeParsedState !== undefined
-            ? parsedState !== undefined
-            : initial.serializedState !== undefined
-        loaded =
-          initial.takeParsedState !== undefined
-            ? this.domains.loader.loadParsedFromAuthority(parsedState, assignCohort)
-            : this.domains.loader.loadFromAuthority(initial.serializedState, assignCohort)
-      } else {
-        const serializedState = options.profileStateAuthority.readSerializedState()
-        profileDocumentExisted = serializedState !== undefined
-        loaded = this.domains.loader.loadFromAuthority(serializedState)
-      }
-    } else if (options.serializedState !== undefined) {
-      loaded = this.domains.loader.loadSerialized(options.serializedState)
-    } else {
-      throw new Error('Store requires an authority or a frozen serialized import')
+    if (options.serializedState !== undefined) {
+      this.runtime.admission.freeze()
     }
-    const normalized = normalizePersistedPaneIdentityState(
-      nameEmptyPersistedTerminalLayoutRoots(loaded),
-      {
-        registerAliases: !imported,
-        collectUnboundPaneAlias: options.collectUnboundPaneAlias
-      }
-    )
-    const movedReadMarks = moveChatReadMarksAtLoad(normalized.state)
-    let initialState = movedReadMarks
-    // Only a missing desktop profile document receives initial data; empty saved profiles stay empty.
-    if (options.initializeHomeWorkspace && !profileDocumentExisted) {
-      initialState = createInitialHomeWorkspaceState(initialState)
-      this.runtime.loadNeedsSave = true
-    }
-    this.state = initialState
-    this.runtime.state = this.state
-    this.runtime.activeViewPreference = new ActiveViewPreference(
-      this.runtime.dataFile,
-      this.state.ui?.activeView
-    )
-    this.domains.adaptation.hydrateFolderWorkspaceDiffComments()
-    const adaptedProjectGroups = this.domains.adaptation.adaptLoadedProjectGroups()
-    // Removal paths require registration; load must sweep residue whose owning repo is already gone.
-    const sweptRepoIds = this.domains.repos.sweepDeregisteredRepoResidue()
-    // Live startup copies the profile aside first (ensureProfileStatePreMigrationBackup).
-    if (!options.skipLayoutOwnerLoadRepairs) {
-      dropInvalidWorkspaceLayoutsAtLoad(this, this.state)
-      this.state = repairPersistedTabTerminalPanes(this.state)
-      this.runtime.state = this.state
-    }
-    // Imported snapshots cannot own the live hook server or write their source file.
-    if (!imported) {
-      // Finish interrupted blob installs; shell history waits for post-attach live-process evidence.
-      this.domains.orcadMigrationBlobInstalls.installPendingOrcadMigrationReceivedBlobs()
-      registerLoadedPaneIdentity(normalized, initial?.unboundPaneAliases ?? [])
-      setMigrationUnsupportedPtyPersistenceListener((entries) => {
-        this.state.migrationUnsupportedPtyEntries = entries
-        scheduleSave(this.domains.scheduling, ['migrationUnsupportedPtyEntries'])
-      })
-      agentHookServer.setPaneKeyAliasPersistenceListener((entries) => {
-        this.state.legacyPaneKeyAliasEntries = entries
-        scheduleSave(this.domains.scheduling, ['legacyPaneKeyAliasEntries'])
-      })
-      const needsFullSave =
-        normalized.changed ||
-        this.runtime.loadNeedsSave ||
-        adaptedProjectGroups ||
-        sweptRepoIds.length > 0
-      if (needsFullSave) {
-        scheduleFullProfileSave(this.domains.scheduling)
-      } else if (movedReadMarks !== normalized.state) {
-        scheduleSave(this.domains.scheduling, ['ui'])
-      }
-      initializeLoadedDurableSessionDomains(
-        this.runtime,
-        loaded,
-        this.state,
-        profileDocumentExisted
-      )
-    }
-    trackIndexedWorktreeMetaState(this.state)
-  }
-
-  /** Retain the legacy settings key until migration to the main-owned store succeeds. */
-  async migrateLegacyOpenCodeGoApiKey(target: OpenCodeGoApiKeyTarget): Promise<void> {
-    if (await migrateLegacyOpenCodeGoApiKey(this.runtime.protectedSecrets, target)) {
-      scheduleSave(this.domains.scheduling, ['settings'])
-    }
+    this.parts = createStoreParts(this.runtime)
+    this.runDurableMutation = this.parts.writes.runDurableMutation
+    const loaded = loadStoreProfile(options, parsedState, this.runtime, this.parts)
+    this.profileBornThisLoad = loaded.profileBornThisLoad
   }
 
   getProfileStorageDirectory(): string {
     return dirname(this.runtime.dataFile)
   }
 
-  /** Accept secret retention only after the export commits, preserving sealed fallback on failed migration. */
-  prepareProfileStateExport(): PreparedProfileStateExport {
-    const built = this.domains.serialization.buildStateToSave()
-    let committed = false
-    return {
-      json: built.payload.toString('utf8'),
-      commit: () => {
-        if (committed) {
-          return
-        }
-        this.runtime.protectedSecrets.commitRetentionUpdates(built.protectedSecretUpdates)
-        committed = true
-      }
-    }
+  isWritesFrozen(): boolean {
+    const { quitFlushStarted, writesFrozen } = this.runtime.admission
+    return quitFlushStarted || writesFrozen
   }
 
-  verifyPersistedRevision(): Promise<void> {
-    return enqueuePrimaryStateOperation(this, async () => {
-      const authority = this.runtime.profileStateAuthority
-      if (!authority?.assertCurrentRevision || this.runtime.writesFrozen) {
-        throw new Error('Profile revision unavailable')
-      }
-      try {
-        await authority.assertCurrentRevision()
-      } catch (error) {
-        if (
-          authority.asynchronous &&
-          isMissingWorkerBundleError(error) &&
-          (await retireWorkerAuthorityForMissingBundle(this.runtime, authority))
-        ) {
-          // initializeFromRevision() already verified the on-disk revision during retirement.
-          return
-        }
-        throw error
-      }
-    })
-  }
+  readonly getSettings: Preferences['getSettings'] = (...args) =>
+    this.parts.preferences.getSettings(...args)
+  readonly updateSettings: Preferences['updateSettings'] = (...args) =>
+    this.parts.preferences.updateSettings(...args)
+  readonly updateSettingsAndFlush: Preferences['updateSettingsAndFlush'] = (...args) =>
+    this.parts.preferences.updateSettingsAndFlush(...args)
+  readonly onSettingsChanged: Preferences['onSettingsChanged'] = (...args) =>
+    this.parts.preferences.onSettingsChanged(...args)
+  readonly getUI: Preferences['getUI'] = (...args) => this.parts.preferences.getUI(...args)
+  readonly updateUI: Preferences['updateUI'] = (...args) => this.parts.preferences.updateUI(...args)
+  readonly onUIChanged: Preferences['onUIChanged'] = (...args) =>
+    this.parts.preferences.onUIChanged(...args)
+  readonly getActivityBarPosition: Preferences['getActivityBarPosition'] = () =>
+    this.parts.preferences.getActivityBarPosition()
+  readonly getReleaseChannelOverride: Preferences['getReleaseChannelOverride'] = () =>
+    this.parts.preferences.getReleaseChannelOverride()
+  readonly getActivityMarkRecords: Preferences['getActivityMarkRecords'] = (...args) =>
+    this.parts.preferences.getActivityMarkRecords(...args)
+  readonly recordFeatureInteraction: Preferences['recordFeatureInteraction'] = (...args) =>
+    this.parts.preferences.recordFeatureInteraction(...args)
+  readonly getGitHubCache: Preferences['getGitHubCache'] = (...args) =>
+    this.parts.preferences.getGitHubCache(...args)
+  readonly setGitHubCache: Preferences['setGitHubCache'] = (...args) =>
+    this.parts.preferences.setGitHubCache(...args)
+  readonly onGitHubCacheWritten: Preferences['onGitHubCacheWritten'] = (...args) =>
+    this.parts.preferences.onGitHubCacheWritten(...args)
 
-  peekWorktreeMetaForHost(
-    worktreeId: string,
-    executionHostId: ExecutionHostId
-  ): WorktreeMeta | undefined {
-    return peekWorktreeMetaForHostOperation(this.runtime, worktreeId, executionHostId)
-  }
+  readonly getRepos: Projects['getRepos'] = (...args) => this.parts.projects.getRepos(...args)
+  readonly getRepo: Projects['getRepo'] = (...args) => this.parts.projects.getRepo(...args)
+  readonly getRepoForHost: Projects['getRepoForHost'] = (...args) =>
+    this.parts.projects.getRepoForHost(...args)
+  readonly getRepoRegistrations: Projects['getRepoRegistrations'] = (...args) =>
+    this.parts.projects.getRepoRegistrations(...args)
+  readonly getProjects: Projects['getProjects'] = (...args) =>
+    this.parts.projects.getProjects(...args)
+  readonly updateProject: Projects['updateProject'] = (...args) =>
+    this.parts.projects.updateProject(...args)
+  readonly getProjectHostSetups: Projects['getProjectHostSetups'] = (...args) =>
+    this.parts.projects.getProjectHostSetups(...args)
+  readonly createProjectHostSetup: Projects['createProjectHostSetup'] = (...args) =>
+    this.parts.projects.createProjectHostSetup(...args)
+  readonly updateProjectHostSetup: Projects['updateProjectHostSetup'] = (...args) =>
+    this.parts.projects.updateProjectHostSetup(...args)
+  readonly deleteProjectHostSetup: Projects['deleteProjectHostSetup'] = (...args) =>
+    this.parts.projects.deleteProjectHostSetup(...args)
+  readonly getProjectGroup: Projects['getProjectGroup'] = (...args) =>
+    this.parts.projects.getProjectGroup(...args)
+  readonly getProjectGroups: Projects['getProjectGroups'] = (...args) =>
+    this.parts.projects.getProjectGroups(...args)
+  readonly createProjectGroup: Projects['createProjectGroup'] = (...args) =>
+    this.parts.projects.createProjectGroup(...args)
+  readonly updateProjectGroup: Projects['updateProjectGroup'] = (...args) =>
+    this.parts.projects.updateProjectGroup(...args)
+  readonly updateProjectGroups: Projects['updateProjectGroups'] = (...args) =>
+    this.parts.projects.updateProjectGroups(...args)
+  readonly setProjectGroupParents: Projects['setProjectGroupParents'] = (...args) =>
+    this.parts.projects.setProjectGroupParents(...args)
+  readonly deleteProjectGroup: Projects['deleteProjectGroup'] = (...args) =>
+    this.parts.projects.deleteProjectGroup(...args)
+  readonly moveProjectToGroup: Projects['moveProjectToGroup'] = (...args) =>
+    this.parts.projects.moveProjectToGroup(...args)
+  readonly getFolderWorkspace: Projects['getFolderWorkspace'] = (...args) =>
+    this.parts.projects.getFolderWorkspace(...args)
+  readonly getFolderWorkspaces: Projects['getFolderWorkspaces'] = (...args) =>
+    this.parts.projects.getFolderWorkspaces(...args)
+  readonly createFolderWorkspace: Projects['createFolderWorkspace'] = (...args) =>
+    this.parts.projects.createFolderWorkspace(...args)
+  readonly updateFolderWorkspace: Projects['updateFolderWorkspace'] = (...args) =>
+    this.parts.projects.updateFolderWorkspace(...args)
+  readonly removeFolderWorkspace: Projects['removeFolderWorkspace'] = (...args) =>
+    this.parts.projects.removeFolderWorkspace(...args)
 
-  quarantineProfileStateDatabase(
-    quarantineRoot?: string,
-    reason?: string
-  ): ProfileStateDatabaseQuarantine {
-    this.freezeWrites()
-    const authority = this.runtime.profileStateAuthority
-    if (authority?.asynchronous) {
-      throw new Error('Live profile quarantine requires an awaited close')
-    }
-    if (!authority?.quarantineDatabase) {
-      throw new Error('SQLite profile-state quarantine is unavailable')
-    }
-    return authority.quarantineDatabase(quarantineRoot, reason)
-  }
+  readonly addRepo: Repos['addRepo'] = (...args) => this.parts.repos.addRepo(...args)
+  readonly updateRepo: Repos['updateRepo'] = (...args) => this.parts.repos.updateRepo(...args)
+  readonly removeProjectForHost: Repos['removeProjectForHost'] = (...args) =>
+    this.parts.repos.removeProjectForHost(...args)
+  readonly reorderRepos: Repos['reorderRepos'] = (...args) => this.parts.repos.reorderRepos(...args)
 
-  /** Unsorted internal view. Run writes replace the array, so identity tracks history changes. */
-  getAutomationRunsSnapshot(): readonly ReadonlyAutomationRun[] {
-    return this.runtime.state.automationRuns
-  }
+  readonly peekWorktreeMetaForHost: Metadata['peekWorktreeMetaForHost'] = (...args) =>
+    this.parts.metadata.peekWorktreeMetaForHost(...args)
+  readonly getWorktreeMeta: Metadata['getWorktreeMeta'] = (...args) =>
+    this.parts.metadata.getWorktreeMeta(...args)
+  readonly getWorktreeMetaForHost: Metadata['getWorktreeMetaForHost'] = (...args) =>
+    this.parts.metadata.getWorktreeMetaForHost(...args)
+  readonly getAllWorktreeMeta: Metadata['getAllWorktreeMeta'] = (...args) =>
+    this.parts.metadata.getAllWorktreeMeta(...args)
+  readonly getAllWorktreeMetaForHost: Metadata['getAllWorktreeMetaForHost'] = (...args) =>
+    this.parts.metadata.getAllWorktreeMetaForHost(...args)
+  readonly listAllWorktreeMetaEntries: Metadata['listAllWorktreeMetaEntries'] = (...args) =>
+    this.parts.metadata.listAllWorktreeMetaEntries(...args)
+  readonly setWorktreeMeta: Metadata['setWorktreeMeta'] = (...args) =>
+    this.parts.metadata.setWorktreeMeta(...args)
+  readonly setWorktreeMetaBatch: Metadata['setWorktreeMetaBatch'] = (...args) =>
+    this.parts.metadata.setWorktreeMetaBatch(...args)
+  readonly removeWorktreeMeta: Metadata['removeWorktreeMeta'] = (...args) =>
+    this.parts.metadata.removeWorktreeMeta(...args)
+  readonly removeUnhostedWorktreeMeta: Metadata['removeUnhostedWorktreeMeta'] = (...args) =>
+    this.parts.metadata.removeUnhostedWorktreeMeta(...args)
+  readonly captureNativeLocalWorktreeMetadataScanExpectation: Metadata['captureNativeLocalWorktreeMetadataScanExpectation'] =
+    (...args) => this.parts.metadata.captureNativeLocalWorktreeMetadataScanExpectation(...args)
+  readonly pruneSessionlessMissingLocalWorktreeMetadataForRepo: Metadata['pruneSessionlessMissingLocalWorktreeMetadataForRepo'] =
+    (...args) => this.parts.metadata.pruneSessionlessMissingLocalWorktreeMetadataForRepo(...args)
+  readonly getWorktreeLineage: Metadata['getWorktreeLineage'] = (...args) =>
+    this.parts.metadata.getWorktreeLineage(...args)
+  readonly getAllWorktreeLineage: Metadata['getAllWorktreeLineage'] = (...args) =>
+    this.parts.metadata.getAllWorktreeLineage(...args)
+  readonly setWorktreeLineage: Metadata['setWorktreeLineage'] = (...args) =>
+    this.parts.metadata.setWorktreeLineage(...args)
+  readonly removeWorktreeLineage: Metadata['removeWorktreeLineage'] = (...args) =>
+    this.parts.metadata.removeWorktreeLineage(...args)
+  readonly getWorkspaceLineage: Metadata['getWorkspaceLineage'] = (...args) =>
+    this.parts.metadata.getWorkspaceLineage(...args)
+  readonly getAllWorkspaceLineage: Metadata['getAllWorkspaceLineage'] = (...args) =>
+    this.parts.metadata.getAllWorkspaceLineage(...args)
+  readonly setWorkspaceLineage: Metadata['setWorkspaceLineage'] = (...args) =>
+    this.parts.metadata.setWorkspaceLineage(...args)
+  readonly removeWorkspaceLineage: Metadata['removeWorkspaceLineage'] = (...args) =>
+    this.parts.metadata.removeWorkspaceLineage(...args)
 
-  isAutomationStorageUnverified(): boolean {
-    return this.runtime.automationRunsChanges.isLoadUnverified()
-  }
+  readonly getCrossStoreWorkspaceLineage: CrossStoreLineage['getCrossStoreWorkspaceLineage'] = (
+    ...args
+  ) => this.parts.crossStoreLineage.getCrossStoreWorkspaceLineage(...args)
+  readonly getAllCrossStoreWorkspaceLineage: CrossStoreLineage['getAllCrossStoreWorkspaceLineage'] =
+    (...args) => this.parts.crossStoreLineage.getAllCrossStoreWorkspaceLineage(...args)
+  readonly setCrossStoreWorkspaceLineage: CrossStoreLineage['setCrossStoreWorkspaceLineage'] = (
+    ...args
+  ) => this.parts.crossStoreLineage.setCrossStoreWorkspaceLineage(...args)
+  readonly removeCrossStoreWorkspaceLineage: CrossStoreLineage['removeCrossStoreWorkspaceLineage'] =
+    (...args) => this.parts.crossStoreLineage.removeCrossStoreWorkspaceLineage(...args)
 
-  freezeWrites(): void {
-    freezeProfileStateWrites(this.runtime)
-  }
+  readonly setFolderParentLineage: FolderParentLineage['setFolderParentLineage'] = (...args) =>
+    this.parts.folderParentLineage.setFolderParentLineage(...args)
 
-  beginProfileMaintenance(
-    options?: ProfileStateMaintenanceOptions
-  ): Promise<ProfileStateMaintenance> {
-    return beginProfileStateMaintenance(this.runtime, this.domains, options)
-  }
+  readonly adoptWorktreeIdentity: IdentityAdoption['adoptWorktreeIdentity'] = (...args) =>
+    this.parts.identityAdoption.adoptWorktreeIdentity(...args)
 
-  freezeWritesAsync(): Promise<void> {
-    return freezeProfileStateWritesAsync(this.runtime)
-  }
+  readonly getWorkspaceSession: Sessions['getWorkspaceSession'] = (...args) =>
+    this.parts.sessions.getWorkspaceSession(...args)
+  readonly getWorkspaceSessionHostIds: Sessions['getWorkspaceSessionHostIds'] = (...args) =>
+    this.parts.sessions.getWorkspaceSessionHostIds(...args)
+  readonly getAllWorkspaceSessionPartitionIds: Sessions['getAllWorkspaceSessionPartitionIds'] = (
+    ...args
+  ) => this.parts.sessions.getAllWorkspaceSessionPartitionIds(...args)
 
-  async quarantineProfileStateDatabaseAsync(
-    quarantineRoot?: string,
-    reason?: string
-  ): Promise<ProfileStateDatabaseQuarantine> {
-    await this.beginProfileMaintenance({ flush: false })
-    const authority = this.runtime.profileStateAuthority
-    if (!authority?.quarantineDatabase) {
-      throw new Error('SQLite profile-state quarantine is unavailable')
-    }
-    return authority.quarantineDatabase(quarantineRoot, reason)
-  }
-}
+  readonly applyLayoutCommand: LayoutCommands['applyLayoutCommand'] = (...args) =>
+    this.parts.layoutCommands.applyLayoutCommand(...args)
 
-// oxlint-disable-next-line typescript-eslint/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- declaration merging derives Store's prototype API directly from the exact concrete domain classes installed below
-export interface Store extends StoreDomainOperations {}
+  readonly listAutomations: Automations['listAutomations'] = (...args) =>
+    this.parts.automations.listAutomations(...args)
+  readonly listAutomationsForScope: Automations['listAutomationsForScope'] = (...args) =>
+    this.parts.automations.listAutomationsForScope(...args)
+  readonly createAutomation: Automations['createAutomation'] = (...args) =>
+    this.parts.automations.createAutomation(...args)
+  readonly updateAutomation: Automations['updateAutomation'] = (...args) =>
+    this.parts.automations.updateAutomation(...args)
+  readonly updateAutomations: Automations['updateAutomations'] = (...args) =>
+    this.parts.automations.updateAutomations(...args)
+  readonly deleteAutomation: Automations['deleteAutomation'] = (...args) =>
+    this.parts.automations.deleteAutomation(...args)
+  readonly automationOwnerPrecondition: Automations['automationOwnerPrecondition'] = (...args) =>
+    this.parts.automations.automationOwnerPrecondition(...args)
+  readonly automationChangeSelector: Automations['automationChangeSelector'] = (...args) =>
+    this.parts.automations.automationChangeSelector(...args)
+  readonly assertAutomationOwnerFence: Automations['assertAutomationOwnerFence'] = (...args) =>
+    this.parts.automations.assertAutomationOwnerFence(...args)
+  readonly listAutomationRuns: Automations['listAutomationRuns'] = (...args) =>
+    this.parts.automations.listAutomationRuns(...args)
+  readonly listAutomationRunsByAutomation: Automations['listAutomationRunsByAutomation'] = (
+    ...args
+  ) => this.parts.automations.listAutomationRunsByAutomation(...args)
+  readonly listAutomationRunsPage: Automations['listAutomationRunsPage'] = (...args) =>
+    this.parts.automations.listAutomationRunsPage(...args)
+  readonly getAutomationRunsSnapshot: Automations['getAutomationRunsSnapshot'] = (...args) =>
+    this.parts.automations.getAutomationRunsSnapshot(...args)
+  readonly isAutomationStorageUnverified: Automations['isAutomationStorageUnverified'] = (
+    ...args
+  ) => this.parts.automations.isAutomationStorageUnverified(...args)
 
-for (const OperationClass of STORE_DOMAIN_OPERATION_CLASSES) {
-  const descriptors = Object.getOwnPropertyDescriptors(OperationClass.prototype)
-  for (const [name, descriptor] of Object.entries(descriptors)) {
-    if (name !== 'constructor') {
-      Object.defineProperty(Store.prototype, name, descriptor)
-    }
-  }
+  readonly getBots: Bots['getBots'] = (...args) => this.parts.bots.getBots(...args)
+  readonly getBotsIncludingPending: Bots['getBotsIncludingPending'] = (...args) =>
+    this.parts.bots.getBotsIncludingPending(...args)
+  readonly saveBot: Bots['saveBot'] = (...args) => this.parts.bots.saveBot(...args)
+  readonly removeBot: Bots['removeBot'] = (...args) => this.parts.bots.removeBot(...args)
+  readonly saveBotOfferDraft: Bots['saveBotOfferDraft'] = (...args) =>
+    this.parts.bots.saveBotOfferDraft(...args)
+
+  readonly addRetiredWorktreeName: RetiredWorktreeNames['addRetiredWorktreeName'] = (...args) =>
+    this.parts.retiredWorktreeNames.addRetiredWorktreeName(...args)
+  readonly mergeRetiredWorktreeNames: RetiredWorktreeNames['mergeRetiredWorktreeNames'] = (
+    ...args
+  ) => this.parts.retiredWorktreeNames.mergeRetiredWorktreeNames(...args)
+  readonly getRetiredWorktreeNameRegistry: RetiredWorktreeNames['getRetiredWorktreeNameRegistry'] =
+    (...args) => this.parts.retiredWorktreeNames.getRetiredWorktreeNameRegistry(...args)
+  readonly getRetiredWorktreeNameRegistryForNamespace: RetiredWorktreeNames['getRetiredWorktreeNameRegistryForNamespace'] =
+    (...args) => this.parts.retiredWorktreeNames.getRetiredWorktreeNameRegistryForNamespace(...args)
+  readonly mergeRetiredWorktreeNamesForNamespace: RetiredWorktreeNames['mergeRetiredWorktreeNamesForNamespace'] =
+    (...args) => this.parts.retiredWorktreeNames.mergeRetiredWorktreeNamesForNamespace(...args)
+
+  readonly getSshTargets: SshTargets['getSshTargets'] = (...args) =>
+    this.parts.sshTargets.getSshTargets(...args)
+  readonly getSshTarget: SshTargets['getSshTarget'] = (...args) =>
+    this.parts.sshTargets.getSshTarget(...args)
+
+  readonly getSshRemotePtyLeases: SshLeases['getSshRemotePtyLeases'] = (...args) =>
+    this.parts.sshLeases.getSshRemotePtyLeases(...args)
+
+  readonly onStateWritten: Scheduling['onStateWritten'] = (...args) =>
+    this.parts.scheduling.onStateWritten(...args)
+  readonly onWorktreeMetaWritten: Scheduling['onWorktreeMetaWritten'] = (...args) =>
+    this.parts.scheduling.onWorktreeMetaWritten(...args)
+  readonly onWorkspaceSessionWritten: Scheduling['onWorkspaceSessionWritten'] = (...args) =>
+    this.parts.scheduling.onWorkspaceSessionWritten(...args)
+  readonly onWorkspaceSessionOperationEnded: Scheduling['onWorkspaceSessionOperationEnded'] = (
+    ...args
+  ) => this.parts.scheduling.onWorkspaceSessionOperationEnded(...args)
+  readonly getWorkspaceMetadataCursor: Scheduling['getWorkspaceMetadataCursor'] = (...args) =>
+    this.parts.scheduling.getWorkspaceMetadataCursor(...args)
+  readonly getPtyBindingGeneration: Scheduling['getPtyBindingGeneration'] = (...args) =>
+    this.parts.scheduling.getPtyBindingGeneration(...args)
+  readonly getPtyBindingGenerations: Scheduling['getPtyBindingGenerations'] = (...args) =>
+    this.parts.scheduling.getPtyBindingGenerations(...args)
+  readonly getPtyBindingGenerationVersion: Scheduling['getPtyBindingGenerationVersion'] = (
+    ...args
+  ) => this.parts.scheduling.getPtyBindingGenerationVersion(...args)
+  readonly getHeldLayouts: Scheduling['getHeldLayouts'] = (...args) =>
+    this.parts.scheduling.getHeldLayouts(...args)
+
+  readonly flush: FlushBarriers['flush'] = (...args) => this.parts.flushBarriers.flush(...args)
+  readonly flushAsync: FlushBarriers['flushAsync'] = (...args) =>
+    this.parts.flushBarriers.flushAsync(...args)
+  readonly flushPendingAsync: FlushBarriers['flushPendingAsync'] = (...args) =>
+    this.parts.flushBarriers.flushPendingAsync(...args)
+  readonly flushPendingOrThrowAsync: FlushBarriers['flushPendingOrThrowAsync'] = (...args) =>
+    this.parts.flushBarriers.flushPendingOrThrowAsync(...args)
+  readonly flushFinalOrThrowAsync: FlushBarriers['flushFinalOrThrowAsync'] = (...args) =>
+    this.parts.flushBarriers.flushFinalOrThrowAsync(...args)
+  readonly markQuitPending: FlushBarriers['markQuitPending'] = (...args) =>
+    this.parts.flushBarriers.markQuitPending(...args)
+  readonly resumeAfterQuitAborted: FlushBarriers['resumeAfterQuitAborted'] = (...args) =>
+    this.parts.flushBarriers.resumeAfterQuitAborted(...args)
+
+  readonly flushOrThrow: Writes['flushOrThrow'] = (...args) =>
+    this.parts.writes.flushOrThrow(...args)
+
+  readonly freezeWritesAsync: Storage['freezeWritesAsync'] = (...args) =>
+    this.parts.storage.freezeWritesAsync(...args)
+  readonly beginProfileMaintenance: Storage['beginMaintenance'] = (...args) =>
+    this.parts.storage.beginMaintenance(...args)
 }

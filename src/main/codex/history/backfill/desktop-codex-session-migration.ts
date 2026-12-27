@@ -6,7 +6,7 @@ import {
   getCodexPaneAccount,
   isCodexPaneHomeRouteProvenAwayFromSharedHome
 } from '../../configuration/homes/codex-pane-account-registry'
-import type { CodexHomePtySpawnedLifecycleArgs } from '../../../ipc/pty/host-env/types'
+import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/types'
 
 type CodexRuntimeHome = ReturnType<typeof createProviderAccountServices>['codexRuntimeHome']
 

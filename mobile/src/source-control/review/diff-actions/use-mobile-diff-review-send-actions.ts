@@ -1,18 +1,17 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
+import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '../../../../../src/shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
 import {
+  reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
-  reviewTerminalSendRun
+  sendReviewTerminalText
 } from '../terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { launchAgentWithPrompt } from '../agent-launch/pr-ai-triage-launch'
@@ -38,10 +37,7 @@ type SendActionsInput = {
     ReviewSheetIntents,
     'openSheet' | 'openSheetWhenIdle' | 'closeSheet' | 'updateSendSheet'
   >
-  saveCommentsAndReviewState: (
-    comments: DiffComment[],
-    reviewState: MobileDiffReviewState
-  ) => Promise<void>
+  saveReviewNotes: (comments: DiffComment[]) => Promise<void>
 }
 
 export function useMobileDiffReviewSendActions(input: SendActionsInput) {
@@ -57,7 +53,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   } = input
   const { openSheet, openSheetWhenIdle, closeSheet, updateSendSheet } = sheets
 
@@ -95,10 +91,10 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       return
     }
     const nextComments = clearSentMobileDiffComments(screenState.comments)
-    await saveCommentsAndReviewState(nextComments, screenState.reviewState)
-  }, [saveCommentsAndReviewState, screenState])
+    await saveReviewNotes(nextComments)
+  }, [saveReviewNotes, screenState])
 
-  const markNotesSent = useMarkReviewNotesSent(screenState, saveCommentsAndReviewState)
+  const markNotesSent = useMarkReviewNotesSent(screenState, saveReviewNotes)
   const { claimNotes, releaseNotes } = useReviewNotesInFlight()
 
   // From the picker, a send closes it; a direct send has no picker and must not close one opened meanwhile.
@@ -122,17 +118,25 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         }
         triggerSelection()
         setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
+        // Before the heal too: its keys would steer the question's menu, and Enter would answer it.
+        if (
+          hostCapabilities.includes(TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY) &&
+          (await reviewTerminalAwaitsAnswer(client, terminal))
+        ) {
+          throw new Error(
+            translate(
+              'session.writeNotice.promptPending',
+              'The agent is waiting for an answer to a question or approval.'
+            )
+          )
+        }
         // Heal by terminal handle so native-chat image leftovers cannot join review notes.
         if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
           throw new Error(sendFailed)
         }
-        const response = await reviewTerminalSendRun.request(client, {
-          terminal,
-          text: formatDiffComments(comments),
-          enter: true
-        })
-        const accepted = interpretOrThrowRefusalMessage(
-          () => reviewTerminalSendRun.interpret(response),
+        const accepted = await sendReviewTerminalText(
+          client,
+          { terminal, text: formatDiffComments(comments) },
           sendFailed
         )
         if (!accepted) {
@@ -156,7 +160,16 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       }
       setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
     },
-    [claimNotes, client, connState, closeSheet, markNotesSent, releaseNotes, setActionError]
+    [
+      claimNotes,
+      client,
+      connState,
+      closeSheet,
+      hostCapabilities,
+      markNotesSent,
+      releaseNotes,
+      setActionError
+    ]
   )
 
   const createTerminalAndSend = useCallback(

@@ -25,7 +25,7 @@ import type {
 import type {
   NativeChatLaunchDraft,
   NativeChatLaunchPrompt
-} from '@/components/native-chat/drafts/native-chat-launch-prompt'
+} from '@/lib/agent-session/launch/prompt/native-chat-launch-prompt'
 import type { AgentStatusWorktreeShutdownReason } from '../slices/agent-status/contracts/agent-status-contract'
 import type {
   TerminalTabCloseReason,
@@ -44,6 +44,8 @@ import type {
 export type HostTerminalStop =
   | { failed: false; records: readonly SleepingAgentSessionRecord[] | null }
   | { failed: true; stoppedPtyIds: readonly string[] }
+
+export type RetainedTerminalWorkspace = 'shared' | 'replaced'
 
 export type TerminalActions = {
   setTerminalStartupRestorationReady: (value: boolean) => void
@@ -185,6 +187,7 @@ export type TerminalActions = {
       sleepingPaneKeys?: string[]
       expectedRuntimePtyIds?: string[]
       backendOwnsPtyTeardown?: boolean
+      preserveWorkspace?: () => RetainedTerminalWorkspace | undefined
       /** Main stops these terminals itself: the window only guards and then commits its panes. */
       hostStop?: Promise<HostTerminalStop>
       onAdmitted?: () => void
@@ -314,7 +317,6 @@ export type TerminalActions = {
   } | null
   setCacheTimerStartedAt: (key: string, ts: number | null) => void
   recordTerminalInput: (paneKey: string, timestamp?: number) => void
-  seedCacheTimersForIdleTabs: () => void
   setDeferredSshReconnectTargets: (targetIds: string[]) => void
   removeDeferredSshReconnectTarget: (targetId: string) => void
   removeDeferredSshSessionId: (tabId: string) => void

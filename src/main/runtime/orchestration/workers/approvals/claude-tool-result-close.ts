@@ -7,6 +7,7 @@
  *  `Permission denied for <tool>: <message>`. */
 import { readClaudeTranscriptTailText } from '../../../../claude/transcripts/claude-transcript-tail-text'
 import type { WorkerApprovalOutcome } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import { isRecord } from '#shared/validation/record'
 
 export type ClaudeToolResult = { isError: boolean; text: string }
 /** What the transcript holds for one call so far: the hook decision Claude took, then its result. */
@@ -19,6 +20,8 @@ export type ClaudeToolClose = 'hook-denied' | 'user-denied' | 'auto-denied' | 'r
 // Why a tail: the newest tool call's result is at the end of a transcript that can be many MB.
 const TAIL_BYTES = 512 * 1024
 const USER_DENIED = "The user doesn't want to proceed with this tool use"
+const USER_STOPPED = 'STOP what you are doing'
+const USER_FEEDBACK = 'the user said:'
 const AUTO_DENIED = 'denied by a built-in Claude Code safety check'
 const SCRIPT_CALL_DENIED = /^Permission denied for \S+: +/
 
@@ -86,10 +89,6 @@ function textOf(content: unknown): string {
     : ''
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
-
 /** `ourDeny`: the message Orca's hook sent, so only that text, bare or behind Code Mode's prefix, is
  *  credited to Orca. */
 export function claudeToolClose(result: ClaudeToolResult, ourDeny: string | null): ClaudeToolClose {
@@ -104,6 +103,16 @@ export function claudeToolClose(result: ClaudeToolResult, ourDeny: string | null
     return 'user-denied'
   }
   return result.text.includes(AUTO_DENIED) ? 'auto-denied' : 'other'
+}
+
+/** A person's plain No or Esc, which tells Claude to stop and wait; a No with feedback ("the user
+ *  said:") keeps the turn going (Claude 2.1.352). */
+export function claudeUserStoppedTurn(result: ClaudeToolResult): boolean {
+  return (
+    claudeToolClose(result, null) === 'user-denied' &&
+    result.text.includes(USER_STOPPED) &&
+    !result.text.includes(USER_FEEDBACK)
+  )
 }
 
 /** Whether Claude took Orca's hook answer for this call. Its record of the hook decision says so

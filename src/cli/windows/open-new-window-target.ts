@@ -11,11 +11,7 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../shared/workspace/identity/workspace-scope'
-import type {
-  RuntimeRepoList,
-  RuntimeWorktreeListResult,
-  RuntimeWorktreeRecord
-} from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeRepoList } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
 import { RuntimeClient } from '../runtime/client'
@@ -31,8 +27,10 @@ import {
   toProjectClaim,
   toWorkspaceClaim
 } from './open-target-matchers'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { ShownWorktree } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
 
-function labelOfWorktree(wt: RuntimeWorktreeRecord): string {
+function labelOfWorktree(wt: ShownWorktree): string {
   return wt.displayName || stripBranchPrefix(wt.branch) || wt.id
 }
 
@@ -41,10 +39,10 @@ async function tryResolveWorktreeShow(
   selector: string,
   cwd: string,
   hostFilter: ExecutionHostId | null
-): Promise<RuntimeWorktreeRecord | null> {
+): Promise<ShownWorktree | null> {
   try {
     const normalized = await normalizeWorktreeSelectorForCaller(selector, cwd, client)
-    const shown = await client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
+    const shown = await client.call('worktree.show', {
       worktree: normalized,
       matchFolderWorkspaces: true
     })
@@ -173,7 +171,8 @@ export async function resolveOpenNewWindowClaim(params: {
     if (shown) {
       return { claim: toWorkspaceClaim(shown), label: labelOfWorktree(shown) }
     }
-    const { worktrees } = (await client.call<RuntimeWorktreeListResult>('worktree.list')).result
+    const { worktrees } = (await client.call<RpcResultByMethod['worktree.list']>('worktree.list'))
+      .result
     const matched = matchWorktrees(worktrees, explicitWorktree, cwd, hostFilter)
     if (matched.length === 0) {
       throw new RuntimeClientError('selector_not_found', `Workspace not found: ${explicitWorktree}`)
@@ -202,7 +201,8 @@ export async function resolveOpenNewWindowClaim(params: {
     if (shown) {
       return { claim: toWorkspaceClaim(shown), label: labelOfWorktree(shown) }
     }
-    const { worktrees } = (await client.call<RuntimeWorktreeListResult>('worktree.list')).result
+    const { worktrees } = (await client.call<RpcResultByMethod['worktree.list']>('worktree.list'))
+      .result
     const matched = matchWorktrees(worktrees, positionalTarget, cwd, hostFilter)
     if (matched.length === 1) {
       return { claim: toWorkspaceClaim(matched[0]), label: labelOfWorktree(matched[0]) }
@@ -215,7 +215,7 @@ export async function resolveOpenNewWindowClaim(params: {
 
   const [{ result: repoList }, { result: worktreeList }] = await Promise.all([
     client.call<RuntimeRepoList>('repo.list'),
-    client.call<RuntimeWorktreeListResult>('worktree.list')
+    client.call<RpcResultByMethod['worktree.list']>('worktree.list')
   ])
   const matchedRepos = matchRepos(repoList.repos, positionalTarget, cwd, hostFilter)
   const matchedWorktrees = matchWorktrees(worktreeList.worktrees, positionalTarget, cwd, hostFilter)

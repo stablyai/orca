@@ -1,5 +1,4 @@
 import React from 'react'
-import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { Unplug } from 'lucide-react'
 import {
   DropdownMenu,
@@ -9,114 +8,119 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { wslSetVersion2Command } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { useWslHostsAcceptNewWork } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { moveWslBridgeDistro } from '@/components/wsl-move/wsl-bridge-move-distro'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
+import type { WslBridgeOfflineProject } from './OfflineWslProject'
+import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
 import {
   refreshWslBridgeDistroRegistry,
-  useWslBridgeDistroRegistry
-} from '@/components/wsl-move/wsl-bridge-distro-registry'
-import {
-  wslBridgeOfflineNextStep,
-  type WslBridgeOfflineNextStep
-} from '@/components/wsl-move/wsl-bridge-offline'
+  useWslBridgeDistroRegistryWatch
+} from './wsl-bridge-distro-registry'
 import {
   handleRepoHeaderActionPointerDown,
+  stopNestedWorktreeCardBubble,
   stopRepoHeaderKeyboardToggle
 } from '@/components/sidebar/worktree-list/rows/header-event-guards'
 
+export function wslBridgeOfflineTitle(
+  { distro, drive }: Pick<WslBridgeOfflineProject, 'distro' | 'drive'>,
+  t: Translate
+): string {
+  return drive
+    ? t('wslMove.offline.driveTitle', 'Offline: opened through {{distro}}', { distro })
+    : t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', { distro })
+}
+
 /**
- * A leftover bridge project (a repo, or a folder group's workspaces) once the bridge is offline: no
- * terminals, agents, Git or files here. The menu always offers Remove, plus the step that brings it
- * back: convert WSL 1, turn WSL hosts on, or Move. While moves are paused it offers no step. The
- * text comes from `why`, the header's own wording for that same step. Opening the menu re-reads
- * the WSL registry (never wsl.exe), so it never starts the distro. `only` preselects the move.
+ * The offline project's menu around `children` as its trigger: the one step that brings it back
+ * (see `WslBridgeOfflineNextStep`), and always Remove. Every step but Restart also names the way
+ * back to Windows: WSL hosts off, then restart. It reads the WSL registry (never wsl.exe), so it
+ * never starts the distro.
  */
-export function WslBridgeOfflineIndicator({
-  distro,
-  why,
-  only,
-  onRemove
+export function WslBridgeOfflineMenu({
+  project,
+  align = 'start',
+  children
 }: {
-  distro: string
-  why: (step: WslBridgeOfflineNextStep) => string
-  only: () => WslMoveRowRef | readonly WslMoveRowRef[]
-  onRemove: () => void
+  project: WslBridgeOfflineProject
+  align?: 'start' | 'end'
+  children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const registry = useWslBridgeDistroRegistry((s) => s.registry)
-  const settingOn = useAppStoreKey('settings', (settings) => isWslHostsSettingOn(settings))
-  const acceptsNewWork = useWslHostsAcceptNewWork()
-  const step = wslBridgeOfflineNextStep({ distro, registry, settingOn, acceptsNewWork })
-  const title = t('wslMove.offline.title', 'Offline: opened from Windows in {{distro}}', {
-    distro
-  })
-  const hint = why(step)
+  const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
+  const actions = useWslBridgeOfflineActions(step, project)
+  useWslBridgeDistroRegistryWatch()
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          data-repo-header-action=""
-          data-repo-wsl-bridge-offline=""
-          className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground"
-          aria-label={title}
-          onKeyDown={stopRepoHeaderKeyboardToggle}
-          onPointerDown={handleRepoHeaderActionPointerDown}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <Unplug className="size-3.5" aria-hidden="true" />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-w-72">
+      <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenuContent
+        align={align}
+        className="max-w-72"
+        // React bubbles through the portal, and a card around the mark would open its workspace.
+        onClick={stopNestedWorktreeCardBubble}
+        onPointerDown={stopNestedWorktreeCardBubble}
+        onDoubleClick={stopNestedWorktreeCardBubble}
+        onKeyDown={stopNestedWorktreeCardBubble}
+      >
         <DropdownMenuLabel>
           <div className="flex flex-col gap-1">
-            <div className="font-medium">{title}</div>
-            <div className="text-xs font-normal text-muted-foreground">{hint}</div>
+            <div className="font-medium">{wslBridgeOfflineTitle(project, t)}</div>
+            <div className="text-xs font-normal text-muted-foreground">{why}</div>
+            {moveStatus ? (
+              <div className="line-clamp-6 text-xs font-normal wrap-anywhere text-muted-foreground">
+                {moveStatus}
+              </div>
+            ) : null}
+            {step !== 'restart' ? (
+              <div className="text-xs font-normal text-muted-foreground">
+                {t(
+                  'wslMove.offline.wayBack',
+                  'To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Orca.'
+                )}
+              </div>
+            ) : null}
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        {step === 'convert' ? (
-          <>
-            <DropdownMenuItem
-              onSelect={() =>
-                void copyClipboardText({
-                  text: wslSetVersion2Command(distro),
-                  failureMessage: t('browser.grabToast.copyFailed', "Couldn't copy"),
-                  successMessage: t('wslMove.removalNotice.copied', 'Command copied')
-                })
-              }
-            >
-              {t('wslMove.offline.copyCommand', 'Copy {{command}}', {
-                command: wslSetVersion2Command(distro)
-              })}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => void refreshWslBridgeDistroRegistry({ fresh: true })}>
-              {t('wslMove.removalNotice.checkAgain', 'Check again')}
-            </DropdownMenuItem>
-          </>
-        ) : step === 'turn-on' ? (
-          <DropdownMenuItem
-            onSelect={() =>
-              void useAppStore.getState().updateSettings({ experimentalWslHosts: true })
-            }
-          >
-            {t('wslMove.removalNotice.turnOn', 'Turn on WSL hosts')}
+        {actions.map((action) => (
+          <DropdownMenuItem key={action.id} onSelect={() => void action.run()}>
+            {action.label}
           </DropdownMenuItem>
-        ) : step === 'move' ? (
-          <DropdownMenuItem onSelect={() => void moveWslBridgeDistro(distro, only())}>
-            {t('wslMove.offline.move', 'Move to {{distro}} host…', { distro })}
+        ))}
+        {step !== 'restart' ? (
+          <DropdownMenuItem onSelect={openWslHostsSetting}>
+            {t('wslMove.offline.openSettings', 'Open WSL hosts settings')}
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuItem variant="destructive" onSelect={onRemove}>
+        <DropdownMenuItem variant="destructive" onSelect={project.onRemove}>
           {t('wslMove.offline.remove', 'Remove from Orca…')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+/**
+ * A leftover bridge project (a repo, or a folder group's workspaces) once the bridge is offline: no
+ * terminals, agents, Git or files here. On its header, or on a card with no project header above.
+ */
+export function WslBridgeOfflineIndicator(project: WslBridgeOfflineProject): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <WslBridgeOfflineMenu project={project}>
+      <button
+        type="button"
+        data-repo-header-action=""
+        data-repo-wsl-bridge-offline=""
+        className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground"
+        aria-label={wslBridgeOfflineTitle(project, t)}
+        onKeyDown={stopRepoHeaderKeyboardToggle}
+        onPointerDown={handleRepoHeaderActionPointerDown}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <Unplug className="size-3.5" aria-hidden="true" />
+      </button>
+    </WslBridgeOfflineMenu>
   )
 }

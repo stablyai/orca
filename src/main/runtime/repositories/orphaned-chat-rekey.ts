@@ -21,12 +21,12 @@ export function planOrphanedChatRekeys(
   repo: LedgerRepo,
   identity: string | null
 ): [string, string][] {
-  const oldIds = new Set(
+  const byRepoId = new Map(
     atLocation
       .filter((tombstone) => tombstone.identity === identity)
-      .map((tombstone) => tombstone.repoId)
+      .map((tombstone) => [tombstone.repoId, tombstone])
   )
-  if (oldIds.size === 0) {
+  if (byRepoId.size === 0) {
     return []
   }
   const hostId = getRepoExecutionHostId(repo)
@@ -36,11 +36,8 @@ export function planOrphanedChatRekeys(
   const moves: [string, string][] = []
   for (const { location } of records) {
     const { workspaceId } = location
-    if (
-      location.executionHostId !== hostId ||
-      !oldIds.has(getRepoIdFromWorktreeId(workspaceId)) ||
-      seen.has(workspaceId)
-    ) {
+    const removed = byRepoId.get(getRepoIdFromWorktreeId(workspaceId))
+    if (location.executionHostId !== hostId || removed === undefined || seen.has(workspaceId)) {
       continue
     }
     seen.add(workspaceId)
@@ -48,7 +45,8 @@ export function planOrphanedChatRekeys(
     if (!worktreePath) {
       continue
     }
-    if (normalizeRuntimePathForComparison(worktreePath) === wanted) {
+    const chatPath = normalizeRuntimePathForComparison(worktreePath)
+    if (chatPath === wanted || chatPath === normalizeRuntimePathForComparison(removed.path)) {
       moves.push([workspaceId, rootId])
     } else if (!isFolderRepo(repo) && !isFolderWorkspaceInstanceId(workspaceId)) {
       moves.push([workspaceId, composeWorktreeId(repo.id, worktreePath)])

@@ -1,6 +1,7 @@
 import { readdir } from 'node:fs/promises'
 import type { OrcaRuntimeService } from '../../orca-runtime'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import { listenForPairedServerAsksIfWanted } from '../../orchestration/federation/paired-server-asks/paired-server-ask-listening'
 import { createStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
@@ -11,13 +12,11 @@ import {
 import {
   legacyCompanionsPresent,
   legacyFilePresent
-} from '../../../native-chat/agent-session-journal/journal-legacy-retirement-files'
+} from '../../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-files'
 
-type ServingRuntime = Pick<
-  OrcaRuntimeService,
-  'openAgentSessionRecordStore' | 'startPullRequestWatches'
-> &
-  Parameters<typeof listenForPairedServerAsksIfWanted>[0]
+type ServingRuntime = Pick<OrcaRuntimeService, 'openAgentSessionRecordStore'> & {
+  parts: { commands: Pick<RuntimeCommands, 'startPullRequestWatches'> }
+} & Parameters<typeof listenForPairedServerAsksIfWanted>[0]
 
 const ABANDONED_DOMAIN_IMPORT_DIR_PATTERN = /^\.journal-domain-import-[1-9][0-9]*-[A-Za-z0-9]{6}$/
 
@@ -84,11 +83,11 @@ export function agentSessionRecordStoreHostServing(runtime: ServingRuntime): voi
     return
   }
   startOldChatHistoryCleanup(runtime)
-  runtime.startPullRequestWatches({ admit: true })
+  runtime.parts.commands.startPullRequestWatches({ admit: true })
   listenForPairedServerAsksIfWanted(runtime)
   // Desktop and headless hosts both serve through here; a naming home a crash or a failed removal
   // left may hold a copy of the agent's login, whatever the naming settings now say.
-  void import('../../../acp/text-task/acp-text-task-homes-at-launch')
+  void import('../../../agent-acp/acp-text-task-homes-at-launch')
     .then(({ sweepAcpTextTaskHomesAtLaunch }) => sweepAcpTextTaskHomesAtLaunch())
     .catch((error: unknown) => console.warn('[acp-text-task] Launch sweep failed:', error))
 }

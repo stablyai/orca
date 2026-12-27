@@ -9,7 +9,7 @@ import {
   automationCopyLaunchSetup,
   automationLaunchWorkspace
 } from './automation-launch-surface'
-import { toast } from 'sonner'
+import { showAutomationValidationError } from './automation-validation'
 import type {
   Automation,
   AutomationCreateInput,
@@ -156,7 +156,8 @@ export async function saveOrcaAutomation(
       }))
     : currentAutomation?.runContext
   if (targetEdited && !runContext) {
-    toast.error(
+    showAutomationValidationError(
+      local,
       translate(
         'auto.components.automations.AutomationsPage.32534e7c9c',
         'Choose an available workspace before saving.'

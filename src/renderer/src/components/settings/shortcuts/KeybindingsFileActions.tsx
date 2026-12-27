@@ -1,12 +1,7 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import React from 'react'
 import { ChevronDown, Code2, ExternalLink, FileText, FolderOpen, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { revealFloatingWorkspacePanel } from '../../floating-terminal/workspace/floating-workspace-panel-reveal'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -16,8 +11,9 @@ import {
   DropdownMenuTrigger
 } from '../../ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { floatingWorkspaceUnavailableReason } from '@/components/floating-terminal/workspace/floating-workspace-availability'
 import { appStoreActions } from '@/store/actions'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { useEditConfigFileInOrca } from '../config-file/use-edit-config-file-in-orca'
 
 function openFailureMessage(reason: string, t: Translate): string {
   switch (reason) {
@@ -51,33 +47,7 @@ export function KeybindingsFileActions(): React.JSX.Element {
   const openKeybindingsFile = appStoreActions.openKeybindingsFile
   const revealKeybindingsFile = appStoreActions.revealKeybindingsFile
   const reloadKeybindings = appStoreActions.reloadKeybindings
-  const openFiles = useAppStoreKey('openFiles')
-  const openFile = appStoreActions.openFile
-  const closeFile = appStoreActions.closeFile
-  const updateSettings = appStoreActions.updateSettings
-  const floatingTerminalEnabled = useAppStoreKey(
-    'settings',
-    (settings) => settings?.floatingTerminalEnabled === true
-  )
-  const floatingTerminalToggleFrameRef = React.useRef<number | null>(null)
-
-  const cancelFloatingTerminalToggleFrame = React.useCallback((): void => {
-    if (floatingTerminalToggleFrameRef.current === null) {
-      return
-    }
-    cancelAnimationFrame(floatingTerminalToggleFrameRef.current)
-    floatingTerminalToggleFrameRef.current = null
-  }, [])
-
-  const setActionsRootNode = React.useCallback(
-    (node: HTMLDivElement | null): void => {
-      // Cancel this control’s deferred floating-terminal toggle on detach.
-      if (!node) {
-        cancelFloatingTerminalToggleFrame()
-      }
-    },
-    [cancelFloatingTerminalToggleFrame]
-  )
+  const editInOrca = useEditConfigFileInOrca()
 
   const prepareKeybindingsPath = async (): Promise<string | null> => {
     const snapshot = await ensureKeybindingsFile()
@@ -85,57 +55,26 @@ export function KeybindingsFileActions(): React.JSX.Element {
   }
 
   const editKeybindingsInOrca = async (): Promise<void> => {
-    // The editor opens in the floating workspace, which a browser tab cannot host.
-    const unavailable = floatingWorkspaceUnavailableReason()
-    if (unavailable) {
-      toast.info(unavailable)
-      return
-    }
     try {
-      const filePath = await prepareKeybindingsPath()
-      if (!filePath) {
-        toast.error(
-          t(
-            'auto.components.settings.KeybindingsFileActions.cdf794f46d',
-            'Keybindings file is not available.'
+      await editInOrca('keybindings.json', async () => {
+        const filePath = await prepareKeybindingsPath()
+        if (!filePath) {
+          toast.error(
+            t(
+              'auto.components.settings.KeybindingsFileActions.cdf794f46d',
+              'Keybindings file is not available.'
+            )
           )
-        )
-        return
-      }
-      const existingFile = openFiles.find(
-        (file) => file.filePath === filePath && file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-      )
-      if (existingFile && !existingFile.isDirty) {
-        // Reopen clean error tabs so a prior failed read can retry.
-        closeFile(existingFile.id)
-      }
-      openFile(
-        {
-          filePath,
-          relativePath: 'keybindings.json',
-          worktreeId: FLOATING_TERMINAL_WORKTREE_ID,
-          language: detectLanguage('keybindings.json'),
-          mode: 'edit',
-          runtimeEnvironmentId: null
-        },
-        { preview: false, suppressActiveRuntimeFallback: true }
-      )
-      if (!floatingTerminalEnabled) {
-        await updateSettings({ floatingTerminalEnabled: true })
-      }
-      cancelFloatingTerminalToggleFrame()
-      floatingTerminalToggleFrameRef.current = requestAnimationFrame(() => {
-        floatingTerminalToggleFrameRef.current = null
-        revealFloatingWorkspacePanel(useAppStore.getState())
+        }
+        return filePath
       })
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.KeybindingsFileActions.dd532a01ce',
-              'Failed to open keybindings in Orca.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.KeybindingsFileActions.dd532a01ce',
+            'Failed to open keybindings in Orca.'
+          )
       )
     }
   }
@@ -162,21 +101,17 @@ export function KeybindingsFileActions(): React.JSX.Element {
       }
     } catch (error) {
       toast.error(
-        error instanceof Error
-          ? error.message
-          : t(
-              'auto.components.settings.KeybindingsFileActions.c5886a31cc',
-              'Failed to open external editor.'
-            )
+        readIpcErrorDetail(error) ??
+          t(
+            'auto.components.settings.KeybindingsFileActions.c5886a31cc',
+            'Failed to open external editor.'
+          )
       )
     }
   }
 
   return (
-    <div
-      ref={setActionsRootNode}
-      className="inline-flex shrink-0 overflow-hidden rounded-md border border-border bg-background shadow-xs"
-    >
+    <div className="inline-flex shrink-0 overflow-hidden rounded-md border border-border bg-background shadow-xs">
       <Button
         type="button"
         variant="ghost"

@@ -5,6 +5,15 @@ export type ClaudeBillableTokens = ClaudeUsageTokenTotals & {
   longContext?: ClaudeUsageTokenTotals
 }
 
+export function totalClaudeTokens(
+  tokens: Pick<
+    ClaudeUsageTokenTotals,
+    'inputTokens' | 'outputTokens' | 'cacheReadTokens' | 'cacheWriteTokens'
+  >
+): number {
+  return tokens.inputTokens + tokens.outputTokens + tokens.cacheReadTokens + tokens.cacheWriteTokens
+}
+
 export function addTokenTotals(
   left: ClaudeUsageTokenTotals,
   right: ClaudeUsageTokenTotals,

@@ -1,4 +1,3 @@
-import { globSync } from 'node:fs'
 import { defaultExclude } from 'vitest/config'
 
 // Why one constant: the cross-version-wire job runs this directory, so a new file there runs with no list to update.
@@ -9,6 +8,7 @@ export const UNIT_INCLUDE = [
   'src/**/*.test.tsx',
   'config/scripts/**/*.test.ts',
   'config/scripts/**/*.test.mjs',
+  'config/oxlint-plugins/**/*.test.mjs',
   'tests/tools/**/*.test.mjs',
   'tests/e2e/**/*.unit.test.ts'
 ]
@@ -26,10 +26,7 @@ export const UNIT_SETUP_FILES = [
   'config/scripts/test-runtime/environment/vitest-headless-emulator-preload.ts'
 ]
 
-export const UNIT_EXCLUDE = [...defaultExclude, `${CROSS_VERSION_WIRE_DIR}**`]
+// xterm's own tests run under src/packages/xterm/vitest.config.mts.
+export const VENDORED_XTERM_TESTS = 'src/packages/xterm/**'
 
-export function discoverUnitFiles(root = process.cwd()) {
-  return globSync(UNIT_INCLUDE, { cwd: root, exclude: UNIT_EXCLUDE })
-    .map((file) => file.replaceAll('\\', '/'))
-    .sort()
-}
+export const UNIT_EXCLUDE = [...defaultExclude, `${CROSS_VERSION_WIRE_DIR}**`, VENDORED_XTERM_TESTS]

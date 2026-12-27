@@ -3,20 +3,26 @@
 // non-needs-you open items, Closed pages, counts, item links, worker joins and `.git/HEAD` reads.
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChangeKind, BotChangeScope } from '../../../../../shared/bots/bot-change-scope'
-import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/bot-items'
-import { mergeNamedBotItems } from '../../../../../shared/bots/bot-item-merge'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import { botItemsNoticeParts } from '../../../../../shared/bots/bot-items-notice-parts'
+import type {
+  BotChangeKind,
+  BotChangeScope
+} from '../../../../../shared/bots/core/bot-change-scope'
+import { BOT_ITEM_LIMITS, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import { mergeNamedBotItems } from '../../../../../shared/bots/items/bot-item-merge'
+import type { BotItemsListRead } from '../../../../../shared/bots/items/bot-item-schema'
+import { botItemsNoticeParts } from '../../../../../shared/bots/items/bot-items-notice-parts'
 import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
 import {
   createBotHostRead,
   useBotHostRead,
   type BotHostRead,
   type BotHostReadState
-} from '@/components/bots/use-bot-host-read'
-import { useBotHostReadState } from '@/components/bots/use-bot-host-read-state'
-import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/bot-items-kept-cache'
+} from '@/components/bots/hosts/use-bot-host-read'
+import {
+  useBotHostReadPending,
+  useBotHostReadState
+} from '@/components/bots/hosts/use-bot-host-read-state'
+import { KEPT_COMPACT_ITEM_LISTS } from '@/components/bots/items/list/bot-items-kept-cache'
 
 export type BotNeedsYouItemsRead = BotItemsListRead
 
@@ -105,7 +111,8 @@ export function useBotNeedsYouItems(
   retry: () => void
 } {
   const read = useBotHostRead(needsYouItemsRead, bot, undefined, NEEDS_YOU_ITEMS_KINDS, rereadHeld)
-  return { read, ...useBotHostReadState(needsYouItemsRead, bot) }
+  const pending = useBotHostReadPending(needsYouItemsRead, bot)
+  return { read, ...useBotHostReadState(needsYouItemsRead, bot), pending }
 }
 
 /** Whether `read` is the bot's Needs you list as of now, without subscribing. */
@@ -117,6 +124,11 @@ export function isBotNeedsYouItemsReadCurrent(bot: BotRef, read: BotNeedsYouItem
     !needsYouItemsRead.pending(key) &&
     !needsYouItemsRead.refreshFailed(key)
   )
+}
+
+export function currentBotNeedsYouItems(bot: BotRef): BotNeedsYouItemsRead | null {
+  const read = needsYouItemsRead.snapshot(botRefKey(bot))
+  return read && isBotNeedsYouItemsReadCurrent(bot, read) ? read : null
 }
 
 /** The bot's Needs you items as Activity last read them, without subscribing; null until read. */

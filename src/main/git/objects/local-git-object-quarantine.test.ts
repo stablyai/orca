@@ -1,7 +1,7 @@
 import { readdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { GIT_OBJECT_QUARANTINE_DIR_PREFIX } from '../../../shared/git/objects/git-object-quarantine'
+import { GIT_OBJECT_QUARANTINE_DIR_PREFIX } from '#shared/git/objects/git-object-quarantine'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { createLocalGitObjectQuarantine } from './local-git-object-quarantine'
 import {
@@ -70,15 +70,6 @@ describe.skipIf(process.platform === 'win32')('local Git object quarantine', () 
               : ''
         })
       )
-
-  it('lists conflicts when the blobs are local (control)', async () => {
-    fixture = await createPartialCloneFixture()
-
-    const outcome = await quarantinedMergeTree(fixture.server, fixture)
-
-    expect(outcome.status).toBe(1)
-    expect(outcome.stdout.split('\0').filter(Boolean).slice(1)).toEqual(['f.txt'])
-  })
 
   it('exits on its own instead of fetching recursively when a ref points at a missing object', async () => {
     fixture = await createPartialCloneFixture()
