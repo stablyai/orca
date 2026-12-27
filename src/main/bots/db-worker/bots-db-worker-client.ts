@@ -87,6 +87,8 @@ export class BotsDbWorkerClient {
     BotsDbWorkerRequest,
     BotsDbWorkerResponse
   > | null
+  private writerNonDisplayInFlight = 0
+  private readerReady = false
   private readonly writerOpenedInodes = new Map<string, string>()
   private readSlackIntentsEnabled?: () => boolean
 
@@ -125,11 +127,21 @@ export class BotsDbWorkerClient {
       args,
       ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
     })
-    const inodeKey =
-      store === 'items' && isBotItemsReadOnlyOp(op) ? this.writerOpenedInodes.get(path) : undefined
+    const display = store === 'items' && isBotItemsReadOnlyOp(op)
+    const inodeKey = display ? this.writerOpenedInodes.get(path) : undefined
+    if (!this.readQueue?.isWarm) {
+      this.readerReady = false
+    }
+    if (!display) {
+      this.writerNonDisplayInFlight++
+    }
     let response: BotsDbWorkerResponse | undefined
     try {
-      if (this.readQueue && inodeKey && (this.queue.isBusy || this.readQueue.isWarm)) {
+      if (
+        this.readQueue &&
+        inodeKey &&
+        (this.writerNonDisplayInFlight > 0 || this.queue.isRetiring || this.readerReady)
+      ) {
         try {
           const read = await this.readQueue.dispatch(
             (id) => ({ ...buildRequest(id), inodeKey }),
@@ -138,6 +150,7 @@ export class BotsDbWorkerClient {
             undefined,
             true
           )
+          this.readerReady = this.readQueue.isWarm
           if (
             this.writerOpenedInodes.get(path) === inodeKey &&
             (read.ok || (!read.fallbackToWriter && read.code))
@@ -145,6 +158,7 @@ export class BotsDbWorkerClient {
             response = read
           }
         } catch (error) {
+          this.readerReady = false
           if (signal?.aborted) {
             throw error
           }
@@ -171,6 +185,10 @@ export class BotsDbWorkerClient {
         throw new Error(`The bots DB worker didn't answer ${store}.${op}: ${message}`)
       }
       throw error instanceof BotItemError ? error : unavailable(message)
+    } finally {
+      if (!display) {
+        this.writerNonDisplayInFlight--
+      }
     }
     if (response.ok) {
       if (response.pendingWaitingAsks?.length && !this.queue.isBusy) {
@@ -192,9 +210,7 @@ export class BotsDbWorkerClient {
     inodeKey: string | undefined,
     pending: readonly PendingWaitingAsk[]
   ): void {
-    if (this.queue.isBusy || pending.length === 0) {
-      return
-    }
+    this.writerNonDisplayInFlight++
     void this.queue
       .dispatch(
         (id) => ({
@@ -208,6 +224,9 @@ export class BotsDbWorkerClient {
         this.timeoutMs
       )
       .catch(() => {})
+      .finally(() => {
+        this.writerNonDisplayInFlight--
+      })
   }
 
   /** The items store in `path`, every call answered by the worker. */
@@ -232,6 +251,7 @@ export class BotsDbWorkerClient {
   }
 
   dispose(): void {
+    this.readerReady = false
     this.readQueue?.dispose()
     this.queue.dispose()
   }
