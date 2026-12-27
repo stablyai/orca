@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { isRecord } from '#shared/validation/record'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { OPENCODE_LAUNCH_EFFORTS } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-opencode'
 
@@ -39,15 +40,23 @@ export function resolveOpenCodeLaunchModelConfig(options: {
       return null
     }
     const config = parsed.data
+    // OpenCode replaces a legacy `build` entry with the native one, dropping its permissions.
+    const definesLegacyBuild = [config.agent, config.mode].some(
+      (agents) => isRecord(agents) && Object.hasOwn(agents, 'build')
+    )
     // An agent's own model beats the root one; `build` is OpenCode's default when the probe names none.
-    const primaryAgent = options.primaryAgent ?? 'build'
+    const primaryAgent = options.primaryAgent ?? (definesLegacyBuild ? undefined : 'build')
     return JSON.stringify({
       ...config,
       model,
-      agents: {
-        ...config.agents,
-        [primaryAgent]: { ...config.agents?.[primaryAgent], model }
-      }
+      ...(primaryAgent
+        ? {
+            agents: {
+              ...config.agents,
+              [primaryAgent]: { ...config.agents?.[primaryAgent], model }
+            }
+          }
+        : {})
     })
   } catch {
     return null
