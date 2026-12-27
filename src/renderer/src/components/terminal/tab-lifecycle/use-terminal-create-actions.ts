@@ -56,7 +56,7 @@ export function useTerminalCreateActions(controller: TerminalColdActivationContr
         return
       }
       if (!shellOverride && targetGroupId) {
-        void openNewTerminalTabInActiveWorkspace(targetGroupId)
+        void openNewTerminalTabInActiveWorkspace(targetGroupId, { allowExternalTerminal: true })
         return
       }
       const openBuiltInTab = (): void => {

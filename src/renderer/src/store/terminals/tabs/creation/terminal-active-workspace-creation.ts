@@ -15,10 +15,10 @@ export function createActiveWorkspaceTerminalActions(
   get: AppStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
-    openNewTerminalTabInActiveWorkspace: async (groupId) => {
+    openNewTerminalTabInActiveWorkspace: async (groupId, options) => {
       const worktreeId = get().activeWorktreeId
       if (worktreeId) {
-        await openNewTerminalTabInWorkspace(get, worktreeId, groupId)
+        await openNewTerminalTabInWorkspace(get, worktreeId, groupId, options)
       }
     }
   }
@@ -28,9 +28,9 @@ export async function openNewTerminalTabInWorkspace(
   get: AppStoreGet,
   worktreeId: string,
   groupId?: string,
-  options: { split?: TabSplitTarget; shell?: string } = {}
+  options: { split?: TabSplitTarget; shell?: string; allowExternalTerminal?: boolean } = {}
 ): Promise<void> {
-  const { split, shell } = options
+  const { split, shell, allowExternalTerminal = false } = options
   const state = get()
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
@@ -81,7 +81,12 @@ export async function openNewTerminalTabInWorkspace(
   if (isWebClientLocation() && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {
     return
   }
-  if (!split && !shell && (await tryOpenExternalTerminalForWorkspace(state, worktreeId))) {
+  if (
+    allowExternalTerminal &&
+    !split &&
+    !shell &&
+    (await tryOpenExternalTerminalForWorkspace(state, worktreeId))
+  ) {
     return
   }
   const terminal = get().createTab(worktreeId, groupId, shell, split ? { split } : undefined)

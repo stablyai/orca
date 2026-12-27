@@ -280,7 +280,7 @@ export function resolveExternalEditorExecutable(
     : resolveEditorCliCommand(trimmed, platform, fileExists)
 }
 
-function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): ChildProcess {
+export function startExternalEditorProcess(launchSpec: ExternalEditorLaunchSpec): ChildProcess {
   const detachedOptions = {
     detached: true,
     stdio: 'ignore',

@@ -22,7 +22,10 @@ import {
   launchExternalEditor,
   resolveExternalEditorLaunchSpec
 } from '../../external-editors/external-editor-launch'
-import { resolveExternalTerminalLaunchSpec } from '../../external-editors/external-terminal-launch'
+import {
+  launchExternalTerminal,
+  resolveExternalTerminalLaunchSpec
+} from '../../external-editors/external-terminal-launch'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
@@ -103,6 +106,9 @@ async function openInExternalTerminal(
   core: ShellCorePort,
   request: ShellOpenExternalTerminalRequest
 ): Promise<ShellOpenLocalPathResult> {
+  if (core.getExternalTerminalMode?.() !== 'external') {
+    return { ok: false, reason: 'launch-failed' }
+  }
   const command = core.getExternalTerminalCommand?.()?.trim() ?? ''
   if (!command) {
     return { ok: false, reason: 'launch-failed' }
@@ -111,14 +117,12 @@ async function openInExternalTerminal(
   if (!target.ok) {
     return target
   }
-  const launchSpec = resolveExternalTerminalLaunchSpec(command, target.path, {
-    wslSharePath: target.sharePath
-  })
+  const launchSpec = resolveExternalTerminalLaunchSpec(command, target.path)
   if (!launchSpec) {
     return { ok: false, reason: 'launch-failed' }
   }
   try {
-    await launchExternalEditor(launchSpec)
+    await launchExternalTerminal(launchSpec)
     return { ok: true }
   } catch {
     return { ok: false, reason: 'launch-failed' }

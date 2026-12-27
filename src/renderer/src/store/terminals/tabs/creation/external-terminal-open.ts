@@ -27,10 +27,12 @@ export function resolveLocalWorkspacePath(
     const folder = selectFolderWorkspaces(state).find(
       (workspace) => workspace.id === parsed.folderWorkspaceId
     )
-    return folder?.folderPath?.trim() || null
+    const folderPath = folder?.folderPath
+    return folderPath && folderPath.trim().length > 0 ? folderPath : null
   }
   const worktree = getIndexedWorktreeMap(selectWorktreesByRepo(state)).get(worktreeId)
-  return worktree?.path?.trim() || null
+  const worktreePath = worktree?.path
+  return worktreePath && worktreePath.trim().length > 0 ? worktreePath : null
 }
 
 /**

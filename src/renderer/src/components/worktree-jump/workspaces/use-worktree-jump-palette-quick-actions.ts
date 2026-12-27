@@ -174,7 +174,8 @@ export function useWorktreeJumpPaletteQuickActions({
         openNewBrowserTab: openNewBrowserTabInActiveWorkspace,
         openBrowserUrl: openBrowserUrlAction,
         openNewMarkdownFile: openNewMarkdownInActiveWorkspace,
-        openNewTerminalTab: openNewTerminalTabInActiveWorkspace,
+        openNewTerminalTab: (groupId) =>
+          openNewTerminalTabInActiveWorkspace(groupId, { allowExternalTerminal: true }),
         openCreateWorkspace: openCreateWorkspaceAction,
         deleteActiveWorkspace: deleteActiveWorkspaceAction,
         openAddQuickCommand: openAddQuickCommandAction

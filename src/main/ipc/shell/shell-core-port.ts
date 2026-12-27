@@ -3,6 +3,7 @@ import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-
 import { extractUncShareHost, normalizeUncHostKey } from '../../../shared/file-access/unc-host'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { OpenInApplication } from '../../../shared/ui-chrome/ui-chrome-types'
+import type { ExternalTerminalMode } from '#shared/terminal/external-terminal-settings'
 import {
   isDeviceNamespacePath,
   isNetworkSharePath
@@ -18,6 +19,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 
 export type ShellCorePort = {
   getOpenInApplications(): readonly OpenInApplication[] | undefined
+  getExternalTerminalMode?(): ExternalTerminalMode | undefined
   getExternalTerminalCommand?(): string | undefined
   permitNetworkPaths(paths: readonly string[]): Promise<readonly boolean[]>
   getSshTarget(connectionId: string): Promise<SshTarget | undefined> | SshTarget | undefined
@@ -31,6 +33,7 @@ type ShellHandlerStore = Pick<Store, 'getSshTarget' | 'getSettings'> &
 export function createStoreShellCorePort(store: ShellHandlerStore): ShellCorePort {
   return {
     getOpenInApplications: () => store.getSettings().openInApplications,
+    getExternalTerminalMode: () => store.getSettings().externalTerminalMode,
     getExternalTerminalCommand: () => store.getSettings().externalTerminalCommand,
     permitNetworkPaths: async (paths) => {
       const allowedUncHosts = store.getSettings().allowedUncHosts
