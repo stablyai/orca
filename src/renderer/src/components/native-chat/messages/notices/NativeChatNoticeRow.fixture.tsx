@@ -25,7 +25,7 @@ import {
 import {
   BOT_OFFLINE_SKILLS_FRAME_KIND,
   botOfflineSkillsText
-} from '../../../../../../shared/native-chat/transcript/notices/bot-offline-skills-notice'
+} from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
 import {
   CODEX_MODEL_REROUTE_FRAME_KIND,
   codexModelRerouteText

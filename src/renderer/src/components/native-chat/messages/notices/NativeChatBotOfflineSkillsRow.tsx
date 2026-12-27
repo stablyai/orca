@@ -5,7 +5,7 @@ import {
   BOT_OFFLINE_SKILLS_ON_DRIVE_COPY,
   botOfflineSkillsLines,
   type BotOfflineSkillsNotice
-} from '../../../../../../shared/native-chat/transcript/notices/bot-offline-skills-notice'
+} from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
 
 export function NativeChatBotOfflineSkillsRow({
   notice

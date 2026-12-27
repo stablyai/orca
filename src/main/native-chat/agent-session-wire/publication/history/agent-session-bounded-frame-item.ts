@@ -11,7 +11,7 @@ import { ANTIGRAVITY_PREDICTION_PERMISSION_DENIED_FRAME_KIND } from '../../../..
 import { isTaskListProviderFrame } from '../../../../../shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { AGENT_ACCOUNT_SWITCH_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-account-switch-notice'
 import { AGENT_PERMISSION_NEXT_MESSAGE_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/agent-permission-next-message-notice'
-import { BOT_OFFLINE_SKILLS_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/bot-offline-skills-notice'
+import { BOT_OFFLINE_SKILLS_FRAME_KIND } from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
 import { CLAUDE_MODEL_FALLBACK_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
 import { CLAUDE_SUCCESS_RESULT_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/claude-unchecked-actions-result'
 import { CODEX_MODEL_REROUTE_FRAME_KIND } from '../../../../../shared/native-chat/transcript/notices/codex-model-reroute'
