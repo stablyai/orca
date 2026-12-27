@@ -1,5 +1,8 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { errorMessage } from '#shared/errors/error-message'
+import type { GitHubProjectMutationResult } from '#shared/github/projects/project-result-types'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { projectViewErrorMessage } from '../auth-errors/project-view-error-copy'
 import type {
   GitHubIssueType,
@@ -7,6 +10,11 @@ import type {
   GitHubProjectRow
 } from '../../../../../shared/github/projects/project-types'
 import { appStoreActions } from '@/store/actions'
+
+const rejectedResult = (error: unknown): GitHubProjectMutationResult => ({
+  ok: false,
+  error: { type: 'unknown', message: readIpcErrorDetail(error) ?? errorMessage(error) }
+})
 
 export function useProjectRowMutations(currentCacheKey: string | null) {
   const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
@@ -21,7 +29,7 @@ export function useProjectRowMutations(currentCacheKey: string | null) {
       const result = await patchProjectIssueOrPr(currentCacheKey, row.id, {
         ...(add.length ? { addAssignees: add } : {}),
         ...(remove.length ? { removeAssignees: remove } : {})
-      })
+      }).catch(rejectedResult)
       if (!result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }
@@ -36,7 +44,7 @@ export function useProjectRowMutations(currentCacheKey: string | null) {
       const result = await patchProjectIssueOrPr(currentCacheKey, row.id, {
         ...(add.length ? { addLabels: add } : {}),
         ...(remove.length ? { removeLabels: remove } : {})
-      })
+      }).catch(rejectedResult)
       if (!result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }
@@ -48,7 +56,9 @@ export function useProjectRowMutations(currentCacheKey: string | null) {
       if (!currentCacheKey) {
         return
       }
-      const result = await patchProjectRowIssueType(currentCacheKey, row.id, issueType)
+      const result = await patchProjectRowIssueType(currentCacheKey, row.id, issueType).catch(
+        rejectedResult
+      )
       if (!result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }
