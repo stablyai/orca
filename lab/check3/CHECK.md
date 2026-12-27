@@ -11,10 +11,10 @@ Written before any measured job. Study 2 measured commit `9bb20dbc2fe`. Since th
 
 Four, in every round, on the same machine:
 
-| Name                | What it is                                                                                                                         |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `nodeNew`, `bunNew` | Node and Bun, both built from the ARM pull request's merge commit: main with #82799, plus the arm64 switch. Commit: `MERGE_COMMIT` |
-| `nodeOld`, `bunOld` | The very programs Study 2 measured (run 52034973670): its Node, and its Bun with #82799 (`bunkw`)                                  |
+| Name                | What it is                                                                                                                                                                                    |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nodeNew`, `bunNew` | Node and Bun, both built from the ARM pull request's merge commit: main with #82799, plus the arm64 switch. Commit: `7a85a625d2d10fdd98d2276317900c0809248c22` (#86510 on main `c1b8dbdee9b`) |
+| `nodeOld`, `bunOld` | The very programs Study 2 measured (run 52034973670): its Node, and its Bun with #82799 (`bunkw`)                                                                                             |
 
 The old pair is there because #86051 changes Node as well. It shows directly how far each of them moved, on the same machine in the same round. The client is built from the merge commit and is the same for all four.
 

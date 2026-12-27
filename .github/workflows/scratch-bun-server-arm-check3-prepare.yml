@@ -15,7 +15,7 @@ env:
   DO_NOT_TRACK: '1'
   TARGET: linux-arm64-glibc
   # The commit under test. Nothing from this scratch branch goes into the servers.
-  FEATURE: MERGE_COMMIT
+  FEATURE: 7a85a625d2d10fdd98d2276317900c0809248c22
 jobs:
   build:
     runs-on: ubuntu-24.04-arm
