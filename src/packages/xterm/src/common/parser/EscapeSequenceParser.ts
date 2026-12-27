@@ -499,7 +499,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
    * the interrupted async handler might continue its work in the future messing
    * up the terminal state even further.
    */
-  public reset(): void {
+  public reset(discardContinuation = false): void {
     this.currentState = this.initialState;
     this._oscParser.reset();
     this._dcsParser.reset();
@@ -511,7 +511,7 @@ export class EscapeSequenceParser extends Disposable implements IEscapeSequenceP
     // Here the RESET type indicates, that the next parse call will
     // ignore any saved stack, instead continues sync with next codepoint from GROUND
     if (this._parseStack.state !== ParserStackType.NONE) {
-      this._parseStack.state = ParserStackType.RESET;
+      this._parseStack.state = discardContinuation ? ParserStackType.NONE : ParserStackType.RESET;
       this._parseStack.handlers = []; // also release handlers ref
     }
   }

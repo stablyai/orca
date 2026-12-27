@@ -142,7 +142,7 @@ export class GroundRun {
       return start;
     }
     const buffer = this._bufferService.buffer;
-    const cols = this._bufferService.cols;
+    let cols = this._bufferService.cols;
     const plainReset = attr.extended.ext === 0;
     const wraparound = this._coreService.decPrivateModes.wraparound;
     let x = buffer.x;
@@ -181,6 +181,7 @@ export class GroundRun {
             break;
           }
           cells = line._data;
+          cols = this._bufferService.cols;
           x = 0;
           continue;
         }
@@ -221,6 +222,7 @@ export class GroundRun {
             break;
           }
           cells = line._data;
+          cols = this._bufferService.cols;
           x = 0;
         }
         const at = x * 3;
@@ -243,13 +245,15 @@ export class GroundRun {
             clearSplitCell(cells, x, fg, bg);
           }
         }
-        this._dirtyRows.markDirty(buffer.y);
         buffer.x = x;
         if (code === 0x0a) {
           attr.fg = fg;
           attr.bg = bg;
+          // lineFeed marks both rows and can synchronously trigger a resize.
           this._handler.lineFeed();
+          cols = this._bufferService.cols;
         } else {
+          this._dirtyRows.markDirty(buffer.y);
           buffer.x = code === 0x0d ? 0 : buffer.nextStop(x);
         }
         x = buffer.x;

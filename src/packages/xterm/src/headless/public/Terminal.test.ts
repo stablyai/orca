@@ -243,6 +243,61 @@ describe('Headless API Tests', function (): void {
       deepStrictEqual(calls, ['\x1b[0n']);
     });
 
+    // Orca: resize flushes writes, including from a parser event.
+    it('keeps a large decode buffer private through a resize and a nested terminal write', async () => {
+      const other = new Terminal({ allowProposedApi: true });
+      try {
+        other.parser.registerCsiHandler({ final: 'm' }, () => Promise.resolve(true));
+        const nested = new Promise<void>(resolve => {
+          const listener = term.onBell(() => {
+            listener.dispose();
+            term.resize(40, 5);
+            other.input('x');
+            other.write('\x1b[0mB'.padEnd(17000, '\0'), resolve);
+          });
+        });
+        await Promise.all([writeSync('\x07A'.padEnd(17000, '\0')), nested]);
+        lineEquals(0, 'A');
+        strictEqual(other.buffer.active.getLine(0)!.translateToString(true), 'B');
+      } finally {
+        other.dispose();
+      }
+    });
+
+    it('does not replay a partially printed chunk after a handler throws', async () => {
+      const handler = term.parser.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      term.input('x');
+      throws(() => term.write('a\x1b[0m'), /handler/);
+      handler.dispose();
+      term.resize(40, 5);
+      await writeSync('b');
+      lineEquals(0, 'ab');
+    });
+
+    it('keeps each character once when a line feed listener resizes during a write', async () => {
+      term.resize(20, 8);
+      const listener = term.onLineFeed(() => {
+        listener.dispose();
+        term.resize(5, 8);
+      });
+      await writeSync('test\r\nabcdefghij');
+      lineEquals(0, 'test');
+      lineEquals(1, 'abcde');
+      lineEquals(2, 'fghij');
+    });
+
+    it('wraps the rest of the write at the new width after a scroll listener resizes', async () => {
+      term.resize(10, 2);
+      await writeSync('\x1b[2;10H.');
+      const listener = term.onScroll(() => {
+        listener.dispose();
+        term.resize(4, 2);
+      });
+      await writeSync('abcdefgh');
+      lineEquals(2, 'abcd');
+      lineEquals(3, 'efgh');
+    });
+
     it('onLineFeed', async () => {
       let callCount = 0;
       term.onLineFeed(() => callCount++);

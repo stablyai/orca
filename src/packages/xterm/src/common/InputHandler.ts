@@ -450,57 +450,67 @@ export class InputHandler extends Disposable implements IInputHandler {
     let start = 0;
     const wasPaused = this._parseStack.paused;
 
-    if (wasPaused) {
-      // assumption: _parseBuffer never mutates between async calls
-      if (result = this._parser.parse(this._parseBuffer, this._parseStack.decodedLength, promiseResult)) {
-        this._logSlowResolvingAsync(result);
-        return result;
-      }
-      cursorStartX = this._parseStack.cursorStartX;
-      cursorStartY = this._parseStack.cursorStartY;
-      this._parseStack.paused = false;
-      if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
-        start = this._parseStack.position + Constants.MAX_PARSEBUFFER_LENGTH;
-      }
-    }
-
-    // Log debug data, the log level gate is to prevent extra work in this hot path
-    if (this._logService.logLevel <= LogLevelEnum.DEBUG) {
-      this._logService.debug(`parsing data ${typeof data === 'string' ? ` "${data}"` : ` "${Array.prototype.map.call(data, e => String.fromCharCode(e)).join('')}"`}`);
-    }
-    if (this._logService.logLevel === LogLevelEnum.TRACE) {
-      this._logService.trace(`parsing data (codes)`, typeof data === 'string'
-        ? data.split('').map(e => e.charCodeAt(0))
-        : data
-      );
-    }
-
-    // Clear the dirty row service so we know which lines changed as a result of parsing
-    // Important: do not clear between async calls, otherwise we lost pending update information.
-    if (!wasPaused) {
-      this._dirtyRowTracker.clearRange();
-    }
-
-    // process big data in smaller chunks
-    if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
-      for (let i = start; i < data.length; i += Constants.MAX_PARSEBUFFER_LENGTH) {
-        const end = i + Constants.MAX_PARSEBUFFER_LENGTH < data.length ? i + Constants.MAX_PARSEBUFFER_LENGTH : data.length;
-        const len = this._decode(typeof data === 'string' ? data.substring(i, end) : data.subarray(i, end));
-        if (result = this._parser.parse(this._parseBuffer, len)) {
-          this._preserveStack(cursorStartX, cursorStartY, len, i);
+    try {
+      if (wasPaused) {
+        // assumption: _parseBuffer never mutates between async calls
+        if (result = this._parser.parse(this._parseBuffer, this._parseStack.decodedLength, promiseResult)) {
           this._logSlowResolvingAsync(result);
           return result;
         }
+        cursorStartX = this._parseStack.cursorStartX;
+        cursorStartY = this._parseStack.cursorStartY;
+        this._parseStack.paused = false;
+        if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
+          start = this._parseStack.position + Constants.MAX_PARSEBUFFER_LENGTH;
+        }
       }
-    } else {
+
+      // Log debug data, the log level gate is to prevent extra work in this hot path
+      if (this._logService.logLevel <= LogLevelEnum.DEBUG) {
+        this._logService.debug(`parsing data ${typeof data === 'string' ? ` "${data}"` : ` "${Array.prototype.map.call(data, e => String.fromCharCode(e)).join('')}"`}`);
+      }
+      if (this._logService.logLevel === LogLevelEnum.TRACE) {
+        this._logService.trace(`parsing data (codes)`, typeof data === 'string'
+          ? data.split('').map(e => e.charCodeAt(0))
+          : data
+        );
+      }
+
+      // Clear the dirty row service so we know which lines changed as a result of parsing
+      // Important: do not clear between async calls, otherwise we lost pending update information.
       if (!wasPaused) {
-        const len = this._decode(data);
-        if (result = this._parser.parse(this._parseBuffer, len)) {
-          this._preserveStack(cursorStartX, cursorStartY, len, 0);
-          this._logSlowResolvingAsync(result);
-          return result;
+        this._dirtyRowTracker.clearRange();
+      }
+
+      // process big data in smaller chunks
+      if (data.length > Constants.MAX_PARSEBUFFER_LENGTH) {
+        for (let i = start; i < data.length; i += Constants.MAX_PARSEBUFFER_LENGTH) {
+          const end = i + Constants.MAX_PARSEBUFFER_LENGTH < data.length ? i + Constants.MAX_PARSEBUFFER_LENGTH : data.length;
+          const len = this._decode(typeof data === 'string' ? data.substring(i, end) : data.subarray(i, end));
+          if (result = this._parser.parse(this._parseBuffer, len)) {
+            this._preserveStack(cursorStartX, cursorStartY, len, i);
+            this._logSlowResolvingAsync(result);
+            return result;
+          }
+        }
+      } else {
+        if (!wasPaused) {
+          const len = this._decode(data);
+          if (result = this._parser.parse(this._parseBuffer, len)) {
+            this._preserveStack(cursorStartX, cursorStartY, len, 0);
+            this._logSlowResolvingAsync(result);
+            return result;
+          }
         }
       }
+    } catch (error) {
+      // Orca: the queue drops this chunk, so the next write must not resume either parser stack.
+      this._parseStack.paused = false;
+      this._parser.reset(true);
+      if (__HEADLESS_FAST_PATH__) {
+        this._parseBuffer = releaseParseBuffer(this._parseBuffer);
+      }
+      throw error;
     }
 
     // Orca: a paused handler still owns the decoded chunk until its final continuation.
@@ -529,7 +539,7 @@ export class InputHandler extends Disposable implements IInputHandler {
     let chWidth: number;
     const charset = this._charsetService.charset;
     const screenReaderMode = this._optionsService.rawOptions.screenReaderMode;
-    const cols = this._bufferService.cols;
+    let cols = this._bufferService.cols;
     const wraparoundMode = this._coreService.decPrivateModes.wraparound;
     const insertMode = this._coreService.modes.insertMode;
     const curAttr = this._curAttrData;
@@ -625,9 +635,11 @@ export class InputHandler extends Disposable implements IInputHandler {
               oldCol, 0, oldWidth, false);
           }
           // clear left over cells to the right
-          while (oldCol < cols) {
+          while (oldCol < cols && oldCol < oldRow.length) {
             oldRow.setCellFromCodepoint(oldCol++, 0, 1, curAttr);
           }
+          // Orca: a scroll listener may have resized the terminal.
+          cols = this._bufferService.cols;
         } else {
           this._activeBuffer.x = cols - 1;
           if (chWidth === 2) {
