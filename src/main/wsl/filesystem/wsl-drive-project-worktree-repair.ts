@@ -25,6 +25,7 @@ import {
 } from '../../git/worktrees/removal/worktree-prune-guard'
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import type { WslDriveProjectDeps } from './wsl-drive-project-windows-git'
+import type { DistroFolderAnswer } from './wsl-drive-unc-mounts'
 
 export type WslDriveProjectRepairDeps = Pick<WslDriveProjectDeps, 'runWindowsGit'> & {
   getProjects: () => readonly Pick<Project, 'id' | 'sourceRepoIds'>[]
@@ -36,10 +37,10 @@ export type WslDriveProjectRepairDeps = Pick<WslDriveProjectDeps, 'runWindowsGit
   /** The Windows spelling of a path on a drive the distro says it mounts; else null. Default: `/mnt/<x>`. */
   drivePathOf?: (linuxPath: string) => string | null
   /** Whether the running distro has a folder of its own there, though `drivePath` was worked out. */
-  isDistroFolder?: IsDistroFolder
+  askDistroFolder?: AskDistroFolder
 }
 
-export type IsDistroFolder = (linuxPath: string, drivePath: string) => Promise<boolean>
+export type AskDistroFolder = (linuxPath: string, drivePath: string) => Promise<DistroFolderAnswer>
 
 // Windows paths compare without case or slash style.
 const sameWindowsPath = (a: string, b: string): boolean =>
@@ -81,35 +82,37 @@ export type WslDriveWorktreeRecord = {
 export async function formerDriveWorktree(
   { entry, link }: { entry: string; link: string },
   checkFolder: (worktreeDir: string) => Promise<WorktreeFolderCheck>,
-  isDistroFolder: IsDistroFolder
-): Promise<Pick<WslDriveWorktreeRecord, 'drivePath' | 'backlink'> | null> {
+  askDistroFolder: AskDistroFolder
+): Promise<Pick<WslDriveWorktreeRecord, 'drivePath' | 'backlink'> | 'unknown' | null> {
   const linuxPath = link.replace(/\/\.git$/, '')
   const drivePath = toWindowsWslDrivePath(linuxPath)
   const folder = drivePath ? await checkFolder(drivePath) : null
   const backlink = folder?.state === 'present' ? folder.link : null
   const back = backlink && toWindowsWslDrivePath(backlink)
-  return drivePath &&
-    backlink &&
-    back &&
-    sameWindowsPath(back, entry) &&
-    !(await isDistroFolder(linuxPath, drivePath))
-    ? { drivePath, backlink }
-    : null
+  if (!drivePath || !backlink || !back || !sameWindowsPath(back, entry)) {
+    return null
+  }
+  const answer = await askDistroFolder(linuxPath, drivePath)
+  return answer === 'unknown' ? answer : answer === 'own' ? null : { drivePath, backlink }
 }
 
 async function driveWorktreeOf(
   { entry, link }: { entry: string; link: string },
   checkFolder: (worktreeDir: string) => Promise<WorktreeFolderCheck>,
   drivePathOf: (linuxPath: string) => string | null,
-  isDistroFolder: IsDistroFolder | undefined
+  askDistroFolder: AskDistroFolder | undefined
 ): Promise<
   Pick<WslDriveWorktreeRecord, 'drivePath' | 'backlink'> | WslWorktreeRepairBlockedRecord['reason']
 > {
   // A worktree inside the distro has no drive path Git for Windows can name.
   const linuxPath = link.replace(/\/\.git$/, '')
   const drivePath = drivePathOf(linuxPath)
-  if (!drivePath || (await isDistroFolder?.(linuxPath, drivePath))) {
+  const answer = drivePath ? await askDistroFolder?.(linuxPath, drivePath) : 'own'
+  if (!drivePath || answer === 'own') {
     return 'out-of-reach'
+  }
+  if (answer === 'unknown') {
+    return 'unreadable'
   }
   const folder = await checkFolder(drivePath)
   if (folder.state !== 'present') {
@@ -125,7 +128,7 @@ async function driveWorktreeOf(
 export async function checkWslAuthoredWorktreeRecords(
   deps: Pick<
     WslDriveProjectRepairDeps,
-    'readWorktreeRecords' | 'checkFolder' | 'drivePathOf' | 'isDistroFolder'
+    'readWorktreeRecords' | 'checkFolder' | 'drivePathOf' | 'askDistroFolder'
   >,
   commonDir: string
 ): Promise<{ reachable: WslDriveWorktreeRecord[]; blocked: WslWorktreeRepairBlockedRecord[] }> {
@@ -133,12 +136,13 @@ export async function checkWslAuthoredWorktreeRecords(
   const reachable: WslDriveWorktreeRecord[] = []
   const blocked: WslWorktreeRepairBlockedRecord[] = []
   for (const record of await wslRecords(deps, commonDir)) {
-    const found = await driveWorktreeOf(record, checkFolder, drivePathOf, deps.isDistroFolder)
+    const found = await driveWorktreeOf(record, checkFolder, drivePathOf, deps.askDistroFolder)
     const formerly =
-      typeof found === 'string' && deps.isDistroFolder
-        ? await formerDriveWorktree(record, checkFolder, deps.isDistroFolder)
+      typeof found === 'string' && deps.askDistroFolder
+        ? await formerDriveWorktree(record, checkFolder, deps.askDistroFolder)
         : null
-    const worktree = formerly ?? found
+    // Not told apart, it is neither repaired nor called the distro's own.
+    const worktree = formerly === 'unknown' ? 'unreadable' : (formerly ?? found)
     if (typeof worktree === 'string') {
       blocked.push({ path: record.link.replace(/\/\.git$/, ''), reason: worktree })
     } else {

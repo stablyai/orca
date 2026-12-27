@@ -201,7 +201,7 @@ describe('repairWslDriveProjectWorktrees', () => {
           {
             ...deps,
             drivePathOf: (path) => windowsDrivePathOf(path, mounts),
-            isDistroFolder: async () => false
+            askDistroFolder: async () => 'not-own'
           },
           request
         )
@@ -224,10 +224,29 @@ describe('repairWslDriveProjectWorktrees', () => {
       const { deps, records, runWindowsGit } = fixture([live('wt-a')])
       expect(
         await repairWslDriveProjectWorktrees(
-          { ...deps, drivePathOf: () => drivePath, isDistroFolder: async () => true },
+          { ...deps, drivePathOf: () => drivePath, askDistroFolder: async () => 'own' },
           request
         )
       ).toEqual({ outcome: 'repaired', repaired: 0, skipped: ['/mnt/c/src/wt-a'] })
+      expect(repairCalls(runWindowsGit)).toEqual([])
+      expect(records[0].link).toBe('/mnt/c/src/wt-a/.git')
+    }
+  )
+
+  it.each([null, 'C:\\src\\wt-a'])(
+    'changes nothing when the distro can’t place one, and never calls it the distro’s own (%s)',
+    async (drivePath) => {
+      const { deps, records, runWindowsGit } = fixture([live('wt-a')])
+      expect(
+        await repairWslDriveProjectWorktrees(
+          { ...deps, drivePathOf: () => drivePath, askDistroFolder: async () => 'unknown' },
+          request
+        )
+      ).toEqual({
+        outcome: 'blocked',
+        createdBy: 'wsl-git',
+        records: [{ path: '/mnt/c/src/wt-a', reason: 'unreadable' }]
+      })
       expect(repairCalls(runWindowsGit)).toEqual([])
       expect(records[0].link).toBe('/mnt/c/src/wt-a/.git')
     }

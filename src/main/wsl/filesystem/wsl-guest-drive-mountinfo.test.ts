@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as ProcessHost from '@orca/process-host'
 import { expect, it, vi } from 'vitest'
-import { isDistroFolder, linuxPathOf, windowsDrivePathOf } from './wsl-drive-unc-mounts'
+import { askDistroFolder, linuxPathOf, windowsDrivePathOf } from './wsl-drive-unc-mounts'
 import { parseWindowsDriveMountInfoWithNested } from './wsl-guest-drive-mountinfo'
 
 vi.mock('../discovery/wsl-background-distro-gate', () => ({
@@ -76,10 +76,10 @@ it.skipIf(process.platform === 'win32')(
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-distro-folder-')))
     try {
       symlinkSync(join(root, 'loop'), join(root, 'loop'))
-      const isOwn = (path: string) => isDistroFolder('Ubuntu', join(root, path), 'D:\\wt', [])
-      expect(await isOwn('')).toBe(true)
-      expect(await isOwn('loop/wt')).toBe(true)
-      expect(await isOwn("it's gone/wt")).toBe(false)
+      const ask = (path: string) => askDistroFolder('Ubuntu', join(root, path), 'D:\\wt', [])
+      expect(await ask('')).toBe('own')
+      expect(await ask('loop/wt')).toBe('unknown')
+      expect(await ask("it's gone/wt")).toBe('not-own')
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

@@ -30,7 +30,7 @@ import {
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
 import type { WslDistroRunningState } from '../../discovery/wsl-background-distro-gate'
-import { formerDriveWorktree, type IsDistroFolder } from '../wsl-drive-project-worktree-repair'
+import { formerDriveWorktree, type AskDistroFolder } from '../wsl-drive-project-worktree-repair'
 import { windowsGitAvailable, type WslDriveProjectDeps } from '../wsl-drive-project-windows-git'
 import { checkDistroWorktree, type DistroWorktreeCheckDeps } from './distro-worktree-move-check'
 import { openChatIds, savedCheckouts, type SavedWorktreeState } from './distro-worktree-saved-state'
@@ -48,7 +48,10 @@ export type DistroWorktreeMovePlanDeps = Pick<
     ) => ReturnType<DistroWorktreeCheckDeps['checkDistroFolder']>
     /** A Linux path the distro mounts a Windows drive at, as Windows names it; null inside the distro. */
     drivePathOf: (distro: string, linuxPath: string) => string | null | Promise<string | null>
-    isDistroFolder: (distro: string, ...paths: Parameters<IsDistroFolder>) => Promise<boolean>
+    askDistroFolder: (
+      distro: string,
+      ...paths: Parameters<AskDistroFolder>
+    ) => ReturnType<AskDistroFolder>
     /** Whether a worktree folder on a Windows drive is there, and the link in its `.git` file. */
     checkFolder?: (worktreeDir: string) => Promise<WorktreeFolderCheck>
     /** Each record under `<commonDir>/worktrees`: its folder (`entry`) and its `gitdir` link. */
@@ -234,13 +237,7 @@ async function checkRepo(
       return stopped
     }
     // Repair is for those on a drive; which ones are is known only once the distro runs.
-    const drivePath = await deps.drivePathOf(distro, path)
-    if (
-      (drivePath !== null && !(await deps.isDistroFolder(distro, path, drivePath))) ||
-      (await formerDriveWorktree({ entry, link }, driveFolderCheck(deps), (...paths) =>
-        deps.isDistroFolder(distro, ...paths)
-      ))
-    ) {
+    if (await isOnDrive(deps, distro, { entry, link })) {
       continue
     }
     let check: DistroWorktreeMoveCheck
@@ -267,6 +264,27 @@ async function checkRepo(
     worktrees.push({ repoIds, repoPath: repo.path, entry, check })
   }
   return { recordedPaths, worktrees }
+}
+
+/** Throws when the distro can't tell: calling it either would be a claim, and it may be in use. */
+async function isOnDrive(
+  deps: DistroWorktreeMovePlanDeps,
+  distro: string,
+  record: { entry: string; link: string }
+): Promise<boolean> {
+  const ask: AskDistroFolder = async (...paths) => {
+    const answer = await deps.askDistroFolder(distro, ...paths)
+    if (answer === 'unknown') {
+      throw new Error(`distro_worktree_place_unknown: ${paths[0]}`)
+    }
+    return answer
+  }
+  const path = folderOf(record.link)
+  const drivePath = await deps.drivePathOf(distro, path)
+  return (
+    (drivePath !== null && (await ask(path, drivePath)) === 'not-own') ||
+    (await formerDriveWorktree(record, driveFolderCheck(deps), ask)) !== null
+  )
 }
 
 /** A drive mapped into a distro is never read: it would start that distro. */

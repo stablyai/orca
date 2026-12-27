@@ -64,19 +64,21 @@ export async function readRunningDistroDriveMounts(
 
 const MISSING = 'missing'
 
+/** `own`: the distro has a folder of its own there. `not-own`: nothing, or the drive's folder. */
+export type DistroFolderAnswer = 'own' | 'not-own' | 'unknown'
+
 /**
- * Whether a distro seen running has a folder of its own at `linuxPath`; false when nothing is there
- * or it is the drive folder `drivePath`. True when it can't be told. Never starts the distro, and
- * asks only when no mount of the drive answers.
+ * Whether what a distro seen running has at `linuxPath` is its own or the drive folder `drivePath`.
+ * Never starts the distro, and asks only when no mount of the drive answers.
  */
-export async function isDistroFolder(
+export async function askDistroFolder(
   distro: string,
   linuxPath: string,
   drivePath: string,
   mounts: readonly WindowsDriveMount[]
-): Promise<boolean> {
+): Promise<DistroFolderAnswer> {
   if (linuxPathIsWindowsDriveFolder(linuxPath, drivePath, mounts)) {
-    return false
+    return 'not-own'
   }
   if (
     (await readWslDistroRunningState(distro, { startedAfter: performance.now() })) !== 'running'
@@ -95,10 +97,14 @@ export async function isDistroFolder(
       'else false; fi'
     ].join('\n')
   )
-  return (
-    found === null ||
-    (found.trim() !== MISSING && !linuxPathIsWindowsDriveFolder(found.trim(), drivePath, mounts))
-  )
+  const folder = found?.trim()
+  if (folder === MISSING) {
+    return 'not-own'
+  }
+  if (!folder?.startsWith('/')) {
+    return 'unknown'
+  }
+  return linuxPathIsWindowsDriveFolder(folder, drivePath, mounts) ? 'not-own' : 'own'
 }
 
 /** True when the innermost mount holding `path`'s folder is the whole drive `windowsPath` names. */
