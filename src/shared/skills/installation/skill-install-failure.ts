@@ -94,9 +94,14 @@ export function classifySkillInstallFailureCode(code: string): SkillInstallFailu
     // No Orca version installs over plain SSH, so updating can't fix this refusal.
     code.includes('ssh-relay-unavailable') ||
     code.includes('name-invalid') ||
+    code.includes('selection-') ||
     code.includes('wsl-unavailable')
   ) {
     return { category: 'admission', code, retryable: false }
+  }
+  // Checked after compatibility and admission so bundle-scoped refusals keep those categories.
+  if (code.startsWith('skill-bundle-')) {
+    return { category: 'archive', code, retryable: false }
   }
   if (
     code.startsWith('skill-install-') ||
