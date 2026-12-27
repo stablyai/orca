@@ -60,7 +60,7 @@ export function useTabStripActivation({
       // A drag that comes back to its start must not close the tab.
       let leftClickRange = false
       const onPointerMove = (moveEvent: PointerEvent): void => {
-        leftClickRange ||= isDragged(moveEvent)
+        leftClickRange = leftClickRange || isDragged(moveEvent)
       }
       const startsClose = onShiftClickRef.current !== undefined && isTabCloseClick(event)
       if (startsClose) {
