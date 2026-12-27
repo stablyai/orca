@@ -200,13 +200,14 @@ export async function verifyAdminRequest(
       return verified
     }
   }
-  return op === LOOKUP_OP ? verifyLookup(env, token, raw) : null
+  return op === LOOKUP_OP ? verifyLookup(env, token, op, raw) : null
 }
 
 // A key another signer also uses is ignored: its holder could sign that signer's ops.
 async function verifyLookup(
   env: Env,
   token: string,
+  op: AdminOp,
   raw: ArrayBuffer
 ): Promise<VerifiedAdmin | null> {
   const [key] = signingKeys(env.LOOKUP_SIGNING_KEY)
@@ -219,7 +220,7 @@ async function verifyLookup(
   if (!key || !env.LOOKUP_ISSUER || others.includes(key)) {
     return null
   }
-  const verified = await verifyWith(token, key, env.LOOKUP_ISSUER, LOOKUP_OP, raw, true)
+  const verified = await verifyWith(token, key, env.LOOKUP_ISSUER, op, raw, true)
   return verified?.replay ? { ...verified, replay: { ...verified.replay, lookup: true } } : null
 }
 

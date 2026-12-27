@@ -178,6 +178,8 @@ describe('erasure index admin ops', () => {
       const token = await sign({ op, body: JSON.stringify(body), ...lookup })
       expect([op, (await e.call(op, body, token)).status]).toEqual([op, 401])
     }
+    // Both ops take the same body, so a list token must not pass on the erase route.
+    expect((await e.call('erase-user-index', user, await listed())).status).toBe(401)
     expect((await e.call('list-hosts', user)).body).toMatchObject({ relayHostIds: [HOST] })
   })
 
