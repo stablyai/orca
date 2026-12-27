@@ -33,7 +33,8 @@ export function homeWslHosts(
 
 /** A relayed host whose rows its desktop can't send in one reply: Home shows it unavailable. */
 export const HOME_ROWS_TOO_LARGE = 'too-large'
-export type HomeWslHostRows = WorktreeCatalogRows | typeof HOME_ROWS_TOO_LARGE
+type SeenRows = WorktreeCatalogRows & { deletesSeen: number }
+export type HomeWslHostRows = SeenRows | typeof HOME_ROWS_TOO_LARGE
 
 /** One WSL host Home reads, and the one desktop it reads it through. */
 export type HomeWslHostPick = { desktopHostId: string; host: MobileRelayHost }
@@ -109,7 +110,7 @@ type Added = {
   wslWorkspaces?: {
     hostId: MobileRelayHost['hostId']
     installationId?: string
-    readAt?: number
+    deletesSeen?: number
     rows: readonly Worktree[]
   }[]
   agents: HomeAgentEntry[]
@@ -199,7 +200,6 @@ export function withWslHostAgents(
     }
     const hostRows = snapshot === HOME_ROWS_TOO_LARGE ? snapshot : snapshot.worktrees
     const runtimeId = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.runtimeId
-    const readAt = snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.readAt
     const ownAgents = info.agents
     const desktopLive = direct
       ? liveHostAgents(info, direct.hostStates[desktopHostId]) !== undefined
@@ -258,7 +258,7 @@ export function withWslHostAgents(
       sum.wslWorkspaces.push({
         hostId: host.hostId,
         ...(host.installationId ? { installationId: host.installationId } : {}),
-        readAt,
+        deletesSeen: snapshot === HOME_ROWS_TOO_LARGE ? undefined : snapshot.deletesSeen,
         rows: listed
       })
     }

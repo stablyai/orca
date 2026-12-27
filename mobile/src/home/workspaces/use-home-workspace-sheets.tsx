@@ -15,12 +15,13 @@ import type { HostRowSheets, RowPress } from '../../host-screen/host-screen-view
 import { runAfterInteractions } from '../../platform/after-interactions'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
+import { acceptDelete } from '../../worktree/catalog/accepted-deletes'
 import { listedWorkspaces, type HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
 
-/** Each until its computer accepted the delete; only a list read after that may show it again. */
+/** Each with its accepted delete's number, Infinity until then; only a list read after it may show the row. */
 type HiddenRows = ReadonlyMap<string, number>
 /** By computer, the rows its deletes have taken. */
 type TakenRows = Readonly<Record<string, HiddenRows>>
@@ -61,12 +62,12 @@ function stillTaken(taken: TakenRows, { sortedHosts, worktreeInfo }: MobileHomeD
     if (paired && !info?.rows) {
       continue
     }
-    const readAt = new Map<string, number>()
+    const seen = new Map<string, number>()
     for (const row of paired && info ? listedWorkspaces(info) : []) {
       const list = info?.wslWorkspaces?.find(({ hostId }) => hostId === row.hostId) ?? info
-      readAt.set(getWorktreeRowIdentity(row), list?.readAt ?? 0)
+      seen.set(getWorktreeRowIdentity(row), list?.deletesSeen ?? 0)
     }
-    const kept = [...hidden].filter(([row, until]) => (readAt.get(row) ?? NaN) <= until)
+    const kept = [...hidden].filter(([row, until]) => (seen.get(row) ?? until) < until)
     if (kept.length < hidden.size) {
       left = withHidden(left, hostId, kept)
     }
@@ -161,7 +162,7 @@ export function useHomeWorkspaceSheets(
   }, [])
   const onRowTaken = useCallback((hostId: string, row: Worktree, isTaken: boolean | 'deleted') => {
     const key = getWorktreeRowIdentity(row)
-    const until = isTaken === 'deleted' ? Date.now() : Infinity
+    const until = isTaken === 'deleted' ? acceptDelete() : Infinity
     setTaken((all) => {
       const others = [...(all[hostId] ?? [])].filter(([other]) => other !== key)
       return withHidden(all, hostId, isTaken ? [...others, [key, until]] : others)

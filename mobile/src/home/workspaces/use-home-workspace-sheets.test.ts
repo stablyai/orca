@@ -5,6 +5,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HostRowSheets } from '../../host-screen/host-screen-view'
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { acceptedDeletes } from '../../worktree/catalog/accepted-deletes'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
@@ -80,9 +81,13 @@ const swipeOnB = () =>
   })
 const deleteOnB = (isTaken: boolean | 'deleted', deleted = row) =>
   act(() => page.mounted.get('b')?.onRowTaken('b', deleted, isTaken))
-/** B's list lands: read `began` ms after now, so a negative one was out before. */
-const listOnB = (rows: Worktree[], began: number, more?: Partial<HostWorktreeInfo>) => {
-  infos = { ...infos, b: { ...lists('b', rows), readAt: Date.now() + began, ...more } }
+/** B's list lands, from a read that began after `seen` accepted deletes: all of them unless given. */
+const listOnB = (
+  rows: Worktree[],
+  seen = acceptedDeletes(),
+  more?: Partial<HostWorktreeInfo>
+) => {
+  infos = { ...infos, b: { ...lists('b', rows), deletesSeen: seen, ...more } }
   act(() => renderer?.update(createElement(Home)))
 }
 
@@ -124,12 +129,13 @@ it('shows a row again when its accepted delete fails before the next list', asyn
   await swipeOnB()
   deleteOnB(true)
   // A script may run for minutes; no list shows the row meanwhile.
-  listOnB([row], 0)
+  listOnB([row])
   expect(listed('b')).toEqual([])
+  const before = acceptedDeletes()
   deleteOnB('deleted')
-  listOnB([row], -1000)
+  listOnB([row], before)
   expect(listed('b')).toEqual([])
-  listOnB([row], 1000)
+  listOnB([row])
   expect(listed('b')).toEqual([row])
   expect(home.taken).toEqual({})
 })
@@ -137,7 +143,7 @@ it('shows a row again when its accepted delete fails before the next list', asyn
 it('keeps quick deletes hidden until a list read after them, though an earlier read was replaced', async () => {
   const other = { ...row, worktreeId: 'repo-1::/w/other' }
   await swipeOnB()
-  listOnB([row, other], -1000)
+  listOnB([row, other])
   deleteOnB(true)
   deleteOnB(true, other)
   deleteOnB('deleted')
@@ -147,35 +153,37 @@ it('keeps quick deletes hidden until a list read after them, though an earlier r
   await redraw()
   expect(listed('b')).toEqual([])
   // The first is gone; the second failed.
-  listOnB([other], 1000)
+  listOnB([other])
   expect(listed('b')).toEqual([other])
 })
 
 it('keeps a deleted row hidden through a failed read, and lets the next good one decide', async () => {
   await swipeOnB()
+  const before = acceptedDeletes()
   deleteOnB(true)
   deleteOnB('deleted')
-  // A failed read keeps the last list and when it was read.
-  listOnB([row], -1000, { catalogUnavailable: true, staleCounts: true })
+  // A failed read keeps the last list.
+  listOnB([row], before, { catalogUnavailable: true, staleCounts: true })
   expect(listed('b')).toEqual([])
-  listOnB([row], 1000)
+  listOnB([row])
   expect(listed('b')).toEqual([row])
 })
 
 it('frees a WSL row by its own list, not by the computer’s', async () => {
   const wslRow = { ...row, hostId: 'runtime:wsl' as const }
-  const wsl = (began: number) => ({
-    wslWorkspaces: [{ hostId: wslRow.hostId, readAt: Date.now() + began, rows: [wslRow] }]
+  const wsl = (deletesSeen: number) => ({
+    wslWorkspaces: [{ hostId: wslRow.hostId, deletesSeen, rows: [wslRow] }]
   })
   const wslListed = () =>
     withoutTakenRows(infos.b, home.taken.b ?? new Map()).wslWorkspaces?.[0]?.rows
   await swipeOnB()
-  listOnB([], -1000, wsl(-1000))
+  const before = acceptedDeletes()
+  listOnB([], before, wsl(before))
   deleteOnB(true, wslRow)
   deleteOnB('deleted', wslRow)
-  listOnB([], 1000, wsl(-1000))
+  listOnB([], acceptedDeletes(), wsl(before))
   expect(wslListed()).toEqual([])
-  listOnB([], 1000, wsl(1000))
+  listOnB([], acceptedDeletes(), wsl(acceptedDeletes()))
   expect(wslListed()).toEqual([wslRow])
 })
 
