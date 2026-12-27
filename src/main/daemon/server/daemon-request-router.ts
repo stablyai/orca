@@ -1,3 +1,4 @@
+import { labHop } from '../../../shared/lab-hop'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
@@ -240,6 +241,7 @@ export class DaemonRequestRouter {
     data: string,
     claimFocus?: boolean
   ): Promise<Record<string, never>> {
+    labHop('daemon-received', data, { id: sessionId })
     try {
       if (data) {
         this.options.attachments.recordInput(sessionId)

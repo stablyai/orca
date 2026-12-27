@@ -15,6 +15,7 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { labHop } from '../../../../../shared/lab-hop'
 
 function isInputLocked(runtime: OrcaRuntimeService, stream: TerminalMultiplexStream): boolean {
   return isTerminalInputLockedForClient(runtime, stream.ptyId, stream.client)
@@ -47,6 +48,7 @@ export function handleMultiplexInputFrame(
 ): void {
   const { runtime } = state
   const text = decodeTerminalStreamText(frame.payload)
+  labHop('server-received', text ?? '', { id: stream.ptyId, seq: frame.seq })
   // Mobile already has the higher-priority floor, so a rejected desktop claim must not suppress later phone input.
   const inputClaimTail = stream.isMobile ? Promise.resolve(true) : stream.desktopClaimTail
   const inputSessionId = frame.seq > 0 ? stream.inputSessionId : null
@@ -84,6 +86,7 @@ export function handleMultiplexInputFrame(
       // Ack only after provider handoff because clients delete their replay copy.
       requireWriteSettlement: sequenced
     })
+    labHop('server-done', text, { id: stream.ptyId, outcome })
     if (!sequenced && outcome !== 'paused') {
       state.notifyStreamWriteUnavailable(stream, outcome)
     }

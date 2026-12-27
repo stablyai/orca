@@ -1,0 +1,103 @@
+# SCRATCH, never merged: Ctrl+C under a flood through the server and daemon, by lab/ctrlc/RULE.md
+name: scratch ctrlc
+on:
+  push:
+    branches: [nwparker/scratch-bun-ctrlc]
+    paths: ['lab/ctrlc/run.json']
+permissions: { contents: read, actions: read }
+env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs: { run: '${{ steps.p.outputs.run }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: p
+        run: echo "run=$(jq -c . lab/ctrlc/run.json)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    if: ${{ fromJSON(needs.plan.outputs.run).build == '' }}
+    strategy:
+      {
+        fail-fast: false,
+        matrix:
+          {
+            include:
+              [
+                { os: macos-15, target: darwin-arm64 },
+                { os: ubuntu-24.04, target: linux-x64-glibc }
+              ]
+          }
+      }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env: { T: '${{ matrix.target }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build both servers and the daemon file
+        run: |
+          set -euo pipefail
+          L=$HOME/lab; mkdir -p "$L/rel"; F=; (cd native && rustup toolchain install)
+          if [ "$RUNNER_OS" = Linux ]; then F=--glibc-floor=server; (cd native && rustup target add x86_64-unknown-linux-musl); fi
+          node config/scripts/native-build/build-orca-terminal-host.mjs $F
+          node config/scripts/native-build/build-orca-sidecar.mjs $F
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+          pnpm build:orcad-template --targets "$T"; cp -a out/orcad-template "$L/tpl"
+          ORCAD_OMIT_AGENT_BROWSER=0 ORCA_ORCAD_STANDALONE_BUN=1 pnpm build:orcad-template --targets "$T"
+          [ "$(cat "out/orcad-template/targets/$T/.aot")" = 1 ]; rm -rf out/orca-server
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime standalone-bun
+          cp out/orca-server/*.tar.gz "$L/rel/"
+          node config/scripts/desktop-build/build-daemon-jit-runtime.mjs --out-dir "$L/daemon"
+          bash lab/ctrlc/slots.sh "$T" "$L"; git rev-parse HEAD > "$L/COMMIT"; rm -rf "$L/tpl" "$L/rel" "$L/nodepack" "$L/x" "$L/y"; du -sh "$L"
+          tar -C "$HOME" -cf - lab | zstd -3 -T0 -q -o "$RUNNER_TEMP/lab.tar.zst"
+      - name: Try each pairing for two blocks
+        run: cd ~/lab && JOB_N=try node stress.mjs 150 try.jsonl NN,NB,BN,BB; jq -c 'select(.ev!="block")|del(.first,.second,.last)' try.jsonl | tail -20; jq -c 'select(.ev=="block")|[.arm,.hops,.shellOwned,.queued,(.ms|length)]' try.jsonl; jq -se '[.[]|select(.ev=="failed-block")]|length==0' try.jsonl
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'ctrlc-${{ matrix.os }}',
+            path: '${{ runner.temp }}/lab.tar.zst',
+            compression-level: 0,
+            retention-days: 14
+          }
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'try-${{ matrix.os }}', path: ~/lab/try.jsonl, retention-days: 30 }
+  press:
+    needs: [plan, build]
+    if: ${{ !cancelled() && fromJSON(needs.plan.outputs.run).build != '' }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.plan.outputs.run).parallel }}
+      matrix: { job: '${{ fromJSON(needs.plan.outputs.run).jobs }}' }
+    name: press (${{ matrix.job }})
+    runs-on: ${{ startsWith(matrix.job, 'mac') && 'macos-15' || 'ubuntu-24.04' }}
+    timeout-minutes: 350
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: ctrlc-${{ startsWith(matrix.job, 'mac') && 'macos-15' || 'ubuntu-24.04' }}
+          path: ${{ runner.temp }}
+          run-id: ${{ fromJSON(needs.plan.outputs.run).build }}
+          github-token: ${{ github.token }}
+      - name: Press
+        env:
+          {
+            JOB_N: '${{ matrix.job }}',
+            SECONDS_EACH: '${{ fromJSON(needs.plan.outputs.run).seconds }}'
+          }
+        run: |
+          set -euo pipefail
+          zstd -dc "$RUNNER_TEMP/lab.tar.zst" | tar -C "$HOME" -xf -; rm "$RUNNER_TEMP/lab.tar.zst"; cat ~/lab/COMMIT; uname -a
+          cd ~/lab && node stress.mjs "$SECONDS_EACH" "press-$JOB_N.jsonl" NN,NB,BN,BB
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'press-${{ matrix.job }}', path: ~/lab/press-*.jsonl, retention-days: 30 }

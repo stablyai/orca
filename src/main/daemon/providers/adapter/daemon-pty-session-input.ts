@@ -1,3 +1,4 @@
+import { labHop } from '../../../../shared/lab-hop'
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonPtyClosure } from './daemon-pty-closure'
 import type { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
@@ -92,6 +93,7 @@ export class DaemonPtySessionInput {
   }
 
   write(id: string, data: string): boolean {
+    labHop('server-sends', data, { id })
     // Remount recovery cannot reopen a live child's retired PTY master; refuse instead of dropping.
     if (this.reportClosedInput(id)) {
       return false

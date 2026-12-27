@@ -1,3 +1,4 @@
+import { labHop } from '../../../shared/lab-hop'
 import { resizeNativePty } from '../../pty/resize-native-pty'
 import { createDaemonPtyPhysicalOwner } from './daemon-pty-physical-owner'
 import type { DisposableNativePty } from './native-pty-spawn'
@@ -191,6 +192,7 @@ export function createDaemonPtySubprocessHandle(args: {
     foregroundAgent: () => (process.platform === 'win32' ? foreground.cachedAgent() : null),
     pendingForegroundRefresh: foreground.pendingForegroundRefresh,
     write: (data) => {
+      labHop('daemon-sends', data, { pid: proc.pid, dead, ioFailed, masterRetired })
       if (dead || ioFailed || masterRetired) {
         return
       }

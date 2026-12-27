@@ -594,7 +594,16 @@ impl PtySession {
             self.notify_input_closed("writer_closed");
             return Err("PTY writer closed".to_string());
         };
+        let lab_fg = data.contains(&3).then(|| {
+            let master_guard = self.master.lock().unwrap_or_else(|e| e.into_inner());
+            process_inspect::foreground_pgrp(master_guard.as_ref().map(|m| m.as_raw_fd()))
+        });
         let drain_file = self.try_write_or_prepare_drain_unix(file, data, None)?;
+        if let Some(fg) = lab_fg {
+            let queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+            let queued = queue.draining || drain_file.is_some();
+            lab_hop("host-wrote", self.pid, fg, queued);
+        }
         drop(writer_guard);
         if let Some(drain_file) = drain_file {
             self.spawn_unix_write_drainer(drain_file);
@@ -773,6 +782,9 @@ impl PtySession {
                                 return;
                             }
                             Ok(n) => {
+                                if chunk.bytes[offset..offset + n].contains(&3) {
+                                    lab_hop("host-drained", session.pid, None, true);
+                                }
                                 offset += n;
                             }
                             Err(ref err) if err.kind() == io::ErrorKind::Interrupted => continue,
@@ -1701,6 +1713,26 @@ struct UnixDisposeReaperState {
     queue: Vec<(Instant, Arc<PtySession>)>,
     in_flight: usize,
     running: bool,
+}
+
+/// SCRATCH: one line per Ctrl+C that reached the pty.
+#[cfg(unix)]
+fn lab_hop(hop: &str, pid: Option<u32>, fg: Option<i32>, queued: bool) {
+    use std::io::Write;
+    let Ok(path) = std::env::var("ORCA_LAB_HOPS") else {
+        return;
+    };
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis());
+    let line = format!(
+        "{{\"hop\":\"{hop}\",\"t\":{t},\"pid\":{},\"fg\":{},\"queued\":{queued}}}\n",
+        pid.unwrap_or(0),
+        fg.unwrap_or(0)
+    );
+    if let Ok(mut file) = std::fs::OpenOptions::new().append(true).create(true).open(path) {
+        let _ = file.write_all(line.as_bytes());
+    }
 }
 
 #[cfg(unix)]
