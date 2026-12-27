@@ -48,6 +48,7 @@ export function trackRendererLivenessAtDeath(
     windowMs: 10 * 60_000,
     maxRecoveries: 1
   })
+  let recoveringInput = false
   const clearProlongedUnresponsiveTimer = (): void => {
     if (prolongedUnresponsiveTimer) {
       clearTimeout(prolongedUnresponsiveTimer)
@@ -60,38 +61,53 @@ export function trackRendererLivenessAtDeath(
     capture = null
   }
 
+  // Chromium repeats `unresponsive` at most every 15s, on new input, so a declined attempt retries there.
+  const recoverStalledInput = (): void => {
+    if (
+      recoveringInput ||
+      !documentLoaded ||
+      !canRecoverInput() ||
+      inputRecoveryBreaker.recentRecoveryCount(now()) > 0
+    ) {
+      return
+    }
+    recoveringInput = true
+    const epoch = captureEpoch
+    const isCurrent = (): boolean =>
+      epoch === captureEpoch &&
+      unresponsiveSince !== null &&
+      documentLoaded &&
+      canRecoverInput() &&
+      !window.isDestroyed()
+    void import('./renderer-input-stall-recovery')
+      .then(({ recoverRendererInputStall }) => {
+        if (!isCurrent()) {
+          return
+        }
+        return recoverRendererInputStall(window, isCurrent, () => {
+          const attempt = inputRecoveryBreaker.registerRecoveryAttempt(now())
+          if (attempt.allowed) {
+            recordCoalescedDurableCrashBreadcrumb({
+              name: 'renderer_input_stall_recovery_reload',
+              origin: rendererCrashBreadcrumbOrigin(contents.id),
+              coalesceKey: `renderer-input-stall-recovery:${contents.id}`,
+              minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS,
+              flushMode: 'async'
+            })
+          }
+          return attempt.allowed
+        })
+      })
+      .catch((error: unknown) => console.warn('[window] Input recovery failed:', error))
+      .finally(() => {
+        recoveringInput = false
+      })
+  }
+
   const onUnresponsive = (): void => {
     if (unresponsiveSince === null) {
       const epoch = ++captureEpoch
       unresponsiveSince = now()
-      if (documentLoaded && canRecoverInput()) {
-        const isCurrent = (): boolean =>
-          epoch === captureEpoch &&
-          unresponsiveSince !== null &&
-          documentLoaded &&
-          canRecoverInput() &&
-          !window.isDestroyed()
-        void import('./renderer-input-stall-recovery')
-          .then(({ recoverRendererInputStall }) => {
-            if (!isCurrent()) {
-              return
-            }
-            return recoverRendererInputStall(window, isCurrent, () => {
-              const attempt = inputRecoveryBreaker.registerRecoveryAttempt(now())
-              if (attempt.allowed) {
-                recordCoalescedDurableCrashBreadcrumb({
-                  name: 'renderer_input_stall_recovery_reload',
-                  origin: rendererCrashBreadcrumbOrigin(contents.id),
-                  coalesceKey: `renderer-input-stall-recovery:${contents.id}`,
-                  minIntervalMs: UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS,
-                  flushMode: 'async'
-                })
-              }
-              return attempt.allowed
-            })
-          })
-          .catch((error: unknown) => console.warn('[window] Input recovery failed:', error))
-      }
       void import('../../hang-watchdog/renderer-hang-capture')
         .then((collector) => {
           if (epoch === captureEpoch && unresponsiveSince !== null && !window.isDestroyed()) {
@@ -135,6 +151,7 @@ export function trackRendererLivenessAtDeath(
         prolongedUnresponsiveTimer.unref?.()
       }
     }
+    recoverStalledInput()
     recordCoalescedDurableCrashBreadcrumb({
       name: 'renderer_unresponsive',
       coalesceKey: 'main-window-renderer-unresponsive',
