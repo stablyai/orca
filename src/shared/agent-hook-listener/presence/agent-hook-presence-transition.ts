@@ -167,12 +167,10 @@ function readLiveOwner(
     : undefined
 }
 
-/** Whether an end hook without a process comes from an owner without one, such as an agent in a sandbox.
- *  /resume moves the row to another session but not the owner, so a user's quit may also name the row's. */
+/** Whether an end hook without a process comes from an owner without one, such as an agent in a sandbox. */
 function endsProcesslessOwner(
   owner: AgentProcessPresence,
-  incoming: AgentHookEventPayload,
-  previous: AgentHookEventPayload | undefined
+  incoming: AgentHookEventPayload
 ): boolean {
   const session = incoming.providerSession?.id
   return (
@@ -180,8 +178,7 @@ function endsProcesslessOwner(
     !incoming.agentPresence?.process &&
     owner.agent === incoming.agentPresence?.agent &&
     session !== undefined &&
-    (session === owner.session ||
-      (incoming.endedByUser === true && session === previous?.providerSession?.id))
+    session === owner.session
   )
 }
 
@@ -209,16 +206,11 @@ function transitionHookPresence(
   // Suspension blocks a replacement, never the owner's own process resuming.
   if (owner && (exit || fromOwner || !owner.suspended)) {
     if (exit) {
-      const endedOwner = fromOwner
-        ? owner
-        : endsProcesslessOwner(owner, incoming, previous)
-          ? { ...owner, session: incoming.providerSession?.id }
-          : undefined
-      return endedOwner
+      return fromOwner || endsProcesslessOwner(owner, incoming)
         ? {
             ...incoming,
             payload: previous?.payload ?? incoming.payload,
-            agentPresence: { ...endedOwner, ended: true }
+            agentPresence: { ...owner, ended: true }
           }
         : undefined
     }
@@ -238,7 +230,7 @@ function transitionHookPresence(
         agentPresence: { ...kept, ...incoming.agentPresence, ...(session ? { session } : {}) }
       }
     }
-    // Without a recorded process, only an explicit continuation (e.g. Claude /clear)
+    // Without a recorded process, only an explicit continuation (Claude /clear or /resume)
     // replacing the owning session advances it; arbitrary hooks or another Claude clearing do not.
     const replacedSession =
       continuesFromSession ??

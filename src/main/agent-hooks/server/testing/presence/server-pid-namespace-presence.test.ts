@@ -38,6 +38,10 @@ describe.skipIf(process.platform !== 'linux')('agents in another Linux PID names
     postHookEvent(server, buildBody(payload, { agentProcess: JSON.stringify(agentProcess) }))
   const prompt = (session: string, text: string, agentProcess: Record<string, unknown>) =>
     post({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt: text }, agentProcess)
+  const resume = (session: string, agentProcess: Record<string, unknown>) =>
+    post({ hook_event_name: 'SessionStart', session_id: session, source: 'resume' }, agentProcess)
+  const end = (session: string, reason: string, agentProcess: Record<string, unknown>) =>
+    post({ hook_event_name: 'SessionEnd', session_id: session, reason }, agentProcess)
   const shownPrompt = () => server.getStatusSnapshotForPane(PANE)[0]?.prompt
 
   it('revives a sandboxed agent an older build saved as ended', async () => {
@@ -61,22 +65,22 @@ describe.skipIf(process.platform !== 'linux')('agents in another Linux PID names
     const nested = { ...sandboxed, pid: 9 }
     const ended = () => server.paneAgentIdentity(PANE)?.ended
     await prompt('owner', 'run a nested claude -p', sandboxed)
-    await prompt('nested', 'nested', nested)
-    await post({ hook_event_name: 'SessionEnd', session_id: 'nested', reason: 'other' }, nested)
+    for (const reason of ['other', 'prompt_input_exit']) {
+      await resume('nested', nested)
+      await prompt('nested', 'nested', nested)
+      await end('nested', reason, nested)
+      expect(ended()).toBe(false)
+    }
+
+    await end('owner', 'resume', sandboxed)
+    await resume('switched', sandboxed)
     expect(ended()).toBe(false)
-
-    await post(
-      { hook_event_name: 'SessionEnd', session_id: 'owner', reason: 'prompt_input_exit' },
-      sandboxed
-    )
+    await end('switched', 'prompt_input_exit', sandboxed)
     expect(ended()).toBe(true)
-    await post({ hook_event_name: 'Stop', session_id: 'owner' }, sandboxed)
+    await post({ hook_event_name: 'Stop', session_id: 'switched' }, sandboxed)
     expect(ended()).toBe(true)
 
-    await post(
-      { hook_event_name: 'SessionStart', session_id: 'owner', source: 'resume' },
-      sandboxed
-    )
+    await resume('switched', sandboxed)
     expect(ended()).toBe(false)
   })
 
