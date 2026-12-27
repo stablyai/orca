@@ -11,18 +11,23 @@ function emitChunk(plane: SessionOutputPlane, data: string, seq: { n: number }):
 }
 
 describe('idle emulator checkpoint suspension', () => {
-  it('keeps a split C1 sequence on the live owner until it can be transferred intact', () => {
+  it.each([
+    { name: 'C1', chunks: ['abc\x9b3'] },
+    { name: 'capped CSI', chunks: [`abc\x1b[${'0'.repeat(4096)}`, '3'] }
+  ])('keeps a split $name on the live owner until it can be transferred intact', ({ chunks }) => {
     const options = { cols: 16, rows: 4, idleSuspendMs: null }
     const live = new SessionOutputPlane(options)
     const seq = { n: 0 }
     let adopted: SessionOutputPlane | undefined
     try {
-      emitChunk(live, 'abc\x9b3', seq)
+      for (const chunk of chunks) {
+        emitChunk(live, chunk, seq)
+      }
       expect(live.exportHandoverState()).toBeNull()
       emitChunk(live, '1mX', seq)
       const record = live.exportHandoverState()
       if (!record) {
-        throw new Error('Missing handover checkpoint after C1 completion')
+        throw new Error('Missing handover checkpoint after SGR completion')
       }
       adopted = new SessionOutputPlane({
         ...options,
@@ -33,6 +38,21 @@ describe('idle emulator checkpoint suspension', () => {
     } finally {
       live.disposeEmulator()
       adopted?.disposeEmulator()
+    }
+  })
+
+  it('keeps a private CSI in entry state across a separately written line feed', () => {
+    const live = new SessionOutputPlane({ cols: 16, rows: 4, idleSuspendMs: null })
+    const seq = { n: 0 }
+    try {
+      emitChunk(live, '\x1b[', seq)
+      emitChunk(live, '\n', seq)
+      expect(live.exportHandoverState()).toBeNull()
+      emitChunk(live, '?1049hX', seq)
+      expect(live.getSnapshot()?.modes.alternateScreen).toBe(true)
+      expect(live.exportHandoverState()).not.toBeNull()
+    } finally {
+      live.disposeEmulator()
     }
   })
 

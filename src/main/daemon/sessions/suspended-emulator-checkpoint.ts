@@ -1,3 +1,4 @@
+import { mayBeCappedPartialEscapeTail } from '../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { HeadlessEmulator, type HeadlessEmulatorOptions } from '../emulation/headless-emulator'
 import type { HeadlessEmulatorExtraSuspendState } from '../emulation/headless-emulator-suspend-state'
 import { projectTerminalVisibleLines } from '../emulation/terminal-screen-projection'
@@ -85,13 +86,24 @@ export function projectResidentVisibleProjection(
   }
 }
 
+function canResumeParserTail(tail: string | undefined): boolean {
+  if (!tail?.startsWith('\x1b') || mayBeCappedPartialEscapeTail(tail)) {
+    return false
+  }
+  // Joining writes can change how xterm parses a leading CSI control or DEL inside a DCS.
+  return (
+    !tail.includes('\x7f') &&
+    !tail.includes('\ufeff') &&
+    !(tail[1] === '[' && tail.charCodeAt(2) < 32)
+  )
+}
+
 export function captureSuspendedEmulatorCheckpoint(
   emulator: HeadlessEmulator
 ): SuspendedEmulatorCheckpoint | null {
   const snapshot = emulator.getSnapshot()
   const extraState = emulator.captureExtraSuspendState()
-  // A standalone C1 opener can leave the parser waiting without a replayable ESC tail.
-  if (extraState.parserPending && !snapshot.pendingEscapeTailAnsi?.startsWith('\x1b')) {
+  if (extraState.parserPending && !canResumeParserTail(snapshot.pendingEscapeTailAnsi)) {
     return null
   }
   const visibleProjection: BaseVisibleProjectionSnapshot = {

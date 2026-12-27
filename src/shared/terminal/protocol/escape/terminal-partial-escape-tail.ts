@@ -21,10 +21,11 @@ export const MAX_PARTIAL_ESCAPE_TAIL_LENGTH = 4096
 const INERT_OSC_PREFIX = '\x1b]x;'
 // A private marker after a parameter enters DCS_IGNORE until ST.
 const INERT_DCS_PREFIX = '\x1bP0<'
+const INERT_CSI_PREFIX = '\x1b[0<'
 const INERT_PREFIX_BY_STATE_PREFIX: Record<string, string> = {
   '\x1b]': INERT_OSC_PREFIX,
   '\x1bP': INERT_DCS_PREFIX,
-  '\x1b[': '\x1b[0<' // the same marker enters CSI_IGNORE until the final byte
+  '\x1b[': INERT_CSI_PREFIX
 }
 const INERT_STRING_PREFIXES = new Set([INERT_OSC_PREFIX, INERT_DCS_PREFIX])
 // oxlint-disable-next-line no-control-regex -- C0/C1 bytes (including 8-bit ST 0x9c) that can end an open OSC/DCS string.
@@ -76,6 +77,16 @@ const STATE_PREFIX: Record<ScanState, string> = {
   csi: '\x1b[',
   osc: '\x1b]',
   string: '\x1bP'
+}
+
+/** More input can extend a capped prefix. A bare ESC still reproduces the original ESC state. */
+export function mayBeCappedPartialEscapeTail(tail: string): boolean {
+  return (
+    tail.startsWith(INERT_OSC_PREFIX) ||
+    tail.startsWith(INERT_DCS_PREFIX) ||
+    tail.startsWith(INERT_CSI_PREFIX) ||
+    tail.startsWith(STATE_PREFIX.escIntermediate)
+  )
 }
 
 /** Boundary-only fold; its constant-size state is NOT a replayable application tail. */
