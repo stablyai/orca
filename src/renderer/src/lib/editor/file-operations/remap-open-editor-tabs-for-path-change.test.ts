@@ -19,7 +19,7 @@ import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/lay
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { renameFileOnDisk } from './rename-file'
-import { requestEditorSaveQuiesce } from '@/lib/editor/autosave/editor-autosave'
+import { registerEditorFrameFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 
 // Switch on: main renames the tabs, and its frame rekeys the content (T1 transport, apply mode).
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (importOriginal) =>
@@ -207,8 +207,9 @@ describe('remapOpenEditorTabsForPathChange', () => {
     expect(useAppStore.getState().openFiles[0]!.filePath).toBe('/repo/dst/a\\b.txt')
   })
 
-  it('a Save between a rename’s disk move and its tab rekey writes no file under the old name', async () => {
+  it('a Save between a rename’s disk move and its tab rekey writes no file under the old name and keeps a frame view’s input', async () => {
     // Data loss: the saved text landed in a new file under the old name; the renamed tab, marked clean, reloaded the older text.
+    // A frame view (a PDF form, a plugin editor) can hold input that nothing has handed over yet; flush it into the draft, which the rename moves with the tab. Nothing is written.
     const OLD = 'old text\n'
     const SAVED = 'old text\nthe paragraph the user saved\n'
     const disk = createFakeEditorDisk({ '/repo/a.md': OLD })
@@ -236,6 +237,7 @@ describe('remapOpenEditorTabsForPathChange', () => {
       }
     })
     const detach = attachEditorAutosaveController(useAppStore)
+    let unregisterFrame = (): void => {}
     try {
       const state = useAppStore.getState()
       state.openFile({
@@ -262,9 +264,14 @@ describe('remapOpenEditorTabsForPathChange', () => {
       await vi.waitFor(() => expect(layoutApplyTestTransport.pendingCount).toBe(1))
       expect([disk.files.has('/repo/a.md'), tab().filePath]).toEqual([false, '/repo/a.md'])
 
+      const TYPED_IN_FRAME = 'old text\nthe paragraph the user saved\ntyped in the frame\n'
+      unregisterFrame = registerEditorFrameFlush(tab().id, async () => {
+        useAppStore.getState().setEditorDraft(tab().id, TYPED_IN_FRAME)
+        return true
+      })
       const refused = attemptEditorFileSave({ fileId: tab().id, fallbackContent: SAVED })
-      // Let a save that entered the queue write before main answers the rename.
-      await requestEditorSaveQuiesce({ fileId: tab().id })
+      // A save that enters the queue, as on main, writes before main answers the rename.
+      await refused
       layoutApplyTestTransport.answerWith('apply')
       layoutApplyTestTransport.answerPending()
       await rename
@@ -276,23 +283,24 @@ describe('remapOpenEditorTabsForPathChange', () => {
         tab: { path: tab().filePath, dirty: tab().isDirty },
         draft: useAppStore.getState().editorDrafts[tab().id]
       })
-      // The Save in the gap is refused and the text stays in the renamed tab.
+      // The Save in the gap is refused, the frame's input is in the draft, and both stay in the renamed tab.
       expect(await outcome(refused)).toEqual({
         saved: false,
         files: [['/repo/b.md', OLD]],
         tab: { path: '/repo/b.md', dirty: true },
-        draft: SAVED
+        draft: TYPED_IN_FRAME
       })
       // The next Save lands in the renamed file.
       expect(
         await outcome(attemptEditorFileSave({ fileId: tab().id, fallbackContent: SAVED }))
       ).toEqual({
         saved: true,
-        files: [['/repo/b.md', SAVED]],
+        files: [['/repo/b.md', TYPED_IN_FRAME]],
         tab: { path: '/repo/b.md', dirty: false },
         draft: undefined
       })
     } finally {
+      unregisterFrame()
       detach()
       vi.unstubAllGlobals()
     }

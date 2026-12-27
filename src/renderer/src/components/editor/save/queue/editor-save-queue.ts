@@ -308,7 +308,8 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
   const queueSave: EditorSaveQueue['queueSave'] = (file, content, trigger = 'user') =>
     // A rename moves the file before main rekeys the tab; a save in between would recreate the old path, so refuse it and let the next Save follow the rename.
     isActiveMoveSourcePath(file.worktreeId, file.runtimeEnvironmentId, file.filePath)
-      ? Promise.resolve('failed' as const)
+      ? // A frame view (a PDF form, a plugin editor) can hold input that nothing has handed over yet; flush it into the draft, which the rename moves with the tab. Nothing is written.
+        flushEditorViewsForSave(store.getState, file.id).then(() => 'failed' as const)
       : enqueueSave(captureRequest(file, content, trigger))
 
   const settleFileSaves = async (fileId: string, flush = true): Promise<void> => {
