@@ -8019,6 +8019,7 @@
           "incomplete": "La instalación no se completó."
         },
         "managedRemoval": {
+          "hostOwns": "El host {{distro}} gestiona ahora esta skill. Elimínala allí.",
           "removed": "Eliminadas: {{removed}}.",
           "removedPreserved_one": "Eliminadas: {{removed}} · {{count}} skill modificada conservada.",
           "removedPreserved_other": "Eliminadas: {{removed}} · {{count}} skills modificadas conservadas.",
