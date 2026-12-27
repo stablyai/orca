@@ -10,8 +10,13 @@ import {
 } from '@/store/terminals/tabs/creation/pane-start-owner'
 import type { PaneAttachMiss } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
 import { NEWER_DAEMON_HOLD_ERROR } from '../../../../../../shared/terminal/daemon/newer-daemon-hold'
+import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagnostics'
-import { showPaneStartFailure, showPaneTerminalEnded } from '../spawn/main-pane-start-wait'
+import {
+  showPaneStartFailure,
+  showPaneTerminalEnded,
+  waitsForMainPaneStart
+} from '../spawn/main-pane-start-wait'
 import { takeRequestedPaneWake } from '../spawn/deferred-spawn-release'
 import { startPaneThroughMain } from '../spawn/main-pane-start-request'
 import {
@@ -57,7 +62,13 @@ export function onPaneAttachMiss(
       break
     }
     case 'failed':
-      showPaneStartFailure(session, miss.reason)
+      // Main starts the pane again once the bridge is back online; its status may lag this answer.
+      if (!wslBridgeOfflineRefusal(miss.reason)) {
+        showPaneStartFailure(session, miss.reason)
+      } else if (!waitsForMainPaneStart(session, () => void reattach())) {
+        showPaneStartFailure(session, miss.reason)
+        reattachOnBinding(session, reattach)
+      }
       break
     case 'exited':
       // Main's start ran and its terminal is gone; surface the Restart/Close overlay unless store state already shows it.
