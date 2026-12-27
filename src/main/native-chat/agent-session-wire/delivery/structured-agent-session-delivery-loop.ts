@@ -267,7 +267,7 @@ export class StructuredAgentSessionDeliveryLoop {
       return this.stop(sessionId)
     }
     followRestartSelection(session, next)
-    if (waited || (await this.deps.childOnOtherAccount?.(sessionId))) {
+    if (waited || (await this.deps.childOnOtherAccount?.(sessionId, next))) {
       await this.deps.retireOutgrownChild(sessionId, undefined, next)
       if (session.child !== awaitedChild || awaitedChild.close) {
         return 'continue'

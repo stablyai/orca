@@ -1,15 +1,4 @@
-import type {
-  JiraComment,
-  JiraConnectionStatus,
-  JiraCreateField,
-  JiraIssue,
-  JiraIssueFilter,
-  JiraIssueType,
-  JiraPriority,
-  JiraProject,
-  JiraTransition,
-  JiraUser
-} from '../../shared/jira/jira-types'
+import type { JiraIssueFilter } from '../../shared/jira/jira-types'
 import { isResolvedJiraIssueMatch } from '../../shared/jira/jira-issue-url'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
@@ -56,7 +45,7 @@ function parseFilter(context: HandlerContext): JiraIssueFilter | undefined {
 export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   ...JIRA_WRITE_HANDLERS,
   'jira connection': async (context) => {
-    const response = await context.client.call<JiraConnectionStatus>('jira.status')
+    const response = await context.client.call('jira.status')
     printResult(response, context.json, (status) =>
       [
         ...(status.sites ?? []).map(
@@ -70,7 +59,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   },
   'jira issue': async (context) => {
     const target = await issueTarget(context)
-    const response = await context.client.call<JiraIssue | null>('jira.getIssue', {
+    const response = await context.client.call('jira.getIssue', {
       key: target.key,
       siteId: target.siteId,
       strict: true
@@ -88,7 +77,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
     const filter = parseFilter(context)
     const limit = getOptionalPositiveIntegerFlag(context.flags, 'limit')
     const target = await resolveJiraTarget(context)
-    const response = await context.client.call<JiraIssue[]>('jira.listIssues', {
+    const response = await context.client.call('jira.listIssues', {
       filter,
       limit,
       siteId: target.siteId,
@@ -103,7 +92,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'JQL cannot be blank.')
     }
     const target = await resolveJiraTarget(context)
-    const response = await context.client.call<JiraIssue[]>('jira.searchIssues', {
+    const response = await context.client.call('jira.searchIssues', {
       jql,
       limit,
       siteId: target.siteId,
@@ -113,7 +102,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   },
   'jira project list': async (context) => {
     const target = await resolveJiraTarget(context)
-    const response = await context.client.call<JiraProject[]>('jira.listProjects', {
+    const response = await context.client.call('jira.listProjects', {
       siteId: target.siteId,
       strict: true
     })
@@ -122,7 +111,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   'jira project types': async (context) => {
     const projectIdOrKey = getRequiredStringFlag(context.flags, 'project')
     const target = await resolveJiraTarget(context)
-    const response = await context.client.call<JiraIssueType[]>('jira.listIssueTypes', {
+    const response = await context.client.call('jira.listIssueTypes', {
       projectIdOrKey,
       siteId: target.siteId,
       strict: true
@@ -133,7 +122,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
     const projectIdOrKey = getRequiredStringFlag(context.flags, 'project')
     const issueTypeId = getRequiredStringFlag(context.flags, 'type')
     const target = await resolveJiraTarget(context)
-    const response = await context.client.call<JiraCreateField[]>('jira.listCreateFields', {
+    const response = await context.client.call('jira.listCreateFields', {
       projectIdOrKey,
       issueTypeId,
       siteId: target.siteId,
@@ -152,7 +141,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   },
   'jira comment list': async (context) => {
     const target = await issueTarget(context)
-    const response = await context.client.call<JiraComment[]>('jira.issueComments', {
+    const response = await context.client.call('jira.issueComments', {
       key: target.key,
       siteId: target.siteId,
       strict: true
@@ -161,7 +150,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   },
   'jira status list': async (context) => {
     const target = await issueTarget(context)
-    const response = await context.client.call<JiraTransition[]>('jira.listTransitions', {
+    const response = await context.client.call('jira.listTransitions', {
       key: target.key,
       siteId: target.siteId,
       strict: true
@@ -171,7 +160,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   'jira assignee list': async (context) => {
     const query = getOptionalStringFlag(context.flags, 'query')
     const target = await issueTarget(context)
-    const response = await context.client.call<JiraUser[]>('jira.listAssignableUsers', {
+    const response = await context.client.call('jira.listAssignableUsers', {
       key: target.key,
       query,
       siteId: target.siteId,
@@ -181,7 +170,7 @@ export const JIRA_HANDLERS: Record<string, CommandHandler> = {
   },
   'jira priority list': async (context) => {
     const target = await resolveJiraTarget(context)
-    const response = await context.client.call<JiraPriority[]>('jira.listPriorities', {
+    const response = await context.client.call('jira.listPriorities', {
       siteId: target.siteId,
       strict: true
     })

@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron'
-import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
 import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
@@ -66,7 +66,7 @@ export function registerMainProcessIpcHandlers(): void {
 
           const { placeUnshownLiveTerminalsBestEffort } =
             await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-          await placeUnshownLiveTerminalsBestEffort(state.core.runtime)
+          await placeUnshownLiveTerminalsBestEffort(state.core.runtime?.parts.queries)
         }
       },
       onDeferredRecoveryError: (error) => {

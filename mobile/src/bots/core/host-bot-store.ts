@@ -5,12 +5,13 @@ import { useCallback, useSyncExternalStore } from 'react'
 import {
   createSameHostBotIndexCache,
   type SameHostBotIndex
-} from '../../../../src/shared/agent-session/view/messages/agent-message-sender-bot'
+} from '../../../../src/shared/bots/core/agent-message-sender-bot'
 import type { BotRowStatus } from '../../../../src/shared/bots/sidebar/bot-row-status'
 import type { PhoneBot } from './host-bots-operations'
 import type { BotOthersWork } from '../../../../src/shared/bots/sharing/bot-others-work'
 import type { HostBotsEntry, PendingHostBotRead } from './host-bot-store-types'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { subscribeToNothing } from '../../../../src/shared/collections/subscribe-to-nothing'
 
 export type { PendingHostBotRead } from './host-bot-store-types'
 
@@ -28,7 +29,7 @@ const botHostKeys = new WeakMap<object, string>()
 const indexForBots = createSameHostBotIndexCache<PhoneBot>()
 const byIdForBots = new WeakMap<readonly PhoneBot[], ReadonlyMap<string, PhoneBot>>()
 const listeners = createListenerSet()
-const keyed = createKeyedUpdateListeners()
+const keyedBots = createKeyedUpdateListeners()
 const botsListeners = new Set<(changedKey?: string) => void>()
 const statusListeners = new Set<(changedKey?: string) => void>()
 
@@ -38,7 +39,7 @@ function notifyBots(changedKey?: string): void {
   botsVersion += 1
   listeners.notify()
   botsListeners.forEach((listener) => listener(changedKey))
-  keyed.notify(changedKey ? [changedKey] : [...keyWatchers.keys()], true)
+  keyedBots.notifyKey(changedKey)
 }
 
 const once = (fn: () => void) => {
@@ -48,16 +49,18 @@ const once = (fn: () => void) => {
 
 /** Subscribes only to bot catalog edits, skipping status and othersWork ticks. */
 export function subscribeHostBots(l: (changedKey?: string) => void, key?: string): () => void {
-  if (key) {
-    bumpKey(key, 1)
-    const off = keyed.subscribeKey(key, l)
-    return once(() => (off(), bumpKey(key, -1)))
+  if (key === undefined) {
+    botsListeners.add(l)
+    return once(() => void botsListeners.delete(l))
   }
-  botsListeners.add(l)
-  return once(() => void botsListeners.delete(l))
+  bumpKey(key, 1)
+  const off = keyedBots.subscribeKey(key, l)
+  return once(() => {
+    off()
+    bumpKey(key, -1)
+  })
 }
 
-const subscribeToNothing = () => () => {}
 const keyWatchers = new Map<string, number>()
 const pendingEvict = new Set<string>()
 let allWatchers = 0
@@ -143,7 +146,10 @@ export function useListedHostBots(
   source?: number
 ): readonly PhoneBot[] | undefined {
   return useSyncExternalStore(
-    useCallback((l: () => void) => (key ? subscribeHostBots(l, key) : subscribeToNothing()), [key]),
+    useCallback(
+      (l: () => void) => (key === null ? subscribeToNothing() : subscribeHostBots(l, key)),
+      [key]
+    ),
     () => (key === null ? undefined : readListedHostBotsForSource(key, source)),
     () => undefined
   )

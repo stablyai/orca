@@ -1,10 +1,10 @@
 import type { Store } from '../../persistence/loading-store/store'
-import { AGENT_HOOK_TARGETS } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { readAgentHookAdmissionPhase } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+import { AGENT_HOOK_TARGETS } from '#shared/agent-hook-listener/configuration/agent-hook-types'
+import { readAgentHookAdmissionPhase } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import {
   startCodexHooks,
   reconcileCodexHooks

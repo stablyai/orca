@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SendToBotMenuButton } from '../../bots/send-to-bot/SendToBotMenuButton'
 import { projectRowSendTarget } from '../../bots/send-to-bot/send-task-target'
@@ -29,6 +30,7 @@ import { renderMobileTasksProjectLoadedDetail } from './mobile-tasks-project-det
 
 export function renderMobileTasksProjectDetailDrawer(
   model: ConnectionPresentationModel,
+  creatingKey: WorkspaceCreation['creatingKey'],
   sendToBot: SendTaskToBot
 ) {
   const {
@@ -39,7 +41,6 @@ export function renderMobileTasksProjectDetailDrawer(
     copiedLinkKey,
     copyTaskLink,
     createWorkspaceFromProjectRow,
-    creatingKey,
     mutateProjectRowIssueType,
     projectIssueTypes,
     projectIssueTypesError,

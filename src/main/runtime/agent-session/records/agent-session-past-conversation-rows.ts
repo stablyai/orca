@@ -1,7 +1,7 @@
 import {
   isAgentSessionPastConversation,
   type AgentSessionPastConversation
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
+} from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 

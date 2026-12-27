@@ -4,6 +4,7 @@ import { readdir } from 'node:fs/promises'
 import { posix, resolve, win32 } from 'node:path'
 import type { RequestPermissionRequest } from '../generated/acp-protocol.generated'
 import { tokenizeSimpleCommand } from './acp-simple-command-tokenizer'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const BARE_ORCA_LAUNCHER_POSIX = /^orca(?:-dev|-ide)?$/
 const BARE_ORCA_LAUNCHER_WIN32 = /^orca(?:-dev|-ide)?(?:\.exe)?$/i
@@ -47,10 +48,6 @@ export type ParsedAntigravityWorkerOrchestrationCommand =
   | { kind: 'ready' }
   | { kind: 'check-windows-cwd'; stem: string; directories: readonly string[] }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function readConsistentStringField(
   rawInput: Record<string, unknown>,
   keys: readonly string[],
@@ -79,14 +76,18 @@ function readConsistentStringField(
 /** Fail-closed: only auto-approve confirmed `agy` Auto-mode default_fallback escalations (never explicit ask/hook/policy triggers or unannotated requests). */
 export function isAntigravityAutoReviewEscalation(request: RequestPermissionRequest): boolean {
   const meta = request._meta
-  if (!isRecord(meta) || !isRecord(meta.antigravity) || !isRecord(meta.antigravity.autoReview)) {
+  if (
+    !isPlainRecord(meta) ||
+    !isPlainRecord(meta.antigravity) ||
+    !isPlainRecord(meta.antigravity.autoReview)
+  ) {
     return false
   }
   const { autoReview } = meta.antigravity
   if (autoReview.mode !== 'auto' || autoReview.decision !== 'escalated') {
     return false
   }
-  return isRecord(autoReview.trigger) && autoReview.trigger.type === 'default_fallback'
+  return isPlainRecord(autoReview.trigger) && autoReview.trigger.type === 'default_fallback'
 }
 
 function canonicalAbsolutePath(filePath: string, platform: NodeJS.Platform): string | null {
@@ -234,7 +235,7 @@ export function parseAllowedAntigravityWorkerOrchestrationCommand(
     return null
   }
   const rawInput = request.toolCall.rawInput
-  if (!isRecord(rawInput)) {
+  if (!isPlainRecord(rawInput)) {
     return null
   }
   const command = readConsistentStringField(rawInput, COMMAND_INPUT_KEYS, true)

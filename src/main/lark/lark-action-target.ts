@@ -1,6 +1,6 @@
 // Turns an `orca lark` ref or name into one Feishu / Lark destination, or says why it can't.
-import { botLarkApps, type Bot } from '../../shared/bot-types'
-import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import { botLarkApps, type Bot } from '#shared/bot-types'
+import type { ConnectorActionResponse } from '#shared/connector-action-contract'
 import type { LarkActionHost } from './lark-action-context'
 import {
   formatLarkChatRef,
@@ -187,11 +187,15 @@ export async function resolveLarkTarget(
     .slice(0, 8)
     .map((m) => `  ${m.ref}  ${m.label}`)
     .join('\n')
+  const message =
+    found.matches.length === 1 && exact.length === 0
+      ? `No exact match was found for "${rawRef.trim()}" in Feishu / Lark. Nothing sent. If you meant this destination, pass the ref below.\n${choices}`
+      : `"${rawRef.trim()}" matches more than one Feishu / Lark destination. Nothing sent. Choose one ref:\n${choices}`
   return {
     refusal: {
       ok: false,
       refusal: 'ambiguous',
-      message: `"${rawRef.trim()}" matches more than one Feishu / Lark destination. Nothing sent. Choose one ref:\n${choices}`
+      message
     }
   }
 }
