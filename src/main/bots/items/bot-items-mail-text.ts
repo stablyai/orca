@@ -93,7 +93,10 @@ export function botItemChangeMail(
   // The mail carries every comment's images in order, so each comment's [Image #N] counts past the last's.
   let imagesBefore = 0
   const body = lines.map(({ event, item, what }) => {
-    if (isWaitingCheckBack(event)) {
+    if (isCheckBack(event)) {
+      if (isQuestionCheckBack(event)) {
+        return `- Item ${item.number} still has an open question (event ${botItemEventId(event.data.questionEvent)}).`
+      }
       const note = str(event.data.note)
       const waited = note
         ? `Item ${item.number} has waited 3 days on '${inlineUntrusted(note, 400)}' with nothing set to wake you.`
@@ -129,6 +132,9 @@ export function botItemChangeMail(
   const reassigned = lines.find((l) => l.event.kind === 'reassigned' && !l.item.assigneeKind)
   const ownerAssigned = lines.some(({ item }) => item.assigneeKind === 'owner')
   const next = [
+    lines.some(({ event }) => isQuestionCheckBack(event))
+      ? "Check whether each question still needs an answer. Leave it open unless you can verify it was resolved elsewhere or no longer applies. Don't ask again just because time passed."
+      : null,
     reassigned
       ? `This item is now assigned to you (status: ${STATUS_WORDS[reassigned.item.status]}). Read its full context, links and activity with \`orca bot item show ${reassigned.item.number}\`, then pick it up from there.`
       : null,
@@ -254,7 +260,7 @@ export function botItemMailWithoutExpiredImages(
 function changeWords(event: BotItemEventRecord): string | null {
   switch (event.kind) {
     case 'commented':
-      return isWaitingCheckBack(event)
+      return isCheckBack(event)
         ? 'checked back'
         : isAnswer(event)
           ? `answered your question ${str(event.data.answers)}`
@@ -305,13 +311,18 @@ function isAnswer(event: BotItemEventRecord): boolean {
   return event.kind === 'commented' && typeof event.data.answers === 'string'
 }
 
-/** Orca's 3-day check-back on a note-only Waiting item. */
-function isWaitingCheckBack(event: BotItemEventRecord): boolean {
+function isCheckBack(event: BotItemEventRecord): boolean {
   return (
     event.kind === 'commented' &&
     event.actor.kind === 'orca' &&
     event.actor.why === BOT_ITEM_WAITING_CHECK_BACK_WHY
   )
+}
+
+export function isQuestionCheckBack(
+  event: BotItemEventRecord
+): event is BotItemEventRecord & { data: { questionEvent: number } } {
+  return isCheckBack(event) && typeof event.data.questionEvent === 'number'
 }
 
 function str(value: unknown): string | null {

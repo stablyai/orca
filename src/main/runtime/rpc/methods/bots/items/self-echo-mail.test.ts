@@ -346,7 +346,7 @@ describe('sendBotItemMail same-bot sibling-chat self-echoes', () => {
     expect(botMemorySourceLabel([botMemorySourcesOf([mixed!])])).toBe('another agent')
 
     rig.items.set(uid, { status: 'waiting', note: 'upstream review' }, HOME_ACTOR, 4_000)
-    rig.items.waitingCheckBacks(4_000 + BOT_ITEM_WAITING_CHECK_BACK_MS, [BOT_ID], [])
+    rig.items.waitingCheckBacks(4_000 + BOT_ITEM_WAITING_CHECK_BACK_MS, { [BOT_ID]: null })
     expect((await deliverLatest()).label).toBe('another agent')
   })
 

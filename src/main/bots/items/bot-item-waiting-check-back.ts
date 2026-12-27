@@ -1,19 +1,20 @@
-// Note-only Waiting items past 3 days with nothing set to wake the bot: one Orca check-back
-// comment per Waiting episode, driven on the automation minute tick at most once per 15 minutes
-// and sleeping in memory whenever nothing is due.
+// Check back once on a note-only wait or a quiet question, using the existing minute tick.
+import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 import type { Bot } from '#shared/bot-types'
 import type { BotItemAutomations } from './bot-items-link-join'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
 
-/** Orca's one-time check-back on a note-only Waiting item after 3 days. */
+/** Active bots and their quiet window in days. Null disables only question reminders. */
+export type QuestionStaleDays = Readonly<Record<string, number | null>>
+
 export const BOT_ITEM_WAITING_CHECK_BACK_WHY = 'check_back'
 export const BOT_ITEM_WAITING_CHECK_BACK_MS = 3 * 24 * 60 * 60 * 1000
 
 const WAITING_CHECK_BACK_TICK_MS = 15 * 60 * 1000
 
 export type BotItemWaitingCheckBackDeps = {
-  bots: () => readonly Pick<Bot, 'id' | 'paused'>[]
+  bots: () => readonly Pick<Bot, 'id' | 'paused' | 'itemsStale'>[]
   automations: BotItemAutomations
   existingStore: () => Promise<Pick<
     BotItemsRemote,
@@ -23,7 +24,7 @@ export type BotItemWaitingCheckBackDeps = {
   sendOwedMail: () => Promise<void>
 }
 
-/** Throttled in-memory driver for note-only Waiting check-backs: sleeps in memory until the next
+/** Throttled in-memory driver for item check-backs: sleeps in memory until the next
  *  item is due or items/bots/automations change, avoiding idle DB worker restarts and no-op writes. */
 export class BotItemWaitingCheckBacks {
   private lastTickAt: number | null = null
@@ -46,22 +47,32 @@ export class BotItemWaitingCheckBacks {
     this.lastInputsKey = null
   }
 
-  async tick(now: number): Promise<void> {
-    if (this.running) {
-      return
+  private inputs() {
+    const bots = this.deps.bots().filter((bot) => !bot.paused)
+    if (bots.length === 0) {
+      return null
     }
-    const activeBotIds = this.deps
-      .bots()
-      .filter((bot) => !bot.paused)
-      .map((bot) => bot.id)
-    if (activeBotIds.length === 0) {
-      return
-    }
+    const days = Object.fromEntries(bots.map((bot) => [bot.id, botItemStaleDays(bot.itemsStale)]))
     const activeAutomationIds = this.deps
       .automations()
       .filter((entry) => entry.enabled)
       .map((entry) => entry.id)
-    const inputsKey = `${activeBotIds.toSorted().join(',')}|${activeAutomationIds.toSorted().join(',')}`
+    return {
+      activeAutomationIds,
+      days,
+      inputsKey: JSON.stringify([days, activeAutomationIds.toSorted()])
+    }
+  }
+
+  async tick(now: number): Promise<void> {
+    if (this.running) {
+      return
+    }
+    const inputs = this.inputs()
+    if (!inputs) {
+      return
+    }
+    const { activeAutomationIds, days, inputsKey } = inputs
     if (inputsKey !== this.lastInputsKey) {
       this.lastInputsKey = inputsKey
       this.generation += 1
@@ -88,20 +99,24 @@ export class BotItemWaitingCheckBacks {
         activeAutomationIds.length > 0
           ? await store.itemsLinking('automation', activeAutomationIds)
           : []
-      const nextAt = await store.nextWaitingCheckBackAt(activeBotIds, skipUids)
+      const nextAt = await store.nextWaitingCheckBackAt(days, skipUids)
       if (nextAt === null || nextAt > now) {
         if (this.generation === gen) {
           this.nextCheckAt = nextAt ?? Number.POSITIVE_INFINITY
         }
         return
       }
-      const changed = await store.waitingCheckBacks(now, activeBotIds, skipUids)
+      // The bot may have been paused or its stale window disabled while the store was opening.
+      if (gen !== this.generation || this.inputs()?.inputsKey !== inputsKey) {
+        return
+      }
+      const changed = await store.waitingCheckBacks(now, days, skipUids)
       if (changed.length > 0) {
         this.deps.changed(changed)
         await this.deps.sendOwedMail()
       }
       const afterGen = this.generation
-      const nextAfter = await store.nextWaitingCheckBackAt(activeBotIds, skipUids)
+      const nextAfter = await store.nextWaitingCheckBackAt(days, skipUids)
       if (this.generation === afterGen) {
         this.nextCheckAt = nextAfter ?? Number.POSITIVE_INFINITY
       }

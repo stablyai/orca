@@ -30,7 +30,8 @@ import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-it
 import {
   botItemChangeMail,
   botItemMailImages,
-  botItemMailWithoutExpiredImages
+  botItemMailWithoutExpiredImages,
+  isQuestionCheckBack
 } from '../../../../../bots/items/bot-items-mail-text'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemMail } from '../../../../../bots/items/bot-items-schema'
@@ -163,20 +164,42 @@ function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor
   )
 }
 
+// An outbox retry must keep its mail id even if some questions no longer need a check.
+function currentItemMail(queued: BotItemMail, bot: Bot): BotItemMail {
+  if (!queued.changes.some(({ event }) => isQuestionCheckBack(event))) {
+    return queued
+  }
+  const changes = queued.changes.filter(
+    ({ event, item }) =>
+      !isQuestionCheckBack(event) ||
+      (!bot.paused &&
+        bot.itemsStale !== 'never' &&
+        item.status === 'needs_you' &&
+        item.questionEvent === event.data.questionEvent &&
+        item.assigneeKind === null &&
+        item.lastActivityAt <= event.createdAt &&
+        (item.snoozedUntil ?? 0) <= event.createdAt)
+  )
+  return { ...queued, changes }
+}
+
 /** Handles one owed item write: mails and wakes the chat unless every change is this bot's own sibling-chat echo, and appends the passive chat note. */
 export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
-  owed: BotItemMail
+  queued: BotItemMail
 ): Promise<boolean> {
   const db = runtime.getOrchestrationDb()
-  const id = botItemMailId(owed.id)
-  if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(owed.id)) {
+  const id = botItemMailId(queued.id)
+  if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(queued.id)) {
     return true
   }
+  const bot = runtime.bots.list().find((entry) => entry.id === queued.ownerBotId)
+  if (!bot) {
+    return true
+  }
+  const owed = currentItemMail(queued, bot)
   const mail = botItemChangeMail(owed.changes)
-  const bot = runtime.bots.list().find((entry) => entry.id === owed.ownerBotId)
-  // Changes with nothing to say, or a bot that's gone, owe nothing.
-  if (!mail || !bot) {
+  if (!mail) {
     return true
   }
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)

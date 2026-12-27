@@ -35,6 +35,7 @@ import {
   type BotItemsCleanupHoldsQuery
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
+import type { QuestionStaleDays } from './bot-item-waiting-check-back'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
@@ -76,9 +77,9 @@ export class BotItemsReads {
   activeCleanupHolds = (query: BotItemsCleanupHoldsQuery) =>
     readActiveBotItemCleanupHolds(this.db, query)
 
-  /** Earliest timestamp when any eligible unchecked Waiting item will be due, or null. */
-  nextWaitingCheckBackAt = (activeBotIds: readonly string[], skipUids: readonly string[] = []) =>
-    readNextWaitingCheckBackAt(this.db, this.readOnly, activeBotIds, skipUids)
+  /** Next due wait or question, or null when none are eligible. */
+  nextWaitingCheckBackAt = (days: QuestionStaleDays, skipUids: readonly string[] = []) =>
+    readNextWaitingCheckBackAt(this.db, this.readOnly, days, skipUids)
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
   itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
