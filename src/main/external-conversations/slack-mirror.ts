@@ -1,22 +1,25 @@
 // Posts the owner's Orca-typed messages into their bot chat's Slack thread, and holds the turn's
 // reply until those posts settled, so Slack never shows an answer before its question.
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalSubmissionKey,
   parseAgentJournalItemKey
-} from '#shared/agent-session/journal/agent-session-journal-item-key'
+} from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   SlackMirrorDeleteBody,
   SlackMirrorStatus
-} from '#shared/connectors/connector-slack-mirror-contract'
-import { slackMirrorDefault } from '#shared/connectors/slack-mirror-default'
+} from '../../shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorDefault } from '../../shared/connectors/slack-mirror-default'
 import {
   conversationOpener,
   slackMirrorAvailable,
   slackMirrorMayPost,
   slackMirrorPosts
-} from '#shared/connectors/slack-mirror-state'
-import { cloudConversation, type ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+} from '../../shared/connectors/slack-mirror-state'
+import {
+  cloudConversation,
+  type ConnectorAsker
+} from '../../shared/connectors/connector-cloud-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isTeamsChannelPlace } from './external-conversation-leave-eligibility'
 import { readLinks, type LinkedConversation } from './external-conversation-links'

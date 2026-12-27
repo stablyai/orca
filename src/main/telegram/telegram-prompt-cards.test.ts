@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { BotSchema } from '#shared/bot-types'
-import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import { BotSchema } from '../../shared/bot-types'
+import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type {
   ConversationEvent,
   ConversationSnapshot

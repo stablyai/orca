@@ -1,8 +1,8 @@
 // LocalChatActions adapter for Telegram: places, capabilities, find, and post.
-import { botMembersFrom, botTelegramBots, type Bot } from '#shared/bot-types'
-import type { ConnectorActionResponse } from '#shared/connector-action-contract'
-import { normalizeTelegramUsername } from '#shared/connector-bot-telegram-contract'
-import { inlineUntrusted } from '#shared/quoted-text-fence'
+import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-types'
+import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
+import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
+import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
 import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'

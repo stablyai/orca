@@ -2,33 +2,33 @@ import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type {
   ReferenceWorkspace,
   RuntimeReferenceListResult
-} from '#shared/workspace-attachments/runtime-reference-contracts'
-import type { Worktree } from '#shared/worktree/types'
+} from '../../../../shared/workspace-attachments/runtime-reference-contracts'
+import type { Worktree } from '../../../../shared/worktree/types'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
   isFolderWorkspaceInstanceId,
   splitWorktreeIdForFilesystem,
   worktreeIdsEqual
-} from '#shared/worktree/id'
-import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
-import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+} from '../../../../shared/worktree/id'
+import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import {
   getWorkspaceAttachments,
   matchesLegacyWorkspaceAttachment
-} from '#shared/workspace-attachments/workspace-attachments'
-import { legacyWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachment-legacy'
-import { getWorkspaceReferenceIdentity } from '#shared/workspace-attachments/workspace-reference-identity'
-import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+} from '../../../../shared/workspace-attachments/workspace-attachments'
+import { legacyWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachment-legacy'
+import { getWorkspaceReferenceIdentity } from '../../../../shared/workspace-attachments/workspace-reference-identity'
+import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
 import {
   isWslUncPathForCallerLinuxPath,
   isWslUncPathForLinuxMountedPath
-} from '#shared/file-access/wsl-path-aliases'
-import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+} from '../../../../shared/file-access/wsl-path-aliases'
+import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { branchSelectorMatches, runtimePathsEqual } from '../catalog/runtime-worktree-path-identity'
-import { storedNameMatcher } from '#shared/text/typed-name-normalization'
+import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
 import {
   WORKSPACE_SELECTOR_NOT_FOUND,
   isWorkspaceSelectorNotFound
