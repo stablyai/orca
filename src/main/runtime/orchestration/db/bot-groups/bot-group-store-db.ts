@@ -27,6 +27,7 @@ export type BotGroupLatestOrder = { post: number } | { after: number; reply: num
 
 const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
+  ['bot_groups', 'avatar'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
   ['bot_group_messages', 'mailFollowUp'],
@@ -36,7 +37,13 @@ const KEPT_FIELDS = [
 
 function keepFieldTrigger(table: string, field: string): string {
   const path = `'$.${field}'`
-  const scope = field === 'mailFollowUp' ? "substr(NEW.id, 1, 5) = 'mail:' AND " : ''
+  // A repair may overwrite damaged JSON or a different group's record under this id.
+  const scope =
+    field === 'mailFollowUp'
+      ? "substr(NEW.id, 1, 5) = 'mail:' AND "
+      : field === 'avatar'
+        ? "json_valid(OLD.record) AND json_extract(OLD.record, '$.id') = NEW.id AND "
+        : ''
   return `CREATE TRIGGER IF NOT EXISTS ${table}_keep_${field} AFTER UPDATE OF record ON ${table}
     WHEN ${scope}json_type(NEW.record, ${path}) IS NULL AND json_type(OLD.record, ${path}) IS NOT NULL
     BEGIN

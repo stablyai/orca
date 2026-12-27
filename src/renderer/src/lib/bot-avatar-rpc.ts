@@ -8,7 +8,7 @@ import { refreshBotHost } from './bot-host-refresh'
 
 // A paired server closes the connection on a request over its frame limit. Only the desktop's own
 // runtime is reached in-process; Orca Web's 'local' host is the server it is paired with.
-function overPairedConnection(ref: BotRef): boolean {
+export function overPairedConnection(ref: BotRef): boolean {
   return botTarget(ref).kind !== 'local' || isWebClientLocation()
 }
 
@@ -26,6 +26,7 @@ export async function uploadBotAvatar(ref: BotRef, png: string): Promise<Bot> {
   }
 }
 
+export type AvatarUploadRef = BotRef & { group?: boolean }
 export type BotAvatarUploadRead = { png: string | null; verified: boolean }
 
 /** The uploaded picture as base64 PNG, or null when the bot has none. */
@@ -38,9 +39,16 @@ export async function readBotAvatarPng(bot: BotRef): Promise<string | null> {
 
 /** The uploaded picture verified against the host's stored avatar label when available. */
 export async function readBotAvatarUpload(
-  bot: BotRef,
+  bot: AvatarUploadRef,
   expectedVersion: string
 ): Promise<BotAvatarUploadRead> {
+  if (bot.group) {
+    const { png } = await callBotRpc<{ png: string | null }>(bot, 'bots.groups.avatar', {
+      groupId: bot.id,
+      avatar: uploadAvatar(expectedVersion)
+    })
+    return { png, verified: true }
+  }
   const { png, avatar } = await callBotRpc<{ png: string | null; avatar?: string | null }>(
     bot,
     'bots.avatar.read',

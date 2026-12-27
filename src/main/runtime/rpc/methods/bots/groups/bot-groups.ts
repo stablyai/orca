@@ -1,4 +1,5 @@
 import {
+  BotGroupAvatarRead,
   BotGroupCreate,
   BotGroupRead,
   BotGroupTurnRows,
@@ -9,7 +10,7 @@ import {
   BotGroupNewThread,
   BotGroupRenameThread,
   BotGroupReorder
-} from '../../../../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import { discoverStoredBotGroups } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
@@ -63,6 +64,20 @@ export const BOT_GROUP_METHODS = [
     handler: async (_params, { runtime }) => {
       const groups = runtime.bots.enabled() ? await discoverStoredBotGroups(runtime) : null
       return { groups: groups?.store.listing() ?? [] }
+    }
+  }),
+  defineMethod({
+    name: 'bots.groups.avatar',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: BotGroupAvatarRead,
+    handler: async ({ groupId, avatar }, context) => {
+      assertBotGroupOwner(context)
+      context.runtime.bots.assertEnabled()
+      const groups = await botGroups(context.runtime)
+      const png = await groups.readAvatar(groupId, avatar)
+      return { png: png?.toString('base64') ?? null }
     }
   }),
   defineMethod({

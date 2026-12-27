@@ -1,5 +1,7 @@
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
+import { botAvatarUploadLabel } from '../avatars/bot-avatar-revision'
+import { removeBotGroupAvatar, writeBotGroupAvatar } from './bot-group-avatar'
 import type { z } from 'zod'
 import {
   botGroupRoomMembers,
@@ -89,6 +91,9 @@ export async function updateBotGroup(
     if (previous.revision !== input.revision) {
       throw new BotFailureError('groupChanged')
     }
+    const png =
+      typeof input.avatarPng === 'string' ? Buffer.from(input.avatarPng, 'base64') : input.avatarPng
+    const avatar = png ? botAvatarUploadLabel(png) : png
     const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
     const bots = requireGroupBots(groups, botIds)
     const remoteMembers = remote.resolveRemoteMembers(groups, bots, input, previous, computers)
@@ -123,6 +128,7 @@ export async function updateBotGroup(
       const next: BotGroup = {
         ...previous,
         name: input.name ?? previous.name,
+        ...(avatar !== undefined && { avatar }),
         members: roster(previous.members, joining[0] ?? []),
         remoteMembers: remoteMembers.length > 0 ? remoteMembers : undefined,
         ...(previous.threads && {
@@ -133,7 +139,7 @@ export async function updateBotGroup(
         }),
         replyMode
       }
-      return await retireMembers(groups, next, permissions)
+      return await retireMembers(groups, next, permissions, png)
     } catch (error) {
       await closeSessions(groups, joining.flat())
       throw error
@@ -204,6 +210,9 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
     groups.untrackHomeFolderId?.(group.folderWorkspaceId)
     publishMembershipRevocation(botGroupRoomMembers(group).flat())
     groups.changed()
+    if (group.avatar) {
+      await removeBotGroupAvatar(group)
+    }
     await closeSessions(groups, botGroupRoomMembers(group).flat())
     await removeBotGroupHome(groups.runtime, group)
   })
@@ -214,7 +223,8 @@ export function deleteBotGroup(groups: BotGroupRuntime, groupId: string): Promis
 async function retireMembers(
   groups: BotGroupRuntime,
   next: BotGroup,
-  joined?: NewBotGroupSeatPermissions
+  joined?: NewBotGroupSeatPermissions,
+  avatarPng?: Uint8Array | null
 ): Promise<BotGroup> {
   const previous = groups.store.get(next.id)
   const { replyMode } = next
@@ -234,9 +244,30 @@ async function retireMembers(
   const leaving = botGroupRoomMembers(previous)
     .flat()
     .filter((old) => !kept.has(old.sessionId))
-  if (leaving.length === 0) {
-    groups.store.put(group)
+  const save = async (commit: () => void) => {
+    // Publish the bytes before the label. Keep the old picture until the record commits.
+    if (avatarPng) {
+      await writeBotGroupAvatar(group, avatarPng)
+    }
+    const changed = group.avatar !== previous.avatar
+    try {
+      commit()
+    } catch (error) {
+      if (changed && avatarPng) {
+        await removeBotGroupAvatar(group)
+      }
+      throw error
+    }
     joined?.save()
+    if (leaving.length) {
+      publishMembershipRevocation(leaving)
+    }
+    if (changed && previous.avatar) {
+      await removeBotGroupAvatar(previous)
+    }
+  }
+  if (leaving.length === 0) {
+    await save(() => groups.store.put(group))
     groups.changed()
     return group
   }
@@ -254,7 +285,7 @@ async function retireMembers(
       frozen.set(operationId, { ...continuation, items: frozenBotGroupTurnItems(items) })
     }
   }
-  groups.store.transaction(() => {
+  const saveRemoval = () => {
     groups.store.put(group)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
       const retired = message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId))
@@ -275,9 +306,8 @@ async function retireMembers(
         })
       })
     }
-  })
-  joined?.save()
-  publishMembershipRevocation(leaving)
+  }
+  await save(() => groups.store.transaction(saveRemoval))
   await closeSessions(groups, leaving)
   groups.changed()
   return group

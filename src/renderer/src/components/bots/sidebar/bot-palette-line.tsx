@@ -117,7 +117,7 @@ export function BotGroupPaletteAvatar({
   )
   return (
     <AvatarWithStatus status={status === 'working' || status === 'permission' ? status : null}>
-      <BotGroupTabIcon members={members} />
+      <BotGroupTabIcon group={group} members={members} />
     </AvatarWithStatus>
   )
 }

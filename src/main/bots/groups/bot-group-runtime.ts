@@ -20,6 +20,7 @@ import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace
 import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
+import { readBotGroupAvatar } from './bot-group-avatar'
 import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import {
   assertGroupQueuedMessageAllowed,
@@ -253,6 +254,8 @@ export class BotGroupRuntime {
     return group
   }
   update = (input: z.infer<typeof BotGroupUpdate>) => updateBotGroup(this, input).then(this.named)
+  readAvatar = (groupId: string, avatar: string) =>
+    readBotGroupAvatar(this.store.get(groupId), avatar)
   delete = (groupId: string) => deleteBotGroup(this, groupId)
   removeBot = (botId: string) => removeBotFromGroups(this, botId)
   send = (input: z.infer<typeof BotGroupSend>, options?: SendBotGroupMessageOptions) =>

@@ -2,6 +2,8 @@ import React from 'react'
 import { cn } from '@/lib/class-names'
 import { overlapCutoutMask } from '@/lib/overlap-cutout-mask'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { useUploadSrc } from '../avatars/bot-avatar-image'
 import {
   BOT_GROUP_FACE_GAP,
   BOT_GROUP_FACE_SLOT,
@@ -9,12 +11,37 @@ import {
 } from '../../../../../shared/bots/groups/bot-group-face-layout'
 import { BotAvatar, BotAvatarTile } from '../avatars/BotAvatar'
 
-/** A group's overlapping member circles, laid out by one of the face layouts. */
+/** Fall back to the member portraits while the host is away or the picture is loading. */
+export function BotGroupPicture({
+  group,
+  className,
+  children
+}: {
+  group: BotGroup
+  className: string
+  children: React.ReactElement
+}): React.JSX.Element {
+  const { src } = useUploadSrc({
+    hostId: group.hostId,
+    id: group.id,
+    avatar: group.avatar,
+    group: true
+  })
+  return src ? (
+    <BotAvatarTile src={src} fallback={null} className={cn('rounded-full', className)} />
+  ) : (
+    children
+  )
+}
+
+/** A group's custom picture or its overlapping member circles. */
 export function BotGroupFaces({
+  group,
   faces: layout,
   className,
   slot = BOT_GROUP_FACE_SLOT
 }: {
+  group?: BotGroup
   faces: readonly BotGroupFace<Bot>[]
   /** Sizes the slot the faces fill. */
   className: string
@@ -22,7 +49,7 @@ export function BotGroupFaces({
   slot?: number
 }): React.JSX.Element {
   const faces = scaleBotGroupFaces(layout, slot / BOT_GROUP_FACE_SLOT)
-  return (
+  const portraits = (
     <span className={cn('relative block shrink-0', className)} data-testid="bot-group-faces">
       {faces.map((face, index) => {
         const style = botGroupFaceStyle(face, faces.slice(index + 1))
@@ -44,6 +71,13 @@ export function BotGroupFaces({
         )
       })}
     </span>
+  )
+  return group?.avatar ? (
+    <BotGroupPicture group={group} className={className}>
+      {portraits}
+    </BotGroupPicture>
+  ) : (
+    portraits
   )
 }
 

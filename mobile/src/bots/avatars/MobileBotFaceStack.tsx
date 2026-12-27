@@ -12,6 +12,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotAvatar } from './MobileBotAvatar'
+import { useBotAvatarUpload } from './bot-avatar-uploads'
 
 const FACE_IN_MS = 180
 const FACE_OUT_MS = 140
@@ -22,11 +23,15 @@ type DrawnFace = { key: string; style: ViewStyle; content: ReactNode }
 /** A group's members as overlapping circles filling a bot avatar's square. */
 export function MobileBotFaceStack({
   faces,
+  group,
+  hostKey,
   slot = 32,
   ringColor,
   pop = false
 }: {
   faces: readonly { id: string; avatar: MobileBotAvatarSource }[]
+  group?: { id: string; avatar?: string | null } | null
+  hostKey?: string
   /** Side of the square, in pt; the row's avatar size by default. */
   slot?: number
   /** The surface behind it, which the gap between faces shows. */
@@ -36,6 +41,10 @@ export function MobileBotFaceStack({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const uri = useBotAvatarUpload(group?.id ?? null, group?.avatar ?? null, hostKey, true)
+  if (uri) {
+    return <MobileBotAvatar avatar={{ kind: 'image', uri }} size={slot} circular />
+  }
   const surface = ringColor ?? colors.bgBase
   const scale = slot / BOT_GROUP_FACE_SLOT
   const gap = BOT_GROUP_FACE_GAP * scale

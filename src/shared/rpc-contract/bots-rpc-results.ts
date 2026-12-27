@@ -51,6 +51,7 @@ export type BotRpcResults = {
   'bots.composio.key': ComposioKey
   'bots.create': { bot: Bot }
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
+  'bots.groups.avatar': { png: string | null }
   'bots.groups.list': { groups: BotGroup[] }
   'bots.import.sources': { sources: BotImportSource[] }
   'bots.list': BotsListAnswer

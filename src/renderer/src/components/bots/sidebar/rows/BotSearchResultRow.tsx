@@ -193,6 +193,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       ) : (
         <span className="mr-2 shrink-0">
           <BotGroupFaces
+            group={entry.group}
             faces={botGroupFaces(botGroupMemberBots(entry.group, bots), botRefKey)}
             className="size-8"
             slot={32}

@@ -26,8 +26,9 @@ export function BotGroupNewThreadMenuItems({ group }: { group: BotGroup }): Reac
       }
     >
       <BotGroupFaces
+        group={group}
         faces={botGroupTabFaces(members, (bot) => bot.id)}
-        className={members.length > 1 ? 'h-3 w-5' : 'size-3'}
+        className={!group.avatar && members.length > 1 ? 'h-3 w-5' : 'size-3'}
       />
       <span className="min-w-0 flex-1 truncate">
         {t('bots.groups.newThread', 'New thread in {{name}}', { name: group.name })}

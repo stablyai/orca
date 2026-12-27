@@ -570,6 +570,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     teammate: { class: 'scoped', hostWindow: 'none' }
   },
   'bots.googleSetup.write': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'bots.groups.avatar': { phone: 'execution-host', teammate: 'refused' },
   'bots.groups.create': { phone: 'execution-host', teammate: 'refused' },
   'bots.groups.delete': { phone: 'execution-host', teammate: 'refused' },
   'bots.groups.list': { phone: 'execution-host', teammate: 'refused' },

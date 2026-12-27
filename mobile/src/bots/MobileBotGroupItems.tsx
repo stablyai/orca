@@ -309,8 +309,14 @@ export function MobileBotGroupItems({
       <SheetHeader
         title={group?.name ?? t('bots.groups.group', 'Group')}
         titleLeading={
-          faces.length > 0 ? (
-            <MobileBotFaceStack faces={faces} slot={24} ringColor={colors.sheetSurface} />
+          visible && (group?.avatar || faces.length > 0) ? (
+            <MobileBotFaceStack
+              group={group}
+              hostKey={hostBotsKey(hostId, executionHost)}
+              faces={faces}
+              slot={24}
+              ringColor={colors.sheetSurface}
+            />
           ) : undefined
         }
         {...(summary ? { subtitle: summary } : {})}

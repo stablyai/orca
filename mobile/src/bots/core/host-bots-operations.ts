@@ -202,6 +202,16 @@ export const botAvatarRead = bindDeferredRpcOperation(
   })
 )
 
+export const groupAvatarRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.group-avatar-or-skip',
+    method: 'bots.groups.avatar',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('group-avatar', z.looseObject({ png: z.string().nullable() }))
+  })
+)
+
 /** The host-wide Up next count route. */
 export const botUpNextUnseenRead = bindDeferredRpcOperation(
   defineRpcOperation({

@@ -40,6 +40,7 @@ import {
   filterByName
 } from './BotPickList'
 import { BotGroupFaceCluster } from './BotGroupFaceCluster'
+import { BotGroupPictureEditor, useGroupPicture } from './BotGroupPictureEditor'
 import {
   blocksPick,
   groupMemberKeys,
@@ -96,6 +97,7 @@ export function BotGroupMembersDialog({
   const [popped, setPopped] = useState<string | null>(null)
   const purposes = useBotPurposes()
   const [saving, setSaving] = useState(false)
+  const picture = useGroupPicture(group, saving)
   const [error, setError] = useState<string | null>(null)
   const deleteGroup = useBotGroupDelete()
   const defaultKey =
@@ -117,9 +119,9 @@ export function BotGroupMembersDialog({
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
-  // Editing saves only a real change: a new name, or other members or order.
-  const unchanged =
+  const sameRoster =
     group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+  const saveBlocked = picture.reading || (sameRoster && !picture.changed)
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
   const showFilter = allBots.length > FILTER_FROM || (!group && (query !== '' || filterUsed))
@@ -174,7 +176,7 @@ export function BotGroupMembersDialog({
     )
   }
   const save = async () => {
-    if (saving || missing || unchanged) {
+    if (saving || missing || saveBlocked) {
       return
     }
     setSaving(true)
@@ -198,7 +200,8 @@ export function BotGroupMembersDialog({
             await callBotGroupRpc<{ group: BotGroup }>(host, 'bots.groups.update', {
               groupId: group.id,
               revision: group.revision,
-              ...roster
+              ...(!sameRoster && roster),
+              ...(await picture.fields(sameRoster ? {} : roster))
             })
           ).group
         : await createBotGroup(host, roster)
@@ -221,7 +224,7 @@ export function BotGroupMembersDialog({
       <Button
         size="sm"
         onClick={() => void save()}
-        disabled={saving || missing !== null || unchanged}
+        disabled={saving || missing !== null || saveBlocked}
       >
         {saving
           ? t('bots.groups.saving', 'Saving…')
@@ -252,9 +255,7 @@ export function BotGroupMembersDialog({
         ) : null}
       </DialogHeader>
       {group ? (
-        <div className="flex h-32 items-center justify-center">
-          <BotGroupFaceCluster members={picked} />
-        </div>
+        <BotGroupPictureEditor group={group} picture={picture} members={picked} saving={saving} />
       ) : null}
       <div className={group ? undefined : '-mb-2.5 shrink-0'}>
         <div className={group ? undefined : 'flex items-center gap-2'}>

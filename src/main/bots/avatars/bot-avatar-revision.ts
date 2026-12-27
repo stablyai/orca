@@ -144,6 +144,14 @@ export async function botForManualPicture(
   return { ...bot, avatarRevisionEpoch: randomUUID(), generatedOverMascot: undefined }
 }
 
+/** Uploaded pictures are cached by the contents of the square PNG, for bots and groups alike. */
+export function botAvatarUploadLabel(png: Uint8Array): string {
+  if (!isBotAvatarImage(png)) {
+    throw new Error('bot_avatar_invalid')
+  }
+  return uploadAvatar(createHash('sha256').update(png).digest('hex').slice(0, 16))
+}
+
 export async function writeBotAvatarImage(
   homes: RevisionHomes,
   bot: Bot,
@@ -152,9 +160,7 @@ export async function writeBotAvatarImage(
   expectedAvatarRevision?: number,
   expectedAvatarEpoch?: string
 ): Promise<Bot> {
-  if (!isBotAvatarImage(png)) {
-    throw new Error('bot_avatar_invalid')
-  }
+  const avatar = botAvatarUploadLabel(png)
   const folder = botHomeFolder(bot, homes.botsRoot())
   const home = await readBotHomePicture(homes, bot)
   const current =
@@ -168,10 +174,9 @@ export async function writeBotAvatarImage(
   ) {
     throw new Error('bot_avatar_changed')
   }
-  const version = createHash('sha256').update(png).digest('hex').slice(0, 16)
   const next: Bot = {
     ...current,
-    avatar: uploadAvatar(version),
+    avatar,
     avatarRevision: revision + 1,
     updatedAt: Date.now()
   }
