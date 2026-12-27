@@ -35675,7 +35675,7 @@
       "hiddenByHost": "“主机”筛选器隐藏了 {{name}}。"
     },
     "offlineSkills": {
-      "inWsl": "未从离线 WSL 项目加载技能：{{projects}}。要使用这些技能，请将其技能文件夹复制到 {{bot}} 设置中的自身技能。",
+      "inWsl": "未从离线 WSL 项目加载技能：{{projects}}。要使用这些技能，请将其技能文件夹复制到 {{bot}} 设置中它自己的技能。",
       "onDrive": "未从 Windows 驱动器上的离线项目加载技能：{{projects}}。请在侧边栏中查看每个项目的打开方式，然后开始新对话。"
     },
     "chatAgentSwitch": {
