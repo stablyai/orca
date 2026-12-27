@@ -32,6 +32,6 @@ export type PendingPrompt =
       promptId: string
       text?: string
       byReply?: true
-      /** The reply names listed options by number. For apps this host draws; never sent to the cloud. */
-      byNumber?: true
+      /** `text` lists choices by number, for the hint of apps this host draws. */
+      numbered?: true
     }

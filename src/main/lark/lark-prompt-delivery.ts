@@ -62,8 +62,8 @@ export async function postLarkPromptCard(
     const note = larkCardText((words) =>
       !question.trim()
         ? `${words.needsAttention}\n\n${words.answerInOrca}`
-        : prompt.byNumber
-          ? words.answerByNumber
+        : prompt.numbered
+          ? words.answerFromList
           : prompt.byReply
             ? words.answerByWords
             : words.answerInOrca

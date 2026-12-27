@@ -40,10 +40,6 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   if (result.outcome === 'refused' && result.reason === 'prompt_not_pending') {
     return false
   }
-  await input.say(
-    result.outcome === 'refused' && result.reason === 'option_not_offered'
-      ? 'Those are not the listed numbers. Reply with the numbers you want, like 1, 3.'
-      : "Couldn't confirm your answer. Check the question in Orca."
-  )
+  await input.say("Couldn't confirm your answer. Check the question in Orca.")
   return true
 }

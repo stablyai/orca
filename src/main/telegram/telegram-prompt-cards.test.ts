@@ -371,7 +371,6 @@ it('keeps a group reply with the question it is about, and a bare mention out of
         promptId,
         text,
         byReply: true,
-        byNumber: true,
         raisedBy: 'conversation'
       }
     })
@@ -385,11 +384,7 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   expect(h.answer).not.toHaveBeenCalled()
   const delivered = h.delivered.length
 
-  h.setNextAnswer({ outcome: 'refused', reason: 'option_not_offered' })
-  await say('1, 9', 5_001, card)
-  await vi.waitFor(() => expect(h.sent('Those are not the listed numbers.')).toHaveLength(1))
-  h.setNextAnswer({ outcome: 'accepted' })
-  await say('1, 3', 5_002, await lastSent())
+  await say('1, 3', 5_002, card)
   expect(h.answer).toHaveBeenLastCalledWith(
     expect.anything(),
     { source: 'telegram', externalId },

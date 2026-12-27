@@ -5,7 +5,7 @@ import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 type Described = Pick<PendingPromptOption, 'label' | 'description'>
 
 /** One line per option saying what it means, each cut to `room`; none when no option says, unless
- *  the lines are `numbered` to be answered by number. */
+ *  the lines are `numbered` for a typed answer. */
 export function optionMeanings(
   options: readonly Described[],
   room: number,
