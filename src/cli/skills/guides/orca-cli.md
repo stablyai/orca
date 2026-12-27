@@ -59,7 +59,7 @@ ORCA agent read <orca_session_id:id> --json
 
 - Address a terminal agent by its handle (`launch.outcome.handle` or `terminal list`) and a chat by `orca_session_id:<id>`. A message to `dispatch:<id>`, even a `status`, can start a finished worker again. `$ORCA_TERMINAL_HANDLE` is your own terminal; never send to it.
 - Set `--type`: `question` when you want an answer, `dispatch` to give a task, `merge_ready`, or `handoff`. Without it the mail is a `status`, which asks for no answer.
-- Single-quote text flags in Bash, zsh and fish; double apostrophes first in fish and PowerShell. Use `--body-file` for multiline mail or Windows values with tricky quoting. For multiline prompts, point the agent to a brief file. See `orchestration` for shell-specific quoting.
+- Single-quote text flags. Use `'\''` for an apostrophe in Bash, zsh or fish, and double it in PowerShell. Use `--body-file` for multiline mail or tricky Windows quoting. For multiline prompts, give the agent a brief file. See `orchestration` for shell details.
 - If a send, reply or start fails, do only what the CLI prints, and leave the body file unchanged. Never retry on your own or with a new ID.
 - A receipt means the mail was stored, not read. For a terminal, the warning that it is "a live terminal-only mailbox" is expected: you need no Task or Run.
 - A reply comes to your own inbox, also from a paired server. Orca wakes you with it, or with a note naming the `check` command to run. To wait in this turn, run `ORCA orchestration check --wait --timeout-ms 60000 --json`. A timeout means no answer yet; do not send again. Never run another agent's `check`.

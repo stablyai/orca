@@ -45,8 +45,9 @@ ORCA orchestration worker-start --environment local --spec "<task>" --worktree c
 `ORCA_ENVIRONMENT` or a pairing code in your shell selects. Put it on every
 start you mean to run here, and on the commands that create or list that
 Run's Tasks and workers (`run-create`, `task-create`, `task-list`,
-`worker-list`) so they reach the same Orca; a start on a paired server takes
-`--on <server>` instead.
+`worker-list`) so they reach the same Orca. With a paired server inherited,
+`--worktree current` needs `--environment local`. To start on a paired server,
+use `--on <server>` instead.
 
 For one Task's latest Dispatch, run
 `ORCA orchestration dispatch-show --environment local --task <task_id>`; for
@@ -54,9 +55,9 @@ every Task's ID and status in a Run, including undispatched ones, run
 `ORCA orchestration task-list --environment local --run <run_id>`.
 
 `<agent>` is the agent the user named, otherwise the one marked `default: true`
-by `ORCA agent installed --json`. Use `--worktree <selector>` for the target
-workspace and `--environment <server>` when checking a paired server. Ask if
-there is no installed default.
+by `ORCA agent installed --environment local --json` for a local launch. Use
+`--worktree <selector>` for the target workspace and `--environment <server>`
+for a paired server. Ask if there is no installed default.
 
 - Start independent workers at the same time, up to about 4 at once, and
   start the rest as those return. Separate tool calls often run one after
