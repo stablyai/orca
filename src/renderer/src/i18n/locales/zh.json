@@ -27214,6 +27214,12 @@
       "existingWhy": "{{distro}} 已作为主机运行，因此 Git、文件和终端将在 Linux 中原生运行，而不是通过 Windows 文件共享",
       "existingAccept": "添加到主机"
     },
+    "projectStatuses": {
+      "title": "按状态显示",
+      "reset": "显示全部状态",
+      "hidden": "已隐藏 {{number}} 项",
+      "change": "更改状态（{{status}}）"
+    },
     "hiddenProjects": {
       "hidden": "已隐藏 {{name}}",
       "hiddenDescription": "其终端和智能体会继续运行，可在列表下方的“已隐藏的项目”中重新显示",

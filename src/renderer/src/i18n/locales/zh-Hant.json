@@ -319,6 +319,12 @@
       "existingWhy": "{{distro}} 已作為主機執行，因此 Git、檔案和終端機將在 Linux 中原生執行，而不是透過 Windows 檔案共用。",
       "existingAccept": "新增到主機"
     },
+    "projectStatuses": {
+      "title": "依狀態顯示",
+      "reset": "顯示所有狀態",
+      "hidden": "已隱藏 {{number}} 項",
+      "change": "變更狀態（{{status}}）"
+    },
     "hiddenProjects": {
       "hidden": "已隱藏 {{name}}",
       "hiddenDescription": "其終端機和代理程式會繼續執行。可從清單下方的「已隱藏的專案」中重新顯示。",

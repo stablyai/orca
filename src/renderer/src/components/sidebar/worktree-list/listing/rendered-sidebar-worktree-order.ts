@@ -52,7 +52,11 @@ import { folderWorkspacesForRows } from './rank-folder-workspaces'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { getHiddenMainCheckouts } from '#shared/sidebar-list/selection/hidden-main-checkouts'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
-import { selectWorkspaceBoardStatuses } from '@/store/workspaces/status/host-workspace-status-columns'
+import {
+  selectWorkspaceBoardStatuses,
+  selectWorkspaceStatusesForHost
+} from '@/store/workspaces/status/host-workspace-status-columns'
+import { createProjectStatusFilter } from './project-status-filter'
 import {
   indexHiddenProjects,
   NO_HIDDEN_PROJECTS
@@ -78,7 +82,7 @@ import type { WindowOwnershipLookup } from '../../../../../../shared/window-owne
 export function computeRenderedSidebarRows(
   state: AppState,
   statuses: RuntimeStatuses,
-  visibleWorktrees: readonly Worktree[],
+  listedWorktrees: readonly Worktree[],
   projectWindowScope?: ProjectWindowScope,
   visibility?: {
     readonly hasFilters: boolean
@@ -119,6 +123,20 @@ export function computeRenderedSidebarRows(
   )
 
   const repoMap = getIndexedRepoMap(state.repos)
+  const projectGrouping = {
+    projects: projection.projects,
+    projectHostSetups: projection.setups,
+    groupingSettings: getProjectGroupingSettings(state.settings)
+  }
+  const projectStatusFilter =
+    !projectWindowScope || projectWindowScope.kind === 'project'
+      ? createProjectStatusFilter(repoMap, projectGrouping, (worktree) =>
+          selectWorkspaceStatusesForHost(state, worktree)
+        )
+      : undefined
+  const visibleWorktrees = projectStatusFilter
+    ? listedWorktrees.filter(projectStatusFilter.accepts)
+    : listedWorktrees
   const worktreesByRepo = selectWorktreesByRepo(state)
   const hiddenProjects =
     projectWindowScope?.kind === 'tab'
@@ -163,7 +181,11 @@ export function computeRenderedSidebarRows(
     visibilityDefaultsByHost: state.worktreeVisibilityDefaultsByHost
   }
   const placeholderRepoIds = projectWindowScope
-    ? new Set<string>()
+    ? new Set(
+        visibleRepos
+          .filter((repo) => projectStatusFilter?.repoIds.has(repo.id))
+          .map((repo) => repo.id)
+      )
     : getEmptyProjectPlaceholderRepoIds({
         groupBy: state.groupBy,
         repos: visibleRepos,
@@ -171,6 +193,7 @@ export function computeRenderedSidebarRows(
         visibleWorktrees,
         filterRepoIds: effectiveFilterRepoIds,
         hiddenProjects,
+        statusFilteredRepoIds: projectStatusFilter?.repoIds,
         pendingVmRepoIds: readHiddenVmCheckouts().repoIds
       })
   const importedWorktreesByRepo = buildImportedWorktreesCardCandidates(noticeInputs)
@@ -245,11 +268,7 @@ export function computeRenderedSidebarRows(
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo: buildNewExternalWorktreesInboxCandidates(noticeInputs),
     pendingCreations,
-    projectGrouping: {
-      projects: projection.projects,
-      projectHostSetups: projection.setups,
-      groupingSettings: getProjectGroupingSettings(state.settings)
-    },
+    projectGrouping,
     folderWorkspaces: folderWorkspacesForRows(folderWorkspaces, state),
     // Why no hostLabelById: it only feeds display-only host context labels, never row order.
     defaultHostId,

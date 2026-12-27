@@ -311,6 +311,12 @@
       "existingWhy": "{{distro}} zaten ana makine olarak çalışıyor; Git, dosyalar ve terminaller Windows dosya paylaşımı yerine doğrudan Linux'ta çalışır.",
       "existingAccept": "Ana makineye ekle"
     },
+    "projectStatuses": {
+      "title": "Duruma göre göster",
+      "reset": "Tüm durumları göster",
+      "hidden": "{{number}} gizli",
+      "change": "Durumu değiştir ({{status}})"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} gizlendi",
       "hiddenDescription": "Terminalleri ve ajanları çalışmaya devam eder. Listenin altındaki Gizli projeler bölümünden projeyi yeniden gösterebilirsiniz.",

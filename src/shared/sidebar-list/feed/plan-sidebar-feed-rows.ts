@@ -183,12 +183,16 @@ export function planSidebarFeedRows(
     preserveLineageParentOrder: view.sortBy === 'manual',
     forcedVisibleWorktreeIds
   })
-  const visibleWorktrees = withoutRelayedWslCopies(
+  const listedWorktrees = withoutRelayedWslCopies(
     everyVisibleWorktree,
     getWorktreeHostIdentity,
     relayedWslCopies
   )
 
+  // Apply after global filters have added lineage ancestors, so a hidden parent stays hidden.
+  const visibleWorktrees = extras.projectStatusFilter
+    ? listedWorktrees.filter(extras.projectStatusFilter.accepts)
+    : listedWorktrees
   const visibleHostIdSet = getVisibleSidebarHostIdSet(
     view.visibleWorkspaceHostIds,
     view.workspaceHostScope
@@ -230,13 +234,18 @@ export function planSidebarFeedRows(
   )
   const hostOptions = buildFeedHostOptions(domains, repos, view)
   const placeholderRepoIds = projectWindowScope
-    ? new Set<string>()
+    ? new Set(
+        visibleRepos
+          .filter((repo) => extras.projectStatusFilter?.repoIds.has(repo.id))
+          .map((repo) => repo.id)
+      )
     : getEmptyProjectPlaceholderRepoIds({
         groupBy,
         repos: visibleRepos,
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds: view.filters.filterRepoIds,
+        statusFilteredRepoIds: extras.projectStatusFilter?.repoIds,
         hiddenProjects
       })
   const hostScoped = projectWindowScope

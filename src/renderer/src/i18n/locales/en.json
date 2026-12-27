@@ -333,6 +333,12 @@
       "existingWhy": "{{distro}} already runs as a host, so Git, files and terminals run natively in Linux instead of across the Windows file share.",
       "existingAccept": "Add on host"
     },
+    "projectStatuses": {
+      "title": "Show by status",
+      "reset": "Show all statuses",
+      "hidden": "{{number}} hidden",
+      "change": "Change status ({{status}})"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} hidden",
       "hiddenDescription": "Its terminals and agents keep running. Show it again from Hidden projects below the list.",

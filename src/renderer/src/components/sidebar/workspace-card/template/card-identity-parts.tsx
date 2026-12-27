@@ -1,4 +1,5 @@
 import React from 'react'
+import { SidebarWorktreeStatus } from '../../workspace-status/presentation/SidebarWorktreeStatus'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
@@ -257,6 +258,12 @@ export const CARD_IDENTITY_PARTS = {
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
       <CardTitle props={props} card={card} />
+      {card.activationRowKey && !card.folderWorkspaceId && !card.titleRenaming && (
+        <SidebarWorktreeStatus
+          worktree={card.worktree}
+          disabled={card.isDeleting || card.isRuntimeDisconnected || card.isSshDisconnected}
+        />
+      )}
       {card.pinnedFolderGroupName &&
         !card.titleRenaming &&
         card.settings?.worktreeCardProjectName !== false && (

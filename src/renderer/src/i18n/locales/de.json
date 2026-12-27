@@ -319,6 +319,12 @@
       "existingWhy": "{{distro}} läuft bereits als Host, daher laufen Git, Dateien und Terminals nativ in Linux statt über die Windows-Dateifreigabe.",
       "existingAccept": "Auf Host hinzufügen"
     },
+    "projectStatuses": {
+      "title": "Nach Status anzeigen",
+      "reset": "Alle Status anzeigen",
+      "hidden": "{{number}} ausgeblendet",
+      "change": "Status ändern ({{status}})"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} ausgeblendet",
       "hiddenDescription": "Die zugehörigen Terminals und Agenten laufen weiter. Unter „Ausgeblendete Projekte“ unterhalb der Liste lässt es sich wieder anzeigen.",

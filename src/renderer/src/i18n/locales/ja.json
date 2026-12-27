@@ -27146,6 +27146,12 @@
       "existingWhy": "{{distro}} はすでにホストとして実行中のため、Git、ファイル、ターミナルが Windows のファイル共有を経由せず、Linux 上でネイティブに動作します。",
       "existingAccept": "ホストに追加"
     },
+    "projectStatuses": {
+      "title": "ステータス別に表示",
+      "reset": "すべてのステータスを表示",
+      "hidden": "{{number}} 件非表示",
+      "change": "ステータスを変更（{{status}}）"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} を非表示にしました",
       "hiddenDescription": "ターミナルと Agent は実行を続けます。一覧の下にある「非表示のプロジェクト」から再表示できます。",

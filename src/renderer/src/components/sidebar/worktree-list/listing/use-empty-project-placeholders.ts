@@ -20,6 +20,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
   visibleRepos: readonly Repo[]
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
+  statusFilteredRepoIds?: ReadonlySet<string>
   defaultHostId: ExecutionHostId
 }): Set<string> {
   const { groupBy, repos, visibleRepos, visibleWorktrees, filterRepoIds, defaultHostId } = args
@@ -33,6 +34,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
         worktreesByRepo,
         visibleWorktrees,
         filterRepoIds,
+        statusFilteredRepoIds: args.statusFilteredRepoIds,
         hiddenProjects: indexHiddenProjects(repos, defaultHostId),
         pendingVmRepoIds: hiddenVmCheckouts.repoIds
       }),
@@ -43,6 +45,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
       worktreesByRepo,
       visibleWorktrees,
       filterRepoIds,
+      args.statusFilteredRepoIds,
       defaultHostId,
       hiddenVmCheckouts
     ]

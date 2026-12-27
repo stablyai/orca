@@ -4,6 +4,7 @@ import { getProjectGroupingSettings } from '../../../../../../shared/project/gro
 import React, { useCallback, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { useProjectStatusFilter } from './project-status-filter'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -161,6 +162,7 @@ const WorktreeList = React.memo(function WorktreeList({
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
   const projectWindowScope = useCurrentWindowProjectScope()
+  const projectStatusFilter = useProjectStatusFilter(repoMap, projectGrouping)
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters()
   const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
@@ -181,6 +183,10 @@ const WorktreeList = React.memo(function WorktreeList({
     projectGroups,
     folderWorkspaces,
     projectGrouping,
+    projectStatusFilter:
+      !projectWindowScope || projectWindowScope.kind === 'project'
+        ? projectStatusFilter
+        : undefined,
     detectedWorktreesByRepo,
     prCache,
     agentSendTargetWorktreeId,

@@ -74,25 +74,27 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
   })
   const repoOf = useMemo(() => createHostScopedRepoOf(repos, repoMap), [repos, repoMap])
   const lineageParentIdentities = useAppStoreWithHostStatuses(selectSidebarLineageParentIdentities)
-  const visibleWorktrees = useMemo(
-    () =>
-      scopeWorktreesForProjectWindow({
-        scope: projectWindowScope,
-        allWorktrees: rawVisibleWorktrees,
-        repoOf,
-        defaultHostId,
-        worktreeLineageById: args.worktreeLineageById,
-        lineageParentIdentities
-      }).scopedWorktrees,
-    [
-      projectWindowScope,
-      rawVisibleWorktrees,
+  const visibleWorktrees = useMemo(() => {
+    const { scopedWorktrees } = scopeWorktreesForProjectWindow({
+      scope: projectWindowScope,
+      allWorktrees: rawVisibleWorktrees,
       repoOf,
       defaultHostId,
-      args.worktreeLineageById,
+      worktreeLineageById: args.worktreeLineageById,
       lineageParentIdentities
-    ]
-  )
+    })
+    return args.projectStatusFilter
+      ? scopedWorktrees.filter(args.projectStatusFilter.accepts)
+      : scopedWorktrees
+  }, [
+    args.projectStatusFilter,
+    projectWindowScope,
+    rawVisibleWorktrees,
+    repoOf,
+    defaultHostId,
+    args.worktreeLineageById,
+    lineageParentIdentities
+  ])
   const scopedRepos = useMemo(
     () => (projectWindowScope ? filterReposForProjectWindow(repos, projectWindowScope) : repos),
     [projectWindowScope, repos]
@@ -162,6 +164,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     [args.collapsedGroups, projectWindowScope]
   )
   const rawRowModel = useSidebarSectionRows({
+    statusFilteredRepoIds: args.projectStatusFilter?.repoIds,
     groupBy: args.groupBy,
     sortBy: args.sortBy,
     projectOrderBy: args.projectOrderBy,

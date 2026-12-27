@@ -12,13 +12,39 @@ import { getWorkspaceStatusVisualMeta } from './workspace-status'
 import { translateWorkspaceBoardStatusLabel } from './workspace-board-status-label'
 import type { WorkspaceStatusDefinition } from '../../../../../../shared/worktree/types'
 
-export function WorktreeStatusMenuItems(props: {
+type WorktreeStatusChoicesProps = {
   contextWorkspaceStatus: string
-  deletingContext: boolean
-  isMultiContext: boolean
   onAssignWorkspaceStatus: (status: string) => void
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
-}) {
+}
+
+export function WorktreeStatusChoices(props: WorktreeStatusChoicesProps) {
+  const t = useTranslate()
+  return (
+    <DropdownMenuRadioGroup value={props.contextWorkspaceStatus}>
+      {props.workspaceStatuses.map((status) => {
+        const meta = getWorkspaceStatusVisualMeta(status, t)
+        return (
+          <DropdownMenuRadioItem
+            key={status.id}
+            value={status.id}
+            onSelect={() => props.onAssignWorkspaceStatus(status.id)}
+          >
+            <meta.icon className={cn('size-3.5', meta.tone)} />
+            {translateWorkspaceBoardStatusLabel(status, t)}
+          </DropdownMenuRadioItem>
+        )
+      })}
+    </DropdownMenuRadioGroup>
+  )
+}
+
+export function WorktreeStatusMenuItems(
+  props: WorktreeStatusChoicesProps & {
+    deletingContext: boolean
+    isMultiContext: boolean
+  }
+) {
   const t = useTranslate()
   return (
     <DropdownMenuSub>
@@ -29,21 +55,7 @@ export function WorktreeStatusMenuItems(props: {
           : t('auto.components.sidebar.WorktreeContextMenu.84cdbb7e30', 'Move to Status')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-44">
-        <DropdownMenuRadioGroup value={props.contextWorkspaceStatus}>
-          {props.workspaceStatuses.map((status) => {
-            const meta = getWorkspaceStatusVisualMeta(status, t)
-            return (
-              <DropdownMenuRadioItem
-                key={status.id}
-                value={status.id}
-                onSelect={() => props.onAssignWorkspaceStatus(status.id)}
-              >
-                <meta.icon className={cn('size-3.5', meta.tone)} />
-                {translateWorkspaceBoardStatusLabel(status)}
-              </DropdownMenuRadioItem>
-            )
-          })}
-        </DropdownMenuRadioGroup>
+        <WorktreeStatusChoices {...props} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   )

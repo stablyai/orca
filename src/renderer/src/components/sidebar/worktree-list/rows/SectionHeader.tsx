@@ -34,6 +34,7 @@ import {
   folderBackedProjectGroupPathStatus
 } from './section-header-folder-group'
 import { RepoHeaderMenuScope } from './repo-header-project-actions'
+import { HiddenStatusCount } from './ProjectStatusMenu'
 import { shouldIgnoreRepoHeaderToggle, toggleSectionHeaderCollapse } from './header-event-guards'
 import { SectionHeaderCollapseAffordance } from './SectionHeaderCollapseAffordance'
 import { getWorktreeOptionId } from './option-dom'
@@ -144,6 +145,7 @@ export function renderWorktreeSectionHeaderRow(
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope
+          projectKey={row.key}
           repo={row.repo && ctx.groupBy === 'repo' ? row.repo : null}
           iconRepo={row.iconRepo}
           hostRepos={row.hostRepos}
@@ -244,6 +246,7 @@ export function renderWorktreeSectionHeaderRow(
                   <div className={cn('min-w-0 truncate text-[13px] leading-4', headerTitleTone)}>
                     {label}
                   </div>
+                  {isRepoHeader && <HiddenStatusCount projectKey={row.key} />}
                   {isPinnedHeader ? collapseAffordance : null}
                   {hostContext ? <ProjectHeaderHostLabel context={hostContext} /> : null}
                   <RepoForkIndicator upstream={getRepoForkParent(row.repo)} />

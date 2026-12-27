@@ -27164,6 +27164,12 @@
       "existingWhy": "{{distro}}이(가) 이미 호스트로 실행 중이므로 Git, 파일, 터미널이 Windows 파일 공유를 거치지 않고 Linux에서 기본으로 실행됩니다.",
       "existingAccept": "호스트에 추가"
     },
+    "projectStatuses": {
+      "title": "상태별 표시",
+      "reset": "모든 상태 표시",
+      "hidden": "{{number}}개 숨김",
+      "change": "상태 변경({{status}})"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} 숨김",
       "hiddenDescription": "터미널과 에이전트는 계속 실행됩니다. 목록 아래의 숨긴 프로젝트에서 다시 표시할 수 있습니다.",

@@ -51,6 +51,7 @@ export type RepoHeaderProjectActions = {
 }
 
 type RepoHeaderMenuContextValue = {
+  readonly projectKey: string
   readonly buttonMenuOpen: boolean
   readonly onButtonOpenChange: (open: boolean) => void
   readonly resolvedWindowEntries: readonly ResolvedProjectWindowEntry[] | null
@@ -59,6 +60,7 @@ type RepoHeaderMenuContextValue = {
 const RepoHeaderMenuContext = createContext<RepoHeaderMenuContextValue | null>(null)
 
 export function RepoHeaderMenuScope({
+  projectKey,
   repo,
   iconRepo,
   hostRepos,
@@ -67,6 +69,7 @@ export function RepoHeaderMenuScope({
   actions,
   children
 }: {
+  projectKey: string
   repo: Repo | null
   iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
@@ -110,11 +113,12 @@ export function RepoHeaderMenuScope({
   const buttonMenuOpen = open && anchorPoint === null
   const contextValue = useMemo<RepoHeaderMenuContextValue>(
     () => ({
+      projectKey,
       buttonMenuOpen,
       onButtonOpenChange: handleOpenChange,
       resolvedWindowEntries
     }),
-    [buttonMenuOpen, handleOpenChange, resolvedWindowEntries]
+    [projectKey, buttonMenuOpen, handleOpenChange, resolvedWindowEntries]
   )
 
   if (!repo) {
@@ -149,6 +153,7 @@ export function RepoHeaderMenuScope({
             <DropdownMenuPointAnchor {...anchorPoint} />
             {hasOpenedContextMenu ? (
               <LazyRepoHeaderProjectActionsMenuContent
+                projectKey={projectKey}
                 fallback={null}
                 repo={repo}
                 iconRepo={iconRepo}
@@ -239,6 +244,7 @@ export const RepoHeaderProjectActionsMenu = React.memo(function RepoHeaderProjec
       </Tooltip>
       {hasOpened ? (
         <LazyRepoHeaderProjectActionsMenuContent
+          projectKey={scope?.projectKey}
           fallback={null}
           repo={repo}
           iconRepo={iconRepo}

@@ -13,6 +13,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   worktreesByRepo: Readonly<Record<string, readonly Worktree[] | undefined>>
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
+  statusFilteredRepoIds?: ReadonlySet<string>
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
   hiddenProjects: HiddenProjects
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
@@ -41,7 +42,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       continue
     }
     // Workspace filters must not change persisted Project Group membership (#8865).
-    if (repo.projectGroupId != null) {
+    if (repo.projectGroupId != null || args.statusFilteredRepoIds?.has(repo.id)) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()
         for (let j = 0; j < args.visibleWorktrees.length; j += 1) {

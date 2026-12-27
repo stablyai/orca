@@ -36,6 +36,7 @@ import { getProjectGroupMoveTargetHosts } from '@/store/project-groups/project-g
 import { setProjectHidden } from '../../hidden-projects/set-project-hidden'
 import { ProjectGroupMoveTargetName } from './ProjectGroupMoveTargetName'
 import { stopRepoHeaderMenuEvent } from './header-event-guards'
+import { ProjectStatusMenu } from './ProjectStatusMenu'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
 import {
   RepoHeaderWindowMenuItems,
@@ -65,6 +66,7 @@ function getWorktreeVisibilityMenuLabel(
 
 export function RepoHeaderProjectActionsMenuContent({
   repo,
+  projectKey = `repo:${repo.id}`,
   iconRepo = repo,
   hostRepos,
   label,
@@ -75,6 +77,7 @@ export function RepoHeaderProjectActionsMenuContent({
   sideOffset = 6
 }: {
   repo: Repo
+  projectKey?: string
   iconRepo?: Repo
   hostRepos?: ReadonlyMap<string, Repo>
   label: string
@@ -112,6 +115,7 @@ export function RepoHeaderProjectActionsMenuContent({
         <Shapes className="size-3.5" />
         {t('auto.components.sidebar.WorktreeList.e82d3589a1', 'Change Project Icon')}
       </DropdownMenuItem>
+      <ProjectStatusMenu projectKey={projectKey} />
       {isGitRepoKind(repo) ? (
         <DropdownMenuItem onSelect={() => actions.onOpenWorktreeVisibility(repo)}>
           <Eye className="size-3.5" />

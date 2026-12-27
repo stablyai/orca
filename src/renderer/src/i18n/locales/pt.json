@@ -855,6 +855,12 @@
       "existingWhy": "{{distro}} já roda como host, então Git, arquivos e terminais rodam nativamente no Linux em vez de pelo compartilhamento de arquivos do Windows.",
       "existingAccept": "Adicionar no host"
     },
+    "projectStatuses": {
+      "title": "Mostrar por status",
+      "reset": "Mostrar todos os status",
+      "hidden": "{{number}} ocultos",
+      "change": "Alterar status ({{status}})"
+    },
     "hiddenProjects": {
       "hidden": "{{name}} oculto",
       "hiddenDescription": "Os terminais e agentes dele continuam em execução. Para mostrá-lo novamente, acesse Projetos ocultos abaixo da lista.",
