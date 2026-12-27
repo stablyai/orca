@@ -1,4 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { importFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { observeWorker } from '../../../../orchestration/workers/turn-stops/worker-presence-report'
 import { getFollowUpDispatch } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import {
@@ -138,6 +140,91 @@ it('does not report a missing result when a worker reads a hold and waits again'
     expect(db.inbox.getAllMessages(to).map(({ body }) => body)).toContain(ANSWER)
   } finally {
     db.close()
+  }
+})
+
+it('keeps a paired worker at rest after it reads a hold relayed by its coordinator', async () => {
+  const { db: home, call, dispatchId, questionId, activeRunId, runtime } = await askingWorker()
+  const db = new OrchestrationDb(':memory:')
+  try {
+    vi.spyOn(runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
+    await call('orchestration.check', { terminal: 'term_coord', run: activeRunId })
+    home.db
+      .prepare(`INSERT INTO federated_dispatches
+      (dispatch_id, environment_id, environment_name, peer_fingerprint, protocol_version)
+      VALUES (?, 'env', 'Paired', 'worker_peer', 3)`)
+      .run(dispatchId)
+    const attachment = db.remoteAttachments.createRemoteDispatchAttachment({
+      runId: activeRunId,
+      dispatchId,
+      taskId: 'paired_task',
+      homePeerFingerprint: 'home_peer',
+      protocolVersion: 3,
+      runtimeEpoch: 'worker_epoch',
+      mutationReceipt: {
+        callerFingerprint: 'home_peer',
+        requestId: 'attach',
+        method: 'orchestration.federationAttachStart',
+        payloadHash: 'attach_hash'
+      }
+    })
+    db.remoteAttachments.recordRemoteAttachmentStage({
+      dispatchId,
+      stage: 'input_accepted',
+      state: 'ready'
+    })
+    const question = db.relayQueue.enqueueFederationRelay({
+      dispatchId,
+      direction: 'to_home',
+      kind: 'question',
+      payload: '{}',
+      messageId: questionId,
+      remoteQuestion: true
+    })
+    // Model a hold arriving in a later second without sleeping.
+    db.db.exec("UPDATE remote_questions SET created_at = datetime('now', '-3 seconds')")
+    const target = { kind: 'remote' as const, attachment }
+    const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+    const send = async (fence: string, threadId?: string) => {
+      await call('orchestration.send', {
+        from: 'term_coord',
+        to: `dispatch:${dispatchId}`,
+        threadId,
+        subject: fence
+      })
+      const item = home.relayAcks.listPendingFederationRelay(dispatchId, 'to_worker').at(-1)!
+      importFederatedControlMessage(db, {
+        dispatchId,
+        messageId: item.message_id,
+        payload: item.payload
+      })
+      db.inbox.markAsRead([item.message_id], { kind: 'terminal', handle: 'term_worker' })
+      observeWorker(db, target, { presence: 'working' }, deps)
+      observeWorker(
+        db,
+        target,
+        {
+          presence: 'at-rest',
+          fence,
+          legacyStopKey: fence,
+          rest: {
+            from: 'term_worker',
+            reason: 'finished',
+            lastOutput: undefined,
+            turnStartedAfterSequence: question.sequence
+          }
+        },
+        deps
+      )
+      return db.relayAcks.listPendingFederationRelay(dispatchId, 'to_home').map((m) => m.kind)
+    }
+    const held = await send('Asking the user', questionId)
+    expect(db.questions.awaitsAnswerToLatestQuestion(dispatchId)).toBe(true)
+    expect(held).toEqual(['question'])
+    expect(await send('Check the logs first')).toEqual(['question', 'escalation'])
+  } finally {
+    db.close()
+    home.close()
   }
 })
 

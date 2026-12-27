@@ -7,6 +7,7 @@ import type {
 } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
 import { clearWorkerMailCutoff } from '../db/messages/worker-mail-cutoff'
+import { CONTROL_MAIL_ID_SQL } from '../db/questions/question-threads'
 import { generateId } from '../db/generated-id'
 import { runLifecycleWriteTransaction } from '../db/lifecycle-write-transaction-runner'
 import {
@@ -163,11 +164,15 @@ export class FederationRelayQueueStore extends OrchestrationStore {
         )
         .get(params.dispatchId, params.direction) as { sequence: number }
       const sequence = latest.sequence + 1
+      const stampHold =
+        params.direction === 'to_worker' &&
+        params.kind === 'control_message' &&
+        params.messageId === undefined
       this.db
         .prepare(
           `INSERT INTO federation_relay_items (
            dispatch_id, direction, sequence, message_id, kind, payload, byte_count, answer_sender_report
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+         ) VALUES (?1, ?2, ?3, ${stampHold ? CONTROL_MAIL_ID_SQL : '?4'}, ?5, ?6, ?7, ?8)`
         )
         .run(
           params.dispatchId,

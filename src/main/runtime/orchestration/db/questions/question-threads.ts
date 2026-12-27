@@ -16,6 +16,22 @@ const COORDINATOR_ADDRESSES = `(r.coordinator_handle, ${currentRunCoordinatorSes
 const LOCAL_COORDINATOR_HOLD = `sent.thread_id = q.message_id
   AND sent.type <> 'question' AND sent.from_handle IN ${COORDINATOR_ADDRESSES}`
 
+const RELAY_COORDINATOR_HOLD = `json_extract(sent.payload, '$.threadId') = q.message_id
+  AND json_extract(sent.payload, '$.type') <> 'question'
+  AND json_extract(sent.payload, '$.from') IN ${COORDINATOR_ADDRESSES}`
+
+// Only the Run home knows its coordinator. Mark the generated relay id while inserting the mail,
+// so the worker can recognize a hold after import without trusting the sender's subject or body.
+const RELAY_HOLD_PREFIX = 'hold_'
+// The relay INSERT binds Dispatch ?1, generated message id ?4 and encoded control mail ?6.
+export const CONTROL_MAIL_ID_SQL = `CASE WHEN EXISTS (
+  SELECT 1 FROM (SELECT ?1 AS dispatch_id, ?6 AS payload) sent
+  JOIN question_threads q ON q.dispatch_id = sent.dispatch_id
+  JOIN messages asked ON asked.id = q.message_id
+  JOIN runs r ON r.id = q.run_id AND asked.to_handle = 'run:' || r.id
+  WHERE q.status = 'pending' AND q.told IS NULL AND ${RELAY_COORDINATOR_HOLD}
+) THEN '${RELAY_HOLD_PREFIX}' ELSE '' END || ?4`
+
 // A Run's ask is held only by its current coordinator's mail to the asker threaded to that question,
 // here or relayed to a paired computer. A reply ends the hold, as does the Run losing that
 // coordinator (the asker is told then); a waiting ask still returns at its timeout, left pending.
@@ -29,9 +45,7 @@ export const COORDINATOR_HOLDS = `SELECT 1 FROM question_threads q
     OR EXISTS (SELECT 1 FROM federation_relay_items sent
       WHERE sent.dispatch_id = q.dispatch_id AND sent.direction = 'to_worker'
         AND sent.kind = 'control_message' AND json_valid(sent.payload)
-        AND json_extract(sent.payload, '$.threadId') = q.message_id
-        AND json_extract(sent.payload, '$.type') <> 'question'
-        AND json_extract(sent.payload, '$.from') IN ${COORDINATOR_ADDRESSES}))`
+        AND ${RELAY_COORDINATOR_HOLD}))`
 
 /** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
 export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
@@ -328,6 +342,8 @@ export class QuestionStore extends OrchestrationStore {
             AND NOT EXISTS (
               SELECT 1 FROM messages m
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.created_at > q.created_at
+                 AND NOT (m.thread_id IS q.message_id AND m.type <> 'question'
+                          AND m.id GLOB '${RELAY_HOLD_PREFIX}relay_*')
             )
        ) AS pending`
       )
