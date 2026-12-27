@@ -36,16 +36,16 @@
     {
       "name": "orca-cli",
       "sourcePath": "skills/orca-cli",
-      "packageDigest": "46c3b0bfabc5724984c600b48d3b624b995f2e40437b6833aed7620f71d797be",
+      "packageDigest": "5d2d2008b7cb12c0056d9130c08f922921b60c0ca475fff5c5e23e36c7a598f6",
       "files": [
         {
           "path": "SKILL.md",
-          "size": 3893,
+          "size": 3997,
           "executable": false,
           "classification": "text",
-          "exactSha256": "c2967cb53b33cb5f7ae73bc121017aacb1da60bd5c11df3af85f904e9d718a5c",
-          "textNormalizedSha256": "c2967cb53b33cb5f7ae73bc121017aacb1da60bd5c11df3af85f904e9d718a5c",
-          "identitySha256": "c2967cb53b33cb5f7ae73bc121017aacb1da60bd5c11df3af85f904e9d718a5c"
+          "exactSha256": "ff069d5a3a71d52e87a8b25848ba6dee902a1827b7d239c53d16163cc1c3097e",
+          "textNormalizedSha256": "ff069d5a3a71d52e87a8b25848ba6dee902a1827b7d239c53d16163cc1c3097e",
+          "identitySha256": "ff069d5a3a71d52e87a8b25848ba6dee902a1827b7d239c53d16163cc1c3097e"
         }
       ]
     },
