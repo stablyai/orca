@@ -30702,7 +30702,6 @@
       "wsl1CannotMove": "{{distro}} Orca ana makinesini çalıştıramayan WSL 1'i kullanıyor. {{command}} ile dönüştürün, ardından bu projeyi ana makinesinde nasıl kullanacağınızı görmek için bu menüyü yeniden açın veya Orca'dan kaldırın.",
       "cannotMoveWhy": "Orca artık WSL projelerini Windows'tan açmıyor ve bu proje olduğu gibi {{distro}} ana makinesine taşınamıyor. Nedenini ve ne yapabileceğinizi görün veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "triesFailed": "Projeleri {{distro}} ana makinesine taşıma denemeleri sonuçsuz kaldı.",
-      "workspaceMoveWhy": "Orca artık WSL içindeki klasörleri Windows'tan açmıyor. Bu çalışma alanını kullanmaya devam etmek için Windows sürücünüze taşıyın: proje ayarlarında “Proje Çalışma Zamanı” altında “Git for Windows kullan” seçeneğini seçin. Klasörü bir WSL terminalinde de açabilir veya Orca'dan kaldırabilirsiniz (dosyaları WSL içinde kalır).",
       "moveToDrive": "Windows sürücünüze taşı…"
     },
     "typingLock": {
