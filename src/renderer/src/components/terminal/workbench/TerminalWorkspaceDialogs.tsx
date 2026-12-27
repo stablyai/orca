@@ -31,16 +31,22 @@ export function TerminalWorkspaceDialogs({
     windowCloseDialogOpen
   } = controller
   // No Radix trigger, so dismissing would leave focus on the body; Save and Don't Save close the file instead.
-  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(saveDialogFileId !== null, {
-    preferCapturedElement: true
-  })
+  const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(
+    saveDialogFileId !== null,
+    { preferCapturedElement: true }
+  )
+  const cancelSaveDialog = (): void => {
+    // An earlier Don't Save may have moved straight on to this file's prompt.
+    rearmReturnFocus()
+    handleSaveDialogCancel()
+  }
   return (
     <>
       <Dialog
         open={saveDialogFileId !== null}
         onOpenChange={(open) => {
           if (!open) {
-            handleSaveDialogCancel()
+            cancelSaveDialog()
           }
         }}
       >
@@ -63,7 +69,7 @@ export function TerminalWorkspaceDialogs({
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button type="button" variant="outline" size="sm" onClick={handleSaveDialogCancel}>
+            <Button type="button" variant="outline" size="sm" onClick={cancelSaveDialog}>
               {t('auto.components.Terminal.f82e9f02df', 'Cancel')}
             </Button>
             <Button
