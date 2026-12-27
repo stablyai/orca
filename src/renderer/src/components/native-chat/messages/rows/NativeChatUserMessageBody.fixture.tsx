@@ -1,6 +1,6 @@
 // A launch prompt names its images by path: they draw as thumbnails, other files stay cards.
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'

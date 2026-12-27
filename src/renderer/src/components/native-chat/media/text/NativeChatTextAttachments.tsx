@@ -57,7 +57,7 @@ export function NativeChatTextAttachmentScope({
   )
 }
 
-export function openAsChatFile(fileOpen: NativeChatFileOpener, path: string): void {
+function openAsChatFile(fileOpen: NativeChatFileOpener, path: string): void {
   const href = createNativeChatFileHref(path, 'literal')
   fileOpen.open(href, { destination: fileOpen.destinationFor(href) })
 }

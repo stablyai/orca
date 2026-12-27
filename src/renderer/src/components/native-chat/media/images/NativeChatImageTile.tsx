@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Image as ImageIcon, ImageOff } from 'lucide-react'
 import { useNativeChatImageExport } from './native-chat-image-drag'
 import { cn } from '../../../../lib/class-names'
@@ -41,7 +41,7 @@ export function NativeChatImageTile({
   runtimeContext,
   stagedScope,
   onOpen,
-  onOpenUnavailable,
+  unavailable,
   preview,
   onRemoteImageLoaded,
   swapVersion,
@@ -53,7 +53,8 @@ export function NativeChatImageTile({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
-  onOpenUnavailable?: (() => void) | null
+  /** Drawn instead of the tile when the image has no preview. */
+  unavailable?: ReactNode
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
@@ -85,7 +86,7 @@ export function NativeChatImageTile({
             runtimeContext={runtimeContext}
             stagedScope={stagedScope}
             onOpen={onOpen}
-            onOpenUnavailable={onOpenUnavailable}
+            unavailable={unavailable}
             preview={preview}
             className={className}
             imageClassName={imageClassName}
@@ -100,7 +101,7 @@ export function NativeChatImageTile({
       runtimeContext={runtimeContext}
       stagedScope={stagedScope}
       onOpen={onOpen}
-      onOpenUnavailable={onOpenUnavailable}
+      unavailable={unavailable}
       preview={preview}
       swapVersion={swapVersion}
       className={className}
@@ -114,7 +115,7 @@ function NativeChatImageTileContent({
   runtimeContext,
   stagedScope,
   onOpen,
-  onOpenUnavailable,
+  unavailable,
   preview,
   swapVersion,
   className = 'size-20',
@@ -124,7 +125,8 @@ function NativeChatImageTileContent({
   runtimeContext: RuntimeFileOperationArgs | null | undefined
   stagedScope?: string | null
   onOpen: () => void
-  onOpenUnavailable?: (() => void) | null
+  /** Drawn instead of the tile when the image has no preview. */
+  unavailable?: ReactNode
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
   className?: string
@@ -133,6 +135,7 @@ function NativeChatImageTileContent({
   const t = useTranslate()
   const paneVisible = useNativeChatPaneVisible()
   const [near, setNear] = useState(false)
+  const [fellBack, setFellBack] = useState(false)
   const [thumbnailErrorSrc, setThumbnailErrorSrc] = useState<string | null>(null)
   const [fallbackToOriginalSrc, setFallbackToOriginalSrc] = useState<string | null>(null)
   const [measuredTileSize, setMeasuredTileSize] = useState<{
@@ -187,10 +190,6 @@ function NativeChatImageTileContent({
   const imageExport = useNativeChatImageExport(renderedSrc, originalSrc)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
-  const openFileLabel = t(
-    'auto.components.terminal.pane.TerminalLinkActionPopover.openFile',
-    'Open file'
-  )
   const unavailableLabel = failed
     ? t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')
     : undefined
@@ -243,6 +242,21 @@ function NativeChatImageTileContent({
     return undefined
   }, [key, register, verdict])
 
+  // Kept until a preview shows, so scrolling away and back never swaps the card for a tile.
+  if (showPreview) {
+    if (fellBack) {
+      setFellBack(false)
+    }
+  } else if ((failed || rejected) && !fellBack) {
+    setFellBack(true)
+  }
+  if (unavailable && !showPreview && (!source || fellBack)) {
+    return (
+      <div ref={ref} className="min-w-0 max-w-full">
+        {unavailable}
+      </div>
+    )
+  }
   if (!source) {
     return (
       <div ref={ref} className="min-w-0">
@@ -278,15 +292,6 @@ function NativeChatImageTileContent({
         )}
         <span className="max-w-full truncate">{unavailableLabel ?? label}</span>
         {uploadOverlay}
-        {onOpenUnavailable && (failed || rejected) ? (
-          <button
-            type="button"
-            aria-label={`${openFileLabel}: ${label}`}
-            title={`${openFileLabel}: ${block.path ?? label}`}
-            onClick={onOpenUnavailable}
-            className="absolute inset-0 cursor-pointer rounded-md hover:ring-1 hover:ring-ring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          />
-        ) : null}
       </div>
     )
   }

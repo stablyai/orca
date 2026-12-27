@@ -1,22 +1,17 @@
 // The words of something the person said in the chat: their prompts, and their comments on items.
 import { useMemo, type ReactNode } from 'react'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import {
-  NativeChatTextAttachments,
-  openAsChatFile
+  AttachmentButton,
+  NativeChatTextAttachments
 } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
-import { useNativeChatFileOpen } from '../../links/actions/native-chat-link-click-context'
-import {
-  isAbsoluteChatPath,
-  isChatAttachmentStorePath,
-  nativeChatAttachmentPaths
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { nativeChatAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 
 // Path detection on a huge paste would cost a visible pause on every render.
 const MAX_PATH_LINK_TEXT_LENGTH = 16_000
@@ -44,7 +39,6 @@ export function NativeChatUserMessageBody({
   onRefolded?: () => void
 }): React.JSX.Element {
   const content = drawnMarkdown ?? markdown
-  const fileOpen = useNativeChatFileOpen()
   // A launch prompt is text only, so its images arrive as `@` paths.
   const drawsImages = structuredAttachments && runtimeContext !== undefined
   const imagePaths = useMemo(
@@ -77,10 +71,14 @@ export function NativeChatUserMessageBody({
           blocks={blocks}
           runtimeContext={runtimeContext}
           stagedScope={stagedScope}
-          onOpenUnavailable={(path) =>
-            fileOpen && isAbsoluteChatPath(path) && !isChatAttachmentStorePath(path)
-              ? () => openAsChatFile(fileOpen, path)
-              : null
+          renderUnavailable={(path) =>
+            imagePaths?.has(path) ? (
+              <AttachmentButton
+                path={path}
+                runtimeContext={runtimeContext}
+                stagedScope={stagedScope}
+              />
+            ) : null
           }
         />
       ) : null}

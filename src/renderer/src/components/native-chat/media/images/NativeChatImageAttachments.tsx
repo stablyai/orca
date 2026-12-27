@@ -1,4 +1,12 @@
-import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { cn } from '../../../../lib/class-names'
 import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
@@ -266,7 +274,7 @@ export function NativeChatImageAttachments({
   runtimeContext,
   stagedScope,
   enablePreview: enablePreviewProp,
-  onOpenUnavailable,
+  renderUnavailable,
   className
 }: {
   blocks: NativeChatBlock[]
@@ -274,8 +282,8 @@ export function NativeChatImageAttachments({
   stagedScope?: string | null
   /** Callers without an image owner get label-only chips. */
   enablePreview?: boolean
-  /** Opens the file of an image that has no preview; null when it can't. */
-  onOpenUnavailable?: (path: string) => (() => void) | null
+  /** Drawn in place of an image that has no preview. */
+  renderUnavailable?: (path: string) => ReactNode
   className?: string
 }): React.JSX.Element | null {
   const enablePreview = enablePreviewProp ?? runtimeContext !== undefined
@@ -388,7 +396,7 @@ export function NativeChatImageAttachments({
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
           swapVersion={swapVersion}
-          onOpenUnavailable={image.path ? onOpenUnavailable?.(image.path) : null}
+          unavailable={image.path ? renderUnavailable?.(image.originalPath ?? image.path) : null}
           onOpen={() => {
             if (!(group.current && gallery?.tryOpen(group.current, image))) {
               setViewing(index)
