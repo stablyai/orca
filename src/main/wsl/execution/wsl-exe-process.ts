@@ -6,7 +6,11 @@ import { resolveWslInteropSpawnCwd } from './wsl-interop-spawn-directory'
 export const WSL_PROBE_TIMEOUT_MS = 5000
 
 type WslProbe = ProcessSpec & { timeoutMs: number }
-type WslListRunner = (probe: WslProbe, startAllowanceMs?: number) => Promise<ProcessResult>
+type WslListResult = ProcessResult & { sinceStartMs?: number }
+type WslListRunner = (probe: WslProbe, startAllowanceMs?: number) => Promise<WslListResult>
+
+/** A list takes about 0.3 s; one that took this long may have waited while its distro stopped. */
+const LATE_ANSWER_MS = 1_000
 
 let runList: WslListRunner | undefined
 
@@ -20,6 +24,13 @@ export async function runWslListProbe(
   probe: WslProbe,
   startAllowanceMs?: number
 ): Promise<ProcessResult> {
+  const result = await askWslList(probe, startAllowanceMs)
+  const isLate = startAllowanceMs !== undefined && (result.sinceStartMs ?? 0) > LATE_ANSWER_MS
+  // The second answer counts even when late: where wsl.exe is always slow, none would.
+  return isLate ? askWslList(probe, startAllowanceMs) : result
+}
+
+async function askWslList(probe: WslProbe, startAllowanceMs?: number): Promise<WslListResult> {
   const askedAt = performance.now()
   const result = await (runList ? runList(probe, startAllowanceMs) : runProcess(probe))
   const maxAgeMs = startAllowanceMs === undefined ? Infinity : startAllowanceMs + probe.timeoutMs
