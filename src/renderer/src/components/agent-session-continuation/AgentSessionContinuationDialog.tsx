@@ -45,7 +45,8 @@ import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-a
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import {
   chooseInitialContinuationAgent,
-  isContinuationAgentAllowed
+  isContinuationAgentAllowed,
+  isContinuationAgentPickable
 } from './agent-session-continuation-selection'
 
 type AgentSessionContinuationDialogProps = {
@@ -104,7 +105,8 @@ export function AgentSessionContinuationDialog({
   const observation = useAgentMenuObservation(
     workspace ? { workspace, launchCwd: request?.initialCwd } : null,
     open && Boolean(request),
-    detectionTarget
+    detectionTarget,
+    { includeChatOnlyInstalled: true }
   )
   const agentPreferences = useComposerAgentPreferences(observation, settings)
   const disabledAgents = agentPreferences.disabledTuiAgents ?? EMPTY_DISABLED_AGENTS
@@ -132,11 +134,7 @@ export function AgentSessionContinuationDialog({
   const rows = destinationModel.state === 'settled' ? destinationModel.rows : []
   const pickable = agents
     .map((agent) => agent.id)
-    .filter(
-      (agent) =>
-        offered.includes(agent) &&
-        rows.some((row) => row.agent === agent && row.kind !== 'chat-unavailable')
-    )
+    .filter((agent) => isContinuationAgentPickable(agent, offered, rows))
   // Why: the explanation must read the same host rows the picker shows, before the family filter.
   const openableRows =
     observation.model.state === 'settled'
@@ -174,7 +172,8 @@ export function AgentSessionContinuationDialog({
   const selectedAgent =
     currentPick?.agent ??
     chooseInitialContinuationAgent({
-      availableAgents: pickable,
+      // Chat-only agents need an explicit pick; the saved surface could not start them.
+      availableAgents: pickable.filter((agent) => offered.includes(agent)),
       automaticAgents: pickable.filter((agent) => detectedIds?.includes(agent)),
       sourceAgent: request?.avoidSourceAgent ? null : (request?.source.sourceAgent ?? null),
       defaultAgent: agentPreferences.defaultTuiAgent
@@ -320,8 +319,19 @@ export function AgentSessionContinuationDialog({
             value={currentPick?.draft}
             defaultAgent={agentPreferences.defaultTuiAgent ?? null}
             onSetDefault={agentPreferences.onSetDefaultAgent}
-            onPick={(agent, draft, entry) =>
-              setPick({ request, agent, surface: draft?.surface, draft, entry })
+            onPick={(agent, draft, entry, surface) =>
+              setPick({
+                request,
+                agent,
+                // An installed agent keeps its terminal fallback if the host declines the chat.
+                surface:
+                  draft?.surface ??
+                  (detectedIds?.includes(agent) ? undefined : surface) ??
+                  // Re-selecting the picked agent reports no surface, so its earlier one stays.
+                  (currentPick?.agent === agent ? currentPick.surface : undefined),
+                draft,
+                entry
+              })
             }
           />
           {agentStatus ? <p className="text-xs text-muted-foreground">{agentStatus}</p> : null}

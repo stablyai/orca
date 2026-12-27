@@ -106,7 +106,8 @@ export async function acquireAgentLaunchChoices(
   detect: () => Promise<readonly TuiAgent[] | null>,
   signal?: AbortSignal,
   totalDeadline = false,
-  getState: () => AppState = useAppStore.getState
+  getState: () => AppState = useAppStore.getState,
+  preferredChatAgent?: TuiAgent
 ) {
   let bound = resolveChatProgramContext(getState(), workspace)
   let target = workspace.worktreeId
@@ -194,7 +195,7 @@ export async function acquireAgentLaunchChoices(
       : detected
     return {
       detected: trustworthy,
-      offered: agentsOfferedForLaunch(getState(), workspace, trustworthy)
+      offered: agentsOfferedForLaunch(getState(), workspace, trustworthy, preferredChatAgent)
     }
   } finally {
     ended = true
