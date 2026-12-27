@@ -4,6 +4,7 @@ import { RuntimeClientError } from '../../runtime/connection/types'
 import { relayedWslRouteFor } from '../../runtime/connection/relayed-wsl-route-id'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { OrchestrationCallerShowResult } from '../../../shared/orchestration/orchestration-caller-status'
+import { withoutInlineEnvValues } from '../recovery/orchestration-recovery-command'
 import { renderOrchestrationArgv } from '../agent-view'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
@@ -41,7 +42,7 @@ async function isOrcaVerifiedAgent(): Promise<boolean> {
 
 /** The same command with the server moved from --environment to --on. */
 function withOn(rawArgs: readonly string[] | undefined, server: string): string {
-  const args = rawArgs ?? []
+  const args = withoutInlineEnvValues(rawArgs ?? [])
   const kept: string[] = []
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!

@@ -9,11 +9,8 @@ import {
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  ORCHESTRATION_WORKER_LAUNCH_ENV_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import { readWorkerStartEnv } from './worker-start-env'
+import { ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
+import { readWorkerStartEnv, workerEnvRecipientCheck } from './worker-start-env'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { getOptionalPositiveIntegerValueFlag } from '../numeric-flags'
 import { isDevCliInvocation } from '../recovery/runtime-compatibility'
@@ -48,20 +45,9 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const model = getOptionalStringFlag(flags, 'model')
     const effort = getOptionalStringFlag(flags, 'effort')
     const env = await readWorkerStartEnv(flags, cwd)
-    if (model || effort || env) {
+    if (model || effort) {
       const { result: status } = await client.call<RuntimeStatus>('status.get')
-      // An older runtime drops env unread and starts the worker without it.
       if (
-        env &&
-        !status.capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_ENV_RUNTIME_CAPABILITY)
-      ) {
-        throw new RuntimeClientError(
-          'incompatible_runtime',
-          'The connected Orca runtime does not support worker-start --env. Update or restart Orca and try again.'
-        )
-      }
-      if (
-        (model || effort) &&
         !status.capabilities?.includes(ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
       ) {
         throw new RuntimeClientError(
@@ -120,7 +106,8 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
       client,
       flags,
       'orchestration.workerStart',
-      params
+      params,
+      env ? { requestSelection: workerEnvRecipientCheck(params) } : undefined
     )
       .catch(async (error: unknown) => {
         if (!flags.has('retry-request')) {

@@ -77,17 +77,29 @@ export function buildOrchestrationRecoveryCommand(
   return args
 }
 
+/** The name in an inline `--env NAME=value`, whose value may be a secret; `--env NAME` holds none. */
+function inlineEnvName(args: readonly string[], index: number): string | undefined {
+  const arg = args[index]!
+  const entry =
+    args[index - 1] === '--env' ? arg : arg.startsWith('--env=') ? arg.slice('--env='.length) : ''
+  return entry.includes('=') ? entry.slice(0, entry.indexOf('=')) : undefined
+}
+
+/** The same arguments with each inline `--env` value replaced by a placeholder to fill in. */
+export function withoutInlineEnvValues(args: readonly string[]): string[] {
+  return args.map((arg, index) => {
+    const name = inlineEnvName(args, index)
+    return name === undefined ? arg : `${arg.startsWith('--env=') ? '--env=' : ''}${name}=<value>`
+  })
+}
+
 export function recoverableOrchestrationArgs(args: readonly string[]): string[] | undefined {
   const containsCredential = args.some((arg) =>
     ['--pairing-code', '--dispatch-capability'].some(
       (flag) => arg === flag || arg.startsWith(`${flag}=`)
     )
   )
-  // An inline `--env NAME=value` may be a secret; a bare `--env NAME` or `--env-from` names none.
-  const containsEnvValue = args.some(
-    (arg, index) => (args[index - 1] === '--env' && arg.includes('=')) || arg.startsWith('--env=')
-  )
-  if (containsCredential || containsEnvValue) {
+  if (containsCredential || args.some((_, index) => inlineEnvName(args, index) !== undefined)) {
     return undefined
   }
   const result: string[] = []

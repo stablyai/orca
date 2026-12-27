@@ -33,8 +33,10 @@ export function missingLaunchEnvWarning(
   if (!earlier) {
     return undefined
   }
-  const passed = new Set(Object.keys(env ?? {}))
-  const missing = recordedEnvNames(earlier.start_options).filter((name) => !passed.has(name))
+  // Windows reads names that differ only in case as one variable.
+  const fold = (name: string): string => (process.platform === 'win32' ? name.toUpperCase() : name)
+  const passed = new Set(Object.keys(env ?? {}).map(fold))
+  const missing = recordedEnvNames(earlier.start_options).filter((name) => !passed.has(fold(name)))
   return missing.length > 0
     ? `Dispatch ${earlierDispatchId} started with --env ${missing.join(', ')}; this worker started without ${missing.length === 1 ? 'it' : 'them'}, because Orca does not keep the values. Pass --env again if it needs ${missing.length === 1 ? 'it' : 'them'}.`
     : undefined

@@ -1,5 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { workerLaunchEnvRefusal } from '#shared/agent-launch/startup/worker-launch-env'
+import { ORCHESTRATION_WORKER_LAUNCH_ENV_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeRequestSelection } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { resolveCallerFilePath } from '../../arguments/caller-file-path'
 import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../../arguments/flags'
 import { decodeInputText } from '../../arguments/flag-or-stdin-payload'
@@ -74,9 +76,34 @@ function setChecked(env: Record<string, string>, name: string, value: string, wh
   if (refusal) {
     refuse(`${where}: ${name || 'an empty name'} ${refusal}`)
   }
+  // Windows keeps the last of two names differing only in case, so a repeated name moves to the end.
+  delete env[name]
   env[name] = value
 }
 
 function refuse(message: string): never {
   throw new RuntimeClientError('invalid_argument', message)
+}
+
+/** Checks the runtime on the connection that carries the start: an older one drops env unread. */
+export function workerEnvRecipientCheck(params: unknown): RuntimeRequestSelection {
+  return {
+    paramsForStatus: (status) => {
+      const capabilities =
+        typeof status === 'object' && status !== null && 'capabilities' in status
+          ? status.capabilities
+          : undefined
+      if (
+        Array.isArray(capabilities) &&
+        capabilities.includes(ORCHESTRATION_WORKER_LAUNCH_ENV_RUNTIME_CAPABILITY)
+      ) {
+        return params
+      }
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'The connected Orca runtime does not support worker-start --env. Update or restart Orca and try again.',
+        { requestSent: false, effectsApplied: false }
+      )
+    }
+  }
 }

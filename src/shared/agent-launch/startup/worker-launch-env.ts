@@ -6,7 +6,8 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
 
 /** Why a variable is refused, never quoting its value; null when a worker may start with it. */
 export function workerLaunchEnvRefusal(name: string, value: string): string | null {
-  if (!ENV_NAME.test(name)) {
+  // Assigning `__proto__` to a plain object would drop the variable silently.
+  if (!ENV_NAME.test(name) || name === '__proto__') {
     return 'is not a valid environment variable name'
   }
   // Orca addresses the worker and its Dispatch through these.

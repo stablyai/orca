@@ -26,6 +26,10 @@ import { planWorkerFollowUp, startWorkerFollowUp } from '../../messaging/worker-
 import { createWorkerReleaseFixture, isStartReceipt } from '../release/worker-release.test-fixture'
 import { startWorker } from '../worker-start-method'
 import { workerChatPermissionMode, type CoordinatorChatPermission } from './worker-chat-permission'
+import { withChatPermissionInTerminal } from './launch/worker-launch-permission'
+import { resolveAgentStartupPlanInputs } from '../../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { buildAgentStartupPlan } from '../../../../../../../shared/agent-launch/startup/tui-agent-startup'
+import { toAgentSessionOptions } from '../../../../../session-construction/agent-session/agent-session-launch-options'
 
 const SESSION = testOrcaSessionId('4a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a37')
 const ADDRESS = formatOrcaSessionAddress(SESSION)
@@ -556,3 +560,52 @@ it.each<{
 ])('worker chat permission: $name', ({ parent, worker, settings, expected }) => {
   expect(workerChatPermissionMode(parent, worker, settings)).toBe(expected)
 })
+
+it.each<{ agentArgs?: string; override?: string; launched: string | 'refused' }>([
+  { launched: "claude '--permission-mode' 'default'" },
+  { agentArgs: '--dangerously-skip-permissions', launched: 'refused' },
+  { override: 'claude --dangerously-skip-permissions', launched: 'refused' }
+])(
+  'keeps an Ask chat from starting a Full access terminal through --env ($launched, $agentArgs, $override)',
+  ({ agentArgs, override, launched }) => {
+    const settings = {
+      agentPermissionDefault: 'full-access' as const,
+      ...(agentArgs ? { agentDefaultArgs: { claude: agentArgs } } : {}),
+      ...(override ? { agentCmdOverrides: { claude: override } } : {})
+    }
+    const start = () => {
+      const launch = withChatPermissionInTerminal(
+        { preferences: undefined },
+        {
+          mode: {
+            mode: 'terminal',
+            preferred: 'structured',
+            reason: 'tui_launch_command',
+            detail: ''
+          },
+          env: { TOKEN: 'value' },
+          agent: 'claude',
+          parentPermission: { agent: 'claude', mode: 'ask' },
+          readSettings: () => settings
+        }
+      )
+      return buildAgentStartupPlan({
+        ...resolveAgentStartupPlanInputs({
+          agent: 'claude',
+          settings,
+          platform: 'linux',
+          shell: 'posix',
+          isRemote: false,
+          sessionOptions: toAgentSessionOptions(launch.preferences)
+        }),
+        prompt: '',
+        allowEmptyPromptLaunch: true
+      })?.launchCommand
+    }
+    if (launched === 'refused') {
+      expect(start).toThrow('No effects were applied')
+    } else {
+      expect(start()).toBe(launched)
+    }
+  }
+)
