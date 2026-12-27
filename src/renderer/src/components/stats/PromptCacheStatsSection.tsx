@@ -22,7 +22,7 @@ import {
 } from './prompt-cache-format'
 import { promptCacheProviderViews, promptCacheUnmeasuredRuns } from './prompt-cache-stats-model'
 import { PromptCacheItemsTable } from './PromptCacheItemsTable'
-import { formatAutomationTokens } from '../automations/runs/automation-usage-model'
+import { formatAutomationTokens } from './usage-formatters'
 
 // A host still recording when it answered is asked again a few times.
 const RECHECK_DELAY_MS = 30_000

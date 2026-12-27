@@ -6,8 +6,7 @@ import {
   type PromptCacheBucket,
   type PromptCacheSummary
 } from '#shared/agent-usage/prompt-cache/prompt-cache-stats'
-import { formatAutomationTokens } from '../automations/runs/automation-usage-model'
-import { formatSharePercent } from './usage-formatters'
+import { formatAutomationTokens, formatSharePercent } from './usage-formatters'
 
 export function formatPromptCacheRate(bucket: PromptCacheBucket): string {
   const rate = promptCacheHitRate(bucket)

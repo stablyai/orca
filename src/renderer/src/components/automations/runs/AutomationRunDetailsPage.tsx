@@ -36,7 +36,8 @@ import { AutomationRunStatusLabel } from './AutomationRunStatusDot'
 import { AutomationRunRerunButton } from './AutomationRunRerunButton'
 import { AutomationRunOutputMarkdown } from './AutomationRunOutputMarkdown'
 import type { AutomationRunLinkTarget } from './automation-run-link-context'
-import { formatAutomationCost, formatAutomationTokens } from './automation-usage-model'
+import { formatAutomationCost } from './automation-usage-model'
+import { formatAutomationTokens } from '@/components/stats/usage-formatters'
 import {
   RUN_START_DRIFT_LABEL_MS,
   getAutomationRunLaunchedAt,

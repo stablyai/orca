@@ -1,6 +1,7 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { formatOneDecimal } from '@/i18n/ui-intl-formatters'
 import type { Translate } from '@/i18n/use-translate'
+import { formatCompactThousandsAndUp } from '@/lib/compact-count-format'
 import { formatUsd } from '@/lib/usd-format'
 
 const TOKEN_UNITS_BELOW_BILLION = [
@@ -21,6 +22,19 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   }
   const billionTenths = Math.round(value / 100_000_000)
   return `${formatOneDecimal(billionTenths / 10, intlLocale)}B`
+}
+
+export function formatAutomationTokens(
+  value: number | null | undefined,
+  intlLocale: string = getIntlLocale()
+): string {
+  if (!value) {
+    return '0'
+  }
+  if (value >= 1_000) {
+    return formatCompactThousandsAndUp(value, 'M')
+  }
+  return value.toLocaleString(intlLocale)
 }
 
 /** A share as a percent; within 1% of either end it keeps two decimals, so 99.98% never reads 100%. */
