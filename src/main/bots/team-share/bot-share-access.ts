@@ -1,6 +1,14 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
-import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
+import type {
+  Bot,
+  BotDiscordLink,
+  BotLarkLink,
+  BotLinearLink,
+  BotSlackLink,
+  BotTeamsLink,
+  BotTelegramLink
+} from '../../../shared/bot-types'
 import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   botAccountDisplayName,
@@ -144,6 +152,9 @@ function botShareConnectorFields(
   | 'linearWorkspaces'
   | 'github'
   | 'discordServers'
+  | 'teamsCompanies'
+  | 'telegramBots'
+  | 'larkApps'
   | 'google'
   | 'googleAccounts'
 > {
@@ -156,6 +167,23 @@ function botShareConnectorFields(
   const discordLink = (link: BotDiscordLink) => ({
     guildId: link.guildId,
     guildName: link.guildName
+  })
+  const teamsLink = (link: BotTeamsLink) => ({
+    companyId: link.companyId,
+    state: link.state,
+    since: link.since
+  })
+  // The bot's own handle and tenant, never the personal Telegram or Feishu/Lark account that paired it.
+  const telegramLink = (link: BotTelegramLink) => ({
+    telegramBotId: link.telegramBotId,
+    botUsername: link.botUsername,
+    ...(link.botName !== undefined ? { botName: link.botName } : {})
+  })
+  const larkLink = (link: BotLarkLink) => ({
+    appId: link.appId,
+    region: link.region,
+    ...(link.botName !== undefined ? { botName: link.botName } : {}),
+    ...(link.tenantName !== undefined ? { tenantName: link.tenantName } : {})
   })
   return {
     members: bot.members.map((member) => ({
@@ -176,6 +204,9 @@ function botShareConnectorFields(
         : {}
       : null,
     ...(bot.discordServers ? { discordServers: bot.discordServers.map(discordLink) } : {}),
+    ...(bot.teamsCompanies ? { teamsCompanies: bot.teamsCompanies.map(teamsLink) } : {}),
+    ...(bot.telegramBots ? { telegramBots: bot.telegramBots.map(telegramLink) } : {}),
+    ...(bot.larkApps ? { larkApps: bot.larkApps.map(larkLink) } : {}),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }
