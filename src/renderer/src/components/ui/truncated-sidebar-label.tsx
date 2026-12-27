@@ -53,6 +53,7 @@ export function TruncatedSidebarLabel({
   const nodeRef = React.useRef<HTMLSpanElement | null>(null)
   const stopObservingRef = React.useRef<(() => void) | null>(null)
   const [truncated, setTruncated] = useState(false)
+  const [focused, setFocused] = useState(false)
 
   const measureTruncated = useCallback(
     (element: HTMLSpanElement | null) => {
@@ -98,16 +99,23 @@ export function TruncatedSidebarLabel({
     </span>
   )
 
-  if (!tooltipEnabled || !truncated) {
+  // Removing the trigger while the sidebar grows would unmount the focused label.
+  if (!tooltipEnabled || (!truncated && !focused)) {
     return label
   }
 
   return (
     <Tooltip>
-      <TooltipTrigger asChild tabIndex={variant === 'meta' ? 0 : undefined}>
+      <TooltipTrigger
+        asChild
+        tabIndex={variant === 'meta' ? 0 : undefined}
+        onFocus={() => setFocused(true)}
+        onBlur={() => setFocused(false)}
+      >
         {label}
       </TooltipTrigger>
       <TooltipContent
+        hidden={!truncated}
         side={tooltipSide}
         sideOffset={tooltipSideOffset}
         className={cn(
