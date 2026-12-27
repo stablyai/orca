@@ -1,13 +1,11 @@
 import {
   classifyDelimiter,
-  createTildeFenceMatcher,
   execAt,
   findDunderEnd,
   indexCodeSpans,
   matchAngleToken,
   matchDelimiters,
   resolveDelimiters,
-  stripFenceLang,
   type InlineToken
 } from './markdown-plain-delimiters'
 
@@ -18,6 +16,14 @@ const ASCII_ALNUM = /[A-Za-z0-9]/
 const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
+const FLATTENED_FENCE_LANG = /([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/iy
+
+// Common fenced code block info tags so flattened single-line summaries drop ` ```ts ` without eating real code.
+const KNOWN_FENCE_LANGUAGES = new Set(
+  'astro bash c cmake console cpp cs csharp css csv dart diff dockerfile elixir env fish go graphql hcl html http ini java javascript js json jsonc jsx kotlin latex log lua make makefile markdown md mermaid nix objc output perl php plaintext powershell prisma proto protobuf ps1 py python r rb regex rs ruby rust scala scss sh shell solidity sql svelte swift terraform tex text toml ts tsx txt typescript vue xml yaml yml zig zsh'.split(
+    ' '
+  )
+)
 
 /** A label holding brackets of its own stores its close bitwise-inverted. */
 const closeIndexOf = (rawClose: number) => (rawClose < 0 ? ~rawClose : rawClose)
@@ -63,7 +69,7 @@ function keepsUnclosedBackticks(runLength: number, prevCh: string, next: string)
 }
 
 /** Where the link or image whose label opens at `openBracket` ends, or -1 when it is plain text. */
-function linkEndOf(
+export function linkEndOf(
   text: string,
   openBracket: number,
   rawClose: number,
@@ -100,22 +106,6 @@ function linkEndOf(
     ? text.slice(openBracket + 1, labelClose)
     : text.slice(labelClose + 2, refClose)
   return refDefs.has(refText.trim().toLowerCase()) ? refClose + 1 : -1
-}
-
-/** Closed inline links can contain fence-like text in their destinations or titles. */
-export function indexInlineLinks(
-  text: string,
-  spans: ReadonlyMap<number, number>
-): Map<number, number> {
-  const links = precomputeLinks(text, text, spans, false)
-  const ends = new Map<number, number>()
-  for (const [open, close] of links.closeBracket) {
-    const end = linkEndOf(text, open, close, links, text.length, undefined)
-    if (end !== -1) {
-      ends.set(open, end)
-    }
-  }
-  return ends
 }
 
 /** Skips a mid-line ATX heading mark (`##`..`######`); -1 when the hashes are text. */
@@ -165,7 +155,6 @@ function inlineTokens(
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
   const text = source.includes('\n') ? source.split('\n').join(' ') : source
   const codeSpans = spans ?? indexCodeSpans(text)
-  const matchTildeFence = createTildeFenceMatcher(text)
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
   const { closeBracket } = links
@@ -245,12 +234,6 @@ function inlineTokens(
     }
     if (ch === '*' || ch === '_' || ch === '~') {
       const runEnd = scanRunEnd(text, index, ch)
-      const fence = matchTildeFence(ch, index, runEnd)
-      if (fence) {
-        tokens.push(fence.text)
-        index = fence.end
-        continue
-      }
       if (ch === '_' && runEnd - index === 2) {
         const dunderEnd = findDunderEnd(text, index)
         if (dunderEnd !== -1) {
@@ -281,7 +264,7 @@ function trimTrailingEmphasisMarks(value: string): string {
   return end < punctStart ? value.slice(0, end) : value
 }
 
-function precomputeLinks(
+export function precomputeLinks(
   text: string,
   source: string,
   codeSpans: ReadonlyMap<number, number>,
@@ -351,4 +334,15 @@ function precomputeLinks(
     index += 1
   }
   return { closeBracket, parenMeta }
+}
+
+export function fenceLanguageEnd(text: string, start: number): number {
+  const match = execAt(FLATTENED_FENCE_LANG, text, start)
+  return match && KNOWN_FENCE_LANGUAGES.has(match[1].toLowerCase())
+    ? start + match[0].length
+    : start
+}
+
+function stripFenceLang(content: string): string {
+  return content.slice(fenceLanguageEnd(content, 0)).trim()
 }

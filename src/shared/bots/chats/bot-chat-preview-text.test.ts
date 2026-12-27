@@ -36,12 +36,25 @@ describe('botChatPreviewText', () => {
     ['thanks~~~ nice ~~~ cool', 'thanks~~~ nice ~~~ cool'],
     ['~~deleted~~ text', 'deleted text'],
     ['`~~~bash npm test ~~~`', '~~~bash npm test ~~~'],
+    ['`~~~bash npm test ~~~` then ~~~bash echo hi ~~~', '~~~bash npm test ~~~ then echo hi'],
+    [
+      '\\<!-- ~~~md | a | b | | --- | --- | | x | y | ~~~ -->',
+      '<!-- | a | b | | --- | --- | | x | y | -->'
+    ],
     ['~~~~^^', '~~~~^^']
   ])('preserves non-fence tildes in %j', (reply, preview) => {
     expect(botChatPreviewText(savedReply(reply))).toBe(preview)
   })
 
   it.each([
+    [
+      '| Mark | Use | |---|---| | ~~~py | opens | | ~~~ | closes |',
+      'Mark Use ~~~py opens ~~~ closes'
+    ],
+    [
+      '| A | B | |---|---| | use ~~~py here | `y` | | 1 | 2 | All **good**.',
+      'A B use ~~~py here y 1 2 All good.'
+    ],
     ['<!-- ~~~ts note -->\n| H | V |\n| --- | --- |\n| x | y |', 'H V x y'],
     [
       '[Docs](https://example.com "foo ~~~ts note")\n| H | V |\n| --- | --- |\n| x | y |',

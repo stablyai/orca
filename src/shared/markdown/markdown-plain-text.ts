@@ -6,12 +6,13 @@ import {
   skipMarkdownLineBreak
 } from './markdown-fence-scanner'
 import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-cursor'
+import { findHtmlCommentEnd, indexCodeSpans, isEscapedAt } from './markdown-plain-delimiters'
 import {
-  createTildeFenceMatcher,
-  findHtmlCommentEnd,
-  indexCodeSpans
-} from './markdown-plain-delimiters'
-import { indexInlineLinks, stripInlineMarkdown } from './markdown-plain-inline'
+  fenceLanguageEnd,
+  precomputeLinks,
+  linkEndOf,
+  stripInlineMarkdown
+} from './markdown-plain-inline'
 
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const SETEXT_UNDERLINE = /^(?:=+|-+)$/
@@ -184,46 +185,85 @@ function appendProse(blocks: BlockLine[], text: string): void {
   }
 }
 
+type TildeCloseRun = { start: number; end: number; len: number; suffixMax: number }
+
+/** O(n) matcher for flattened tilde fences (`~~~lang ... ~~~` or unclosed `~~~lang ...`). */
+function createTildeFenceMatcher(
+  text: string
+): (openStart: number, runEnd: number) => { text: string; end: number } | null {
+  const closers: TildeCloseRun[] = []
+  for (const { index: start, 0: run } of text.matchAll(/~{3,}/g)) {
+    const end = start + run.length
+    if (start > 0 && /\s/.test(text[start - 1]) && (end === text.length || /\s/.test(text[end]))) {
+      closers.push({ start, end, len: run.length, suffixMax: run.length })
+    }
+  }
+  for (let i = closers.length - 2; i >= 0; i -= 1) {
+    closers[i].suffixMax = Math.max(closers[i].len, closers[i + 1].suffixMax)
+  }
+  let cursor = 0
+  return (openStart, runEnd) => {
+    const runLen = runEnd - openStart
+    if (openStart > 0 && !/\s/.test(text[openStart - 1])) {
+      return null
+    }
+    while (cursor < closers.length && closers[cursor].start < runEnd) {
+      cursor += 1
+    }
+    const body = fenceLanguageEnd(text, runEnd)
+    if (cursor === closers.length || closers[cursor].suffixMax < runLen) {
+      return body === runEnd ? null : { text: text.slice(body).trim(), end: text.length }
+    }
+    while (closers[cursor].len < runLen) {
+      cursor += 1
+    }
+    const close = closers[cursor++]
+    return { text: text.slice(body, close.start).trim(), end: close.end }
+  }
+}
+
 // Restore folded code blocks before table cells or inline delimiters can pair across them.
 function appendFoldedFences(blocks: BlockLine[], text: string): void {
   const matchFence = createTildeFenceMatcher(text)
   const spans = indexCodeSpans(text)
-  const links = indexInlineLinks(text, spans)
+  const links = precomputeLinks(text, text, spans, false)
   const lastCommentClose = text.lastIndexOf('-->')
+  const lastPipe = text.lastIndexOf('|')
   let start = 0
-  let inlineEnd = 0
+  let pipe = -1
   let skipUntil = 0
-  for (const { index, 0: marker } of text.matchAll(/<!--|\[|`|~{3,}/g)) {
-    if (index < start || index < skipUntil) {
+  for (const { index, 0: marker } of text.matchAll(/<!--|\[|`|\||~{3,}/g)) {
+    if (index < start || index < skipUntil || isEscapedAt(text, index)) {
+      continue
+    }
+    if (marker === '|') {
+      pipe = index
       continue
     }
     if (marker === '`') {
-      const end = spans.get(index)
-      // A standalone tick before a fence can pair with the opener of the next word.
-      if (
-        end &&
-        !(text[index + 1] === ' ' && text[end - 2] === ' ' && /\w/.test(text[end] ?? ''))
-      ) {
-        inlineEnd = end
+      // A closing tick after a previous fence can look like the next span's opener.
+      if (text[index + 1] !== ' ' || index === 0 || text[index - 1] === ' ') {
+        skipUntil = spans.get(index) ?? 0
       }
       continue
     }
-    if (marker === '<!--' || marker === '[') {
-      if (index >= inlineEnd) {
-        skipUntil =
-          marker === '['
-            ? (links.get(index) ?? 0)
-            : findHtmlCommentEnd(text, index, lastCommentClose)
+    if (marker === '<!--') {
+      skipUntil = findHtmlCommentEnd(text, index, lastCommentClose)
+      continue
+    }
+    if (marker === '[') {
+      const close = links.closeBracket.get(index)
+      if (close !== undefined) {
+        skipUntil = linkEndOf(text, index, close, links, text.length, undefined)
       }
       continue
     }
-    const fence = matchFence('~', index, index + marker.length)
+    // A tilde run between cell boundaries is data. Matching it would consume a later closer.
+    if (pipe >= start && index < lastPipe) {
+      continue
+    }
+    const fence = matchFence(index, index + marker.length)
     if (!fence) {
-      continue
-    }
-    // A literal inline example encloses the whole fence, not just its opener.
-    if (index < inlineEnd && (fence.unclosed || inlineEnd > fence.end)) {
-      skipUntil = inlineEnd
       continue
     }
     if (index > start) {
