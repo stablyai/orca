@@ -50,6 +50,7 @@ const EARLIER_MESSAGE_ROWS = 64
 const EARLIER_MESSAGES_READ_BYTES = 4 * 1024 * 1024
 // The hand-over text shows up to 2,000 characters of an output, and 8,000 of all tool calls.
 const SHOWN_TOOL_ROWS = 4
+const ROWS_BEFORE_PROMPT = 4
 const NEWEST_FIRST = 'ORDER BY sequence DESC, sequence_index DESC, ordinal DESC'
 const FENCED_ROWS = 'session_id=? AND epoch=? AND sequence>? AND owner_fence<? AND item_id<>?'
 const ASSISTANT_PROSE =
@@ -235,11 +236,11 @@ export function readHandoffContinuation(
 
   const earliest = (): Candidate | null => hydrateById(readEarliestDeliveredPrompt(db, bounds))
 
+  let readRoom = EARLIER_MESSAGES_READ_BYTES
   const earlierThan = (kept: readonly (Candidate | null)[]): Candidate[] => {
     const known = new Set(kept.map((candidate) => candidate?.item.itemId))
     const earlier: Candidate[] = []
     let room = EARLIER_MESSAGES_BYTES
-    let readRoom = EARLIER_MESSAGES_READ_BYTES
     for (const { item_id: id, stored_bytes: storedBytes } of db
       .prepare(EARLIER_MESSAGES)
       .iterate(...prefix, ...bounds, oldestScanned, ...bounds, oldestScanned)) {
@@ -272,12 +273,87 @@ export function readHandoffContinuation(
     )
   }
   const selected = truncated ? select() : tail.toReversed()
+  if (truncated) {
+    if (boundary.fillEarlierMessages) {
+      addEarlierToolResults(db, bounds, selected, oldestScanned, budget, readRoom, hydrateById)
+    }
+    selected.sort(comparePosition)
+  }
   return {
     items: selected.map(({ item }) => item),
     continued: selected.flatMap(({ item, taken }, index) =>
       taken ? [{ index, itemId: item.itemId, revision: item.revision, ...taken }] : []
     ),
     truncated
+  }
+}
+
+function comparePosition(a: Candidate, b: Candidate): number {
+  return (
+    a.item.sequence - b.item.sequence ||
+    (a.item.sequenceIndex ?? 0) - (b.item.sequenceIndex ?? 0) ||
+    a.ordinal - b.ordinal
+  )
+}
+
+// Spend only spare bytes on a result just before a recovered prompt, never displacing the tail.
+function addEarlierToolResults(
+  db: Database.Database,
+  bounds: Parameters<typeof readEarliestDeliveredPrompt>[1],
+  selected: Candidate[],
+  oldestScanned: number,
+  budget: number,
+  readRoom: number,
+  hydrateById: (id: string) => Candidate | null
+): void {
+  const [sessionId, epoch, clear, beforeFence, excluded] = bounds
+  let room = budget - 1 - selected.reduce((sum, row) => sum + row.bytes, 0)
+  const prompts = selected.filter(
+    ({ role, item }) => role === 'user' && item.sequence <= oldestScanned
+  )
+  if (!prompts.length || room <= 0 || readRoom <= 0) {
+    return
+  }
+  const before = db.prepare(`SELECT item_id, kind, message_role, owner_fence,
+    octet_length(payload_json) + coalesce(octet_length(output_blob), 0) AS bytes
+    FROM journal_items INDEXED BY journal_items_root_position
+    WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND sequence>?
+      AND (sequence, sequence_index, ordinal)<(?, ?, ?) ${NEWEST_FIRST} LIMIT ${ROWS_BEFORE_PROMPT}`)
+  const known = new Set(selected.map(({ item }) => item.itemId))
+  for (const { item, ordinal } of prompts
+    .sort(comparePosition)
+    .slice(-SHOWN_TOOL_ROWS)
+    .toReversed()) {
+    const position = [item.sequence, item.sequenceIndex ?? 0, ordinal]
+    for (const row of before.iterate(sessionId, epoch, clear, ...position)) {
+      if (
+        row.message_role === 'user' ||
+        Number(row.owner_fence) >= beforeFence ||
+        row.item_id === excluded
+      ) {
+        break
+      }
+      if (row.kind !== 'tool-call') {
+        continue
+      }
+      const id = String(row.item_id)
+      if (known.has(id) || Number(row.bytes) > readRoom) {
+        break
+      }
+      readRoom -= Number(row.bytes)
+      const tool = hydrateById(id)
+      if (
+        tool?.item.body.kind === 'tool-call' &&
+        tool.item.body.output &&
+        !isTaskListCandidate(tool) &&
+        tool.bytes <= room
+      ) {
+        selected.push(tool)
+        known.add(id)
+        room -= tool.bytes
+      }
+      break
+    }
   }
 }
 
@@ -392,10 +468,5 @@ function selectHandoffTail(
   for (const message of earlier) {
     add(message, remaining)
   }
-  return [...selected.values()].sort(
-    (a, b) =>
-      a.item.sequence - b.item.sequence ||
-      (a.item.sequenceIndex ?? 0) - (b.item.sequenceIndex ?? 0) ||
-      a.ordinal - b.ordinal
-  )
+  return [...selected.values()]
 }

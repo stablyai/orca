@@ -184,6 +184,35 @@ it('recovers an accepted prompt behind command receipts and declined prompts', (
   })
 })
 
+it('retains a confirmation and its preceding result beyond the tool tail without crossing the fence', () => {
+  const first = message('first', 1, 'user', [{ type: 'text', text: 'Check the archive.' }])
+  const evidence = { ...toolTail(2, 1)[0]!, itemId: 'evidence' }
+  const proposal = message('proposal', 3, 'assistant', [{ type: 'text', text: 'Keep it?' }])
+  const confirmed = message('confirmed', 4, 'user', [{ type: 'text', text: 'Yes, read-only.' }])
+  const later = message('later', 300, 'user', [{ type: 'text', text: 'Continue.' }])
+  withJournal([first, evidence, proposal, confirmed, ...toolTail(5, 270), later], (db) => {
+    const ids = () => {
+      const { items } = read(db, {
+        ...fence,
+        maxReplyBytes: 128 * 1024,
+        maxScanRows: 256,
+        excludeStatus: true,
+        fillEarlierMessages: true
+      })
+      expect(Buffer.byteLength(JSON.stringify(items))).toBeLessThanOrEqual(128 * 1024)
+      return items.map(({ itemId }) => itemId)
+    }
+    const kept = ids()
+    expect(kept.slice(0, 4)).toEqual(['first', 'evidence', 'proposal', 'confirmed'])
+    expect(kept.slice(-2)).toEqual(['tool-269', 'later'])
+    expect(new Set(kept).size).toBe(kept.length)
+    db.prepare("UPDATE journal_items SET owner_fence=2 WHERE item_id='evidence'").run()
+    expect(ids()).not.toContain('evidence')
+    db.prepare("UPDATE journal_items SET owner_fence=1, hidden=1 WHERE item_id='evidence'").run()
+    expect(ids()).not.toContain('evidence')
+  })
+})
+
 it('pins the earliest delivered prompt when more than 256 rows follow it', () => {
   const first = message('first-prompt', 1, 'user', [
     { type: 'text', text: 'Original request and constraints.' }
