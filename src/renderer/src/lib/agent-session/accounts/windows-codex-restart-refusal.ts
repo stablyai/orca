@@ -1,6 +1,7 @@
 import { useAppStore } from '@/store/index'
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { isForeignMachineCodexPtyId } from './codex-pane-selection-lane'
 import { resolveCodexRestartPromptAccountLabel } from './codex/codex-session-restart'
 import { toast } from 'sonner'
@@ -83,6 +84,17 @@ async function restoreStaleCodexRestartNotice(ptyId: string): Promise<boolean> {
   return true
 }
 
+export function notifyConfirmedCodexRestartRecovery(
+  ptyId: string,
+  replacedPtyId?: string | null
+): void {
+  if (getRendererAppPlatform() === 'win32') {
+    void notifyWindowsCodexRestartKeptOldAccount(ptyId, 'codex', replacedPtyId)
+  } else {
+    toast.error(windowsCodexRestartRefusalText(), { id: RESTART_TOAST_ID })
+  }
+}
+
 export async function notifyWindowsCodexRestartKeptOldAccount(
   ptyId: string,
   agent: unknown = 'codex',
@@ -91,6 +103,7 @@ export async function notifyWindowsCodexRestartKeptOldAccount(
   if (
     !replacedPtyId ||
     agent !== 'codex' ||
+    getRendererAppPlatform() !== 'win32' ||
     isForeignMachineCodexPtyId(ptyId) ||
     useAppStore.getState().settings?.codexShareHistoryAcrossAccounts === false ||
     !(await restoreStaleCodexRestartNotice(ptyId))
