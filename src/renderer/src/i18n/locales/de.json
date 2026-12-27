@@ -34914,7 +34914,7 @@
       "discardTitleMany": "{{count}} Einladungen verwerfen?",
       "removeAccess": {
         "title": "Zugriff von {{name}} entfernen?",
-        "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Ihr Arbeitsbereich auf deinem Computer wird einschließlich seiner Terminals geschlossen, und Automatisierungen, die für die Person erstellt wurden, werden pausiert. Ihre Chats bleiben erhalten.",
+        "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf deinem Computer wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten.",
         "confirm": "Zugriff entfernen"
       },
       "addPlaceholderOrca": "E-Mail oder Orca-Konto",
