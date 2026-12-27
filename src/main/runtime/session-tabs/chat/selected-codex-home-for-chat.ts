@@ -2,7 +2,7 @@ import type { RuntimeAccountController } from '../../agent-session/environment/r
 import type { RuntimeConstructionDependencies } from '../../construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
-import { getCompatibleSelectedCodexHomePath } from '../../../ipc/pty/host-env/codex-home'
+import { getCompatibleSelectedCodexHomePath } from '../../../pty/host-env/codex-home'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 
 export type SelectedCodexHomeForChatHost = {

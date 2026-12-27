@@ -56,7 +56,7 @@ export async function getRuntimeGitStatus(
       options?.signal
     )
   }
-  return callRuntimeRpc<GitStatusResult>(
+  return callRuntimeRpc(
     target,
     'git.status',
     {
@@ -139,7 +139,7 @@ export async function getRuntimeGitSubmoduleStatus(
       area
     })
   }
-  return callRuntimeRpc<GitStatusResult>(
+  return callRuntimeRpc(
     target,
     'git.submoduleStatus',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), submodulePath, area },
@@ -165,7 +165,7 @@ export async function getRuntimeGitIgnoredPaths(
   }
   const worktree = toRuntimeWorktreeSelector(context.worktreeId)
   const check = (batch: string[], owner = target) =>
-    callRuntimeRpc<string[]>(
+    callRuntimeRpc(
       owner,
       'git.checkIgnored',
       { worktree, paths: batch },
@@ -201,7 +201,7 @@ export async function getRuntimeWorktreeAtRiskLocalFiles(
     }
     return signal ? callLocalAtRiskLocalFiles(args, signal) : window.api.git.atRiskLocalFiles(args)
   }
-  return callRuntimeRpc<WorktreeAtRiskLocalFiles>(
+  return callRuntimeRpc(
     context.target,
     'git.atRiskLocalFiles',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
@@ -246,7 +246,7 @@ export async function getRuntimeGitRefs(
       query
     })
   }
-  return callRuntimeRpc<GitHistoryItemRef[]>(
+  return callRuntimeRpc(
     context.target,
     'git.refs',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), query },
@@ -268,7 +268,7 @@ export async function getRuntimeGitHistory(
       ...(wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
     })
   }
-  return callRuntimeRpc<GitHistoryResult>(
+  return callRuntimeRpc(
     target,
     'git.history',
     {
@@ -291,7 +291,7 @@ export async function getRuntimeGitConflictOperation(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitConflictOperation>(
+  return callRuntimeRpc(
     target,
     'git.conflictOperation',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
@@ -309,7 +309,7 @@ export async function getRuntimeGitMutationInFlight(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitMutationInFlight>(
+  return callRuntimeRpc(
     target,
     'git.mutationInFlight',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },

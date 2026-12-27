@@ -22,7 +22,7 @@ import {
   insertIntoDictationComposer,
   registerDictationComposerTarget,
   type DictationComposerTarget
-} from './dictation-composer-registry'
+} from '@/store/slices/dictation/dictation-composer-registry'
 
 export { registerDictationComposerTarget }
 

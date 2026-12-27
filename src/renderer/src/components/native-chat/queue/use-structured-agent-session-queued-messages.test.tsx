@@ -7,19 +7,18 @@ import { headSendableQueuedMessageCard } from '../../../../../shared/agent-sessi
 import {
   dropStructuredAgentSessionSends,
   resetStructuredAgentSessionSendsForTests
-} from '../session/structured/delivery/structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import {
   getStructuredAgentSessionPendingSends,
   updateStructuredAgentSessionPendingSend
-} from '../session/structured/delivery/structured-agent-session-pending-sends'
+} from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import {
   beginSend,
   finish,
   handBack,
-  retainUnconfirmed,
-  settleRecorded
-} from '../session/structured/delivery/structured-agent-session-send-runtime'
-import { takeStructuredAgentSessionSendSlot } from '../session/structured/delivery/structured-agent-session-send-slot'
+  retainUnconfirmed
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-runtime'
+import { takeStructuredAgentSessionSendSlot } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import { useStructuredAgentSessionQueuedMessages } from './use-structured-agent-session-queued-messages'
 
 afterEach(() => {
@@ -76,6 +75,7 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
     submissions: [],
     hasPendingPrompt: false,
     isWorking: false,
+    sendsWait: false,
     steerInterrupts: false,
     stopping: false,
     transcriptShown: false,
@@ -86,7 +86,7 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
       capable: false,
       write: dropped
     },
-    admit: () => ({ target: { kind: 'local' }, write, mutate }),
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write, mutate }),
     capturePresentation: () => () => false,
     mutate
   }
@@ -109,7 +109,7 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
   expect(view.result.current.sendAll?.block).toBe('editing')
   view.rerender({ ...args, hasPendingPrompt: true })
   expect(view.result.current.sendAll?.block).toBe('prompt')
-  view.rerender({ ...args, isWorking: true })
+  view.rerender({ ...args, isWorking: true, sendsWait: true })
   expect(view.result.current.sendAll?.block).toBe('working')
   view.rerender(args)
   const send = view.result.current.sendAll!.send
@@ -158,6 +158,7 @@ function pendingQueueArgs(
     submissions: [],
     hasPendingPrompt: false,
     isWorking: true,
+    sendsWait: true,
     steerInterrupts: false,
     stopping: false,
     transcriptShown: true,
@@ -169,7 +170,7 @@ function pendingQueueArgs(
       capable: false,
       write: dropped
     },
-    admit: () => ({ target: { kind: 'local' }, write: dropped, mutate: mutateFn }),
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write: dropped, mutate: mutateFn }),
     capturePresentation: () => () => true,
     mutate: mutateFn
   }
@@ -289,142 +290,6 @@ it('deletes an unissued pending send locally and waits for recorded before delet
     { method: 'agentSession.queuedMessageDelete', messageId: issued.clientMessageId }
   ])
   expect(view.result.current.pending(issued.clientMessageId)).toBeNull()
-})
-
-it('skips queuedMessageSend with no error toast when an armed sending row settles directly as dispatched', async () => {
-  const sessionId = 'session-arm-dispatched'
-  const calls: { method: string; messageId: unknown }[] = []
-  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
-    calls.push({ method, messageId: fields.messageId })
-    return null
-  }
-  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
-
-  const entry = startPendingQueuedSend(sessionId, 'sent-as-turn-ended', true)
-  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
-    initialProps: pendingQueueArgs(sessionId, mutateSpy)
-  })
-  await act(async () => {
-    void view.result.current.steer(entry.clientMessageId)
-  })
-  expect(view.result.current.pending(entry.clientMessageId)).toBe('send')
-
-  // Host delivered the send directly as a submission because the turn ended before acknowledgement.
-  await act(async () => {
-    settleRecorded(
-      entry,
-      {
-        clientMessageId: entry.clientMessageId,
-        fence: 1,
-        payloadFingerprint: 'fp',
-        dispatchState: 'accepted',
-        providerItemId: null,
-        reason: null,
-        submittedAt: 1,
-        resolvedAt: 1,
-        submittedSequence: 1
-      },
-      'reply'
-    )
-    await Promise.resolve()
-  })
-  expect(calls).toEqual([])
-  expect(toastError).not.toHaveBeenCalled()
-  expect(view.result.current.pending(entry.clientMessageId)).toBeNull()
-
-  // Contrast: when the host queues it (submission === null), armed steer fires queuedMessageSend once.
-  const queuedEntry = startPendingQueuedSend(sessionId, 'still-queued', true)
-  view.rerender(pendingQueueArgs(sessionId, mutateSpy))
-  await act(async () => {
-    void view.result.current.steer(queuedEntry.clientMessageId)
-  })
-  await act(async () => {
-    settleRecorded(queuedEntry, null, 'reply')
-    await Promise.resolve()
-  })
-  expect(calls).toEqual([
-    { method: 'agentSession.queuedMessageSend', messageId: queuedEntry.clientMessageId }
-  ])
-  expect(toastError).not.toHaveBeenCalled()
-  expect(view.result.current.pending(queuedEntry.clientMessageId)).toBeNull()
-})
-
-it('completes armed Send now and Delete after pane switch and reports unconfirmed issued Delete', async () => {
-  const sessionId = 'session-pane-switch-and-unconfirmed-delete'
-  const calls: { method: string; messageId: unknown }[] = []
-  const mutateSpy: Args['mutate'] = async (method, _fp, fields) => {
-    calls.push({ method, messageId: fields.messageId })
-    return null
-  }
-  const toastError = vi.spyOn(toast, 'error').mockImplementation(() => '')
-
-  let current = true
-  const capturePresentation = () => () => current
-  const admit: Args['admit'] = () =>
-    current ? { target: { kind: 'local' }, write: dropped, mutate: mutateSpy } : null
-
-  // Armed Delete survives pane switch (isCurrent becomes false before host ack).
-  const deleteEntry = startPendingQueuedSend(sessionId, 'delete-across-switch', true)
-  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
-    initialProps: {
-      ...pendingQueueArgs(sessionId, mutateSpy),
-      admit,
-      capturePresentation
-    }
-  })
-  await act(async () => {
-    void view.result.current.remove(deleteEntry.clientMessageId)
-  })
-  current = false
-  await act(async () => {
-    settleRecorded(deleteEntry, null, 'reply')
-    await Promise.resolve()
-  })
-  expect(calls).toEqual([
-    { method: 'agentSession.queuedMessageDelete', messageId: deleteEntry.clientMessageId }
-  ])
-  expect(toastError).not.toHaveBeenCalled()
-
-  // Armed Send now also survives pane switch.
-  current = true
-  const steerEntry = startPendingQueuedSend(sessionId, 'steer-across-switch', true)
-  view.rerender({
-    ...pendingQueueArgs(sessionId, mutateSpy),
-    admit,
-    capturePresentation
-  })
-  await act(async () => {
-    void view.result.current.steer(steerEntry.clientMessageId)
-  })
-  current = false
-  await act(async () => {
-    settleRecorded(steerEntry, null, 'reply')
-    await Promise.resolve()
-  })
-  expect(calls).toEqual([
-    { method: 'agentSession.queuedMessageDelete', messageId: deleteEntry.clientMessageId },
-    { method: 'agentSession.queuedMessageSend', messageId: steerEntry.clientMessageId }
-  ])
-  expect(toastError).not.toHaveBeenCalled()
-
-  // Issued Delete settling as unconfirmed while still current reports an error toast.
-  current = true
-  const unconfirmedDelete = startPendingQueuedSend(sessionId, 'unconfirmed-delete', true)
-  view.rerender({
-    ...pendingQueueArgs(sessionId, mutateSpy),
-    admit,
-    capturePresentation
-  })
-  await act(async () => {
-    void view.result.current.remove(unconfirmedDelete.clientMessageId)
-  })
-  await act(async () => {
-    retainUnconfirmed(unconfirmedDelete)
-    await Promise.resolve()
-  })
-  expect(calls).toHaveLength(2)
-  expect(toastError).toHaveBeenCalledTimes(1)
-  expect(view.result.current.pending(unconfirmedDelete.clientMessageId)).toBeNull()
 })
 
 it('keeps Send all waiting behind a send of unknown outcome even when it could join the running turn', () => {

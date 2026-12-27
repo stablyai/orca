@@ -12,6 +12,8 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
+import { isRetryableDownloadError } from '../network/transient-download-error'
+import { abortableDelay } from './telegram-abortable-delay'
 import { formatTelegramMessageRef } from './telegram-action-refs'
 import {
   telegramReplyAccount,
@@ -19,12 +21,15 @@ import {
   type TelegramRoutedMessage
 } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
-import type { TelegramBotApiClient } from './telegram-bot-api'
+import { TELEGRAM_MAX_INBOUND_FILE_BYTES, type TelegramBotApiClient } from './telegram-bot-api'
 import {
   buildReplyDocumentSummary,
   escapeTelegramHtml,
   TELEGRAM_MAX_CAPTION_CHARS
 } from './telegram-format'
+
+const DOWNLOAD_TIMEOUT_MS = 120_000
+const DOWNLOAD_RETRY_DELAYS_MS = [500, 1_500]
 
 export type TelegramAttachmentEntry = InboundAttachmentItem & { id: string }
 
@@ -34,6 +39,25 @@ const attachmentId = (uniqueId: string | undefined, index: number): string =>
 export function hasTelegramAttachments(msg: TelegramMessage): boolean {
   return listTelegramAttachments(msg).length > 0
 }
+
+/** A message's files as the agent reads them, with the command that saves each where `ref` is given. */
+export const telegramFileLines = (
+  files: readonly TelegramAttachmentEntry[],
+  ref: string | null
+): string =>
+  formatConnectorFileLines(
+    files.map(({ id, kind, name, mimeType: type, sizeBytes = 0 }) => ({
+      id,
+      kind,
+      name,
+      type,
+      ...(sizeBytes > TELEGRAM_MAX_INBOUND_FILE_BYTES && {
+        unavailable: 'over the 20 MB download limit'
+      })
+    })),
+    ref,
+    'telegram'
+  )
 
 export const listTelegramAttachments = (msg: TelegramMessage): TelegramAttachmentEntry[] =>
   (msg.album ?? [msg]).flatMap(listOwnAttachments)
@@ -125,11 +149,35 @@ export function mapTelegramDownloadError(error: unknown): InboundAttachmentError
   return new InboundAttachmentError('failed')
 }
 
+/** Tries again when the connection drops; `signal` and one overall deadline cover every try. */
 export async function downloadTelegramFile(
   client: TelegramBotApiClient,
   fileId: string,
   maxBytes: number,
   signal?: AbortSignal
+): Promise<Buffer> {
+  const deadline = AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
+  const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline
+  bounded.throwIfAborted()
+  for (const delayMs of DOWNLOAD_RETRY_DELAYS_MS) {
+    try {
+      return await downloadTelegramFileOnce(client, fileId, maxBytes, bounded)
+    } catch (error) {
+      if (bounded.aborted || !isRetryableDownloadError(error)) {
+        throw error
+      }
+      await abortableDelay(delayMs, bounded)
+      bounded.throwIfAborted()
+    }
+  }
+  return downloadTelegramFileOnce(client, fileId, maxBytes, bounded)
+}
+
+async function downloadTelegramFileOnce(
+  client: TelegramBotApiClient,
+  fileId: string,
+  maxBytes: number,
+  signal: AbortSignal
 ): Promise<Buffer> {
   const file = await client.getFile(fileId, signal)
   if (file.file_size !== undefined && file.file_size > maxBytes) {
@@ -154,7 +202,7 @@ export async function prepareInboundTelegramText(
     signal?: AbortSignal
   }
 ): Promise<{ text: string; images: string[] }> {
-  const threadId = target.kind === 'topic' ? target.threadId : undefined
+  const threadId = target.threadId
   const { telegramBotId, chatId } = target
   const ref = formatTelegramMessageRef(telegramBotId, chatId, msg.message_id, threadId)
   const resolved = await resolveInboundAttachments(

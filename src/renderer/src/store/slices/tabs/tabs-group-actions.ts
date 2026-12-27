@@ -154,7 +154,10 @@ export function createTabsGroupActions(
     },
 
     focusGroup: (worktreeId, groupId) => {
-      clearPendingFrameDrawnFollow(worktreeId)
+      // DOM focus returning to the shown group is not navigation.
+      if (get().activeGroupIdByWorktree[worktreeId] !== groupId) {
+        clearPendingFrameDrawnFollow(worktreeId)
+      }
       let changed = false
       set((state) => {
         const groupAlreadyFocused = state.activeGroupIdByWorktree[worktreeId] === groupId

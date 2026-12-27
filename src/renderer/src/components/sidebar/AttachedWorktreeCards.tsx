@@ -19,7 +19,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
-import type { BotWorkerTaskOf } from '../../../../shared/bots/bot-worker-title'
+import type { BotWorkerTaskOf } from '../../../../shared/bots/work/bot-worker-title'
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
@@ -30,7 +30,7 @@ import {
 } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
-import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/bot-line-lanes'
+import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/work/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
 import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
 import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'

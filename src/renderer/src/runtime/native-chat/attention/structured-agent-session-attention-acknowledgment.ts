@@ -26,11 +26,10 @@ export async function acknowledgeStructuredAgentSessionAttention(
     ) {
       return false
     }
-    const result = await callRuntimeRpc<{ acknowledged: boolean }>(
-      target,
-      'agentSession.acknowledgeAttention',
-      { sessionId, observedCursor: capturedCursor }
-    )
+    const result = await callRuntimeRpc(target, 'agentSession.acknowledgeAttention', {
+      sessionId,
+      observedCursor: capturedCursor
+    })
     return result.acknowledged
   } catch (error) {
     console.warn('[structured-session-attention] acknowledgement failed', error)

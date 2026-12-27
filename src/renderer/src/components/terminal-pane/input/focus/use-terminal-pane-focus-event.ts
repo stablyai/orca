@@ -13,12 +13,16 @@ export function useTerminalPaneFocusEvent({
   tabId,
   managerRef,
   scheduleFollowOutputIfNeeded,
-  toggleExpandPane
+  expandedPaneIdRef,
+  toggleExpandPane,
+  persistLayoutSnapshot
 }: {
   tabId: string
   managerRef: React.RefObject<PaneManager | null>
   scheduleFollowOutputIfNeeded: (paneId: number) => void
+  expandedPaneIdRef: React.RefObject<number | null>
   toggleExpandPane: (paneId: number) => void
+  persistLayoutSnapshot: () => void
 }): void {
   useEffect(() => {
     return registerFocusPaneHandler(tabId, (detail) => {
@@ -28,11 +32,12 @@ export function useTerminalPaneFocusEvent({
         acknowledgeAgents: (paneKeys) => useAppStore.getState().acknowledgeAgents(paneKeys),
         surfaceStaleAgentRow,
         scrollToBottomIfOutputSinceLastView: scheduleFollowOutputIfNeeded,
-        expandedLeafId: useAppStore.getState().terminalLayoutsByTabId[tabId]?.expandedLeafId,
-        toggleExpandPane
+        expandedPaneIdRef,
+        toggleExpandPane,
+        persistLayoutSnapshot
       })
     })
-    // toggleExpandPane only reads refs, like the expand listener above, so it is not re-subscribed on.
+    // The layout actions only read refs, like the expand listener above, so they are not re-subscribed on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId, managerRef, scheduleFollowOutputIfNeeded])
 }

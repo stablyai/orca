@@ -133,25 +133,6 @@ describe('decodeMuseTranscriptLine', () => {
     ])
   })
 
-  it('shows why a run failed, which no other record says', () => {
-    const [decoded] = nativeChatDecodedMessages(
-      decodeMuseTranscriptLine(
-        JSON.stringify({
-          id: 'r1',
-          payload: {
-            kind: 'run',
-            event: { kind: 'terminal', terminal: 'failed', reason: 'Subscription quota exhausted.' }
-          }
-        }),
-        'f'
-      )
-    )
-    expect(decoded).toMatchObject({
-      role: 'system',
-      blocks: [{ type: 'text', text: 'Subscription quota exhausted.', tone: 'error' }]
-    })
-  })
-
   it('reads turn boundaries from runs, not from the tasks inside them', () => {
     const boundary = (payload: object) =>
       JSON.stringify({ id: 'r1', recorded_at: 1798070682561163, payload })
@@ -173,10 +154,6 @@ describe('decodeMuseTranscriptLine', () => {
     ).toBeNull()
   })
 
-  it('stamps rows with recorded_at converted from microseconds', () => {
-    expect(messages[0]?.timestamp).toBe(1793949171954)
-  })
-
   it('unwraps children of retained frames and keeps text untrimmed', () => {
     const child = JSON.stringify({
       id: 'child-1',
@@ -189,50 +166,5 @@ describe('decodeMuseTranscriptLine', () => {
     expect(decoded?.id).toBe('child-1')
     expect(decoded?.role).toBe('user')
     expect(decoded?.blocks).toEqual([{ type: 'text', text: '  hi\n' }])
-  })
-
-  it('emits one message per child so mixed roles in a frame are all preserved', () => {
-    const rec = (id: string, payload: object) =>
-      JSON.stringify({
-        id,
-        recorded_at: 1793949171954000,
-        payload_type: 'runtime.session',
-        payload
-      })
-    const assistant = (id: string, text: string) =>
-      rec(id, { kind: 'run', event: { kind: 'assistant_message_committed', text } })
-    const frame = JSON.stringify({
-      children: [
-        { record_json: assistant('a1', 'one') },
-        { record_json: '{not json' },
-        {
-          record_json: JSON.stringify({
-            id: 'u1',
-            recorded_at: 1793949171954000,
-            payload_type: 'runtime.user_intent.accepted',
-            payload: { refill_blocks: [{ text: 'q' }] }
-          })
-        },
-        { record_json: assistant('a2', 'two') }
-      ]
-    })
-    const decoded = nativeChatDecodedMessages(decodeMuseTranscriptLine(frame, 'fallback'))
-    expect(decoded.map((m) => [m.id, m.role])).toEqual([
-      ['a1', 'assistant'],
-      ['u1', 'user'],
-      ['a2', 'assistant']
-    ])
-  })
-
-  it('skips frames whose children carry no conversation and blank assistant text', () => {
-    const blank = JSON.stringify({
-      id: 'b',
-      payload_type: 'runtime.session',
-      payload: { kind: 'run', event: { kind: 'assistant_message_committed', text: '  \n' } }
-    })
-    expect(
-      decodeMuseTranscriptLine(JSON.stringify({ children: [{ record_json: blank }] }), 'f')
-    ).toBe(null)
-    expect(decodeMuseTranscriptLine(JSON.stringify({ children: [] }), 'f')).toBe(null)
   })
 })

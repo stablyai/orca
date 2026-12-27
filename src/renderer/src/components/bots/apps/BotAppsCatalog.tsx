@@ -40,10 +40,11 @@ import { BotAppsAddedButton, type BotAddedSources } from './BotAppsAdded'
 import { BotAppsChips, type BotAppsView } from './BotAppsChips'
 import { BotAppsList } from './BotAppsList'
 import { AppsCatalogFrame } from './AppsCatalogFrame'
+import type { ConnectorSetupOptions } from '../connectors/ConnectorSetupDialogs'
 import { BotAppsNoMatch, DirectAppRow, useCustomApps, type DirectRow } from './BotAppsRows'
-import { botMcpAppUrlTag } from '../../../../../shared/bots/bot-mcp-apps'
+import { botMcpAppUrlTag } from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import { botToolApps } from './bot-tool-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 /** Where Add leads when it isn't Orca's own connector setup, which opens in its own dialog. */
 export type BotAppsStep =
@@ -74,7 +75,7 @@ export function BotAppsCatalog({
   onOpenChange: (open: boolean) => void
   /** Closes the dialog for the bot's Connectors tab, where every app it has is a row. */
   onManage: () => void
-  onAdd: (connector: BotConnector['id']) => void
+  onAdd: (connector: BotConnector['id'], options?: ConnectorSetupOptions) => void
   step: BotAppsStep | null
   setStep: (step: BotAppsStep | null) => void
 }): React.JSX.Element {

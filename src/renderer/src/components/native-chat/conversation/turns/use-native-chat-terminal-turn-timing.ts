@@ -5,9 +5,8 @@ import type { NativeChatSettledTurns } from '../../../../../../shared/native-cha
 import {
   nativeChatHookLatestTurnWorkedSeconds,
   nativeChatHookTurnStartedAt,
-  nativeChatLatestTurnId,
-  nativeChatTerminalSettledTurns,
-  nativeChatTranscriptSettledTurns
+  createNativeChatTurnTimingSelector,
+  nativeChatTerminalSettledTurns
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-terminal-turn'
 import { resolveNativeChatHookState } from '../../../../../../shared/native-chat/transcript/streaming/native-chat-live-status'
 
@@ -21,8 +20,11 @@ export function useNativeChatTerminalTurnTiming(
   const latestWorkedSeconds = useAgentStatusSelector(paneKey, (entry) =>
     nativeChatHookLatestTurnWorkedSeconds(entry, resolveNativeChatHookState(entry) === null)
   )
-  const transcriptSettled = useMemo(() => nativeChatTranscriptSettledTurns(messages), [messages])
-  const latestTurnId = useMemo(() => nativeChatLatestTurnId(messages), [messages])
+  const selectTiming = useMemo(() => createNativeChatTurnTimingSelector(), [])
+  const { transcriptSettled, latestTurnId } = useMemo(
+    () => selectTiming(messages),
+    [selectTiming, messages]
+  )
   const settledTurns = useMemo(
     () =>
       nativeChatTerminalSettledTurns({

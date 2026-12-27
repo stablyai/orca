@@ -1,11 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { OrcaRuntimeService } from '../../orca-runtime'
-import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
-import { visibleNonBlankTerminalLines } from '../output/tail/terminal-tail-read'
-import { hasAntigravityComposerBox } from './antigravity-readiness-screen'
 import {
   computeTerminalTailWaitState,
   tailGainedNewerBlockedReason,
@@ -14,6 +9,8 @@ import {
 import { createTerminalLineRing } from '../output/tail/terminal-line-ring'
 import { normalizeTerminalChunk } from '../output/terminal-ansi-normalization'
 import { appendNormalizedToTailBuffer } from '../output/tail/terminal-tail-buffer'
+import { readPastedPromptSubmitHold } from '../input/agent-prompt-submit-hold'
+import { liveTextClearingBlockedTail } from './blocked-tail-screen-clear'
 
 const FIXTURES_DIR = join(process.cwd(), 'src/main/runtime/__fixtures__')
 const TRUST_DIALOG = readFileSync(
@@ -34,121 +31,8 @@ const READY_COMPOSER = READY_COMPOSER_RAW.endsWith(READY_COMPOSER_TAIL)
   : READY_COMPOSER_RAW
 const PASTE_ECHO =
   '\x1b[?25l[Pasted text #1 +5 lines]\r\n\x1b[90m────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\x1b[m\r\n\x1b[90m? for shortcuts\x1b[m\x1b[2A\x1b[28C\x1b[?25h'
-const TURN_START_ECHO = '\x1b[2J\x1b[H\x1b]0;Antigravity working\x07\x1b[?25lGenerating...\r\n'
-const HEADER_REDRAW = '\x1b[6A\t\t   Gemini 3.8 Flash (High)\x1b[K\r\n'
-
-function createAntigravityRuntime(onWrite?: (runtime: OrcaRuntimeService, data: string) => void) {
-  const runtime = new OrcaRuntimeService()
-  const writes: string[] = []
-  runtime.setPtyController({
-    write: (_ptyId: string, data: string) => {
-      writes.push(data)
-      onWrite?.(runtime, data)
-      return true
-    },
-    kill: () => true,
-    getForegroundProcess: async () => 'agy',
-    getSize: () => ({ cols: 120, rows: 40 })
-  })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches the runtime PTY registration harness used across terminal runtime tests.
-  const internals = runtime as unknown as {
-    registerPty: (ptyId: string, worktreeId: string) => void
-    issuePtyHandle: (pty: unknown) => void
-    ptysById: Map<string, { launchAgent?: string }>
-    handles: Map<string, unknown>
-  }
-  internals.registerPty('pty-agy', 'wt-agy')
-  const pty = internals.ptysById.get('pty-agy')!
-  pty.launchAgent = 'antigravity'
-  internals.issuePtyHandle(pty)
-  const [handle] = internals.handles.keys()
-  return { runtime, handle, writes }
-}
 
 describe('stale trust-dialog detection across rendered screen and prompt send (#55072)', () => {
-  it('blocks while trust dialog is active, clears immediately once dismissed, and sends Enter even after paste overwrites the bare caret', async () => {
-    let now = 10_000
-    const { runtime, handle, writes } = createAntigravityRuntime((rt, data) => {
-      if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
-        rt.onPtyData('pty-agy', PASTE_ECHO, ++now)
-      } else if (data === '\r') {
-        rt.onPtyData('pty-agy', TURN_START_ECHO, ++now)
-      }
-    })
-    try {
-      // 1. Active trust dialog on screen blocks both agentWait and terminal send.
-      const exitAltIndex = TRUST_DIALOG.indexOf('\x1b[40d\x1b[?1049l')
-      const trustWithoutExit =
-        exitAltIndex === -1 ? TRUST_DIALOG : TRUST_DIALOG.slice(0, exitAltIndex)
-      runtime.onPtyData('pty-agy', trustWithoutExit, ++now)
-      expect(await runtime.getTerminalInteractiveWait(handle)).toMatchObject({
-        source: 'prompt-text',
-        reason: 'agent-trust-workspace'
-      })
-      await expect(
-        runtime.sendTerminalAgentPrompt(handle, 'hello world', { inputKind: 'driving' })
-      ).rejects.toThrow('agent_prompt_blocked')
-      expect(writes).toEqual([])
-
-      // 2. Answering the dialog exits alt-screen and paints the composer. Even without 3s quiet
-      //    and even after a cursor-up redraw splices `>` from tailBuffer, agentWait stays clear.
-      runtime.onPtyData('pty-agy', `\x1b[?1049l${READY_COMPOSER}`, ++now)
-      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
-
-      runtime.onPtyData('pty-agy', HEADER_REDRAW, ++now)
-      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
-
-      // 3. Re-paint clean composer then send prompt: paste overwrites `>` with `[Pasted text #1 ...]`,
-      //    leaving the old trust dialog in tailBuffer, yet Enter still lands and agentWait stays clear.
-      runtime.onPtyData('pty-agy', `\x1b[2J\x1b[H${READY_COMPOSER}`, ++now)
-      const sent = await runtime.sendTerminalAgentPrompt(handle, 'fix the bug', {
-        inputKind: 'driving'
-      })
-      expect(sent.accepted).toBe(true)
-      expect(writes.filter((chunk) => chunk === '\r')).toHaveLength(1)
-      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
-    } finally {
-      await runtime.onPtyExit('pty-agy', 0)
-    }
-  })
-
-  it('keeps agentWait clear and sends Enter when pasted draft lands with no prior poll or quiescence', async () => {
-    let now = 20_000
-    const { runtime, handle, writes } = createAntigravityRuntime((rt, data) => {
-      if (data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
-        rt.onPtyData('pty-agy', PASTE_ECHO, ++now)
-      } else if (data === '\r') {
-        rt.onPtyData('pty-agy', TURN_START_ECHO, ++now)
-      }
-    })
-    try {
-      runtime.onPtyData('pty-agy', TRUST_DIALOG, ++now)
-      runtime.onPtyData('pty-agy', READY_COMPOSER, ++now)
-      // No prior getTerminalInteractiveWait and no 3s quiescence: send immediately after trust dismissal.
-      const sent = await runtime.sendTerminalAgentPrompt(handle, 'ship it', {
-        inputKind: 'driving'
-      })
-      expect(sent.accepted).toBe(true)
-      expect(writes.filter((chunk) => chunk === '\r')).toHaveLength(1)
-      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
-    } finally {
-      await runtime.onPtyExit('pty-agy', 0)
-    }
-  })
-
-  it('keeps agentWait clear while pasted draft sits in the composer without Enter', async () => {
-    let now = 30_000
-    const { runtime, handle } = createAntigravityRuntime()
-    try {
-      runtime.onPtyData('pty-agy', TRUST_DIALOG, ++now)
-      runtime.onPtyData('pty-agy', READY_COMPOSER, ++now)
-      runtime.onPtyData('pty-agy', PASTE_ECHO, ++now)
-      expect(await runtime.getTerminalInteractiveWait(handle)).toBeNull()
-    } finally {
-      await runtime.onPtyExit('pty-agy', 0)
-    }
-  })
-
   it('never re-stamps an already-dismissed trust dialog on paste, but still stamps a genuinely newer dialog', () => {
     let ring = createTerminalLineRing({ trackSentinels: true })
     let partial = ''
@@ -182,31 +66,100 @@ describe('stale trust-dialog detection across rendered screen and prompt send (#
     // A genuinely new permission prompt arriving afterwards must still trigger.
     expect(feed('\r\nPermission required\r\nAllow once  Reject\r\n').gained).toBe(true)
   })
-
-  it('matches Antigravity drafted/ready composer fixtures and rejects dialogs and pickers', async () => {
-    const replay = async (name: string) => {
-      const em = new HeadlessEmulator({ cols: 120, rows: 40, scrollback: 0 })
-      try {
-        await em.write(readFileSync(join(FIXTURES_DIR, name), 'utf8'))
-        return visibleNonBlankTerminalLines(em.getVisibleLines())
-      } finally {
-        em.dispose()
-      }
-    }
-    expect(
-      hasAntigravityComposerBox(await replay('antigravity-1-4-11-draft-with-background-task.txt'))
-    ).toBe(true)
-    expect(
-      hasAntigravityComposerBox(await replay('antigravity-ready-account-info-hidden.txt'))
-    ).toBe(true)
-    expect(hasAntigravityComposerBox(await replay('antigravity-dialog-trust-workspace.txt'))).toBe(
-      false
-    )
-    expect(hasAntigravityComposerBox(await replay('antigravity-dialog-model-picker.txt'))).toBe(
-      false
-    )
-    expect(hasAntigravityComposerBox(await replay('antigravity-dialog-command-palette.txt'))).toBe(
-      false
-    )
-  })
 })
+
+const QUOTE = 'The CLI asks "Do you trust this folder?" before it starts.'
+const RULE = '─'.repeat(80)
+const BRIEF = Array.from({ length: 40 }, (_, index) => `Step ${index} of the brief.`).join('\n')
+const PASTED = { prompt: BRIEF, leadLine: undefined, workerBrief: true } as const
+
+const AGENT_SCREENS = [
+  {
+    agent: 'codex',
+    composer: (text: string) => [
+      `› ${text || 'Ask Codex to do anything'}`,
+      '  gpt-5.6 high · ~/repo'
+    ],
+    held: `[Pasted Content ${BRIEF.length} chars]`,
+    // Codex's own approval_modal_exec snapshot.
+    dialog: [
+      '  Would you like to run the following command?',
+      '  $ echo hello world',
+      '› 1. Yes, proceed (y)',
+      "  2. Yes, and don't ask again for commands that start with `echo hello world` (p)",
+      '  3. No, and tell Codex what to do differently (esc)',
+      '  Press enter to confirm or esc to cancel'
+    ]
+  },
+  {
+    agent: 'antigravity',
+    composer: (text: string) => [
+      RULE,
+      `> ${text}`,
+      RULE,
+      '? for shortcuts      Gemini 4 Neon · high'
+    ],
+    held: '[Pasted text #1 +39 lines]',
+    // Captured live from Antigravity CLI 1.5.22.
+    dialog: [
+      'Command',
+      RULE,
+      'Requesting permission for:',
+      '   curl -sI https://example.com | head -n 1',
+      'Run this command?',
+      '> 1. Yes, run command',
+      '  2. No, cancel',
+      '  ↑/↓ Navigate · tab Amend · ctrl+g edit/expand command',
+      'esc to cancel                                  accept-edits · Gemini 4 Neon · high'
+    ]
+  },
+  {
+    agent: 'mistral-vibe',
+    composer: (text: string) => [
+      `${'─'.repeat(60)} mistral-medium-3.5[medium] ─`,
+      `> ${text}`,
+      RULE,
+      '~/repo                              ctx   0/600k'
+    ],
+    held: `[Pasted ${BRIEF.length} characters]`,
+    // Vibe's own client-e2e tool_approval golden.
+    dialog: [
+      'Waiting for approval to run bash … (3s)',
+      `┌${RULE}┐`,
+      '│ Permission for the bash tool (commands matching `printf *`)',
+      '│ › 1. Allow once',
+      '│   2. Allow for remainder of this session',
+      '│   4. Deny',
+      '│ ↑↓/jk navigate  Enter select  Esc reject',
+      `└${RULE}┘`,
+      '~/repo                              ctx   0/600k'
+    ]
+  }
+] as const
+
+describe.each(AGENT_SCREENS)(
+  'dialog wording quoted above the $agent composer (#56830)',
+  ({ agent, composer, held, dialog }) => {
+    const clears = (lines: string[]) =>
+      liveTextClearingBlockedTail(agent, { lines, alternateScreen: false }, QUOTE)
+    const holdOn = (lines: string[], composerDraft?: string) =>
+      readPastedPromptSubmitHold(agent, { lines, composerDraft }, PASTED, 'none', true)
+
+    it('clears the block only while the composer is live below it', () => {
+      expect(clears([QUOTE, ...composer('')])).not.toMatch(/do you trust/i)
+      expect(clears([QUOTE, ...dialog])).toBeNull()
+      expect(clears([...composer(''), QUOTE, ...dialog])).toBeNull()
+    })
+
+    it('lets Enter through only to the composer that holds the brief', () => {
+      // The projection blanks a Codex draft and reports it apart; the `>` composers stay as painted.
+      const shown = agent === 'codex' ? ['›', '  gpt-5.6 high · ~/repo'] : composer(held)
+      const draft = agent === 'codex' ? held : undefined
+      expect(holdOn([QUOTE, ...shown], draft)).toBeNull()
+      expect(holdOn([QUOTE, ...composer('my own words')])).toBe('agent-trust-workspace')
+      expect(holdOn([QUOTE, ...dialog])).not.toBeNull()
+      const looseBorder = ['─ notes', ...composer(held).slice(1)]
+      expect(holdOn([QUOTE, ...looseBorder])).toBe('agent-trust-workspace')
+    })
+  }
+)

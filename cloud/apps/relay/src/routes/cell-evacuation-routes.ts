@@ -2,7 +2,7 @@ import type { Hono } from 'hono'
 import { z } from 'zod'
 import { isReadOnlyAdminIdentity } from '../authentication/admin-token-verifier.js'
 import type { RelayConfig } from '../config.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import { type RejectAdminOperation, requestTooLarge } from './admin-operation-rejection.js'
 import type { RelayAppEnv, RelayAppOperations } from './relay-app-operations.js'
 

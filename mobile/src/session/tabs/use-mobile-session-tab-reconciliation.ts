@@ -1,3 +1,4 @@
+import type { MobileSessionTabReconciliationScope } from './mobile-session-tab-reconciliation-scope'
 import { useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react'
 import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
 import { readRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
@@ -15,54 +16,51 @@ import { PendingTerminalHandleRecoveryContextCache } from '../../terminal/sessio
 import { hasConnectedTerminalAbsentFromSessionTabs } from '../../terminal/session/inventory/mobile-terminal-records'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import { hostListedTabs } from './unlisted-created-tab'
-import type { MobileSessionMarkdownActionsModel } from '../../files/session-documents/use-mobile-session-markdown-actions'
 import { withoutSessionTabHostOwnership } from './mobile-session-tab-status-clock'
 import { useMobileSessionLastTabs } from './mobile-session-last-tabs'
 import {
   mobileBrowserHostSupport,
   NO_MOBILE_BROWSER_HOST_SUPPORT
 } from '../../browser/mobile-browser-host-support'
-import type { MobileSessionTabReconciliationScope } from './mobile-session-tab-reconciliation-scope'
 
 export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconciliationScope) {
+  const { hostId, worktreeId } = scope.route
+  const { client, connState } = scope.connection
   const {
-    hostId,
-    worktreeId,
-    client,
-    connState,
     sessionTabsRef,
     setSessionTabs,
     activeSessionTabIdRef,
-    terminalsRef,
     appliedSessionTabsRevisionRef,
     appliedSnapshotMarkerRef,
-    closedTabTombstonesRef,
+    closedTabTombstonesRef
+  } = scope.tabState
+  const { terminalsRef } = scope.terminalState
+  const {
     orphanedMarkdownTabIdsRef,
-    setMarkdownDocs,
-    setShowQuickCommands,
-    terminalGestureInputQueuesRef,
-    terminalGestureInputInFlightRef,
-    terminalDiagnosticsRef,
-    pendingBrowserFocusPageIdRef,
-    pendingSelectionRef,
-    openingLinkPageId,
-    switchSessionTabRef,
+    applySessionTabs,
+    hasSenderSyncNeed,
+    observeListSenderResult,
+    captureListSenderFence,
+    noteSenderSyncFailure
+  } = scope.tabApplication
+  const { setMarkdownDocs } = scope.documents
+  const { setShowQuickCommands } = scope.sheets
+  const { terminalGestureInputQueuesRef, terminalGestureInputInFlightRef } = scope.gestureQueues
+  const { terminalDiagnosticsRef } = scope.streams
+  const { pendingBrowserFocusPageIdRef, pendingSelectionRef, switchSessionTabRef } = scope.selection
+  const { openingLinkPageId } = scope.creation
+  const {
     setBrowserScreencastSupported,
     setBrowserHostSupport,
     setAgentSessionHistorySupported,
     setAgentSessionHostSupport,
     setQuickCommandsSupported,
-    setQuickCommandAgentPromptMaxLength,
-    nativeChatStream,
-    fetchTerminals,
-    applySessionTabs,
-    hasSenderSyncNeed,
-    observeListSenderResult,
-    captureListSenderFence,
-    noteSenderSyncFailure,
-    terminalInventoryRecoveryScope,
-    registerTerminalInventoryRecoveryAction
-  } = scope
+    setQuickCommandAgentPromptMaxLength
+  } = scope.hostFeatures
+  const { nativeChatStream } = scope.streamDisplay
+  const { fetchTerminals } = scope.terminalList
+  const { terminalInventoryRecoveryScope, registerTerminalInventoryRecoveryAction } =
+    scope.inventoryRecovery
   const [parkedPendingTerminalContext, setParkedPendingTerminalContext] = useState<string | null>(
     null
   )
@@ -309,6 +307,3 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
     hostProgramStatusSupportedRef
   }
 }
-
-export type MobileSessionTabReconciliationModel = MobileSessionMarkdownActionsModel &
-  ReturnType<typeof useMobileSessionTabReconciliation>
