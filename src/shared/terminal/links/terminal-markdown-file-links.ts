@@ -117,10 +117,10 @@ export function parseTerminalMarkdownFileHref(
 
 function toMarkdownFileLink(
   text: string,
-  destination: MarkdownDestination
+  destination: MarkdownDestination,
+  href: string
 ): ParsedTerminalFileLink | null {
-  const displayText = text.slice(destination.start, destination.end)
-  const target = parseTerminalMarkdownFileHref(unescapeMarkdownDestination(displayText), {
+  const target = parseTerminalMarkdownFileHref(href, {
     allowUnencodedSpaces: destination.angle
   })
   if (!target) {
@@ -130,54 +130,79 @@ function toMarkdownFileLink(
     ...target,
     startIndex: destination.start,
     endIndex: destination.end,
-    displayText
+    displayText: text.slice(destination.start, destination.end)
   }
 }
 
 export function detectTerminalMarkdownFileLinks(text: string): {
   links: ParsedTerminalFileLink[]
+  guesses: ParsedTerminalFileLink[]
   remainingText: string
 } {
   const links: ParsedTerminalFileLink[] = []
+  const guesses: ParsedTerminalFileLink[] = []
   if (!text.includes('](')) {
-    return { links, remainingText: text }
+    return { links, guesses, remainingText: text }
   }
-  const openings: number[] = []
-  const parts: string[] = []
-  let unclaimedStart = 0
+  const openings: { start: number; isImage: boolean }[] = []
+  const maskedRanges: [start: number, end: number][] = []
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]
     if (char === '\\' && ESCAPABLE_PUNCTUATION.test(text[index + 1] ?? '')) {
       index += 1
       continue
     }
-    if (char === '[') {
-      openings.push(index)
+    if (char === '[' || (char === '!' && text[index + 1] === '[')) {
+      const isImage = char === '!'
+      if (isImage) {
+        index += 1
+      }
+      openings.push({ start: index, isImage })
+      continue
     }
     if (char !== ']') {
       continue
     }
     const opening = openings.pop()
-    if (opening === undefined || text[index + 1] !== '(' || /[\\/]/.test(text[opening - 1] ?? '')) {
+    if (!opening || text[index + 1] !== '(' || /[\\/]/.test(text[opening.start - 1] ?? '')) {
       continue
     }
     const destination = readDestination(text, index + 1)
     if (!destination) {
       continue
     }
-    const link = toMarkdownFileLink(text, destination)
+    const written = text.slice(destination.start, destination.end)
+    const href = unescapeMarkdownDestination(written)
+    const link = toMarkdownFileLink(text, destination, href)
     if (link) {
       links.push(link)
     }
-    // Keep offsets while preventing path-like labels and syntax from becoming other file targets.
-    parts.push(
-      text.slice(unclaimedStart, opening),
-      ' '.repeat(destination.closingIndex + 1 - opening)
-    )
-    unclaimedStart = destination.closingIndex + 1
+    // Why: `src\#a.md` may be a Windows folder or an escaped `#`; the host keeps the reading that exists.
+    const literalLink =
+      href !== written && !written.includes('/')
+        ? toMarkdownFileLink(text, destination, written)
+        : null
+    if (literalLink) {
+      guesses.push(literalLink)
+    }
+    // An enclosing link already covers the image ranges it contains.
+    // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView has no Array#at
+    while (maskedRanges.length > 0 && maskedRanges[maskedRanges.length - 1][0] >= opening.start) {
+      maskedRanges.pop()
+    }
+    maskedRanges.push([opening.start, destination.closingIndex + 1])
     index = destination.closingIndex
-    openings.length = 0
+    if (!opening.isImage) {
+      openings.length = 0
+    }
+  }
+  // Keep offsets while preventing path-like labels and syntax from becoming other file targets.
+  const parts: string[] = []
+  let unclaimedStart = 0
+  for (const [start, end] of maskedRanges) {
+    parts.push(text.slice(unclaimedStart, start), ' '.repeat(end - start))
+    unclaimedStart = end
   }
   parts.push(text.slice(unclaimedStart))
-  return { links, remainingText: parts.join('') }
+  return { links, guesses, remainingText: parts.join('') }
 }

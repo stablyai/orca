@@ -6,7 +6,7 @@ import type {
   ClaudeFullAccessRefusalReason,
   ClaudeSession
 } from '../claude-structured-session-state'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { asPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ClaudeBypassFacts = Partial<
   Pick<
@@ -23,24 +23,20 @@ export type ClaudeBypassFacts = Partial<
   >
 >
 
-function record(value: unknown): Record<string, unknown> | null {
-  return isPlainRecord(value) ? value : null
-}
-
 /** Claude's merged settings, policy tiers included, as its `get_settings` reports them. */
 export function readClaudeSettingsBypassDisabled(settings: unknown): boolean | undefined {
-  const effective = record(record(settings)?.effective)
+  const effective = asPlainRecord(asPlainRecord(settings)?.effective)
   return effective
-    ? record(effective.permissions)?.disableBypassPermissionsMode === 'disable'
+    ? asPlainRecord(effective.permissions)?.disableBypassPermissionsMode === 'disable'
     : undefined
 }
 
 /** Claude's own setting, read at the top level or under `permissions` as Claude reads it. */
 export function readClaudeSettingsAutoDisabled(settings: unknown): boolean | undefined {
-  const effective = record(record(settings)?.effective)
+  const effective = asPlainRecord(asPlainRecord(settings)?.effective)
   return effective
     ? effective.disableAutoMode === 'disable' ||
-        record(effective.permissions)?.disableAutoMode === 'disable'
+        asPlainRecord(effective.permissions)?.disableAutoMode === 'disable'
     : undefined
 }
 

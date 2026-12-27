@@ -53,9 +53,9 @@ vi.mock('electron', () => ({
 
 import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
-import type { PtyRendererDelivery } from '../pty/session'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { createBackendTerminalIpcHost } from '../../backend/backend-terminal-ipc-host'
-import { getPtyIpc } from '../pty/pty-host-bindings'
+import { getPtyIpc } from '../../runtime/terminal/pty/pty-host-bindings'
 import {
   declarePendingPaneSerializer,
   deletePendingPtyIdIfUnowned,

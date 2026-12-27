@@ -111,7 +111,9 @@ describe('worker-read for a settled worker whose terminal is gone (#19219)', () 
       terminalHandle: 'term_worker'
     })
     closeTabFirst(f.runtime, { worktreeId, tabId: 'tab_worker' })
-    await f.runtime.onPtyExit('pty-worker', 0, incarnationId, { hostExitConfirmed: true })
+    await f.runtime.parts.exits.onPtyExit('pty-worker', 0, incarnationId, {
+      hostExitConfirmed: true
+    })
     await expect(f.runtime.showTerminal('term_worker')).resolves.toMatchObject({
       connected: false,
       orphaned: true

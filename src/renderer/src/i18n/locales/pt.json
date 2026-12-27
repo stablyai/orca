@@ -388,6 +388,9 @@
     "refreshingDetails": "Atualizando detalhes da verificação…"
   },
   "aiVault": {
+    "messageCount_many": "{{count}} mensagens",
+    "messageCount_one": "{{count}} mensagem",
+    "messageCount_other": "{{count}} mensagens",
     "subagents": {
       "loading": "Carregando subagentes…",
       "loadError": "Não foi possível carregar todos os subagentes.",
@@ -954,16 +957,6 @@
     },
     "threadsSplit": {
       "resize": "Ajustar a altura da seção de threads"
-    },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Iniciado por uma automação",
-      "startedBy": "Iniciado por {{name}}",
-      "madeWithCli": "Criado com a CLI do Orca",
-      "stopPort": "Parar",
-      "stopNamedPort": "Parar {{name}}"
     }
   },
   "tray": {
@@ -1221,7 +1214,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Carregar mais resultados",
-      "indexedHistory": "Histórico indexado · melhores resultados",
       "hostsSkipped": "Não pesquisado: {{value0}}",
       "remoteDisabled": "A busca está desativada neste computador. Ative a indexação de transcrições nesse computador para pesquisar suas sessões.",
       "notReady": "O índice de busca ainda não está pronto. Tente novamente em breve.",
@@ -3098,6 +3090,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Destacar caracteres ambíguos",
+      "ambiguousCharactersDescription": "Exibe uma caixa em volta de letras parecidas com caracteres ASCII comuns, como o i sem ponto do turco. O Markdown nunca é marcado.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "ambíguo",
+      "ambiguousCharactersKeywordConfusable": "confundível",
+      "ambiguousCharactersKeywordHighlight": "destacar",
       "settingsFile": {
         "footer": "As preferências portáteis são salvas em <path />.",
         "edit": "Editar arquivo",
@@ -3640,7 +3638,7 @@
       "fileChangedOnDisk": "{{file}} alterado no disco.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
-      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats existentes da Página Inicial são atualizados na próxima mensagem.",
+      "agentModelDescription": "Aplica-se a chats de bots e automações. Chats da Página Inicial e grupos existentes são atualizados na próxima mensagem.",
       "permissions": "Permissões",
       "permissionsDescription": "Aplica-se a novos chats e aos Home Chats existentes.",
       "active": "Ativo",
@@ -5135,6 +5133,7 @@
         "nativeDropPathsTooLargeDescription": "Solte menos arquivos ou use uma lista de caminhos mais curta.",
         "nativeDropPathsTooLarge": "A lista de caminhos da soltura é muito grande.",
         "ownerChanged": "Não foi possível verificar qual host possui este espaço de trabalho. Tente novamente após ele se reconectar.",
+        "osDropOpenFailed": "Não foi possível abrir {{fileName}}. Verifique se o arquivo ainda existe e se o host está conectado. Depois, solte o arquivo novamente.",
         "nativeDropUnresolvedPathsDescription": "Salve-os no disco primeiro e depois solte os arquivos salvos.",
         "nativeDropUnresolvedPaths": "O Orca não conseguiu ler um caminho para os arquivos soltos.",
         "nativeDropTempCopyFailed_one": "O Orca não conseguiu copiar {{count}} arquivo arrastado.",
@@ -8986,7 +8985,7 @@
             "1d2fae1fa2": "nome de usuário do git",
             "f83c8937c4": "nomenclatura de branch",
             "5ecd91c5ef": "Prefixo adicionado aos nomes de branch ao criar worktrees.",
-            "sourceControlGroupOrderDescription": "Escolha se Alterações, Alterações no Stage ou Arquivos Não Rastreados aparecem primeiro no Controle de Versão.",
+            "sourceControlGroupOrderDescription": "Escolha se Alterações no Stage ou Alterações aparecem primeiro no Controle de Versão.",
             "groupOrder": "ordem dos grupos",
             "changesFirst": "alterações primeiro",
             "stagedFirst": "stage primeiro",
@@ -9455,7 +9454,7 @@
           "aefa1ecb59": "Nenhum nome de usuário do git configurado",
           "3d172725cc": "Nenhum",
           "1f32ba27a6": "Personalizado",
-          "sourceControlGroupOrderDescription": "Escolha se Alterações, Alterações no Stage ou Arquivos Não Rastreados aparecem primeiro no Controle de Versão.",
+          "sourceControlGroupOrderDescription": "Escolha se Alterações no Stage ou Alterações aparecem primeiro no Controle de Versão.",
           "changesFirst": "Alterações primeiro",
           "stagedFirst": "Stage primeiro",
           "compareAgainstUpstreamDescription": "Compare commits com a branch padrão do repositório ou com o upstream da branch. Sem upstream, use o padrão do repositório. Personalize por worktree em Git. Os destinos de PR e rebase são mantidos.",
@@ -14279,11 +14278,6 @@
             "daysAgo": "há {{value0}}d",
             "monthsAgo": "há {{value0}}me",
             "yearsAgo": "há {{value0}}a",
-            "userRole": "Você",
-            "agentRole": "Agente",
-            "toolRole": "Ferramenta",
-            "systemRole": "Sistema",
-            "sessionRole": "Sessão",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "Primeiro prompt",
@@ -14474,7 +14468,6 @@
             "agentSessionQueued": "Sessão de {{value0}} na fila",
             "sessionHistory": "Histórico de Sessões de Agente",
             "agents": "Agentes",
-            "resumePastSessions": "Retomar sessões anteriores",
             "refreshSessionHistory": "Atualizar Histórico de Sessões",
             "searchSessions": "Buscar sessões",
             "clearSearch": "Limpar busca",
@@ -14503,7 +14496,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Nenhuma pré-visualização de conversa disponível",
-            "recoverableBadge": "Não salva",
             "dragToResume": "Arraste para retomar em uma nova aba",
             "resumeInNewTab": "Retomar em Nova Aba",
             "toggleSessionDetails": "Detalhes da sessão {{value0}}",
@@ -14514,7 +14506,6 @@
             "revealArtifactsFolder": "Mostrar Pasta de Artefatos",
             "copySessionId": "Copiar ID da Sessão",
             "copyLogPath": "Copiar Caminho do Registro",
-            "messageCount": "{{value0}} msgs",
             "hideDetails": "Ocultar Detalhes",
             "showDetails": "Mostrar Detalhes",
             "moreSessionActions": "Mais Ações da Sessão",
@@ -14526,8 +14517,6 @@
             "sessionRole": "Sessão",
             "jumpToOriginalPane": "Ir para o Painel Original",
             "jumpToWorktree": "Ir para a Worktree",
-            "subagentCountSingular": "1 subagente",
-            "subagentCountPlural": "{{value0}} subagentes",
             "delete": "Excluir",
             "deleteReasonNonLocalHost": "Somente sessões neste dispositivo podem ser excluídas.",
             "deleteReasonHostUpdateRequired": "Atualize {{value0}} para excluir as sessões dele daqui.",
@@ -14939,7 +14928,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Subagentes ({{value0}})",
-            "messageCount": "{{value0}} msgs",
             "viewLog": "Ver Registro"
           },
           "aiVaultSessionLogOpen": {
@@ -24499,7 +24487,7 @@
         "alternateQueueHint": "{{shortcut}} para colocar na fila",
         "noPty": "Nenhum terminal ativo — alterne de volta para reconectar.",
         "locked": "A entrada está retida por outro dispositivo.",
-        "placeholder": "Enviar uma mensagem…",
+        "placeholder": "Pergunte qualquer coisa, @ para mencionar arquivos, / para comandos",
         "attach": "Anexar arquivo",
         "startDictation": "Iniciar ditado",
         "stopDictation": "Parar ditado",
@@ -26136,7 +26124,10 @@
           "calendar": {
             "starting_soon": "Reunião começando em breve"
           },
-          "other": "Evento"
+          "other": "Evento",
+          "lark": {
+            "message": "Mensagem"
+          }
         },
         "afterThirtyDays": "Após 30 dias",
         "cancel": "Cancelar",
@@ -26158,7 +26149,8 @@
         "until": "Até {{time}}",
         "updatedAutomation": "Automação atualizada",
         "waiting": "Aguardando",
-        "waitsFor": "Aguarda"
+        "waitsFor": "Aguarda",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Também publica na sua DM com {{bot}}",
@@ -28982,7 +28974,7 @@
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
       "systemDefaultSignInHelp": "Execute claude auth login em um novo terminal em {{value0}} e atualize o uso.",
-      "nextLaunch": "{{value0}} → {{value1}}. O próximo Claude que você iniciar usará essa conta. Sessões em execução mantêm suas contas.",
+      "nextLaunch": "{{value0}} → {{value1}}. O próximo terminal do Claude que você iniciar usará essa conta. Os terminais do Claude em execução mantêm suas contas.",
       "systemDefault": "Padrão do sistema",
       "unnamedAccount": "Conta do Claude",
       "systemDefaultNamed": "Padrão do sistema: {{value0}}",
@@ -29136,6 +29128,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} ficou sem uso disponível. Você só tem uma conta {{agent}} salva, portanto não há outra conta para alternar.",
+      "noOtherCodexAccount": "{{agent}} ficou sem uso disponível e não há outra conta {{agent}} salva para alternar. A troca automática só muda para contas salvas no Orca, não para “Padrão do sistema”.",
       "allCoolingDown": "Todas as contas {{agent}} salvas ficaram sem uso disponível. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível do {{model}}. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownUnnamedModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível deste modelo. Este chat continuará assim que uma delas for redefinida.",
@@ -29149,7 +29142,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
-      "title": "Trocar de conta automaticamente"
+      "title": "Trocar de conta automaticamente",
+      "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca."
     },
     "pause": {
       "pause": "Pausar conta na troca automática",
@@ -31311,7 +31305,13 @@
         "slackWorkspace_other": "{{count}} workspaces do Slack",
         "linearWorkspace_one": "um espaço de trabalho do Linear",
         "linearWorkspace_many": "{{count}} espaços de trabalho do Linear",
-        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear"
+        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear",
+        "larkGroup_one": "um grupo do Feishu / Lark",
+        "larkApp_one": "um app do Feishu / Lark",
+        "larkGroup_other": "{{count}} grupos do Feishu / Lark",
+        "larkApp_other": "{{count}} apps do Feishu / Lark",
+        "larkGroup_many": "{{count}} grupos do Feishu / Lark",
+        "larkApp_many": "{{count}} apps do Feishu / Lark"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",
@@ -33591,7 +33591,8 @@
         "linearIssueMoved": "Quando uma issue do Linear for movida",
         "webhookCall": "Quando seu webhook for chamado",
         "gmailNewEmail": "Em um novo e-mail",
-        "calendarStartingSoon": "Antes de uma reunião começar"
+        "calendarStartingSoon": "Antes de uma reunião começar",
+        "larkMessage": "Em uma mensagem do Feishu / Lark"
       },
       "next": "Próximo",
       "openOnPage": "Abrir na página de Automações",
@@ -35166,6 +35167,7 @@
       "hideBotWorkspaces": "Ocultar espaços de trabalho do bot",
       "hideBotWorkspacesAria": "Listar os espaços de trabalho de um bot, criados ou assumidos por ele, apenas sob o bot, e não no projeto deles",
       "madeBy": "Criado por {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Mover para o projeto",
       "heading": "Espaços de trabalho · {{total}}"
     },
@@ -35913,7 +35915,7 @@
       "title": "Trocar {{name}} para {{agent}}?",
       "titleWithModel": "Trocar {{name}} para {{agent}} · {{model}}?",
       "action": "Trocar para {{agent}}",
-      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
+      "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os grupos também mudam. Os outros chats e threads do Slack não mudarão."
     },
     "followUpsChangeNotice": {
       "title": "Novo: bots leem mais cedo",
@@ -36881,6 +36883,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Reinicie o Orca para abrir uma janela. Se você escolher “Depois”, o Orca continuará em execução sem abrir uma janela.",
     "title": "O Orca foi atualizado no disco",
     "message": "O Orca foi atualizado neste computador enquanto estava em execução.",
     "detailWithVersions": "A versão {{installedVersion}} está instalada agora, mas esta janela ainda executa {{runningVersion}}. Até que o Orca reinicie, alguns painéis e arquivos podem falhar ao abrir.",
@@ -37143,6 +37146,8 @@
       "runsOnTargetHost": "A clonagem é executada sem interação (BatchMode=yes) na máquina onde o repositório será armazenado, usando as chaves SSH e o agente dessa máquina em vez dos deste computador.",
       "sshPassphrase": "Uma chave protegida por frase secreta não pode solicitar sua digitação nessa máquina. Carregue-a em um agente nessa máquina (ssh-add) e tente novamente.",
       "untrustedHostKey": "Essa máquina ainda não confia nesta chave de host — conecte-se uma vez a partir de um shell nessa máquina para registrá-la no arquivo known_hosts dela.",
+      "destinationNotEmpty": "O destino já existe e não está vazio. Clone em uma pasta com outro nome, exclua a pasta existente ou, em vez disso, adicione o repositório existente.",
+      "destinationNotEmptyAtPath": "O destino já existe e não está vazio: {{path}}. Clone em uma pasta com outro nome, exclua a pasta existente ou, em vez disso, adicione o repositório existente.",
       "httpsSignIn": "Esta clonagem não pode solicitar que você entre na sua conta, então o Git precisa de uma credencial salva para este host na máquina que realiza a clonagem (para o GitHub, entre com gh auth login e depois execute gh auth setup-git). Se houver várias contas salvas, indique qual usar na URL: https://<username>@<host>/<owner>/<repo>.git"
     }
   },

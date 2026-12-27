@@ -35,7 +35,7 @@ import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { startDesktopBrowserHub } from './browser-hub-startup'
 import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { initializeBrowserExtensionSupportIfEnabled } from '../browser/extensions/browser-extension-support'
-import { logStartupMilestone } from './diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { mainProcessState as state } from './main-process-state'
 import { createStoreNativeSettingsProjection } from '../core-desktop/native-settings-projection'
@@ -150,7 +150,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   state.activeOrcaProfile = profile
   await initializeTeamCapabilities(getProfileUserDataPath(), profile.profile)
   // Read durable browser hosting ID before window argv stamps it or renderer and lease ownership diverge.
-  initializeBrowserClientHostId(profile.profileDirectory)
+  await initializeBrowserClientHostId(profile.profileDirectory)
   const userDataPath = getAppEnvironment().getPath('userData')
   await finishJournaledProjectMoves(userDataPath, profile.profile.id)
   // Why before the store loads: its pane normalization tells a moved project's retained rows from
@@ -215,7 +215,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   void state.initialProxyApplicationReady.then(async () => {
     if (app.isPackaged) {
       const { scheduleBunAotPolicyLiveUpdates } =
-        await import('../runtime/bun-aot-runtime-early-safety')
+        await import('../bun-runtime/bun-aot-runtime-early-safety')
       scheduleBunAotPolicyLiveUpdates({
         store,
         appVersion: app.getVersion(),
@@ -255,7 +255,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   }
   if (process.platform === 'win32') {
     const { createWindowsShellPathHydration } =
-      await import('./shell-environment/windows-shell-path-hydration')
+      await import('../shell-environment/windows-shell-path-hydration')
     const windowsShellPathHydration = createWindowsShellPathHydration()
     state.windowsShellPathHydration = windowsShellPathHydration
     configureWindowsHostGitEnvironmentReadiness(windowsShellPathHydration.whenReady)

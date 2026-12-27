@@ -116,6 +116,27 @@ it.each([
   }
 )
 
+it('keeps untouched source when typing takes a file with a tag in a toggle title past the cap', () => {
+  const head =
+    'Intro.\n\n* one\n* two\n\n<details>\n<summary>Fix `Array<string>`</summary>\n\nBody\n\n</details>\n\n'
+  const source = `${head}${sections.join('\n').slice(0, 49_995 - head.length)}`
+  const editor = createEditor(source)
+  try {
+    expect(editor.getJSON().content?.some(({ type }) => type === 'details')).toBe(true)
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+    appendToText(editor, 'Intro.', ' Past the cap')
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace('Intro.', 'Intro. Past the cap')
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
 it('keeps other blocks and cell indentation when a table with entity spaces is edited beyond the cap', () => {
   const source = createBigSource([
     'Sizes:',
