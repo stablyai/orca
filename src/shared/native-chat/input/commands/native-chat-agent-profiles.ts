@@ -1,6 +1,7 @@
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import type { NativeChatAgent } from '../../../agent-launch/permissions/agent-chat-permission-support'
 import type { DiscoveredSkill, SkillDiscoverySource } from '../../../skills/discovery/skills'
+import { skillSourceOwner } from '../../../skills/discovery/skill-source-owner'
 import {
   getAgentSlashCommands,
   type NativeChatCommandReply,
@@ -181,19 +182,19 @@ export function readsSkillSource(
     | 'readsProjectSkillFoldersOf'
     | 'skipsSharedSkillFolders'
   >,
-  source: Pick<SkillDiscoverySource, 'owner' | 'sourceKind' | 'readers'>,
+  source: Pick<SkillDiscoverySource, 'id' | 'owner' | 'sourceKind' | 'readers'>,
   skill: Pick<DiscoveredSkill, 'sourceKind'>
 ): boolean {
-  if (source.owner === null) {
+  const owner = skillSourceOwner(source)
+  if (owner === null) {
     return profile.skipsSharedSkillFolders !== true
   }
-  if (source.owner === profile.skillSourceOwner) {
+  if (owner === profile.skillSourceOwner) {
     return source.readers !== 'borrowers'
   }
   const borrowed =
-    profile.readsSkillFoldersOf?.includes(source.owner) === true ||
-    (source.sourceKind === 'repo' &&
-      profile.readsProjectSkillFoldersOf?.includes(source.owner) === true)
+    profile.readsSkillFoldersOf?.includes(owner) === true ||
+    (source.sourceKind === 'repo' && profile.readsProjectSkillFoldersOf?.includes(owner) === true)
   return (
     borrowed &&
     source.readers !== 'owner' &&

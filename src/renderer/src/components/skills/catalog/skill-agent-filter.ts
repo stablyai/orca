@@ -3,6 +3,7 @@ import type {
   SkillDiscoveryResult
 } from '../../../../../shared/skills/discovery/skills'
 import { AI_VAULT_AGENT_LABELS } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { skillSourceOwner } from '#shared/skills/discovery/skill-source-owner'
 import { translate } from '@/i18n/i18n'
 
 /** Roots like `.agents/skills` that every agent reads, so no single one owns them. */
@@ -22,7 +23,10 @@ export function skillAgentByRootPath(
   result: SkillDiscoveryResult | null
 ): ReadonlyMap<string, string> {
   return new Map(
-    (result?.sources ?? []).map((source) => [source.path, source.owner ?? SHARED_SKILL_AGENT])
+    (result?.sources ?? []).map((source) => [
+      source.path,
+      skillSourceOwner(source) ?? SHARED_SKILL_AGENT
+    ])
   )
 }
 
