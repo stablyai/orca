@@ -1,5 +1,4 @@
 import type { PreloadApi } from '../../../preload/api-types'
-import type { StatsSummary } from '../../../shared/diagnostics/process-stats-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
 import { createWebE2EApi } from './preload-api/app/web-e2e-api'
 import {
@@ -22,6 +21,7 @@ import { createCliApi } from './preload-api/host-capabilities/web-cli-api'
 import { createWebDiagnosticsApi } from './preload-api/diagnostics/web-diagnostics-api'
 import { withFallback } from './preload-api/web-fallback-api'
 import { createFileApi } from './preload-api/filesystem/web-filesystem-api'
+import { createWebExportApi } from './preload-api/filesystem/web-export-api'
 import { createGitApi } from './preload-api/git/web-git-api'
 import { createWebGithubCacheApi } from './preload-api/github/web-github-cache-api'
 import { createGitHubApi } from './preload-api/github/web-github-api'
@@ -58,7 +58,6 @@ import { createPtyApi, createSshApi } from './preload-api/host-capabilities/web-
 import { createWebUiApi } from './preload-api/preferences/web-ui-api'
 import { createUpdaterApi } from './preload-api/app/web-updater-api'
 import { createWebWorkspacePortsApi } from './preload-api/host-capabilities/web-workspace-ports-api'
-import { createWebLinkPreviewApi } from './preload-api/browser/web-link-preview-api'
 import { createWorkspaceCleanupApi } from './preload-api/workspaces/web-workspace-cleanup-api'
 import { createWebWorkspaceSpaceApi } from './preload-api/workspaces/web-workspace-space-api'
 import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-workspace-session-api'
@@ -82,7 +81,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     ...createWebStarNagApi(),
     ...createWebPlatformApi(),
     ...createWebWorkspacePortsApi(),
-    linkPreview: createWebLinkPreviewApi(),
     ...createWebOrcaProfilesApi(),
     ...createWebE2EApi(),
     ...createWebSettingsApi(),
@@ -119,6 +117,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     workspaceCleanup: createWorkspaceCleanupApi(),
     workspaceSpace: createWebWorkspaceSpaceApi(),
     fs: createFileApi(),
+    export: createWebExportApi(),
     git: createGitApi(),
     browser: createBrowserApi(),
     emulator: createEmulatorApi(),
@@ -128,15 +127,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     linear: createRuntimeNamespaceApi('linear'),
     jira: createWebJiraApi(),
     hooks: createHooksApi(),
-    stats: {
-      getSummary: async () =>
-        callRuntimeResult<StatsSummary>('stats.summary').catch(() => ({
-          totalAgentsSpawned: 0,
-          totalPRsCreated: 0,
-          totalAgentTimeMs: 0,
-          firstEventAt: null
-        }))
-    },
     memory: {
       getSnapshot: () => Promise.resolve(null),
       // The web client reads no local host, so it has nothing to warn about.
@@ -177,8 +167,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     pty: createPtyApi(),
     ssh: createSshApi(),
     wsl: {
-      isAvailable: () => callRuntimeResult<boolean>('host.wsl.isAvailable').catch(() => false),
-      listDistros: () => callRuntimeResult<string[]>('host.wsl.listDistros').catch(() => []),
       // A web client spawns no local wsl.exe, so it never sees the refusal.
       confirmUnregisteredDistro: () => Promise.resolve(false),
       // A web client picks no local Windows folders.
@@ -192,6 +180,9 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       start: () => Promise.resolve({ outcome: 'refused', code: 'wsl_move_unavailable' }),
       cancel: () => Promise.resolve(false),
       listUnfinished: () => Promise.resolve([]),
+      listKeptEdits: () => Promise.resolve([]),
+      listStayedWorkspaces: () => Promise.resolve([]),
+      onStayedWorkspaces: () => () => {},
       distroRegistrations: () => Promise.resolve(null),
       isRunning: () => Promise.resolve(false),
       repairWindowsGitWorktrees: () =>
@@ -209,12 +200,6 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       convert: () => Promise.resolve({ outcome: 'refused', blockers: [] }),
       listPendingRendererRewrites: () => Promise.resolve([]),
       recordStoreRewritten: () => Promise.resolve({ recorded: false, reason: 'gated-off' })
-    },
-    pwsh: {
-      isAvailable: () => callRuntimeResult<boolean>('host.pwsh.isAvailable').catch(() => false)
-    },
-    gitBash: {
-      isAvailable: () => callRuntimeResult<boolean>('host.gitBash.isAvailable').catch(() => false)
     },
     ...createWebAgentStatusApi(),
     ...createWebMobileApi(),

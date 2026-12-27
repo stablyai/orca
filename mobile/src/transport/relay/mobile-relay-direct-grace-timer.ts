@@ -18,13 +18,15 @@ type DirectGraceTimerDependencies = Pick<
 
 export class MobileRelayDirectGraceTimer {
   private timer: ReturnType<typeof setTimeout> | null = null
+  // Cooldown retries use the last race in this outage even after its timer fires.
   private timerWaitsForDirect = false
+  private afterGrace?: () => void
   private armedAt: number | null = null
   // The pending timer holds Relay back for a direct redial or a direct-first resume.
   private holding = false
   // One hold per outage: once it expires, Relay recovery runs at its own pace until something connects.
   private holdSpent = false
-  // Unknown until the path memory read settles; kept only while a cold-start read is in flight.
+  // Unknown while the current network’s path history is being read.
   private directHeadStart: boolean | null = null
   private stopped = false
   // Monotonic counter so a connection, stop, or newer network read wins over an in-flight read.
@@ -111,6 +113,10 @@ export class MobileRelayDirectGraceTimer {
   }
 
   private holdRelay(): boolean {
+    // A fresh direct attempt gets its own hold. The deferred retry belonged to the previous dial.
+    if (this.afterGrace) {
+      this.cancelTimer()
+    }
     if (this.timer) {
       this.holding = true
       return true
@@ -148,6 +154,30 @@ export class MobileRelayDirectGraceTimer {
       return
     }
     this.startTimer(false, armedAt)
+  }
+
+  // A scheduled retry can keep racing direct unless this network now gets a head start.
+  retryRace(resume: () => void): boolean {
+    const state = this.logical.getState()
+    if (
+      this.timer ||
+      this.armedAt === null ||
+      this.logical.getActivePath() === 'relay' ||
+      (state !== 'connecting' && state !== 'handshaking')
+    ) {
+      return false
+    }
+    // A new network can earn the remaining grace whether its path read landed before this retry or not.
+    const reading = this.hasPendingPathRead()
+    if (!this.timerWaitsForDirect && (reading || this.directHeadStart)) {
+      this.afterGrace = resume
+      if (!this.directHeadStart) {
+        this.directHeadStart = null
+      }
+      this.armFrom(this.armedAt)
+      return false
+    }
+    return true
   }
 
   clear(): void {
@@ -203,11 +233,15 @@ export class MobileRelayDirectGraceTimer {
     if (this.timer && this.timerWaitsForDirect !== directHere) {
       const holding = this.holding
       const armedAt = this.armedAt
+      const afterGrace = this.afterGrace
       this.cancelTimer()
       if (holding) {
         this.startTimer(true, armedAt)
       } else {
         this.armFrom(armedAt)
+      }
+      if (this.timer) {
+        this.afterGrace = afterGrace
       }
     }
   }
@@ -230,17 +264,18 @@ export class MobileRelayDirectGraceTimer {
     this.timerWaitsForDirect = waitForDirect
     this.timer = this.dependencies.setTimer(() => {
       this.timer = null
-      this.armedAt = null
-      this.timerWaitsForDirect = false
       this.holdSpent ||= this.holding
       this.holding = false
+      const dial = this.afterGrace ?? this.dialRelay
+      this.afterGrace = undefined
       if (!this.stopped && this.logical.getState() !== 'connected') {
-        this.dialRelay()
+        dial()
       }
     }, delayMs)
   }
 
   private cancelTimer(): void {
+    this.afterGrace = undefined
     this.holding = false
     this.armedAt = null
     this.timerWaitsForDirect = false

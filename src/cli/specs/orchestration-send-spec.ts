@@ -9,6 +9,11 @@ import { ORCHESTRATION_SEND_FLAGS } from './orchestration-send-flags'
 export const ORCHESTRATION_SEND_COMMAND_SPEC: CommandSpec = {
   path: ['orchestration', 'send'],
   summary: 'Send an inter-agent message',
+  rootHelp: {
+    section: 'Orchestration',
+    order: -2,
+    summary: 'Ask, hand off or escalate to another agent (wakes it)'
+  },
   usage:
     'orca orchestration send --subject <text> [--to <run:id|dispatch:id|bot:name|legacy_handle>] [--interrupt | --delivery <queue|immediate>] [--for <message_id>] [--chat <id|new> | --item <n> [--file <path>]...] [--on <server> | --on-client <computer>] [--run <run_id>] [--from <handle>] [--body <text> | --body-file <path|->] [--type <type>] [--priority <level>] [--thread-id <id>] [--payload <json>] [--task-id <id>] [--dispatch-id <id>] [--outcome <succeeded|failed>] [--files-modified <csv>] [--report-path <path>] [--phase <text>] [--retry-request <id>] [--json]',
   allowedFlags: [...GLOBAL_FLAGS, ...ORCHESTRATION_SEND_FLAGS],
@@ -31,7 +36,7 @@ export const ORCHESTRATION_SEND_COMMAND_SPEC: CommandSpec = {
     'A worker_done with the active task/dispatch IDs completes that task only from the dispatched pane. When stable pane identity is unavailable, the sender handle must exactly match the dispatch assignee; injected preambles include the correct --from value.',
     'Prefer --task-id/--dispatch-id/etc. over raw --payload JSON in worker commands; PowerShell strips JSON quotes easily.',
     AGENT_MAIL_QUOTING_RULE,
-    'For a long or multi-line body, write it to a file and pass --body-file <path> (or - for stdin); the CLI reads it on this computer, so no shell quoting applies.',
+    'For a long or multi-line body, write it to a file and pass --body-file <path> (or - for stdin); the CLI reads it on this computer, so no shell quoting applies. Write it with your file tool, not a heredoc, and leave it unchanged until the send has succeeded.',
     '--on <server> mails a terminal, chat agent or bot on a paired server (--to term_…, orca_session_id:… or bot:<name>). Your own Orca carries it, and replies come back to your own check. From an agent, --environment runs the command on that server and delivers no mail.',
     "--on-client <computer> mails a bot on a computer paired to this Orca (--to bot:<id>), as `orca bot list` or its mention in your chat names it; its reply comes back to your own check. Until that computer's owner turns on always-allow (Settings → Bots → Messages from other computers there), each send asks the owner. The send fails at once if Orca cannot identify that computer."
   ]

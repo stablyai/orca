@@ -1,4 +1,5 @@
 import { isKnownHarnessInjectedUserTurnText } from '../../../shared/agent-session/journal/harness-injected-user-turns'
+import { isEditorContextBlock } from '../parsing/session-scanner-text-normalization'
 import { getFirstUserPromptCaptureMode } from './session-scanner-first-user-prompt-capture'
 import { stripGrokUserQueryEnvelope } from '../scanners/grok/session-scanner-grok-user-text'
 // Import directly to avoid a cycle through the session-scanner-values re-export.
@@ -32,7 +33,7 @@ export function extractFullFirstUserPromptText(value: unknown): string | null {
   const parts: string[] = []
   for (const item of value) {
     const text = firstUserPromptContentItemText(item)
-    if (text != null) {
+    if (text != null && !isEditorContextBlock(text)) {
       parts.push(text)
     }
   }

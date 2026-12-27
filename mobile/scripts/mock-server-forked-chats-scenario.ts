@@ -3,6 +3,8 @@ import {
   RUNTIME_PROTOCOL_VERSION,
   MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION
 } from '../../src/shared/remote-runtime/protocol/protocol-version'
+import type { AgentSessionSubscribeEvent } from '../../src/shared/agent-session/agent-session-wire'
+import type { AgentJournalItemBody } from '../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeWorktreeAgentRow,
@@ -73,6 +75,13 @@ const CHATS: MockChat[] = [
   }
 ]
 
+// Pages opened from tapped links, shown on another computer so the phone needs no video of them.
+let linkPages: { pageId: string; url: string }[] = []
+
+export function resetMockForkedChatsState(): void {
+  linkPages = []
+}
+
 const tabId = (chat: MockChat): string => structuredAgentSessionTabId(chat.sessionId)
 
 function tabsResult(): RuntimeMobileSessionTabsResult {
@@ -95,7 +104,92 @@ function tabsResult(): RuntimeMobileSessionTabsResult {
     tabGroups: [
       { id: 'group-1', activeTabId: tabId(CHATS[1]!), tabOrder: tabs.map((tab) => tab.id) }
     ],
-    tabs
+    tabs: [
+      ...tabs,
+      ...linkPages.map(({ pageId, url }) => ({
+        type: 'browser' as const,
+        id: `browser-${pageId}`,
+        title: 'Example page',
+        browserWorkspaceId: `workspace-${pageId}`,
+        browserPageId: pageId,
+        clientHost: { deviceName: 'Mock Laptop' },
+        url,
+        loading: false,
+        canGoBack: false,
+        canGoForward: false,
+        isActive: false
+      }))
+    ]
+  }
+}
+
+/** A chat's own text, and in a fork the two links to other chats: another chat's question
+ *  about an item, and its divider. */
+function transcript(sessionId: string): AgentSessionSubscribeEvent {
+  const chat = CHATS.find((candidate) => candidate.sessionId === sessionId)
+  const source = CHATS.find((candidate) => candidate.sessionId === chat?.forkedFrom?.sessionId)
+  const bodies: AgentJournalItemBody[] = [
+    ...(source
+      ? [
+          {
+            kind: 'bot-item-note' as const,
+            noteId: `note-${sessionId}`,
+            by: { kind: 'chat' as const, chatId: 'chat-unnamed-fork', title: 'Claude Chat' },
+            entries: [
+              {
+                uid: 'item-1',
+                number: 1,
+                title: 'Check the owners',
+                status: 'needs_you' as const,
+                event: 'commented' as const,
+                text: 'Who owns the rest?',
+                question: { id: 'ask-1', text: 'Who owns the rest?' }
+              }
+            ]
+          },
+          {
+            kind: 'status' as const,
+            text: `Forked from ${source.shownName}`,
+            presentation: 'forked-from' as const,
+            forkedFrom: { sessionId: source.sessionId }
+          }
+        ]
+      : []),
+    {
+      kind: 'message',
+      role: 'assistant',
+      blocks: [
+        {
+          type: 'text',
+          text: `This is ${sessionId}\n\n[Pull request 12](http://localhost:4173/pull/12)`
+        }
+      ]
+    }
+  ]
+  const at = (sequence: number) => ({ epoch: 'mock-epoch', sequence })
+  return {
+    type: 'snapshot',
+    sessionId,
+    fence: 1,
+    page: {
+      sessionId,
+      epoch: 'mock-epoch',
+      fence: 1,
+      direction: 'tail',
+      items: bodies.map((body, index) => ({
+        itemId: `${sessionId}-${index}`,
+        revision: 1,
+        body,
+        sequence: index + 1,
+        observedAt: Date.now(),
+        turnScope: { kind: 'thread' }
+      })),
+      removedItemIds: [],
+      submissions: [],
+      window: { oldest: at(1), newest: at(bodies.length), nextCursor: at(bodies.length) },
+      hasOlder: false,
+      hasNewer: false
+    }
   }
 }
 
@@ -204,7 +298,7 @@ export function handleMockForkedChatsRequest(
           runtimeId: 'mock-runtime',
           protocolVersion: RUNTIME_PROTOCOL_VERSION,
           minCompatibleMobileVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
-          capabilities: ['aiVault.v1'],
+          capabilities: ['aiVault.v1', 'browser.screencast.v1'],
           graphStatus: 'ready',
           windowCount: 1,
           tabCount: 4,
@@ -225,6 +319,20 @@ export function handleMockForkedChatsRequest(
     case 'session.tabs.unsubscribe':
       respond(success(request.id, { unsubscribed: true }))
       return true
+    case 'session.tabs.activate':
+    case 'agentSession.hold':
+    case 'agentSession.release':
+      respond(success(request.id, { ok: true }))
+      return true
+    case 'agentSession.subscribe':
+      respond(success(request.id, transcript(String(request.params?.sessionId)), true))
+      return true
+    case 'browser.tabCreate': {
+      const pageId = String(request.params?.page)
+      linkPages.push({ pageId, url: String(request.params?.url) })
+      respond(success(request.id, { browserPageId: pageId }))
+      return true
+    }
     case 'aiVault.listSessions':
       respond(
         success(request.id, {

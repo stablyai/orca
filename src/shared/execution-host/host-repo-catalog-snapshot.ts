@@ -1,5 +1,6 @@
 import type { Repo } from '../repository/repo-types'
 import { DEFAULT_REPO_BADGE_COLOR } from '../repository/appearance/repo-badge-color'
+import { isPlainRecord } from '../validation/plain-record'
 
 /** The fields a sidebar project row needs; the host stamp is re-applied on read. */
 export type HostRepoCatalogSnapshotRepo = Pick<
@@ -17,22 +18,24 @@ export type HostFolderWorkspaceCatalogSnapshotEntry = {
 /** Who answered a saved list and when: the answering runtime, its distro's GUID then, ISO time. */
 export type HostCatalogAnswerStamp = { runtimeId: string; distroId: string | null; at: string }
 
-/** A WSL host's last answered `repo.list`, kept on the desktop so a stopped distro still lists its projects. */
+/** A runtime host's last answered `repo.list`, kept on the desktop for a restart that can't reach the host. */
 export type HostRepoCatalogSnapshot = {
   repos: HostRepoCatalogSnapshotRepo[]
   reposAnswered?: HostCatalogAnswerStamp
-  /** Its last answered `folderWorkspace.list`, once it has answered `repo.list` too. */
+  /** A WSL host's last answered `folderWorkspace.list`, once it has answered `repo.list` too. */
   folderWorkspaces?: HostFolderWorkspaceCatalogSnapshotEntry[]
   folderWorkspacesAnswered?: HostCatalogAnswerStamp
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
+/** What a window knows of an unreached host's projects at startup. */
+export type HostRepoCatalogSeed = Pick<HostRepoCatalogSnapshot, 'repos'> & {
+  /** A paired server: the list only tells removed projects from open ones; it adds no rows. */
+  openWorkspacesOnly?: true
 }
 
 function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.id !== 'string' ||
     !value.id ||
     typeof value.path !== 'string' ||
@@ -55,8 +58,8 @@ function snapshotRepo(value: unknown): HostRepoCatalogSnapshotRepo | null {
 /** Null when the payload is not a whole catalog: a partial answer must not erase cached projects. */
 export function hostRepoCatalogSnapshotFromRepoList(
   result: unknown
-): HostRepoCatalogSnapshot | null {
-  if (!isRecord(result) || !Array.isArray(result.repos)) {
+): Pick<HostRepoCatalogSnapshot, 'repos'> | null {
+  if (!isPlainRecord(result) || !Array.isArray(result.repos)) {
     return null
   }
   const repos: HostRepoCatalogSnapshotRepo[] = []
@@ -73,11 +76,11 @@ export function hostRepoCatalogSnapshotFromRepoList(
 export function hostFolderWorkspacesFromList(
   result: unknown
 ): HostFolderWorkspaceCatalogSnapshotEntry[] | null {
-  if (!isRecord(result) || !Array.isArray(result.folderWorkspaces)) {
+  if (!isPlainRecord(result) || !Array.isArray(result.folderWorkspaces)) {
     return null
   }
   return result.folderWorkspaces.flatMap((entry) =>
-    isRecord(entry) &&
+    isPlainRecord(entry) &&
     typeof entry.id === 'string' &&
     entry.id &&
     typeof entry.folderPath === 'string'
@@ -93,7 +96,7 @@ export function hostFolderWorkspacesFromList(
 }
 
 function answerStamp(value: unknown): HostCatalogAnswerStamp | undefined {
-  return isRecord(value) &&
+  return isPlainRecord(value) &&
     typeof value.runtimeId === 'string' &&
     (typeof value.distroId === 'string' || value.distroId === null) &&
     typeof value.at === 'string'
@@ -104,7 +107,7 @@ function answerStamp(value: unknown): HostCatalogAnswerStamp | undefined {
 /** A saved snapshot re-validated, its folder workspaces included. */
 export function savedHostRepoCatalogSnapshot(value: unknown): HostRepoCatalogSnapshot | null {
   const snapshot = hostRepoCatalogSnapshotFromRepoList(value)
-  if (!snapshot || !isRecord(value)) {
+  if (!snapshot || !isPlainRecord(value)) {
     return snapshot
   }
   const reposAnswered = answerStamp(value.reposAnswered)

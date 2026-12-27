@@ -30,6 +30,8 @@ import { releaseUnknownRecovery } from './worker-release-unknown-recovery'
 import { sleepChatWorkerForRelease } from './chat-worker-release-sleep'
 import { releaseStructuredWorkerSession } from '../../structured-workers/orchestration-structured-worker-session'
 import { closeWorkerBoundTerminals } from './worker-bound-terminal-close'
+import type { ProviderDetachedJobs } from '../../../../../../provider-process/provider-detached-jobs'
+import { readStructuredAgentSessionDetachedJobs } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-detached-jobs'
 import type { StructuredAgentSessionCloseWork } from '../../../../../../native-chat/agent-session-wire/termination/structured-agent-session-close-work'
 
 /** Use host settlement to prove structured close; unproven closes remain release_unknown. Retry with a fresh request id because replay returns the old receipt. */
@@ -45,6 +47,17 @@ export async function stopStructuredWorkerForRelease(args: {
   const { structured, dispatchId, resource, runtime, db } = args
   // Only an automatic release can be refused; an explicit one keeps cutting through a hung start.
   const admitClose = resource.auto_release_at ? automaticReleaseAdmission(args) : undefined
+  // A job it left running holds the close; the restarted countdown asks again.
+  if (
+    admitClose &&
+    (await workerDetachedJobs(structured)) !== 'none' &&
+    !db.terminalAutoRelease.admitWorkerChatReleaseClose(resource.id, () => true, true)
+  ) {
+    return receiptForUnchangedRelease(
+      dispatchId,
+      db.workerTerminals.getWorkerTerminalResource(resource.id)
+    )
+  }
   const slept = await sleepChatWorkerForRelease({ ...args, admitClose })
   if (slept === 'slept') {
     // Sleep's receipt proves the stop; the chat stays, so only the binding and parked mail go.
@@ -54,19 +67,18 @@ export async function stopStructuredWorkerForRelease(args: {
   // Once Sleep has judged the admission, it is spent: a close now would skip the turn check.
   const stop =
     slept === 'not_applicable'
-      ? await stopStructuredWorker(
-          structured,
-          runtime,
-          admitClose ? { admitClose, closesHeldTab: true } : undefined
-        )
+      ? await stopStructuredWorker(structured, runtime, {
+          evictedBy: 'worker-release',
+          ...(admitClose ? { admitClose, closesHeldTab: true } : {})
+        })
       : { stopped: false, closeAttempted: slept === 'unproven' }
   if (!stop.stopped) {
-    const current = db.getWorkerTerminalResource(resource.id)
+    const current = db.workerTerminals.getWorkerTerminalResource(resource.id)
     if (current?.owner_dispatch_id !== dispatchId || current.release_state !== 'releasing') {
       // Refused in the session lane: Keep open, a new turn, a fall back to manual release, or another custody.
       return receiptForUnchangedRelease(dispatchId, current)
     }
-    const unknown = db.markWorkerTerminalReleaseUnknown(
+    const unknown = db.terminalArchives.markWorkerTerminalReleaseUnknown(
       resource.id,
       stop.reason ?? 'The structured session close was not proven.',
       dispatchId
@@ -86,6 +98,18 @@ export async function stopStructuredWorkerForRelease(args: {
   return settleStructuredRelease(args)
 }
 
+/** Read on the session running the worker now, which a cleared context may have replaced. */
+async function workerDetachedJobs(worker: StructuredWorkerIdentity): Promise<ProviderDetachedJobs> {
+  let sessionId: string
+  try {
+    sessionId = requireRunningStructuredWorker(worker).sessionId
+  } catch {
+    return 'none'
+  }
+  const host = getStructuredAgentSessionHost()
+  return host ? readStructuredAgentSessionDetachedJobs(host.deps, sessionId) : 'none'
+}
+
 /** An automatic release's last word in the session lane: still this worker's row and chat, and resting. */
 function automaticReleaseAdmission(args: {
   structured: StructuredWorkerIdentity
@@ -94,7 +118,7 @@ function automaticReleaseAdmission(args: {
 }): (work: StructuredAgentSessionCloseWork) => boolean {
   const { structured, resource, db } = args
   return (work) => {
-    const current = db.getWorkerTerminalResource(resource.id)
+    const current = db.workerTerminals.getWorkerTerminalResource(resource.id)
     if (
       current?.owner_dispatch_id !== resource.owner_dispatch_id ||
       current.terminal_handle !== structured.handle ||
@@ -110,7 +134,7 @@ function automaticReleaseAdmission(args: {
         return false
       }
     })()
-    const admitted = db.admitWorkerChatReleaseClose(
+    const admitted = db.terminalAutoRelease.admitWorkerChatReleaseClose(
       resource.id,
       () => !sameSubject || work.state !== 'idle',
       !sameSubject || work.state === 'unknown'
@@ -126,7 +150,7 @@ function settleStructuredRelease(args: {
   db: OrchestrationDb
 }): WorkerReleaseReceipt {
   const { dispatchId, resource, runtime, db } = args
-  const settled = db.settleWorkerTerminalRelease(resource.id, dispatchId)
+  const settled = db.terminalArchives.settleWorkerTerminalRelease(resource.id, dispatchId)
   if (settled.owner_dispatch_id !== dispatchId || settled.release_state !== 'released') {
     return receiptForUnchangedRelease(dispatchId, settled, 'closed_agent_terminal')
   }
@@ -146,8 +170,8 @@ export async function releaseFailedPreHandoverStructuredWorker(args: {
   dispatchId: string
 }): Promise<WorkerReleaseReceipt | null> {
   const { runtime, db, dispatchId } = args
-  const dispatch = db.getDispatchContextById(dispatchId)
-  const worker = db.getWorkerDispatch(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (
     !dispatch ||
     !worker ||
@@ -182,14 +206,19 @@ export async function releaseFailedPreHandoverStructuredWorker(args: {
     structuredSessionCloseSettled(sessionId) ||
     (await structuredWorkerSessionForgotten(structuredWorkerProcessIncarnation(sessionId)))
   if (!alreadyClosed) {
-    const outcome = await closeStructuredAgentSessionChild(sessionId, { runtime })
+    const outcome = await closeStructuredAgentSessionChild(sessionId, {
+      evictedBy: 'worker-release',
+      runtime
+    })
     const closed = outcome.stopped || (outcome.whenStartEnds ? await outcome.whenStartEnds : false)
     if (!closed) {
       return retainUnproven(outcome.reason ?? 'The structured worker session could not be closed.')
     }
   }
   releaseStructuredWorkerSession(sessionId, runtime)
-  const requested = db.requestWorkerTerminalRelease(dispatchId, { structuredSessionClosed: true })
+  const requested = db.terminalReleases.requestWorkerTerminalRelease(dispatchId, {
+    structuredSessionClosed: true
+  })
   if (requested.disposition === 'released' || requested.disposition === 'already_released') {
     if (!requested.resource) {
       await closeWorkerBoundTerminals(runtime, db, dispatchId)

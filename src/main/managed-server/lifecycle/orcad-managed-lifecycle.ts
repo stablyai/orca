@@ -1,5 +1,5 @@
 import { assertRuntimeEnvironmentNotReconciling } from '../../../shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
-import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
+import { runTargetLifecycle } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { rebuildOrcadManagedTunnel } from './orcad-managed-tunnel'
 import { requireManagedOrcadEnvironment } from './orcad-managed-runtime-context'
 

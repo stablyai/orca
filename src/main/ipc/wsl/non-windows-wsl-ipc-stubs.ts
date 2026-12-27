@@ -3,6 +3,8 @@ import { ipcMain } from 'electron'
 const NON_WINDOWS_EMPTY_ARRAY_CHANNELS = [
   'wslMove:listPendingRendererRewrites',
   'wslMove:listUnfinished',
+  'wslMove:listKeptEdits',
+  'wslMove:listStayedWorkspaces',
   'wslMoveOrchestrator:list',
   'wslDriveUnc:listPendingRendererRewrites',
   'wslDriveProject:mappedDrives'
@@ -16,7 +18,7 @@ const NON_WINDOWS_VOID_CHANNELS = [
   'wslDriveProject:ackRetiredNotices'
 ] as const
 
-const NON_WINDOWS_ALL_CHANNELS = [
+export const NON_WINDOWS_ALL_CHANNELS = [
   ...NON_WINDOWS_EMPTY_ARRAY_CHANNELS,
   ...NON_WINDOWS_FALSE_CHANNELS,
   ...NON_WINDOWS_VOID_CHANNELS,
@@ -28,6 +30,7 @@ const NON_WINDOWS_ALL_CHANNELS = [
   'wslDriveProject:preview',
   'wslDriveProject:convert',
   'wslDriveProject:repairWorktrees',
+  'wslDriveProject:checkWorktreeMoves',
   'wslMove:repairWindowsGitWorktrees',
   'wslDriveProject:alignLineEndings',
   'wslDriveUnc:convert',
@@ -69,6 +72,9 @@ export function registerNonWindowsWslIpcStubs(): void {
     throw new Error('wsl_drive_project_unavailable')
   })
   ipcMain.handle('wslDriveProject:repairWorktrees', () => {
+    throw new Error('wsl_drive_project_unavailable')
+  })
+  ipcMain.handle('wslDriveProject:checkWorktreeMoves', () => {
     throw new Error('wsl_drive_project_unavailable')
   })
   ipcMain.handle('wslMove:repairWindowsGitWorktrees', () => ({

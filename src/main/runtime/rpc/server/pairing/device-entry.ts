@@ -17,6 +17,9 @@ export type PairedDeviceAccountLookup = (
   connectionClaim?: DeviceOrcaAccount | null
 ) => PairedDeviceTypist | null
 
+/** The sign-in a phone opened this computer with, as its pass proved it. */
+export type AccountPhone = { accountId: string; sessionId: string; phoneKey: string }
+
 export type DeviceEntry = {
   deviceId: string
   name: string
@@ -78,12 +81,16 @@ export type DeviceEntry = {
   // A phone's desktop installation (the one relaying it, or whose terminal minted its offer), whose
   // current account claim names its messages; a shared parent row's last claim may be another's.
   originClientInstanceId?: string
+  // Set, it is let in only while its pass counts (account-phone-sessions.ts); a QR phone has none.
+  accountPhone?: AccountPhone
 }
 
 export type PendingOfferOptions = {
   // Desktop UI only; absent keeps headless offers valid until scanned.
   offerTtlMs?: number
   createdByDeviceId?: string
+  // For one phone that asked: never reused, rotated or counted beside the QR on screen.
+  accountPhone?: AccountPhone
   // Caller-chosen id so Relay invites can mint before any pending row touches orca-devices.json.
   deviceId?: string
 }
@@ -123,6 +130,17 @@ export function isSupersededMobileTokenRow(
         candidate.ephemeral !== true &&
         candidate.forkedFrom === device.deviceId
     )
+  )
+}
+
+// Several clients can sign in with one pairing code; a saved key or an exchanged token has one holder.
+export function isHeldByOneClient(device: DeviceEntry): boolean {
+  if (device.parentDeviceId !== undefined || device.ephemeral === true) {
+    return false
+  }
+  return (
+    device.credentialKind === 'device-key' ||
+    (device.ticket !== true && device.callerFingerprint !== undefined)
   )
 }
 

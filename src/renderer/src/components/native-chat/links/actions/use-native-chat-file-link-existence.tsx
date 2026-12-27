@@ -6,8 +6,7 @@ import {
   useRef,
   useSyncExternalStore
 } from 'react'
-import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import {
@@ -15,7 +14,7 @@ import {
   onRuntimeEnvironmentRevisionsChanged
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { FileLinkExists } from '../../../../../../shared/native-chat/file-access/native-chat-file-link-tree'
-import { useNativeChatFileLinkContext } from './use-native-chat-file-link-context'
+import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 import {
   createNativeChatFileLinkExistence,
   NativeChatFileLinkExistenceContext
@@ -85,32 +84,33 @@ export function useRecheckNativeChatFileLinksWhenTurnEnds(isWorking: boolean): v
 
 /** One per chat view: paths in its transcript are checked on the workspace's host, from the
  *  folder the chat runs in. */
-
 export function useNativeChatTabFileLinkExistence(
-  tabId: string,
+  context: NativeChatFileLinkContext | null,
   isVisible = true
 ): NativeChatFileLinkExistence | null {
-  const context = useNativeChatFileLinkContext(tabId)
   const worktreeId = context?.worktreeId
   const worktreePath = context?.worktreePath
   // Relative paths are checked where they resolve; files are still addressed from the workspace.
   const cwd = context?.pathBase ?? worktreePath
   const runtimeEnvironmentId = context?.runtimeEnvironmentId ?? null
-  const connectionId = useAppStore((s) =>
-    worktreeId ? getConnectionIdFromState(s, worktreeId) : null
+  const wslMove = context?.wslMove
+  const connectionId = useAppStoreFields(
+    ['folderWorkspaces', 'projectGroups', 'repos', 'worktreesByRepo'],
+    (s) => (worktreeId ? getConnectionIdFromState(s, worktreeId) : null)
   )
   const rawExistence = useMemo(
     () =>
-      worktreeId && worktreePath && cwd
+      worktreeId && worktreePath && cwd && wslMove?.isProjectListed !== false
         ? createNativeChatFileLinkExistence({
             cwd,
             worktreeId,
             worktreePath,
             runtimeEnvironmentId,
-            connectionId
+            connectionId,
+            ...(wslMove ? { wslMove } : {})
           })
         : null,
-    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath]
+    [connectionId, cwd, runtimeEnvironmentId, worktreeId, worktreePath, wslMove]
   )
   const isVisibleRef = useRef(isVisible)
   const pendingRecheckForRef = useRef<NativeChatFileLinkExistence | null>(null)

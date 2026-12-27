@@ -5,6 +5,8 @@ import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename
 type WorktreeCardHoverIdentityHeaderProps = {
   branchName?: string
   workspaceTitle?: string
+  identityNotes?: readonly string[]
+  renameFrom?: string
   identityOrder: 'workspace-first' | 'branch-first'
   workspaceTitleRenameDisabled: boolean
   onRenameWorkspaceTitle?: (displayName: string) => Promise<void> | void
@@ -14,6 +16,8 @@ type WorktreeCardHoverIdentityHeaderProps = {
 export function WorktreeCardHoverIdentityHeader({
   branchName,
   workspaceTitle,
+  identityNotes,
+  renameFrom,
   identityOrder,
   workspaceTitleRenameDisabled,
   onRenameWorkspaceTitle,
@@ -35,6 +39,7 @@ export function WorktreeCardHoverIdentityHeader({
       onRenameWorkspaceTitle ? (
         <WorktreeTitleInlineRename
           displayName={workspaceTitle}
+          renameFrom={renameFrom}
           disabled={workspaceTitleRenameDisabled}
           editingPresentation="field"
           wrapTitle
@@ -61,7 +66,7 @@ export function WorktreeCardHoverIdentityHeader({
       )
     ) : null
 
-  if (!branchIdentity && !workspaceIdentity) {
+  if (!branchIdentity && !workspaceIdentity && !identityNotes?.length) {
     return null
   }
 
@@ -69,6 +74,14 @@ export function WorktreeCardHoverIdentityHeader({
     // Keep hover titles flush so they read as headings rather than inset metadata sections.
     <div className="min-w-0" data-worktree-hover-identity-header="">
       {identityOrder === 'branch-first' ? branchIdentity : workspaceIdentity}
+      {identityNotes?.map((note) => (
+        <div
+          key={note}
+          className="break-words text-xs leading-snug text-muted-foreground not-first:mt-1"
+        >
+          {note}
+        </div>
+      ))}
       {identityOrder === 'branch-first' ? workspaceIdentity : branchIdentity}
     </div>
   )

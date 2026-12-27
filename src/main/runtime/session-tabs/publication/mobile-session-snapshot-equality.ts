@@ -81,7 +81,9 @@ export function mobileSnapshotIdentityUnchanged(
       (isHeadlessBuiltPublication(existing.publicationEpoch) &&
         isHeadlessBuiltPublication(next.publicationEpoch))) &&
     (next.retiredTerminalSurfaces === undefined ||
-      mobileSnapshotValueEqual(next.retiredTerminalSurfaces, existing.retiredTerminalSurfaces))
+      mobileSnapshotValueEqual(next.retiredTerminalSurfaces, existing.retiredTerminalSurfaces)) &&
+    (next.closedTerminalSurfaces === undefined ||
+      mobileSnapshotValueEqual(next.closedTerminalSurfaces, existing.closedTerminalSurfaces))
   )
 }
 

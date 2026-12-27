@@ -56,7 +56,11 @@ const PANE_GUARDED_PATTERNS: readonly [WindowsGuardedCmdQuoting, RegExp][] = [
   ['cmd-inline', buildPanePattern('()', '', '&', '>', '\\|\\|', PATH_TOKEN)]
 ]
 
-const ENCODED_POWERSHELL_PAYLOAD = /-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
+const ENCODED_POWERSHELL_PAYLOAD = /-EncodedCommand\s+([A-Za-z0-9+/=]+)"?$/i
+const ENCODED_PANE_GUARD = new RegExp(
+  `\\$env:ORCA_PANE_KEY\\s+-or\\s+\\$env:${ORCA_SCRUB_SAFE_PANE_ENV}`,
+  'i'
+)
 
 function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string | null {
   const candidate = getSystem32ExePath('cmd.exe', env)
@@ -64,9 +68,9 @@ function resolveSafeWindowsCmdExe(env: NodeJS.ProcessEnv = process.env): string 
 }
 
 /**
- * Wraps a cmd-safe drive-letter `.cmd` path in an inline `cmd.exe /d /v:off /c "if exist ..."`
- * guard so a missing or blocked script exits 0 instead of failing the hook host. Returns null
- * when either the script path or SystemRoot cannot be carried safely unquoted by cmd.exe.
+ * Wraps a cmd-safe drive-letter `.cmd` path in an unquoted `cmd.exe /d /v:off /c if exist ...`
+ * guard so a missing or blocked script exits 0 even when launched through Go's `cmd /c` quoting.
+ * Carets carry `>` and `||` to the inner cmd.exe; returns null when the path or SystemRoot is unsafe.
  */
 export function buildWindowsGuardedCmdHookCommand(
   scriptPath: string,
@@ -80,7 +84,7 @@ export function buildWindowsGuardedCmdHookCommand(
     return null
   }
   const elseClause = options.fallbackJsonObject ? ' else (echo {})' : ''
-  return `${cmdExe} /d /v:off /c "if exist ${scriptPath} (call ${scriptPath} 2>nul || exit /b 0)${elseClause}"`
+  return `${cmdExe} /d /v:off /c if exist ${scriptPath} (call ${scriptPath} 2^>nul ^|^| exit /b 0)${elseClause}`
 }
 
 /**
@@ -190,38 +194,27 @@ export function parseWindowsGuardedCmdHookCommand(command: string): string | nul
   return parseWindowsGuardedCmdHookCommandDetails(command)?.scriptPath ?? null
 }
 
-function isSafeEncodedPowerShellGuard(command: string): boolean {
-  const match = command.match(ENCODED_POWERSHELL_PAYLOAD)
-  if (!match) {
-    return false
-  }
-  try {
-    const decoded = Buffer.from(match[1], 'base64').toString('utf16le')
-    // Legacy encoded launchers drain stdin with ReadToEnd(), which hangs when Antigravity holds stdin open.
-    return /Test-Path\s+-LiteralPath/i.test(decoded) && !/ReadToEnd\s*\(/i.test(decoded)
-  } catch {
-    return false
-  }
-}
-
 /**
  * True when an already-matched managed Windows command points into Orca's `.orca/agent-hooks`
- * directory and lacks a non-hanging missing-script guard (so startup refresh should repair it
- * even after `~/.orca/agent-hooks` has been removed).
+ * directory and lacks a non-hanging missing-script guard that agy can launch (so startup refresh
+ * repairs it even after `~/.orca/agent-hooks` has been removed).
  */
 export function shouldRepairOrphanedWindowsHookCommand(command: string): boolean {
   const trimmed = command.trim()
-  if (
-    parseWindowsGuardedCmdHookCommand(trimmed) !== null ||
-    isSafeEncodedPowerShellGuard(trimmed)
-  ) {
-    return false
+  const parsed = parseWindowsGuardedCmdHookCommandDetails(trimmed)
+  if (parsed !== null) {
+    return parsed.hasPaneGuard || parsed.quoting !== 'unquoted'
   }
   const encodedMatch = trimmed.match(ENCODED_POWERSHELL_PAYLOAD)
   if (encodedMatch) {
     try {
       const decoded = Buffer.from(encodedMatch[1], 'base64').toString('utf16le')
-      return /[\\/]\.orca[\\/]agent-hooks[\\/]/i.test(decoded)
+      // Legacy encoded launchers drain stdin with ReadToEnd(); hourly pane-guarded launchers are retired.
+      const safe =
+        /Test-Path\s+-LiteralPath/i.test(decoded) &&
+        !/ReadToEnd\s*\(/i.test(decoded) &&
+        !ENCODED_PANE_GUARD.test(decoded)
+      return !safe && /[\\/]\.orca[\\/]agent-hooks[\\/]/i.test(decoded)
     } catch {
       return false
     }

@@ -38,6 +38,7 @@ import {
 } from './tab-create-entry-url-classification'
 import { focusTabEntryMenuItemAtEdge } from './tab-create-entry-keyboard-focus'
 import {
+  TabEntrySelectionRequired,
   getTabEntryChooseActionMessage,
   getTabEntryOmniboxPlaceholder
 } from './tab-create-entry-copy'
@@ -73,7 +74,9 @@ function TabBarCreateEntrySession({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [switchError, setSwitchError] = useState<string | null>(null)
-  const [selectionGuidance, setSelectionGuidance] = useState<string | null>(null)
+  const [guidance, setSelectionGuidance] = useState<string | TabEntrySelectionRequired | null>(null)
+  const refused = guidance instanceof TabEntrySelectionRequired
+  const selectionGuidance = refused ? guidance.message : guidance
   // null = follow ranking (deferred tabs can prepend); set on arrow keys only.
   const [pinnedOptionId, setPinnedOptionId] = useState<string | null>(null)
   const setupSubmenu = useEntrySetupSubmenu()
@@ -156,30 +159,27 @@ function TabBarCreateEntrySession({
     !terminalQueryMode && hasQuery ? getHostClassificationReadiness(query.trim()) : 'ready'
   )
   const activeOptions: ActiveOption[] = [
-    ...tabResults.map((option) => ({
-      kind: 'tab' as const,
-      option
-    })),
-    ...matchingMenuOptions.map((option) => ({
-      kind: 'menu' as const,
-      option
-    })),
-    ...matchingAgentOptions.map((option) => ({
-      kind: 'agent' as const,
-      option
-    })),
+    ...tabResults.map((option) => ({ kind: 'tab' as const, option })),
+    ...matchingMenuOptions.map((option) => ({ kind: 'menu' as const, option })),
+    ...matchingAgentOptions.map((option) => ({ kind: 'agent' as const, option })),
     ...placeHistoryRowsInEntryOptions(options, historyRows)
   ]
-  const { activeSelectedIndex, selectedActiveOption, blockedOnlyByDomainParser } =
-    useNetworkSafeTabEntrySelection({
-      activeOptions,
-      fileIndexFailed: Boolean(fileList.loadError),
-      fileIndexReady: !fileList.loading && !fileList.loadError,
-      forcedSearch: forcedSearch.forced,
-      menuOpen,
-      pinnedOptionId,
-      query
-    })
+  const {
+    activeSelectedIndex: rankedIndex,
+    selectedActiveOption,
+    blockedOnlyByDomainParser
+  } = useNetworkSafeTabEntrySelection({
+    activeOptions,
+    fileIndexFailed: Boolean(fileList.loadError),
+    fileIndexReady: !fileList.loading && !fileList.loadError,
+    forcedSearch: forcedSearch.forced,
+    menuOpen,
+    pinnedOptionId,
+    query
+  })
+  const needsChoice =
+    refused && (!selectedActiveOption || pinnedOptionId !== getActiveOptionId(selectedActiveOption))
+  const activeSelectedIndex = needsChoice ? null : rankedIndex
   const statusOption = options.find(
     (option) => option.classification.kind === 'empty' || option.classification.kind === 'blocked'
   )
@@ -189,30 +189,8 @@ function TabBarCreateEntrySession({
       ? statusOption.classification.message
       : getTabEntryOmniboxPlaceholder(t)
 
-  const runOpenEntry = (classification?: TabEntryActionClassification): void => {
-    setPending(true)
-    setError(null)
-    const submissionId = ++submissionIdRef.current
-    void onOpenEntry?.({ query, worktreeId, groupId, fileList, classification })
-      .then(() => {
-        if (submissionIdRef.current === submissionId) {
-          onDidOpenEntry?.()
-        }
-      })
-      .catch((caught) => {
-        if (submissionIdRef.current === submissionId) {
-          setError(readIpcErrorDetail(caught) ?? String(caught))
-        }
-      })
-      .finally(() => {
-        if (submissionIdRef.current === submissionId) {
-          setPending(false)
-        }
-      })
-  }
-
-  const submitOption = (option?: ActiveOption) => {
-    if (disabled || pending) {
+  const submitOption = (option?: ActiveOption, clicked = false) => {
+    if (disabled || pending || (needsChoice && !clicked)) {
       return false
     }
     const selectedOption = option ?? selectedActiveOption ?? null
@@ -277,11 +255,37 @@ function TabBarCreateEntrySession({
       return accepted
     }
     // Route history through typed-URL navigation to preserve workspace targeting and SSH resolution.
-    runOpenEntry(
+    const classification: TabEntryActionClassification =
       selectedOption.kind === 'history'
         ? { kind: 'explicit-url', url: selectedOption.option.entry.url }
         : selectedOption.option.classification
-    )
+    const explicitSelection = clicked || pinnedOptionId === getActiveOptionId(selectedOption)
+    setPending(true)
+    setError(null)
+    const submissionId = ++submissionIdRef.current
+    const isCurrent = () => submissionIdRef.current === submissionId
+    const target = { query, worktreeId, groupId, fileList }
+    void onOpenEntry?.({ ...target, classification, explicitSelection, isCurrent })
+      .then(() => {
+        if (isCurrent()) {
+          onDidOpenEntry?.()
+        }
+      })
+      .catch((caught) => {
+        if (!isCurrent()) {
+          return
+        }
+        if (caught instanceof TabEntrySelectionRequired) {
+          setSelectionGuidance(caught)
+        } else {
+          setError(readIpcErrorDetail(caught) ?? String(caught))
+        }
+      })
+      .finally(() => {
+        if (isCurrent()) {
+          setPending(false)
+        }
+      })
   }
 
   const domainSubmit = useTabCreateEntryDomainSubmit({
@@ -401,7 +405,7 @@ function TabBarCreateEntrySession({
         disabled={disabled}
         pending={pending}
         onClearSelectionGuidance={() => setSelectionGuidance(null)}
-        onSubmitOption={submitOption}
+        onSubmitOption={(item) => submitOption(item, true)}
       />
     </form>
   )

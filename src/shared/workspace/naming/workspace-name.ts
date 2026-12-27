@@ -182,7 +182,8 @@ function compactWorkItemTitle(title: string, item: WorkspaceIntentWorkItem): str
       .trim()
       .replace(LEADING_WORK_ITEM_REFERENCE, '')
       .replace(/\([#!]\d+\)/g, '')
-      .replace(/^[^:]{1,32}:\s*/, '')
+      // Why: a URL scheme colon (https://) or a 16:9 / 09:30 colon is subject text, not a "Bug:" style prefix.
+      .replace(/^(?![^:]{0,31}\d:\d)[^:]{1,32}:(?!\/\/)\s*/, '')
       .trim() || title
   if (item.number > 0) {
     // Only references to this item are redundant; bare numbers are title content (Node 18.2, 2 users).
