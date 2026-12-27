@@ -2,7 +2,8 @@ import { useMobileStructuredAsyncQuestions } from './use-mobile-structured-async
 import { useMobileStructuredReadError } from './use-mobile-structured-read-error'
 import { useMobileUnresolvedFailureRows } from '../status/use-mobile-unresolved-failure-rows'
 import { structuredChatTranscriptIdentity } from '../transcript/persistence/mobile-native-chat-transcript-store'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRouteShown } from '../../../navigation/route-shown'
 import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
 import {
   mobileStructuredAgentSessionWorking,
@@ -70,7 +71,13 @@ export function useMobileStructuredAgentSession(
     })
   const commandPendingRef = useRef(false)
   const stateArgs = { client, sessionId, sessionKey, enabled, connected, onCommandsChanged }
-  const sessionState = useMobileStructuredAgentState(stateArgs, args.showsPromptSuggestions)
+  // Under another page a chat keeps its transcript and stops reading it, once read and no send waits on it.
+  const [needsRead, setNeedsRead] = useState(true)
+  const reads = useRouteShown() || needsRead
+  const sessionState = useMobileStructuredAgentState(
+    { ...stateArgs, connected: connected && reads },
+    args.showsPromptSuggestions
+  )
   const { state, stateRef, queuedMessages, savedAt } = sessionState
   const common = { ...stateArgs, stateRef, onSendError, hostSupport }
   const agentName = effectiveAgent
@@ -112,6 +119,8 @@ export function useMobileStructuredAgentSession(
     confirmRecorded: useMobileStructuredSendRecorded(client, sessionId, hostSupport)
   })
   const optimistic = sends.optimistic
+  const unread = state.status !== 'ready' || sends.unconfirmed || optimistic.length > 0
+  useEffect(() => setNeedsRead(unread), [unread])
   const transcript = useMobileStructuredTranscript(effectiveAgent, state, optimistic, sessionKey)
   const { clearing, transcriptItems, messages, receipts } = transcript
   const timing = useMobileStructuredAgentTurnTiming({ ...state, items: transcriptItems }, turnId)
