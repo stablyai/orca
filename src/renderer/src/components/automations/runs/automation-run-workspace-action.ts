@@ -229,6 +229,7 @@ export async function openRunChat(
           if (result.kind === 'opened') {
             const workspace = result.target.worktreeId
             if (
+              !result.tab.inOwnerWindow &&
               useAppStore.getState().activeWorktreeId !== workspace &&
               !activateWslMovedWorkspace(workspace)
             ) {
