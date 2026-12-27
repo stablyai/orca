@@ -40,23 +40,28 @@ export async function captureHistoryCatchUpView<View>(
   history: StructuredAgentSessionHistoryJournal,
   read: (physicalCursor: AgentJournalCursor) => Promise<View>,
   signal?: AbortSignal,
-  options?: { singleSnapshot?: boolean }
+  options?: { keepOrder?: boolean }
 ): Promise<View & HistoryCatchUpJournalView> {
   signal?.throwIfAborted()
-  const physicalCursor = await history.readInOrder(async () => {
+  const capture = async (): Promise<View & HistoryCatchUpJournalView> => {
+    const firstCursor = async () => {
+      signal?.throwIfAborted()
+      return await history.reads.physicalCursor(signal)
+    }
+    const physicalCursor = options?.keepOrder
+      ? await firstCursor()
+      : await history.readInOrder(firstCursor)
     signal?.throwIfAborted()
-    return await history.reads.physicalCursor(signal)
-  })
-  signal?.throwIfAborted()
-  const view = await read(physicalCursor)
-  signal?.throwIfAborted()
-  if (!options?.singleSnapshot) {
+    const view = await read(physicalCursor)
+    signal?.throwIfAborted()
     const after = await history.reads.physicalCursor(signal)
     if (physicalCursor.epoch !== after.epoch || physicalCursor.sequence !== after.sequence) {
       throw new StaleHistoryError()
     }
+    return { ...view, physicalCursor }
   }
-  return { ...view, physicalCursor }
+  // Keep chat order across the read when the caller delivers view leads before commit.
+  return options?.keepOrder ? await history.readInOrder(capture) : await capture()
 }
 
 export type HistoryCatchUpContext<View> = {

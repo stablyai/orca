@@ -77,7 +77,6 @@ export async function readCodexHistoryJournalView(
         : view
     },
     signal,
-    // Each codexHistory read is one WAL snapshot; the writer still enforces physicalCursor.
-    { singleSnapshot: true }
+    helperCards ? { keepOrder: true } : undefined
   )
 }
