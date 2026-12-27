@@ -34,6 +34,7 @@ import { deliverRemoteAsks } from './bot-group-remote'
 import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
+import { botGroupPostWords } from '#shared/bots/groups/bot-group-post-text'
 
 export type SendBotGroupMessageOptions = {
   /** This host's own window sent: local dropped images are copied into the store. */
@@ -45,6 +46,7 @@ export async function sendBotGroupMessage(
   input: z.infer<typeof BotGroupSend>,
   options: SendBotGroupMessageOptions = {}
 ): Promise<BotGroupMessage> {
+  const text = botGroupPostWords(input.text)
   // The remote questions of a post stored by this call; a replayed send dispatches none.
   let remoteBodies: Map<string, string> | null = null
   const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
@@ -53,7 +55,7 @@ export async function sendBotGroupMessage(
       if (
         existing.groupId !== input.groupId ||
         existing.threadId !== input.threadId ||
-        existing.text !== input.text ||
+        existing.text !== text ||
         (existing.images?.length ?? 0) !== (input.images?.length ?? 0)
       ) {
         throw new BotFailureError('groupMessageIdReused')
@@ -72,8 +74,9 @@ export async function sendBotGroupMessage(
       group.members.map((member) => member.botId)
     )
     const requestedImages = input.images ?? []
-    const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
-    if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
+    const room = typeof input.text === 'string' ? { ...group, legacyPunctuation: true } : group
+    const { audience, command } = botGroupPostReach(text, requestedImages.length, room, bots)
+    if (requestedImages.length > 0 || hasAttachmentStoreReference(text)) {
       await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
     const images = await admitBotGroupMessageAttachments(
@@ -83,7 +86,7 @@ export async function sendBotGroupMessage(
         claim: attachments.getAgentSessionAttachmentClaimer(),
         memberSessionIds: group.members.map((member) => member.sessionId)
       },
-      input.text,
+      text,
       requestedImages
     )
     const { turns, contexts, history, completed } = await reserveGroupTurns(
@@ -98,7 +101,7 @@ export async function sendBotGroupMessage(
       audience,
       history,
       completed,
-      { id: input.messageId, text: input.text, images, ...(command ? { command } : {}) },
+      { id: input.messageId, text, images, ...(command ? { command } : {}) },
       groups.store.get(group.id).name,
       (id) => groups.store.message(id)
     )
@@ -108,7 +111,7 @@ export async function sendBotGroupMessage(
         groupId: group.id,
         ...(input.threadId ? { threadId: input.threadId } : {}),
         author: { kind: 'owner' },
-        text: input.text,
+        text,
         ...(input.followUps ? { followUps: input.followUps } : {}),
         ...(images.length > 0 ? { images } : {}),
         ...(command ? { command } : {}),

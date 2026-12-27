@@ -14,7 +14,11 @@ import {
   botGroupQuotedReplyDraft,
   roomMentions
 } from '../../../../../shared/bots/groups/bot-group-mentions'
-import type { BotGroup, BotGroupMessage } from '../../../../../shared/bots/groups/bot-group'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group'
+import {
+  botGroupPostText,
+  type BotGroupComposerRoom
+} from '#shared/bots/groups/bot-group-post-text'
 import {
   discardBotItemPendingUpload,
   prepareBotItemPendingUpload,
@@ -46,7 +50,7 @@ const NO_OPTIONS: NativeChatStructuredComposerTransport['optionsSurface'] = {
 export function useBotGroupComposerTransport(props: {
   roomId: string
   threadId: string | undefined
-  group: BotGroup | undefined
+  group: BotGroupComposerRoom | undefined
   /** The room's members on its host, whom a quoted reply addresses. */
   bots: readonly Bot[]
   chosen: BotGroupSession | undefined
@@ -107,7 +111,7 @@ export function useBotGroupComposerTransport(props: {
   }
 
   const postToGroup = async (
-    sendGroup: BotGroup,
+    sendGroup: BotGroupComposerRoom,
     sendThreadId: string | undefined,
     messageId: string,
     text: string,
@@ -123,7 +127,7 @@ export function useBotGroupComposerTransport(props: {
           revision: sendGroup.revision,
           messageId,
           followUps,
-          text,
+          text: botGroupPostText(text, sendGroup.legacyPunctuation),
           ...(images.length > 0 ? { images } : {})
         }
       )

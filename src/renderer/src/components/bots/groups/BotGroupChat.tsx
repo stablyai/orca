@@ -111,7 +111,7 @@ export function BotGroupChat({
   const unaskedOwnerIds = useMemo(() => unaskedOwnerPostIds(loaded), [loaded])
   const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
-  const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
+  const { room, composerGroup, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
     roomScope,
     group,
     bots,
@@ -268,7 +268,7 @@ export function BotGroupChat({
     useBotGroupComposerTransport({
       roomId,
       threadId,
-      group,
+      group: composerGroup,
       bots: localBots,
       chosen,
       onSent,
@@ -387,9 +387,9 @@ export function BotGroupChat({
           </NativeChatMentionNamesContext.Provider>
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
-          {group ? (
+          {composerGroup ? (
             <BotGroupApprovalDock
-              group={group}
+              group={composerGroup}
               messages={loaded}
               sessions={sessions}
               bots={localBots}
