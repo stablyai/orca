@@ -238,11 +238,12 @@ const listedSelection: StructuredAgentListedSelection = (saved, listed) => {
   }
   const named = unlistedChatModel(saved.model, listed)
   const row = named ? listed.find(({ id }) => id === named.model) : undefined
-  if (!named || !row) {
+  // A row cannot say thinking, and Cursor reopens a model with the parameters it last ran.
+  if (!named || !row || named.thinking === 'true' || row.id.startsWith('claude-')) {
     return null
   }
   const effort = offeredListedEffort(saved.effort ?? named.effort, row)
-  const fastMode = saved.fastMode ?? (named.fastMode === 'true' ? 'true' : undefined)
+  const fastMode = saved.fastMode ?? (row.supportsFastMode === false ? undefined : named.fastMode)
   return {
     ...saved,
     model: row.id,

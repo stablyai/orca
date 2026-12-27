@@ -210,18 +210,11 @@ it('resolves saved Cursor CLI model ids and effort aliases to the listed chat op
   })
   expect(codexFast.models.map((row) => row.id)).toEqual(CURSOR_LISTED_MODELS.map((row) => row.id))
 
-  const legacyClaude = await readCursorRestingOptions({
-    model: 'claude-4.6-opus-high-thinking-fast'
-  })
-  expect(legacyClaude.current).toEqual({
-    model: 'claude-opus-4-6',
-    effort: 'high',
-    fastMode: true,
-    defaulted: []
-  })
-  expect(legacyClaude.models.map((row) => row.id)).toEqual(
-    CURSOR_LISTED_MODELS.map((row) => row.id)
-  )
+  // Resolving a Claude id would send the listed model without the thinking choice the id carries.
+  for (const model of ['claude-4.6-opus-high', 'claude-4.6-opus-high-thinking-fast']) {
+    const claude = await readCursorRestingOptions({ model })
+    expect(claude.current).toEqual({ model, defaulted: [] })
+  }
 
   const prefixedGrok = await readCursorRestingOptions({ model: 'cursor-grok-4.6-high' })
   expect(prefixedGrok.current).toEqual({
@@ -313,6 +306,7 @@ it('matches saved Cursor CLI models against live reported options so model, effo
 
   const standardSpeedStored = { model: 'gpt-5.3-codex-xhigh' }
   const standardSpeedResting = await readCursorRestingOptions(standardSpeedStored)
+  expect(standardSpeedResting.current.fastMode).toBe(false)
   const standardSpeedLive = structuredAgentSessionCurrentOptions({
     agent: 'cursor',
     restingRules: definition.restingOptions,
