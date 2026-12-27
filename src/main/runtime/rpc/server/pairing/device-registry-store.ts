@@ -3,7 +3,12 @@ import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import { DeviceRegistryWriter } from './device-registry-disk-merge'
-import { isPairedMobileDevice, type DeviceEntry, type TokenDeviceEntry } from './device-entry'
+import {
+  isPairedMobileDevice,
+  isSupersededMobileTokenRow,
+  type DeviceEntry,
+  type TokenDeviceEntry
+} from './device-entry'
 import { hasPlaintextTokens, matchesDeviceToken } from './device-token-hash'
 import { usesLegacyE2EE } from './device-sighting'
 import { sanitizeDeviceLabel } from '../../../../../shared/remote-runtime/pairing/device-key-proof'
@@ -70,7 +75,11 @@ export class DeviceRegistryStore {
   setMobileDeviceNickname(deviceId: string, value: string | null): boolean {
     this.adoptExternalEdits({ fresh: true })
     const current = this.getDevice(deviceId)
-    if (!current || !isPairedMobileDevice(current)) {
+    if (
+      !current ||
+      !isPairedMobileDevice(current) ||
+      isSupersededMobileTokenRow(current, this.devices)
+    ) {
       return false
     }
     const nickname = sanitizeDeviceLabel(value, '')

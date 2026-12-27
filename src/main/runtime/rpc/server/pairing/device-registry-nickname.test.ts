@@ -83,49 +83,58 @@ it('inherits the current nickname when a stale registry migrates a device key', 
   expect(stale.forkDeviceKey(phone.deviceId, key, 'iPad').nickname).toBeUndefined()
 })
 
-it('reconciles nickname inheritance when the legacy nickname changes after fork planning', () => {
-  const directory = mkdtempSync(join(tmpdir(), 'orca-device-nickname-fork-save-'))
+it.each(['Work iPad', null])(
+  'reconciles a concurrent legacy nickname change to %s during fork planning',
+  (nickname) => {
+    const directory = mkdtempSync(join(tmpdir(), 'orca-device-nickname-fork-save-'))
+    directories.push(directory)
+    const owner = new DeviceRegistry(directory)
+    const phone = owner.addDevice('iPad', 'mobile')
+    owner.updateLastSeen(phone.deviceId)
+    owner.setMobileDeviceNickname(phone.deviceId, 'Previous name')
+    const writer = new DeviceRegistryWriter(join(directory, DEVICE_REGISTRY_FILENAME))
+    const before = writer.read().devices
+    const planned = planDeviceKeyFork(
+      before,
+      phone.deviceId,
+      Buffer.alloc(32, 9).toString('base64'),
+      'iPad',
+      1_797_033_600_000
+    )
+    owner.setMobileDeviceNickname(phone.deviceId, nickname)
+    expect(
+      writer
+        .write(before, planned.nextDevices)
+        .find((device) => device.deviceId === planned.entry.deviceId)?.nickname
+    ).toBe(nickname ?? undefined)
+
+    owner.setMobileDeviceNickname(planned.entry.deviceId, 'Travel iPad')
+    writer.write(before, before)
+    expect(new DeviceRegistry(directory).getDevice(planned.entry.deviceId)?.nickname).toBe(
+      'Travel iPad'
+    )
+    owner.setMobileDeviceNickname(planned.entry.deviceId, null)
+    writer.write(before, before)
+    expect(
+      new DeviceRegistry(directory).getDevice(planned.entry.deviceId)?.nickname
+    ).toBeUndefined()
+  }
+)
+
+it('refuses a stale rename after another registry replaces the visible token row with a key fork', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'orca-device-nickname-superseded-'))
   directories.push(directory)
   const owner = new DeviceRegistry(directory)
   const phone = owner.addDevice('iPad', 'mobile')
   owner.updateLastSeen(phone.deviceId)
-  const writer = new DeviceRegistryWriter(join(directory, DEVICE_REGISTRY_FILENAME))
-  const before = writer.read().devices
-  const planned = planDeviceKeyFork(
-    before,
-    phone.deviceId,
-    Buffer.alloc(32, 9).toString('base64'),
-    'iPad',
-    1_797_033_600_000
-  )
   owner.setMobileDeviceNickname(phone.deviceId, 'Work iPad')
-  expect(
-    writer
-      .write(before, planned.nextDevices)
-      .find((device) => device.deviceId === planned.entry.deviceId)?.nickname
-  ).toBe('Work iPad')
-
-  const beforeReset = writer.read().devices
-  const second = planDeviceKeyFork(
-    beforeReset,
-    phone.deviceId,
-    Buffer.alloc(32, 10).toString('base64'),
-    'iPad',
-    1_797_033_600_000
-  )
-  owner.setMobileDeviceNickname(phone.deviceId, null)
-  expect(
-    writer
-      .write(beforeReset, second.nextDevices)
-      .find((device) => device.deviceId === second.entry.deviceId)?.nickname
-  ).toBeUndefined()
-
-  owner.setMobileDeviceNickname(planned.entry.deviceId, 'Travel iPad')
-  writer.write(beforeReset, beforeReset)
-  expect(new DeviceRegistry(directory).getDevice(planned.entry.deviceId)?.nickname).toBe(
-    'Travel iPad'
-  )
-  owner.setMobileDeviceNickname(planned.entry.deviceId, null)
-  writer.write(beforeReset, beforeReset)
-  expect(new DeviceRegistry(directory).getDevice(planned.entry.deviceId)?.nickname).toBeUndefined()
+  const stale = new DeviceRegistry(directory)
+  const keyed = owner.forkDeviceKey(phone.deviceId, Buffer.alloc(32, 11).toString('base64'), 'iPad')
+  expect(stale.setMobileDeviceNickname(phone.deviceId, 'Invisible rename')).toBe(false)
+  expect(stale.setMobileDeviceNickname(phone.deviceId, 'Work iPad')).toBe(false)
+  expect(stale.setMobileDeviceNickname(phone.deviceId, null)).toBe(false)
+  expect(stale.setMobileDeviceNickname(keyed.deviceId, 'Travel iPad')).toBe(true)
+  const reopened = new DeviceRegistry(directory)
+  expect(reopened.getDevice(phone.deviceId)?.nickname).toBe('Work iPad')
+  expect(reopened.getDevice(keyed.deviceId)?.nickname).toBe('Travel iPad')
 })
