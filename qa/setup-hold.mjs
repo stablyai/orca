@@ -1,4 +1,5 @@
 // #86586: with the projects offline until moved, a WSL host that can't be set up (nodejs.org out of reach) brings them back online, for this run and the next ones, until a set-up works
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
@@ -6,7 +7,7 @@ import { app } from './repoint.mjs'
 import { openIt } from './drafts.mjs'
 import { dlg, settled, verdict } from './mv.mjs'
 import { presence } from './released.mjs'
-import { paths } from './settle.mjs'
+import { paths, use } from './settle.mjs'
 import * as N from './no-node.mjs'
 const { step, log, js, sleep } = q, { D, J, NOWHERE, OFFLINE, route, shown, states, follow, onHost } = N, up = () => q.running().split(',').includes(D)
 const saved = (tag) => { const f = q.stateFiles(tag).find((x) => /wsl-host-setup-failures\.json$/.test(x)); return f ? readFileSync(f, 'utf8') : 'no file' }
@@ -18,7 +19,41 @@ async function offlineWithUser(tag, P) { await down(); await N.again('start offl
 async function restart(t, tag) {
   const f = join(q.out, `${t.replace(/\W+/g, '-')}.json`); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); for (const s of q.stateFiles(tag).filter((s) => s.endsWith('wsl-usage-telemetry.json'))) rmSync(s); await sleep(3000); await step(t, () => q.startApp(tag, { ...OFFLINE, QA_SNAPSHOT_FILE: f }))
   const x = await shown(); log(`${t}: ${J(x)}, saved ${saved(tag)}`); return { x, value: async () => { for (let i = 0; i < 90 && !existsSync(f); i++) await sleep(2000); await sleep(1500); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')).wsl_bridge_offline ?? 'not in the snapshot' : 'no snapshot' } } }
+/** one more distro with one project in it */
+function other(O, version, w) { const t = join(q.tmp, 'wsl'); log('import ' + q.sh('wsl.exe', ['--import', O, join(t, O), join(t, 'u.wsl'), '--version', String(version)], 400000)); const l = q.wsl('--list', '--verbose'); log(l); if (!new RegExp(`${O}\\s+\\w+\\s+${version}`).test(l)) return null; log(q.sh('wsl.exe', ['-d', O, '-u', 'root', '--', 'bash', q.wp(join(q.here, 'guest-setup.sh')), q.wp(join(t, 'node.tar.xz'))], 400000)); q.hold(O); log(q.guest(O, 'guest-811.sh', w, 'unused' + w, '', '')); return `\\\\wsl.localhost\\${O}\\home\\u\\${w}\\cw` }
+async function onlyProject(tag, P) { use(q.root); await step('start app', () => q.startApp(tag, N.OFF)); await step('settings', q.basics); await js(`await g().updateSettings({experimentalWslHosts:true,worktreeVisibilityDefaults:{external:'show'}});await zz(1500);return 1`); log('project ' + J(await js(`const r=await g().addRepoPath(A.p,'git');await zz(4000);return r&&g().worktreesByRepo[r.id].map(w=>w.path)`, { p: P }))); await openIt(P) }
+/** the server's Node taken away in the distro, in a way that a new install can't repair it either; and all of it put back at once */
+const R = '/home/u/.orca-remote'
+const broken = (d = D) => log('server broken ' + inD(d, `pkill -9 -u u -f orca-remote; sleep 1; mv ${R}/runtimes ${R}/kept && mkdir ${R}/runtimes && chmod 555 ${R}/runtimes; chattr +i ${R}/runtimes; ls -la ${R}; su u -c 'touch ${R}/runtimes/x' 2>&1`))
+const mended = (d = D) => log('server mended ' + inD(d, `chattr -i ${R}/runtimes; rmdir ${R}/runtimes; mv ${R}/kept ${R}/runtimes; ls ${R}/runtimes`))
+const inD = (d, c) => { const r = spawnSync('wsl.exe', ['-d', d, '-u', 'root', '--cd', '/', '--exec', 'bash', '-s'], { input: c + '\n', encoding: 'utf8', timeout: 90000, windowsHide: true }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() }
+/** twice a second: host state and offline flag, every change with its second; ends when `until` holds */
+async function look(t, ms, until = () => false) { const t0 = Date.now(), l = []; while (Date.now() - t0 < ms) { const v = await js(`return {flag:g().wslBridgeOffline??null,host:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.state+(x.detail?': '+String(x.detail).slice(0,160):'')).join()||'none'}`).catch(() => null), k = J(v); if (v && l.at(-1)?.k !== k) { l.push({ s: Math.round((Date.now() - t0) / 100) / 10, k, ...v }); log(`${t} +${l.at(-1).s} s ${k}`) } if (v && until(v)) return { hit: Math.round((Date.now() - t0) / 100) / 10, l }; await sleep(500) } return { hit: null, l } }
+const host = async (tag, w, d = D) => { log('add host ' + J(await q.addHost(d), 900)); const s = await js(`return (await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>x.distro+' '+x.state).join()`); if (!s.includes(`${d} ready`)) throw new Error('SETUP: no host ' + s); await openIt(paths(w)[0]); await q.leaveSettings().catch(() => '') }
 const cases = {
+  // a saved host, broken since: the first failed connect at the start changes nothing, the second brings the projects online
+  async saved(tag, w) {
+    await N.prepare(tag, w); await host(tag, w); broken(); await down(); await N.again('start offline, distro stopped', tag, OFFLINE); log('user there ' + J(await presence(true))); await sleep(10000); if (!(await shown()).flag) throw new Error('SETUP: not offline'); q.hold(D)
+    const a = await look('saved host', 240000, (v) => v.flag !== true), f = a.l.find((v) => /failed/.test(v.host)); const x = await shown(); log(`${J(x)}, saved ${saved(tag)}`); const seen = { after: a.hit, firstFailed: f?.s, seen: a.l.map((v) => [v.s, v.flag, v.host]), saved: saved(tag) }; verdict('saved host broken: the first failure changes nothing', !!f && f.flag === true && (a.hit === null || a.hit - f.s > 10), seen); verdict('saved host broken: the projects come online after the second failure', a.hit !== null && /qarun/.test(saved(tag)), seen); await N.usable('saved host broken', tag, w)
+    const s = await restart('restart, still broken', tag); verdict('saved host broken, restart: online from the start', online(s.x), s.x); mended(); const c = await js(`const e=(await window.api.runtimeEnvironments.wslHosts.getStatuses())[0];return await window.api.runtimeEnvironments.wslHosts.connect({environmentId:e.environmentId}).then(()=>'connected',e=>String(e.message))`).catch(String); log('Connect after mending: ' + J(c)); const r = await look('mended', 180000, (v) => /ready/.test(v.host)); await sleep(3000); verdict('saved host mended: ready and the saved failure is gone', r.hit !== null && !/qarun/.test(saved(tag)), { ready: r.hit, saved: saved(tag) }) },
+  // the first connect at the start fails, the one 15 s later works: never online
+  async retry(tag, w) {
+    await N.prepare(tag, w); await host(tag, w); broken(); await down(); await N.again('start offline, distro stopped', tag, OFFLINE); log('user there ' + J(await presence(true))); await sleep(10000); if (!(await shown()).flag) throw new Error('SETUP: not offline'); q.hold(D)
+    const a = await look('first connect', 120000, (v) => /failed/.test(v.host)); if (a.hit === null) throw new Error('SETUP: the first connect did not fail ' + J(a.l)); mended(); const b = await look('second connect', 180000, (v) => /ready/.test(v.host) || v.flag !== true), c = await look('after it', 120000, (v) => v.flag !== true); const flags = [...a.l, ...b.l, ...c.l]
+    verdict('the second try works: the host is ready', /ready/.test(b.l.at(-1)?.host ?? ''), { firstFailed: a.hit, ready: b.hit, seen: b.l.map((v) => [v.s, v.host]) }); verdict('the second try works: the projects never come online and nothing is saved', flags.every((v) => v.flag === true) && !/qarun/.test(saved(tag)), { flags: [...new Set(flags.map((v) => v.flag))], saved: saved(tag) }) },
+  // ready in this run, then its server is gone for good: still offline
+  async dropped(tag, w) {
+    await N.prepare(tag, w); await host(tag, w); await offlineWithUser(tag, paths(w)[0]); const a = await look('at the start', 120000, (v) => /ready/.test(v.host)); if (a.hit === null) throw new Error('SETUP: the host is not ready'); broken(); const b = await look('dropped', 300000, (v) => v.flag !== true); await q.shot('dropped')
+    verdict('a host that was ready and dropped: stays offline for 5 min, nothing saved', b.hit === null && b.l.some((v) => !/ready/.test(v.host)) && !/qarun/.test(saved(tag)), { seen: b.l.map((v) => [v.s, v.flag, v.host]), saved: saved(tag) }); mended() },
+  // a distro of version 1: offline, the conversion is offered, a click on Move and a restart change nothing
+  async wsl1(tag, w) {
+    const O = 'qaone', P = other(O, 1, w); if (!P) return verdict('version 1 distro', null, 'this runner has no WSL 1 distro, case not run'); await onlyProject(tag, P); await N.again('start offline, version 1', tag, OFFLINE); await openIt(P); const x = await shown(); log(J(x)); const a = await look('version 1', 60000, (v) => v.flag !== true), m = await N.offlineMove('version 1'); log('Move ' + m); await sleep(3000); await q.shot('version-1'); const t = await js(`return document.body.innerText`)
+    await q.esc(); log('Add by the call the button uses ' + J(await js(`return await window.api.runtimeEnvironments.wslHosts.add({distro:A.d,startIfStopped:true}).catch(e=>String(e.message))`, { d: O }))); const b = await look('version 1, after an Add', 60000, (v) => v.flag !== true); verdict('version 1: stays offline, nothing saved', x.flag === true && a.hit === null && b.hit === null && !/qaone/.test(saved(tag)), { flag: x.flag, saved: saved(tag) }); verdict('version 1: the conversion is offered', /set-version/.test(t + J(x)), { menuMove: m, says: (t.match(/[^\n]*set-version[^\n]*/) || [''])[0] })
+    const z = await restart('restart, version 1', tag); verdict('version 1: offline after a restart', z.x.flag === true, z.x) },
+  // a saved host whose distro is uninstalled while Orca is closed
+  async gone(tag, w) {
+    const O = 'qagone', P = other(O, 2, w); if (!P) return verdict('uninstalled distro', null, 'not imported, case not run'); await onlyProject(tag, P); log('add host ' + J(await q.addHost(O), 900)); await step('quit', () => q.quitApp()); await q.killApp().catch(() => ''); await sleep(3000); log('unregister ' + q.wsl('--unregister', O)); await step('start offline, distro uninstalled', () => q.startApp(tag, OFFLINE)); const x = await shown(), a = await look('uninstalled', 240000, (v) => v.flag !== true); await q.shot('uninstalled')
+    verdict('uninstalled distro: stays offline for 4 min, nothing saved', x.flag === true && a.hit === null && !/qagone/.test(saved(tag)), { flag: x.flag, seen: a.l.map((v) => [v.s, v.flag, v.host]), saved: saved(tag) }) },
   // 1, 3, 4: by hand, restart with the block, network back, restart
   async hand(tag, w) {
     await N.prepare(tag, w); const [P, L] = paths(w); await offlineWithUser(tag, P); await route(NOWHERE, NOWHERE); const b = await born(), c = await N.offlineMove('by hand'); log('Move ' + c)
