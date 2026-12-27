@@ -7,6 +7,7 @@ import type { AgentSessionExecutionOptions } from '#shared/agent-session/options
 import { AcpScriptedAgent } from '../acp/process/testing/acp-scripted-agent.test-support'
 import { AcpSessionRuntime } from '../acp/protocol/acp-session-runtime'
 import {
+  adoptSentAcpMode,
   applyAcpSessionOption,
   needsAcpInteractionMode
 } from '../acp/options/acp-session-option-write'
@@ -115,7 +116,7 @@ it('lists efforts per model and leaves out a level the selected model lacks', as
   expect(written).toEqual([])
 })
 
-it('names how long an mcode approval lasts and leaves its question answers alone', () => {
+it('names what an mcode answer covers and leaves its question answers alone', () => {
   const labels = (kind: string, optionId: string, name: string) => {
     const { body } = acpPermissionPresentation(
       {
@@ -130,7 +131,10 @@ it('names how long an mcode approval lasts and leaves its question answers alone
     return body.kind === 'approval' ? body.options.map((option) => option.label) : []
   }
   expect(labels('edit', 'allow-once', 'Allow once')).toEqual(['Allow edits in this folder'])
-  expect(labels('execute', 'allow-once', 'Allow once')).toEqual(['Allow for this conversation'])
+  expect(labels('edit', 'deny', 'Deny')).toEqual(['Deny edits in this folder'])
+  expect(labels('execute', 'allow-once', 'Allow once')).toEqual(['Allow similar in this chat'])
+  expect(labels('read', 'deny', 'Deny')).toEqual(['Deny similar in this chat'])
+  expect(labels('edit', 'allow-always', 'Always allow')).toEqual(['Always allow similar'])
   expect(labels('other', 'questionnaire:q1:a', 'Blue')).toEqual(['Blue'])
 })
 
@@ -217,7 +221,8 @@ it('waits for the requested mode before steering and leaves permissions alone', 
   expect(needsAcpInteractionMode(options, 'default')).toBe(false)
   await submit('plan')
   expect(needsAcpInteractionMode(options, 'plan')).toBe(true)
-  options.adoptCurrentMode('plan')
+  // The prompt is out, but the agent has not reported Plan yet. Send all joins that turn.
+  adoptSentAcpMode(options)
   turns.running = true
   await submit('plan', 'active')
   await expect(submit('default', 'active')).rejects.toMatchObject({

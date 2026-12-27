@@ -32,13 +32,18 @@ export const MINIMAX_CODE_ACP_DIALECT: AcpDialect = {
         : {})
     }
   },
-  // mcode saves "Allow once" as a rule for the rest of the chat: the file's folder, or the command.
-  permissionOptionLabel: ({ optionId }, { kind }) =>
-    optionId !== 'allow-once'
-      ? undefined
-      : kind === 'edit'
-        ? 'Allow edits in this folder'
-        : 'Allow for this conversation',
+  // mcode saves every answer as a rule: this chat's for "Allow once" and "Deny", every chat's for
+  // "Always allow". The rule can cover a whole folder or more than the exact command.
+  permissionOptionLabel: ({ optionId }, { kind }) => {
+    const scope = kind === 'edit' ? 'edits in this folder' : 'similar in this chat'
+    return optionId === 'allow-once'
+      ? `Allow ${scope}`
+      : optionId === 'deny'
+        ? `Deny ${scope}`
+        : optionId === 'allow-always'
+          ? 'Always allow similar'
+          : undefined
+  },
   clientCapabilities: { elicitation: { form: {} }, plan: {} },
   structuredPlanTasks: true,
   steerMethod,

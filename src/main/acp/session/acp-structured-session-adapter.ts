@@ -21,7 +21,11 @@ import * as adapterDeps from './acp-structured-session-adapter-deps'
 import { readAcpLiveOptions } from '../options/acp-live-options'
 import * as perm from '../options/acp-deferred-permission-mode'
 import { trackAcpBackgroundWrite } from '../options/acp-resume-cursor-sync'
-import { acpControlsSettled, applyAcpSessionOption } from '../options/acp-session-option-write'
+import {
+  acpControlsSettled,
+  adoptSentAcpMode,
+  applyAcpSessionOption
+} from '../options/acp-session-option-write'
 import { reportAcpModelOptionSwitch } from '../timeline/acp-session-event-routing'
 import { acpOptionWriteBound, withAcpModelFallback } from '../turns/acp-model-command'
 import * as childStop from '../turns/acp-structured-child-stop'
@@ -164,6 +168,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       const commit = fallback.admitting(() => {
         msgOptions.assertAcpConfirmedModel(session, prepared.confirmedModel)
         assertLiveInputTurn(liveTurnId, session.lane.openTurnId)
+        const fresh = !session.turns.running
         session.turns.dispatch(
           {
             clientMessageId: input.clientMessageId,
@@ -175,6 +180,9 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           },
           mail ? 'mail' : acpSteerMode(session, input.body)
         )
+        if (fresh) {
+          adoptSentAcpMode(session.options)
+        }
         this.children.staleModels.admitted(sessionId, session.options)
       })
       return admitAcpDispatch(session, input.admitFreshInput, isCurrent, commit, signal)

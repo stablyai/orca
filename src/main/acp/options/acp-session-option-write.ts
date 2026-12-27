@@ -84,6 +84,14 @@ export function withReportedAcpMode(
   return interactionMode ? { ...requested, interactionMode } : requested
 }
 
+/** A fresh prompt runs in the mode set before it, which the agent may report only later. */
+export function adoptSentAcpMode(options: AcpStructuredOptions): void {
+  const id = sessionModeId(options, options.appliedInput.get('interactionMode') ?? '')
+  if (id) {
+    options.adoptCurrentMode(id)
+  }
+}
+
 /** Unrunnable Plan is refused, unrunnable Build skipped. Only a confirmed write proves the mode. */
 export function needsAcpInteractionMode(options: AcpStructuredOptions, value: string): boolean {
   const selected = options.appliedInput.get('interactionMode')
