@@ -16,6 +16,7 @@ import { IpynbCellRunOutputs, IpynbCellRunPrompt } from '../outputs/IpynbCellRun
 import { cellsPastOutputDrawBudget } from '../outputs/ipynb-output-draw-budget'
 import { IpynbHeader } from './IpynbHeader'
 import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
+import { useShownNotebookCells } from '@/lib/editor/notebook/shown-notebook-cells'
 import { hasIpynbSourceDraft, useIpynbDocumentEditing } from './useIpynbDocumentEditing'
 import { getIpynbCellKey } from './ipynb-source-drafts'
 import { retainedIpynbEditingCell, useIpynbEditingCellRetention } from './useIpynbEditingCell'
@@ -50,6 +51,7 @@ export default function IpynbViewer({
 }: IpynbViewerProps): React.JSX.Element {
   const content = fileContent === '' ? NEW_IPYNB_CONTENT : fileContent
   const t = useTranslate()
+  useShownNotebookCells(fileId)
   const editorFontZoomLevel = useAppStoreKey('editorFontZoomLevel')
   const rootPath = useAppStore(
     (s) => findFirstIndexedWorktree(selectWorktreesByRepo(s), worktreeId)?.path ?? null

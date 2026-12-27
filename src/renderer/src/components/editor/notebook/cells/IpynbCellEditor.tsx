@@ -24,14 +24,22 @@ import { MarkdownPreviewBody } from '../../markdown-preview/render-tree/Markdown
 import { IPYNB_MARKDOWN_CELL_COMPONENTS, IpynbCellAttachments } from './IpynbMarkdownImage'
 import { useMonacoColorizedLines } from '../../monaco/MonacoCodeExcerpt'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 
 const NO_MARKDOWN_COMPONENTS: Components = {}
 // Share preview/editor box metrics to avoid shifts on activation.
 const CODE_LAYOUT = { lineHeight: 20, paddingY: 4, paddingX: 12 } as const
-// Fixed rows keep colorized blank lines one line tall; preflight gives <code> its own font.
+// Minimum-height rows keep colorized blank lines one line tall; preflight gives <code> its own font.
 const CODE_ROW_STYLE = {
   paddingInline: CODE_LAYOUT.paddingX,
+  fontFamily: 'inherit'
+} as const
+const VERTICAL_SCROLLBAR_SIZE = 14
+// Monaco wraps at whole columns, short of its vertical scrollbar and 2px for the caret.
+const WRAPPED_CODE_ROW_STYLE = {
+  marginInlineStart: CODE_LAYOUT.paddingX,
+  maxWidth: `round(round(down, 100% - ${CODE_LAYOUT.paddingX + VERTICAL_SCROLLBAR_SIZE + 2}px, 1ch), 1px)`,
   fontFamily: 'inherit'
 } as const
 
@@ -68,6 +76,7 @@ type CellPress = { x: number; y: number; previewScrollsX: boolean; replayMousePr
 
 export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element {
   const { cell, source, editing, onActivate } = props
+  const wrapsCode = useAppStoreKey('settings', (settings) => settings?.notebookWordWrap === true)
   const [press, setPress] = useState<CellPress | null>(null)
   const pressedByTouchRef = useRef(false)
   const activate = (nextPress: CellPress | null): void => {
@@ -104,7 +113,11 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
   return (
     <div className="ipynb-code-surface code-editor-colors overflow-hidden rounded-md border border-border bg-muted/60 focus-within:border-ring">
       {editing ? (
-        <IpynbSourceEditor {...props} press={press} />
+        <IpynbSourceEditor
+          {...props}
+          press={press}
+          wordWrap={wrapsCode || cell.kind !== 'code' ? 'on' : 'off'}
+        />
       ) : (
         <div
           role="button"
@@ -130,7 +143,7 @@ export function IpynbCellSource(props: IpynbCellSourceProps): React.JSX.Element 
           }}
           onKeyDown={activateOnKeyDown}
         >
-          <IpynbCodePreview source={source} language={cell.language} />
+          <IpynbCodePreview source={source} language={cell.language} wraps={wrapsCode} />
         </div>
       )}
     </div>
@@ -157,22 +170,34 @@ function escapeHtml(text: string): string {
 
 function IpynbCodePreview({
   source,
-  language
+  language,
+  wraps
 }: {
   source: string
   language: string
+  wraps: boolean
 }): React.JSX.Element {
   const typography = useEditorTypography()
   const lineHeight = typography.lineHeight || CODE_LAYOUT.lineHeight
   const lines = useMemo(() => getIpynbCodeCellPreviewLines(source), [source])
   const htmlLines = useMonacoColorizedLines(lines, language)
+  // Monaco paints spaces as no-break spaces, which CSS never wraps at.
+  const previewLines = useMemo(
+    () => (wraps ? htmlLines.map((html) => html.replaceAll('\u00a0', ' ')) : htmlLines),
+    [htmlLines, wraps]
+  )
   return (
     <div
-      className={cn('overflow-x-auto text-foreground', EDITOR_TYPOGRAPHY_SURFACE_CLASS)}
+      className={cn(
+        'text-foreground',
+        wraps ? 'overflow-hidden' : 'overflow-x-auto',
+        EDITOR_TYPOGRAPHY_SURFACE_CLASS
+      )}
       style={{
         ...editorTypographyTextStyle(typography),
         lineHeight: `${lineHeight}px`,
         paddingBlock: CODE_LAYOUT.paddingY,
+        maxHeight: wraps ? IPYNB_CODE_CELL_PREVIEW_MAX_LINES * lineHeight : undefined,
         // Monaco renders code without the app's body tracking.
         letterSpacing: 0
       }}
@@ -180,9 +205,9 @@ function IpynbCodePreview({
       {lines.map((line, index) => (
         <code
           key={index}
-          className="block whitespace-pre"
-          style={{ ...CODE_ROW_STYLE, height: lineHeight }}
-          dangerouslySetInnerHTML={{ __html: htmlLines[index] || escapeHtml(line) }}
+          className={cn('block', wraps ? 'whitespace-pre-wrap wrap-anywhere' : 'whitespace-pre')}
+          style={{ ...(wraps ? WRAPPED_CODE_ROW_STYLE : CODE_ROW_STYLE), minHeight: lineHeight }}
+          dangerouslySetInnerHTML={{ __html: previewLines[index] || escapeHtml(line) }}
         />
       ))}
     </div>
@@ -196,9 +221,13 @@ function IpynbSourceEditor({
   editing,
   editorRef,
   press,
+  wordWrap,
   onDeactivate,
   onChange
-}: IpynbCellSourceProps & { press: CellPress | null }): React.JSX.Element {
+}: IpynbCellSourceProps & {
+  press: CellPress | null
+  wordWrap: 'on' | 'off'
+}): React.JSX.Element {
   const monacoTheme = useMonacoTheme()
   const typography = useEditorTypography()
   // Monaco gets the CSS stack so cells match their DOM previews.
@@ -264,8 +293,13 @@ function IpynbSourceEditor({
       selectionHighlight: false,
       scrollBeyondLastLine: false,
       // Auto-sized cells must yield wheel scrolling to the notebook.
-      scrollbar: { alwaysConsumeMouseWheel: false },
-      wordWrap: cell.kind === 'code' ? 'off' : 'on'
+      scrollbar: {
+        alwaysConsumeMouseWheel: false,
+        verticalScrollbarSize: VERTICAL_SCROLLBAR_SIZE
+      },
+      wordWrap,
+      // Break lines where the browser does in the preview, so a cell keeps its shape on activation.
+      ...(cell.kind !== 'markdown' && { wrappingStrategy: 'advanced', wrappingIndent: 'none' })
     })
     installIpynbSelectionScroll(editorInstance, container)
     editorRef.current = editorInstance
@@ -372,7 +406,7 @@ function IpynbSourceEditor({
     editorInstance.updateOptions({
       ...typographyOptions,
       readOnly: !cell.editable,
-      wordWrap: cell.kind === 'code' ? 'off' : 'on'
+      wordWrap
     })
     syncingSourceRef.current = true
     try {
@@ -381,7 +415,7 @@ function IpynbSourceEditor({
       syncingSourceRef.current = false
     }
     fitHeightRef.current?.()
-  }, [source, cell.language, cell.kind, cell.editable, typographyOptions, editorRef])
+  }, [source, cell.language, cell.editable, wordWrap, typographyOptions, editorRef])
 
   return <div ref={containerRef} />
 }

@@ -163,6 +163,7 @@ const PORTABLE_SETTINGS = {
   editorInlineBlame: setting('editor.inlineBlame', bool),
   editorHighlightAmbiguousCharacters: setting('editor.highlightAmbiguousCharacters', bool),
   editorWordWrap: setting('editor.wordWrap', bool),
+  notebookWordWrap: setting('notebook.wordWrap', bool),
   editorPreviewTabsEnabled: setting('editor.previewTabs', bool),
   richMarkdownSpellcheckEnabled: setting('markdown.spellcheck', bool),
   markdownDefaultViewMode: setting(
