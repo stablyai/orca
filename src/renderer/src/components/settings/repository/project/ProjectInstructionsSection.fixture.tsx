@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { Project } from '../../../../../../shared/project/project-types'
+import type { Project } from '#shared/project/project-types'
 import { ProjectInstructionsSection } from './ProjectInstructionsSection'
 
 const project: Project = {
@@ -14,7 +14,7 @@ const project: Project = {
 function frame(shown: Project): React.JSX.Element {
   return (
     <div className="settings-view-shell bg-background px-8 py-6">
-      <ProjectInstructionsSection project={shown} updateProject={() => true} forceVisible />
+      <ProjectInstructionsSection project={shown} updateProject={() => {}} forceVisible />
     </div>
   )
 }

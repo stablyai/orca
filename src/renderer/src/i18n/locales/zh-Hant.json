@@ -3491,7 +3491,8 @@
         "title": "Bot 指示",
         "description": "供繫結到此專案的所有 Bot 共用的指示檔案。",
         "label": "指示檔案",
-        "help": "相對於 Bot 所在電腦上專案的第一個儲存庫或資料夾的路徑。Bot 會在聊天開始時讀取該檔案。留空則不使用。"
+        "help": "相對於 Bot 所在電腦上專案的第一個儲存庫或資料夾的路徑。Bot 會在聊天開始時讀取該檔案。留空則不使用。",
+        "placeholder": "AGENTS.md"
       }
     },
     "projectGroup": {

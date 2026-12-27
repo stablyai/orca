@@ -3492,7 +3492,8 @@
         "title": "Bot-Anweisungen",
         "description": "Eine Datei mit gemeinsamen Anweisungen für alle Bots, die an dieses Projekt gebunden sind.",
         "label": "Anweisungsdatei",
-        "help": "Pfad relativ zum ersten Repository oder Ordner des Projekts auf dem Computer des Bots. Bots lesen die Datei, wenn ein Chat startet. Leer lassen, um keine zu verwenden."
+        "help": "Pfad relativ zum ersten Repository oder Ordner des Projekts auf dem Computer des Bots. Bots lesen die Datei, wenn ein Chat startet. Leer lassen, um keine zu verwenden.",
+        "placeholder": "AGENTS.md"
       }
     },
     "projectGroup": {

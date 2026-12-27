@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react'
 import { FileText } from 'lucide-react'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
-import { checkProjectInstructionsPath } from '../../../../../../shared/project/config/project-instructions-path'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import { checkProjectInstructionsPath } from '#shared/project/config/project-instructions-path'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { Label } from '../../../ui/label'
@@ -103,14 +103,14 @@ export function ProjectInstructionsSection({
         description={sectionDescription}
       >
         <div data-settings-row="" className="space-y-2 py-3.5">
-          <Label htmlFor={inputId} className="text-sm font-semibold">
+          <Label htmlFor={inputId} variant="settings">
             {t('settings.project.instructions.label', 'Instructions file')}
           </Label>
           <RepoSettingsDraftInput
             id={inputId}
             repoId={project.id}
             storeValue={storedPath}
-            placeholder="AGENTS.md"
+            placeholder={t('settings.project.instructions.placeholder', 'AGENTS.md')}
             variant="code"
             spellCheck={false}
             autoCapitalize="off"
