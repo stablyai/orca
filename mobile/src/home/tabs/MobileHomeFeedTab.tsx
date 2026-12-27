@@ -40,10 +40,12 @@ import {
   useWaitOver
 } from '../feed-preview-layout'
 import { HOME_EASE_OUT } from './home-tabs'
-import { FEED_REFRESH_TIMEOUT_MS, withRefreshTimeout } from './feed-refresh-timeout'
+import { withTimeout } from '../../../../src/shared/concurrency/promise-timeout-fallback'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { FeedSearch, type FeedSearchProps } from '../search/FeedSearch'
+
+const FEED_REFRESH_TIMEOUT_MS = 8_000
 
 /** Home's first tab: the bots strip, what needs you and what's working, then the computers. */
 export function MobileHomeFeedTab(
@@ -172,7 +174,7 @@ export function MobileHomeFeedTab(
     } catch (error) {
       task = Promise.reject(error)
     }
-    void withRefreshTimeout(task, FEED_REFRESH_TIMEOUT_MS).finally(() => {
+    void withTimeout(task, FEED_REFRESH_TIMEOUT_MS, undefined).finally(() => {
       if (refreshTokenRef.current !== token) {
         return
       }
