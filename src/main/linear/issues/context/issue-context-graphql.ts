@@ -154,6 +154,7 @@ export const ISSUE_QUERY = `
         ${ISSUE_AGENT_FIELDS}
       }
       project @include(if: $includeDrawerFields) { url }
+      cycle @include(if: $includeDrawerFields) { id number name }
       children(first: 25) @include(if: $includeDrawerFields) {
         nodes { id identifier title url state { name type color } }
       }

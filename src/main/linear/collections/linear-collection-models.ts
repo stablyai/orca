@@ -239,6 +239,9 @@ export function mapIssueForWorkspace(
       name: issue.team?.name ?? '',
       key: issue.team?.key ?? ''
     },
+    project: issue.project ?? undefined,
+    ...(issue.cycle !== undefined ? { cycle: issue.cycle } : {}),
+    labelNodeIds: labelNodes.map((label) => label.id),
     labels: labelNodes.map((label) => label.name),
     labelIds: issue.labelIds ?? labelNodes.map((label) => label.id),
     assignee: mapUser(issue.assignee),
