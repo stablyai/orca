@@ -61,7 +61,7 @@ it('updates the live cwd when a long percent-encoded OSC 7 is split before BEL',
 
 it('preserves both ends of a long split OSC title in live output and daemon snapshots', () => {
   const runtime = new CwdProbeRuntime(null)
-  runtime.registerPty('pty', 'repo::/wt', null)
+  runtime.parts.registry.registerPty('pty', 'repo::/wt', null)
   const scanner = new TerminalOscCwdTitleScanner()
   const chunks = [`\x1b]2;build: ${'a'.repeat(4200)}`, `${'b'.repeat(512)}\x1b`, '\\']
 
