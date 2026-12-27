@@ -28,6 +28,7 @@ import {
   isTerminalTabActivityLive,
   terminalTabHasUnreadActivity
 } from './terminal-tab-activity-status'
+import { tabBackgroundActivity } from './TerminalTabLeadingIcon'
 import { useTerminalTabActivity } from './use-terminal-tab-activity'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 
@@ -99,7 +100,7 @@ export default function SortableTab({
         unreadAgentCompletionPanes: s.unreadAgentCompletionPanes
       })
   )
-  const { activityStatus, programProgress } = useTerminalTabActivity({
+  const { activityStatus, programProgress, chatChildren } = useTerminalTabActivity({
     id: statusTabId,
     title: signalTitle ?? tab.title,
     launchAgent: tab.launchAgent
@@ -149,6 +150,9 @@ export default function SortableTab({
   const showUnreadActivity =
     hasUnreadActivity && !isEditing && !isTerminalTabActivityLive(activityStatus)
 
+  const background = nativeChat
+    ? tabBackgroundActivity(chatChildren, activityStatus, showUnreadActivity, programProgress, t)
+    : undefined
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'terminal',
     agent: tabAgent,
@@ -156,7 +160,8 @@ export default function SortableTab({
     shell: shellForIcon,
     showUnreadActivity,
     progress: programProgress,
-    identity: identityIcon
+    identity: identityIcon,
+    background
   }
   // Why: carry the tab's resolved leading icon into the drag overlay so dragged tabs match their resting avatar and status.
   const { attributes, listeners, setNodeRef } = useSortableTabDrag(tab.id, {
@@ -206,7 +211,11 @@ export default function SortableTab({
       data-agent-activity-status={activityStatus}
       data-bot-home={isBotHome ? '' : undefined}
       // The drag handle's describedby owns the description, so the names join the tab's name.
-      aria-label={identityDetail ? `${tabTitle}, ${identityDetail}` : undefined}
+      aria-label={
+        identityDetail
+          ? [tabTitle, identityDetail, background?.description].filter(Boolean).join(', ')
+          : undefined
+      }
       {...attributes}
       {...dragListeners}
       className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
@@ -330,9 +339,14 @@ export default function SortableTab({
           ) : (
             <TabHoverCard
               title={displayTitle}
-              showWhenUnclipped={identityDetail !== undefined}
+              showWhenUnclipped={identityDetail !== undefined || !!fork || !!background}
               programNameIsProse={identityDetail !== undefined}
-              {...(fork && { description: fork.describeSource, showWhenUnclipped: true })}
+              description={
+                fork
+                  ? () =>
+                      [fork.describeSource(), background?.description].filter(Boolean).join(' · ')
+                  : background?.description
+              }
               programName={
                 identityDetail ??
                 (tabAgent

@@ -13,6 +13,7 @@ import {
 
 type TerminalTabActivity = {
   activityStatus: TerminalTabActivityStatus
+  chatChildren: TerminalTabActivityFlags['chatChildren']
   /** Program-reported 0–100 from the pane driving `activityStatus`, if it reports one. */
   programProgress: number | undefined
 }
@@ -72,11 +73,15 @@ function createActivityStatusSelector(): (input: ActivityStatusInput) => Termina
       foreground: foreground ? Object.fromEntries(foreground) : undefined
     })
     const programProgress = resolveTerminalTabProgramProgress(activityStatus, flags)
+    const chatChildren = flags?.chatChildren
     const activity =
       last?.activity.activityStatus === activityStatus &&
+      last.activity.chatChildren?.running === chatChildren?.running &&
+      last.activity.chatChildren?.held === chatChildren?.held &&
+      last.activity.chatChildren?.unavailable === chatChildren?.unavailable &&
       Object.is(last.activity.programProgress, programProgress)
         ? last.activity
-        : { activityStatus, programProgress }
+        : { activityStatus, programProgress, chatChildren }
     last = {
       tabId: id,
       title: input.tab.title,

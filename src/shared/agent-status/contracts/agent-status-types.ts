@@ -65,6 +65,8 @@ export type AgentStatusEntry = {
   paneSleep?: { ptyId: string; incarnationId?: string }
   /** Renderer-local status-feed confirmation for children; absent on hook rows. */
   subagentObservation?: 'live' | 'unverifiable'
+  /** Renderer-only summary for old chat hosts whose task roster would lose non-agents in subagents. */
+  legacyBackgroundActivity?: number | 'unverifiable'
   state: AgentStatusState
   /** Ongoing work that does not require foreground agent execution. Only valid while working. */
   workingMode?: AgentWorkingMode
