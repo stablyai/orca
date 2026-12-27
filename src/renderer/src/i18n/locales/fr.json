@@ -37407,6 +37407,7 @@
       "recordsUnreadable": "Orca n’a pas pu lire les entrées de worktrees de ce dépôt, il ne peut donc rien déplacer.",
       "text_one": "Un espace de travail de ce projet se trouve dans {{distro}}, où Git pour Windows ne peut pas l’utiliser. Orca peut le recréer sur votre lecteur Windows et basculer ce projet vers Git pour Windows. L’ancien dossier reste sur le disque ; Orca n’y supprime rien.",
       "text_other": "{{count}} espaces de travail de ce projet se trouvent dans {{distro}}, où Git pour Windows ne peut pas les utiliser. Orca peut les recréer sur votre lecteur Windows et basculer ce projet vers Git pour Windows. Les anciens dossiers restent sur le disque ; Orca n’y supprime rien.",
+      "text_many": "{{count}} espaces de travail de ce projet se trouvent dans {{distro}}, où Git pour Windows ne peut pas les utiliser. Orca peut les recréer sur votre lecteur Windows et basculer ce projet vers Git pour Windows. Les anciens dossiers restent sur le disque ; Orca n’y supprime rien.",
       "notYet": "Impossible de le déplacer pour l’instant :",
       "gitTooOld": "Ce projet a des espaces de travail dans sa distro WSL. Pour les déplacer vers votre lecteur Windows, Orca a besoin de Git pour Windows 2.33 ou ultérieur, et cet ordinateur a la version {{version}}. Mettez Git pour Windows à jour, puis relancez la vérification."
     },
@@ -37431,8 +37432,10 @@
       "restarting": "Redémarrage…",
       "title_one": "Déplacer un espace de travail vers Windows ?",
       "title_other": "Déplacer {{count}} espaces de travail vers Windows ?",
+      "title_many": "Déplacer {{count}} espaces de travail vers Windows ?",
       "closedChats_one": "Un chat fermé reste dans l’historique, mais vous risquez de ne pas pouvoir le continuer dans le nouveau dossier : {{names}}",
-      "closedChats_other": "{{count}} chats fermés restent dans l’historique, mais vous risquez de ne pas pouvoir les continuer dans le nouveau dossier : {{names}}"
+      "closedChats_other": "{{count}} chats fermés restent dans l’historique, mais vous risquez de ne pas pouvoir les continuer dans le nouveau dossier : {{names}}",
+      "closedChats_many": "{{count}} chats fermés restent dans l’historique, mais vous risquez de ne pas pouvoir les continuer dans le nouveau dossier : {{names}}"
     },
     "notice": {
       "copied": "Chemin copié",
@@ -37445,7 +37448,8 @@
       "copyOldPath": "Copier l’ancien chemin",
       "dismiss": "Ignorer",
       "moved_one": "Un espace de travail se trouve maintenant sur votre lecteur Windows, et ce projet utilise Git pour Windows.",
-      "moved_other": "{{count}} espaces de travail se trouvent maintenant sur votre lecteur Windows, et ce projet utilise Git pour Windows."
+      "moved_other": "{{count}} espaces de travail se trouvent maintenant sur votre lecteur Windows, et ce projet utilise Git pour Windows.",
+      "moved_many": "{{count}} espaces de travail se trouvent maintenant sur votre lecteur Windows, et ce projet utilise Git pour Windows."
     },
     "blocker": {
       "uncommittedChanges": "Contient des modifications non commitées. Commitez-les ou stashez-les d’abord.",
