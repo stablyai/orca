@@ -1,4 +1,5 @@
 import { close, open, read } from 'node:fs'
+import os from 'node:os'
 import { performance } from 'node:perf_hooks'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
@@ -18,16 +19,12 @@ const MAX_CONCURRENT_READS = 16
 
 type Reading = {
   atMs: number
+  /** When it was taken on the clock field 22 counts in: ticks since boot. */
+  bootTicks: number
   times: Map<number, ProcessCpuTimes>
 }
 
-let previous:
-  | (Reading & {
-      /** Every process of that sweep, read or not, so a later start can be told apart. */
-      listed: ReadonlySet<number>
-      rates: ReadonlyMap<number, number>
-    })
-  | null = null
+let previous: (Reading & { rates: ReadonlyMap<number, number> }) | null = null
 
 /**
  * Replaces ps's CPU column, which procps averages over each process's whole life, with the use
@@ -59,42 +56,47 @@ export async function applyLinuxProcessCpu(
   if (current.times.size === 0) {
     return
   }
-  const recent = previous && current.atMs - previous.atMs <= CPU_STALE_AFTER_MS ? previous : null
-  let before: Reading = recent ?? current
-  if (!recent) {
+  let before: Reading | null = previous
+  if (!before || current.atMs - before.atMs > CPU_STALE_AFTER_MS) {
+    before = current
     await sleep(SECOND_READING_AFTER_MS)
     current = await readCpuTimes(counted)
-  } else {
-    for (const [pid, { startTimeId }] of current.times) {
-      // In no earlier sweep, so it started since and all its CPU time is new.
-      if (!recent.listed.has(pid)) {
-        before.times.set(pid, { cpuTicks: 0n, startTimeId })
-      }
-    }
   }
   for (const row of rows) {
     row.cpu = 0
   }
-  applyProcessCpuRates(rows, current.times, before.times, current.atMs - before.atMs, TICKS_PER_MS)
-  previous = {
-    ...current,
-    listed: new Set(index.byPid.keys()),
-    rates: new Map(rows.map((row) => [row.pid, row.cpu]))
-  }
+  const { times, bootTicks } = before
+  applyProcessCpuRates(
+    rows,
+    current.times,
+    times,
+    current.atMs - before.atMs,
+    TICKS_PER_MS,
+    // An older process with no earlier reading has unknown use, so it waits for the next one.
+    ({ startTimeId }) => Number(startTimeId) > bootTicks
+  )
+  previous = { ...current, rates: new Map(rows.map((row) => [row.pid, row.cpu])) }
 }
 
 async function readCpuTimes(pids: ReadonlySet<number>): Promise<Reading> {
-  const reading: Reading = { atMs: performance.now(), times: new Map() }
+  const atMs = performance.now()
+  const uptimeTicks = os.uptime() * 1000 * TICKS_PER_MS
+  const ownAgeTicks = process.uptime() * 1000 * TICKS_PER_MS
+  const times = new Map<number, ProcessCpuTimes>()
   await forEachWithConcurrency([...pids], MAX_CONCURRENT_READS, async (pid) => {
     const stat = await readStat(pid)
     // Past the parenthesised name, which may hold spaces: field 3 is the first one here.
     const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ')
     const [userTicks, systemTicks, startTimeId] = [fields[11], fields[12], fields[19]]
     if (startTimeId) {
-      reading.times.set(pid, { cpuTicks: BigInt(userTicks) + BigInt(systemTicks), startTimeId })
+      times.set(pid, { cpuTicks: BigInt(userTicks) + BigInt(systemTicks), startTimeId })
     }
   })
-  return reading
+  const own = times.get(process.pid)
+  // A container may show its own, shorter uptime; this process's start plus its age is on field 22's
+  // clock. The later of the two keeps an old process from passing for a new one.
+  const sinceOwnStart = own ? Number(own.startTimeId) + ownAgeTicks : 0
+  return { atMs, bootTicks: Math.max(uptimeTicks, sinceOwnStart), times }
 }
 
 /** A quarter of the CPU of fs/promises.readFile; '' for a process that exited or is hidden. */
