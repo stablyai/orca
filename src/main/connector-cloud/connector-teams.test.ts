@@ -193,10 +193,16 @@ describe('Teams on this computer', () => {
     await readState()
     expect(bot.members).toEqual([person])
 
+    // Two reads overlap: the second saves the company, Disconnect removes it, then the first lands.
+    bot = savedBot()
     answerState(company(ACME, 'installed', 9))
     fake.holdAfter.add(STATE_PATH)
     const late = readState()
     await vi.waitFor(() => expect(teamsRequests()).toBe(3))
+    fake.holdAfter.delete(STATE_PATH)
+    await readState()
+    expect(bot.teamsCompanies).toHaveLength(1)
+    bot = savedBot({ ...bot, members: [person] })
     fake.forced.set(`${STATE_PATH}/${ACME}`, { status: 204 })
     expect(await call('bots.teams.disconnect', { botId: 'scout', companyId: ACME })).toEqual({
       ok: true,
@@ -210,7 +216,7 @@ describe('Teams on this computer', () => {
     answerState(company(GLOBEX, 'installed', 9))
     fake.holdAfter.add(STATE_PATH)
     const theirs = readState()
-    await vi.waitFor(() => expect(teamsRequests()).toBe(5))
+    await vi.waitFor(() => expect(teamsRequests()).toBe(6))
     account = 'sam'
     fake.release(STATE_PATH)
     expect(await theirs).toEqual({ ok: false, error: 'account_changed' })

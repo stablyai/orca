@@ -8,22 +8,25 @@ import {
 } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 
+// How often each bot disconnected a company, so a state asked for before one never brings it back.
+const disconnects = new Map<string, number>()
+export const teamsDisconnects = (botId: string): number => disconnects.get(botId) ?? 0
+
 type TeamsRecordChange =
-  /** `before`: the bot as it was when the state was asked for. */
-  { seen: readonly ConnectorBotTeamsCompany[]; before: Bot } | { remove: string }
+  /** `asked`: teamsDisconnects when the state was asked for. */
+  { seen: readonly ConnectorBotTeamsCompany[]; asked: number } | { remove: string }
 
 // A company the answer leaves out stays, with its people: only Disconnect takes one off.
-function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[], before: Bot) {
+function withSeen(bot: Bot, seen: readonly ConnectorBotTeamsCompany[]) {
   const next = new Map(botTeamsCompanies(bot).map((link) => [link.companyId, link]))
-  const had = new Set(botTeamsCompanies(before).map((link) => link.companyId))
   let changed = false
   for (const { companyId, state, since } of seen) {
     const saved = next.get(companyId)
     const link: BotTeamsLink = { ...saved, companyId, state, since }
-    // Disconnected while the answer was on its way, already saved, or an older answer landing late.
+    // Already saved, or an older answer landing late.
     const stale = saved
       ? since < saved.since || (since === saved.since && state === saved.state)
-      : had.has(companyId) || next.size >= BOT_MAX_CONNECTOR_WORKSPACES
+      : next.size >= BOT_MAX_CONNECTOR_WORKSPACES
     if (!stale) {
       next.set(companyId, link)
       changed = true
@@ -47,8 +50,9 @@ export async function recordTeams(
         return null
       }
       if ('seen' in change) {
-        return withSeen(bot, change.seen, change.before)
+        return change.asked === teamsDisconnects(botId) ? withSeen(bot, change.seen) : null
       }
+      disconnects.set(botId, teamsDisconnects(botId) + 1)
       const kept = botTeamsCompanies(bot).filter((link) => link.companyId !== change.remove)
       return kept.length < botTeamsCompanies(bot).length ? { teamsCompanies: kept } : null
     })

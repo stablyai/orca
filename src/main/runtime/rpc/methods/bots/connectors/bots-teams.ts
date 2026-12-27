@@ -7,7 +7,7 @@ import { BotTeamsBot, BotTeamsCompany } from '#shared/rpc-contract/bots-connecto
 import type { BotsCloudClient } from '../../../../../connector-cloud/bots-cloud-client'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
-import { recordTeams } from './teams-record'
+import { recordTeams, teamsDisconnects } from './teams-record'
 
 /** Runs `run` only once the cloud's hello answer lists Teams for this account; else no Teams request leaves. */
 async function withTeams<T>(
@@ -53,13 +53,13 @@ export const BOT_TEAMS_METHODS = [
     params: BotTeamsBot,
     handler: ({ botId }, context) =>
       withTeams(context, async (client, accountChanged) => {
-        const before = context.runtime.bots.list().find((bot) => bot.id === botId)
+        const asked = teamsDisconnects(botId)
         const state = await client.teamsState(botId)
-        if (!state.ok || !before) {
+        if (!state.ok) {
           return state
         }
         const seen = state.value.companies
-        const saved = await recordTeams(context.runtime, botId, { seen, before }, accountChanged)
+        const saved = await recordTeams(context.runtime, botId, { seen, asked }, accountChanged)
         return saved ? state : notSaved(accountChanged)
       })
   }),
