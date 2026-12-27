@@ -81,7 +81,6 @@ export function NativeChatMediaMarks({
     dragging?.id === note.id ? { ...note, mark: dragging.mark } : note
   )
   const badges = layOutNativeChatNoteBadges(all, size)
-  const moved = badges.filter((badge) => badge.moved)
   // A number removed under the pointer never says it left.
   const gone = (id: string | null): boolean => !!id && !notes.some((note) => note.id === id)
   if (gone(pointedId)) {
@@ -141,24 +140,7 @@ export function NativeChatMediaMarks({
         setGhost(null)
       }}
     >
-      {moved.length > 0 ? (
-        // Each number pushed aside by its neighbors, tied to its spot.
-        <svg
-          aria-hidden
-          className="pointer-events-none absolute inset-0 size-full overflow-visible"
-        >
-          {moved.map(({ id, x, y, spot }) => (
-            <g key={id} className="stroke-media-note">
-              <path
-                d={`M${spot.x} ${spot.y}L${x} ${y}`}
-                className="stroke-media-note-foreground stroke-4"
-              />
-              <path d={`M${spot.x} ${spot.y}L${x} ${y}`} className="stroke-2" />
-              <circle cx={spot.x} cy={spot.y} r={3} className="fill-media-note" />
-            </g>
-          ))}
-        </svg>
-      ) : null}
+      <NoteNumberLines badges={badges} />
       {all.map((note, index) => {
         return (
           <NoteMark
@@ -254,6 +236,29 @@ export function NativeChatMediaMarks({
         />
       ) : null}
     </div>
+  )
+}
+
+/** Ties each number pushed aside by its neighbors to its spot. */
+function NoteNumberLines({
+  badges
+}: {
+  badges: readonly NativeChatNoteBadge[]
+}): React.JSX.Element | null {
+  const moved = badges.filter((badge) => badge.moved)
+  return moved.length === 0 ? null : (
+    <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
+      {moved.map(({ id, x, y, spot }) => (
+        <g key={id} className="stroke-media-note">
+          <path
+            d={`M${spot.x} ${spot.y}L${x} ${y}`}
+            className="stroke-media-note-foreground stroke-4"
+          />
+          <path d={`M${spot.x} ${spot.y}L${x} ${y}`} className="stroke-2" />
+          <circle cx={spot.x} cy={spot.y} r={3} className="fill-media-note" />
+        </g>
+      ))}
+    </svg>
   )
 }
 
