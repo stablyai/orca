@@ -3,10 +3,7 @@ import { toast } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WslDriveProjectBlocker } from '#shared/wsl-move/wsl-drive-project-types'
-import {
-  reportWslWorktreeRepair,
-  reportWslWorktreeRepairThrew
-} from '../wsl-move/wsl-worktree-repair-feedback'
+import { repairWslDriveWorktrees } from './repair-wsl-drive-worktrees'
 import {
   WslDriveProjectBlockers,
   wslDriveProjectBlockerRepairable
@@ -94,17 +91,7 @@ export function WslDriveLinkedWorktrees({
     setIsChecking(false)
   }
   const repair = async (repoId: string): Promise<void> => {
-    try {
-      const result = await window.api.wslDriveProject.repairWorktrees({
-        projectId,
-        repoId,
-        target: 'windows'
-      })
-      if (!reportWslWorktreeRepair(result, t)) {
-        return
-      }
-    } catch {
-      reportWslWorktreeRepairThrew(t)
+    if (!(await repairWslDriveWorktrees({ projectId, repoId, target: 'windows' }, t))) {
       return
     }
     if (found) {
@@ -118,7 +105,7 @@ export function WslDriveLinkedWorktrees({
       toast.error(t('wslDriveProject.checkFailed', 'Orca could not check this project.'))
     }
   }
-  const inDistro = worktreesInDistro(linked)
+  const inDistro = worktreesInDistro(projectId, linked)
   const unknown = withoutRepair(linked)
   if (!found && linked.length === unknown.length && (isUnread || unknown.length > 0)) {
     return runsWindowsGit || hasWorkspaceInDistro ? (
@@ -135,7 +122,7 @@ export function WslDriveLinkedWorktrees({
   const blockers = found
     ? found.otherBlockers
     : runsWindowsGit
-      ? withoutWorktrees(linked, looksInDistro)
+      ? withoutWorktrees(linked, looksInDistro(projectId))
       : []
   if (blockers.some(wslDriveProjectBlockerRepairable)) {
     return (
@@ -202,7 +189,7 @@ export function useWorktreesToMoveFirst(projectId: string, isAsked: boolean): st
       current = false
     }
   }, [projectId, isAsked])
-  return isAsked ? (worktreesInDistro(linked)?.paths ?? null) : null
+  return isAsked ? (worktreesInDistro(projectId, linked)?.paths ?? null) : null
 }
 
 const useWorktreeFolders = (repoIds: readonly string[]): string =>
