@@ -290,7 +290,7 @@ function hostMcpLine(t: Translate, line: string | null, tools: BotTools): string
 export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { view } = useBotTools(bot)
+  const { view, refreshing } = useBotTools(bot)
   // Held here, not in the tool's row: a rename or removal elsewhere drops the row mid-edit.
   const [editor, setEditor] = useState<{ name?: string; open: boolean }>({ open: false })
   const tools = view.status === 'ready' ? view.tools : null
@@ -308,9 +308,11 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
       <SettingsSubsectionHeader
         title={title}
         description={
-          tools?.hostMcpServers
-            ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
-            : toolsLine(tools, botAgentLabel(bot.agent), intlLocale)
+          refreshing && tools?.own.length === 0 && tools.inherited.length === 0
+            ? t('common.loading', 'Loading…')
+            : tools?.hostMcpServers && !refreshing
+              ? hostMcpLine(t, toolsLine(tools, botAgentLabel(bot.agent), intlLocale), tools)
+              : toolsLine(tools, botAgentLabel(bot.agent), intlLocale)
         }
       />
       <div className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card shadow-xs">
@@ -325,6 +327,7 @@ export function BotToolsSection({ bot }: { bot: Bot }): React.JSX.Element {
             <BotHostMcpServersRow
               bot={bot}
               enabled={tools.hostMcpServers}
+              refreshing={refreshing}
               workspaceKey={tools.hostMcpWorkspaceKey ?? null}
             />
           ) : null}
