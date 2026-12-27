@@ -17,9 +17,14 @@ type ComputerUses = {
 
 let current: ComputerUses | null = null
 
+/** The computer a paired browser is on; null in the app itself. */
+export function nativeChatPickerUsesComputer(): string | null {
+  return getActiveWebEnvironmentOrNull()?.id ?? null
+}
+
 /** A paired browser can move to another computer, whose counts are its own. */
 function usesOfComputer(): ComputerUses {
-  const computer = getActiveWebEnvironmentOrNull()?.id ?? null
+  const computer = nativeChatPickerUsesComputer()
   if (current?.computer !== computer) {
     current = { computer, latest: [], lastRequest: 0, lastAccepted: 0, reading: null }
   }
@@ -41,8 +46,14 @@ export function refreshNativeChatPickerUses(): Promise<void> {
   return state.reading
 }
 
-export function recordNativeChatPickerUse(target: NativeChatPickerUseTarget): Promise<void> {
-  return request('ui.recordChatPickerUse', target)
+/** Drops a use made on a `computer` the browser has left since. */
+export async function recordNativeChatPickerUse(
+  target: NativeChatPickerUseTarget,
+  computer: string | null
+): Promise<void> {
+  if (computer === nativeChatPickerUsesComputer()) {
+    await request('ui.recordChatPickerUse', target)
+  }
 }
 
 export async function clearNativeChatPickerUses(): Promise<void> {

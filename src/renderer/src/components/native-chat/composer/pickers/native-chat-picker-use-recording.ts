@@ -13,7 +13,10 @@ import { nativeChatPickerUseTarget } from '#shared/native-chat/input/composer/na
 import { nativeChatPickerTopLimit } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import type { NativeChatSendHandle } from '../../session/terminal/send/native-chat-runtime-send'
-import { recordNativeChatPickerUse } from './native-chat-picker-uses-client'
+import {
+  nativeChatPickerUsesComputer,
+  recordNativeChatPickerUse
+} from './native-chat-picker-uses-client'
 import {
   resolveNativeChatSkillDiscoveryContext,
   selectNativeChatSkillStateInputs,
@@ -68,6 +71,7 @@ export function useNativeChatPickerUseRecording(
         terminalTabId,
         launchWorktreeId
       )
+      const computer = nativeChatPickerUsesComputer()
       const record = async (): Promise<void> => {
         const unscanned = findNativeChatPickerUseRow(catalog, [], source)
         const row =
@@ -75,7 +79,7 @@ export function useNativeChatPickerUseRecording(
             ? unscanned
             : findNativeChatPickerUseRow(catalog, await resolveSkills(context), source)
         if (row) {
-          await recordNativeChatPickerUse(nativeChatPickerUseTarget(row, workspaceId))
+          await recordNativeChatPickerUse(nativeChatPickerUseTarget(row, workspaceId), computer)
         }
       }
       return { record: () => void record(), refuse: () => {} }

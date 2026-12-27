@@ -77,14 +77,20 @@ export function leadingNativeChatPickerToken(draft: string): string | null {
 
 // Names already counted, by draft, so sending the same draft does not count them again.
 const countedTokens = new Map<string, string>()
+// The last counted name each draft handed to a send, until the user starts another text there.
+const sentTokens = new Map<string, { token: string }>()
 const MAX_COUNTED_TOKENS = 200
 
 function setCountedToken(draftScope: string, token: string): void {
-  countedTokens.delete(draftScope)
-  countedTokens.set(draftScope, token)
-  if (countedTokens.size > MAX_COUNTED_TOKENS) {
-    const [oldest] = countedTokens.keys()
-    countedTokens.delete(oldest!)
+  setBounded(countedTokens, draftScope, token)
+}
+
+function setBounded<T>(byDraft: Map<string, T>, draftScope: string, value: T): void {
+  byDraft.delete(draftScope)
+  byDraft.set(draftScope, value)
+  if (byDraft.size > MAX_COUNTED_TOKENS) {
+    const [oldest] = byDraft.keys()
+    byDraft.delete(oldest!)
   }
 }
 
@@ -99,10 +105,13 @@ export function rememberCountedNativeChatToken(draftScope: string, draft: string
 /** A draft before and after text was returned into it. */
 type ReturnedInto = { before: string; after: string }
 
-// A draft that already started with the same name keeps its own use, counted or not.
+// A draft that already started with the same name keeps its own use, unless the text replaced it.
 function returnedTextLeads(token: string, { before, after }: ReturnedInto): boolean {
+  const kept = before.trimEnd()
   return (
-    leadingNativeChatPickerToken(after) === token && leadingNativeChatPickerToken(before) !== token
+    leadingNativeChatPickerToken(after) === token &&
+    (leadingNativeChatPickerToken(before) !== token ||
+      (after.trimEnd() !== kept && !after.startsWith(`${kept}\n`)))
   )
 }
 
@@ -129,9 +138,15 @@ export function moveCountedNativeChatToken(from: string, to: string, draft: Retu
 
 /** Forgets the name once the user edits it. An emptied draft keeps it: a send that fails later returns the text. */
 export function forgetEditedNativeChatToken(draftScope: string, draft: string): void {
-  const counted = countedTokens.get(draftScope)
-  if (counted && draft.trim() !== '' && leadingNativeChatPickerToken(draft) !== counted) {
+  if (draft.trim() === '') {
+    return
+  }
+  const token = leadingNativeChatPickerToken(draft)
+  if (countedTokens.get(draftScope) !== token) {
     countedTokens.delete(draftScope)
+  }
+  if (sentTokens.get(draftScope)?.token !== token) {
+    sentTokens.delete(draftScope)
   }
 }
 
@@ -141,8 +156,10 @@ export function takeCountedNativeChatToken(draftScope: string, token: string): (
     return null
   }
   countedTokens.delete(draftScope)
+  const sent = { token }
+  setBounded(sentTokens, draftScope, sent)
   return () => {
-    if (!countedTokens.has(draftScope)) {
+    if (sentTokens.get(draftScope) === sent && !countedTokens.has(draftScope)) {
       setCountedToken(draftScope, token)
     }
   }
