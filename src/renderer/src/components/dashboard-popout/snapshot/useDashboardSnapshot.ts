@@ -6,7 +6,10 @@ import {
   type DashboardSnapshot
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { patchDashboardSnapshotFromAgentStatus } from './dashboard-agent-status-patch'
-import { dashboardCardChangesSince } from '../../dashboard/snapshot/dashboard-card-changes'
+import {
+  dashboardCardKey,
+  dashboardCardChangesSince
+} from '../../dashboard/snapshot/dashboard-card-changes'
 import { KeyedDeadlines } from '../../../../../shared/collections/keyed-deadlines'
 
 const TOPOLOGY_REFRESH_DEBOUNCE_MS = 250
@@ -31,7 +34,7 @@ function* cardDeadlines(cards: DashboardCard[]): Iterable<[string, number]> {
 /** Animate column membership changes only, not content updates. */
 function columnSignature(snapshot: DashboardSnapshot): string {
   return snapshot.cards
-    .map((card) => `${card.paneKey}:${card.bucket}`)
+    .map((card) => `${dashboardCardKey(card)}:${card.dispatchOnly ? 'unknown' : card.bucket}`)
     .sort()
     .join(',')
 }
@@ -142,7 +145,9 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       }
       const transition = startViewTransition(() => {
         // Commit the new layout before the browser captures the next frame.
-        flushSync(() => setSnapshot(next))
+        if (snapshotRef.current === next) {
+          flushSync(() => setSnapshot(next))
+        }
       })
       // Starting a new transition can reject the previous one's ready promise.
       const generation = transitionGeneration + 1
@@ -159,7 +164,14 @@ export function useDashboardSnapshot(): DashboardSnapshot {
       })
     }
 
-    const unsubscribe = window.api.dashboard.onSnapshot(apply)
+    let authoritativeAt = -Infinity
+    const unsubscribe = window.api.dashboard.onSnapshot((frame) => {
+      if (frame.generatedAt < authoritativeAt) {
+        return
+      }
+      authoritativeAt = frame.generatedAt
+      apply(frame)
+    })
     const unsubscribeStatus = window.api.agentStatus.onSet((event) => {
       if (
         typeof event.connectionId === 'string' &&

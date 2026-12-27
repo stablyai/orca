@@ -1,3 +1,4 @@
+import { dashboardCardKey } from '../snapshot/dashboard-card-changes'
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { DashboardCard } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
@@ -167,7 +168,7 @@ export const AgentKanbanLaneCardList = memo(function AgentKanbanLaneCardList({
             key={virtualItem.key}
             ref={measureElement}
             data-index={virtualItem.index}
-            data-pane-key={card.paneKey}
+            data-pane-key={dashboardCardKey(card)}
             role="listitem"
             // Announce the full logical lane, not the mounted window.
             aria-setsize={paneKeys.length}
@@ -179,7 +180,7 @@ export const AgentKanbanLaneCardList = memo(function AgentKanbanLaneCardList({
               card={card}
               repoIcon={repoIconsByRepoId?.[card.repoId] ?? null}
               now={now}
-              subagentsOpen={expandedPaneKeys.has(card.paneKey)}
+              subagentsOpen={expandedPaneKeys.has(dashboardCardKey(card))}
               onToggleSubagents={toggleSubagents}
               onOpenTerminal={onOpenTerminal}
             />

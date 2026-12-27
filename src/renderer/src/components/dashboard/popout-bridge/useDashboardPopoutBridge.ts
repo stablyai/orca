@@ -48,6 +48,7 @@ export function dashboardSnapshotInputsChanged(
   previousState: DashboardSnapshotWatchState
 ): boolean {
   return (
+    state.agentStatusEpoch !== previousState.agentStatusEpoch ||
     state.activeWorktreeId !== previousState.activeWorktreeId ||
     state.activeWorkspaceExecutionHostId !== previousState.activeWorkspaceExecutionHostId ||
     state.repos !== previousState.repos ||
@@ -200,6 +201,10 @@ export function useDashboardPopoutBridge(enabled: boolean): void {
             if (
               changes.some(
                 ({ previous, current }) =>
+                  previous?.orchestration !== undefined ||
+                  current?.orchestration !== undefined ||
+                  previous?.dashboardDispatchId !== undefined ||
+                  current?.dashboardDispatchId !== undefined ||
                   previous?.terminalResumeEligible === false ||
                   current?.terminalResumeEligible === false
               )

@@ -3,7 +3,7 @@ import type { DashboardCard } from '../../../../../shared/agent-status/presentat
 
 type CardOwner = {
   journal: KeyedChangeJournal
-  paneIndex?: { positions: Map<string, number>; searched: number }
+  paneIndex?: Map<string, number>
 }
 const revisions = new WeakMap<DashboardCard[], { owner: CardOwner; cursor: number }>()
 
@@ -61,25 +61,24 @@ export function dashboardCardChangesSince(
 }
 
 export function dashboardCardIndex(cards: DashboardCard[], paneKey: string): number {
-  const current = revisions.get(cards)
-  if (!current) {
-    return cards.findIndex((card) => card.paneKey === paneKey)
-  }
-  const paneIndex = (current.owner.paneIndex ??= { positions: new Map(), searched: 0 })
-  const known = paneIndex.positions.get(paneKey)
-  if (known !== undefined) {
-    return known
-  }
-  while (paneIndex.searched < cards.length) {
-    const index = paneIndex.searched
-    const key = cards[index].paneKey
-    paneIndex.searched++
-    if (!paneIndex.positions.has(key)) {
-      paneIndex.positions.set(key, index)
+  const { owner } = revision(cards)
+  if (!owner.paneIndex) {
+    const positions = new Map<string, number>()
+    for (const [i, card] of cards.entries()) {
+      positions.set(card.paneKey, positions.has(card.paneKey) ? -1 : i)
     }
-    if (key === paneKey) {
-      return index
-    }
+    owner.paneIndex = positions
   }
-  return -1
+  return owner.paneIndex.get(paneKey) ?? -1
+}
+
+export function dashboardCardKey(
+  card: Pick<DashboardCard, 'paneKey' | 'worktreeId' | 'repoId' | 'executionHostId'>
+): string {
+  return JSON.stringify([
+    card.executionHostId ?? 'local',
+    card.repoId,
+    card.worktreeId,
+    card.paneKey
+  ])
 }

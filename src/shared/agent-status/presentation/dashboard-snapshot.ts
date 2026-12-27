@@ -83,7 +83,10 @@ export type DashboardWorkspace = {
   review?: DashboardCardReview
 }
 
+export const MAX_DASHBOARD_CARDS = 1_000
 export type DashboardCard = {
+  dispatchOnly?: boolean
+  dispatchId?: string
   /** Stable identity for React keys. */
   paneKey: string
   /** Live preview PTY; null does not imply that the agent's destination is closed. */

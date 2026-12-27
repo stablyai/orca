@@ -2,8 +2,13 @@ import type { DashboardBucket } from '../../../../shared/agent-status/presentati
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export function dashboardBucketLabel(bucket: DashboardBucket, t: Translate = translate): string {
+export function dashboardBucketLabel(
+  bucket: DashboardBucket | 'unknown',
+  t: Translate = translate
+): string {
   switch (bucket) {
+    case 'unknown':
+      return t('dashboardPopout.bucket.unknown', 'Status unknown')
     case 'attention':
       return t('dashboardPopout.bucket.attention', 'Needs You')
     case 'working':

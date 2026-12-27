@@ -1,3 +1,4 @@
+import { dashboardDispatchEvidence } from '../../agent-hooks/observations/dashboard-dispatch-evidence'
 import { publishedOrcaSessionId } from '../../agent-hooks/identity/pane-agent-identities'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setMigrationUnsupportedPtyListener } from '../../agent-hooks/observations/migration-unsupported-pty-state'
@@ -235,6 +236,7 @@ export function installMainWindowAgentStatusListeners(
     const orchestration = runtime?.getAgentStatusOrchestrationContextForPaneKey(paneKey)
     const terminalHandle = runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
     const statusEvent = {
+      ...dashboardDispatchEvidence(observation),
       ...(authorityRestartId && isReplay !== true ? { authorityRestartId } : {}),
       ...payload,
       paneKey,

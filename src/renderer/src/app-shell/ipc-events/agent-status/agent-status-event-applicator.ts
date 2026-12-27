@@ -198,8 +198,18 @@ export function createAgentStatusEventApplicator(
     const statusPayload = data.orchestration
       ? { ...resolvedPayload, orchestration: data.orchestration }
       : resolvedPayload
+    const replayed =
+      options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const statusPayloadWithProgramStatus = {
       ...statusPayload,
+      ...(!replayed &&
+      !data.isReplay &&
+      !data.restoredUnconfirmed &&
+      data.dashboardDispatchId &&
+      data.observation?.kind === 'transition' &&
+      data.observation.boundary
+        ? { dashboardDispatchId: data.dashboardDispatchId }
+        : {}),
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
@@ -241,8 +251,6 @@ export function createAgentStatusEventApplicator(
       metadata: normalizeAgentStatusMetadata(data, authorityRestartId)
     }
     // Why: replays are cached state, so they seed completion tracking unless they carry an unseen completion.
-    const replayed =
-      options?.replay === true || isSeenHostReplay(data, resolvedPayload.state, existingStatus)
     const applyPostCommitNotification = (): void => {
       if (statusWorktreeId && (!replayed || resolvedPayload.state === 'working')) {
         observeAgentHookCompletionForNotification({

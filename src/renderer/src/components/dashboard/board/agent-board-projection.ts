@@ -3,7 +3,7 @@ import type {
   DashboardCard
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { toComposedSearchQuery } from '../../../../../shared/quick-open/quick-open-path-search'
-import { dashboardCardChangesSince } from '../snapshot/dashboard-card-changes'
+import { dashboardCardKey, dashboardCardChangesSince } from '../snapshot/dashboard-card-changes'
 import { matchesDashboardCard, type DashboardFilters } from './agent-board-filtering'
 
 export type DashboardLane = { indexes: number[]; paneKeys: string[]; subagentCounts: number[] }
@@ -22,14 +22,15 @@ export function createDashboardBoardProjection() {
     | { cards: DashboardCard[]; showIdle: boolean; query: string; filters: DashboardFilters }
     | undefined
   let visibleCards: DashboardCard[] = []
-  let lanes: Record<DashboardBucket, DashboardLane>
+  let lanes: Record<DashboardBucket | 'unknown', DashboardLane>
   let timestampIndex = -1
   return (cards: DashboardCard[], showIdle: boolean, search: string, filters: DashboardFilters) => {
     const searchQuery = toComposedSearchQuery(search.trim())
     const query = searchQuery.lower
     const before = previous
     const changed = before ? dashboardCardChangesSince(cards, before.cards) : null
-    const visible = (card: DashboardCard) => showIdle || card.bucket !== 'idle'
+    const visible = (card: DashboardCard) =>
+      showIdle || card.dispatchOnly === true || card.bucket !== 'idle'
     const matches = (card: DashboardCard) =>
       visible(card) && matchesDashboardCard(card, searchQuery, filters)
     // Keep a known timestamp across local changes until its own card loses it.
@@ -66,30 +67,32 @@ export function createDashboardBoardProjection() {
           b = before.cards[index]
         return matches(a)
           ? !matches(b) ||
+              a.dispatchOnly !== b.dispatchOnly ||
               a.bucket !== b.bucket ||
               a.stateChangedAt !== b.stateChangedAt ||
               a.subagents?.length !== b.subagents?.length
           : matches(b)
       })
     ) {
-      const indexes: Record<DashboardBucket, number[]> = {
+      const indexes: Record<DashboardBucket | 'unknown', number[]> = {
         attention: [],
         working: [],
         done: [],
+        unknown: [],
         idle: []
       }
       cards.forEach((card, index) => {
         if (matches(card)) {
-          indexes[card.bucket].push(index)
+          indexes[card.dispatchOnly ? 'unknown' : card.bucket].push(index)
         }
       })
-      const lane = (bucket: DashboardBucket): DashboardLane => {
+      const lane = (bucket: DashboardBucket | 'unknown'): DashboardLane => {
         const positions = indexes[bucket].sort(
           (a, b) => cards[b].stateChangedAt - cards[a].stateChangedAt
         )
         const prior = lanes?.[bucket]
         const sameLength = prior !== undefined && positions.length === prior.indexes.length
-        const paneKeyAt = (index: number) => cards[index].paneKey
+        const paneKeyAt = (index: number) => dashboardCardKey(cards[index])
         const subagentCountAt = (index: number) => cards[index].subagents?.length ?? 0
         // Row indexes can shift without changing the virtualizer's ordered keys or estimates.
         const paneKeys =
@@ -115,6 +118,7 @@ export function createDashboardBoardProjection() {
         attention: lane('attention'),
         working: lane('working'),
         done: lane('done'),
+        unknown: lane('unknown'),
         idle: lane('idle')
       }
     }

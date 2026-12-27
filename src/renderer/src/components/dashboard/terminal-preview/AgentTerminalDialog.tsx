@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import { SquareArrowOutUpRight, XIcon } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { dashboardBucketLabel } from '../dashboard-bucket-label'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -64,7 +65,9 @@ function AgentTerminalFrame({
         {title}
         <span className="shrink-0 text-[11px] text-muted-foreground">
           {formatAgentTypeLabel(card.agentType)} ·{' '}
-          {agentStateLabel(dashboardCardDisplayState(card))}
+          {card.dispatchOnly
+            ? dashboardBucketLabel('unknown', t)
+            : agentStateLabel(dashboardCardDisplayState(card))}
         </span>
         <Button
           type="button"

@@ -13,9 +13,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 import { dashboardBucketLabel } from '@/components/dashboard/dashboard-bucket-label'
 
-const DASHBOARD_BUCKET_DOT_CLASS: Record<'working' | 'done' | 'idle', string> = {
+const DASHBOARD_BUCKET_DOT_CLASS: Record<'working' | 'done' | 'idle' | 'unknown', string> = {
   working: 'bg-yellow-500',
   done: 'bg-emerald-500',
+  unknown: 'bg-neutral-500/50',
   idle: 'bg-neutral-500/50'
 }
 
@@ -23,11 +24,11 @@ function DashboardBucketCounts({
   counts,
   showIdle
 }: {
-  counts: Record<DashboardBucket, number>
+  counts: Record<DashboardBucket | 'unknown', number>
   showIdle: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const active = DASHBOARD_BUCKET_ORDER.filter(
+  const active = [...DASHBOARD_BUCKET_ORDER, 'unknown' as const].filter(
     (bucket) => counts[bucket] > 0 && (bucket !== 'idle' || showIdle)
   )
   if (active.length === 0) {
