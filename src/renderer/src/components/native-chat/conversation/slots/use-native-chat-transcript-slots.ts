@@ -14,7 +14,9 @@ import { useShallow } from '@/store/shallow'
 import {
   nativeChatLiveLineYields,
   nativeChatLiveTail,
-  type NativeChatLiveTail
+  nativeChatThoughtTimes,
+  type NativeChatLiveTail,
+  type NativeChatThoughtTimes
 } from '#shared/native-chat/tools/native-chat-live-step'
 import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
@@ -195,6 +197,12 @@ export function useNativeChatTranscriptSlots(
     hostClockOffsetMs: input.hostClockOffsetMs,
     heldUp: retry !== null || Boolean(activityText)
   })
+  const savedThoughtTimes = useMemo(
+    () => nativeChatThoughtTimes(structureRows, turnKeys),
+    [structureRows, turnKeys]
+  )
+  // The same map until a time in it changes, so a save redraws no finished thought.
+  const thoughtTimes = useShallow((times: NativeChatThoughtTimes) => times)(savedThoughtTimes)
   const { startedAt } = liveStep
   const pause = liveTail.kind === 'quiet' ? liveTail.thoughts : NO_THOUGHTS
   const thinking = pause.length > 0 && structureRows[pause.at(-1)!]!.state !== 'completed'
@@ -326,6 +334,7 @@ export function useNativeChatTranscriptSlots(
     liveLine,
     barLine,
     liveStep,
+    thoughtTimes,
     botChat,
     unfoldedForFind,
     quietTurnKeys

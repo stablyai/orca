@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import type { NativeChatToolCallBlock } from '#shared/native-chat/native-chat-types'
 import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
+import type { NativeChatThoughtTimes } from '#shared/native-chat/tools/native-chat-live-step'
 import { useNativeChatElapsedSeconds } from './use-native-chat-elapsed-seconds'
 
 /** A bright copy of a live label's words, seen only in a band sweeping over the muted ones. The label
@@ -34,6 +35,11 @@ export const NativeChatLiveStepContext = createContext<NativeChatLiveStep>({
   startedAt: null
 })
 
+/** Apart from the live step, so a finished thought redraws only when a thought's time changes. */
+export const NativeChatThoughtTimesContext = createContext<NativeChatThoughtTimes | undefined>(
+  undefined
+)
+
 export const NativeChatTextsAppearingContext = createContext(0)
 const CountTextContext = createContext<React.Dispatch<React.SetStateAction<number>> | null>(null)
 
@@ -49,13 +55,19 @@ export function useNativeChatTextAppearing(appearing: boolean): void {
   }, [appearing, count])
 }
 
-export function NativeChatLiveStepScope(props: { step: NativeChatLiveStep; children: ReactNode }) {
+export function NativeChatLiveStepScope(props: {
+  step: NativeChatLiveStep
+  thoughtTimes?: NativeChatThoughtTimes
+  children: ReactNode
+}) {
   const [textsAppearing, setTextsAppearing] = useState(0)
   return (
     <NativeChatLiveStepContext value={props.step}>
       <CountTextContext value={setTextsAppearing}>
         <NativeChatTextsAppearingContext value={textsAppearing}>
-          {props.children}
+          <NativeChatThoughtTimesContext value={props.thoughtTimes}>
+            {props.children}
+          </NativeChatThoughtTimesContext>
         </NativeChatTextsAppearingContext>
       </CountTextContext>
     </NativeChatLiveStepContext>

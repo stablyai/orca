@@ -1,3 +1,4 @@
+import { useContext } from 'react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -10,6 +11,7 @@ import {
 import { NativeChatReasoningBody } from './NativeChatReasoningDisclosure'
 import { NativeChatTimelineRightSlot } from '../events/native-chat-timeline-row'
 import { NativeChatToolRunIcon } from '../../tools/lines/NativeChatToolIcon'
+import { NativeChatThoughtTimesContext } from '../../conversation/turns/NativeChatLiveClock'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import {
   NativeChatReplyRevealsContext,
@@ -44,6 +46,7 @@ export function NativeChatReasoningRow({
   turnIsWorking?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const lasted = useContext(NativeChatThoughtTimesContext)?.get(message.id)
   // Keyed like the live line, so a block opened while it streamed lands open, and windowing keeps it.
   const disclosureKey = nativeChatReasoningDisclosureKey(message.id)
   const disclosure = useNativeChatDisclosure(disclosureKey, false)
@@ -54,7 +57,11 @@ export function NativeChatReasoningRow({
   }
   const label = t('components.native-chat.reasoning', 'Reasoning')
   const headline = translatedHeadline(
-    nativeChatReasoningHeadline(message, { live: turnIsWorking }, t),
+    nativeChatReasoningHeadline(
+      lasted === undefined ? message : { ...message, timestamp: 0, completedAt: lasted },
+      { live: turnIsWorking },
+      t
+    ),
     t
   )
 

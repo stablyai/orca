@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react'
 import { cn } from '@/lib/class-names'
 import { NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS } from './appearance/native-chat-appearance-style'
 
+import type { NativeChatThoughtTimes } from '#shared/native-chat/tools/native-chat-live-step'
 import {
   NativeChatLiveStepScope,
   type NativeChatLiveStep
@@ -13,12 +14,14 @@ export function NativeChatTranscriptColumn({
   className,
   botFindUnfolded,
   liveStep,
+  thoughtTimes,
   children
 }: {
   ref?: Ref<HTMLDivElement>
   className?: string
   botFindUnfolded?: boolean
   liveStep?: NativeChatLiveStep
+  thoughtTimes?: NativeChatThoughtTimes
   children: ReactNode
 }): React.JSX.Element {
   return (
@@ -30,7 +33,9 @@ export function NativeChatTranscriptColumn({
       className={cn(NATIVE_CHAT_TRANSCRIPT_COLUMN_CLASS, className)}
     >
       {liveStep ? (
-        <NativeChatLiveStepScope step={liveStep}>{children}</NativeChatLiveStepScope>
+        <NativeChatLiveStepScope step={liveStep} thoughtTimes={thoughtTimes}>
+          {children}
+        </NativeChatLiveStepScope>
       ) : (
         children
       )}
