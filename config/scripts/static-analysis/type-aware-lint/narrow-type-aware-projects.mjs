@@ -31,6 +31,7 @@ function ambientFiles(root) {
     '--no-recurse-submodules',
     '--untracked',
     '-lF',
+    '--no-color',
     '-e',
     'declare global',
     '-e',
