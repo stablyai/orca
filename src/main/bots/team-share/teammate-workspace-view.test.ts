@@ -279,9 +279,9 @@ describe('a workspace teammate on a shared agent', () => {
     const summarize = (event: z.infer<typeof StreamedEvent>) =>
       `${event.type}:${event.batch?.worktreeId ?? event.worktreeId ?? event.repoId}`
     // The host's own terminals, each in its workspace's host list.
-    runtime.registerPty('p1', HOME)
-    runtime.registerPty('p2', OWNERS)
-    runtime.registerPty('p3', WORKER)
+    runtime.parts.registry.registerPty('p1', HOME)
+    runtime.parts.registry.registerPty('p2', OWNERS)
+    runtime.parts.registry.registerPty('p3', WORKER)
     const events: RuntimeClientEvent[] = [
       { type: 'worktreesChanged', repoId: 'repo-agent' },
       { type: 'worktreesChanged', repoId: 'repo-owner' },
