@@ -93,7 +93,7 @@ const unsavedEditsKeeper =
   (cutover: WslMoveCutover): void =>
     keepWslMoveUnsavedEdits(
       store,
-      runtime.remoteServerLayouts.partitions.overlay,
+      runtime.parts.layout.remoteServerLayouts.partitions.overlay,
       userDataPath,
       cutover
     )
