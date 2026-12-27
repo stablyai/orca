@@ -26,6 +26,21 @@ import { codexDispatchRejection } from './codex-structured-turn-end-settlement'
 
 type TargetedTurnInput = CodexTurnInput & { liveTurnId?: string }
 
+/** The effort carried from `last` to `model`: another model without it runs its own default, if listed. */
+function carriedEffort(
+  last: { model?: string; effort?: string } | undefined,
+  model: string | undefined,
+  models: ReturnType<typeof captureCodexMessageCompilerInputs>['models']
+): string | undefined {
+  if (!last?.effort || last.effort === 'none' || !last.model || last.model === model) {
+    return last?.effort
+  }
+  const listed = models.find((entry) => entry.id === model)
+  return !listed?.efforts?.length || listed.efforts.includes(last.effort)
+    ? last.effort
+    : listed.efforts.find((effort) => effort === listed.defaultEffort)
+}
+
 /** false means correlation capacity refused the send before writing; null turnId means an unnamed answer. */
 export async function startCodexTurn(
   host: CodexTurnHost,
@@ -109,18 +124,15 @@ export async function startCodexTurn(
     const { interactionMode, ...nativeOptions } = requested
     const model = nativeOptions.model ?? previousApplied?.model ?? host.reportedOptions?.model
     const last = previousApplied?.effort ? previousApplied : host.reportedOptions
-    // Another model without the carried effort runs its default; a dropped pick must not bring one back.
-    let carried = inputChoices.effort === undefined ? last?.effort : undefined
-    if (carried && carried !== 'none' && last?.model && model !== last.model) {
-      const listed = compilerInputs.models.find((entry) => entry.id === model)
-      if (listed?.efforts?.length && !listed.efforts.includes(carried)) {
-        carried = listed.efforts.find((effort) => effort === listed.defaultEffort)
-      }
-    }
+    const carried =
+      inputChoices.effort === undefined
+        ? carriedEffort(last, model, compilerInputs.models)
+        : undefined
     const collaborationMode = {
       mode: interactionMode,
       settings: {
         model,
+        // A pick dropped as unsupported must not bring back the thread's earlier effort.
         reasoning_effort: nativeOptions.effort ?? carried ?? null,
         developer_instructions: null
       }
