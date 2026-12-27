@@ -87,7 +87,10 @@ export function buildSidebarOccurrenceSections(args: {
           prGroupOf,
           workspaceStatuses,
           doneLaneOrder: args.doneLaneOrder,
-          showEmptyStatuses: args.showEmptyStatuses,
+          // With no workspaces at all, the list keeps its own empty message.
+          showEmptyStatuses:
+            args.showEmptyStatuses &&
+            natural.length + pinned.length + renderableFolderWorkspaces.length > 0,
           projectIndex,
           displayRootByIdentity: folderBound?.groupingRootByIdentity ?? displayRootByIdentity,
           placeholderRepoIds,
