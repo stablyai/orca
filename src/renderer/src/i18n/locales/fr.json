@@ -37621,7 +37621,7 @@
       "switchBack": "Pour continuer avec {{branch}} dans l’ancien dossier, exécutez-y « git switch {{branch}} » une fois qu’aucun autre dossier ne l’utilise.",
       "branchOnWindowsGit": "Orca a annulé le déplacement, mais n’a pas pu rendre {{branch}} à {{path}} car un dossier a été modifié entre-temps.",
       "noBranchOnWindowsGit": "Orca n’a pas pu annuler complètement le déplacement de {{path}} car un dossier a été modifié entre-temps.",
-      "keptNewFolder": "Orca a annulé le déplacement de {{path}}, mais a conservé le nouveau dossier car des fichiers y ont été ajoutés, modifiés ou étaient en cours d’utilisation."
+      "keptNewFolder": "Orca a annulé le déplacement de {{path}}, mais a conservé le nouveau dossier car des fichiers y ont été ajoutés ou modifiés, ou étaient en cours d’utilisation."
     },
     "first": {
       "distroMissing": "Orca ne trouve pas {{distro}}, il ne peut donc pas déplacer ces espaces de travail : {{paths}}. Rendez {{distro}} de nouveau disponible. Si elle a disparu définitivement, réglez « Runtime du projet » ci-dessus sur Windows.",
