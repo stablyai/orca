@@ -8,6 +8,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   type ComponentProps
@@ -132,11 +133,12 @@ export function MobileSessionBotItemsHost({
     openMobileAutomations,
     nativeChatController,
     openBotPanel,
+    canDockItems,
     itemReturn,
     pageKey
   }
   const actionsRef = useRef(latest)
-  useEffect(() => {
+  useLayoutEffect(() => {
     actionsRef.current = latest
   })
   // What acts on this session (a chat tab, a draft, a sign-in) leaves a pushed page first; docked, it shows beside.
@@ -294,7 +296,14 @@ export function MobileSessionBotItemsHost({
       openBotChatTab(
         itemChatTarget(item, chatId),
         cur,
-        back ? (chat) => cur.itemReturn.rememberItemChat(chat, back) : undefined
+        back
+          ? (chat) => {
+              // The screen may have widened while opening, and Back would replace the docked editor.
+              if (back.only || !actionsRef.current.canDockItems) {
+                cur.itemReturn.rememberItemChat(chat, back)
+              }
+            }
+          : undefined
       )
     },
     []
