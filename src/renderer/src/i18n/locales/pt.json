@@ -24901,7 +24901,6 @@
         "copied": "Copiado",
         "copy": "Copiar mensagem"
       },
-      "scrollMessageToTop": "Rolar esta mensagem para o topo",
       "loadingEarlier": "Carregando…",
       "loadEarlier": "Carregar mensagens anteriores",
       "loadEarlierFailed": "Não foi possível carregar as mensagens anteriores.",
@@ -25187,8 +25186,13 @@
         "notDeliveredSendAgain": "Esta mensagem não foi entregue. Envie-a novamente para continuar.",
         "commandRefused": "Este comando não foi executado.",
         "commandRefusedTryAgain": "Este comando não foi executado. Tente novamente.",
+        "contextFull": "O contexto está cheio.",
+        "contextFullNotFreed": "O contexto está cheio, e a compactação não conseguiu liberar espaço suficiente. Inicie um novo chat ou reduza arquivos de instruções grandes, como CLAUDE.md.",
         "compactionFailed": "Falha na compactação.",
         "compactionFailedQuoted": "Falha na compactação: {{detail}}.",
+        "compactionTooFewMessages": "Falha na compactação: há poucas mensagens anteriores para compactar.",
+        "compactionNotEnoughFreed": "Falha na compactação: não foi possível liberar espaço suficiente.",
+        "compactionMediaTooLarge": "Falha na compactação: as imagens ou os arquivos anexados são grandes demais.",
         "compactionUnconfirmed": "A conclusão da compactação não foi confirmada.",
         "cancelUnconfirmed": "O cancelamento não foi confirmado.",
         "backgroundTaskNotStopped": "A tarefa em segundo plano não foi interrompida.",
@@ -26124,7 +26128,10 @@
           "calendar": {
             "starting_soon": "Reunião começando em breve"
           },
-          "other": "Evento"
+          "other": "Evento",
+          "lark": {
+            "message": "Mensagem"
+          }
         },
         "afterThirtyDays": "Após 30 dias",
         "cancel": "Cancelar",
@@ -26146,7 +26153,8 @@
         "until": "Até {{time}}",
         "updatedAutomation": "Automação atualizada",
         "waiting": "Aguardando",
-        "waitsFor": "Aguarda"
+        "waitsFor": "Aguarda",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Também publica na sua DM com {{bot}}",
@@ -29124,6 +29132,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} ficou sem uso disponível. Você só tem uma conta {{agent}} salva, portanto não há outra conta para alternar.",
+      "noOtherCodexAccount": "{{agent}} ficou sem uso disponível e não há outra conta {{agent}} salva para alternar. A troca automática só muda para contas salvas no Orca, não para “Padrão do sistema”.",
       "allCoolingDown": "Todas as contas {{agent}} salvas ficaram sem uso disponível. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível do {{model}}. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownUnnamedModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível deste modelo. Este chat continuará assim que uma delas for redefinida.",
@@ -29137,7 +29146,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
-      "title": "Trocar de conta automaticamente"
+      "title": "Trocar de conta automaticamente",
+      "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca."
     },
     "pause": {
       "pause": "Pausar conta na troca automática",
@@ -31299,7 +31309,13 @@
         "slackWorkspace_other": "{{count}} workspaces do Slack",
         "linearWorkspace_one": "um espaço de trabalho do Linear",
         "linearWorkspace_many": "{{count}} espaços de trabalho do Linear",
-        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear"
+        "linearWorkspace_other": "{{count}} espaços de trabalho do Linear",
+        "larkGroup_one": "um grupo do Feishu / Lark",
+        "larkApp_one": "um app do Feishu / Lark",
+        "larkGroup_other": "{{count}} grupos do Feishu / Lark",
+        "larkApp_other": "{{count}} apps do Feishu / Lark",
+        "larkGroup_many": "{{count}} grupos do Feishu / Lark",
+        "larkApp_many": "{{count}} apps do Feishu / Lark"
       },
       "newDraft": "Configure uma automação que seja executada quando ",
       "addDraft": "Altere a automação “{{name}}” para que ela também seja executada quando ",
@@ -33579,7 +33595,8 @@
         "linearIssueMoved": "Quando uma issue do Linear for movida",
         "webhookCall": "Quando seu webhook for chamado",
         "gmailNewEmail": "Em um novo e-mail",
-        "calendarStartingSoon": "Antes de uma reunião começar"
+        "calendarStartingSoon": "Antes de uma reunião começar",
+        "larkMessage": "Em uma mensagem do Feishu / Lark"
       },
       "next": "Próximo",
       "openOnPage": "Abrir na página de Automações",
@@ -36309,6 +36326,7 @@
     "loading": "Carregando…",
     "choose": "Escolher…",
     "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticOnceChosen": "Selecione “{{mode}}” novamente em Configurações para atualizar automaticamente: {{clis}}",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",
     "unchanged": "Sem alterações",
