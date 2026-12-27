@@ -1,11 +1,8 @@
 name: Publish Guest Helpers
 
-# Runs after a release is out, never as part of cutting it. Without this file WSL distros keep today's helpers.
+# Publishes only when started by hand. The helpers are switched off, so no app downloads the file.
 # On a pull request it builds and checks the file but never publishes it.
 on:
-  workflow_run:
-    workflows: [Cut Release]
-    types: [completed]
   workflow_dispatch:
     inputs:
       tag:
