@@ -16,10 +16,17 @@ describe('botItemDescriptionSnippet', () => {
   })
 
   it('drops list and heading marks inside blockquotes in the plain preview', () => {
-    const description = ['> - first', '> 1. second', '> # heading', '> > - deep', '- > quote'].join(
-      '\n'
+    const description = [
+      '> - first',
+      '> 1. second',
+      '> # heading',
+      '> > - deep',
+      '- > quote',
+      '- >50% of requests fail'
+    ].join('\n')
+    expect(botItemDescriptionSnippet(description)).toBe(
+      'first second heading deep quote >50% of requests fail'
     )
-    expect(botItemDescriptionSnippet(description)).toBe('first second heading deep quote')
   })
 
   it('keeps the underscores of a dunder name while stripping `__` bold', () => {

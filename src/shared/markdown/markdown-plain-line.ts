@@ -193,9 +193,8 @@ function plainLine(
     (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
   )
     .trim()
-    .replace(/^(?:>[ \t]*)+/, '')
-    .replace(/^(#{1,6}|[-*+]|\d+[.)])(?:\s+|$)/, '')
-    .replace(/^(?:>[ \t]*)+/, '')
+    .replace(/^(?:>(?=[\s>]|$)\s*)+/, '')
+    .replace(/^(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:>(?=[\s>]|$)\s*)*)/, '')
   return inline(unmarked)
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
     .trim()
