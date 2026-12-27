@@ -30,7 +30,7 @@ import {
 import { showShutdownCheckpointFailureToast } from '../shutdown/shutdown-checkpoint-failure-toast'
 import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
 import { createShutdownCheckpointPersist } from '../shutdown/shutdown-checkpoint-persist'
-import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
+import { filesToAskAboutOnClose } from '@/store/slices/editor/closing/files-to-ask-about-on-close'
 import { shutdownBufferCaptures } from '@/store/terminals/sleep/shutdown-buffer-captures'
 import {
   dispatchWindowCloseRequest,
@@ -145,7 +145,8 @@ export function useAppSessionPersistence(): void {
         return snapshots
       },
       buildUiPatch: () => buildActiveViewUnloadPatch(useAppStore.getState()),
-      hasDirtyOpenFiles: () => filesWithUnsavedEdits(useAppStore.getState()).length > 0,
+      // A text the saved session holds survives the fallback, and nothing can save it to its file.
+      hasDirtyOpenFiles: () => filesToAskAboutOnClose(useAppStore.getState()).length > 0,
       // Allow quit fallback too; SIGKILL to escape a blocked quit loses more state (#15352).
       isDegradableShutdownInProgress: () =>
         isIntentionalAppRestartInProgress() || isWindowCloseCheckpointInProgress(),
