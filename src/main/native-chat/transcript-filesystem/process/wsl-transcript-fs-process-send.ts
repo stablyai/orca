@@ -1,5 +1,5 @@
 import type { Serializable } from 'node:child_process'
-import { encodeStructuredValue } from '../../../../shared/runtime/structured-json-codec'
+import { encodeStructuredValue } from '#shared/runtime/structured-json-codec'
 import type {
   WslTranscriptFsProcessCall,
   WslTranscriptFsProcessRequest

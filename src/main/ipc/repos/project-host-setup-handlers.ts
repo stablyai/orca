@@ -148,7 +148,8 @@ export function registerProjectHostSetupHandlers(
       const result =
         parsedHost.kind === 'local'
           ? await addLocalRepoFromPath(store, args.path, args.kind, args.displayName, {
-              preserveExistingKind: true
+              preserveExistingKind: true,
+              keepFolderKind: true
             })
           : parsedHost.kind === 'ssh'
             ? {

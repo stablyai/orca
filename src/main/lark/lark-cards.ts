@@ -21,12 +21,7 @@ import {
   type LarkSettledStatusKind
 } from './lark-progress-cards'
 
-export {
-  LARK_CARD_MAX_BYTES,
-  buildStatusCard,
-  serializedCardByteLength,
-  type LarkCard2
-} from './lark-progress-cards'
+export { buildStatusCard, type LarkCard2 } from './lark-progress-cards'
 
 export type LarkCardButtonOption = {
   id: string
@@ -95,10 +90,13 @@ function withoutTranslations(card: LarkCard2): LarkCard2 {
   return plain
 }
 
+const escapedByteLength = (value: unknown): number =>
+  Buffer.byteLength(JSON.stringify(JSON.stringify(value)))
+
 /** Whole and small enough to send, also once its quotes are escaped inside the request. */
-const cardFits = (card: LarkCard2): boolean =>
+export const cardFits = (card: LarkCard2): boolean =>
   serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES &&
-  Buffer.byteLength(JSON.stringify(JSON.stringify(card))) <= LARK_ESCAPED_CARD_MAX_BYTES
+  escapedByteLength(card) <= LARK_ESCAPED_CARD_MAX_BYTES
 
 /** Translations only on a card that fits with nothing cut; any other is in English, its body cut. */
 function fitCardBodyToLimit(text: string, make: (bodyText: string) => LarkCard2): LarkCard2 {
@@ -235,18 +233,22 @@ export async function buildAnswerCard(input: LarkAnswerInput): Promise<LarkCard2
   return makeCard(elements, undefined, summary)
 }
 
-/** Returns a single Card JSON 2.0 when <=24 KB, else a preview card plus a `reply.md` upload. */
+/** Returns a single Card JSON 2.0 when it fits Feishu / Lark limits, else a preview card plus a `reply.md` upload. */
 export async function prepareAnswerDelivery(input: LarkAnswerInput): Promise<LarkAnswerDelivery> {
   const fullCard = await buildAnswerCard(input)
-  if (serializedCardByteLength(fullCard) <= LARK_CARD_MAX_BYTES) {
+  if (cardFits(fullCard)) {
     return { mode: 'card', card: fullCard }
   }
   const plain = input.plain ?? input.markdown
   const notice = '\n\n*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
   const clipped = () => truncateUtf8(input.markdown, budget).replace(CUT_TAG, '…') + notice
+  // Each card build parses the Markdown again, so cut the text first.
+  while (escapedByteLength(clipped()) > LARK_ESCAPED_CARD_MAX_BYTES && budget > 256) {
+    budget = Math.floor(budget * 0.75)
+  }
   let summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
-  while (serializedCardByteLength(summaryCard) > LARK_CARD_MAX_BYTES && budget > 256) {
+  while (!cardFits(summaryCard) && budget > 256) {
     budget = Math.floor(budget * 0.75)
     summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
   }

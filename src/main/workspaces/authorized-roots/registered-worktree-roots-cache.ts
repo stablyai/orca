@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import {
   findRegisteredWorktreeRoot,
+  findUncheckedWorktreeRepoId,
   hasDirtyRegisteredOwner,
   isRecordedLocalRoot,
   resolveRegisteredRootPath
@@ -177,6 +178,7 @@ export function registerWorktreeRootsForRepo(
   owner.listed = listed
   owner.listedWslDistro = listing.wslDistro
   owner.listedFromSaved = false
+  owner.stoppedDistro = undefined
   pruneCoveredRecoveredRoots(owner.recovered, listed)
   owner.dirty = false
   advanceOwner(owner)
@@ -273,6 +275,27 @@ function refreshRegisteredWorktreeRoots(): void {
       registeredWorktreeRoots.add(root)
     }
   }
+}
+
+/** The stopped distro whose Git alone can confirm the recorded worktree `targetPath` is in; else null. */
+export function stoppedDistroOfUncheckedPath(targetPath: string, store: Store): string | null {
+  synchronizeOwners(store)
+  const distros = new Map<string, string>()
+  for (const { repoId, stoppedDistro } of registeredOwners.values()) {
+    if (stoppedDistro) {
+      distros.set(repoId, stoppedDistro)
+    }
+  }
+  if (distros.size === 0) {
+    return null
+  }
+  const repoId = findUncheckedWorktreeRepoId(
+    resolve(targetPath),
+    distros,
+    [...registeredWorktreeRoots],
+    store
+  )
+  return repoId === null ? null : (distros.get(repoId) ?? null)
 }
 
 export function isRegisteredWorktreePath(targetPath: string, store: Store): Promise<boolean> {

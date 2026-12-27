@@ -1,10 +1,10 @@
-import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   automationRunFailure,
   type AutomationRunFailureCodeFields
-} from '../../../shared/automations/history/automation-run-failure-copy'
-import { refusalIsTransientStartFailure } from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/automations/history/automation-run-failure-copy'
+import { refusalIsTransientStartFailure } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 
 /** How a run's failed turn ended beyond its outcome: cut before it recorded one, or refused before it opened. */

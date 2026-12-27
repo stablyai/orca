@@ -1,9 +1,8 @@
-import { execFileSync } from 'node:child_process'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import { runCountRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
-import { resolveOxlintInvocation } from '../../../tool-invocation/oxlint-cli-invocation.mjs'
+import { collectCachedOxlintCounts } from '../../structural-scan/cached-oxlint-counts.mjs'
 
 // Ratchet eager top-level Zod schema constructions downward across Main and Shared.
 
@@ -36,13 +35,14 @@ export function countEagerZodSchemas(diagnostics, root = process.cwd()) {
 }
 
 export function collectEagerZodSchemaCounts(root = process.cwd()) {
-  const oxlint = resolveOxlintInvocation(path.resolve(root))
-  const output = execFileSync(
-    oxlint.command,
-    [...oxlint.prefixArgs, '--config', CONFIG_PATH, '--format', 'json', 'src/main', 'src/shared'],
-    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true }
-  )
-  return countEagerZodSchemas(JSON.parse(output).diagnostics, path.resolve(root))
+  return collectCachedOxlintCounts(path.resolve(root), {
+    name: 'eager-zod-schemas-v2',
+    configPath: CONFIG_PATH,
+    pluginPath: 'config/oxlint-plugins/zod-prefer-lazy-schema.mjs',
+    counterPath: import.meta.filename,
+    scanRoots: ['src/main', 'src/shared'],
+    countDiagnostics: countEagerZodSchemas
+  })
 }
 
 export function main(root = process.cwd(), arg = undefined) {
