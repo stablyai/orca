@@ -1,3 +1,5 @@
+import { LarkAppCleanup } from './lark-app-cleanup'
+import { LarkOwnerDmRecovery } from './lark-owner-dm-recovery'
 import { LarkOwnerDmSettingsController } from './lark-owner-dm-settings'
 import { runSerializedByKey } from './lark-topic-turn'
 import { LarkOwnerDmRoutingStore } from './lark-owner-dm-routing-store'
@@ -43,6 +45,8 @@ export class LarkHostService {
   readonly credentialStore: LarkCredentialStore
   private readonly ownerSettings: LarkOwnerDmSettingsController
   private readonly ownerRouting: LarkOwnerDmRoutingStore
+  private readonly ownerRecovery: LarkOwnerDmRecovery
+  private readonly appCleanup: LarkAppCleanup
   readonly stateStore: LarkStateStore
   readonly wsManager: LarkWsManager
   readonly router: LarkRouter
@@ -72,8 +76,31 @@ export class LarkHostService {
       deps.credentialStore ??
       new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
     this.ownerRouting = new LarkOwnerDmRoutingStore(this.credentialStore.path)
+    this.ownerRecovery = new LarkOwnerDmRecovery(this.ownerRouting)
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
+    this.appCleanup = new LarkAppCleanup({
+      credentials: this.credentialStore,
+      getApp: (id) => {
+        const app = this.appsCache.get(id) ?? this.pendingConnections.get(id)
+        return app && this.ownerRecovery.cleanupBinding(app)
+      },
+      listApps: () =>
+        [...this.appsCache.values(), ...this.pendingConnections.values()].map((app) =>
+          this.ownerRecovery.cleanupBinding(app)
+        ),
+      serialize: (id, work) => runSerializedByKey(this.metadataQueues, id, work),
+      teardown: (id) => this.teardownAppMemory(id),
+      discard: async (id, installationId) => {
+        await this.ownerReplies.discard(id, installationId)
+        await this.replies.discard(id, installationId)
+      },
+      removeState: async (id) => {
+        await this.ownerRouting.remove(id)
+        this.stateStore.purgeApp(id)
+      },
+      changed: deps.onStateChanged
+    })
     this.ownerSettings = new LarkOwnerDmSettingsController({
       getApp: (id) => this.appsCache.get(id),
       getBots: deps.getBots,
@@ -87,8 +114,9 @@ export class LarkHostService {
       return app && (this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName)
     }
     this.bridge = new LarkBridge({
-      resolveOwnerDm: (routed) =>
-        resolveLarkOwnerDmRoute(
+      resolveOwnerDm: (routed) => {
+        this.ownerRecovery.validate(routed)
+        return resolveLarkOwnerDmRoute(
           routed,
           () => {
             const app = this.appsCache.get(routed.app.appId)
@@ -113,7 +141,9 @@ export class LarkHostService {
             return app
           },
           deps.ownerDmChats
-        ),
+        )
+      },
+      ownerDmReady: this.ownerRecovery.ready,
       connectionCurrent: (id) => !this.closed && this.isEnabled() && this.clients.has(id),
       conversationAllowed: (id) => this.ownerSettings.conversationAllowed(id),
       seam: deps.seam,
@@ -299,24 +329,11 @@ export class LarkHostService {
       !credential.ownerDmSelection &&
       (!previous ||
         (!previous.installationId && !previous.ownerDmBindingId && !previous.ownerDmSelection))
-    let stored = raw ? await this.ownerRouting.restore(raw) : transient ? credential : null
-    if (stored && raw && stored !== raw) {
-      stored =
-        (await this.credentialStore.updateApp(
-          stored.appId,
-          {
-            ownerDmBindingId: stored.ownerDmBindingId,
-            ownerDmSelection: stored.ownerDmSelection,
-            ownerDmRevision: stored.ownerDmRevision
-          },
-          (entry) =>
-            entry.ownerDmBindingId === undefined &&
-            entry.installationId === stored?.installationId &&
-            entry.ownerOpenId === stored?.ownerOpenId &&
-            entry.botId === stored?.botId &&
-            entry.region === stored?.region
-        )) ?? (await this.credentialStore.getApp(raw.appId))
-    }
+    const stored = raw
+      ? await this.ownerRecovery.load(raw, this.credentialStore)
+      : transient
+        ? credential
+        : null
     if (!stored || !currentEpoch() || this.closed || !this.isEnabled()) {
       return false
     }
@@ -371,31 +388,10 @@ export class LarkHostService {
     return started
   }
 
-  async disconnectApp(appId: string, options: { deleteCredentials?: boolean } = {}): Promise<void> {
-    this.teardownAppMemory(appId)
-    await runSerializedByKey(this.metadataQueues, appId, async () => {
-      await this.ownerReplies.discard(appId)
-      await this.replies.runWithDiscard(appId, async () => {
-        if (options.deleteCredentials) {
-          await this.credentialStore.deleteApp(appId)
-          await this.ownerRouting.remove(appId)
-          this.stateStore.purgeApp(appId)
-        }
-      })
-    })
-    this.deps.onStateChanged?.()
-  }
+  disconnectApp = (appId: string, options?: { deleteCredentials?: boolean }) =>
+    this.appCleanup.disconnect(appId, options)
 
-  async forgetBot(botId: string): Promise<string[]> {
-    const active = [...this.appsCache.values(), ...this.pendingConnections.values()]
-      .filter((app) => app.botId === botId)
-      .map((app) => app.appId)
-    active.forEach((id) => this.teardownAppMemory(id))
-    const stored = await this.credentialStore.getAppsForBot(botId)
-    const ids = [...new Set([...active, ...stored.map((app) => app.appId)])]
-    await Promise.all(ids.map((id) => this.disconnectApp(id, { deleteCredentials: true })))
-    return ids
-  }
+  forgetBot = (botId: string): Promise<string[]> => this.appCleanup.forgetBot(botId)
 
   get domainOverride(): string | undefined {
     return this.deps.domainOverride
@@ -449,7 +445,7 @@ export class LarkHostService {
           this.replies.bind(appId, updated.installationId)
           this.ownerReplies.bind(appId, updated.installationId)
         }
-        this.appsCache.set(appId, updated)
+        this.appsCache.set(appId, this.ownerRecovery.runtime(updated))
         if (cached.ownerDmBindingId !== updated.ownerDmBindingId) {
           void this.bridge.drainReplies(appId)
         }

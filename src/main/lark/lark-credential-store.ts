@@ -202,12 +202,17 @@ export class LarkCredentialStore {
     })
   }
 
-  deleteApp(appId: string): Promise<boolean> {
+  deleteApp(
+    appId: string,
+    expected?: (entry: LarkAppCredential) => boolean,
+    cleanup?: () => Promise<void>
+  ): Promise<boolean> {
     return this.serialized(async () => {
       const map = await this.readMap()
-      if (!(appId in map)) {
+      if (!(appId in map) || (expected && !expected(map[appId]))) {
         return false
       }
+      await cleanup?.()
       delete map[appId]
       await this.writeMap(map)
       return true

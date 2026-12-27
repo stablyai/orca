@@ -112,6 +112,9 @@ export class LarkReplyDrainer {
       return
     }
     const account = larkReplyAccount(appId)
+    if (account.startsWith('lark-owner-dm:') && this.deps.ownerDmReady?.(appId) === false) {
+      return
+    }
     const installationId = this.deps.getInstallationId?.(appId)
     const token = this.drainTokens.get(appId) ?? {}
     this.drainTokens.set(appId, token)

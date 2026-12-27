@@ -1,6 +1,5 @@
 import { sendLocalFiles } from '../local-connectors/outbound-files'
 import { ConnectorActError } from '../runtime/rpc/methods/connectors/connector-act-error'
-import { LarkApiError } from '../lark/lark-rest-client'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -10,7 +9,7 @@ import { LarkCredentialStore } from '../lark/lark-credential-store'
 import { LarkHostService } from '../lark/lark-host-service'
 import { larkConversationExternalId, larkReplyAccount } from '../lark/lark-message-text'
 import { larkOwnerDmContainer } from '../lark/lark-owner-dm-key'
-import { LarkRestClient } from '../lark/lark-rest-client'
+import { LarkApiError, LarkRestClient } from '../lark/lark-rest-client'
 import { LarkStateStore } from '../lark/lark-state-store'
 import { runtimeLarkOwnerDmChats } from '../runtime/integrations/lark-owner-dm-chats'
 import '../runtime/orchestration/db/contract-constants'
@@ -330,7 +329,10 @@ describe('owner DM pairing and reply integrity', () => {
             return await origUploadImg.call(this, input)
           } catch (error) {
             expect(error).toBeInstanceOf(LarkApiError)
-            expect((error as LarkApiError).code).toBe(234001)
+            if (!(error instanceof LarkApiError)) {
+              throw error
+            }
+            expect(error.code).toBe(234001)
             fileUploadsAtRevoke = s.server.uploads.length
             await s.svc.updateAppMetadata(LARK_APP_ID, { ownerOpenId: undefined })
             throw error
@@ -509,10 +511,13 @@ describe('owner DM pairing and reply integrity', () => {
       spy.mockRestore()
       expect(result).toBeInstanceOf(ConnectorActError)
       expect(result).toMatchObject({ code: 'connector_refused' })
-      expect((result as Error).message).toContain('owner pairing')
-      expect((result as Error).message).toContain('do not retry')
-      expect((result as Error).message).toContain('Already posted: report1.txt')
-      expect((result as Error).message).not.toContain('file permissions')
+      if (!(result instanceof ConnectorActError)) {
+        throw new Error('expected file refusal')
+      }
+      expect(result.message).toContain('owner pairing')
+      expect(result.message).toContain('do not retry')
+      expect(result.message).toContain('Already posted: report1.txt')
+      expect(result.message).not.toContain('file permissions')
       expect(posted).toBe(1)
       expect(s.server.ops.filter((op) => op.kind === 'send')).toHaveLength(1)
       await expect(send()).rejects.toMatchObject({ code: 'connector_refused' })

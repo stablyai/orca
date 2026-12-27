@@ -4,6 +4,7 @@ import {
   restrictCredentialFileToOwner
 } from '../credentials/integration-credential-file'
 import { createHash } from 'node:crypto'
+import { rm } from 'node:fs/promises'
 import { LarkCredentialStore, type LarkAppCredential } from './lark-credential-store'
 
 // Older builds rewrite apps.enc without these fields; keep the pairing record outside their schema.
@@ -53,6 +54,7 @@ export class LarkOwnerDmRoutingStore {
   }
 
   async remove(appId: string): Promise<void> {
-    await this.store(appId).deleteApp(appId)
+    const path = this.store(appId).path
+    await inCredentialFileOrder(`${path}.mutation`, () => rm(path, { force: true }))
   }
 }
