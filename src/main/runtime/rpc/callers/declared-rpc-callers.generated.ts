@@ -1072,6 +1072,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
     phone: 'execution-host',
     teammate: { class: 'own', hostWindow: 'none' }
   },
+  'browser.passwordLogin': { phone: 'refused', teammate: 'refused' },
+  'browser.passwordLogins': { phone: 'refused', teammate: 'refused' },
   'browser.pdf': {
     phone: 'refused',
     teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' }
