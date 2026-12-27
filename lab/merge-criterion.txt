@@ -31,3 +31,10 @@ Expected before the start, from 24 jobs of four earlier runs (old counter; a ses
 about 82% on all three. If the PRs really add 5%, it passes 3% of the time.
 With the rule's own 2 jobs only, the interval would be +-9%: equal builds would pass 21% of the time.
 The 1.05 is not widened if the interval comes out wider.
+
+ORDER, approved by the coordinator and written before any build exists:
+  0. If the server's picture count (run 52109548772) shows redundant pictures, they are fixed first. Nothing below starts.
+  1. The rule's own jobs (2 a server) and the typing jobs (2 for each Bun server) run and are judged on their own points.
+  2. The 30 jumps jobs start only if every point except 3c passes there. If another point misses or stays inconclusive, they
+     don't run and the criterion is not met. The literal verdict on 3c from step 1 has no influence on whether they start.
+  3. Work on #86458 always takes CI slots first. The jumps jobs use what is left, at most 4 at once.
