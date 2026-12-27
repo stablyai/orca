@@ -24,7 +24,8 @@ const OPTIONAL_KANA_MARKS = new RegExp(String.raw`(?![\u3099\u309a])${OPTIONAL_M
 // Skips normalizing: a lone kana or Han character already folds to itself.
 const LONE_KANA_OR_HAN = /^[\u3041-\u3096\u30a1-\u30fa\u30fc\u4e00-\u9fff]$/
 // Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
-const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ーｰﾞﾟ\u3099\u309a]`
+// Escaped long-vowel and half-width voicing marks: the orcad bundle must stay ASCII.
+const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u30fc\uff70\uff9e\uff9f\u3099\u309a]`
 const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
 const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{M}\p{N}])+`, 'gu')
 const ASCII_WORD = /[a-z0-9]+/g
@@ -44,7 +45,7 @@ function foldCluster(cluster: string): string {
   const stripped = decomposed.replace(kana ? OPTIONAL_KANA_MARKS : OPTIONAL_MARKS, '')
   // Kana is recomposed so ハ cannot match inside バ; Hangul stays decomposed.
   const joined = kana ? stripped.normalize('NFC') : stripped
-  return joined.toLowerCase().replace(/ς/g, 'σ')
+  return joined.toLowerCase().replaceAll('ς', 'σ')
 }
 
 /** Folds case and accents one character (with its combining marks) at a time, keeping where each came from. */
