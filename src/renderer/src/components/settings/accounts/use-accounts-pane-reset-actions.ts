@@ -4,6 +4,7 @@ import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/obser
 import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getProviderAccountActiveIdForView } from '../../provider-accounts/provider-account-visibility'
 import type { CodexResetConfirmation } from '../../status-bar/accounts/CodexResetCredits'
 import { buildClaudeResetDialogProps } from '../../status-bar/accounts/claude-reset-slots'
@@ -73,18 +74,23 @@ export function useAccountsPaneResetActions(
     codexRateLimits,
     codexRateLimitTarget
   } = model
-  const claudeRateLimits = useAppStore((s) => s.rateLimits.claude)
-  const claudeRateLimitTarget = useAppStore((s) => s.rateLimits.claudeTarget)
-  const liveLocalActiveCodexAccountId = useAppStore(
-    (s) =>
-      s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
-      s.settings?.activeCodexManagedAccountId ??
+  const claudeRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.claude)
+  const claudeRateLimitTarget = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.claudeTarget
+  )
+  const liveLocalActiveCodexAccountId = useAppStoreKey(
+    'settings',
+    (settings) =>
+      settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+      settings?.activeCodexManagedAccountId ??
       null
   )
-  const liveLocalActiveClaudeAccountId = useAppStore(
-    (s) =>
-      s.settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
-      s.settings?.activeClaudeManagedAccountId ??
+  const liveLocalActiveClaudeAccountId = useAppStoreKey(
+    'settings',
+    (settings) =>
+      settings?.activeClaudeManagedAccountIdsByRuntime?.host ??
+      settings?.activeClaudeManagedAccountId ??
       null
   )
   const [activeResetTarget, setActiveResetTarget] = useState<{

@@ -1,6 +1,5 @@
 import {
   getRuntimePathBasename,
-  isPathInsideOrEqual,
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison,
   resolveRuntimePath
@@ -13,8 +12,7 @@ import type { SessionSearchScopeCatalog } from './session-search-scope-catalog'
 type ScopeRepo = SessionSearchScopeCatalog['repos'][number]
 
 export class ScopePathSet {
-  private readonly seen = new Set<string>()
-  private readonly entries: string[] = []
+  private readonly entries = new Map<string, string>()
 
   add(value: string | null | undefined): void {
     const trimmed = value?.trim()
@@ -22,19 +20,35 @@ export class ScopePathSet {
       return
     }
     const key = normalizeRuntimePathForComparison(trimmed)
-    if (this.seen.has(key)) {
-      return
+    if (!this.entries.has(key)) {
+      this.entries.set(key, trimmed)
     }
-    this.seen.add(key)
-    this.entries.push(trimmed)
   }
 
   // Prefix matching makes contained paths redundant SQL ranges.
   folded(): string[] {
-    return this.entries.filter(
-      (candidate) =>
-        !this.entries.some((other) => other !== candidate && isPathInsideOrEqual(other, candidate))
-    )
+    const paths: string[] = []
+    for (const [key, path] of this.entries) {
+      if (!this.hasListedAncestor(key)) {
+        paths.push(path)
+      }
+    }
+    return paths
+  }
+
+  // Probe the path's own prefixes; comparing every pair of roots is quadratic in a large folder group.
+  private hasListedAncestor(key: string): boolean {
+    for (let slash = key.indexOf('/'); slash !== -1; slash = key.indexOf('/', slash + 1)) {
+      if (this.entries.has(key.slice(0, slash))) {
+        return true
+      }
+      // Filesystem and drive roots keep their slash.
+      const root = key.slice(0, slash + 1)
+      if (root !== key && (root === '/' || /^[a-z]:\/$/i.test(root)) && this.entries.has(root)) {
+        return true
+      }
+    }
+    return false
   }
 }
 

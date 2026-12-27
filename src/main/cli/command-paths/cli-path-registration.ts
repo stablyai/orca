@@ -1,22 +1,54 @@
 import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
-import { CliCommandInstallation } from '../installation/cli-command-installation'
+import {
+  isWindowsPackagedBundledCommand,
+  type CliInstallEnvironment
+} from '../installation/cli-install-environment'
 import { isWindowsUserPathPermissionError } from '../installation/cli-install-errors'
+import type { CliInstallerOptions } from '../installation/cli-installer-contracts'
+import { writeWindowsUserPath } from '../installation/cli-privileged-processes'
 import { samePathEntry, splitPathEntries } from './cli-install-path-format'
+import {
+  invalidateWindowsUserPathRegistryCache,
+  readFreshWindowsUserPathRegistry,
+  readWindowsUserPathRegistry,
+  type WindowsUserPathReadResult
+} from './windows-user-path-registry'
 
-export class CliPathRegistration extends CliCommandInstallation {
-  protected async probePathConfiguration(
+/** Whether the command's folder is on PATH, and its entry in the Windows user PATH. */
+export class CliPathRegistration {
+  private readonly readUserPath: () => Promise<WindowsUserPathReadResult>
+  private readonly readUserPathForChange: () => Promise<WindowsUserPathReadResult>
+  private readonly writeUserPath: (value: string, expandable: boolean) => Promise<void>
+  private readonly invalidateUserPathCache: () => void
+  private readonly windowsEnvironment: NodeJS.ProcessEnv
+
+  constructor(
+    private readonly environment: CliInstallEnvironment,
+    options: CliInstallerOptions
+  ) {
+    this.readUserPath = options.userPathReader ?? readWindowsUserPathRegistry
+    this.readUserPathForChange =
+      options.userPathMutationReader ?? options.userPathReader ?? readFreshWindowsUserPathRegistry
+    this.writeUserPath = options.userPathWriter ?? writeWindowsUserPath
+    this.invalidateUserPathCache =
+      options.userPathCacheInvalidator ?? invalidateWindowsUserPathRegistryCache
+    this.windowsEnvironment = options.windowsEnvironment ?? process.env
+  }
+
+  async probePathConfiguration(
     pathDirectory: string
   ): Promise<{ configured: boolean | null; detail: string | null }> {
-    if (this.platform !== 'win32') {
+    if (this.environment.platform !== 'win32') {
       return {
-        configured: splitPathEntries(this.platform, this.processPathEnv ?? '').some((entry) =>
-          samePathEntry(this.platform, entry, pathDirectory)
-        ),
+        configured: splitPathEntries(
+          this.environment.platform,
+          this.environment.processPathEnv ?? ''
+        ).some((entry) => samePathEntry(this.environment.platform, entry, pathDirectory)),
         detail: null
       }
     }
 
-    const result = await this.userPathReader()
+    const result = await this.readUserPath()
     if (result.state === 'unknown') {
       return { configured: null, detail: result.detail }
     }
@@ -28,14 +60,14 @@ export class CliPathRegistration extends CliCommandInstallation {
     }
   }
 
-  protected withPathInfo(
+  withPathInfo(
     status: CliInstallStatus,
     pathDirectory: string,
     pathProbe: { configured: boolean | null; detail: string | null }
   ): CliInstallStatus {
     const { configured: pathConfigured } = pathProbe
     if (
-      this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath) &&
+      isWindowsPackagedBundledCommand(this.environment, status.commandPath, status.launcherPath) &&
       status.state === 'installed' &&
       pathConfigured === false
     ) {
@@ -81,13 +113,13 @@ export class CliPathRegistration extends CliCommandInstallation {
       pathDirectory,
       pathConfigured,
       detail:
-        this.platform === 'linux'
+        this.environment.platform === 'linux'
           ? `${status.commandPath} is registered, but ${pathDirectory} is not on PATH for this shell.`
           : `${status.commandPath} is registered. Restart your shell if the command is not visible yet.`
     }
   }
 
-  protected async ensureWindowsPathEntry(pathDirectory: string): Promise<void> {
+  async ensureWindowsPathEntry(pathDirectory: string): Promise<void> {
     const current = await this.readWindowsUserPathForMutation()
     const entries = splitPathEntries('win32', current.value)
     if (
@@ -98,11 +130,16 @@ export class CliPathRegistration extends CliCommandInstallation {
       return
     }
     entries.push(pathDirectory)
-    await this.writeWindowsUserPathEntry(entries.join(';'), pathDirectory, 'add')
+    await this.writeWindowsUserPathEntry(
+      entries.join(';'),
+      current.expandable,
+      pathDirectory,
+      'add'
+    )
   }
 
-  protected async removeWindowsPathEntry(pathDirectory: string): Promise<void> {
-    if (this.platform !== 'win32') {
+  async removeWindowsPathEntry(pathDirectory: string): Promise<void> {
+    if (this.environment.platform !== 'win32') {
       return
     }
     const current = await this.readWindowsUserPathForMutation()
@@ -114,14 +151,19 @@ export class CliPathRegistration extends CliCommandInstallation {
     if (nextEntries.length === entries.length) {
       return
     }
-    await this.writeWindowsUserPathEntry(nextEntries.join(';'), pathDirectory, 'remove')
+    await this.writeWindowsUserPathEntry(
+      nextEntries.join(';'),
+      current.expandable,
+      pathDirectory,
+      'remove'
+    )
   }
 
-  protected async readWindowsUserPathForMutation(): Promise<{
+  private async readWindowsUserPathForMutation(): Promise<{
     value: string | null
     expandable: boolean
   }> {
-    const result = await this.userPathMutationReader()
+    const result = await this.readUserPathForChange()
     if (result.state === 'success') {
       return { value: result.value, expandable: result.expandable }
     }
@@ -130,14 +172,15 @@ export class CliPathRegistration extends CliCommandInstallation {
   }
 
   // Why: raw PowerShell errors reach the UI, so translate denied PATH writes (keeping the original as cause).
-  protected async writeWindowsUserPathEntry(
+  private async writeWindowsUserPathEntry(
     value: string,
+    expandable: boolean,
     pathDirectory: string,
     action: 'add' | 'remove'
   ): Promise<void> {
     try {
-      await this.userPathWriter(value)
-      this.userPathCacheInvalidator()
+      await this.writeUserPath(value, expandable)
+      this.invalidateUserPathCache()
     } catch (error) {
       if (!isWindowsUserPathPermissionError(error)) {
         throw error

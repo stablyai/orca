@@ -190,7 +190,11 @@ export async function installLocalExtractedSkillPackage(
     if (!skillInstallReplacementAllowed(state, input)) {
       return skillInstallConflictResult(input.operationId, extracted.manifest, state)
     }
-    await dependencies.placementTransaction?.prepare(previous, receipt)
+    const destinationExists = await skillInstallPathExists(canonicalPath)
+    const backupDigest = 'digest' in state ? (state.digest ?? null) : null
+    if (destinationExists && !backupDigest) {
+      return skillInstallConflictResult(input.operationId, extracted.manifest, state)
+    }
     throwIfCancelled(input.signal)
     const transactionId = randomUUID()
     const stagingPath = join(
@@ -201,11 +205,6 @@ export async function installLocalExtractedSkillPackage(
       input.destinationRoot,
       `.${extracted.manifest.name}.orca-backup-${transactionId}`
     )
-    const destinationExists = await skillInstallPathExists(canonicalPath)
-    const backupDigest = 'digest' in state ? (state.digest ?? null) : null
-    if (destinationExists && !backupDigest) {
-      return skillInstallConflictResult(input.operationId, extracted.manifest, state)
-    }
     journal = {
       schemaVersion: 1,
       operation: 'install',
@@ -220,7 +219,10 @@ export async function installLocalExtractedSkillPackage(
       receipt
     }
     const statePath = skillInstallJournalPath(input.stateDirectory, canonicalPath)
+    // Why: the install journal must exist first so its recovery retires any placement journal.
     await writeSkillStateFile(statePath, journal)
+    await dependencies.placementTransaction?.prepare(previous, receipt)
+    throwIfCancelled(input.signal)
     await filesystem.rename(join(extracted.extractionPath, 'skill'), stagingPath)
     throwIfCancelled(input.signal)
     const commitState = await inspectSkillCanonicalState({

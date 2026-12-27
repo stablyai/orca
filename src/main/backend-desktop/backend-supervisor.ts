@@ -1,5 +1,8 @@
 import { app, ipcMain, type IpcMainEvent, type UtilityProcess, type WebContents } from 'electron'
-import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
+import type {
+  BackendPortRpc,
+  BackendPortRpcCallOptions
+} from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_PORT_REQUEST,
   BACKEND_STALL_REPORT,
@@ -7,14 +10,13 @@ import {
   type BackendConnectionState,
   type BackendSupervisorRole
 } from '../../shared/backend/backend-service-contract'
-import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../shared/backend/desktop-core-owner-switch'
+import { isDesktopCoreOwnerBackend } from '../../shared/backend/desktop-core-owner-switch'
 import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-managed-event-window'
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
   backendDocumentRole,
   BackendIdleStopTimer,
   listBackendWindows,
-  stopBackendUtilityChild,
   terminateBackendChild
 } from './backend-desktop-capabilities'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
@@ -26,7 +28,6 @@ import {
 import type { UsageWorktreeSource } from '../usage/worktree-attribution/usage-worktree-metadata'
 
 export { captureBackendBootstrap } from './backend-bootstrap'
-export type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { capturedBootstrap } from './backend-bootstrap'
 import { spawnBackendChild } from './backend-supervisor-child'
 
@@ -40,7 +41,7 @@ export class BackendSupervisor {
   private ready: Promise<void> | null = null
   private disposeFailedStartup?: () => boolean
   private desiredRunning = true
-  private exited: Promise<void> = Promise.resolve()
+  private stopChild: ((deadlineMs: number) => Promise<void>) | null = null
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(5 * 60_000, Date.now)
   private incarnation: string | undefined
@@ -61,18 +62,19 @@ export class BackendSupervisor {
   }
 
   constructor(
-    private readonly store: UsageWorktreeSource,
+    private readonly store: UsageWorktreeSource | null,
     private readonly options?: BackendSupervisorOptions
   ) {
     if (!capturedBootstrap) {
       throw new Error('Backend paths were not captured during preflight.')
     }
-    this.role = options?.role ?? (ORCA_DESKTOP_CORE_OWNER_IS_BACKEND ? 'runtime' : 'usage')
+    this.role = options?.role ?? (isDesktopCoreOwnerBackend() ? 'runtime' : 'usage')
     this.documents = new BackendDocumentPortBroker({
+      tracksTerminalWindows: this.role === 'runtime',
       isDesiredRunning: () => this.desiredRunning,
       onActivity: () => this.idleStop.clear(),
-      onDocumentRetired: (id) => {
-        this.child?.postMessage({ type: 'retire', document: id })
+      onDocumentRetired: (id, reason) => {
+        this.child?.postMessage({ type: 'retire', document: id, reason })
         this.scheduleIdleStopIfUnused()
       },
       acquireReady: (admittedPurpose) => ({
@@ -106,15 +108,10 @@ export class BackendSupervisor {
     }
   }
 
-  getConnectionState(): BackendConnectionState {
-    return this.connectionTracker.current
-  }
-  onConnectionStateChanged(listener: (state: BackendConnectionState) => void): () => void {
-    return this.connectionTracker.onChange(listener)
-  }
-  restart(): Promise<void> {
-    return this.ensureReady(true)
-  }
+  getConnectionState = (): BackendConnectionState => this.connectionTracker.current
+  onConnectionStateChanged = (listener: (state: BackendConnectionState) => void): (() => void) =>
+    this.connectionTracker.onChange(listener)
+  restart = (): Promise<void> => this.ensureReady(true)
 
   automationClient(provider: 'claudeUsage' | 'codexUsage'): AutomationUsageClient {
     return {
@@ -126,17 +123,35 @@ export class BackendSupervisor {
     }
   }
 
-  async callControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown> {
+  /** Forwards a runtime call without resetting crash backoff or bypassing the give-up cap. */
+  callRuntimeControl = (
+    method: string,
+    params: unknown,
+    signal?: AbortSignal,
+    options?: BackendPortRpcCallOptions
+  ): Promise<unknown> => this.invokeControl(method, params, signal, false, options)
+  callControl = (method: string, params: unknown, signal?: AbortSignal): Promise<unknown> =>
+    this.invokeControl(method, params, signal, true)
+  private async invokeControl(
+    method: string,
+    params: unknown,
+    signal: AbortSignal | undefined,
+    ensureStart: boolean,
+    options?: BackendPortRpcCallOptions
+  ): Promise<unknown> {
     this.idleStop.clear()
     this.activeControlCalls += 1
     try {
-      const ready = this.ensureReady(true)
+      const ready = ensureStart ? this.ensureReady(true) : this.ready
       const control = this.control
+      if (!ready) {
+        throw new Error(backendRoleMessages(this.role).disconnected)
+      }
       await ready
       if (!this.desiredRunning || !control || this.control !== control) {
         throw new Error(backendRoleMessages(this.role).disconnected)
       }
-      return await control.call(method, params, signal)
+      return await control.call(method, params, signal, options)
     } finally {
       this.activeControlCalls -= 1
       this.scheduleIdleStopIfUnused()
@@ -144,11 +159,8 @@ export class BackendSupervisor {
   }
 
   private clearChildState(): void {
-    this.child = null
-    this.control = null
-    this.incarnation = undefined
-    this.ready = null
-    this.disposeFailedStartup = undefined
+    this.child = this.control = this.ready = this.stopChild = null
+    this.incarnation = this.disposeFailedStartup = undefined
   }
 
   private isUnused(): boolean {
@@ -182,20 +194,14 @@ export class BackendSupervisor {
       app.off('render-process-gone', this.retireRenderer)
       clearTimeout(this.restartTimer)
       this.restartTimer = undefined
-      const child = this.child
+      const stopChild = this.stopChild
       this.connectionTracker.dispose()
       this.documents.retireAll()
       if (this.role === 'runtime') {
         ipcMain.off?.(BACKEND_STALL_REPORT, this.onStallReport)
       }
       ipcMain.removeHandler(BACKEND_PORT_REQUEST)
-      await stopBackendUtilityChild({
-        child,
-        control: this.control,
-        exited: this.exited,
-        isCurrentChild: (candidate) => this.child === candidate,
-        deadlineMs: ORCAD_SHUTDOWN_DEADLINE_MS + 1_000
-      })
+      await stopChild?.(ORCAD_SHUTDOWN_DEADLINE_MS + 1_000)
     })()
     return this.stopping
   }
@@ -269,7 +275,7 @@ export class BackendSupervisor {
     this.child = spawned.child
     this.control = spawned.control
     this.ready = spawned.ready
-    this.exited = spawned.exited
+    this.stopChild = spawned.stop
     const phase = this.connectionTracker.current.phase
     if (phase === 'stopped' || phase === 'unavailable') {
       this.connectionTracker.update(

@@ -5,6 +5,7 @@ import {
   capturePtyTreeMemoryAtIncident,
   renamePtyTreeMemoryDetails
 } from '../../crash-reporting/memory/pre-gone-pty-tree-memory'
+import { UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS } from './unresponsive-transition-trace'
 
 /** Windows killed/exit1 cannot identify Task Manager, EDR or Orca as the cause. Retain prior hang/load state to distinguish users terminating a frozen app from unexplained external kills. */
 export type RendererLivenessAtDeath = {
@@ -27,8 +28,6 @@ export type RendererLivenessTracker = {
   takeAtRendererGone: () => RendererLivenessAtDeath
 }
 
-// Coalesce hang flapping so it cannot evict the 30-entry breadcrumb ring.
-const UNRESPONSIVE_CRUMB_MIN_INTERVAL_MS = 60_000
 const PROLONGED_UNRESPONSIVE_MS = 30_000
 
 export function trackRendererLivenessAtDeath(

@@ -1,3 +1,5 @@
+import { getGoverningTeamCapabilities } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
 import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import type {
@@ -5,7 +7,9 @@ import type {
   OrcaProfileListState,
   OrcaProfileSummary
 } from '../../../shared/orca-profiles/orca-profiles'
+import { sanitizeProfileName } from '../profile-index-schema'
 import { loadOrCreateProfileIndex, writeProfileIndex } from '../profile-index-store'
+import { retainAgentCliLock, hasPendingAgentCliLock } from './profile-agent-cli-lock'
 import { getOrcaProfileDirectory, getOrcaProfileIndexPath } from '../profile-storage-paths'
 import {
   artifactCloudCleanupNeedsCommit,
@@ -18,13 +22,28 @@ export type CreateCloudLinkedOrcaProfileRecordResult = OrcaProfileListState & {
   profile: OrcaProfileSummary
 }
 
-function sanitizeProfileName(value: unknown, fallback: string): string {
-  const trimmed = typeof value === 'string' ? value.trim() : ''
-  return (trimmed || fallback).slice(0, 80)
-}
-
 function profileInitial(name: string): string {
   return (name.match(/[A-Za-z0-9]/)?.[0] ?? 'C').toUpperCase()
+}
+
+function withAgentCliLock(
+  profileId: string,
+  cloud: OrcaProfileCloudSummary,
+  caps?: OrcaCloudCapabilities,
+  previous?: OrcaProfileCloudSummary
+): OrcaProfileCloudSummary {
+  const { lastAgentCliLock: _ignored, ...summary } = cloud
+  const { userId, cloudProfileId } = summary
+  const prior =
+    previous?.userId === userId && previous.cloudProfileId === cloudProfileId
+      ? previous.lastAgentCliLock
+      : undefined
+  const team = getGoverningTeamCapabilities(caps)
+  if (caps?.refreshedAtSource !== 'server' || (caps.flags.team_settings && !team)) {
+    return prior ? { ...summary, lastAgentCliLock: prior } : summary
+  }
+  const mode = team ? (team.teamPolicy?.agentCliUpdateMode ?? 'unknown') : 'not_governed'
+  return { ...summary, lastAgentCliLock: { profileId, userId, cloudProfileId, mode } }
 }
 
 function toCloudLinkedProfile(
@@ -64,17 +83,27 @@ function reconcileCurrentArtifactCloudCleanup(
   completeArtifactCloudCleanupIfCommitted(profileId, userDataPath, currentCloud)
 }
 
-export function createCloudLinkedOrcaProfileRecord(
+export async function createCloudLinkedOrcaProfileRecord(
   cloud: OrcaProfileCloudSummary,
-  args: { name?: string },
-  userDataPath: string
-): CreateCloudLinkedOrcaProfileRecordResult {
+  args: { name?: string; capabilities?: OrcaCloudCapabilities },
+  userDataPath: string,
+  saveSession: (profileId: string) => void,
+  initialize?: (profileId: string) => void | Promise<void>
+): Promise<CreateCloudLinkedOrcaProfileRecordResult> {
+  const id = `cloud-${randomUUID()}`
+  // The cloud already issued this profile, so a local setup failure must not discard it.
+  let initializationFailure: { error: unknown } | undefined
+  try {
+    await initialize?.(id)
+  } catch (error) {
+    initializationFailure = { error }
+  }
   const index = loadOrCreateProfileIndex(userDataPath)
   const now = Date.now()
   const fallbackName = cloud.activeOrgName ?? cloud.displayName ?? cloud.email
   const name = sanitizeProfileName(args.name, fallbackName)
   const profile: OrcaProfileSummary = {
-    id: `cloud-${randomUUID()}`,
+    id,
     name,
     avatar: {
       kind: 'initials',
@@ -85,7 +114,7 @@ export function createCloudLinkedOrcaProfileRecord(
     createdAt: now,
     updatedAt: now,
     lastOpenedAt: now,
-    cloud
+    cloud: withAgentCliLock(id, cloud, args.capabilities)
   }
   const nextIndex = {
     ...index,
@@ -93,6 +122,10 @@ export function createCloudLinkedOrcaProfileRecord(
   }
   mkdirSync(getOrcaProfileDirectory(profile.id, userDataPath), { recursive: true })
   writeProfileIndex(getOrcaProfileIndexPath(userDataPath), nextIndex)
+  saveSession(id)
+  if (initializationFailure) {
+    throw initializationFailure.error
+  }
   return {
     activeProfileId: nextIndex.activeProfileId,
     profiles: nextIndex.profiles,
@@ -102,51 +135,73 @@ export function createCloudLinkedOrcaProfileRecord(
 
 export function linkOrcaProfileToCloud(
   profileId: string,
-  cloud: OrcaProfileCloudSummary,
-  userDataPath: string
+  cloud: OrcaProfileCloudSummary | undefined,
+  userDataPath: string,
+  caps?: OrcaCloudCapabilities,
+  options?: { recordUnexpectedSignout?: boolean }
 ): OrcaProfileListState {
   const index = loadOrCreateProfileIndex(userDataPath)
-  const currentProfile = index.profiles.find((profile) => profile.id === profileId)
-  if (!currentProfile) {
+  const current = index.profiles.find((profile) => profile.id === profileId)
+  if (!current) {
     throw new Error('unknown_orca_profile')
   }
-  reconcileCurrentArtifactCloudCleanup(profileId, userDataPath, currentProfile.cloud)
-  const cleanupNeedsCommit = artifactCloudCleanupNeedsCommit(profileId, userDataPath, cloud)
-  const now = Date.now()
-  let found = false
-  let cloudIdentityChanged = false
-  const profiles = index.profiles.map((profile) => {
-    if (profile.id !== profileId) {
-      return profile
+  const existing = current.cloud
+  const target = cloud ?? existing
+  if (!target) {
+    return index
+  }
+  const withLock = withAgentCliLock(profileId, target, caps, existing)
+  const recordUnexpectedSignout = !cloud && options?.recordUnexpectedSignout === true
+  const existingSignoutEventId = existing?.unexpectedSignoutEventId || undefined
+  const linked = recordUnexpectedSignout
+    ? { ...withLock, unexpectedSignoutEventId: existingSignoutEventId ?? randomUUID() }
+    : withLock
+  const indexPath = getOrcaProfileIndexPath(userDataPath)
+  if (
+    !cloud &&
+    (!recordUnexpectedSignout || existingSignoutEventId !== undefined) &&
+    linked.lastAgentCliLock?.mode === existing?.lastAgentCliLock?.mode &&
+    !hasPendingAgentCliLock(indexPath, profileId)
+  ) {
+    return index
+  }
+  let cleanup = false
+  if (cloud) {
+    reconcileCurrentArtifactCloudCleanup(profileId, userDataPath, existing)
+    cleanup =
+      artifactCloudCleanupNeedsCommit(profileId, userDataPath, cloud) ||
+      Boolean(
+        existing &&
+        (existing.userId !== cloud.userId ||
+          existing.cloudProfileId !== cloud.cloudProfileId ||
+          (existing.activeOrgId ?? '') !== (cloud.activeOrgId ?? ''))
+      )
+    if (cleanup) {
+      prepareArtifactCloudCleanup(profileId, userDataPath, cloud)
     }
-    found = true
-    cloudIdentityChanged = Boolean(
-      profile.cloud &&
-      (profile.cloud.userId !== cloud.userId ||
-        profile.cloud.cloudProfileId !== cloud.cloudProfileId ||
-        (profile.cloud.activeOrgId ?? '') !== (cloud.activeOrgId ?? ''))
-    )
-    return toCloudLinkedProfile(profile, cloud, now)
-  })
-  if (!found) {
-    throw new Error('unknown_orca_profile')
   }
-  if (cloudIdentityChanged || cleanupNeedsCommit) {
-    prepareArtifactCloudCleanup(profileId, userDataPath, cloud)
+  const updated = cloud
+    ? toCloudLinkedProfile(current, linked, Date.now())
+    : { ...current, cloud: linked }
+  const profiles = index.profiles.map((profile) => (profile === current ? updated : profile))
+  try {
+    writeProfileIndex(indexPath, { ...index, profiles })
+  } catch (error) {
+    if (linked.lastAgentCliLock) {
+      retainAgentCliLock(
+        indexPath,
+        current,
+        linked.lastAgentCliLock,
+        profileId === index.activeProfileId
+      )
+    }
+    throw error
   }
-  const nextIndex = {
-    ...index,
-    profiles
-  }
-  writeProfileIndex(getOrcaProfileIndexPath(userDataPath), nextIndex)
-  if (cloudIdentityChanged || cleanupNeedsCommit) {
+  if (cleanup) {
     commitArtifactCloudCleanup(profileId, userDataPath, cloud)
     completeArtifactCloudCleanupIfCommitted(profileId, userDataPath, cloud)
   }
-  return {
-    activeProfileId: nextIndex.activeProfileId,
-    profiles: nextIndex.profiles
-  }
+  return { activeProfileId: index.activeProfileId, profiles }
 }
 
 export function unlinkOrcaProfileFromCloud(

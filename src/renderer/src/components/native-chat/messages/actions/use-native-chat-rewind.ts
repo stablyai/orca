@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { ConfirmationDialogContextValue } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
 import type {
   AgentSessionRewindCheckpointAvailability,
@@ -23,7 +23,8 @@ import type {
   CaptureStructuredAgentSessionPresentation,
   StructuredAgentSessionWriteOutcome
 } from '../../session/structured/writes/use-structured-agent-session-mutate'
-import { returnMessageToComposer } from '../../session/structured/delivery/structured-agent-session-message-hand-back'
+import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { returnMessageToComposer } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-hand-back'
 import type { NativeChatRewindSurface } from './use-native-chat-rewind-host'
 
 export type RewindInput = Omit<
@@ -65,11 +66,15 @@ export function useNativeChatRewind(input: RewindInput) {
         notify,
         ...(scope
           ? {
-              returnToComposer: (
-                itemId: string,
-                blocks: Parameters<typeof returnMessageToComposer>[2]
-              ) => {
-                returnMessageToComposer(scope, `rewound-${itemId}`, blocks)
+              returnToComposer: (itemId: string, message: AgentJournalMessageItem) => {
+                returnMessageToComposer(
+                  scope,
+                  `rewound-${itemId}`,
+                  message.blocks,
+                  undefined,
+                  undefined,
+                  message.skills
+                )
               }
             }
           : {})

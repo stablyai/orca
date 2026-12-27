@@ -1,3 +1,5 @@
+import { codexLoginFields } from '../credentials/saved-codex-user'
+import { replaceCodexAuth } from '../../codex/structured/launch/codex-auth-epoch'
 import { randomUUID } from 'node:crypto'
 import { copyFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -45,6 +47,10 @@ type CodexAccountRegistrationDependencies = {
   managedHomePaths: CodexManagedHomePath
   managedHomes: CodexManagedHomeLifecycle
   login: (managedHomePath: string) => Promise<void>
+  onAccountReauthenticated?: (account: {
+    accountId: string
+    codexHome: string
+  }) => Promise<void> | void
 }
 
 const REAUTH_STAGING_DIR_NAME = '.orca-reauth-login'
@@ -108,10 +114,8 @@ export class CodexAccountRegistration {
     const managedHomePath =
       await this.dependencies.managedHomePaths.ensureForReauthentication(account)
     const accountTarget = getCodexSelectionTargetForAccount(account)
-    const selectedAccountId = getSelectedCodexAccountIdForTarget(
-      this.dependencies.store.getSettings(),
-      accountTarget
-    )
+    const initialSettings = this.dependencies.store.getSettings()
+    const selectedAccountId = getSelectedCodexAccountIdForTarget(initialSettings, accountTarget)
     // Capture activation intent before login; background polling can clear selection while OAuth is open.
     const activateAfterLogin =
       options?.activateIfSelectionWasEmpty === true && selectedAccountId === null
@@ -123,29 +127,24 @@ export class CodexAccountRegistration {
     )
     await this.loginThroughStagingHome(managedHomePath, account.id, login)
     const identity = await this.dependencies.readIdentityFromHome(managedHomePath, account.id)
-    if (!identity.email) {
-      throw new Error('Codex login completed, but Orca could not resolve the account email.')
-    }
 
     const settings = this.dependencies.store.getSettings()
     const now = Date.now()
+    const loginFields = codexLoginFields(identity, now)
     const updatedAccounts = settings.codexManagedAccounts.map((entry) =>
-      entry.id === accountId
-        ? {
-            ...entry,
-            email: identity.email!,
-            providerAccountId: identity.providerAccountId,
-            workspaceLabel: identity.workspaceLabel,
-            workspaceAccountId: identity.workspaceAccountId,
-            updatedAt: now,
-            lastAuthenticatedAt: now
-          }
-        : entry
+      entry.id === accountId ? { ...entry, ...loginFields, updatedAt: now } : entry
     )
+    const currentSelection = normalizeCodexRuntimeSelection(settings)
     const activeSelection = setSelectedCodexAccountIdForTarget(
-      normalizeCodexRuntimeSelection(settings),
+      !activateAfterLogin && !currentSelection.hostPick
+        ? {
+            ...currentSelection,
+            hostPick: normalizeCodexRuntimeSelection(initialSettings).hostPick
+          }
+        : currentSelection,
       activateAfterLogin ? accountId : selectedAccountId,
-      accountTarget
+      accountTarget,
+      activateAfterLogin ? 'person' : undefined
     )
 
     // Restore this runtime's selection while retaining current validation of other runtimes.
@@ -159,6 +158,14 @@ export class CodexAccountRegistration {
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(accountId)
       this.dependencies.runtimeHome.syncForCurrentSelection(accountTarget)
     } finally {
+      try {
+        await this.dependencies.onAccountReauthenticated?.({
+          accountId: account.id,
+          codexHome: managedHomePath
+        })
+      } catch (error: unknown) {
+        console.warn('[codex-accounts] onAccountReauthenticated failed:', error)
+      }
       // Reauthentication can change identity, so refresh quota without reusing the old account cache.
       this.startQuotaRefresh(undefined, accountTarget)
     }
@@ -184,10 +191,12 @@ export class CodexAccountRegistration {
     }
     try {
       await login(stagingHomePath)
-      await this.dependencies.managedHomes.importAuthFromHome(
-        stagingHomePath,
-        managedHomePath,
-        accountId
+      await replaceCodexAuth(managedHomePath, () =>
+        this.dependencies.managedHomes.importAuthFromHome(
+          stagingHomePath,
+          managedHomePath,
+          accountId
+        )
       )
     } finally {
       try {
@@ -219,23 +228,16 @@ export class CodexAccountRegistration {
       managedHome.managedHomePath,
       accountId
     )
-    if (!identity.email) {
-      throw new Error('Codex login completed, but Orca could not resolve the account email.')
-    }
     const now = Date.now()
     const account: CodexManagedAccount = {
       id: accountId,
-      email: identity.email,
+      ...codexLoginFields(identity, now),
       managedHomePath: managedHome.managedHomePath,
       managedHomeRuntime: managedHome.managedHomeRuntime,
       wslDistro: managedHome.wslDistro,
       wslLinuxHomePath: managedHome.wslLinuxHomePath,
-      providerAccountId: identity.providerAccountId,
-      workspaceLabel: identity.workspaceLabel,
-      workspaceAccountId: identity.workspaceAccountId,
       createdAt: now,
-      updatedAt: now,
-      lastAuthenticatedAt: now
+      updatedAt: now
     }
 
     const settings = this.dependencies.store.getSettings()
@@ -247,7 +249,8 @@ export class CodexAccountRegistration {
       activeCodexManagedAccountIdsByRuntime: setSelectedCodexAccountIdForTarget(
         selection,
         account.id,
-        targetSelection
+        targetSelection,
+        'person'
       )
     })
     try {
@@ -255,9 +258,11 @@ export class CodexAccountRegistration {
       this.dependencies.runtimeHome.clearLastWrittenAuthJson(account.id)
       this.dependencies.runtimeHome.syncForCurrentSelection(targetSelection)
     } catch (error) {
-      // Restore settings before caller cleanup removes the failed account's home.
+      // Other rows may have learned their user while config sync was pending.
       this.dependencies.selection.saveSettings({
-        codexManagedAccounts: settings.codexManagedAccounts,
+        codexManagedAccounts: this.dependencies.store
+          .getSettings()
+          .codexManagedAccounts.filter((row) => row.id !== accountId),
         activeCodexManagedAccountId: settings.activeCodexManagedAccountId,
         activeCodexManagedAccountIdsByRuntime: settings.activeCodexManagedAccountIdsByRuntime
       })

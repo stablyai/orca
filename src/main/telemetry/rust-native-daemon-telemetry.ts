@@ -3,10 +3,11 @@ import { track } from './client'
 
 export type RustNativeDaemonLaunchProps = EventProps<'rust_native_daemon_launch'>
 
-export function trackRustNativeDaemonLaunch(props: RustNativeDaemonLaunchProps): void {
+export function trackRustNativeDaemonLaunch(props: RustNativeDaemonLaunchProps): boolean {
   try {
-    track('rust_native_daemon_launch', props)
+    return track('rust_native_daemon_launch', props)
   } catch {
     // Telemetry must never interfere with daemon startup.
+    return false
   }
 }

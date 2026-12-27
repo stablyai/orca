@@ -1,7 +1,9 @@
+import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import { OrchestrationError } from '../../orchestration-error'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/bot-item-mail-sender'
+import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
 
-export const BOT_SIDE_CHAT_NOTICE_SENDER = 'orca:side-chat'
+export { BOT_SIDE_CHAT_NOTICE_SENDER }
 
 export type OrcaAuthoredMail = 'item-mail' | 'bot-request' | 'side-chat-notice'
 
@@ -10,16 +12,18 @@ export type OrcaAuthoredMail = 'item-mail' | 'bot-request' | 'side-chat-notice'
 export function callerMailProvenance(msg: {
   from: string
   payload?: string
+  workerSettings?: WorkerSettings
   orcaAuthored?: OrcaAuthoredMail
 }): string | undefined {
   const { from, payload, orcaAuthored } = msg
-  if (orcaAuthored === 'item-mail' || orcaAuthored === 'side-chat-notice') {
-    return payload
-  }
-  if (from === BOT_ITEM_MAIL_SENDER || from === BOT_SIDE_CHAT_NOTICE_SENDER) {
+  if (
+    orcaAuthored !== 'item-mail' &&
+    orcaAuthored !== 'side-chat-notice' &&
+    (from === BOT_ITEM_MAIL_SENDER || from === BOT_SIDE_CHAT_NOTICE_SENDER)
+  ) {
     throw new OrchestrationError('invalid_argument', `${from} is Orca's own sender.`)
   }
-  if (orcaAuthored === 'bot-request' || !payload) {
+  if (!payload) {
     return payload
   }
   let parsed: unknown
@@ -28,10 +32,19 @@ export function callerMailProvenance(msg: {
   } catch {
     return payload
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !('botRequest' in parsed)) {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     return payload
   }
-  return JSON.stringify(
-    Object.fromEntries(Object.entries(parsed).filter(([key]) => key !== 'botRequest'))
-  )
+  const reserved = (key: string) =>
+    key === 'workerSettings' ||
+    key.startsWith('workerSettings.') ||
+    (!orcaAuthored && key === 'botRequest')
+  if (!msg.workerSettings && !Object.keys(parsed).some(reserved)) {
+    return payload
+  }
+  const clean = Object.fromEntries(Object.entries(parsed).filter(([key]) => !reserved(key)))
+  if (msg.workerSettings) {
+    clean.workerSettings = msg.workerSettings
+  }
+  return JSON.stringify(clean)
 }

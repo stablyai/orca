@@ -3,6 +3,27 @@ export function isValidEnvironmentVariableName(name: string): boolean {
   return name.length > 0 && !name.includes('=') && !name.includes('\0')
 }
 
+/** Reads an env var case-insensitively on Windows and exact-case elsewhere. */
+export function readEnvironmentVariable(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string,
+  platform: NodeJS.Platform = process.platform
+): string | undefined {
+  if (env[name] !== undefined) {
+    return env[name]
+  }
+  if (platform !== 'win32') {
+    return undefined
+  }
+  const upper = name.toUpperCase()
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === upper && env[key] !== undefined) {
+      return env[key]
+    }
+  }
+  return undefined
+}
+
 /** Windows children select the first sorted alias, so configured names must replace every alias. */
 export function overlayEnvironmentVariables<T extends string | undefined>(
   base: Readonly<Record<string, T>>,

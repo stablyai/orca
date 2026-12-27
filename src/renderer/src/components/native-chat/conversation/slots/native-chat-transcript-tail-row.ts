@@ -1,6 +1,8 @@
 import type { NativeChatAwaitingInput } from '../../../../../../shared/native-chat/transcript/turns/native-chat-terminal-turn'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { useMemo } from 'react'
 import {
   nativeChatLiveTurnAnswered,
@@ -9,6 +11,27 @@ import {
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import type { NativeChatDeliveryNotice } from '../../messages/rows/NativeChatMessageRow'
 import type { useNativeChatShownRows } from './use-native-chat-shown-rows'
+
+function waitingTargetAgent(
+  id: string,
+  deliveryNotices: ReadonlyMap<string, NativeChatDeliveryNotice> | undefined,
+  journalSubmissions: readonly AgentJournalSubmission[] | undefined
+): AgentType | undefined {
+  const noticeTarget = deliveryNotices?.get(id)?.targetAgent
+  if (noticeTarget) {
+    return noticeTarget
+  }
+  if (!journalSubmissions) {
+    return undefined
+  }
+  for (let i = journalSubmissions.length - 1; i >= 0; i -= 1) {
+    const submission = journalSubmissions[i]!
+    if (agentJournalSubmissionKey(submission.clientMessageId) === id) {
+      return submission.targetSelection?.agent
+    }
+  }
+  return undefined
+}
 
 /** The transcript's last line and the agent it names until the turn's first output; `delivering` until that agent takes the message. */
 export function transcriptTailRow(
@@ -20,6 +43,7 @@ export function transcriptTailRow(
     liveTurnAnswered: boolean
     liveTurnKey: string | undefined
     deliveryNotices: ReadonlyMap<string, NativeChatDeliveryNotice> | undefined
+    journalSubmissions?: readonly AgentJournalSubmission[]
     inSubagent: boolean
     agent: AgentType
   }
@@ -45,9 +69,18 @@ export function transcriptTailRow(
     return { tailRow: null, waitingFor: null, delivering: false }
   }
   const opener = input.liveTurnKey ?? prompt?.id
+  const targetAgent =
+    prompt === undefined
+      ? undefined
+      : ((opener !== undefined
+          ? waitingTargetAgent(opener, input.deliveryNotices, input.journalSubmissions)
+          : undefined) ??
+        (prompt.id !== opener
+          ? waitingTargetAgent(prompt.id, input.deliveryNotices, input.journalSubmissions)
+          : undefined))
   return {
     tailRow: 'activity',
-    waitingFor: prompt ? structuredAgentLabel(input.agent) : null,
+    waitingFor: prompt ? structuredAgentLabel(targetAgent ?? input.agent) : null,
     // The live turn's opener decides: a later send behind a taken turn waits on its agent.
     delivering: sendBusy && input.deliveryNotices?.get(opener ?? '')?.sending === true
   }
@@ -73,6 +106,7 @@ export function useNativeChatTranscriptTail(
     shown: ReturnType<typeof useNativeChatShownRows>
     liveTurnKey: string | undefined
     deliveryNotices: ReadonlyMap<string, NativeChatDeliveryNotice> | undefined
+    journalSubmissions?: readonly AgentJournalSubmission[]
     inSubagent: boolean
     agent: AgentType
   }

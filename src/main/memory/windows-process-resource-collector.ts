@@ -5,17 +5,19 @@ import {
 } from '@orca/process-host/windows-system-binary'
 import os from 'node:os'
 import { performance } from 'node:perf_hooks'
+import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
 import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../shared/shell/launch/powershell-command-encoding'
+import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
+import { executableBasename } from './process-index'
 import {
   parseTypeperfProcessOutput,
   parseWindowsProcessSample,
   TYPEPERF_COUNTERS,
   TYPEPERF_START_COUNTER,
   type ParsedWindowsProcessSample,
+  type WindowsCpuTimes,
   type WindowsProcessResourceRow
 } from './windows-process-sample-parsing'
-
-export type { WindowsProcessResourceRow } from './windows-process-sample-parsing'
 
 const PROCESS_QUERY_TIMEOUT_MS = 5_000
 const PROCESS_QUERY_MAX_BUFFER = 10 * 1024 * 1024
@@ -42,6 +44,10 @@ export async function enumerateWindowsProcessResources({
   withNames?: boolean
   withStartTimes?: boolean
 } = {}): Promise<WindowsProcessResourceRow[]> {
+  const native = await readNativeSample(withNames)
+  if (native) {
+    return trackCpu ? applyWindowsCpuSample(native) : native.rows
+  }
   // Reuse one CIM sweep for resources and identity instead of spawning PowerShell twice per poll.
   if (processBackend === 'typeperf') {
     if (performance.now() < retryCimAtMs) {
@@ -71,8 +77,8 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
   }
   const elapsedMs = sample.sampledAtMs - previous.sampledAtMs
   if (elapsedMs < CPU_MIN_SAMPLE_MS) {
-    // Preserve the baseline when samples are too close for stable CPU rates.
-    return sample.rows
+    // Too close for stable CPU rates, so a second viewer gets the sample the first one just took.
+    return previous.rows
   }
   previousCpuSample = sample
   if (elapsedMs > CPU_STALE_AFTER_MS) {
@@ -97,6 +103,39 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
     row.cpu = Math.min(maxProcessCpu, nonNegativeNumber((cpuMs / elapsedMs) * 100))
   }
   return sample.rows
+}
+
+/** Null when the addon is missing, stale or fails, so the PowerShell sweep takes over. */
+async function readNativeSample(withNames: boolean): Promise<WindowsProcessSample | null> {
+  const security = await loadWindowsSecurityAsync()
+  if ('error' in security || !security.addon.hasNativeExport('processResourcesAsync')) {
+    return null
+  }
+  try {
+    const processes = await security.addon.processResourcesAsync()
+    const sampledAtMs = performance.now()
+    const cpuByPid = new Map<number, WindowsCpuTimes>()
+    const rows = processes.map((entry): WindowsProcessResourceRow => {
+      const { pid, ppid, startTicks, cpuTicks } = entry
+      const name = withNames ? executableBasename(entry.name) : undefined
+      if (startTicks > 0n) {
+        cpuByPid.set(pid, { cpuTicks, startTimeId: String(startTicks) })
+      }
+      return {
+        pid,
+        ppid,
+        cpu: 0,
+        memory: entry.workingSetBytes,
+        privateMemory: entry.pagefileBytes,
+        ...(name ? { name } : {}),
+        ...(startTicks > 0n ? { startTicks } : {})
+      }
+    })
+    return rows.length > 0 ? { rows, cpuByPid, sampledAtMs } : null
+  } catch (err) {
+    console.warn('[memory] native process enumeration failed; falling back to PowerShell', err)
+    return null
+  }
 }
 
 async function enumerateWindowsWithCim(withNames: boolean): Promise<WindowsProcessSample | null> {
@@ -150,7 +189,10 @@ async function execFileText(file: string, args: string[]): Promise<string> {
     program: file,
     args,
     timeoutMs: PROCESS_QUERY_TIMEOUT_MS,
-    maxOutputBytes: PROCESS_QUERY_MAX_BUFFER
+    maxOutputBytes: PROCESS_QUERY_MAX_BUFFER,
+    // CreateProcessW blocks its calling thread, for seconds on a busy disk.
+    launch: (spec, outputCapture) =>
+      launchProcessSpecOnWindowsWorker(spec, undefined, () => {}, true, outputCapture)
   })
   if (result.timedOut || result.code !== 0) {
     throw new Error(`${file} exited ${result.code ?? 'on timeout'}`)

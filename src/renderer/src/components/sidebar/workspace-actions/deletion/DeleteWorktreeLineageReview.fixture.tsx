@@ -276,8 +276,7 @@ export const detachFailureLongMessage = lineageFixture(
   {
     deleteState: {
       isDeleting: false,
-      error:
-        "Could not detach all child workspaces. The parent was not deleted. Couldn't keep fix-terminal-scroll-sync: another window changed workspaces.",
+      error: 'Workspace not deleted: its child workspaces changed while this was open. Try again.',
       canForceDelete: false,
       forceDeleteReason: null
     },

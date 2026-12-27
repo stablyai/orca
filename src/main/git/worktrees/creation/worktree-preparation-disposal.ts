@@ -1,5 +1,8 @@
 import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
-import { WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS } from '../worktree-operation-options'
+import {
+  preparedCheckoutDiscardWaitMs,
+  WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS
+} from '../worktree-operation-options'
 import type { PreparationRemovalOutcome } from './worktree-preparation-discard'
 
 export type SettledPreparationDiscard = {
@@ -33,6 +36,7 @@ export abstract class WorktreePreparationDisposal {
     disposed: () => void
   }
 
+  abstract readonly isClaimed: boolean
   abstract physicalSettlement(): Promise<void>
 
   async waitForPhysicalSettlement(onAbandon?: () => void): Promise<boolean> {
@@ -169,6 +173,18 @@ export abstract class WorktreePreparationDisposal {
           void this.discard()
         }
       })
+    } else if (
+      result.status === 'failed' &&
+      this.disposalOwner &&
+      !this.isClaimed &&
+      this.attempts === 1
+    ) {
+      // A transient lock may clear without another create. Keep the last retry for the next host scan.
+      setTimeout(() => {
+        if (this.current() && this.needsDiscardRetry && this.attempts === 1) {
+          void this.discard()
+        }
+      }, 1_000).unref()
     }
   }
 
@@ -195,9 +211,10 @@ export abstract class WorktreePreparationDisposal {
       () => this.disposalOwner?.before() ?? Promise.resolve(true),
       leaseRetirement.signal
     )
+    // Wait out the removal itself, so an eviction frees its pool slot before the next preparation.
     const result = await sharedPromiseSettlementWaiters(settled)
       .wait({
-        timeoutMs: WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
+        timeoutMs: preparedCheckoutDiscardWaitMs(),
         onAbandon: () => {
           eligible = false
           leaseRetirement.abort()

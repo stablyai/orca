@@ -106,14 +106,22 @@ export function createAntigravitySummaryWorkspaceLookup(
     if (!list || startIndex === undefined) {
       return windowIds
     }
-    for (let i = startIndex + 1; i < list.length && windowIds.length < PREFETCH_WINDOW; i++) {
-      const id = list[i]!
+    const addIfUnresolved = (id: string): void => {
       if (
         !alreadyResolved.byId.has(id) &&
         !alreadyResolved.workspaceUriPathById.has(id) &&
         !state.cache.has(id)
       ) {
         windowIds.push(id)
+      }
+    }
+    for (let i = startIndex + 1; i < list.length && windowIds.length < PREFETCH_WINDOW; i++) {
+      addIfUnresolved(list[i]!)
+    }
+    // Concurrent parsers can finish out of order; when the whole root fits in one window, include earlier IDs too.
+    if (list.length <= PREFETCH_WINDOW) {
+      for (let i = 0; i < startIndex && windowIds.length < PREFETCH_WINDOW; i++) {
+        addIfUnresolved(list[i]!)
       }
     }
     return windowIds

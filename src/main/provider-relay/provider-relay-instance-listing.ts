@@ -26,6 +26,8 @@ export type InstanceListing = {
   answered: boolean
   /** This daemon emits `outputEnded` on finished relays (`closesFinishedRelays: true`). */
   reportsOutputEnded: boolean
+  /** Reply authenticated the requested daemon start (`daemonInstance === instance` and hello matches). */
+  sameStart?: boolean
   listing: Promise<ReadonlyMap<string, ProviderRelayInfo> | null>
   /** The answer's cleanup, run once by the first ask that acts on it; an observer never runs it. */
   kept: Promise<void> | null
@@ -247,6 +249,8 @@ export function startProviderRelayInstanceListing(
       entry.keep = () => keepListedProviderRelays(channel, instance, result.relays)
       entry.answered = true
       entry.reportsOutputEnded = result.closesFinishedRelays === true
+      entry.sameStart =
+        result.daemonInstance === instance && client.getDaemonIdentity()?.launchNonce === instance
       noteReportsOutputEnded(instance, entry.reportsOutputEnded)
       replaceIdleStoppedRelays(instance, result.relays)
       entry.answer = new Map(result.relays.map((info) => [info.relayId, info]))
@@ -266,7 +270,8 @@ export function adoptProviderRelayFullListing(
   instance: string,
   result: ProviderRelayListResult,
   listingBefore: InstanceListing | undefined,
-  epochBefore?: number
+  epochBefore?: number,
+  sameStart = false
 ): InstanceListing {
   const reportsOutputEnded = result.closesFinishedRelays === true
   const startedAtEpoch = epochBefore ?? currentProviderRelayListingEpoch()
@@ -277,6 +282,7 @@ export function adoptProviderRelayFullListing(
     settledAt: Date.now(),
     answered: true,
     reportsOutputEnded,
+    sameStart,
     listing: Promise.resolve(answer),
     kept: null,
     cleaning: false,

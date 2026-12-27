@@ -3,6 +3,7 @@ import { parsePluginVmRecipeArtifact } from '../../../shared/plugins/artifacts/p
 import { PLUGIN_VM_RECIPE_MAX_BYTES } from '../artifacts/plugin-artifact-validation'
 import { readContainedPluginArtifactText } from '../artifacts/plugin-contained-artifact'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
@@ -79,7 +80,7 @@ export class PluginVmRecipeRegistry {
         } catch (error) {
           return {
             pluginKey: plugin.pluginKey,
-            error: error instanceof Error ? error.message : String(error)
+            error: errorMessage(error)
           }
         }
       }

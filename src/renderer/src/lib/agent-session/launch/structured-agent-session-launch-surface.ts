@@ -2,7 +2,6 @@ import {
   findIndexedProjectGroupOwner,
   findIndexedWorktreeOwner
 } from '../../workspace/ownership/worktree-runtime-owner-index'
-import '../../workspace/ownership/workspace-catalog-owner-index'
 import { findIndexedRepoOwner } from '../../workspace/ownership/repo-owner-index'
 import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -30,7 +29,6 @@ import {
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { holdFrameDrawnProvisionalChatTab } from '../../../store/workspace-layout/frames/frame-drawn-chat-tab-placement'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import {
   openAgentSessionTabThroughLayoutOwner,
   type OpenedAgentSessionTab
@@ -205,23 +203,19 @@ export function openStructuredAgentSessionProvisionalTab(args: {
     }
     return tab
   }
-  // Switch point: main opens the chat's tab and its frame draws it.
-  const sent = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? openAgentSessionTabThroughLayoutOwner({
-        worktreeId: args.worktreeId,
-        executionHostId: args.executionHostId,
-        sessionId: args.sessionId,
-        tabId,
-        agent: args.agent,
-        ...(targetGroupId ? { targetGroupId } : {}),
-        // A reserved slot names where the chat goes: after the tab before it.
-        ...(args.afterTabId
-          ? { afterTabId: args.afterTabId }
-          : slotAnchor(address, args.worktreeId)),
-        activate: args.activate !== false,
-        drawHere
-      })
-    : null
+  // Main opens the chat's tab and its frame draws it.
+  const sent = openAgentSessionTabThroughLayoutOwner({
+    worktreeId: args.worktreeId,
+    executionHostId: args.executionHostId,
+    sessionId: args.sessionId,
+    tabId,
+    agent: args.agent,
+    ...(targetGroupId ? { targetGroupId } : {}),
+    // A reserved slot names where the chat goes: after the tab before it.
+    ...(args.afterTabId ? { afterTabId: args.afterTabId } : slotAnchor(address, args.worktreeId)),
+    activate: args.activate !== false,
+    drawHere
+  })
   return sent ?? drawHere()
 }
 

@@ -7,6 +7,7 @@ import {
 export {
   acpChatModel,
   acpConcreteModelId,
+  acpGroupedSelection,
   resolveAcpOptionWrite,
   type AcpOptionWrite
 } from './acp-option-write-resolution'
@@ -54,7 +55,7 @@ export function acpModelMenuModels(input: {
   }
   const variantEffortsByFamily = dialect.modelVariantFamilies?.effortsByFamily?.(rawModels)
   const familyEffortsById =
-    availableModels.length > 0 ? dialect.familyEfforts?.(availableModels) : undefined
+    availableModels.length > 0 ? dialect.familyEfforts?.(availableModels, modelOption) : undefined
   return listed.map((model) => {
     const info = availableById.get(model.id)
     const variantEfforts = variantEffortsByFamily
@@ -62,7 +63,7 @@ export function acpModelMenuModels(input: {
       : dialect.modelVariantFamilies?.efforts(model.id, rawModels)
     // The running model's live menu outranks variants advertised for its family.
     const advertised =
-      (info ? dialect.modelEfforts?.(info) : undefined) ??
+      (info ? dialect.modelEfforts?.(info, modelOption !== null) : undefined) ??
       (model.id === currentModel && sessionEfforts.length > 0
         ? undefined
         : (variantEfforts ??

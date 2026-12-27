@@ -1,8 +1,15 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
-import { keyEventBelongsToOtherAnnotatePage } from '../palette/annotate-esc-ownership'
-import { browserGuestToolKeyFromEvent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { isEditableKeyboardTarget } from '../../host-guest/input/browser-keyboard'
+import { useGuestEscape } from '../../host-guest/input/use-guest-escape'
+import { interceptAnnotateEscape } from '../palette/annotate-escape-interceptor'
+import {
+  annotateEditOwner,
+  eventTargetInAnnotateEscapeOverlay,
+  keyEventBelongsToOtherAnnotatePage
+} from '../palette/annotate-esc-ownership'
+import { layoutLetterFromKeyEvent } from '../../../../../../shared/keybindings/layout-letter'
 
 export type PendingText = { x: number; y: number; initial: string }
 
@@ -20,13 +27,26 @@ export type MarkupKeyboardParams = {
   undo: () => void
   redo: () => void
   onCancel: () => void
-  /** The page this drawing belongs to; Esc from another page's pane or palette is left alone. */
+  /** The page this drawing belongs to; Undo/Redo and Esc act only for keys that resolve to it. */
   ownerPageId?: string
 }
 
 // Escape dismisses pending text before exiting; undo/redo follow platform shortcuts.
 export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
   const { pendingText, setPendingText, undo, redo, onCancel, ownerPageId } = params
+  const exitOnGuestEscape = useCallback(() => {
+    if (pendingText) {
+      setPendingText(null)
+      return
+    }
+    if (ownerPageId && interceptAnnotateEscape(ownerPageId)) {
+      return
+    }
+    onCancel()
+  }, [onCancel, ownerPageId, pendingText, setPendingText])
+  // Switching to Draw from a page-focused picker can leave native focus in the guest webview.
+  useGuestEscape(ownerPageId ?? '', Boolean(ownerPageId), exitOnGuestEscape)
+
   useEffect(() => {
     const isMac = navigator.userAgent.includes('Mac')
     // Capture-phase app listener runs before a streamed page's keyboard proxy can forward Cmd/Ctrl+Z remotely.
@@ -36,12 +56,12 @@ export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
         event.isComposing ||
         event.keyCode === 229 ||
         isTypingTarget(event.target) ||
-        (ownerPageId !== undefined && keyEventBelongsToOtherAnnotatePage(event.target, ownerPageId))
+        (ownerPageId !== undefined && annotateEditOwner(event.target) !== ownerPageId)
       ) {
         return
       }
       const mod = isMac ? event.metaKey : event.ctrlKey
-      if (mod && !event.altKey && browserGuestToolKeyFromEvent(event) === 'z') {
+      if (mod && !event.altKey && layoutLetterFromKeyEvent(event) === 'z') {
         event.preventDefault()
         event.stopPropagation()
         if (event.shiftKey) {
@@ -51,35 +71,41 @@ export function useMarkupKeyboardShortcuts(params: MarkupKeyboardParams): void {
         }
       }
     }
+    // Capture-phase app listener runs ahead of open hover tooltips (e.g. Done (Esc)) and the remote keyboard proxy.
     const onEscapeKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') {
         return
       }
-      // An IME composition ends on Esc; an open menu or popover (Draw's style or ⋯ menu) closes first.
+      // An IME composition ends on Esc; an open menu, popover, dialog or input keeps its own Esc.
       if (
         event.isComposing ||
         event.keyCode === 229 ||
         event.defaultPrevented ||
         (ownerPageId !== undefined &&
           keyEventBelongsToOtherAnnotatePage(event.target, ownerPageId)) ||
-        (event.target instanceof Element &&
-          event.target.closest(
-            '[data-slot="dropdown-menu-content"], [data-slot="popover-content"]'
-          ))
+        eventTargetInAnnotateEscapeOverlay(event.target)
       ) {
         return
       }
+      const inMarkupOverlay =
+        event.target instanceof Element &&
+        Boolean(event.target.closest('[data-orca-markup-overlay]'))
+      if (isEditableKeyboardTarget(event.target) && !(pendingText && inMarkupOverlay)) {
+        return
+      }
+      event.preventDefault()
+      event.stopPropagation()
       if (pendingText) {
         setPendingText(null)
-      } else {
+      } else if (!ownerPageId || !interceptAnnotateEscape(ownerPageId)) {
         onCancel()
       }
     }
     addAppKeyListener('keydown', onUndoRedoKeyDown)
-    window.addEventListener('keydown', onEscapeKeyDown)
+    addAppKeyListener('keydown', onEscapeKeyDown)
     return () => {
       removeAppKeyListener('keydown', onUndoRedoKeyDown)
-      window.removeEventListener('keydown', onEscapeKeyDown)
+      removeAppKeyListener('keydown', onEscapeKeyDown)
     }
   }, [pendingText, setPendingText, undo, redo, onCancel, ownerPageId])
 }

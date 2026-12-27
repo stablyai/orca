@@ -1,4 +1,11 @@
 import { asRecord } from './session-record-fields'
+import {
+  isJsonWhitespaceCode,
+  onlyJsonWhitespaceFrom,
+  skipJsonWhitespace,
+  validateJsonStringEnd,
+  validateJsonValueEnd
+} from './session-json-validator'
 
 export function parseJsonObject(line: string): Record<string, unknown> | null {
   if (!line.trim()) {
@@ -28,12 +35,15 @@ const LITERAL_LETTERS: ReadonlySet<number> = new Set(
 /**
  * Raw JSON text of the wanted top-level members of a one-line JSON object, or null when the line
  * is not a complete object. Skipped members are bracket-matched, never parsed, so their size in
- * memory stays the size of the line however many objects they hold.
+ * memory stays the size of the line however many objects they hold. Pass `{ validate: true }` to
+ * enforce full RFC 8259 syntax in the same zero-allocation pass.
  */
 export function readJsonObjectMembers(
   line: string,
-  wanted: ReadonlySet<string>
+  wanted: ReadonlySet<string>,
+  options?: { validate?: boolean }
 ): Map<string, string> | null {
+  const validate = options?.validate === true
   const members = new Map<string, string>()
   let index = skipJsonWhitespace(line, 0)
   if (line.charCodeAt(index) !== OPEN_BRACE) {
@@ -47,7 +57,7 @@ export function readJsonObjectMembers(
     if (line.charCodeAt(index) !== QUOTE) {
       return null
     }
-    const keyEnd = jsonStringEnd(line, index)
+    const keyEnd = validate ? validateJsonStringEnd(line, index) : jsonStringEnd(line, index)
     if (keyEnd === -1) {
       return null
     }
@@ -57,7 +67,9 @@ export function readJsonObjectMembers(
       return null
     }
     const valueStart = skipJsonWhitespace(line, index + 1)
-    const valueEnd = jsonValueEnd(line, valueStart)
+    const valueEnd = validate
+      ? validateJsonValueEnd(line, valueStart)
+      : jsonValueEnd(line, valueStart)
     if (valueEnd === -1) {
       return null
     }
@@ -74,6 +86,76 @@ export function readJsonObjectMembers(
       return null
     }
     index = skipJsonWhitespace(line, index + 1)
+  }
+}
+
+/**
+ * Fast suffix lookup for `"<key>":"<value>"` on a single-object JSON line whose prefix is trusted
+ * (e.g. CLI-emitted frames without duplicate earlier envelope keys). Checks the member boundary
+ * before the match and RFC 8259-validates every trailing member through the single closing `}`,
+ * rejecting any later member matching `key` or `forbiddenAfter`. Returns null when absent,
+ * nested, malformed, or ambiguous so the caller can fall back to a full top-level member walk.
+ */
+export function readTrailingJsonObjectStringMember(
+  line: string,
+  key: string,
+  forbiddenAfter?: ReadonlySet<string>
+): string | null {
+  const needle = `${JSON.stringify(key)}:"`
+  const at = line.lastIndexOf(needle)
+  if (at === -1) {
+    return null
+  }
+  let prev = at - 1
+  while (prev >= 0 && isJsonWhitespaceCode(line.charCodeAt(prev))) {
+    prev--
+  }
+  if (prev < 0) {
+    return null
+  }
+  const before = line.charCodeAt(prev)
+  if (before !== COMMA && before !== OPEN_BRACE) {
+    return null
+  }
+  const valueStart = at + needle.length - 1
+  const valueEnd = validateJsonStringEnd(line, valueStart)
+  if (valueEnd === -1) {
+    return null
+  }
+  let index = skipJsonWhitespace(line, valueEnd)
+  while (line.charCodeAt(index) === COMMA) {
+    index = skipJsonWhitespace(line, index + 1)
+    if (line.charCodeAt(index) !== QUOTE) {
+      return null
+    }
+    const nextKeyEnd = validateJsonStringEnd(line, index)
+    if (nextKeyEnd === -1) {
+      return null
+    }
+    const nextKey = jsonKey(line, index, nextKeyEnd)
+    if (nextKey === null || nextKey === key || forbiddenAfter?.has(nextKey)) {
+      return null
+    }
+    index = skipJsonWhitespace(line, nextKeyEnd)
+    if (line.charCodeAt(index) !== COLON) {
+      return null
+    }
+    const nextValueStart = skipJsonWhitespace(line, index + 1)
+    const nextValueEnd = validateJsonValueEnd(line, nextValueStart)
+    if (nextValueEnd === -1) {
+      return null
+    }
+    index = skipJsonWhitespace(line, nextValueEnd)
+  }
+  if (line.charCodeAt(index) !== CLOSE_BRACE || !onlyJsonWhitespaceFrom(line, index + 1)) {
+    return null
+  }
+  // Parsed, not sliced: a slice would keep the whole line alive for as long as the caller holds it.
+  try {
+    const value: unknown = JSON.parse(line.slice(valueStart, valueEnd))
+    return typeof value === 'string' ? value : null
+  } catch {
+    return null
   }
 }
 
@@ -181,18 +263,4 @@ function isJsonScalarEnd(code: number): boolean {
     code === 0x0a ||
     code === 0x0d
   )
-}
-
-function skipJsonWhitespace(line: string, index: number): number {
-  for (;;) {
-    const code = line.charCodeAt(index)
-    if (code !== 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) {
-      return index
-    }
-    index++
-  }
-}
-
-function onlyJsonWhitespaceFrom(line: string, index: number): boolean {
-  return skipJsonWhitespace(line, index) >= line.length
 }

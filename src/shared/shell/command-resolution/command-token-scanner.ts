@@ -1,3 +1,5 @@
+import { isWhitespaceCode } from '../../text/whitespace-code'
+
 // Why: command strings may include pasted scripts; first-token classification must stay bounded.
 export const COMMAND_TOKEN_SCAN_MAX_CHARS = 4096
 
@@ -5,7 +7,7 @@ export function getFirstCommandToken(command: string): string {
   const scanLimit = Math.min(command.length, COMMAND_TOKEN_SCAN_MAX_CHARS)
   let index = 0
 
-  while (index < scanLimit && isCommandTokenWhitespace(command.charCodeAt(index))) {
+  while (index < scanLimit && isWhitespaceCode(command.charCodeAt(index))) {
     index += 1
   }
   if (index >= scanLimit) {
@@ -26,7 +28,7 @@ export function getFirstCommandToken(command: string): string {
   }
 
   const tokenStart = index
-  while (index < scanLimit && !isCommandTokenWhitespace(command.charCodeAt(index))) {
+  while (index < scanLimit && !isWhitespaceCode(command.charCodeAt(index))) {
     index += 1
   }
   return command.slice(tokenStart, index)
@@ -51,11 +53,11 @@ export function commandContainsToken(command: string, expectedToken: string): bo
   let index = 0
 
   while (index < scanLimit) {
-    while (index < scanLimit && isCommandTokenWhitespace(command.charCodeAt(index))) {
+    while (index < scanLimit && isWhitespaceCode(command.charCodeAt(index))) {
       index += 1
     }
     const tokenStart = index
-    while (index < scanLimit && !isCommandTokenWhitespace(command.charCodeAt(index))) {
+    while (index < scanLimit && !isWhitespaceCode(command.charCodeAt(index))) {
       index += 1
     }
     if (tokenStart < index && command.slice(tokenStart, index) === expectedToken) {
@@ -64,20 +66,4 @@ export function commandContainsToken(command: string, expectedToken: string): bo
   }
 
   return false
-}
-
-function isCommandTokenWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }

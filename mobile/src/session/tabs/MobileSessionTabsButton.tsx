@@ -20,12 +20,19 @@ function TabCountGlyph({ color }: { color?: string }) {
   const resolvedColor = color ?? colors.textPrimary
   return (
     <View style={[styles.box, { borderColor: resolvedColor }]}>
-      <Text style={[styles.count, { color: resolvedColor }]}>{count > 99 ? '99+' : count}</Text>
+      {/* Fixed like the icons beside it: scaled digits outgrow the 22 pt square. */}
+      <Text
+        allowFontScaling={false}
+        numberOfLines={1}
+        style={[styles.count, count > 99 && styles.countCompact, { color: resolvedColor }]}
+      >
+        {count > 99 ? '99+' : count}
+      </Text>
     </View>
   )
 }
 
-/** The boxed tab count that opens the sidebar, with how many other tabs need you on its corner. */
+/** The boxed tab count that opens the sidebar, and tells screen readers how many other tabs need you. */
 export function MobileSessionTabsButton({
   tabs,
   activeTabId,
@@ -38,7 +45,6 @@ export function MobileSessionTabsButton({
   active: boolean
   onPress: () => void
 }) {
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const count = countMobileSessionDesktopTabs(tabs)
   const needYou = countMobileSessionDesktopTabs(
@@ -55,23 +61,23 @@ export function MobileSessionTabsButton({
         icon={TabCountGlyph}
         active={active}
         accessibilityLabel={needYou > 0 ? `${countLabel}, ${needYouLabel}` : countLabel}
-        badge={{ count: needYou, color: colors.agentQuestion }}
         onPress={onPress}
       />
     </CountContext.Provider>
   )
 }
 
-// The strip's count cell, kept: a 19 pt box with a 1.8 pt line.
+// Fills NavBarButton's icon grid: a 22 pt square with a 2 pt line.
 const stylesSheet = themedStyleSheet(() => ({
   box: {
-    minWidth: 19,
-    height: 19,
+    minWidth: 22,
+    height: 22,
     paddingHorizontal: 3,
-    borderRadius: 6,
-    borderWidth: 1.8,
+    borderRadius: 5,
+    borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  count: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] }
+  count: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  countCompact: { fontSize: 10, letterSpacing: -0.3 }
 }))

@@ -10,7 +10,19 @@ export async function readLocalFileRange(
   assertFileReadRange(offset, length)
   const { handle, stats } = await openLocalRegularFile(filePath)
   try {
-    return await readFileHandleRange(handle, stats.size, offset, length)
+    const page = await readFileHandleRange(handle, stats.size, offset, length)
+    // Windows file IDs can exceed Number's precision. Use the same handle that supplied the bytes.
+    const { dev, ino } =
+      Number.isSafeInteger(stats.dev) && Number.isSafeInteger(stats.ino)
+        ? stats
+        : await handle.stat({ bigint: true })
+    return {
+      ...page,
+      size: stats.size,
+      mtime: stats.mtimeMs,
+      ctime: stats.ctimeMs,
+      ...(stats.ino !== 0 ? { fileIdentity: `${dev}:${ino}` } : {})
+    }
   } finally {
     await handle.close()
   }

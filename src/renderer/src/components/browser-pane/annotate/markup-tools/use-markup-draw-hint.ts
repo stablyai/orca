@@ -1,5 +1,5 @@
 import { useCallback, useRef, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 // Offer Draw once per install independently of capped tours; keep it open until dismissal or ineligibility, with no timeout.
 const MARKUP_DRAW_HINT_SEEN_KEY = 'orca.browser.markup-draw-hint-seen'
@@ -20,7 +20,7 @@ function claimFirstView(): boolean {
 export type MarkupDrawHint = { hintOpen: boolean; dismissHint: () => void }
 
 export function useMarkupDrawHint(eligible: boolean): MarkupDrawHint {
-  const persistedUIReady = useAppStore((state) => state.persistedUIReady)
+  const persistedUIReady = useAppStoreKey('persistedUIReady')
   const hintOpenRef = useRef(false)
   const notifyRef = useRef<() => void>(() => {})
   const subscribe = useCallback(

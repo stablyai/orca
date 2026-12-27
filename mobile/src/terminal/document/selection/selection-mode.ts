@@ -4,6 +4,7 @@ import { repositionOverlay, stopEdgeScroll } from './selection-overlay'
 import { seedWordSelection } from './selection-range'
 import { resetSmoothScrollOffset } from '../viewport/normal-buffer-smooth-scroll'
 import { stopSurfaceTouchGestures } from '../surface-input/surface-touch-gesture-stop'
+import { resetDocumentPredictiveEcho } from '../engine/predictive-echo'
 
 // Keep overlay transitions outside range math to avoid an overlay import cycle.
 
@@ -25,6 +26,7 @@ export function cancelSelect(scope: TerminalDocumentScope) {
 }
 
 export function enterSelect(scope: TerminalDocumentScope, col: number, absRow: number) {
+  resetDocumentPredictiveEcho(scope)
   stopSurfaceTouchGestures(scope)
   resetSmoothScrollOffset(scope)
   scope.selMode = 'select'

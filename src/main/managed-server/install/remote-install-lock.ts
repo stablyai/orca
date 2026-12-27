@@ -7,10 +7,10 @@ import {
   acquireInstallLockParentCommand,
   lockAgeSecondsCommand,
   tryCreateInstallLockCommand,
-  tryStealInstallLockCommand,
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
 import type { InstallLockExitedOwner } from './remote-install-lock-exited-owner'
+import { stealInstallLock } from './remote-install-lock-steal'
 import {
   tryTakeOverExitedHolder,
   type HolderTakeoverState
@@ -25,6 +25,12 @@ import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-comman
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { removeOwnedInstallLockCommand } from './remote-install-lock-owner-commands'
 import { isLocalInstallGateError } from './remote-install-local-gate'
+import { installLockBusyError } from './remote-install-lock-errors'
+
+export {
+  RemoteInstallLockBusyError,
+  RemoteInstallLockGcClaimBusyError
+} from './remote-install-lock-errors'
 
 const INSTALL_LOCK_POLL_MS = 1_000
 // Fresh locks may become stale during our wait; infrequent rechecks permit recovery without an exec per poll.
@@ -37,16 +43,6 @@ const INSTALL_LOCK_HOLDER_PROBE_MS = 5_000
 export const INSTALL_LOCK_STALE_MS = 20 * 60_000
 export const INSTALL_LOCK_STALE_SECONDS = INSTALL_LOCK_STALE_MS / 1000
 const DEFAULT_REMOTE_HOST = getRemoteHostPlatform('linux-x64')
-
-export class RemoteInstallLockBusyError extends Error {
-  constructor(lockDir: string, timeoutMs: number) {
-    super(
-      `Could not acquire the install lock at ${lockDir} after ${Math.round(timeoutMs / 1000)}s; ` +
-        'another install is still in progress.'
-    )
-    this.name = 'RemoteInstallLockBusyError'
-  }
-}
 
 async function unlessUnconfirmed<T>(work: Promise<T>, fallback: T): Promise<T> {
   try {
@@ -128,10 +124,13 @@ export async function acquireInstallLock(
       ? isRelayGcClaimed(conn, remoteRelayDir, host, options?.signal)
       : Promise.resolve(false)
   // GC can claim between our probe and lock acquisition; recheck under the lock so one side backs off.
+  // The last pass lost its lock to a cleanup claim, so a deadline now must not read as reusable.
+  let lostToGcClaim = false
   const keptAfterGcRecheck = async (): Promise<boolean> => {
     if (!(await unlessUnconfirmed(isClaimed(), true)) && !options?.signal?.aborted) {
       return true
     }
+    lostToGcClaim = true
     const release = options?.owner
       ? removeOwnedInstallLockCommand(host, lockDir, options.owner)
       : removeRemoteTreeCommand(host, lockDir)
@@ -146,6 +145,7 @@ export async function acquireInstallLock(
   let sawHolder = false
   let lastCommandError: unknown
   let lastStaleCheckAt = Number.NEGATIVE_INFINITY
+  let lastAbandonedRevision = options?.exitedOwner?.abandonedRevision?.() ?? 0
   let lastWaitLogAt = Number.NEGATIVE_INFINITY
   let lastHolderProbeAt = Number.NEGATIVE_INFINITY
   const holderTakeover: HolderTakeoverState = { gone: null }
@@ -183,8 +183,15 @@ export async function acquireInstallLock(
   while (true) {
     // Recover crashed GC claims rather than polling them forever.
     if (relayGcClaim) {
-      await waitForRelayGcClaimRelease(conn, remoteRelayDir, host, options?.signal)
+      // Not bounded by this attempt's deadline: a held claim marks this slot being deleted, so
+      // even a zero-wait caller must not reuse it meanwhile. The claim wait has its own bound.
+      await waitForRelayGcClaimRelease(conn, remoteRelayDir, host, options?.signal, {
+        busyError: () => installLockBusyError(lockDir, Date.now() - start, true),
+        // A held claim can stall a once-instant reuse for minutes: report it like a busy lock.
+        onClaimed: (givesUpInMs) => options?.onWait?.({ takeoverInMs: null, givesUpInMs })
+      })
     }
+    lostToGcClaim = false
     options?.signal?.throwIfAborted()
     await execHostCommand(conn, host, acquireInstallLockParentCommand(host, remoteRelayDir), {
       signal: options?.signal
@@ -232,26 +239,22 @@ export async function acquireInstallLock(
         reportWait()
       }
     }
+    const currentAbandonedRevision = options?.exitedOwner?.abandonedRevision?.() ?? 0
     if (
       options?.allowStaleTakeover !== false &&
-      Date.now() - lastStaleCheckAt >= INSTALL_LOCK_STALE_RECHECK_MS
+      (currentAbandonedRevision !== lastAbandonedRevision ||
+        Date.now() - lastStaleCheckAt >= INSTALL_LOCK_STALE_RECHECK_MS)
     ) {
       lastStaleCheckAt = Date.now()
+      lastAbandonedRevision = currentAbandonedRevision
       const exitedOwner = await exitedOwnerFor(lockDir, options)
       // Recover stale locks immediately, then recheck as fresh locks age.
       const steal = await unlessUnconfirmed(
-        execHostCommand(
-          conn,
-          host,
-          tryStealInstallLockCommand(
-            host,
-            lockDir,
-            INSTALL_LOCK_STALE_SECONDS,
-            options?.owner,
-            exitedOwner
-          ),
-          { signal: options?.signal }
-        ),
+        stealInstallLock(conn, host, lockDir, INSTALL_LOCK_STALE_SECONDS, {
+          owner: options?.owner,
+          exitedOwner,
+          signal: options?.signal
+        }),
         'BUSY'
       )
       options?.signal?.throwIfAborted()
@@ -278,7 +281,7 @@ export async function acquireInstallLock(
       if (!sawHolder && lastCommandError !== undefined) {
         throw lastCommandError
       }
-      throw new RemoteInstallLockBusyError(lockDir, deadline - start)
+      throw installLockBusyError(lockDir, deadline - start, lostToGcClaim)
     }
     await waitForInstallLockPoll(options?.signal)
   }
@@ -295,12 +298,14 @@ function stealReason(result: string): string {
 }
 
 export type InstallLockExitedOwnerProof = {
-  /** The token a provably exited holder wrote into `lockDir`, or null when none is proven. */
-  find(lockDir: string): Promise<string | null>
+  /** The token (and optional quiet-seconds override) a provably exited or abandoned holder wrote into `lockDir`. */
+  find(lockDir: string): Promise<string | { token: string; quietSeconds?: number } | null>
   reclaimed(token: string): void
   quietSeconds: number
   /** Held by the steal across the takeover, so no mutation is admitted under the old owner. */
   mutationLock?: string
+  /** Monotonic counter bumped when an in-process sibling abandons an install lock. */
+  abandonedRevision?: () => number
 }
 
 async function exitedOwnerFor(
@@ -308,18 +313,17 @@ async function exitedOwnerFor(
   options: { owner?: InstallLockOwnerFile; exitedOwner?: InstallLockExitedOwnerProof } | undefined
 ): Promise<InstallLockExitedOwner | undefined> {
   const proof = options?.exitedOwner
-  if (!proof || !options?.owner) {
+  const found = proof && options?.owner ? await proof.find(lockDir) : null
+  if (!proof || !options?.owner || found === null) {
     return undefined
   }
-  const token = await proof.find(lockDir)
-  return token === null
-    ? undefined
-    : {
-        fileName: options.owner.fileName,
-        token,
-        quietSeconds: proof.quietSeconds,
-        mutationLock: proof.mutationLock
-      }
+  const match = typeof found === 'string' ? { token: found } : found
+  return {
+    fileName: options.owner.fileName,
+    token: match.token,
+    quietSeconds: match.quietSeconds ?? proof.quietSeconds,
+    mutationLock: proof.mutationLock
+  }
 }
 
 function waitForInstallLockPoll(signal?: AbortSignal): Promise<void> {

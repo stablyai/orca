@@ -1,6 +1,5 @@
 // A browser tab's session-row fields read from the guests main holds for its pages.
 
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import { getBrowserDisplayTitle } from '../../../../shared/browser/browser-display-title'
 import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -28,7 +27,7 @@ export type BrowserTabLiveRowReads = Pick<
   BrowserManager,
   | 'getPageIdsOfTab'
   | 'getBrowserPageLoadError'
-  | 'getBrowserPageRemoteTabFaviconUrl'
+  | 'rowState'
   | 'getBrowserPageCertificateFailure'
   | 'getBrowserPageAudioRowFields'
   | 'isBrowserTabAudioMuted'
@@ -45,9 +44,6 @@ export function readBrowserTabLiveRowFields(
   browserTabId: string,
   shownPageId: string | null
 ): BrowserTabLiveRowFields {
-  if (!ORCA_LAYOUT_OWNER_IS_MAIN) {
-    return { certificateFailure: null }
-  }
   const pages = [
     ...new Set([...(shownPageId ? [shownPageId] : []), ...reads.getPageIdsOfTab(browserTabId)])
   ]
@@ -86,6 +82,6 @@ function readShownPage(
     loading: guest.isLoadingMainFrame(),
     canGoBack: guest.navigationHistory.canGoBack(),
     canGoForward: guest.navigationHistory.canGoForward(),
-    faviconUrl: reads.getBrowserPageRemoteTabFaviconUrl(browserPageId)
+    faviconUrl: reads.rowState.getBrowserPageRemoteTabFaviconUrl(browserPageId)
   })
 }

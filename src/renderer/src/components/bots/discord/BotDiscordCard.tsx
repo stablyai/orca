@@ -1,6 +1,6 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import {
   useBotSettingsAccounts,
   useBotSettingsComputers
@@ -20,18 +20,18 @@ import {
   BOT_DISCORD_GUILD_IN_USE,
   discordGuildDefaultBot
 } from '../../../../../shared/connector-bot-discord-contract'
-import { connectorAddAccessLabel } from '../bot-connectors'
-import { BotConnectorRow } from '../BotConnectorRow'
-import { BotConnectorSection } from '../bot-connector-people'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import { BotHowToAsk } from '../BotHowToAsk'
-import { botErrorMessage } from '../bot-presentation'
-import { BotWhoCanAskInsetList } from '../BotWhoCanAskInsetList'
-import { useConnectorSetup } from '../ConnectorSetupDialogs'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { connectorAddAccessLabel } from '../connectors/bot-connectors'
+import { BotConnectorRow } from '../connectors/BotConnectorRow'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import { BotHowToAsk } from '../connectors/BotHowToAsk'
+import { botErrorMessage } from '../core/bot-presentation'
+import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
+import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botDiscordErrorMessage, discordHowToAsk } from './bot-discord-copy'
-import { BotDiscordSetupDialog } from './BotDiscordSetupDialog'
 import { DISCORD } from './BotDiscordSetupFlow'
+import { useOwnedDiscordSetup } from './DiscordSetupMount'
 import { discordCardFace, useDiscordWhoCanAsk } from './use-discord-who-can-ask'
 
 const otherRecordUsesGuild = (bot: Bot, accountBots: readonly Bot[], guildId: string): boolean =>
@@ -102,7 +102,7 @@ export function BotDiscordCard(p: {
   const hostSet = new Set(account ? account.hostIds : [bot.hostId])
   const accountBots = useBots().filter((entry) => hostSet.has(entry.hostId))
   const { view, face, people } = useDiscordCard(bot, server)
-  const [setupOpen, setSetupOpen] = useState(false)
+  const openDiscordSetup = useOwnedDiscordSetup(bot)
   const addAccess = useConnectorSetup(bot)
   const place = server.guildName || server.guildId
   const ready = view.status === 'ready' ? view.discord : null
@@ -175,7 +175,7 @@ export function BotDiscordCard(p: {
         face.status?.tone === 'attention'
           ? {
               label: t('bots.discord.connection.finishSetup', 'Finish setup'),
-              onClick: () => setSetupOpen(true)
+              onClick: () => openDiscordSetup(server.guildId)
             }
           : null
       }
@@ -203,12 +203,6 @@ export function BotDiscordCard(p: {
         </>
       }
     >
-      <BotDiscordSetupDialog
-        bot={bot}
-        guildId={server.guildId}
-        open={setupOpen}
-        onOpenChange={setSetupOpen}
-      />
       {addAccess.dialogs}
     </BotConnectorRow>
   )

@@ -3,13 +3,13 @@ import { getWorkspaceAttachments } from '../../../../../../shared/workspace-atta
 import { HoverCard, HoverCardTrigger } from '@/components/ui/hover-card'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { hasComment, hasWorktreeCardDetails } from '../metadata/WorktreeCardMetaBadges'
 import { useWorktreeCardDetailsHoverControl } from './worktree-card-details-hover-state'
 import type { WorktreeCardDetailsHoverProps } from '../metadata/worktree-card-meta-types'
 import { preloadCommentMarkdown } from '../../../comment-markdown/comment-markdown-lazy'
 import { useActivityThreadHoverCardIntent } from '@/components/activity/thread-preview/activity-thread-hover-card-intent'
 import type * as WorktreeCardHoverContentModule from './WorktreeCardHoverContent'
+import { getUnstoredLiveReviewRow } from '../review/workspace-hover-attachments'
 
 const loadWorktreeCardHoverContent = (): Promise<typeof WorktreeCardHoverContentModule> =>
   import('./WorktreeCardHoverContent')
@@ -37,6 +37,8 @@ export function WorktreeCardDetailsHover({
   children,
   branchName,
   workspaceTitle,
+  identityNotes,
+  renameFrom,
   identityOrder = 'workspace-first',
   workspaceTitleRenameDisabled = false,
   autoNameFailure,
@@ -59,7 +61,7 @@ export function WorktreeCardDetailsHover({
 }: WorktreeCardDetailsHoverProps): React.JSX.Element {
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
-  const { hoverOpen, contextMenuOpen, handleHoverOpenChange } = detailsHoverControl
+  const { hoverOpen, contextMenuOpen, handleHoverOpenChange, trackPointer } = detailsHoverControl
   const [workspaceTitleEditing, setWorkspaceTitleEditing] = React.useState(false)
   const pendingWorkspaceTitleCloseRef = React.useRef(false)
   const handleWorkspaceTitleEditingChange = React.useCallback(
@@ -101,7 +103,11 @@ export function WorktreeCardDetailsHover({
           linkedItemsFilter === 'reviews' ? item.type !== 'issue' : item.type === 'issue'
         )
       : attachments.length > 1 ||
-        (attachments.length === 1 && !issue && !linearIssue && !jiraIssue && !review))
+        (attachments.length === 1 &&
+          ((!issue && !linearIssue && !jiraIssue && !review) ||
+            // A stored review that is not the live one stays listed beside it.
+            (attachments[0].type !== 'issue' &&
+              getUnstoredLiveReviewRow(attachments, review, referenceDetails) !== null))))
   )
   const effectiveOpen = workspaceTitleEditing || (!contextMenuOpen && hoverOpen)
   const hasOpenedHover = useLatchedOpen(effectiveOpen)
@@ -138,10 +144,17 @@ export function WorktreeCardDetailsHover({
         {...hoverIntent.triggerHandlers}
         onPointerEnter={(event) => {
           hoverIntent.triggerHandlers.onPointerEnter(event)
+          if (event.pointerType !== 'touch' && event.buttons === 0) {
+            trackPointer(true)
+          }
           void loadWorktreeCardHoverContent().catch(() => {})
           if (hasComment(comment)) {
             preloadCommentMarkdown()
           }
+        }}
+        onPointerLeave={() => {
+          hoverIntent.triggerHandlers.onPointerLeave()
+          trackPointer(false)
         }}
       >
         {children}
@@ -162,6 +175,8 @@ export function WorktreeCardDetailsHover({
             bot={bot}
             branchName={branchName}
             workspaceTitle={workspaceTitle}
+            identityNotes={identityNotes}
+            renameFrom={renameFrom}
             identityOrder={identityOrder}
             workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
             autoNameFailure={autoNameFailure}

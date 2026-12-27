@@ -2,6 +2,7 @@ import {
   DELEGATED_PHONE_NAME_MAX_CHARS,
   type DelegatedPhone
 } from '../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { DeviceEntry } from '../rpc/server/pairing/device-entry'
 
 type RelayedRuntimeClient = { deviceId: string; browser: boolean; connections: Set<string> }
@@ -60,7 +61,10 @@ export class RelayedRuntimeClients {
         ? [
             {
               phoneKey,
-              name: `${device.name} via ${computerName}`.slice(0, DELEGATED_PHONE_NAME_MAX_CHARS),
+              name: sliceAtCodeUnitLimit(
+                `${device.name} via ${computerName}`,
+                DELEGATED_PHONE_NAME_MAX_CHARS
+              ),
               scope: 'runtime' as const,
               ...(client.browser ? { browser: true as const } : {})
             }

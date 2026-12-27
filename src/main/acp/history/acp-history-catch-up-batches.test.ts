@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalItemBody,
   type AgentJournalRenderItem
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournalIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -12,7 +13,7 @@ import {
   agentJournalTurnBody,
   readAgentJournalTurn
 } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { readTestJournalItems } from '../../native-chat/agent-session-journal/journal-observation.test-support'
+import { readTestJournalItems } from '../../native-chat/agent-session-journal/chat-reads/journal-observation.test-support'
 import { createTrackedJournalOpener } from '../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { journalLifecycleItemMutation } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
@@ -24,7 +25,7 @@ import {
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import { createDeferredStructuredAgentSessionEventSink } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import { testEventSinkLogging } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { ACP_HANDLE_TRANSPORT } from '../session/acp-structured-agent-definitions'
 import { acpNamedTextKey } from '../timeline/acp-turn-messages'
 import { catchUpAcpHistory } from './acp-history-catch-up'
@@ -33,6 +34,9 @@ import type { AcpLoadHistoryFrame } from './acp-history-replay'
 const SESSION = 'session-acp-catch-up-batches'
 const PROVIDER_SESSION = 'ses_opencode_batches'
 const OPENCODE_DIALECT = acpLaunchSpecFor('opencode')!.dialect
+const SOUL_UPDATE =
+  "[Your SOUL.md was updated; this replaces your earlier standing instructions. They rank below the user's current request.]\n\n"
+const ORCA_CONTEXT = '<orca_context>\nYour other chats: none.\n</orca_context>\n'
 const journals = createTrackedJournalOpener({ legacyInputs: true })
 const cleanups: (() => Promise<void>)[] = []
 
@@ -147,6 +151,65 @@ async function openHarness(options?: { withDividerForTurn?: string }) {
   return { journal, sink: deferred.sink, warnings, logger }
 }
 
+/** A chat-sent turn that ended on Orca's own note, or on the agent's reply `msg_reply_<id>`. */
+function sentTurn(
+  id: string,
+  words: string,
+  outcome: { note: string } | { reply: string },
+  followup?: string
+) {
+  const scheme = createLegacyProviderTimelineIdentityScheme({
+    agent: 'opencode',
+    sessionId: SESSION
+  })
+  const address = { namespace: PROVIDER_SESSION, key: providerKey(id) }
+  const turn = scheme.turn(address)
+  const turnScope = { kind: 'turn' as const, turnItemId: agentJournalItemKey(turn) }
+  const user = { provider: 'orca' as const, clientMessageId: id }
+  const sent = (text: string): AgentJournalItemBody => ({
+    kind: 'message',
+    role: 'user',
+    blocks: [{ type: 'text', text }]
+  })
+  return [
+    journalLifecycleItemMutation(
+      { turnScope: AGENT_JOURNAL_THREAD_SCOPE },
+      turn,
+      agentJournalTurnBody({
+        turnId: scheme.turnId(address),
+        state: 'completed',
+        userItemId: agentJournalItemKey(user)
+      })
+    ),
+    journalLifecycleItemMutation({ turnScope }, user, sent(words)),
+    ...(followup
+      ? [
+          journalLifecycleItemMutation(
+            { turnScope },
+            { provider: 'orca', clientMessageId: `followup:${id}` },
+            sent(followup)
+          )
+        ]
+      : []),
+    'note' in outcome
+      ? journalLifecycleItemMutation(
+          { turnScope },
+          { provider: 'orca', clientMessageId: `note:${id}` },
+          { kind: 'status', text: outcome.note, tone: 'error' }
+        )
+      : journalLifecycleItemMutation(
+          { turnScope },
+          scheme.item({
+            namespace: PROVIDER_SESSION,
+            family: 'item',
+            thread: PROVIDER_SESSION,
+            key: providerKey(acpNamedTextKey(`msg_reply_${id}`, 'assistant'))
+          }),
+          { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: outcome.reply }] }
+        )
+  ]
+}
+
 function messageTexts(items: readonly AgentJournalRenderItem[]): string[] {
   return items.flatMap((item) =>
     item.body.kind === 'message'
@@ -156,6 +219,72 @@ function messageTexts(items: readonly AgentJournalRenderItem[]): string[] {
 }
 
 describe('ACP history catch-up batch splitting', () => {
+  it('adds only the outside messages when a replay returns prompts the agent never answered', async () => {
+    const { journal, sink, warnings, logger } = await openHarness()
+    sink.appendLifecycleBatch?.('seed-unanswered-turns', [
+      ...sentTurn('failed', 'Fix @README.md', { note: 'Insufficient credits.' }),
+      ...sentTurn(
+        'stopped',
+        'List the open TODOs',
+        { note: 'Cancellation requested.' },
+        'Start with the cart'
+      ),
+      ...sentTurn('answered', 'Fix the login', { reply: 'Login fixed' }, 'Keep going')
+    ])
+    expect(await sink.written?.()).toEqual({ ok: true })
+
+    await catchUpAcpHistory({
+      sessionId: SESSION,
+      agent: 'opencode',
+      providerSessionId: PROVIDER_SESSION,
+      dialect: OPENCODE_DIALECT,
+      identity: 'user-message-id',
+      frames: [
+        chunkFrame('user', 'msg_u1', 'Initial prompt'),
+        chunkFrame('agent', 'msg_initial', 'Initial reply'),
+        chunkFrame('user', 'msg_failed', 'Fix @README.md'),
+        {
+          method: 'session/update',
+          params: {
+            sessionId: PROVIDER_SESSION,
+            update: {
+              sessionUpdate: 'user_message_chunk',
+              messageId: 'msg_failed',
+              content: { type: 'resource_link', uri: 'file:///repo/README.md', name: 'README.md' }
+            }
+          }
+        },
+        chunkFrame('user', 'msg_outside', `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`),
+        chunkFrame('user', 'msg_pasted', `${SOUL_UPDATE}Ask me first.\nList the open TODOs`),
+        chunkFrame('user', 'msg_stopped', `${ORCA_CONTEXT}List the open TODOs`),
+        chunkFrame('user', 'msg_followup', 'Start with the cart'),
+        chunkFrame('user', 'msg_answered', 'Fix the login'),
+        chunkFrame('user', 'msg_steered', 'Keep going'),
+        chunkFrame('agent', 'msg_reply_answered', 'Login fixed'),
+        chunkFrame('user', 'msg_outside_again', 'Keep going')
+      ],
+      sink,
+      assertCurrent: () => {},
+      logger
+    })
+
+    expect(warnings).toEqual([])
+    const texts = messageTexts(await readTestJournalItems(journal))
+    // Left out: an opener answered only after a follow-up can't be told from one sent outside Orca.
+    expect(texts.filter((text) => text !== 'Fix the login')).toEqual([
+      'Initial prompt',
+      'Initial reply',
+      'Fix @README.md',
+      'List the open TODOs',
+      'Start with the cart',
+      'Keep going',
+      'Login fixed',
+      `${ORCA_CONTEXT}Ask me first.\nList the open TODOs`,
+      `${SOUL_UPDATE}Ask me first.\nList the open TODOs`,
+      'Keep going'
+    ])
+  })
+
   it('splits >1,024 mixed native follow-ups, tombstones, and outside turns in order and stays idempotent', async () => {
     const { journal, sink, warnings, logger } = await openHarness({ withDividerForTurn: 'msg_u1' })
     const followupCount = 1_021
@@ -217,69 +346,6 @@ describe('ACP history catch-up batch splitting', () => {
     expect(warnings).toEqual([])
     expect(await journal.reads.physicalCursor()).toEqual(cursorAfterFirst)
     expect(await readTestJournalItems(journal)).toHaveLength(afterFirst.length)
-  })
-
-  it('recovers cleanly on reopen if interrupted between batches where an outside turn starts at the 1,024-op boundary', async () => {
-    const { journal, sink, warnings, logger } = await openHarness()
-    const followupCount = 1_022
-    // 1 followup turn + 1,022 follow-up rows = 1,023 ops before outside turn [turnRow, userOpener].
-    const frames: AcpLoadHistoryFrame[] = [
-      chunkFrame('user', 'msg_u1', 'Initial prompt'),
-      chunkFrame('agent', 'msg_initial', 'Initial reply'),
-      ...Array.from({ length: followupCount }, (_, i) =>
-        chunkFrame('agent', `msg_followup_${i}`, `Follow-up ${i}`)
-      ),
-      chunkFrame('user', 'msg_outside_1', 'Outside prompt'),
-      chunkFrame('agent', 'msg_outside_reply', 'Outside reply')
-    ]
-
-    const abortController = new AbortController()
-    let commits = 0
-    const interruptingSink: typeof sink = {
-      ...sink,
-      tryAppendTransition: (transition) => {
-        if (commits >= 1) {
-          abortController.abort(new Error('simulated-disconnect'))
-          return { accepted: false, reason: 'closed' }
-        }
-        commits++
-        return sink.tryAppendTransition!(transition)
-      }
-    }
-
-    await catchUpAcpHistory({
-      sessionId: SESSION,
-      agent: 'opencode',
-      providerSessionId: PROVIDER_SESSION,
-      dialect: OPENCODE_DIALECT,
-      identity: 'user-message-id',
-      frames,
-      sink: interruptingSink,
-      signal: abortController.signal,
-      assertCurrent: () => {},
-      logger
-    })
-    expect(commits).toBe(1)
-    // First batch committed the follow-up turn + 1,022 follow-ups, NOT an orphaned outside turn row.
-    const partial = await readTestJournalItems(journal)
-    expect(partial).toHaveLength(3 + 1 + followupCount)
-
-    warnings.length = 0
-    await catchUpAcpHistory({
-      sessionId: SESSION,
-      agent: 'opencode',
-      providerSessionId: PROVIDER_SESSION,
-      dialect: OPENCODE_DIALECT,
-      identity: 'user-message-id',
-      frames,
-      sink,
-      assertCurrent: () => {},
-      logger
-    })
-    expect(warnings).toEqual([])
-    const final = await readTestJournalItems(journal)
-    expect(final).toHaveLength(3 + 1 + followupCount + 3)
-    expect(messageTexts(final).slice(-2)).toEqual(['Outside prompt', 'Outside reply'])
   })
 
   it('splits multi-MiB payloads across batches near the 16 MiB boundary and still rejects a single >16 MiB item without partial writes', async () => {

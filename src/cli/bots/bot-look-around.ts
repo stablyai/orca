@@ -1,5 +1,9 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalStringFlag,
+  getPresentStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
@@ -36,7 +40,7 @@ export const BOT_LOOK_AROUND_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (value) => `Suggested: ${value.suggestion.title}`)
   },
   'bot look-around set': async ({ flags, client, json }) => {
-    const selector = getOptionalStringFlag(flags, 'bot')
+    const selector = getPresentStringFlag(flags, 'bot')
     const botId = selector ? (await findBot(client, selector)).id : undefined
     const every = getOptionalStringFlag(flags, 'every')
     const focus = flags.get('focus')

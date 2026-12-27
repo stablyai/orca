@@ -24,14 +24,14 @@ import {
   resolvePaneLaunchAgentCandidate,
   type PaneLaunchAgentPaneSlice
 } from './pane-launch-agent-candidate'
-import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneAgentIdentitySession } from './pane-agent-identity-session'
 import { clearStaleAgentTabTitleOnConfirmedShell } from './confirmed-shell-agent-title'
 import {
   agentUsesWindowsConptyCsiURouting,
   createVisibleForegroundSampler
 } from './windows-conpty-routing-policy'
 
-export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
+export function installPaneAgentIdentity(session: PaneAgentIdentitySession): void {
   // Share expected-agent derivation between 133;D confirmation and visible resampling so their identity guards cannot drift.
   session.paneHasLiveHookAgentIcon = (state: ReturnType<typeof useAppStore.getState>): boolean => {
     const entry = state.agentStatusByPaneKey.get(session.cacheKey)
@@ -175,10 +175,15 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     // Why lazy: the completion coordinator is installed after this tracker.
     onAgentProcessRead: (process) =>
       session.agentCompletionCoordinator?.observeForegroundAgentProcess(process),
+    onForegroundProcessObserved: (processName) =>
+      session.predictiveEcho?.setForegroundProgram(processName),
     hasKnownAgentIdentity: session.paneHasKnownAgentIdentity,
     needsRoutingConfirmationForAgent: (agent) =>
       agentUsesWindowsConptyCsiURouting(agent) && isLocalWindowsConptyPane(),
-    onConfirmedShellForeground: (reason) => settlePaneShellForeground(session, reason),
+    onConfirmedShellForeground: (reason) => {
+      session.predictiveEcho?.setForegroundProgram(null)
+      settlePaneShellForeground(session, reason)
+    },
     // Wrap callbacks so caller arguments cannot become options that reconcile an unproven exit.
     onCommandFinishedUnavailable: () => session.settleDeferredCommandFinishedStatusDrop(),
     onVisibleForegroundSettled: (outcome) => visibleForegroundSampler.onSettled(outcome)
@@ -212,6 +217,9 @@ export function installPaneAgentIdentity(session: ConnectPanePtySession): void {
     session.clearCommandInferredPaneAgentAfterPtySideEffects()
     session.visibleForegroundSamplePending = false
     const shouldDeferStatusDrop = session.paneForegroundAgentTracker.onCommandFinished()
+    if (!shouldDeferStatusDrop) {
+      session.predictiveEcho?.setForegroundProgram(null)
+    }
     // Commands can change HEAD/index; nudge git UI immediately instead of waiting for polling.
     dispatchTerminalCommandFinishedEvent(session.deps.worktreeId, bestEffortExitCode)
     const state = useAppStore.getState()

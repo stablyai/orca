@@ -108,7 +108,8 @@ export function CreateHostedReviewBasePicker({
   }
 
   const moveActiveResult = (delta: number): void => {
-    if (baseResults.length === 0) {
+    // Rows stay visible while a search is pending but belong to the previous query.
+    if (baseSearchPending || baseResults.length === 0) {
       return
     }
     setActiveResult((current) => {
@@ -128,9 +129,8 @@ export function CreateHostedReviewBasePicker({
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      commitSearch(
-        baseResults[activeResult] ?? (trimmedQuery && trimmedQuery === baseLabel ? base : baseQuery)
-      )
+      const activeRef = baseSearchPending ? undefined : baseResults[activeResult]
+      commitSearch(activeRef ?? (trimmedQuery && trimmedQuery === baseLabel ? base : baseQuery))
       return
     }
     if (event.key === 'Escape') {
@@ -210,6 +210,10 @@ export function CreateHostedReviewBasePicker({
         <div
           id={resultsId}
           role="listbox"
+          aria-label={t(
+            'auto.components.right.sidebar.CreateHostedReviewBasePicker.205ef284fa',
+            'Base branch'
+          )}
           className="max-h-40 overflow-auto rounded-md border border-input bg-popover p-1 shadow-xs scrollbar-sleek"
         >
           {baseResults.map((ref, index) => {

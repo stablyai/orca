@@ -23,7 +23,13 @@ export function useMobileNativeChatVisualSource(
 }
 
 export type MobileNativeChatVisualRead =
-  | { kind: 'ready'; html: string; revision: string; hasLocalImages: boolean }
+  | {
+      kind: 'ready'
+      html: string
+      revision: string
+      hasLocalImages: boolean
+      hasRetryableImageFailure: boolean
+    }
   // Definitive refusal, including unsupported hosts; discard stale cached content.
   | { kind: 'refused' }
   // No file verdict from this failure; retry may succeed.

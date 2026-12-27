@@ -1,4 +1,5 @@
 import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { repoCatalogCoversWorktree } from '../../../../shared/worktree/id'
@@ -15,7 +16,6 @@ function withSharedProcessSnapshot(provider: IPtyProvider): IPtyProvider {
     get(target, property) {
       if (property !== 'listProcesses') {
         // Bind to the real provider so internal this.listProcesses reads live state, not this sweep's cache.
-        // oxlint-disable-next-line anti-slop/no-reflect-get -- Proxy get trap default forward.
         const member: unknown = Reflect.get(target, property)
         return typeof member === 'function' ? member.bind(target) : member
       }
@@ -39,20 +39,9 @@ function withSharedProcessSnapshot(provider: IPtyProvider): IPtyProvider {
   })
 }
 
-// Host-fence path-derived ids so another host's same-id workspace survives.
-function hostFence(
-  repo: Repo,
-  worktreeId: string
-): { resolvedWorktreeId: string; resolvedConnectionId?: string } {
-  const connectionId = getRepoRoutingConnectionId(repo)
-  return {
-    resolvedWorktreeId: worktreeId,
-    ...(connectionId ? { resolvedConnectionId: connectionId } : {})
-  }
-}
-
 type MissingWorktreeTerminalReconciliationDeps = {
   runtime: WorktreeTeardownRuntime
+  stopPty: NonNullable<WorktreeTerminalStopOptions['stopPty']>
   getLocalProvider: () => IPtyProvider | null
   onPtyStopped?: (ptyId: string) => void
 }
@@ -75,7 +64,9 @@ export async function stopMissingWorktreeTerminals(
     return { stoppedWorktreeIds: [] }
   }
 
-  const ownedProvider = getRepoRoutingConnectionId(repo) ? null : deps.getLocalProvider()
+  // The serving host runs runtime-stamped repos natively or through its nested SSH target.
+  const connectionId = getRepoRoutingConnectionId(repo)
+  const ownedProvider = connectionId ? null : deps.getLocalProvider()
   const provider = ownedProvider ? withSharedProcessSnapshot(ownedProvider) : ownedProvider
   if (!provider) {
     const stoppedWorktreeIds = (
@@ -84,9 +75,11 @@ export async function stopMissingWorktreeTerminals(
         MISSING_WORKTREE_TEARDOWN_CONCURRENCY,
         async (worktreeId) => {
           try {
-            await deps.runtime.stopTerminalsForWorktree(worktreeId, {
+            await deps.runtime.parts.stops.stopTerminalsForWorktree(worktreeId, {
               list: 'every',
-              ...hostFence(repo, worktreeId)
+              stopPty: deps.stopPty,
+              resolvedWorktreeId: worktreeId,
+              resolvedConnectionId: connectionId
             })
             return worktreeId
           } catch {
@@ -106,7 +99,8 @@ export async function stopMissingWorktreeTerminals(
         try {
           await killAllProcessesForWorktree(worktreeId, {
             runtime: deps.runtime,
-            ...hostFence(repo, worktreeId),
+            stopPty: deps.stopPty,
+            resolvedWorktreeId: worktreeId,
             localProvider: provider,
             onPtyStopped: deps.onPtyStopped,
             // Cached pre-shutdown inventory can support only best-effort teardown.

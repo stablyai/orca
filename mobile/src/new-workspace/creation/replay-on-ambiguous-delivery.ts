@@ -30,31 +30,33 @@ export async function sendReplayingAmbiguousDelivery(
 ): Promise<{ response: RpcResponse; replayed: boolean }> {
   let migrationRetry = 0
   let ambiguousRetry = 0
-  let hadAmbiguousDelivery = false
+  let lastAmbiguousError: unknown
   const firstSentAt = Date.now()
   let replayDeadlineAt: number | null = null
   for (;;) {
     try {
       // Keep the transport promise’s original rejection object; delivery-unknown is tracked by WeakSet identity.
-      const response = await send({ replayOnly: hadAmbiguousDelivery })
+      const response = await send({ replayOnly: lastAmbiguousError !== undefined })
       return { response, replayed: migrationRetry > 0 || ambiguousRetry > 0 }
     } catch (error) {
       if (!replay) {
         throw error
       }
-      if (isRpcDeliveryUnknown(error)) {
-        hadAmbiguousDelivery = true
+      // A replay that never reached the wire cannot resolve an earlier lost reply.
+      const deliveryUnknown = isRpcDeliveryUnknown(error)
+      if (deliveryUnknown) {
+        lastAmbiguousError = error
       }
       if (isLogicalClientCutoverError(error)) {
         if (migrationRetry >= CUTOVER_MAX_RETRIES) {
-          throw error
+          throw lastAmbiguousError ?? error
         }
         migrationRetry += 1
         // Cutover errors arrive only after an authenticated replacement is installed, so retry immediately.
         continue
       }
-      if (!isRpcDeliveryUnknown(error) || ambiguousRetry >= AMBIGUOUS_MAX_RETRIES) {
-        throw error
+      if (!deliveryUnknown || ambiguousRetry >= AMBIGUOUS_MAX_RETRIES) {
+        throw lastAmbiguousError ?? error
       }
       // A legacy cache may expire before a request timeout; durable receipts refuse unsafe replay.
       if (replay.kind === 'window' && client.getState() === 'connected') {

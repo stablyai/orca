@@ -19,6 +19,7 @@ import {
   type HostedReviewExecutionOptions
 } from '../source-control/hosted-review-git-options'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
+import { mainSessionFetch } from '../network/main-session-fetch'
 import { authHeaders, getEnvAuthConfig, hasAuth } from './bitbucket-auth-config'
 import { accountNameFromUser, fetchBitbucketUserResult } from './user-request'
 import {
@@ -86,7 +87,7 @@ async function requestJson<T>(
     return null
   }
   try {
-    const response = await fetch(apiUrl(config.baseUrl, path, options.searchParams), {
+    const response = await mainSessionFetch(apiUrl(config.baseUrl, path, options.searchParams), {
       headers: {
         Accept: 'application/json',
         ...authHeaders(config)

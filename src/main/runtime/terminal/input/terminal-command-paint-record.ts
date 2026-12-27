@@ -24,6 +24,22 @@ export function observeTerminalCommandPaint(
   return record.commandPaint.observe(data, normalizedText, at, record)
 }
 
+/** Only an explicit launch command has a start to wait on; a bare shell has none. */
+export function awaitTerminalLaunchPaint(
+  record: TerminalCommandPaintRecord,
+  command: string | null | undefined
+): void {
+  if (!command?.trim()) {
+    return
+  }
+  record.commandPaint ??= new TerminalCommandPaint()
+  record.commandPaint.awaitLaunchPaint()
+}
+
+export function awaitsTerminalLaunchPaint(record: TerminalCommandPaintRecord): boolean {
+  return record.commandPaint?.awaitsLaunchPaint() ?? false
+}
+
 export function awaitReattachedTerminalPaint(
   record: TerminalCommandPaintRecord | null | undefined,
   at: number,
@@ -40,6 +56,10 @@ export function vouchTerminalSpawn(record: TerminalCommandPaintRecord | null | u
     record.commandPaint ??= new TerminalCommandPaint()
     record.commandPaint.vouchSpawn()
   }
+}
+
+export function sawTerminalSpawn(record: TerminalCommandPaintRecord): boolean {
+  return record.commandPaint?.sawSpawn() ?? false
 }
 
 /** Without a command boundary or reattach to fence on, every report counts, as before. */
@@ -111,7 +131,7 @@ export function hasTerminalCommandPainted(record: TerminalCommandPaintRecord): b
 /** Whether `agent`'s command painted: its own composer marker where it has one, else any visible
  *  post-marker byte. Shares the markerless and lost-history defaults of `hasTerminalCommandPainted`.
  *
- *  Accepted trade-off (STA-2380 C2): a known Claude whose command-start history is complete but
+ *  Accepted trade-off (STA-2380): a known Claude whose command-start history is complete but
  *  whose build or platform never sends the supported composer signal (`❯`+NBSP after DECSET 2031;
  *  the scanner's quiet fallback is deliberately not read here), and whose `✳` rest title is also
  *  off, now stays pending until the wait's own timeout instead of settling on quiet. There is no

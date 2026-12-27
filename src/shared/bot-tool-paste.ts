@@ -1,19 +1,29 @@
 import {
   botToolNameFrom,
   BotToolServerSchema,
+  freeBotToolName,
   botToolInputError,
   type BotToolServer
 } from './bot-tools'
 import { extractLeadingEnvAssignments } from './shell/launch/command-environment'
-import { tokenizeCustomCommandTemplate } from './source-control/ai/generation/commit-message-prompt'
+import {
+  tokenizeCustomCommandTemplate,
+  type TokenizeCustomCommandResult
+} from './source-control/ai/generation/commit-message-prompt'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
-import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
-import { agentMcpConfigEntry, type AgentMcpConfigEntry } from './mcp/agent-mcp-config-entry'
+import { createScanner, parse as parseJsonc, type ParseError } from 'jsonc-parser'
+import {
+  agentMcpConfigEntry,
+  agentMcpServerMergeKey,
+  type AgentMcpConfigEntry
+} from './mcp/agent-mcp-config-entry'
 import {
   McpAddCommandError,
   mcpAddCommandKind,
   parseMcpAddCommand
 } from './mcp/mcp-add-command-paste'
+
+type PastedServer = { server: BotToolServer; namedByPaste: boolean }
 
 /** Throws in the reader's words (English for main and the CLI) when the paste is no server. */
 export function parseBotToolPaste(
@@ -21,8 +31,15 @@ export function parseBotToolPaste(
   platform: NodeJS.Platform,
   t: CopyTranslate = englishTranslate
 ): BotToolServer {
+  return readPastedServer(source, platform, t).server
+}
+
+function readPastedServer(
+  source: string,
+  platform: NodeJS.Platform,
+  t: CopyTranslate
+): PastedServer {
   const text = source.trim()
-  const name = botToolNameFrom(text)
   if (/^[{[]/.test(text)) {
     throw new Error(
       t(
@@ -32,16 +49,32 @@ export function parseBotToolPaste(
     )
   }
   if (/^https?:|^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
-    const result = BotToolServerSchema.safeParse({ name, url: text })
+    const result = BotToolServerSchema.safeParse({ name: botToolNameFrom(text), url: text })
     if (!result.success) {
       throw new Error(
         t('bots.tools.paste.badUrl', 'Use an HTTP or HTTPS URL without embedded credentials.')
       )
     }
-    return result.data
+    return { server: result.data, namedByPaste: false }
   }
-  const parsed = tokenizeCustomCommandTemplate(text, platform === 'win32' ? 'literal' : 'escape')
-  if (!parsed.ok || parsed.spans.some((span) => span.divergesFromShell) || /[\r\n]/.test(text)) {
+  const backslashEscapes = platform !== 'win32'
+  const lines = joinLineContinuations(text, backslashEscapes)
+  const line = lines.length === 1 && !/[\r\n]/.test(lines[0]) ? lines[0] : null
+  const parsed =
+    line !== null
+      ? tokenizeCustomCommandTemplate(line, backslashEscapes ? 'escape' : 'literal')
+      : null
+  // A `claude mcp add` / `codex mcp add` line describes a server, not a program to run.
+  if (line !== null && parsed?.ok && mcpAddCommandKind(parsed.tokens) !== null) {
+    return { server: mcpAddLineServer(line, parsed, backslashEscapes, t), namedByPaste: true }
+  }
+  if (
+    line === null ||
+    !parsed?.ok ||
+    parsed.spans.some((span) => span.divergesFromShell) ||
+    // Why: Orca runs the command without a shell, so `$TOKEN` would reach the server as those letters.
+    expandsVariable(line, backslashEscapes)
+  ) {
     throw new Error(
       t(
         'bots.tools.paste.badCommand',
@@ -63,13 +96,22 @@ export function parseBotToolPaste(
   if (error) {
     throw new Error(error)
   }
-  return { name: input.name, command: input.command, args, ...(env ? { env } : {}) }
+  return {
+    server: { name: input.name, command: input.command, args, ...(env ? { env } : {}) },
+    namedByPaste: false
+  }
+}
+
+function skipLeadingJsonComments(text: string): string {
+  const scanner = createScanner(text, true)
+  scanner.scan()
+  return text.slice(scanner.getTokenOffset())
 }
 
 function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
   const errors: ParseError[] = []
-  // A copied `"name": {…}` fragment is the inside of an mcpServers block.
-  const raw: unknown = parseJsonc(text.startsWith('"') ? `{${text}}` : text, errors, {
+  // Close copied entries on a new line so a trailing // comment cannot swallow the brace.
+  const raw: unknown = parseJsonc(text.startsWith('"') ? `{${text}\n}` : text, errors, {
     allowTrailingComma: true
   })
   if (errors.length > 0 || typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
@@ -82,16 +124,16 @@ function pastedConfigServers(text: string): AgentMcpConfigEntry[] | null {
       return null
     }
     return Object.entries(block).flatMap(([name, entry]) => {
-      const read = agentMcpConfigEntry(name, entry, 'mcp-json')
+      const read = agentMcpConfigEntry(name, entry, 'pasted-json')
       return read ? [read] : []
     })
   }
-  const single = agentMcpConfigEntry('', root, 'mcp-json')
+  const single = agentMcpConfigEntry('', root, 'pasted-json')
   if (single) {
     return [single]
   }
   return Object.entries(root).flatMap(([name, entry]) => {
-    const read = agentMcpConfigEntry(name, entry, 'mcp-json')
+    const read = agentMcpConfigEntry(name, entry, 'pasted-json')
     return read ? [read] : []
   })
 }
@@ -107,11 +149,14 @@ function expandsVariable(line: string, backslashEscapes: boolean): boolean {
       }
       continue
     }
-    if (backslashEscapes && char === '\\' && index + 1 < line.length) {
-      if (quote === null || '$`"\\'.includes(line[index + 1]!)) {
-        index += 1
-        continue
-      }
+    if (
+      backslashEscapes &&
+      char === '\\' &&
+      index + 1 < line.length &&
+      (quote === null || '$`"\\'.includes(line[index + 1]!))
+    ) {
+      index += 1
+      continue
     }
     if (quote === '"') {
       if (char === '"') {
@@ -182,17 +227,12 @@ function joinLineContinuations(text: string, backslashEscapes: boolean): string[
   return joined
 }
 
-function pastedLineServer(
+function mcpAddLineServer(
   line: string,
-  platform: NodeJS.Platform,
+  parsed: Extract<TokenizeCustomCommandResult, { ok: true }>,
+  backslashEscapes: boolean,
   t: CopyTranslate
 ): BotToolServer {
-  const backslashEscapes = platform !== 'win32'
-  const parsed = tokenizeCustomCommandTemplate(line, backslashEscapes ? 'escape' : 'literal')
-  const kind = parsed.ok ? mcpAddCommandKind(parsed.tokens) : null
-  if (!parsed.ok || kind === null) {
-    return parseBotToolPaste(line, platform, t)
-  }
   if (
     parsed.spans.some((span) => span.divergesFromShell) ||
     expandsVariable(line, backslashEscapes)
@@ -224,7 +264,8 @@ function pastedLineServer(
 /**
  * The servers a Custom server paste names: a URL, a start command, an `mcpServers` JSON block
  * (or one entry of it), or `claude mcp add` / `claude mcp add-json` / `codex mcp add` lines.
- * Later servers with a name already taken replace the earlier one. Throws when it names none.
+ * Names the paste chose (JSON keys, `mcp add` names) are last-wins; a name Orca made up from a URL
+ * or command never replaces or gets replaced, it takes a free `-N` suffix. Throws when it names none.
  */
 export function parseMcpServersPaste(
   source: string,
@@ -232,22 +273,47 @@ export function parseMcpServersPaste(
   t: CopyTranslate = englishTranslate
 ): BotToolServer[] {
   const text = source.trim()
-  let servers: BotToolServer[]
+  let servers: PastedServer[]
+  const config = skipLeadingJsonComments(text)
   // A quoted executable path (a Windows "Program Files" one) is a command, not a JSON fragment.
-  if (text.startsWith('{') || /^"[^"\\]*"\s*:/.test(text)) {
-    const read = pastedConfigServers(text)
+  if (config.startsWith('{') || /^"[^"\\]*"\s*:/.test(config)) {
+    const read = pastedConfigServers(config)
     if (read === null) {
       throw new Error(t('mcpServers.paste.badJson', 'Check the pasted JSON: it doesn’t parse.'))
     }
-    servers = read.map((entry) => entry.server)
+    servers = read.map((entry) => ({ server: entry.server, namedByPaste: true }))
   } else {
     servers = joinLineContinuations(text, platform !== 'win32')
       .map((line) => line.trim().replace(/^\$\s+/, ''))
       .filter((line) => line !== '' && !line.startsWith('#'))
-      .map((line) => pastedLineServer(line, platform, t))
+      .map((line) => readPastedServer(line, platform, t))
   }
-  const byName = new Map(servers.map((server) => [server.name, server]))
-  if (byName.size === 0) {
+  const chosen = new Map<string, BotToolServer>()
+  for (const { server, namedByPaste } of servers) {
+    if (namedByPaste) {
+      chosen.set(server.name, server)
+    }
+  }
+  const taken = new Set(chosen.keys())
+  const seen = new Set([...chosen.values()].map((server) => agentMcpServerMergeKey('', server)))
+  const kept: BotToolServer[] = []
+  for (const { server, namedByPaste } of servers) {
+    if (namedByPaste) {
+      if (chosen.get(server.name) === server) {
+        kept.push(server)
+      }
+      continue
+    }
+    // Why: `mcp-remote <url>` or two URLs on one host make the same name for different servers.
+    const key = agentMcpServerMergeKey('', server)
+    if (!seen.has(key)) {
+      seen.add(key)
+      const name = freeBotToolName(server.name, taken)
+      taken.add(name)
+      kept.push({ ...server, name })
+    }
+  }
+  if (kept.length === 0) {
     throw new Error(
       t(
         'mcpServers.paste.none',
@@ -255,5 +321,5 @@ export function parseMcpServersPaste(
       )
     )
   }
-  return [...byName.values()]
+  return kept
 }

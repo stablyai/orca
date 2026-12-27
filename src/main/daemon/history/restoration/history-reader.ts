@@ -38,7 +38,6 @@ import {
   probeRestorableTerminalHistoryAsync,
   type RestorableHistoryProbe
 } from './terminal-history-probe'
-export type { RestorableHistoryProbe } from './terminal-history-probe'
 
 // Serialize restore replays so parallel pane mounts cannot multiply main-process work per turn.
 const coldRestoreReplaySemaphore = new PrioritySemaphore(1)
@@ -115,6 +114,7 @@ export class HistoryReader {
 
     // Incremental logs contain newer output than the last full checkpoint.
     const logRestore = await this.restoreFromIncrementalLog(
+      sessionId,
       sessionDir,
       meta,
       checkpoint,
@@ -230,6 +230,7 @@ export class HistoryReader {
   }
 
   private async restoreFromIncrementalLog(
+    sessionId: string,
     sessionDir: string,
     meta: SessionMeta,
     checkpoint: TerminalCheckpointFile | null,
@@ -271,6 +272,7 @@ export class HistoryReader {
       }
 
       return await coldRestoreInfoFromIncrementalLog({
+        sessionId,
         meta,
         checkpoint,
         log,

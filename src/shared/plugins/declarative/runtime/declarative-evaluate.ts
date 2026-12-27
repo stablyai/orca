@@ -3,6 +3,7 @@ import {
   pluginDeclarativeValueControl
 } from '../plugin-declarative-message-names'
 import { Fragment, isOrcaElement, type OrcaComponent } from './declarative-elements'
+import { sliceAtCodeUnitLimit } from '../../../text/surrogate-safe-text-slice'
 
 export type OrcaWireNode = {
   type: string
@@ -92,7 +93,9 @@ function assertUniqueKeys(children: (OrcaWireNode | string)[], parent: string): 
   for (const child of children) {
     if (typeof child !== 'string') {
       if (seen.has(child.key)) {
-        throw new Error(`duplicate key "${child.key.slice(0, 64)}" among the children of ${parent}`)
+        throw new Error(
+          `duplicate key "${sliceAtCodeUnitLimit(child.key, 64)}" among the children of ${parent}`
+        )
       }
       seen.add(child.key)
     }
@@ -141,7 +144,7 @@ export function evaluateOrcaTree(
   ): OrcaWireNode {
     if (!/^[A-Z]/.test(type)) {
       throw new TypeError(
-        `<${type.slice(0, 64)}> is not an Orca component; panels never render DOM`
+        `<${sliceAtCodeUnitLimit(type, 64)}> is not an Orca component; panels never render DOM`
       )
     }
     const path = `${parentPath}/${key}`

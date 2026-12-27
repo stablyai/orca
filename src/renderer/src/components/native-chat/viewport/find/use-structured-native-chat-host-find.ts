@@ -9,6 +9,8 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
+import { AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { NativeChatHostFind } from './native-chat-host-find'
 
 /** A local call through the subscription channel, whose unsubscribe aborts the host's work. */
@@ -41,27 +43,34 @@ export function useStructuredNativeChatHostFind(
       open: (sequence: number, signal?: AbortSignal) => Promise<boolean>
       returnToLive: () => void
     }
-  }
+  },
+  isFindOpen: boolean
 ): NativeChatHostFind {
+  // Connection lifecycle owns host status; read it only while Find is open so mounted chats issue no probes.
+  const foldSearchVariants =
+    useStructuredAgentSessionHostCapabilityState(
+      isFindOpen ? target : null,
+      AGENT_SESSION_FIND_SEARCH_VARIANTS_RUNTIME_CAPABILITY,
+      true
+    ) === 'supported'
   const search = useCallback(
-    (input: NativeChatFindInput, signal: AbortSignal) =>
-      target.kind === 'local'
-        ? findLocally({ sessionId, ...input }, signal)
+    (input: NativeChatFindInput, signal: AbortSignal) => {
+      const params = { sessionId, ...input, ...(foldSearchVariants && { foldSearchVariants }) }
+      return target.kind === 'local'
+        ? findLocally(params, signal)
         : waitForPromiseWithSignal(
-            callStructuredAgentSession<NativeChatFindResult>(
-              target,
-              'agentSession.find',
-              { sessionId, ...input },
-              { signal }
-            ),
+            callStructuredAgentSession<NativeChatFindResult>(target, 'agentSession.find', params, {
+              signal
+            }),
             signal
-          ),
-    [sessionId, target]
+          )
+    },
+    [foldSearchVariants, sessionId, target]
   )
   const { journalItems: items, liveJournalItems: liveItems } = chat
   const { open: openAt, returnToLive } = chat.historyWindow
   return useMemo(
-    () => ({ search, items, liveItems, openAt, returnToLive }),
-    [items, liveItems, openAt, returnToLive, search]
+    () => ({ search, foldSearchVariants, items, liveItems, openAt, returnToLive }),
+    [foldSearchVariants, items, liveItems, openAt, returnToLive, search]
   )
 }

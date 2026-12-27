@@ -2,10 +2,14 @@ import { useCallback, useRef } from 'react'
 import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
+import { useViewerPendingFocus } from '../../commands/use-viewer-pending-focus'
 import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types'
 import { useMarkdownPreviewAnnotationRenderers } from '../review/use-markdown-preview-annotation-renderers'
 import { MarkdownPreviewAnnotationContext } from '../review/markdown-preview-annotation-context'
-import { useMarkdownPreviewComponents } from '../render-tree/use-markdown-preview-components'
+import {
+  MarkdownPreviewDocIndexContext,
+  useMarkdownPreviewComponents
+} from '../render-tree/use-markdown-preview-components'
 import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
@@ -29,6 +33,7 @@ export default function MarkdownPreview({
   sourceRelativePath = null,
   sourceRuntimeEnvironmentId = undefined,
   scrollCacheKey,
+  focusPane = null,
   initialAnchor = null,
   onInitialAnchorSettled,
   showTableOfContents = false,
@@ -51,6 +56,7 @@ export default function MarkdownPreview({
     largePreview: incomingLargePreview
   })
   const { rootRef } = foundation
+  useViewerPendingFocus(focusPane, rootRef)
   const largePreview = exceedsMarkdownRichModeSizeLimit(foundation.renderedContent)
   const recordBeforeSwap = useCallback(() => {
     rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
@@ -99,20 +105,22 @@ export default function MarkdownPreview({
   return (
     <MarkdownPreviewAnnotationContext value={annotationRenderers}>
       <MarkdownPreviewImageContext value={previewImageContext}>
-        <MarkdownPreviewSurface
-          largePreview={largePreview}
-          documentState={documentState}
-          documentSearch={documentSearch}
-          largeNavigationRef={largeNavigationRef}
-          scrollCacheKey={scrollCacheKey}
-          foundation={foundation}
-          viewport={viewport}
-          reviewActions={reviewActions}
-          components={components}
-          filePath={filePath}
-          showTableOfContents={showTableOfContents}
-          onCloseTableOfContents={onCloseTableOfContents}
-        />
+        <MarkdownPreviewDocIndexContext value={foundation.markdownDocumentIndex}>
+          <MarkdownPreviewSurface
+            largePreview={largePreview}
+            documentState={documentState}
+            documentSearch={documentSearch}
+            largeNavigationRef={largeNavigationRef}
+            scrollCacheKey={scrollCacheKey}
+            foundation={foundation}
+            viewport={viewport}
+            reviewActions={reviewActions}
+            components={components}
+            filePath={filePath}
+            showTableOfContents={showTableOfContents}
+            onCloseTableOfContents={onCloseTableOfContents}
+          />
+        </MarkdownPreviewDocIndexContext>
       </MarkdownPreviewImageContext>
       <SelectionAddToChatPopover
         rootRef={foundation.rootRef}

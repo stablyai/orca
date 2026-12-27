@@ -1,6 +1,6 @@
 /** Find copies without APPIMAGE via cache/namespace/generation: namespace identifies the source path, generation its file identity. Share this layout with the CLI. */
 import { createHash } from 'node:crypto'
-import { readFileSync, statSync } from 'node:fs'
+import { lstatSync, readFileSync, type Stats } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { APPIMAGE_NODE_RUNTIME_SEGMENTS } from './appimage-node-runtime'
 
@@ -24,10 +24,16 @@ export function appImageNamespaceKey(appImagePath: string): string {
 }
 
 /** Exclude ctime: chmod/chown/ACL/relabel/restore changes metadata without changing payload and would force ~519MB re-extraction. Content changes move mtime/usually size; replacement changes inode. */
+export function appImageCacheKeyFromStats(
+  stats: Pick<Stats, 'dev' | 'ino' | 'size' | 'mtimeMs'>
+): string {
+  return appImageCacheDigest(`${stats.dev}\0${stats.ino}\0${stats.size}\0${stats.mtimeMs}`)
+}
+
 export function resolveAppImageCacheKey(appImagePath: string): string | null {
   try {
-    const stats = statSync(appImagePath)
-    return appImageCacheDigest(`${stats.dev}\0${stats.ino}\0${stats.size}\0${stats.mtimeMs}`)
+    const stats = lstatSync(appImagePath)
+    return stats.isFile() ? appImageCacheKeyFromStats(stats) : null
   } catch {
     return null
   }

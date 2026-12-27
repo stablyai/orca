@@ -1,24 +1,25 @@
 import {
   copyJournalWorkAuthority,
-  copyJournalCurrentWorkAuthority
-} from '../../agent-session-journal/journal-observer-read'
+  copyJournalCurrentWorkAuthority,
+  sameJournalWorkAuthority
+} from '../../agent-session-journal/status/journal-observer-read'
 import {
+  assertJournalPositionReachable,
+  journalPosition,
   journalSqlWorkAnswerIsCurrent,
   readJournalSqlWorkFrame
-} from '../../agent-session-journal/journal-sql-work-answer'
-import type { JournalSqlWorkResult } from '../../agent-session-journal/journal-work-read'
-import type { JournalDomainHistoryWork } from '../../agent-session-journal/journal-domain-history-page'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type {
-  JournalWorkAuthority,
-  JournalObserverResult
-} from '../../agent-session-journal/journal-observer-read'
-import type { HostUsageLimitCut } from '../recovery/structured-agent-session-usage-limit-chain'
+} from '../../agent-session-journal/current-work/journal-sql-work-answer'
+import type { JournalSqlWorkResult } from '../../agent-session-journal/current-work/journal-work-read'
+import type { JournalDomainHistoryWork } from '../../agent-session-journal/history/journal-domain-history-page'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
+import type { JournalWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
 import {
   withHostTurnEnd,
+  type StructuredAgentSessionJournalProjection,
+  type StructuredAgentSessionStatusState,
   type StructuredAgentSessionTurnEndPolicy
 } from './structured-agent-session-turn-end-policy'
 import {
@@ -26,35 +27,14 @@ import {
   StructuredAgentSessionWorkReadGate
 } from './structured-agent-session-work-read-gate'
 
-export { withHostTurnEnd, type StructuredAgentSessionTurnEndPolicy }
-export type StructuredAgentSessionStatusState = JournalObserverResult['state']
-
-export type StructuredAgentSessionJournalProjection = {
-  epoch: string
-  contextId: string | null
-  sequence: number
-  lastActivityAt: number
-  fence: number | undefined
-  /** Live authority may change without a journal row. */
-  liveFence: number | null
-  /** Include observed row-free/lease-free child endings in cache identity. */
-  workRevision: number
-  /** Stop settlement edges write no row and need an independent cache key. */
-  stopRevision: number
-  usageLimitCut: HostUsageLimitCut | null
-  state: StructuredAgentSessionStatusState
-  acceptedSendKey: string
-  firstInputSubmissionKey: string | null
-  submissionCount: number
-  stopping: boolean
-  authority?: JournalWorkAuthority
-  work?: JournalObserverResult['work']
-}
+export type { StructuredAgentSessionJournalProjection, StructuredAgentSessionStatusState }
 
 type ProjectionEntry =
   | {
       kind: 'full'
       projection: StructuredAgentSessionJournalProjection
+      rawState: StructuredAgentSessionStatusState
+      botSession: boolean
       physicalCursor: AgentJournalCursor
       savedStop: JournalLatestStop | null
     }
@@ -99,17 +79,32 @@ export class StructuredAgentSessionJournalProjections {
 
   currentSql(
     journal: SqlAgentSessionJournal,
-    captured: CapturedWork | null
+    captured: CapturedWork | null,
+    turnEnd?: StructuredAgentSessionTurnEndPolicy
   ): StructuredAgentSessionJournalProjection | null {
     const entry = this.currentEntry(journal)
-    const prior = entry?.kind === 'full' ? entry.projection : undefined
-    return captured &&
-      prior?.authority &&
-      prior.contextId === captured.contextId &&
-      JSON.stringify(prior.authority) ===
-        JSON.stringify(copyJournalWorkAuthority(captured.authority))
-      ? prior
-      : null
+    if (entry?.kind !== 'full' || entry.botSession !== (turnEnd?.botSession === true)) {
+      return null
+    }
+    const prior = entry.projection
+    if (
+      !captured ||
+      !prior.authority ||
+      prior.contextId !== captured.contextId ||
+      !sameJournalWorkAuthority(prior.authority, captured.authority)
+    ) {
+      return null
+    }
+    const nextState = withHostTurnEnd(
+      entry.rawState,
+      turnEnd?.quietEnd,
+      prior.usageLimitCut !== null
+    )
+    if (nextState.quiet === prior.state.quiet) {
+      return prior
+    }
+    entry.projection = { ...prior, state: nextState }
+    return entry.projection
   }
 
   private currentWorkSql(
@@ -157,9 +152,10 @@ export class StructuredAgentSessionJournalProjections {
         return answer
       }
       const authority = copyJournalCurrentWorkAuthority(captured.authority)
+      const asked = journalPosition(journal)
       const result = await this.pendingWork.read(
         journal,
-        JSON.stringify([journal.cursor(), journal.physicalCursor(), captured.contextId, authority]),
+        JSON.stringify([asked.cursor, asked.physicalCursor, captured.contextId, authority]),
         (readSignal) =>
           journal.reads.work({ authority, operation: { kind: 'state' } }, { signal: readSignal }),
         signal
@@ -177,6 +173,7 @@ export class StructuredAgentSessionJournalProjections {
         recaptured.contextId !== captured.contextId ||
         !journalSqlWorkAnswerIsCurrent(journal, () => recaptured.authority, authority, result)
       ) {
+        assertJournalPositionReachable(journal, asked, result)
         continue
       }
       this.remember(journal, recaptured, result, captured.contextId)
@@ -243,15 +240,15 @@ export class StructuredAgentSessionJournalProjections {
         }
         return null
       }
-      const currentProjection = this.currentSql(journal, captured)
+      const currentProjection = this.currentSql(journal, captured, turnEnd)
       if (currentProjection) {
         observed?.(currentProjection)
         return currentProjection
       }
       const contextId = captured.contextId
       const authority = copyJournalWorkAuthority(captured.authority)
-      const signature = JSON.stringify(authority)
-      const cursor = journal.cursor()
+      const asked = journalPosition(journal)
+      const { cursor } = asked
       const priorEntry = this.byJournal.get(journal)
       const prior = priorEntry?.kind === 'full' ? priorEntry.projection : undefined
       const sameContext =
@@ -263,12 +260,7 @@ export class StructuredAgentSessionJournalProjections {
         firstInputSubmissionKey: sameContext?.firstInputSubmissionKey ?? null,
         ...(turnEnd?.botSession ? { botSession: true as const } : {})
       }
-      const key = JSON.stringify({
-        cursor,
-        physicalCursor: journal.physicalCursor(),
-        contextId,
-        input
-      })
+      const key = JSON.stringify({ ...asked, contextId, input })
       const result = await this.pending.read(journal, key, () => journal.reads.observer(input))
       if (!result) {
         continue
@@ -282,9 +274,10 @@ export class StructuredAgentSessionJournalProjections {
         authority.handle !== journal.observationHandle() ||
         !sameJournalCursor(authority.openedThrough, journal.openingCursor()) ||
         current.contextId !== contextId ||
-        JSON.stringify(copyJournalWorkAuthority(current.authority)) !== signature ||
-        JSON.stringify(result.authority) !== signature
+        !sameJournalWorkAuthority(current.authority, authority) ||
+        !sameJournalWorkAuthority(result.authority, authority)
       ) {
+        assertJournalPositionReachable(journal, asked, result)
         invalidated()
         return null
       }
@@ -297,6 +290,7 @@ export class StructuredAgentSessionJournalProjections {
         workRevision: authority.operationalRevision,
         stopRevision: authority.stopRevision,
         usageLimitCut: result.usageLimitCut,
+        signedOutContinue: result.signedOutContinue ?? null,
         state: withHostTurnEnd(result.state, turnEnd?.quietEnd, result.usageLimitCut !== null),
         ...result.indicators,
         authority,
@@ -307,6 +301,8 @@ export class StructuredAgentSessionJournalProjections {
       this.byJournal.set(journal, {
         kind: 'full',
         projection,
+        rawState: result.state,
+        botSession: turnEnd?.botSession === true,
         physicalCursor: result.physicalCursor,
         savedStop
       })

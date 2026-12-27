@@ -1,11 +1,12 @@
 // What this device does next for one shared agent, from its entry and the cloud's latest word on the
 // share, and where a message to it goes. Pure, so the order of pairing and hand-off can be tested.
+import { isDeepStrictEqual } from 'node:util'
 import type { ConnectorSharesMine } from '../../../shared/connector-share-contract'
-import { openBotTeamShareOffer } from '../../../shared/bots/bot-team-share-seal'
+import { openBotTeamShareOffer } from '../../../shared/bots/sharing/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { SharedHostRelayCredential } from '../../../shared/remote-runtime/relay/client/shared-host-relay-connection'
 import type { SharedHostLink } from '../../../shared/remote-runtime/relay/client/shared-host-relay-link'
-import { sendsHeldTo } from '../../../shared/bots/shared-bot-held-routing'
+import { sendsHeldTo } from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
 import {
   sharedBotHostKey,
   type SharedBotHeldMessage,
@@ -40,8 +41,34 @@ export function pinnedSharedBotOffer(
 /** How this device reaches the host now: see `SharedHostLink`. */
 export type SharedBotLink = SharedHostLink
 
-// An accept waits up to a day for the host, so it is asked again only this often while unanswered.
-export const ACCEPT_RETRY_MS = 5 * 60 * 1000
+// Unanswered accepts back off while the host stays online, capped at the last step without giving up.
+export const ACCEPT_RETRY_BACKOFF_MS = [
+  5 * 60 * 1000,
+  15 * 60 * 1000,
+  30 * 60 * 1000,
+  60 * 60 * 1000
+] as const
+export const ACCEPT_RETRY_MS = ACCEPT_RETRY_BACKOFF_MS[0]
+
+/** Delay before the next accept retry after `attempts` consecutive unanswered accepts. */
+export function acceptRetryMs(attempts: number): number {
+  const index = Math.min(Math.max(attempts - 1, 0), ACCEPT_RETRY_BACKOFF_MS.length - 1)
+  return ACCEPT_RETRY_BACKOFF_MS[index]!
+}
+
+/** Whether a share changed in a way that should reset accept retry backoff. */
+export function shareChangedForAccept(before: MineShare, next: MineShare): boolean {
+  return (
+    before.botId !== next.botId ||
+    before.botName !== next.botName ||
+    before.ownerName !== next.ownerName ||
+    before.state !== next.state ||
+    before.botPurpose !== next.botPurpose ||
+    before.hostKey !== next.hostKey ||
+    !isDeepStrictEqual(before.agentCard, next.agentCard) ||
+    !isDeepStrictEqual(before.offers ?? [], next.offers ?? [])
+  )
+}
 
 export type PairingStep =
   | { kind: 'connect'; credential: SharedHostRelayCredential }
@@ -50,13 +77,14 @@ export type PairingStep =
 
 /**
  * A resume credential connects. Else an unexpired invite does. Else the device asks the host (again,
- * with the same keys) for an offer: at once the first time, and after an expired invite only while
- * the host is online, at most once per ACCEPT_RETRY_MS.
+ * with the same keys) for an offer: at once the first time, and after an expired invite or unanswered
+ * accept only while the host is online, backing off across `ACCEPT_RETRY_BACKOFF_MS`.
  */
 export function nextPairingStep(
   entry: SharedBotHostEntry,
   share: Pick<MineShare, 'hostOnline'>,
-  now: number
+  now: number,
+  acceptAttempts = 0
 ): PairingStep {
   if (entry.resume && entry.offer) {
     return {
@@ -78,11 +106,11 @@ export function nextPairingStep(
   if (entry.acceptedAt === undefined) {
     return { kind: 'accept' }
   }
-  const askedRecently = now - entry.acceptedAt < ACCEPT_RETRY_MS
+  const askedRecently = now - entry.acceptedAt < acceptRetryMs(acceptAttempts)
   return share.hostOnline && !askedRecently ? { kind: 'accept' } : { kind: 'wait' }
 }
 
-export { sharedBotHeldChatId } from '../../../shared/bots/shared-bot-held-routing'
+export { sharedBotHeldChatId } from '../../../shared/bots/shared-with-me/shared-bot-held-routing'
 
 /** Whether a message to `entry`'s host is held: see `sendsHeldTo`. */
 export function sendsHeld(

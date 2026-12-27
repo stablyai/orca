@@ -1,10 +1,21 @@
 // One scheduler tick: each automation whose time came, a wait at its deadline or expiry included.
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { ReadonlyAutomationRun } from '../../shared/automations/history/automation-run'
-import { onceClaimed, onceDueAt, onceRunFinished } from '../../shared/automation-once'
+import {
+  onceClaimed,
+  onceDueAt,
+  onceHasRetryableStartFailure,
+  onceRunFinished,
+  onceStartRetryState
+} from '../../shared/automation-once'
+import { scheduledStartRetryDue } from '../../shared/automations/scheduling/automation-start-retry'
 import { AutomationDispatchCancelledError } from './dispatch/automation-dispatch-cancelled-error'
 import { recordUnevaluableAutomation } from './dispatch/dispatch-refusal'
-import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
+import {
+  retryScheduledStart,
+  runScheduledOccurrence,
+  type AutomationTriggerRunContext
+} from './automation-trigger-runs'
 
 /** Runs what is due, in list order; a malformed one never stops the rest. */
 export async function runDueAutomations(input: {
@@ -16,40 +27,53 @@ export async function runDueAutomations(input: {
 }): Promise<void> {
   const { ctx, now } = input
   const automations = ctx.store.listAutomations()
-  const waitIds = automations
-    .filter((automation) => automation.once)
-    .map((automation) => automation.id)
-  const waitRuns =
-    waitIds.length > 0 && ctx.store.listAutomationRunsByAutomation
-      ? ctx.store.listAutomationRunsByAutomation(waitIds)
-      : null
-  for (const automation of automations) {
+  // A wait is removed even while off; a schedule's runs only matter while it is on.
+  const tracked = automations.filter((automation) => automation.once || automation.enabled)
+  const runsByAutomation =
+    tracked.length > 0
+      ? ctx.store.listAutomationRunsByAutomation?.(tracked.map((automation) => automation.id))
+      : undefined
+  for (const automation of tracked) {
     if (!input.isActive()) {
       break
     }
-    const prefetchedRuns = waitRuns ? (waitRuns.get(automation.id) ?? []) : undefined
-    if (automation.once && (await removeFinishedWait(ctx, automation.id, prefetchedRuns))) {
+    const runs = runsByAutomation
+      ? (runsByAutomation.get(automation.id) ?? [])
+      : ctx.store.listAutomationRuns(automation.id)
+    if (automation.once && (await removeFinishedWait(ctx, automation.id, runs))) {
       continue
     }
-    if (
-      !automation.enabled ||
-      !automationIsDue(automation, now, (occurrence) =>
-        ctx.store.getAutomationScheduleSpreadMs(automation, occurrence)
-      )
-    ) {
+    if (!automation.enabled) {
+      continue
+    }
+    const due = automationIsDue(automation, now, (occurrence) =>
+      ctx.store.parts.automations.getAutomationScheduleSpreadMs(automation, occurrence)
+    )
+    const retryFor = automation.once || due ? null : scheduledStartRetryDue(runs, now)
+    const onceRetryDue = automation.once && onceStartRetryState(runs, now).kind === 'retry'
+    if (!due && !onceRetryDue && retryFor === null) {
       continue
     }
     try {
-      await (automation.once
-        ? runOnceDue(ctx, automation.id, now, prefetchedRuns)
-        : runScheduledOccurrence(ctx, input.captureTarget(automation), now))
+      if (automation.once) {
+        await runOnceDue(ctx, automation.id, now, runs)
+      } else if (retryFor !== null) {
+        await retryScheduledStart(ctx, input.captureTarget(automation), retryFor, now)
+      } else {
+        await runScheduledOccurrence(ctx, input.captureTarget(automation), now)
+      }
     } catch (error) {
       if (
         !(error instanceof AutomationDispatchCancelledError) &&
         input.isActive() &&
         ctx.store.listAutomations().some((current) => current.id === automation.id)
       ) {
-        await recordUnevaluableAutomation({ runs: ctx.runs, automation, error })
+        await recordUnevaluableAutomation({
+          runs: ctx.runs,
+          automation,
+          scheduledFor: retryFor ?? automation.nextRunAt,
+          error
+        })
       }
     }
   }
@@ -68,13 +92,19 @@ export function automationIsDue(
   return automation.nextRunAt <= now && automation.nextRunAt + spreadMs(automation.nextRunAt) <= now
 }
 
+/** A pending or dispatching run (including a manual Run now) currently holds the automation's lane. */
+function hasInFlightLaunch(runs: readonly Pick<ReadonlyAutomationRun, 'status'>[]): boolean {
+  return runs.some((run) => run.status === 'pending' || run.status === 'dispatching')
+}
+
 /** A wait goes once its one run has finished, however it ended; true when it went. */
 async function removeFinishedWait(
   ctx: AutomationTriggerRunContext,
   automationId: string,
   prefetchedRuns?: readonly ReadonlyAutomationRun[]
 ): Promise<boolean> {
-  if (!ctx.once || !onceRunFinished(prefetchedRuns ?? ctx.store.listAutomationRuns(automationId))) {
+  const runs = prefetchedRuns ?? ctx.store.listAutomationRuns(automationId)
+  if (!ctx.once || hasInFlightLaunch(runs) || !onceRunFinished(runs)) {
     return false
   }
   try {
@@ -94,10 +124,12 @@ async function removeFinishedWait(
   }
 }
 
-function sameScheduledRefusalSkip(
+function sameOnceRefusalSkip(
   runs: readonly ReadonlyAutomationRun[],
   error: string,
-  dueAt: number
+  trigger: 'scheduled' | 'event',
+  dueAt: number,
+  eventKey?: string
 ): boolean {
   const latest = runs.reduce<ReadonlyAutomationRun | null>(
     (newest, run) => (!newest || (run.createdAt ?? 0) > (newest.createdAt ?? 0) ? run : newest),
@@ -105,9 +137,12 @@ function sameScheduledRefusalSkip(
   )
   return (
     latest?.status === 'skipped_unavailable' &&
-    latest.trigger === 'scheduled' &&
+    latest.trigger === trigger &&
     latest.error === error &&
-    (latest.lastOccurrenceAt ?? latest.scheduledFor) === dueAt
+    (trigger === 'event'
+      ? eventKey !== undefined &&
+        (latest.event?.key === eventKey || latest.eventKeys?.includes(eventKey) === true)
+      : (latest.lastOccurrenceAt ?? latest.scheduledFor) === dueAt)
   )
 }
 
@@ -122,45 +157,75 @@ export async function runOnceDue(
   now: number,
   prefetchedRuns?: readonly ReadonlyAutomationRun[]
 ): Promise<void> {
-  if (prefetchedRuns && onceClaimed(prefetchedRuns)) {
-    return
+  if (prefetchedRuns) {
+    if (hasInFlightLaunch(prefetchedRuns)) {
+      return
+    }
+    const precheckRetry = onceStartRetryState(prefetchedRuns, now)
+    if (
+      precheckRetry.kind === 'claimed' ||
+      precheckRetry.kind === 'waiting' ||
+      precheckRetry.kind === 'exhausted'
+    ) {
+      return
+    }
   }
   const admitted = await ctx.inLane(automationId, async () => {
     const automation = ctx.store.listAutomations().find((entry) => entry.id === automationId)
     const dueAt = automation ? onceDueAt(automation) : null
-    if (!automation?.enabled || dueAt === null || dueAt > now) {
+    if (!automation?.enabled || dueAt === null) {
       return null
     }
     const runs = prefetchedRuns ?? ctx.store.listAutomationRuns(automationId)
-    if (onceClaimed(runs)) {
+    const retry = onceStartRetryState(runs, now)
+    if (retry.kind === 'claimed' || retry.kind === 'waiting' || retry.kind === 'exhausted') {
       return null
     }
-    if (automation.once?.by === undefined && !automation.bot) {
-      if (prefetchedRuns && onceClaimed(ctx.store.listAutomationRuns(automationId))) {
-        return null
+    if (retry.kind === 'none' && dueAt > now) {
+      return null
+    }
+    if (retry.kind === 'none' && automation.once?.by === undefined && !automation.bot) {
+      if (prefetchedRuns) {
+        const fresh = ctx.store.listAutomationRuns(automationId)
+        if (onceClaimed(fresh) || onceHasRetryableStartFailure(fresh)) {
+          return null
+        }
       }
       await ctx.once?.expire(automation)
       return null
     }
     const target = ctx.resolveTarget(automation)
     const refusal = await ctx.describeRefusal(target)
-    // A refused deadline run claims nothing, so the next tick tries again; an unchanged refusal
+    const scheduledFor = retry.kind === 'retry' ? retry.scheduledFor : dueAt
+    const trigger = retry.kind === 'retry' ? retry.trigger : 'scheduled'
+    const event = retry.kind === 'retry' ? retry.event : undefined
+    // A refused once run claims nothing, so the next tick tries again; an unchanged refusal
     // short-circuits here without rescanning history or re-publishing.
-    if (refusal) {
+    if (
+      refusal &&
+      (sameOnceRefusalSkip(runs, refusal.error, trigger, scheduledFor, event?.key) ||
+        (await ctx.runs.repeatSkip(automationId, refusal.error, scheduledFor, event)))
+    ) {
+      return null
+    }
+    if (prefetchedRuns) {
+      const latestRetry = onceStartRetryState(ctx.store.listAutomationRuns(automationId), now)
       if (
-        sameScheduledRefusalSkip(runs, refusal.error, dueAt) ||
-        (await ctx.runs.repeatSkip(automationId, refusal.error, dueAt))
+        latestRetry.kind === 'claimed' ||
+        latestRetry.kind === 'waiting' ||
+        latestRetry.kind === 'exhausted'
       ) {
         return null
       }
     }
-    if (prefetchedRuns && onceClaimed(ctx.store.listAutomationRuns(automationId))) {
-      return null
-    }
-    const run = await ctx.runs.createRun(automation, dueAt, 'scheduled')
+    const run =
+      retry.kind === 'retry'
+        ? await ctx.runs.createRun(automation, retry.scheduledFor, retry.trigger, retry.event)
+        : await ctx.runs.createRun(automation, dueAt, 'scheduled')
     return { automation, run, target }
   })
   if (admitted) {
-    await ctx.dispatch(admitted.automation, admitted.run, admitted.target)
+    // Detached like scheduled runs so a slow once-wait launch or retry never stalls the scheduler pass.
+    ctx.launch(admitted.automation, admitted.run, admitted.target)
   }
 }

@@ -1,35 +1,46 @@
 // The bots DB worker: every bot SQLite store's SQL runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
 import { parentPort } from 'node:worker_threads'
-import { BotItemError } from '../bot-item-error'
-import { callBotItemsOp, isBotItemsOp } from '../bot-items-ops'
-import { BotItemsStore } from '../bot-items-store'
-import { callBotWorkOp, isBotWorkOp } from '../bot-work-ops'
-import { BotWorkStore } from '../bot-work-store'
+import { BotItemError } from '../items/bot-item-error'
+import { callBotItemsOp, isBotItemsOp } from '../items/bot-items-ops'
+import { BotItemsStore } from '../items/bot-items-store'
+import { callBotWorkOp, isBotWorkOp } from '../work/bot-work-ops'
+import {
+  BOT_WORK_CLOSED_RETENTION_MS,
+  BOT_WORK_PRUNE_BATCH_LIMIT,
+  BotWorkStore
+} from '../work/bot-work-store'
 import type {
   BotsDbStoreName,
   BotsDbWorkerRequest,
   BotsDbWorkerResponse
 } from './bots-db-worker-protocol'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 installWorkerSendLedger('orca-bots-db')
 
 const IDLE_SHRINK_MS = 30_000
+export const BOT_WORK_PRUNE_DRAIN_COOLDOWN_MS = 60_000
+export const BOT_WORK_PRUNE_DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000
 let idleShrinkTimer: ReturnType<typeof setTimeout> | undefined
 
 /** A store the worker opened: runs one named call, or answers that it has no such call. */
 type OpenStore = {
   call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
+  setSlackIntentsEnabled?: (enabled: boolean) => void
+  /** Runs one bounded retention batch when due; returns true when a full batch was deleted. */
+  prune?: (now: number) => boolean
   shrinkMemory: () => void
   dispose: () => void
 }
 
-function openItems(path: string): OpenStore {
-  const store = BotItemsStore.open(path)
+function openItems(path: string, slackIntentsEnabled?: boolean): OpenStore {
+  const store = BotItemsStore.open(path, { slackIntentsEnabled })
   return {
     call: (op, args) =>
       isBotItemsOp(op) ? { found: true, value: callBotItemsOp(store, op, args) } : { found: false },
+    setSlackIntentsEnabled: (enabled) => store.setSlackIntentsEnabled(enabled),
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
   }
@@ -37,41 +48,74 @@ function openItems(path: string): OpenStore {
 
 function openWork(path: string): OpenStore {
   const store = BotWorkStore.open(path)
+  let nextPruneAt = 0
   return {
     call: (op, args) =>
       isBotWorkOp(op) ? { found: true, value: callBotWorkOp(store, op, args) } : { found: false },
+    prune: (now) => {
+      if (now < nextPruneAt) {
+        return false
+      }
+      // Advance before running so a throwing prune (busy/read-only DB) backs off instead of retrying every request.
+      nextPruneAt = now + BOT_WORK_PRUNE_DRAIN_COOLDOWN_MS
+      const deleted = store.pruneClosed(
+        now,
+        BOT_WORK_CLOSED_RETENTION_MS,
+        BOT_WORK_PRUNE_BATCH_LIMIT
+      )
+      if (deleted < BOT_WORK_PRUNE_BATCH_LIMIT) {
+        nextPruneAt = now + BOT_WORK_PRUNE_DAILY_COOLDOWN_MS
+        return false
+      }
+      return true
+    },
     shrinkMemory: () => store.shrinkMemory(),
     dispose: () => store.dispose()
   }
 }
 
 /** Each store this worker hosts, by the name requests carry. */
-const STORES: Record<BotsDbStoreName, (path: string) => OpenStore> = {
-  items: openItems,
-  work: openWork
-}
+const STORES: Record<BotsDbStoreName, (path: string, slackIntentsEnabled?: boolean) => OpenStore> =
+  {
+    items: openItems,
+    work: openWork
+  }
 
 const opened = new Map<string, OpenStore>()
 
-function storeFor(name: BotsDbStoreName, path: string): OpenStore {
+function storeFor(name: BotsDbStoreName, path: string, slackIntentsEnabled?: boolean): OpenStore {
   const key = `${name}\0${path}`
   let store = opened.get(key)
   if (!store) {
-    store = STORES[name](path)
+    store = STORES[name](path, slackIntentsEnabled)
     opened.set(key, store)
   }
   return store
 }
 
 /** Exported for tests, which run it in process behind the same async boundary. */
-export function handleBotsDbRequest(request: BotsDbWorkerRequest): BotsDbWorkerResponse {
+export function handleBotsDbRequest(
+  request: BotsDbWorkerRequest,
+  now = Date.now()
+): BotsDbWorkerResponse {
   try {
     if (!Object.hasOwn(STORES, request.store)) {
       throw new Error(`The bots DB worker has no ${request.store} store.`)
     }
-    const result = storeFor(request.store, request.path).call(request.op, request.args)
+    const store = storeFor(request.store, request.path, request.slackIntentsEnabled)
+    if (request.store === 'items' && typeof request.slackIntentsEnabled === 'boolean') {
+      store.setSlackIntentsEnabled?.(request.slackIntentsEnabled)
+    }
+    const result = store.call(request.op, request.args)
     if (!result.found) {
       throw new Error(`The bots DB worker has no ${request.store}.${request.op}.`)
+    }
+    if (request.op !== 'pruneClosed') {
+      try {
+        store.prune?.(now)
+      } catch {
+        // Best-effort retention pruning; retry when next due.
+      }
     }
     return { id: request.id, ok: true, value: result.value }
   } catch (error) {
@@ -81,7 +125,7 @@ export function handleBotsDbRequest(request: BotsDbWorkerRequest): BotsDbWorkerR
     return {
       id: request.id,
       ok: false,
-      error: error instanceof Error ? error.message : String(error)
+      error: errorMessage(error)
     }
   }
 }
@@ -97,7 +141,13 @@ function scheduleIdleShrink(): void {
   clearIdleShrink()
   idleShrinkTimer = setTimeout(() => {
     idleShrinkTimer = undefined
+    const now = Date.now()
     for (const store of opened.values()) {
+      try {
+        store.prune?.(now)
+      } catch {
+        // Best-effort retention pruning; retry when next due.
+      }
       store.shrinkMemory()
     }
   }, IDLE_SHRINK_MS)

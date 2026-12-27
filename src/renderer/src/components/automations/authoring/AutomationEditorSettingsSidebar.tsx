@@ -26,6 +26,7 @@ import { AutomationBotAgentField } from './AutomationBotAgentField'
 import { AutomationBotEventsField } from './AutomationBotEventsField'
 import { openBotHomeTab, useBotThreadReplies } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
+import { hostAnswersThreads } from '#shared/automation-event-triggers'
 import { botEventsHaveThreads } from '../../../../../shared/automations/bot-automation-target-edit'
 
 const SETTINGS_SIDEBAR_CLASS =
@@ -45,6 +46,8 @@ type AutomationEditorSettingsSidebarProps = {
   repoMap: Map<string, Repo>
   worktrees: Worktree[]
   settings: GlobalSettings | null
+  workspaceInvalid: boolean
+  attempted: boolean
   draft: AutomationDraft
   visibleAgents: AgentCatalogEntry[]
   pickerTriggerClassName: string
@@ -56,7 +59,7 @@ type AutomationEditorSettingsSidebarProps = {
   /** Bots this computer can run an automation as. */
   bots: readonly Bot[]
   isEditing: boolean
-  onClose: () => void
+  onClose: (afterDiscard: () => void) => void
   onManageProjects?: (repoId: string | null) => void
 }
 
@@ -73,6 +76,8 @@ export function AutomationEditorSettingsSidebar({
   repoMap,
   worktrees,
   settings,
+  workspaceInvalid,
+  attempted,
   draft,
   visibleAgents,
   pickerTriggerClassName,
@@ -158,6 +163,7 @@ export function AutomationEditorSettingsSidebar({
   const schedulePicker = (label: string, onSetUpEvents?: () => void) => (
     <Field className="mb-4" labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={label}>
       <AutomationSchedulePicker
+        attempted={attempted}
         draft={draft}
         validateAdvancedSchedule={isValidAutomationSchedule}
         onDraftChange={onDraftChange}
@@ -171,8 +177,7 @@ export function AutomationEditorSettingsSidebar({
     const chatBot = saved ? (bots.find((entry) => entry.id === saved.botId) ?? null) : targetBot
     const askInChat = chatBot
       ? (sentence: string): void => {
-          onClose()
-          void openBotHomeTab(chatBot, { draft: sentence })
+          onClose(() => void openBotHomeTab(chatBot, { draft: sentence }))
         }
       : null
     return (
@@ -209,6 +214,7 @@ export function AutomationEditorSettingsSidebar({
           />
         ) : null}
         <AutomationBotTargetFields
+          attempted={attempted}
           target={botTarget}
           bot={targetBot}
           agentField={
@@ -220,7 +226,7 @@ export function AutomationEditorSettingsSidebar({
               />
             ) : null
           }
-          threadReplies={threadReplies}
+          threadReplies={threadReplies || hostAnswersThreads(saved?.on)}
           hasEventThread={botEventsHaveThreads(draft.eventsOnly === true, saved?.on ?? [])}
           onChange={(bot) => onDraftChange((current) => ({ ...current, bot }))}
         />
@@ -265,6 +271,7 @@ export function AutomationEditorSettingsSidebar({
         {targetPicker}
         <div className="mb-4">
           <AutomationWorkspaceField
+            invalid={workspaceInvalid}
             draft={draft}
             worktrees={worktrees}
             repoMap={repoMap}

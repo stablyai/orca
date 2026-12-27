@@ -8,9 +8,9 @@ import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote
 import { acquireInstallLock, INSTALL_LOCK_STALE_SECONDS } from './remote-install-lock'
 import {
   tryCreateInstallLockCommand,
-  tryStealInstallLockCommand,
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
+import { stealInstallLock } from './remote-install-lock-steal'
 import { RELAY_REMOTE_DIR } from './remote-install-root'
 import { removeRemoteTreeCommand } from '../../ssh/remote-exec/ssh-remote-commands'
 import {
@@ -108,12 +108,10 @@ async function tryAcquireRuntimeStoreLock(
     if (created.trim().endsWith('OK')) {
       return true
     }
-    const stolen = await execHostCommand(
-      lockConn,
-      host,
-      tryStealInstallLockCommand(host, lock, INSTALL_LOCK_STALE_SECONDS, owner),
-      lockOptions
-    )
+    const stolen = await stealInstallLock(lockConn, host, lock, INSTALL_LOCK_STALE_SECONDS, {
+      owner,
+      ...lockOptions
+    })
     return stolen.trim().endsWith('OK')
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {

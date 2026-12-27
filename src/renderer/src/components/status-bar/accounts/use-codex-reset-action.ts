@@ -13,8 +13,10 @@ import {
 } from '@/runtime/provider-accounts/usage/runtime-codex-reset-credit-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { canOfferReset } from '../usage/usage-row-actions'
 import { getCodexResetProjection } from './codex-switcher-projection'
+import { appStoreActions } from '@/store/actions'
 
 async function runResetAttempt(run: () => Promise<unknown>): Promise<boolean> {
   try {
@@ -45,15 +47,19 @@ export function useCodexResetAction(
   const [confirmedScope, setConfirmedScope] = useState<CodexResetCreditExpectedScope | null>(null)
   const mountedRef = useRef(true)
   const resetConfirmationRevision = useRef(0)
-  const skipResetConfirm = useAppStore((s) => s.settings?.skipCodexRateLimitResetConfirm === true)
-  const localActiveAccountId = useAppStore(
-    (s) =>
-      s.settings?.activeCodexManagedAccountIdsByRuntime?.host ??
-      s.settings?.activeCodexManagedAccountId ??
+  const skipResetConfirm = useAppStoreKey(
+    'settings',
+    (settings) => settings?.skipCodexRateLimitResetConfirm === true
+  )
+  const localActiveAccountId = useAppStoreKey(
+    'settings',
+    (settings) =>
+      settings?.activeCodexManagedAccountIdsByRuntime?.host ??
+      settings?.activeCodexManagedAccountId ??
       null
   )
-  const updateSettings = useAppStore((s) => s.updateSettings)
-  const consumeLocalResetCredit = useAppStore((s) => s.consumeCodexRateLimitResetCredit)
+  const updateSettings = appStoreActions.updateSettings
+  const consumeLocalResetCredit = appStoreActions.consumeCodexRateLimitResetCredit
   const resetBlocked =
     codex.status === 'fetching' || (codex.status === 'error' && isCodexUsageSignInRequired(codex))
   const offerCount = codex.rateLimitResetCredits?.availableCount ?? 0

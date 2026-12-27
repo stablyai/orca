@@ -1,9 +1,21 @@
+import { providerGroupAbsent } from '../../provider-process/provider-group-orphan-guard'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type { ProviderRelay } from './provider-relay'
 import type {
   ProviderProcessCloseResult,
   ProviderProcessTree
 } from '../../provider-process/provider-process-close'
+
+/** Read-only group probe for an exited supervised POSIX child whose initial group reap timed out. */
+function supervisedPosixGroupAbsent(managed: ManagedProviderProcess): boolean {
+  if (process.platform === 'win32' || !managed.supervised) {
+    return false
+  }
+  const pgid = managed.child.writerPid
+  return (
+    typeof pgid === 'number' && Number.isSafeInteger(pgid) && pgid >= 2 && providerGroupAbsent(pgid)
+  )
+}
 
 export function countProviderRelayStates(relays: ReadonlyMap<string, ProviderRelay>) {
   let [runningRelays, outstandingRelays] = [0, 0]
@@ -25,7 +37,7 @@ export class ProviderRelayCloseState {
    * which is the most this daemon can ever show.
    */
   private groupClosed = false
-  /** The last close found the tree unobservable: no retry here can prove more. */
+  /** The last close found no descendant snapshot after root exit; only owned group/job absence remains. */
   private treeUnobservable = false
   private closeWaiters: (() => void)[] | null = null
 
@@ -90,12 +102,14 @@ export class ProviderRelayCloseState {
     }
     try {
       const result = await managed.close(tree, grace === 'brief' ? { grace } : undefined)
-      // Latched from the owner's own handle at exit: nothing here probes a pid that may be reused.
+      // Signal-0 on -pgid returns ESRCH only when no member of the owned group lives; PID reuse fails closed.
       this.treeUnobservable = tree?.treeUnobservable === true
       this.groupClosed ||=
         result.root === 'exited' &&
         this.treeUnobservable &&
-        (managed.child.groupVerdict === 'exited' || this.endOwnedTree())
+        (managed.child.groupVerdict === 'exited' ||
+          supervisedPosixGroupAbsent(managed) ||
+          this.endOwnedTree())
       if (this.treeProven(result)) {
         this.treeUnproven = false
       } else if (wasLive || this.treeUnproven || this.liveClosingCount > 0) {
@@ -118,20 +132,52 @@ export class ProviderRelayCloseState {
   }
 }
 
+export type RelayCloseRemovalOutcome = {
+  closed: boolean
+  result: ProviderProcessCloseResult | null
+}
+
 export async function closeRelayForRemoval(
   relay: ProviderRelay,
   grace: unknown,
   finishedOnly: boolean
-): Promise<boolean> {
+): Promise<RelayCloseRemovalOutcome> {
   if (finishedOnly && !relay.reclaimable) {
-    return false
+    return { closed: false, result: null }
   }
   const wasLive = relay.live
   const result = await relay.close(grace === 'brief' ? 'brief' : undefined)
   if (finishedOnly && !relay.closeState.proveTreeExited(result)) {
-    return false
+    return { closed: false, result }
   }
   const removable = (): boolean =>
     finishedOnly ? relay.reclaimable : !relay.live && relay.closeState.canRemove(wasLive, result)
-  return removable() && (await relay.drainExitForClose()) && removable()
+  const closed = removable() && (await relay.drainExitForClose()) && removable()
+  return { closed, result }
+}
+
+export async function closeAndLogProviderRelay(
+  relay: ProviderRelay,
+  grace: unknown,
+  finishedOnly: boolean,
+  log: (event: string, details?: Record<string, unknown>) => void
+): Promise<boolean> {
+  const startedAt = Date.now()
+  const { pid, agent } = relay.info()
+  const { closed, result } = await closeRelayForRemoval(relay, grace, finishedOnly)
+  if (finishedOnly && result === null) {
+    return false
+  }
+  const elapsedMs = Math.max(0, Date.now() - startedAt)
+  log(closed ? 'relay-closed' : 'relay-close-unproven', {
+    relayId: relay.relayId,
+    pid,
+    agent,
+    finishedOnly,
+    elapsedMs,
+    root: result?.root ?? null,
+    tree: result?.tree ?? null,
+    ...(closed ? {} : { treeCloseUnproven: relay.closeState.treeCloseUnproven })
+  })
+  return closed
 }

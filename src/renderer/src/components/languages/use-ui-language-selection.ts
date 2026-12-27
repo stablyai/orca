@@ -5,6 +5,7 @@ import {
   type UiLanguage
 } from '../../../../shared/i18n/ui-language'
 import { useTranslate } from '@/i18n/use-translate'
+import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useAppStore } from '@/store'
 import { onboardingLanguageMetadata } from '../onboarding/onboarding-language-telemetry'
@@ -33,8 +34,23 @@ export function useUiLanguageSelection({
   const mounted = useRef(true)
   useEffect(() => {
     mounted.current = true
+    const unsubscribeSettings = useAppStore.subscribe((state, previous) => {
+      if (
+        state.settings !== previous.settings &&
+        state.settings?.uiLanguage !== previous.settings?.uiLanguage
+      ) {
+        setError(null)
+      }
+    })
+    const unsubscribeReadiness = useLanguageReadiness.subscribe((state, previous) => {
+      if (state.error !== previous.error) {
+        setError(null)
+      }
+    })
     return () => {
       mounted.current = false
+      unsubscribeSettings()
+      unsubscribeReadiness()
     }
   }, [])
   const choose = async (language: UiLanguage, name: string): Promise<void> => {
@@ -80,13 +96,11 @@ export function useUiLanguageSelection({
     )
     setError(null)
     try {
-      if (await restorePreviousUiLanguage(() => mounted.current)) {
-        if (onboarding) {
-          track('onboarding_language_changed', {
-            ...onboardingLanguageMetadata(),
-            selected_language: useAppStore.getState().settings?.uiLanguage ?? 'en'
-          })
-        }
+      if ((await restorePreviousUiLanguage(() => mounted.current)) && onboarding) {
+        track('onboarding_language_changed', {
+          ...onboardingLanguageMetadata(),
+          selected_language: useAppStore.getState().settings?.uiLanguage ?? 'en'
+        })
       }
     } catch {
       if (mounted.current) {

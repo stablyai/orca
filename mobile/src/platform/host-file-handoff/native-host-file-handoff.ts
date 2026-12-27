@@ -26,9 +26,9 @@ import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { discardUnreturnedMediaFile, freshCacheFolder } from '../media-picking/native-media-device'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { recomputeOn } from '../../hooks/recompute-on'
+import { clientToken } from '../../transport/rpc/rpc-client-token'
 import {
   clearCachedHandoff,
-  clientToken,
   findReusableCacheEntry,
   setCachedHandoff
 } from './native-host-file-handoff-cache'
@@ -59,7 +59,7 @@ async function downloadChatAttachment(
     if (!bytes) {
       throw new Error('the attachment reply was not base64')
     }
-    sink.append(bytes)
+    await sink.append(bytes)
   }
   return sink.finish()
 }
@@ -94,7 +94,7 @@ function cacheFileSink(file: FsFile): MobileMediaSink {
     }
   }
   return {
-    append: (bytes) => handle.writeBytesSync(bytes),
+    append: (bytes) => handle.writeBytes(bytes),
     finish: () => {
       close()
       return filePresentationUri(file)

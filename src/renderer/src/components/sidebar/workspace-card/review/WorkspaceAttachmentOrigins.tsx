@@ -1,6 +1,7 @@
 import React from 'react'
 import { Terminal } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,7 +18,11 @@ import { projectedStructuredChatTabName } from '@/runtime/native-chat/naming/str
 const EMPTY_TABS: Tab[] = []
 
 function useReferenceTabs(workspace: Worktree): Tab[] {
-  const tabs = useAppStore((s) => s.unifiedTabsByWorktree?.[workspace.id] ?? EMPTY_TABS)
+  const tabs = useAppStoreEntry(
+    'unifiedTabsByWorktree',
+    workspace.id,
+    (value) => value ?? EMPTY_TABS
+  )
   const state = useAppStore.getState()
   return tabs.filter((tab) => {
     if (tab.contentType !== 'terminal' && tab.contentType !== 'agent-session') {

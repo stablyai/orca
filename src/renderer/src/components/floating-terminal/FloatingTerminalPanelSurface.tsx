@@ -1,9 +1,10 @@
 import { TabGroupSplitNodeTree } from '@/components/tab-group/TabGroupSplitNodeTree'
 import { WorkspaceTabDragLayer } from '@/components/tab-group/WorkspaceTabDragLayer'
 import { WorkspacePaneOverlayLayers } from '@/components/terminal/workbench/WorkspacePaneOverlayLayers'
-import { isTerminalImeInputContextRefreshing } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+import { isTerminalImeInputContextRefreshing } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import { FloatingTerminalEmptyState } from './FloatingTerminalEmptyState'
+import { FloatingTerminalEmptyTabBar } from './FloatingTerminalEmptyTabBar'
 import { renderFloatingTerminalOrchestrationCard } from './orchestration/FloatingTerminalOrchestrationCard'
 import { FloatingTerminalOrchestrationDialog } from './orchestration/FloatingTerminalOrchestrationDialog'
 import { FloatingTerminalResizeHandles } from './geometry/FloatingTerminalResizeHandles'
@@ -106,9 +107,13 @@ export function renderFloatingTerminalPanelSurface(
           >
             {surface.kind === 'empty' && (
               <div
-                className="h-(--app-header-height) shrink-0 cursor-grab bg-app-canvas active:cursor-grabbing"
+                className="flex h-(--app-header-height) shrink-0 cursor-grab items-stretch bg-app-canvas active:cursor-grabbing"
+                style={{ paddingRight: WINDOW_CONTROLS_WIDTH }}
                 data-floating-terminal-drag-handle
-              />
+              >
+                {/* Like the group strips, mount the strip only while the panel shows. */}
+                {open ? <FloatingTerminalEmptyTabBar /> : null}
+              </div>
             )}
             <div
               className={`absolute top-0 z-10 flex h-(--app-header-height) items-center ${maximized ? 'right-0' : 'right-1'}`}
@@ -161,8 +166,8 @@ export function renderFloatingTerminalPanelSurface(
                     activityTerminalPortals={NO_ACTIVITY_TERMINAL_PORTALS}
                     backgroundMountTabIds={null}
                     activationDeferredMountTabIds={null}
-                    mountRetainedBrowserOverlay={true}
-                    mountEmulatorOverlay={true}
+                    mountRetainedBrowserOverlay
+                    mountEmulatorOverlay
                     // Why: the active workspace's listener owns the chord while the panel overlays it.
                     ownsNativeChatToggleShortcut={false}
                   />

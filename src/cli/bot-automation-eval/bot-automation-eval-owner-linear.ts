@@ -3,7 +3,7 @@
 // method. With no Linear login or key on the host, every call answers as the runtime does.
 import { RuntimeClientError } from '../runtime/connection/types'
 import { linearNotConnectedError } from '../../main/linear/issues/context/linear-not-connected-error'
-import { WAKING_PLACE_REFUSAL } from '../../main/bots/bot-owner-writes'
+import { WAKING_PLACE_REFUSAL } from '../../main/bots/access/bot-owner-writes'
 import type { EvalHostState } from './bot-automation-eval-host'
 import {
   linearIssue,
@@ -14,7 +14,7 @@ import {
   type LinearIssue
 } from './bot-automation-eval-linear'
 import { createLinear, setLinear } from './bot-automation-eval-linear-writes'
-import { CONNECTOR_PRIORITIES } from '../../shared/connector-action-contract'
+import { CONNECTOR_PRIORITIES } from '#shared/connector-action-contract'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
 import WORLD from './bot-automation-eval-linear-world.json'
 

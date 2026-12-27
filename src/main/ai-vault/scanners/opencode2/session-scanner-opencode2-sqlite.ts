@@ -2,6 +2,7 @@ import {
   captureWithTextBudget,
   OPENCODE_CAPTURE_RECORD_LIMIT
 } from '../opencode/sqlite/opencode-transcript-capture-limits'
+import { openOpenCodeDatabaseReadonly } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
 import type {
   AiVaultSession,
   AiVaultSessionPreviewMessage
@@ -24,7 +25,7 @@ import {
   decodeOpenCode2Message,
   parseOpenCode2MessageRow
 } from './session-scanner-opencode2-message'
-import SyncDatabase from '../../../sqlite/sync-database'
+import type SyncDatabase from '../../../sqlite/sync-database'
 import { columnExists, tableExists } from '../../../opencode-usage/schema-helpers'
 import {
   sessionTokenTotal,
@@ -68,9 +69,7 @@ type PreviewRow = {
 }
 
 function openReadonlyDatabase(dbPath: string): SyncDatabase {
-  const db = new SyncDatabase(dbPath, { readonly: true, fileMustExist: true })
-  db.pragma('query_only = ON')
-  return db
+  return openOpenCodeDatabaseReadonly(dbPath)
 }
 
 function canReadOpenCode2Sessions(db: SyncDatabase): boolean {

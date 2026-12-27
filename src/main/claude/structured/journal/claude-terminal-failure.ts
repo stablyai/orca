@@ -20,15 +20,20 @@ export function writeClaudeTerminalFailure(
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
   stopCheck: ClaudeStopCheck | null = null
-): void {
+): boolean {
   const turnItemId = agentJournalItemKey(identity)
   const failureIdentity = claudeTerminalFailureIdentity(turnItemId)
   const options = { turnScope: { kind: 'turn' as const, turnItemId }, lifecycle: true }
-  const revise = sink.tryReviseResolvedItemAndPublish
+  const revise = sink.tryReviseResolvedItem ?? sink.tryReviseResolvedItemAndPublish
   if (!revise) {
-    sink.appendItem(failureIdentity, body, options)
+    const admission = sink.tryAppendItem?.(failureIdentity, body, options)
+    if (!admission) {
+      sink.appendItem(failureIdentity, body, options)
+    } else if (!admission.accepted) {
+      return false
+    }
     sink.publish()
-    return
+    return true
   }
   const reservedBytes = Buffer.byteLength(JSON.stringify({ failureIdentity, body }), 'utf8') + 8192
   const failure = {
@@ -48,9 +53,13 @@ export function writeClaudeTerminalFailure(
       { publish: true }
     )
   ) {
-    return
+    return true
   }
-  revise.call(sink, reservedBytes, failure, options)
+  const admission = revise.call(sink, reservedBytes, failure, options)
+  if (admission.accepted && sink.tryReviseResolvedItem) {
+    sink.publish()
+  }
+  return admission.accepted
 }
 
 /** The writer chooses the quota ending's outcome after its failure row and any Stop. */

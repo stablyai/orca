@@ -123,24 +123,6 @@ export function isBrowserGuestToolKey(key: string): key is BrowserGuestToolKey {
   return BROWSER_GUEST_TOOL_KEYS.has(key)
 }
 
-/**
- * The tool letter a key press means. A Latin-script letter (QWERTY, AZERTY, Dvorak, Colemak, and accented letters
- * like ü or ą) is taken as typed, so the key labelled "C" copies wherever it sits and ü never means anything. Only a
- * letter from another script (Cyrillic, Greek…) falls back to the physical key so the keys still work there.
- * Dead keys and other non-letters return "", which matches no tool.
- */
-export function browserGuestToolKeyFromEvent(event: { code?: string; key: string }): string {
-  const typed = event.key
-  if ([...typed].length !== 1 || !/\p{L}/u.test(typed)) {
-    return ''
-  }
-  if (/\p{Script=Latin}/u.test(typed)) {
-    return typed.toLowerCase()
-  }
-  const code = event.code ?? ''
-  return code.startsWith('Key') && code.length === 4 ? code.slice(3).toLowerCase() : ''
-}
-
 export function isBrowserGrabActionKey(key: BrowserGuestToolKey): key is BrowserGrabActionKey {
   return key === 'c' || key === 's'
 }
@@ -321,6 +303,7 @@ export const GRAB_BUDGET = {
   nearbyElementsMaxEntries: 6,
   nearbyElementMaxLength: 160,
   selectorMaxLength: 700,
+  capturedAtMaxLength: 100,
   pathMaxLength: 900,
   cssClassesMaxLength: 500,
   selectedTextMaxLength: 500,
@@ -353,11 +336,6 @@ export const GRAB_SAFE_ATTRIBUTE_NAMES = new Set([
   'action',
   'method'
 ])
-
-/** Attribute names matching aria-* are always included. */
-export function isAriaAttribute(name: string): boolean {
-  return name.startsWith('aria-')
-}
 
 /** Redact OAuth/credential-shaped values, not broad words like code/state that match ordinary CSS classes and degrade extraction. */
 export const GRAB_SECRET_PATTERNS = [

@@ -15,8 +15,7 @@ import {
   moveWebRuntimeSessionTab,
   resolveHostTabDropTarget
 } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-move'
-import { isDesktopCreatedTabInFrameDrawnServerWorkspace } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
+import { isTabUnplacedByServerFrames } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { normalizeBrowserNavigationUrl } from '../../../../../../shared/browser/navigation/browser-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
@@ -93,7 +92,8 @@ export async function moveBrowserPageAcrossDevices(args: {
         environmentId,
         url: resolveBrowserPageMoveUrl(args.url),
         // The server's profile id: each side keeps its own cookie jar for it, so nothing crosses.
-        profileId: state.remoteBrowserPageHandlesByPageId[browserPageId]?.browserProfileId ?? null,
+        profileId:
+          state.remoteBrowserPageHandlesByPageId[browserPageId]?.browserProfileId ?? 'default',
         placementPreference: args.destination,
         focusOnCreate: true,
         selectWorktree: false,
@@ -251,8 +251,7 @@ async function keepServerTabOrder(
     !tab ||
     !group?.tabOrder.includes(tab.id) ||
     // As a drag does: main's frames place tabs the server never owned.
-    (ORCA_LAYOUT_OWNER_IS_MAIN &&
-      isDesktopCreatedTabInFrameDrawnServerWorkspace(worktreeId, tab.id))
+    isTabUnplacedByServerFrames(worktreeId, tab.id)
   ) {
     return
   }

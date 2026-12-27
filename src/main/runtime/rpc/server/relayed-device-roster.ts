@@ -2,6 +2,7 @@ import {
   DELEGATED_PHONE_NAME_MAX_CHARS,
   type DelegatedPhone
 } from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { DeviceRegistry } from './pairing/device-registry'
 
 /** This desktop's own paired phones, as every relayed server is told of them. Null when the
@@ -26,6 +27,9 @@ export function relayedPhoneRoster(
     )
     .map((device) => ({
       phoneKey: device.deviceId,
-      name: `${device.name} via ${computerName}`.slice(0, DELEGATED_PHONE_NAME_MAX_CHARS)
+      name: sliceAtCodeUnitLimit(
+        `${device.name} via ${computerName}`,
+        DELEGATED_PHONE_NAME_MAX_CHARS
+      )
     }))
 }

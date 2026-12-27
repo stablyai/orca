@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import type { AcpIdleWorkChange } from './acp-dialect'
+import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
 
 const TERMINAL_ASYNC_STATES = new Set(['completed', 'failed', 'cancelled'])
 const TERMINAL_SERVICE_STATES = new Set(['exited', 'failed'])
@@ -149,6 +149,23 @@ function applyCoordinationDetails(
   return Array.isArray(source.agents) && agents.length === source.agents.length
     ? ['async:job:', 'async:call:', 'async:agent:']
     : ['async:job:', 'async:call:']
+}
+
+// Classifies OMP async background jobs so promptRequired live-work checks ignore background progress.
+export function ompToolBackgroundState(update: ToolCallUpdate): 'running' | 'settled' | undefined {
+  if (typeof update.rawOutput !== 'object' || update.rawOutput === null) {
+    return undefined
+  }
+  const details = detailsEnvelopeSchema.safeParse(update.rawOutput).data?.details
+  if (details?.async == null) {
+    return undefined
+  }
+  const parsed = asyncDetailsSchema.safeParse(details.async)
+  if (!parsed.success) {
+    return undefined
+  }
+  const { state } = parsed.data
+  return state !== undefined && TERMINAL_ASYNC_STATES.has(state) ? 'settled' : 'running'
 }
 
 // Tracks OMP background jobs, services, and scans so idle stops spare live work and reap idle sessions.

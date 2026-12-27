@@ -1,21 +1,6 @@
-import type Database from '../../../sqlite/sync-database'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { clearSuccessor } from './agent-session-sender-identity-revision'
 import type { AgentSessionStoreState } from './agent-session-store-state'
-
-export const AGENT_SESSION_PREDECESSOR_IDS = `SELECT session_id FROM agent_session_records
-    WHERE CASE WHEN json_valid(record_json) THEN json_extract(record_json, '$.conversationCommand.replacementSessionId') END = ?`
-let predecessorWork = { seeks: 0, rows: 0 }
-
-/** Every saved record whose clear command names this session, any phase, through the clear
- *  successor index: candidates for callers to validate, never proof of a committed clear. */
-export function agentSessionRecordPredecessorIds(
-  db: Database.Database,
-  sessionId: string
-): string[] {
-  const rows = db.prepare(AGENT_SESSION_PREDECESSOR_IDS).all(sessionId)
-  predecessorWork = { seeks: predecessorWork.seeks + 1, rows: predecessorWork.rows + rows.length }
-  return rows.flatMap((row) => (typeof row.session_id === 'string' ? [row.session_id] : []))
-}
 
 type PredecessorNode = { prev: string | null; next: string | null }
 type PredecessorBucket = {
@@ -136,14 +121,23 @@ function addClearPredecessor(
 export function collectClearPredecessors() {
   const readable = new Map<string, Set<string>>()
   const unreadable = new Map<string, string>()
+  const localFolderWorkspaceIds = new Set<string>()
   return {
     add(state: AgentSessionStoreState, id: string) {
-      addClearPredecessor(readable, id, clearSuccessor(state.records.get(id)))
+      const record = state.records.get(id)
+      addClearPredecessor(readable, id, clearSuccessor(record))
+      if (
+        record?.location.executionHostId === LOCAL_EXECUTION_HOST_ID &&
+        record.location.workspaceId.startsWith('folder:')
+      ) {
+        localFolderWorkspaceIds.add(record.location.workspaceId)
+      }
       const successor = clearSuccessor(state.unreadableRecords.get(id)?.conversation)
       if (successor !== null) {
         unreadable.set(id, successor)
       }
     },
+    localFolderWorkspaceIds,
     finish() {
       for (const [id, successor] of unreadable) {
         addClearPredecessor(readable, id, successor)

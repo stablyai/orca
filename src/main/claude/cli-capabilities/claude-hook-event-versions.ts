@@ -4,6 +4,8 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 import { runProcess } from '@orca/process-host'
 import path from 'node:path'
+import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
+import { boundWindowsPathEnv } from '../../../shared/shell/launch/windows-path-budget'
 
 // Unknown hook events make older CLIs reject all settings, including user hooks.
 // Floors come from packed enums in __fixtures__/claude-hook-event-enums.json.
@@ -41,6 +43,13 @@ const CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION = '2.1.280'
 
 // Earlier CLIs hold interrupts, messages and model switches behind a context usage check.
 const CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION = '2.1.304'
+
+// A `next` message sent during compaction joins the first request after it; 2.1.337 (no 2.1.338
+// shipped) holds it until that step's tools finish.
+const CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION = '2.1.339'
+
+// Earlier CLIs refuse `--resume` of a session that is still running in the background.
+const CLAUDE_RESUMES_BACKGROUND_SESSION_FIRST_VERSION = '2.1.285'
 
 // Unknown versions get the core lifecycle/statusLine floor until a probe resolves their actual version.
 export const UNRESOLVED_CLAUDE_VERSION = CLAUDE_STATUS_LINE_FIRST_VERSION
@@ -93,7 +102,6 @@ export function claudeAcceptsExecFormHooks(version: string | null | undefined): 
   return claudeVersionReaches(version, CLAUDE_HOOK_EXEC_FORM_FIRST_VERSION)
 }
 
-// Unknown versions stay synchronous, which every Claude accepts.
 export function claudeRunsAsyncPromptHook(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_ASYNC_PROMPT_HOOK_FIRST_VERSION)
 }
@@ -101,6 +109,16 @@ export function claudeRunsAsyncPromptHook(version: string | null | undefined): b
 // Unknown versions never ask mid-turn, since an older CLI would queue the person's input behind it.
 export function claudeChecksContextWithoutQueueing(version: string | null | undefined): boolean {
   return claudeVersionReaches(version, CLAUDE_UNQUEUED_CONTEXT_CHECK_FIRST_VERSION)
+}
+
+// Unknown versions steer with `now`, which reaches the model before any further tool step.
+export function claudeNextJoinsCompactedRequest(version: string | null | undefined): boolean {
+  return claudeVersionReaches(version, CLAUDE_NEXT_JOINS_COMPACTED_REQUEST_FIRST_VERSION)
+}
+
+// Unknown versions are assumed to refuse.
+export function claudeResumesBackgroundSession(version: string | null | undefined): boolean {
+  return claudeVersionReaches(version, CLAUDE_RESUMES_BACKGROUND_SESSION_FIRST_VERSION)
 }
 
 /** Probe with the launch cwd and env so version-manager shims select the same CLI. */
@@ -117,17 +135,22 @@ export async function probeClaudeCliVersion(
     const pathKey = process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
     const executableDir = path.dirname(executablePath)
     const inheritedPath = process.env[pathKey]
+    const probeEnv: NodeJS.ProcessEnv = launch?.env
+      ? { ...launch.env, ...BACKGROUND_PROBE_NO_INSTALL_ENV }
+      : {
+          ...process.env,
+          [pathKey]: inheritedPath
+            ? `${executableDir}${path.delimiter}${inheritedPath}`
+            : executableDir,
+          ...BACKGROUND_PROBE_NO_INSTALL_ENV
+        }
+    boundWindowsPathEnv(probeEnv)
     const result = await runProcess({
       program: executablePath,
       args: [...(launch?.prefixArgs ?? []), '--version'],
       terminationBarrier: true,
       // Keep the sibling runtime on PATH for version-manager shims using /usr/bin/env node.
-      env: launch?.env ?? {
-        ...process.env,
-        [pathKey]: inheritedPath
-          ? `${executableDir}${path.delimiter}${inheritedPath}`
-          : executableDir
-      },
+      env: probeEnv,
       ...(launch ? { cwd: launch.cwd } : {}),
       timeoutMs: launch?.timeoutMs ?? 5_000,
       maxOutputBytes: 4_096

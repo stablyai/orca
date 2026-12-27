@@ -1,15 +1,20 @@
 import {
   CLIPBOARD_IMAGE_MAX_PIXELS,
+  CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR,
+  assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit
 } from '../../../../../shared/clipboard/clipboard-image'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
+import { MEDIA_PREVIEW_SCHEME } from '../../../../../shared/file-preview/media-preview-scheme'
 import { svgMarkupDataUri } from '../../../../../shared/file-preview/svg-document'
 import { blobToBase64, convertImageBlobToPng } from '../../../lib/clipboard/images/image-blob-png'
 
 const PREFERRED_PIXEL_RATIO = 2
 // Chromium returns a blank canvas when a side exceeds this.
 const MAX_CANVAS_SIDE = 16384
+// Main's per-call bound for preview range reads.
+const PREVIEW_RANGE_READ_MAX_BYTES = 4 * 1024 * 1024
 
 export type ImagePngLayout = { width: number; height: number; pixelRatio: number }
 
@@ -67,13 +72,43 @@ async function fetchImageBlob(src: string): Promise<Blob | null> {
   }
 }
 
+async function readOrcaMediaBlob(src: string): Promise<Blob> {
+  const chunks: Uint8Array<ArrayBuffer>[] = []
+  let total = 0
+  for (;;) {
+    const length = Math.min(
+      PREVIEW_RANGE_READ_MAX_BYTES,
+      CLIPBOARD_IMAGE_MAX_SOURCE_BYTES + 1 - total
+    )
+    const piece = await window.api.fs.readPreviewRange({ url: src, offset: total, length })
+    if (piece.byteLength === 0) {
+      break
+    }
+    total += piece.byteLength
+    assertClipboardImageByteLengthWithinLimit(total)
+    chunks.push(
+      piece.buffer instanceof ArrayBuffer
+        ? new Uint8Array(piece.buffer, piece.byteOffset, piece.byteLength)
+        : new Uint8Array(piece)
+    )
+  }
+  if (total === 0) {
+    throw new Error('Could not load image')
+  }
+  return new Blob(chunks)
+}
+
 /** A raster keeps its own size like a file copy; a vector renders at 2x. */
 export async function imageClipboardPngDataUrl(
   src: string,
   size: PanZoomSize,
   background: string | null
 ): Promise<string> {
-  // Sources fetch can't read (e.g. orca-media://) still draw through an <img> at natural size.
+  // orca-media has no fetch/CORS privileges, so canvas draw taints it; read grant bytes over IPC.
+  if (src.toLowerCase().startsWith(`${MEDIA_PREVIEW_SCHEME}://`)) {
+    const blob = await readOrcaMediaBlob(src)
+    return `data:image/png;base64,${await blobToBase64(await convertImageBlobToPng(blob))}`
+  }
   const blob = await fetchImageBlob(src)
   const type = blob?.type.split(';', 1)[0] ?? ''
   if (blob && type.startsWith('image/') && type !== 'image/svg+xml') {

@@ -6,53 +6,74 @@ import * as structuralEquality from '../../../../../shared/collections/structura
 import * as launchPersistence from '../../agent-session/launch/structured-agent-session-launch-persistence'
 import * as fileHostOwnership from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { AcknowledgedWorkspaceSessionEntries } from './workspace-session-acknowledged-entries'
+import { forgetWindowLayoutCopies } from './main-owned-session-saves'
 import type { SessionApi } from './workspace-session-host-persistence'
 import { buildHostSessionRouting } from './workspace-session-host-persistence'
 import { subscribeWorkspaceSessionHostWrites } from './workspace-session-host-write-subscriber'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { applyWorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
 import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
+import { LAYOUT_CACHE_ORACLE_ENV } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
 
 // Perf contract (#45731): one background title change rebuilt and routed every workspace's saved tabs and layouts,
 // so the write walked and deep-compared the whole fleet. Counts deep compares and keys routed to a host.
 
 const DEBOUNCE_MS = 150
 const OVER_CAP_TAB_IDS = new Set(['tab-0-b', 'tab-1-b'])
+// Paired legacy runtime partitions keep renderer-driven keyed session writes under main-owned local layout.
+const RUNTIME_HOST_ID = 'runtime:env-1' as const
+
+let prevOracle: string | undefined
 
 beforeEach(() => {
   vi.useFakeTimers()
+  // The test-only cache oracle intentionally recomputes the whole store at small N, masking O(1) counters.
+  prevOracle = process.env[LAYOUT_CACHE_ORACLE_ENV]
+  delete process.env[LAYOUT_CACHE_ORACLE_ENV]
 })
 afterEach(() => {
+  if (prevOracle === undefined) {
+    delete process.env[LAYOUT_CACHE_ORACLE_ENV]
+  } else {
+    process.env[LAYOUT_CACHE_ORACLE_ENV] = prevOracle
+  }
   vi.useRealTimers()
 })
 
-// Main's local partition, rebuilt from each entries patch the way main applies it.
+// Paired runtime partition, rebuilt from each entries patch the way main applies it.
 function receivingMain() {
-  let stored: WorkspaceSessionState = getDefaultWorkspaceSession()
+  const partitions = new Map<string, WorkspaceSessionState>()
   let nextFault: 'reject' | 'fence' | 'loseReply' | undefined
   const api: SessionApi = {
-    get: async () => stored,
+    get: async (hostId = 'local') => partitions.get(hostId) ?? getDefaultWorkspaceSession(),
     patch: async () => {},
-    patchEntries: async (patch) => {
-      const fault = nextFault
-      nextFault = undefined
-      if (fault === 'reject') {
-        throw new Error('main rejected the save')
+    patchEntries: async (patch, hostId = 'local') => {
+      if (hostId === RUNTIME_HOST_ID) {
+        const fault = nextFault
+        nextFault = undefined
+        if (fault === 'reject') {
+          throw new Error('main rejected the save')
+        }
+        if (fault === 'fence') {
+          return { status: 'skipped' }
+        }
+        const before = partitions.get(hostId) ?? getDefaultWorkspaceSession()
+        partitions.set(hostId, { ...before, ...applyWorkspaceSessionEntriesPatch(before, patch) })
+        if (fault === 'loseReply') {
+          throw new Error('reply lost after main applied the save')
+        }
+        return { status: 'applied' }
       }
-      if (fault === 'fence') {
-        return { status: 'skipped' }
-      }
-      stored = { ...stored, ...applyWorkspaceSessionEntriesPatch(stored, patch) }
-      if (fault === 'loseReply') {
-        throw new Error('reply lost after main applied the save')
-      }
+      const before = partitions.get(hostId) ?? getDefaultWorkspaceSession()
+      partitions.set(hostId, { ...before, ...applyWorkspaceSessionEntriesPatch(before, patch) })
       return { status: 'applied' }
     }
   }
   return {
     api,
-    stored: () => stored,
+    stored: () => partitions.get(RUNTIME_HOST_ID) ?? getDefaultWorkspaceSession(),
     faultNextSave: (fault: NonNullable<typeof nextFault>) => {
       nextFault = fault
     }
@@ -75,10 +96,12 @@ async function workForTitleChanges(size: number) {
       makeWorktree({
         id: `${TEST_REPO.id}::/wt-${index}`,
         repoId: TEST_REPO.id,
-        path: `/wt-${index}`
+        path: `/wt-${index}`,
+        hostId: RUNTIME_HOST_ID
       })
     )
     seedStore(store, {
+      repos: [{ ...TEST_REPO, executionHostId: RUNTIME_HOST_ID }],
       worktreesByRepo: { [TEST_REPO.id]: worktrees },
       activeWorktreeId: worktrees[0]!.id
     })
@@ -86,7 +109,7 @@ async function workForTitleChanges(size: number) {
       store.getState().createTab(worktree.id, undefined, undefined, { id: `tab-${index}-a` })
       store.getState().createTab(worktree.id, undefined, undefined, { id: `tab-${index}-b` })
     }
-    // Saved scrollback on every tab: a live local tab's copy is stripped on save, a dormant one's kept,
+    // Saved scrollback on every tab: paired runtime partitions keep live scrollback,
     // and two dormant tabs hold more than the session cap in both scrollback homes, so they are capped.
     const { tabsByWorktree, terminalLayoutsByTabId } = store.getState()
     const overCap = 'x'.repeat(600 * 1024)
@@ -128,10 +151,7 @@ async function workForTitleChanges(size: number) {
     await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
 
     const deepCompares = vi.spyOn(structuralEquality, 'structuralValuesEqual')
-    const routedKeys = vi.spyOn(
-      buildHostSessionRouting(store.getState(), true),
-      'hostIdByWorktreeId'
-    )
+    const routedKeys = vi.spyOn(buildHostSessionRouting(store.getState()), 'hostIdByWorktreeId')
     const slotSignatureBuilds = vi.spyOn(launchPersistence, 'structuredLaunchSlotSignatures')
     const hostUnions = vi.spyOn(acknowledged, 'settledHosts')
     store.getState().updateTabTitle('tab-3-b', 'Claude Code — Renamed by agent')
@@ -235,7 +255,7 @@ it('a title change compares and routes only its workspace’s entries at N and 1
     hostUnions: 1,
     repeatedPlacementChecks: 0,
     measuredScrollback: {
-      liveStripped: true,
+      liveStripped: false,
       dormantLayoutCapped: true,
       dormantLocalCapped: true
     },
@@ -258,4 +278,79 @@ it('a title change compares and routes only its workspace’s entries at N and 1
   }
   expect(await workForTitleChanges(20)).toEqual(expected)
   expect(await workForTitleChanges(200)).toEqual(expected)
+})
+
+it('strips live local tab scrollback while keeping capped dormant scrollback in the local view record', async () => {
+  const store = createTestStore()
+  const views: WindowViewRecord[] = []
+  const sessionApi: SessionApi = {
+    get: async () => getDefaultWorkspaceSession(),
+    patch: async (_patch, _hostId, view) => {
+      if (view) {
+        views.push(view)
+      }
+    },
+    patchEntries: async (_patch, _hostId, view) => {
+      if (view) {
+        views.push(view)
+      }
+      return { status: 'applied' }
+    }
+  }
+  const acknowledged = new AcknowledgedWorkspaceSessionEntries()
+  const stop = subscribeWorkspaceSessionHostWrites({
+    store,
+    api: sessionApi,
+    acknowledged,
+    debounceMs: DEBOUNCE_MS
+  })
+  try {
+    const worktree = makeWorktree({
+      id: `${TEST_REPO.id}::/wt-local`,
+      repoId: TEST_REPO.id,
+      path: '/wt-local'
+    })
+    seedStore(store, {
+      repos: [TEST_REPO],
+      worktreesByRepo: { [TEST_REPO.id]: [worktree] },
+      activeWorktreeId: worktree.id
+    })
+    store.getState().createTab(worktree.id, undefined, undefined, { id: 'tab-live' })
+    store.getState().createTab(worktree.id, undefined, undefined, { id: 'tab-dormant' })
+    const { tabsByWorktree, terminalLayoutsByTabId } = store.getState()
+    const liveLeafId = terminalLayoutsByTabId['tab-live']!.activeLeafId!
+    const dormantLeafId = terminalLayoutsByTabId['tab-dormant']!.activeLeafId!
+    const overCap = 'x'.repeat(600 * 1024)
+    store.setState({
+      tabsByWorktree: {
+        ...tabsByWorktree,
+        [worktree.id]: tabsByWorktree[worktree.id]!.map((tab) =>
+          tab.id === 'tab-live' ? { ...tab, ptyId: 'pty-live' } : tab
+        )
+      },
+      terminalLayoutsByTabId: {
+        ...terminalLayoutsByTabId,
+        'tab-live': {
+          ...terminalLayoutsByTabId['tab-live']!,
+          buffersByLeafId: { [liveLeafId]: 'live local scrollback' }
+        },
+        'tab-dormant': {
+          ...terminalLayoutsByTabId['tab-dormant']!,
+          buffersByLeafId: { [dormantLeafId]: overCap }
+        }
+      },
+      workspaceSessionReady: true,
+      hydrationSucceeded: true
+    })
+    await vi.advanceTimersByTimeAsync(DEBOUNCE_MS)
+
+    const savedScrollback = views.at(-1)?.scrollback
+    expect(savedScrollback?.[liveLeafId]).toBeUndefined()
+    const dormantScrollback = savedScrollback?.[dormantLeafId]?.buffer
+    expect(dormantScrollback).toBeDefined()
+    expect(dormantScrollback!.length).toBeLessThan(overCap.length)
+  } finally {
+    stop()
+    forgetWindowLayoutCopies()
+  }
 })

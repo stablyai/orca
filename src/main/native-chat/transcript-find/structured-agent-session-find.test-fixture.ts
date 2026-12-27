@@ -1,11 +1,14 @@
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { messageFixture, target } from '../agent-session-journal/journal-sql-message.test-fixture'
+import {
+  messageFixture,
+  target
+} from '../agent-session-journal/writing/journal-sql-message.test-fixture'
 import {
   readJournalSqlFindTexts,
   readJournalSqlPoint
 } from '../agent-session-journal/journal-sql-point-read'
-import type { JournalSqlFindReads } from '../agent-session-journal/journal-find-reads'
-import { measureJournalReaderReply } from '../agent-session-journal/journal-sql-reader-reply-limit'
+import type { JournalSqlFindReads } from '../agent-session-journal/find/journal-find-reads'
+import { measureJournalReaderReply } from '../agent-session-journal/sql-reader/journal-sql-reader-reply-limit'
 
 /** A real journal whose Find reads run the reader procedures in process. */
 export function findJournal() {
@@ -63,8 +66,8 @@ export function findJournal() {
       }
       return result
     },
-    findTexts: async (itemIds, foldedQuery) => {
-      const result = await point({ kind: 'find-texts', itemIds, foldedQuery })
+    findTexts: async (itemIds, foldedQuery, foldSearchVariants) => {
+      const result = await point({ kind: 'find-texts', itemIds, foldedQuery, foldSearchVariants })
       if (result.kind !== 'find-texts') {
         throw new Error(result.kind)
       }

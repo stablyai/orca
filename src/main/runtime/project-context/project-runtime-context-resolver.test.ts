@@ -132,17 +132,52 @@ describe('resolveProjectRuntimeContext', () => {
 
     vi.useFakeTimers()
     try {
-      const pending = resolveProjectRuntimeContext({
-        store,
-        repoId: 'repo-api',
-        principal: { kind: 'user-terminal' },
-        timeoutMs: 15,
-        resolveSecrets: () => new Promise(() => undefined)
+      const slowLookup = (project: Project, slow = 'DATABASE_URL') =>
+        resolveProjectRuntimeContext({
+          store: { ...store, getProjects: () => [project] },
+          repoId: 'repo-api',
+          principal: { kind: 'chat' },
+          timeoutMs: 15,
+          resolveSecrets: (args) =>
+            args.declarations.some((decl) => decl.name === slow)
+              ? new Promise(() => undefined)
+              : resolveSecrets(args)
+        })
+      const required = slowLookup(sampleProject)
+      const optional = slowLookup({
+        ...sampleProject,
+        config: {
+          ...sampleProject.config,
+          secretDeclarations: [
+            { name: 'NPM_TOKEN', required: true, stage: 'build' },
+            { name: 'DATABASE_URL', required: false, stage: 'runtime' }
+          ]
+        }
       })
+      const mixed = slowLookup(
+        {
+          ...sampleProject,
+          config: {
+            secretDeclarations: [
+              { name: 'DEPLOY_KEY', required: false },
+              { name: 'DATABASE_URL', required: true }
+            ]
+          }
+        },
+        'DEPLOY_KEY'
+      )
       await vi.advanceTimersByTimeAsync(20)
-      const timedOutCtx = await pending
-      expect(timedOutCtx.timedOut).toBe(true)
-      expect(timedOutCtx.env).toEqual({ APP_ENV: 'development' })
+      expect(await mixed).toMatchObject({
+        timedOut: true,
+        timedOutRequired: false,
+        env: { DATABASE_URL: 'val:db' }
+      })
+      expect((await required).timedOutRequired).toBe(true)
+      expect(await optional).toMatchObject({
+        timedOut: true,
+        timedOutRequired: false,
+        env: { APP_ENV: 'development' }
+      })
     } finally {
       vi.useRealTimers()
     }

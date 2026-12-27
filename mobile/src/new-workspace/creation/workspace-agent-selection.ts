@@ -1,9 +1,6 @@
 import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '../../i18n/mobile-i18n'
-import {
-  filterEnabledMobileTuiAgents,
-  isMobileTuiAgentEnabled
-} from '../../agents/mobile-tui-agents'
+import { isMobileTuiAgentEnabled } from '../../agents/mobile-tui-agents'
 import {
   pickQuickWorkspaceAgent,
   resolveQuickWorkspaceAgentSelection
@@ -62,10 +59,6 @@ function detectedTuiAgents(detectedAgentIds: Set<string> | null): TuiAgent[] | n
 
 function asDisabledList(disabled: unknown): unknown[] | null {
   return Array.isArray(disabled) ? disabled : null
-}
-
-export function filterWorkspaceAgents(agents: readonly TuiAgent[], disabled?: unknown): TuiAgent[] {
-  return filterEnabledMobileTuiAgents(agents, disabled)
 }
 
 export function isWorkspaceAgentEnabled(agent: TuiAgent, disabled?: unknown): boolean {

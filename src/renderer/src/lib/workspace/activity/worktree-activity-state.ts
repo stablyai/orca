@@ -2,6 +2,7 @@ import type { AppState } from '@/store/types'
 import { getTabIdToWorktreeId } from '../tabs/tab-worktree-index'
 import { createAgentStatusEpochSelector } from '../../agent-status/evidence/agent-status-epoch-selector'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isFreshNonDoneAgentStatus } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
@@ -13,7 +14,7 @@ import {
 } from '../../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
 
 type TerminalLikeTab = Pick<TerminalTab, 'id'>
-type BrowserLikeTab = { id: string }
+type BrowserLikeTab = Pick<BrowserWorkspace, 'id' | 'isPairedDesktopPage'>
 
 type TabsByWorktree = Record<string, readonly TerminalLikeTab[]>
 type PtyIdsByTabId = Record<string, string[]>
@@ -90,18 +91,26 @@ export function getLiveAgentStatusByWorktreeId(
   return result
 }
 
+/** Another desktop's page streams from there: Sleep here cannot end it, so it keeps nothing awake. */
+export function hasOwnBrowserActivity(tabs: readonly BrowserLikeTab[] | undefined): boolean {
+  return tabs?.some((tab) => !tab.isPairedDesktopPage) ?? false
+}
+
 export function hasActiveWorkspaceActivity(
   worktreeId: string,
   tabsByWorktree: TabsByWorktree | null | undefined,
   ptyIdsByTabId: PtyIdsByTabId | null | undefined,
   browserTabsByWorktree: BrowserTabsByWorktree | null | undefined,
   worktreeIdsWithLiveAgent: ReadonlySet<string>,
-  worktreeIdsWithStructuredChat: ReadonlySet<string> = EMPTY_WORKTREE_IDS
+  worktreeIdsWithStructuredChat: ReadonlySet<string> = EMPTY_WORKTREE_IDS,
+  worktreeIdsWithLivePty?: ReadonlySet<string>
 ): boolean {
-  const tabs = tabsByWorktree?.[worktreeId] ?? []
   const hasLiveTerminal =
-    ptyIdsByTabId != null && tabs.some((tab) => tabHasLivePty(ptyIdsByTabId, tab.id))
-  const hasBrowser = (browserTabsByWorktree?.[worktreeId] ?? []).length > 0
+    worktreeIdsWithLivePty !== undefined
+      ? worktreeIdsWithLivePty.has(worktreeId)
+      : ptyIdsByTabId != null &&
+        (tabsByWorktree?.[worktreeId] ?? []).some((tab) => tabHasLivePty(ptyIdsByTabId, tab.id))
+  const hasBrowser = hasOwnBrowserActivity(browserTabsByWorktree?.[worktreeId])
   // Why: a running agent keeps the workspace visible through brief PTY gaps
   // such as an SSH reconnect or an unmounted remote pane. #7197
   const hasLiveAgent = worktreeIdsWithLiveAgent.has(worktreeId)
@@ -116,7 +125,8 @@ export function isInactiveWorkspace(
   ptyIdsByTabId: PtyIdsByTabId | null | undefined,
   browserTabsByWorktree: BrowserTabsByWorktree | null | undefined,
   worktreeIdsWithLiveAgent: ReadonlySet<string>,
-  worktreeIdsWithStructuredChat: ReadonlySet<string> = EMPTY_WORKTREE_IDS
+  worktreeIdsWithStructuredChat: ReadonlySet<string> = EMPTY_WORKTREE_IDS,
+  worktreeIdsWithLivePty?: ReadonlySet<string>
 ): boolean {
   return !hasActiveWorkspaceActivity(
     worktreeId,
@@ -124,6 +134,7 @@ export function isInactiveWorkspace(
     ptyIdsByTabId,
     browserTabsByWorktree,
     worktreeIdsWithLiveAgent,
-    worktreeIdsWithStructuredChat
+    worktreeIdsWithStructuredChat,
+    worktreeIdsWithLivePty
   )
 }

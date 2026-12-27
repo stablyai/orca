@@ -13,7 +13,8 @@ import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import {
   fileOwnerUnresolvedMessage,
   getRuntimeTargetForFileOwner
@@ -21,8 +22,11 @@ import {
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useTranslate } from '@/i18n/use-translate'
+import { loadAfterMonacoUiLocale } from '@/lib/editor/monaco/monaco-ui-locale'
 
-const DiffViewer = lazy(() => import('../diff/monaco-view/DiffViewer'))
+const DiffViewer = lazy(() =>
+  loadAfterMonacoUiLocale(() => import('../diff/monaco-view/DiffViewer'))
+)
 
 type DiskReadState =
   | { kind: 'loading' }
@@ -67,7 +71,7 @@ export function ExternalFileChangeCompareDialog({
       setDiskState({ kind: 'error', message: fileOwnerUnresolvedMessage() })
       return
     }
-    void readRuntimeFileContent({
+    void readEditorRuntimeFileContent({
       target,
       filePath: file.filePath,
       relativePath: file.relativePath,
@@ -91,7 +95,7 @@ export function ExternalFileChangeCompareDialog({
         }
         setDiskState({
           kind: 'error',
-          message: err instanceof Error ? err.message : String(err)
+          message: readIpcErrorDetail(err) ?? String(err)
         })
       })
     return () => {
@@ -172,6 +176,7 @@ export function ExternalFileChangeCompareDialog({
                   filePath={file.filePath}
                   relativePath={file.relativePath}
                   sideBySide
+                  disposeModelsOnUnmount
                 />
               </div>
             </Suspense>

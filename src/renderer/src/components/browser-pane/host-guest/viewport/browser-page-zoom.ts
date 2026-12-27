@@ -25,6 +25,8 @@ const ORCA_BROWSER_PAGE_SITE_DISPLAY_EVENT = 'orca:browser-page-site-display'
 type BrowserPageSiteDisplayUpdate = {
   browserPageId: string
   display: BrowserPageSiteDisplay | null
+  /** False for passive reads so sibling panes do not re-read in a loop. */
+  broadcast?: boolean
 }
 
 /** Zoom resolves in main with no push event, so whoever changed it tells the page's chrome. */
@@ -34,11 +36,18 @@ export function publishBrowserPageSiteDisplay(update: BrowserPageSiteDisplayUpda
 
 export function addBrowserPageSiteDisplayListener(
   browserPageId: string,
-  callback: (display: BrowserPageSiteDisplay | null) => void
+  callback: (display: BrowserPageSiteDisplay | null) => void,
+  /** Another page changed its site's settings, which this page may share. */
+  onOtherPage?: (display: BrowserPageSiteDisplay | null) => void
 ): () => void {
   const listener = (event: Event): void => {
-    if (event instanceof CustomEvent && event.detail?.browserPageId === browserPageId) {
+    if (!(event instanceof CustomEvent)) {
+      return
+    }
+    if (event.detail?.browserPageId === browserPageId) {
       callback(event.detail.display)
+    } else if (event.detail?.broadcast !== false) {
+      onOtherPage?.(event.detail?.display ?? null)
     }
   }
   window.addEventListener(ORCA_BROWSER_PAGE_SITE_DISPLAY_EVENT, listener)

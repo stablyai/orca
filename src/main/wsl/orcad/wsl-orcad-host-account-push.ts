@@ -3,6 +3,12 @@ import type { HostAccountLaunchEnv } from '../../../shared/agent-launch/startup/
 import { HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
+import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
+import {
+  WslDistroStoppedError,
+  WslDistroUnverifiableError
+} from '../filesystem/wsl-unc-access-gate'
 import {
   distroTarget,
   getWslOrcadAccountEnvDependencies,
@@ -11,6 +17,7 @@ import {
 } from './wsl-orcad-account-env'
 import type { WslOrcadHostCapabilityVerdict } from './wsl-orcad-host-environments'
 import {
+  cancelWslOrcadHostPushRetries,
   createWslOrcadHostPushQueue,
   pushToWslOrcadHostWithRetry,
   WSL_HOST_PUSH_RETRY_DELAYS_MS
@@ -43,8 +50,8 @@ export async function prepareWslOrcadHostLaunchEnv(
 ): Promise<HostAccountLaunchEnv> {
   return {
     wslDistro: distro,
-    claude: await prepareWslOrcadAccountEnv(distro, 'claude', dependencies),
-    terminal: await prepareWslOrcadAccountEnv(distro, null, dependencies)
+    claude: await prepareWslOrcadAccountEnv(distro, 'claude', dependencies, 'push'),
+    terminal: await prepareWslOrcadAccountEnv(distro, null, dependencies, 'push')
   }
 }
 
@@ -72,6 +79,9 @@ async function pushOnce(
 
 const queue = createWslOrcadHostPushQueue()
 
+export const cancelWslOrcadHostAccountPush = (environmentId: string): void =>
+  cancelWslOrcadHostPushRetries(queue, environmentId)
+
 /** Serialized per host, so an older selection can never land after a newer one. */
 export function pushWslOrcadHostAccountEnv(
   push: WslOrcadHostAccountPush,
@@ -81,14 +91,26 @@ export function pushWslOrcadHostAccountEnv(
   if (!dependencies) {
     return Promise.resolve()
   }
-  return pushToWslOrcadHostWithRetry(
-    queue,
-    push.environmentId,
-    () => pushOnce(push, dependencies),
-    (error) => {
-      // Retain the last host account on failure; clearing it would launch under another account.
-      console.warn(`[wsl-hosts] Could not give ${push.distro} its selected accounts:`, error)
-    },
-    retryDelaysMs
+  // The act that started this must not let it boot the distro.
+  return outsideWslUserAct(() =>
+    pushToWslOrcadHostWithRetry(
+      queue,
+      push.environmentId,
+      () => pushOnce(push, dependencies),
+      (error) => {
+        // Retain the last host account on failure; clearing it would launch under another account.
+        console.warn(`[wsl-hosts] Could not give ${push.distro} its selected accounts:`, error)
+      },
+      retryDelaysMs,
+      (error, outOfRetries, retry) => {
+        const waits =
+          error instanceof WslDistroStoppedError ||
+          (outOfRetries && error instanceof WslDistroUnverifiableError)
+        if (waits) {
+          deferUntilWslDistroRunning(push.distro, 'wsl-host-accounts', retry)
+        }
+        return waits
+      }
+    )
   )
 }

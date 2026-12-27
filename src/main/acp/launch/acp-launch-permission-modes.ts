@@ -12,6 +12,17 @@ import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 import { acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
+/** True when the session's permission selector lists choices and omits the requested Auto value. */
+export function isAutoPermissionOmitted(
+  options: readonly SessionConfigOption[],
+  configId: string,
+  requested: string
+): boolean {
+  const selector = options.find((option) => option.id === configId)
+  const choices = selector?.type === 'select' ? acpSelectChoices(selector) : []
+  return choices.length > 0 && !choices.some((item) => item.value === requested)
+}
+
 /** Some accounts or org policies omit Auto from the session's permission selector. */
 export function assertAutoPermissionOffered(
   options: readonly SessionConfigOption[],
@@ -19,9 +30,7 @@ export function assertAutoPermissionOffered(
   requested: string,
   agentName: string
 ): void {
-  const selector = options.find((option) => option.id === configId)
-  const choices = selector?.type === 'select' ? acpSelectChoices(selector) : []
-  if (choices.length > 0 && !choices.some((item) => item.value === requested)) {
+  if (isAutoPermissionOmitted(options, configId, requested)) {
     throw new AgentSessionAcquisitionRefusal(
       `${agentName} did not offer ${requested}`,
       'autoPermissionUnavailable'
@@ -48,12 +57,24 @@ export function acpLaunchGrantArgs(spec: Pick<AcpLaunchSpec, 'args'>): string[] 
   return spec.args({ fullAccess: true, pluginDirs: [] }).filter((arg) => !plain.has(arg))
 }
 
+/** Whether a non-selector agent can take `mode` live without restarting its process. */
+export function acpNonSelectorModeTakesLive(
+  session: { spec: Pick<AcpLaunchSpec, 'fullAccessEnv'>; launchArgsGrantFullAccess: boolean },
+  mode: AgentChatPermissionChoice
+): boolean {
+  return (
+    !session.launchArgsGrantFullAccess &&
+    mode !== 'auto' &&
+    (mode !== 'full-access' || !session.spec.fullAccessEnv)
+  )
+}
+
 /** The session modes a live pick reads on a shared server that strips every launch grant: there Orca
  *  holds full access per chat, so a Full-access launch moves live to any mode. A launch short of Full
  *  access, whose picks could only loosen it, or a chat off such a server reads its own modes. */
 export function acpSharedLivePermissionModes(
   session: {
-    spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'sharedServer'>
+    spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv' | 'sharedServer'>
     connection: { readonly shared?: true }
     launchArgsGrantFullAccess: boolean
   },
@@ -65,7 +86,8 @@ export function acpSharedLivePermissionModes(
     !session.launchArgsGrantFullAccess ||
     !session.connection.shared ||
     !spec.permissionModeConfig?.fullAccessAtLaunch ||
-    typeof spec.sharedServer !== 'object'
+    typeof spec.sharedServer !== 'object' ||
+    spec.fullAccessEnv !== undefined
   ) {
     return undefined
   }
@@ -77,16 +99,17 @@ export function acpSharedLivePermissionModes(
 }
 
 /** A launch's permission facts: Orca's session modes, the starting choice, and whether the agent's
- *  own arguments hold full access, which only a restart can take away. */
+ *  own launch args or env hold full access, which only a restart can take away. */
 export function acpLaunchPermission(
-  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args'>,
+  spec: Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>,
   fullAccess: boolean,
   permission: AgentChatPermissionChoice | undefined
 ) {
   return {
     permissionModes: acpLaunchPermissionModes(spec, fullAccess),
     permission: permission ?? 'ask',
-    launchArgsGrantFullAccess: fullAccess && acpLaunchGrantArgs(spec).length > 0
+    launchArgsGrantFullAccess:
+      fullAccess && (acpLaunchGrantArgs(spec).length > 0 || spec.fullAccessEnv !== undefined)
   }
 }
 
@@ -124,6 +147,7 @@ export function reconcileAcpHandshakePermissionMode(input: {
   hasPermissionSelector: boolean
   wanted: AgentChatPermissionChoice | undefined
   kept: boolean
+  allowAutoFallback?: boolean
   agentName: string
 }): AcpLaunchSpec {
   const config = input.spec.permissionModeConfig
@@ -149,7 +173,7 @@ export function reconcileAcpHandshakePermissionMode(input: {
   if (input.hasPermissionSelector) {
     return input.spec
   }
-  if (!input.kept && input.wanted === 'auto') {
+  if (!input.kept && input.wanted === 'auto' && !input.allowAutoFallback) {
     throw new AgentSessionAcquisitionRefusal(
       `${input.agentName} did not offer ${config.values.auto ?? 'auto'}`,
       'autoPermissionUnavailable'
@@ -164,6 +188,7 @@ export function reconcileAcpHandshakePermissionChild(input: {
     spec: AcpLaunchSpec
     permissionModes: Readonly<Partial<Record<AgentChatPermissionMode, string>>> | undefined
     permission: AgentChatPermissionChoice
+    autoUnavailableByPolicy?: boolean
   }
   options: {
     hasPermissionConfigOption: () => boolean
@@ -173,8 +198,9 @@ export function reconcileAcpHandshakePermissionChild(input: {
   agentVersion: string | undefined
   wanted: AgentChatPermissionChoice | undefined
   kept: boolean
+  allowAutoFallback?: boolean
   agentName: string
-}): void {
+}): { fellBackFromAuto: boolean } {
   const reconciled = reconcileAcpHandshakePermissionMode({
     spec: input.child.spec,
     launchVersion: input.launchVersion,
@@ -182,13 +208,22 @@ export function reconcileAcpHandshakePermissionChild(input: {
     hasPermissionSelector: input.options.hasPermissionConfigOption(),
     wanted: input.wanted,
     kept: input.kept,
+    allowAutoFallback: input.allowAutoFallback,
     agentName: input.agentName
   })
   if (reconciled === input.child.spec) {
-    return
+    return { fellBackFromAuto: false }
   }
+  const fellBackFromAuto = !input.kept && input.wanted === 'auto'
+  const knownVersion =
+    (input.launchVersion && isValidAppVersion(input.launchVersion) ? input.launchVersion : null) ??
+    (input.agentVersion && isValidAppVersion(input.agentVersion) ? input.agentVersion : null)
+  const hadAutoMode = input.child.spec.permissionModeConfig?.values.auto !== undefined
   input.child.spec = reconciled
   input.child.permissionModes = undefined
+  if (hadAutoMode && knownVersion === null && !input.options.hasPermissionConfigOption()) {
+    input.child.autoUnavailableByPolicy = true
+  }
   if (input.child.permission === 'auto') {
     input.child.permission = 'ask'
   }
@@ -198,6 +233,7 @@ export function reconcileAcpHandshakePermissionChild(input: {
       input.child.permission === 'full-access' ? 'full-access' : 'ask'
     )
   }
+  return { fellBackFromAuto }
 }
 
 /** Whether Orca answers the agent's permission requests itself under full access. */

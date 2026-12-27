@@ -1,4 +1,4 @@
-import { resolve } from 'node:path'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import {
   reconcileUncertainSync,
   syncLocalBaseBranchToRemote,
@@ -10,7 +10,7 @@ import {
 import type { LocalBaseBranchGit } from '../../../../shared/worktree/base-refs/local-base-branch-fast-forward'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-import { localBaseBranchGit } from './worktree-base-refresh'
+import { gitCommonDirPath, localBaseBranchGit } from './worktree-base-refresh'
 
 /** Who asked and where: an operation is only ever continued by the same caller on the same repository. */
 export type LocalBaseBranchSyncScope = {
@@ -73,15 +73,26 @@ function pruneReceipts(now: number): void {
   }
 }
 
-async function commonDirOf(git: LocalBaseBranchGit, repoPath: string): Promise<string> {
+/** The repository's identity: a linked checkout prints an absolute (under WSL, Linux) path, the main one a relative one.
+ *  Byte-exact on Linux, where names that differ only in Unicode form are different repositories. */
+export async function localBaseBranchCommonDir(
+  git: Pick<LocalBaseBranchGit, 'exec'>,
+  repoPath: string,
+  options: Pick<GitWorktreeExecOptions, 'wslDistro'>,
+  platform: NodeJS.Platform = process.platform
+): Promise<string> {
   const { stdout } = await git.exec(['rev-parse', '--git-common-dir'], repoPath)
-  return resolve(repoPath, stdout.replace(/\r?\n$/, ''))
+  return normalizeRuntimePathForLocalPlatform(
+    gitCommonDirPath(stdout.replace(/\r?\n$/, ''), repoPath, options),
+    platform
+  )
 }
 
 /** The receipt for this operation only when the same caller asks about the same repository, before it expires. */
 async function ownedReceipt(
   git: LocalBaseBranchGit,
-  scope: LocalBaseBranchSyncScope
+  scope: LocalBaseBranchSyncScope,
+  options: GitWorktreeExecOptions
 ): Promise<Receipt | undefined> {
   const receipt = receipts.get(scope.operationId)
   if (!receipt || receipt.callerId !== scope.callerId) {
@@ -92,7 +103,9 @@ async function ownedReceipt(
     return undefined
   }
   const commonDir = await receipt.commonDir
-  const sameRepo = commonDir !== undefined && commonDir === (await commonDirOf(git, scope.repoPath))
+  const sameRepo =
+    commonDir !== undefined &&
+    commonDir === (await localBaseBranchCommonDir(git, scope.repoPath, options))
   // The receipt may have expired or been replaced while the repository was read.
   return sameRepo && receipts.get(scope.operationId) === receipt && !isExpired(receipt, Date.now())
     ? receipt
@@ -107,7 +120,7 @@ export async function syncLocalBaseBranch(
 ): Promise<LocalBaseBranchSyncResult> {
   const git = localBaseBranchGit(options)
   if (receipts.has(scope.operationId)) {
-    const owned = await ownedReceipt(git, scope).catch(() => undefined)
+    const owned = await ownedReceipt(git, scope, options).catch(() => undefined)
     if (!owned) {
       return { status: 'failed', reason: 'not_eligible' }
     }
@@ -122,7 +135,7 @@ export async function syncLocalBaseBranch(
     return { status: 'failed', reason: 'busy' }
   }
   // Registered before any await, so a repeated id joins this operation instead of starting a second write.
-  const commonDir = commonDirOf(git, scope.repoPath).catch(() => undefined)
+  const commonDir = localBaseBranchCommonDir(git, scope.repoPath, options).catch(() => undefined)
   let settle: (result: LocalBaseBranchSyncResult) => void = () => {}
   const receipt: Receipt = {
     commonDir,
@@ -164,7 +177,7 @@ export async function readLocalBaseBranchSyncStatus(
   options: GitWorktreeExecOptions = {}
 ): Promise<LocalBaseBranchSyncStatus> {
   const git = localBaseBranchGit(options)
-  const receipt = await ownedReceipt(git, scope).catch(() => undefined)
+  const receipt = await ownedReceipt(git, scope, options).catch(() => undefined)
   if (!receipt) {
     return { status: 'unknown' }
   }
@@ -204,7 +217,7 @@ export async function undoLocalBaseBranchSyncOnHost(
   options: GitWorktreeExecOptions = {}
 ): Promise<LocalBaseBranchUndoResult> {
   const git = localBaseBranchGit(options)
-  const receipt = await ownedReceipt(git, scope).catch(() => undefined)
+  const receipt = await ownedReceipt(git, scope, options).catch(() => undefined)
   const result = receipt?.result
   // Recheck with no await in between: the receipt may have expired or been replaced while ownership was read.
   if (

@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { persistFreshPaneBinding } from './fresh-pane-binding'
 import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
@@ -8,8 +9,8 @@ import { retireTerminalSurfaceFromPersistence } from '../../../runtime/terminal/
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { getPtySshConnectionId } from '../provider/registry'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { getPtySshConnectionId } from '../../../providers/pty/registry'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
 
@@ -23,13 +24,6 @@ export type StablePaneOwner = {
   persistedIncarnationId?: string
   runtimeIncarnationId?: string
 }
-export type StablePaneAdoption = {
-  result: PtySpawnResult
-  owner: StablePaneOwner
-  materialized?: true
-} | null
-export const stablePaneAdoptionsByOwnerKey = new Map<string, Promise<StablePaneAdoption>>()
-
 export function resolvePersistedStablePaneOwner(
   store: Store | undefined,
   paneKey: string,
@@ -124,14 +118,14 @@ export async function retirePersistedStablePaneOwner(
   }
   return store.runDurableMutation(() => {
     const paneKey = makePaneKey(owner.tabId, owner.leafId)
-    const hostId = paneSessionPartition(worktreeId, connectionId)
+    const hostId = paneSessionPartition(worktreeId, connectionId) ?? LOCAL_EXECUTION_HOST_ID
     const current = resolvePersistedStablePaneOwner(store, paneKey, worktreeId, connectionId)
     if (!current) {
       // A renderer removal may still be waiting for its debounced write.
-      return { value: true, persist: 'if-dirty' }
+      return { value: true, persist: 'if-dirty', writtenHostIds: [] }
     }
     if (current.ptyId !== owner.ptyId || current.incarnationId !== owner.persistedIncarnationId) {
-      return { value: false, persist: false }
+      return { value: false, persist: false, writtenHostIds: [] }
     }
     const session = store.getWorkspaceSession(hostId)
     const retired = retireTerminalSurfaceFromPersistence(session, {
@@ -142,19 +136,23 @@ export async function retirePersistedStablePaneOwner(
       ...(current.incarnationId ? { incarnationId: current.incarnationId } : {})
     })
     if (retired === session) {
-      return { value: false, persist: false }
+      return { value: false, persist: false, writtenHostIds: [] }
     }
-    store.setWorkspaceSession(retired, hostId)
+    store.parts.sessionSnapshots.setWorkspaceSession(retired, hostId, {
+      workspaces: new Set([worktreeId])
+    })
     // The setter may normalize, so roll back from what it published.
     const staged = store.getWorkspaceSession(hostId)
     freezePublishedWorkspaceSession(staged)
     return {
       value: true,
+      writtenHostIds: [hostId],
+      writtenWorkspaces: new Map([[hostId, new Set([worktreeId])]]),
       rollback: () => {
         const current = store.getWorkspaceSession(hostId)
         const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
         if (rolledBack !== current) {
-          store.setWorkspaceSession(rolledBack, hostId)
+          store.parts.sessionSnapshots.setWorkspaceSession(rolledBack, hostId)
         }
       }
     }
@@ -175,7 +173,7 @@ export type StablePaneSpawnContext = {
   onOwnerReresolved?: (owner: StablePaneOwner) => void
   /** Only a spawn holding the pane's reservation: it binds next, so its bind swaps the dead id. */
   keepAbsentBinding?: (dead: ReplacedPaneOwner) => void
-  /** Layout-owner build: a window's view, which attaches or starts nothing (attach-only-view.ts). */
+  /** A window's view, which attaches or starts nothing (attach-only-view.ts). */
   attachOnlyView?: true
 }
 
@@ -217,7 +215,7 @@ export async function persistAdmittedStablePaneBinding(args: {
     origin: spawnCommitBindingOrigin(args.result)
   }
   const persisted = expectedBinding
-    ? await args.store.persistPtyBinding(
+    ? await args.store.parts.ptyBindings.persistPtyBinding(
         binding,
         paneSessionPartition(binding.worktreeId, args.connectionId)
       )

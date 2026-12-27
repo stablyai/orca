@@ -1,4 +1,4 @@
-import { IMAGE_VIEWER_ZOOM_STEP } from '@/components/editor/viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import type {
   PanZoomCursor,
   PanZoomViewport
@@ -158,7 +158,8 @@ export function handleNativeChatMediaDialogKey(
     step,
     startAnnotating,
     finishAnnotating,
-    togglePanel
+    togglePanel,
+    togglePlay = null
   }: {
     editor: Pick<NativeChatNotesEditor, 'undo' | 'redo'>
     annotating: boolean
@@ -167,18 +168,36 @@ export function handleNativeChatMediaDialogKey(
     startAnnotating: () => void
     finishAnnotating: () => void
     togglePanel: () => void
+    /** A video's Play/Pause, for Space; null for an image. */
+    togglePlay?: (() => void) | null
   }
 ): void {
   const typing =
     event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement
-  if (typing) {
+  // A control inside already acted on this key (the playback bar's Space): acting again would undo it.
+  if (typing || event.defaultPrevented) {
+    return
+  }
+  // Space plays or pauses, except on a button, where it presses that button instead.
+  if (
+    event.key === ' ' &&
+    togglePlay &&
+    !(event.target instanceof HTMLButtonElement) &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey
+  ) {
+    event.preventDefault()
+    togglePlay()
     return
   }
   // Shared matcher: exact modifiers, CapsLock-safe letters, and non-Latin Ctrl chords by physical key.
   const platform = getShortcutPlatform()
   const matches = (binding: string): boolean => keybindingMatchesInput(binding, event, platform)
   if (matches('Mod+Z') || matches('Mod+Shift+Z')) {
-    if (event.shiftKey ? editor.redo() : editor.undo()) {
+    const applied = event.shiftKey ? editor.redo() : editor.undo()
+    // Chromium can otherwise undo typing in a blurred note when history can't move.
+    if (applied || annotating) {
       event.preventDefault()
     }
     return
@@ -229,4 +248,20 @@ export function focusNativeChatMediaViewportSoon(viewport: HTMLElement | null): 
       viewport?.focus({ preventScroll: true })
     }
   })
+}
+
+/** The viewport with zooming turned off (Fit still works): a video is annotated whole, since its
+ *  frame is captured as shown. */
+export function nativeChatFitOnlyPanZoom(panZoom: PanZoomViewport): PanZoomViewport {
+  return {
+    ...panZoom,
+    // A click on the picture places a mark, or does nothing while a frame is captured; it never
+    // zooms. Fitted and contained, there is nothing to drag to.
+    canvasHandlers: {},
+    cursor: null,
+    zoomBy: () => {},
+    showActualSize: () => {},
+    canZoomIn: false,
+    canZoomOut: false
+  }
 }

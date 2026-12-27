@@ -27,6 +27,8 @@ export type AttentionPopoverActions = Readonly<{
   onOpenUpdate: (id: AttentionUpdateId) => void
   onUpdateCli: (row: AgentCliUpdateRow) => void
   onUpdateAllClis: () => void
+  onRetryFailedClis?: () => void
+  onDismiss?: () => void
 }>
 
 const ICON = 'size-3.5 shrink-0'
@@ -300,15 +302,16 @@ export function StatusBarAttentionPopoverBody({
     )
   }
   if (cliGroups.some((group) => group.rows.length > 0)) {
-    // Agent CLIs keep their own list, with Update and Update all as before.
     sections.push(
       <AgentCliUpdateList
         key="clis"
         groups={cliGroups}
         onUpdate={actions.onUpdateCli}
         onUpdateAll={actions.onUpdateAllClis}
+        onRetryFailed={actions.onRetryFailedClis}
+        onDismiss={actions.onDismiss}
       />
     )
   }
-  return <div className="flex flex-col divide-y divide-border">{sections}</div>
+  return <div className="flex flex-col gap-1">{sections}</div>
 }

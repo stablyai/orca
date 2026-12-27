@@ -1,9 +1,13 @@
 import type { Translate } from '@/i18n/use-translate'
+import { translate } from '@/i18n/i18n'
 import {
   formatRateLimitWindowChipLabel,
   formatWindowLabel
 } from './rate-limit-window-localized-label'
-import { CURSOR_MODELS_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
+import {
+  CURSOR_MODELS_BUCKET_NAME,
+  formatCursorUsageBucketLabel
+} from '../../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
 import { COPILOT_AIC_BUCKET_NAME } from '../../../../../shared/agent-usage/rate-limits/copilot-usage-buckets'
 import { isAntigravitySecondaryBucket } from '../../../../../shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import type {
@@ -11,6 +15,7 @@ import type {
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   isGroupedUsagePool,
   type PoolGroupLabelIndex
@@ -19,7 +24,7 @@ import {
   getUsageWindowSections,
   hasUsageData
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { getWindowSections } from './provider-usage-panel'
+import { getWindowSections } from './provider-usage-labels'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
 import { formatPoolRosterLabel } from './usage-pool-label'
 
@@ -96,7 +101,7 @@ export function shortUsageLabel(
       ? poolContext.bucketNames.has(section.label)
       : p.buckets?.some((b) => b.name === section.label)
   ) {
-    return section.label
+    return formatCursorUsageBucketLabel(section.label, t ?? translate)
   }
   // Distinguish Fable from the other weekly window instead of rendering two wk labels.
   if (section.window === p.fableWeekly) {
@@ -126,23 +131,57 @@ function headlineSections(
   return scope === 'all' ? usedSections(p, t) : primarySections(p, t)
 }
 
-/** Most-consumed window within the scope. */
+function hasReset(window: RateLimitWindow, now: number): boolean {
+  const resetAt = validResetAt(window.resetsAt)
+  return resetAt !== null && resetAt <= now
+}
+
+/** Most-consumed window within the scope; a live one beats an equal one whose reset passed. */
 export function getTightestUsageSection(
   p: ProviderRateLimits,
   t?: Translate,
-  scope: UsageHeadlineScope = 'primary'
+  scope: UsageHeadlineScope = 'primary',
+  now: number = Date.now()
 ): UsageSection | null {
   const sections = headlineSections(p, t, scope)
   if (sections.length === 0) {
     return null
   }
   // Rank by consumption even when the displayed percentage means remaining allowance.
-  const tightest = sections.reduce((current, candidate) =>
-    clampUsedPercent(candidate.window.usedPercent) > clampUsedPercent(current.window.usedPercent)
+  const tightest = sections.reduce((current, candidate) => {
+    const more =
+      clampUsedPercent(candidate.window.usedPercent) - clampUsedPercent(current.window.usedPercent)
+    return more > 0 ||
+      (more === 0 && hasReset(current.window, now) && !hasReset(candidate.window, now))
       ? candidate
       : current
-  )
+  })
   return { ...tightest, label: shortUsageLabel(p, tightest, true, t) }
+}
+
+/**
+ * Reset timestamp for the tightest primary window; when several primary windows are at 100%,
+ * returns the latest reset since the account only frees up once every exhausted window resets.
+ */
+export function getTightestUsageResetAt(
+  p: ProviderRateLimits,
+  headline: UsageSection,
+  t?: Translate
+): number | null {
+  if (clampUsedPercent(headline.window.usedPercent) >= 100) {
+    let latest: number | null = null
+    for (const section of primarySections(p, t)) {
+      if (clampUsedPercent(section.window.usedPercent) < 100) {
+        continue
+      }
+      const at = validResetAt(section.window.resetsAt)
+      if (at !== null && (latest === null || at > latest)) {
+        latest = at
+      }
+    }
+    return latest
+  }
+  return validResetAt(headline.window.resetsAt)
 }
 
 export function getUsageHeadlineSection(
@@ -166,7 +205,7 @@ export function getUsageHeadlineSection(
       return { ...primary, label: shortUsageLabel(p, primary, true, t) }
     }
   }
-  if (p.provider === 'antigravity' && scope === 'all') {
+  if ((p.provider === 'antigravity' || p.provider === 'claude') && scope === 'all') {
     const primary = getTightestUsageSection(p, t, 'primary')
     if (primary) {
       return primary

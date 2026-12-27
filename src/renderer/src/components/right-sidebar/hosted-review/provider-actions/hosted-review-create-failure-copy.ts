@@ -4,7 +4,10 @@ import type {
   CreateStackedHostedReviewResult,
   HostedReviewProvider
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+import { needsSyncDetail } from './hosted-review-needs-sync-copy'
 import { translate } from '@/i18n/i18n'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { Translate } from '@/i18n/use-translate'
 import { isStackedReviewFailureReason } from '../../../../../../shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
 import { stackedFailureMessage } from './stacked-review-create-failure-copy'
@@ -30,7 +33,8 @@ function createFailureCopy(
   copy: LocalizedHostedReviewCopy,
   base: string | undefined,
   head?: string,
-  t: Translate = translate
+  t: Translate = translate,
+  upstreamStatus?: GitUpstreamStatus
 ): CreateFailureCopy | undefined {
   if (isStackedReviewFailureReason(reason)) {
     const text = stackedFailureMessage(reason, base, head, t)
@@ -87,13 +91,7 @@ function createFailureCopy(
         )
       )
     case 'needs_sync':
-      return detail(
-        t(
-          'sourceControl.createReviewFailure.needsSync',
-          'sync this branch before creating a {{reviewLabel}}.',
-          vars
-        )
-      )
+      return detail(needsSyncDetail(upstreamStatus, vars, t))
     case 'fork_head_unsupported':
       return detail(
         t(
@@ -150,6 +148,13 @@ function createFailureCopy(
         t(
           'sourceControl.createReviewFailure.baseHeadTitleRequired',
           'base branch, head branch, and title are required.'
+        )
+      )
+    case 'base_and_title_required':
+      return detail(
+        t(
+          'sourceControl.createReviewFailure.baseAndTitleRequired',
+          'base branch and title are required.'
         )
       )
     case 'rejected':
@@ -215,11 +220,12 @@ function failureCopyFor(
   provider: HostedReviewProvider,
   base?: string,
   head?: string,
-  t?: Translate
+  t?: Translate,
+  upstreamStatus?: GitUpstreamStatus
 ): { copy: CreateFailureCopy; shortLabel: string } | null {
   const supported = resolveSupportedHostedReviewCopyProvider(provider)
   const labels = localizedHostedReviewCopy(supported, t)
-  const copy = createFailureCopy(reason, supported, labels, base, head, t)
+  const copy = createFailureCopy(reason, supported, labels, base, head, t, upstreamStatus)
   return copy ? { copy, shortLabel: labels.shortLabel } : null
 }
 
@@ -229,9 +235,11 @@ export function hostedReviewCreateFailureMessage(
   provider: HostedReviewProvider,
   base?: string,
   head?: string,
-  t: Translate = translate
+  t: Translate = translate,
+  // Splits needs_sync into the Force Push / Pull / Sync step the branch actually needs.
+  upstreamStatus?: GitUpstreamStatus
 ): string | null {
-  const resolved = failureCopyFor(reason, provider, base, head, t)
+  const resolved = failureCopyFor(reason, provider, base, head, t, upstreamStatus)
   if (!resolved) {
     return null
   }
@@ -255,11 +263,19 @@ const ENGLISH_CREATE_FAILED_PREFIX = /^Create (?:PR|MR) failed:\s*/i
 /** A failed create result in the UI language; hosts that send no reason keep their English `error`. */
 export function localizedCreateFailure(
   result: FailedCreateResult,
-  provider: HostedReviewProvider
+  provider: HostedReviewProvider,
+  upstreamStatus?: GitUpstreamStatus
 ): string {
   return (
     (result.reason
-      ? hostedReviewCreateFailureMessage(result.reason, provider, result.base, failedHead(result))
+      ? hostedReviewCreateFailureMessage(
+          result.reason,
+          provider,
+          result.base,
+          failedHead(result),
+          translate,
+          upstreamStatus
+        )
       : null) ?? result.error
   )
 }
@@ -277,11 +293,12 @@ export function localizedCreateFailureDetail(
 }
 
 export function localizedCreateException(error: unknown, reviewLabel: string): string {
-  return error instanceof Error
-    ? error.message
-    : translate(
-        'auto.components.right.sidebar.SourceControl.e2b7a1c0d9f4',
-        'Failed to create {{value0}}',
-        { value0: reviewLabel }
-      )
+  return (
+    readIpcErrorDetail(error) ??
+    translate(
+      'auto.components.right.sidebar.SourceControl.e2b7a1c0d9f4',
+      'Failed to create {{value0}}',
+      { value0: reviewLabel }
+    )
+  )
 }

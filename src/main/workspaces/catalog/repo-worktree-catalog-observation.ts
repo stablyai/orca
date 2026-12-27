@@ -34,14 +34,23 @@ export type WorktreeCatalogObservation = {
   readonly adminFingerprint: string | null
   readonly startedBy: WorktreeCatalogReaderKind
   witness: WorktreeCatalogWitness | undefined
-  /** Scan end (scan start when fingerprinted before the scan), or the latest verifier answer that let a reader reuse these rows. */
+  /** Scan end (start if fingerprinted), or a matching verifier probe. */
   confirmedAt: number
+  /** A timeout can delay the next listing probe without renewing evidence for other consumers. */
+  timeoutReuseAt?: number
+  /** Git was seen past these rows: readers need a scan started since then. Unlike an invalidation,
+   * the rows stay the fallback when that scan fails. */
+  outdatedAt?: number
+  /** Consecutive unavailable-root failures on this entry; drives desktop and runtime backoff reuse. */
+  unavailableRootFailureCount?: number
+  unavailableRootBackoffMs?: number
 }
 
 export type WorktreeCatalogFlightPlan = {
   scan: () => Promise<WorktreeCatalogOutcome>
   captureWitness?: () => WorktreeCatalogWitness | undefined
-  observed?: (observation: WorktreeCatalogObservation) => void
+  observerId?: symbol
+  observed?: (observation: WorktreeCatalogObservation, announceListingChange?: boolean) => void
 }
 
 /** A settled probe (null: admin state unreadable), or 'timeout' once its budget expired. */
@@ -63,6 +72,8 @@ export type WorktreeCatalogRequirement = {
   kind: WorktreeCatalogReaderKind
   /** Oldest confirmation this reader accepts; a fresher demand refreshes the shared observation. */
   maxAgeMs: number
+  /** Require a new probe or listing for this read, even when a scan is already in flight. */
+  verifyNow?: boolean
   /** Reuse failures only from this reader kind's own attempts; another kind's failure never blacks out a retry. */
   reusesFailure?: boolean
   /** How long after it ends a failure is reused before a retry; defaults to `maxAgeMs`. */

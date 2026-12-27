@@ -1,5 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../transport/rpc/rpc-operation-contract'
+import { connectionHostSettingsRead } from '../query/host-settings-query'
 import { settingsMember } from './mobile-settings-projection'
 
 // Keep settings opaque because callers retain fields without validating their shapes.
@@ -20,7 +21,7 @@ const optionalSettingsReader: RpcCompatibleReader<unknown, 'optional-settings-me
 })
 
 /** Submit, task hydration/create and home providers: a null result throws the settings read. */
-export const settingsRead = bindDeferredRpcOperation(
+const rawSettingsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.member-or-skip',
     method: 'settings.get',
@@ -29,9 +30,10 @@ export const settingsRead = bindDeferredRpcOperation(
     read: settingsReader
   })
 )
+export const settingsRead = connectionHostSettingsRead(rawSettingsRead, 'in-flight')
 
 /** Workspace context, history resume and repo metadata: a null result reads as absent settings. */
-export const optionalSettingsRead = bindDeferredRpcOperation(
+const rawOptionalSettingsRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'settings.optional-member-or-skip',
     method: 'settings.get',
@@ -40,3 +42,4 @@ export const optionalSettingsRead = bindDeferredRpcOperation(
     read: optionalSettingsReader
   })
 )
+export const optionalSettingsRead = connectionHostSettingsRead(rawOptionalSettingsRead, 'in-flight')

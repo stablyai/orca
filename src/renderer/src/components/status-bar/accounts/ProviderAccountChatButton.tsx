@@ -4,8 +4,8 @@ import { ArrowLeftRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { appStoreActions } from '@/store/actions'
 
 export type ChatAccountAction = { target: RuntimeClientTarget; canSwitch: () => Promise<boolean> }
 
@@ -29,8 +29,8 @@ export function ProviderAccountChatButton({
   busy?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
-  const openSettingsPage = useAppStore((state) => state.openSettingsPage)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   const label = add
     ? t('components.native-chat.usageLimitActions.addAccount', 'Add account…')
     : t('components.native-chat.usageLimitActions.switchAccount', 'Switch account')
