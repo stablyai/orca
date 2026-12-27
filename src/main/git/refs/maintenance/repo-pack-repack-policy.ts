@@ -1,4 +1,4 @@
-import type { PackRepackMaintenanceOutcome } from '../../../../shared/git/maintenance/repo-pack-index-maintenance-policy'
+import type { PackRepackMaintenanceOutcome } from '#shared/git/maintenance/repo-pack-index-maintenance-policy'
 
 /** What one attempt learned about the repo, for telemetry. */
 export type PackRepackFacts = {

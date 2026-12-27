@@ -5,7 +5,7 @@ import {
   setupLayoutOwnerRuntime,
   WORKTREE_ID
 } from '../layout/orca-runtime-layout-owner-start-fixture'
-import { registerBoundPty } from '../layout/bind-first-pane.test-fixture'
+import { registerBoundPty, storeOf } from '../layout/bind-first-pane.test-fixture'
 import {
   hookStatusResumeCommand,
   resumeStatusFromHookRow,
@@ -133,4 +133,55 @@ it("keeps the pane's record through a sessionless done", () => {
 
 it("clears the pane's record at a sessionless session boundary", () => {
   expect(commandFor({ sessionBoundary: true })?.type).toBe('wake')
+})
+
+it('keeps a live report naming another launch off the held launch settings', () => {
+  const { runtime } = setupLayoutOwnerRuntime()
+  const savedSettings = { agentArgs: '--model sonnet', agentEnv: {} }
+  const heldSettings = { agentArgs: '--model opus', agentEnv: {} }
+  registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+    tabId: 'tab-a',
+    leafId,
+    incarnationId: 'incarnation-b',
+    agentLaunchAuthority: {
+      launchToken: 'launch-b',
+      launchAgent: 'claude',
+      launchConfig: heldSettings
+    }
+  })
+  const store = storeOf(runtime)!
+  store.parts.sessionSnapshots.setWorkspaceSession(
+    {
+      ...store.getWorkspaceSession('local'),
+      sleepingAgentSessionsByPaneKey: {
+        [paneKey]: {
+          ...session.sleepingAgentSessionsByPaneKey[paneKey],
+          worktreeId: WORKTREE_ID,
+          launchConfig: savedSettings
+        }
+      }
+    },
+    'local'
+  )
+
+  const withSaved = commandFor(
+    {
+      state: 'working',
+      launchToken: 'launch-a',
+      providerSession: { key: 'session_id', id: 'session-a' }
+    },
+    runtime.parts.launches.getLaunchStatementForPaneKey
+  )
+  expect(withSaved).toMatchObject({ records: [{ launchConfig: savedSettings }] })
+
+  const withoutSaved = commandFor(
+    {
+      state: 'working',
+      launchToken: 'launch-a',
+      providerSession: { key: 'session_id', id: 'session-other' }
+    },
+    runtime.parts.launches.getLaunchStatementForPaneKey
+  )
+  expect(withoutSaved).toMatchObject({ type: 'sleep', records: [{ paneKey }] })
+  expect(withoutSaved).not.toHaveProperty('records.0.launchConfig')
 })

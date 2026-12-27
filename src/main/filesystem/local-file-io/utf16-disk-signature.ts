@@ -1,6 +1,6 @@
 import { setImmediate } from 'node:timers/promises'
-import { DiskBaselineSignatureBuilder } from '../../../shared/file-write/disk-baseline-signature'
-import { hasUtf16ByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { DiskBaselineSignatureBuilder } from '#shared/file-write/disk-baseline-signature'
+import { hasUtf16ByteOrderMark } from '#shared/text/byte-order-mark'
 
 const SLICE_BYTES = 1024 * 1024
 

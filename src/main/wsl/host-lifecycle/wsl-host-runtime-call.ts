@@ -2,6 +2,7 @@
 import { assertWslHostRunAllowed, wslHostRuntimeCallGuard } from './wsl-host-gate'
 import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
+import { noteWslHostFailure } from './wsl-host-failure-note'
 import {
   rethrowRetryable,
   retryableConnectFailure,
@@ -73,7 +74,7 @@ export async function ensureWslHostForRuntimeCall(
   // Before the connected-host early return: with the bridge offline, off means no host serves.
   const switchedOff = wslHostSwitchedOffRefusal(deps)
   if (switchedOff) {
-    throw new Error(switchedOff.message)
+    throw noteWslHostFailure(new Error(switchedOff.message), 'switched_off')
   }
   if (isWslHostIdleStopped(environmentId)) {
     return wakeIdleStoppedHost(record, port)
