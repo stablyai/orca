@@ -2,7 +2,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { WORKER_FALLBACK_AGENTS_MAX } from './worker-agent-fallback'
-import { fallbackEffortOffered, fallbackModelRefusal } from '../../settings/fallback-agent-entries'
+import {
+  fallbackEffortOffered,
+  fallbackModelRefusal
+} from '../../bots/fallback/fallback-agent-entries'
 
 export const WorkerFallbackEntriesSchema = lazyZodSchema(() =>
   z

@@ -6,8 +6,8 @@ import {
   normalizeFallbackEntryList,
   readFallbackEntries,
   type FallbackAgentEntry
-} from '../../settings/fallback-agent-entries'
-import { parseFallbackEntrySpec } from '../../settings/fallback-agent-entry-spec'
+} from '../../bots/fallback/fallback-agent-entries'
+import { parseFallbackEntrySpec } from '../../bots/fallback/fallback-agent-entry-spec'
 
 export const WORKER_FALLBACK_AGENTS_MAX = 8
 

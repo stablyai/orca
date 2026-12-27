@@ -19,7 +19,7 @@ import { WORKER_AGENT_UNAVAILABLE } from './launch/worker-agent-host-preflight'
 import type { WorkerStartInput } from './worker-start-input'
 import { workerFallbackFields } from '#shared/orchestration/workers/worker-agent-fallback'
 import { errorMessage } from '#shared/errors/error-message'
-import { formatFallbackEntry } from '#shared/settings/fallback-agent-entry-spec'
+import { formatFallbackEntry } from '#shared/bots/fallback/fallback-agent-entry-spec'
 
 const TRIGGER_WORDS = {
   'usage-limit': 'hit a usage, quota or rate limit',
