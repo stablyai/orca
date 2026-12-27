@@ -188,14 +188,8 @@ export function createBotTurnContext(
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
       : null
     const lists = recent && botTurnListsUpdate(entry.lists, recent, id)
-    const listKeys =
-      lists || projectNow
-        ? {
-            ...(lists ? { recentChats: botListKey(lists.next) } : {}),
-            ...(projectNow ? { project: projectNow.key } : {})
-          }
-        : undefined
-    const keys = mergeBotTurnContextKeys(home.contextKeys, unanswered, listKeys)
+    const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
+    const keys = mergeBotTurnContextKeys(home.contextKeys, unanswered, listKeys, projectNow?.key)
     const isCurrent = () => {
       const current = given.get(sessionId)
       return (
@@ -230,10 +224,7 @@ export function createBotTurnContext(
       },
       given: withNoteGiven(unanswered, () => {
         // Even when stale: the receipt is written either way, and must be taken back with the send.
-        carry(sessionId, id, {
-          ...carriedBotTurn(home, skillsNow, rules, unanswered),
-          project: projectNow !== null
-        })
+        carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered, projectNow))
         if (!isCurrent()) {
           return
         }
@@ -288,12 +279,8 @@ export function createBotTurnContext(
         })
       }
     },
-    boundProjectLaunched: (sessionId, section, delivered) => {
-      const entry = given.get(sessionId)
-      if (entry) {
-        update(sessionId, launchedBoundProject(entry, section, delivered))
-      }
-    },
+    boundProjectLaunched: (sessionId, section, delivered) =>
+      update(sessionId, launchedBoundProject(given.get(sessionId), section, delivered)),
     linkedSkillsLaunched: (sessionId, section, delivered) =>
       update(sessionId, launchedLinkedSkills(section, delivered)),
     // A worker's report or an attachment starts turns too; outside changes to the bot's files and the

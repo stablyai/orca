@@ -29,11 +29,13 @@ export function carriedBotTurn(
   home: { carried: Pick<BotTurnCarried, 'soul' | 'memory' | 'topics'> },
   skills: object | null,
   firstRunRules: string | null,
-  note: BotTurnNote | null
+  note: BotTurnNote | null,
+  project: object | null = null
 ): Omit<BotTurnCarried, 'id'> {
   return {
     ...home.carried,
     skills: skills !== null,
+    project: project !== null,
     firstRunRules: firstRunRules !== null,
     idleItems: note?.idleKey !== undefined,
     unsayNote: note?.unsay

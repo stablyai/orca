@@ -316,10 +316,13 @@ export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 
 
 /** What a launch's prompt gave of the Bound Project section, set once the section is built. */
 export function launchedBoundProject(
-  entry: BotTurnGiven,
+  entry: BotTurnGiven | undefined,
   section: string | null,
   delivered: boolean
-): Pick<BotTurnGiven, 'launchedHomeKeys'> & Partial<Pick<BotTurnGiven, 'project'>> {
+): Partial<Pick<BotTurnGiven, 'launchedHomeKeys' | 'project'>> {
+  if (!entry) {
+    return {}
+  }
   const project = boundProjectKey(section)
   const { project: _prior, ...homeKeys } = entry.launchedHomeKeys
   return {
@@ -331,7 +334,9 @@ export function launchedBoundProject(
 export function mergeBotTurnContextKeys(
   homeKeys: AgentSessionBotContextKeys | undefined,
   note: { idleKey?: string; turns?: string } | null,
-  listKeys?: AgentSessionBotContextKeys
+  listKeys?: AgentSessionBotContextKeys,
+  /** The Bound Project section this turn sends, by key. */
+  project?: string
 ): {
   noteKeys: Pick<AgentSessionBotContextKeys, 'idleItems' | 'personTurns'>
   botContextKeys: AgentSessionBotContextKeys | undefined
@@ -341,8 +346,8 @@ export function mergeBotTurnContextKeys(
     ...(note?.turns ? { personTurns: note.turns } : {})
   }
   const botContextKeys =
-    homeKeys || listKeys || Object.keys(noteKeys).length > 0
-      ? { ...homeKeys, ...listKeys, ...noteKeys }
+    homeKeys || listKeys || project || Object.keys(noteKeys).length > 0
+      ? { ...homeKeys, ...listKeys, ...(project ? { project } : {}), ...noteKeys }
       : undefined
   return { noteKeys, botContextKeys }
 }
