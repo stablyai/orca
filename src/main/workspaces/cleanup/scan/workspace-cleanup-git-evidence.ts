@@ -2,6 +2,14 @@ import { lstat } from 'node:fs/promises'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { listAutostashedEdits } from '../../../git/worktrees/removal/autostashed-edits'
 import { listHiddenTrackedEdits } from '../../../git/worktrees/removal/hidden-tracked-edits'
+import {
+  onWslDistroGateNote,
+  wasWslDistroMayHaveStoppedSince
+} from '../../../wsl/discovery/wsl-background-distro-gate'
+import {
+  blockedWslGitForPath,
+  wslGitDistroForPath
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { getStatus } from '../../../git/source-control/status/status-read'
 import { withRepositoryGitCause } from '../../../git/repository-git-cause'
 import type { GitStatusResult } from '#shared/git/status/git-status-types'
@@ -335,18 +343,43 @@ async function readCleanupAtRiskLocalFiles(
 // Git's non-forced removal can discard these edits even when the checkout passes its status check.
 export async function checkCleanupHiddenEdits(
   path: string,
-  signal?: AbortSignal,
-  primary = false
-): Promise<'uncommitted-changes' | 'git-unknown' | null> {
+  { signal, primary, unattended }: { signal?: AbortSignal; primary: boolean; unattended?: boolean }
+): Promise<'uncommitted-changes' | 'git-unknown' | 'wsl-stopped' | null> {
   const deadline = WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS
+  let unsubscribe: (() => void) | undefined
+  let stop: AbortController | undefined
   try {
     return await withWorkspaceCleanupTimeout(
       async (checkSignal) => {
         const options = { signal: checkSignal }
+        // Both readers touch the checkout directly, outside Git's admission check.
+        if (unattended && process.platform === 'win32') {
+          const startedAt = performance.now()
+          const blocked = await blockedWslGitForPath(path, { leaseMs: 0 })
+          if (blocked) {
+            return blocked.state === 'stopped' ? 'wsl-stopped' : 'git-unknown'
+          }
+          checkSignal.throwIfAborted()
+          const distro = wslGitDistroForPath(path)?.trim().toLowerCase()
+          if (distro) {
+            // A mapped drive can be rechecked after WSL reported the distro running.
+            if (wasWslDistroMayHaveStoppedSince(distro, startedAt)) {
+              return 'wsl-stopped'
+            }
+            stop = new AbortController()
+            options.signal = AbortSignal.any([checkSignal, stop.signal])
+            unsubscribe = onWslDistroGateNote((note) => {
+              if (note.kind === 'stopped' && note.distro.trim().toLowerCase() === distro) {
+                stop?.abort()
+              }
+            })
+          }
+        }
         const [hidden, stash] = await Promise.all([
           listHiddenTrackedEdits(path, options, deadline, 'cleanup'),
           listAutostashedEdits(path, options, deadline, 1)
         ])
+        options.signal.throwIfAborted()
         if (hidden.paths.length || stash.paths.size) {
           return 'uncommitted-changes'
         }
@@ -355,6 +388,7 @@ export async function checkCleanupHiddenEdits(
           (hidden.complete && stash.complete) ||
           (primary && (await lstat(path).then(() => false, isFileMissing)))
         ) {
+          options.signal.throwIfAborted()
           return null
         }
         return 'git-unknown'
@@ -364,6 +398,8 @@ export async function checkCleanupHiddenEdits(
       signal
     )
   } catch {
-    return 'git-unknown'
+    return stop?.signal.aborted ? 'wsl-stopped' : 'git-unknown'
+  } finally {
+    unsubscribe?.()
   }
 }

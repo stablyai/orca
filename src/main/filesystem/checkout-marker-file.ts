@@ -24,13 +24,15 @@ function sameFile(before: BigIntStats, after: BigIntStats): boolean {
 type MarkerFile = { kind: 'file'; gitdir: string } | { kind: 'other' } | { kind: 'changed' }
 export async function readCheckoutMarkerFile(
   path: string,
-  entry: BigIntStats
+  entry: BigIntStats,
+  signal?: AbortSignal
 ): Promise<MarkerFile> {
   if (!entry.isFile() || entry.size > MAX_GITFILE_BYTES) {
     return { kind: 'other' }
   }
   try {
     const buffer = await readCheckoutMetadata(path, entry)
+    signal?.throwIfAborted()
     const after = await lstatBigInt(path)
     if (!after.isFile()) {
       return { kind: 'other' }

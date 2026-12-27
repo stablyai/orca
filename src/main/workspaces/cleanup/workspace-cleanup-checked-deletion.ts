@@ -192,7 +192,11 @@ export async function deleteCheckedWorkspace(args: {
         checkouts.push(path)
       }
       for (const checkout of checkouts) {
-        const hidden = await checkCleanupHiddenEdits(checkout, signal, checkout === path)
+        const hidden = await checkCleanupHiddenEdits(checkout, {
+          signal,
+          primary: checkout === path,
+          unattended: args.unattended
+        })
         assertCleanupRunning(signal)
         if (hidden) {
           throw new WorkspaceCleanupHold(hidden)

@@ -125,6 +125,7 @@ export async function listHiddenTrackedEdits(
         for (let i = path.indexOf('/', start); i >= 0; i = path.indexOf('/', i + 1)) {
           signal.throwIfAborted()
           const info = await inspect(join(worktreePath, path.slice(0, i)))
+          signal.throwIfAborted()
           if (!info) {
             excluded = path.slice(0, i + 1)
             break
@@ -160,6 +161,7 @@ export async function listHiddenTrackedEdits(
         }
         if (info.isSymbolicLink() && entry.mode === '120000') {
           // Hash the link text Git stores, even for a dangling link. Never open its target.
+          signal.throwIfAborted()
           const target = await readlink(fullPath, { encoding: 'buffer' })
           const hash = createHash(entry.oid.length === 64 ? 'sha256' : 'sha1')
           if (hash.update(`blob ${target.length}\0`).update(target).digest('hex') !== entry.oid) {
