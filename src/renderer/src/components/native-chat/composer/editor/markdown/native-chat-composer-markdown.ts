@@ -232,50 +232,81 @@ export const NativeChatComposerMarkdown = Extension.create({
   }
 })
 
+type HoveredCodeBlock = {
+  first: Element
+  last: Element
+  button: HTMLElement
+  resize: ResizeObserver
+}
+
 // Each line is a sibling paragraph. Only the opening line owns the non-editable widget.
 function createLanguageHover() {
-  let hovered: HTMLElement | null = null
-  let resize: ResizeObserver | undefined
+  let hovered: HoveredCodeBlock | null = null
   const clear = (): void => {
-    resize?.disconnect()
-    resize = undefined
-    hovered?.removeAttribute('data-hovered')
-    hovered?.removeAttribute('data-compact')
-    hovered?.style.removeProperty('top')
+    if (!hovered) {
+      return
+    }
+    const { button, resize } = hovered
+    resize.disconnect()
+    button.removeAttribute('data-hovered')
+    button.removeAttribute('data-compact')
+    button.style.removeProperty('top')
     hovered = null
   }
   const position = (view: EditorView): void => {
-    if (hovered?.parentElement) {
-      hovered.style.top = `${languageButtonTop(view.dom, hovered.parentElement, hovered)}px`
+    if (!hovered) {
+      return
     }
+    const top = languageButtonTop(view.dom, hovered)
+    if (top === null) {
+      clear()
+      return
+    }
+    hovered.button.style.top = `${top}px`
   }
   const enter = (view: EditorView, event: PointerEvent): void => {
-    let first = event.target instanceof Element ? event.target.closest('.nc-md-code-line') : null
+    const line = event.target instanceof Element ? event.target.closest('.nc-md-code-line') : null
+    let first = line
     while (first && !first.classList.contains('nc-md-code-first')) {
       first = first.previousElementSibling
     }
     const button = first?.querySelector<HTMLElement>('[data-nc-md-language]')
-    if (!button || !view.editable || (event.buttons && event.pointerType !== 'touch')) {
+    if (!first || !button || !view.editable || (event.buttons && event.pointerType !== 'touch')) {
       clear()
-    } else if (button !== hovered) {
+    } else if (button !== hovered?.button) {
       clear()
-      hovered = button
-      position(view)
-      button.setAttribute('data-hovered', '')
-      resize = new ResizeObserver(() => position(view))
+      let last = line
+      while (last && !last.classList.contains('nc-md-code-last')) {
+        last = last.nextElementSibling
+      }
+      if (!last) {
+        return
+      }
+      const resize = new ResizeObserver(() => position(view))
+      hovered = { first, last, button, resize }
       resize.observe(view.dom)
+      button.setAttribute('data-hovered', '')
+      position(view)
     }
   }
   return { enter, clear, position }
 }
 
-function languageButtonTop(editor: HTMLElement, first: Element, button: HTMLElement): number {
+function languageButtonTop(
+  editor: HTMLElement,
+  { first, last, button }: HoveredCodeBlock
+): number | null {
   const viewport = editor.getBoundingClientRect()
   const top = first.getBoundingClientRect().top + first.clientTop
+  const bottom = last.getBoundingClientRect().bottom
+  // A touch can scroll the entire block away without another pointer event.
+  if (bottom <= viewport.top || top >= viewport.bottom) {
+    return null
+  }
   // A scrolled block can have code all the way to the edge. Keep just the chevron in the padding.
   button.toggleAttribute('data-compact', top < viewport.top)
   if (top < viewport.top) {
-    return viewport.top - top + 2
+    return Math.min(viewport.top + 2, bottom - button.offsetHeight) - top
   }
   const box = button.getBoundingClientRect()
   const fits = (line: Element): boolean => {
@@ -302,12 +333,7 @@ function languageButtonTop(editor: HTMLElement, first: Element, button: HTMLElem
     return 0
   }
   // Prefer the empty end of the closing fence to covering a long filename.
-  let last = first.nextElementSibling
-  while (last && !last.classList.contains('nc-md-code-last')) {
-    last = last.nextElementSibling
-  }
-  const bottom = last?.getBoundingClientRect().bottom
-  if (last && bottom && bottom <= viewport.bottom && fits(last)) {
+  if (bottom <= viewport.bottom && fits(last)) {
     return bottom - top - box.height - 2
   }
   button.setAttribute('data-compact', '')
