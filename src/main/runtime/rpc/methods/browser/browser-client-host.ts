@@ -3,20 +3,20 @@ import { BROWSER_PAGE_INITIALIZATION_ACTION_METHODS } from './browser-page-initi
 import {
   BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PAGE_METADATA_RUNTIME_CAPABILITY
-} from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import { BrowserClientPageMetadataParams } from '../../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
+import { BrowserClientPageMetadataParams } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import {
   BROWSER_CLIENT_HOST_REQUEST_CAPABILITY,
   BrowserClientHostRequestResultParams
-} from '../../../../../shared/browser/client-hosting/browser-client-host-request-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-request-protocol'
 import {
   BROWSER_CLIENT_HOST_AUTHORITY_MISMATCH_CODE,
   BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
   BrowserClientHostAttachParams,
   BrowserClientHostCommandResultChunkParams,
   BrowserClientHostCommandResultParams
-} from '../../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD } from '../../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_HOST_COMMAND_RESULT_CHUNK_METHOD } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { BrowserError } from '../../../../browser/browser-error'
 import { getBrowserHostLeaseRegistry } from '../../../browser-host/leases/browser-host-lease-registry-instance'
 import { getRuntimeBrowserPageRegistry } from '../../../browser/client-pages/runtime-browser-page-registry'

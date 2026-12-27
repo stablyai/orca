@@ -2674,6 +2674,18 @@ describe('InputHandler', () => {
       inputHandler = new TestInputHandler(bufferService, new MockCharsetService(), coreService, new MockLogService(), optionsService, new MockOscLinkService(), new MockMouseStateService(), new MockUnicodeService());
     });
 
+    // Orca: the failed chunk has already printed its prefix when the handler chain resumes.
+    it('starts the next chunk at ground after a resumed handler throws', async () => {
+      inputHandler.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      inputHandler.registerCsiHandler({ final: 'm' }, () => Promise.resolve(false));
+      const chunk = 'A\x1b[0m';
+      const result = await inputHandler.parse(chunk);
+      assert.strictEqual(result, false);
+      assert.throws(() => inputHandler.parse(chunk, false), /handler/);
+      await inputHandler.parseP('BC');
+      assert.deepEqual(getLines(bufferService, 1), ['ABC']);
+    });
+
     it('async CUP with CPR check', async () => {
       const cup: number[][] = [];
       const cpr: number[][] = [];

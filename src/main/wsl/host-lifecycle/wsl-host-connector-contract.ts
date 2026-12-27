@@ -3,7 +3,7 @@ import type { WslStoppedDistroRecheck } from './wsl-stopped-distro-recheck'
 import type {
   WslHostServerStop,
   WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-gate'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'

@@ -1,17 +1,14 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  type WindowOwnershipView
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, type WindowOwnershipView } from '#shared/window-ownership/window-claims'
 import {
   getActiveSidebarWorkspaceId,
   workspaceKeyOfRow
-} from '../../../shared/workspace/identity/workspace-scope'
-import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace/identity/workspace-scope'
+import { setSafeProp } from '#shared/workspace-layout/persistence/stored-record-fields'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   createBrowserWorkspaceOwnershipPredicate,
   resolveWorkspaceShareForKey,
