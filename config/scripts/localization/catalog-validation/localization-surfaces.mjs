@@ -9,7 +9,7 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
-const GOOGLE_HOST_COPY = path.join('src', 'shared', 'host-copy', 'google-host-copy-text.ts')
+const GOOGLE_HOST_COPY = path.join('src', 'shared', 'google', 'google-host-copy-text.ts')
 const REPORTED_SKILL_COPY = path.join(
   'src',
   'shared',

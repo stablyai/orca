@@ -1213,7 +1213,7 @@ M 559 src/shared/git/commands/git-credential-prompt-env.ts
 F 559 0 b0 - 1:1
 M 560 src/shared/agent-launch/startup/agent-command-line-intent.ts
 F 560 0 b0 - 1:1
-M 561 src/shared/shell/launch/terminal-git-credential-guard.ts
+M 561 src/shared/git/commands/terminal-git-credential-guard.ts
 F 561 0 b0 - 1:1
 M 562 src/main/pty/shell-startup/figterm-session-env.ts
 F 562 0 b0 - 1:1

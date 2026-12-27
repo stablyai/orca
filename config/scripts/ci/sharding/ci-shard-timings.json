@@ -3094,7 +3094,7 @@
       "src/shared/remote-runtime/serve-supervisor/serve-option-validation.test.ts": 32,
       "src/shared/remote-runtime/serve-supervisor/serve-service-unit-removal.test.ts": 46,
       "src/shared/remote-runtime/session-graph/session-tabs-tab-delta.test.ts": 26,
-      "src/shared/ripgrep/ripgrep-filename-decoder.test.ts": 42,
+      "src/shared/file-listing/ripgrep-filename-decoder.test.ts": 42,
       "src/shared/rpc-contract/session-tabs/session-tab-resume-hint-params.test.ts": 58,
       "src/shared/runtime/bun-aot-rollout-policy.test.ts": 47,
       "src/shared/runtime/structured-json-codec.test.ts": 38,

@@ -1,4 +1,4 @@
-import type { SearchAccumulator } from '../file-search/text-search'
+import type { SearchAccumulator } from './text-search'
 
 const MAX_SEARCH_ERROR_BYTES = 4096
 const MAX_STDERR_LINE_CHARS = 64 * 1024
