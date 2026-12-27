@@ -3,6 +3,9 @@ import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification, PushSendResult } from '@orca-cloud/push-contract/send-messages'
 import { dismissalKey, shortHash, type ShardChange, type ShardState } from './shard-state'
 
+// Far above any real burst, and a small part of what a shard can hold.
+export const MAX_QUEUED_PER_HOST = 3000
+
 export type AcceptInput = {
   host: string
   registrationId: string
@@ -54,6 +57,9 @@ export function acceptAlert(
   }
   if (state.isDismissed(host, notification)) {
     return { registrationId, status: 'queued' }
+  }
+  if (state.queuedFrom(host) >= MAX_QUEUED_PER_HOST) {
+    return { registrationId, status: 'rate_limited' }
   }
   if (kind === 'dismiss') {
     dismissQueued(state, input, record)

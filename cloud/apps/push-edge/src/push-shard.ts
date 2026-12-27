@@ -24,8 +24,9 @@ const SNAPSHOT_MS = 60_000
 const WATCHDOG_MS = 30_000
 const REPORT_MS = 20_000
 const GATEWAY_REPORT_TIMEOUT_MS = 3000
-// Far more than 5 minutes of a busy shard's alerts, and well within its memory.
-const MAX_QUEUED = 100_000
+// An object has 128 MB, and holds about two bytes for each of these. Enough for several times the
+// busiest traffic; past it, hosts go back to the gateway.
+const MAX_WEIGHT = 30_000_000
 
 export type SendInput = {
   host: string
@@ -35,8 +36,8 @@ export type SendInput = {
 }
 export type SendAnswer =
   | { results: PushSendResult[] }
-  // `unknown`: this shard was never offered the host.
-  | { refused: 'unknown' | 'limited' | 'busy' }
+  // `unknown`: this shard was never offered the host. `full`: it can hold no more.
+  | { refused: 'unknown' | 'limited' | 'full' }
 
 // Accepts and delivers every alert for its share of the hosts. All state is in memory; storage is
 // written before anything is answered or sent, and read only when the object starts.
@@ -51,6 +52,8 @@ export class PushShard extends DurableObject<Env> {
   })
   private readonly unsaved = new Set<string>()
   private counters: ShardCounters = {}
+  // Counts the gateway could not be told of yet.
+  private untold: ShardCounters = {}
   private readonly startedAt = Date.now()
   private snapshotAt = Date.now()
   private order = 0
@@ -67,7 +70,7 @@ export class PushShard extends DurableObject<Env> {
         ctx.abort('commit failed')
       }
     )
-    this.devices = new ShardDevices(this.storage.load(this.state), (change) =>
+    this.devices = new ShardDevices(this.storage.load(this.state, Date.now()), (change) =>
       this.commits.addDevice(change)
     )
     const calls = new ProviderCalls((index, call) => {
@@ -105,9 +108,8 @@ export class PushShard extends DurableObject<Env> {
     if (!this.hosts.allow(host)) {
       return { refused: 'limited' }
     }
-    if (this.state.queue.size >= MAX_QUEUED) {
-      this.count('send_busy')
-      return { refused: 'busy' }
+    if (this.state.weight >= MAX_WEIGHT) {
+      return { refused: 'full' }
     }
     const results = registrationIds.map((registrationId, index): PushSendResult => {
       const device = this.devices.owned(host, registrationId)
@@ -142,11 +144,16 @@ export class PushShard extends DurableObject<Env> {
     return { results }
   }
 
-  async adoptHost(offer: EdgeHostOffer): Promise<void> {
+  // False when the gateway should keep the host.
+  async adoptHost(offer: EdgeHostOffer): Promise<boolean> {
     this.resume()
+    if (this.state.weight >= MAX_WEIGHT) {
+      return false
+    }
     this.devices.adopt(offer)
     this.count('host_adopted')
     await this.commits.saved()
+    return true
   }
 
   async putDevice(host: string, device: EdgeDevice): Promise<void> {
@@ -179,6 +186,7 @@ export class PushShard extends DurableObject<Env> {
     return {
       upMs: now - this.startedAt,
       queued: this.state.queue.size,
+      weight: this.state.weight,
       oldestWaitMs: now - oldest,
       sending: this.lanes.active,
       events: this.state.events.size,
@@ -194,6 +202,8 @@ export class PushShard extends DurableObject<Env> {
     this.resumed = true
     this.lanes.startAll()
     this.devices.forgetOld()
+    // Also done by a snapshot, but a full shard has nothing new to save.
+    this.state.forgetOld(Date.now())
     await this.report()
   }
 
@@ -205,16 +215,17 @@ export class PushShard extends DurableObject<Env> {
       ...counters,
       queued: this.state.queue.size
     })
+    for (const [name, value] of Object.entries(this.untold)) {
+      counters[name] = (counters[name] ?? 0) + value
+    }
+    this.untold = {}
     if (Object.keys(counters).length === 0) {
       return
     }
     try {
       await askGateway(this.env, 'counters', counters, GATEWAY_REPORT_TIMEOUT_MS)
     } catch {
-      // Sent again with the next ones.
-      for (const [name, value] of Object.entries(counters)) {
-        this.count(name, value)
-      }
+      this.untold = counters
     }
   }
 
@@ -253,8 +264,8 @@ export class PushShard extends DurableObject<Env> {
     }
   }
 
-  private count(name: string, delta = 1): void {
-    this.counters[name] = (this.counters[name] ?? 0) + delta
+  private count(name: string): void {
+    this.counters[name] = (this.counters[name] ?? 0) + 1
     // Held open, because an idle shard leaves memory within seconds and its counts go with it.
     if (Date.now() >= this.nextReportAt) {
       this.nextReportAt = Date.now() + REPORT_MS

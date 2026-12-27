@@ -15,14 +15,9 @@ import { PushSendRequestSchema, pushReceiptHints } from '@orca-cloud/push-contra
 import { PushHostFingerprintSchema } from '@orca-cloud/push-contract/wire-scalars'
 import { z } from 'zod'
 import type { Env } from './env'
-import {
-  shardAnswered,
-  shardAt,
-  shardCount,
-  shardFailed,
-  shardForHost,
-  shardForSlot
-} from './shard-directory'
+import { askShard } from './ask-shard'
+import { askGateway } from './gateway-link'
+import { shardAt, shardCount, shardForHost, shardForSlot } from './shard-directory'
 
 export { ProviderRelay } from './provider-request'
 export { ProviderTokens } from './provider-tokens'
@@ -72,7 +67,7 @@ async function readJson(request: Request, maxBytes: number): Promise<unknown> {
   }
 }
 
-async function send(request: Request, env: Env): Promise<Response> {
+async function send(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const bearer = /^bearer +(\S+) *$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? ''
   const session = await readEdgeSessionToken((await keysFor(env)).session, bearer, Date.now())
   // 401 makes the desktop sign in again, and the gateway then keeps a host this edge does not serve.
@@ -96,39 +91,29 @@ async function send(request: Request, env: Env): Promise<Response> {
     registrationIds.length
   )
   const host = session.hostFingerprint
-  try {
-    const answer = await shardForHost(env, host).send({
-      host,
-      registrationIds,
-      notification,
-      hints
-    })
-    shardAnswered(env, host)
-    if ('results' in answer) {
-      return Response.json(answer)
-    }
-    switch (answer.refused) {
-      case 'unknown':
-        return refuse('session_expired', 401)
-      case 'limited':
-        return refuse('rate_limited', 429)
-      case 'busy':
-        return refuse('busy', 503, { 'retry-after': '1' })
-    }
-  } catch (error) {
-    // The shard restarted or is overloaded. Hosts retry a 503 once, and a saved alert is not queued twice.
-    console.warn(
-      JSON.stringify({
-        event: 'orca_push_edge_send_failed',
-        error: error instanceof Error ? error.message.slice(0, 80) : 'unknown'
-      })
-    )
-    // A shard that stays down gives its hosts back: they sign in again, the offer fails, and the
-    // gateway keeps them.
-    return shardFailed(env, host)
-      ? refuse('session_expired', 401)
-      : refuse('busy', 503, { 'retry-after': '1' })
+  // Safe to repeat: a shard queues an alert it already has only once.
+  const answer = await askShard(
+    async () => await shardForHost(env, host).send({ host, registrationIds, notification, hints }),
+    (error) =>
+      console.warn(
+        JSON.stringify({
+          event: 'orca_push_edge_send_failed',
+          error: error instanceof Error ? error.message.slice(0, 80) : 'unknown'
+        })
+      )
+  )
+  if (answer && 'results' in answer) {
+    return Response.json(answer)
   }
+  if (answer?.refused === 'limited') {
+    return refuse('rate_limited', 429)
+  }
+  if (answer?.refused !== 'unknown') {
+    // The shard is down or full. The host signs in again and sends this alert once more; the shard
+    // cannot take the offer either, so the gateway keeps the host.
+    ctx.waitUntil(askGateway(env, 'counters', { edge_refused: 1 }, 5000).catch(() => {}))
+  }
+  return refuse('session_expired', 401)
 }
 
 async function internal(request: Request, env: Env, path: string): Promise<Response> {
@@ -147,10 +132,9 @@ async function internal(request: Request, env: Env, path: string): Promise<Respo
   switch (path) {
     case '/internal/hosts/offer': {
       const offer = EdgeHostOfferSchema.parse(json)
-      const accepted = servesHost(env, offer.hostFingerprint)
-      if (accepted) {
-        await shardForHost(env, offer.hostFingerprint).adoptHost(offer)
-      }
+      const accepted =
+        servesHost(env, offer.hostFingerprint) &&
+        (await shardForHost(env, offer.hostFingerprint).adoptHost(offer))
       return Response.json({ accepted })
     }
     case '/internal/devices/put': {
@@ -176,13 +160,13 @@ async function internal(request: Request, env: Env, path: string): Promise<Respo
 }
 
 export default {
-  async fetch(request, env): Promise<Response> {
+  async fetch(request, env, ctx): Promise<Response> {
     const { pathname } = new URL(request.url)
     if (pathname === '/health') {
       return Response.json({ ok: true })
     }
     if (request.method === 'POST' && pathname === '/v1/send') {
-      return await send(request, env)
+      return await send(request, env, ctx)
     }
     if (request.method === 'POST' && pathname.startsWith('/internal/')) {
       try {

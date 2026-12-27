@@ -3,8 +3,8 @@ import type { Env } from './env'
 
 const PROVIDER_TIMEOUT_MS = 10_000
 // Six connections may wait for an answer per request. Inside an object a call counts against whichever
-// request came last, so the only safe limit is one for the whole object. A shard also asks for tokens
-// and receipts.
+// request came last, so the only safe limit is one for the whole object. A shard also asks
+// for tokens and reports its counters.
 const CALLS_PER_OBJECT = 4
 
 export type ProviderCall = { url: string; headers: Record<string, string>; body: string }

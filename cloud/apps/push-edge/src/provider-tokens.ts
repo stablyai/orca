@@ -16,6 +16,8 @@ const FORCED_REFRESH_GAP_MS = 60_000
 
 const apnsFresh = ({ apns }: EdgeProviderTokens, now: number): boolean =>
   apns === null || now - apns.issuedAt < APNS_REFRESH_MS
+const isUsable = ({ apns, fcm }: EdgeProviderTokens, now: number): boolean =>
+  fcm.expiresAt - 60_000 > now && (apns === null || now - apns.issuedAt < 55 * 60_000)
 const isFresh = (tokens: EdgeProviderTokens, now: number): boolean =>
   tokens.fcm.expiresAt - FCM_MARGIN_MS > now && apnsFresh(tokens, now)
 
@@ -41,11 +43,17 @@ export class ProviderTokens extends DurableObject<Env> {
       rejected !== undefined &&
       (rejected === this.tokens?.fcm.token || rejected === this.tokens?.apns?.token) &&
       now - this.fetchedAt > FORCED_REFRESH_GAP_MS
+    const usable = !refused && this.tokens !== null && isUsable(this.tokens, now)
     if ((refused || !this.tokens || !isFresh(this.tokens, now)) && now - this.failedAt > RETRY_MS) {
       this.pending ??= this.refresh(rejected).finally(() => {
         this.pending = null
       })
-      await this.pending
+      // Alerts do not wait for a new token while the old one still works.
+      if (usable) {
+        this.ctx.waitUntil(this.pending)
+      } else {
+        await this.pending
+      }
     }
     if (!this.tokens) {
       throw new Error('no provider tokens')

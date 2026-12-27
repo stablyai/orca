@@ -69,17 +69,3 @@ export function decodeSnapshot(body: string): ShardSnapshot {
   }
   return { ...rest, queue: queue.map((alert) => restoreAlert(alert, notifications)) }
 }
-
-// Parts of a long text, never cutting a character in two: half of one cannot be stored.
-export function splitText(text: string, maxChars: number): string[] {
-  const parts: string[] = []
-  for (let from = 0; from < text.length;) {
-    let to = Math.min(from + maxChars, text.length)
-    if (to < text.length && /[\uD800-\uDBFF]/.test(text[to - 1]!)) {
-      to--
-    }
-    parts.push(text.slice(from, to))
-    from = to
-  }
-  return parts
-}

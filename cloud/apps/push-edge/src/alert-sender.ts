@@ -26,7 +26,7 @@ export class AlertSender {
   constructor(
     private readonly env: Env,
     private readonly devices: ShardDevices,
-    post: Parameters<typeof createProviderClients>[1]
+    private readonly post: Parameters<typeof createProviderClients>[1]
   ) {
     this.providers = createProviderClients(env, post)
   }
@@ -98,7 +98,13 @@ export class AlertSender {
           slow(RECEIPT_TIMEOUT_MS)
         ])
       }
-      const answer = await askGateway(this.env, 'receipts/covers', query, RECEIPT_TIMEOUT_MS)
+      const answer = await askGateway(
+        this.env,
+        'receipts/covers',
+        query,
+        RECEIPT_TIMEOUT_MS,
+        this.post
+      )
       return EdgeReceiptAnswerSchema.parse(answer).covered
     } catch {
       return false

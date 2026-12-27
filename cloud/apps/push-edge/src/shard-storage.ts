@@ -1,17 +1,11 @@
 import type { EdgeDevice } from '@orca-cloud/push-contract/edge-link-messages'
-import {
-  decodeChanges,
-  decodeSnapshot,
-  encodeChanges,
-  encodeSnapshot,
-  splitText
-} from './shard-encoding'
+import { decodeChanges, decodeSnapshot, encodeChanges, encodeSnapshot } from './shard-encoding'
 import type { ShardChange, ShardState } from './shard-state'
 
 // Commits overwrite a fixed ring of rows, so nothing is ever deleted. Nearly every commit is one row.
 export const LOG_SLOTS = 2048
-// Under the 8 MB row limit, with room for text that is not ASCII.
-const SNAPSHOT_PART_CHARS = 1_500_000
+// Characters, about. Far under the 8 MB row limit.
+const SNAPSHOT_PART_WEIGHT = 500_000
 
 export type StoredDevice = EdgeDevice & { host: string }
 export type StoredHost = { host: string; adoptedAt: number }
@@ -33,7 +27,7 @@ export class ShardStorage {
       'CREATE TABLE IF NOT EXISTS log (slot INTEGER PRIMARY KEY, seq INTEGER NOT NULL, body TEXT NOT NULL)'
     )
     storage.sql.exec(
-      'CREATE TABLE IF NOT EXISTS snapshot (part INTEGER PRIMARY KEY, seq INTEGER NOT NULL, parts INTEGER NOT NULL, body TEXT NOT NULL)'
+      'CREATE TABLE IF NOT EXISTS snapshot (part INTEGER PRIMARY KEY, seq INTEGER NOT NULL, body TEXT NOT NULL)'
     )
     storage.sql.exec(
       'CREATE TABLE IF NOT EXISTS hosts (host TEXT PRIMARY KEY, adopted_at INTEGER NOT NULL) WITHOUT ROWID'
@@ -43,18 +37,15 @@ export class ShardStorage {
     )
   }
 
-  load(state: ShardState): { devices: StoredDevice[]; hosts: StoredHost[] } {
+  load(state: ShardState, now: number): { devices: StoredDevice[]; hosts: StoredHost[] } {
     const { sql } = this.storage
-    const parts = sql
-      .exec<{ seq: number; parts: number; body: string }>(
-        'SELECT seq, parts, body FROM snapshot ORDER BY part'
-      )
-      .toArray()
-    const [first] = parts
-    if (first) {
-      const body = parts.slice(0, first.parts).map((part) => part.body)
-      state.restore(decodeSnapshot(body.join('')))
-      this.seq = this.snapshotSeq = first.seq
+    for (const part of sql.exec<{ seq: number; body: string }>(
+      'SELECT seq, body FROM snapshot ORDER BY part'
+    )) {
+      state.restore(decodeSnapshot(part.body))
+      // What expired while the shard was down must not have to fit in its memory.
+      state.forgetOld(now)
+      this.seq = this.snapshotSeq = part.seq
     }
     for (const row of sql.exec<{ seq: number; body: string }>(
       'SELECT seq, body FROM log WHERE seq > ? ORDER BY seq',
@@ -68,6 +59,7 @@ export class ShardStorage {
       }
       this.seq = row.seq
     }
+    state.forgetOld(now)
     const devices = sql.exec<{ body: string }>('SELECT body FROM devices').toArray()
     const hosts = sql.exec<StoredHost>('SELECT host, adopted_at AS adoptedAt FROM hosts').toArray()
     return { devices: devices.map((row) => JSON.parse(row.body) as StoredDevice), hosts }
@@ -116,17 +108,17 @@ export class ShardStorage {
       return
     }
     state.forgetOld(now)
-    const parts = splitText(encodeSnapshot(state.snapshot()), SNAPSHOT_PART_CHARS)
     this.storage.transactionSync(() => {
-      for (const [part, text] of parts.entries()) {
+      let parts = 0
+      for (const part of state.snapshot(SNAPSHOT_PART_WEIGHT)) {
         this.run(
-          'INSERT OR REPLACE INTO snapshot (part, seq, parts, body) VALUES (?, ?, ?, ?)',
-          part,
+          'INSERT OR REPLACE INTO snapshot (part, seq, body) VALUES (?, ?, ?)',
+          parts++,
           this.seq,
-          parts.length,
-          text
+          encodeSnapshot(part)
         )
       }
+      this.run('DELETE FROM snapshot WHERE part >= ?', parts)
     })
     this.snapshotSeq = this.seq
   }

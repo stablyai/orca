@@ -284,3 +284,21 @@ it(
     expect(edge.reports[1]).toMatchObject({ send_queued: 2, delivery_sent: 2 })
   }
 )
+
+it(
+  'gives a host back when its shard does not answer, and says so',
+  { timeout: 90_000 },
+  async () => {
+    edge = await new EdgeHarness().start()
+    const target = phone()
+    const host = await edge.host([target])
+    await edge.kill()
+    // No shard can be found with this count.
+    await edge.run({ SHARD_COUNT: '0' })
+    expect((await host.post([target], 1)).status).toBe(401)
+    await until(() => edge.reports.some((report) => report.edge_refused === 1))
+    await edge.kill()
+    await edge.run({ SHARD_COUNT: '2' })
+    expect(await host.send([target], 1)).toMatchObject([{ status: 'queued' }])
+  }
+)

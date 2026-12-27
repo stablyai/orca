@@ -1,18 +1,16 @@
 import { expect, it } from 'vitest'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
-import { acceptAlert } from '../src/accept-alert'
+import { acceptAlert, MAX_QUEUED_PER_HOST } from '../src/accept-alert'
+import { askShard } from '../src/ask-shard'
 import {
   CHANGES_PER_ROW,
   decodeChanges,
   decodeSnapshot,
   encodeChanges,
-  encodeSnapshot,
-  splitText
+  encodeSnapshot
 } from '../src/shard-encoding'
 import { ShardDevices } from '../src/shard-devices'
-import { shardAnswered, shardFailed } from '../src/shard-directory'
-import type { Env } from '../src/env'
 import { ShardState, type ShardChange } from '../src/shard-state'
 import type { DeviceChange } from '../src/shard-storage'
 
@@ -100,7 +98,7 @@ it('forgets an event with its quota, long after a host would repeat it', () => {
   expect(accept(1, { title: 'Changed' }).status).toBe('error')
   clock.now += 1
   state.forgetOld(clock.now)
-  expect(state.snapshot()).toMatchObject({ events: [], dismissals: [] })
+  expect([...state.snapshot()]).toMatchObject([{ events: [], dismissals: [] }])
 })
 
 it('stores a notification once however many phones it is for', () => {
@@ -118,12 +116,13 @@ it('stores a notification once however many phones it is for', () => {
   const [row] = encodeChanges(changes)
   expect(row!.split(body)).toHaveLength(2)
   expect(decodeChanges(row!)).toEqual(changes)
-  const stored = encodeSnapshot(state.snapshot())
+  const [snapshot] = state.snapshot()
+  const stored = encodeSnapshot(snapshot!)
   expect(stored.split(body)).toHaveLength(2)
-  expect(decodeSnapshot(stored)).toEqual(state.snapshot())
+  expect(decodeSnapshot(stored)).toEqual(snapshot)
 })
 
-it('splits a large commit over rows, and long text between characters', () => {
+it('splits a large commit over rows', () => {
   const change: ShardChange = { t: 'done', id: 'x' }
   const rows = encodeChanges(Array.from({ length: CHANGES_PER_ROW * 2 + 1 }, () => change))
   expect(rows.map((row) => decodeChanges(row).length)).toEqual([
@@ -131,12 +130,6 @@ it('splits a large commit over rows, and long text between characters', () => {
     CHANGES_PER_ROW,
     1
   ])
-  const text = 'ab\u{1F600}'.repeat(50)
-  for (const size of [3, 4, 5, 7]) {
-    const parts = splitText(text, size)
-    expect(parts.every((part) => part.isWellFormed() && part.length <= size)).toBe(true)
-    expect(parts.join('')).toBe(text)
-  }
 })
 
 it('a dismissal removes a queued alert, follows one being sent, and stops a late one', () => {
@@ -178,8 +171,13 @@ it('rebuilds the same queue from a snapshot', () => {
   accept(1, { notificationId: 'x' })
   accept(2)
   accept(3, { notificationId: 'x', kind: 'dismiss' })
+  const parts = [...state.snapshot(300)]
+  expect(parts.length).toBeGreaterThan(3)
   const copy = new ShardState()
-  copy.restore(JSON.parse(JSON.stringify(state.snapshot())))
+  for (const part of parts) {
+    copy.restore(decodeSnapshot(encodeSnapshot(part)))
+  }
+  expect(copy.weight).toBe(state.weight)
   expect(queued(copy)).toEqual(queued())
   expect(copy.isDismissed(HOST, notification(1, { notificationId: 'x' }))).toBe(true)
   expect(copy.recentEvents(HOST, 'alert', clock.now)).toBe(2)
@@ -221,13 +219,73 @@ it('keeps a host to the phones it was last offered with', () => {
   expect(saved.slice(before)).toEqual([{ remove: 'c' }, { forget: HOST }])
 })
 
-it('gives hosts back only when their shard has failed for longer than a restart', () => {
-  const env = { SHARD_COUNT: '16' } as Env
-  const other = 'AAAAAAAAAAAAAAAA'
-  expect(shardFailed(env, HOST, 0)).toBe(false)
-  expect(shardFailed(env, HOST, 15_000)).toBe(false)
-  expect(shardFailed(env, other, 15_001)).toBe(false)
-  expect(shardFailed(env, HOST, 15_001)).toBe(true)
-  shardAnswered(env, HOST)
-  expect(shardFailed(env, HOST, 15_002)).toBe(false)
+it('weighs what it holds at least as much as a snapshot of it, and nothing once it is gone', () => {
+  const { accept, clock, state, replayed } = shard()
+  for (let seq = 1; seq <= 200; seq++) {
+    accept(seq, {}, { hint: 'request', phone: `phone-${seq % 7}` })
+    accept(seq, { kind: 'dismiss', notificationId: `other-${seq}` })
+  }
+  for (const [index, { id }] of [...state.queue.values()].entries()) {
+    const receipt = {
+      id,
+      registrationId: 'phone-1',
+      recipient: 'a'.repeat(64),
+      silent: false,
+      expiresAt: clock.now + 300_000
+    }
+    if (index % 2) {
+      state.apply({ t: 'done', id, receipt })
+    }
+  }
+  const [snapshot] = state.snapshot()
+  const stored = encodeSnapshot(snapshot!).length
+  expect(state.weight).toBeGreaterThan(stored)
+  expect(state.weight).toBeLessThan(stored * 2)
+  expect(replayed().weight).toBeGreaterThan(0)
+  for (const { id } of state.queue.values()) {
+    state.apply({ t: 'done', id })
+  }
+  state.forgetOld(clock.now + PUSH_LIMITS.eventQuotaWindowMs)
+  expect(state.weight).toBe(0)
+})
+
+it('lets one host queue only so much, and others as before', () => {
+  const { accept, state } = shard()
+  for (let index = 0; index < MAX_QUEUED_PER_HOST; index++) {
+    accept(1 + (index % 50), {}, { phone: `phone-${index}` })
+  }
+  expect(accept(51).status).toBe('rate_limited')
+  expect(accept(1, {}, { phone: 'phone-0' }).status).toBe('queued')
+  expect(accept(1, {}, { host: 'Zb3_-xYz01234567' }).status).toBe('queued')
+  const [first] = state.queue.keys()
+  state.apply({ t: 'done', id: first! })
+  expect(accept(51).status).toBe('queued')
+})
+
+it('asks a shard again through a restart, and gives up on one that is down, hung or overloaded', async () => {
+  const patience = { totalMs: 200, attemptMs: 50, pauseMs: 10 }
+  let calls = 0
+  const ask = async (call: () => Promise<{ ok: true }>) => {
+    calls = 0
+    return await askShard(
+      () => {
+        calls++
+        return call()
+      },
+      () => {},
+      patience
+    )
+  }
+  const down = () => Promise.reject(new Error('down'))
+  expect(await ask(() => (calls < 3 ? down() : Promise.resolve({ ok: true })))).toEqual({
+    ok: true
+  })
+  expect(await ask(down)).toBeNull()
+  expect(calls).toBeGreaterThan(5)
+  expect(await ask(() => new Promise(() => {}))).toBeNull()
+  expect(calls).toBeGreaterThan(1)
+  expect(
+    await ask(() => Promise.reject(Object.assign(new Error('overloaded'), { overloaded: true })))
+  ).toBeNull()
+  expect(calls).toBe(1)
 })
