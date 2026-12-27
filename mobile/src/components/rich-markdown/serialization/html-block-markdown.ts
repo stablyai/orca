@@ -1,4 +1,14 @@
-import { indentationWidth, isThematicBreak, markerContentColumn } from './markdown-list-parse'
+import {
+  HTML_BLOCK_OPEN,
+  indentationWidth,
+  isBlockStart,
+  isThematicBreak,
+  leadingIndentWidth,
+  markerContentColumn,
+  parseListLine,
+  trimQuoteText,
+  type ParsedListItem
+} from './markdown-list-parse'
 import { headingMarkdown } from './markdown-headings'
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
@@ -11,14 +21,48 @@ import type { BlockMarkdownCache } from './block-markdown-cache'
 
 const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
 
+const startsBlock = (text: string, inParagraph = false) =>
+  isBlockStart(text, inParagraph) || HTML_BLOCK_OPEN.test(text)
+
 // A quote kept as text may hold a list. An indent within 4 columns of the open item's text continues it and is no code.
 function listIndentReader(): (above: string, indent: string) => boolean {
-  let column: number | null = null
-  return (above, indent) => {
-    for (const line of above.split('\n')) {
-      column = markerContentColumn(line) ?? (/^\S/.test(line) ? null : column)
+  const columns: number[] = []
+  let afterEntity = false
+  const innermost = () => columns.at(-1) ?? 0
+  const closeItems = (width: number) => {
+    while (innermost() > width) {
+      columns.pop()
     }
-    return column !== null && indentationWidth(indent) < column + 4
+  }
+  return (above, indent) => {
+    let inParagraph = false
+    for (const line of above.split(/\r\n?|\n/)) {
+      const text = line.trimStart()
+      const width = leadingIndentWidth(line)
+      const starts: boolean = !afterEntity && startsBlock(text, inParagraph && innermost() <= width)
+      afterEntity = false
+      // A wrapped line may sit left of its item's text without ending it.
+      if (text && (starts || !inParagraph)) {
+        closeItems(width)
+      }
+      const item: ParsedListItem | null =
+        starts && !isThematicBreak(text) && width < innermost() + 4 ? parseListLine(text) : null
+      const column = item && markerContentColumn(line)
+      if (column) {
+        columns.push(column)
+      }
+      inParagraph = item ? !startsBlock(item.text) : Boolean(text) && !starts
+    }
+    const width = indentationWidth(indent)
+    const listOpen = columns.length > 0
+    closeItems(width)
+    if (listOpen && width < innermost() + 4) {
+      return true
+    }
+    // The spelled-out indent makes its line a paragraph outside every item.
+    columns.length = 0
+    afterEntity = true
+    return false
   }
 }
 
@@ -28,8 +72,8 @@ function paragraphMarkdown(nodes: Iterable<Node>, escapeBlockStarts = true): str
   let shift = 0
   let read = 0
   const continuesItem = escapeBlockStarts ? null : listIndentReader()
-  const text = inlineNodesMarkdown(nodes)
-    .trim()
+  const markdown = inlineNodesMarkdown(nodes)
+  const text = (escapeBlockStarts ? markdown.trim() : trimQuoteText(markdown))
     .replace(/(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g, '$1')
     .replace(
       /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t]+)(?=[^\r\n]*\S)/g,

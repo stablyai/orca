@@ -104,7 +104,7 @@ export function listKind(item: ParsedListItem): 'task' | 'ol' | 'ul' {
   return item.ordered ? 'ol' : 'ul'
 }
 
-function leadingIndentWidth(line: string): number {
+export function leadingIndentWidth(line: string): number {
   return indentationWidth(line.match(/^[ \t]*/)?.[0] ?? '')
 }
 
@@ -114,6 +114,11 @@ export function markerContentColumn(line: string): number | null {
   // A tab after the marker reaches the next tab stop: `-\t` puts the content at column 4, not 5.
   const stop = (column: number, char: string) => column + (char === '\t' ? 4 - (column % 4) : 1)
   return marker ? Array.from(marker[2]!).reduce(stop, indentationWidth(marker[1]!)) : null
+}
+
+/** Trims a quote's text but keeps a first marker's indent: the lines under it are measured from its column. */
+export function trimQuoteText(text: string): string {
+  return (text.match(/^ {1,3}(?=(?:[-*+]|\d+[.)])[ \t])/)?.[0] ?? '') + text.trim()
 }
 
 function removeIndentation(line: string, width: number): string {

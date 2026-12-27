@@ -60,6 +60,11 @@ describe('rich-markdown block round-trip boundaries', () => {
       `<span data-spelled-angle="&amp;#${code};">${char}</span>`
     const cases: readonly (readonly [string, string, string?])[] = [
       [
+        // An indent with no item open: a shorter indent ended it, or its number cannot interrupt the text above
+        '<blockquote><p>- a<br><br> b<br><br>    c<br><br>    d</p></blockquote>\n<blockquote><p>a<br>2. b<br><br>    c</p></blockquote>',
+        '> - a\n>\n>  b\n>\n> &#32;   c\n>\n> &#32;   d\n\n> a\n> 2. b\n>\n> &#32;   c'
+      ],
+      [
         blockStarts,
         "&#96;&#96;&#96; a\n   &#96;&#96;&#96;js\n&#96;&#96;&#96;b\n\n- &#96;&#96;&#96; b\n\n&#35; Title\n&#45; item\n&#49;. item\n&#62; quote\n&#45;--\n**a\n&#42;&#42;&#42;\n__b\n&#95;&#95;&#95;\n~~&#126;&#126;&#126;\n~~&#126;&#126;&#126;a~~\n&#35; a | b\n&#45;-- | ---\n\n![it's `](i.png)\n~~&#126; run `ls`\n\na &#96;b\n&#35; c\n&#96;&#96;&#96;js&#96; d\n\na &#96;\n&#35; h\n&#96;&#96;b&#96;c&#96;&#96;\n\n> &#96;&#96;&#96; a\n> - &#96;&#96;&#96;js\n> >\t&#96;&#96;&#96;js\n> 1234567890. &#96;&#96;&#96;js\n> - a\n>     &#96;&#96;&#96;js\n> > &#32;   foo\n> > &#32;   - x\n> # Title\n> &#32;   &#96;&#96;&#96;js\n> ---\n> &#32;   ~~~js\n> >\n> &#32;   foo\n> a | b\n> --- | ---\n> c | d\n> &#32;   &#96;&#96;&#96;js\n> # H\n> &#32;   - x\n> # U\n> \u3000\n> &#32;   foo\n\n> a &#96;\n>\n> &#32;b &#96;\n>\n> &#32;&#96;&#96;&#96;js\n> c &#96;\n\n> x &#96;&#96;\n>\n>\n> b &#96;\n> y &#96;&#96;\n> &#96;&#96;&#96;js\n> # h\n> c &#96;\n\n- one\n  \u3000&#35; note\n      &#96;&#96;&#96;js\n  &#60;div>hi</div>\n  &#42;&#42;&#42;\u3000\n  &#60;div\u3000\n  after\n- one\n\n  &#35; note\n\n*see https://x.com/a`b*&#96;c\n&#35; d&#96;\n**a https://x.com/a*b![x**&#96;e\n&#35; h\n&#96;](u)\n[a &#96;b &#93; c\n&#35; d&#96; e](u)",
         // A `<` or `>` the save spelled as a reference reopens with that spelling kept.
