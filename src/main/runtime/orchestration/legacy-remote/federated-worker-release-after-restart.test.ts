@@ -34,10 +34,14 @@ function makeHostRuntime(
     },
     getTerminalPaneKey: () => null,
     getTerminalProcessIncarnation: () => null,
-    parts: { registry: { getTerminalLivenessVerdict: () => null } },
     inspectTerminalProcessIncarnationLiveness: async () => liveness,
-    closeTerminal: async () => {
-      throw new Error('terminal_not_found')
+    parts: {
+      registry: { getTerminalLivenessVerdict: () => null },
+      tabClose: {
+        closeTerminal: async () => {
+          throw new Error('terminal_not_found')
+        }
+      }
     },
     closeBoundTerminalsForDispatch: async () => {},
     notifyMessageArrived: () => {},

@@ -160,7 +160,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
         'replaced-resume',
         'mailbox-incarnation'
       )
-      runtime.observeWorkerAgentExit(PANE_KEY)
+      runtime.parts.workers.observeWorkerAgentExit(PANE_KEY)
       expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
       await runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
@@ -173,7 +173,7 @@ describe('terminal worker Dispatch across in-place pane replacement', () => {
 
       await replacePaneWithNewProcess(runtime, 'pty-replacement-1', 'incarnation-1')
       // A late agent-exit hook while still held must not fail the Dispatch.
-      runtime.observeWorkerAgentExit(PANE_KEY)
+      runtime.parts.workers.observeWorkerAgentExit(PANE_KEY)
       expect(db.dispatches.getDispatchContextById(dispatchId)?.status).toBe('dispatched')
 
       reportResumedAgent(runtime)

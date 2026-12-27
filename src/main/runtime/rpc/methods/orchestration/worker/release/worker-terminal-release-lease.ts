@@ -1,4 +1,4 @@
-import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { WorkerObservationRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { WorkerDispatchRow } from '../../../../../orchestration/db/orchestration-records'
@@ -6,7 +6,7 @@ import { resolveStructuredWorkerIdentity } from '../../../../../orchestration/te
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 
 export function workerTerminalLeaseIsCurrent(
-  runtime: WorkerTerminalReleaseRuntime,
+  runtime: WorkerObservationRuntime,
   db: OrchestrationDb,
   dispatchId: string,
   resource: WorkerTerminalResourceRow,

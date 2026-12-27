@@ -70,9 +70,9 @@ export function bindTerminalPaneStatusLifecycle(
   agentHookServer.setTerminalPaneLifecycle({
     retireSavedRecord: (paneKey, exitedAt) =>
       runtime?.parts.resume.retireExitedPaneResume(paneKey, exitedAt),
-    agentExited: (paneKey) => runtime?.observeWorkerAgentExit(paneKey),
+    agentExited: (paneKey) => runtime?.parts.workers.observeWorkerAgentExit(paneKey),
     modelWaitElapsed: async (paneKey, wait) =>
-      (await runtime?.observeWorkerModelWait(paneKey, wait)) ?? false,
+      (await runtime?.parts.workers.observeWorkerModelWait(paneKey, wait)) ?? false,
     confirmProcessExit: async (paneKey, agent) => {
       if (!runtime) {
         return false

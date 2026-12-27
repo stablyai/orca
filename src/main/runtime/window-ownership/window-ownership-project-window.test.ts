@@ -237,6 +237,7 @@ describe('WindowOwnershipService project-window invariants', () => {
       runtime,
       events: runtime.parts.events,
       sidebar: runtime.parts.sidebar,
+      workers: runtime.parts.workers,
       userDataPath: tmpdir(),
       identity: { deviceRegistry: null },
       nativeChatDefault: () => false,

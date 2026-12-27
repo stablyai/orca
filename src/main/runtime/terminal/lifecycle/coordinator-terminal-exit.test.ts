@@ -205,7 +205,7 @@ describe("a Run whose coordinator's terminal ended", () => {
     }
     const open = ask()
     expect(getQuestionTaker(db, open)).toBeNull()
-    await window.closeTerminalSurfaceFromRenderer({
+    await window.parts.tabClose.closeTerminalSurfaceFromRenderer({
       worktreeId: 'wt',
       target: onlyPane
         ? { kind: 'pane', tabId: 'tab_s', leafId: OTHER_LEAF }

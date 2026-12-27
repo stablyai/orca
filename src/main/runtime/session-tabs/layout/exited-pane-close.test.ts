@@ -97,10 +97,12 @@ describe('closing an exited pane by handle', () => {
   it('closes only that pane, and never a tab whose sibling still runs', async () => {
     const { runtime, dead, sibling, siblingPtyId, panes } = await splitTab(1)
 
-    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    await expect(runtime.parts.tabClose.closeTerminalTab(dead.handle)).rejects.toThrow(
+      'terminal_tab_live'
+    )
     expect(await panes()).toEqual([dead, sibling])
 
-    await runtime.closeTerminal(dead.handle)
+    await runtime.parts.tabClose.closeTerminal(dead.handle)
     expect(await panes()).toEqual([sibling])
     expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
@@ -117,7 +119,9 @@ describe('closing an exited pane by handle', () => {
         newLeafId: '33333333-3333-4333-8333-333333333333'
       })
     )
-    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    await expect(runtime.parts.tabClose.closeTerminalTab(dead.handle)).rejects.toThrow(
+      'terminal_tab_live'
+    )
     expect(await panes()).toHaveLength(3)
   })
 
@@ -133,7 +137,9 @@ describe('closing an exited pane by handle', () => {
         paneKey: dead.paneKey
       }
       beforeCommit(() => runtime.applyLayoutCommand(restart))
-      await expect(runtime[close](dead.handle)).rejects.toThrow('terminal_handle_stale')
+      await expect(runtime.parts.tabClose[close](dead.handle)).rejects.toThrow(
+        'terminal_handle_stale'
+      )
       expect(await panes()).toHaveLength(2)
     }
   )
@@ -147,9 +153,13 @@ describe('closing an exited pane by handle', () => {
       throw new Error('the sibling has no saved terminal')
     }
     listProcesses.mockRejectedValueOnce(new Error('no answer'))
-    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    await expect(runtime.parts.tabClose.closeTerminalTab(dead.handle)).rejects.toThrow(
+      'terminal_tab_live'
+    )
     listProcesses.mockResolvedValue([{ id: siblingPtyId, cwd: '/workspace', title: 'zsh' }])
-    await expect(runtime.closeTerminalTab(dead.handle)).rejects.toThrow('terminal_tab_live')
+    await expect(runtime.parts.tabClose.closeTerminalTab(dead.handle)).rejects.toThrow(
+      'terminal_tab_live'
+    )
     expect(await panes()).toHaveLength(2)
     expect(runtime.isPtyStopRequested(siblingPtyId)).toBe(false)
   })
