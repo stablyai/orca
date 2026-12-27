@@ -1,5 +1,4 @@
 import { detectAgentStatusFromTitle as detectAgentStatusFromTitleDefault } from '../../../../../../shared/agent-status/title/agent-title-status'
-import { isClaudeAgent as isClaudeAgentDefault } from '../../../../../../shared/agent-status/title/agent-title-identity'
 import { useAppStore } from '@/store/index'
 import {
   readLiveRuntimePaneTitle,
@@ -38,7 +37,6 @@ export type CommandInferredPaneAgentSession = PaneSessionBase &
 export function installCommandInferredPaneAgent(session: CommandInferredPaneAgentSession): void {
   const detectAgentStatusFromTitle =
     session.deps.detectAgentStatusFromTitle ?? detectAgentStatusFromTitleDefault
-  const isClaudeAgent = session.deps.isClaudeAgent ?? isClaudeAgentDefault
   // Shadow typed shell commands to infer manual agent launches without launch metadata.
   session.commandInferredPaneAgent = null
   session.pendingShellCommandLine = ''
@@ -220,13 +218,6 @@ export function installCommandInferredPaneAgent(session: CommandInferredPaneAgen
     title: string,
     agentType: AgentType | undefined
   ): void => {
-    const settings = useAppStore.getState().settings
-    if (
-      (agentType === 'claude' || isClaudeAgent(title)) &&
-      (settings === null || settings.promptCacheTimerEnabled)
-    ) {
-      session.deps.setCacheTimerStartedAt(session.cacheKey, Date.now())
-    }
     session.setFocusReportSuppressionForAgentCompletion(title, agentType)
     session.queueAgentIdleTerminalModeReset()
   }

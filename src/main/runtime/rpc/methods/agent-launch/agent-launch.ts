@@ -127,7 +127,7 @@ function runLegacyAgentLaunch(
     })
   if (params.target.kind === 'create-worktree' && params.target.create.clientMutationId) {
     const createTarget = params.target
-    return context.runtime.dedupeWorktreeCreate(
+    return context.runtime.parts.workspaceCreation.dedupeWorktreeCreate(
       legacyAgentLaunchCreateDedupeOptions(
         { ...params, target: createTarget },
         context.pairedDeviceId

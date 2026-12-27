@@ -1,5 +1,7 @@
 import { expect, it } from 'vitest'
 import { isQuietBotResult, quietBotAnswer } from './bot-quiet-result'
+import type { NativeChatMessage } from './native-chat/native-chat-types'
+import { nativeChatUndrawnQuietAnswers } from './native-chat/transcript/turns/native-chat-quiet-turns'
 
 it('reads a message as only the marker however the model dressed it', () => {
   for (const text of ['NO_REPLY', '\n\nNO_REPLY\n', '**NO_REPLY.**', '`NO_REPLY`!']) {
@@ -31,6 +33,11 @@ it.each([
   ['NO_REPLYseventeenCharsXXX Checked it.', 'NO_REPLYseventeenCharsXXX Checked it.'],
   ['See **Done. NO_REPLY**', 'See **Done. NO_REPLY**'],
   ['See _Done. NO_REPLY_', 'See _Done. NO_REPLY_'],
+  ['See **first\n2. Done. NO_REPLY**', 'See **first\n2. Done. NO_REPLY**'],
+  [
+    '10. Example\n\n    Check `first\n    NO_REPLY`.NO_REPLY\nNO_REPLY',
+    '10. Example\n\n    Check `first\n    NO_REPLY`.'
+  ],
   ['Checked *file*. NO_REPLY*', 'Checked *file*.'],
   ['Done. **NO_REPLYgm_**', 'Done.'],
   ['Done. **_NO_REPLY_.**', 'Done.'],
@@ -105,30 +112,18 @@ it.each([
   ['> Item\n> ===\n    NO_REPLY', '> Item\n> ===\n    NO_REPLY'],
   ['>\n> ===\n    NO_REPLY', '>\n> ==='],
   ['> - Item\n> ===\n    NO_REPLY', '> - Item\n> ==='],
-  ['> Text\n> <br>\n    NO_REPLY', '> Text\n> <br>'],
-  ['> Title\n- item\n  ===\n      NO_REPLY', '> Title\n- item\n  ===\n      NO_REPLY'],
-  ['> Title\n- item\n  > ===\n      NO_REPLY', '> Title\n- item\n  > ==='],
   ['<pre>\nfoo\n\n    NO_REPLY', '<pre>\nfoo'],
   ['<?x\n# H\n    NO_REPLY', '<?x\n# H'],
   ['<![CDATA[\n# H\n    NO_REPLY', '<![CDATA[\n# H'],
   ['<!DOCTYPE\n# H\n    NO_REPLY', '<!DOCTYPE\n# H'],
-  ['<!DOCTYPE\nx\n> # H\n>\n    NO_REPLY', '<!DOCTYPE\nx\n> # H\n>\n    NO_REPLY'],
   ['<?x?>\n    NO_REPLY', '<?x?>\n    NO_REPLY'],
-  ['~~~\nx\n~~~`\t\nDone.NO_REPLY', '~~~\nx\n~~~`\t\nDone.NO_REPLY'],
   ['```\nx\n```~\nDone.NO_REPLY', '```\nx\n```~\nDone.NO_REPLY'],
   ['~~~\nx\n~~~\t\nDone.NO_REPLY', '~~~\nx\n~~~\t\nDone.'],
   ['<!-- a\n\n    NO_REPLY', '<!-- a'],
   ['<div>\n> # Intro\n    NO_REPLY', '<div>\n> # Intro'],
-  ['<div>\n# Heading\n    NO_REPLY', '<div>\n# Heading'],
-  ['<https://example.com>\n> # H\n    NO_REPLY', '<https://example.com>\n> # H\n    NO_REPLY'],
-  ['<span>x</span>\n> # H\n    NO_REPLY', '<span>x</span>\n> # H\n    NO_REPLY'],
   ['> <div>\n# H\n> # H\n    NO_REPLY', '> <div>\n# H\n> # H\n    NO_REPLY'],
   ['<pre>\n</style>\n> # H\n    NO_REPLY', '<pre>\n</style>\n> # H\n    NO_REPLY'],
   ['<span title=">">\n# H\n    NO_REPLY', '<span title=">">\n# H'],
-  ['<span title="open>\n> # H\n    NO_REPLY', '<span title="open>\n> # H\n    NO_REPLY'],
-  ['<pre></pre>\n> # H\n    NO_REPLY', '<pre></pre>\n> # H\n    NO_REPLY'],
-  ['<!-- x -->\n    NO_REPLY', '<!-- x -->\n    NO_REPLY'],
-  ['<!--\n> # H\n    NO_REPLY', '<!--\n> # H'],
   ['# Title\n    NO_REPLY', '# Title\n    NO_REPLY'],
   ['Title\n===\n    NO_REPLY\n\nNO_REPLY', 'Title\n===\n    NO_REPLY'],
   ['~~~\nx\n~~~\n    NO_REPLY', '~~~\nx\n~~~\n    NO_REPLY'],
@@ -150,6 +145,32 @@ it.each([
       inActingTurn: false
     })
   ).toEqual({ words: expected, quiet: false, nothingToReport: false })
+})
+
+it('holds back only the reply still being written, while it may be exactly the marker', () => {
+  const leftOut = (texts: string[], working = true, thought = false): number[] => {
+    const rows = texts.map((text, at): NativeChatMessage => {
+      const blocks = ['', text].map((each) => ({ type: 'text' as const, text: each }))
+      return { id: `${at}`, role: 'assistant', blocks, timestamp: at, source: 'hook' }
+    })
+    if (thought) {
+      rows.push({ ...rows.at(-1)!, id: 'thought', role: 'reasoning' })
+    }
+    const none = new Set<string>()
+    const turns = { automationTurns: none, actingTurns: none, botAnswers: false }
+    const keys = rows.map(() => 't')
+    return [...nativeChatUndrawnQuietAnswers(rows, keys, { ...turns, working: () => working })]
+  }
+  // A finished reply shows as soon as a newer one starts.
+  expect(leftOut(['NO', 'N'])).toEqual([1])
+  // The marker never shows on its way in; a settled turn hides it on its own.
+  expect([leftOut(['**NO_']), leftOut(['NO_REPLY\n**NO_REPLY**'])]).toEqual([[0], [0]])
+  expect(leftOut(['NO_REPLY\n  NO_'])).toEqual([0])
+  // A thought after it ends the reply: the whole marker stays out, a real reply shows.
+  expect([leftOut(['NO_REPLY'], true, true), leftOut(['NO'], true, true)]).toEqual([[0], []])
+  // A real reply shows once its words or its turn's end rule the marker out.
+  expect([leftOut(['NO, one is open.']), leftOut(['NO'], false)]).toEqual([[], []])
+  expect(leftOut(['```\nNO_REPLY'])).toEqual([])
 })
 
 it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming', () => {

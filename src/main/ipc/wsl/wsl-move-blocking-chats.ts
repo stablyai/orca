@@ -2,7 +2,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { readStructuredAgentSessionScheduledContinues } from '../../native-chat/agent-session-wire/termination/structured-agent-session-move-chat-work'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type { WslMoveChatFacts } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-terminal-gate'
-import { WSL_MOVE_UNREAD_CHATS_ID } from '../../../shared/wsl-move/wsl-move-driver-types'
+import { WSL_MOVE_UNREAD_CHATS_ID } from '#shared/wsl-move/wsl-move-driver-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 /** Loads the chat host as the pause does, so a chat it would find is never missed here. */

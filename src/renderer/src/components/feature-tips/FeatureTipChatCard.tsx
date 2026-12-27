@@ -56,7 +56,7 @@ export function FeatureTipChatCard({
 export function FeatureTipChatUserBubble({ children }: { children: ReactNode }): JSX.Element {
   return (
     <div className="flex flex-col items-end">
-      <div className="max-w-[80%] rounded-xl border border-chat-user-border bg-chat-user-surface px-3.5 py-2.5 text-chat-foreground-strong">
+      <div className="max-w-[80%] rounded-xl border border-transparent bg-chat-user-surface px-3.5 py-2.5 text-chat-foreground-strong">
         {children}
       </div>
     </div>

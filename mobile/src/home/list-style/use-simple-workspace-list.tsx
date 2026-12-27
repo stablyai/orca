@@ -2,6 +2,7 @@ import { useCallback, type ReactElement } from 'react'
 import { FoldFooter, FoldRow } from '../../components/list/section-fold'
 import { useHostListFolds } from '../../host-screen/workspace-list/host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import {
   getWorktreeDotStatus,
@@ -35,6 +36,7 @@ function unscoped(id: string, computer: string | undefined): string {
 export function useSimpleWorkspaceList(props: {
   sections: readonly Section[]
   allRows: readonly Worktree[]
+  lineageScopeOf: (row: Worktree) => MobileLineageScope | undefined
   collapsedGroups: ReadonlySet<string>
   searching: boolean
   computerOf: (row: Worktree) => string | undefined
@@ -62,7 +64,11 @@ export function useSimpleWorkspaceList(props: {
     },
     [computerOf]
   )
-  const childrenNeedingYou = useChildrenNeedingYou(props.allRows, attentionKeyOf)
+  const childrenNeedingYou = useChildrenNeedingYou(
+    props.allRows,
+    attentionKeyOf,
+    props.lineageScopeOf
+  )
   const holdsAttention = useCallback(
     ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0) > 0,
     [childrenNeedingYou, attentionKeyOf]

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 export const OPENCODE_WSL_TEXT_TASK_REQUEST_MAX_BYTES = 32 * 1024 * 1024
 /** Session interrupt/delete plus the provider supervisor's full stop, with margin. */

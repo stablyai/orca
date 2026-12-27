@@ -4,15 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../shared/orca-profiles/constants'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
-import { hostWorktreeTarget } from '../../../shared/worktree/host-qualified-identity'
-import { windowViewRecordOf } from '../../../shared/workspace-layout/persistence/window-view-record'
-import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
+} from '#shared/orca-profiles/constants'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { windowViewRecordOf } from '#shared/workspace-layout/persistence/window-view-record'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import type { IpcHandleRegistrar } from '../../ipc/lazy-ipc-handle-group'
 import { registerHostCatalogHandlers } from '../../ipc/worktrees/listing/register-host-catalog-handlers'
 import { Store } from '../loading-store/store'
@@ -25,7 +25,7 @@ import { removeWorktreeMetaRow } from '../host-qualified-worktree-meta'
 import { onOwnershipItemGone } from '../window-ownership-item-gone'
 import { windowViewPatchForMain } from '../window-save-view'
 import { dropWorkspacesTheListingInvalidates } from './invalid-workspace-layout-purge'
-import { canForgetWaitingText, withoutRecoveredTexts } from './missing-workspace-unsaved-texts'
+import { forgettableWaitingTexts, withoutRecoveredTexts } from './missing-workspace-unsaved-texts'
 
 const AWAY = 'repo::/srv/away'
 const row = {
@@ -295,12 +295,17 @@ it('forgets only the texts that were recovered, and none a tab still shows', () 
 it('keeps the waiting copy until its new file is saved with the same text', () => {
   const waiting = { ...row, fromProjectMove: true as const, workspaceMissing: true as const }
   const canForget = (nowIn: typeof row, ...saved: PersistedOpenFile[]) =>
-    canForgetWaitingText([{ session: sessionWithText(waiting, ...saved), isFenced: false }], {
-      worktreeId: AWAY,
-      filePath: row.filePath,
-      content: 'typed',
-      nowIn: { worktreeId: AWAY, filePath: nowIn.filePath, content: 'typed' }
-    })
+    forgettableWaitingTexts(
+      [{ session: sessionWithText(waiting, ...saved), isFenced: false }],
+      [
+        {
+          worktreeId: AWAY,
+          filePath: row.filePath,
+          content: 'typed',
+          nowIn: { worktreeId: AWAY, filePath: nowIn.filePath, content: 'typed' }
+        }
+      ]
+    )[0]
   const newFile = { ...row, filePath: '/srv/away/new.md', relativePath: 'new.md' }
   expect(canForget(newFile, newFile)).toBe(true)
   expect(canForget(newFile, { ...newFile, dirtyDraftContent: 'older' })).toBe(false)
