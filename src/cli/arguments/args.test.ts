@@ -64,6 +64,31 @@ describe('parseArgs', () => {
   })
 
   it.each([
+    [['status', '--json=flase'], 'json'],
+    [['status', '--json=1'], 'json'],
+    [['status', '--json='], 'json'],
+    [['status', '--help=flase'], 'help']
+  ])('refuses a global switch value other than true or false in %j', (argv, flag) => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const parsed = parseArgs(argv, paths, COMMAND_SPECS)
+
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, parsed)).toThrow(
+      `--${flag} expects \`true\` or \`false\`.`
+    )
+  })
+
+  it('keeps `--json=true` on and `--json=false` off', () => {
+    const paths = COMMAND_SPECS.map((spec) => spec.path)
+    const on = parseArgs(['status', '--json=true'], paths, COMMAND_SPECS)
+    const off = parseArgs(['status', '--json=false'], paths, COMMAND_SPECS)
+
+    expect(on.flags.get('json')).toBe(true)
+    expect(off.flags.has('json')).toBe(false)
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, on)).not.toThrow()
+    expect(() => validateCommandAndFlags(COMMAND_SPECS, off)).not.toThrow()
+  })
+
+  it.each([
     [['tab', 'profile', 'create', '--label', 'A', '--label', 'B'], 'label', ['B']],
     [['account', 'add', '--label', 'A', '--label', 'B'], 'label', ['B']],
     [['linear', 'list-issues', '--label', 'A', '--label', 'B'], 'label', ['B']],

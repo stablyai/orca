@@ -6,8 +6,7 @@ import {
   CLI_BOOLEAN_FLAGS,
   CLI_GLOBAL_FLAGS,
   CLI_GLOBAL_VALUE_FLAGS,
-  findCliCommandIndex,
-  isCliSwitchValueOn
+  findCliCommandIndex
 } from '../../shared/cli/cli-argument-boundary'
 
 export type ParsedArgs = {
@@ -21,6 +20,10 @@ const GLOBAL_VALUE_FLAGS = new Set(CLI_GLOBAL_VALUE_FLAGS)
 /** Global flags a local-only command offers; it still accepts the remote selectors, only to refuse them. */
 export const LOCAL_COMMAND_FLAGS = GLOBAL_FLAGS.filter((flag) => !GLOBAL_VALUE_FLAGS.has(flag))
 const GLOBAL_SWITCHES = new Set(LOCAL_COMMAND_FLAGS)
+// Why: `--json=false` clears the switch; any other spelling stays text so validation can refuse it.
+function globalSwitchValue(value: string): boolean | string {
+  return value === 'true' ? true : value === 'false' ? false : value
+}
 const BOOLEAN_FLAGS = CLI_BOOLEAN_FLAGS
 
 export const REPEATED_FLAG_SEPARATOR = '\u0000'
@@ -101,7 +104,7 @@ export function parseArgs(
       const name = assignment.slice(0, equalsIndex)
       const value = assignment.slice(equalsIndex + 1)
       // Why: handlers test global switches with flags.has, so `--json=false` must clear the flag.
-      flagEntries.push([name, GLOBAL_SWITCHES.has(name) ? isCliSwitchValueOn(value) : value])
+      flagEntries.push([name, GLOBAL_SWITCHES.has(name) ? globalSwitchValue(value) : value])
       continue
     }
 
@@ -236,6 +239,15 @@ export function findCommandSpec(
   return specs.find((spec) => specPaths(spec).some((candidate) => matches(candidate, commandPath)))
 }
 
+// Why: `--json=flase` used to parse as "on" and hide the typo; the parser keeps other spellings as text for this.
+export function refuseGlobalSwitchValues(flags: ReadonlyMap<string, string | boolean>): void {
+  for (const [flag, value] of flags) {
+    if (typeof value === 'string' && GLOBAL_SWITCHES.has(flag)) {
+      throw new RuntimeClientError('invalid_argument', `--${flag} expects \`true\` or \`false\`.`)
+    }
+  }
+}
+
 export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs): void {
   const spec = findCommandSpec(specs, parsed.commandPath)
   if (!spec) {
@@ -268,6 +280,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
     )
   }
 
+  refuseGlobalSwitchValues(parsed.flags)
   const pageAllowed = supportsBrowserPageFlag(spec)
   const repeatable = new Set(spec.repeatableFlags)
   for (const [flag, value] of parsed.flags) {

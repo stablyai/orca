@@ -5,6 +5,7 @@ import {
   isCommandGroup,
   normalizeCommandPositionals,
   parseArgs,
+  refuseGlobalSwitchValues,
   resolveHelpPath,
   validateCommandAndFlags
 } from './arguments/args'
@@ -98,7 +99,7 @@ export async function runCliMain(
   const helpPath = resolveHelpPath(parsed) ?? (parsed.commandPath.length === 0 ? [] : null)
   if (helpPath !== null) {
     printHelp(COMMAND_SPECS, helpPath)
-    const invalid =
+    let invalid =
       helpPath.length === 0
         ? [...parsed.flags.entries()].some(
             ([flag, value]) =>
@@ -107,6 +108,12 @@ export async function runCliMain(
                 (typeof value !== 'string' || value.length === 0))
           )
         : !findCommandSpec(COMMAND_SPECS, helpPath) && !isCommandGroup(COMMAND_SPECS, helpPath)
+    try {
+      refuseGlobalSwitchValues(parsed.flags)
+    } catch (error) {
+      reportCliError(error, parsed.flags.has('json'), { commandPath: parsed.commandPath })
+      invalid = true
+    }
     if (invalid) {
       process.exitCode = 1
     }
