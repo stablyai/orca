@@ -7242,7 +7242,9 @@
             "e58d4040d0": "Largura da linha entre painéis.",
             "9ae234eae2": "Espessura do Divisor",
             "88f3d1cec0": "Cor do Divisor no Modo Escuro",
-            "18a9f63aff": "Cor do Divisor no Modo Claro"
+            "18a9f63aff": "Cor do Divisor no Modo Claro",
+            "be585a5197": "Cor do prompt",
+            "6fd01b7c9b": "Colore cada prompt que você envia a um agente no terminal. Deixe vazio para manter as cores do agente."
           },
           "windows": {
             "search": {
@@ -8670,7 +8672,9 @@
           "e80b782206": "Opacidade do Fundo",
           "9881daf4f5": "ANSI Brilhante",
           "f5bda64f57": "Preto Brilhante",
-          "2d8a13cabd": "Espaçamento Interno Horizontal"
+          "2d8a13cabd": "Espaçamento Interno Horizontal",
+          "b144245c38": "Cor do prompt",
+          "821d818ded": "Colore cada prompt que você envia a um agente no terminal. Deixe vazio para manter as cores do agente."
         },
         "agents": {
           "search": {

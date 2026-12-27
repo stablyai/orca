@@ -12553,7 +12553,9 @@
           "e80b782206": "Arka Plan Opaklığı",
           "9881daf4f5": "ANSI Parlak",
           "f5bda64f57": "Parlak Siyah",
-          "2d8a13cabd": "Yatay Dolgu"
+          "2d8a13cabd": "Yatay Dolgu",
+          "b144245c38": "İstem rengi",
+          "821d818ded": "Terminalde bir ajana gönderdiğiniz her istemi renklendirir. Ajanın renklerini korumak için boş bırakın."
         },
         "UIZoomControl": {
           "c2c64b24d0": "Sıfırla"
@@ -14392,7 +14394,9 @@
             "e58d4040d0": "Bölmeler arasındaki çizginin genişliği.",
             "9ae234eae2": "Ayırıcı Kalınlığı",
             "88f3d1cec0": "Koyu Mod Ayırıcı Rengi",
-            "18a9f63aff": "Açık Mod Ayırıcı Rengi"
+            "18a9f63aff": "Açık Mod Ayırıcı Rengi",
+            "be585a5197": "İstem rengi",
+            "6fd01b7c9b": "Terminalde bir ajana gönderdiğiniz her istemi renklendirir. Ajanın renklerini korumak için boş bırakın."
           },
           "windows": {
             "search": {

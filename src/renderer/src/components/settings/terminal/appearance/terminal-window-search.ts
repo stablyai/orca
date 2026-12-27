@@ -74,6 +74,18 @@ export const getTerminalWindowSearchEntries = createLocalizedCatalog(() => [
     ])
   },
   {
+    title: translate('auto.components.settings.terminal.search.be585a5197', 'Prompt color'),
+    description: translate(
+      'auto.components.settings.terminal.search.6fd01b7c9b',
+      "Color each prompt you send to an agent in the terminal. Leave empty to keep the agent's colors."
+    ),
+    keywords: searchKeywords([
+      ['auto.components.settings.terminal.search.prompt', 'prompt'],
+      ['auto.components.settings.terminal.search.agent', 'agent'],
+      ['auto.components.settings.terminal.search.674b7c8436', 'color']
+    ])
+  },
+  {
     title: translate('auto.components.settings.terminal.search.a5e5d2bca5', 'Color overrides'),
     description: translate(
       'auto.components.settings.terminal.search.3023e01415',

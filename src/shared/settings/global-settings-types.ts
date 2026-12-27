@@ -143,6 +143,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalPaddingX?: number
   terminalPaddingY?: number
   terminalMouseHideWhileTyping?: boolean
+  /** `#rrggbb` for the agent's echo of each prompt the user sends; unset keeps the agent's colors. */
+  terminalUserPromptColor?: string
   terminalWordSeparator?: string
   terminalCursorOpacity?: number
   terminalQuickCommands?: TerminalQuickCommand[]

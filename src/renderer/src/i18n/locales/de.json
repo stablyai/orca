@@ -12630,7 +12630,9 @@
           "e80b782206": "Hintergrunddeckkraft",
           "9881daf4f5": "Helle ANSI-Farben",
           "f5bda64f57": "Helles Schwarz",
-          "2d8a13cabd": "Horizontaler Innenabstand"
+          "2d8a13cabd": "Horizontaler Innenabstand",
+          "b144245c38": "Prompt-Farbe",
+          "821d818ded": "Färbt jeden Prompt, den du im Terminal an einen Agenten sendest. Leer lassen, um die Farben des Agenten beizubehalten."
         },
         "UIZoomControl": {
           "c2c64b24d0": "Zurücksetzen"
@@ -14469,7 +14471,9 @@
             "e58d4040d0": "Breite der Trennlinie zwischen Bereichen.",
             "9ae234eae2": "Trennlinienstärke",
             "88f3d1cec0": "Trennlinienfarbe im dunklen Modus",
-            "18a9f63aff": "Trennlinienfarbe im hellen Modus"
+            "18a9f63aff": "Trennlinienfarbe im hellen Modus",
+            "be585a5197": "Prompt-Farbe",
+            "6fd01b7c9b": "Färbt jeden Prompt, den du im Terminal an einen Agenten sendest. Leer lassen, um die Farben des Agenten beizubehalten."
           },
           "windows": {
             "search": {

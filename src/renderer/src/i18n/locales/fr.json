@@ -12376,7 +12376,9 @@
           "e80b782206": "Opacité de l'arrière-plan",
           "9881daf4f5": "ANSI vif",
           "f5bda64f57": "Noir vif",
-          "2d8a13cabd": "Marge horizontale"
+          "2d8a13cabd": "Marge horizontale",
+          "b144245c38": "Couleur du prompt",
+          "821d818ded": "Colore chaque prompt que vous envoyez à un agent dans le terminal. Laissez vide pour conserver les couleurs de l'agent."
         },
         "UIZoomControl": {
           "c2c64b24d0": "Réinitialiser"
@@ -14215,7 +14217,9 @@
             "e58d4040d0": "Épaisseur de la ligne entre les volets.",
             "9ae234eae2": "Épaisseur du séparateur",
             "88f3d1cec0": "Couleur du séparateur en mode sombre",
-            "18a9f63aff": "Couleur du séparateur en mode clair"
+            "18a9f63aff": "Couleur du séparateur en mode clair",
+            "be585a5197": "Couleur du prompt",
+            "6fd01b7c9b": "Colore chaque prompt que vous envoyez à un agent dans le terminal. Laissez vide pour conserver les couleurs de l'agent."
           },
           "windows": {
             "search": {

@@ -123,6 +123,7 @@ const PORTABLE_SETTINGS = {
   terminalScrollbackRows: setting('terminal.scrollbackRows', range(0, 1_000_000)),
   terminalScrollOnUserInput: setting('terminal.scrollToBottomOnInput', bool),
   terminalMouseHideWhileTyping: setting('terminal.hideMouseWhileTyping', bool),
+  terminalUserPromptColor: setting('terminal.userPromptColor', text),
   terminalFocusFollowsMouse: setting('terminal.focusFollowsMouse', bool),
   terminalClipboardOnSelect: setting('terminal.copyOnSelect', bool),
   terminalCopyTrimsGutter: setting('terminal.trimIndentationOnCopy', bool),

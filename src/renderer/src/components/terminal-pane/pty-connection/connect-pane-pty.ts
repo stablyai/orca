@@ -70,6 +70,7 @@ import { bindHiddenPaneMode2031Facts } from './emulation/pane-mode-2031-state'
 
 import { PaneViewportClaim } from './geometry/pane-viewport-claim'
 import { installPtyInputRecovery } from './lifecycle/pty-input-recovery'
+import { installUserPromptHighlight } from '../appearance/user-prompt-highlight'
 import { installAgentPreReadyTypedDraft } from './startup/agent-pre-ready-typed-draft'
 import { installPtyInputForward } from './input/pty-input-forward'
 import { installPtyResizeForward } from './geometry/pty-resize-forward'
@@ -175,6 +176,7 @@ export function connectPanePty(
 
   // Use stable leaf UUIDs for keys crossing env, hook IPC and replay; numeric pane IDs are renderer-local.
   session.cacheKey = makePaneKey(session.deps.tabId, session.pane.leafId)
+  session.waitTeardowns.push(installUserPromptHighlight(session.pane.terminal, session.cacheKey))
   installSleepingRecordAccess(session)
   installShellCommandInference(session)
   installInterruptInputIntent(session)
