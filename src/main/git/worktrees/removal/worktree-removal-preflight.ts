@@ -1,5 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { errorMessage } from '#shared/errors/error-message'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import {
@@ -84,9 +86,8 @@ export async function assertRemovableSubmodules(
       }
     }
     // Callers take a plain "not a git repository" error for an orphan and delete on; a refusal stops them.
-    const { stderr, message } = error as Error & { stderr?: string }
     throw new WorktreeStatusRefusal(
-      `${SUBMODULE_CHECK_FAILED_REMOVAL_PREFIX} ${stderr?.trim() || message}`
+      `${SUBMODULE_CHECK_FAILED_REMOVAL_PREFIX} ${readGitCommandFailureStderr(error)?.trim() || errorMessage(error)}`
     )
   }
   if (

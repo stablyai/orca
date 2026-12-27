@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as GitExecFile from '../../command-runner/git-exec-file'
-import { classifyWorktreeForceDeleteReason } from '../../../../shared/worktree/removal/removal'
+import { classifyWorktreeForceDeleteReason } from '#shared/worktree/removal/removal'
 import { assertRegisteredLocalWorktreePreflight } from '../../../workspaces/removal/registered-worktree-removal-reads'
 import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
 
@@ -91,7 +91,7 @@ it("stops a forced deletion when Git can't read the checkout, without claiming s
   rmSync(join(worktree, '.git/worktrees/not-a-git-repository/HEAD'))
 
   const row = { path: checkout, head: '', branch: '', isBare: false, isMainWorktree: false }
-  const error: unknown = await assertRegisteredLocalWorktreePreflight(
+  const message = await assertRegisteredLocalWorktreePreflight(
     worktree,
     checkout,
     row,
@@ -100,12 +100,8 @@ it("stops a forced deletion when Git can't read the checkout, without claiming s
     false,
     [],
     false
-  ).catch((reason: unknown) => reason)
+  ).then(() => 'went on to delete', String)
 
-  expect(error).toMatchObject({
-    message: expect.stringMatching(
-      /^Orca could not check .*deleted nothing\. .*not a git repository/
-    )
-  })
-  expect(classifyWorktreeForceDeleteReason((error as Error).message)).toBeNull()
+  expect(message).toMatch(/^Error: Orca could not check .*deleted nothing\. .*not a git repository/)
+  expect(classifyWorktreeForceDeleteReason(message.slice('Error: '.length))).toBeNull()
 })
