@@ -7,7 +7,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../../shared/execution-host/execution-host'
-import { isRuntimePathAbsolute } from '../../../../shared/file-access/cross-platform-path'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   readGitAdminFile,
