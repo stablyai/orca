@@ -292,7 +292,7 @@ export function useNativeChatTranscriptSlots(
     leaving: leavingTurns,
     setLeaving: setLeavingTurns
   })
-  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind }
+  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind, quietTurnKeys }
 }
 
 function liveTurnRowsForReasoning(
