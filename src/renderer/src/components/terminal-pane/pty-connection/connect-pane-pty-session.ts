@@ -136,7 +136,6 @@ type PaneSessionCore = {
     agentType: AgentType | undefined
   ) => void
   claimPendingReplacedPtyId: () => string | null
-  allowInitialIdleCacheSeed: boolean
   windowsPtyModel: ReturnType<typeof createPaneWindowsPtyModel>
   kittyKeyboardModes: TerminalKittyKeyboardModeTracker
   shellOverride: NonNullable<TerminalPaneOwnerContext['tab']>['shellOverride']

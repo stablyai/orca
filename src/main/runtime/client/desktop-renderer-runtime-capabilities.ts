@@ -5,6 +5,10 @@ import {
   ITEM_WAIT_ENDED_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
 } from '../../../shared/bot-runtime-capabilities'
+import {
+  AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY
+} from '#shared/automations/automation-runtime-capabilities'
 import { GOOGLE_TRIGGERS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../shared/git/commands/git-commit-action'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../../shared/source-control/runtime/git-graph-capabilities'
@@ -45,6 +49,9 @@ export const DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES: readonly RuntimeCapab
   ITEM_WAIT_ENDED_CAPABILITY,
   // Without it the host sends Discord/Telegram/Lark/iMessage chat origins as `side`.
   BOTS_CHAT_TREE_CONNECTOR_ORIGINS_CAPABILITY,
+  // Without it the host leaves Feishu/Lark and Telegram message rules out of automations.
+  AUTOMATION_CHAT_APP_MESSAGES_RUNTIME_CAPABILITY,
+  AUTOMATION_TELEGRAM_MESSAGES_RUNTIME_CAPABILITY,
   // Without it the host leaves Gmail and Calendar rules out of automations.
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY
 ] as const

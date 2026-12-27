@@ -16,12 +16,14 @@ const TRANSPORT_BODY_PATTERN =
 const LEGACY_PREFIXES = ['ORCA_RAW_HTML_INLINE:', 'ORCA_RAW_HTML_BLOCK:', 'ORCA_DOC_LINK:'] as const
 
 // encodeURIComponent keeps `_`, `*` and `~`, so emphasis opened before an envelope could close
-// inside it. decodeURIComponent reads both spellings.
+// inside it; a kept `)` could end a link target inside one. decodeURIComponent reads both spellings.
 function encodeEnvelopeBody(value: string): string {
   return encodeURIComponent(value)
     .replaceAll('_', '%5F')
     .replaceAll('*', '%2A')
     .replaceAll('~', '%7E')
+    .replaceAll('(', '%28')
+    .replaceAll(')', '%29')
 }
 
 export function skipInlineTransportStartScan(): number {
@@ -56,7 +58,7 @@ export type RichMarkdownEditorCodec = {
 export function createRichMarkdownEditorCodec(key = createCodecKey()): RichMarkdownEditorCodec {
   return {
     transport: createRichMarkdownSourceTransport(key),
-    marked: createTiptapMarkedFacade(),
+    marked: createTiptapMarkedFacade(key),
     allowTagsInDetailsCode: true
   }
 }
