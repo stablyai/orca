@@ -51,9 +51,11 @@ export function nativeChatPickerCommands(
   commands: readonly SlashCommandSuggestion[],
   scannedSkills: readonly DiscoveredSkill[]
 ): readonly SlashCommandSuggestion[] {
+  const profile = getNativeChatAgentProfile(agent)
   return classifyPickerCommands(commands, scannedSkills, {
     // A chat that keeps scanned skills (OpenCode) may report each as a command too.
-    reportMayListSkills: getNativeChatAgentProfile(agent)?.keepsScannedSkills === true,
+    reportMayListSkills: profile?.keepsScannedSkills === true,
+    skillIdFromDirectory: profile?.skillIdFromDirectory,
     isSendCommand: (name) => isStructuredAgentSessionComposerCommand(`/${name}`, agent, [])
   })
 }

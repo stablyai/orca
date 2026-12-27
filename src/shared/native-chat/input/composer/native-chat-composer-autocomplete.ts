@@ -1,6 +1,6 @@
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import { formatNativeChatFileReference } from './agent-image-paste'
-import { skillDirectoryName } from './native-chat-reported-skill'
+import { directorySkillId, skillDirectoryName } from './native-chat-reported-skill'
 import type { NativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
 import type {
   NativeChatSessionSkill,
@@ -9,6 +9,7 @@ import type {
 import {
   buildNativeChatPickerItems,
   type NativeChatPickerItem,
+  type ScannedPickerSkill,
   type NativeChatSkillDiscoverySnapshot
 } from './native-chat-picker-items'
 import {
@@ -177,16 +178,20 @@ function deriveSlashAutocomplete(
   }
 }
 
-/** Scanned names take the agent's prefix so they match the names its session reports. */
+/** Match the invocation names used in the agent's session report. */
 export function nativeChatPickerScannedSkills(
   profile: NativeChatAgentProfile | null,
   skills: readonly DiscoveredSkill[]
-): readonly DiscoveredSkill[] {
+): readonly ScannedPickerSkill[] {
   if (!profile) {
     return []
   }
   const namePrefix = profile.skillNamePrefix ?? ''
   return skills.map((skill) => {
+    if (profile.skillIdFromDirectory) {
+      const name = directorySkillId(skill)
+      return name !== skill.name ? { ...skill, name, displayName: skill.name } : skill
+    }
     const name = `${namePrefix}${pluginSkillName(skill) ?? skill.name}`
     return name === skill.name ? skill : { ...skill, name }
   })

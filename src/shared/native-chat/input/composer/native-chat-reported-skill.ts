@@ -41,7 +41,10 @@ type ReportedSkillCopy = Pick<
 >
 
 /** A provider display name, bounded for the row; the token keeps inserting the technical name. */
-function displayNameCopy(displayName: string | undefined, name: string): { displayName?: string } {
+export function displayNameCopy(
+  displayName: string | undefined,
+  name: string
+): { displayName?: string } {
   const display = displayName
     ? boundPickerText(toSafeDisplayLine(displayName), PICKER_DISPLAY_NAME_MAX_CHARS)
     : undefined
@@ -90,6 +93,11 @@ export function getSafeSkillName(skill: DiscoveredSkill): string | null {
 
 export function skillDirectoryName(skill: Pick<DiscoveredSkill, 'directoryPath'>): string {
   return skill.directoryPath.split(/[\\/]/).findLast(Boolean) ?? ''
+}
+
+export function directorySkillId(skill: DiscoveredSkill): string {
+  // Compact mobile replies can omit directoryPath but always carry the path to SKILL.md.
+  return skillDirectoryName(skill) || skill.skillFilePath.split(/[\\/]/).at(-2) || skill.name
 }
 
 export const MCP_SKILL_NOTICES = {
