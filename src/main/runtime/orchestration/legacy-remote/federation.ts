@@ -161,7 +161,7 @@ export const ORCHESTRATION_FEDERATION_ATTACH_METHODS = [
               kind: 'worktree',
               action: 'reused',
               id: worktree.id,
-              path: worktree.path,
+              path: worktree.taskFolderRoot ?? worktree.path,
               displayName: worktree.displayName
             },
             { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }

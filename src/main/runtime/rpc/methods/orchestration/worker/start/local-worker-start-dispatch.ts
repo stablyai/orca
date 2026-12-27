@@ -1,3 +1,4 @@
+import type { Worktree } from '#shared/worktree/types'
 import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrchestrationWorkerLaunchReceipt } from './launch/worker-launch-preferences'
@@ -39,7 +40,7 @@ export function createLocalWorkerStartDispatch(
     requestedWorktree: string
     createsWorktree: boolean
     mode: WorkerStartModeReceipt
-    resolvedWorktree: { id: string; path: string; displayName: string } | undefined
+    resolvedWorktree: Pick<Worktree, 'id' | 'path' | 'taskFolderRoot' | 'displayName'> | undefined
     repoSelector: string | undefined
     agent: TuiAgent | undefined
     launchReceipt: OrchestrationWorkerLaunchReceipt
@@ -82,7 +83,7 @@ export function createLocalWorkerStartDispatch(
           kind: 'worktree',
           action: 'reused',
           id: resolvedWorktree.id,
-          path: resolvedWorktree.path,
+          path: resolvedWorktree.taskFolderRoot ?? resolvedWorktree.path,
           displayName: resolvedWorktree.displayName
         },
         { kind: 'setup', action: 'not_applicable', state: 'not_applicable' }

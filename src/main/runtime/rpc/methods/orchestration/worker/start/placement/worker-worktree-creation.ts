@@ -246,6 +246,7 @@ export async function createWorkerWorktree(args: {
     kind: 'worktree',
     action,
     id: created.worktree.id,
+    path: created.worktree.taskFolderRoot ?? created.worktree.path,
     name: created.worktree.displayName,
     createdAt: created.worktree.createdAt ?? Date.now(),
     hostScope: repoWorktreeHostScope(repo),
