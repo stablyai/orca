@@ -162,12 +162,30 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
+  // Why not a closed local bar: starting up on this computer shows no loading state.
+  const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
+  // Shown meters whose machine has not answered; hidden ones never count as loading.
+  const pendingUsageProviders = awaitsReadings
+    ? (ownerUsage.pendingProviders ?? []).filter((provider) => statusBarItems.includes(provider))
+    : []
+  const answeredUsageProviders = rosterProviders.filter(
+    (p) => !pendingUsageProviders.includes(p.provider)
+  )
+  // Why not every pending agent: a machine also reads agents it lacks, whose rows would only vanish.
+  const expectedUsageProviders = pendingUsageProviders.filter(
+    (id) =>
+      rosterProviders.some((p) => p.provider === id) ||
+      ((id === 'claude' || id === 'codex') && isStatusBarItemAvailable(id, detectedAgentIds))
+  )
+  const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
     empty: isUsageEmptyState(rateLimits, usageSettings),
-    hasMeters: hasVisibleUsageMeters
+    hasMeters: hasVisibleUsageMeters,
+    menuOpen: usageMenuOpen,
+    loading: usageLoading
   })
-  const anyVisible = hasVisibleUsageMeters || showResourceUsage
+  const anyVisible = hasVisibleUsageMeters || showResourceUsage || usageMenuOpen || usageLoading
   const showEmptyUsageCta = usageSurface === 'empty' && !usageEmptyStateDismissed
   const anyFetching = isAnyUsageProviderFetching(rateLimits)
 
@@ -239,11 +257,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   return {
+    answeredUsageProviders,
     anyFetching,
     anyVisible,
     availableUsageProviders,
     canSignInFromUsageRow,
     detectedAgentIds,
+    expectedUsageProviders,
     floatingTerminalActionLabel,
     floatingTerminalShortcut,
     handleManageAccounts: () => handleOpenProviderAccounts(null),
@@ -259,6 +279,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     menuOpen,
     menuPoint,
     ownerUsage,
+    pendingUsageProviders,
     petEnabled,
     recordFeatureInteraction,
     remoteOwner,
@@ -275,6 +296,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,
+    usageLoading,
     usageMachine,
     usageSurface,
     usageMenuFocusHandoff,
