@@ -125,7 +125,10 @@ export function AddRepoWslHostOffer({
       {failure ? (
         <WslHostSetupFailureButtons
           refusal={failure}
-          onLeave={() => appStoreActions.closeModal()}
+          onLeave={(openSettings) => {
+            appStoreActions.closeModal()
+            openSettings()
+          }}
         />
       ) : null}
       <div className="flex flex-wrap gap-2">

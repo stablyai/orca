@@ -20,7 +20,9 @@ export const WSL_HOST_ADD_REFUSAL_COPY = {
   nodeDownloadMirrorTried:
     'Orca couldn’t download Node.js for the {{distro}} host, including from your Node.js download mirror. Check your network or proxy, and the mirror setting.',
   nodeDownloadNoMirror:
-    'Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again.'
+    'Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, then try again.',
+  diskFull:
+    '{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.'
 } as const
 
 export type WslHostAddRefusalCode = keyof typeof WSL_HOST_ADD_REFUSAL_COPY

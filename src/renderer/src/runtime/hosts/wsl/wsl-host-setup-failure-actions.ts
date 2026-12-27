@@ -33,19 +33,19 @@ export function wslHostSetupFailureActions(
   return actions
 }
 
-/** Stays until dismissed when it holds something to act on. */
-export function wslHostSetupFailureToastOptions(failure: SetupFailure): ExternalToast {
+/**
+ * Stays until dismissed when it holds something to act on. Every option is named, also when unused:
+ * sonner merges a toast into the one with its id, which would keep the last failure's buttons.
+ */
+export function wslHostSetupFailureToastOptions(failure: SetupFailure = {}): ExternalToast {
   const actions = wslHostSetupFailureActions(failure)
   const copy = actions.find(({ id }) => id === 'copy')
   const mirror = actions.find(({ id }) => id === 'mirror')
-  if (!copy && !mirror) {
-    return {}
-  }
   return {
-    duration: Number.POSITIVE_INFINITY,
-    classNames: TRAILING_ACTIONS_CLASS_NAMES,
-    ...(copy ? { cancel: { label: copy.label, onClick: copy.run } } : {}),
-    ...(mirror ? { action: { label: mirror.label, onClick: mirror.run } } : {})
+    duration: copy || mirror ? Number.POSITIVE_INFINITY : undefined,
+    classNames: copy || mirror ? TRAILING_ACTIONS_CLASS_NAMES : undefined,
+    cancel: copy ? { label: copy.label, onClick: copy.run } : undefined,
+    action: mirror ? { label: mirror.label, onClick: mirror.run } : undefined
   }
 }
 

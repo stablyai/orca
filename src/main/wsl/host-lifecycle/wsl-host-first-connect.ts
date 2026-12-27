@@ -17,6 +17,8 @@ import {
 import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
+import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
+import { RemoteInstallOutOfSpaceError } from '../../managed-server/install/remote-install-out-of-space'
 import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 
@@ -54,6 +56,7 @@ export async function connectForWslHostAdd(
         message: text,
         errorCode: code,
         errorParams: params,
+        failureReason: 'leftover_server',
         leftoverServerFiles: true
       }
     }
@@ -76,6 +79,13 @@ export async function connectForWslHostAdd(
       return {
         ...wslHostAddRefusal('failed', NODE_DOWNLOAD_REFUSAL[mirror], { distro }),
         failureReason: 'node_download',
+        failureDetail: errorMessage(error)
+      }
+    }
+    if (sshFailureChain(error).some((node) => node instanceof RemoteInstallOutOfSpaceError)) {
+      return {
+        ...wslHostAddRefusal('failed', 'diskFull', { distro }),
+        failureReason: 'disk',
         failureDetail: errorMessage(error)
       }
     }

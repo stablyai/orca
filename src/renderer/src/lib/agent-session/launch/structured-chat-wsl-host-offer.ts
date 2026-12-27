@@ -154,6 +154,8 @@ export async function runWslHostChatOffer(
 }
 
 async function setUpWslHostForChat(distro: string): Promise<boolean> {
+  const failedId = `wsl-chat-host-setup-failed:${distro.toLowerCase()}`
+  toast.dismiss(failedId)
   const adding = toast.loading(
     translate(
       'auto.components.sidebar.AddWslHostFormPanel.addingHint',
@@ -167,12 +169,18 @@ async function setUpWslHostForChat(distro: string): Promise<boolean> {
       addWslHost: addWslHostDistro
     })
     if (refusal) {
-      toast.error(wslHostAddRefusalMessage(refusal), wslHostSetupFailureToastOptions(refusal))
+      toast.error(wslHostAddRefusalMessage(refusal), {
+        id: failedId,
+        ...wslHostSetupFailureToastOptions(refusal)
+      })
       return false
     }
     return true
   } catch (cause) {
-    toast.error(readIpcErrorDetail(cause) ?? String(cause))
+    toast.error(readIpcErrorDetail(cause) ?? String(cause), {
+      id: failedId,
+      ...wslHostSetupFailureToastOptions()
+    })
     return false
   } finally {
     toast.dismiss(adding)

@@ -10,8 +10,8 @@ export function WslHostSetupFailureButtons({
   only
 }: {
   refusal: Pick<Extract<WslHostAddResult, { ok: false }>, 'errorCode' | 'failureDetail'>
-  /** Closes the dialog the error sits in, before Settings opens behind it. */
-  onLeave?: () => void
+  /** Closes the dialog the error sits in, then opens Settings; it may ask about a draft first. */
+  onLeave?: (afterClose: () => void) => void
   only?: 'mirror'
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -24,12 +24,7 @@ export function WslHostSetupFailureButtons({
           type="button"
           size="xs"
           variant="outline"
-          onClick={() => {
-            if (id === 'mirror') {
-              onLeave?.()
-            }
-            run()
-          }}
+          onClick={() => (id === 'mirror' && onLeave ? onLeave(run) : run())}
         >
           {label}
         </Button>

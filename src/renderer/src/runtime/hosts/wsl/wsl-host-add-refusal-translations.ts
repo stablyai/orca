@@ -88,6 +88,12 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
           distro
         })
   },
+  diskFull: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.diskFull', ADD.diskFull, { distro })
+  },
   sshManaged: ({ text }) => {
     const distro = text('distro')
     const server = text('server')

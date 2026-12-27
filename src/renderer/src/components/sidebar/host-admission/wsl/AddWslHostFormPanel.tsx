@@ -249,7 +249,13 @@ export function AddWslHostFormPanel({
           </p>
         ) : null}
         {error && refusal ? (
-          <WslHostSetupFailureButtons refusal={refusal} onLeave={onCancel} />
+          <WslHostSetupFailureButtons
+            refusal={refusal}
+            onLeave={(openSettings) => {
+              onCancel()
+              openSettings()
+            }}
+          />
         ) : null}
         {error && onSetAside ? (
           <WslHostSetAsideButton

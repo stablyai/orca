@@ -21,6 +21,10 @@ export function refusalReason(refusal: Refusal): string | null {
     : shortWslFailureReason(refusal.message)
 }
 
+function moveFailedToastId(distro: string): string {
+  return `wsl-bridge-move-failed:${distro.toLowerCase()}`
+}
+
 export function toastMoveFailed(distro: string, reason: string | null, refusal?: Refusal): void {
   toast.error(
     translate('wslMove.bridgePrompt.moveFailed', "Couldn't set up the {{distro}} host.", {
@@ -28,9 +32,9 @@ export function toastMoveFailed(distro: string, reason: string | null, refusal?:
     }),
     // One toast per distro: a repeated click replaces it instead of stacking another.
     {
-      id: `wsl-bridge-move-failed:${distro.toLowerCase()}`,
+      id: moveFailedToastId(distro),
       description: reason ?? undefined,
-      ...(refusal ? wslHostSetupFailureToastOptions(refusal) : {})
+      ...wslHostSetupFailureToastOptions(refusal)
     }
   )
 }
@@ -43,6 +47,7 @@ export async function moveWslBridgeDistro(
   distro: string,
   only?: Parameters<typeof openWslMoveDialogFor>[1]
 ): Promise<void> {
+  toast.dismiss(moveFailedToastId(distro))
   try {
     if (!findWslHostForDistro(useAppStore.getState().runtimeEnvironments, distro)) {
       // The user's click is what may start it, as with the add-project offer's "Run as host".

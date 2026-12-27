@@ -5,7 +5,10 @@ import { join } from 'node:path'
 import type { RemoteInstallTransport } from './remote-install-transport'
 import { dfAvailableKb, formatKb } from '../host-state/remote-filesystem-space'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
-import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
+import {
+  isSshCommandExitError,
+  isUnconfirmedSshCommandTermination
+} from '../../ssh/remote-exec/remote-exec-command'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform
@@ -58,7 +61,10 @@ export async function localTreeBytes(path: string, root = true): Promise<number>
   return total
 }
 
-/** Diagnose generic SFTP failure only on proven exhaustion; preserve lost or aborted transfers. */
+/**
+ * Diagnose a generic SFTP failure or a failed host command (tar, cp) only on proven lack of room;
+ * preserve lost or aborted transfers.
+ */
 export async function explainRemoteInstallWriteFailure(
   conn: RemoteInstallTransport,
   host: RemoteHostPlatform,
@@ -67,12 +73,12 @@ export async function explainRemoteInstallWriteFailure(
   error: unknown,
   signal?: AbortSignal
 ): Promise<unknown> {
+  const commandFailed = isSshCommandExitError(error)
+  const sftpFailed = error instanceof Error && 'code' in error && error.code === SSH_FX_FAILURE
   if (
     isWindowsRemoteHost(host) ||
     signal?.aborted ||
-    !(error instanceof Error) ||
-    !('code' in error) ||
-    error.code !== SSH_FX_FAILURE ||
+    !(commandFailed || sftpFailed) ||
     isUnconfirmedSshCommandTermination(error)
   ) {
     return error
@@ -87,7 +93,9 @@ export async function explainRemoteInstallWriteFailure(
     ])
     const availableKb = dfAvailableKb(line.trim().split(/\r?\n/u).at(-1))
     const neededKb = Math.ceil(needed / 1024)
-    return availableKb !== null && availableKb < Math.min(neededKb, EXHAUSTED_KB)
+    // A failed command removes its partial files first, so the room it lacked can look free again.
+    const lackingKb = commandFailed ? neededKb : Math.min(neededKb, EXHAUSTED_KB)
+    return availableKb !== null && availableKb < lackingKb
       ? new RemoteInstallOutOfSpaceError(remotePath, availableKb, neededKb, error)
       : error
   } catch {
