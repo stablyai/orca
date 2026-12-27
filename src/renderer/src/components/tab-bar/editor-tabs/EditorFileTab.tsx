@@ -15,7 +15,7 @@ import { useWorktreeById } from '@/store/workspaces/selection/use-selected-workt
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { STATUS_COLORS } from '../../../lib/source-control/paths/git-path-decoration'
 import { STATUS_LABELS } from '../../../../../shared/git/status/git-status-labels'
 import { getUntitledFileRoot } from '@/components/editor/panel/untitled-rename/untitled-file-rename-path'
@@ -69,7 +69,14 @@ export default function EditorFileTab({
   )
   const isConflictReview = file.mode === 'conflict-review'
   const customEditor = useTabCustomEditor(file)
-  const customEditorTitle = useCustomEditorTabTitle(file.tabId ?? file.id, customEditor)
+  // A binary file has no Changes view: its bytes editor stays up.
+  const showsChanges =
+    useAppStoreEntry('editorViewMode', file.id) === 'changes' &&
+    customEditor?.contentKind !== 'bytes'
+  const customEditorTitle = useCustomEditorTabTitle(
+    file.tabId ?? file.id,
+    showsChanges ? null : customEditor
+  )
   const label = customEditorTitle ?? getEditorDisplayLabel(file, undefined, t)
   const leadingIcon: TabLeadingIconSpec = {
     kind: 'editor',

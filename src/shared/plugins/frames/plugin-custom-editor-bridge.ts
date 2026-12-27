@@ -84,7 +84,9 @@ export function readCustomEditorTitle(payload: unknown): string | null | undefin
     return payload === null ? null : undefined
   }
   // Why cut first: it bounds the clean-up, which also drops half of a cut surrogate pair.
-  return sanitizePluginDisplayText(payload.slice(0, CUSTOM_EDITOR_TITLE_MAX_CHARS)).trim() || null
+  const title = sanitizePluginDisplayText(payload.slice(0, CUSTOM_EDITOR_TITLE_MAX_CHARS)).trim()
+  // The clean-up keeps joiners, which alone would leave the tab blank.
+  return /[^\s\u200c\u200d]/.test(title) ? title : null
 }
 
 export const CUSTOM_EDITOR_CONFLICT: PluginError = pluginError(

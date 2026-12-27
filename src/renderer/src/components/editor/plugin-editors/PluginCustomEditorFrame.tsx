@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   useCustomEditorViewStore,
@@ -28,6 +29,7 @@ import {
   usePluginEditorCaptureReport,
   usePluginEditorCaptureView
 } from './plugin-editor-capture-status'
+import { liveViewOwnerKey } from '../model-lifetime/retention/editor-view-state-owners'
 import { createCustomEditorHost } from './plugin-custom-editor-host'
 import type {
   CustomEditorBinaryDocument,
@@ -166,6 +168,10 @@ export default function PluginCustomEditorFrame({
       },
       onTitle: (title) => {
         const { editorKey, viewStateOwner: owner } = latestRef.current
+        // A held title also commits when its frame goes away, maybe because the tab closed.
+        if (liveViewOwnerKey(useAppStore.getState(), owner) === undefined) {
+          return
+        }
         useCustomEditorViewStore
           .getState()
           .setTitle(owner.tabId, title === null ? null : { editorKey, title })

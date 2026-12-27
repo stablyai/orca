@@ -165,7 +165,7 @@ export function useTabCustomEditor(file: {
   return resolveCustomEditorChoice(customEditors, customEditorChoice)
 }
 
-/** The name a tab's plugin editor gave it; null while the tab shows Source or another editor. */
+/** The name `editor` gave its tab; pass null while the tab shows Source or Changes. */
 export function useCustomEditorTabTitle(
   tabId: string,
   editor: ActivePluginCustomEditor | null
