@@ -21,22 +21,24 @@ export function useInstalledUsageProviders(toggles: readonly StatusBarToggleEntr
     undefined,
     false
   )
-  const signIns = useStatusBarUsageView()?.ownerUsage.rateLimits
-  const noAgentsDetected =
+  const usageSettings = useStatusBarUsageView()?.usageSettings
+  const noneDetected =
     detectedIds === null ? detectionFailed || needsServerUpdate : detectedIds.length === 0
-  const isDetecting = !noAgentsDetected && detectedIds === null
+  const isDetecting = !noneDetected && detectedIds === null
   const providers = useMemo(() => {
-    if (isDetecting || noAgentsDetected || !detectedIds) {
+    if (isDetecting) {
       return []
     }
     return toggles.filter(
       (toggle): toggle is UsageStatusBarToggleEntry =>
         isUsageStatusBarProvider(toggle.id) &&
         // Disabled agents and CLI-less sign-ins can still show a meter, so both keep their checkbox.
-        (USAGE_STATUS_BAR_PROVIDER_AGENTS[toggle.id].some((agent) => detectedIds.includes(agent)) ||
-          hasUsageProviderSettingsForProvider(toggle.id, signIns))
+        (USAGE_STATUS_BAR_PROVIDER_AGENTS[toggle.id].some((agent) =>
+          detectedIds?.includes(agent)
+        ) ||
+          hasUsageProviderSettingsForProvider(toggle.id, usageSettings))
     )
-  }, [isDetecting, noAgentsDetected, detectedIds, signIns, toggles])
+  }, [isDetecting, detectedIds, usageSettings, toggles])
 
-  return { providers, isDetecting, noAgentsDetected }
+  return { providers, isDetecting, noAgentsDetected: noneDetected && providers.length === 0 }
 }

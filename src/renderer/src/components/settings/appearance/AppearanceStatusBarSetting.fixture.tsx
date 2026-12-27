@@ -120,6 +120,11 @@ export const noneInstalled = shot({
   statusBarItems: ['claude', 'codex', ...CHROME],
   rateLimits: NO_USAGE
 })
+export const cursorSignInWithoutCli = shot({
+  detectedAgentIds: [],
+  statusBarItems: ['cursor', ...CHROME],
+  rateLimits: { ...NO_USAGE, cursor: MIXED_LIMITS.cursor, cursorAuthConfigured: true }
+})
 export const onlyAiderInstalled = shot({
   detectedAgentIds: ['aider'],
   statusBarItems: ['claude', ...CHROME],

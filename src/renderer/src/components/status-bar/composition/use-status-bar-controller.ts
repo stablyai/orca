@@ -299,7 +299,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     usageSurface,
     usageMenuFocusHandoff,
     usageMenuOpen,
-    usagePercentageDisplay
+    usagePercentageDisplay,
+    usageSettings
   }
 }
 

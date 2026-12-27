@@ -14,6 +14,7 @@ export type StatusBarUsageView = Pick<
   | 'statusBarUsageMode'
   | 'usageSurface'
   | 'usagePercentageDisplay'
+  | 'usageSettings'
 > & {
   ownerUsage: Pick<StatusBarController['ownerUsage'], 'rateLimits' | 'remoteUnreachable'>
 }
