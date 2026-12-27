@@ -11,7 +11,7 @@ export async function createBackgroundStructuredAgentSession(
   if (created.ok) {
     await (
       await args.ensureHost()
-    ).setSessionTabVisibility(args.envelope.sessionId, false, undefined, {
+    ).tabs.setSessionTabVisibility(args.envelope.sessionId, false, undefined, {
       background: true
     })
   }

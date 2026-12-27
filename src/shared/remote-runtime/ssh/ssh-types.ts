@@ -155,10 +155,7 @@ export type SshTargetAddResult = {
   repoReadoptions: SshRepoReadoption[]
 }
 
-export type SshConfigImportResult = {
-  targets: SshTarget[]
-  repoReadoptions: SshRepoReadoption[]
-}
+export type SshConfigImportResult = { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] }
 
 /** Concrete Host entry from ~/.ssh/config, for pickers that prefill the add-host form. */
 export type SshConfigHostSummary = {
@@ -183,6 +180,8 @@ export type SshConfigHostListResult = {
   newHostCount: number
   matchCount: number
   hasMore: boolean
+  /** Every removed alias Restore brings back, never cut off or filtered; absent from older hosts. */
+  removedAliases?: string[]
 }
 
 /** `refresh` re-reads ~/.ssh/config; filter keystrokes reuse the cached parse. */
@@ -258,6 +257,8 @@ export type SshConnectionState = {
   hostNodeRuntime?: boolean
   /** Which server this host runs; optional so older clients simply ignore it. */
   managedServer?: SshManagedServerStatus
+  /** The environment of that server while this computer still holds projects of the host no move took. */
+  unmovedProjectsServerId?: string
 }
 
 export const SSH_MANAGED_SERVER_PHASES = [
@@ -316,8 +317,10 @@ export type SshManagedServerStatus =
       serving?: SshManagedServerServingNote
       /** Set on the connect that moved this host's projects, when some were linked instead. */
       linked?: SshManagedServerLinkedProject[]
-      /** Set on the connect that moved this host's automations, when its server kept some off. */
-      automationsLeftDisabled?: number
+      /** Automations a move took over and this server kept off; each leaves once turned on or deleted. */
+      automationsLeftDisabled?: string[]
+      /** A move brought unsaved edits that the main window, open since before it, does not show yet. */
+      unsavedEditsAfterRestart?: true
       /**
        * macOS 15+: the SSH session that started this server proved exited, so its terminals may
        * have lost Local Network access (#25934). Absent when unknown, e.g. an older launch.

@@ -98,7 +98,7 @@ async function publishToPhone({
     }
   }
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'serializeTerminalBuffer').mockResolvedValue({
+  vi.spyOn(runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
     data: snapshot.rehydrateSequences + snapshot.snapshotAnsi,
     scrollbackAnsi: snapshot.scrollbackAnsi,
     pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,

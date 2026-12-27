@@ -44,7 +44,7 @@ afterEach(() => {
 })
 
 function runOf(chat: OrcaSessionId): string {
-  return db.createRun({
+  return db.runs.createRun({
     objective: 'work',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
@@ -53,7 +53,7 @@ function runOf(chat: OrcaSessionId): string {
 }
 
 function handOver(runId: string, to: { chat: OrcaSessionId } | { pane: string }): void {
-  db.bindRun({
+  db.runBindings.bindRun({
     runId,
     coordinatorHandle: 'pane' in to ? 'term_next' : null,
     coordinatorPaneKey: 'pane' in to ? to.pane : null,
@@ -140,7 +140,7 @@ it("keeps a closed chat's reply and notice in its Run for the next coordinator",
   tellSender(runtime, db, admitted.message, 'unanswered', 'ended')
 
   handOver(run, { chat: OPEN })
-  expect(db.getUnreadMessages(`run:${run}`).map((mail) => mail.subject)).toEqual([
+  expect(db.inbox.getUnreadMessages(`run:${run}`).map((mail) => mail.subject)).toEqual([
     'Re: Status check',
     'Re: Ready?'
   ])

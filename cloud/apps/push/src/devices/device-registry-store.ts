@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
+import type { EdgeDevice } from '@orca-cloud/push-contract/edge-link-messages'
 import type {
   ApnsEnvironment,
   PushDeviceSummary,
@@ -57,6 +58,17 @@ export class PushDeviceRegistryStore {
 
   // Stable host/device registration IDs preserve desktop references across phone re-registration; only tokens rotate.
   async upsert(input: PushDeviceUpsert): Promise<PushDeviceUpsertResult> {
+    // Lock-free is safe: one read of a live, identical row orders this call before any later change.
+    const current = await this.findByDevice(input.hostFingerprint, input.deviceId)
+    if (
+      current &&
+      !current.dead &&
+      current.platform === input.platform &&
+      current.token === input.token &&
+      current.apnsEnvironment === input.apnsEnvironment
+    ) {
+      return { ok: true, registrationId: current.registrationId }
+    }
     const now = this.now()
     return await this.database.transaction<PushDeviceUpsertResult>(async (transaction) => {
       // deviceId is caller-chosen, so counting and inserting must not interleave
@@ -116,6 +128,28 @@ export class PushDeviceRegistryStore {
     })
   }
 
+  // Every phone of one host as the push edge stores it, versioned by its last change.
+  async exportForEdge(hostFingerprint: string, registrationId?: string): Promise<EdgeDevice[]> {
+    const one = registrationId === undefined ? '' : ' AND registration_id = ?'
+    const rows = await this.database.query(
+      `SELECT registration_id, platform, token, apns_environment, dead_at, updated_at
+       FROM push_devices WHERE host_fingerprint = ?${one} LIMIT ?`,
+      [
+        hostFingerprint,
+        ...(registrationId === undefined ? [] : [registrationId]),
+        PUSH_LIMITS.maxDevicesPerHost
+      ]
+    )
+    return rows.map((row) => ({
+      registrationId: String(row.registration_id),
+      platform: String(row.platform) as PushPlatform,
+      token: String(row.token),
+      ...(row.apns_environment ? { apnsEnvironment: row.apns_environment as ApnsEnvironment } : {}),
+      dead: row.dead_at !== null && row.dead_at !== undefined,
+      version: Number(row.updated_at)
+    }))
+  }
+
   async list(hostFingerprint: string): Promise<PushDeviceSummary[]> {
     const rows = await this.database.query(
       // Bounded by the device-list response limit, so an
@@ -136,7 +170,9 @@ export class PushDeviceRegistryStore {
     hostFingerprint: string,
     registrationIds: readonly string[]
   ): Promise<Map<string, PushDeviceRegistration>> {
-    if (registrationIds.length === 0) return new Map()
+    if (registrationIds.length === 0) {
+      return new Map()
+    }
     const placeholders = registrationIds.map(() => '?').join(', ')
     const rows = await this.database.query(
       `SELECT registration_id, host_fingerprint, device_id, platform, token, apns_environment,
@@ -159,6 +195,19 @@ export class PushDeviceRegistryStore {
               dead_at
        FROM push_devices WHERE registration_id = ?`,
       [registrationId]
+    )
+    return row ? toRegistration(row) : null
+  }
+
+  private async findByDevice(
+    hostFingerprint: string,
+    deviceId: string
+  ): Promise<PushDeviceRegistration | null> {
+    const [row] = await this.database.query(
+      `SELECT registration_id, host_fingerprint, device_id, platform, token, apns_environment,
+              dead_at
+       FROM push_devices WHERE host_fingerprint = ? AND device_id = ?`,
+      [hostFingerprint, deviceId]
     )
     return row ? toRegistration(row) : null
   }

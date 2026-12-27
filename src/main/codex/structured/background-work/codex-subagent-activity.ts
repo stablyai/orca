@@ -4,11 +4,12 @@ import {
   codexCollabHelperLabel,
   readCodexCollabAgentToolCall
 } from '../items/codex-collab-agent-tool-call'
-import type { CodexThreadItem } from '../items/codex-thread-item-identity'
+import { readCodexThreadItem, type CodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   codexSubagentPathLabel,
   codexSubagentPathSegments
 } from '../../../../shared/agent-hook-listener/providers/codex/codex-agent-path'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
 export const CODEX_SUBAGENT_ITEM_TYPE = 'subAgentActivity'
 export const CODEX_TOKEN_USAGE_METHOD = 'thread/tokenUsage/updated'
@@ -23,12 +24,6 @@ export type CodexSubagentActivity = {
 
 function nonEmptyString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
-}
-
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 }
 
 export function readCodexSubagentActivity(item: CodexThreadItem): CodexSubagentActivity | null {
@@ -85,6 +80,22 @@ export function readCodexSubagentAnnouncements(
   return readAnnouncements(item).filter(({ agentThreadId }) => agentThreadId !== primaryThreadId)
 }
 
+/** The helpers a turn spawned, without restoring it. */
+export function announceCodexSpawns(
+  turn: Record<string, unknown>,
+  threadId: string,
+  onSpawn?: (childThreadId: string, turnId: string, item: CodexThreadItem) => void
+): void {
+  for (const raw of onSpawn && Array.isArray(turn.items) ? turn.items : []) {
+    const item = readCodexThreadItem(raw)
+    for (const announcement of item ? readCodexSubagentAnnouncements(item, threadId) : []) {
+      if (announcement.spawned) {
+        onSpawn!(announcement.agentThreadId, String(turn.id), item!)
+      }
+    }
+  }
+}
+
 function readAnnouncements(item: CodexThreadItem): CodexSubagentAnnouncement[] {
   const activity = readCodexSubagentActivity(item)
   if (activity) {
@@ -114,16 +125,16 @@ export type CodexThreadTokenTotal = { threadId: string; totalTokens: number }
 
 /** Totals are cumulative per thread; accept nested and legacy envelope fields. */
 export function readCodexThreadTokenTotal(params: unknown): CodexThreadTokenTotal | null {
-  const root = record(params)
+  const root = asPlainRecord(params)
   if (!root) {
     return null
   }
-  const threadId = nonEmptyString(root.threadId) ?? nonEmptyString(record(root.thread)?.id)
+  const threadId = nonEmptyString(root.threadId) ?? nonEmptyString(asPlainRecord(root.thread)?.id)
   if (!threadId) {
     return null
   }
-  const usage = record(root.tokenUsage)
-  const total = record(usage?.total)?.totalTokens ?? usage?.totalTokens ?? root.totalTokens
+  const usage = asPlainRecord(root.tokenUsage)
+  const total = asPlainRecord(usage?.total)?.totalTokens ?? usage?.totalTokens ?? root.totalTokens
   return typeof total === 'number' && Number.isFinite(total) && total >= 0
     ? { threadId, totalTokens: total }
     : null

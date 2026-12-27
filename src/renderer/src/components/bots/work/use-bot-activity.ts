@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
-import { BOT_WORK_KINDS } from '../../../../../shared/bots/bot-change-scope'
+import { BOT_WORK_KINDS } from '../../../../../shared/bots/core/bot-change-scope'
 import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
 import type { BotActivityRead } from '../../../../../shared/bots/work/bot-activity-schema'
 import type { BotReadAuthority } from '../hosts/bot-read-authority'

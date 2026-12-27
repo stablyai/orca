@@ -45,6 +45,7 @@ export function useMobileNativeChatSendPin(
   tail: {
     pinnedTurn?: () => boolean
     onSendPinned?: () => void
+    onSentRowGone?: (fromEnd: number) => void
     onEndDistance: (fromEnd: number, byReader: boolean) => void
   }
 ): MobileNativeChatSendPin<Scroller> {
@@ -70,6 +71,7 @@ export function useMobileNativeChatSendPin(
         deps.current.onSendPinned?.()
       },
       onSettled: (s) => deps.current.notePlace(s),
+      onGone: (fromEnd) => deps.current.onSentRowGone?.(fromEnd),
       anchorWindow: () => {
         const { rowKeys, keys, first, n } = deps.current.latest.current
         deps.current.setDrawn(drawnStateFor(rowKeys.scope, keys, first, n))

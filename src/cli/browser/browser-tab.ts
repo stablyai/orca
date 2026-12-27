@@ -1,11 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
-import type {
-  BrowserTabAnnotationsResult,
-  BrowserTabCurrentResult,
-  BrowserTabListResult,
-  BrowserTabShowResult,
-  BrowserTabSwitchResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { formatTabAnnotations, formatTabList, formatTabShow } from './browser-format'
@@ -26,11 +20,11 @@ import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './bro
 export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   'open-url': async ({ flags, client, cwd, json }) => {
     const url = getRequiredStringFlag(flags, 'url')
-    let result: RuntimeRpcSuccess<{ browserPageId: string }>
+    let result: RuntimeRpcSuccess<RpcResultByMethod['browser.openUrl']>
     try {
       const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
       const fromTabId = process.env.ORCA_TAB_ID
-      result = await client.call<{ browserPageId: string }>(
+      result = await client.call<RpcResultByMethod['browser.openUrl']>(
         'browser.openUrl',
         { url, worktree, ...(fromTabId ? { fromTabId } : {}) },
         { timeoutMs: 60_000 }
@@ -42,7 +36,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab list': async ({ flags, client, cwd, json }) => {
     const worktree = await getBrowserWorktreeSelector(flags, cwd, client)
-    const result = await client.call<BrowserTabListResult>('browser.tabList', { worktree })
+    const result = await client.call('browser.tabList', { worktree })
     printResult(result, json, (value) =>
       formatTabList(value, {
         showProfile: flags.has('show-profile'),
@@ -53,17 +47,20 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab show': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserTabShowResult>('browser.tabShow', target)
+    const result = await client.call<RpcResultByMethod['browser.tabShow']>(
+      'browser.tabShow',
+      target
+    )
     printResult(result, json, formatTabShow)
   },
   'tab annotations': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserTabAnnotationsResult>('browser.tabAnnotations', target)
+    const result = await client.call('browser.tabAnnotations', target)
     printResult(result, json, formatTabAnnotations)
   },
   'tab current': async ({ flags, client, cwd, json }) => {
     const worktree = await getScopedBrowserWorktreeSelector(flags, cwd, client)
-    const result = await client.call<BrowserTabCurrentResult>('browser.tabCurrent', { worktree })
+    const result = await client.call('browser.tabCurrent', { worktree })
     printResult(result, json, formatTabShow)
   },
   'tab switch': async ({ flags, client, cwd, json }) => {
@@ -75,7 +72,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     // Page ids are globally unique; worktree is optional validation rather than an implicit filter.
     const target = await getBrowserCommandTarget(flags, cwd, client)
     // Focus surfaces the pane only in the current worktree; otherwise the renderer pre-stages it.
-    const result = await client.call<BrowserTabSwitchResult>('browser.tabSwitch', {
+    const result = await client.call('browser.tabSwitch', {
       index,
       page,
       ...(flags.has('focus') ? { focus: true } : {}),
@@ -95,7 +92,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
     const callerTabId = process.env.ORCA_TAB_ID
-    const result = await client.call<{ browserPageId: string }>(
+    const result = await client.call(
       'browser.tabCreate',
       {
         url,
@@ -113,7 +110,7 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   'tab close': async ({ flags, client, cwd, json }) => {
     const index = getPresentNonNegativeIntegerFlag(flags, 'index')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<{ closed: boolean }>('browser.tabClose', {
+    const result = await client.call('browser.tabClose', {
       index,
       ...target
     })

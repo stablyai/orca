@@ -64,19 +64,19 @@ async function startWorker({
 } = {}) {
   const database = new OrchestrationDb(':memory:')
   db = database
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'collect a report',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: 'tab_coordinator:11111111-1111-4111-8111-111111111111'
   })
-  const task = database.createTask({ spec: 'inspect a file', runId: run.id })
-  const { dispatch } = database.createStartingWorkerDispatch({
+  const task = database.tasks.createTask({ spec: 'inspect a file', runId: run.id })
+  const { dispatch } = database.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
     startOptions: {}
   })
-  database.prepareStartingWorkerAuthority({
+  database.workerAuthority.prepareStartingWorkerAuthority({
     dispatchId: dispatch.id,
     handle: HANDLE,
     paneKey: mintStructuredWorkerPaneKey(SESSION),
@@ -87,7 +87,7 @@ async function startWorker({
     effects: [],
     setupState: 'not_applicable'
   })
-  database.markWorkerDispatchReady(dispatch.id)
+  database.workerDispatches.markWorkerDispatchReady(dispatch.id)
 
   const clock = { now: NOW }
   const timers: { run: () => unknown; at: number }[] = []
@@ -145,7 +145,7 @@ async function startWorker({
   const armedStalls = () => stalls.size
   const pendingTimers = () => timers.length
   const mailWorker = (body: string) =>
-    database.insertMessage({
+    database.messages.insertMessage({
       from: 'term_coordinator',
       to: `dispatch:${dispatch.id}`,
       subject: 'More work',
@@ -260,8 +260,14 @@ async function startWorker({
   const record = () => current.store.requireWritableRecord(SESSION)
   const project = () =>
     projectWorkerFleet({
-      rows: database.listWorkerTerminalResources({ dispatchIds: [dispatch.id], limit: 1 }),
-      attentionFacts: database.getWorkerAttentionFactsForDispatches([dispatch.id], NOW),
+      rows: database.terminalListing.listWorkerTerminalResources({
+        dispatchIds: [dispatch.id],
+        limit: 1
+      }),
+      attentionFacts: database.terminalListing.getWorkerAttentionFactsForDispatches(
+        [dispatch.id],
+        NOW
+      ),
       statuses: [],
       observeSession: createSessionWorkerLivenessReader(database, [], undefined, {
         includeResumeGuidance: true
@@ -272,7 +278,7 @@ async function startWorker({
   const readReports = async () => {
     await new Promise<void>((resolve) => setImmediate(resolve))
     await Promise.all(reports)
-    return database
+    return database.runDeliveries
       .getUnreadRunMailbox(run.id, 20, ['escalation'])
       .map(({ payload }) => JSON.parse(payload ?? 'null'))
   }
@@ -358,9 +364,11 @@ it('reports the same interrupted request once and offers in-place resume after t
   })
 
   const resumed = await worker.resume()
-  expect(worker.database.getDispatchContextById(worker.dispatch.id)?.task_id).toBe(worker.task.id)
+  expect(worker.database.dispatches.getDispatchContextById(worker.dispatch.id)?.task_id).toBe(
+    worker.task.id
+  )
   expect(activeProviderContext(worker.record()).head?.handle.nativeId).toBe(linkedThread)
-  worker.database.completeDispatch(worker.dispatch.id)
+  worker.database.dispatchCompletion.completeDispatch(worker.dispatch.id)
   await worker.current.host.handleAdapterEvent({ ...worker.exit, ...resumed })
   expect(await worker.readReports()).toHaveLength(1)
 })
@@ -383,19 +391,19 @@ it('allows a Task retry when a usage-limited chat closes and its exit report rol
     database.db.exec('DROP TRIGGER fail_exit_report')
   }
 
-  expect(database.getDispatchContextById(dispatch.id)).toMatchObject({
+  expect(database.dispatches.getDispatchContextById(dispatch.id)).toMatchObject({
     status: 'failed',
     termination_reason: 'operator_close'
   })
-  expect(database.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
-  expect(database.getTask(task.id)?.status).toBe('ready')
+  expect(database.workerDispatches.getWorkerDispatch(dispatch.id)?.state).toBe('failed')
+  expect(database.tasks.getTask(task.id)?.status).toBe('ready')
   expect(readWorkerPresence(database, dispatch.id)).toMatchObject({
     presence: 'gone',
     report: expect.any(String)
   })
   expect(deps.notify).not.toHaveBeenCalled()
   expect(worker.armedStalls()).toBe(0)
-  const retry = database.createStartingWorkerDispatch({
+  const retry = database.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 10,
     taskId: task.id,
@@ -422,9 +430,9 @@ it('keeps owing the reminder when storing it fails, and sends it once storage re
   const worker = await startWorker({ autoContinue: { enabled: true } })
   await worker.finishAtUsageLimit()
   expect(await worker.readReports()).toHaveLength(1)
-  const insert = worker.database.insertMessage.bind(worker.database)
+  const insert = worker.database.messages.insertMessage.bind(worker.database.messages)
   let failures = 1
-  worker.database.insertMessage = (message) => {
+  worker.database.messages.insertMessage = (message) => {
     if (failures > 0) {
       failures -= 1
       throw new Error('database or disk is full')
@@ -440,8 +448,10 @@ it('keeps owing the reminder when storing it fails, and sends it once storage re
 
 it('leaves an in-flight worker-stop to settle its own stop when a person closes the chat', async () => {
   const worker = await startWorker()
-  worker.database.beginWorkerStop(worker.dispatch.id, RUNTIME)
+  worker.database.workerStops.beginWorkerStop(worker.dispatch.id, RUNTIME)
   await worker.current.host.close(SESSION, 'user-close')
   expect(await worker.readReports()).toEqual([])
-  expect(worker.database.getWorkerDispatch(worker.dispatch.id)?.state).toBe('stopping')
+  expect(worker.database.workerDispatches.getWorkerDispatch(worker.dispatch.id)?.state).toBe(
+    'stopping'
+  )
 })

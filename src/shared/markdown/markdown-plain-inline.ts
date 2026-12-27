@@ -1,7 +1,9 @@
 import {
   classifyDelimiter,
+  execAt,
   findDunderEnd,
   indexCodeSpans,
+  matchAngleToken,
   resolveDelimiters,
   type InlineToken
 } from './markdown-plain-delimiters'
@@ -10,9 +12,6 @@ import {
 const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
-const BR_TAG = /<br\s*\/?>/iy
-const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
-const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
 const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
@@ -30,10 +29,6 @@ const closeIndexOf = (rawClose: number) => (rawClose < 0 ? ~rawClose : rawClose)
 
 type ParenMeta = { close: number; afterSpace: number; angle: boolean }
 type ParenFrame = { open: number; content: boolean; space: number; afterSpace: number }
-function execAt(regex: RegExp, text: string, index: number): RegExpExecArray | null {
-  regex.lastIndex = index
-  return regex.exec(text)
-}
 function scanRunEnd(text: string, start: number, ch: string): number {
   let end = start
   while (end < text.length && text[end] === ch) {
@@ -133,6 +128,7 @@ export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
   const text = source.includes('\n') ? source.split('\n').join(' ') : source
   const codeSpans = indexCodeSpans(text)
+  const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
   const { closeBracket } = links
   let lastStopIndex = closeBracket.size > 0 ? text.lastIndexOf(')') : -1
@@ -194,13 +190,10 @@ export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string
       }
     }
     if (ch === '<') {
-      const match =
-        execAt(BR_TAG, text, index) ??
-        execAt(SLACK_LABELED_LINK, text, index) ??
-        execAt(AUTOLINK, text, index)
-      if (match) {
-        tokens.push(match[1] !== undefined ? match[1].trim() : ' ')
-        index += match[0].length
+      const angle = matchAngleToken(text, index, lastCommentClose)
+      if (angle) {
+        tokens.push(angle.replacement)
+        index = angle.end
         continue
       }
     }

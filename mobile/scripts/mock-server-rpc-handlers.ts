@@ -9,7 +9,10 @@ import {
 } from '../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import type { TerminalQuickCommand } from '../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import { handleMockFilePreviewRequest } from './mock-server-file-preview-data'
-import { handleMockForkedChatsRequest } from './mock-server-forked-chats-scenario'
+import {
+  handleMockForkedChatsRequest,
+  resetMockForkedChatsState
+} from './mock-server-forked-chats-scenario'
 import { handleMockGitRequest, resetMockGitState } from './mock-server-git-state'
 import { handleMockHostMetadataRequest } from './mock-server-host-metadata-rpc'
 import { handleMockAccountRequest, resetMockAccountSubscriptions } from './mock-server-account-rpc'
@@ -66,6 +69,7 @@ export function resetMockHostState(): void {
   resetMockAccountSubscriptions()
   resetMockAccountState()
   resetMockNativeChatState()
+  resetMockForkedChatsState()
 }
 
 export type RpcRequest = {
@@ -300,6 +304,18 @@ export function handleRequest(
       const id = selector.startsWith('id:') ? selector.slice(3) : selector
       fakeWorktrees = fakeWorktrees.map((w) => ({ ...w, isActive: w.worktreeId === id }))
       respond(success(request.id, { ok: true }))
+      break
+    }
+
+    case 'worktree.rm': {
+      // No default: a delete that names no workspace must fail here, not take the active one.
+      const selector = request.params?.worktree
+      if (!fakeWorktrees.some((worktree) => `id:${worktree.worktreeId}` === selector)) {
+        respond(error(request.id, 'selector_not_found', 'No such workspace'))
+        break
+      }
+      fakeWorktrees = fakeWorktrees.filter((worktree) => `id:${worktree.worktreeId}` !== selector)
+      respond(success(request.id, { removed: true }))
       break
     }
 

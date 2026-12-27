@@ -21,6 +21,7 @@ import {
 } from '../../markdown/claude-insight-quotes'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
+import { nativeChatReplyQuoteOf } from '../input/quotes/native-chat-reply-quote'
 import { showSlackCodeEscapes } from '../../connectors/slack-message-markup'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
@@ -60,11 +61,16 @@ export function nativeChatFindSource(message: NativeChatMessage): string | null 
   ) {
     return null
   }
-  const raw =
+  let text =
     message.drawnMarkdown ??
     agentMessageDisplayText(message.blocks, message.from, message.shortened) ??
     nativeChatMessageCopyText(message)
-  const text = message.role === 'user' && !message.from ? stripNativeChatAttachmentTokens(raw) : raw
+  if (message.role === 'user' && !message.from) {
+    if (!message.asker && message.drawnMarkdown === undefined) {
+      text = nativeChatReplyQuoteOf(text)?.rest ?? text
+    }
+    text = stripNativeChatAttachmentTokens(text)
+  }
   return text.trim() ? text : null
 }
 

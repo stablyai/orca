@@ -14,7 +14,7 @@ import type {
 } from './mailbox-pointer-state'
 import type { OrchestrationMailboxPointerHolds } from './mailbox-pointer-holds'
 import type { WriteSettlement } from '../../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
-import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { DeferredPointerComposerState } from '../../../terminal/input/agent-composer-draft-reader'
 
 const MAX_UNREADABLE_DEFERRED_RESUMES = 15
@@ -189,9 +189,9 @@ export function submitOrchestrationMailboxPointer(
         }
         preserveAmbiguousDelivery = true
         const db = deps.getDb()
-        if (db?.markMailboxPointerEnterAttempted(messageIds, reservationTarget)) {
+        if (db?.mailboxPointers.markMailboxPointerEnterAttempted(messageIds, reservationTarget)) {
           expectedPhase = MAILBOX_POINTER_ENTER_ATTEMPTED
-        } else if (db?.areUnreadMessages(input.mailboxHandle, messageIds) !== false) {
+        } else if (db?.inbox.areUnreadMessages(input.mailboxHandle, messageIds) !== false) {
           // Unread mail lost its claim to an earlier Enter or a release; read mail still gets its Enter.
           return
         }
@@ -244,7 +244,11 @@ export function submitOrchestrationMailboxPointer(
       if (finalizeReservation) {
         if (clearAndRedrive) {
           try {
-            deps.getDb()?.releaseMailboxPointerEnter(messageIds, reservationTarget, [expectedPhase])
+            deps
+              .getDb()
+              ?.mailboxPointers.releaseMailboxPointerEnter(messageIds, reservationTarget, [
+                expectedPhase
+              ])
           } catch {
             // Runtime teardown can close the DB while this delayed submit is settling.
             rollbackPersisted = false
@@ -254,11 +258,16 @@ export function submitOrchestrationMailboxPointer(
             // Submitted, or left in the same terminal with no redrive: that terminal took it.
             deps
               .getDb()
-              ?.settleMailboxPointerEnter(messageIds, reservationTarget, [expectedPhase], {
-                taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
-                // A refused Enter, or one left in the prompt, starts no turn.
-                inTurn: submitted && !releaseWithoutRedrive
-              })
+              ?.mailboxPointers.settleMailboxPointerEnter(
+                messageIds,
+                reservationTarget,
+                [expectedPhase],
+                {
+                  taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
+                  // A refused Enter, or one left in the prompt, starts no turn.
+                  inTurn: submitted && !releaseWithoutRedrive
+                }
+              )
           } catch {
             // A surviving pending row is revalidated against live agent state after restart.
           }

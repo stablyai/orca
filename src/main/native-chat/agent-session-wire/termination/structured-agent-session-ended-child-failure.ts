@@ -1,4 +1,3 @@
-import type { StructuredAgentSessionChildExitContext } from './structured-agent-session-child-exit'
 import {
   agentSessionFailureFact,
   type SubmissionRejectionFact
@@ -40,15 +39,6 @@ export function structuredAgentSessionEndedChildFailure(
   ended: StructuredAgentSessionEndedChild
 ): StructuredAgentSessionStartFailureCause | null {
   return ended.endedBeforeAcquire ? null : ENDED_CHILD_FAILURE[ended.cause](ended)
-}
-
-export function logExitFailure(
-  context: Pick<StructuredAgentSessionChildExitContext, 'logger'>,
-  sessionId: string,
-  scope: string,
-  error: unknown
-): void {
-  context.logger.warn('settling a provider exit did not finish', { scope, sessionId, error })
 }
 
 const FAILED_CLOSE_KINDS = new Set<string>(['hostFault', 'hostDiskFull', 'pluginInputRequired'])

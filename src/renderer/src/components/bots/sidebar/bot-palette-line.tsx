@@ -12,7 +12,7 @@ import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusI
 import { useBotWorkspaceActivityStatus } from '../home-chat/use-bot-home-status'
 import { HighlightedText } from '@/components/worktree-jump/rows/worktree-jump-palette-row-content'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupStatus } from '../../../../../shared/bots/groups/bot-group-status'
 import { foldBotStatus } from '../../../../../shared/bots/sidebar/bot-row-status'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
@@ -22,7 +22,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotGroupTabIcon } from '../groups/BotGroupTabIcon'
 import { selectBotGroupRowLine } from './rows/bot-row-activity-line'
-import { BotRowLineText, useBotRowLine } from '../BotRowActivityLine'
+import { BotRowLineText, useBotRowLine } from './rows/BotRowActivityLine'
 import { BotUpNextCount } from '../automations/BotUpNextCount'
 
 /** Which bot servers are unreachable, as one string so a catalog rebuilds only when that changes. */

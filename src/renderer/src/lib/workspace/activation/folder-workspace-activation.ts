@@ -121,7 +121,7 @@ function activateAndRevealFolderWorkspaceInternal(
   ) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
-  signalWorkspaceActivation()
+  signalWorkspaceActivation(workspaceKey)
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }

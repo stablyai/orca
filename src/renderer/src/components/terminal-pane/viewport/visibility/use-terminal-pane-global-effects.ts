@@ -23,7 +23,7 @@ import {
   forgetHiddenWorktreeSurface,
   noteWorktreeSurfaceVisibility
 } from '@/lib/pane-manager/terminal-rendering/hidden-worktree-webgl-budget'
-import { activePaneIsCoveredByNativeChat } from '../../chat/native-chat-covered-pane'
+import { activePaneIsCoveredByNativeChat } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
 import {
   canLightResumePaneRendering,
   finishHiddenPanePrewarm,

@@ -29,7 +29,7 @@ export async function handleLegacyAsk(args: {
     if (!params.to) {
       throw new OrchestrationError('invalid_argument', 'Legacy ask requires --to.')
     }
-    if (!db.isLegacyCoordinatorDeliveryTarget(dispatch.run_id, params.to)) {
+    if (!db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(dispatch.run_id, params.to)) {
       throw new OrchestrationError(
         'request_mismatch',
         `Terminal ${params.to} is not a retained coordinator for this legacy Dispatch.`
@@ -41,7 +41,7 @@ export async function handleLegacyAsk(args: {
   let questionId = params.resume
   let duplicate = true
   if (questionId) {
-    const question = db.getQuestion(questionId)
+    const question = db.questions.getQuestion(questionId)
     if (!question || question.dispatch_id !== dispatch.id) {
       throw new OrchestrationError(
         'question_not_found',
@@ -57,10 +57,13 @@ export async function handleLegacyAsk(args: {
       options: options.map(normalizeLegacyText),
       recipient
     })
-    const priorReceipt = db.getLegacyOperationReceipt(principal.id, operation.key)
+    const priorReceipt = db.legacyWorkerCompletions.getLegacyOperationReceipt(
+      principal.id,
+      operation.key
+    )
     let existingQuestionId: string | undefined
     if (!priorReceipt) {
-      const matches = db.findLegacyQuestionsBySemanticIdentity({
+      const matches = db.legacyQuestions.findLegacyQuestionsBySemanticIdentity({
         principalId: principal.id,
         question,
         options,
@@ -87,7 +90,7 @@ export async function handleLegacyAsk(args: {
       }
       existingQuestionId = pending[0]?.question.message_id
     }
-    const committed = db.commitLegacyAskOperation({
+    const committed = db.legacyAsks.commitLegacyAskOperation({
       question,
       principalId: principal.id,
       operationKey: operation.key,
@@ -122,7 +125,7 @@ export async function handleLegacyAsk(args: {
 
   const deadline = Date.now() + timeoutMs
   while (true) {
-    const current = db.getQuestion(questionId as string)
+    const current = db.questions.getQuestion(questionId as string)
     if (!current || current.status === 'closed') {
       throw new OrchestrationError(
         'dispatch_inactive',

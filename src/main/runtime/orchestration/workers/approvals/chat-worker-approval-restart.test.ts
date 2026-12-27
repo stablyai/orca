@@ -69,13 +69,13 @@ async function answerThenAdopt(
 ) {
   const database = new OrchestrationDb(':memory:')
   db = database
-  const run = database.createRun({
+  const run = database.runs.createRun({
     objective: 'build',
     coordinatorHandle: 'term_coordinator',
     coordinatorPaneKey: null
   })
-  const task = database.createTask({ runId: run.id, spec: 'clean the build' })
-  const dispatch = database.createDispatchContext({
+  const task = database.tasks.createTask({ runId: run.id, spec: 'clean the build' })
+  const dispatch = database.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: WORKER,
     creator: { kind: 'system' },
@@ -126,7 +126,7 @@ async function answerThenAdopt(
     notify,
     signal: new AbortController().signal
   }).adopt()
-  const row = database.getMessageById(approvalReportId(dispatch.id, PROMPT_ID, 'closed'))
+  const row = database.inbox.getMessageById(approvalReportId(dispatch.id, PROMPT_ID, 'closed'))
   return row ? readApprovalReport(row) : null
 }
 

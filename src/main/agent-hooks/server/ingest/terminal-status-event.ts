@@ -60,16 +60,32 @@ export function speaksForRunningProgram(event: TerminalStatusEvent): boolean {
   )
 }
 
-/** OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation. */
+/** The row a terminal report writes; `previous` is absent when it replaces an ended agent's. */
 export function payloadForRow(
-  event: TerminalStatusEvent,
-  recorded: EnrichedAgentHookEventPayload | undefined
+  { fromProgramStatus, payload }: TerminalStatusEvent,
+  recorded: EnrichedAgentHookEventPayload | undefined,
+  previous: EnrichedAgentHookEventPayload | undefined
 ): ParsedAgentStatusPayload {
-  return event.fromProgramStatus === true &&
-    event.payload.agentType === 'opencode' &&
-    recorded?.payload.agentType === 'opencode2'
-    ? { ...event.payload, agentType: 'opencode2' }
-    : event.payload
+  if (fromProgramStatus !== true) {
+    return payload
+  }
+  // OSC 7501 names OpenCode 2 `opencode`; the row its hook or launch named keeps the generation.
+  if (payload.agentType === 'opencode' && recorded?.payload.agentType === 'opencode2') {
+    return { ...payload, agentType: 'opencode2' }
+  }
+  // Copilot's reports name no prompt or tool, so a row they take over mid-turn keeps the hooks'.
+  if (
+    payload.agentType === 'copilot' &&
+    previous?.payload.agentType === 'copilot' &&
+    previous.payload.state !== 'done'
+  ) {
+    const { prompt, toolName, toolInput } = previous.payload
+    // A waiting row's tool may be the one just approved; Escape's idle report ends the turn's tool.
+    return payload.state === 'waiting' || payload.sessionBoundary === true
+      ? { ...payload, prompt }
+      : { ...payload, prompt, toolName, toolInput }
+  }
+  return payload
 }
 
 /** OpenCode 1 run loads hooks in-process; a hook during the command owns its status. */
@@ -116,10 +132,11 @@ export function repeatedRow(
     : undefined
 }
 
-/** What the row keeps that no terminal report carries: its provider session and main agent. */
+/** What the row keeps that no terminal report carries: its provider session, main agent and input box reading. */
 export function preservedRowIdentity({ payload, previous, newRun }: TerminalReport): {
   providerSession: EnrichedAgentHookEventPayload['providerSession']
   mainAgent: ParsedAgentStatusPayload['mainAgent']
+  composerDraft: boolean | undefined
 } {
   // Terminal status carries no provider session; retain eligible cached identity without treating unknown as a mismatch (#10630).
   const claimedAgentType =
@@ -142,5 +159,7 @@ export function preservedRowIdentity({ payload, previous, newRun }: TerminalRepo
     (previous?.payload.mainAgent && previous.payload.state === payload.state && sameAgent
       ? previous.payload.mainAgent
       : undefined)
-  return { providerSession, mainAgent }
+  // Pi reports its input box only when it changes, so losing the reading here would lose it for good.
+  const composerDraft = sameAgent && !newRun ? previous?.payload.composerDraft : undefined
+  return { providerSession, mainAgent, composerDraft }
 }

@@ -6,13 +6,13 @@ import {
 } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { assignWorkspaceSessionPartition } from '../../terminal-topology/pane-ownership/terminal-topology-membership'
-import type { PartitionHeldLayout } from '../workspace-sessions/held-layouts'
-import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-runtime'
+import type { HeldLayoutsPoint } from '../workspace-sessions/held-layouts'
+import type { PrimaryStateWriteOperationsRuntime } from './primary-state-write-context'
 
 export type PartitionRefSnapshot = {
   local: WorkspaceSessionState
   remote: Map<WorkspaceSessionPartitionId, WorkspaceSessionState>
-  held: Map<WorkspaceSessionPartitionId, PartitionHeldLayout>
+  held: HeldLayoutsPoint
 }
 
 export function capturePartitionRefs(
@@ -31,7 +31,7 @@ export function capturePartitionRefs(
       }
     }
   }
-  return { local: runtime.state.workspaceSession, remote, held: new Map(runtime.heldLayouts) }
+  return { local: runtime.state.workspaceSession, remote, held: runtime.heldLayouts.point() }
 }
 
 export function partitionRefsChanged(
@@ -47,15 +47,7 @@ export function partitionRefsChanged(
       return true
     }
   }
-  if (runtime.heldLayouts.size !== before.held.size) {
-    return true
-  }
-  for (const [hostId, views] of before.held) {
-    if (runtime.heldLayouts.get(hostId) !== views) {
-      return true
-    }
-  }
-  return false
+  return runtime.heldLayouts.changedSince(before.held)
 }
 
 export function restorePartitionRefs(
@@ -72,10 +64,7 @@ export function restorePartitionRefs(
       invalidateCachedSessionRefs(hostId)
     }
   }
-  runtime.heldLayouts.clear()
-  for (const [hostId, views] of before.held) {
-    runtime.heldLayouts.set(hostId, views)
-  }
+  runtime.heldLayouts.rewind(before.held)
 }
 
 export function invalidateChangedPartitionRefs(
