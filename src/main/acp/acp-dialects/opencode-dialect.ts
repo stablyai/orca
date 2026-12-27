@@ -198,8 +198,8 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
 }
 
 /** Splits a CLI-style `model#variant` choice onto the listed base model and effort.
- *  A listed id that contains `#`, an unlisted base model, or a variant a model's known
- *  effort list rejects stays untouched. */
+ *  A listed id that contains `#`, an unlisted base model, or a variant a probed model does not
+ *  list stays untouched. Only an unprobed row keeps the variant for the live menu to confirm. */
 const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, listed) => {
   const model = saved.model
   if (!model || listed.some(({ id }) => id === model)) {
@@ -211,7 +211,8 @@ const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, lis
   }
   const base = listed.find(({ id }) => id === model.slice(0, hash))
   const variant = model.slice(hash + 1)
-  if (!base || (base.efforts.length > 0 && !base.efforts.some(({ value }) => value === variant))) {
+  const probed = base?.effortsKnown !== false
+  if (!base || (probed && !base.efforts.some(({ value }) => value === variant))) {
     return null
   }
   return { ...saved, model: base.id, effort: saved.effort ?? variant }

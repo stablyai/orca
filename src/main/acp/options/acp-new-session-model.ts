@@ -97,8 +97,13 @@ export async function restoreReplacementModel(
   }
   if (targetEffort !== undefined) {
     // The switched model's live menu decides; the listed efforts only stand in without one.
+    // An effort split off a saved `model#variant` (no pinned effort of its own) must be offered
+    // live, so a variant the model does not run fails closed instead of restoring without it.
     const offered = options.offersEffort(targetEffort)
-    if (options.refusesEffort(targetEffort) || (!offered && listedRefusesEffort)) {
+    if (
+      options.refusesEffort(targetEffort) ||
+      (!offered && (listedRefusesEffort || pinnedEffort === undefined))
+    ) {
       throw unavailable()
     }
     if (offered && options.read().current.effort !== targetEffort) {

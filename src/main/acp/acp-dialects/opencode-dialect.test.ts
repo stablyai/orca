@@ -48,6 +48,12 @@ const OPENCODE_LISTED_MODELS: AgentSessionModelOption[] = [
     effortsKnown: false
   },
   {
+    id: 'openai/gpt-5.3-codex-no-effort',
+    label: 'GPT-5.3 Codex (No effort)',
+    isDefault: false,
+    efforts: []
+  },
+  {
     id: 'custom/model#v1',
     label: 'Custom Model #v1',
     isDefault: false,
@@ -96,6 +102,97 @@ async function readRestingOptions(
     IN_PROCESS_OPTIONS_READER,
     { records: null }
   )
+}
+
+async function runOpencodeRestore(
+  savedModel: string,
+  {
+    savedEffort,
+    startModel = 'anthropic/claude-sonnet-4-5',
+    effortMenu = true
+  }: { savedEffort?: string; startModel?: string; effortMenu?: boolean } = {},
+  writes: [string, string][] = []
+) {
+  const spec = acpLaunchSpecFor('opencode')!
+  let serverModel = startModel
+  let serverEffort = 'default'
+  const makeConfig = (model: string, effort: string): SessionConfigOption[] => {
+    const config: SessionConfigOption[] = [
+      {
+        id: 'model',
+        name: 'Model',
+        category: 'model',
+        type: 'select',
+        currentValue: model,
+        options: [
+          { value: 'anthropic/claude-sonnet-4-5', name: 'Claude Sonnet 4.5' },
+          { value: 'openai/gpt-5.3-codex', name: 'GPT-5.3 Codex' }
+        ]
+      },
+      {
+        id: 'thought_level',
+        name: 'Reasoning effort',
+        category: 'thought_level',
+        type: 'select',
+        currentValue: effort,
+        options:
+          model === 'openai/gpt-5.3-codex'
+            ? [
+                { value: 'default', name: 'Default' },
+                { value: 'low', name: 'Low' },
+                { value: 'high', name: 'High' }
+              ]
+            : [
+                { value: 'default', name: 'Default' },
+                { value: 'low', name: 'Low' }
+              ]
+      }
+    ]
+    return effortMenu ? config : config.filter((option) => option.id !== 'thought_level')
+  }
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession({ configOptions: makeConfig(serverModel, serverEffort) }, 'new')
+  const rawConnection = {
+    exited: false,
+    closed: false,
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push([configId, value])
+      if (configId === 'model') {
+        serverModel = value
+        serverEffort = 'default'
+      } else if (configId === 'thought_level') {
+        serverEffort = value
+      }
+      return { configOptions: makeConfig(serverModel, serverEffort) }
+    },
+    setModel: async () => ({})
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double for replacement model writes.
+  const connection = rawConnection as unknown as AcpStructuredConnection
+  const rawLaunch = {
+    spec,
+    intendedOptions: { model: savedModel, ...(savedEffort ? { effort: savedEffort } : {}) }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel reads only spec, intendedOptions, and resume.
+  const launch = rawLaunch as unknown as AcpStructuredLaunch
+  const write = (key: 'model' | 'effort', value: string) =>
+    applyAcpSessionOption(
+      { spec, connection, options },
+      { key, value },
+      { agent: 'opencode', timeoutMs: 5_000 }
+    )
+  const restored = await restoreReplacementModel(
+    {
+      launch,
+      connection,
+      options,
+      deps: {},
+      signal: new AbortController().signal
+    },
+    { record: () => undefined },
+    write
+  )
+  return { restored, writes, current: options.read().current }
 }
 
 describe('OPENCODE_ACP_DIALECT listedSelection', () => {
@@ -194,6 +291,12 @@ describe('OPENCODE_ACP_DIALECT listedSelection', () => {
     expect(unsupportedVariant.current.model).toBe('openai/gpt-5.3-codex#bogus')
     expect(unsupportedVariant.current.effort).toBeUndefined()
 
+    const probedNoEffort = await readRestingOptions('opencode', spec, {
+      model: 'openai/gpt-5.3-codex-no-effort#high'
+    })
+    expect(probedNoEffort.current.model).toBe('openai/gpt-5.3-codex-no-effort#high')
+    expect(probedNoEffort.current.effort).toBeUndefined()
+
     const trailingHash = await readRestingOptions('opencode', spec, {
       model: 'openai/gpt-5.3-codex#'
     })
@@ -206,89 +309,7 @@ describe('OPENCODE_ACP_DIALECT listedSelection', () => {
   })
 
   it('restores a saved model#variant on replacement session open and rejects an unsupported variant', async () => {
-    const spec = acpLaunchSpecFor('opencode')!
-    const makeConfig = (model: string, effort: string): SessionConfigOption[] => [
-      {
-        id: 'model',
-        name: 'Model',
-        category: 'model',
-        type: 'select',
-        currentValue: model,
-        options: [
-          { value: 'anthropic/claude-sonnet-4-5', name: 'Claude Sonnet 4.5' },
-          { value: 'openai/gpt-5.3-codex', name: 'GPT-5.3 Codex' }
-        ]
-      },
-      {
-        id: 'thought_level',
-        name: 'Reasoning effort',
-        category: 'thought_level',
-        type: 'select',
-        currentValue: effort,
-        options:
-          model === 'openai/gpt-5.3-codex'
-            ? [
-                { value: 'default', name: 'Default' },
-                { value: 'low', name: 'Low' },
-                { value: 'high', name: 'High' }
-              ]
-            : [
-                { value: 'default', name: 'Default' },
-                { value: 'low', name: 'Low' }
-              ]
-      }
-    ]
-
-    const runRestore = async (savedModel: string) => {
-      let serverModel = 'anthropic/claude-sonnet-4-5'
-      let serverEffort = 'default'
-      const writes: [string, string][] = []
-      const options = new AcpStructuredOptions(spec.dialect)
-      options.adoptSession({ configOptions: makeConfig(serverModel, serverEffort) }, 'new')
-      const rawConnection = {
-        exited: false,
-        closed: false,
-        setConfigOption: async (configId: string, value: string) => {
-          writes.push([configId, value])
-          if (configId === 'model') {
-            serverModel = value
-            serverEffort = 'default'
-          } else if (configId === 'thought_level') {
-            serverEffort = value
-          }
-          return { configOptions: makeConfig(serverModel, serverEffort) }
-        },
-        setModel: async () => ({})
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double for replacement model writes.
-      const connection = rawConnection as unknown as AcpStructuredConnection
-      const rawLaunch = {
-        spec,
-        intendedOptions: { model: savedModel }
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel reads only spec, intendedOptions, and resume.
-      const launch = rawLaunch as unknown as AcpStructuredLaunch
-      const write = (key: 'model' | 'effort', value: string) =>
-        applyAcpSessionOption(
-          { spec, connection, options },
-          { key, value },
-          { agent: 'opencode', timeoutMs: 5_000 }
-        )
-      const restored = await restoreReplacementModel(
-        {
-          launch,
-          connection,
-          options,
-          deps: {},
-          signal: new AbortController().signal
-        },
-        { record: () => undefined },
-        write
-      )
-      return { restored, writes, current: options.read().current }
-    }
-
-    const result = await runRestore('openai/gpt-5.3-codex#high')
+    const result = await runOpencodeRestore('openai/gpt-5.3-codex#high')
     expect(result.restored).toBe('openai/gpt-5.3-codex')
     expect(result.writes).toEqual([
       ['model', 'openai/gpt-5.3-codex'],
@@ -296,8 +317,40 @@ describe('OPENCODE_ACP_DIALECT listedSelection', () => {
     ])
     expect(result.current).toMatchObject({ model: 'openai/gpt-5.3-codex', effort: 'high' })
 
-    await expect(runRestore('openai/gpt-5.3-codex#bogus')).rejects.toBeInstanceOf(
+    await expect(runOpencodeRestore('openai/gpt-5.3-codex#bogus')).rejects.toBeInstanceOf(
       AgentSessionStartFailure
     )
+  })
+
+  it('lets an explicit saved effort win over the model#variant on replacement restore', async () => {
+    const result = await runOpencodeRestore('openai/gpt-5.3-codex#high', { savedEffort: 'low' })
+    expect(result.restored).toBe('openai/gpt-5.3-codex')
+    expect(result.writes).toEqual([
+      ['model', 'openai/gpt-5.3-codex'],
+      ['thought_level', 'low']
+    ])
+    expect(result.current).toMatchObject({ model: 'openai/gpt-5.3-codex', effort: 'low' })
+  })
+
+  it('fails closed when the switched model exposes no effort menu for a saved #variant', async () => {
+    for (const savedModel of ['openai/gpt-5.3-codex#high', 'openai/gpt-5.3-codex#bogus']) {
+      // Target is not current yet, so its listed row is unprobed; the live menu still has to offer it.
+      const fromOtherModel: [string, string][] = []
+      await expect(
+        runOpencodeRestore(savedModel, { effortMenu: false }, fromOtherModel)
+      ).rejects.toBeInstanceOf(AgentSessionStartFailure)
+      expect(fromOtherModel).toEqual([['model', 'openai/gpt-5.3-codex']])
+
+      // Already on the target: its listed row is probed empty and nothing is written.
+      const onTarget: [string, string][] = []
+      await expect(
+        runOpencodeRestore(
+          savedModel,
+          { effortMenu: false, startModel: 'openai/gpt-5.3-codex' },
+          onTarget
+        )
+      ).rejects.toBeInstanceOf(AgentSessionStartFailure)
+      expect(onTarget).toEqual([])
+    }
   })
 })
