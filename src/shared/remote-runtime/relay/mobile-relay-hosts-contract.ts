@@ -71,8 +71,14 @@ export type MobileRelayServerWorktreeRow = Record<string, unknown> & {
 /** coarseActivity: a snapshot poll. retryTooLarge: read a server marked too large once more. */
 export type RelayHostWorktreesOptions = { coarseActivity?: true; retryTooLarge?: true }
 
+export function catalogRuntimeId(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 && value.length <= 128 ? value : undefined
+}
+
 export type MobileRelayHostWorktreesResult = {
   worktrees: MobileRelayServerWorktreeRow[] | null
+  /** Process that supplied this snapshot. The outer RPC envelope names the relaying desktop. */
+  relayRuntimeId?: string
   /** The server's rows no longer fit one reply; the desktop stops reading them until its epoch changes. */
   tooLarge?: true
 }

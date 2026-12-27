@@ -177,7 +177,8 @@ function onlyMatch(found: readonly LocalTriggerRef[], written: string, none: str
 function personRef(host: TelegramActionHost, links: readonly Link[], written: string) {
   const handle = normalizeTelegramUsername(written).toLowerCase()
   const name = written.toLowerCase()
-  const people = links.flatMap(({ id }) => host.stateStore.listPeople(id))
+  // No rule starts on another bot's message.
+  const people = links.flatMap(({ id }) => host.stateStore.listPeople(id).filter((p) => !p.app))
   return onlyMatch(
     people
       .filter(

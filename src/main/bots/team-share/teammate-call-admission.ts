@@ -12,7 +12,19 @@ import {
   writesHostTabList,
   writesNamedTabList
 } from './teammate-rules'
-import { botLinearWorkspaces, botSlackApps } from '#shared/bot-types'
+import {
+  botDiscordServers,
+  botLarkApps,
+  botLinearWorkspaces,
+  botSlackApps,
+  botTeamsCompanies,
+  botTelegramBots,
+  type Bot
+} from '#shared/bot-types'
+import {
+  CONNECTOR_SOURCES,
+  type ConnectorSource
+} from '#shared/connectors/external-conversation-link'
 import { botOfSession } from '../chats/bot-session-tabs'
 import { webhookAgentOf } from '../../runtime/rpc/methods/bots/composio/composio-ingress'
 import {
@@ -53,9 +65,55 @@ const NamedAgent = lazyZodSchema(() =>
     botToken: z.unknown().optional(),
     callerSessionId: z.string().optional().catch(undefined),
     workspaceId: z.string().optional().catch(undefined),
-    teamId: z.string().optional().catch(undefined)
+    teamId: z.string().optional().catch(undefined),
+    guildId: z.string().optional().catch(undefined),
+    companyId: z.string().optional().catch(undefined),
+    telegramBotId: z.string().optional().catch(undefined),
+    appId: z.string().optional().catch(undefined)
   })
 )
+
+type LinkParam = 'workspaceId' | 'teamId' | 'guildId' | 'companyId' | 'telegramBotId' | 'appId'
+
+/** What each connector's calls name a link by, and the agent's own; null when they name none. A
+ *  teammate's call names only the shared agent's. A new connector needs its row, or the build fails. */
+const CONNECTOR_LINKS: Record<
+  ConnectorSource,
+  { param: LinkParam; idsOf: (bot: Bot) => string[] } | null
+> = {
+  slack: { param: 'teamId', idsOf: (bot) => botSlackApps(bot).map((app) => app.teamId) },
+  linear: {
+    param: 'workspaceId',
+    idsOf: (bot) => botLinearWorkspaces(bot).map((workspace) => workspace.workspaceId)
+  },
+  discord: {
+    param: 'guildId',
+    idsOf: (bot) => botDiscordServers(bot).map((server) => server.guildId)
+  },
+  teams: {
+    param: 'companyId',
+    idsOf: (bot) => botTeamsCompanies(bot).map((company) => company.companyId)
+  },
+  telegram: {
+    param: 'telegramBotId',
+    idsOf: (bot) => botTelegramBots(bot).map((link) => link.telegramBotId)
+  },
+  lark: { param: 'appId', idsOf: (bot) => botLarkApps(bot).map((app) => app.appId) },
+  github: null,
+  imessage: null
+}
+
+/** These may name a link the agent doesn't have yet, and act on the `botId` they name alone. */
+const KEPT_TO_AGENT_ITSELF: ReadonlySet<string> = new Set([
+  'bots.slack.state',
+  'bots.slack.setUpApp',
+  'bots.slack.setUpAppForAccount',
+  'bots.slack.handOff',
+  'bots.slack.adoptApp',
+  'bots.slack.remove',
+  'bots.slack.setPostAs',
+  'bots.lark.connectManual'
+])
 
 /** Rule 1: an agent call names nothing but the shared agent; an agent's token is the agent's own,
  *  never a teammate's to send. */
@@ -78,20 +136,12 @@ function namesAnotherAgent(
   ) {
     return true
   }
-  if (methodName === 'bots.linear.members') {
+  const source = CONNECTOR_SOURCES.find((entry) => methodName.startsWith(`bots.${entry}.`))
+  const link = source ? CONNECTOR_LINKS[source] : null
+  const linkId = link ? named[link.param] : undefined
+  if (link && linkId !== undefined && !KEPT_TO_AGENT_ITSELF.has(methodName)) {
     const bot = context.runtime.bots.list().find((entry) => entry.id === scope.botId)
-    if (
-      !bot ||
-      !named.workspaceId ||
-      !botLinearWorkspaces(bot).some((ws) => ws.workspaceId === named.workspaceId)
-    ) {
-      return true
-    }
-  }
-  // No team names the agent's first Slack workspace, as the cloud reads it.
-  if (methodName === 'bots.slack.members' && named.teamId !== undefined) {
-    const bot = context.runtime.bots.list().find((entry) => entry.id === scope.botId)
-    if (!bot || !botSlackApps(bot).some((app) => app.teamId === named.teamId)) {
+    if (!bot || !link.idsOf(bot).includes(linkId)) {
       return true
     }
   }
