@@ -45,7 +45,7 @@ orca telegram post @sam 'The build is green.'
 orca telegram post telegram:7001:5151:118 'Deployed too.'
 ```
 
-- Only the claimed owner and seen people or groups on **Who can ask** are reachable; anyone else is refused. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
+- Only the claimed owner, seen people on **Who can ask**, and groups the bot is in and has seen a message in are reachable; anyone else is refused. Posting to a group lets nobody there ask the bot. Telegram does not allow bots to start conversations with users who have not messaged the bot first.
 - Posting to a printed message ref replies under that message. To answer the conversation that woke the bot, use `orca bot reply`.
 
 ## Troubleshooting

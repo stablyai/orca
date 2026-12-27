@@ -273,7 +273,7 @@ describe('orca telegram actions via connector.act', () => {
       result: {
         ok: false,
         refusal: 'refused',
-        message: expect.stringContaining("isn't reachable yet")
+        message: expect.stringContaining('has seen a message in')
       }
     })
     expect(sendCalls()).toEqual([])
@@ -284,6 +284,49 @@ describe('orca telegram actions via connector.act', () => {
       result: { ok: false, refusal: 'not_connected' }
     })
     expect(sendCalls()).toEqual([])
+  })
+
+  it('posts to a group it has seen without letting anyone there ask, and says when it was removed', async () => {
+    bot.members = bot.members.filter((each) => each.kind !== 'group')
+    const ref = `telegram:${SCOUT}:${GROUP}`
+    const left = {
+      ok: true,
+      result: { ok: false, message: expect.stringContaining('no longer in') }
+    }
+
+    // Telegram knows no such group for this bot any more.
+    expect(await act('post', ref, { text: 'hi' })).toMatchObject(left)
+    expect(sendCalls()).toEqual([])
+
+    fake.setGroup(SCOUT_TOKEN, GROUP, 'Launch', [])
+    expect(await act('find', 'launch')).toMatchObject({
+      ok: true,
+      result: { result: { matches: [{ ref, label: 'Launch (Telegram group)' }] } }
+    })
+    expect(await act('post', 'Launch', { text: 'Build is green' })).toMatchObject({
+      ok: true,
+      result: { ok: true }
+    })
+    expect(sendCalls()).toMatchObject([{ chat_id: GROUP, text: 'Build is green' }])
+
+    // Its name is unknown while Telegram fails, and another group or person could share it.
+    fake.injectNextError(SCOUT_TOKEN, 'getChat', { status: 500, errorCode: 500, description: 'x' })
+    expect(await act('post', 'Sam', { text: 'hi' })).toMatchObject({
+      result: { ok: false, refusal: 'failed' }
+    })
+    expect(sendCalls()).toHaveLength(1)
+
+    const asked = await host.router.routeUpdate(host.getCredential(SCOUT)!, {
+      update_id: 70,
+      message: {
+        message_id: 70,
+        chat: { id: GROUP, type: 'supergroup', title: 'Launch' },
+        from: { id: 9009, is_bot: false, first_name: 'Nora' },
+        date: 1_700_000_000,
+        text: '@scout_bot hi'
+      }
+    })
+    expect(asked.kind).toBe('notice')
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {
