@@ -21,7 +21,11 @@ export const WSL_MOVE_STOPPED_REASON_VALUES = [
   'move_state_unreadable',
   'move_state_newer',
   /** Their file was damaged, so Orca parked the distro as if the user had declined. */
-  'move_state_lost'
+  'move_state_lost',
+  /** A move the user started failed, and Orca may never try that distro itself. */
+  'user_move_failed',
+  /** A Windows-drive project that can't be opened at its drive path. */
+  'drive_not_convertible'
 ] as const
 
 /** Why a move leaves a project here that has no other way back. */
@@ -39,6 +43,8 @@ export const WSL_MOVE_LEFT_REASON_VALUES = [
   'left_outside_workspace_tabs',
   /** Already on the host with no move to show for it, so no move takes the one here. */
   'left_held_by_host',
+  /** Given back for the distro's new host; only until the next check. */
+  'left_given_back',
   'left_other'
 ] as const
 

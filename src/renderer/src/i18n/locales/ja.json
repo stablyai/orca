@@ -8795,7 +8795,8 @@
               "unstoppedPtyLive": "このワークスペースにはまだ実行中のターミナルがあるため、ファイルを削除する前に Orca が停止しました。強制削除はそれらを強制終了し、保持されているコミットされていない作業をすべて破棄します。",
               "runningAgentSession": "Orca は、このワークスペース内のすべての Agent セッションが終了したことを確認できませんでした。このまま削除するには「強制削除」を使用してください。",
               "runningAgentSessionLive": "このワークスペースには、Orca が閉じられなかった実行中の Agent セッションがまだあります。「強制削除」を実行すると、それらのセッションが保持している作業はすべて破棄されます。",
-              "submodules": "このワークスペースにはサブモジュールが含まれているため、Git で削除するには「強制削除」が必要です。強制削除では、サブモジュール内のプッシュされていないコミット、ローカルブランチ、スタッシュもすべて完全に削除されます。"
+              "submodules": "このワークスペースにはサブモジュールが含まれているため、Git で削除するには「強制削除」が必要です。強制削除では、サブモジュール内のプッシュされていないコミット、ローカルブランチ、スタッシュもすべて完全に削除されます。",
+              "unchecked": "このワークスペースに未コミットの変更やサブモジュールがあるか確認できませんでした。強制削除すると、未コミットの変更やプッシュされていないサブモジュールの作業を含め、フォルダー内のすべてが完全に削除されます。"
             },
             "failure": {
               "archive": {
@@ -8871,7 +8872,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "ホスト上のパスを指定して、リモートホストからプロジェクトを追加します。",
           "skippedBatchFolders": "一部のフォルダーはスキップされました",
-          "skippedBatchFoldersDescription": "スキップされたフォルダーは個別に追加して確認または確定してください。"
+          "skippedBatchFoldersDescription": "スキップされたフォルダーは個別に追加して確認または確定してください。",
+          "stoppedByHostChange": "別のホストを選択したため、「{{folder}}」は追加されませんでした。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 件失敗",
@@ -26096,7 +26098,8 @@
         "adoptedTitle": "実行中のターミナルサービスを再起動しますか?",
         "adoptedDescription": "Orca は既存のターミナルサービスに接続しました。再起動すると、タブが開いていないものも含め、このサービスのすべてのターミナルと Agent が終了します。未保存の作業は失われます。",
         "killAllSessionsDescription": "すべてのターミナルセッションとその Agent を終了します（タブが開いていないものも含む）。未保存の作業は失われます。",
-        "someSessionsUnchecked": "一部のセッションを確認できませんでした。"
+        "someSessionsUnchecked": "一部のセッションを確認できませんでした。",
+        "restartDescription": "再起動すると、開いているターミナルで実行中のすべてのもの（Agent を含む）が終了します。未保存の作業は失われます。リモートホスト上のターミナルは影響を受けません。"
       }
     },
     "sidebar": {
@@ -28860,6 +28863,12 @@
       "runHere": "現在のターミナルですぐに実行します。",
       "insertHere": "現在のターミナルに挿入し、Enter キーが押されるまで待ちます。",
       "newTabRun": "タブバーからは必ず新しいターミナルでこのコマンドを実行します。"
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Orca を終了すると、新しいターミナルも終了します",
+      "body": "このコンピュータのターミナルサービスは、新しいターミナルを実行し続けることができません。修正するにはサービスを再起動してください。再起動すると、開いているターミナルと Agent も終了します。",
+      "restart": "サービスを再起動",
+      "dismiss": "閉じる"
     }
   },
   "fileSearch": {
@@ -29018,7 +29027,8 @@
       "lockedWithReason": "Git によりロックされています ({{reason}})。git worktree unlock <worktree-path> を実行して再試行してください。",
       "lockedNoReason": "Git によりロックされています。git worktree unlock <worktree-path> を実行して再試行してください。",
       "reason": {
-        "submodulesNoForce": "このワークスペースにはサブモジュールがあります。"
+        "submodulesNoForce": "このワークスペースにはサブモジュールがあります。",
+        "uncheckedNoForce": "このワークスペースに未コミットの変更やサブモジュールがあるか確認できませんでした。"
       },
       "notCheckedCount": "未確認 {{count}}",
       "notDeletedChildrenChanged": "ワークスペースを削除できませんでした：この画面を開いている間に子ワークスペースが変更されました。もう一度お試しください。",
@@ -30092,6 +30102,7 @@
     "leaveDefault": "WSL は再選択できません。代わりに各プロジェクトを WSL ホストに追加できます。デフォルトを使用しているプロジェクトも WSL から切り替わります。"
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "当面、Orca はこのプロジェクトを再び WSL 経由で開きます。",
     "chatsBusy": "このプロジェクトの一部のチャットが作業中です。完了を待つか停止してから、もう一度お試しください。",
     "label": "場所",
     "description": "Orca はこのプロジェクトを WSL 経由で開いています。代わりに {{drivePath}} で開いてください。Git が Windows 上で実行されるため、ここではずっと高速になります。ターミナルと Agent は {{distro}} のままです。",
@@ -30840,6 +30851,7 @@
       "pausedWhy": "Orca は WSL プロジェクトを Windows から開かなくなりました。WSL ホストへの移動は現在一時停止しています。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
       "drivePausedWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。ドライブのパスで開く操作は現在一時停止しています。このプロジェクトは Orca から削除できます。ファイルはそのまま残ります。",
       "wayBack": "当面 WSL プロジェクトを Windows から開くには、設定で WSL ホストをオフにしてから Orca を再起動してください。",
+      "wayBackDisconnects": "これにより、WSL ホストとそのプロジェクトも切断されます。再起動するたびに、使用するプロジェクトのホストを自分で接続してください。",
       "restart": "Orca を再起動",
       "openSettings": "WSL ホストの設定を開く",
       "driveNoPathWhy": "Orca は Windows ドライブ上のプロジェクトを WSL 経由で開かなくなりました。このプロジェクトには Orca が開ける Windows ドライブのパスがありません。Orca から削除できます。ファイルはそのまま残ります。",
@@ -33991,6 +34003,7 @@
       "actions": "{{name}} の操作",
       "reconnecting": "再接続中…",
       "credentialsUnreadable": "認証情報を読み取れませんでした",
+      "credentialsUnreadableOwner": "{{host}} に保存された認証情報を読み取れませんでした。オーナーがそのコンピュータで再設定する必要があります。",
       "failedToStart": "起動に失敗しました"
     },
     "webhooks": {
@@ -35495,6 +35508,7 @@
         "tryItDm": "{{name}} にダイレクトメッセージ",
         "tryItGroup": "または {{name}} が参加しているグループでメンション",
         "doneNote": "現在 {{name}} に依頼できるのは自分だけです。「コネクター」からいつでもユーザーを追加できます。",
+        "doneNoteTeammate": "現在、ここで {{name}} に依頼できるのは自分だけです。オーナーは「コネクター」からユーザーを追加できます。",
         "hostAwakeLocal": "{{host}} が起動している間、{{name}} は待機します。認証情報はこのコンピューターに暗号化して保存されます。",
         "hostAwakeServer": "{{host}} が稼働している間、{{name}} は待機します。認証情報は {{host}} に暗号化して保存されます。",
         "openService": "{{service}} で開く",
@@ -36906,7 +36920,8 @@
       "newFolderGone": "{{path}} に新しいフォルダーは残っていません。",
       "switchBack": "古いフォルダーで {{branch}} を引き続き使うには、他のフォルダーが使っていない状態でそこで「git switch {{branch}}」を実行してください。",
       "branchOnWindowsGit": "Orca は移動を取り消しましたが、その間にフォルダーが変更されたため、{{branch}} を {{path}} に戻せませんでした。",
-      "noBranchOnWindowsGit": "Orca はその間にフォルダーが変更されたため、{{path}} の移動を完全には取り消せませんでした。"
+      "noBranchOnWindowsGit": "Orca はその間にフォルダーが変更されたため、{{path}} の移動を完全には取り消せませんでした。",
+      "keptNewFolder": "Orca は {{path}} の移動を取り消しましたが、新しいフォルダー内でファイルが追加または変更されたか、使用中だったため、そのフォルダーを残しました。"
     },
     "first": {
       "distroMissing": "Orca は {{distro}} を見つけられないため、これらのワークスペースを移動できません: {{paths}}。{{distro}} を再び利用可能にしてください。完全になくなった場合は、上の「プロジェクトのランタイム」を Windows に設定してください。",

@@ -263,6 +263,10 @@ export async function runCleanupScenario(args: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
     parts: {
+      queries: {
+        listTerminals: () =>
+          Promise.resolve({ terminals, totalCount: terminals.length, truncated: false })
+      },
       commands: {
         hostPRCache: null,
         listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
@@ -274,8 +278,6 @@ export async function runCleanupScenario(args: {
     onClientEvent: () => () => {},
     listConnectedClientSessions: () => [],
     registerSubscriptionCleanup: () => {},
-    listTerminals: () =>
-      Promise.resolve({ terminals, totalCount: terminals.length, truncated: false }),
     getLocalProvider: () => ({
       listProcesses: () => Promise.resolve([]),
       inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
