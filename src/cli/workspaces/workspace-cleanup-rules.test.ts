@@ -152,4 +152,86 @@ describe('workspace cleanup rules CLI', () => {
     expect(stored.merged.enabled).toBe(true)
     expect(runSelected).not.toHaveBeenCalled()
   })
+
+  it('sets the keep rule and age-based rule thresholds through real WorkspaceCleanupRunGate.apply', async () => {
+    const { WorkspaceCleanupRunGate } = await loadRunGate()
+    let stored: WorkspaceCleanupRules = {
+      ...getDefaultWorkspaceCleanupRules(),
+      unchanged: { enabled: false, afterDays: 1 },
+      inactive: { enabled: false, afterDays: 30, action: 'delete' }
+    }
+    const store = {
+      getSettings: () => ({ workspaceCleanupPolicy: stored }),
+      updateSettingsAndFlush: async (
+        updates: { workspaceCleanupPolicy?: WorkspaceCleanupRules },
+        options?: {
+          shouldUpdate?: (current: { workspaceCleanupPolicy?: WorkspaceCleanupRules }) => boolean
+        }
+      ) => {
+        if (options?.shouldUpdate && !options.shouldUpdate({ workspaceCleanupPolicy: stored })) {
+          return
+        }
+        if (updates.workspaceCleanupPolicy) {
+          stored = updates.workspaceCleanupPolicy
+        }
+      }
+    }
+    const gate = new WorkspaceCleanupRunGate(store, new AbortController().signal)
+    const runSelected = vi.fn(async () => {
+      throw new Error('worktreeIds: [] must never invoke a cleanup pass')
+    })
+    const hostRpc: Rpc = async (m, p) => {
+      if (m === 'settings.get') {
+        return reply({ workspaceCleanupPolicy: structuredClone(stored) }, 'rt-host')
+      }
+      expect(m).toBe('workspaceCleanup.applyRules')
+      const params = WorkspaceCleanupApplyRulesParams.parse(p)
+      return applyReply(await gate.apply(params, runSelected), 'rt-host')
+    }
+
+    const updated = await runCli(
+      set('--rule', 'inactive', '--after-days', '14', '--keep-when', 'any-local-files', '--json'),
+      hostRpc
+    )
+    expect(JSON.parse(updated).result).toMatchObject({
+      rule: 'inactive',
+      enabled: false,
+      afterDays: 14,
+      keepWhen: 'any-local-files'
+    })
+    expect(stored.inactive).toEqual({ enabled: false, afterDays: 14, action: 'delete' })
+    expect(stored.unchanged).toEqual({ enabled: false, afterDays: 1 })
+    expect(stored.keepWhen).toBe('any-local-files')
+
+    const combined = await runCli(
+      set('--rule', 'unchanged', '--after-days', '7', '--on', '--json'),
+      hostRpc
+    )
+    expect(JSON.parse(combined).result).toMatchObject({
+      rule: 'unchanged',
+      enabled: true,
+      afterDays: 7,
+      rules: { unchanged: { enabled: true, afterDays: 7 }, keepWhen: 'any-local-files' }
+    })
+    expect(stored.unchanged).toEqual({ enabled: true, afterDays: 7 })
+    expect(stored.keepWhen).toBe('any-local-files')
+    expect(runSelected).not.toHaveBeenCalled()
+  })
+
+  it('rejects missing, out-of-range or mismatched rule setting flags before calling the host', async () => {
+    const rpc: Rpc = async () => {
+      throw new Error('unexpected RPC')
+    }
+    for (const args of [
+      [],
+      ['--after-days', '7'],
+      ['--rule', 'merged', '--after-days', '7'],
+      ['--rule', 'unchanged', '--after-days', '0'],
+      ['--rule', 'unchanged', '--after-days', '3651'],
+      ['--keep-when', 'sometimes'],
+      ['--on']
+    ]) {
+      await expect(runCli(set(...args), rpc)).rejects.toMatchObject({ code: 'invalid_argument' })
+    }
+  })
 })
