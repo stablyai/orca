@@ -84,6 +84,7 @@ function notesViewer(page: Page) {
 }
 
 test('@golden half-typed image notes survive every way out of a note and reach the message', async ({
+  electronApp,
   orcaPage: page
 }) => {
   await waitForSessionReady(page)
@@ -111,9 +112,28 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(viewer.getByRole('textbox', { name: 'Note 1' })).toHaveValue('First')
   await page.keyboard.type(' changed')
 
-  // A saved note's X.
-  await button('Close editor').click()
+  // The check mark.
+  await button('Save note').click()
   await expect(row(1, 'First changed')).toBeVisible()
+
+  // Opened only to read, a note closes unchanged with the check mark or Enter.
+  const reading = viewer.getByRole('textbox', { name: 'Note 1', exact: true })
+  await row(1, 'First changed').click()
+  await button('Save note').click()
+  await expect(reading).toBeHidden()
+  await row(1, 'First changed').click()
+  await expect(reading).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(reading).toBeHidden()
+  await expect(row(1, 'First changed')).toBeVisible()
+
+  // A saved note's trash, and Undo brings it back with the words just typed.
+  await row(2, 'Second').click()
+  await page.keyboard.type(' edited')
+  await button('Remove note 2').click()
+  await expect(row(2, 'Second')).toBeHidden()
+  await button('Undo').click()
+  await expect(row(2, 'Second edited')).toBeVisible()
 
   // Esc closes only the note.
   await pin(0.6, 0.2)
@@ -122,7 +142,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(row(3, 'Third')).toBeVisible()
   await expect(newNote).toBeHidden()
 
-  // A new note's X discards it, and Undo brings its words back.
+  // A new note's trash discards it, and Undo brings its words back.
   await pin(0.2, 0.4)
   await page.keyboard.type('Fourth')
   await button('Discard note 4').click()
@@ -156,7 +176,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await expect(viewer).toBeHidden(SLOW)
   for (const [index, text] of [
     'First changed',
-    'Second',
+    'Second edited',
     'Third',
     'Fourth',
     'Fifth',
@@ -164,6 +184,37 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   ].entries()) {
     await expect(messageBox).toContainText(`${index + 1}. ${text}`)
   }
+
+  // Close can't save the marked image: Discard asks once, and Esc and Keep leave the note.
+  await electronApp.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('clipboard:saveImageAsTempFile')
+    ipcMain.handle('clipboard:saveImageAsTempFile', () => {
+      throw new Error('Refused by the notes test')
+    })
+  })
+  const original = chat.getByRole('button', { name: /View image/ }).first()
+  await original.click(SLOW)
+  await button('Annotate').click(SLOW)
+  await pin(0.2, 0.2)
+  await page.keyboard.type('Seventh')
+  await button('Done').click()
+  const discard = button('Discard')
+  const keep = button('Keep')
+  await discard.click(SLOW)
+  await expect(viewer.getByText('Discard your notes?')).toBeVisible()
+  await expect(keep).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(keep).toBeHidden()
+  await expect(discard).toBeFocused()
+  await discard.click()
+  await keep.click()
+  await expect(keep).toBeHidden()
+  await expect(newNote).toHaveValue('Seventh')
+  await discard.click()
+  await expect(keep).toBeVisible()
+  await discard.click()
+  await expect(viewer).toBeHidden()
+  await expect(messageBox).not.toContainText('Seventh')
 })
 
 test('@golden half-typed video notes survive seek and play', async ({
