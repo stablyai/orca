@@ -884,6 +884,7 @@ import {
   OwnerMessagesAdd,
   OwnerMessagesList,
   OwnerMessagesOwnerArchive,
+  OwnerMessagesOwnerArchiveBody,
   OwnerMessagesOwnerClear,
   OwnerMessagesOwnerDeleteArchived,
   OwnerMessagesRemove
@@ -2402,6 +2403,8 @@ export const RPC_PARAMS_BY_METHOD = {
   'ownerMessages.add': OwnerMessagesAdd,
   'ownerMessages.list': OwnerMessagesList,
   'ownerMessages.owner.archive': OwnerMessagesOwnerArchive,
+  'ownerMessages.owner.archiveBody': OwnerMessagesOwnerArchiveBody,
+  'ownerMessages.owner.archiveSources': null,
   'ownerMessages.owner.clear': OwnerMessagesOwnerClear,
   'ownerMessages.owner.deleteArchived': OwnerMessagesOwnerDeleteArchived,
   'ownerMessages.owner.list': null,

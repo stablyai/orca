@@ -1,9 +1,4 @@
-import type {
-  ArchivedOwnerMessage,
-  OwnerMessage,
-  OwnerMessageArchive,
-  OwnerMessageKind
-} from '#shared/owner-messages/owner-message'
+import type { OwnerMessage, OwnerMessageKind } from '#shared/owner-messages/owner-message'
 import { generateId } from '../generated-id'
 import { OrchestrationStore } from '../orchestration-store'
 import {
@@ -64,13 +59,20 @@ function toMessage(row: OwnerMessageRow): OwnerMessage {
   }
 }
 
-type ArchivedOwnerMessageRow = OwnerMessageRow & {
-  closed_at: number
-  closed_by: 'agent' | 'owner'
-}
+/** Which archived messages to delete: these, one source's closed by a time, or all closed before one. */
+export type OwnerMessageArchiveDeletion =
+  | { ids: readonly string[] }
+  | { worktreeId: string | null; closedAtMost: number }
+  | { closedBefore: number }
 
-function toArchived(row: ArchivedOwnerMessageRow): ArchivedOwnerMessage {
-  return { ...toMessage(row), closedAt: row.closed_at, closedBy: row.closed_by }
+function deletionFilter(which: OwnerMessageArchiveDeletion): [string, (string | number | null)[]] {
+  if ('ids' in which) {
+    return ['id IN (SELECT value FROM json_each(?))', [JSON.stringify(which.ids)]]
+  }
+  if ('closedBefore' in which) {
+    return ['closed_at < ?', [which.closedBefore]]
+  }
+  return ['worktree_id IS ? AND closed_at <= ?', [which.worktreeId, which.closedAtMost]]
 }
 
 export class OwnerMessageStore extends OrchestrationStore {
@@ -141,36 +143,13 @@ export class OwnerMessageStore extends OrchestrationStore {
       .map(toMessage)
   }
 
-  /** What the owner dealt with or an agent took back, newest closed first (then by id), cut to `limit`. */
-  listArchived(limit: number): OwnerMessageArchive {
-    // One more than the limit shows whether older ones were left out.
-    const rows = this.db
-      .prepare(
-        `SELECT ${COLUMNS}, closed_at, closed_by FROM owner_messages
-         WHERE closed_at IS NOT NULL ORDER BY closed_at DESC, id LIMIT ?`
-      )
-      .all(limit + 1)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects every column of ArchivedOwnerMessageRow.
-    const closed = (rows as ArchivedOwnerMessageRow[]).map(toArchived)
-    return { messages: closed.slice(0, limit), truncated: closed.length > limit }
-  }
-
-  /** Deletes the archived messages among `ids`, never an open one; returns how many went. */
-  deleteArchived(ids: readonly string[]): number {
+  /** Deletes archived messages, never an open one; returns how many went. The archive's reads run on the reader thread. */
+  deleteArchived(which: OwnerMessageArchiveDeletion): number {
+    const [filter, args] = deletionFilter(which)
     return Number(
       this.db
-        .prepare(
-          `DELETE FROM owner_messages
-           WHERE closed_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))`
-        )
-        .run(JSON.stringify(ids)).changes
-    )
-  }
-
-  /** Deletes messages closed before `cutoff`; returns how many went. */
-  deleteArchivedBefore(cutoff: number): number {
-    return Number(
-      this.db.prepare('DELETE FROM owner_messages WHERE closed_at < ?').run(cutoff).changes
+        .prepare(`DELETE FROM owner_messages WHERE closed_at IS NOT NULL AND ${filter}`)
+        .run(...args).changes
     )
   }
 

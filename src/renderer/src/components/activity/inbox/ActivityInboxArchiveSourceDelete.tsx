@@ -1,4 +1,4 @@
-// Delete everything the archive holds from one source. A source is a workspace; the row turns into the confirm.
+// Delete everything the archive holds from one source, loaded or not. A source is a workspace; the row turns into the confirm.
 import React, { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -10,23 +10,12 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
-import type { ArchivedOwnerMessage } from '#shared/owner-messages/owner-message'
+import { ownBotHost } from '@/lib/bot-hosts'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { OwnerMessageArchiveSource } from '#shared/owner-messages/owner-message'
+import { useOwnerMessageSourceLabel } from './owner-message-source-label'
 
-type Source = { key: string; worktreeId: string | null; ids: readonly string[] }
-
-function sourcesOf(messages: readonly ArchivedOwnerMessage[]): Source[] {
-  const byWorkspace = new Map<string | null, string[]>()
-  for (const { worktreeId, id } of messages) {
-    const ids = byWorkspace.get(worktreeId)
-    if (ids) {
-      ids.push(id)
-    } else {
-      byWorkspace.set(worktreeId, [id])
-    }
-  }
-  return [...byWorkspace].map(([worktreeId, ids]) => ({ key: worktreeId ?? '', worktreeId, ids }))
-}
+const sourceKey = (source: OwnerMessageArchiveSource): string => source.worktreeId ?? ''
 
 function SourceRow({
   source,
@@ -35,23 +24,21 @@ function SourceRow({
   onDelete,
   onCancel
 }: {
-  source: Source
+  source: OwnerMessageArchiveSource
   confirming: boolean
   onAsk: () => void
   onDelete: () => void
   onCancel: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const workspace = useWorktreeById(source.worktreeId)
-  const name = workspace?.displayName ?? t('activityInbox.messageFromAgent', 'Agent')
-  const count = source.ids.length
+  const { name, detail, path } = useOwnerMessageSourceLabel(source.worktreeId)
   if (confirming) {
     return (
       <div className="flex items-center gap-1.5 rounded-md bg-destructive/15 py-1 pr-1 pl-2 text-[13px] text-destructive">
         <span className="min-w-0 flex-1 break-words">
           {t('activityInbox.archiveDeleteSourceConfirm', 'Delete {{total}} from {{source}}?', {
-            total: count,
-            source: name
+            total: source.count,
+            source: detail ? `${name} (${detail})` : name
           })}
         </span>
         <Button variant="destructive" size="xs" autoFocus onClick={onDelete}>
@@ -70,47 +57,87 @@ function SourceRow({
         onAsk()
       }}
     >
-      <span className="min-w-0 flex-1 truncate">{name}</span>
-      <span className="text-2xs tabular-nums text-muted-foreground">{count}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{name}</span>
+        {detail ? (
+          <span className="truncate text-2xs text-muted-foreground" title={path ?? detail}>
+            {detail}
+          </span>
+        ) : null}
+      </span>
+      <span className="text-2xs tabular-nums text-muted-foreground">{source.count}</span>
       <Trash2 className="size-3.5" />
     </DropdownMenuItem>
   )
 }
 
 export function ActivityInboxArchiveSourceDelete({
-  messages,
+  disabled,
   onDelete
 }: {
-  messages: readonly ArchivedOwnerMessage[]
-  onDelete: (ids: readonly string[]) => void
+  disabled: boolean
+  onDelete: (source: OwnerMessageArchiveSource) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // Ids as the confirm opened: messages arriving meanwhile are not deleted unseen.
-  const [confirm, setConfirm] = useState<Source | null>(null)
+  // Read as the menu opens, across the whole archive; null while that read is on its way.
+  const [sources, setSources] = useState<readonly OwnerMessageArchiveSource[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  // Counted as the confirm opened: messages archived meanwhile are not deleted unseen.
+  const [confirm, setConfirm] = useState<OwnerMessageArchiveSource | null>(null)
+  const onOpenChange = (open: boolean): void => {
+    setConfirm(null)
+    setSources(null)
+    setFailed(false)
+    if (!open) {
+      return
+    }
+    void callRuntimeRpc<{ sources: OwnerMessageArchiveSource[] }>(
+      ownBotHost().target,
+      'ownerMessages.owner.archiveSources',
+      undefined,
+      { background: true }
+    ).then(
+      (answer) => setSources(answer.sources),
+      (error: unknown) => {
+        console.warn('Failed to read the archive sources:', error)
+        setFailed(true)
+      }
+    )
+  }
   return (
-    <DropdownMenu onOpenChange={() => setConfirm(null)}>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost-muted" size="xs" disabled={messages.length === 0}>
+        <Button variant="ghost-muted" size="xs" disabled={disabled}>
           <Trash2 />
           {t('activityInbox.archiveDeleteBySource', 'Delete by source')}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-72">
+      <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuLabel>
           {t(
             'activityInbox.archiveDeleteExplained',
             'Deletes archived messages only. Agent chats are not affected.'
           )}
         </DropdownMenuLabel>
-        {sourcesOf(messages).map((source) => (
+        {failed ? (
+          <p className="px-2 py-1.5 text-xs text-destructive">
+            {t('activityInbox.archiveReadFailed', "Couldn't read the archive.")}
+          </p>
+        ) : null}
+        {sources?.map((source) => (
           <SourceRow
-            key={source.key}
-            source={confirm?.key === source.key ? confirm : source}
-            confirming={confirm?.key === source.key}
+            key={sourceKey(source)}
+            source={confirm && sourceKey(confirm) === sourceKey(source) ? confirm : source}
+            confirming={confirm !== null && sourceKey(confirm) === sourceKey(source)}
             onAsk={() => setConfirm(source)}
             onDelete={() => {
-              onDelete(confirm?.ids ?? [])
+              if (confirm) {
+                onDelete(confirm)
+              }
               setConfirm(null)
+              setSources(
+                (held) => held?.filter((kept) => sourceKey(kept) !== sourceKey(source)) ?? null
+              )
             }}
             onCancel={() => setConfirm(null)}
           />

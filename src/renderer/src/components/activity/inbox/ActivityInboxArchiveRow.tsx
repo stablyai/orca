@@ -4,11 +4,11 @@ import { CircleHelp, StickyNote, Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { BotItemClampedText } from '@/components/bots/items/comments/BotItemClampedText'
 import type { ArchivedOwnerMessage } from '#shared/owner-messages/owner-message'
 import { ActivityInboxRow } from './ActivityInboxRow'
 import { openOwnerMessageAgent } from './open-owner-message-agent'
+import { useOwnerMessageSourceLabel } from './owner-message-source-label'
 
 /** How it ended. An answer, once messages carry one, is shown here first. */
 function useArchivedOutcome({ kind, closedBy }: ArchivedOwnerMessage): string {
@@ -25,15 +25,20 @@ export function ActivityInboxArchiveRow({
   message,
   isFirst,
   deleting,
-  onDelete
+  onDelete,
+  wholeBody,
+  onReadBody
 }: {
   message: ArchivedOwnerMessage
   isFirst: boolean
   deleting: boolean
   onDelete: () => void
+  /** Read on Show more when the listed body is only a preview. */
+  wholeBody: string | undefined
+  onReadBody: (id: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const workspace = useWorktreeById(message.worktreeId)
+  const source = useOwnerMessageSourceLabel(message.worktreeId)
   const outcome = useArchivedOutcome(message)
   const question = message.kind === 'question'
   const Icon = question ? CircleHelp : StickyNote
@@ -46,7 +51,7 @@ export function ActivityInboxArchiveRow({
       rowKey={message.id}
       isFirst={isFirst}
       avatar={<Icon className="size-3.5 text-muted-foreground" aria-hidden />}
-      title={workspace?.displayName ?? t('activityInbox.messageFromAgent', 'Agent')}
+      title={source.name}
       timestamp={message.closedAt}
       line={message.title}
       lineInFull
@@ -54,7 +59,15 @@ export function ActivityInboxArchiveRow({
       context={`${kind} · ${outcome}`}
       detail={
         message.body ? (
-          <BotItemClampedText text={message.body} clampClassName="max-h-60" clampLines={12} />
+          <BotItemClampedText
+            text={wholeBody ?? message.body}
+            cut={message.bodyCut && wholeBody === undefined}
+            onToggle={
+              message.bodyCut && wholeBody === undefined ? () => onReadBody(message.id) : undefined
+            }
+            clampClassName="max-h-60"
+            clampLines={12}
+          />
         ) : undefined
       }
       actions={

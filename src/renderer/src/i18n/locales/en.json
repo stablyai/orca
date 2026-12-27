@@ -36318,7 +36318,8 @@
     "retry": "Try again",
     "today": "Today",
     "yesterday": "Yesterday",
-    "archiveDeleteFailed": "Could not delete from the archive."
+    "archiveDeleteFailed": "Could not delete from the archive.",
+    "archiveRemovedWorkspace": "Removed workspace"
   },
   "orchestration": {
     "progressNote": {

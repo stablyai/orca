@@ -31,6 +31,11 @@ import type {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
+import type {
+  readOwnerMessageArchiveBody,
+  readOwnerMessageArchivePage,
+  readOwnerMessageArchiveSources
+} from '../owner-messages/owner-message-archive-reads'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -115,6 +120,18 @@ export type OrchestrationReads = {
   automationRunsDailyOutcomes: {
     args: Parameters<typeof readAutomationRunsDailyOutcomes>[1]
     value: ReturnType<typeof readAutomationRunsDailyOutcomes>
+  }
+  ownerMessageArchivePage: {
+    args: Parameters<typeof readOwnerMessageArchivePage>[1]
+    value: ReturnType<typeof readOwnerMessageArchivePage>
+  }
+  ownerMessageArchiveBody: {
+    args: Parameters<typeof readOwnerMessageArchiveBody>[1]
+    value: ReturnType<typeof readOwnerMessageArchiveBody>
+  }
+  ownerMessageArchiveSources: {
+    args: Record<string, never>
+    value: ReturnType<typeof readOwnerMessageArchiveSources>
   }
 }
 

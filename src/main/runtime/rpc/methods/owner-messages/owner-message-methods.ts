@@ -3,12 +3,14 @@ import {
   OwnerMessagesAdd,
   OwnerMessagesList,
   OwnerMessagesOwnerArchive,
+  OwnerMessagesOwnerArchiveBody,
   OwnerMessagesOwnerClear,
   OwnerMessagesOwnerDeleteArchived,
   OwnerMessagesRemove
 } from '#shared/rpc-contract/owner-messages/owner-messages-params'
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import type { OwnerMessageAuthor } from '../../../orchestration/db/owner-messages/owner-message-store'
+import { orchestrationReader } from '../../../orchestration/db/reader-worker/orchestration-reader-client'
 import {
   createCanonicalSessionPaneResolver,
   readAgentSessionRecordStore
@@ -141,15 +143,47 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesOwnerArchive,
-    handler: ({ limit }, context) => {
+    handler: async (args, context) => {
       ownerOnly(context, OWNER_ONLY)
-      const archive = context.runtime
-        .getExistingOrchestrationDb()
-        ?.ownerMessages.listArchived(limit)
-      return {
-        messages: atCurrentPanes(archive?.messages ?? []),
-        truncated: archive?.truncated ?? false
+      const db = context.runtime.getExistingOrchestrationDb()
+      if (!db) {
+        return { messages: [], truncated: false }
       }
+      const archive = await orchestrationReader().read(
+        db,
+        'ownerMessageArchivePage',
+        args,
+        context.signal
+      )
+      return { messages: atCurrentPanes(archive.messages), truncated: archive.truncated }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.archiveBody',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: OwnerMessagesOwnerArchiveBody,
+    handler: async (args, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const db = context.runtime.getExistingOrchestrationDb()
+      const body = db
+        ? await orchestrationReader().read(db, 'ownerMessageArchiveBody', args, context.signal)
+        : null
+      return { body }
+    }
+  }),
+  defineMethod({
+    name: 'ownerMessages.owner.archiveSources',
+    ...notShared('workspace'),
+    callers: CALLERS,
+    params: null,
+    handler: async (_params, context) => {
+      ownerOnly(context, OWNER_ONLY)
+      const db = context.runtime.getExistingOrchestrationDb()
+      const sources = db
+        ? await orchestrationReader().read(db, 'ownerMessageArchiveSources', {}, context.signal)
+        : []
+      return { sources }
     }
   }),
   defineMethod({
@@ -157,10 +191,10 @@ export const OWNER_MESSAGE_METHODS = [
     ...notShared('workspace'),
     callers: CALLERS,
     params: OwnerMessagesOwnerDeleteArchived,
-    handler: ({ ids }, context) => {
+    handler: (which, context) => {
       ownerOnly(context, OWNER_ONLY)
       const deleted =
-        context.runtime.getExistingOrchestrationDb()?.ownerMessages.deleteArchived(ids) ?? 0
+        context.runtime.getExistingOrchestrationDb()?.ownerMessages.deleteArchived(which) ?? 0
       if (deleted > 0) {
         context.runtime.parts.mail.notifyOwnerMessagesChanged()
       }

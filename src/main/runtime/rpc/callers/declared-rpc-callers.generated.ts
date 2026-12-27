@@ -2287,6 +2287,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'ownerMessages.add': { phone: 'refused', teammate: 'refused' },
   'ownerMessages.list': { phone: 'refused', teammate: 'refused' },
   'ownerMessages.owner.archive': { phone: 'refused', teammate: 'refused' },
+  'ownerMessages.owner.archiveBody': { phone: 'refused', teammate: 'refused' },
+  'ownerMessages.owner.archiveSources': { phone: 'refused', teammate: 'refused' },
   'ownerMessages.owner.clear': { phone: 'refused', teammate: 'refused' },
   'ownerMessages.owner.deleteArchived': { phone: 'refused', teammate: 'refused' },
   'ownerMessages.owner.list': { phone: 'refused', teammate: 'refused' },

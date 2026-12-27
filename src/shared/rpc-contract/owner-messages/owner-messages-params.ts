@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import {
   OWNER_MESSAGE_ARCHIVE_LIMIT_MAX,
+  OWNER_MESSAGE_ARCHIVE_PAGE,
   OWNER_MESSAGE_KINDS,
   OWNER_MESSAGE_LIMITS
 } from '../../owner-messages/owner-message'
@@ -42,15 +43,30 @@ export const OwnerMessagesOwnerClear = lazyZodSchema(() =>
   z.object({ id: requiredString('Name the message by its id.') })
 )
 
+const Time = () => z.number().int().nonnegative()
+
 export const OwnerMessagesOwnerArchive = lazyZodSchema(() =>
-  z.object({ limit: z.number().int().min(1).max(OWNER_MESSAGE_ARCHIVE_LIMIT_MAX) })
+  z.object({
+    limit: z.number().int().min(1).max(OWNER_MESSAGE_ARCHIVE_PAGE),
+    before: z
+      .object({ closedAt: Time(), id: requiredString('Name the message by its id.') })
+      .optional()
+  })
 )
 
+export const OwnerMessagesOwnerArchiveBody = lazyZodSchema(() =>
+  z.object({ id: requiredString('Name the message by its id.') })
+)
+
+/** These messages, or every one of a source closed by `closedAtMost`, the newest its count included. */
 export const OwnerMessagesOwnerDeleteArchived = lazyZodSchema(() =>
-  z.object({
-    ids: z
-      .array(requiredString('Name each message by its id.'))
-      .min(1)
-      .max(OWNER_MESSAGE_ARCHIVE_LIMIT_MAX)
-  })
+  z.union([
+    z.object({
+      ids: z
+        .array(requiredString('Name each message by its id.'))
+        .min(1)
+        .max(OWNER_MESSAGE_ARCHIVE_LIMIT_MAX)
+    }),
+    z.object({ worktreeId: z.string().nullable(), closedAtMost: Time() })
+  ])
 )
