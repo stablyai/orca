@@ -30,6 +30,10 @@ import {
   getWorkspaceLinkedItemRows,
   type WorkspaceLinkedItemRow
 } from './workspace-hover-attachments'
+import {
+  isTaskIntegrationVisible,
+  type TaskIntegrationVisibility
+} from '#shared/work-items/task-providers'
 import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type {
   WorktreeCardIssueDisplay,
@@ -58,6 +62,7 @@ function getLinkedTaskState(
 
 export function WorktreeCardLinkedItemsSection({
   workspace,
+  integrationVisibility,
   referenceDetails,
   review,
   issue,
@@ -71,6 +76,7 @@ export function WorktreeCardLinkedItemsSection({
   taskMenu
 }: {
   workspace?: Worktree
+  integrationVisibility?: TaskIntegrationVisibility | null
   referenceDetails?: WorkspaceReferenceDetailsMap
   review: WorktreeCardPrDisplay | null
   issue?: WorktreeCardIssueDisplay | null
@@ -87,15 +93,17 @@ export function WorktreeCardLinkedItemsSection({
   if (!workspace) {
     return null
   }
+  const attachments = getWorkspaceAttachments(workspace).filter((item) =>
+    isTaskIntegrationVisible(integrationVisibility, item.provider)
+  )
   const rows = getWorkspaceLinkedItemRows(
     workspace,
     { review, issue, linearIssue, jiraIssue },
-    referenceDetails
+    referenceDetails,
+    attachments
   )
   // Why: the title shows the live review, so the list keeps it beside the stored links.
-  const liveRow = showItems
-    ? getUnstoredLiveReviewRow(getWorkspaceAttachments(workspace), review, referenceDetails)
-    : null
+  const liveRow = showItems ? getUnstoredLiveReviewRow(attachments, review, referenceDetails) : null
   const reviewRows = rows.filter((row) => row.item.type !== 'issue')
   const groups = [
     ...(filter !== 'tasks'

@@ -32,6 +32,8 @@ const CLIENT_READABLE_SETTINGS = {
   // Phones size their terminal scrollback and word selection the way this desktop's terminals do.
   terminalScrollbackRows: { read: normalizeDesktopTerminalScrollbackRows },
   terminalWordSeparator: { read: (saved) => saved ?? TERMINAL_DEFAULT_WORD_SEPARATOR },
+  jiraIntegrationVisible: ON_UNLESS_OFF,
+  linearIntegrationVisible: ON_UNLESS_OFF,
   defaultTaskSource: { read: (saved) => saved ?? 'github' },
   defaultTaskViewPreset: { read: (saved) => saved ?? 'issues' },
   visibleTaskProviders: { read: (saved) => saved ?? [...TASK_PROVIDERS] },

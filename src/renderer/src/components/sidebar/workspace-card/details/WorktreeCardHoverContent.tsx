@@ -51,6 +51,7 @@ export type WorktreeCardHoverContentProps = Omit<
 
 export function WorktreeCardHoverContent({
   workspace,
+  integrationVisibility,
   referenceDetails,
   onManageLinks,
   issue,
@@ -179,6 +180,7 @@ export function WorktreeCardHoverContent({
           ) : null}
           <WorktreeCardLinkedItemsSection
             workspace={workspace}
+            integrationVisibility={integrationVisibility}
             referenceDetails={referenceDetails}
             review={review}
             issue={issue}

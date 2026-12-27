@@ -1,3 +1,4 @@
+import { closeHiddenTrackerSetup } from './tracker-setup-visibility'
 import { describe, expect, it, vi } from 'vitest'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
@@ -73,6 +74,44 @@ async function connect(target: RpcClient): Promise<void> {
 }
 
 describe('trackerAccountWriteClient', () => {
+  it('discards the draft and rejects a pending write only for the hidden tracker', async () => {
+    const tracker: Tracker = { value: 'local' }
+    const { client, sent } = desktop(tracker)
+    const bound = bindTrackerAccount(client, CAPS)
+    await bound.destination
+    let draft = 'pending'
+    const setup = {
+      linearAccountBindingRef: { current: bound },
+      jiraAccountBindingRef: { current: bound },
+      setShowLinearConnect: () => undefined,
+      setLinearApiKeyDraft: (next) => {
+        draft = typeof next === 'function' ? next(draft) : next
+      },
+      setLinearConnectState: () => undefined,
+      setLinearConnectError: () => undefined,
+      setShowJiraConnect: () => undefined
+    } satisfies Parameters<typeof closeHiddenTrackerSetup>[1]
+    closeHiddenTrackerSetup({ linearIntegrationVisible: true }, setup)
+    expect(setup.linearAccountBindingRef.current).toBe(bound)
+    expect(draft).toBe('pending')
+
+    let release!: () => void
+    tracker.pauseSettings = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const pending = trackerAccountWriteClient(setup.linearAccountBindingRef, client).then(
+      (target) => target.sendRequest('linear.connect')
+    )
+    await Promise.resolve()
+    closeHiddenTrackerSetup({ linearIntegrationVisible: false }, setup)
+    release()
+    await expect(pending).rejects.toMatchObject({ reason: 'changed', requiresReopen: true })
+    expect(sent.some((call) => call.method === 'linear.connect')).toBe(false)
+    expect(setup.linearAccountBindingRef.current).toBeNull()
+    expect(draft).toBe('')
+    expect(setup.jiraAccountBindingRef.current).toBe(bound)
+  })
+
   it.each(['jira.connect', 'linear.connect', 'linear.selectWorkspace'])(
     'refuses %s when an unrelated pending settings read predates the switch',
     async (method) => {

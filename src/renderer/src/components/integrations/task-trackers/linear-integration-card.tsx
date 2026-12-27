@@ -34,7 +34,6 @@ import {
   type IntegrationCardConnection
 } from './integration-card-connection'
 import { usePickedHostLinearConnection } from './task-tracker-host-adapters'
-import { LINEAR_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
@@ -286,7 +285,6 @@ function LinearIntegrationCardView({
 
   return (
     <IntegrationCardShell
-      settingsSectionId={LINEAR_INTEGRATION_SECTION_ID}
       icon={<LinearIcon className="size-5" />}
       name="Linear"
       description={

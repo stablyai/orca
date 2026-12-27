@@ -78,6 +78,14 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
   const preflightStatusContextKey = useAppStoreKey('preflightStatusContextKey')
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const jiraIntegrationVisible = useAppStoreKey(
+    'settings',
+    (settings) => settings?.jiraIntegrationVisible
+  )
+  const linearIntegrationVisible = useAppStoreKey(
+    'settings',
+    (settings) => settings?.linearIntegrationVisible
+  )
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
@@ -102,10 +110,13 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
           linearConnected: linearStatus.connected === true
         },
-        defaultTaskSource
+        defaultTaskSource,
+        { jiraIntegrationVisible, linearIntegrationVisible }
       ),
     [
       defaultTaskSource,
+      jiraIntegrationVisible,
+      linearIntegrationVisible,
       linearStatus.connected,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
