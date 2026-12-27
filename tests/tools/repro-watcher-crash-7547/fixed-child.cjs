@@ -14,7 +14,7 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..')
 const bundlePath = path.join(__dirname, 'parcel-watcher-process.bundle.cjs')
 if (isMainThread) {
   const watcherDir = path.join(REPO_ROOT, 'src', 'main', 'filesystem', 'watcher-process')
-  const entry = path.join(process.cwd(), 'out', 'main', 'parcel-watcher-process-entry.js')
+  const entry = path.join(REPO_ROOT, 'out', 'main', 'parcel-watcher-process-entry.js')
   require('esbuild').buildSync({
     stdin: {
       contents: `export * from './parcel-watcher-process'
@@ -32,7 +32,7 @@ export { CRASH_FUSE_COOLDOWN_INITIAL_MS } from './parcel-watcher-crash-fuse'`,
   })
   if (!fs.existsSync(entry)) {
     process.stderr.write(
-      `[fixed-harness] missing ${entry}\nRun from the repo root after building (npx electron-vite build).\n`
+      `[fixed-harness] missing ${entry}\nBuild that checkout first (npx electron-vite build).\n`
     )
     process.exit(2)
   }
