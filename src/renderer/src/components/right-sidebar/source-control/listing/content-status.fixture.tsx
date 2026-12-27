@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { CommitArea } from '../commit/commit-area'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
-import { resolveCommitAreaPrimaryAction } from '../review/source-control-primary-action'
-import type { PrimaryActionInputs } from '../review/source-control-primary-action-types'
+import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
+import type { PrimaryActionInputs } from '@/lib/source-control/actions/source-control-primary-action-types'
 import { SourceControlContentStatus } from './content-status'
 
 function CleanEmptyView({ branchBaseRef }: { branchBaseRef: string | null }) {

@@ -25,13 +25,20 @@ const FULL_RESET = /\x1bc/
 // oxlint-disable-next-line no-control-regex -- terminal escape sequences require control chars
 const MODIFY_OTHER_KEYS = /\x1b\[>4(?:;([0-9]*))?m|\x9b>4(?:;([0-9]*))?m/
 
-// Groups: 1 OSC payload; 2–5 private mode; 6–9 kitty prefix/params; 10–11 XTMODKEYS level.
-const SEQUENCE_RE = new RegExp(
-  [LIFECYCLE_OSC, PRIVATE_MODE, KITTY_KEYBOARD, FULL_RESET, MODIFY_OTHER_KEYS]
-    .map((re) => re.source)
-    .join('|'),
-  'g'
-)
+function lifecyclePattern(privateModes: RegExp, flags = ''): RegExp {
+  return new RegExp(
+    [LIFECYCLE_OSC, privateModes, KITTY_KEYBOARD, FULL_RESET, MODIFY_OTHER_KEYS]
+      .map((re) => re.source)
+      .join('|'),
+    flags
+  )
+}
+
+// Groups: 1 OSC payload, 2–5 private mode, 6–9 kitty prefix/params, 10–11 XTMODKEYS level.
+const SEQUENCE_RE = lifecyclePattern(PRIVATE_MODE, 'g')
+// Sync frames and cursor visibility cannot change shell ownership or arm an input mode.
+// oxlint-disable-next-line no-control-regex -- VT control prefixes
+const MAY_CHANGE_STATE = lifecyclePattern(/(?:\x1b\[|\x9b)\?(?!2026[hl]|25[hl])/)
 
 export type ShellLifecycleScanEvents = {
   /** Chunk index after a suspected-death OSC 133;D; the caller must refeed the unconsumed remainder. */
@@ -52,6 +59,13 @@ export class TerminalShellLifecycleScanner {
   private adjacentMarkers = ''
   private readonly promptPhase = new TerminalShellPromptPhase()
   private readonly inputModes = new TerminalArmedInputModes()
+
+  constructor(private shellMarksSeenState = false) {}
+
+  /** Any OSC 133 mark, ever: this scanner's own D handling covers that shell. */
+  get shellMarksSeen(): boolean {
+    return this.shellMarksSeenState
+  }
 
   get owner(): TerminalOwner | undefined {
     return this.ownerState
@@ -122,6 +136,10 @@ export class TerminalShellLifecycleScanner {
     const previousTailLength = this.scanTail.length
     const input = previousTailLength === 0 ? chunk : this.scanTail + chunk
     this.scanTail = this.extractScanTail(input)
+    // A private mode can still break adjacent OSC 133 markers.
+    if (!this.adjacentMarkers && !MAY_CHANGE_STATE.test(input)) {
+      return events
+    }
     // The shared regex is safe because scan() is synchronous and never re-enters.
     SEQUENCE_RE.lastIndex = 0
     let match: RegExpExecArray | null
@@ -144,6 +162,7 @@ export class TerminalShellLifecycleScanner {
         continue
       }
       if (oscPayload !== undefined) {
+        this.shellMarksSeenState = true
         const marker = oscPayload[0]
         this.promptPhase.observe(oscPayload, markersBefore)
         if (marker === 'C') {

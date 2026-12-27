@@ -17,7 +17,7 @@ function homeKey(codexHome: string | null | undefined): string | null {
   return codexHome ? normalizeRuntimePathForComparison(codexHome) : null
 }
 
-function isHistoricalReplay(session: Pick<CodexSession, 'connection'>): boolean {
+export function isCodexHistoricalReplay(session: Pick<CodexSession, 'connection'>): boolean {
   return (
     historicalReplaySessions.has(session) ||
     session.connection.relay?.replaying?.() === true ||
@@ -100,7 +100,7 @@ export function retireCodexAuthForHome(
 export function noteCodexSessionTurnSucceeded(
   session: Pick<CodexSession, 'ended' | 'connection' | 'codexHome' | 'auth'>
 ): void {
-  if (isHistoricalReplay(session) || isCodexSessionAuthRetired(session)) {
+  if (isCodexHistoricalReplay(session) || isCodexSessionAuthRetired(session)) {
     return
   }
   if (session.auth) {
@@ -119,7 +119,7 @@ export function noteCodexSessionAuthFailure(
   session.connection.markAuthRetired?.()
   const auth = session.auth ?? (session.auth = { epoch: 0 })
   auth.retired = true
-  if (alreadyRetired || auth.unverified === true || isHistoricalReplay(session)) {
+  if (alreadyRetired || auth.unverified === true || isCodexHistoricalReplay(session)) {
     return
   }
   const key = homeKey(session.codexHome)

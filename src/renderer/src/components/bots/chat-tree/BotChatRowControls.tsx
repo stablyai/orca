@@ -10,7 +10,7 @@ import type { Bot } from '../../../../../shared/bot-types'
 import { chatFoldSummary } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import type { BotSidebarChatTrailing } from '../../../../../shared/bots/sidebar/bot-sidebar-tree'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
-import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { appStoreActions } from '@/store/actions'
 
 /** A chat row's fold toggle, and a flash of its pane for a press on the row of the chat already in

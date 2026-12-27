@@ -75,10 +75,13 @@ function browseWithPosixShell(
   conn: SshBrowseConnection,
   dirPath: string
 ): Promise<RemoteBrowseResult> {
+  const dir = shellEscape(dirPath)
+  // dash words every failed cd the same, so ls reports a missing folder apart from a locked one.
+  const reportMissing = `{ [ -e ${dir} ] || command ls -d ${dir} >/dev/null; }`
   // Bypass ls aliases and propagate listing failure; test -d follows valid directory symlinks unlike ls -p.
   return runBrowseCommand(
     conn,
-    `cd ${shellEscape(dirPath)} && pwd && ${POSIX_LIST_WITH_DIR_MARKERS}`,
+    `${reportMissing} && cd ${dir} && pwd && ${POSIX_LIST_WITH_DIR_MARKERS}`,
     'posix'
   )
 }

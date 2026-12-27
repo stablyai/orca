@@ -16,7 +16,7 @@ export type AcpUpdateNormalization = {
   /** Normalize before reading tools: rawOutput.stdout and rawOutput.exitCode. */
   normalizeToolUpdate?(update: ToolCallUpdate): ToolCallUpdate
   /** Replaces an option's own label when it misstates what the agent remembers. */
-  permissionOptionLabel?(option: PermissionOption): string | undefined
+  permissionOptionLabel?(option: PermissionOption, toolCall: ToolCallUpdate): string | undefined
   /** Text in a permission request's content says why the agent asks, so its card shows it. */
   permissionContentIsReason?: true
 }

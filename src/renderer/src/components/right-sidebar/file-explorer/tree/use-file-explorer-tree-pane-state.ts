@@ -7,7 +7,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
-import type { TreeNode } from './file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import type {
   buildFolderStatusMap,
   buildStatusMap
@@ -204,12 +204,15 @@ export function useFileExplorerTreePaneState({
       visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null,
     setSelectedPath: setSingleSelectedPath,
     refreshDir,
+    refreshDirGroup: tree.refreshDirGroup,
     refreshTree,
     getCacheOwner: tree.getCacheOwner,
     getLoadSession: tree.getLoadSession,
     hasUnverifiedRestore: tree.hasUnverifiedRestore,
     invalidateDirLoads: tree.invalidateDirLoads,
+    markDirsStale: tree.markDirsStale,
     isDirLoadOutstanding: tree.isDirLoadOutstanding,
+    isDirStale,
     subscribeRestoreSettled: tree.subscribeRestoreSettled,
     inlineInput,
     dragSourcePath: dragDrop.dragSourcePath,
