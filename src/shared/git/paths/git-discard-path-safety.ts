@@ -65,7 +65,7 @@ function assertTargetIsWorktreeChild(
   }
 }
 
-async function validateUntrackedDiscardTarget(
+export async function validateWorktreeLeafPath(
   worktreePath: string,
   filePath: string
 ): Promise<string> {
@@ -97,7 +97,7 @@ export async function removeSafeUntrackedDiscardTarget(
   filePath: string,
   removePath: (filePath: string) => Promise<void>
 ): Promise<void> {
-  await validateUntrackedDiscardTarget(worktreePath, filePath)
+  await validateWorktreeLeafPath(worktreePath, filePath)
   await removePath(filePath)
 }
 
@@ -108,14 +108,14 @@ export async function removeSafeUntrackedDiscardTargets(
   beforeRemove?: () => Promise<void>
 ): Promise<void> {
   await forEachWithConcurrency(filePaths, DISCARD_PATH_VALIDATION_CONCURRENCY, async (filePath) => {
-    await validateUntrackedDiscardTarget(worktreePath, filePath)
+    await validateWorktreeLeafPath(worktreePath, filePath)
   })
 
   // Validate all untracked paths before tracked mutations, then recheck before Git-bounded cleanup.
   await beforeRemove?.()
 
   await forEachWithConcurrency(filePaths, DISCARD_PATH_VALIDATION_CONCURRENCY, async (filePath) => {
-    await validateUntrackedDiscardTarget(worktreePath, filePath)
+    await validateWorktreeLeafPath(worktreePath, filePath)
   })
   await removePaths(filePaths)
 }
