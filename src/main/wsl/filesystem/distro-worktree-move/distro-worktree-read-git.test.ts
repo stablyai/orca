@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { runWslProcess, WslResult } from '../../execution/wsl-runner'
-import { readDistroWorktreeGit } from './distro-worktree-read-git'
+import { distroGitMessage, readDistroWorktreeGit } from './distro-worktree-read-git'
 
 const STATUS = ['status', '--porcelain=v2', '-z', '--untracked-files=normal']
 let root: string
@@ -38,10 +38,19 @@ const inShell =
         )
       })
     })
-const read = (run: typeof runWslProcess, args = STATUS, path = folder): Promise<string> =>
-  readDistroWorktreeGit('Ubuntu', args, path, run)
 
-describe.skipIf(process.platform === 'win32')("a distro worktree's Git answer", () => {
+const knownEnvironment = () => {
+  const gitPath = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim()
+  return { gitPath, home: root, path: process.env.PATH ?? '' }
+}
+
+describe.skipIf(process.platform === 'win32').each([
+  ['through the login shell', () => null],
+  ['with the PATH and HOME read before', knownEnvironment]
+])("a distro worktree's Git answer %s", (_route, environment) => {
+  const read = (run: typeof runWslProcess, args = STATUS, path = folder): Promise<string> =>
+    readDistroWorktreeGit('Ubuntu', args, path, run, async () => environment())
+
   beforeEach(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'distro-read-git-')))
     folder = join(root, `my "$(touch hit)" wörk\n'tree`)
@@ -71,14 +80,17 @@ describe.skipIf(process.platform === 'win32')("a distro worktree's Git answer", 
   })
 
   it.skipIf(process.getuid?.() === 0)(
-    'throws when Git leaves out a folder it could not open',
+    'throws with what Git printed when it leaves out a folder it could not open',
     async () => {
       const closed = join(folder, 'new')
       mkdirSync(closed)
       writeFileSync(join(closed, 'only-copy.txt'), '')
       chmodSync(closed, 0)
       try {
-        await expect(read(inShell())).rejects.toThrow('could not open directory')
+        const error = await read(inShell()).catch((thrown: unknown) => thrown)
+        expect(distroGitMessage(error)).toBe(
+          "warning: could not open directory 'new/': Permission denied"
+        )
       } finally {
         chmodSync(closed, 0o755)
       }

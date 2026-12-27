@@ -36903,7 +36903,8 @@
       "pathTooLong": "Der neue Pfad wäre zu lang für Windows: {{path}}.",
       "targetNotOnDrive": "Neue Arbeitsbereiche dieses Projekts werden nicht auf einem Windows-Laufwerk angelegt. Ändere zuerst den Ordner in den Projekteinstellungen.",
       "noFreeFolder": "Orca hat keinen freien Ordnernamen dafür gefunden.",
-      "checkFailed": "Orca konnte die Prüfung nicht abschließen."
+      "checkFailed": "Orca konnte die Prüfung nicht abschließen.",
+      "checkFailedGit": "Orca konnte die Prüfung nicht abschließen. Meldung von Git: {{detail}}"
     },
     "closeChatsFirst": "Schließe zuerst diese Chats: {{names}}.",
     "untitledChat": "Unbenannter Chat",
