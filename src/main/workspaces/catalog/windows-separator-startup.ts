@@ -1,4 +1,4 @@
-import { readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
 import { getHistoryRoot, listWslHistoryRootsAsync } from '../../pty/history/terminal-history-paths'
@@ -44,7 +44,14 @@ export async function rekeyWindowsSeparatorWorktreesAtStartup(
     return moved
   }
   for (const root of await shellHistoryRoots()) {
+    // Listed once: prior ids are kept forever, so a stat for each would slow every launch.
+    const folders = new Set(await readdir(root).catch(() => []))
     for (const [oldId, newId] of histories) {
+      if (!folders.has(hashWorktreeId(oldId))) {
+        continue
+      }
+      // A later id may move on from the folder this one creates.
+      folders.add(hashWorktreeId(newId))
       try {
         await moveShellHistory(root, oldId, newId)
       } catch (error) {

@@ -5,9 +5,9 @@ import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
-import { withCliRuntimeOnPathAsync } from '../../../shared/shell/command-resolution/node-cli-command-async-resolution'
-import { normalizePathEntry } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/concurrency/abort-signal-reason'
+import { withCliRuntimeOnPathAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   readAgentCliVersion,
   type AgentCliVersionInput

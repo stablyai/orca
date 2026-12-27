@@ -179,7 +179,7 @@ export async function deliverWorkerDispatchPreamble(args: {
     (write) =>
       sendAgentTurn({
         kind: 'terminal',
-        runtime,
+        input: runtime.parts.input,
         handle: terminalHandle,
         ...write,
         // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
