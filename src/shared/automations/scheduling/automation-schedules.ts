@@ -86,8 +86,10 @@ function getEvenMinuteStep(minutes: Set<number>): number | null {
   if (minutes.size < 2 || !Number.isInteger(step)) {
     return null
   }
+  let offset: number | null = null
   for (const minute of minutes) {
-    if (minute % step !== 0) {
+    offset ??= minute % step
+    if (minute % step !== offset) {
       return null
     }
   }

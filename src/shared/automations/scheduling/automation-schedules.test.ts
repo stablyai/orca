@@ -73,9 +73,11 @@ describe('automation schedules', () => {
     ['*/5 * * * *', 5, '*/5 * * * *', 'custom'],
     ['*/10 * * * *', 10, '*/10 * * * *', 'custom'],
     ['*/1 * * * *', 1, '*/1 * * * *', 'custom'],
+    ['5,15,25,35,45,55 * * * *', 10, '5,15,25,35,45,55 * * * *', 'custom'],
+    ['5/10 * * * *', 10, '5/10 * * * *', 'custom'],
     ['*/7 * * * *', null, '*/7 * * * *', 'custom'],
     ['*/5 9 * * *', null, '*/5 9 * * *', 'custom'],
-    ['0 * * * *', null, 'Hourly at :00', 'hourly']
+    ['5 * * * *', null, 'Hourly at :05', 'hourly']
   ])('reads the minute interval of %s', (schedule, minutes, label, kind) => {
     expect(getAutomationScheduleMinuteInterval(schedule)).toBe(minutes)
     expect(formatAutomationSchedule(schedule)).toBe(label)
