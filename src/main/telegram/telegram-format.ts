@@ -26,6 +26,12 @@ const BOLD = new RegExp(
   String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
   'gs'
 )
+// Italics beside a quotation mark, dash or bracket: `"*Dune*"`. They hold no quotation mark and start
+// and end with a letter or digit, so quoted globs (`"*.ts" or "test*"`) stay text.
+const PUNCTUATED_ITALIC = new RegExp(
+  String.raw`(?<=^|[\s(["'“‘«„—–:,…（「『《【，。、：；！？])([*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"“”']|(?<=\p{L})['](?=\p{L}))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'”’»“—–\-.,!?:;…）」』》】，。、：；！？])`,
+  'gu'
+)
 
 export function escapeTelegramHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -80,6 +86,7 @@ function formatInlineEmphasis(raw: string): string {
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
   out = out.replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   out = out.replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(PUNCTUATED_ITALIC, '<i>$2</i>')
   // Why: each pass above matches on its own, so their tags can overlap.
   const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
   return releaseMarkdownEscapes(nested, escapeTelegramHtml)
