@@ -3,7 +3,7 @@
 // Windows, where `agy` skips junctions/symlinks, `.agents/skills/<name>` is materialized as a
 // tracked copy instead. Legacy agent folders holding real files stay in per-skill link mode.
 import { lstat, mkdir, readdir, realpath } from 'node:fs/promises'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import {
   BOT_AGENT_SKILLS_FOLDERS,
   BOT_OWN_SKILLS_FOLDER,
@@ -108,12 +108,17 @@ export async function botOwnSkillTexts(
   home: string
 ): Promise<{ name: string; description: string; body: string }[]> {
   const skills = await ownSkillEntries(home, await realpath(home))
-  const texts = skills.map(async ({ name, description, skillFile }) => {
+  const texts: { name: string; description: string; body: string }[] = []
+  for (const { name, description, skillFile } of skills) {
     const text = await readCapped(skillFile)
-    const body = text?.replace(/^\uFEFF?---\s*\n[\s\S]*?\n---\s*(?:\n|$)/, '').trim()
-    return body === undefined ? [] : [{ name, description, body }]
-  })
-  return (await Promise.all(texts)).flat()
+    // Checked again after the read: a link put there meanwhile could be any file.
+    const real = await realpath(skillFile).catch(() => '')
+    if (text !== null && dirname(real) === dirname(skillFile)) {
+      const body = text.replace(/^\uFEFF?---\s*\n[\s\S]*?\n---\s*(?:\n|$)/, '').trim()
+      texts.push({ name, description, body })
+    }
+  }
+  return texts
 }
 
 /** The bot's skills as Settings and Share both read them: skills/, then every skill each agent's
