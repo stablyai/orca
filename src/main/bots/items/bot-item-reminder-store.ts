@@ -1,24 +1,10 @@
+import { runLifecycleWriteTransaction } from '../../runtime/orchestration/db/lifecycle-write-transaction-runner'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import type { BotItemCommitted } from '#shared/bots/items/bot-item-committed'
 
 export class ItemReminderStore {
-  constructor(private readonly db: SyncDatabase) {
-    this.db.exec(`CREATE TABLE IF NOT EXISTS item_reminders(
- mail TEXT PRIMARY KEY, uid TEXT NOT NULL, event INTEGER NOT NULL, bot TEXT NOT NULL,
- facts TEXT NOT NULL, due INTEGER NOT NULL, delivery TEXT NOT NULL,
- covered_by TEXT, verification TEXT NOT NULL DEFAULT 'pending_verification', UNIQUE(uid,event));
- CREATE TRIGGER IF NOT EXISTS retire_stale_item_reminder AFTER UPDATE OF delivery ON item_reminders
- WHEN NEW.delivery='stale' AND OLD.delivery='wake_pending'
- BEGIN
-   UPDATE messages SET delivery_contract='audit_only'
-   WHERE id=NEW.mail AND from_handle='${BOT_ITEM_MAIL_SENDER}' AND read=0 AND delivery_contract='current_delivery';
- END;
- CREATE INDEX IF NOT EXISTS item_reminders_due ON item_reminders(bot,delivery,due);
- CREATE TABLE IF NOT EXISTS item_reply_receipts(
- mail TEXT NOT NULL, thread TEXT NOT NULL, turn TEXT NOT NULL, reply TEXT NOT NULL,
- message TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY(thread,message), UNIQUE(reply))`)
-  }
+  constructor(private readonly db: SyncDatabase) {}
 
   record(event: BotItemCommitted, mail: string, due: number) {
     const binding = event.reminder?.binding
@@ -73,11 +59,24 @@ export class ItemReminderStore {
   }
 
   stale(mail: string) {
-    this.db
-      .prepare(
-        "UPDATE item_reminders SET delivery='stale' WHERE mail=? AND delivery IN ('waiting','wake_pending')"
-      )
-      .run(mail)
+    runLifecycleWriteTransaction(this.db, 'retire_item_reminder', () => {
+      const retired = this.db
+        .prepare(
+          "UPDATE item_reminders SET delivery='stale' WHERE mail=? AND delivery='wake_pending'"
+        )
+        .run(mail)
+      if (retired.changes) {
+        this.db
+          .prepare(
+            "UPDATE messages SET delivery_contract='audit_only' WHERE id=? AND from_handle=? AND read=0 AND delivery_contract='current_delivery'"
+          )
+          .run(mail, BOT_ITEM_MAIL_SENDER)
+      } else {
+        this.db
+          .prepare("UPDATE item_reminders SET delivery='stale' WHERE mail=? AND delivery='waiting'")
+          .run(mail)
+      }
+    })
   }
 
   claim(mail: string) {

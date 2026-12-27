@@ -29,6 +29,7 @@ export async function deliverItemReminder(
       to,
       type: 'status',
       orcaAuthored: 'item-mail',
+      requirePendingItemReminder: true,
       subject: `Check the original Slack thread for Item #${item.number}`,
       body: `Item #${item.number} / ${botItemEventId(event.eventId)} changed to ${event.status}. Reply coverage is unverified. Check ${url} and the Item. This reminder does not authorize posting. Check for an existing reply before considering follow-up. Do not change the Item to acknowledge this reminder.`,
       payload: JSON.stringify({

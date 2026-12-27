@@ -9,6 +9,12 @@ import {
 } from './removed-orchestration-work-read'
 import { OWE_REMOTE_RUN_CANCELS_SQL } from '../remote-owned/remote-run-links'
 
+// Keep the event key so outbox replay cannot recreate mail removed by a reset.
+const RESET_MESSAGES_SQL = `
+  UPDATE item_reminders SET delivery='reset' WHERE delivery='wake_pending';
+  DELETE FROM messages;
+`
+
 export class OrchestrationResetStore extends OrchestrationStore {
   /** Returns the removed-work watermark, read inside the transaction so the reply counts only this reset. */
   runResetTransaction(
@@ -68,7 +74,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM worker_presence;
     DELETE FROM dispatch_contexts;
     DELETE FROM tasks;
-    DELETE FROM messages;
+    ${RESET_MESSAGES_SQL}
     DELETE FROM message_dispatch_provenance;
     DELETE FROM redirected_mail_takes;
     DELETE FROM run_coordinator_handles;
@@ -126,7 +132,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM legacy_mail_receipts;
     DELETE FROM question_threads;
     DELETE FROM deliveries;
-    DELETE FROM messages;
+    ${RESET_MESSAGES_SQL}
     DELETE FROM message_dispatch_provenance;
     DELETE FROM redirected_mail_takes;
     DELETE FROM structured_pointer_operations;
