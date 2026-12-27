@@ -4391,7 +4391,6 @@
     }
   },
   "threads": {
-    "actions": "Thread actions",
     "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
     "optionsActiveFilters_other": "Thread options ({{count}} filters active)"
   },

@@ -36865,7 +36865,6 @@
     "markDone": "Mark as done",
     "terminal": "Terminal",
     "earlier": "{{count}} earlier",
-    "actions": "Thread actions",
     "none": "No threads yet. Start an agent in a workspace to see it here.",
     "markNotDone": "Mark as not done",
     "markRead": "Mark as read",
