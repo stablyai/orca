@@ -6555,42 +6555,11 @@
             "rateLimitResetsUnsupportedAntigravity_other": "リセットが {{count}} 回利用可能 · Antigravity で適用できます",
             "rateLimitResetsUnsupportedWsl_one": "リセットが {{count}} 回利用可能 · WSL ではまだ利用できません",
             "rateLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
-            "resetClaudeLimitTitle": "Claude の上限をリセットしますか？",
-            "claudeUseSingleKindTooltip": "{{kind}} {{count}} 回のうち 1 回を使用します",
-            "claudeResetKindSessionTitle": "5 時間リセット",
-            "claudeResetKindWeeklyTitle": "週間リセット",
-            "claudeResetKindFableTitle": "Fable リセット",
-            "claudeResetKindFullTitle": "フルリセット",
-            "claudeResetKindSession_one": "5 時間リセット",
-            "claudeResetKindSession_other": "5 時間リセット",
-            "claudeResetKindWeekly_one": "週間リセット",
-            "claudeResetKindWeekly_other": "週間リセット",
-            "claudeResetKindFable_one": "Fable リセット",
-            "claudeResetKindFable_other": "Fable リセット",
-            "claudeResetKindFull_one": "フルリセット",
-            "claudeResetKindFull_other": "フルリセット",
-            "claudeResetEffectSession": "5 時間の利用枠を今すぐ補充します",
-            "claudeResetEffectWeekly": "週間の利用枠を今すぐ補充します",
-            "claudeResetEffectFable": "Fable が消費した分を週間の利用枠に戻します",
-            "claudeResetEffectFull": "5 時間および週間の利用枠を今すぐ補充します",
-            "claudeResetOptionLeft": "残り {{count}} 回",
-            "claudeResetOptionLeftUntil": "残り {{count}} 回 · 期限 {{date}}",
-            "claudeConfirmHostReset": "{{host}} 上の {{account}} の {{kind}} を 1 回使用し、{{effect}}。",
-            "claudeConfirmHostResetCount": "{{host}} 上の {{account}} の {{kind}}（{{count}} 回中 1 回）を使用し、{{effect}}。",
-            "claudeConfirmAccountReset": "{{account}} の {{kind}} を 1 回使用し、{{effect}}。",
-            "claudeConfirmAccountResetCount": "{{account}} の {{kind}}（{{count}} 回中 1 回）を使用し、{{effect}}。",
-            "claudeConfirmActiveReset": "アクティブなアカウントの {{kind}} を 1 回使用し、{{effect}}。",
-            "claudeConfirmActiveResetCount": "アクティブなアカウントの {{kind}}（{{count}} 回中 1 回）を使用し、{{effect}}。",
             "staleCodexSessions_one": "{{count}} 件の Codex セッションが以前のアカウントのままになっています。",
             "copilotUsageMenu": "Copilot 使用量",
             "resetMinuteSuffix": "分",
             "resetHourSuffix": "時間",
             "resetDaySuffix": "日",
-            "claudeRetryResetTooltip": "リセットが完了しませんでした。再試行してもリセット回数は追加で消費されません。",
-            "claudeUseMultiKindTooltip_one": "リセット {{count}} 回のうち 1 回を使用します",
-            "claudeUseMultiKindTooltip_other": "リセット {{count}} 回のうち 1 回を使用します",
-            "claudeLimitResetsAvailable_one": "リセットが {{count}} 回利用可能",
-            "claudeLimitResetsAvailable_other": "リセットが {{count}} 回利用可能",
             "mistralVibeUsageMenu": "Mistral Vibe 使用量"
           },
           "StatusBarUsageEmptyCta": {
@@ -7880,6 +7849,7 @@
           "incomplete": "インストールが完了しませんでした。"
         },
         "managedRemoval": {
+          "hostOwns": "このスキルは現在 {{distro}} ホストが管理しています。そちらで削除してください。",
           "removed": "{{removed}} 件を削除しました。",
           "removedPreserved_other": "{{removed}} 件を削除 · 変更済みのスキル {{count}} 件を保持しました。",
           "removedPreserved_one": "{{removed}} 個を削除 · 変更済みの {{count}} 個のスキルを保持しました。"
@@ -27974,6 +27944,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Orca を再起動",
+    "restartDetail": "再試行しても解決しない場合は、Orca を再起動してください。再起動すると、Orca のすべてのウィンドウが閉じます。",
+    "restartFailed": "Orca を再起動できませんでした。もう一度試すか、Orca を終了してから開き直してください。",
     "reload": "リロード",
     "copyCommands": "コピーコマンド",
     "quit": "やめる",
@@ -28681,7 +28654,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Windows では履歴を共有している Codex を安全に再起動できません。もう一度「再起動」を選ぶか、選択中のアカウントで新しい Codex ペインを開いてください。",
+      "sharedWindowsHistory": "選択中のアカウントで Codex を安全に再起動できません。もう一度「再起動」を選ぶか、新しい Codex ペインを開いてください。",
       "title": "Codex アカウントを切り替えました",
       "keepOld": "以前のまま",
       "cancel": "キャンセル",
@@ -31365,7 +31338,9 @@
       "listDevicesFailed": "エミュレータのデバイス一覧を取得できませんでした。",
       "noDevices": "エミュレータのデバイスが見つかりません。Xcode で iOS シミュレーターを追加するか、Android Studio で Android 仮想デバイスを追加してください。",
       "startFailed": "エミュレータを起動できませんでした。Xcode（iOS）または Android Studio（Android）が設定されていることを確認してから、別のデバイスを試してください。",
-      "shutdownFailed": "エミュレータを終了できませんでした。再試行するか、エミュレータマネージャーから停止してください。"
+      "shutdownFailed": "エミュレータを終了できませんでした。再試行するか、エミュレータマネージャーから停止してください。",
+      "retry": "再試行",
+      "loading": "読み込み中…"
     },
     "settings": {
       "availabilityCheckFailed": "エミュレータが利用可能か確認できませんでした。"
@@ -31383,9 +31358,7 @@
       "missing": "保存されたデバイスはこのコンピュータにはもう存在しません。別のデバイスを選択してください。",
       "unavailable": "保存されたデバイスのランタイムを使用できません。別のデバイスを選択するか、ランタイムをインストールしてください。",
       "askPrompt": "開くデバイスを選択してください。",
-      "firstUse": "最初のデバイスを選択してください。Orca はこのコンピューターで正常に選択されたデバイスを記憶します。",
-      "missingOnServer": "保存されたデバイスは {{host}} にはもう存在しません。別のデバイスを選んでください。",
-      "firstUseOnServer": "最初のデバイスを選んでください。選択に成功すると、Orca は {{host}} での選択を記憶します。"
+      "missingOnServer": "保存されたデバイスは {{host}} にはもう存在しません。別のデバイスを選んでください。"
     },
     "menu": {
       "chooseDevice": "エミュレーターのデバイスを選択…"

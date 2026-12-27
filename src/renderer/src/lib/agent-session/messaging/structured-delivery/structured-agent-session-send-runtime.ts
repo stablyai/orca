@@ -9,6 +9,7 @@ import type { AgentSessionWriteFailure } from '../../../../../../shared/agent-se
 import { dispatchWasWithdrawn } from '../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
+import { journalUnconfirmed as journalUnconfirmedNativeChatDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import { getStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { nativeChatRewindOutcomeUnknownCopy } from '@/lib/agent-session/failure-text/native-chat-rewind-outcome-unknown-copy'
 import { handBackStructuredAgentSessionMessage } from './structured-agent-session-message-hand-back'
@@ -88,9 +89,11 @@ export function stopStructuredAgentSessionPendingSend(
 }
 
 let sendTeardownInstalled = false
+let retryDraftJournal = false
 
 /** Messages waiting on an upload, a host check or a previous send only exist in this window. */
 function returnUnissuedStructuredAgentSessionSends(): void {
+  retryDraftJournal = false
   for (const sessionId of structuredAgentSessionsWithPendingSends()) {
     for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
       if (entry.returnOnPageHide && !entry.issued) {
@@ -101,6 +104,10 @@ function returnUnissuedStructuredAgentSessionSends(): void {
         }
       }
     }
+  }
+  // The shared close-time save may have run before these last additions.
+  if (retryDraftJournal) {
+    journalUnconfirmedNativeChatDrafts()
   }
 }
 
@@ -150,15 +157,18 @@ function returnToComposer(
   expiredUploadIds?: ReadonlySet<string>
 ): boolean {
   try {
-    handBackStructuredAgentSessionMessage(
+    return handBackStructuredAgentSessionMessage(
       entry.sessionId,
       entry.clientMessageId,
       entry.body,
       entry.imageConnectionIds,
       expiredUploadIds,
-      entry.replyCustody?.()
+      {
+        replyCustody: entry.replyCustody?.(),
+        // Each unissued chat send has its own slot, even when the words match.
+        independent: entry.returnOnPageHide === true && !entry.issued
+      }
     )
-    return true
   } catch (error) {
     console.error('[native-chat-send] a message could not be put back in the composer', error)
     return false
@@ -174,10 +184,11 @@ export function handBack(
     if (entry.callerKeepsText) {
       return
     }
-    const parts: readonly AgentSessionWriteNoticePart[] | null = returnToComposer(
-      entry,
-      expiredUploadIds
-    )
+    const saved = returnToComposer(entry, expiredUploadIds)
+    if (!saved && entry.returnOnPageHide && !entry.issued) {
+      retryDraftJournal = true
+    }
+    const parts: readonly AgentSessionWriteNoticePart[] | null = saved
       ? notice
       : [...(notice ?? []), 'messageNotSaved']
     if (parts?.length) {

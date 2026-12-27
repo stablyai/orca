@@ -1219,6 +1219,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Reiniciar Orca",
+    "restartDetail": "Se o problema persistir, reinicie o Orca. Todas as janelas do Orca serão fechadas.",
+    "restartFailed": "Não foi possível reiniciar o Orca. Tente novamente ou feche o Orca e abra-o de novo.",
     "reload": "Recarregar",
     "copyCommands": "Copiar Comandos",
     "quit": "Sair",
@@ -6214,7 +6217,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "As portas do espaço de trabalho estão indisponíveis para este host de execução."
+        "targetUnavailable": "As portas do espaço de trabalho estão indisponíveis para este host de execução.",
+        "managementUnsupported": "O ambiente de execução conectado ainda não oferece suporte ao gerenciamento de portas do espaço de trabalho."
       }
     },
     "components": {
@@ -6549,48 +6553,11 @@
             "useResetTooltip_other": "Usa 1 de {{count}} redefinições",
             "rateLimitResetsUnsupportedAntigravity_one": "{{count}} redefinição disponível · resgate no Antigravity",
             "rateLimitResetsUnsupportedAntigravity_other": "{{count}} redefinições disponíveis · resgate no Antigravity",
-            "resetClaudeLimitTitle": "Redefinir limite do Claude?",
-            "claudeUseSingleKindTooltip": "Usa 1 de {{count}} {{kind}}",
-            "claudeResetKindSessionTitle": "Redefinição de 5 horas",
-            "claudeResetKindWeeklyTitle": "Redefinição semanal",
-            "claudeResetKindFableTitle": "Redefinição do Fable",
-            "claudeResetKindFullTitle": "Redefinição completa",
-            "claudeResetKindSession_one": "redefinição de 5 horas",
-            "claudeResetKindSession_other": "redefinições de 5 horas",
-            "claudeResetKindWeekly_one": "redefinição semanal",
-            "claudeResetKindWeekly_other": "redefinições semanais",
-            "claudeResetKindFable_one": "redefinição do Fable",
-            "claudeResetKindFable_other": "redefinições do Fable",
-            "claudeResetKindFull_one": "redefinição completa",
-            "claudeResetKindFull_other": "redefinições completas",
-            "claudeResetEffectSession": "reabastece seu limite de 5 horas agora",
-            "claudeResetEffectWeekly": "reabastece seu limite semanal agora",
-            "claudeResetEffectFable": "devolve o que o Fable usou ao limite semanal",
-            "claudeResetEffectFull": "reabastece seus limites de 5 horas e semanal agora",
-            "claudeResetOptionLeft": "{{count}} restante(s)",
-            "claudeResetOptionLeftUntil": "{{count}} restante(s) · usar até {{date}}",
-            "claudeConfirmHostReset": "Isso usa uma {{kind}} para {{account}} em {{host}} e {{effect}}.",
-            "claudeConfirmHostResetCount": "Isso usa uma de {{count}} {{kind}} para {{account}} em {{host}} e {{effect}}.",
-            "claudeConfirmAccountReset": "Isso usa uma {{kind}} para {{account}} e {{effect}}.",
-            "claudeConfirmAccountResetCount": "Isso usa uma de {{count}} {{kind}} para {{account}} e {{effect}}.",
-            "claudeConfirmActiveReset": "Isso usa uma {{kind}} para a conta ativa e {{effect}}.",
-            "claudeConfirmActiveResetCount": "Isso usa uma de {{count}} {{kind}} para a conta ativa e {{effect}}.",
             "resetMinuteSuffix": "min",
             "resetHourSuffix": "h",
             "resetDaySuffix": "d",
-            "claudeRetryResetTooltip": "A redefinição não foi concluída. Tentar novamente não vai consumir uma segunda redefinição",
-            "claudeUseMultiKindTooltip_one": "Usa 1 de {{count}} redefinição",
-            "claudeUseMultiKindTooltip_other": "Usa 1 de {{count}} redefinições",
-            "claudeLimitResetsAvailable_one": "{{count}} redefinição disponível",
-            "claudeLimitResetsAvailable_other": "{{count}} redefinições disponíveis",
             "useResetTooltip_many": "Usa 1 de {{count}} redefinições",
             "rateLimitResetsUnsupportedAntigravity_many": "{{count}} redefinições disponíveis · resgate no Antigravity",
-            "claudeResetKindSession_many": "redefinições de 5 horas",
-            "claudeResetKindWeekly_many": "redefinições semanais",
-            "claudeResetKindFable_many": "redefinições do Fable",
-            "claudeResetKindFull_many": "redefinições completas",
-            "claudeUseMultiKindTooltip_many": "Usa 1 de {{count}} redefinições",
-            "claudeLimitResetsAvailable_many": "{{count}} redefinições disponíveis",
             "mistralVibeUsageMenu": "Uso do Mistral Vibe"
           },
           "StatusBarUsageEmptyCta": {
@@ -18205,6 +18172,7 @@
           "incomplete": "A instalação não foi concluída."
         },
         "managedRemoval": {
+          "hostOwns": "O host {{distro}} gerencia esta skill agora. Remova-a por lá.",
           "removed": "Removidas: {{removed}}.",
           "removedPreserved_one": "Removidas: {{removed}} · {{count}} skill modificada preservada.",
           "removedPreserved_other": "Removidas: {{removed}} · {{count}} skills modificadas preservadas.",
@@ -28782,7 +28750,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança no Windows quando o histórico é compartilhado. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex com a conta selecionada.",
+      "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",
       "keepOld": "Manter antiga",
       "cancel": "Cancelar",
@@ -31889,7 +31857,9 @@
       "listDevicesFailed": "Não foi possível listar os dispositivos de emulador.",
       "noDevices": "Nenhum dispositivo de emulador encontrado. Adicione um Simulador iOS no Xcode ou um dispositivo virtual Android no Android Studio.",
       "startFailed": "Não foi possível iniciar o emulador. Verifique se o Xcode (iOS) ou o Android Studio (Android) está configurado e tente outro dispositivo.",
-      "shutdownFailed": "Não foi possível desligar o emulador. Tente novamente ou encerre-o pelo gerenciador de emuladores."
+      "shutdownFailed": "Não foi possível desligar o emulador. Tente novamente ou encerre-o pelo gerenciador de emuladores.",
+      "retry": "Tentar novamente",
+      "loading": "Carregando…"
     },
     "settings": {
       "availabilityCheckFailed": "Não foi possível verificar a disponibilidade do emulador."
@@ -31907,9 +31877,7 @@
       "missing": "O dispositivo salvo não está mais neste computador. Escolha outro dispositivo.",
       "unavailable": "O runtime do dispositivo salvo está indisponível. Escolha outro dispositivo ou instale seu runtime.",
       "askPrompt": "Escolha um dispositivo para abrir.",
-      "firstUse": "Escolha seu primeiro dispositivo. O Orca lembrará as seleções bem-sucedidas neste computador.",
-      "missingOnServer": "O dispositivo salvo não está mais em {{host}}. Escolha outro dispositivo.",
-      "firstUseOnServer": "Escolha seu primeiro dispositivo. O Orca lembrará as seleções bem-sucedidas em {{host}}."
+      "missingOnServer": "O dispositivo salvo não está mais em {{host}}. Escolha outro dispositivo."
     },
     "menu": {
       "chooseDevice": "Escolher dispositivo do emulador…"
@@ -36354,6 +36322,10 @@
       "activity": "Ver atividade",
       "loadFailed": "Não foi possível carregar as decisões pendentes."
     },
+    "offlineSkills": {
+      "inWsl": "Skills não carregadas de projetos WSL offline: {{projects}}. Para usá-las, copie as pastas de skills para as skills próprias de {{bot}} nas configurações dele.",
+      "onDrive": "Skills não carregadas de projetos offline em uma unidade do Windows: {{projects}}. Veja cada projeto na barra lateral para saber como abri-lo e depois inicie um novo chat."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Somente este chat",
       "defaultStays": "O padrão de {{name}} continua sendo {{agent}}. Troque no Home Chat para alterá-lo."
@@ -37370,6 +37342,9 @@
     "orcaAccountCertificateFailed": "O Orca não conseguiu verificar o certificado do servidor de login ({{code}}). Confira as configurações de rede ou de proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tem uma política de organização inválida ({{error}}). Entre em contato com o administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo é gerenciado pela sua organização. Entre com uma conta pertencente a uma organização aprovada.",
+    "claudeLoginAlreadyUsed": "Você entrou como {{login}}, que outra conta do Claude já usa. Entre novamente como {{account}}.",
+    "claudeLoginMismatch": "Você entrou como {{login}}, não como {{account}}. Entre novamente como {{account}} ou adicione-a como uma nova conta.",
+    "claudeAccountAlreadyAdded": "Esta conta do Claude já foi adicionada.",
     "gitAmInProgress": "Conclua ou aborte o git am em andamento antes de fazer commit.",
     "noMergeInProgress": "Não há nenhum merge em andamento.",
     "rebaseStateChanged": "O estado do rebase mudou durante a verificação.",
@@ -37398,7 +37373,17 @@
     "googleReadinessUnreachable": "Não foi possível conectar ao Google.",
     "claudeUnrenderableContent": "O Claude enviou conteúdo que o Orca ainda não consegue exibir",
     "commandNotStarted": "O comando ainda não foi iniciado.",
-    "piDialogTooLarge": "O Pi solicitou uma caixa de diálogo grande demais ou que excedeu o limite de caixas de diálogo abertas, então o Orca a cancelou."
+    "piDialogTooLarge": "O Pi solicitou uma caixa de diálogo grande demais ou que excedeu o limite de caixas de diálogo abertas, então o Orca a cancelou.",
+    "workspacePortInvalidTarget": "Processo ou porta inválidos.",
+    "workspacePortCannotStopSelf": "O Orca não pode parar seu próprio processo.",
+    "workspacePortOwnershipTimeout": "A verificação da propriedade da porta excedeu o tempo limite. Escaneie novamente e tente outra vez.",
+    "workspacePortNotListening": "A porta não está mais em escuta.",
+    "workspacePortLocalOwnedOnly": "Aqui só é possível parar processos locais próprios do espaço de trabalho.",
+    "workspacePortOwnershipChanged": "A propriedade do espaço de trabalho mudou. Escaneie novamente antes de parar o processo.",
+    "workspacePortStopFailed": "Falha ao parar o processo.",
+    "workspacePortHostMismatch": "Esta porta foi encontrada em um host diferente daquele em que o espaço de trabalho é executado. Escaneie novamente primeiro.",
+    "workspacePortSshStopUnsupported": "Ainda não há suporte para parar processos em um host SSH.",
+    "workspacePortNotOnServer": "Este espaço de trabalho não é executado neste servidor."
   },
   "ports": {
     "relayedForwards": {

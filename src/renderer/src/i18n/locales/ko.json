@@ -6558,41 +6558,10 @@
             "useResetTooltip_other": "재설정 {{count}}회 중 1회 사용",
             "rateLimitResetsUnsupportedAntigravity_one": "재설정 {{count}}회 사용 가능 · Antigravity에서 받기",
             "rateLimitResetsUnsupportedAntigravity_other": "재설정 {{count}}회 사용 가능 · Antigravity에서 받기",
-            "resetClaudeLimitTitle": "Claude 한도를 재설정할까요?",
-            "claudeUseSingleKindTooltip": "{{kind}} {{count}}회 중 1회 사용",
-            "claudeResetKindSessionTitle": "5시간 재설정",
-            "claudeResetKindWeeklyTitle": "주간 재설정",
-            "claudeResetKindFableTitle": "Fable 재설정",
-            "claudeResetKindFullTitle": "전체 재설정",
-            "claudeResetKindSession_one": "5시간 재설정",
-            "claudeResetKindSession_other": "5시간 재설정",
-            "claudeResetKindWeekly_one": "주간 재설정",
-            "claudeResetKindWeekly_other": "주간 재설정",
-            "claudeResetKindFable_one": "Fable 재설정",
-            "claudeResetKindFable_other": "Fable 재설정",
-            "claudeResetKindFull_one": "전체 재설정",
-            "claudeResetKindFull_other": "전체 재설정",
-            "claudeResetEffectSession": "5시간 한도를 지금 다시 채웁니다",
-            "claudeResetEffectWeekly": "주간 한도를 지금 다시 채웁니다",
-            "claudeResetEffectFable": "Fable이 사용한 양을 주간 한도로 되돌립니다",
-            "claudeResetEffectFull": "5시간 및 주간 한도를 지금 다시 채웁니다",
-            "claudeResetOptionLeft": "{{count}}회 남음",
-            "claudeResetOptionLeftUntil": "{{count}}회 남음 · {{date}}까지 사용",
-            "claudeConfirmHostReset": "{{host}}의 {{account}} 계정에 {{kind}} 1회를 사용하며 {{effect}}.",
-            "claudeConfirmHostResetCount": "{{host}}의 {{account}} 계정에 {{kind}} {{count}}회 중 1회를 사용하며 {{effect}}.",
-            "claudeConfirmAccountReset": "{{account}} 계정에 {{kind}} 1회를 사용하며 {{effect}}.",
-            "claudeConfirmAccountResetCount": "{{account}} 계정에 {{kind}} {{count}}회 중 1회를 사용하며 {{effect}}.",
-            "claudeConfirmActiveReset": "활성 계정에 {{kind}} 1회를 사용하며 {{effect}}.",
-            "claudeConfirmActiveResetCount": "활성 계정에 {{kind}} {{count}}회 중 1회를 사용하며 {{effect}}.",
             "copilotUsageMenu": "Copilot 사용량",
             "resetMinuteSuffix": "분",
             "resetHourSuffix": "시간",
             "resetDaySuffix": "일",
-            "claudeRetryResetTooltip": "재설정이 완료되지 않았습니다. 다시 시도해도 재설정 횟수가 추가로 차감되지 않습니다.",
-            "claudeUseMultiKindTooltip_one": "재설정 {{count}}회 중 1회 사용",
-            "claudeUseMultiKindTooltip_other": "재설정 {{count}}회 중 1회 사용",
-            "claudeLimitResetsAvailable_one": "재설정 {{count}}회 사용 가능",
-            "claudeLimitResetsAvailable_other": "재설정 {{count}}회 사용 가능",
             "mistralVibeUsageMenu": "Mistral Vibe 사용량"
           },
           "StatusBarUsageEmptyCta": {
@@ -7882,6 +7851,7 @@
           "incomplete": "설치가 완료되지 않았습니다."
         },
         "managedRemoval": {
+          "hostOwns": "이제 {{distro}} 호스트가 이 스킬을 관리합니다. 해당 호스트에서 제거하세요.",
           "removed": "{{removed}}개 제거됨.",
           "removedPreserved_one": "{{removed}}개 제거됨 · 수정된 스킬 {{count}}개는 보존됨.",
           "removedPreserved_other": "{{removed}}개 제거됨 · 수정된 스킬 {{count}}개 보존됨."
@@ -27988,6 +27958,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Orca 다시 시작",
+    "restartDetail": "다시 시도해도 문제가 해결되지 않으면 Orca를 다시 시작하세요. 다시 시작하면 모든 Orca 창이 닫힙니다.",
+    "restartFailed": "Orca를 다시 시작하지 못했습니다. 다시 시도하거나 Orca를 종료한 후 다시 여세요.",
     "reload": "새로고침",
     "copyCommands": "명령 복사",
     "quit": "종료",
@@ -28695,7 +28668,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Windows에서 기록을 공유하는 경우 Orca가 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 선택한 계정으로 새 Codex 패널을 여세요.",
+      "sharedWindowsHistory": "Orca가 선택한 계정으로 Codex를 안전하게 다시 시작할 수 없습니다. ‘다시 시작’을 다시 시도하거나 새 Codex 패널을 여세요.",
       "title": "Codex 계정 전환됨",
       "keepOld": "이전 유지",
       "cancel": "취소",
@@ -31384,7 +31357,9 @@
       "listDevicesFailed": "에뮬레이터 기기 목록을 가져오지 못했습니다.",
       "noDevices": "에뮬레이터 기기를 찾을 수 없습니다. Xcode에서 iOS 시뮬레이터를 추가하거나 Android Studio에서 Android 가상 기기를 추가하세요.",
       "startFailed": "에뮬레이터를 시작하지 못했습니다. Xcode(iOS) 또는 Android Studio(Android)가 설정되어 있는지 확인한 다음 다른 기기로 시도하세요.",
-      "shutdownFailed": "에뮬레이터를 종료하지 못했습니다. 다시 시도하거나 에뮬레이터 관리자에서 중지하세요."
+      "shutdownFailed": "에뮬레이터를 종료하지 못했습니다. 다시 시도하거나 에뮬레이터 관리자에서 중지하세요.",
+      "retry": "다시 시도",
+      "loading": "로드 중…"
     },
     "settings": {
       "availabilityCheckFailed": "에뮬레이터 사용 가능 여부를 확인하지 못했습니다."
@@ -31402,9 +31377,7 @@
       "missing": "저장된 기기가 더 이상 이 컴퓨터에 없습니다. 다른 기기를 선택하세요.",
       "unavailable": "저장된 기기의 런타임을 사용할 수 없습니다. 다른 기기를 선택하거나 해당 런타임을 설치하세요.",
       "askPrompt": "열 기기를 선택하세요.",
-      "firstUse": "첫 기기를 선택하세요. Orca는 이 컴퓨터에서 정상적으로 선택한 기기를 기억합니다.",
-      "missingOnServer": "저장된 기기가 더 이상 {{host}}에 없습니다. 다른 기기를 선택하세요.",
-      "firstUseOnServer": "첫 기기를 선택하세요. Orca는 {{host}}에서 정상적으로 선택한 기기를 기억합니다."
+      "missingOnServer": "저장된 기기가 더 이상 {{host}}에 없습니다. 다른 기기를 선택하세요."
     },
     "menu": {
       "chooseDevice": "에뮬레이터 기기 선택…"
