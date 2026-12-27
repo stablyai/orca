@@ -16,6 +16,7 @@ import { RuntimeBrowserDialogs } from './browser-dialogs'
 import { RuntimeBrowserGrab } from './browser-grab-commands'
 import { RuntimeBrowserPageMenu } from './browser-page-menu'
 import { admitBrowserPageCommands } from './browser-command-page-admission'
+import { setPageAdmissionSignal } from './browser-page-admission-cancel'
 
 export class RuntimeBrowserCommands {
   readonly browserSnapshot: RuntimeBrowserCommandTargets['browserSnapshot']
@@ -279,6 +280,14 @@ export class RuntimeBrowserCommands {
     this.browserGrabViewportBridge = grab.browserGrabViewportBridge.bind(grab)
     this.browserGrabWatch = grab.browserGrabWatch.bind(grab)
     admitBrowserPageCommands(this, { host, targets, queries })
+    // A disconnect while the page still loads withdraws the copy's wait for admission.
+    const admittedCopySelection = this.browserCopySelection
+    this.browserCopySelection = (params, signal) => {
+      if (signal) {
+        setPageAdmissionSignal(params, signal)
+      }
+      return admittedCopySelection(params, signal)
+    }
     // Outside page admission, so a cancel sent while the enable waits for its page still lands.
     const admittedGrabSetMode = this.browserGrabSetMode
     this.browserGrabSetMode = (params, signal) =>
