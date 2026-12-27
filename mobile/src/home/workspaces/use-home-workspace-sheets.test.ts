@@ -82,11 +82,7 @@ const swipeOnB = () =>
 const deleteOnB = (isTaken: boolean | 'deleted', deleted = row) =>
   act(() => page.mounted.get('b')?.onRowTaken('b', deleted, isTaken))
 /** B's list lands, from a read that began after `seen` accepted deletes: all of them unless given. */
-const listOnB = (
-  rows: Worktree[],
-  seen = acceptedDeletes(),
-  more?: Partial<HostWorktreeInfo>
-) => {
+const listOnB = (rows: Worktree[], seen = acceptedDeletes(), more?: Partial<HostWorktreeInfo>) => {
   infos = { ...infos, b: { ...lists('b', rows), deletesSeen: seen, ...more } }
   act(() => renderer?.update(createElement(Home)))
 }
