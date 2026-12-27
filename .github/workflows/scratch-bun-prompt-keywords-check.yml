@@ -1,0 +1,30 @@
+# SCRATCH, never merged
+name: scratch bun prompt keywords check
+on:
+  push:
+    branches: [nwparker/scratch-bun-prompt-keywords-check]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-24.04-arm, ubuntu-24.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - run: MAIN=7873857576bf7c36e72d30e1fa7d5be5376ff929 bash lab/kw/run.sh
+  fresh-files:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/kw, path: src }
+      - uses: actions/download-artifact@v8
+        with: { name: lab, path: ~/dl, run-id: 52034973670, github-token: '${{ github.token }}' }
+      - run: uname -r; df -T ~ | tail -1; sudo sync; tar -C "$HOME" --zstd -xf ~/dl/lab.tar.zst && python3 -I src/lab/kw/fresh-files.py "$HOME/lab"
