@@ -20,6 +20,8 @@ const FROM_LABEL: Record<ComposioSetupStartedFrom, string> = {
 }
 
 export type ComposioSetupChat = {
+  /** Each chat's last card per topic, so asking again doesn't stack a second copy of a live one. */
+  lastCards: Map<string, Map<string, string>>
   botName: (botId: string) => string
   /** Tells the bot, with nothing drawn in the chat; returns the chat it went to. */
   tellBot: (botId: string, line: string) => Promise<{ sessionId: string }>
@@ -75,9 +77,6 @@ const cardTopic = (ref: ComposioSetupCardRef) =>
   ref.app?.slug ?? `${ref.hookId ?? ''}:${ref.trigger?.slug ?? ''}`
 
 export class ComposioSetup {
-  /** Each chat's last card per topic, so asking again doesn't stack a second copy of a live one. */
-  private readonly lastCards = new Map<string, Map<string, string>>()
-
   constructor(
     private readonly composio: Pick<
       ComposioBots,
@@ -92,7 +91,7 @@ export class ComposioSetup {
     from: ComposioSetupStartedFrom,
     app?: ComposioSetupApp
   ): Promise<void> {
-    this.lastCards.delete(this.chat.chatOf(botId) ?? botId)
+    this.chat.lastCards.delete(this.chat.chatOf(botId) ?? botId)
     await this.chat.tellBot(botId, composioSetupStartLine(from, app))
   }
 
@@ -180,7 +179,7 @@ export class ComposioSetup {
 
   /** Asking for the app again may show a new card, as once someone pressed its last one. */
   forgetCard(botId: string, topic: string): void {
-    this.lastCards.get(this.chat.chatOf(botId) ?? botId)?.delete(topic)
+    this.chat.lastCards.get(this.chat.chatOf(botId) ?? botId)?.delete(topic)
   }
 
   /** A Connect a card started ended: the connected line and Ready card, and the bot hears unless the
@@ -280,11 +279,11 @@ export class ComposioSetup {
   /** Writes a card unless it is the last one on its topic in that chat; true when written. */
   private writeCard(sessionId: string | undefined, ref: ComposioSetupCardRef): boolean {
     const chat = sessionId ?? ref.botId
-    const cards = this.lastCards.get(chat) ?? new Map<string, string>()
+    const cards = this.chat.lastCards.get(chat) ?? new Map<string, string>()
     if (cards.get(cardTopic(ref)) === cardKey(ref)) {
       return false
     }
-    this.lastCards.set(chat, cards.set(cardTopic(ref), cardKey(ref)))
+    this.chat.lastCards.set(chat, cards.set(cardTopic(ref), cardKey(ref)))
     this.chat.write(sessionId, ref)
     return true
   }

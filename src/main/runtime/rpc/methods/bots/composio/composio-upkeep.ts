@@ -49,7 +49,7 @@ async function postReconnectCard(
   if (bot) {
     // Its card goes to the setup's Home, read from its file before this asks.
     await composioSetupHomes().load()
-    setup.signInExpired(bot.id, { slug: app, name: composioAppName(app) })
+    setup(null).signInExpired(bot.id, { slug: app, name: composioAppName(app) })
   }
   noticed.add(accountId)
 }

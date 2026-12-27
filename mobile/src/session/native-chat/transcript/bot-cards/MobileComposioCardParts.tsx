@@ -18,6 +18,8 @@ export type MobileComposioScope = {
   client: RpcClient
   hostKey: string
   card: ComposioSetupCardRef
+  /** The chat the card stands in. */
+  sessionId: string | undefined
   botName: string
   view: MobileComposio
   fontScale: number

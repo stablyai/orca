@@ -15,7 +15,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 import { composio, instanceOf, setupBot } from './bots-composio'
 import { webhooksOf } from './composio-ingress'
-import { requireSetupCaller, startComposioSetupHome } from '../chats/setup-home'
+import { composioCardHome, startComposioSetupHome } from '../chats/setup-home'
 import { ownerOnly } from '../access/caller-gates'
 
 // Every bot's events in one Composio project reach the same address; this keeps this bot's own.
@@ -40,8 +40,8 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
       }
       const type = await bots.withKey((api) => api.triggerType(params.trigger))
       const added = await keepToBotsOwnEvents(context.runtime, automation, bot.id)
-      await startComposioSetupHome(context, bot.id, params.callerSessionId)
-      return setup.eventsCard(
+      const home = await startComposioSetupHome(context, bot.id, params.callerSessionId)
+      return setup(home).eventsCard(
         bot.id,
         params.hookId,
         {
@@ -70,10 +70,10 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioEventsSetUp,
-    handler: async ({ botId, hookId, trigger, config, replace, byHand }, context) => {
+    handler: async ({ botId, hookId, trigger, config, replace, byHand, sessionId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
       composio(context, botId)
-      await requireSetupCaller(context, 'composio', botId)
+      const home = await composioCardHome(context, botId, sessionId)
       const { bots, events, setup } = instanceOf(context.runtime)
       const settings = parseConfig(config) ?? {}
       await (byHand
@@ -86,7 +86,7 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
           (type) => type.name,
           () => trigger
         )
-      await setup.eventsSetUp(botId, hookId, { slug: trigger, name })
+      await setup(home).eventsSetUp(botId, hookId, { slug: trigger, name })
       return { done: true }
     }
   }),
@@ -96,14 +96,14 @@ export const BOT_COMPOSIO_EVENTS_METHODS = [
     share: SHARE_BY_BOT,
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: ComposioEventsByHand,
-    handler: async ({ botId, hookId }, context) => {
+    handler: async ({ botId, hookId, sessionId }, context) => {
       ownerOnly(context, 'Only your owner answers setup cards, in Orca.')
       composio(context, botId)
-      await requireSetupCaller(context, 'composio', botId)
+      const home = await composioCardHome(context, botId, sessionId)
       const { events, setup } = instanceOf(context.runtime)
       const ingress = await events.byHand(botId, hookId)
       context.runtime.notifyBotsChanged({ kinds: ['settings'] })
-      await setup.eventsByHand(botId, ingress)
+      await setup(home).eventsByHand(botId, ingress)
       return { hookId: ingress }
     }
   })

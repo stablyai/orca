@@ -1,7 +1,7 @@
 // A Composio setup card in a bot's chat, as the desktop's ComposioSetupChatCard: drawn from the host's
 // Composio state (the key and the bot's sign-ins), so it moves on as things change on any device.
 // Composio's own pages are ordinary web pages, so the phone opens them in the browser.
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { View } from 'react-native'
 import { KeyRound, Plug, Unplug } from 'lucide-react-native'
 import { COMPOSIO_PAGES } from '../../../../../../src/shared/composio/composio-apps'
@@ -16,7 +16,7 @@ import { MobileNativeChatCardField } from '../kit/MobileNativeChatCardField'
 import { MobileNativeChatSettledLine } from '../kit/MobileNativeChatSettledLine'
 import { MobileNativeChatStatusCard } from '../kit/MobileNativeChatStatusCard'
 import { MobileBotCardFallback } from './MobileBotCardFallback'
-import { useMobileBotCardHost } from './mobile-bot-card-host'
+import { MobileBotCardSendContext, useMobileBotCardHost } from './mobile-bot-card-host'
 import { composioDeclineKey, composioSetKey } from './mobile-composio-operations'
 import { rereadMobileComposio, useMobileComposio } from './mobile-composio-store'
 import { useComposioCall, type MobileComposioScope } from './MobileComposioCardParts'
@@ -34,7 +34,7 @@ function KeyCard({
 }): React.JSX.Element {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { client, hostKey, card, view, fontScale } = scope
+  const { client, hostKey, card, sessionId, view, fontScale } = scope
   const [changing, setChanging] = useState(false)
   const [key, setKey] = useState('')
   const { busy, error, run } = useComposioCall()
@@ -44,7 +44,7 @@ function KeyCard({
   const save = () =>
     void run(async () => {
       // A setup card's key moves its bot's chat on; Change key only replaces it.
-      const from = added ? {} : { botId: card.botId, ...(card.app ? { app: card.app } : {}) }
+      const from = added ? {} : { botId: card.botId, app: card.app, sessionId }
       composioSetKey.interpret(await composioSetKey.request(client, { key: trimmed, ...from }))
       setKey('')
       setChanging(false)
@@ -52,7 +52,9 @@ function KeyCard({
     })
   const decline = () =>
     void run(async () => {
-      composioDeclineKey.interpret(await composioDeclineKey.request(client, { botId: card.botId }))
+      composioDeclineKey.interpret(
+        await composioDeclineKey.request(client, { botId: card.botId, sessionId })
+      )
     })
   const replaces = added || rejected
   const host = hostLabel || t('chat.botCards.composio.yourComputer', 'your computer')
@@ -214,6 +216,7 @@ export function MobileComposioSetupCard({
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
   const host = useMobileBotCardHost()
+  const sessionId = useContext(MobileBotCardSendContext)?.sessionId ?? undefined
   const bot = useHostBotById(card.botId)
   const view = useMobileComposio(host?.client ?? null, host?.hostKey ?? null, card.botId)
   if (!host?.client || !bot) {
@@ -231,6 +234,7 @@ export function MobileComposioSetupCard({
     client: host.client,
     hostKey: host.hostKey,
     card,
+    sessionId,
     botName: bot.name,
     view,
     fontScale

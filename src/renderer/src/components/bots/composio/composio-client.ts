@@ -131,7 +131,7 @@ function changed(bot: BotRef): void {
 /** Checks the key with Composio and saves it on the host; a card's dialog names its bot and app. */
 export async function saveComposioKey(
   key: string,
-  where: { hostId: ExecutionHostId; botId?: string; app?: ComposioSetupApp }
+  where: { hostId: ExecutionHostId; botId?: string; app?: ComposioSetupApp; sessionId?: string }
 ): Promise<void> {
   const { hostId, ...from } = where
   await callRuntimeRpc(botHostTarget(hostId), 'bots.composio.setKey', { key, ...from })
@@ -142,8 +142,8 @@ export async function saveComposioKey(
   }
 }
 
-export function declineComposioKey(bot: BotRef): Promise<unknown> {
-  return callBotRpc(bot, 'bots.composio.declineKey', { botId: bot.id })
+export function declineComposioKey(bot: BotRef, sessionId?: string): Promise<unknown> {
+  return callBotRpc(bot, 'bots.composio.declineKey', { botId: bot.id, sessionId })
 }
 
 export function isGoogleBackedComposioApp(app: string): boolean {
@@ -153,8 +153,8 @@ export function isGoogleBackedComposioApp(app: string): boolean {
 export async function prepareComposioAppConnect(
   bot: BotRef,
   app: string,
-  /** A setup card's Connect, with the app's name for the chat's lines. */
-  card?: { name: string; reason?: 'expired' }
+  /** A setup card's Connect, with the app's name for the lines in its chat, `sessionId`. */
+  card?: { name: string; reason?: 'expired'; sessionId?: string }
 ): Promise<string> {
   const { url } = await callBotRpc<{ url: string }>(bot, 'bots.composio.connect', {
     botId: bot.id,
@@ -253,7 +253,8 @@ export async function setUpComposioEvents(
   bot: BotRef,
   hookId: string,
   trigger: { slug: string; config?: string },
-  how: 'new' | 'replace' | { byHand: string }
+  how: 'new' | 'replace' | { byHand: string },
+  sessionId?: string
 ): Promise<ComposioEventsStatus> {
   await callBotRpc(bot, 'bots.composio.setUpEvents', {
     botId: bot.id,
@@ -261,14 +262,19 @@ export async function setUpComposioEvents(
     trigger: trigger.slug,
     ...(trigger.config ? { config: trigger.config } : {}),
     ...(how === 'replace' ? { replace: true } : {}),
-    ...(typeof how === 'object' ? { byHand: how.byHand } : {})
+    ...(typeof how === 'object' ? { byHand: how.byHand } : {}),
+    sessionId
   })
   return readComposioEvents(bot, hookId, trigger.slug)
 }
 
 /** "I'll do it in Composio": makes the project's events hook, which the by-hand steps copy. */
-export function composioEventsByHand(bot: BotRef, hookId: string): Promise<unknown> {
-  return callBotRpc(bot, 'bots.composio.eventsByHand', { botId: bot.id, hookId })
+export function composioEventsByHand(
+  bot: BotRef,
+  hookId: string,
+  sessionId?: string
+): Promise<unknown> {
+  return callBotRpc(bot, 'bots.composio.eventsByHand', { botId: bot.id, hookId, sessionId })
 }
 
 /** For tests: forget every read. */

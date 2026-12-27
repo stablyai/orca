@@ -41,9 +41,10 @@ function setupHomesRead(kind: SetupKind, botId: string): Promise<void> {
 export function setupChatOf(
   runtime: OrcaRuntimeService,
   kind: SetupKind,
-  botId: string
+  botId: string,
+  of?: BotHomeOf | null
 ): string | undefined {
-  const home = setupHomeOf(kind, botId)
+  const home = of ?? setupHomeOf(kind, botId)
   const bot = home ? runtime.bots.list().find((entry) => entry.id === botId) : undefined
   return (bot && home && botHome(bot, home)) ?? undefined
 }
@@ -87,17 +88,19 @@ export function callerSetupHome(
     const teammate = actingTeammateOf(context)
     return teammate ? { accountId: teammate.accountId } : 'owner'
   }
-  const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
-  if (
-    !bot ||
-    !callerSessionId ||
-    botOfSession(context.runtime.bots, callerSessionId)?.id !== bot.id
-  ) {
+  return homeOfBotSession(context.runtime, botId, callerSessionId)
+}
+
+function homeOfBotSession(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  sessionId: string | undefined
+): BotHomeOf | null {
+  const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+  if (!bot || !sessionId || bot.id !== botId) {
     return null
   }
-  return (
-    botHomeOfSession(bot, callerSessionId) ?? botHomeOfChat(context.runtime, bot, callerSessionId)
-  )
+  return botHomeOfSession(bot, sessionId) ?? botHomeOfChat(runtime, bot, sessionId)
 }
 
 /** A Composio setup starts in the caller's Home. Google's stamps its run (`callerSetupHome`). */
@@ -105,12 +108,13 @@ export async function startComposioSetupHome(
   context: RpcContext,
   botId: string,
   callerSessionId?: string
-): Promise<void> {
+): Promise<BotHomeOf> {
   const home = callerSetupHome(context, botId, callerSessionId)
   if (!home) {
     throw new InvalidArgumentError(OUTSIDE_AGENT_CHAT)
   }
   await composioSetupHomes().set(botId, home)
+  return home
 }
 
 /** A start on a running Google setup: only from its Home, so it never takes over someone else's.
@@ -144,14 +148,39 @@ export async function requireSetupCaller(
   }
 }
 
-/** The Composio setup's chat deps, through the same Home. */
-export function composioSetupChatDeps(runtime: OrcaRuntimeService): {
+/** Whose Home a person's press on a Composio card answers in: the chat it stands in, any of this
+ *  bot's, which all its people read. Null from an older app, which names none: the running setup's. */
+export async function composioCardHome(
+  context: RpcContext,
+  botId: string,
+  sessionId: string | undefined
+): Promise<BotHomeOf | null> {
+  if (!sessionId || isAgentRpcCaller(context.caller)) {
+    await requireSetupCaller(context, 'composio', botId)
+    return null
+  }
+  // After a restart an absent session host would read every chat as no bot's.
+  await context.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  const home = homeOfBotSession(context.runtime, botId, sessionId)
+  if (!home) {
+    throw new InvalidArgumentError(SETUP_HOME_UNKNOWN)
+  }
+  return home
+}
+
+/** The Composio setup's chat deps, through `home`, or whichever Home the running setup is in. */
+export function composioSetupChatDeps(
+  runtime: OrcaRuntimeService,
+  home: BotHomeOf | null
+): {
   tellBot: (botId: string, line: string) => Promise<{ sessionId: string }>
   chatOf: (botId: string) => string | undefined
 } {
-  void composioSetupHomes().load()
   return {
-    tellBot: (botId, line) => tellSetupHome(runtime, 'composio', botId, line),
-    chatOf: (botId) => setupChatOf(runtime, 'composio', botId)
+    tellBot: async (botId, line) => {
+      const to = home ?? (await requireSetupHome('composio', botId))
+      return runtimeBotChats(runtime).sendToChat(botId, to, line, 'card-answer')
+    },
+    chatOf: (botId) => setupChatOf(runtime, 'composio', botId, home)
   }
 }

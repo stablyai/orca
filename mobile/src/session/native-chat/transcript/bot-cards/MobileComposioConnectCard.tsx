@@ -70,7 +70,7 @@ export function MobileComposioConnectCard({
   again?: boolean
 }): React.JSX.Element | null {
   const t = useMobileTranslation()
-  const { client, hostKey, card, view, fontScale } = scope
+  const { client, hostKey, card, sessionId, view, fontScale } = scope
   const { busy, error, setError, run } = useComposioCall()
   const app = card.app
   const sheet = useMobileNativeChatDetailsSheet()
@@ -90,7 +90,7 @@ export function MobileComposioConnectCard({
         await composioConnect.request(client, {
           botId: card.botId,
           app: app.slug,
-          card: { name: app.name, ...(card.reason ? { reason: card.reason } : {}) }
+          card: { name: app.name, reason: card.reason, sessionId }
         })
       )
       rereadMobileComposio(hostKey, card.botId)

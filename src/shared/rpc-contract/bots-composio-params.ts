@@ -10,13 +10,17 @@ const AppSlug = lazyZodSchema(() =>
   z.string().regex(/^[a-z0-9][a-z0-9_-]{0,99}$/, 'Name an app by its Composio slug')
 )
 
+/** The chat a pressed setup card stands in, which gets the result; older apps don't send it. */
+const CardChat = Text(200).optional()
+
 export const ComposioBot = lazyZodSchema(() => z.object({ botId: BotId }))
 /** The key from the owner's dialog; a setup card's dialog names its bot and app, so the chat moves on. */
 export const ComposioSetKey = lazyZodSchema(() =>
   z.object({
     key: Text(512),
     botId: BotId.optional(),
-    app: ComposioSetupAppSchema.optional()
+    app: ComposioSetupAppSchema.optional(),
+    sessionId: CardChat
   })
 )
 export const ComposioApps = lazyZodSchema(() =>
@@ -31,7 +35,9 @@ export const ComposioApp = lazyZodSchema(() => z.object({ botId: BotId, app: App
  *  expiry's, the bot hears. */
 export const ComposioConnect = lazyZodSchema(() =>
   ComposioApp.extend({
-    card: z.object({ name: Text(100), reason: z.literal('expired').optional() }).optional()
+    card: z
+      .object({ name: Text(100), reason: z.literal('expired').optional(), sessionId: CardChat })
+      .optional()
   })
 )
 export const ComposioDisconnect = lazyZodSchema(() =>
@@ -56,7 +62,9 @@ export const ComposioSetupCard = lazyZodSchema(() =>
     name: Text(100).optional()
   })
 )
-export const ComposioKeyDeclined = lazyZodSchema(() => z.object({ botId: BotId }))
+export const ComposioKeyDeclined = lazyZodSchema(() =>
+  z.object({ botId: BotId, sessionId: CardChat })
+)
 
 const HookId = Text(200)
 const TriggerSlug = lazyZodSchema(() =>
@@ -86,7 +94,10 @@ export const ComposioEventsSetUp = lazyZodSchema(() =>
     config: z.string().max(2000).optional(),
     replace: z.boolean().optional(),
     /** The by-hand steps' Done, with the events hook they showed. */
-    byHand: HookId.optional()
+    byHand: HookId.optional(),
+    sessionId: CardChat
   })
 )
-export const ComposioEventsByHand = lazyZodSchema(() => z.object({ botId: BotId, hookId: HookId }))
+export const ComposioEventsByHand = lazyZodSchema(() =>
+  z.object({ botId: BotId, hookId: HookId, sessionId: CardChat })
+)

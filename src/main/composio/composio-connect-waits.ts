@@ -1,5 +1,6 @@
 // The Connects this host is waiting on, per bot and app: each polls its sign-in at Composio until it
 // ends or the wait runs out, and a newer Connect or a Cancel replaces it.
+import type { BotHomeOf } from '../../shared/bots/chats/bot-home-of'
 import type {
   ComposioConnection,
   ComposioPendingConnect
@@ -8,7 +9,12 @@ import type {
 const CONNECT_WAIT_MS = 10 * 60_000
 const CONNECT_POLL_MS = 2_000
 
-export type ComposioConnectCard = { name: string; reason?: 'expired' } | null
+/** `home`: whose Home the pressed card stands in, which hears the end (`ComposioSetupIn`). */
+export type ComposioConnectCard = {
+  name: string
+  reason?: 'expired'
+  home: BotHomeOf | null
+} | null
 
 type Wait = ComposioPendingConnect & {
   accountId: string
