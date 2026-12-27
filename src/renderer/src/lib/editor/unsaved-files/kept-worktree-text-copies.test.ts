@@ -55,7 +55,8 @@ function start(text: string): () => Promise<void> {
         authoritative: true,
         source: 'git',
         worktrees: [],
-        keptWorktreeIds: [kept]
+        keptWorktreeIds: [kept],
+        keptWorktreeIdsByHost: { local: [kept] }
       }
     },
     activeWorktreeId: main.id,
@@ -141,4 +142,71 @@ it('copies again after a crash when main did not keep the text of the copy', asy
   await run()
   await run()
   expect(opened).toHaveLength(3)
+})
+
+it('copies again when the first copy was thrown away before the worktree went missing again', async () => {
+  localStorage.clear()
+  opened.length = 0
+  const onDisk = { copy: true }
+  vi.stubGlobal('api', { fs: { pathExists: async () => onDisk.copy } })
+  const copyTexts = start('typed')
+  const keptListing = useAppStore.getState().detectedWorktreesByRepo
+  const copy: OpenFile = {
+    id: 'copy',
+    filePath: '/r/a (recovered from away).txt',
+    relativePath: 'a (recovered from away).txt',
+    worktreeId: main.id,
+    language: 'plaintext',
+    mode: 'edit',
+    isDirty: false
+  }
+  const [original] = useAppStore.getState().openFiles
+  const goAwayAgain = async (): Promise<void> => {
+    useAppStore.setState({
+      worktreesByRepo: {
+        [repoId]: [main, makeWorktree({ id: kept, repoId, path: '/away', hostId: 'local' })]
+      },
+      detectedWorktreesByRepo: {}
+    })
+    await copyTexts()
+    useAppStore.setState({
+      worktreesByRepo: { [repoId]: [main] },
+      detectedWorktreesByRepo: keptListing
+    })
+    await copyTexts()
+  }
+  useAppStore.setState({ openFiles: [original!, copy] })
+  await copyTexts()
+  await goAwayAgain()
+  useAppStore.setState({ openFiles: [original!] })
+  await goAwayAgain()
+  expect(opened).toHaveLength(1)
+
+  onDisk.copy = false
+  await copyTexts()
+  expect(opened).toHaveLength(1)
+  await goAwayAgain()
+  expect(opened).toHaveLength(2)
+  vi.unstubAllGlobals()
+})
+
+it('opens the text on screen when its project has no other workspace', async () => {
+  localStorage.clear()
+  opened.length = 0
+  const copyTexts = start('typed')
+  const other = makeWorktree({ id: 'other::/o', repoId: 'other', path: '/o', hostId: 'local' })
+  useAppStore.setState({
+    repos: [
+      { ...TEST_REPO, executionHostId: 'local' },
+      { ...TEST_REPO, id: 'other', path: '/o', executionHostId: 'local' }
+    ],
+    worktreesByRepo: { [repoId]: [{ ...main, isBare: true }], other: [other] },
+    activeWorktreeId: main.id
+  })
+  await copyTexts()
+  expect(opened).toEqual([])
+  useAppStore.setState({ activeWorktreeId: other.id })
+  await copyTexts()
+  expect(opened).toHaveLength(1)
+  expect(opened[0]).toMatch(/^other::\/o from /)
 })
