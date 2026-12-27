@@ -1,6 +1,6 @@
 import { type BigIntStats, lstatSync, readdirSync, realpathSync, rmdirSync } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /** A rollout copy the walk found, with both files' keys as lstat saw them. */
 export type CopyCandidate = {

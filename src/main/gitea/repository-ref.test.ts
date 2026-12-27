@@ -3,7 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { giteaApiBaseUrlForRepo, setGiteaApiBaseUrlResolver } from './auth-config'
+import {
+  giteaApiBaseUrlForRepo,
+  giteaAuthHeadersForBaseUrl,
+  setGiteaApiBaseUrlResolver
+} from './auth-config'
 import { getGiteaRepoRef, parseGiteaRepoRef } from './repository-ref'
 
 const sshHostnames = vi.hoisted(() => new Map<string, string>())
@@ -91,4 +95,40 @@ it('reads an SSH config alias remote from the HostName it stands for', async () 
   } finally {
     rmSync(repoPath, { recursive: true, force: true })
   }
+})
+
+it('scopes Gitea auth headers to the configured base-path prefix on the same origin', () => {
+  const subpathConfig = {
+    apiBaseUrl: 'https://git.example.com/gitea/api/v1',
+    apiBaseUrlFromEnv: false,
+    token: 'secret-token'
+  }
+  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/gitea/api/v1', subpathConfig)).toEqual(
+    { Authorization: 'token secret-token' }
+  )
+  expect(
+    giteaAuthHeadersForBaseUrl('https://git.example.com/gitea/sub/api/v1', subpathConfig)
+  ).toEqual({ Authorization: 'token secret-token' })
+  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/other/api/v1', subpathConfig)).toEqual(
+    {}
+  )
+  expect(
+    giteaAuthHeadersForBaseUrl('https://git.example.com/gitea2/api/v1', subpathConfig)
+  ).toEqual({})
+  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/api/v1', subpathConfig)).toEqual({})
+  expect(
+    giteaAuthHeadersForBaseUrl('https://git.example.com/gitea/%2e%2e/other/api/v1', subpathConfig)
+  ).toEqual({})
+
+  const rootConfig = {
+    apiBaseUrl: 'https://git.example.com/api/v1',
+    apiBaseUrlFromEnv: false,
+    token: 'root-token'
+  }
+  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/api/v1', rootConfig)).toEqual({
+    Authorization: 'token root-token'
+  })
+  expect(giteaAuthHeadersForBaseUrl('https://git.example.com/gitea/api/v1', rootConfig)).toEqual({
+    Authorization: 'token root-token'
+  })
 })

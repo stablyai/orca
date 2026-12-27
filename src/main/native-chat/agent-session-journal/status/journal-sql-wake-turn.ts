@@ -1,6 +1,6 @@
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { isStructuredAgentSessionWakeTurn } from '../../../../shared/agent-session/requests/structured-agent-session-wake-turn'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { isStructuredAgentSessionWakeTurn } from '#shared/agent-session/requests/structured-agent-session-wake-turn'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 
 /** A wake turn holding only its task's notices did no agent work, so the turn before it stays latest. */

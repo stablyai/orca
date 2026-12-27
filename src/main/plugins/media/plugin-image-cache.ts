@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import {
   PLUGIN_IMAGE_MIME,
   readPluginImageHeader
-} from '../../../shared/plugins/images/plugin-image-format'
+} from '#shared/plugins/images/plugin-image-format'
 
 const MAX_CACHED_IMAGE_BYTES = 2 * 1024 * 1024
 const SHA256_HEX_PATTERN = /^[0-9a-f]{64}$/

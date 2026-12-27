@@ -11,6 +11,7 @@ export const BROWSER_PASSWORD_LOGIN_METHODS = [
     name: 'browser.passwordLogins',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BrowserPasswordLogins,
     handler: async (params, { runtime }) => runtime.browserPasswordLogins(params)
   }),
@@ -18,6 +19,7 @@ export const BROWSER_PASSWORD_LOGIN_METHODS = [
     name: 'browser.passwordLogin',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BrowserPasswordLogin,
     // The token is checked here and goes no further: only the bot it names reaches the login.
     handler: async ({ botToken, ...params }, { runtime, pairedDeviceId }) =>

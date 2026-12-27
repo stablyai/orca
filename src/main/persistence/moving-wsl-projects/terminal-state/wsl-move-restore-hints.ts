@@ -3,7 +3,7 @@ import type { ColdRestoreDetection } from '../../../daemon/history/restoration/t
 import {
   wslMoveSourcePathToLinux,
   type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-mapped-drive-paths'
 
 export type WslMoveRestoreHint = { paneKey: string; cwd: string }
 
