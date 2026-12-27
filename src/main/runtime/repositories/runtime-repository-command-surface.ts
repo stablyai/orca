@@ -70,6 +70,7 @@ export type RuntimeRepositoryCommandSurface = {
   removeProject: RuntimeRepositorySettingsController['remove']
   reorderRepos: RuntimeRepositorySettingsController['reorder']
   getRepoBaseRefDefault: RuntimeRepositoryRefQueries['getDefault']
+  getSavedBaseRefWarning: RuntimeRepositoryRefQueries['getSavedBaseRefWarning']
   getRepoHooks: RuntimeRepositoryHooksSurface['getRepoHooks']
   checkRepoHooks: RuntimeRepositoryHooksSurface['checkRepoHooks']
   inspectRepoSetupScriptImports: RuntimeRepositoryHooksSurface['inspectRepoSetupScriptImports']
@@ -193,6 +194,7 @@ export function installRuntimeRepositoryCommandSurface(
     removeProject: settings.remove.bind(settings),
     reorderRepos: settings.reorder.bind(settings),
     getRepoBaseRefDefault: refs.getDefault.bind(refs),
+    getSavedBaseRefWarning: refs.getSavedBaseRefWarning.bind(refs),
     getRepoSlug: reviews.getRepoSlug.bind(reviews),
     getRepoUpstream: reviews.getRepoUpstream.bind(reviews),
     getRepoPRForBranch: reviews.getRepoPRForBranch.bind(reviews),

@@ -147,11 +147,17 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo hide': (context) => setRepoHidden(context, true),
   'repo unhide': (context) => setRepoHidden(context, false),
   'repo set-base-ref': async ({ flags, client, json }) => {
-    const result = await client.call<{ repo: Record<string, unknown> }>('repo.setBaseRef', {
-      repo: getRequiredStringFlag(flags, 'repo'),
-      ref: getRequiredStringFlag(flags, 'ref')
-    })
+    const result = await client.call<{ repo: Record<string, unknown>; warning?: string }>(
+      'repo.setBaseRef',
+      {
+        repo: getRequiredStringFlag(flags, 'repo'),
+        ref: getRequiredStringFlag(flags, 'ref')
+      }
+    )
     printResult(result, json, formatRepoShow)
+    if (!json && result.result.warning) {
+      console.error(`warning: ${result.result.warning}`)
+    }
   },
   'repo search-refs': async ({ flags, client, json }) => {
     const result = await client.call<RuntimeRepoSearchRefs>('repo.searchRefs', {

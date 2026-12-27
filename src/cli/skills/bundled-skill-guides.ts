@@ -1757,7 +1757,7 @@ const ORCA_CLI_WORKTREES_REFERENCE_MARKDOWN = [
   "- `--kind folder` is for a folder that is not a Git repository, or that holds several.",
   "- `hide` takes a project out of the sidebar and stops nothing; `unhide` brings it back. On a paired server both apply to everyone connected to it.",
   "- `--external-worktree-visibility` shows or hides worktrees that Orca did not make; a worktree's own setting still wins. `--browser-profile` takes an id from `ORCA tab profile list`. `inherit` undoes either.",
-  "- `set-base-ref` changes the default start of the project's later worktrees.",
+  "- `set-base-ref` changes the default start of the project's later worktrees. Use a branch, a full ref (`refs/tags/v1`) or a full commit ID. Anything else is still saved, with a `warning` that names the branch they start from instead.",
   "",
   "## Cleanup",
   "",
