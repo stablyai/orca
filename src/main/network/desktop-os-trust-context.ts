@@ -12,8 +12,19 @@ function readSystemCa(): Promise<string[]> {
   return new Promise((resolve, reject) => {
     const worker = spawnWorkerThread(
       `
+        const { X509Certificate } = require('node:crypto')
+        const { getCACertificates } = require('node:tls')
         const { parentPort } = require('node:worker_threads')
-        parentPort.postMessage(require('node:tls').getCACertificates('system'))
+        // A cross-signed root without its parent breaks chains the bundled list verifies.
+        const isSelfIssued = (pem) => {
+          try {
+            const { subject, issuer } = new X509Certificate(pem)
+            return subject === issuer
+          } catch {
+            return false
+          }
+        }
+        parentPort.postMessage(getCACertificates('system').filter(isSelfIssued))
       `,
       { eval: true, name: 'orca-system-ca' }
     )
