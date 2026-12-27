@@ -32,7 +32,10 @@ vi.mock('../../../filesystem/asar-transparent-fs', async (original) => {
   }
 })
 
+import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { removeWindowsCheckout } from './windows-worktree-removal'
+
+installRealWorkerThreadChildProcesses()
 
 let scratch = ''
 let repo = ''
