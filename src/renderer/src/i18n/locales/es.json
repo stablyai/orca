@@ -36421,7 +36421,7 @@
       "loadFailed": "No se pudieron cargar las decisiones pendientes."
     },
     "offlineSkills": {
-      "inWsl": "No se cargaron habilidades de proyectos WSL sin conexión: {{projects}}. Para usarlas, copia sus carpetas de habilidades en las habilidades propias de {{bot}} en su configuración.",
+      "inWsl": "No se cargaron habilidades de proyectos WSL sin conexión: {{projects}}. Para usarlas, copia sus carpetas de habilidades en las skills propias de {{bot}} en su configuración.",
       "onDrive": "No se cargaron habilidades de proyectos sin conexión en una unidad de Windows: {{projects}}. Consulta cada proyecto en la barra lateral para ver cómo abrirlo y luego inicia un chat nuevo."
     },
     "chatAgentSwitch": {
