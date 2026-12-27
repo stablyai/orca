@@ -64,6 +64,8 @@ import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-works
 import { createWorktreesApi } from './preload-api/workspaces/web-worktrees-api'
 import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environment'
 
+// Why kept: a language change reinstalls the API, which must not drop an open onboarding run.
+let onboardingApi: Partial<PreloadApi> | undefined
 export function installWebPreloadApi(): void {
   webRuntimeState.activeEnvironment = readStoredWebRuntimeEnvironment()
   const webWindow = window as unknown as { __ORCA_WEB_CLIENT__?: boolean }
@@ -106,7 +108,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     plugins: createWebPluginsApi(),
     ...createWebDiagnosticsApi(),
     ...createWebWorkspaceSessionApi(),
-    ...createWebOnboardingApi(),
+    ...(onboardingApi ??= createWebOnboardingApi()),
     ...createWebGithubCacheApi(),
     runtime: createWebRuntimeApi(),
     nativeChat: createWebNativeChatApi(),
