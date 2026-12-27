@@ -92,6 +92,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'done'],
+    destructive: true,
     summary: 'Close an item whose done-means is met',
     usage: 'orca bot item done <id> [--note <text>] [--force --reason <text>] [--json]',
     booleanFlags: ['force'],
@@ -104,6 +105,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['bot', 'item', 'cancel'],
+    destructive: true,
     summary: 'Close an item that was dropped, with the reason',
     usage: 'orca bot item cancel <id> --reason <text> [--force] [--json]',
     booleanFlags: ['force'],
