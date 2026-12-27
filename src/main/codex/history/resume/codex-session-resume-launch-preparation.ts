@@ -97,6 +97,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const systemHomePath = getSystemCodexHomePath()
     const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
     const automaticSwitching = initialSettings.automaticAccountSwitching === true
+    const canMove = (old?: string) => automaticSwitching && !(args.accountRestart?.homeRoute && old)
     const sharingEnabled = isCodexHistorySharedAcrossAccounts(initialSettings)
     const preserveSourceHome = args.useSelectedAccount === false
     const effectiveUseSelectedAccount =
@@ -153,7 +154,6 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
               ? runtimeHome.getRetainedHostCodexHookHomePaths([originalOwner.ptyId])
               : [sessionSource.homePath]
         const oldHome = originalHomes[0] ?? sessionSource.homePath
-        const useNext = automaticSwitching && !(originalOwner?.homeRoute && originalHomes[0])
         const fallbackPath =
           args.accountRestart && !transcriptPath
             ? join(oldHome, relative(sessionSource.homePath, sessionSource.transcriptPath))
@@ -180,7 +180,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           if (!(await resolveWriterLockDirs(destinationHomes, true).catch(() => null))) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
-          await args.accountRestart.stop(fallbackPath, useNext)
+          await args.accountRestart.stop(fallbackPath, canMove(originalHomes[0]))
           // The existing probe watchdog bounds the wait after the PTY stop.
           const writerDirs = await resolveWriterLockDirs(
             [...originalHomes, ...destinationHomes],
@@ -226,7 +226,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           if (current !== selectedAccountCodexHome) {
             throw new Error(CODEX_WINDOWS_RESTART_UNAVAILABLE)
           }
-          await posixRestart.stop(fallbackPath, useNext)
+          await posixRestart.stop(fallbackPath, canMove(originalHomes[0]))
         }
         let migrated = { useRealCodexHome: false }
         try {
