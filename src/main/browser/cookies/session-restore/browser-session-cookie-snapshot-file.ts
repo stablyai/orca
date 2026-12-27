@@ -119,6 +119,7 @@ function sidecarCookieKeyringFailure(
       .then(({ probeApplicationWithoutPrompt }) => probeApplicationWithoutPrompt(application))
       .catch(() => 'unavailable')
     if (state === 'unlocked') {
+      // Electron reuses its first successful Linux lookup for the life of the process.
       return null
     }
     sidecarFailureAt = performance.now()

@@ -121,6 +121,13 @@ async function callProbe(
     : 'unavailable'
 }
 
+function isObjectPathList(value: unknown): value is string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((path) => typeof path === 'string' && /^(?:\/\w+)+$/u.test(path))
+  )
+}
+
 // A passwordless collection can report Locked until opened. Never invoke the returned Prompt.
 export async function probeApplicationWithoutPrompt(application: string): Promise<CollectionState> {
   // Pass only names representable verbatim by both command-line dictionary formats.
@@ -145,17 +152,24 @@ export async function probeApplicationWithoutPrompt(application: string): Promis
     return tcp > 0 ? probeGlibBus(deadline, application) : 'unavailable'
   }
   try {
-    const [items, prompt] = await connection.call({
+    const reply = await connection.call({
       ...SECRET_SERVICE,
       member: 'Unlock',
       signature: 'ao',
       body: [[DEFAULT_COLLECTION]],
       timeoutMs: deadline - Date.now()
     })
-    if (dbusString(prompt) !== '/') {
-      return 'locked'
+    const [items, rawPrompt] = reply
+    const prompt = dbusString(rawPrompt)
+    if (reply.length !== 2 || !isObjectPathList(items) || deadline <= Date.now()) {
+      return 'unavailable'
     }
-    if (dbusStringArray(items).length !== 1 || deadline <= Date.now()) {
+    if (prompt !== '/') {
+      return items.length === 0 && /^\/org\/freedesktop\/secrets\/prompt(?:\/\w+)+$/u.test(prompt)
+        ? 'locked'
+        : 'unavailable'
+    }
+    if (items.length !== 1) {
       return 'unavailable'
     }
     // libsecret tries to unlock every matching item, even outside the current default collection.
@@ -166,7 +180,7 @@ export async function probeApplicationWithoutPrompt(application: string): Promis
       body: [[['application', application]]],
       timeoutMs: deadline - Date.now()
     })
-    if (matches.length !== 2 || !matches.every(Array.isArray) || deadline <= Date.now()) {
+    if (matches.length !== 2 || !matches.every(isObjectPathList) || deadline <= Date.now()) {
       return 'unavailable'
     }
     return matches[1].length === 0 ? 'unlocked' : 'locked'
