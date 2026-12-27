@@ -2,7 +2,7 @@
  * The bridge's end state in the window: a local `\\wsl.localhost` (or mapped-drive) project that was
  * never moved is offline, and offers the one next step that can bring it back, or Remove. A Windows
  * drive seen through WSL (`\\wsl.localhost\<d>\mnt\<x>`) offers its drive path instead. Pure, from
- * state the window already holds; deciding it never touches the distro (E9).
+ * state the window already holds; deciding it never touches the distro.
  */
 import type { AppState } from '@/store/types'
 import {
@@ -123,7 +123,7 @@ export function wslBridgeOfflineMappedDistro(
 }
 
 /**
- * Every local repo of the projects holding `repoIds`: D1c refuses converting part of a project;
+ * Every local repo of the projects holding `repoIds`: main refuses converting part of a project;
  * another host's repo never follows this computer's runtime, so it is left out.
  */
 export function wslBridgeOfflineProjectRepoIds(
@@ -194,25 +194,55 @@ export function wslBridgeOfflineFolderGroupRows(
 /**
  * `none`: moves are paused (serve-only, a closed gate or a block), so only Remove is offered.
  * `convert`: WSL 1 can't run a host, so the conversion command comes first, then Move.
- * `move`: the existing move to the distro's host; with the WSL hosts switch off, the click turns it on.
- * `drivePath`: a Windows drive seen through WSL reopens at its drive path (D1c), on WSL 1 too;
+ * `move`: the existing move to the distro's host; with the WSL hosts switch off, the click turns it
+ * on first. `cannotMove`: it would refuse this project, so its dialog is opened for the reason.
+ * `drivePath`: a Windows drive seen through WSL reopens at its drive path, on WSL 1 too;
  * `noDrivePath` when it has none Orca can open.
- * `gateAccepts`: main accepts new WSL work, whatever the user's switch says.
+ * `checking`: the registry's first read hasn't answered whether it is WSL 1.
+ * `moving`: a move of the distro runs; a second one would be refused.
+ * `finishRemoval`: its host's Remove didn't finish, and Move is refused until it does.
  */
-export type WslBridgeOfflineNextStep = 'convert' | 'move' | 'drivePath' | 'noDrivePath' | 'none'
+export type WslBridgeOfflineNextStep =
+  | 'convert'
+  | 'move'
+  | 'cannotMove'
+  | 'drivePath'
+  | 'noDrivePath'
+  | 'none'
+  | 'checking'
+  | 'moving'
+  | 'finishRemoval'
 
 export function wslBridgeOfflineNextStep(args: {
   distro: string
   drive: boolean
   registry: WslBridgeDistroRegistry
+  settingOn: boolean
+  /** Main accepts new WSL work, whatever the user's switch says. */
   gateAccepts: boolean
+  cannotMove?: boolean
+  registryChecked?: boolean
+  moving?: boolean
+  removalPending?: boolean
 }): WslBridgeOfflineNextStep {
-  // Main refuses D1c under the same pause as moves.
+  // Main refuses the drive-path conversion under the same pause as moves.
+  if (args.drive) {
+    return args.gateAccepts ? 'drivePath' : 'none'
+  }
+  if (args.moving) {
+    return 'moving'
+  }
+  if (!args.registry && !args.registryChecked) {
+    return 'checking'
+  }
+  if (args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro))) {
+    return 'convert'
+  }
   if (!args.gateAccepts) {
     return 'none'
   }
-  if (args.drive) {
-    return 'drivePath'
+  if (args.removalPending) {
+    return 'finishRemoval'
   }
-  return args.registry?.wsl1.has(wslMoveOrchestratorDistroKey(args.distro)) ? 'convert' : 'move'
+  return args.cannotMove && args.settingOn ? 'cannotMove' : 'move'
 }

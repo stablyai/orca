@@ -1,6 +1,7 @@
-import { attachMutationRecovery, hasNoEffects } from './client-error-recovery'
+import { attachMutationRecovery, hasNoEffects, rewordClientError } from './client-error-recovery'
 import { RuntimeClientError, RuntimeRpcFailureError } from './types'
 import { PLUGIN_HOOK_DENIED_CODE } from '../../../shared/plugins/contributions/plugin-hook-contribution'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const INSPECT_STEP = 'Inspect the terminal output and agent state without sending input.'
 
@@ -24,7 +25,7 @@ export function attachDurableMutationRecovery(
       : ''
   // A refusal that applied nothing is final: the host kept no receipt for this ID to replay.
   if (hasNoEffects(error.data)) {
-    return withMessage(error, `${error.message}${menuHint}`, error.data)
+    return rewordClientError(error, `${error.message}${menuHint}`, error.data)
   }
   const message = `${error.message}${menuHint} Terminal prompt request ID: ${requestId}. Re-issue the exact command with --retry-request ${requestId} --wait-submit <seconds>; do not retry it without that ID.`
   const data = {
@@ -32,21 +33,7 @@ export function attachDurableMutationRecovery(
     orchestrationRequestId: requestId,
     ...(originalCommand ? { originalCommand } : {})
   }
-  return withMessage(error, message, data)
-}
-
-function withMessage(
-  error: RuntimeClientError,
-  message: string,
-  data: unknown
-): RuntimeClientError {
-  if (error instanceof RuntimeRpcFailureError) {
-    return new RuntimeRpcFailureError({
-      ...error.response,
-      error: { ...error.response.error, message, data }
-    })
-  }
-  return new RuntimeClientError(error.code, message, data)
+  return rewordClientError(error, message, data)
 }
 
 export function attachLegacyTerminalPromptRecovery(error: unknown): unknown {
@@ -67,10 +54,7 @@ export function attachUnverifiedTerminalPromptRecovery(error: unknown): RuntimeC
   const normalized =
     error instanceof RuntimeClientError
       ? error
-      : new RuntimeClientError(
-          'runtime_error',
-          error instanceof Error ? error.message : String(error)
-        )
+      : new RuntimeClientError('runtime_error', errorMessage(error))
   return attachUnknownTerminalPromptRecovery(
     normalized,
     'Orca cannot prove whether the prompt was delivered by the prompt-delivery-capable runtime from the preflight',
@@ -116,5 +100,5 @@ function attachUnknownTerminalPromptRecovery(
   delete data.orchestrationRequestId
   delete data.originalCommand
   delete data.recovery
-  return withMessage(error, message, data)
+  return rewordClientError(error, message, data)
 }

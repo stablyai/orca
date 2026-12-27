@@ -1,6 +1,12 @@
 import { escapeFenceLikeLine, openingFence } from './markdown-code-fence'
 import { protectWithOffsets, scanInlineCodeSpans } from './markdown-block-code-spans'
-import { HTML_BLOCK_OPEN, isBlockStart, isThematicBreak } from './markdown-list-parse'
+import {
+  HTML_BLOCK_OPEN,
+  SETEXT_UNDERLINE,
+  isBlockStart,
+  isThematicBreak,
+  leadingIndentWidth
+} from './markdown-list-parse'
 import { createQuoteEscaper, takeWindow } from './markdown-quote-escape'
 import { isTableSeparator } from './markdown-table-rows'
 
@@ -35,8 +41,14 @@ function escapeParagraphSegment(
   escapeBlockStarts: boolean,
   initialOffsets: number[] = [],
   sweepAllBackticks = false,
-  item?: { skipFirstBacktick: boolean; escapeBareMarkers: boolean; escapeFirstLine: boolean },
-  overrideSafeOpeners?: Set<number>
+  item?: {
+    skipFirstBacktick: boolean
+    escapeBareMarkers: boolean
+    escapeFirstLine: boolean
+    wrapOffset?: () => number
+  },
+  overrideSafeOpeners?: Set<number>,
+  continuesItem?: (line: number) => boolean
 ): [string, number[]] {
   const allowLineBreaks = Boolean(item)
   let current = markdown
@@ -56,6 +68,7 @@ function escapeParagraphSegment(
     let pi = 0
     let addedNew = false
     let tableEscapedNext = false
+    let previousLine = ''
     const quote = !escapeBlockStarts && !allowLineBreaks ? createQuoteEscaper() : null
     for (let i = 0; i < tokens.length; i += 2) {
       const origLine = tokens[i]!
@@ -83,15 +96,32 @@ function escapeParagraphSegment(
         }
         if (fenceOffset !== -1) {
           ;[line, localOffset] = [fenceEscaped, fenceOffset]
+        } else if (
+          pass === 0 &&
+          i > 0 &&
+          SETEXT_UNDERLINE.test(line) &&
+          (!quote || !isBlockStart(previousLine.trimStart()))
+        ) {
+          ;[line, localOffset] = escapeLineStart(line)
         } else if (quote) {
-          ;[line, localOffset] = quote.escape(line, pass, sweep, safeOpeners, oldLineOffset)
+          ;[line, localOffset] = quote.escape(
+            line,
+            pass,
+            sweep,
+            safeOpeners,
+            oldLineOffset,
+            continuesItem?.(i / 2)
+          )
         } else if (
           pass === 0 &&
           (escapeBlockStarts || listCont) &&
-          (isBlockStart(listCont ? trimmed : line) ||
+          (isBlockStart(listCont ? trimmed : line, !item && Boolean(previousLine.trim())) ||
             (listCont && isBlockStart(listLine)) ||
-            (Boolean(item?.escapeBareMarkers) &&
-              (/^(?:[-*+]|\d+[.)])$/.test(listLine) || HTML_BLOCK_OPEN.test(listLine))))
+            (Boolean(item?.escapeBareMarkers) && /^(?:[-*+]|\d+[.)])$/.test(listLine)) ||
+            // Left of the item's text, an HTML line would end the item.
+            (item?.wrapOffset &&
+              HTML_BLOCK_OPEN.test(listLine) &&
+              leadingIndentWidth(line) + item.wrapOffset() < 0))
         ) {
           const ch = isThematicBreak(listCont ? listLine : line) ? trimmed[0]! : ''
           if (ch === '*' || ch === '_') {
@@ -119,6 +149,7 @@ function escapeParagraphSegment(
         entityOffsets.push(prevOffsets[pi++]! + delta + lineGrowth)
       }
       tokens[i] = line
+      previousLine = origLine
       tableEscapedNext =
         pass === 0 &&
         (escapeBlockStarts || listCont) &&
@@ -155,7 +186,8 @@ export function escapeFenceLikeLines(
   markdown: string,
   skipFirstBacktick = false,
   escapeBareMarkers = false,
-  escapeFirstLine = false
+  escapeFirstLine = false,
+  wrapOffset?: () => number
 ): string {
   if (!escapeFirstLine && !/~~~|```|[\r\n]/.test(markdown)) {
     return markdown
@@ -163,7 +195,8 @@ export function escapeFenceLikeLines(
   return escapeParagraphSegment(markdown, false, [], false, {
     skipFirstBacktick,
     escapeBareMarkers,
-    escapeFirstLine
+    escapeFirstLine,
+    wrapOffset
   })[0]
 }
 
@@ -172,7 +205,8 @@ export function escapeFenceLikeLines(
 export function escapeParagraphLines(
   markdown: string,
   escapeBlockStarts: boolean,
-  initialOffsets: number[] = []
+  initialOffsets: number[] = [],
+  itemLines?: Set<number> | null
 ): string {
   if (!markdown) {
     return markdown
@@ -198,13 +232,15 @@ export function escapeParagraphLines(
         ? new Set(takeWindow(wholeOpeners, openerState, sliceStart, end))
         : undefined
       const base = out.length
+      const firstLine = segStart / 2
       const [seg, offsets] = escapeParagraphSegment(
         slice,
         escapeBlockStarts,
         takeWindow(prevOffsets, prevState, sliceStart, end),
         pass === 3,
         undefined,
-        openers
+        openers,
+        (line) => itemLines?.has(firstLine + line) ?? false
       )
       out += seg
       if (!escapeBlockStarts) {
@@ -229,7 +265,15 @@ export function escapeParagraphLines(
       srcPos += tok.length + sep.length
     }
     if (segStart === 0) {
-      return escapeParagraphSegment(current, escapeBlockStarts, prevOffsets, pass === 3)[0]
+      return escapeParagraphSegment(
+        current,
+        escapeBlockStarts,
+        prevOffsets,
+        pass === 3,
+        undefined,
+        undefined,
+        (line) => itemLines?.has(line) ?? false
+      )[0]
     }
     if (segStart < tokens.length) {
       appendSegment(tokens.slice(segStart).join(''), segSrcStart)

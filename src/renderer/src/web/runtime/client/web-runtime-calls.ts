@@ -43,7 +43,8 @@ export async function callRuntimeEnvelope<TResult = unknown>(
   method: string,
   params?: unknown,
   timeoutMs?: number,
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  beforeSend?: () => void
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = requireActiveEnvironment()
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
@@ -56,7 +57,9 @@ export async function callRuntimeEnvelope<TResult = unknown>(
       if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
         return Promise.resolve(manuallyDisconnectedResponse(environment))
       }
+      beforeSend?.()
       return getClientForEnvironment(environment).call(method, params, {
+        beforeSend,
         timeoutMs,
         ...(responseTimeoutMs !== undefined ? { responseTimeoutMs } : {})
       })
@@ -211,10 +214,11 @@ export async function callRuntimeResult<TResult>(
   method: string,
   params?: unknown,
   timeoutMs?: number,
-  responseTimeoutMs?: number
+  responseTimeoutMs?: number,
+  beforeSend?: () => void
 ): Promise<TResult> {
   return unwrapRuntimeRpcResult(
-    await callRuntimeEnvelope<TResult>(method, params, timeoutMs, responseTimeoutMs)
+    await callRuntimeEnvelope<TResult>(method, params, timeoutMs, responseTimeoutMs, beforeSend)
   )
 }
 

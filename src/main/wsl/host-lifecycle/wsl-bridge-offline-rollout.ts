@@ -1,12 +1,12 @@
 /**
  * The bridge's end state is unconditional on Windows: every launch notes it, whatever the WSL hosts
  * setting, a policy, the internal gate, serve mode or automatic moves say. A backend core takes
- * main's answer. Deciding it never touches a distro (E9).
+ * main's answer. Deciding it never touches a distro.
  */
 import { noteWslBridgeOffline, wslBridgeOffline } from './wsl-bridge-offline'
 
-/** `rollout_in` / `rollout_out`: only older builds, which staged it by percent, report these. */
-export type WslBridgeOfflineState = 'off' | 'on' | 'rollout_in' | 'rollout_out'
+/** Older builds, which staged it by percent and could hold it, also report `rollout_*` and `*_hold`. */
+export type WslBridgeOfflineState = 'off' | 'on'
 
 export function noteWslBridgeOfflineAtLaunch(): void {
   noteWslBridgeOffline(true)

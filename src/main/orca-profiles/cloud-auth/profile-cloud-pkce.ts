@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import type { OrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import { getActiveManagedPolicy } from '../managed-policy/managed-policy-state'
@@ -23,7 +23,8 @@ export type OrcaCloudBrowserReturn = OrcaCloudAuthorizationCode & {
   respond: (outcome: OrcaCloudCallbackOutcome) => void
 }
 
-const AUTH_TIMEOUT_MS = 5 * 60 * 1000
+// Orca Cloud accepts the sign-in for 10 minutes from the page load, which starts after this wait does.
+const AUTH_TIMEOUT_MS = 11 * 60 * 1000
 const BROWSER_RESPONSE_TIMEOUT_MS = 45 * 1000
 
 function base64Url(buffer: Buffer): string {

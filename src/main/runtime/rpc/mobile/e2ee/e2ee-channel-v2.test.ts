@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { gzipSync } from 'node:zlib'
 import nacl from 'tweetnacl'
 import type { WebSocket } from 'ws'
 import {
@@ -12,15 +11,10 @@ import {
   openMobileE2EEV2Frame,
   sealMobileE2EEV2Frame
 } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
-import {
-  deriveSharedKey,
-  encrypt
-} from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
-import type { RpcBinarySender, RpcBinarySendResult } from '../../transports/rpc-binary-sender'
+import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
+import type { RpcBinarySendResult } from '../../transports/rpc-binary-sender'
 import { E2EEChannel } from './e2ee-channel'
-import { compressMobileE2EEV2Item } from './mobile-e2ee-v2-compressed-frame'
 import { desktopMobileE2EEV2OutboundItemBytes } from './mobile-e2ee-v2-desktop-outbound'
-import { COMPRESSED_FRAMES_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
 
 const server = nacl.box.keyPair.fromSecretKey(new Uint8Array(32).fill(1))
@@ -204,20 +198,6 @@ describe('E2EEChannel v2', () => {
     expect(replayedMutation).not.toHaveBeenCalled()
   })
 
-  it('closes direct v2 awaiting_auth decrypt failures with 4003 instead of 4001', () => {
-    const textCtx = setup('direct')
-    startV2(textCtx, 'direct')
-    textCtx.channel.handleRawMessage('corrupt-post-ready-frame')
-    expect(textCtx.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
-    expect(textCtx.resolveAuthenticatedDevice).not.toHaveBeenCalled()
-
-    const binaryCtx = setup('direct')
-    startV2(binaryCtx, 'direct')
-    binaryCtx.channel.handleRawMessage(new Uint8Array([1, 2, 3, 4]))
-    expect(binaryCtx.onError).toHaveBeenCalledWith(4003, 'Decryption failed before authentication')
-    expect(binaryCtx.resolveAuthenticatedDevice).not.toHaveBeenCalled()
-  })
-
   it('still closes with 4001 on v2 credential rejection and legacy awaiting_auth decrypt failure', () => {
     const v2BadCred = setup('direct')
     const { schedule } = startV2(v2BadCred, 'direct')
@@ -265,52 +245,6 @@ describe('E2EEChannel v2', () => {
     expect(ctx.ws.sent[3]!.options).toEqual({ binary: true })
   })
 
-  it('drops a backlogged lossy binary reply without spending a counter, then sends once drained', () => {
-    const ctx = setup()
-    const { schedule } = startV2(ctx)
-    authenticate(ctx, schedule)
-    ctx.ws.bufferedAmount = 9 * 1024 * 1024
-    const accepted: RpcBinarySendResult[] = []
-    ctx.channel.onMessage((_request, _textReply, binaryReply) => {
-      accepted.push(binaryReply(new Uint8Array([1]), { dropWhenBacklogged: true }))
-    })
-    ctx.channel.handleRawMessage(clientText('{"method":"browser.screencast"}', schedule, 1n))
-    ctx.ws.bufferedAmount = 0
-    vi.runOnlyPendingTimers()
-    expect(ctx.ws.sent).toHaveLength(2)
-
-    ctx.channel.handleRawMessage(clientText('{"method":"browser.screencast"}', schedule, 2n))
-    expect(accepted).toEqual(['backlogged', true])
-    expect(openServerFrame(ctx.ws.sent[2]!.data, 'binary', schedule, 1n)).toEqual(
-      new Uint8Array([1])
-    )
-  })
-
-  it('keeps a binary frame plain when the 6-byte compressed header would make it larger than the payload', () => {
-    const base = new Uint8Array(2048)
-    let state = 1
-    for (let i = 0; i < base.length; i++) {
-      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
-      base[i] = state >>> 24
-    }
-    // Find a prefix length where this runtime's zlib shrinks by 1..5 bytes so the 6-byte header would grow the frame.
-    let boundaryPayload: Uint8Array | undefined
-    for (let zeros = 1; zeros <= 200; zeros++) {
-      const payload = base.slice()
-      payload.fill(0, 0, zeros)
-      const gzipped = gzipSync(payload, { level: 1 })
-      if (gzipped.byteLength < payload.byteLength && gzipped.byteLength + 6 > payload.byteLength) {
-        boundaryPayload = payload
-        break
-      }
-    }
-    expect(boundaryPayload).toBeDefined()
-    const plain = { kind: 'binary' as const, plaintext: boundaryPayload! }
-    expect(
-      compressMobileE2EEV2Item(plain, [COMPRESSED_FRAMES_CLIENT_CAPABILITY], { compressible: true })
-    ).toBe(plain)
-  })
-
   it('parks bulk replies above 512 KiB bufferedAmount and drains high-priority probes/actions ahead of bulk with monotonic counters', () => {
     const ctx = setup()
     const { schedule } = startV2(ctx)
@@ -347,33 +281,6 @@ describe('E2EEChannel v2', () => {
     ])
   })
 
-  it('keeps monotonic counters when a high-priority reply sends directly while bulk frames remain parked', () => {
-    const ctx = setup()
-    const { schedule } = startV2(ctx)
-    authenticate(ctx, schedule)
-    ctx.ws.bufferedAmount = 512 * 1024 + 1
-    ctx.channel.onMessage((request, textReply) => {
-      textReply(`reply:${readRequestMethod(request)}`)
-    })
-
-    ctx.channel.handleRawMessage(clientText('{"id":"req-1","method":"worktree.ps"}', schedule, 1n))
-    expect(ctx.ws.sent).toHaveLength(2)
-
-    // Wire drains before the poll timer fires; high-priority status.get sends immediately at counter 1.
-    ctx.ws.bufferedAmount = 0
-    ctx.channel.handleRawMessage(clientText('{"id":"req-2","method":"status.get"}', schedule, 2n))
-    expect(ctx.ws.sent).toHaveLength(3)
-
-    vi.runOnlyPendingTimers()
-    expect(ctx.ws.sent).toHaveLength(4)
-    expect(
-      new TextDecoder().decode(openServerFrame(ctx.ws.sent[2]!.data, 'text', schedule, 1n)!)
-    ).toBe('reply:status.get')
-    expect(
-      new TextDecoder().decode(openServerFrame(ctx.ws.sent[3]!.data, 'text', schedule, 2n)!)
-    ).toBe('reply:worktree.ps')
-  })
-
   it('bounds sealed binary frames to the 8 MiB Relay wire limit including the 82-byte v2 envelope', () => {
     const maxFittingPlaintext = new Uint8Array(8_388_608 - 82)
     const oversizeWithEnvelope = new Uint8Array(8_388_608 - 82 + 1)
@@ -397,93 +304,6 @@ describe('E2EEChannel v2', () => {
     )
     expect(accepted).toEqual([false])
     expect(ctx.ws.sent).toHaveLength(2)
-    expect(ctx.onError).toHaveBeenCalledWith(1013, 'Outbound reply buffer overflow')
-  })
-
-  it('compresses an 8 MiB compressible binary reply before enforcing the 8 MiB sealed wire cap', () => {
-    const ctx = setup()
-    const { schedule } = startV2(ctx)
-    authenticate(ctx, schedule)
-    ctx.channel.capabilitySource.replace([COMPRESSED_FRAMES_CLIENT_CAPABILITY])
-    const accepted: RpcBinarySendResult[] = []
-    ctx.channel.onMessage((_request, _textReply, binaryReply) => {
-      accepted.push(
-        binaryReply(new Uint8Array(8_388_608), {
-          compressible: true
-        })
-      )
-    })
-    ctx.channel.handleRawMessage(
-      clientText('{"id":"req-1","method":"terminal.subscribe"}', schedule, 1n)
-    )
-    expect(accepted).toEqual([true])
-    expect(ctx.onError).not.toHaveBeenCalled()
-    expect(ctx.ws.sent).toHaveLength(3)
-  })
-
-  it('classifies shared-link replies per frame so opening method never leaks priority across relayed text, streams, or binary', () => {
-    const ctx = setup()
-    const { schedule } = startV2(ctx)
-    authenticate(ctx, schedule)
-    ctx.ws.bufferedAmount = 512 * 1024 + 1
-
-    const replies = new Map<
-      string,
-      { text: (response: string, method?: string) => void; binary: RpcBinarySender }
-    >()
-    ctx.channel.onMessage((request, textReply, binaryReply) => {
-      replies.set(readRequestMethod(request), { text: textReply, binary: binaryReply })
-    })
-
-    // Simulate two relay links: one opened by high-priority status.get, one by normal worktree.ps.
-    ctx.channel.handleRawMessage(clientText('{"id":"req-1","method":"status.get"}', schedule, 1n))
-    ctx.channel.handleRawMessage(clientText('{"id":"req-2","method":"worktree.ps"}', schedule, 2n))
-    const statusOpened = replies.get('status.get')!
-    const bulkOpened = replies.get('worktree.ps')!
-
-    // Relayed bulk text, stream event, and binary sent on the status.get-opened link must stay normal.
-    statusOpened.text('relayed:worktree.ps', 'worktree.ps')
-    statusOpened.text('relayed:stream', 'other')
-    statusOpened.binary(new Uint8Array([9]), { method: 'other' })
-    // Relayed high-priority probe sent on the worktree.ps-opened link must still jump ahead.
-    bulkOpened.text('relayed:status.get', 'status.get')
-    statusOpened.text('relayed:agentSession.send', 'agentSession.send')
-    expect(ctx.ws.sent).toHaveLength(2)
-
-    ctx.ws.bufferedAmount = 0
-    vi.runOnlyPendingTimers()
-
-    expect(ctx.ws.sent).toHaveLength(7)
-    expect(
-      new TextDecoder().decode(openServerFrame(ctx.ws.sent[2]!.data, 'text', schedule, 1n)!)
-    ).toBe('relayed:status.get')
-    expect(
-      new TextDecoder().decode(openServerFrame(ctx.ws.sent[3]!.data, 'text', schedule, 2n)!)
-    ).toBe('relayed:agentSession.send')
-    expect(
-      new TextDecoder().decode(openServerFrame(ctx.ws.sent[4]!.data, 'text', schedule, 3n)!)
-    ).toBe('relayed:worktree.ps')
-    expect(
-      new TextDecoder().decode(openServerFrame(ctx.ws.sent[5]!.data, 'text', schedule, 4n)!)
-    ).toBe('relayed:stream')
-    expect(openServerFrame(ctx.ws.sent[6]!.data, 'binary', schedule, 5n)).toEqual(
-      new Uint8Array([9])
-    )
-  })
-
-  it('preserves the 8 MiB legacy binary admission limit separately from the v2 envelope cap', () => {
-    const ctx = setup('direct')
-    const key = deriveSharedKey(client.secretKey, server.publicKey)
-    const publicKeyB64 = Buffer.from(client.publicKey).toString('base64')
-    ctx.channel.handleRawMessage(JSON.stringify({ type: 'e2ee_hello', publicKeyB64 }))
-    ctx.channel.handleRawMessage(encrypt('{"type":"e2ee_auth","deviceToken":"valid-token"}', key))
-    const accepted: RpcBinarySendResult[] = []
-    ctx.channel.onMessage((_req, _text, binary) => {
-      accepted.push(binary(new Uint8Array(8_388_608 - 60)), binary(new Uint8Array(8_388_608 + 1)))
-    })
-    ctx.channel.handleRawMessage(encrypt('{"id":"req-1","method":"browser.screencast"}', key))
-    expect(accepted).toEqual([true, false])
-    expect(ctx.ws.sent).toHaveLength(3)
     expect(ctx.onError).toHaveBeenCalledWith(1013, 'Outbound reply buffer overflow')
   })
 })

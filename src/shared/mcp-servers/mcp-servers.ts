@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import type { BotToolSignInStatus } from '../bot-tool-sign-in'
+import type { BotToolRevision } from '#shared/bot-tools'
 import { isFloatingWorkspaceId } from '../workspace/identity/floating-workspace-worktree'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../workspace/identity/workspace-scope'
 import { getRepoIdFromWorktreeId } from '../worktree/id'
@@ -64,8 +65,6 @@ export const MCP_SERVER_AGENTS = [
   'droid',
   'antigravity'
 ] as const
-export type McpServerAgent = (typeof MCP_SERVER_AGENTS)[number]
-
 /** Maps versioned agent ids to the canonical agent id stored in `agentsOff`. */
 export function normalizeMcpAgentId(agent: string): string {
   return agent === 'opencode2' ? 'opencode' : agent
@@ -123,6 +122,8 @@ export type McpServer = {
    * read this first.
    */
   keyMissing?: true
+  /** Absent from older hosts. */
+  revision?: BotToolRevision
   /** Agents it's off for; on for every other agent. */
   agentsOff: string[]
   workspaces: McpServerWorkspaces

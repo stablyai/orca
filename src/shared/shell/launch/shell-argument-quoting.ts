@@ -28,7 +28,7 @@ export function quotePosixDoubleQuotedUnlessPlain(value: string): string {
   if (isPlainShellWord(value) && !value.startsWith('@')) {
     return value
   }
-  return `"${value.replace(/["$`]|\\(?=["$`\\]|$)/g, '\\$&')}"`
+  return `"${value.replace(/["$`]|\\(?=["$`\\\n]|$)/g, '\\$&')}"`
 }
 
 /** Keep this POSIX apostrophe spelling: installed CLI wrapper readers in legacy-appimage-cli-wrapper.ts/wsl-cli-scripts.ts require it. */

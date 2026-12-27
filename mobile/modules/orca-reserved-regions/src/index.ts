@@ -13,13 +13,14 @@ export type ReservedRegions = {
   divisions: ReservedRect[]
   hasFoldDivision?: boolean
   occlusions: ReservedRect[]
-  keyboardInset?: number
   windowSafeArea?: WindowSafeArea
 }
 
 type ReservedRegionsEvents = {
   /** Sent once the module starts observing, then whenever the active regions change. */
   onChange: (regions: ReservedRegions) => void
+  /** How much of the keyboard covers the window; iPadOS posts no keyboard event for a window resize. */
+  onKeyboardInsetChange: (event: { keyboardInset: number }) => void
 }
 
 declare class OrcaReservedRegionsModule extends NativeModule<ReservedRegionsEvents> {}

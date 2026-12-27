@@ -16,7 +16,6 @@ import {
   estimatedRowHeight,
   fallbackRowHeight,
   isTrustedMeasuredRow,
-  observeMobileNativeChatResize,
   resolvedRowState,
   resolveRowIdentity,
   setMeasuredRowHeight,
@@ -24,10 +23,11 @@ import {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 } from './mobile-native-chat-row-heights'
+import { observeMobileNativeChatResize } from './mobile-native-chat-resize-observer'
+import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
 
 export {
   observeMobileNativeChatResize,
@@ -35,7 +35,6 @@ export {
   syncRowHeights,
   syncViewportWidth,
   type ResolveRowDisclosure,
-  type RowDisclosure,
   type RowHeightsState,
   type ScrollMotion
 }
@@ -187,9 +186,15 @@ export function stepMobileNativeChatWindow(
   following: boolean,
   scrollDir: 'up' | 'down' | 'idle',
   resting: boolean,
-  canCorrectMidScroll = false,
   rowBox?: ReturnType<MobileNativeChatScrollNode['querySelector']>
-): { nextFirst: number; nextLast: number; shouldFetchOlder: boolean; canYield?: boolean } {
+): {
+  nextFirst: number
+  nextLast: number
+  shouldFetchOlder: boolean
+  /** Every loaded row is drawn and still leaves the screen short, so no scroll can ask for more. */
+  underfilled?: boolean
+  canYield?: boolean
+} {
   const { first: at, last: end, opening, rows, keys, indexOf: rowAt, rowHeights, resolveRow } = cur
   const { heights } = rowHeights
   const resolverId = resolveRowIdentity(resolveRow)
@@ -207,6 +212,8 @@ export function stepMobileNativeChatWindow(
   const aboveScreens = abovePx / s.clientHeight
   const belowScreens = belowPx / s.clientHeight
   const drawAheadPx = DRAW_AHEAD_SCREENS * s.clientHeight
+  // On WebKit a mid-scroll draw needs no scroll write, so a few rows per frame keep heavy ones from stalling a fling.
+  const batch = resting || belowPx <= 0 || !scrollWritesStopMomentum() ? DRAW_BATCH : PREFETCH_BATCH
   let nextFirst = at
   let nextLast = following ? total : end
 
@@ -252,8 +259,8 @@ export function stepMobileNativeChatWindow(
         nextLast = Math.max(nextFirst + 1, cursor)
       }
     } else {
-      // On Chromium (scroll writes keep momentum) mount within 1 screen and anchor synchronously; on WebKit defer untrusted rows to rest.
-      const allowUntrusted = resting || (canCorrectMidScroll && belowScreens < 1)
+      // Mid-scroll, untrusted rows wait until 1 screen away: the list has to correct for their real height.
+      const allowUntrusted = resting || belowScreens < 1
       const isTrusted = (idx: number) =>
         isTrustedMeasuredRow(heights, keys[idx]!, idx, rows[idx], resolveRow, resolverId)
       const endTrusted = allowUntrusted ? undefined : isTrusted(end)
@@ -263,9 +270,7 @@ export function stepMobileNativeChatWindow(
           let acc = 0, trusted = true;
           cursor < total &&
           cursor - end < MAX_EXTEND_ROWS &&
-          (allowUntrusted
-            ? cursor - end < DRAW_BATCH || (trusted && acc < drawAheadPx - belowPx)
-            : trusted && acc < drawAheadPx - belowPx);
+          ((allowUntrusted && cursor - end < batch) || (trusted && acc < drawAheadPx - belowPx));
           cursor += 1
         ) {
           const rowTrusted =
@@ -303,15 +308,21 @@ export function stepMobileNativeChatWindow(
           )
         }
       })
+      if (resting && rowHeights.fallbackCount > 0) {
+        rowHeights.estimate = null
+      }
       nextLast = candidate
     }
   }
+  const underfilled = at === 0 && s.scrollHeight <= s.clientHeight + 1
   return {
     nextFirst,
     nextLast,
+    underfilled,
     shouldFetchOlder:
-      (at === 0 && s.scrollHeight <= s.clientHeight + 1) ||
-      (!following && at <= FETCH_AHEAD_ROWS && aboveScreens < FETCH_REACH_SCREENS),
-    canYield: nextFirst < at && nextLast === end && aboveScreens >= 1.5
+      !underfilled && !following && at <= FETCH_AHEAD_ROWS && aboveScreens < FETCH_REACH_SCREENS,
+    canYield:
+      (nextFirst < at && nextLast === end && aboveScreens >= 1.5) ||
+      (batch === PREFETCH_BATCH && nextFirst >= at && nextLast === end + batch)
   }
 }
