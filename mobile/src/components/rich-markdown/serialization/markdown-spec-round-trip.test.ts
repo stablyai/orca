@@ -187,7 +187,10 @@ it.each([
   // §2.2: a tab after the marker stops at column 4, so a tab-indented block below stays in the item
   '-\tone\n\n\ttwo',
   '1.\tone\n\n\ttwo\n2.\tthree',
-  '-\tone\n\n \t    code'
+  '-\tone\n\n \t    code',
+  // §4.6: an HTML line indented to an item's content stays in it, and the steps below keep their level
+  '1. a\n   - b\n     <!-- c -->\n   - d\n2. e',
+  '- [ ] a\n  <details>\n  t\n  </details>\n- [x] b'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })

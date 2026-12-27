@@ -1,11 +1,6 @@
 import { escapeFenceLikeLine, openingFence } from './markdown-code-fence'
 import { protectWithOffsets, scanInlineCodeSpans } from './markdown-block-code-spans'
-import {
-  HTML_BLOCK_OPEN,
-  SETEXT_UNDERLINE,
-  isBlockStart,
-  isThematicBreak
-} from './markdown-list-parse'
+import { SETEXT_UNDERLINE, isBlockStart, isThematicBreak } from './markdown-list-parse'
 import { createQuoteEscaper, takeWindow } from './markdown-quote-escape'
 import { isTableSeparator } from './markdown-table-rows'
 
@@ -103,8 +98,7 @@ function escapeParagraphSegment(
           (escapeBlockStarts || listCont) &&
           (isBlockStart(listCont ? trimmed : line, !item && Boolean(previousLine.trim())) ||
             (listCont && isBlockStart(listLine)) ||
-            (Boolean(item?.escapeBareMarkers) &&
-              (/^(?:[-*+]|\d+[.)])$/.test(listLine) || HTML_BLOCK_OPEN.test(listLine))))
+            (Boolean(item?.escapeBareMarkers) && /^(?:[-*+]|\d+[.)])$/.test(listLine)))
         ) {
           const ch = isThematicBreak(listCont ? listLine : line) ? trimmed[0]! : ''
           if (ch === '*' || ch === '_') {

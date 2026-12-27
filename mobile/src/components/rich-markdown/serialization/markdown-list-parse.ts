@@ -160,7 +160,7 @@ function interruptsParagraph(line: string, next: string, width = Infinity): bool
     !text ||
     parseListLine(line) !== null ||
     openingFence(text) !== null ||
-    HTML_BLOCK_OPEN.test(text) ||
+    (HTML_BLOCK_OPEN.test(text) && leadingIndentWidth(line) < width) ||
     /^(?:[-*+]|\d+[.)])$/.test(text) ||
     (leadingIndentWidth(line) < width + 4 && startsItemBlock(text, next))
   )
@@ -224,6 +224,8 @@ function readItemBlocks(
     const next = removeIndentation(lines[index + 1] ?? '', width)
     const startsBlock = !fence && !lazy && startsItemBlock(content, next, true)
     table = !fence && content.includes('|') && (table || isTableSeparator(content, next))
+    // After a nested list, an HTML line has no text above it to join.
+    hasBlocks ||= !first && !fence && !lazy && HTML_BLOCK_OPEN.test(content.trimStart())
     hasBlocks ||= startsBlock || (!fence && !(lines[index - 1] ?? '').trim())
     body.push(lazy && SETEXT_UNDERLINE.test(content) ? { literal: content } : content)
     const inFence = fence !== null
@@ -299,6 +301,7 @@ export function parseListTree(
       next !== index ||
       followsQuote(next) ||
       openingFence(line.trimStart()) ||
+      HTML_BLOCK_OPEN.test(line.trimStart()) ||
       startsItemBlock(line.trimStart(), lines[next + 1] ?? '')
     let depth = followsList && !item ? stack.length - 1 : 0
     while (depth > 0 && stack[depth]!.column > leadingIndentWidth(line)) {
