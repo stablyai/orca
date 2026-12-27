@@ -36,7 +36,7 @@ export type IssueCommandReadResult = {
 
 type HookScriptTrust = { contentHash: string; scriptContent: string }
 
-export type RepoHooksResult = {
+type RepoHooksResult = {
   hasHooksFile: boolean
   hooks: OrcaHooks | null
   setupRunPolicy: SetupRunPolicy
