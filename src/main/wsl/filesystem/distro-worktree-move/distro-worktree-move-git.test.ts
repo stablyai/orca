@@ -15,7 +15,10 @@ import {
 } from './distro-worktree-move-git'
 
 const crash = vi.hoisted(() => {
-  const held: { atRemovalOf: string | null } = { atRemovalOf: null }
+  const held: { atRemovalOf: string | null; afterRemovalOf: Map<string, () => Promise<void>> } = {
+    atRemovalOf: null,
+    afterRemovalOf: new Map()
+  }
   return held
 })
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -24,7 +27,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     if (path === crash.atRemovalOf) {
       throw new Error('crash')
     }
-    return fs.rm(path, options)
+    await fs.rm(path, options)
+    await crash.afterRemovalOf.get(String(path))?.()
   }
   return { ...fs, rm }
 })
@@ -238,7 +242,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     }
     const notes = join(move.targetPath, 'notes.txt')
     await writeFile(notes, 'mine')
-    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await recoverBranchMove(git, move)).toBe('kept-new-folder')
     expect(await headRef(old)).toBe(BRANCH)
     expect(await readFile(notes, 'utf8')).toBe('mine')
   })
@@ -255,17 +259,58 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
   it('keeps an ignored file someone made in the new folder when it goes back', async () => {
     await moveBranchToTarget(git, move)
     await writeFile(join(move.targetPath, '.env'), 'NEW=1')
-    expect(await putBranchBack(git, move)).toBe('put-back')
+    expect(await putBranchBack(git, move)).toBe('kept-new-folder')
     expect(await headRef(old)).toBe(BRANCH)
     expect(await readFile(join(move.targetPath, '.env'), 'utf8')).toBe('NEW=1')
   })
+
+  // Another app saves while the undo waits for Git, or while it already deletes.
+  it.each(['status', 'ls-tree', 'removal'] as const)(
+    'keeps what another app saves during the undo, at its %s',
+    async (moment) => {
+      await writeFile(join(old, 'z.txt'), 'z')
+      await git(['add', 'z.txt'], old)
+      await git(['commit', '-qm', 'z'], old)
+      move = { ...move, commit: await commitOf(old) }
+      await moveBranchToTarget(git, move)
+      const saved = {
+        'z.txt': 'Z',
+        ...(moment !== 'status' && { 'notes.txt': 'mine', 'sub/deep.txt': 'mine too' })
+      }
+      const save = async (): Promise<void> => {
+        await mkdir(join(move.targetPath, 'sub'), { recursive: true })
+        for (const [name, text] of Object.entries(saved)) {
+          await writeFile(join(move.targetPath, name), String(text))
+        }
+      }
+      const savingGit: typeof git = async (args, cwd) => {
+        const output = await git(args, cwd)
+        if (args[0] === moment) {
+          await save()
+        }
+        return output
+      }
+      if (moment === 'removal') {
+        crash.afterRemovalOf.set(join(move.targetPath, '.git'), save)
+      }
+      const outcome = await putBranchBack(savingGit, move)
+      crash.afterRemovalOf.clear()
+      for (const [name, text] of Object.entries(saved)) {
+        expect(await readFile(join(move.targetPath, name), 'utf8')).toBe(text)
+      }
+      expect(outcome).toBe('kept-new-folder')
+      // Still a worktree of the repo, so Git shows and can remove it.
+      expect(await headRef(move.targetPath)).toBe('HEAD')
+      expect(await headRef(old)).toBe(BRANCH)
+    }
+  )
 
   it('keeps a file someone put into a checkout that was killed halfway', async () => {
     await killCheckoutHalfway()
     const notes = join(move.targetPath, 'sub', 'notes.txt')
     await mkdir(join(move.targetPath, 'sub'))
     await writeFile(notes, 'mine')
-    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await recoverBranchMove(git, move)).toBe('kept-new-folder')
     expect(await headRef(old)).toBe(BRANCH)
     expect(await readFile(notes, 'utf8')).toBe('mine')
   })
@@ -279,7 +324,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
     move = { ...move, commit: await commitOf(old) }
     await killCheckoutHalfway()
     await writeFile(join(move.targetPath, 'a.txt'), text)
-    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await recoverBranchMove(git, move)).toBe(kept ? 'kept-new-folder' : 'put-back')
     expect(await headRef(old)).toBe(BRANCH)
     expect(await isThere(join(move.targetPath, 'a.txt'))).toBe(kept !== null)
   })
@@ -304,7 +349,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
   it('leaves another branch in the new folder attached', async () => {
     await moveBranchToTarget(git, move)
     await git(['checkout', '-q', '-b', 'mine'], move.targetPath)
-    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await recoverBranchMove(git, move)).toBe('kept-new-folder')
     expect(await headRef(old)).toBe(BRANCH)
     expect(await headRef(move.targetPath)).toBe('refs/heads/mine')
   })
@@ -321,7 +366,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
   it('never deletes a new folder whose files differ, and still puts the branch back', async () => {
     await moveBranchToTarget(git, move)
     await writeFile(join(move.targetPath, 'a.txt'), 'typed since')
-    expect(await recoverBranchMove(git, move)).toBe('put-back')
+    expect(await recoverBranchMove(git, move)).toBe('kept-new-folder')
     expect(await headRef(old)).toBe(BRANCH)
     expect(await headRef(move.targetPath)).toBe('HEAD')
     expect(await readFile(join(move.targetPath, 'a.txt'), 'utf8')).toBe('typed since')

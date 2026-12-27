@@ -110,12 +110,16 @@ async function putBack(
   for (const worktree of move.worktrees) {
     const path = worktree.oldPath
     const moving = { ...worktree, migrationId: move.migrationId }
+    const undone = await putBranchBack(deps.git, moving, deps.onProgress)
     const stayed =
-      (await putBranchBack(deps.git, moving, deps.onProgress)) === 'left'
+      undone === 'left'
         ? await whatStayed(deps.git, moving)
-        : null
+        : undone === 'kept-new-folder'
+          ? { hasNewFolder: true, branchIsBack: true as const }
+          : null
     if (stayed) {
-      left.push({ ...worktree, ...(stayed.hasNewFolder && { hasNewFolder: true }) })
+      const { hasNewFolder, ...rest } = stayed
+      left.push({ ...worktree, ...rest, ...(hasNewFolder && { hasNewFolder: true }) })
     }
     const failed = failure?.path === path ? failure : null
     if (failed && 'check' in failed && !stayed) {

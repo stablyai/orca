@@ -11,7 +11,11 @@ import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune
 import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
 import { isThere } from './distro-worktree-move-check'
 import type { DistroWorktreeMove, MovingDistroWorktree } from './distro-worktree-move-journal'
-import { holdsOnlyCommittedFiles, removeNewFolder } from './distro-worktree-new-folder-content'
+import {
+  holdsOnlyCommittedFiles,
+  readNewFolder,
+  removeNewFolder
+} from './distro-worktree-new-folder-content'
 
 type Move = Pick<MovingDistroWorktree, 'repoPath' | 'entry' | 'targetPath' | 'branch' | 'commit'> &
   Pick<DistroWorktreeMove, 'migrationId'>
@@ -69,15 +73,20 @@ export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Pro
   }
 }
 
+export type BranchPutBack = 'put-back' | 'kept-new-folder' | 'left'
+
 /**
- * Undoes a move, finished or not. `put-back`: the old folder has its branch again. `left`: someone
- * changed a side since; nothing more was touched. Safe to repeat, and for a move that never began.
+ * Undoes a move, finished or not. `put-back`: the old folder has its branch again.
+ * `kept-new-folder`: it has, but the new folder holds something of the user's and stays. `left`:
+ * someone changed a side since; nothing more was touched. Safe to repeat, and for a move that never
+ * began.
  */
+
 export async function putBranchBack(
   git: WindowsGitRunner,
   move: Move,
   onProgress?: () => void
-): Promise<'put-back' | 'left'> {
+): Promise<BranchPutBack> {
   const outcome = await undoBranchMove(git, move, onProgress)
   await unlockTarget(move)
   if (await isKeptOldRecord(move.entry)) {
@@ -114,17 +123,20 @@ async function undoBranchMove(
   git: WindowsGitRunner,
   move: Move,
   onProgress?: () => void
-): Promise<'put-back' | 'left'> {
+): Promise<BranchPutBack> {
   const { entry, repoPath, branch, commit, targetPath } = move
   const target = await targetRecord(move)
+  let isKept = false
   if (target) {
     const isFinished = await isWholeCheckout(target, targetPath)
+    // Before every check, so that what is saved during one counts as changed.
+    const content = await readNewFolder(targetPath, onProgress)
     if (
       (!isFinished || (await isBranchMoved(git, move))) &&
-      (await holdsOnlyCommittedFiles(git, move, { readFiles: !isFinished, onProgress }))
-    ) {
+      (await holdsOnlyCommittedFiles(git, move, content, { readFiles: !isFinished, onProgress })) &&
       // Not `git worktree remove`: it refuses a folder whose `.git` is gone, as its own kill leaves it.
-      await removeNewFolder(targetPath, onProgress)
+      (await removeNewFolder(targetPath, content, onProgress))
+    ) {
       await removeRecord(target)
     } else if (await isThere(join(target, 'HEAD'))) {
       const head = await headOf(git, move, target)
@@ -139,6 +151,7 @@ async function undoBranchMove(
         )
       }
     }
+    isKept = await isThere(targetPath)
   }
   if (branch) {
     const old = await headOf(git, move, entry)
@@ -151,7 +164,7 @@ async function undoBranchMove(
       await git([`--git-dir=${entry}`, 'symbolic-ref', 'HEAD', branch], repoPath)
     }
   }
-  return 'put-back'
+  return isKept ? 'kept-new-folder' : 'put-back'
 }
 
 /** The new folder has the branch at the commit and every file as committed. */
