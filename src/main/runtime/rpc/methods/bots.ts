@@ -32,6 +32,7 @@ import {
 import { BOT_LIST_METHOD } from './bots/roster/bots-list'
 import { BOT_CREATE_METHOD } from './bots/roster/bots-create'
 import { updateBot } from './bots-update'
+import { BOT_CONNECTION_SET } from './bots/connectors/bots-connection'
 import { BOT_AGENT_CHOICES_METHOD, hostOffersNewChatAgent } from './bots/roster/agent-choices'
 import { botChatsSummary, readBotChatsNow } from './bots/chats/chat-list'
 import { BOT_CHATS_METHODS } from './bots-chats'
@@ -141,6 +142,7 @@ export const BOT_METHODS = [
     params: BotUpdate,
     handler: updateBot
   }),
+  BOT_CONNECTION_SET,
   defineMethod({
     name: 'bots.skillProjects.scan',
     ...notShared('workspace'),
