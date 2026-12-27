@@ -43,7 +43,9 @@ function mayPushBranch(refspec: string, branchRef: string): boolean {
     !source.startsWith('refs/') ||
     (suffix === undefined
       ? source === branchRef
-      : branchRef.startsWith(prefix) && branchRef.endsWith(suffix))
+      : branchRef.length >= prefix.length + suffix.length &&
+        branchRef.startsWith(prefix) &&
+        branchRef.endsWith(suffix))
   )
 }
 
