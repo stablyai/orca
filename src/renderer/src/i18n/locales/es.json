@@ -33328,7 +33328,7 @@
         "subtitle": "La primera vez tarda alrededor de un minuto. Tus archivos de Windows y otras distribuciones no se tocan.",
         "cancel": "Cancelar",
         "failedGeneric": "El servidor de Orca no se inició en la distribución. Los detalles indican qué lo detuvo.",
-        "startingDistro": "Iniciando la distribución",
+        "startingDistro": "Iniciando la distro",
         "checkingAgents": "Buscando agentes"
       },
       "wslNoAgent": {
@@ -34428,7 +34428,7 @@
         "githubReviewRequested": "Cuando se solicita una revisión",
         "githubAssigned": "Cuando te asignan en GitHub",
         "githubCiFailed": "Cuando falla la CI",
-        "githubCiFinished": "Cuando termina la CI",
+        "githubCiFinished": "Cuando CI termine",
         "githubCiPassed": "Cuando pasa la CI",
         "githubPrConflicted": "Cuando un pull request tiene conflictos",
         "githubPrClosed": "Cuando se cierra un pull request",
