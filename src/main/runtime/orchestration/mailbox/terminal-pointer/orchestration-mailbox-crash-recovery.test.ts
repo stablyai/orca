@@ -22,8 +22,8 @@ import {
   TERMINAL_HANDLE,
   WORKTREE_ID
 } from './orchestration-mailbox-notification-test-harness'
-import type { ProcessTableRow } from '../../../../../shared/process-observation/tables/process-table-snapshot'
-import { probeAgentProcessPresence } from '../../../../../shared/agent-status/process/agent-process-presence-probe'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
+import { probeAgentProcessPresence } from '#shared/agent-status/process/agent-process-presence-probe'
 import { resolvePtyForegroundMembers } from '../../../../pty/process-retirement/pty-master-foreground-observation'
 import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { checkBoundMailbox } from './orchestration-mailbox-check.test-fixture'
@@ -47,7 +47,7 @@ vi.mock('electron', () => ({
 
 const processTable = vi.hoisted((): { rows: ProcessTableRow[] } => ({ rows: [] }))
 vi.mock(
-  '../../../../../shared/agent-hook-listener/presence/tmux-host-attachment-probe',
+  '#shared/agent-hook-listener/presence/tmux-host-attachment-probe',
   async (importOriginal) => ({
     ...(await importOriginal<object>()),
     readSelectedRows: async (pids: readonly number[]) =>
