@@ -105,7 +105,7 @@ function readTextRuns(html: string): TextRun[] {
     text += between
     if (between) {
       ownBreak &&= !/\S/.test(between)
-      dropNewline = ownBreak
+      dropNewline &&= ownBreak
       const shown = between.includes('&') ? decodeText(between) : between
       const lineStart = shown.lastIndexOf('\n') + 1
       midLine = (midLine && lineStart === 0) || /\S/.test(shown.slice(lineStart))
