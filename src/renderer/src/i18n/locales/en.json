@@ -35386,7 +35386,8 @@
         "empty": "No eligible open local chats. Open a chat owned by you under this bot.",
         "error": "Could not load or save this choice. Check owner pairing and chat access, then reopen these settings.",
         "saving": "Saving…",
-        "save": "Save choice"
+        "save": "Save choice",
+        "retry": "Retry loading"
       },
       "setup": {
         "isIn": "{{name}} is in {{service}}",

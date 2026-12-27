@@ -1,3 +1,4 @@
+import { captureLarkOutboundCheck } from './lark-outbound-guard'
 // Authenticated fetch transport for Feishu/Lark Open APIs: token cache, 429 backoff, and error ring.
 import { larkEndpoints, type LarkRegion } from '../../shared/connector-bot-lark-contract'
 import { mainSessionFetch } from '../network/main-session-fetch'
@@ -322,7 +323,13 @@ export class LarkHttpTransport {
       : controller.signal
     try {
       const url = `${this.baseUrl}${path.startsWith('/') ? path : `/${path}`}`
-      return await read(await this.fetchImpl(url, { ...init, signal }))
+      const beforeSend =
+        init.method !== 'GET' && !path.startsWith('/open-apis/auth/')
+          ? captureLarkOutboundCheck()
+          : undefined
+      beforeSend?.()
+      const request = { ...init, signal, ...(beforeSend ? { beforeSend } : {}) }
+      return await read(await this.fetchImpl(url, request))
     } finally {
       clearTimeout(timer)
     }

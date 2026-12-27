@@ -47,7 +47,8 @@ function postRowHasAttachment(row: unknown): boolean {
   )
 }
 
-export const larkReplyAccount = (appId: string): string => `lark:${appId}`
+export const larkReplyAccount = (appId: string, externalId?: string): string =>
+  externalId?.startsWith(`${appId}:owner-dm/`) ? `lark-owner-dm:${appId}` : `lark:${appId}`
 
 const LARK_OPEN_ID_PREFIX = 'open_id:'
 

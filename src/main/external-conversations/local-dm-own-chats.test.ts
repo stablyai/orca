@@ -162,7 +162,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         .filter(
           (item) =>
             item.body.kind === 'message' &&
-            item.body.connectorDelivery?.account === `lark:${LARK_APP_ID}`
+            item.body.connectorDelivery?.account === `lark-owner-dm:${LARK_APP_ID}`
         )
     expect((await svc.ownerDmSettings(bot.id, LARK_APP_ID)).selection).toEqual({
       mode: 'independent'
@@ -204,6 +204,21 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     await svc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'session', sessionId: selected })
     await push('om_selected')
     await vi.waitFor(() => expect(selectedRequests()).toHaveLength(1))
+    h.finishLatestInboundTurn(selected, 'selected original before quote')
+    await vi.waitFor(() => expect(hasReply('selected original before quote')).toBe(true))
+    await server.pushEvent(LARK_APP_ID, 'im.message.receive_v1', {
+      sender: { sender_id: { open_id: 'ou_owner_maya' }, sender_type: 'user' },
+      message: {
+        message_id: 'om_quoted_owner',
+        chat_id: 'oc_owner',
+        chat_type: 'p2p',
+        message_type: 'text',
+        content: JSON.stringify({ text: 'continue with this quote' }),
+        root_id: 'om_selected',
+        parent_id: 'om_selected'
+      }
+    })
+    await vi.waitFor(() => expect(selectedRequests()).toHaveLength(2))
     const selectedExternalId = h.seam.linkForSession(selected)!.externalId
     const forged = await svc.router.handleCardAction({
       appId: LARK_APP_ID,
@@ -225,7 +240,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         h.seam.linkedChat({ source: 'lark', externalId: `${LARK_APP_ID}:oc_member` })?.sessionId
       ).toBe(testOrcaSessionId('00000002'))
     )
-    expect(selectedRequests()).toHaveLength(1)
+    expect(selectedRequests()).toHaveLength(2)
     await push('om_topic', 'ou_owner_maya', 'omt_explicit')
     await vi.waitFor(() =>
       expect(
@@ -250,14 +265,14 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     expect(h.messages(nextHome)).toHaveLength(1)
     await push('om_back_independent')
     await vi.waitFor(() => expect(h.messages(testOrcaSessionId('00000001'))).toHaveLength(2))
-    expect(selectedRequests()).toHaveLength(1)
+    expect(selectedRequests()).toHaveLength(2)
 
     await svc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'session', sessionId: selected })
     const offline = vi
       .spyOn(LarkRestClient.prototype, 'sendMessage')
       .mockRejectedValue(new Error('offline_selected_reply'))
     h.runWorkerReportTurn(selected, 'selected worker across restart')
-    await h.waitOwed(`lark:${LARK_APP_ID}`, 'selected worker across restart')
+    await h.waitOwed(`lark-owner-dm:${LARK_APP_ID}`, 'selected worker across restart')
     await svc.bridge.drainReplies()
     expect(hasReply('selected worker across restart')).toBe(false)
     svc.stop()
@@ -281,10 +296,10 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         ).length
       ).toBe(2)
     )
-    expect(selectedRequests()).toHaveLength(1)
+    expect(selectedRequests()).toHaveLength(2)
     h.setBusy(selected, false)
     await push('om_after_restart')
-    await vi.waitFor(() => expect(selectedRequests()).toHaveLength(2))
+    await vi.waitFor(() => expect(selectedRequests()).toHaveLength(3))
     h.finishLatestInboundTurn(selected, 'selected after restart')
     await vi.waitFor(() => expect(hasReply('selected after restart')).toBe(true))
     h.retire(selected)
@@ -296,12 +311,12 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         ).length
       ).toBe(3)
     )
-    expect(selectedRequests()).toHaveLength(2)
+    expect(selectedRequests()).toHaveLength(3)
     const revokeOffline = vi
       .spyOn(LarkRestClient.prototype, 'sendMessage')
       .mockRejectedValue(new Error('offline_revoked_reply'))
     h.runWorkerReportTurn(selected, 'revoked pending report')
-    await h.waitOwed(`lark:${LARK_APP_ID}`, 'revoked pending report')
+    await h.waitOwed(`lark-owner-dm:${LARK_APP_ID}`, 'revoked pending report')
     await svc.bridge.drainReplies()
     const before = (await credStore.getApp(LARK_APP_ID))!
     await svc.updateAppMetadata(LARK_APP_ID, { ownerOpenId: undefined })

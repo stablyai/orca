@@ -290,7 +290,7 @@ export async function answerLarkPrompt(input: {
               context: []
             },
             reply: {
-              account: larkReplyAccount(prompt.appId),
+              account: larkReplyAccount(prompt.appId, prompt.externalId),
               ...(bindingId ? { bindingId } : {})
             }
           }

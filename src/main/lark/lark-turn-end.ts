@@ -84,7 +84,7 @@ async function notePausedTurn(
     ? `at ${zonedResetTime(resetsAt, at, failure.timeZone)}`
     : 'when usage resets'
   await enqueueLocalPostRow(replyJournal?.(), {
-    account: larkReplyAccount(appId),
+    account: larkReplyAccount(appId, conversation.externalId),
     postId: `paused:${turnId ?? at}`,
     conversation,
     sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,

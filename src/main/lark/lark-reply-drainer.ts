@@ -1,3 +1,4 @@
+import { withLarkOutboundGuard, LarkOwnerRouteRevoked } from './lark-outbound-guard'
 // Drains filled Feishu/Lark rows from Orca's shared journal reply outbox with bounded backoff retry.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
@@ -23,6 +24,7 @@ import { deletePendingStatusCard } from './lark-status-card-patch'
 import { deliverDirectLarkTurnEnd, deliverLarkTurnReply } from './lark-status-card-updater'
 import { keptCardOf } from './lark-unsent-cards'
 
+const defaultReplyAccount = larkReplyAccount
 const OUTBOX_PAGE_SIZE = 50
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
@@ -33,6 +35,8 @@ export class LarkReplyDrainer {
   private readonly running = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
   private readonly drainTokens = new Map<string, object>()
+  /** Apps whose replies the monthly quota holds back, until the first drain after the pause. */
+  private readonly held = new Set<string>()
 
   constructor(deps: LarkReplyDrainerDeps) {
     this.deps = deps
@@ -69,7 +73,16 @@ export class LarkReplyDrainer {
     const run = (async () => {
       do {
         this.again.delete(appId)
+        const wasHeld = this.held.has(appId)
         await this.drainApp(journal, appId)
+        const keepHeld = this.held.has(appId)
+        if (wasHeld) {
+          this.held.add(appId)
+        }
+        await this.drainApp(journal, appId, (id) => `lark-owner-dm:${id}`)
+        if (keepHeld) {
+          this.held.add(appId)
+        }
       } while (this.again.has(appId))
     })().finally(() => {
       this.running.delete(appId)
@@ -78,7 +91,14 @@ export class LarkReplyDrainer {
     return run
   }
 
-  private async drainApp(journal: ConnectorReplyJournal, appId: string): Promise<void> {
+  private async drainApp(
+    journal: ConnectorReplyJournal,
+    appId: string,
+    larkReplyAccount = defaultReplyAccount
+  ): Promise<void> {
+    if (this.deps.connectionCurrent?.(appId) === false) {
+      return
+    }
     const client = this.deps.getClient(appId)
     if (!client || this.pauseIfQuota(appId, client)) {
       return
@@ -107,7 +127,11 @@ export class LarkReplyDrainer {
             this.drainTokens.get(appId) === token &&
             this.deps.getInstallationId?.(appId) === installationId
         )
-        if (!filtered) {
+        if (
+          !filtered ||
+          this.drainTokens.get(appId) !== token ||
+          this.deps.connectionCurrent?.(appId) === false
+        ) {
           return
         }
         const revoked = filtered.filter(
@@ -205,6 +229,20 @@ export class LarkReplyDrainer {
     row: FilledRow,
     deliveryIds: readonly string[]
   ): Promise<boolean> {
+    return withLarkOutboundGuard(
+      () =>
+        this.deps.connectionCurrent?.(appId) !== false &&
+        this.deps.conversationAllowed?.(row.conversation.externalId) !== false,
+      () => this.sendAllowedGroup(client, appId, row, deliveryIds)
+    )
+  }
+
+  private async sendAllowedGroup(
+    client: LarkRestClient,
+    appId: string,
+    row: FilledRow,
+    deliveryIds: readonly string[]
+  ): Promise<boolean> {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
     const markdown = localReplyText(row.fill, getBotNameForApp(appId))
@@ -220,8 +258,11 @@ export class LarkReplyDrainer {
       throw new Error('the status card could not be looked up')
     }
     try {
+      if (this.deps.connectionCurrent?.(appId) === false) {
+        throw new LarkOwnerRouteRevoked()
+      }
       if (this.deps.conversationAllowed?.(externalId) === false) {
-        return true
+        return false
       }
       await deliverLarkTurnReply({
         client,

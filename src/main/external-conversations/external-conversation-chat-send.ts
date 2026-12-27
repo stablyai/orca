@@ -45,6 +45,7 @@ export async function deliverToChat(
   if (!chat.deps.store.getConversation(link.sessionId)) {
     return refused(CHAT_GONE_REFUSAL)
   }
+  let validationRejected = false
   let admitted = false
   // What takes back an admission the writer then refused.
   const taken: { back?: (() => void) | void } = {}
@@ -72,7 +73,9 @@ export async function deliverToChat(
       ) {
         return refused('prompt_not_pending')
       }
-      const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
+      const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit, () => {
+        validationRejected = true
+      })
       if (
         outcome.kind === 'refused' &&
         carried.cards.length > 0 &&
@@ -105,6 +108,10 @@ export async function deliverToChat(
         : { outcome: 'accepted' }
     }
   } catch (error) {
+    if (validationRejected) {
+      taken.back?.()
+      return refused('conversation_cancelled')
+    }
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
     }
@@ -133,7 +140,8 @@ async function sendConnectorTurn(
   link: ExternalConversationLink,
   delivery: Parameters<typeof deliverToChat>[2],
   carried: CarriedMessages,
-  admit: () => void
+  admit: () => void,
+  rejected: () => void
 ) {
   const { asker, note, signal } = delivery
   const { text, quoted } = asker
@@ -206,6 +214,7 @@ async function sendConnectorTurn(
         ? {
             admitting: () => {
               if (signal.aborted || !delivery.validate!()) {
+                rejected()
                 throw new Error('conversation_cancelled')
               }
             }

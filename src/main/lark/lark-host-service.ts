@@ -1,5 +1,7 @@
+import { LarkOwnerDmSettingsController } from './lark-owner-dm-settings'
+import { runSerializedByKey } from './lark-topic-turn'
+import { LarkOwnerDmRoutingStore } from './lark-owner-dm-routing-store'
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
-import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import { listLarkAppStates } from './lark-app-runtime-states'
@@ -9,8 +11,7 @@ import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import type { LarkOwnerDmSelection, LarkOwnerDmSettings } from '#shared/connector-bot-lark-contract'
 import { resolveLarkOwnerDmRoute } from './lark-owner-dm-route'
-import { readLarkOwnerDmContainer, larkOwnerDmBindingMatches } from './lark-owner-dm-key'
-import { parseLarkConversationExternalId, resolveLarkOwnerPlace } from './lark-message-text'
+import { resolveLarkOwnerPlace } from './lark-message-text'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
   completeLarkOwnerPairing,
@@ -40,6 +41,8 @@ const CONNECT_RETRY_MAX_MS = 60_000
 
 export class LarkHostService {
   readonly credentialStore: LarkCredentialStore
+  private readonly ownerSettings: LarkOwnerDmSettingsController
+  private readonly ownerRouting: LarkOwnerDmRoutingStore
   readonly stateStore: LarkStateStore
   readonly wsManager: LarkWsManager
   readonly router: LarkRouter
@@ -47,6 +50,11 @@ export class LarkHostService {
   readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
   private readonly isEnabled: () => boolean
   private readonly replies = createLocalReplyBinding('lark', () => this.deps.replyJournal)
+  private readonly ownerReplies = createLocalReplyBinding(
+    'lark-owner-dm',
+    () => this.deps.replyJournal
+  )
+  private readonly metadataQueues = new Map<string, Promise<void>>()
   private readonly appsCache = new Map<string, LarkAppCredential>()
   private readonly clients = new Map<string, LarkRestClient>()
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
@@ -61,8 +69,16 @@ export class LarkHostService {
     this.credentialStore =
       deps.credentialStore ??
       new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
+    this.ownerRouting = new LarkOwnerDmRoutingStore(this.credentialStore.path)
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
+    this.ownerSettings = new LarkOwnerDmSettingsController({
+      getApp: (id) => this.appsCache.get(id),
+      getBots: deps.getBots,
+      chats: deps.ownerDmChats,
+      seam: deps.seam,
+      update: (id, patch, expected) => this.updateAppMetadata(id, patch, expected)
+    })
     this.placeNames = createLarkPlaceNamer(this.appsCache, this.clients, this.stateStore, deps)
     const localBotName = (appId: string): string | undefined => {
       const app = this.appsCache.get(appId)
@@ -96,7 +112,8 @@ export class LarkHostService {
           },
           deps.ownerDmChats
         ),
-      conversationAllowed: (id) => this.ownerDmConversationAllowed(id),
+      connectionCurrent: (id) => !this.closed && this.isEnabled() && this.clients.has(id),
+      conversationAllowed: (id) => this.ownerSettings.conversationAllowed(id),
       seam: deps.seam,
       host: deps.host,
       stateStore: this.stateStore,
@@ -180,6 +197,7 @@ export class LarkHostService {
     this.started = false
     this.pauseAll()
     this.replies.clear()
+    this.ownerReplies.clear()
     if (!this.closed) {
       this.closed = true
       this.stateStore.close()
@@ -255,17 +273,78 @@ export class LarkHostService {
     }
   }
 
-  async connectApp(credential: LarkAppCredential): Promise<boolean> {
+  connectApp(credential: LarkAppCredential): Promise<boolean> {
+    return runSerializedByKey(this.metadataQueues, credential.appId, () =>
+      this.connectAppNow(credential)
+    )
+  }
+
+  private async connectAppNow(credential: LarkAppCredential): Promise<boolean> {
     if (this.closed || !this.isEnabled()) {
       return false
     }
+    const previous = this.appsCache.get(credential.appId)
+    const raw = await this.credentialStore.getApp(credential.appId)
+    const transient =
+      !credential.installationId &&
+      !credential.ownerDmBindingId &&
+      !credential.ownerDmSelection &&
+      (!previous ||
+        (!previous.installationId && !previous.ownerDmBindingId && !previous.ownerDmSelection))
+    let stored = raw ? await this.ownerRouting.restore(raw) : transient ? credential : null
+    if (stored && raw && stored !== raw) {
+      stored =
+        (await this.credentialStore.updateApp(
+          stored.appId,
+          {
+            ownerDmBindingId: stored.ownerDmBindingId,
+            ownerDmSelection: stored.ownerDmSelection,
+            ownerDmRevision: stored.ownerDmRevision
+          },
+          (entry) =>
+            entry.ownerDmBindingId === undefined &&
+            entry.installationId === stored?.installationId &&
+            entry.ownerOpenId === stored?.ownerOpenId &&
+            entry.botId === stored?.botId &&
+            entry.region === stored?.region
+        )) ?? (await this.credentialStore.getApp(raw.appId))
+    }
+    if (!stored || this.closed || !this.isEnabled()) {
+      return false
+    }
+    if (raw) {
+      await this.ownerRouting.save(stored)
+    }
+    if (this.closed || !this.isEnabled()) {
+      return false
+    }
+    const latest = this.appsCache.get(credential.appId)
+    credential = latest && latest !== previous ? latest : stored
     const { appId, appSecret, region } = credential
     const baseUrl = this.deps.domainOverride
     const login = { appId, appSecret, region }
     const client = new LarkRestClient({ ...login, ...(baseUrl ? { baseUrl } : {}) })
     this.clearRetryTimer(appId)
-    this.appsCache.set(appId, credential)
+    const current = this.appsCache.get(appId)
+    const samePair =
+      current &&
+      current.installationId === credential.installationId &&
+      current.botId === credential.botId &&
+      current.region === credential.region &&
+      current.ownerOpenId === credential.ownerOpenId &&
+      current.ownerDmBindingId === credential.ownerDmBindingId
+    this.appsCache.set(
+      appId,
+      samePair
+        ? {
+            ...credential,
+            ownerDmSelection: current.ownerDmSelection,
+            ownerDmRevision: current.ownerDmRevision
+          }
+        : credential
+    )
     this.replies.bind(appId, credential.installationId)
+    this.ownerReplies.bind(appId, credential.installationId)
     if (!credential.ownerOpenId) {
       this.router.ensurePairingCode(appId)
     }
@@ -279,9 +358,11 @@ export class LarkHostService {
 
   async disconnectApp(appId: string, options: { deleteCredentials?: boolean } = {}): Promise<void> {
     this.teardownAppMemory(appId)
+    await this.ownerReplies.discard(appId)
     await this.replies.runWithDiscard(appId, async () => {
       if (options.deleteCredentials) {
         await this.credentialStore.deleteApp(appId)
+        await this.ownerRouting.remove(appId)
         this.stateStore.purgeApp(appId)
       }
     })
@@ -292,6 +373,7 @@ export class LarkHostService {
     const active = [...this.appsCache.values()].filter((e) => e.botId === botId).map((e) => e.appId)
     active.forEach((appId) => this.teardownAppMemory(appId))
     const discards = active.map((appId) => this.replies.discard(appId))
+    await Promise.all(active.map((appId) => this.ownerReplies.discard(appId)))
     let storedIds: string[] = []
     try {
       storedIds = await this.credentialStore.deleteAppsForBot(botId)
@@ -299,7 +381,8 @@ export class LarkHostService {
       for (const appId of new Set([...active, ...storedIds])) {
         this.teardownAppMemory(appId)
         this.stateStore.purgeApp(appId)
-        discards.push(this.replies.discard(appId, null))
+        await this.ownerRouting.remove(appId)
+        discards.push(this.replies.discard(appId, null), this.ownerReplies.discard(appId))
       }
       await Promise.all(discards)
       this.deps.onStateChanged?.()
@@ -312,112 +395,43 @@ export class LarkHostService {
   }
   getRestClient = (appId: string): LarkRestClient | null => this.clients.get(appId) ?? null
 
-  private ownerDmConversationAllowed(externalId: string): boolean {
-    const parsed = parseLarkConversationExternalId(externalId)
-    const key = parsed && readLarkOwnerDmContainer(parsed.containerId)
-    if (!key || !parsed) {
-      return true
-    }
-    const app = this.appsCache.get(parsed.appId)
-    return (
-      larkOwnerDmBindingMatches(key, app) &&
-      this.deps
-        .getBots()
-        .some(
-          (bot) =>
-            bot.id === app?.botId &&
-            bot.larkApps?.some(
-              (entry) =>
-                entry.appId === app.appId &&
-                entry.region === app.region &&
-                entry.ownerOpenId === app.ownerOpenId
-            )
-        )
-    )
-  }
-
-  private ownerDmTargetAvailable(app: LarkAppCredential, sessionId: string): boolean {
-    const link = this.deps.seam()?.linkForSession(sessionId)
-    if (!link) {
-      return true
-    }
-    const parsed = link.source === 'lark' && parseLarkConversationExternalId(link.externalId)
-    const key = parsed && readLarkOwnerDmContainer(parsed.containerId)
-    return Boolean(
-      parsed &&
-      parsed.appId === app.appId &&
-      key &&
-      larkOwnerDmBindingMatches(key, app) &&
-      link.bot?.botId === app.botId
-    )
-  }
-
-  async ownerDmSettings(
+  ownerDmSettings(
     botId: string,
     appId: string,
     selection?: LarkOwnerDmSelection
   ): Promise<LarkOwnerDmSettings> {
-    const app = this.appsCache.get(appId)
-    const bot = this.deps.getBots().find((b) => b.id === botId)
-    if (
-      !app?.ownerOpenId ||
-      !app.installationId ||
-      app.botId !== botId ||
-      !bot?.larkApps?.some(
-        (entry) =>
-          entry.appId === appId &&
-          entry.region === app.region &&
-          entry.ownerOpenId === app.ownerOpenId
-      )
-    ) {
-      throw new Error('owner_dm_pairing_required')
-    }
-    if (selection && selection.mode !== 'independent') {
-      const chat = this.deps.ownerDmChats?.resolve(botId, selection)
-      if (!chat || !this.ownerDmTargetAvailable(app, chat.sessionId)) {
-        throw new Error('owner_dm_target_unavailable')
-      }
-    }
-    const saved = selection
-      ? await this.updateAppMetadata(
-          appId,
-          {
-            ownerDmSelection: selection,
-            ownerDmRevision: randomUUID()
-          },
-          (live) =>
-            live.installationId === app.installationId &&
-            live.ownerDmBindingId === app.ownerDmBindingId &&
-            live.ownerOpenId === app.ownerOpenId &&
-            live.botId === botId
-        )
-      : app
-    if (!saved) {
-      throw new Error('owner_dm_pairing_required')
-    }
-    return {
-      selection: saved.ownerDmSelection ?? { mode: 'independent' },
-      sessions:
-        this.deps.ownerDmChats
-          ?.list(botId)
-          .filter((chat) => this.ownerDmTargetAvailable(app, chat.sessionId)) ?? []
-    }
+    return this.ownerSettings.settings(botId, appId, selection)
   }
 
-  async updateAppMetadata(
+  updateAppMetadata(
+    appId: string,
+    patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
+    expected?: (existing: LarkAppCredential) => boolean
+  ): Promise<LarkAppCredential | null> {
+    return runSerializedByKey(this.metadataQueues, appId, () =>
+      this.writeAppMetadata(appId, patch, expected)
+    )
+  }
+
+  private async writeAppMetadata(
     appId: string,
     patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
     expected?: (existing: LarkAppCredential) => boolean
   ): Promise<LarkAppCredential | null> {
     const updated = await this.credentialStore.updateApp(appId, patch, expected)
     if (updated) {
+      await this.ownerRouting.save(updated)
       const cached = this.appsCache.get(appId)
       if (cached && (!expected || expected(cached))) {
         if (cached.installationId !== updated.installationId) {
           this.bridge.clearApp(appId)
           this.replies.bind(appId, updated.installationId)
+          this.ownerReplies.bind(appId, updated.installationId)
         }
         this.appsCache.set(appId, updated)
+        if (cached.ownerDmBindingId !== updated.ownerDmBindingId) {
+          void this.bridge.drainReplies(appId)
+        }
       }
       this.deps.onStateChanged?.()
     }
@@ -458,7 +472,7 @@ export class LarkHostService {
     const timer = setTimeout(() => {
       this.connectRetryTimers.delete(app.appId)
       if (this.started && this.isEnabled() && this.appsCache.has(app.appId)) {
-        void this.connectAppWithRetry(app)
+        void this.connectAppWithRetry(this.appsCache.get(app.appId) ?? app)
       }
     }, delayMs)
     timer.unref?.()

@@ -1,3 +1,4 @@
+import { LarkOwnerRouteRevoked } from './lark-outbound-guard'
 // Checks Feishu/Lark send-as-bot permission (GET /open-apis/application/v6/scopes) and classifies
 // permanent outbound send refusals so the reply drainer stops retrying instead of looping forever.
 import type { LarkAppCredential } from './lark-credential-store'
@@ -152,6 +153,9 @@ export async function runLarkOutboxSend(ctx: {
     }
     return true
   } catch (error) {
+    if (error instanceof LarkOwnerRouteRevoked) {
+      return false
+    }
     if (!isLarkPermanentSendFailure(error)) {
       throw error
     }

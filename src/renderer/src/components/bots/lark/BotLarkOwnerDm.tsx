@@ -18,7 +18,9 @@ export function BotLarkOwnerDm({ bot, app }: { bot: Bot; app: BotLarkApp }): Rea
   const [selection, setSelection] = useState<LarkOwnerDmSelection>({ mode: 'independent' })
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(false)
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
+    setError(false)
     let active = true
     void botLarkCalls(bot.hostId)
       .ownerDm({ botId: bot.id, appId: app.appId })
@@ -27,6 +29,7 @@ export function BotLarkOwnerDm({ bot, app }: { bot: Bot; app: BotLarkApp }): Rea
           return
         }
         if (res.ok) {
+          setError(false)
           setSettings(res.value)
           setSelection(res.value.selection)
         } else {
@@ -41,7 +44,7 @@ export function BotLarkOwnerDm({ bot, app }: { bot: Bot; app: BotLarkApp }): Rea
     return () => {
       active = false
     }
-  }, [bot.hostId, bot.id, app.appId])
+  }, [bot.hostId, bot.id, app.appId, retry])
   const save = async () => {
     setPending(true)
     setError(false)
@@ -139,6 +142,11 @@ export function BotLarkOwnerDm({ bot, app }: { bot: Bot; app: BotLarkApp }): Rea
             'Could not load or save this choice. Check owner pairing and chat access, then reopen these settings.'
           )}
         </p>
+      ) : null}
+      {error && !settings ? (
+        <Button size="xs" variant="outline" onClick={() => setRetry((value) => value + 1)}>
+          {t('bots.lark.ownerDm.retry', 'Retry loading')}
+        </Button>
       ) : null}
       <Button
         size="xs"

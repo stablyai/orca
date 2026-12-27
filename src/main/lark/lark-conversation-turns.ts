@@ -127,7 +127,7 @@ export class LarkConversationTurns {
     const cards = this.deps.stateStore.listPendingStatusCards(appId, externalId)
     run.opening = cards.length > 0
     const left = cards.filter((c) => !c.patchedAnswerDeliveryId && !this.slotOf(run, c.deliveryIds))
-    const account = larkReplyAccount(appId)
+    const account = larkReplyAccount(appId, externalId)
     const keys = left.flatMap((c) => c.deliveryIds.map((deliveryId) => ({ account, deliveryId })))
     const open = keys.length > 0 ? idsOf(await this.unanswered(externalId, { keys })) : []
     for (const { deliveryIds: ids } of left) {

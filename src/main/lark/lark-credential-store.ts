@@ -187,7 +187,9 @@ export class LarkCredentialStore {
           (patch.region !== undefined && patch.region !== existing.region)
             ? randomUUID()
             : existing.installationId,
-        ownerDmBindingId: reassigned ? randomUUID() : existing.ownerDmBindingId,
+        ownerDmBindingId: reassigned
+          ? randomUUID()
+          : (patch.ownerDmBindingId ?? existing.ownerDmBindingId),
         updatedAt: patch.updatedAt ?? new Date().toISOString()
       })
       if (reassigned) {

@@ -27,8 +27,6 @@ export function resolveLarkOwnerDmRoute(
   if (
     routed.isGroup ||
     event.threadId ||
-    event.rootId ||
-    event.parentId ||
     routed.via ||
     event.senderType !== 'user' ||
     !app.ownerOpenId ||

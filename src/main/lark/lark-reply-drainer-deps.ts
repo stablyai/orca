@@ -6,6 +6,7 @@ import type { LarkStateStore } from './lark-state-store'
 import type { ClaimedLarkStatusCard } from './lark-status-cards'
 
 export type LarkReplyDrainerDeps = {
+  connectionCurrent?: (appId: string) => boolean
   conversationAllowed?: (externalId: string) => boolean
   stateStore: LarkStateStore
   getClient: (appId: string) => LarkRestClient | null

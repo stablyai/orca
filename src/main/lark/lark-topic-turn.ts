@@ -270,7 +270,7 @@ export async function deliverLarkTopicTurn(params: {
     prompt: text,
     asker: buildConnectorAsker(routed),
     reply: {
-      account: larkReplyAccount(routed.app.appId),
+      account: larkReplyAccount(routed.app.appId, externalId),
       ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
     },
     ...(images.length > 0 ? { images } : {})

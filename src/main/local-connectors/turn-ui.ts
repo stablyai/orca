@@ -245,7 +245,7 @@ export class LocalTurnUi<M, R = string> {
   async sweepOrphans(
     accountId: string,
     journal: Pick<ConnectorReplyJournal, 'read'>,
-    replyAccount: string,
+    replyAccount: string | readonly string[],
     shouldContinue?: () => boolean
   ): Promise<void> {
     const shown = new Set<string>()
@@ -268,7 +268,13 @@ export class LocalTurnUi<M, R = string> {
       return
     }
     const owed = new Set(
-      (await journal.read()).filter((r) => r.account === replyAccount).map((r) => r.deliveryId)
+      (await journal.read())
+        .filter((r) =>
+          typeof replyAccount === 'string'
+            ? r.account === replyAccount
+            : replyAccount.includes(r.account)
+        )
+        .map((r) => r.deliveryId)
     )
     for (const e of stale) {
       if (shouldContinue && !shouldContinue()) {

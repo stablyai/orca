@@ -11,6 +11,7 @@ import type { LarkRoutedMessage } from './lark-router-types'
 
 export type LarkBridgeDeps = {
   resolveOwnerDm?: (routed: LarkRoutedMessage) => LarkOwnerDmRoute | null
+  connectionCurrent?: (appId: string) => boolean
   conversationAllowed?: (externalId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost

@@ -1,3 +1,5 @@
+import type { LarkOwnerDmRoute } from './lark-owner-dm-route'
+import { withLarkOutboundGuard } from './lark-outbound-guard'
 // Bridges LarkRouter events to ExternalConversationSeam and delegates reply outbox draining.
 import type {
   ConversationEvent,
@@ -124,20 +126,28 @@ export class LarkBridge {
     this.drainer.clearApp(appId)
   }
 
-  drainReplies = (onlyAppId?: string): Promise<void> => this.drainer.drain(onlyAppId)
+  drainReplies = (onlyAppId?: string): Promise<void> =>
+    withLarkOutboundGuard(
+      () => true,
+      () => this.drainer.drain(onlyAppId)
+    )
 
   sendFiles = async (externalId: string, replyId: string, files: readonly OutboundFileItem[]) => {
     if (this.deps.conversationAllowed?.(externalId) === false) {
       throw new Error('owner_dm_pairing_required')
     }
-    return sendLarkFiles({
-      ...this.deps,
-      replyInThreadDisabled: this.replyInThreadDisabled,
-      drainReplies: (id) => this.drainReplies(id),
-      externalId,
-      replyId,
-      files
-    })
+    return withLarkOutboundGuard(
+      () => this.outboundAllowed(externalId),
+      () =>
+        sendLarkFiles({
+          ...this.deps,
+          replyInThreadDisabled: this.replyInThreadDisabled,
+          drainReplies: (id) => this.drainReplies(id),
+          externalId,
+          replyId,
+          files
+        })
+    )
   }
 
   asAsker = (event: LarkInboundMessageEvent): Promise<LarkInboundMessageEvent> =>
@@ -149,8 +159,6 @@ export class LarkBridge {
       const { appId } = routed.app
       if (isLarkSendPermissionError(error)) {
         this.deps.onSendOutcome?.(appId, 'missing_permission')
-      } else if (error instanceof Error && error.message.startsWith('owner_dm_')) {
-        await this.ownerDmUnavailable(routed)
       } else {
         await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
       }
@@ -175,7 +183,16 @@ export class LarkBridge {
     if (!seam || !client) {
       return
     }
-    const ownerDm = this.deps.resolveOwnerDm?.(routed)
+    let ownerDm: LarkOwnerDmRoute | null | undefined
+    try {
+      ownerDm = this.deps.resolveOwnerDm?.(routed)
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith('owner_dm_')) {
+        await this.ownerDmUnavailable(routed)
+        return
+      }
+      throw error
+    }
     const prepared = await prepareLarkDispatchInput({
       ...this.deps,
       client,
@@ -271,14 +288,35 @@ export class LarkBridge {
     return cancelLarkConversation(this.deps, this.turnUi, appId, extId, this.now(), msgId, turnId)
   }
 
-  private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
+  private outboundAllowed(externalId: string): boolean {
+    const appId = parseLarkConversationExternalId(externalId)?.appId ?? ''
+    return (
+      this.deps.connectionCurrent?.(appId) !== false &&
+      this.deps.conversationAllowed?.(externalId) !== false
+    )
+  }
+
+  private handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
+    return withLarkOutboundGuard(
+      () => event.kind === 'snapshot' || this.outboundAllowed(event.conversation.externalId),
+      () => this.applySeamEvent(event)
+    )
+  }
+
+  private async applySeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot') {
       for (const { conversation, turnId, answers } of event.conversations) {
         if (this.deps.conversationAllowed?.(conversation.externalId) === false) {
           continue
         }
         const { source, externalId: id } = conversation
-        void (source === 'lark' && this.turns.run(id, (r) => this.turns.resume(r, turnId, answers)))
+        void (
+          source === 'lark' &&
+          withLarkOutboundGuard(
+            () => this.outboundAllowed(id),
+            () => this.turns.run(id, (r) => this.turns.resume(r, turnId, answers))
+          )
+        )
       }
       return
     }
