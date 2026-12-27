@@ -149,10 +149,22 @@ it('relays a later reply as mail without replacing the paired worker’s first a
       call('orchestration.reply', { from: 'term_coord', id: message.id, body })
     await reply('Please wait.')
     await reply('Please wait.')
+    const first = db.questions.getQuestion(message.id)
+    // The hourly sweep removes delivered rows while the worker still runs.
+    db.db
+      .prepare(
+        "DELETE FROM federation_relay_items WHERE dispatch_id = ? AND direction = 'to_worker'"
+      )
+      .run(dispatch.id)
     await reply(ANSWER)
     await reply(ANSWER)
     const queue = db.relayAcks.listPendingFederationRelay(dispatch.id, 'to_worker')
     expect(queue.map((item) => item.kind)).toEqual(['reply', 'control_message'])
+    expect(JSON.parse(queue[0]!.payload)).toMatchObject({
+      questionId: message.id,
+      answerMessageId: first?.answer_message_id,
+      body: 'Please wait.'
+    })
     expect(JSON.parse(queue[1]!.payload)).toMatchObject({
       threadId: message.id,
       body: ANSWER,

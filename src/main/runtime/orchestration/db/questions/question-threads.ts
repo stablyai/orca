@@ -217,7 +217,6 @@ export class QuestionStore extends OrchestrationStore {
         const paired = this.orchestration.federatedDispatches.getFederatedDispatch(
           question.dispatch_id
         )
-        let unrelayedAnswerId: string | null = null
         if (question.status === 'answered') {
           const { inbox } = this.orchestration
           const answer = inbox.getMessageById(question.answer_message_id ?? '')
@@ -228,18 +227,15 @@ export class QuestionStore extends OrchestrationStore {
             inbox
               .getThreadMessagesFor(question.message_id, null, answer.sequence)
               .findLast((later) => later.reply_to === question.message_id) ?? answer
-          // Older homes could save an answer the relay refused. Only resend it on an exact retry.
+          // No row: an older home's relay refused the answer, or it was swept. Resending it is safe in both cases.
           if (
             paired &&
             message.id === answer.id &&
             !this.orchestration.relayQueue.hasQuestionReply(question)
           ) {
-            unrelayedAnswerId = answer.id
+            this.orchestration.relayQueue.enqueueQuestionReply(question, answer)
           }
           if (message.body === params.body) {
-            if (unrelayedAnswerId) {
-              this.orchestration.relayQueue.enqueueQuestionReply(question, message)
-            }
             return {
               question: exposeQuestionTimestamps(question),
               message,
@@ -266,15 +262,15 @@ export class QuestionStore extends OrchestrationStore {
           replyTo: question.message_id,
           runId: params.runId
         })
-        // Only a previously unsent answer can be replaced. Later replies are just mail.
+        // A later answer is only mail: the question keeps its first.
         this.db
           .prepare(
             `UPDATE question_threads
          SET status = 'answered', answer_message_id = ?, answer_body = ?,
              answered_by_generation = ?, answered_at = datetime('now'), awaiting = NULL
-         WHERE message_id = ? AND (status IN ('pending', 'closed') OR answer_message_id = ?)`
+         WHERE message_id = ? AND status IN ('pending', 'closed')`
           )
-          .run(message.id, params.body, generation, question.message_id, unrelayedAnswerId)
+          .run(message.id, params.body, generation, question.message_id)
         if (continuesWorker) {
           // As the report's own settlement does, so a restart still continues the worker with it.
           this.orchestration.workerReports.markUnreadMailForFollowUp(question.dispatch_id)
