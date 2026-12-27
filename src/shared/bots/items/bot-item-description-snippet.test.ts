@@ -15,6 +15,13 @@ describe('botItemDescriptionSnippet', () => {
     expect(botItemDescriptionSnippet(description)).toBe('orca serve crashes on startup run() ls')
   })
 
+  it('drops list and heading marks inside blockquotes in the plain preview', () => {
+    const description = ['> - first', '> 1. second', '> # heading', '> > - deep', '- > quote'].join(
+      '\n'
+    )
+    expect(botItemDescriptionSnippet(description)).toBe('first second heading deep quote')
+  })
+
   it('keeps the underscores of a dunder name while stripping `__` bold', () => {
     const description = [
       'Add __init__.py to the package and move snapshots out of __tests__/',
