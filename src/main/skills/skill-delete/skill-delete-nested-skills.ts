@@ -1,9 +1,9 @@
 import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
-import type { SkillDeletePlanEntry } from '../../../shared/skills/deletion/skill-delete-contract'
+import type { SkillDeletePlanEntry } from '#shared/skills/deletion/skill-delete-contract'
 import {
   normalizedSkillPath,
   type SkillPathSemantics
-} from '../../../shared/skills/paths/skill-path-containment'
+} from '#shared/skills/paths/skill-path-containment'
 
 /** Looks up the entries whose removed folder holds a path, innermost first. */
 export function enclosingSkillsIn(
