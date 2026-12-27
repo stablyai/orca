@@ -2,16 +2,20 @@ import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-cli
 import { useAppStore } from '@/store/index'
 import type { AgentStatusReplacement } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AppState } from '@/store/types'
-import { markPatchFullResync } from '@/store/workspace-layout/seam-record-fields'
+import {
+  isSeamTabMapField,
+  markPatchFullResync,
+  SEAM_SCOPED_TAB_RECORD_FIELDS,
+  SEAM_TAB_MAP_FIELDS
+} from '@/store/workspace-layout/seam-record-fields'
 
 // Each window's store holds only its own tabs, so the Activity window lists what the others send it.
 const CHANNEL = 'orca:activity-window-mirror'
 const PUBLISH_INTERVAL_MS = 100
 
 const MIRRORED_RECORDS = [
-  'tabsByWorktree',
-  'unifiedTabsByWorktree',
-  'ptyIdsByTabId',
+  ...SEAM_TAB_MAP_FIELDS,
+  SEAM_SCOPED_TAB_RECORD_FIELDS[0],
   'runtimeAgentOrchestrationByPaneKey',
   'remoteAgentOrchestrationByHost',
   'migrationUnsupportedByPtyId'
@@ -120,7 +124,7 @@ function mergeValues(field: MirroredField, values: readonly unknown[]): unknown 
   if (values.length < 2) {
     return values[0]
   }
-  if (field === 'tabsByWorktree' || field === 'unifiedTabsByWorktree') {
+  if (isSeamTabMapField(field)) {
     const tabs = values.flat().filter(hasId)
     return Array.from(new Map(tabs.map((tab) => [tab.id, tab])).values())
   }

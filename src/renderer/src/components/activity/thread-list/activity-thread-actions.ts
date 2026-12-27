@@ -14,6 +14,7 @@ import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected
 import type { AppState } from '@/store/types'
 import { isActivityWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { openActivityAgent, openAgentInItsWindow } from './activity-agent-open'
+import type { ActivityAgentTarget } from '#shared/agent-status/presentation/activity-agent-target'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 // Use the scope filter’s focused-host fallback; local would misroute hostless runtime-owned workspaces.
@@ -92,22 +93,23 @@ export function createActivityThreadActions({
 
   const markThreadUnread = (thread: AgentPaneThread): void => markThreadsUnread([thread])
 
-  const selectThread = (thread: AgentPaneThread): ExecutionHostId | undefined => {
-    setSelectedPaneKey?.(thread.paneKey)
-    const target = {
+  const agentTarget = (thread: AgentPaneThread): ActivityAgentTarget => {
+    const { defaultHostId } = readActivityThreadWorkspaceCatalog()
+    return {
       worktreeId: thread.worktree.id,
-      executionHostId: getActivityThreadExecutionHostId(
-        thread,
-        getSettingsFocusedExecutionHostId(useAppStore.getState().settings)
-      ),
+      executionHostId: getActivityThreadExecutionHostId(thread, defaultHostId),
       tabId: thread.tab.id,
       paneKey: thread.paneKey
     }
+  }
+
+  const selectThread = (thread: AgentPaneThread): ExecutionHostId | undefined => {
+    setSelectedPaneKey?.(thread.paneKey)
     if (isActivityWindow()) {
-      openAgentInItsWindow(target)
+      openAgentInItsWindow(agentTarget(thread))
       return undefined
     }
-    return openActivityAgent(target)
+    return openActivityAgent(agentTarget(thread))
   }
 
   const jumpToWorkspace = (thread: AgentPaneThread): void => {
