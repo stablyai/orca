@@ -29010,6 +29010,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} n’a plus de quota. Vous n’avez qu’un seul compte {{agent}} enregistré, il n’y a donc aucun autre compte vers lequel basculer.",
+      "noOtherCodexAccount": "{{agent}} n’a plus de quota et il n’y a aucun autre compte {{agent}} enregistré vers lequel basculer. Le changement automatique ne bascule que vers les comptes enregistrés dans Orca, pas vers « Valeur par défaut du système ».",
       "allCoolingDown": "Tous les comptes {{agent}} enregistrés n’ont plus de quota. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
       "allCoolingDownModel": "Tous les comptes {{agent}} enregistrés n’ont plus de quota pour {{model}}. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
       "allCoolingDownUnnamedModel": "Tous les comptes {{agent}} enregistrés n’ont plus de quota pour ce modèle. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
@@ -29023,7 +29024,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Impossible d’enregistrer le changement de compte automatique",
-      "title": "Changer de compte automatiquement"
+      "title": "Changer de compte automatiquement",
+      "codexSystemDefaultNote": "Le changement automatique ne bascule que vers les comptes enregistrés dans Orca."
     },
     "pause": {
       "pause": "Mettre le compte en pause pour le basculement automatique",
