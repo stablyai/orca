@@ -11,6 +11,7 @@ function input(overrides: Partial<QuickComposerStartupInput>): QuickComposerStar
     settings: { ...getDefaultSettings('/tmp'), agentDefaultArgs: { claude: '--model haiku' } },
     launchHost: { kind: 'known', platform: 'linux', hostKind: 'local' },
     isRemote: false,
+    tabWindowsShell: undefined,
     telemetrySource: 'sidebar',
     ...overrides
   }
