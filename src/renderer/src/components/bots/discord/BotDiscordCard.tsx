@@ -7,7 +7,7 @@ import {
 } from '@/components/settings/bots/bot-settings-computers'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot, useBots } from '@/lib/bot-catalog'
+import { setBotConnection, updateBot, useBots } from '@/lib/bot-catalog'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord } from '@/lib/bot-discord-state'
 import {
@@ -57,20 +57,14 @@ export async function removeDiscordServerFromBot(args: {
   guildId: string
   saveBot: (
     bot: Bot,
-    u: { discordServers: BotDiscordServer[]; members?: Bot['members'] }
+    u: { discordServers: BotDiscordServer[]; members: Bot['members'] }
   ) => Promise<unknown>
   disconnectGuild: (guildId: string) => Promise<{ ok: true } | { ok: false; error: string }>
   refresh: () => Promise<unknown>
 }): Promise<{ disconnected: boolean; keptOnOtherComputer: boolean; error: string | null }> {
   const { bot, accountBots, guildId, saveBot, disconnectGuild, refresh } = args
-  const discordServers = botDiscordServers(bot).filter((e) => e.guildId !== guildId)
-  if (bot.shareViewer) {
-    // A teammate takes off this bot alone; the server's connection is the owner's.
-    await saveBot(bot, { discordServers })
-    return { disconnected: false, keptOnOtherComputer: false, error: null }
-  }
   await saveBot(bot, {
-    discordServers,
+    discordServers: botDiscordServers(bot).filter((e) => e.guildId !== guildId),
     members: bot.members.filter(
       (m) => botMemberSource(m) !== 'discord' || m.workspaceId !== guildId
     )
@@ -151,6 +145,11 @@ export function BotDiscordCard(p: {
       return
     }
     try {
+      if (bot.shareViewer) {
+        // This bot alone; the server's connection is the owner's.
+        await setBotConnection(bot, { source: 'discord', id: server.guildId, on: false })
+        return
+      }
       const res = await removeDiscordServerFromBot({
         bot,
         accountBots,
@@ -184,7 +183,7 @@ export function BotDiscordCard(p: {
       status={face.status}
       checking={view.status === 'loading'}
       fix={
-        face.status?.tone === 'attention'
+        face.status?.tone === 'attention' && !bot.shareViewer
           ? {
               label: t('bots.discord.connection.finishSetup', 'Finish setup'),
               onClick: () => openDiscordSetup(server.guildId)

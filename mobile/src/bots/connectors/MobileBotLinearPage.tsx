@@ -22,6 +22,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
+import type { SetConnection } from './connector-pages'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { linearSetDefaultBot, linearUnlink } from './bot-connector-account-operations'
 import { slackCall } from './bot-slack-operations'
@@ -42,6 +43,7 @@ export function MobileBotLinearPage(props: {
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  setConnection: SetConnection
   removeMember: (member: BotMember) => void
   onBack: () => void
   /** Finish setup in this workspace, or with none, add another; `signIn` opens on Linear's sign-in. */
@@ -139,21 +141,23 @@ export function MobileBotLinearPage(props: {
         onConfirm={() => {
           setConfirmRemove(false)
           setBusy(true)
-          void saveRemovingMembers(
-            props.save,
-            // The host drops them itself for a teammate, who can't name people to remove.
-            bot.members.filter(
-              (member) =>
-                !bot.shareViewer &&
-                botMemberSource(member) === 'linear' &&
-                member.workspaceId === workspace.workspaceId
-            ),
-            {
-              linearWorkspaces: botLinearWorkspaces(bot).filter(
-                (entry) => entry.workspaceId !== workspace.workspaceId
-              )
-            }
-          ).then((saved) => {
+          const removing =
+            bot.shareViewer && props.setConnection
+              ? props.setConnection({ source: 'linear', id: workspace.workspaceId, on: false })
+              : saveRemovingMembers(
+                  props.save,
+                  bot.members.filter(
+                    (member) =>
+                      botMemberSource(member) === 'linear' &&
+                      member.workspaceId === workspace.workspaceId
+                  ),
+                  {
+                    linearWorkspaces: botLinearWorkspaces(bot).filter(
+                      (entry) => entry.workspaceId !== workspace.workspaceId
+                    )
+                  }
+                )
+          void removing.then((saved) => {
             setBusy(false)
             if (saved) {
               props.onBack()
@@ -249,25 +253,29 @@ export function MobileBotLinearPage(props: {
             title={t('bots.connect.linkedAs', 'Linked as')}
             value={linked.userName || linked.userId}
           />
-          <ListRow
-            title={t('bots.connect.defaultBot', 'Default bot for my requests')}
-            value={defaultBot}
-            navigates
-            disabled={!props.online}
-            onPress={() => setPickingDefault(true)}
-          />
+          {bot.shareViewer ? null : (
+            <ListRow
+              title={t('bots.connect.defaultBot', 'Default bot for my requests')}
+              value={defaultBot}
+              navigates
+              disabled={!props.online}
+              onPress={() => setPickingDefault(true)}
+            />
+          )}
         </SettingsSection>
       ) : null}
       {people.section}
-      <SettingsSection>
-        <ListRow
-          title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
-          destructive
-          disabled={!props.online || busy}
-          accessibilityRole="button"
-          onPress={() => setConfirmRemove(true)}
-        />
-      </SettingsSection>
+      {bot.shareViewer && !props.setConnection ? null : (
+        <SettingsSection>
+          <ListRow
+            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
+            destructive
+            disabled={!props.online || busy}
+            accessibilityRole="button"
+            onPress={() => setConfirmRemove(true)}
+          />
+        </SettingsSection>
+      )}
       <PullDownMenu
         visible={menuOpen}
         anchorRef={menuAnchor}

@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
+import { setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
 import {
   botLinearWorkspaces,
@@ -69,20 +69,19 @@ export function BotLinearCard({
       confirmLabel: t('bots.linear.connection.removeConfirm', 'Remove'),
       confirmVariant: 'destructive'
     })
-    if (confirmed) {
+    if (confirmed && bot.shareViewer) {
+      await setBotConnection(bot, { source: 'linear', id: linear.workspaceId, on: false }).catch(
+        (error: unknown) => toast.error(botErrorMessage(error))
+      )
+    } else if (confirmed) {
       await updateBot(bot, {
         linearWorkspaces: botLinearWorkspaces(bot).filter(
           (entry) => entry.workspaceId !== linear.workspaceId
         ),
-        // The host drops them itself for a teammate, who can't name people to remove.
-        ...(bot.shareViewer
-          ? {}
-          : {
-              members: bot.members.filter(
-                (member) =>
-                  botMemberSource(member) !== 'linear' || member.workspaceId !== linear.workspaceId
-              )
-            })
+        members: bot.members.filter(
+          (member) =>
+            botMemberSource(member) !== 'linear' || member.workspaceId !== linear.workspaceId
+        )
       }).catch((error: unknown) => toast.error(botErrorMessage(error)))
     }
   }

@@ -1,4 +1,5 @@
 // The pages Connectors opens in place of its list; `from` is where a setup's Close returns.
+import type { BotConnectionChange } from '../../../../src/shared/rpc-contract/bots-connector-setup-params'
 import type { GoogleServiceChoice } from '../../../../src/shared/google/google-scopes'
 
 /** What Google's sign-in asks for; absent services: what the account has, else all. */
@@ -8,6 +9,9 @@ export type GoogleSignInAsk = {
   /** Signs a saved account in through this computer's app, as a setup that just made it does. */
   currentApp?: boolean
 }
+
+/** A teammate's way off one place, or back in a GitHub org; null on a host too old for teammates. */
+export type SetConnection = ((change: BotConnectionChange) => Promise<boolean>) | null
 
 export type ConnectorPage =
   | { kind: 'list' }

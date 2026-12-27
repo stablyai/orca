@@ -1,7 +1,7 @@
 import React from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
+import { setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
@@ -34,11 +34,15 @@ export function RemovedGitHubOrgs({ bot }: { bot: Bot }): React.JSX.Element | nu
               name: org.accountLogin
             })}
             onClick={() =>
-              void updateBot(bot, {
-                github: {
-                  removedInstallationIds: removed.filter((id) => id !== org.installationId)
-                }
-              }).catch((error: unknown) => toast.error(botErrorMessage(error)))
+              void (
+                bot.shareViewer
+                  ? setBotConnection(bot, { source: 'github', id: org.installationId, on: true })
+                  : updateBot(bot, {
+                      github: {
+                        removedInstallationIds: removed.filter((id) => id !== org.installationId)
+                      }
+                    })
+              ).catch((error: unknown) => toast.error(botErrorMessage(error)))
             }
           >
             {t('bots.connectors.addBack', 'Add back')}

@@ -26,11 +26,6 @@ import { sameBotAgentSetup } from '../../../../shared/bots/settings/bot-agent-se
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
-import {
-  changesTeammateLinks,
-  LINKS_ARE_THE_OWNERS,
-  teammateLinkUpdate
-} from '../../../bots/team-share/teammate-link-update'
 
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
@@ -66,14 +61,15 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     (u.slack !== undefined ||
       u.slackApps !== undefined ||
       u.linear !== undefined ||
+      u.linearWorkspaces !== undefined ||
+      u.github !== undefined ||
+      u.discordServers !== undefined ||
       u.telegramBots !== undefined ||
       u.larkApps !== undefined)
   ) {
-    throw new InvalidArgumentError(LINKS_ARE_THE_OWNERS)
-  }
-  const teammateLinks = isTeammate && changesTeammateLinks(u)
-  if (teammateLinks) {
-    ownerOnly(context, LINKS_ARE_THE_OWNERS)
+    throw new InvalidArgumentError(
+      'Only the owner can change connector bindings through bots.update.'
+    )
   }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
@@ -110,7 +106,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       return null
     }
     const nextUpdates: BotHostUpdates = {
-      ...(teammateLinks ? teammateLinkUpdate(current, u) : persistedUpdates),
+      ...persistedUpdates,
       ...setupFields
     }
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)

@@ -10,7 +10,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { githubOrgsOf } from './connector-entry-rows'
-import type { AccountConnectorPage, ConnectorPage } from './connector-pages'
+import type { SetConnection, AccountConnectorPage, ConnectorPage } from './connector-pages'
 import { MobileBotComposioConnect, MobileBotComposioFixKey } from './MobileBotComposio'
 import { MobileBotComposioApp } from './MobileBotComposioApp'
 import { MobileBotGitHubPage } from './MobileBotGitHubPage'
@@ -36,6 +36,7 @@ export type AccountPagesContext = {
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  setConnection: SetConnection
   removeMember: (member: BotMember) => void
   onAskInChat?: ((draft: string) => void) | null
   linear: { view: PhoneLinearView; refresh: () => Promise<void> }
@@ -95,6 +96,7 @@ export function MobileBotConnectorAccountPage(
     hostBots: props.hostBots,
     access: props.access,
     save: props.save,
+    setConnection: props.setConnection,
     removeMember: props.removeMember
   }
 

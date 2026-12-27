@@ -33,7 +33,7 @@ import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { MobileConnectorLogo } from './MobileConnectorSourceIcon'
 import { ToolRow } from '../tools/MobileBotToolsPage'
-import type { ConnectorPage } from './connector-pages'
+import type { ConnectorPage, SetConnection } from './connector-pages'
 import { slackRowFace } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import type { PhoneLinearView } from './use-phone-connector-account'
@@ -96,6 +96,7 @@ export type ConnectorRowsInput = {
   setPage: (page: ConnectorPage) => void
   /** Settings' save, which Add back uses; null while it can't save. */
   save: ((updates: BotUpdateParams['updates']) => unknown) | null
+  setConnection: SetConnection
   t: Translate
   colors: MobilePalette
 }
@@ -405,7 +406,11 @@ function composioProblemLine(problem: 'key' | 'unread', t: Translate): string {
 function removedGitHubRows(input: ConnectorRowsInput): ReactNode[] {
   const { bot, githubState, t } = input
   const removed = bot.github?.removedInstallationIds ?? []
-  const save = input.save
+  const { save, setConnection } = input
+  const addBack = (id: string) =>
+    bot.shareViewer
+      ? setConnection?.({ source: 'github', id, on: true })
+      : save?.({ github: { removedInstallationIds: removed.filter((entry) => entry !== id) } })
   return (githubState?.account ? githubState.installations : [])
     .filter((entry) => removed.includes(entry.installationId))
     .map((org) => (
@@ -419,15 +424,9 @@ function removedGitHubRows(input: ConnectorRowsInput): ReactNode[] {
             accessibilityLabel={t('bots.connectors.addBackNamed', 'Add {{name}} back', {
               name: org.accountLogin
             })}
-            disabled={!save}
+            disabled={!save || (Boolean(bot.shareViewer) && !setConnection)}
             // Puts the bot back in the org with no GitHub trip.
-            onPress={() =>
-              save?.({
-                github: {
-                  removedInstallationIds: removed.filter((id) => id !== org.installationId)
-                }
-              })
-            }
+            onPress={() => addBack(org.installationId)}
           />
         }
       />

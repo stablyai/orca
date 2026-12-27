@@ -22,7 +22,12 @@ import type { PhoneBot } from '../core/host-bots-operations'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { useMobileBotWebhookSettings } from '../webhooks/MobileBotWebhooks'
 import { MobileBotConnectorsAddPage } from './MobileBotConnectorsAddPage'
-import { connectorPageDepth, connectorPageLevel, type ConnectorPage } from './connector-pages'
+import {
+  type SetConnection,
+  connectorPageDepth,
+  connectorPageLevel,
+  type ConnectorPage
+} from './connector-pages'
 import type { SettingsFeature } from '../settings/MobileBotSettingsRoot'
 import { MobileBotConnectorAccountPage } from './MobileBotConnectorAccountPages'
 import { usePhoneGoogleStatus } from './phone-google-accounts'
@@ -58,6 +63,8 @@ type ConnectorsActions = {
   accessBot: Parameters<typeof MobileBotSlackPage>[0]['accessBot']
   /** Settings' own save: a connector's page stops one person asking, turns it on or removes it. */
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  /** A teammate's way off one place, or back in a GitHub org. */
+  setConnection: SetConnection
   /** Settings' own save state, so a pending save locks the people page too. */
   locked: boolean
   setSaving: (saving: boolean) => void
@@ -254,6 +261,7 @@ function ConnectorsPage(
           banner={props.banner}
           showToast={props.showToast}
           save={props.save}
+          setConnection={props.setConnection}
           removeMember={(member) => void props.save(memberRemoval(member))}
           onAskInChat={props.onAskInChat}
           linear={linear}
@@ -297,6 +305,7 @@ function ConnectorsPage(
       online: props.online,
       setPage,
       save: props.online ? props.save : null,
+      setConnection: props.setConnection,
       t,
       colors
     })

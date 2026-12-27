@@ -29,6 +29,7 @@ import { openConnectorLink, GITHUB_LINK_HOSTS } from './connector-link'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
+import type { SetConnection } from './connector-pages'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { gitHubSetDefaultBot, gitHubUnlink } from './bot-connector-account-operations'
 import { slackCall } from './bot-slack-operations'
@@ -56,6 +57,7 @@ export function MobileBotGitHubPage(props: {
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  setConnection: SetConnection
   removeMember: (member: BotMember) => void
   onBack: () => void
   /** `signIn`: the setup opens on GitHub's sign-in with the account picker. */
@@ -63,6 +65,8 @@ export function MobileBotGitHubPage(props: {
 }) {
   const t = useMobileTranslation()
   const { bot, installation, github, hostName } = props
+  // Signing in, linking and the default bot are the owner's.
+  const teammate = Boolean(bot.shareViewer)
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchor = useRef(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -170,17 +174,23 @@ export function MobileBotGitHubPage(props: {
           setBusy(true)
           // The last org takes GitHub off the bot, as the desktop does.
           const partial = installation && left.length > 0
-          void saveRemovingMembers(
-            props.save,
-            // The host drops them itself for a teammate, who can't name people to remove.
-            bot.members.filter(
-              (member) =>
-                !bot.shareViewer &&
-                botMemberSource(member) === 'github' &&
-                (!partial || member.workspaceId === installation.installationId)
-            ),
-            partial ? { github: { removedInstallationIds: removed } } : { github: null }
-          ).then((saved) => {
+          const removing =
+            installation && teammate && props.setConnection
+              ? props.setConnection({
+                  source: 'github',
+                  id: installation.installationId,
+                  on: false
+                })
+              : saveRemovingMembers(
+                  props.save,
+                  bot.members.filter(
+                    (member) =>
+                      botMemberSource(member) === 'github' &&
+                      (!partial || member.workspaceId === installation.installationId)
+                  ),
+                  partial ? { github: { removedInstallationIds: removed } } : { github: null }
+                )
+          void removing.then((saved) => {
             setBusy(false)
             if (saved) {
               props.onBack()
@@ -210,10 +220,10 @@ export function MobileBotGitHubPage(props: {
     })
   }
   // A cloud that links several logins lists them, and signs in again to add or refresh them.
-  const signsIn = ready && state?.accounts !== undefined && !bot.shareViewer
+  const signsIn = ready && state?.accounts !== undefined && !teammate
   const menu = [
     // The org's page has its own Add row.
-    ...(state && ready && !installation && !bot.shareViewer
+    ...(state && ready && !installation && !teammate
       ? [
           {
             label: t('bots.connectors.addGitHubAccess', 'Add repositories or organizations'),
@@ -241,7 +251,7 @@ export function MobileBotGitHubPage(props: {
       : [])
   ]
   const accountMenu =
-    account && !bot.shareViewer
+    account && !teammate
       ? [
           {
             label: t('bots.github.account.reconnect', 'Reconnect'),
@@ -290,7 +300,7 @@ export function MobileBotGitHubPage(props: {
           {connectorAccountErrorMessage('github', github.view.error, hostName, t)}
         </SettingsNote>
       ) : null}
-      {state && !ready && !bot.shareViewer ? (
+      {state && !ready && !teammate ? (
         <SettingsSection>
           <ListRow
             title={t('bots.github.connection.finishSetup', 'Finish setup')}
@@ -310,14 +320,14 @@ export function MobileBotGitHubPage(props: {
           account={account}
           hostBots={props.hostBots}
           online={props.online}
-          onPickDefault={() => setPickingDefault(true)}
+          onPickDefault={teammate ? undefined : () => setPickingDefault(true)}
         />
       ) : null}
       {installation ? (
         <GitHubRepositoriesSection
           installation={installation}
           online={props.online}
-          onAdd={bot.shareViewer ? undefined : addRepositories}
+          onAdd={teammate ? undefined : addRepositories}
         />
       ) : null}
       {followOn ? (
@@ -326,7 +336,7 @@ export function MobileBotGitHubPage(props: {
         </SettingsNote>
       ) : null}
       {people.section}
-      {bot.github ? (
+      {bot.github && (!teammate || (installation && props.setConnection)) ? (
         <SettingsSection>
           <ListRow
             title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}

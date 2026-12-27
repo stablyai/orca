@@ -173,7 +173,11 @@ function OfferCard({
   )
   // Linear and GitHub sign in as the owner.
   const ownerOnly = bot.shareViewer && (offer.source === 'linear' || offer.source === 'github')
-  const footer = ownerOnly ? undefined : addButton ? (
+  const footer = ownerOnly ? (
+    connected ? undefined : (
+      <NativeChatOfferActions offer={answering} />
+    )
+  ) : addButton ? (
     connected ? (
       <NativeChatCardActions>{addButton}</NativeChatCardActions>
     ) : (

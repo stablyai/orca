@@ -255,10 +255,9 @@ it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors,
     { slack: { appId: 'A1', teamId: 'T-OTHER' } },
     { slackApps: [{ appId: 'A1', teamId: 'T-OTHER' }] },
     { linear: { workspaceId: 'W-OTHER', workspaceName: 'Other' } },
-    { github: null, telegramBots: [] },
-    { github: null, addMembers: [{ id: 'U2', name: 'Eve' }] },
-    { telegramBots: [] },
-    { larkApps: [] },
+    { linearWorkspaces: [{ workspaceId: 'W-OTHER', workspaceName: 'Other' }] },
+    { github: { removedInstallationIds: [] } },
+    { discordServers: [{ guildId: '123456789012345678', guildName: 'Other' }] },
     { larkApps: [{ appId: 'L1', region: 'lark' }] }
   ]
   for (const updates of forbidden) {
@@ -409,16 +408,9 @@ it('holds every connector call a teammate may make to the shared agent', async (
   })
   type Ids = Awaited<ReturnType<typeof ids>>
   const manual = { region: 'lark', appSecret: 's', appId: 'cli_new' }
-  const update = (updates: object) => (of: Ids) => ({ ...of.agent, updates })
   // Every id each call takes: naming the other agent by any one of them is refused.
   const calls: Record<string, ((of: Ids) => object)[]> = {
-    // Which of its fields a teammate may change: the next test.
-    'bots.update': [
-      update({ linearWorkspaces: [] }),
-      update({ github: null }),
-      update({ github: { removedInstallationIds: [] } }),
-      update({ discordServers: [] })
-    ],
+    'bots.connection.set': [(of) => ({ ...of.agent, source: 'linear', id: 'L1', on: false })],
     'bots.telegram.startPairing': [(of) => of.agent],
     'bots.telegram.pollPairing': [(of) => of.pairing],
     'bots.telegram.cancelPairing': [(of) => of.pairing],
@@ -451,7 +443,7 @@ it('holds every connector call a teammate may make to the shared agent', async (
     ]
   }
   const open = Object.entries(DECLARED_RPC_CALLERS).flatMap(([name, { teammate }]) =>
-    /^bots\.(?:(?:telegram|lark|teams)\.|update$)/.test(name) &&
+    /^bots\.(?:(?:telegram|lark|teams)\.|connection\.set$)/.test(name) &&
     typeof teammate === 'object' &&
     teammate.class !== 'filtered'
       ? [name]
@@ -481,53 +473,50 @@ const PLACED: Bot = {
 }
 const without = (...ids: string[]) => PLACED.members.filter((member) => !ids.includes(member.id))
 
-/** The shared agent after a teammate's `bots.update`, applied as the host saves it; null when refused. */
-async function savedAfter(
-  updates: Record<string, unknown>,
-  botId = PLACED.id
-): Promise<Bot | null> {
-  let saved: Bot | null = null
+/** A teammate's changes sent at once, applied one after the other as the host saves them. */
+async function savedAfter(...changes: Record<string, unknown>[]): Promise<Bot> {
+  let saved = PLACED
   vi.mocked(runtime.bots.list).mockReturnValue([PLACED, OTHER])
+  runtime.connectorGitHubInstallations = fake({ ids: () => ['7', '8', '9'] })
   vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
-    const change = typeof edit === 'function' ? edit(PLACED) : edit
-    saved = change ? applyBotUpdates(PLACED, change) : PLACED
+    const change = typeof edit === 'function' ? edit(saved) : edit
+    saved = change ? applyBotUpdates(saved, change) : saved
     return saved
   })
-  await call(TEAMMATE, 'bots.update', { botId, updates }).catch(() => {})
+  await Promise.all(
+    changes.map((change) => call(TEAMMATE, 'bots.connection.set', { botId: PLACED.id, ...change }))
+  )
   return saved
 }
+const off = (source: string, id: string) => ({ source, id, on: false })
+const github = (...ids: string[]) => ({ github: { removedInstallationIds: ids } })
 
-it('lets a teammate take the shared agent off Linear, GitHub or Discord, and change nothing else', async () => {
-  const allowed: [Record<string, unknown>, Partial<Bot>][] = [
-    [{ linearWorkspaces: [] }, { linear: null, linearWorkspaces: [], members: without('l1') }],
-    // A link kept is the saved one, whatever the call says of it.
-    [
-      { linearWorkspaces: [{ workspaceId: 'L1', workspaceName: 'Renamed', ownerUserId: 'mate' }] },
-      {}
-    ],
-    [
-      { github: { removedInstallationIds: ['9', '7'] } },
-      { github: { removedInstallationIds: ['9', '7'] }, members: without('g7') }
-    ],
-    [{ github: null }, { github: null, members: without('g7', 'g8') }],
-    [{ github: { removedInstallationIds: [] } }, { github: { removedInstallationIds: [] } }],
-    [{ discordServers: [] }, { discordServers: [], members: without('d1') }]
+it('changes only the one place a teammate names, and its people', async () => {
+  const cases: [Record<string, unknown>, Partial<Bot>][] = [
+    [off('linear', 'L1'), { linear: null, linearWorkspaces: [], members: without('l1') }],
+    [off('discord', GUILD), { discordServers: [], members: without('d1') }],
+    [off('github', '7'), { ...github('9', '7'), members: without('g7') }],
+    [{ source: 'github', id: '9', on: true }, github()],
+    // Places it isn't in.
+    [off('linear', 'L2'), {}],
+    [off('github', '404'), {}]
   ]
-  for (const [updates, changed] of allowed) {
-    expect(await savedAfter(updates)).toEqual({ ...PLACED, ...changed })
-    expect(await savedAfter(updates, OTHER.id)).toBeNull()
+  for (const [change, changed] of cases) {
+    expect(await savedAfter(change)).toEqual({ ...PLACED, ...changed })
   }
-  const refused: Record<string, unknown>[] = [
-    { linearWorkspaces: [{ workspaceId: 'L2', workspaceName: 'Other' }] },
-    { discordServers: [{ guildId: '999999999999999999', guildName: 'Other' }] },
-    { linearWorkspaces: [], members: [] },
-    { github: null, removeMember: { id: 'U1', source: 'slack' } },
-    { github: null, name: 'Renamed' },
-    { linearWorkspaces: [], discordServers: [] }
-  ]
-  for (const updates of refused) {
-    expect([updates, await savedAfter(updates)]).toEqual([updates, null])
-  }
+  await expect(savedAfter({ source: 'linear', id: 'L2', on: true })).rejects.toThrow()
+})
+
+it('keeps both GitHub orgs off when two people take off different ones at once', async () => {
+  const saved = await savedAfter(off('github', '7'), off('github', '8'))
+  expect(saved).toEqual({ ...PLACED, ...github('9', '7', '8'), members: without('g7', 'g8') })
+})
+
+it('keeps GitHub on the agent off its last org, so a teammate can add one back', async () => {
+  const last = [off('github', '7'), off('github', '8')]
+  expect((await savedAfter(...last, { source: 'github', id: '8', on: true })).github).toEqual({
+    removedInstallationIds: ['9', '7']
+  })
 })
 
 it('never lets a teammate overwrite unreadable credentials, which every agent shares', async () => {

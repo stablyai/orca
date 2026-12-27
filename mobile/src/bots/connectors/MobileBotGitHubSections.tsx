@@ -19,7 +19,8 @@ export function GitHubAccountSection({
   account: ReturnType<typeof gitHubLinkedAccounts>[number]
   hostBots: readonly PhoneBot[]
   online: boolean
-  onPickDefault: () => void
+  /** None for a teammate: the default is the owner's. */
+  onPickDefault: (() => void) | undefined
 }) {
   const t = useMobileTranslation()
   const defaultBot = account.defaultBotId
@@ -29,13 +30,15 @@ export function GitHubAccountSection({
   return (
     <SettingsSection title={t('bots.connect.account', 'Account')}>
       <ListRow title={t('bots.connect.linkedAs', 'Linked as')} value={`@${account.login}`} />
-      <ListRow
-        title={t('bots.connect.defaultBot', 'Default bot for my requests')}
-        value={defaultBot}
-        navigates
-        disabled={!online}
-        onPress={onPickDefault}
-      />
+      {onPickDefault ? (
+        <ListRow
+          title={t('bots.connect.defaultBot', 'Default bot for my requests')}
+          value={defaultBot}
+          navigates
+          disabled={!online}
+          onPress={onPickDefault}
+        />
+      ) : null}
     </SettingsSection>
   )
 }

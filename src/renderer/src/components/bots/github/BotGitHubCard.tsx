@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
+import { setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, useBotGitHub } from '@/lib/bot-github-state'
 import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
@@ -87,6 +87,15 @@ export function BotGitHubCard({
     if (!confirmed) {
       return
     }
+    if (bot.shareViewer) {
+      if (installation) {
+        const org = { source: 'github' as const, id: installation.installationId, on: false }
+        await setBotConnection(bot, org).catch((error: unknown) =>
+          toast.error(botErrorMessage(error))
+        )
+      }
+      return
+    }
     const shown = view.status === 'ready' ? view.github.installations : []
     const removed = [
       ...(bot.github?.removedInstallationIds ?? []),
@@ -94,30 +103,33 @@ export function BotGitHubCard({
     ]
     const left = shown.filter((entry) => !removed.includes(entry.installationId))
     // The last org takes GitHub off the bot, as removing GitHub did before orgs had rows.
-    const partial = installation && left.length > 0
-    await updateBot(bot, {
-      github: partial ? { removedInstallationIds: removed } : null,
-      // The host drops them itself for a teammate, who can't name people to remove.
-      ...(bot.shareViewer
-        ? {}
-        : {
+    await updateBot(
+      bot,
+      installation && left.length > 0
+        ? {
+            github: { removedInstallationIds: removed },
             members: bot.members.filter(
               (member) =>
                 botMemberSource(member) !== 'github' ||
-                (partial && member.workspaceId !== installation.installationId)
+                member.workspaceId !== installation.installationId
             )
-          })
-    }).catch((error: unknown) => toast.error(botErrorMessage(error)))
+          }
+        : {
+            github: null,
+            members: bot.members.filter((member) => botMemberSource(member) !== 'github')
+          }
+    ).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
 
   const installUrl = view.status === 'ready' ? view.github.installUrl : null
   // GitHub's install page, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
   // Setting GitHub up signs in as the owner.
-  const notReady = view.status === 'ready' && !face.ready && !bot.shareViewer
+  const teammate = Boolean(bot.shareViewer)
+  const notReady = view.status === 'ready' && !face.ready && !teammate
   // A cloud that links several logins lists them; a paired web client can't start a sign-in.
   const signsIn =
-    !bot.shareViewer &&
+    !teammate &&
     face.ready &&
     view.status === 'ready' &&
     !!view.github.accounts &&
@@ -146,7 +158,7 @@ export function BotGitHubCard({
       people={people}
       defaultOpen={defaultOpen}
       add={
-        face.ready && installUrl && !bot.shareViewer
+        face.ready && installUrl && !teammate
           ? {
               label: connectorAddAccessLabel('github'),
               bot,
@@ -175,10 +187,16 @@ export function BotGitHubCard({
             }
           : null
       }
-      remove={{
-        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place: face.place }),
-        onSelect: () => void remove()
-      }}
+      remove={
+        teammate && !installation
+          ? undefined
+          : {
+              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
+                place: face.place
+              }),
+              onSelect: () => void remove()
+            }
+      }
     />
   )
 }
