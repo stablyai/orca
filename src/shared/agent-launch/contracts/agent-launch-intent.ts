@@ -61,6 +61,9 @@ export type AgentLaunchIntent = {
   surface?: AgentLaunchSurface
   /** Host-only: efforts this host's own listing offers this launch's model; never read from a client. */
   listedEfforts?: readonly string[]
+  /** The saved Claude account this chat runs on (`--account`), ahead of a bot's pin and the host
+   *  selection. Chat only; a terminal launch with it is refused. */
+  claudeAccountId?: string
 }
 
 /** Placement cannot fail a launch: missing groups fall back to the anchor's group, then the active group. */

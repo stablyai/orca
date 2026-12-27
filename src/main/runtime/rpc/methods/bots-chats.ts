@@ -12,6 +12,7 @@ import { botChatForOpen } from './bots/chats/chat-reach'
 import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
 import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
+import { botClaudeAccountLabel } from '#shared/bots/bot-claude-account'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { readBotChats } from './bots/chats/chat-list'
@@ -30,8 +31,13 @@ const BOT_CHATS_METHOD = defineMethod({
     const asking = botShareScopeOf(context)
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
+    // The owner's account names stay off a teammate's copy.
+    const claudeAccount = botShareScopeOf(context)
+      ? null
+      : botClaudeAccountLabel(bot, runtime.requireStore().getSettings())
     return {
       bot: bot.name,
+      ...(claudeAccount ? { claudeAccount } : {}),
       chats: await readBotChats(
         runtime,
         bot,

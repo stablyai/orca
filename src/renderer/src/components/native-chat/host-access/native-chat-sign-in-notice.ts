@@ -98,7 +98,9 @@ export function nativeChatSetupAction(
   setup: NativeChatHostSetup | null | undefined,
   t: Translate = translate
 ): { label: string; primary: true; disabled: boolean; onClick: () => void } | undefined {
-  const signIn = setup?.signIn
+  // Only the pinned account's own sign-in fixes this one; the selected account's would not.
+  const signIn =
+    kind === 'claudeBotAccountUnavailable' && !setup?.signsInPinnedAccount ? null : setup?.signIn
   if (signIn && !signIn.signedIn && isNativeChatSignInFailureKind(kind, signIn)) {
     return {
       label: signIn.signingIn

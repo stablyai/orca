@@ -1,3 +1,4 @@
+import type { NativeChatClaudePin } from '../claude-account/use-native-chat-claude-account'
 import {
   getManagedAccountDisplayName,
   getOptionalEmailAccountInlineLabel
@@ -21,6 +22,29 @@ import type {
   AgentJournalSubmission
 } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionLatestFailureLine } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
+
+/** No sign-in here serves this chat's pin: its account was removed, isn't known, or is on another
+ *  computer, whose sign-in terminal would use that computer's selected account. */
+export function claudePinWithholdsSignIn(input: {
+  account: AgentSessionAccountKind | undefined
+  claudePin?: NativeChatClaudePin
+}): boolean {
+  // Only an unpinned chat runs on System default, so that failure settles a pin the host can't tell,
+  // but not one it is still asked for: the failure may be from before the pin.
+  return input.claudePin === 'unknown' ? input.account !== 'system' : input.claudePin !== undefined
+}
+
+/** Signing in the account a failed turn ran on helps a pinned chat only when it is the pinned one. */
+export function failedTurnWithholdsSignIn(input: {
+  account: AgentSessionAccountKind | undefined
+  /** The saved account the turn ran on; null on System default. */
+  accountId: string | null
+  claudePin?: NativeChatClaudePin
+}): boolean {
+  return typeof input.claudePin === 'object'
+    ? !input.claudePin.saved || input.accountId !== input.claudePin.accountId
+    : claudePinWithholdsSignIn(input)
+}
 
 type Submission = Pick<AgentJournalSubmission, 'dispatchState' | 'rejection' | 'submittedSequence'>
 
@@ -100,10 +124,17 @@ export function activeManagedSignInAccountId(
     agent: string
     account: AgentSessionAccountKind | undefined
     target: RuntimeClientTarget
+    claudePin?: NativeChatClaudePin
   }
 ): string | null {
   if (!settings || input.target.kind !== 'local') {
     return null
+  }
+  // A pinned chat runs only on its own sign-in, so one that failed on System default needs that too.
+  if (input.agent === 'claude' && input.claudePin) {
+    return typeof input.claudePin === 'string' || !input.claudePin.saved
+      ? null
+      : launchedManagedSignInAccountId(settings, 'claude', input.claudePin.accountId)
   }
   if (input.agent === 'claude' && input.account !== 'system') {
     return (

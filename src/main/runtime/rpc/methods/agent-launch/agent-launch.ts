@@ -6,6 +6,7 @@ import { AgentLaunchTabClosedError } from '../../../../../shared/agent-launch/co
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
 import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { agentSessionOperationKey } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import { assertClaudeLaunchAccountCaller } from '../../../../agent-launch/agent-launch-claude-account'
 import { executeAgentLaunch } from '../../../../agent-launch/agent-launch-executor'
 import {
   trackTerminalSpawnDispatch,
@@ -268,6 +269,7 @@ export const AGENT_LAUNCH_METHODS = [
         throw new Error('agent_launch_replay_unsupported')
       }
       assertAgentLaunchTargetAuthorized(params.target, context)
+      assertClaudeLaunchAccountCaller(params.claudeAccountId, context)
       try {
         return await runReplaySafeAgentLaunch(params, context)
       } catch (error) {
@@ -301,6 +303,7 @@ export async function launchAgentOnHost(
     throw new Error('agent_launch_unsupported')
   }
   assertAgentLaunchTargetAuthorized(params.target, host)
+  assertClaudeLaunchAccountCaller(params.claudeAccountId, host)
   if (!operationId) {
     return runLegacyAgentLaunch(params, host)
   }
