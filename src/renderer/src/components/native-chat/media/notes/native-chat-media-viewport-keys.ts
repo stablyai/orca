@@ -150,6 +150,10 @@ export function handleNativeChatMediaEscape(
   }
 ): void {
   event.preventDefault()
+  // Holding Escape to dismiss a note or the list must not also close the viewer.
+  if (event.repeat) {
+    return
+  }
   if (editor.status?.kind === 'error' && editor.status.asking) {
     editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {

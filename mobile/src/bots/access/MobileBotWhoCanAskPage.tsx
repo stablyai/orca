@@ -35,6 +35,7 @@ import type { WhoCanAskConnector } from '../connectors/who-can-ask-connectors'
 import { MobileAccessFixConfirm, MobileBotWhoCanAskEnd } from './MobileBotWhoCanAsk'
 import {
   MobileWhoCanAskAddRow,
+  MobileWhoCanAskOwnerRow,
   MobileWhoCanAskPersonRow,
   MobileWhoCanAskRequestRow,
   MobileWhoCanAskReview,
@@ -50,20 +51,23 @@ function ConnectorPeople(props: {
   connector: WhoCanAskConnector
   members: number
   locked: boolean
-  onRemove: (member: BotMember) => void
+  /** Absent for a teammate: who may ask is the owner's to change. */
+  onRemove?: (member: BotMember) => void
   onAdd: () => void
 }) {
   const t = useMobileTranslation()
-  const { connector } = props
+  const { connector, onRemove } = props
   const cap = Math.min(connector.max, BOT_MAX_MEMBERS - props.members + connector.listed.length)
   const capped = connector.search !== null && connector.listed.length >= cap
-  const note = connector.search
-    ? capped
-      ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })
-      : null
-    : connector.checking
-      ? null
-      : connector.notYet
+  const note = !onRemove
+    ? null
+    : connector.search
+      ? capped
+        ? t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })
+        : null
+      : connector.checking
+        ? null
+        : connector.notYet
   return (
     <View>
       <SectionHeader title={connector.title} />
@@ -73,11 +77,11 @@ function ConnectorPeople(props: {
             key={`${botMemberSource(member)}:${member.workspaceId ?? ''}:${member.id}`}
             member={member}
             busy={props.locked}
-            onRemove={() => props.onRemove(member)}
+            onRemove={onRemove && (() => onRemove(member))}
           />
         ))}
         {/* A list kept only so its people can be removed offers no Add. */}
-        {connector.search || connector.notYet ? (
+        {onRemove && (connector.search || connector.notYet) ? (
           <MobileWhoCanAskAddRow
             disabled={connector.search === null || capped || props.locked}
             onPress={props.onAdd}
@@ -273,9 +277,10 @@ export function MobileBotWhoCanAskPage(props: {
       )
     }
 
-    const requests = props.only ? [] : (access?.requests ?? [])
+    const canChange = !bot.shareViewer
+    const requests = props.only || !canChange ? [] : (access?.requests ?? [])
     const shown = connectors.filter((entry) => !props.only || entry.key === props.only)
-    const outdated = shown.filter((entry) => entry.needsUpdate)
+    const outdated = shown.filter((entry) => canChange && entry.needsUpdate)
     return (
       <>
         <SheetHeader title={t('bots.settings.whoCanAsk', 'Who can ask')} onBack={props.onBack} />
@@ -296,16 +301,26 @@ export function MobileBotWhoCanAskPage(props: {
             ))}
           </SettingsSection>
         ) : null}
+        {canChange ? null : (
+          <>
+            <ListGroup separatorInset={WHO_FACE_INSET}>
+              <MobileWhoCanAskOwnerRow bot={bot} />
+            </ListGroup>
+            {shown.some((entry) => entry.listed.length > 0) ? null : (
+              <SettingsNote>{t('bots.whoCanAsk.ownerOnly', 'Only the owner can ask')}</SettingsNote>
+            )}
+          </>
+        )}
         {shown
-          // One an older computer can't add to is only its people: with none, the update row says it.
-          .filter((entry) => !entry.needsUpdate || entry.listed.length > 0)
+          // One a teammate, or an older computer, can't add to is only its people.
+          .filter((entry) => (canChange && !entry.needsUpdate) || entry.listed.length > 0)
           .map((connector) => (
             <ConnectorPeople
               key={connector.key}
               connector={connector}
               members={bot.members.length}
               locked={props.locked}
-              onRemove={setRemoving}
+              onRemove={canChange ? setRemoving : undefined}
               onAdd={() => setPicking({ key: connector.key, picked: [], confirming: false })}
             />
           ))}
@@ -327,7 +342,7 @@ export function MobileBotWhoCanAskPage(props: {
             />
           </ListGroup>
         ) : null}
-        {props.only ? null : (
+        {props.only || !canChange ? null : (
           <MobileBotWhoCanAskEnd
             bot={bot}
             disabled={props.locked}

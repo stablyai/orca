@@ -17,8 +17,10 @@ export function filterByName<T>(
   query: string,
   name: (item: T) => string
 ): T[] {
-  const needle = query.trim().toLowerCase()
-  return needle ? items.filter((item) => name(item).toLowerCase().includes(needle)) : [...items]
+  const needle = query.trim().normalize('NFC').toLowerCase()
+  return needle
+    ? items.filter((item) => name(item).normalize('NFC').toLowerCase().includes(needle))
+    : [...items]
 }
 
 export function BotPickFilter({
