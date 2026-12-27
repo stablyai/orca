@@ -59,7 +59,7 @@ export function teammateHomeFirst(
         runtimeBotChats(runtime).withChat(teammate.botId, of, async (sessionId) => {
           // A reveal of theirs may have filed a tab meanwhile; theirs then stands.
           if (!runtime.teammateWorkspaceFrames.hasHeldTabs(list)) {
-            await showBotSessionTab(runtime, agent, sessionId)
+            await showBotSessionTab(runtime.parts.chats, agent, sessionId)
           }
         })
       )
