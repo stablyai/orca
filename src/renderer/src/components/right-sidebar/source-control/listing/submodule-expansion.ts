@@ -26,7 +26,8 @@ export type RenderableSourceControlNode = SubmoduleSectionTreeNode | SubmodulePl
 
 export type SubmoduleStatusState =
   | { status: 'loading' }
-  | { status: 'loaded'; entries: GitStatusEntry[]; didHitLimit?: boolean }
+  // `error` marks rows kept beside a failed read.
+  | { status: 'loaded'; entries: GitStatusEntry[]; didHitLimit?: boolean; error?: string }
   | { status: 'error'; error: string }
 
 export function getSubmoduleExpansionKey(
@@ -166,7 +167,7 @@ export function injectExpandedSubmoduleEntries(
       })
       continue
     }
-    if (state.status === 'error') {
+    if (state.error !== undefined) {
       result.push({
         type: 'submodule-placeholder',
         key: `submodule-error::${entry.area}::${submodulePath}`,
@@ -175,6 +176,8 @@ export function injectExpandedSubmoduleEntries(
         state: 'error',
         message: state.error
       })
+    }
+    if (state.status === 'error') {
       continue
     }
     if (state.entries.length === 0) {
@@ -239,7 +242,7 @@ export function injectExpandedSubmoduleRows(
       })
       continue
     }
-    if (state.status === 'error') {
+    if (state.error !== undefined) {
       result.push({
         type: 'submodule-placeholder',
         key: `submodule-error::${node.area}::${submodulePath}`,
@@ -248,6 +251,8 @@ export function injectExpandedSubmoduleRows(
         state: 'error',
         message: state.error
       })
+    }
+    if (state.status === 'error') {
       continue
     }
     if (state.entries.length === 0) {
