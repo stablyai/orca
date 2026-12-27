@@ -6,13 +6,13 @@ import type {
   KiroUsageScope,
   KiroUsageSnapshot
 } from '#shared/agent-usage/analytics/kiro-usage-types'
-import type { UsageStoreHost } from '../usage/usage-store-host'
-import { UsageProviderStoreLifecycle } from '../usage/provider-lifecycle/usage-provider-store-lifecycle'
-import { getUsageRangeCutoff } from '../usage/reporting/range-query/usage-calendar-range'
+import type { UsageStoreHost } from '../usage-store-host'
+import { UsageProviderStoreLifecycle } from '../provider-lifecycle/usage-provider-store-lifecycle'
+import { getUsageRangeCutoff } from '../reporting/range-query/usage-calendar-range'
 import {
   scanKiroUsageFilesViaWorker,
   splitUsageCacheFileViaWorker
-} from '../usage/scan-worker/usage-scan-worker-spawn'
+} from '../scan-worker/usage-scan-worker-spawn'
 import type { KiroUsageDay, KiroUsageSession } from './types'
 
 type State = {

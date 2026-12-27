@@ -1,10 +1,10 @@
-import { scanKiroUsageFiles } from '../../kiro-usage/scanner'
-import type { KiroUsageFile } from '../../kiro-usage/types'
 import { parentPort } from 'node:worker_threads'
 import { scanClaudeUsageFiles } from '../../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
+import { scanKiroUsageFiles } from '../kiro/scanner'
+import type { KiroUsageFile } from '../kiro/types'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {

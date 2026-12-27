@@ -4,16 +4,16 @@ import { join } from 'node:path'
 import { resolveKiroHomeDir } from '#shared/agent-launch/environment/kiro-home'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { extractString } from '#shared/text/trimmed-string'
-import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
-import { arrayValue, asRecord, firstString } from '../ai-vault/parsing/session-record-fields'
+import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
+import { arrayValue, asRecord, firstString } from '../../ai-vault/parsing/session-record-fields'
 import {
   kiroV3ManifestCwd,
   kiroV3SessionDirectoryPredicate
-} from '../ai-vault/scanners/kiro/kiro-v3-layout'
-import type { UsageScanWorktreeRef } from '../usage/provider-lifecycle/usage-provider-contract'
-import { visitJsonlLinesFromOffset } from '../usage/source-input/jsonl/jsonl-line-offsets'
-import { attributeUsageEvent } from '../usage/worktree-attribution/usage-event-attribution'
-import { createUsageWorktreeResolver } from '../usage/worktree-attribution/usage-worktree-resolver'
+} from '../../ai-vault/scanners/kiro/kiro-v3-layout'
+import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
+import { visitJsonlLinesFromOffset } from '../source-input/jsonl/jsonl-line-offsets'
+import { attributeUsageEvent } from '../worktree-attribution/usage-event-attribution'
+import { createUsageWorktreeResolver } from '../worktree-attribution/usage-worktree-resolver'
 import type { KiroUsageDay, KiroUsageFile } from './types'
 
 type Turn = KiroUsageFile['turns'][number]
