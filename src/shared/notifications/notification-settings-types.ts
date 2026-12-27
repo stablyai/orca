@@ -62,7 +62,11 @@ export function getEffectiveNotificationSoundId(
 /** Main asks the trusted renderer to play a sound it muted a banner for. */
 export { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from './notification-channels'
 
-export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 'test'
+export type NotificationEventSource =
+  | 'agent-task-complete'
+  | 'terminal-bell'
+  | 'calendar-reminder'
+  | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
   paneKey: string
@@ -140,6 +144,10 @@ export type NotificationDispatchRequest = {
   mobileDeliveredByHost?: boolean
   /** A prompt the user has on screen: with suppressWhenFocused off it still alerts until answered. */
   viewedPrompt?: true
+  /** Title for local calendar to-do reminder desktop notifications. */
+  reminderTitle?: string
+  /** Body copy for local calendar to-do reminder desktop notifications. */
+  reminderBody?: string
 }
 
 export type NotificationDispatchResult = {

@@ -58,6 +58,16 @@ export function buildNotificationOptions(
     }
   }
 
+  if (args.source === 'calendar-reminder') {
+    const title =
+      normalizeNotificationText(args.reminderTitle, NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH) ||
+      translate('railCalendar.reminder.defaultTitle', 'Calendar reminder')
+    const body =
+      normalizeNotificationText(args.reminderBody, NOTIFICATION_BODY_PREVIEW_MAX_LENGTH) ||
+      translate('railCalendar.reminder.defaultBody', 'A scheduled personal to-do is due now.')
+    return { title, body }
+  }
+
   const richOptions = buildAgentTaskCompleteNotificationOptions(args, translate)
   if (richOptions) {
     return richOptions

@@ -54,6 +54,9 @@ function applyMainWindowViewRequest(
     case 'plugins':
       store.openPluginsPage()
       return
+    case 'calendar':
+      store.openCalendarPage()
+      return
     case 'activity':
       store.openActivityPage()
       return

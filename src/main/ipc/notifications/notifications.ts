@@ -2,14 +2,14 @@ import { BaseWindow, Notification, ipcMain, powerMonitor } from 'electron'
 import { readDesktopAwayState } from '../../notifications/desktop-away-state'
 import { closeDesktopNotification } from '../../notifications/desktop-notification'
 import type { Store } from '../../persistence/loading-store/store'
-import type {
-  NotificationAttentionAcknowledgement,
-  NotificationDismissResult,
-  NotificationDispatchRequest,
-  NotificationDispatchResult,
-  StructuredNotificationRead
+import {
+  isNotificationAttentionAcknowledgement,
+  type NotificationAttentionAcknowledgement,
+  type NotificationDismissResult,
+  type NotificationDispatchRequest,
+  type NotificationDispatchResult,
+  type StructuredNotificationRead
 } from '../../../shared/notifications/notification-settings-types'
-import { isNotificationAttentionAcknowledgement } from '../../../shared/notifications/notification-settings-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setTrayAttention } from '../../tray/system-tray'
 import {
@@ -208,6 +208,7 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
           const botLookup = createBotLookupIndex(() => store.getBots())
           return createService({
             readNotificationSettings: () => store.getSettings().notifications,
+            isCalendarReminderEnabled: () => store.getSettings().showCalendarButton === true,
             findActiveWindow: (request) => findNotificationTargetWindow(request, runtime),
             isWindowVisible: isMainWindowVisible,
             isAppFocused: () => BaseWindow.getFocusedWindow() !== null,
@@ -285,7 +286,6 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
   registerStructuredPromptSettleHandlers(runtime, (paneKey) =>
     retireAnnouncements(announced.takeViewedPrompts(paneKey))
   )
-
   ipcMain.removeHandler('notifications:dispatch')
   ipcMain.handle(
     'notifications:dispatch',
@@ -302,14 +302,12 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
       return deliveryService.dispatch(scopeNotificationRequestToOwner(event.sender, args, runtime))
     }
   )
-
   ipcMain.removeHandler('notifications:resolveSoundPath')
   ipcMain.removeHandler('notifications:loadSound')
   registerLazyIpcHandleGroup(
     ['notifications:resolveSoundPath', 'notifications:loadSound'],
     async (ipc) => {
-      const { registerNotificationSoundHandlers } = await import('./notification-sound-ipc')
-      registerNotificationSoundHandlers(store, ipc)
+      ;(await import('./notification-sound-ipc')).registerNotificationSoundHandlers(store, ipc)
     }
   )
 }
