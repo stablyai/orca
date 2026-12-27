@@ -12,6 +12,15 @@ import {
   type BotItemQuestionShape
 } from './bot-item-ask'
 import { botItemCommentImages } from './bot-items'
+import {
+  botItemGatheredNotes,
+  botItemWithNotes,
+  botItemWordsAndNotes
+} from './bot-item-answer-mentions'
+import {
+  splitAgentReferenceNotes,
+  type SentAgentMention
+} from '../../orchestration/mailbox/orchestration-agent-reference'
 import { stripSentImagePromptMarkers } from '../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 
 type NamedAnswerLine = { lineIndex: number; head: string; words: string }
@@ -86,12 +95,17 @@ function answerLines(
     .join('\n')
 }
 
-/** One comment for a set of answers, in the ask's order. A bare "Question →" reserves an unanswered
+/** One comment for a set of answers, in the ask's order, their mentions' notes after them. A bare "Question →" reserves an unanswered
  *  question's position when its heading matches a later answered question's. */
 export function botItemAnswersText(
   shape: BotItemQuestionShape,
   answers: readonly (string | null)[]
 ): string {
+  const { words, notes } = botItemGatheredNotes(answers)
+  return botItemWithNotes(namedLines(shape, words), notes)
+}
+
+function namedLines(shape: BotItemQuestionShape, answers: readonly (string | null)[]): string {
   const leads = shape.decisions.map((decision) => botItemQuestionLine(decision.question))
   return answerLines(shape, answers, (index) =>
     leads.some((lead, at) => at > index && lead === leads[index] && Boolean(answers[at]?.trim()))
@@ -100,13 +114,14 @@ export function botItemAnswersText(
 
 /** What an owner's comment answered on one question line, for its "Question → answer" look: the quick
  *  replies it picked (`picked`), its words for that line, or all its words; null for a recorded
- *  answer's words. */
+ *  answer's words. `mentions`: the chats and terminals the comment names, their notes left out. */
 export function botItemAnswer(
   shape: BotItemQuestionShape,
   index: number,
   reply: Record<string, unknown>
-): { words: string; picked: boolean } | null {
-  const text = typeof reply.text === 'string' ? reply.text.trim() : ''
+): { words: string; picked: boolean; mentions?: SentAgentMention[] } | null {
+  const sent = splitAgentReferenceNotes(typeof reply.text === 'string' ? reply.text.trim() : '')
+  const text = sent?.body.trim() ?? (typeof reply.text === 'string' ? reply.text.trim() : '')
   const recorded = Array.isArray(reply.decisions)
   const line = recorded ? null : botItemNamedAnswerLines(shape, text)[index]
   const ownReply = line ? { ...reply, text: `${line.head} ${line.words}`.trim() } : reply
@@ -127,7 +142,8 @@ export function botItemAnswer(
   // Its images show on its own card, so the [Image #N] its send wrote go; an image alone keeps its mark.
   return {
     words: stripSentImagePromptMarkers(words, botItemCommentImages(reply).length).trim() || words,
-    picked: false
+    picked: false,
+    ...(sent ? { mentions: sent.mentions } : {})
   }
 }
 
@@ -174,24 +190,30 @@ export function botItemRideAlongText(
   picks: readonly (string | null)[],
   text: string
 ): string {
-  const words = text.split('\n').map((line) => {
+  const gathered = botItemGatheredNotes([...picks, text])
+  const own = gathered.words.at(-1) ?? ''
+  const words = own.split('\n').map((line) => {
     let quoted = line
     while (botItemLineHeads(shape, quoted.trim()).some(Boolean)) {
       quoted = `> ${quoted}`
     }
     return quoted
   })
-  const answered = botItemAnswersText(shape, picks)
-  return answered ? `${answered}\n${words.join('\n')}` : words.join('\n')
+  const answered = namedLines(shape, gathered.words.slice(0, -1))
+  return botItemWithNotes(
+    answered ? `${answered}\n${words.join('\n')}` : words.join('\n'),
+    gathered.notes
+  )
 }
 
 /** A comment's own words beside its "Question → answer" lines for the lines it `answered`, which read
  *  on the ask's lines (a ride-along comment); null when it holds no other words or answers none. */
 export function botItemWordsBesideAnswers(
   shape: BotItemQuestionShape,
-  text: string,
+  sent: string,
   answered: readonly boolean[]
 ): string | null {
+  const { words: text, notes } = botItemWordsAndNotes(sent)
   const named = botItemNamedAnswerLines(shape, text)
   // A bare "Question →" only reserves its place for a later answered line with the same heading.
   const reserves = (index: number): boolean =>
@@ -212,5 +234,7 @@ export function botItemWordsBesideAnswers(
     .filter((_, at) => !taken.has(at))
     .join('\n')
     .trim()
-  return rest || null
+  // The notes of what the lines mention stay with the lines.
+  const own = notes.filter((note) => splitAgentReferenceNotes(botItemWithNotes(rest, [note])))
+  return rest ? botItemWithNotes(rest, own) : null
 }

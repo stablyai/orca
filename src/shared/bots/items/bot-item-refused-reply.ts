@@ -1,5 +1,6 @@
 // What an item reply the host refused as replaced gives back to the comment box, on desktop and phone.
 import { botItemAnswersText } from './bot-item-answer-lines'
+import { botItemGatheredNotes, botItemWithNotes } from './bot-item-answer-mentions'
 import { botItemHeldAnswerWas, readBotItemHeldAnswers } from './bot-item-held-answers'
 import type { BotItemPendingIntent } from './bot-item-pending-comments'
 
@@ -29,5 +30,6 @@ export function botItemRefusedReplyText(
     return text
   }
   const rest = prefix ? original.slice(prefix.length).replace(/^\n/, '') : original
-  return [...unheld, rest].filter((part) => part.trim()).join('\n')
+  const { words, notes } = botItemGatheredNotes([...unheld, rest])
+  return botItemWithNotes(words.filter((part) => part?.trim()).join('\n'), notes)
 }

@@ -6,7 +6,7 @@ import { AgentReferencePillContent } from '../composer/editor/native-chat-agent-
 import {
   wholeMentionIndex,
   type SentAgentMention
-} from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+} from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatVisualOwner } from '../media/visuals/native-chat-visual-owner'
 import { openSentAgentMention } from './open-sent-agent-mention'

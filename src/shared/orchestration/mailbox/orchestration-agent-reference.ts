@@ -34,6 +34,11 @@ export function printableAgentLabel(label: string): string {
     .join('')
 }
 
+/** A name as a note and its `@name` write it. */
+export function framedAgentLabel(label: string): string {
+  return printableAgentLabel(label).replace(/[\\"[\]]/g, '\\$&') || 'Agent'
+}
+
 // Every printed reference carries this; a draft without it holds no agent reference.
 const AGENT_REFERENCE_MARK = ' (Orca agent '
 
@@ -70,6 +75,8 @@ export type SentAgentMention = {
   label: string
   kind: AgentReferenceKind | null
   address: string
+  /** A terminal note's agent session address. */
+  session?: string
 }
 
 /** The mention of a note exactly as agentReferenceNote writes it, with the label as the note frames it. */
@@ -86,7 +93,12 @@ function noteMention(note: string): { framed: string; mention: SentAgentMention 
   // The note escapes `\ " [ ]` as Markdown does; the shown label has no escapes.
   return {
     framed: head[2],
-    mention: { label: head[2].replace(/\\(.)/g, '$1'), kind, address: head[3] }
+    mention: {
+      label: head[2].replace(/\\(.)/g, '$1'),
+      kind,
+      address: head[3],
+      ...(session ? { session } : {})
+    }
   }
 }
 

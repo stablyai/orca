@@ -41,7 +41,7 @@ import type { deriveNativeChatRowContent } from '../../../../../../shared/native
 import {
   splitAgentReferenceNotes,
   type SentAgentMention
-} from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+} from '#shared/orchestration/mailbox/orchestration-agent-reference'
 
 const USER_META_REVEAL =
   'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'

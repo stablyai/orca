@@ -16,6 +16,7 @@ import {
   botItemNamedAnswers,
   botItemRideAlongText
 } from './bot-item-answer-lines'
+import { botItemPlainWords, botItemWordsAndNotes } from './bot-item-answer-mentions'
 import { botItemCommentFiles } from './bot-item-comment-files'
 import { BOT_ITEM_LIMITS, type BotItemCommentSkill } from './bot-items'
 import type { BotItemPendingIntent } from './bot-item-pending-comments'
@@ -87,7 +88,8 @@ export function writeBotItemHeldAnswers(
 
 /** The same answer as the words a send gave its line, whatever number its images took there. */
 export function botItemHeldAnswerWas(answer: BotItemHeldAnswer | null, sent: string): boolean {
-  const plain = (words: string) => stripImagePromptMarker(words).replace(/\s+/g, ' ').trim()
+  const plain = (words: string) =>
+    stripImagePromptMarker(botItemWordsAndNotes(words).words).replace(/\s+/g, ' ').trim()
   return answer !== null && plain(answer.words) === plain(sent)
 }
 
@@ -186,13 +188,13 @@ export function botItemLoneCommentOverLimit(
   return over && { ...over, alone: true }
 }
 
-/** A held answer as its folded line reads: the words without its image marks or file pills, which
- *  show as themselves beside them. */
+/** A held answer as its folded line reads: the words, mentions by name, without its image marks or
+ *  file pills, which show as themselves beside them. */
 export function botItemHeldAnswerShown(answer: BotItemHeldAnswer): {
   words: string
   files: string[]
 } {
-  const { words, files } = botItemCommentFiles(answer.words)
+  const { words, files } = botItemCommentFiles(botItemPlainWords(answer.words))
   const shown = stripSentImagePromptMarkers(words, answer.images.length)
   return { words: shown.replace(/\s+/g, ' ').trim(), files }
 }

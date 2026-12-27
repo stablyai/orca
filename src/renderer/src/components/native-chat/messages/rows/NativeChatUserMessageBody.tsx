@@ -10,7 +10,7 @@ import {
   NativeChatTextAttachments
 } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
-import type { SentAgentMention } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { SentAgentMention } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { nativeChatAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 

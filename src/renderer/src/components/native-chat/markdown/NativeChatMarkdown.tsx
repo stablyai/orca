@@ -59,7 +59,7 @@ import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-pe
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import { NativeChatMarkdownImageFallback } from './NativeChatMarkdownImageFallback'
 import { withNativeChatAgentMentions } from './native-chat-agent-mentions'
-import type { SentAgentMention } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { SentAgentMention } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { renderNativeChatFindDrawnSource } from '../viewport/find/NativeChatFindDrawnSource'
 import './native-chat-markdown.css'
 

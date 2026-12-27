@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentConversationRow } from '../../../../../../shared/agent-conversations/agent-conversation-contracts'
-import type { RuntimeTerminalSummary } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/chat-pane-address'
+import type { AgentConversationRow } from '#shared/agent-conversations/agent-conversation-contracts'
+import type { RuntimeTerminalSummary } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import {
   hostSessionMentions,
   rankHostSessionMentions,

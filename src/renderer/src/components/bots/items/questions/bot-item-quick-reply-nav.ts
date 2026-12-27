@@ -1,7 +1,17 @@
 import { useEffect, useEffectEvent } from 'react'
-import { focusAtEnd, isEditableTarget } from '@/lib/text-input/focus/editable-target'
+import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { BotItemQuickReply } from '../../../../../../shared/bots/items/bot-item-ask'
+import type { NativeChatComposerInput } from '../../../native-chat/composer/editor/native-chat-composer-input'
+
+/** Focus Other… with the caret after its words. */
+export function focusBotItemOther(field: NativeChatComposerInput | null): void {
+  if (field) {
+    field.focus()
+    field.setSelectionRange(field.value.length, field.value.length)
+    field.scrollCaretIntoView?.()
+  }
+}
 
 export function stepQuickReplyOptionFocus({
   event,
@@ -12,7 +22,7 @@ export function stepQuickReplyOptionFocus({
   event: KeyboardEvent
   isMac: boolean
   optionButtons: readonly (HTMLButtonElement | null)[]
-  otherField: HTMLTextAreaElement | null
+  otherField: NativeChatComposerInput | null
 }): boolean {
   const isArrow = event.key === 'ArrowUp' || event.key === 'ArrowDown'
   const isModOnly =
@@ -22,12 +32,13 @@ export function stepQuickReplyOptionFocus({
   if (!isArrow || !isModOnly || optionButtons.length === 0) {
     return false
   }
-  if (isEditableTarget(event.target) && event.target !== otherField) {
+  const inOther = event.target instanceof Node && otherField?.contains?.(event.target) === true
+  if (isEditableTarget(event.target) && !inOther) {
     return false
   }
   const direction = event.key === 'ArrowDown' ? 1 : -1
   // On macOS, let native Cmd+Up/Down jump to start/end of non-empty text before stepping out.
-  if (event.target === otherField && otherField && isMac && otherField.value.length > 0) {
+  if (inOther && otherField && isMac && otherField.value.length > 0) {
     const atBoundary =
       direction < 0
         ? otherField.selectionStart === 0 && otherField.selectionEnd === 0
@@ -37,7 +48,7 @@ export function stepQuickReplyOptionFocus({
       return false
     }
   }
-  const stops: (HTMLButtonElement | HTMLTextAreaElement)[] = []
+  const stops: (HTMLButtonElement | NativeChatComposerInput)[] = []
   for (const button of optionButtons) {
     if (button && !button.disabled) {
       stops.push(button)
@@ -47,14 +58,14 @@ export function stepQuickReplyOptionFocus({
     stops.push(otherField)
   }
   const active = document.activeElement
-  if (stops.length === 0 || (stops.length === 1 && stops[0] === active)) {
+  const currentIndex = stops.findIndex(
+    (stop) =>
+      stop === active || (!(stop instanceof HTMLButtonElement) && stop.contains?.(active) === true)
+  )
+  if (stops.length === 0 || (stops.length === 1 && currentIndex === 0)) {
     return false
   }
   event.preventDefault()
-  const currentIndex =
-    active instanceof HTMLButtonElement || active instanceof HTMLTextAreaElement
-      ? stops.indexOf(active)
-      : -1
   const nextIndex =
     currentIndex === -1
       ? direction > 0
@@ -62,9 +73,8 @@ export function stepQuickReplyOptionFocus({
         : stops.length - 1
       : (currentIndex + direction + stops.length) % stops.length
   const target = stops[nextIndex]!
-  if (target === otherField) {
-    focusAtEnd(otherField, { preventScroll: true })
-    otherField.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  if (!(target instanceof HTMLButtonElement)) {
+    focusBotItemOther(target)
   } else {
     target.focus({ preventScroll: true })
     target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -83,7 +93,7 @@ export function useQuickReplyPaneKeys({
 }: {
   rows: React.RefObject<HTMLDivElement | null>
   optionButtons: React.RefObject<(HTMLButtonElement | null)[]>
-  field: React.RefObject<HTMLTextAreaElement | null>
+  field: React.RefObject<NativeChatComposerInput | null>
   isMac: boolean
   replies: readonly BotItemQuickReply[]
   onPick: (reply: BotItemQuickReply) => void
@@ -138,7 +148,7 @@ export function useQuickReplyPaneKeys({
       if (replies.length === 0) {
         onAnswerInBox('')
       } else {
-        focusAtEnd(field.current)
+        focusBotItemOther(field.current)
       }
     }
   })

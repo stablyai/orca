@@ -1,11 +1,12 @@
 // What the item view does to its comment box from outside it: focus it, type or put words in it, or
 // put a held answer back in it with its images and skills.
 import { useImperativeHandle, useLayoutEffect, type Ref, type RefObject } from 'react'
-import type { BotItemHeldAnswer } from '../../../../../../shared/bots/items/bot-item-held-answers'
+import { botItemHeldAnswer, type BotItemHeldAnswer } from '#shared/bots/items/bot-item-held-answers'
+import { splitAgentReferenceNotes } from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import type { NativeChatComposerInput } from '../../../native-chat/composer/editor/native-chat-composer-input'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
-import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
-import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { insertNativeChatComposerDraftText } from '../../../../store/native-chat/drafts/native-chat-composer-draft-insertion'
+import { readNativeChatComposerDraft } from '../../../../store/native-chat/drafts/native-chat-composer-draft-store'
 import { registerDictationComposerTarget } from '../../../dictation/dictation-insertion-target'
 import { composerQuoteTarget } from '../../../native-chat/selection-quotes/NativeChatSelectionQuote'
 import type { BotItemReplyMark } from './BotItemReplyingTo'
@@ -35,6 +36,7 @@ export function useBotItemCommentBoxHandle(
   ref: Ref<BotItemCommentBoxHandle> | undefined,
   {
     scopeKey,
+    mentionHostKey,
     box,
     input,
     field,
@@ -45,6 +47,8 @@ export function useBotItemCommentBoxHandle(
     holdEscape
   }: {
     scopeKey: string
+    /** The host the box's mentioned chats and terminals are on. */
+    mentionHostKey: string
     box: RefObject<HTMLDivElement | null>
     /** The editor's input, read when a handle method runs. */
     input: () => NativeChatComposerInput | null
@@ -104,7 +108,11 @@ export function useBotItemCommentBoxHandle(
     answer: (words) => {
       reply.show()
       composer.current?.focus({ caretAtEnd: true, glow: true })
-      if (words) {
+      if (words && splitAgentReferenceNotes(words)) {
+        // Its mentions come back as chips; typed in, their notes would read as text.
+        returnBotItemHeldAnswer(scopeKey, botItemHeldAnswer(words), mentionHostKey)
+        show(readNativeChatComposerDraft(scopeKey).text, false)
+      } else if (words) {
         // Typed in after the box's words, not rewritten, so its picked skills and files stay.
         const current = input()?.value ?? readNativeChatComposerDraft(scopeKey).text
         const gap = current && !/\s$/.test(current) ? ' ' : ''
@@ -116,7 +124,7 @@ export function useBotItemCommentBoxHandle(
       show(`${text} `, plain)
     },
     restore: (answer, plain) => {
-      const saved = returnBotItemHeldAnswer(scopeKey, answer)
+      const saved = returnBotItemHeldAnswer(scopeKey, answer, mentionHostKey)
       // The editor takes the store's draft whole, its image and skill pills too.
       show(readNativeChatComposerDraft(scopeKey).text, plain)
       return saved

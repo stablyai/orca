@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest'
+import { botItemAnswer } from './bot-item-answer-lines'
 import type { BotItemQuestionShape } from './bot-item-ask'
 import {
   botItemHeldAnswer,
@@ -87,4 +88,27 @@ it('clears on delivery only the lines still holding what was sent, and lines of 
       answers: [null, 'changed since']
     })
   ).toBe(writeBotItemHeldAnswers(shape, [null, null, botItemHeldAnswer('appended later')]))
+})
+
+it("sends mentioned chats' notes once, after every line, and reads each line back without them", () => {
+  const note = (name: string, id: string) =>
+    `[Orca chat "${name}": orca_session_id:${id} — read it with orca agent read orca_session_id:${id}, and message it with orca orchestration send --to orca_session_id:${id} --subject '<topic>' --body '<message>']`
+  const release = note('Release', 'chat_aaaaaaaa')
+  const review = note('Review', 'chat_bbbbbbbb')
+  const stored = writeBotItemHeldAnswers(shape, [
+    botItemHeldAnswer(`ask @Release\n\n${release}`),
+    botItemHeldAnswer('Yes'),
+    botItemHeldAnswer(`@Release or @Review\n\n${release}\n${review}`)
+  ])
+  const held = readBotItemHeldAnswers(shape, stored)
+  const { text, answers } = botItemHeldAnswersComment(shape, held)
+  expect(text).toBe(
+    `Which hosts? → ask @Release\nGo ahead? → Yes\nAnything else? → @Release or @Review\n\n${release}\n${review}`
+  )
+  expect(shape.decisions.map((_, index) => botItemAnswer(shape, index, { text })?.words)).toEqual([
+    'ask @Release',
+    'Yes',
+    '@Release or @Review'
+  ])
+  expect(botItemHeldAnswersAfterDelivery(stored, { askId: 'e1', shape, answers })).toBe('')
 })

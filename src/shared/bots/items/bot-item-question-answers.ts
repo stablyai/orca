@@ -6,6 +6,7 @@
 // item leaves Needs you without an answer. A later ask replaces an earlier one's open lines, and an
 // answer sent with the rest skipped ("send anyway") closes its ask's.
 import { botItemNamedAnswers } from './bot-item-answer-lines'
+import { botItemWordsAndNotes } from './bot-item-answer-mentions'
 import {
   botItemIsQuickReplyText,
   botItemQuestionLeads,
@@ -76,7 +77,9 @@ function recordedLines(data: Record<string, unknown>, count: number): number[] |
 /** Every line answers a question the item's asks asked ("Question → answer"): such a comment never
  *  answers a line by order (answers held for an earlier ask, sent after the agent asked again). */
 function answersAskedQuestions(text: string, asked: ReadonlySet<string>): boolean {
-  const lines = text.split('\n').filter((line) => line.trim())
+  const lines = botItemWordsAndNotes(text)
+    .words.split('\n')
+    .filter((line) => line.trim())
   return (
     lines.length > 0 &&
     lines.every((line) => [...asked].some((question) => line.trim().startsWith(`${question} →`)))

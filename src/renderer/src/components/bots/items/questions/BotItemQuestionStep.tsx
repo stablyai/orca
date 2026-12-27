@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
+import type { Bot } from '#shared/bot-types'
 import {
   botItemPicksText,
   botItemQuestionLine,
@@ -88,6 +89,7 @@ function focusInView(node: HTMLElement | null | undefined): void {
 const EMPTY_CHECKS: ReadonlySet<string> = new Set()
 
 export function BotItemQuestionStep({
+  bot,
   shape,
   answered,
   steps,
@@ -98,6 +100,7 @@ export function BotItemQuestionStep({
   onChecksChange,
   onDropLine
 }: {
+  bot: Bot
   shape: BotItemQuestionShape
   /** Per line, the words a posted comment, or a send on its way, answered it with. */
   answered: readonly (string | null)[]
@@ -161,9 +164,9 @@ export function BotItemQuestionStep({
       (!shownMulti ? rows.current?.querySelector<HTMLElement>('[aria-pressed="true"]') : null) ??
         (reopened === null || shownMulti
           ? null
-          : rows.current?.querySelector<HTMLElement>('textarea')) ??
+          : rows.current?.querySelector<HTMLElement>('[data-native-chat-prompt-editor]')) ??
         rows.current?.querySelector<HTMLElement>(
-          'button:not(:disabled), textarea:not(:disabled)'
+          'button:not(:disabled), [data-native-chat-prompt-editor]'
         ) ??
         fallback
     )
@@ -343,6 +346,7 @@ export function BotItemQuestionStep({
           </div>
           <BotItemQuickReplyRows
             key={shown}
+            bot={bot}
             rowsRef={rows}
             question={shownDecision.question}
             quickReplies={shownDecision.replies}

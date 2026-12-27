@@ -4,10 +4,10 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getRuntimeTargetForWorktreeOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
-import { findBotByWorkspace } from '@/components/bots/workspaces/bot-workspace'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
-import type { AgentListResult } from '../../../../../../shared/agent-conversations/agent-conversation-contracts'
-import type { RuntimeTerminalListResult } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { AgentListResult } from '#shared/agent-conversations/agent-conversation-contracts'
+import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { NativeChatMentionFiles } from './use-native-chat-mention-files'
 import {
   hostSessionMentions,

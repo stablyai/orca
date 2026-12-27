@@ -15,7 +15,12 @@ describe('splitAgentReferenceNotes', () => {
       body: '@Chat @Agent @Shell @Crew (2)',
       mentions: [
         { label: 'Chat', kind: 'chat', address: 'orca_session_id:chat_aaaaaaaa' },
-        { label: 'Agent', kind: 'terminal', address: 'term_a1' },
+        {
+          label: 'Agent',
+          kind: 'terminal',
+          address: 'term_a1',
+          session: 'orca_session_id:term_bbbbbbbb'
+        },
         { label: 'Shell', kind: 'terminal', address: 'term_b2' },
         { label: 'Crew (2)', kind: null, address: 'dispatch:ctx_second' }
       ]

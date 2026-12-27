@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { agentReferenceToken } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import { restoreNativeChatAgentReferences } from '@/store/native-chat/drafts/native-chat-agent-reference-restore'
+import {
+  agentReferenceToken,
+  splitAgentReferenceNotes
+} from '#shared/orchestration/mailbox/orchestration-agent-reference'
 import { serializeNativeChatAgentReferences } from './native-chat-agent-reference-send'
 
 const chip = (label: string, address: string, kind?: string) => ({
@@ -80,5 +85,23 @@ describe('serializeNativeChatAgentReferences', () => {
         '[Orca terminal "codex": term_codex — read it with orca terminal read --terminal term_codex, and type into it with orca terminal send --terminal term_codex --text \'<text>\' --enter]'
       ].join('\n')
     )
+  })
+})
+
+describe('restoreNativeChatAgentReferences', () => {
+  it('sends the same words again once a sent answer is a draft again', () => {
+    const chat = 'orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595'
+    const sent = [
+      'ask @Plan or @Plan \\[v2\\], not @Planner',
+      '',
+      `[Orca chat "Plan": ${chat} — read it with orca agent read ${chat}, and message it with orca orchestration send --to ${chat} --subject '<topic>' --body '<message>']`,
+      `[Orca terminal "Plan \\[v2\\]": term_dev — read it with orca terminal read --terminal term_dev, page its agent's transcript with orca agent read ${chat}, and type into it with orca terminal send --terminal term_dev --text '<text>' --enter]`
+    ].join('\n')
+    const { body, mentions } = splitAgentReferenceNotes(sent)!
+    const draft = restoreNativeChatAgentReferences(promptTextContent(body), mentions, 'local')
+    expect(draft.text).toBe(
+      `ask @Plan (Orca agent ${chat}) or @Plan [v2] (Orca agent term_dev), not @Planner`
+    )
+    expect(serializeNativeChatAgentReferences(draft.text, draft.document)).toBe(sent)
   })
 })
