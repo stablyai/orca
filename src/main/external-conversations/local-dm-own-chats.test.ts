@@ -1,426 +1,31 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
-import type {
-  AgentJournalMessageItem,
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { runtimeLarkOwnerDmChats } from '../runtime/integrations/lark-owner-dm-chats'
 import type { Bot } from '../../shared/bot-types'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botConversations } from '../bots/chats/bot-conversations'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
-import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { FakeLarkServer } from '../lark/__tests__/fake-lark-server'
 import { LarkCredentialStore } from '../lark/lark-credential-store'
 import { LarkHostService } from '../lark/lark-host-service'
 import { larkConversationExternalId } from '../lark/lark-message-text'
 import { LarkRestClient } from '../lark/lark-rest-client'
 import { LarkStateStore } from '../lark/lark-state-store'
-import { ensureAgentSessionAttachmentClaimTables } from '../native-chat/agent-session-attachments/agent-session-attachment-claims'
-import {
-  enqueueFilledJournalConnectorReply,
-  fillJournalConnectorReplies,
-  sentJournalConnectorReplies
-} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies'
-import {
-  readJournalConnectorReplies,
-  readOwedJournalConnectorReplies
-} from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
-import { readJournalDomainDispatchItem } from '../native-chat/agent-session-journal/dispatch/journal-domain-dispatch-placement'
-import { migrateJournalDomainSchema } from '../native-chat/agent-session-journal/database/journal-domain-schema'
-import { applyJournalDomainSubmission } from '../native-chat/agent-session-journal/journal-domain-submission-admission'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import '../runtime/orchestration/db/contract-constants'
 import '../runtime/orchestration/db/dispatch-row-writer'
 import '../runtime/orchestration/db/messages/mailbox-routing-page'
-import { structuredMailMessage } from '../runtime/orchestration/mailbox/structured-mail/structured-mail-source'
-import Database from '../sqlite/sync-database'
-import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
-import { DeliveryReceipts } from './external-conversation-delivery-receipts'
-import type { ExternalConversationHost } from './external-conversation-host'
-import {
-  chatMailPlace,
-  findLink,
-  type ExternalConversationLinkStore
-} from './external-conversation-links'
-import { conversationReplyFill } from './external-conversation-reply-fill'
-import { ExternalConversationSeam } from './external-conversation-seam'
-import { LocalTurnReplyQueue } from './local-turn-reply-queue'
-// Loaded up front: the code under test imports it lazily, and a cold load outlasts the wait.
-import '../telegram/telegram-host-service'
+import { findLink } from './external-conversation-links'
 
-vi.mock('../imessage/imessage-switch', () => ({ requireIMessageHost: () => {} }))
+import { createRealSeamHarness, HOME_CHAT_ID } from './local-dm-own-chats.test-fixture'
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
-const BASE_NOW = 1_700_000_000_000
 const FOLDER_ID = 'folder-scout'
 const WORKTREE_ID = folderWorkspaceKey(FOLDER_ID)
-const HOME_CHAT_ID = testOrcaSessionId('00000000')
 const LARK_APP_ID = 'cli_a1b2c3d4e5f69901'
 
 const scoutBot = (members: Bot['members'] = []) =>
   makeTestBot({ id: 'bot-scout', name: 'Scout', folderWorkspaceId: FOLDER_ID, members })
-
-type CompletionListener = Parameters<ConversationChat['subscribeTurnCompletions']>[0]
-
-function createRealSeamHarness(bot: Bot, onFilled: () => void) {
-  const dir = mkdtempSync(join(tmpdir(), 'orca-local-dm-'))
-  const journalPath = join(dir, 'journal.db')
-  const openJournalDb = () => {
-    const db = new Database(journalPath)
-    migrateJournalDomainSchema(db)
-    ensureAgentSessionAttachmentClaimTables(db)
-    return db
-  }
-  let journalDb = openJournalDb()
-  const orchDb = new OrchestrationDb(':memory:')
-  let nowMs = BASE_NOW
-  let nextChatSeq = 1
-  let nextTurnSeq = 1
-  type SessionState = {
-    items: AgentJournalRenderItem[]
-    submissions: AgentJournalSubmission[]
-    seq: number
-    lastMessageId?: string
-  }
-  const sessions = new Map<string, SessionState>()
-  const ensureSession = (sessionId: string): SessionState => {
-    let state = sessions.get(sessionId)
-    if (!state) {
-      state = { items: [], submissions: [], seq: 1 }
-      sessions.set(sessionId, state)
-      journalDb
-        .prepare(
-          "INSERT OR IGNORE INTO journal_chat_state(workspace_id,session_id,epoch,last_sequence,highest_fence) VALUES(?, ?, 'e1', 1, 1)"
-        )
-        .run(WORKTREE_ID, sessionId)
-    }
-    return state
-  }
-  ensureSession(HOME_CHAT_ID)
-
-  let folderRecord: { id: string; externalConversations?: ExternalConversationLink[] } = {
-    id: FOLDER_ID,
-    externalConversations: []
-  }
-  const store: ExternalConversationLinkStore = {
-    getWorktreeMeta: () => undefined,
-    setWorktreeMeta: () => {},
-    getRepos: () => [],
-    getAllWorktreeMeta: () => ({}),
-    getFolderWorkspaces: () => [folderRecord],
-    getFolderWorkspace: (id) => (id === FOLDER_ID ? folderRecord : undefined),
-    updateFolderWorkspace: (id, patch) => {
-      folderRecord = id === FOLDER_ID ? { ...folderRecord, ...patch } : folderRecord
-    }
-  }
-
-  const replyJournal: ConnectorReplyJournal = {
-    read: async (id) =>
-      readJournalConnectorReplies(journalDb).filter((r) => id === undefined || r.sessionId === id),
-    readOwed: async (account, after, limit) =>
-      readOwedJournalConnectorReplies(journalDb, account, after, limit),
-    fillOutcomes: async (fills) => fillJournalConnectorReplies(journalDb, fills, nowMs) > 0,
-    enqueueFilled: async (row) => enqueueFilledJournalConnectorReply(journalDb, row),
-    sent: async (keys) => sentJournalConnectorReplies(journalDb, keys, nowMs)
-  }
-  const waitOwed = (account: string, prose: string) =>
-    vi.waitFor(async () =>
-      expect(
-        (await replyJournal.readOwed(account, null, 20)).some((r) => r.fill?.prose === prose)
-      ).toBe(true)
-    )
-
-  const completionListeners = new Set<CompletionListener>()
-  const admit = (sessionId: string, clientMessageId: string, body: AgentJournalMessageItem) => {
-    const state = ensureSession(sessionId)
-    const epoch = { sessionId, epoch: 'e1' } as const
-    journalDb.exec('BEGIN IMMEDIATE')
-    applyJournalDomainSubmission(
-      journalDb,
-      dir,
-      epoch,
-      {
-        kind: 'submission',
-        input: {
-          clientMessageId,
-          body,
-          payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, body),
-          fence: 1,
-          handoverRecorded: true,
-          origin: 'client',
-          source: { kind: 'user' }
-        }
-      },
-      {
-        identity: {
-          sessionId,
-          workspaceId: WORKTREE_ID,
-          hostId: LOCAL_EXECUTION_HOST_ID,
-          agent: bot.agent,
-          providerHandle: null
-        }
-      },
-      nowMs
-    )
-    journalDb.exec('COMMIT')
-    const item = readJournalDomainDispatchItem(
-      journalDb,
-      epoch,
-      agentJournalSubmissionKey(clientMessageId)
-    )!.item
-    state.items.push(item)
-    state.seq = Math.max(state.seq, item.sequence)
-    state.lastMessageId = clientMessageId
-    const submission: AgentJournalSubmission = {
-      clientMessageId,
-      payloadFingerprint: clientMessageId,
-      fence: 1,
-      dispatchState: 'accepted',
-      providerItemId: null,
-      reason: null,
-      submittedAt: nowMs,
-      resolvedAt: nowMs
-    }
-    state.submissions.push(submission)
-    return { item, submission }
-  }
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real-seam test chat host implementing methods exercised by deliverToChat & ChatTurns.
-  const chat = {
-    deps: {
-      store: { getConversation: (id: string) => (sessions.has(id) ? { currentFence: 1 } : null) }
-    },
-    send: async (
-      _c: unknown,
-      req: {
-        envelope: { sessionId: string; clientOperationId: string }
-        body: AgentJournalMessageItem
-      }
-    ) => {
-      const { sessionId, clientOperationId } = req.envelope
-      return {
-        ok: true as const,
-        value: { sessionId, submission: admit(sessionId, clientOperationId, req.body).submission }
-      }
-    },
-    subscribeTurnCompletions: (listener: CompletionListener) => {
-      completionListeners.add(listener)
-      return () => completionListeners.delete(listener)
-    },
-    journalReads: async (sessionId: string) => {
-      const state = ensureSession(sessionId)
-      return {
-        operationWindow: async () => ({
-          snapshot: {
-            sessionId,
-            cursor: { epoch: 'e1', sequence: state.seq },
-            items: [...state.items],
-            submissions: [...state.submissions]
-          },
-          complete: true
-        }),
-        canonicalItemIds: async (ids: readonly string[]) =>
-          ids.map((itemId) => ({ itemId, canonicalItemId: itemId }))
-      }
-    },
-    publishedWork: () => ({ working: false, actionablePrompts: [], activeTurnOpener: null }),
-    currentWork: async () => ({ working: () => false, hasActionablePrompt: () => false }),
-    conversation: async (sessionId: string) => {
-      const state = ensureSession(sessionId)
-      return {
-        journal: {
-          items: [...state.items],
-          submissions: [...state.submissions],
-          queuedMessages: { returned: async () => [] }
-        }
-      }
-    },
-    mutations: {
-      respondToPrompt: async () => ({ ok: true as const }),
-      cancel: async () => ({ ok: true as const })
-    }
-  } as unknown as ConversationChat
-
-  const bots = botConversations({
-    bots: { enabled: () => true, list: () => [bot] },
-    ensureChat: async () => HOME_CHAT_ID,
-    startSession: async () => {
-      const id = testOrcaSessionId(String(nextChatSeq++).padStart(8, '0'))
-      ensureSession(id)
-      return id
-    },
-    botWork: { pullRequests: async () => [] },
-    launchOptions: () => ({})
-  })
-  const host: ExternalConversationHost = {
-    bots,
-    chat: { current: () => chat, ensure: async () => chat, onChanged: () => () => {} }
-  }
-  const localTurnReplies = new LocalTurnReplyQueue({
-    journal: () => replyJournal,
-    onSaved: onFilled
-  })
-  const seam = new ExternalConversationSeam({
-    store,
-    receipts: new DeliveryReceipts(() => orchDb),
-    onWorkspaceRemoved: () => () => {},
-    readHookRow: () => null,
-    onAgentPaneChange: () => () => {},
-    replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
-    enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
-  })
-
-  const completeTurn = (sessionId: string, openerItemId: string, assistantText: string) => {
-    const state = ensureSession(sessionId)
-    nowMs += 1_000
-    const turnItemId = `turn-item-${nextTurnSeq++}`
-    const turnId = `prov-${turnItemId}`
-    state.items.push(
-      {
-        itemId: `said-${turnItemId}`,
-        revision: 1,
-        sequence: ++state.seq,
-        observedAt: nowMs,
-        body: {
-          kind: 'message',
-          role: 'assistant',
-          blocks: [{ type: 'text', text: assistantText }]
-        },
-        turnScope: { kind: 'turn', turnItemId }
-      },
-      {
-        itemId: turnItemId,
-        revision: 1,
-        sequence: ++state.seq,
-        observedAt: nowMs,
-        body: {
-          kind: 'turn',
-          turnId,
-          state: 'completed',
-          outcome: 'success',
-          startedAt: nowMs - 500,
-          userItemId: openerItemId
-        }
-      }
-    )
-    const completion = {
-      sessionId,
-      turnId,
-      scope: {
-        executionHostId: LOCAL_EXECUTION_HOST_ID,
-        wslDistro: null,
-        workspaceId: WORKTREE_ID,
-        workspaceKind: 'folder'
-      } as const,
-      outcome: 'success' as const,
-      completedAt: nowMs,
-      journalCursor: { epoch: 'e1', sequence: state.seq }
-    }
-    completionListeners.forEach((l) => l.emit({ type: 'completion', completion }))
-  }
-
-  const finishLatestInboundTurn = (id: string, text: string) =>
-    completeTurn(id, agentJournalSubmissionKey(ensureSession(id).lastMessageId!), text)
-
-  const runWorkerReportTurn = (sessionId: string, reportText: string) => {
-    if (!isOrcaSessionId(sessionId)) {
-      throw new Error(`Expected OrcaSessionId, got ${sessionId}`)
-    }
-    const workerHandle = `worker_${String(nextTurnSeq).padStart(8, '0')}`
-    const run = orchDb.runs.createRun({
-      objective: 'Background check',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: sessionId
-    })
-    const task = orchDb.tasks.createTask({ runId: run.id, spec: 'Check build' })
-    const dispatch = orchDb.dispatches.createDispatchContext({
-      taskId: task.id,
-      assigneeHandle: workerHandle,
-      creator: { kind: 'session', orcaSessionId: sessionId, turnSource: 'connector' },
-      maxDepth: Number.MAX_SAFE_INTEGER
-    })
-    const msg = orchDb.messages.insertMessage({
-      runId: run.id,
-      from: workerHandle,
-      to: `run:${run.id}`,
-      subject: 'Build finished',
-      body: reportText,
-      type: 'worker_done',
-      payload: JSON.stringify({ taskId: task.id, dispatchId: dispatch.id, outcome: 'succeeded' }),
-      senderDispatchId: dispatch.id
-    })
-    const { body } = structuredMailMessage({
-      db: orchDb,
-      mailboxHandle: `run:${run.id}`,
-      dispatchId: null,
-      message: msg,
-      cliCommand: 'orca',
-      senderSnapshot: () => ({ name: workerHandle, agent: bot.agent }),
-      followUp: undefined,
-      sessionId,
-      conversationPlace: (from) => chatMailPlace(store, sessionId, from)
-    })
-    completeTurn(
-      sessionId,
-      admit(sessionId, `report-mail-${nextTurnSeq}`, body).item.itemId,
-      reportText
-    )
-  }
-
-  const runOrcaTypedTurn = (id: string, text: string, reply: string) =>
-    completeTurn(
-      id,
-      admit(id, `orca-typed-${nextTurnSeq}`, {
-        kind: 'message',
-        role: 'user',
-        blocks: [{ type: 'text', text }]
-      }).item.itemId,
-      reply
-    )
-  const seedLegacyBotChatLink = (source: 'lark' | 'telegram' | 'imessage', externalId: string) => {
-    ;(folderRecord.externalConversations ??= []).push({
-      source,
-      externalId,
-      sessionId: HOME_CHAT_ID,
-      paneKey: chatPaneKey(HOME_CHAT_ID),
-      agent: bot.agent,
-      bot: { kind: 'bot-chat', botId: bot.id },
-      createdAt: BASE_NOW - 10_000
-    })
-  }
-  return {
-    dir,
-    store,
-    seam,
-    host,
-    replyJournal,
-    waitOwed,
-    getNow: () => nowMs,
-    seedLegacyBotChatLink,
-    finishLatestInboundTurn,
-    runWorkerReportTurn,
-    runOrcaTypedTurn,
-    reopenJournal: () => (journalDb.close(), (journalDb = openJournalDb())),
-    close: () => {
-      localTurnReplies.dispose()
-      seam.dispose('connectors_disabled')
-      orchDb.close()
-      journalDb.close()
-      rmSync(dir, { recursive: true, force: true })
-    }
-  }
-}
 
 describe('Local connectors: own DM chats, bot-chat migration, and worker reports', () => {
   let previousSecretStore: PropertyDescriptor | undefined
@@ -457,6 +62,395 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     botOpenId: 'ou_bot_scout',
     botName: 'Scout'
   }
+  it('Lark owner selection reuses real local sessions, fences changes and pairing, and keeps private desktop turns off the wire', async () => {
+    const bot = scoutBot([
+      { id: 'ou_member_daniel', name: 'Daniel', source: 'lark', workspaceId: LARK_APP_ID }
+    ])
+    bot.chatSessionId = HOME_CHAT_ID
+    bot.larkApps = [{ appId: LARK_APP_ID, region: 'lark', ownerOpenId: 'ou_owner_maya' }]
+    let active: LarkHostService | null = null
+    const h = createRealSeamHarness(bot, () => active?.repliesFilled())
+    cleanups.push(() => h.close(), h.installChatHost())
+    const selected = testOrcaSessionId('00000040')
+    const nextHome = testOrcaSessionId('00000041')
+    const member = testOrcaSessionId('00000042')
+    const foreign = testOrcaSessionId('00000043')
+    const closed = testOrcaSessionId('00000044')
+    const worker = testOrcaSessionId('00000045')
+    const conflict = testOrcaSessionId('00000046')
+    h.addOwnerChat(selected)
+    h.addOwnerChat(nextHome)
+    h.addOwnerChat(foreign, 'folder:another-bot')
+    h.addMemberChat(member)
+    h.addOwnerChat(closed)
+    h.retire(closed)
+    h.addOwnerChat(worker)
+    const db = h.ownerDmRuntime.getExistingOrchestrationDb()
+    const run = db.runs.createRun({
+      objective: 'Worker fixture',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: HOME_CHAT_ID
+    })
+    const task = db.tasks.createTask({ runId: run.id, spec: 'Worker fixture' })
+    db.dispatches.createDispatchContext({
+      taskId: task.id,
+      assigneeHandle: `orca_session_id:${worker}`,
+      processIncarnation: `structured:${worker}`,
+      creator: { kind: 'session', orcaSessionId: HOME_CHAT_ID },
+      maxDepth: 2
+    })
+    h.addOwnerChat(conflict)
+    h.seam.linkChat(
+      { source: 'lark', externalId: 'other-app:oc_other_tenant' },
+      {
+        sessionId: conflict,
+        worktreeId: WORKTREE_ID,
+        agent: bot.agent,
+        bot: { kind: 'bot', botId: 'other-bot' }
+      }
+    )
+    const server = new FakeLarkServer()
+    server.registerApp(larkApp)
+    await server.start()
+    cleanups.push(() => server.close())
+    const credStore = new LarkCredentialStore(join(h.dir, 'lark-apps.enc'))
+    await credStore.saveApp({
+      ...larkApp,
+      region: 'lark',
+      botId: bot.id,
+      ownerOpenId: 'ou_owner_maya'
+    })
+    const statePath = join(h.dir, 'lark-state.json')
+    let state = new LarkStateStore(statePath)
+    const start = async () => {
+      active = new LarkHostService({
+        userDataPath: h.dir,
+        getBots: () => [bot],
+        seam: () => h.seam,
+        host: () => h.host,
+        ownerDmChats: runtimeLarkOwnerDmChats(h.ownerDmRuntime),
+        credentialStore: credStore,
+        stateStore: state,
+        replyJournal: () => h.replyJournal,
+        isEnabled: () => true,
+        domainOverride: server.baseUrl,
+        now: h.getNow
+      })
+      await active.start()
+      await server.waitForClient(LARK_APP_ID)
+      return active
+    }
+    let svc = await start()
+    cleanups.push(() => active?.stop())
+    const push = (id: string, sender = 'ou_owner_maya', threadId?: string) =>
+      server.pushEvent(LARK_APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: sender }, sender_type: 'user' },
+        message: {
+          message_id: id,
+          chat_id: sender === 'ou_owner_maya' ? 'oc_owner' : 'oc_member',
+          chat_type: 'p2p',
+          message_type: 'text',
+          content: JSON.stringify({ text: id }),
+          ...(threadId ? { thread_id: threadId, root_id: 'om_topic_root' } : {})
+        }
+      })
+    const hasReply = (text: string) => server.ops.some((op) => op.content?.includes(text))
+    const selectedRequests = () =>
+      h
+        .messages(selected)
+        .filter(
+          (item) =>
+            item.body.kind === 'message' &&
+            item.body.connectorDelivery?.account === `lark:${LARK_APP_ID}`
+        )
+    expect((await svc.ownerDmSettings(bot.id, LARK_APP_ID)).selection).toEqual({
+      mode: 'independent'
+    })
+    await push('om_independent')
+    await vi.waitFor(() =>
+      expect(
+        h.seam.linkedChat({ source: 'lark', externalId: `${LARK_APP_ID}:oc_owner` })?.sessionId
+      ).toBe(testOrcaSessionId('00000001'))
+    )
+    h.finishLatestInboundTurn(testOrcaSessionId('00000001'), 'independent reply')
+    await vi.waitFor(() => expect(hasReply('independent reply')).toBe(true))
+
+    const settings = await svc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'home' })
+    expect(settings.sessions.map((s) => s.sessionId)).toContain(selected)
+    for (const id of [member, foreign, closed, worker, conflict, testOrcaSessionId('00000999')]) {
+      expect(settings.sessions.map((s) => s.sessionId)).not.toContain(id)
+      await expect(
+        svc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'session', sessionId: id })
+      ).rejects.toThrow('owner_dm_target_unavailable')
+    }
+    await expect(svc.ownerDmSettings('other-bot', LARK_APP_ID, { mode: 'home' })).rejects.toThrow(
+      'owner_dm_pairing_required'
+    )
+    await push('om_home')
+    await vi.waitFor(() => expect(h.messages(HOME_CHAT_ID)).toHaveLength(1))
+    h.finishLatestInboundTurn(HOME_CHAT_ID, 'home reply')
+    await vi.waitFor(() => expect(hasReply('home reply')).toBe(true))
+    h.runWorkerReportTurn(HOME_CHAT_ID, 'home worker report')
+    await vi.waitFor(() => expect(hasReply('home worker report')).toBe(true))
+    h.runOrcaTypedTurn(HOME_CHAT_ID, 'desktop private request', 'desktop private answer')
+    bot.chatSessionId = nextHome
+    await push('om_new_home')
+    await vi.waitFor(() => expect(h.messages(nextHome)).toHaveLength(1))
+    h.finishLatestInboundTurn(nextHome, 'new home reply')
+    await vi.waitFor(() => expect(hasReply('new home reply')).toBe(true))
+    expect(hasReply('desktop private answer')).toBe(false)
+
+    await svc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'session', sessionId: selected })
+    await push('om_selected')
+    await vi.waitFor(() => expect(selectedRequests()).toHaveLength(1))
+    const selectedExternalId = h.seam.linkForSession(selected)!.externalId
+    const forged = await svc.router.handleCardAction({
+      appId: LARK_APP_ID,
+      operatorOpenId: 'ou_member_daniel',
+      openMessageId: 'om_forged',
+      openChatId: 'oc_member',
+      actionValue: { action: 'stop', externalId: selectedExternalId }
+    })
+    expect(forged.toast?.content).toBe('This private conversation is no longer available to you.')
+    await svc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'home' })
+    h.finishLatestInboundTurn(selected, 'reply accepted before switch')
+    await vi.waitFor(() => expect(hasReply('reply accepted before switch')).toBe(true))
+    h.runWorkerReportTurn(selected, 'worker result after selection switch')
+    await vi.waitFor(() => expect(hasReply('worker result after selection switch')).toBe(true))
+    await push('om_selected')
+    await push('om_member', 'ou_member_daniel')
+    await vi.waitFor(() =>
+      expect(
+        h.seam.linkedChat({ source: 'lark', externalId: `${LARK_APP_ID}:oc_member` })?.sessionId
+      ).toBe(testOrcaSessionId('00000002'))
+    )
+    expect(selectedRequests()).toHaveLength(1)
+    await push('om_topic', 'ou_owner_maya', 'omt_explicit')
+    await vi.waitFor(() =>
+      expect(
+        h.seam.linkedChat({ source: 'lark', externalId: `${LARK_APP_ID}:omt_explicit` })?.sessionId
+      ).toBe(testOrcaSessionId('00000003'))
+    )
+
+    const entered = Promise.withResolvers<void>()
+    const gate = Promise.withResolvers<void>()
+    h.setAdmissionGate(async () => {
+      entered.resolve()
+      await gate.promise
+    })
+    await push('om_in_flight')
+    await entered.promise
+    await svc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'independent' })
+    gate.resolve()
+    h.setAdmissionGate()
+    await vi.waitFor(() =>
+      expect(hasReply('selection changed or its chat is unavailable')).toBe(true)
+    )
+    expect(h.messages(nextHome)).toHaveLength(1)
+    await push('om_back_independent')
+    await vi.waitFor(() => expect(h.messages(testOrcaSessionId('00000001'))).toHaveLength(2))
+    expect(selectedRequests()).toHaveLength(1)
+
+    await svc.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'session', sessionId: selected })
+    const offline = vi
+      .spyOn(LarkRestClient.prototype, 'sendMessage')
+      .mockRejectedValue(new Error('offline_selected_reply'))
+    h.runWorkerReportTurn(selected, 'selected worker across restart')
+    await h.waitOwed(`lark:${LARK_APP_ID}`, 'selected worker across restart')
+    await svc.bridge.drainReplies()
+    expect(hasReply('selected worker across restart')).toBe(false)
+    svc.stop()
+    await state.flush()
+    offline.mockRestore()
+    h.reopenJournal()
+    state = new LarkStateStore(statePath)
+    svc = await start()
+    await vi.waitFor(() => expect(hasReply('selected worker across restart')).toBe(true))
+    expect((await svc.ownerDmSettings(bot.id, LARK_APP_ID)).selection).toEqual({
+      mode: 'session',
+      sessionId: selected
+    })
+    h.runOrcaTypedTurn(selected, 'private desktop task', 'private desktop result')
+    h.setBusy(selected, true)
+    await push('om_busy_local')
+    await vi.waitFor(() =>
+      expect(
+        server.ops.filter((op) =>
+          op.content?.includes('selection changed or its chat is unavailable')
+        ).length
+      ).toBe(2)
+    )
+    expect(selectedRequests()).toHaveLength(1)
+    h.setBusy(selected, false)
+    await push('om_after_restart')
+    await vi.waitFor(() => expect(selectedRequests()).toHaveLength(2))
+    h.finishLatestInboundTurn(selected, 'selected after restart')
+    await vi.waitFor(() => expect(hasReply('selected after restart')).toBe(true))
+    h.retire(selected)
+    await push('om_target_closed')
+    await vi.waitFor(() =>
+      expect(
+        server.ops.filter((op) =>
+          op.content?.includes('selection changed or its chat is unavailable')
+        ).length
+      ).toBe(3)
+    )
+    expect(selectedRequests()).toHaveLength(2)
+    const revokeOffline = vi
+      .spyOn(LarkRestClient.prototype, 'sendMessage')
+      .mockRejectedValue(new Error('offline_revoked_reply'))
+    h.runWorkerReportTurn(selected, 'revoked pending report')
+    await h.waitOwed(`lark:${LARK_APP_ID}`, 'revoked pending report')
+    await svc.bridge.drainReplies()
+    const before = (await credStore.getApp(LARK_APP_ID))!
+    await svc.updateAppMetadata(LARK_APP_ID, { ownerOpenId: undefined })
+    expect((await credStore.getApp(LARK_APP_ID))!.installationId).toBe(before.installationId)
+    expect((await credStore.getApp(LARK_APP_ID))!.ownerDmBindingId).not.toBe(
+      before.ownerDmBindingId
+    )
+    expect((await credStore.getApp(LARK_APP_ID))!.ownerDmSelection).toBeUndefined()
+    revokeOffline.mockRestore()
+    h.runWorkerReportTurn(selected, 'revoked owner report')
+    await svc.bridge.drainReplies()
+    expect(hasReply('revoked owner report')).toBe(false)
+    expect(hasReply('revoked pending report')).toBe(false)
+    const memberSession = testOrcaSessionId('00000002')
+    h.finishLatestInboundTurn(memberSession, 'member reply survives owner unpair')
+    await vi.waitFor(() => expect(hasReply('member reply survives owner unpair')).toBe(true))
+    expect(hasReply('desktop private answer')).toBe(false)
+    expect(hasReply('private desktop result')).toBe(false)
+  })
+
+  it('routes the first owner DM after fresh service and connection recreation for selected, current Home, and independent modes', async () => {
+    const bot = scoutBot()
+    bot.chatSessionId = HOME_CHAT_ID
+    bot.larkApps = [{ appId: LARK_APP_ID, region: 'lark', ownerOpenId: 'ou_owner_maya' }]
+    let active: LarkHostService | null = null
+    const h = createRealSeamHarness(bot, () => active?.repliesFilled())
+    cleanups.push(() => h.close(), h.installChatHost())
+    const selected = testOrcaSessionId('00000060')
+    const currentHome = testOrcaSessionId('00000061')
+    const independent = testOrcaSessionId('00000001')
+    const privateTopic = testOrcaSessionId('00000002')
+    h.addOwnerChat(selected)
+    h.addOwnerChat(currentHome)
+    const server = new FakeLarkServer()
+    server.registerApp(larkApp)
+    await server.start()
+    cleanups.push(() => server.close())
+    const credentialPath = join(h.dir, 'lark-apps.enc')
+    const statePath = join(h.dir, 'lark-state.json')
+    await new LarkCredentialStore(credentialPath).saveApp({
+      ...larkApp,
+      region: 'lark',
+      botId: bot.id,
+      ownerOpenId: 'ou_owner_maya'
+    })
+    let state = new LarkStateStore(statePath)
+    const restart = async () => {
+      active?.stop()
+      await state.flush()
+      h.reopenJournal()
+      state = new LarkStateStore(statePath)
+      const service = new LarkHostService({
+        userDataPath: h.dir,
+        getBots: () => [bot],
+        seam: () => h.seam,
+        host: () => h.host,
+        ownerDmChats: runtimeLarkOwnerDmChats(h.ownerDmRuntime),
+        credentialStore: new LarkCredentialStore(credentialPath),
+        stateStore: state,
+        replyJournal: () => h.replyJournal,
+        isEnabled: () => true,
+        domainOverride: server.baseUrl,
+        now: h.getNow
+      })
+      active = service
+      await service.start()
+      await server.waitForClient(LARK_APP_ID)
+      await vi.waitFor(() =>
+        expect(service.wsManager.getConnectionState(LARK_APP_ID)).toBe('connected')
+      )
+      return service
+    }
+    cleanups.push(() => active?.stop())
+    const push = (messageId: string, topic = false) =>
+      server.pushEvent(LARK_APP_ID, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_maya' }, sender_type: 'user' },
+        message: {
+          message_id: messageId,
+          chat_id: 'oc_owner',
+          chat_type: 'p2p',
+          message_type: 'text',
+          content: JSON.stringify({ text: messageId }),
+          ...(topic
+            ? { thread_id: 'omt_owner_persistent_topic', root_id: 'om_owner_topic_root' }
+            : {})
+        }
+      })
+    const received = (sessionId: string, messageId: string) =>
+      h
+        .messages(sessionId)
+        .some(
+          (item) =>
+            item.body.kind === 'message' && item.body.connectorDelivery?.deliveryId === messageId
+        )
+    const finish = async (sessionId: string, reply: string) => {
+      h.finishLatestInboundTurn(sessionId, reply)
+      await vi.waitFor(() =>
+        expect(server.ops.some((op) => op.content?.includes(reply))).toBe(true)
+      )
+    }
+    let service = await restart()
+    await push('om_original_independent')
+    await vi.waitFor(() => expect(received(independent, 'om_original_independent')).toBe(true))
+    await finish(independent, 'original independent reply')
+
+    await service.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'session', sessionId: selected })
+    service = await restart()
+    await push('om_selected_first_after_recreation')
+    await vi.waitFor(() =>
+      expect(received(selected, 'om_selected_first_after_recreation')).toBe(true)
+    )
+    expect(received(independent, 'om_selected_first_after_recreation')).toBe(false)
+    expect(received(HOME_CHAT_ID, 'om_selected_first_after_recreation')).toBe(false)
+    await finish(selected, 'selected first reply after recreation')
+    await push('om_selected_topic', true)
+    await vi.waitFor(() => expect(received(privateTopic, 'om_selected_topic')).toBe(true))
+    expect(received(selected, 'om_selected_topic')).toBe(false)
+    await finish(privateTopic, 'selected mode private topic reply')
+
+    await service.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'home' })
+    bot.chatSessionId = currentHome
+    service = await restart()
+    await push('om_home_first_after_recreation')
+    await vi.waitFor(() =>
+      expect(received(currentHome, 'om_home_first_after_recreation')).toBe(true)
+    )
+    expect(received(HOME_CHAT_ID, 'om_home_first_after_recreation')).toBe(false)
+    expect(received(selected, 'om_home_first_after_recreation')).toBe(false)
+    await finish(currentHome, 'current Home first reply after recreation')
+    await push('om_home_topic', true)
+    await vi.waitFor(() => expect(received(privateTopic, 'om_home_topic')).toBe(true))
+    expect(received(currentHome, 'om_home_topic')).toBe(false)
+    await finish(privateTopic, 'Home mode private topic reply')
+
+    await service.ownerDmSettings(bot.id, LARK_APP_ID, { mode: 'independent' })
+    await restart()
+    await push('om_independent_first_after_recreation')
+    await vi.waitFor(() =>
+      expect(received(independent, 'om_independent_first_after_recreation')).toBe(true)
+    )
+    expect(received(selected, 'om_independent_first_after_recreation')).toBe(false)
+    expect(received(currentHome, 'om_independent_first_after_recreation')).toBe(false)
+    await finish(independent, 'independent first reply after recreation')
+    await push('om_independent_topic', true)
+    await vi.waitFor(() => expect(received(privateTopic, 'om_independent_topic')).toBe(true))
+    expect(received(independent, 'om_independent_topic')).toBe(false)
+    await finish(privateTopic, 'independent mode private topic reply')
+  })
+
   it('Lark: migrates bot-chat DM, isolates two DM people, delivers DM & group worker reports across restart, and never posts Orca-typed turns', async () => {
     const bot = scoutBot([
       { id: 'ou_member_daniel', name: 'Daniel Cho', source: 'lark', workspaceId: LARK_APP_ID }

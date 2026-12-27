@@ -1,4 +1,5 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
 import { listLarkAppStates } from './lark-app-runtime-states'
@@ -6,6 +7,10 @@ import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
+import type { LarkOwnerDmSelection, LarkOwnerDmSettings } from '#shared/connector-bot-lark-contract'
+import { resolveLarkOwnerDmRoute } from './lark-owner-dm-route'
+import { readLarkOwnerDmContainer, larkOwnerDmBindingMatches } from './lark-owner-dm-key'
+import { parseLarkConversationExternalId, resolveLarkOwnerPlace } from './lark-message-text'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
   completeLarkOwnerPairing,
@@ -20,7 +25,6 @@ import {
 import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { isLateLarkMessageGone } from './lark-recalled-message'
 import { LarkRestClient } from './lark-rest-client'
-import { resolveLarkOwnerPlace } from './lark-message-text'
 import { startLarkMessageRuns, type LarkUnaskedMessage } from './lark-message-triggers'
 import { openLarkAsyncQuestion } from './lark-prompt-delivery'
 import { invalidateLarkDirectory } from './lark-people-directory'
@@ -65,6 +69,34 @@ export class LarkHostService {
       return app && (this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName)
     }
     this.bridge = new LarkBridge({
+      resolveOwnerDm: (routed) =>
+        resolveLarkOwnerDmRoute(
+          routed,
+          () => {
+            const app = this.appsCache.get(routed.app.appId)
+            if (
+              app?.ownerDmSelection &&
+              app.ownerDmSelection.mode !== 'independent' &&
+              !this.deps
+                .getBots()
+                .some(
+                  (bot) =>
+                    bot.id === app.botId &&
+                    bot.larkApps?.some(
+                      (entry) =>
+                        entry.appId === app.appId &&
+                        entry.region === app.region &&
+                        entry.ownerOpenId === app.ownerOpenId
+                    )
+                )
+            ) {
+              return undefined
+            }
+            return app
+          },
+          deps.ownerDmChats
+        ),
+      conversationAllowed: (id) => this.ownerDmConversationAllowed(id),
       seam: deps.seam,
       host: deps.host,
       stateStore: this.stateStore,
@@ -280,6 +312,98 @@ export class LarkHostService {
   }
   getRestClient = (appId: string): LarkRestClient | null => this.clients.get(appId) ?? null
 
+  private ownerDmConversationAllowed(externalId: string): boolean {
+    const parsed = parseLarkConversationExternalId(externalId)
+    const key = parsed && readLarkOwnerDmContainer(parsed.containerId)
+    if (!key || !parsed) {
+      return true
+    }
+    const app = this.appsCache.get(parsed.appId)
+    return (
+      larkOwnerDmBindingMatches(key, app) &&
+      this.deps
+        .getBots()
+        .some(
+          (bot) =>
+            bot.id === app?.botId &&
+            bot.larkApps?.some(
+              (entry) =>
+                entry.appId === app.appId &&
+                entry.region === app.region &&
+                entry.ownerOpenId === app.ownerOpenId
+            )
+        )
+    )
+  }
+
+  private ownerDmTargetAvailable(app: LarkAppCredential, sessionId: string): boolean {
+    const link = this.deps.seam()?.linkForSession(sessionId)
+    if (!link) {
+      return true
+    }
+    const parsed = link.source === 'lark' && parseLarkConversationExternalId(link.externalId)
+    const key = parsed && readLarkOwnerDmContainer(parsed.containerId)
+    return Boolean(
+      parsed &&
+      parsed.appId === app.appId &&
+      key &&
+      larkOwnerDmBindingMatches(key, app) &&
+      link.bot?.botId === app.botId
+    )
+  }
+
+  async ownerDmSettings(
+    botId: string,
+    appId: string,
+    selection?: LarkOwnerDmSelection
+  ): Promise<LarkOwnerDmSettings> {
+    const app = this.appsCache.get(appId)
+    const bot = this.deps.getBots().find((b) => b.id === botId)
+    if (
+      !app?.ownerOpenId ||
+      !app.installationId ||
+      app.botId !== botId ||
+      !bot?.larkApps?.some(
+        (entry) =>
+          entry.appId === appId &&
+          entry.region === app.region &&
+          entry.ownerOpenId === app.ownerOpenId
+      )
+    ) {
+      throw new Error('owner_dm_pairing_required')
+    }
+    if (selection && selection.mode !== 'independent') {
+      const chat = this.deps.ownerDmChats?.resolve(botId, selection)
+      if (!chat || !this.ownerDmTargetAvailable(app, chat.sessionId)) {
+        throw new Error('owner_dm_target_unavailable')
+      }
+    }
+    const saved = selection
+      ? await this.updateAppMetadata(
+          appId,
+          {
+            ownerDmSelection: selection,
+            ownerDmRevision: randomUUID()
+          },
+          (live) =>
+            live.installationId === app.installationId &&
+            live.ownerDmBindingId === app.ownerDmBindingId &&
+            live.ownerOpenId === app.ownerOpenId &&
+            live.botId === botId
+        )
+      : app
+    if (!saved) {
+      throw new Error('owner_dm_pairing_required')
+    }
+    return {
+      selection: saved.ownerDmSelection ?? { mode: 'independent' },
+      sessions:
+        this.deps.ownerDmChats
+          ?.list(botId)
+          .filter((chat) => this.ownerDmTargetAvailable(app, chat.sessionId)) ?? []
+    }
+  }
+
   async updateAppMetadata(
     appId: string,
     patch: Partial<Omit<LarkAppCredential, 'appId' | 'appSecret' | 'installationId'>>,
@@ -289,6 +413,10 @@ export class LarkHostService {
     if (updated) {
       const cached = this.appsCache.get(appId)
       if (cached && (!expected || expected(cached))) {
+        if (cached.installationId !== updated.installationId) {
+          this.bridge.clearApp(appId)
+          this.replies.bind(appId, updated.installationId)
+        }
         this.appsCache.set(appId, updated)
       }
       this.deps.onStateChanged?.()

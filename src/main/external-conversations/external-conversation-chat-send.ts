@@ -202,9 +202,18 @@ async function sendConnectorTurn(
       delivery: 'now',
       ...(targetSelection ? { targetSelection } : {}),
       personsMessage: true,
+      ...(delivery.validate
+        ? {
+            admitting: () => {
+              if (signal.aborted || !delivery.validate!()) {
+                throw new Error('conversation_cancelled')
+              }
+            }
+          }
+        : {}),
       // Runs synchronously at admission, so a disable cannot interleave before the send.
       beforeRun: () => {
-        if (signal.aborted) {
+        if (signal.aborted || delivery.validate?.() === false) {
           throw new Error(refusalOf(signal))
         }
         if (

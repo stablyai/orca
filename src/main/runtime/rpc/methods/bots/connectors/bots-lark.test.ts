@@ -137,6 +137,27 @@ describe('BOT_LARK_METHODS', () => {
     rmSync(tmpDir, { recursive: true, force: true })
   })
 
+  it('refuses owner-DM settings and chat disclosure to agents, plugins, paired devices, and shared viewers', async () => {
+    const request = { botId: 'bot-scout', appId: APP_ID, selection: { mode: 'home' } }
+    for (const identity of [
+      { caller: { kind: 'local-cli' as const } },
+      { caller: { kind: 'paired-device' as const, deviceId: 'device-other' } },
+      { caller: { kind: 'desktop' as const }, plugin: { key: 'plugin', name: 'Plugin' } },
+      {
+        caller: { kind: 'desktop' as const },
+        callerScope: { kind: 'bot-share' as const, botId: 'bot-scout', accountId: 'other-person' }
+      }
+    ]) {
+      expect(await callMethod('bots.lark.ownerDm', request, { ...ctx, ...identity })).toEqual({
+        ok: false,
+        error: 'owner_dm_owner_only'
+      })
+    }
+    expect(
+      await callMethod('bots.lark.ownerDm', request, { ...ctx, caller: { kind: 'desktop' } })
+    ).toEqual({ ok: false, error: 'owner_dm_pairing_required' })
+  })
+
   it.each([
     { phase: 'registration', recoversHost: false },
     { phase: 'access probe', recoversHost: false },

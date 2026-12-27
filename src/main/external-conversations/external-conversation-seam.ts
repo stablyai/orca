@@ -30,6 +30,7 @@ import type {
 import {
   findLink,
   findLinkForSession,
+  findLinksForSession,
   findConversationChat,
   type LinkedConversation
 } from './external-conversation-links'
@@ -51,6 +52,7 @@ import {
 import { fetchAskerImages } from './connector-asker-images'
 import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
 import { createSeamEvents, followUnwatchedSeam } from './external-conversation-seam-events'
+import { opensRequest, opensConversationReport } from './external-conversation-turn-opener'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
 /** One enabled period: disabling settles queued work and aborts running work at its next boundary. */
@@ -240,6 +242,49 @@ export class ExternalConversationSeam {
         return this.goneChats.settle(key, delivered)
       })
     })
+  }
+
+  /** A host-validated owner choice never creates a replacement or steals another conversation. */
+  sendToExistingChat(
+    host: ExternalConversationHost,
+    key: ConversationKey,
+    deliveryId: string,
+    chat: LinkableChat,
+    message: ConnectorMessage,
+    prepare?: ReadyAsker
+  ): Promise<Delivery> {
+    const ownsActiveTurn = () => {
+      const work = host.chat?.current()?.publishedWork(chat.sessionId)
+      if (!work || (!work.working && !work.actionablePrompts.length)) {
+        return true
+      }
+      const opener = work.activeTurnOpener
+      return (
+        opensRequest(key, opener ?? null) ||
+        Boolean(opener && opensConversationReport(opener.body, { ...key, bot: chat.bot }))
+      )
+    }
+    const allowed = () =>
+      chat.bot?.kind === 'bot' &&
+      host.bots?.refusal(chat.bot.botId) === null &&
+      ownsActiveTurn() &&
+      message.validate?.() === true &&
+      !findLinksForSession(this.deps.store, chat.sessionId).some(
+        ({ link }) => link.source !== key.source || link.externalId !== key.externalId
+      ) &&
+      (!findLink(this.deps.store, key) ||
+        findLink(this.deps.store, key)?.link.sessionId === chat.sessionId)
+    return this.deps.receipts.run(key, deliveryId, 'connector.send', [message.text], () =>
+      this.chain.deliver(
+        conversationId(key),
+        { ...message, deliveryId },
+        prepare,
+        (ready, signal) =>
+          allowed()
+            ? this.deliverToChat(host, key, chat, { ...ready, validate: allowed }, signal)
+            : Promise.resolve(refused('conversation_cancelled'))
+      )
+    )
   }
 
   /** Its delivery receipts: what an earlier process's received delivery came to (never run again),

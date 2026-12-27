@@ -110,7 +110,15 @@ export class LarkReplyDrainer {
         if (!filtered) {
           return
         }
-        page = filtered
+        const revoked = filtered.filter(
+          (row) => this.deps.conversationAllowed?.(row.conversation.externalId) === false
+        )
+        if (revoked.length) {
+          await journal.sent(revoked.map(({ account, deliveryId }) => ({ account, deliveryId })))
+        }
+        page = filtered.filter(
+          (row) => this.deps.conversationAllowed?.(row.conversation.externalId) !== false
+        )
       } catch (error) {
         console.warn('[lark-bridge] could not read reply outbox', error)
         if (this.drainTokens.get(appId) === token) {
@@ -212,6 +220,9 @@ export class LarkReplyDrainer {
       throw new Error('the status card could not be looked up')
     }
     try {
+      if (this.deps.conversationAllowed?.(externalId) === false) {
+        return true
+      }
       await deliverLarkTurnReply({
         client,
         stateStore,

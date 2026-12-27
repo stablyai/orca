@@ -123,6 +123,8 @@ export type Delivery =
  *  they wrote and what came before, which the agent reads instead. `note` follows either: the bot's
  *  automations the message also matches. `memorySource` labels an event no one asked through. */
 export type ConnectorMessage = {
+  /** Host-only admission fence; never supplied by a connector's wire payload. */
+  validate?: () => boolean
   text: string
   asker?: ConnectorAsker
   note?: string
@@ -153,7 +155,7 @@ export type ConnectorLaterText = {
 /** What a connector start carries: the bot's home and its agent, checked by the seam, and who asked. */
 export type ConnectorStartInput = Pick<
   ConnectorMessage,
-  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images'
+  'asker' | 'note' | 'sent' | 'later' | 'reply' | 'choice' | 'images' | 'validate'
 > & {
   agent: string
   target: ExternalConversationBot

@@ -18,6 +18,7 @@ import type {
   ConnectorBotSlackViaOrcaResponse
 } from '../connector-bot-slack-contract'
 import type { SkillCloudOperation } from '../skills/sharing/skill-cloud-contract'
+import type { ConnectorLarkResult, LarkOwnerDmSettings } from '../connector-bot-lark-contract'
 
 // Read loosely: a paired host of another version may send anything.
 type BotAgentChoicesAnswer = {
@@ -54,6 +55,7 @@ export type BotRpcResults = {
   'bots.groups.list': { groups: BotGroup[] }
   'bots.import.sources': { sources: BotImportSource[] }
   'bots.list': BotsListAnswer
+  'bots.lark.ownerDm': ConnectorLarkResult<LarkOwnerDmSettings>
   'bots.request.outcome': BotRequestCardReading
   'bots.roster': { bots: BotRosterEntry[] }
   'bots.session.start': { sessionId: string }

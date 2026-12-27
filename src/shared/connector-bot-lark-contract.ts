@@ -4,6 +4,24 @@ import { lazyZodSchema } from './schema/lazy-zod-schema'
 export const LARK_REGIONS = ['feishu', 'lark'] as const
 export type LarkRegion = (typeof LARK_REGIONS)[number]
 
+export type LarkOwnerDmSelection =
+  | { mode: 'independent' }
+  | { mode: 'home' }
+  | { mode: 'session'; sessionId: string }
+
+export const LarkOwnerDmSelectionSchema = lazyZodSchema(() =>
+  z.discriminatedUnion('mode', [
+    z.object({ mode: z.literal('independent') }),
+    z.object({ mode: z.literal('home') }),
+    z.object({ mode: z.literal('session'), sessionId: z.string().min(1).max(200) })
+  ])
+)
+
+export type LarkOwnerDmSettings = {
+  selection: LarkOwnerDmSelection
+  sessions: { sessionId: string; title: string }[]
+}
+
 export const LarkRegionSchema = lazyZodSchema(() => z.enum(LARK_REGIONS))
 
 export const LARK_GROUP_MSG_STATUSES = ['active', 'pending_admin', 'missing', 'unknown'] as const

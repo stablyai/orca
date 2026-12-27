@@ -34,6 +34,21 @@ function stubLarkHost(live: ConnectorLarkAppStatus): void {
       if (args.method === 'bots.lark.state') {
         return { ok: true, result: { ok: true, value: { apps: [live] } } }
       }
+      if (args.method === 'bots.lark.ownerDm') {
+        return {
+          ok: true,
+          result: {
+            ok: true,
+            value: {
+              selection: { mode: 'session', sessionId: 'a210d448-6746-4f40-9602-64aabb00ccdd' },
+              sessions: [
+                { sessionId: 'a210d448-6746-4f40-9602-64aabb00ccdd', title: 'Launch checklist' },
+                { sessionId: 'bb10d448-6746-4f40-9602-64aabb00ccdd', title: 'Quarterly planning' }
+              ]
+            }
+          }
+        }
+      }
       if (args.method === 'bots.lark.people') {
         return {
           ok: true,
@@ -143,4 +158,26 @@ export const reconnecting = defineFixture({
       <BotLarkCard bot={INVENTED_BOT} app={APP_RECORD} defaultOpen />
     </Frame>
   )
+})
+
+export const ownerDmModes = defineFixture({
+  ...connected,
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLElement>('[role="combobox"]')
+      ?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+      )
+  }
+})
+
+export const ownerDmChats = defineFixture({
+  ...connected,
+  interact: (frame) => {
+    frame
+      .querySelectorAll<HTMLElement>('[role="combobox"]')[1]
+      ?.dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+      )
+  }
 })

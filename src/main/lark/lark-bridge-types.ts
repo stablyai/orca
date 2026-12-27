@@ -6,8 +6,12 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRouter } from './lark-router'
 import type { LarkSendOutcome } from './lark-send-permission'
 import type { LarkStateStore } from './lark-state-store'
+import type { LarkOwnerDmRoute } from './lark-owner-dm-route'
+import type { LarkRoutedMessage } from './lark-router-types'
 
 export type LarkBridgeDeps = {
+  resolveOwnerDm?: (routed: LarkRoutedMessage) => LarkOwnerDmRoute | null
+  conversationAllowed?: (externalId: string) => boolean
   seam: () => ExternalConversationSeam | null
   host: () => ExternalConversationHost
   stateStore: LarkStateStore

@@ -10,7 +10,8 @@ import {
   type ConnectorLarkQrPollResult,
   type ConnectorLarkQrStartResult,
   type ConnectorLarkResult,
-  type ConnectorLarkState
+  type ConnectorLarkState,
+  type LarkOwnerDmSettings
 } from '../../../../../../shared/connector-bot-lark-contract'
 import {
   BotLarkAppId,
@@ -18,7 +19,8 @@ import {
   BotLarkDisconnect,
   BotLarkPeople,
   BotLarkQrSession,
-  BotLarkStartQr
+  BotLarkStartQr,
+  BotLarkOwnerDm
 } from '../../../../../../shared/rpc-contract/bots-connector-setup-params'
 import { buildLarkDiagnosticsBundle } from '../../../../../lark/lark-diagnostics'
 import { reportLarkConnectError } from '../../../../../lark/lark-probe-error'
@@ -37,6 +39,30 @@ import { defineMethod } from '../../../core'
 import { fail, larkAppsLinkedWith, larkRpc, ok } from './lark-rpc'
 
 export const BOT_LARK_METHODS = [
+  defineMethod({
+    name: 'bots.lark.ownerDm',
+    permission: 'accounts-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotLarkOwnerDm,
+    handler: (params, ctx): Promise<ConnectorLarkResult<LarkOwnerDmSettings>> => {
+      if (
+        ctx.caller?.kind !== 'desktop' ||
+        ctx.pairedDeviceId ||
+        ctx.plugin ||
+        (ctx.callerScope && ctx.callerScope.kind !== 'owner')
+      ) {
+        return Promise.resolve(fail('owner_dm_owner_only'))
+      }
+      return larkRpc.withHost(ctx, async (host) => {
+        try {
+          return ok(await host.ownerDmSettings(params.botId, params.appId, params.selection))
+        } catch (error) {
+          return fail(error instanceof Error ? error.message : 'owner_dm_target_unavailable')
+        }
+      })
+    }
+  }),
   defineMethod({
     name: 'bots.lark.state',
     permission: 'accounts-admin',

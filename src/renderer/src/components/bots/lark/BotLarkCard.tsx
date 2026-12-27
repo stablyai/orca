@@ -25,6 +25,7 @@ import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
 import { LarkHearAppsNote } from './LarkHearAppsNote'
+import { BotLarkOwnerDm } from './BotLarkOwnerDm'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
   formatLarkPairingCommand,
@@ -369,6 +370,9 @@ export function BotLarkCard(p: {
             </div>
           </BotConnectorSection>
           <BotWhoCanAskInsetList bot={bot} service={people} />
+          {isLocal && app.ownerOpenId && !bot.shareViewer ? (
+            <BotLarkOwnerDm key={app.ownerOpenId} bot={bot} app={app} />
+          ) : null}
           <LarkHearAppsNote
             bot={bot}
             app={app}

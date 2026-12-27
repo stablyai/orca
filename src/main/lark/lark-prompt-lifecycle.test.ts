@@ -18,6 +18,7 @@ import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { LarkRestClient } from './lark-rest-client'
 import { larkConversationExternalId } from './lark-message-text'
+import { larkOwnerDmContainer } from './lark-owner-dm-key'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
@@ -115,7 +116,14 @@ describe('Lark prompt lifecycle', () => {
     await server.start()
     servers.push(server)
 
-    const bots: Bot[] = [makeTestBot({ id: 'bot-scout', name: 'Scout', members: [] })]
+    const bots: Bot[] = [
+      makeTestBot({
+        id: 'bot-scout',
+        name: 'Scout',
+        members: [],
+        larkApps: [{ appId: APP_SCOUT, region: 'lark', ownerOpenId: 'ou_owner_ada' }]
+      })
+    ]
     const credStore = new LarkCredentialStore(join(dir, 'apps.enc'))
     const stateStore = new LarkStateStore(':memory:')
     const fake = makePromptSeam()
@@ -149,6 +157,47 @@ describe('Lark prompt lifecycle', () => {
 
     return { server, service, stateStore, fake }
   }
+
+  it('keeps local desktop questions private on a selected owner session while posting its connector questions', async () => {
+    const { server, service, fake } = await createHarness()
+    const app = (await service.credentialStore.getApp(APP_SCOUT))!
+    const externalId = larkConversationExternalId(
+      APP_SCOUT,
+      larkOwnerDmContainer({
+        installationId: app.installationId!,
+        pairingId: app.ownerDmBindingId!,
+        ownerOpenId: 'ou_owner_ada',
+        chatId: 'oc_selected_owner',
+        sessionId: 'local-owner-chat'
+      })
+    )
+    const emit = (raisedBy: 'orca' | 'conversation', promptId: string, summary: string) =>
+      fake.emit({
+        kind: 'prompt',
+        conversation: { source: 'lark', externalId },
+        worktreeId: 'folder:scout',
+        paneKey: 'pane:selected-owner',
+        prompt: {
+          kind: 'approval',
+          promptId,
+          tool: 'Bash',
+          summary,
+          raisedBy,
+          options: [{ id: 'allow', label: 'Allow' }]
+        }
+      })
+    emit('orca', 'private-desktop-prompt', 'PRIVATE_DESKTOP_PROMPT')
+    emit('conversation', 'owner-request-prompt', 'OWNER_REQUEST_PROMPT')
+    await vi.waitFor(() =>
+      expect(
+        server.ops.some(
+          (op) =>
+            op.targetId === 'oc_selected_owner' && op.content?.includes('OWNER_REQUEST_PROMPT')
+        )
+      ).toBe(true)
+    )
+    expect(server.ops.some((op) => op.content?.includes('PRIVATE_DESKTOP_PROMPT'))).toBe(false)
+  })
 
   it('posts prompts without an in-memory turn and masks Orca-raised prompts in groups', async () => {
     const { server, stateStore, fake } = await createHarness()

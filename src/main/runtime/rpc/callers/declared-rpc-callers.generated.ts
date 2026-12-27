@@ -635,6 +635,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.lark.disconnect': { phone: 'refused', teammate: 'accountWide' },
   'bots.lark.exportDiagnostics': { phone: 'refused', teammate: 'accountWide' },
   'bots.lark.hearsApps': { phone: 'refused', teammate: 'accountWide' },
+  'bots.lark.ownerDm': { phone: 'refused', teammate: 'refused' },
   'bots.lark.people': { phone: 'execution-host', teammate: 'accountWide' },
   'bots.lark.pollQr': { phone: 'refused', teammate: 'accountWide' },
   'bots.lark.startQr': { phone: 'refused', teammate: 'accountWide' },

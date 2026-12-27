@@ -14,6 +14,7 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRouter } from './lark-router'
 import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
+import type { LarkOwnerDmRoute } from './lark-owner-dm-route'
 import { clearLarkTopicHistoryCache, readLarkTopicHistory } from './lark-topic-history'
 
 const loggedHistoryFailure = new Set<string>()
@@ -236,9 +237,11 @@ export async function resolveLarkTopicTurnContext(params: {
 }
 
 export async function deliverLarkTopicTurn(params: {
+  ownerDm?: LarkOwnerDmRoute
   client: LarkRestClient
   host: ExternalConversationHost
   seam: Pick<ExternalConversationSeam, 'start' | 'send' | 'linkedChat'> & {
+    sendToExistingChat?: ExternalConversationSeam['sendToExistingChat']
     goneChats?: Pick<ExternalConversationSeam['goneChats'], 'linkedChatOf'>
   }
   containerId: string
@@ -261,6 +264,7 @@ export async function deliverLarkTopicTurn(params: {
     (params.routed.isGroup && params.routed.mentionedBot ? `@${params.routed.bot.name}` : '')
   const routed = { ...params.routed, text }
   const input = {
+    ...(params.ownerDm ? { validate: params.ownerDm.validate } : {}),
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
     prompt: text,
@@ -285,19 +289,29 @@ export async function deliverLarkTopicTurn(params: {
     }
     // Last, as the sender can be removed or the app disconnected during the reads.
     const role = params.getRouter().roleNow(params.routed)
-    return role
+    return role && params.ownerDm?.validate() !== false
       ? buildConnectorAsker({ ...routed, role }, topicTurn)
       : refused('conversation_cancelled')
   }
-  const delivering = deliverLocalMessage(
-    seam,
-    host,
-    { source: 'lark', externalId },
-    routed.event.messageId,
-    input,
-    false,
-    prepare
-  )
+  const target = params.ownerDm?.target
+  const delivering = target
+    ? (seam.sendToExistingChat?.(
+        host,
+        { source: 'lark', externalId },
+        routed.event.messageId,
+        target.chat,
+        { text, asker: input.asker, reply: input.reply, images, validate: input.validate },
+        prepare
+      ) ?? Promise.resolve(refused('agent_not_reachable')))
+    : deliverLocalMessage(
+        seam,
+        host,
+        { source: 'lark', externalId },
+        routed.event.messageId,
+        input,
+        false,
+        prepare
+      )
   params.routed.onQueued?.()
   return { delivery: await delivering, markAccepted: () => topicTurn?.markAccepted() }
 }

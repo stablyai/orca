@@ -10,12 +10,16 @@ import type {
   ConnectorLarkQrPollResult,
   ConnectorLarkQrStartResult,
   ConnectorLarkState,
-  LarkRegion
+  LarkRegion,
+  LarkOwnerDmSelection,
+  LarkOwnerDmSettings
 } from '../../../shared/connector-bot-lark-contract'
 import { connectorHostCall as call } from './bot-connector-host-calls'
 
 export function botLarkCalls(hostId: ExecutionHostId) {
   return {
+    ownerDm: (args: { botId: string; appId: string; selection?: LarkOwnerDmSelection }) =>
+      call<LarkOwnerDmSettings>(hostId, 'bots.lark.ownerDm', args),
     state: () => call<ConnectorLarkState>(hostId, 'bots.lark.state'),
     startQr: (args: { botId: string; region: LarkRegion }) =>
       call<ConnectorLarkQrStartResult>(hostId, 'bots.lark.startQr', args),

@@ -28,6 +28,7 @@ import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
+import { runtimeLarkOwnerDmChats } from '../runtime/integrations/lark-owner-dm-chats'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/sharing/bot-older-build-support'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
@@ -265,6 +266,7 @@ export function installConnectorHost({
   })
   const larkInstall = installLarkHost({
     deps: {
+      ownerDmChats: runtimeLarkOwnerDmChats(runtime),
       userDataPath,
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),

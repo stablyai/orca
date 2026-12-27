@@ -7,7 +7,11 @@ import { ConnectorAckReactions } from '../external-conversations/connector-ack-r
 import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { dispatchLarkActivityPatch } from './lark-activity-patch'
-import { addLarkPickupReaction, notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import {
+  addLarkPickupReaction,
+  notifyLarkDispatchFailed,
+  replyLarkNote
+} from './lark-bridge-delivery'
 import type { LarkBridgeDeps } from './lark-bridge-types'
 import { LarkConversationTurns, type LarkRun } from './lark-conversation-turns'
 import { isLarkQuotaExceededError } from './lark-http-transport'
@@ -23,6 +27,7 @@ import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation } from './lark-status-card-updater'
 import { closeLarkCards, settleLarkTurnEnd } from './lark-turn-end'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
+import { readLarkOwnerDmContainer } from './lark-owner-dm-key'
 import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
@@ -121,8 +126,11 @@ export class LarkBridge {
 
   drainReplies = (onlyAppId?: string): Promise<void> => this.drainer.drain(onlyAppId)
 
-  sendFiles = (externalId: string, replyId: string, files: readonly OutboundFileItem[]) =>
-    sendLarkFiles({
+  sendFiles = async (externalId: string, replyId: string, files: readonly OutboundFileItem[]) => {
+    if (this.deps.conversationAllowed?.(externalId) === false) {
+      throw new Error('owner_dm_pairing_required')
+    }
+    return sendLarkFiles({
       ...this.deps,
       replyInThreadDisabled: this.replyInThreadDisabled,
       drainReplies: (id) => this.drainReplies(id),
@@ -130,6 +138,7 @@ export class LarkBridge {
       replyId,
       files
     })
+  }
 
   asAsker = (event: LarkInboundMessageEvent): Promise<LarkInboundMessageEvent> =>
     asLarkAsker(event, this.deps.getClient(event.appId))
@@ -140,6 +149,8 @@ export class LarkBridge {
       const { appId } = routed.app
       if (isLarkSendPermissionError(error)) {
         this.deps.onSendOutcome?.(appId, 'missing_permission')
+      } else if (error instanceof Error && error.message.startsWith('owner_dm_')) {
+        await this.ownerDmUnavailable(routed)
       } else {
         await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
       }
@@ -148,12 +159,23 @@ export class LarkBridge {
     })
   }
 
+  private ownerDmUnavailable(routed: LarkRoutedMessage): Promise<void> {
+    return replyLarkNote(
+      this.deps.getClient(routed.app.appId),
+      routed.event.messageId,
+      routed.app.region === 'feishu'
+        ? '主人私聊的会话选择已更改或目标不可用。此消息未发送到其他会话。目标可能正在处理桌面回合；待其结束后重发，或在 Orca 的 Bot 连接设置中重新选择会话或切回独立会话。'
+        : 'The owner DM selection changed or its chat is unavailable. This message was not sent to another chat. It may be busy with a desktop turn; wait for it to finish and resend, or choose a chat or Independent in the bot’s Orca connection settings.'
+    )
+  }
+
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {
     const seam = this.deps.seam()
     const client = this.deps.getClient(routed.app.appId)
     if (!seam || !client) {
       return
     }
+    const ownerDm = this.deps.resolveOwnerDm?.(routed)
     const prepared = await prepareLarkDispatchInput({
       ...this.deps,
       client,
@@ -176,7 +198,7 @@ export class LarkBridge {
         replyInThreadDisabled: this.replyInThreadDisabled,
         now: this.now()
       })
-    const externalId = larkConversationExternalId(appId, containerId)
+    const externalId = ownerDm?.target?.externalId ?? larkConversationExternalId(appId, containerId)
     this.ackReactions.setConversation(appId, messageId, externalId)
     // Taking a card back leaves a line in a group, so people talking to each other get none.
     const mentioned = !routed.isGroup || routed.mentionedBot === true
@@ -207,6 +229,7 @@ export class LarkBridge {
       containerId,
       externalId,
       routed,
+      ...(ownerDm ? { ownerDm } : {}),
       ...prepared,
       existingThread,
       timeoutMs: this.deps.topicHistoryTimeoutMs,
@@ -227,6 +250,9 @@ export class LarkBridge {
     }
     await refused()
     await this.ackReactions.clear(appId, [messageId])
+    if (ownerDm && delivery.outcome === 'refused') {
+      await this.ownerDmUnavailable(routed)
+    }
   }
 
   answerPrompt: NonNullable<LarkRouterDeps['onPromptAnswer']> = (prompt, optionId, actor, meta) =>
@@ -248,14 +274,27 @@ export class LarkBridge {
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot') {
       for (const { conversation, turnId, answers } of event.conversations) {
+        if (this.deps.conversationAllowed?.(conversation.externalId) === false) {
+          continue
+        }
         const { source, externalId: id } = conversation
         void (source === 'lark' && this.turns.run(id, (r) => this.turns.resume(r, turnId, answers)))
       }
       return
     }
     const { source, externalId } = event.conversation
+    if (this.deps.conversationAllowed?.(externalId) === false) {
+      return
+    }
     const parsed = source === 'lark' ? parseLarkConversationExternalId(externalId) : null
     if (!parsed) {
+      return
+    }
+    if (
+      readLarkOwnerDmContainer(parsed.containerId) &&
+      ((event.kind === 'prompt' && event.prompt.raisedBy === 'orca') ||
+        ((event.kind === 'turn-started' || event.kind === 'turn-ended') && event.adopted))
+    ) {
       return
     }
     const { appId } = parsed
