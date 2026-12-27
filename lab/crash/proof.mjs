@@ -168,7 +168,13 @@ const cases = {
     await d.quit()
     process.kill(lab.before.pid, 'SIGSTOP')
     try {
-      await open()
+      // The app waits about 36 s for a daemon that does not answer, on Node and in 1.4.324 too.
+      const t = Date.now()
+      await d.start()
+      await d.openProject.quick().catch(() => {})
+      await until('a prompt', async () => /\$/.test(await d.screen()), 90000)
+      n.promptMs = Date.now() - t
+      await d.clear()
       n.at = one() && `${one().kind}:${one().pid}`
       await counted(n, 'hung')
     } finally {
