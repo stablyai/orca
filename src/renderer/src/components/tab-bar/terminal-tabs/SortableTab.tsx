@@ -10,12 +10,13 @@ import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import type { SortableTabProps } from './sortable-tab-props'
 
-import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-indicator'
 import { preventMiddleButtonDefault } from '../strip/middle-button-default-guard'
 import { useSortableTabRename } from './use-sortable-tab-rename'
 import { useTabRenameReturnFocus } from './use-tab-rename-return-focus'
 import { SortableTabCloseButton } from './SortableTabCloseButton'
+import { CloseOrDeleteChatButton } from '../session-actions/CloseOrDeleteChatButton'
 import { useSortableTabContextMenu } from './use-sortable-tab-context-menu'
 import { useSortableTabDrag } from './use-sortable-tab-drag'
 import { useTranslate } from '@/i18n/use-translate'
@@ -85,6 +86,12 @@ export default function SortableTab({
   const t = useTranslate()
   // Middle-click never closes a pinned tab; its × and menu Close ask first.
   const middleClickCloses = closable && !isPinned
+  const asksCloseOrDelete = useAppStoreKeyWhen(
+    nativeChat !== undefined && canDeleteChat === true,
+    'settings',
+    (settings) => settings?.askCloseOrDeleteChat === true,
+    false
+  )
   const naming = useNativeChatNamingFailure(namingFailure)
   // A chat's status and unread rows name it by its conversation's pane address.
   const statusTabId = nativeChat ? chatPaneAddressTabId(nativeChat.sessionId) : tab.id
@@ -193,6 +200,12 @@ export default function SortableTab({
   const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
   const slotProps = useTabStripSlotProps(tab.id, isActive)
   const tabTitle = tab.customTitle ?? tab.title
+  const closeButtonProps = {
+    tabTitle: fork ? forkMarkedNameText(t, displayTitle) : tabTitle,
+    isActive,
+    isPinned,
+    onClose: () => onClose(tab.id)
+  }
   const titleNode = fork ? <ForkMarkedName name={displayTitle} iconMark /> : displayTitle
   const tabRoot = (
     <div
@@ -301,14 +314,16 @@ export default function SortableTab({
           <Minimize2 className="w-3 h-3" />
         </button>
       )}
-      {!isEditing && closable && (
-        <SortableTabCloseButton
-          tabTitle={fork ? forkMarkedNameText(t, displayTitle) : tabTitle}
-          isActive={isActive}
-          isPinned={isPinned}
-          onClose={() => onClose(tab.id)}
-        />
-      )}
+      {!isEditing &&
+        closable &&
+        (nativeChat && asksCloseOrDelete ? (
+          <CloseOrDeleteChatButton
+            {...closeButtonProps}
+            chat={{ worktreeId: tab.worktreeId, unifiedTabId, sessionId: nativeChat.sessionId }}
+          />
+        ) : (
+          <SortableTabCloseButton {...closeButtonProps} />
+        ))}
     </div>
   )
 

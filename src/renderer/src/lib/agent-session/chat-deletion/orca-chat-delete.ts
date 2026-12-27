@@ -57,16 +57,29 @@ export function useOrcaChatDeleteHostReason(hostId: ExecutionHostId): string | n
   return lacksDelete ? hostUpdateReason(label) : null
 }
 
-/** Confirms, unless the owner chose not to be asked, then deletes on the chat's host. True once deleted. */
-export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<boolean> {
+/** Confirms, unless the owner chose not to be asked, then deletes on the chat's host. True once deleted.
+ *  With `closeInstead` it always asks, offers Close too, and closes a chat that can't be deleted. */
+export function useDeleteOrcaChat(): (
+  target: OrcaChatDeleteTarget,
+  closeInstead?: () => void
+) => Promise<boolean> {
   const confirm = useConfirmationDialog()
   return useCallback(
-    async (target) => {
+    async (target, closeInstead) => {
+      const cannotDelete = (message: string): false => {
+        if (closeInstead) {
+          closeInstead()
+        } else {
+          toast.error(message)
+        }
+        return false
+      }
       const state = useAppStore.getState()
       const environmentId = runtimeEnvironmentOf(target.hostId)
       const hostLabel = environmentId ? selectExecutionHostDisplayLabel(state, target.hostId) : null
       const callTarget = ipcOrRuntimeTargetForHostId(target.hostId)
       if (!callTarget) {
+        closeInstead?.()
         return false
       }
       // Pinned before the prompt: a re-pair while it is open must not receive the delete.
@@ -78,8 +91,7 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
         : undefined
       if (environmentId && pairingRevision === undefined) {
         // No pairing to pin (the row's was replaced by another machine, or none is known yet).
-        toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
-        return false
+        return cannotDelete(translate('chats.delete.failed', "Couldn't delete the chat"))
       }
       if (
         environmentId &&
@@ -89,10 +101,33 @@ export function useDeleteOrcaChat(): (target: OrcaChatDeleteTarget) => Promise<b
           AGENT_SESSION_DELETE_RUNTIME_CAPABILITY
         ).catch(() => true))
       ) {
-        toast.error(hostUpdateReason(hostLabel))
-        return false
+        return cannotDelete(hostUpdateReason(hostLabel))
       }
-      if (!state.settings?.skipDeleteChatConfirm) {
+      if (closeInstead) {
+        const confirmed = await confirm({
+          title: translate('chats.closeOrDelete.title', 'Close or delete this chat?'),
+          description: hostLabel
+            ? translate(
+                'chats.closeOrDelete.descriptionHost',
+                "A closed chat stays in Session History. Deleting removes it from {{host}} and can't be undone.",
+                { host: hostLabel }
+              )
+            : translate(
+                'chats.closeOrDelete.description',
+                "A closed chat stays in Session History. Deleting it can't be undone."
+              ),
+          alternative: {
+            label: translate('chats.closeOrDelete.close', 'Close'),
+            onSelected: closeInstead
+          },
+          confirmLabel: translate('bots.chats.delete', 'Delete chat'),
+          confirmVariant: 'destructive',
+          initialFocus: 'alternative'
+        })
+        if (!confirmed) {
+          return false
+        }
+      } else if (!state.settings?.skipDeleteChatConfirm) {
         const confirmed = await confirm({
           title: translate('chats.delete.title', 'Delete this chat?'),
           description: hostLabel

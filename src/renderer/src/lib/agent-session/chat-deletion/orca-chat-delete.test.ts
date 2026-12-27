@@ -1,13 +1,19 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { useAppStore } from '@/store'
 import { useDeleteOrcaChat } from './orca-chat-delete'
 
 const calls = vi.hoisted((): unknown[] => [])
+const answer = vi.hoisted(() => ({ confirmed: true }))
 vi.mock('@/lib/confirmation/confirmation-dialog-context', () => ({
-  useConfirmationDialog: () => async () => true
+  useConfirmationDialog: () => async () => answer.confirmed
 }))
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
   runtimeEnvironmentSupportsCapability: async () => true
@@ -37,4 +43,24 @@ it('pins a relayed WSL host chat delete to its paired machine, following only sa
     { expectedEnvironmentPairingRevision: 20 },
     { expectedEnvironmentPairingRevision: 20 }
   ])
+})
+
+it('never deletes from a close button unasked, even when delete confirms are skipped', async ({
+  onTestFinished
+}) => {
+  const { settings } = useAppStore.getState()
+  onTestFinished(() => {
+    answer.confirmed = true
+    useAppStore.setState({ settings })
+  })
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/u'), skipDeleteChatConfirm: true }
+  })
+  answer.confirmed = false
+  calls.length = 0
+  const deleteChat = renderHook(() => useDeleteOrcaChat()).result.current
+  expect(await deleteChat({ hostId: LOCAL_EXECUTION_HOST_ID, sessionId: 'tab' }, () => {})).toBe(
+    false
+  )
+  expect(calls).toEqual([])
 })

@@ -2021,6 +2021,8 @@
         "title": "Confirmations",
         "running": "Closing a running chat or terminal",
         "chat": "Deleting a chat",
+        "closeOrDeleteChat": "Ask whether to close or delete a chat",
+        "closeOrDeleteChatHelp": "When you click the close button on a chat tab.",
         "phone": "Removing a phone"
       },
       "pages": {
@@ -36293,6 +36295,12 @@
     }
   },
   "chats": {
+    "closeOrDelete": {
+      "title": "Close or delete this chat?",
+      "description": "A closed chat stays in Session History. Deleting it can't be undone.",
+      "descriptionHost": "A closed chat stays in Session History. Deleting removes it from {{host}} and can't be undone.",
+      "close": "Close"
+    },
     "delete": {
       "updateHost": "Update {{host}} to delete chats",
       "failed": "Couldn't delete the chat",

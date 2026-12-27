@@ -103,6 +103,7 @@ export function ConfirmationDialogSurface({
   const t = useTranslate()
   const confirmButtonRef = useRef<HTMLButtonElement>(null)
   const cancelButtonRef = useRef<HTMLButtonElement>(null)
+  const alternativeButtonRef = useRef<HTMLButtonElement>(null)
   const firstInputRef = useRef<HTMLInputElement>(null)
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [fieldValues, setFieldValues] = useState<Record<string, string>>({})
@@ -133,7 +134,9 @@ export function ConfirmationDialogSurface({
         ? confirmButtonRef.current
         : initialFocus === 'cancel'
           ? (cancelButtonRef.current ?? confirmButtonRef.current)
-          : firstInputRef.current
+          : initialFocus === 'alternative'
+            ? alternativeButtonRef.current
+            : firstInputRef.current
     target?.focus()
     // Why: queued confirms reuse the scrolled dialog; re-focusing a focused button doesn't scroll.
     target?.scrollIntoView({ block: 'nearest' })
@@ -176,6 +179,9 @@ export function ConfirmationDialogSurface({
           if (activeRequest?.options.initialFocus === 'confirm') {
             event.preventDefault()
             confirmButtonRef.current?.focus()
+          } else if (activeRequest?.options.initialFocus === 'alternative') {
+            event.preventDefault()
+            alternativeButtonRef.current?.focus()
           }
         }}
         onCloseAutoFocus={() => {
@@ -257,6 +263,23 @@ export function ConfirmationDialogSurface({
                 t('auto.components.confirmation.dialog.56f5c60e0c', 'Cancel')}
             </DialogCancel>
           )}
+          {options?.alternative ? (
+            <Button
+              ref={alternativeButtonRef}
+              type="button"
+              size="sm"
+              variant="secondary"
+              onKeyDown={ignoreRepeatedKey}
+              onClick={(event) => {
+                if (isFreshClick(event)) {
+                  activeRequest?.options.alternative?.onSelected()
+                  settle(false)
+                }
+              }}
+            >
+              {options.alternative.label}
+            </Button>
+          ) : null}
           <Button
             ref={confirmButtonRef}
             type="button"

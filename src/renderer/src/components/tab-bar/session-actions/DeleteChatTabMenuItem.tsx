@@ -8,22 +8,13 @@ import {
   useDeleteOrcaChat,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import { useAppStore } from '@/store/index'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-
-type ChatTabRef = { worktreeId: string; unifiedTabId: string; sessionId: string }
+import { readChatTabOwner, type ChatTabRef } from './chat-tab-owner'
 
 /** Nothing when no host is known to own the chat, so a delete never goes to the wrong one. */
 export function DeleteChatTabMenuItem(props: ChatTabRef): React.JSX.Element | null {
-  const [hostId] = useState(() => {
-    const state = useAppStore.getState()
-    const tab = state.unifiedTabsByWorktree[props.worktreeId]?.find(
-      (candidate) => candidate.id === props.unifiedTabId
-    )
-    return tab ? structuredAgentSessionOwnerForTab(state, tab) : null
-  })
+  const [hostId] = useState(() => readChatTabOwner(props))
   return hostId ? <DeleteChatItem hostId={hostId} sessionId={props.sessionId} /> : null
 }
 
