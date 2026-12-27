@@ -41,6 +41,12 @@ describe('redactPostText', () => {
     expect(redactPostText(marker)).toBe(marker)
   })
 
+  it('takes out a private key that was cut off before its end', () => {
+    const begin = ['-----BEGIN', 'PRIVATE KEY-----'].join(' ')
+    const cut = `Key:\n${begin}\n${'MIIEfake'.repeat(8)}\n${'FAKEbody'.repeat(5)}\n\nCut short here.`
+    expect(redactPostText(cut)).toBe('Key:\n[private key removed]\n\nCut short here.')
+  })
+
   it.each([
     'Use a Bearer token, or Bearer authentication.',
     'Bearer authentication/authorization-middleware is on.',
