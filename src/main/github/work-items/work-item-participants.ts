@@ -72,23 +72,31 @@ export async function getWorkItemParticipants(
   }
   try {
     noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
-    const { stdout } = await ghExecFileAsync(
-      [
-        'api',
-        'graphql',
-        '-f',
-        `query=${WORK_ITEM_PARTICIPANTS_QUERY}`,
-        '-f',
-        `owner=${repository.owner}`,
-        '-f',
-        `repo=${repository.repo}`,
-        '-F',
-        `number=${item.number}`,
-        '-F',
-        `isPr=${item.type === 'pr'}`
-      ],
-      ghOptions
-    )
+    let stdout: string
+    try {
+      ;({ stdout } = await ghExecFileAsync(
+        [
+          'api',
+          'graphql',
+          '-f',
+          `query=${WORK_ITEM_PARTICIPANTS_QUERY}`,
+          '-f',
+          `owner=${repository.owner}`,
+          '-f',
+          `repo=${repository.repo}`,
+          '-F',
+          `number=${item.number}`,
+          '-F',
+          `isPr=${item.type === 'pr'}`
+        ],
+        ghOptions
+      ))
+    } catch (error) {
+      stdout = extractExecError(error).stdout
+      if (!stdout) {
+        return []
+      }
+    }
     const data = JSON.parse(stdout) as {
       data?: {
         repository?: {

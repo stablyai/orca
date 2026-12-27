@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
-import { getMentionParticipants } from './work-item-participants'
+import { getMentionParticipants, getWorkItemParticipants } from './work-item-participants'
 
 vi.mock('../../git/command-runner/hosted-cli/gh-exec-file', async (original) => ({
   ...(await original<Record<string, unknown>>()),
@@ -56,6 +56,40 @@ describe('getMentionParticipants', () => {
       [],
       repository
     )
+
+    expect(result).toEqual([
+      {
+        login: 'alice',
+        name: 'Alice',
+        avatarUrl: 'https://avatars.githubusercontent.com/u/1?s=48'
+      }
+    ])
+  })
+
+  it('keeps participants from partial GraphQL output when gh reports field errors', async () => {
+    const stdout = JSON.stringify({
+      data: {
+        repository: {
+          pullRequest: {
+            participants: {
+              nodes: [
+                {
+                  login: 'alice',
+                  name: 'Alice',
+                  avatarUrl: 'https://avatars.githubusercontent.com/u/1?s=48'
+                }
+              ]
+            }
+          }
+        }
+      },
+      errors: [{ path: ['repository', 'pullRequest', 'participants'] }]
+    })
+    vi.mocked(ghExecFileAsync).mockRejectedValueOnce(
+      Object.assign(new Error('gh: GraphQL request failed'), { stdout })
+    )
+
+    const result = await getWorkItemParticipants('/repo', { number: 12, type: 'pr' }, repository)
 
     expect(result).toEqual([
       {
