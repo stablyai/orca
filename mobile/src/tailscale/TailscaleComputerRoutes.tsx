@@ -3,12 +3,19 @@ import { useFocusEffect } from 'expo-router'
 import { isTailscaleEndpoint } from '../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { ListRow } from '../components/list/ListGroup'
+import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { formatEndpoint } from '../diagnostics/host-reachability'
 import { loadHostCatalog } from '../host-catalog/host-store'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
 import { pairedPeerFingerprint } from '../transport/encryption/paired-peer-fingerprint'
-import { readSystemRoutes, setSystemRoute, subscribeTailscale } from './tailscale'
+import {
+  readSystemRoutes,
+  resetUnreadableRoutes,
+  retrySystemRoutes,
+  setSystemRoute,
+  subscribeTailscale
+} from './tailscale'
 
 type Computer = { id: string; name: string; endpoint: string; peer: string }
 
@@ -18,6 +25,7 @@ export function TailscaleComputerRoutes() {
   const [computers, setComputers] = useState<Computer[]>([])
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [reset, setReset] = useState(false)
 
   useFocusEffect(
     useCallback(() => {
@@ -45,11 +53,11 @@ export function TailscaleComputerRoutes() {
     }, [])
   )
 
-  async function changeRoute(peer: string, enabled: boolean) {
+  async function save(write: () => Promise<void>) {
     setSaving(true)
     setFailed(false)
     try {
-      await setSystemRoute(peer, enabled)
+      await write()
     } catch {
       setFailed(true)
     } finally {
@@ -57,17 +65,57 @@ export function TailscaleComputerRoutes() {
     }
   }
 
+  const title = t('tailscale.systemNetwork', 'Use system network')
+  const saveFailed = t('tailscale.routeFailed', 'Couldn’t save the network choice. Try again.')
+  if (!routes) {
+    const resetTitle = t('tailscale.resetRoutes', 'Reset network choices')
+    return (
+      <>
+        <SettingsSection
+          title={title}
+          footer={
+            <SettingsNote error>
+              {failed
+                ? saveFailed
+                : t(
+                    'tailscale.routesUnavailable',
+                    'Couldn’t read your network choices. Direct connections to Tailscale addresses are paused.'
+                  )}
+            </SettingsNote>
+          }
+        >
+          <ListRow
+            accent
+            title={t('common.retry', 'Retry')}
+            disabled={saving}
+            onPress={retrySystemRoutes}
+          />
+          <ListRow destructive title={resetTitle} busy={saving} onPress={() => setReset(true)} />
+        </SettingsSection>
+        <ConfirmModal
+          visible={reset}
+          title={resetTitle}
+          message={t(
+            'tailscale.resetRoutesMessage',
+            'Clear saved network choices? All paired computers with Tailscale addresses will use built-in Tailscale.'
+          )}
+          destructive
+          confirmLabel={resetTitle}
+          onCancel={() => setReset(false)}
+          onConfirm={() => void save(resetUnreadableRoutes)}
+        />
+      </>
+    )
+  }
   if (!computers.length) {
     return null
   }
   return (
     <SettingsSection
-      title={t('tailscale.systemNetwork', 'Use system network')}
+      title={title}
       footer={
         failed ? (
-          <SettingsNote error>
-            {t('tailscale.routeFailed', 'Couldn’t save the network choice. Try again.')}
-          </SettingsNote>
+          <SettingsNote error>{saveFailed}</SettingsNote>
         ) : (
           t(
             'tailscale.systemHint',
@@ -89,7 +137,7 @@ export function TailscaleComputerRoutes() {
               })}
               value={routes.has(peer)}
               disabled={saving}
-              onValueChange={(enabled) => void changeRoute(peer, enabled)}
+              onValueChange={(enabled) => void save(() => setSystemRoute(peer, enabled))}
             />
           }
         />

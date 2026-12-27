@@ -57,9 +57,13 @@ public class OrcaTailscaleModule: Module {
         try saveMode(mode)
       }
     }
-    Function("systemRoutes") { () -> [String] in
-      guard let data = try? Data(contentsOf: storageURL("OrcaTailnet.routes")) else { return [] }
-      return (try? JSONDecoder().decode([String].self, from: data)) ?? []
+    Function("systemRoutes") { () throws -> [String] in
+      let file = try storageURL("OrcaTailnet.routes")
+      do {
+        return try JSONDecoder().decode([String].self, from: Data(contentsOf: file))
+      } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+        return []
+      }
     }
     AsyncFunction("setSystemRoutes") { (peers: [String]) throws in
       try JSONEncoder().encode(peers).write(to: storageURL("OrcaTailnet.routes"), options: .atomic)

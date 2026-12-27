@@ -29,35 +29,71 @@ let timer: ReturnType<typeof setTimeout> | undefined
 let revision = 0
 let foreground = false
 let fastPollUntil = 0
-let systemRoutes: ReadonlySet<string> = new Set()
+let systemRoutes: ReadonlySet<string> | null = new Set()
 let routeWrite: Promise<void> = Promise.resolve()
 
 export const readTailscale = (): Snapshot => snapshot
 export const hasTailscale = (): boolean => native !== null
 export const canChooseSystemRoutes = (): boolean =>
   !!native?.systemRoutes && !!native.setSystemRoutes
-export const readSystemRoutes = (): ReadonlySet<string> => systemRoutes
+export const readSystemRoutes = () => systemRoutes
+
+function loadSystemRoutes(): ReadonlySet<string> | null {
+  try {
+    return new Set(native?.systemRoutes?.() ?? [])
+  } catch {
+    // An unreadable selection must not silently move a computer to another network.
+    return null
+  }
+}
+
+export function retrySystemRoutes(): void {
+  if (systemRoutes === null) {
+    systemRoutes = loadSystemRoutes()
+    if (systemRoutes) {
+      changes.notify()
+    }
+  }
+}
 
 // Only index.js loads Expo. The transport is also imported by Node and desktop.
 export function provideTailscale(module: NativeTailscale | null): void {
   native = module
   const mode = native?.mode() ?? 'off'
-  systemRoutes = new Set(native?.systemRoutes?.() ?? [])
+  systemRoutes = loadSystemRoutes()
   snapshot = { mode, state: mode === 'on' || mode === 'pending' ? 'connecting' : 'off' }
 }
 
 export function setSystemRoute(peer: string, enabled: boolean): Promise<void> {
-  const module = native
-  const save = async () => {
-    if (module !== native || !module?.setSystemRoutes) {
-      throw new Error('Tailscale unavailable')
-    }
-    const next = new Set(systemRoutes)
+  return writeSystemRoutes((next) => {
     if (enabled) {
       next.add(peer)
     } else {
       next.delete(peer)
     }
+  })
+}
+
+export function resetUnreadableRoutes(): Promise<void> {
+  return writeSystemRoutes(null)
+}
+
+function writeSystemRoutes(change: ((next: Set<string>) => void) | null): Promise<void> {
+  const module = native
+  const save = async () => {
+    if (module !== native || !module?.setSystemRoutes) {
+      throw new Error('Tailscale unavailable')
+    }
+    if (!change) {
+      retrySystemRoutes()
+      if (systemRoutes) {
+        return
+      }
+    } else if (!systemRoutes) {
+      throw new Error('Tailscale network choices unavailable')
+    }
+    const next = new Set(systemRoutes)
+    change?.(next)
     await module.setSystemRoutes([...next])
     if (module === native) {
       systemRoutes = next
@@ -70,8 +106,11 @@ export function setSystemRoute(peer: string, enabled: boolean): Promise<void> {
 
 export class TailscaleRouteError extends Error {}
 
-function usesEmbeddedRoute(peer: string | undefined): boolean {
-  return snapshot.mode === 'on' && (!peer || !systemRoutes.has(peer))
+function directRoute(peer: string | undefined) {
+  if (snapshot.mode !== 'on' || (peer && systemRoutes?.has(peer))) {
+    return 'system'
+  }
+  return systemRoutes ? 'embedded' : 'unavailable'
 }
 
 export function watchDirectRoute(endpoint: string, publicKeyB64: string, onChange: () => void) {
@@ -79,9 +118,9 @@ export function watchDirectRoute(endpoint: string, publicKeyB64: string, onChang
     return
   }
   const peer = pairedPeerFingerprint(publicKeyB64)
-  const embedded = usesEmbeddedRoute(peer)
+  const route = directRoute(peer)
   return subscribeTailscale(() => {
-    if (embedded !== usesEmbeddedRoute(peer)) {
+    if (route !== directRoute(peer)) {
       onChange()
     }
   })
@@ -91,9 +130,13 @@ export function directSocketUrl(endpoint: string, publicKeyB64?: string): string
   if (!native || !isTailscaleEndpoint(endpoint)) {
     return endpoint
   }
-  const peer = publicKeyB64 && systemRoutes.size ? pairedPeerFingerprint(publicKeyB64) : undefined
-  if (!usesEmbeddedRoute(peer)) {
+  const peer = publicKeyB64 && systemRoutes?.size ? pairedPeerFingerprint(publicKeyB64) : undefined
+  const choice = directRoute(peer)
+  if (choice === 'system') {
     return endpoint
+  }
+  if (choice === 'unavailable') {
+    throw new TailscaleRouteError('Tailscale network choices unavailable')
   }
   try {
     const route = native.route(endpoint)
@@ -184,6 +227,7 @@ async function refresh(action: 'resume' | 'status'): Promise<void> {
 export function setTailscaleForeground(active: boolean): void {
   foreground = active
   if (active) {
+    retrySystemRoutes()
     if (snapshot.mode === 'forgetting') {
       void disconnectTailscale(true)
       return

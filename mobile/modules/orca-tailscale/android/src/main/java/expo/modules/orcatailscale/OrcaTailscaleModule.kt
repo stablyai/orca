@@ -17,6 +17,15 @@ class OrcaTailscaleModule : Module() {
   private val preferences get() = context.getSharedPreferences("orca.tailnet", 0)
   private val forgetMarker get() = File(context.noBackupFilesDir, "OrcaTailnet.forget")
 
+  private fun commitMode(mode: String): Boolean {
+    val prefs = preferences
+    val previous = prefs.getString("mode", null)
+    if (prefs.edit().putString("mode", mode).commit()) return true
+    // A failed commit still changes the in-memory preferences seen by later writes.
+    prefs.edit().putString("mode", previous).apply()
+    return false
+  }
+
   override fun definition() = ModuleDefinition {
     Name("OrcaTailscale")
 
@@ -27,7 +36,7 @@ class OrcaTailscaleModule : Module() {
       if (mode == "forgetting") {
         forgetMarker.createNewFile()
       } else if (mode != "paused") {
-        preferences.edit().putString("mode", mode).apply()
+        check(commitMode(mode)) { "Could not save the Tailscale mode preference" }
       }
     }
     Function("systemRoutes") {
@@ -36,7 +45,6 @@ class OrcaTailscaleModule : Module() {
     AsyncFunction("setSystemRoutes") { peers: List<String> ->
       val previous = preferences.getStringSet("systemRoutes", null)
       if (!preferences.edit().putStringSet("systemRoutes", peers.toSet()).commit()) {
-        // A failed commit still changes the in-memory preferences seen by later writes.
         preferences.edit().putStringSet("systemRoutes", previous).apply()
         error("Could not save the Tailscale route preference")
       }
@@ -46,10 +54,8 @@ class OrcaTailscaleModule : Module() {
     }
     AsyncFunction("update") { action: String ->
       if (action == "stop" || action == "forget") {
-        val previous = preferences.getString("mode", null)
         val mode = if (action == "stop") "paused" else "forgetting"
-        if (!preferences.edit().putString("mode", mode).commit()) {
-          preferences.edit().putString("mode", previous).apply()
+        if (!commitMode(mode)) {
           // Forget already has a durable marker, so stop even if cleanup must wait.
           if (action == "forget") Tailnet.invoke("stop", "")
           error("Could not save the Tailscale disconnect preference")

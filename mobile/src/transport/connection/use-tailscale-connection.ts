@@ -2,6 +2,7 @@ import { useEffect, type RefObject } from 'react'
 import { AppState } from 'react-native'
 import {
   hasTailscale,
+  readSystemRoutes,
   readTailscale,
   setTailscaleForeground,
   subscribeTailscale
@@ -16,7 +17,7 @@ export function useTailscaleConnection(storeRef: RefObject<Map<string, HostClien
     }
     let connected = false
     const unsubscribe = subscribeTailscale(() => {
-      const next = readTailscale().state === 'connected'
+      const next = readTailscale().state === 'connected' && readSystemRoutes() !== null
       if (next === connected) {
         return
       }
