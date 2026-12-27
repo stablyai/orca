@@ -1,6 +1,7 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { REPO_CREATE_METHODS } from './repo-create-methods'
 import { notShared, defineMethod } from '../../core'
+import { assertClaudeAccountChoiceCaller } from '../../callers/claude-account-choice-caller'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { projectCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
@@ -173,15 +174,18 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoUpdate,
-    handler: async (params, context) => ({
-      repo: projectRepoVisibilityForClient(
-        await context.runtime.updateRepo(
-          params.repo,
-          params.updates as Parameters<typeof context.runtime.updateRepo>[1]
-        ),
-        context
-      )
-    })
+    handler: async (params, context) => {
+      assertClaudeAccountChoiceCaller(context, params.updates.claudeAccount)
+      return {
+        repo: projectRepoVisibilityForClient(
+          await context.runtime.updateRepo(
+            params.repo,
+            params.updates as Parameters<typeof context.runtime.updateRepo>[1]
+          ),
+          context
+        )
+      }
+    }
   }),
   defineMethod({
     name: 'repo.setHidden',
