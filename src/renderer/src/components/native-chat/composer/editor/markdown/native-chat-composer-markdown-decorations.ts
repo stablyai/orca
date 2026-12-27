@@ -21,6 +21,7 @@ const LANGUAGE_ALIASES = new Map(
     rs: 'rust',
     sh: 'shell',
     zsh: 'shell',
+    text: '',
     yml: 'yaml',
     md: 'markdown'
   })
