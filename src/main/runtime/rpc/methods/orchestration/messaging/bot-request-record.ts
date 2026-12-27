@@ -7,6 +7,8 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import type { ActingSender } from './bot-recipient'
 import type { SendBotRequestArgs } from './bot-request-send-args'
+import { offersReplyHint } from '../../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { isStablePaneId } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { selfNamedSenderName } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
 
 /** The record this host wrote for a request; null for mail that isn't one. */
@@ -113,11 +115,17 @@ export function botRequestSender(
   {
     from,
     pairedSender: paired,
-    pairedDevice
-  }: Pick<SendBotRequestArgs, 'from' | 'pairedSender' | 'pairedDevice'>
+    pairedDevice,
+    params
+  }: Pick<SendBotRequestArgs, 'from' | 'pairedSender' | 'pairedDevice' | 'params'>
 ): Pick<
   BotRequestRecord,
-  'fromBotId' | 'fromBotName' | 'fromPairedComputer' | 'cardless' | 'fromLocalCommand'
+  | 'fromBotId'
+  | 'fromBotName'
+  | 'fromPairedComputer'
+  | 'cardless'
+  | 'fromLocalCommand'
+  | 'answersKeptFor'
 > {
   if (paired) {
     return {
@@ -127,9 +135,17 @@ export function botRequestSender(
       ...(paired.cardless ? { cardless: true } : {})
     }
   }
+  const selfNamed = sessionless && selfNamedSenderName(from) !== null
+  // A bare UUID is a chat's own id, not a name a program gave itself.
+  const readsByName =
+    selfNamed &&
+    params.type !== 'status' &&
+    !isStablePaneId(from) &&
+    offersReplyHint(from, params.type)
   return {
     fromBotId: bot?.id ?? null,
     fromBotName: bot?.name ?? null,
-    ...(sessionless && !pairedDevice && selfNamedSenderName(from) ? { fromLocalCommand: true } : {})
+    ...(selfNamed && !pairedDevice ? { fromLocalCommand: true } : {}),
+    ...(readsByName ? { answersKeptFor: from } : {})
   }
 }

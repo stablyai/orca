@@ -20,6 +20,7 @@ import { assertDispatchMailboxDeliverable, resolveReplyRecipient } from './recip
 import type { TerminalAgentRecipient } from './session-recipient'
 import { creatorSession } from './bot-recipient'
 import { isBotAnswerTo } from './bot-request-outcome'
+import { botRequestRecord } from './bot-request-record'
 import { partyReadsRoleMailbox } from '../../../../orchestration/addressing/role-mailbox-reader'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { StructuredMailFollowUp } from '../../../../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -156,7 +157,8 @@ export function resolveCheckedReplyRecipient(
     originalFrom: original.from_handle,
     originalRunId: original.run_id,
     senderCoordinates: (runId) => db.runs.getCoordinatedRun(identity, runId) !== undefined,
-    terminalRecipient: replying.terminalRecipient
+    terminalRecipient: replying.terminalRecipient,
+    answersKeptFor: botRequestRecord(db, original.id)?.answersKeptFor
   })
 }
 

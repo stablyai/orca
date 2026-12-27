@@ -251,7 +251,8 @@ function reachableSender(
       originalRunId: request.run_id,
       // A bot request comes from a chat or a worker, never a terminal agent.
       terminalRecipient: null,
-      noSenderToRefuse: true
+      noSenderToRefuse: true,
+      answersKeptFor: botRequestRecord(db, request.id)?.answersKeptFor
     })
   } catch (error) {
     if (error instanceof OrchestrationError) {

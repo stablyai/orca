@@ -175,7 +175,8 @@ export function selectRunBoundDispatchRecipient(
   }
 }
 
-// Replies share send routing; an unresolvable bare sender is refused rather than stored where nothing reads.
+// Replies share send routing; an unresolvable bare sender is refused rather than stored where nothing reads,
+// but for a program that asked under a name of its own: it reads its answers by that name.
 export function resolveReplyRecipient(params: {
   runtime: OrcaRuntimeService
   db: OrchestrationDb
@@ -184,6 +185,8 @@ export function resolveReplyRecipient(params: {
   senderCoordinates?: (runId: string) => boolean
   terminalRecipient: TerminalAgentRecipient
   noSenderToRefuse?: true
+  /** The request's `answersKeptFor`. */
+  answersKeptFor?: string
 }): ResolvedRecipient {
   const { runtime, db, originalFrom, originalRunId } = params
   const unchanged = { to: originalFrom, runId: originalRunId }
@@ -209,6 +212,9 @@ export function resolveReplyRecipient(params: {
     noSenderToRefuse: params.noSenderToRefuse
   })
   if (!recipient.ok) {
+    if (recipient.code === 'terminal_not_found' && params.answersKeptFor === originalFrom) {
+      return unchanged
+    }
     throw new OrchestrationError(recipient.code, `${recipient.message} No reply was sent.`, {
       effectsApplied: false
     })

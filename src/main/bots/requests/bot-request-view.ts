@@ -22,6 +22,7 @@ import { BOT_REQUEST_UNREAD_NOTE } from './bot-request-pending-view'
 import {
   botRequestOriginLabel,
   commandOriginLine,
+  keptAnswersNext,
   type BotRequestCommandOrigin
 } from './bot-request-origin'
 
@@ -231,8 +232,9 @@ export function botRequestView(
   return {
     ...base,
     answer: reply('<your answer>'),
-    answerAppears:
-      questionLinked || record.purpose === 'question'
+    answerAppears: record.answersKeptFor
+      ? `${sender}'s mailbox, where that program reads it`
+      : questionLinked || record.purpose === 'question'
         ? `${sender}'s conversation, waking it to finish the job`
         : answerStaysOnCard(record)
           ? `${sender}'s conversation, where your owner reads it`
@@ -245,6 +247,10 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
   const bot = record.toBotName
   if (record.purpose === 'status') {
     return `${bot} has this as information; nothing comes back.`
+  }
+  const kept = keptAnswersNext(record)
+  if (kept) {
+    return `${bot} has it in its mail. ${kept} ${BOT_REQUEST_UNREAD_NOTE}`
   }
   if (record.group) {
     return record.purpose === 'question'
@@ -279,6 +285,9 @@ export function botAnswerView(
   posted: boolean,
   shownInRoom = false
 ): Record<string, string> {
+  if (record.answersKeptFor) {
+    return { from: record.toBotName, answers: `your ${record.purpose}` }
+  }
   const owners = !record.group && answerStaysOnCard(record)
   const inRoom = `The room already shows this answer on ${record.toBotName}'s turn, so don't repeat, quote or summarize it.`
   const next = shownInRoom

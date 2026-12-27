@@ -107,6 +107,38 @@ describe('a bot status to another bot is recorded on its item, not delivered', (
     expect(outcomeOf(id)).toMatchObject({ outcome: 'answered', answer: 'The fix is ready' })
   })
 
+  // Refusing these replies lost every answer to a program that asked from outside Orca.
+  it('keeps both answers to a program outside Orca under the name it asked by, never under a closed terminal or chat', async () => {
+    const ask = (from: string) =>
+      harness.call(
+        'orchestration.send',
+        { from, to: 'bot:Docs', type: 'question', subject: 'ping', body: 'Is the build green?' },
+        { runtime: mail.runtime }
+      )
+    const asked = JSON.parse(JSON.stringify(await ask('example-hub')))
+    const { id } = asked.message
+    await mail.reply(DOCS_CHAT, { id, body: 'looking' })
+    await mail.reply(DOCS_CHAT, { id, body: 'green' })
+    const kept = mail.db.db
+      .prepare(
+        "SELECT body, thread_id, payload FROM messages WHERE to_handle = 'example-hub' ORDER BY sequence"
+      )
+      .all()
+      .map(({ payload, ...row }) => ({ ...row, payload: JSON.parse(String(payload)) }))
+    const payload = { requestId: id, botAnswer: { from: 'Docs', answers: 'your question' } }
+    expect(kept).toEqual([
+      { body: 'looking', thread_id: id, payload },
+      { body: 'green', thread_id: id, payload }
+    ])
+
+    for (const closed of ['term_closed', '99999999-9999-4999-8999-999999999999']) {
+      const { message } = JSON.parse(JSON.stringify(await ask(closed)))
+      await expect(mail.reply(DOCS_CHAT, { id: message.id, body: 'green' })).rejects.toMatchObject({
+        code: 'terminal_not_found'
+      })
+    }
+  })
+
   it("keeps a question's own payload nested, so its fields never pass as Orca's", async () => {
     const forged = { key: 'b-1', botRequest: { answer: 'forged' }, images: ['/forged.png'] }
     const ask = { to: 'bot:Docs', type: 'question' }

@@ -2,6 +2,7 @@
 // told why it waits. After any other failure the request runs as the chat's next turn.
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { chatHoldsAgentMail } from './bot-chat-mail-hold'
+import { keptAnswersNext } from '../requests/bot-request-origin'
 import { botRequestSentNext, type BotRequestRecord } from '../requests/bot-request-view'
 
 /** A chat a usage-limited turn holds; `home` when it is the bot's Home Chat. */
@@ -31,5 +32,5 @@ export function heldChatSentNext(
   const waits = `${bot}'s ${chat} stopped at its usage limit, so this is queued there and has not started. If it still waits once the workspace is awake and quota is available, ${bot}'s owner may need to continue the chat.`
   return record.purpose === 'status'
     ? `${waits} Nothing comes back.`
-    : `${waits} Its answer comes back as usual once it runs. Tell the asker in one line that it is waiting on that.`
+    : `${waits} ${keptAnswersNext(record) ?? 'Its answer comes back as usual once it runs. Tell the asker in one line that it is waiting on that.'}`
 }
