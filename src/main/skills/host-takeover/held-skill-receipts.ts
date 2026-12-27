@@ -44,9 +44,23 @@ function parseHeld(value: unknown): HeldSkillReceipt | null {
   }
 }
 
-/** Throws when the file is there but can't be read, such as one another program has locked. */
+/** The record is there but can't be read, such as one another program has locked. */
+export class UnreadableSkillReceiptError extends Error {
+  constructor(
+    readonly path: string,
+    cause: unknown
+  ) {
+    super('skill-install-receipt-unreadable', { cause })
+    this.name = 'UnreadableSkillReceiptError'
+  }
+}
+
 async function readHeldFile(path: string): Promise<HeldSkillReceipt | null> {
-  const text = await readFile(path, 'utf8').catch(nullIfNotFound)
+  const text = await readFile(path, 'utf8')
+    .catch(nullIfNotFound)
+    .catch((error: unknown) => {
+      throw new UnreadableSkillReceiptError(path, error)
+    })
   try {
     return text === null ? null : parseHeld(JSON.parse(text))
   } catch {

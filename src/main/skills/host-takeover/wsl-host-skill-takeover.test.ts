@@ -195,7 +195,10 @@ describe.skipIf(process.platform === 'win32')(
 
         await expect(
           assertWindowsOwnsWslSkill(windows, {}, 'Ubuntu', 'test-skill')
-        ).rejects.toThrow('skill-removal-kept-for-wsl-host-unknown')
+        ).rejects.toMatchObject({
+          reason: 'unknown',
+          unreadableRecord: join(windows, 'receipts', name)
+        })
       }
     )
   }

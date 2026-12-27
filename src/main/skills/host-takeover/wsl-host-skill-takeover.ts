@@ -19,6 +19,7 @@ import {
   markSkillReceiptForHost,
   readHeldSkillReceipts,
   unmarkSkillReceipt,
+  UnreadableSkillReceiptError,
   type HeldSkillReceipt
 } from './held-skill-receipts'
 
@@ -166,7 +167,9 @@ export async function settleSkillReceiptsWithHosts(
 export class SkillKeptForWslHostError extends Error {
   constructor(
     readonly distro: string,
-    readonly reason: 'host-owns' | 'stopped' | 'unknown'
+    readonly reason: 'host-owns' | 'stopped' | 'unknown',
+    /** The install record Orca could not read, so the user can free, repair or delete it. */
+    readonly unreadableRecord?: string
   ) {
     super(`skill-removal-kept-for-wsl-host-${reason}`)
     this.name = 'SkillKeptForWslHostError'
@@ -183,7 +186,8 @@ export async function assertWindowsOwnsWslSkill(
   const receipts = await readHeldSkillReceipts(stateDirectory, { unreadable: 'throw' }).catch(
     (error: unknown) => {
       console.warn('[skills] could not read the install records:', errorMessage(error))
-      throw new SkillKeptForWslHostError(distro, 'unknown')
+      const path = error instanceof UnreadableSkillReceiptError ? error.path : undefined
+      throw new SkillKeptForWslHostError(distro, 'unknown', path)
     }
   )
   const held = receipts.find(
