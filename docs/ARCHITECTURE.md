@@ -166,7 +166,7 @@ Some features exist twice: as an RPC method for phones, the CLI and paired clien
 Hosts, desktops and phones update separately, so each accepts older ones: down to the minimums in [`protocol-version.ts`](../src/shared/remote-runtime/protocol/protocol-version.ts), which also says which release brought each protocol. New features do not raise the protocol. A host lists them as **capabilities**, and a client falls back on a host that lacks one.
 
 - For the fallback of a capability there is nothing to record: `pnpm compat:removable` works out from the release tags which ones every accepted host already has.
-- Everything else kept for older versions or older saved data gets a comment that says when it may go, such as `// COMPAT(<name>): hosts before v1.4.206 do not send this; remove once they are refused.` or `revisit 2027-06-30`. The [`compat-tag`](../config/scripts/static-analysis/process-boundaries/check-compat-tag-ratchet.mjs) check asks for it in a new file with `legacy` in its name.
+- Everything else kept for older versions or older saved data gets a comment that says when it may go, such as `// COMPAT(<name>): older hosts do not send this; remove once hosts before v1.4.206 are refused.` or `revisit 2027-06-30`. The command can judge those two forms; it prints any other condition for you to judge. The [`compat-tag`](../config/scripts/static-analysis/process-boundaries/check-compat-tag-ratchet.mjs) check asks for it in a new file with `legacy` in its name.
 - `pnpm compat:removable v1.4.200` answers what could go if no older host than that were accepted. `pnpm compat:list <name>` finds every place with that tag.
 
 ### Adding an IPC channel

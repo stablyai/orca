@@ -2,8 +2,11 @@
 
 const TAG = /COMPAT\(([^),]+)/g
 const COMMENT_LINE = /^\s*(?:\/\/|\*(?!\/))\s?/
+// A verb counts only where a clause starts: "the entry is removed after close" tells what the code does.
 const CONDITION =
-  /\bremoved? (?:when|once|after|with)\b.*?(?=\.(?:\s|$)|$)|\brevisit \**\d{4}-\d{2}-\d{2}/i
+  /(?:(?<=[.:;(]\s*)(?:(?:removed?|deleted?|dropped|drop)(?: it)?(?: (?:one|two|\d+) releases?)? (?:when|once|after|with|at)|keep (?:while|until))\b|\brevisit \d{4}-\d{2}-\d{2}).*?(?=\.(?:\s|$)|\):|$)/gi
+const HOSTS_REFUSED = /^remove once hosts before (v\d+\.\d+\.\d+) are refused$/i
+const DATE = /^(?:remove after (\d{4}-\d{2}-\d{2})$|revisit (\d{4}-\d{2}-\d{2}))/i
 
 /** The rest of the comment a tag stands in, up to the next tag, on one line. */
 function noteAfter(text) {
@@ -15,19 +18,38 @@ function noteAfter(text) {
     .replace(/\*\/.*/, '')
 }
 
-/** Per tag name: how many tags it has, what they say, and the first condition for removal found in them. */
+/** Per tag name: how many tags it has, and every different condition for removal they state. */
 export function readCompatTags(sources) {
   const tags = new Map()
   for (const text of sources.values()) {
     for (const match of text.matchAll(TAG)) {
       const name = match[1].trim()
-      const tag = tags.get(name) ?? { name, count: 0, notes: [], condition: undefined }
-      const note = noteAfter(text.slice(match.index + 'COMPAT('.length))
+      const tag = tags.get(name) ?? { name, count: 0, conditions: new Set() }
       tag.count++
-      tag.notes.push(note)
-      tag.condition ??= CONDITION.exec(note)?.[0].trim()
+      for (const [condition] of noteAfter(text.slice(match.index)).matchAll(CONDITION)) {
+        tag.conditions.add(condition.trim())
+      }
       tags.set(name, tag)
     }
   }
   return tags
+}
+
+const releaseOrder = new Intl.Collator('en', { numeric: true })
+
+function isMet(condition, oldestHost, today) {
+  const hosts = HOSTS_REFUSED.exec(condition)?.[1]
+  if (hosts) {
+    return releaseOrder.compare(hosts, oldestHost) <= 0
+  }
+  const [, removeAfter, revisit] = DATE.exec(condition) ?? []
+  const date = removeAfter ?? revisit
+  return date !== undefined && date < today
+}
+
+/** Due only when every condition is met; one in any other form needs a person to judge it. */
+export function isDue({ conditions }, oldestHost, today) {
+  return (
+    conditions.size > 0 && [...conditions].every((condition) => isMet(condition, oldestHost, today))
+  )
 }

@@ -10,7 +10,7 @@ import {
   isProductTypeScriptPath,
   readTrackedSourcesMatching
 } from '../ratchet-baseline/ratchet-baseline.mjs'
-import { readCompatTags } from './compat-tags.mjs'
+import { isDue, readCompatTags } from './compat-tags.mjs'
 
 const PROTOCOL = 'src/shared/remote-runtime/protocol/protocol-version.ts'
 const PHONE_PROTOCOL = 'mobile/src/transport/connection/protocol-version.ts'
@@ -67,21 +67,13 @@ function oldestAcceptedHost(root, constants, phoneConstants) {
   return { protocol, release: shipped.get(protocol) }
 }
 
-const releaseOrder = new Intl.Collator('en', { numeric: true })
-
-function isDue({ notes, condition = '' }, release, today) {
-  const date = /\d{4}-\d{2}-\d{2}/.exec(condition)?.[0]
-  const hosts = notes.map((note) => /hosts before (v\d+\.\d+\.\d+)/i.exec(note)?.[1]).find(Boolean)
-  return (
-    (date !== undefined && date <= today) ||
-    (hosts !== undefined && releaseOrder.compare(hosts, release) <= 0)
-  )
-}
-
 async function main(root, [requested]) {
   const constants = await loadConstants(root, PROTOCOL)
   const oldest = oldestAcceptedHost(root, constants, await loadConstants(root, PHONE_PROTOCOL))
   const release = requested ?? oldest.release
+  if (!/^v\d+\.\d+\.\d+$/.test(release)) {
+    throw new Error(`Give a stable release such as v1.4.200, not ${release}.`)
+  }
   if (git(root, ['tag', '--list', release]).trim() !== release) {
     throw new Error(
       `No tag ${release} here. Fetch it: git fetch --depth 1 origin tag ${release} --no-tags`
@@ -112,11 +104,11 @@ async function main(root, [requested]) {
   const today = new Date().toISOString().slice(0, 10)
   const due = tags.filter((tag) => isDue(tag, release, today))
   console.log(
-    `\n${due.length} of ${tags.length} COMPAT names are due. Find one with pnpm compat:list <name>.`
+    `\n${due.length} of ${tags.length} COMPAT names are due: every condition found in their tags is met.\nRead each tag before you delete anything: pnpm compat:list <name>.`
   )
   for (const tag of [...due, ...tags.filter((other) => !due.includes(other))]) {
     console.log(
-      `  ${due.includes(tag) ? 'due ' : '    '}${tag.name} (${tag.count}): ${tag.condition ?? 'no condition stated'}`
+      `  ${due.includes(tag) ? 'due ' : '    '}${tag.name} (${tag.count}): ${[...tag.conditions].join(' | ') || 'no condition found'}`
     )
   }
 }

@@ -26,7 +26,7 @@ function findUnstated(sources) {
       .filter(([file, text]) => isLegacyFile(file) && !text.includes(TAG))
       .map(([file]) => file),
     tags: [...readCompatTags(sources).values()]
-      .filter(({ condition }) => !condition)
+      .filter(({ conditions }) => conditions.size === 0)
       .map(({ name }) => `COMPAT(${name})`)
   }
 }
@@ -50,9 +50,10 @@ export function main(root = process.cwd()) {
   const added = grown.flatMap((kind) => now[kind].filter((item) => !before[kind].includes(item)))
   console.error(`::error::New code for older versions does not say when it may go: ${added.join(', ')}.
 Write above it who needs it and when it can be deleted, in one of these forms:
-  // COMPAT(<name>): hosts before v1.4.206 do not send this; remove once they are refused.
+  // COMPAT(<name>): older hosts do not send this; remove once hosts before v1.4.206 are refused.
   // COMPAT(<name>): old profiles store this field as text; revisit 2027-06-30.
-Each part of one piece of work can use the same <name>; only one of its tags needs the condition.
+"remove once <anything else>" passes too, but pnpm compat:removable can only judge the two forms above.
+Each part of one piece of work can use the same <name>; only one of its tags needs a condition.
 If a file with "legacy" in its name is not about older versions of Orca, name it after what it does.
 See "Code for older versions" in docs/ARCHITECTURE.md.`)
   return 1
