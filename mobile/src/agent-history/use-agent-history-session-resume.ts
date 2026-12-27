@@ -26,6 +26,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+import type { MobileResumeOperationOwnership } from './use-mobile-resume-operation-ownership'
 
 /** History's Resume: the session's own chat when one holds it, else a terminal the host prepared. */
 export function useAgentHistorySessionResume({
@@ -43,7 +44,7 @@ export function useAgentHistorySessionResume({
   client: RpcClient | null
   connState: ConnectionState
   worktrees: readonly Worktree[]
-  claimResumeOwnership: () => () => void
+  claimResumeOwnership: () => MobileResumeOperationOwnership
 }) {
   const t = useMobileTranslation()
   // Use handoff, not useRouter: resumed session is a native route outside this single-document page.
@@ -76,7 +77,7 @@ export function useAgentHistorySessionResume({
         return
       }
 
-      const assertCurrentOwner = claimResumeOwnership()
+      const { assertCurrentOwner, isStillShown, isTopRoute } = claimResumeOwnership()
       resumeLaunchInFlightRef.current = true
       setResumingSessionId(session.id)
       setResumeMessage(null)
@@ -160,18 +161,18 @@ export function useAgentHistorySessionResume({
           assertCurrentOwner
         )
         resumeMutationRegistryRef.current.releaseOnSuccess(session.id)
-        // The host accepted the resume; a cutover now only stops navigation.
-        try {
-          assertCurrentOwner()
-        } catch {
+        // The host accepted the resume, maybe after a reconnect; only leaving or covering this screen stops navigation.
+        if (!isStillShown()) {
           return
         }
         setResumeMessage(t('agentHistory.panel.sessionQueued', 'Agent session queued.'))
-        openResumedTerminal({
-          worktreeId: target.worktreeId,
-          resumed,
-          fromSession: origin === 'session' && target.worktreeId === worktreeId
-        })
+        if (isTopRoute()) {
+          openResumedTerminal({
+            worktreeId: target.worktreeId,
+            resumed,
+            fromSession: origin === 'session' && target.worktreeId === worktreeId
+          })
+        }
       } catch (err) {
         triggerError()
         setResumeMessage(

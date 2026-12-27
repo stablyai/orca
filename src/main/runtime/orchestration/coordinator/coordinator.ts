@@ -254,7 +254,7 @@ export class Coordinator {
     if (terminals.length === 0 && slotsAvailable > 0) {
       // Create at most one terminal per tick to avoid a spawn burst.
       try {
-        const created = await this.runtime.createTerminal(this.opts.worktree, {
+        const created = await this.runtime.parts.launches.createTerminal(this.opts.worktree, {
           title: `Worker: ${sliceAtCodeUnitLimit(readyTasks[0].spec, 40)}`
         })
         terminals.push(created.handle)

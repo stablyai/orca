@@ -171,13 +171,22 @@ export function createBackendCoreIpcForwarder(
       return
     }
     options.trackSender(event.sender)
+    const lifetime = channel === 'nativeChat:subscribe' ? abortWhenRendererGone(event.sender) : null
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel,
-        args,
-        senderId: event.sender.id
-      })
+      .callRuntimeControl(
+        BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+        {
+          channel,
+          args,
+          senderId: event.sender.id
+        },
+        undefined,
+        lifetime ? { waitSignal: lifetime.signal } : undefined
+      )
       .catch(() => {})
+      .finally(() => {
+        lifetime?.dispose()
+      })
   }
 
   const removeHandlers = (): void => {

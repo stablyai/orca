@@ -3,6 +3,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import type { SessionTabClosingPart } from '../../runtime/session-lifecycle/close/session-tab-closing-part'
 import { botSessionAgent } from '../turns/bot-preamble'
 
 /** Publishes `sessionId`'s tab in the bot's home, without focus unless `activate`; publishing records it
@@ -38,7 +39,7 @@ export type BotSessionTabHost = {
       isSessionTabVisible?: (sessionId: string) => boolean
     }
   }
-  getSessionTabId?: (sessionId: string) => string | null
+  tabs?: { getSessionTabId: (sessionId: string) => string | null }
 }
 
 /** Keeps a persisted-visible bot tab in this host's live snapshot without reloading durable visibility. */
@@ -46,11 +47,9 @@ export function syncBotSessionTabSnapshot(
   runtime: Partial<
     Pick<
       OrcaRuntimeService,
-      | 'canSaveMainLayout'
-      | 'hasPublishedStructuredAgentSessionTab'
-      | 'projectStructuredAgentSessionTab'
+      'hasPublishedStructuredAgentSessionTab' | 'projectStructuredAgentSessionTab'
     >
-  >,
+  > & { parts: { tabClose: Pick<SessionTabClosingPart, 'canSaveMainLayout'> } },
   host: BotSessionTabHost,
   bot: Pick<Bot, 'folderWorkspaceId' | 'agent'>,
   sessionId: string
@@ -59,12 +58,12 @@ export function syncBotSessionTabSnapshot(
     return true
   }
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const tabId = host.getSessionTabId?.(sessionId) ?? undefined
+  const tabId = host.tabs?.getSessionTabId(sessionId) ?? undefined
   if (runtime.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId, tabId)) {
     return true
   }
   // Main-owned layouts rebuild from persisted layout rows when backed by a layout store.
-  const savesMainLayout = runtime.canSaveMainLayout?.() === true
+  const savesMainLayout = runtime.parts.tabClose.canSaveMainLayout()
   if (savesMainLayout || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
     return false
   }
@@ -78,7 +77,7 @@ export function syncBotSessionTabSnapshot(
     ...(tabId ? { tabId } : {}),
     eligible: () =>
       host.deps.store.isSessionTabVisible?.(sessionId) === true &&
-      (!tabId || host.getSessionTabId?.(sessionId) === tabId)
+      (!tabId || host.tabs?.getSessionTabId(sessionId) === tabId)
   })
   return true
 }

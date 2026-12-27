@@ -1,5 +1,5 @@
 import { isPathInsideOrEqual } from '../../../src/shared/file-access/cross-platform-path'
-import { latestSessionConversationTurn } from '../../../src/shared/ai-vault/session-display/ai-vault-session-display'
+import { sessionListPreview } from '../../../src/shared/ai-vault/session-display/ai-vault-session-list-preview'
 import {
   aiVaultAgentLabel,
   type AiVaultSession
@@ -37,14 +37,14 @@ export function buildMobileAgentHistoryCard(
   activeWorktreePath: string | null,
   t: Translate
 ): MobileAgentHistoryCard {
-  const latestTurn = latestSessionConversationTurn(session)
+  const latestTurn = sessionListPreview(session)
   const updatedAtMs = Date.parse(session.updatedAt ?? session.modifiedAt)
   return {
     agent: session.agent,
     agentLabel: aiVaultAgentLabel(session.agent),
     title: session.title || t('agentHistory.sessionCard.untitledSession', 'Untitled session'),
     forked: session.forked === true,
-    lastMessage: latestTurn?.text.trim() ?? '',
+    lastMessage: latestTurn?.text?.trim() ?? '',
     messageCount: aiVaultSessionMessageCountKnown(session) ? session.messageCount : null,
     updatedAtMs: Number.isFinite(updatedAtMs) ? updatedAtMs : null,
     isCurrentWorktree: isSessionInActiveWorktree(session, activeWorktreePath)

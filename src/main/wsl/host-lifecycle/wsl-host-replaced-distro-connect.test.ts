@@ -1,6 +1,6 @@
 // A distro replaced under the same name kept the old server's pairing, so its new server
 // read as a foreign port and neither Connect nor Move to host could reach it.
-import { mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +14,10 @@ import {
   encodePairingOffer,
   parsePairingCode
 } from '../../../shared/remote-runtime/pairing/pairing'
+import { pinWslHostLinuxUsers } from '../orcad/wsl-orcad-host-user'
+import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
 import {
+  DeployWentOnError,
   ENVIRONMENT_ID,
   NEW_GUID,
   NEW_KEY,
@@ -75,7 +78,10 @@ describe('Connect on a distro the registry shows replaced', () => {
     vi.mocked(findPairedWslAccount).mockClear()
     storeFaults.refusePairingSave = false
   })
-  afterEach(async () => await removeTempDirs([userDataPath]))
+  afterEach(async () => {
+    pinWslHostLinuxUsers([])
+    await removeTempDirs([userDataPath])
+  })
 
   /** The user's click unless `automatic`; the host as `seed` saved it. */
   function connectWith(
@@ -154,6 +160,28 @@ describe('Connect on a distro the registry shows replaced', () => {
     await expect(built.connect({ noBoot: true, acceptReplacedDistro: true })).rejects.toThrow(
       /couldn't save its pairing/
     )
+    unchanged()
+  })
+
+  // The guest's commands run in the local sh.
+  it.skipIf(process.platform === 'win32').each([
+    ['without a click', 'another key', NEW_KEY, NEW_GUID, WslDistroReplacedError],
+    ['without a click', 'no server', null, NEW_GUID, WslDistroReplacedError],
+    ['without a click', 'a restored backup’s key', OLD_KEY, NEW_GUID, DeployWentOnError],
+    ['without a click', 'an unreadable registry id', null, null, DeployWentOnError],
+    ['by the user’s Connect', 'another key', NEW_KEY, NEW_GUID, DeployWentOnError],
+    ['by the user’s Connect', 'no server', null, NEW_GUID, DeployWentOnError]
+  ])('%s, a distro with %s', async (who, _what, key, registry, outcome) => {
+    const guestHome = join(userDataPath, 'guest')
+    mkdirSync(join(guestHome, '.orca'), { recursive: true })
+    if (key) {
+      const keyFile = join(guestHome, '.orca', 'orca-e2ee-keypair.json')
+      writeFileSync(keyFile, JSON.stringify({ publicKeyB64: key }))
+    }
+    pinWslHostLinuxUsers([{ distro: 'Ubuntu', linuxUser: 'root' }])
+    const automatic = who === 'without a click'
+    const { connected } = connectWith({ registry, server: 'fresh', guestHome }, { automatic })
+    await expect(connected).rejects.toBeInstanceOf(outcome)
     unchanged()
   })
 })

@@ -28,6 +28,8 @@ import {
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
 import { registerNativeAppHandlers } from '../ipc/native-app-handlers'
+import { routeAppRestartRequest } from '../ipc/renderer-requests/app-restart-request'
+import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import {
   DEVELOPER_PERMISSION_CHANNELS,
   registerLazyDeveloperPermissionHandlers
@@ -37,6 +39,7 @@ import {
   registerLazyCliHandlers
 } from '../ipc/register-core-handlers/lazy-setup-ipc-handlers'
 import { registerNativeUIHandlers } from '../ipc/ui'
+import { registerLazyNativeChatFrameCaptureHandler } from '../window/capture/lazy-native-chat-frame-capture'
 import {
   NON_WINDOWS_ALL_CHANNELS,
   registerNonWindowsWslIpcStubs
@@ -53,6 +56,7 @@ import {
 import { applyAutomaticUpdatesSetting } from '../updater/updater-service-slot'
 import { registerBackendDesktopActions } from './backend-desktop-actions'
 import { mainProcessState as state } from './main-process-state'
+import { restartApp } from './quit/app-relaunch'
 
 export type RegisterBackendNativeIpcOptions = {
   nativeSettings: NativeSettingsProjection
@@ -70,6 +74,8 @@ const NATIVE_MEMORY_IPC_CHANNELS = [
 const DIRECT_NATIVE_CHANNELS = [
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
+  'app:relaunch',
+  'app:restart',
   'orcaProfiles:list',
   'settings:listFonts',
   ...NATIVE_MEMORY_IPC_CHANNELS
@@ -250,7 +256,24 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   })
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
-  const disposeDesktopActions = registerBackendDesktopActions(state.backend)
+  registerLazyNativeChatFrameCaptureHandler()
+  const disposeDesktopActions = registerBackendDesktopActions(state.backend, nativeSettings)
+  ipcMain.handle('app:restart', async (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized app:restart sender')
+    }
+    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+      return
+    }
+    await restartApp('renderer-request')
+  })
+  ipcMain.handle('app:relaunch', async (event) => {
+    if (!isFullTrustRendererSender(event.sender)) {
+      throw new Error('Unauthorized app:relaunch sender')
+    }
+    // Use normal quit so will-quit flushes pending UI writes and waits for the old backend to exit.
+    await restartApp('renderer-request')
+  })
   const disposeNativeApp = registerNativeAppHandlers(nativeSettings, {
     onQuit: options.onQuit,
     onBeforeRelaunch: options.onBeforeRelaunch
@@ -288,6 +311,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       ...CRASH_REPORTING_IPC_CHANNELS,
       ...UPDATER_IPC_CHANNELS,
       ...CLI_IPC_CHANNELS,
+      'nativeChat:captureFrame',
       ...DEVELOPER_PERMISSION_CHANNELS,
       ...(registeredWslStubs ? NON_WINDOWS_ALL_CHANNELS : [])
     ])

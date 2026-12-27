@@ -1,4 +1,4 @@
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readMetadata } from '../profile/metadata'
 import { sendRequest } from '../connection/transport'
 

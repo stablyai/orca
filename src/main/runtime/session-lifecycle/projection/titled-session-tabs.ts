@@ -45,6 +45,6 @@ export function titledSessionTabs(
   })
   return withTeammateTabListChangedAt(
     pinned,
-    store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION)
+    store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION)
   )
 }

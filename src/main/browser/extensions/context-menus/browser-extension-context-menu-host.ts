@@ -115,7 +115,7 @@ function groupsFor(
 ): BrowserExtensionContextMenuGroup[] {
   const store = getBrowserExtensionProfileStateStore()
   return menuExtensions(session).flatMap((extension) => {
-    const items = store.read(profileId, extension.id).contextMenus
+    const items = store.read(profileId, extension.id)?.contextMenus ?? []
     const group = arrangeExtensionContextMenuGroup(
       extension.id,
       extensionDisplayName(extension),
@@ -184,7 +184,7 @@ function runClick(snapshot: MenuSnapshot, extensionId: string, key: string): boo
     return false
   }
   const store = getBrowserExtensionProfileStateStore()
-  const items = store.read(snapshot.profileId, extensionId).contextMenus
+  const items = store.read(snapshot.profileId, extensionId)?.contextMenus ?? []
   const item = findContextMenuItemByKey(items, key)
   // Why re-check: the item may have been hidden, disabled or removed while the menu was open.
   if (
@@ -263,7 +263,7 @@ export function buildBrowserExtensionActionContextMenu(
   }
   // Why no wrapping submenu: the toolbar menu already belongs to this one extension.
   const items = visibleContextMenuTree(
-    getBrowserExtensionProfileStateStore().read(browserProfileId, extensionId).contextMenus,
+    getBrowserExtensionProfileStateStore().read(browserProfileId, extensionId)?.contextMenus ?? [],
     target
   )
   if (items.length === 0) {

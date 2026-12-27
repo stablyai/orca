@@ -93,6 +93,7 @@ export abstract class RemoteRuntimeTerminalBinarySnapshots extends RemoteRuntime
           alternateScreen: info?.alternateScreen,
           terminalOwner: info?.terminalOwner,
           lastTitle: info?.lastTitle,
+          mode2031Subscribed: info?.mode2031Subscribed,
           // Replay at host grid dimensions because wraps/cursor moves depend on it; pushes must carry the same dimensions as requests.
           cols: info?.cols,
           rows: info?.rows,

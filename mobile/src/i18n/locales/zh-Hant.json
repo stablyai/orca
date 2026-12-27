@@ -77,6 +77,7 @@
       "showDetails": "顯示詳情",
       "loading": "正在載入代理程式工作階段…",
       "showAllAgents": "顯示所有代理程式",
+      "showAllSessions": "顯示所有工作階段類型",
       "needsNewerOrca": "代理程式歷史記錄需要較新版本的 Orca。",
       "missingResumeId": "此工作階段缺少恢復識別碼。",
       "noSearchResults": "沒有符合搜尋條件的工作階段。",
@@ -102,6 +103,8 @@
       "untitledSession": "未命名的工作階段"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca 工作者",
+      "subagent": "子代理程式",
       "messages_one": "{{count}} 則訊息",
       "messages_other": "{{count}} 則訊息",
       "resumeSession": "恢復代理程式工作階段",
@@ -136,6 +139,10 @@
       "agents": "代理程式"
     },
     "filterSheet": {
+      "sessionType": "工作階段類型",
+      "allSessions": "所有工作階段",
+      "mainSessions": "僅限主要工作階段",
+      "subagents": "僅限子代理程式",
       "title": "篩選與排序",
       "activeLabel": "篩選與排序，{{count}} 個已啟用",
       "reset": "重設",
@@ -4347,6 +4354,7 @@
       "interactiveAgentNotSignedIn": "請在執行此聊天的電腦上啟動 `{{loginCommand}}` 並使用 `{{slashCommand}}` 登入 {{agent}}。",
       "launchFolderMissing": "此聊天執行所在的資料夾已不存在。請恢復該資料夾以繼續此聊天。",
       "launchPreparationFailed": "Orca 無法在執行此聊天的電腦上準備啟動 {{agent}}。",
+      "wslDriveWorkspaceOffline": "此工作區位於 {{distro}} 內，Orca 不再從 Windows 開啟它。請在電腦上將其從 Orca 中移除（檔案保留在 {{distro}} 中），或從 WSL 終端機開啟。",
       "managedAccountEnvOverride": "此次 Claude 啟動設定了自己的 Anthropic 登入變數。請移除這些變數以使用受管理的 Claude 帳戶。",
       "managedAccountUnsupported": "只要 WSL 中有新增 Claude 帳戶，Claude 聊天就需要使用 Windows Claude 帳戶。",
       "modelUnavailable": "{{agent}} 無法使用 {{detail}}。請選擇其他模型並重新傳送。",
@@ -4446,6 +4454,7 @@
     },
     "header": {
       "backToWorktrees": "返回工作樹",
+      "backToChat": "返回對話",
       "moreActions": "更多工作階段操作",
       "reconnectToDesktop": "重新連線至電腦",
       "showSidebar": "顯示側邊欄",
@@ -8985,6 +8994,7 @@
       "changesHeading": "變更內容",
       "homeChatContinuesOn": "主聊天將繼續使用 {{agent}}",
       "newChatsUse": "新聊天和自動化將使用 {{agent}}",
+      "groupsSwitchToo": "群組也會切換",
       "staysSameHeading": "保持不變",
       "keptItems": "主聊天紀錄、記憶、技能和工具",
       "otherChatsKeep": "其他聊天保留各自原有的代理程式"
@@ -9328,7 +9338,10 @@
       "githubFallback": "發生 GitHub 事件時",
       "linearFallback": "發生 Linear 事件時",
       "webhookFallback": "當其 Webhook 被呼叫時",
-      "anyFallback": "發生事件時"
+      "anyFallback": "發生事件時",
+      "lark": {
+        "message": "收到 Feishu / Lark 訊息時"
+      }
     },
     "chatStartFailed": "無法開始聊天",
     "chats": {

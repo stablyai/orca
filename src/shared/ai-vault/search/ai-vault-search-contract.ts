@@ -97,6 +97,7 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
       cwd: z.string().nullable(),
       branch: z.string().nullable(),
       updatedAt: z.string().nullable(),
+      subagentSource: z.enum(['orca', 'codex']).optional(),
       messageCount: z.number().int().nonnegative(),
       score: z.number(),
       source: AiVaultSearchSourceSchema,

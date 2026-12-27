@@ -1791,7 +1791,7 @@
       "fileChangedOnDisk": "{{file}} a été modifié sur le disque.",
       "pictureCurrent": "Image actuelle",
       "agent": "Agent",
-      "agentModelDescription": "S’applique aux chats des bots et aux automatisations. Les Home Chats existants sont mis à jour au prochain message.",
+      "agentModelDescription": "S’applique aux chats des bots et aux automatisations. Les Home Chats et groupes existants sont mis à jour au prochain message.",
       "permissions": "Autorisations",
       "permissionsDescription": "S’applique aux nouveaux chats et aux Home Chats existants.",
       "active": "Actif",
@@ -4473,7 +4473,6 @@
     "hooks": {
       "useComposerState": {
         "b2ead86962": "Échec de la résolution de la base de la PR.",
-        "3db83fc58a": "Aucun chemin de projet n'est disponible sur cet hôte pour les pièces jointes.",
         "ba6cb77082": "Échec de la connexion au projet.",
         "chooseOrAddProjectBeforeWorkspace": "Choisissez ou ajoutez un projet avant de créer un espace de travail.",
         "folderWorkspaceCreateFailedTitle": "Échec de la création de l'espace de travail de dossier",
@@ -4482,12 +4481,7 @@
         "githubLinkUnresolvedForProject": "Impossible de charger {{repository}}#{{number}}. Vérifiez qu'il existe, que vous y avez accès et qu'il appartient au dépôt origin ou upstream du projet sélectionné.",
         "githubItemUnresolved": "Impossible de résoudre l'élément GitHub avant de créer l'espace de travail.",
         "5f3d2c8a1b": "Échec de la résolution de la base de la MR.",
-        "dropPartiallyAttached_one": "Impossible de joindre l'élément {{failureCount}} de {{count}}.",
-        "dropPartiallyAttached_other": "Impossible de joindre {{failureCount}} des {{count}} éléments.",
-        "dropPartiallyAttached_many": "Impossible de joindre {{failureCount}} des {{count}} éléments.",
-        "dropPartiallyAttached": "Impossible de joindre {{failureCount}} des {{count}} éléments.",
         "folderSetupSupportCheckFailed": "Impossible de confirmer si cet hôte exécute les scripts de configuration de dossier. Réessayez.",
-        "addAttachmentFailed": "Échec de l'ajout de la pièce jointe.",
         "sparseError": {
           "emptyDirectories": "Saisissez au moins un répertoire relatif au dépôt.",
           "invalidDirectories": "Utilisez des répertoires relatifs au dépôt, pas la racine ni des chemins parents.",
@@ -11147,7 +11141,7 @@
           "aefa1ecb59": "Aucun nom d'utilisateur git configuré",
           "3d172725cc": "Aucun",
           "1f32ba27a6": "Personnalisé",
-          "sourceControlGroupOrderDescription": "Choisissez si Modifications, Modifications indexées ou Fichiers non suivis apparaissent en premier dans le contrôle de code source.",
+          "sourceControlGroupOrderDescription": "Choisissez si Modifications indexées ou Modifications apparaissent en premier dans le contrôle de code source.",
           "changesFirst": "Modifications d'abord",
           "stagedFirst": "Indexées d'abord",
           "compareAgainstUpstreamDescription": "Comparez les commits à la branche par défaut du dépôt ou à l’amont de la branche. Sans amont, utilisez la branche par défaut du dépôt. Personnalisez par worktree dans Git. Les cibles des PR et des rebases restent inchangées.",
@@ -13390,7 +13384,7 @@
             "1d2fae1fa2": "nom d'utilisateur git",
             "f83c8937c4": "nommage des branches",
             "5ecd91c5ef": "Préfixe ajouté aux noms de branches à la création des worktrees.",
-            "sourceControlGroupOrderDescription": "Choisissez si Modifications, Modifications indexées ou Fichiers non suivis apparaissent en premier dans le contrôle de code source.",
+            "sourceControlGroupOrderDescription": "Choisissez si Modifications indexées ou Modifications apparaissent en premier dans le contrôle de code source.",
             "groupOrder": "ordre des groupes",
             "changesFirst": "modifications d'abord",
             "stagedFirst": "staged d'abord",
@@ -18125,7 +18119,6 @@
             "agentSessionQueued": "Session {{value0}} en file d'attente",
             "sessionHistory": "Historique des sessions d'agent",
             "agents": "Agents",
-            "resumePastSessions": "Reprendre les sessions passées",
             "refreshSessionHistory": "Actualiser l'historique des sessions",
             "searchSessions": "Rechercher des sessions",
             "clearSearch": "Effacer la recherche",
@@ -18194,11 +18187,6 @@
             "daysAgo": "il y a {{value0}} j",
             "monthsAgo": "il y a {{value0}} mois",
             "yearsAgo": "il y a {{value0}} an(s)",
-            "userRole": "Vous",
-            "agentRole": "Agent",
-            "toolRole": "Outil",
-            "systemRole": "Système",
-            "sessionRole": "Session",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "Premier prompt",
@@ -18226,7 +18214,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Aucun aperçu de conversation disponible",
-            "recoverableBadge": "Non enregistré",
             "dragToResume": "Glissez pour reprendre dans un nouvel onglet",
             "resumeInNewTab": "Reprendre dans un nouvel onglet",
             "toggleSessionDetails": "Détails de la session {{value0}}",
@@ -18237,7 +18224,6 @@
             "revealArtifactsFolder": "Révéler le dossier des artefacts",
             "copySessionId": "Copier l'ID de session",
             "copyLogPath": "Copier le chemin du log",
-            "messageCount": "{{value0}} msg",
             "hideDetails": "Masquer les détails",
             "showDetails": "Afficher les détails",
             "moreSessionActions": "Autres actions de session",
@@ -18249,8 +18235,6 @@
             "sessionRole": "Session",
             "jumpToOriginalPane": "Aller au volet d'origine",
             "jumpToWorktree": "Aller au worktree",
-            "subagentCountSingular": "1 sous-agent",
-            "subagentCountPlural": "{{value0}} sous-agents",
             "delete": "Supprimer",
             "deleteReasonNonLocalHost": "Seules les sessions de cet appareil peuvent être supprimées.",
             "deleteReasonHostUpdateRequired": "Mettez à jour {{value0}} pour supprimer ses sessions depuis ici.",
@@ -18311,7 +18295,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Sous-agents ({{value0}})",
-            "messageCount": "{{value0}} msg",
             "viewLog": "Afficher le log"
           },
           "aiVaultSessionLogOpen": {
@@ -24215,6 +24198,7 @@
         "startFailed": "Impossible de démarrer {{distro}}. Vérifiez-le dans Paramètres → Serveurs Orca distants.",
         "unverifiable": "Orca n'a pas pu vérifier si {{distro}} est en cours d'exécution",
         "startToSend": "Démarrez {{distro}} pour envoyer.",
+        "startToLoad": "Démarrer {{distro}} pour charger",
         "startDistro": "Démarrer {{distro}}"
       },
       "interruptedContinue": {
@@ -24920,7 +24904,10 @@
           "calendar": {
             "starting_soon": "Réunion imminente"
           },
-          "other": "Événement"
+          "other": "Événement",
+          "lark": {
+            "message": "Message"
+          }
         },
         "afterThirtyDays": "Après 30 jours",
         "cancel": "Annuler",
@@ -24942,7 +24929,8 @@
         "until": "Jusqu’à {{time}}",
         "updatedAutomation": "Automatisation modifiée",
         "waiting": "En attente",
-        "waitsFor": "Attend"
+        "waitsFor": "Attend",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Publie aussi dans votre DM avec {{bot}}",
@@ -27959,16 +27947,6 @@
     "threadsSplit": {
       "resize": "Redimensionner la section des fils"
     },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Lancé par une automatisation",
-      "startedBy": "Lancé par {{name}}",
-      "madeWithCli": "Créé avec la CLI Orca",
-      "stopPort": "Arrêter",
-      "stopNamedPort": "Arrêter {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "Impossible de lancer la suppression",
       "startFailedDetail": "Rien n'a été supprimé. Réessayez."
@@ -28443,7 +28421,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Charger plus de matchs",
-      "indexedHistory": "Historique indexé",
       "hostsSkipped": "Non recherché : {{value0}}",
       "sortRelevance": "Le plus pertinent",
       "sortNewest": "Le plus récent",
@@ -28546,6 +28523,9 @@
     }
   },
   "aiVault": {
+    "messageCount_many": "{{count}} messages",
+    "messageCount_one": "{{count}} message",
+    "messageCount_other": "{{count}} messages",
     "subagents": {
       "loading": "Chargement des sous-agents…",
       "loadError": "Impossible de charger tous les sous-agents.",
@@ -31190,7 +31170,8 @@
       "sharedAutomationBlocked": "Il partage une automatisation avec un autre projet, et Orca ne peut pas encore déplacer certaines de leurs données enregistrées : les deux restent donc sur cet ordinateur.",
       "savedStateClash": "Ses données enregistrées entrent en conflit avec un autre projet de ce déplacement : il reste donc sur cet ordinateur.",
       "outsideWorkspaceTabsMore": "Il a des onglets ouverts dans des dossiers que cette distro ne peut pas atteindre ({{paths}} et {{more}} de plus). Montez leurs lecteurs dans WSL, ou fermez les terminaux, fichiers et onglets de navigateur de ces espaces de travail, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
-      "outsideWorkspaceTabs": "Il a des onglets ouverts dans un dossier que cette distro ne peut pas atteindre ({{paths}}). Montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur, puis cliquez sur Revérifier. Les chats peuvent rester ouverts."
+      "outsideWorkspaceTabs": "Il a des onglets ouverts dans un dossier que cette distro ne peut pas atteindre ({{paths}}). Montez son lecteur dans WSL, ou fermez-y les terminaux, fichiers et onglets de navigateur, puis cliquez sur Revérifier. Les chats peuvent rester ouverts.",
+      "folderNotInDistro": "Son dossier n’existe pas dans cette distro : il reste donc sur cet ordinateur."
     },
     "reloadToast": {
       "title": "Rechargez pour terminer le déplacement"
@@ -31580,7 +31561,13 @@
         "slackWorkspace_other": "{{count}} espaces de travail Slack",
         "linearWorkspace_one": "un espace de travail Linear",
         "linearWorkspace_many": "{{count}} espaces de travail Linear",
-        "linearWorkspace_other": "{{count}} espaces de travail Linear"
+        "linearWorkspace_other": "{{count}} espaces de travail Linear",
+        "larkGroup_one": "un groupe Feishu / Lark",
+        "larkApp_one": "une app Feishu / Lark",
+        "larkGroup_other": "{{count}} groupes Feishu / Lark",
+        "larkApp_other": "{{count}} apps Feishu / Lark",
+        "larkGroup_many": "{{count}} groupes Feishu / Lark",
+        "larkApp_many": "{{count}} apps Feishu / Lark"
       },
       "newDraft": "Configure une automatisation qui s’exécute quand ",
       "addDraft": "Modifie l’automatisation « {{name}} » pour qu’elle s’exécute aussi quand ",
@@ -32174,6 +32161,7 @@
       "hideBotWorkspaces": "Masquer les espaces de travail des bots",
       "hideBotWorkspacesAria": "Lister les espaces de travail d’un bot, créés ou repris, uniquement sous le bot et non dans leur projet",
       "madeBy": "Créé par {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Déplacer vers le projet",
       "heading": "Espaces de travail · {{total}}"
     },
@@ -33826,7 +33814,8 @@
         "linearIssueMoved": "Quand une issue Linear change de statut",
         "webhookCall": "Quand son webhook est appelé",
         "gmailNewEmail": "À chaque nouvel e-mail",
-        "calendarStartingSoon": "Avant le début d’une réunion"
+        "calendarStartingSoon": "Avant le début d’une réunion",
+        "larkMessage": "À chaque message Feishu / Lark"
       },
       "google": {
         "minutesBefore": "{{count}} min avant",
@@ -36203,7 +36192,7 @@
       "title": "Passer {{name}} à {{agent}} ?",
       "titleWithModel": "Passer {{name}} à {{agent}} · {{model}} ?",
       "action": "Passer à {{agent}}",
-      "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les autres chats et fils Slack ne changeront pas."
+      "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les groupes changent aussi. Les autres chats et fils Slack ne changeront pas."
     },
     "followUpsChangeNotice": {
       "title": "Nouveau : les bots lisent plus tôt",
@@ -37071,6 +37060,7 @@
     }
   },
   "installedBundleReplaced": {
+    "reopen": "Redémarrez Orca pour ouvrir une fenêtre. Si vous choisissez « Plus tard », Orca continuera de fonctionner sans fenêtre.",
     "title": "Orca a été mis à jour sur le disque",
     "message": "Orca a été mis à jour sur cet ordinateur pendant son exécution.",
     "detailWithVersions": "La version {{installedVersion}} est désormais installée, mais cette fenêtre exécute encore {{runningVersion}}. Tant qu’Orca ne redémarre pas, certains panneaux et fichiers peuvent ne pas s’ouvrir.",

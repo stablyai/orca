@@ -12,6 +12,7 @@ import {
   pluginFrameRequestBlock,
   type PluginFrameBlockedTally
 } from './plugin-frame-blocked-requests'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 /**
  * Author diagnostics for plugin `<webview>` guests: console errors, warnings and uncaught
@@ -52,12 +53,10 @@ export function setPluginFrameGuestLogSink(next: PluginFrameLogSink | null): voi
   logSink = next
 }
 
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
 /** `orca-plugin-frame://<key>/src/panel.tsx?rev=…` becomes `src/panel.tsx`, in stack traces too. */
 export function shortenPluginFrameUrls(text: string, frameKey: string): string {
   const origin = new RegExp(
-    `${escapeRegExp(pluginFrameOrigin(frameKey))}/([^\\s?#):]*)(?:[?#][^\\s:)]*)?`,
+    `${escapeRegex(pluginFrameOrigin(frameKey))}/([^\\s?#):]*)(?:[?#][^\\s:)]*)?`,
     'g'
   )
   return text.replace(origin, (_match, path: string) => {

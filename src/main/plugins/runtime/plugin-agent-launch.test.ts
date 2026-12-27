@@ -35,10 +35,6 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       }
       return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
     },
-    createTerminal: async (selector: string) => {
-      terminals.push(selector)
-      return { handle: terminalId }
-    },
     answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
       ...(await run()),
       frameSeq: 1
@@ -46,23 +42,28 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     callerTabLists: { holderOf: async () => undefined },
     teammateChatList: () => undefined,
     bots: { list: () => [] },
-    waitForFreshWorkerComposer: async () => {
-      if (pauseBeforePrompt) {
-        paused.resolve()
-        await resume.promise
+    parts: {
+      launches: {
+        createTerminal: async (selector: string) => {
+          terminals.push(selector)
+          return { handle: terminalId }
+        }
+      },
+      startupPrompts: {
+        deliverStartupFollowup: async (
+          _handle: string,
+          followup: { prompt: string },
+          options: { assertBeforePromptWrite?: () => void }
+        ) => {
+          if (pauseBeforePrompt) {
+            paused.resolve()
+            await resume.promise
+          }
+          options.assertBeforePromptWrite?.()
+          writtenPrompts.push(followup.prompt)
+          return true
+        }
       }
-      return { satisfied: true }
-    },
-    subscribeToTerminalData: () => () => {},
-    readLaunchedAgentForeground: async () => 'agent',
-    sendTerminalAgentPrompt: async (
-      _handle: string,
-      text: string,
-      options: Parameters<OrcaRuntimeService['sendTerminalAgentPrompt']>[2]
-    ) => {
-      await options?.beforeWrite?.('fixture-pty')
-      writtenPrompts.push(text)
-      return { accepted: true }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture supplies the runtime methods reached by terminal launch.

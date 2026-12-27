@@ -196,8 +196,12 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
     return result && result.ok && remote.rollUpRemoteOutcome(result.props)
   }
   const now = Date.now()
-  const sampleRate = sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
-  const sampledOut = sampleRate < 1 && Math.random() >= sampleRate
+  const installSampleRate = sampling.telemetryInstallSampleRate(name, props, id)
+  const sampleRate =
+    installSampleRate ?? sampling.telemetryEventSampleRate(name, props, now, telemetrySettings)
+  const sampledOut =
+    sampleRate === 0 ||
+    (installSampleRate === undefined && sampleRate < 1 && Math.random() >= sampleRate)
   // Milestones derive from every observation, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
   if (sampledOut && milestoneDay === null) {
