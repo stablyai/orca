@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { readWslAccountFacts, wslAccountFactsCommand } from './wsl-orcad-account-facts'
 
 // A managed orcad's argv as `ps -eo uid=,args=` prints it; it listens on 6800 or the next free port.

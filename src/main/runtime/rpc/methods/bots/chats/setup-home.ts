@@ -142,7 +142,7 @@ export async function requireSetupCaller(
     return
   }
   await setupHomesRead(kind, botId)
-  const mine = isAgentRpcCaller(context.caller) ? null : callerSetupHome(context, botId)
+  const mine = callerSetupHome(context, botId)
   const home = setupHomeOf(kind, botId)
   if (mine && home && !sameBotHome(home, mine)) {
     throw new InvalidArgumentError(SETUP_HOME_NOT_YOURS)

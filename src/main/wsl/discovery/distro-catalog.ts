@@ -21,7 +21,7 @@ import {
 } from './wsl-running-distro-cache'
 import { wslHomeProbeArgs, wslHomeProbeCache } from './wsl-home-probe'
 import { getCachedWslHome, rememberWslHome } from './wsl-home-cache'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { notifyWslDiscoveryChanged } from './wsl-discovery-change'
 import {
   noteWslDistroForgotten,

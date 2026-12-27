@@ -3,8 +3,8 @@
 // ask for keys of their own (rpc/methods/bots/sharing/share-phone.ts).
 import { BrowserWindow, ipcMain } from 'electron'
 import { z } from 'zod'
-import { BotShareIdSchema } from '../../shared/bots/sharing/bot-team-shares'
-import type { SharedBotHostsState } from '../../shared/bots/shared-with-me/shared-bot-hosts'
+import { BotShareIdSchema } from '#shared/bots/sharing/bot-team-shares'
+import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import type { InviteWake, InviteWakeEvent } from '../connector-cloud/connector-invite-wake'
 import type { SharedBotHosts } from '../bots/shared-with-me/shared-bot-hosts'
@@ -20,13 +20,13 @@ import {
 } from '../bots/shared-with-me/shared-bot-host-failures'
 import { setSharedHostsOwner } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import { retireStateOfEndedSharedHosts } from '../runtime/environments/saved-runtime-environments'
-import { setSharedHosts } from '../../shared/remote-runtime/pairing/shared-host-keys'
+import { setSharedHosts } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { keptSharedHostRegistry } from '../bots/shared-with-me/shared-bot-host-key'
 import {
   removeOldSharedBotHomes,
   type SharedBotHomeCleanupDeps
 } from '../bots/shared-with-me/shared-bot-home-cleanup'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { onTeamSharingSwitched, teamSharingOn } from '../bots/team-share/team-sharing-switch'
 
 const ShareArgs = lazyZodSchema(() => z.object({ shareId: BotShareIdSchema }))

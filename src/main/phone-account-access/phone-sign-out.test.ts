@@ -7,7 +7,7 @@ import { AccountPhonesStore } from './account-phones-store'
 import { leaveAccount } from './leave-account'
 import { signOutPhone } from './phone-account-access-install'
 
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ isPackaged: () => true })
 }))
 

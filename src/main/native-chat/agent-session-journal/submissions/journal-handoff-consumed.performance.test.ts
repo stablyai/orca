@@ -5,7 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { hasAcceptedOrdinarySubmissionAfter } from '../history/journal-sql-history-existence'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 const directories: string[] = []
 afterEach(() => {

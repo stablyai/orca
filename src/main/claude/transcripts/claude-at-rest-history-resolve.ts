@@ -2,9 +2,9 @@
 
 import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { claudeProjectBuckets } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
 import type { AtRestHistoryResolveResult } from '../../native-chat/agent-session-wire/host/structured-agent-session-at-rest-history-source'
 

@@ -134,6 +134,7 @@
       "showDetails": "Afficher les détails",
       "loading": "Chargement des sessions d'agent…",
       "showAllAgents": "Afficher tous les agents",
+      "showAllSessions": "Afficher tous les types de session",
       "needsNewerOrca": "L’historique des sessions d’agent nécessite une version plus récente.",
       "missingResumeId": "Cette session n'a pas d'identifiant de reprise.",
       "noSearchResults": "Aucune session ne correspond à votre recherche.",
@@ -161,6 +162,8 @@
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} messages",
+      "orcaWorker": "Worker Orca",
+      "subagent": "Sous-agent",
       "messages_one": "{{count}} message",
       "messages_other": "{{count}} messages",
       "resumeSession": "Reprendre la session d'agent",
@@ -197,6 +200,10 @@
       "agents": "Agents"
     },
     "filterSheet": {
+      "sessionType": "Type de session",
+      "allSessions": "Toutes les sessions",
+      "mainSessions": "Sessions principales uniquement",
+      "subagents": "Sous-agents uniquement",
       "title": "Filtrer et trier",
       "activeLabel": "Filtrer et trier, filtres actifs : {{count}}",
       "reset": "Réinitialiser",
@@ -808,7 +815,11 @@
       "couldNotSend": "Échec de l’envoi",
       "couldNotSendRetryAfterTurn": "Échec de l’envoi · Réessayez après ce tour",
       "sendFailedWaitForAgent": "Envoi impossible — appuyez sur Envoyer pour réessayer une fois que l'agent aura terminé",
-      "stoppedBeforeSent": "Arrêté avant l'envoi"
+      "stoppedBeforeSent": "Arrêté avant l'envoi",
+      "stopCommands": "Arrêter toutes les commandes pour passer à {{agent}}",
+      "stopCommandsTitle": "Arrêter toutes les commandes en arrière-plan de {{from}} pour que ce chat passe à {{agent}} ?",
+      "stopCommandsWarning": "Cela inclut toutes les commandes en cours d’exécution lorsque Codex traite la demande, y compris celles qui démarrent après votre confirmation. Les serveurs de développement peuvent s’arrêter et ne redémarrent pas tout seuls. Votre message reste en file d’attente.",
+      "stopCommandsConfirm": "Arrêter toutes les commandes"
     },
     "offlineQueue": {
       "failed": "Échec de l'envoi — touchez Envoyer pour réessayer",
@@ -7374,7 +7385,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Planification invalide",
-              "ba20c92073": "Planification personnalisée",
               "a95afb7483": "Toutes les heures à :{{minute}}",
               "280ccd2701": "Chaque jour à {{time}}",
               "3f1422adc1": "En semaine à {{time}}",
@@ -8809,6 +8819,7 @@
       "sent": "« {{answer}} » envoyé",
       "answer": "Répondre…",
       "changed": "Cela a changé avant l’envoi de votre réponse. Vérifiez à nouveau.",
+      "outsideSandbox": "S’exécute en dehors de la sandbox",
       "alreadySent": "Elle a déjà été envoyée.",
       "questionWithCount": "{{question}} · {{count}} questions"
     },
@@ -9854,6 +9865,7 @@
     "whoCanAsk": {
       "cap": "{{count}} personnes au maximum ici.",
       "addPeople": "Ajouter des personnes",
+      "ownerOnly": "Seul le propriétaire peut demander",
       "addFailed": "Impossible d’ajouter {{names}}.",
       "fullBot": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes par bot serait dépassée.",
       "fullWorkspace": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes de cet espace de travail serait dépassée.",
@@ -10274,7 +10286,9 @@
         "pushesOnHost": "{{name}} pousse du code depuis {{host}} avec son identifiant git."
       },
       "connection": {
+        "removeLastNote": "Plus personne ne pourra solliciter le bot sur GitHub et ses accès GitHub seront retirés. Seul le propriétaire peut rétablir GitHub.",
         "removeNote": "Les personnes ne peuvent plus lui demander sur GitHub, et sa liste de personnes GitHub est vidée. L’app Orca reste installée.",
+        "removeOrgNote": "Les personnes de {{org}} ne pourront plus solliciter le bot sur GitHub et ses accès GitHub y seront retirés. L’app Orca y reste installée.",
         "removeConfirm": "Retirer",
         "finishSetup": "Terminer la configuration",
         "refresh": "Actualiser",

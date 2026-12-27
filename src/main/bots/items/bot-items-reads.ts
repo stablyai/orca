@@ -1,10 +1,13 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
 import type SyncDatabase from '../../sqlite/sync-database'
-import type {
-  BotItemActor,
-  BotItemLinkKind,
-  BotItemStatus
+import type { BotItemShown } from '#shared/bots/items/bot-item-question-view'
+import {
+  botItemEventId,
+  isOpenBotItemStatus,
+  type BotItemActor,
+  type BotItemLinkKind,
+  type BotItemStatus
 } from '../../../shared/bots/items/bot-items'
 import {
   eventRecordOf,
@@ -17,6 +20,7 @@ import {
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
+import { openQuestionsOf, waitingAskOf } from './bot-item-waiting-ask-keep'
 import type { BotItemTransactions } from './bot-item-transactions'
 import { BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import {
@@ -34,7 +38,12 @@ import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
-import { peopleScope, readPlainUrlsOfPr, type BotItemListQuery } from './bot-items-list-read'
+import {
+  peopleScope,
+  readPlainUrlsOfPr,
+  readStatusEvents,
+  type BotItemListQuery
+} from './bot-items-list-read'
 
 export { peopleScope, type BotItemListQuery }
 
@@ -139,6 +148,7 @@ export class BotItemsReads {
   list(query: BotItemListQuery): {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
+    statusEvents?: Record<string, number>
   } {
     const chat = !query.chatIds
       ? ''
@@ -201,7 +211,13 @@ export class BotItemsReads {
         )
         .all(...baseArgs, ...activeAtMostArgs, query.limit)
         .map(itemRecordOf)
-      return { items, counts }
+      const statusEvents = query.withStatusEvents
+        ? readStatusEvents(
+            this.db,
+            items.map(({ uid }) => uid)
+          )
+        : undefined
+      return { items, counts, ...(statusEvents ? { statusEvents } : {}) }
     }
     // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
     const sameAt =
@@ -327,11 +343,20 @@ export class BotItemsReads {
   ): {
     rows: ReturnType<BotItemsReads['viewRows']>
     events: BotItemEventRecord[]
+    openAsk: BotItemShown['openAsk'] | null
   } {
     // A version must describe the history the caller could have read.
     this.db.exec('BEGIN')
     try {
-      return { rows: this.viewRows([uid]), events: this.tables.events(uid, afterId, limit) }
+      const rows = this.viewRows([uid])
+      const item = rows.items.find(({ status }) => isOpenBotItemStatus(status))
+      // Inside a read, so a waiting ask worked out here is used, not kept.
+      const id = item ? waitingAskOf(this.db, uid, true, []) : null
+      const openAsk =
+        id === null || id === item?.questionEvent
+          ? null
+          : { eventId: botItemEventId(id), questions: openQuestionsOf(this.db, uid, id) }
+      return { rows, events: this.tables.events(uid, afterId, limit), openAsk }
     } finally {
       if (this.db.isTransaction) {
         this.db.exec('ROLLBACK')

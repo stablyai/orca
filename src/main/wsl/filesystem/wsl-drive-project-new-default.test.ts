@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import type { Project } from '../../../shared/project/project-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project } from '#shared/project/project-types'
 import { applyNewWindowsDriveProjectDefault } from './wsl-drive-project-new-default'
 import { knownDriveLocality } from './wsl-drive-project-drive-locality'
 
