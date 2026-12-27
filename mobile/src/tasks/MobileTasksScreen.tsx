@@ -42,10 +42,7 @@ export function MobileTasksScreen() {
   const stage3 = useMobileTasksProjectProjection(stage2)
   const stage4 = useMobileTasksProjectRepositoryResolution(stage3)
   const stage5 = useMobileTasksClientSettingsActions(stage4)
-  const stage6 = useMobileTasksRuntimeHydration(
-    stage5,
-    workspaceCreationState.closeWorkspaceCreation
-  )
+  const stage6 = useMobileTasksRuntimeHydration(stage5, workspaceCreationState)
   const stage7 = useMobileTasksProviderLoadActions(stage6)
   const stage7Streams = useTaskStreams(stage7)
   const stage8 = useMobileTasksTaskListLoading(stage7Streams)

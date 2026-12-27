@@ -26,22 +26,16 @@ export function useWorkspaceCreationState() {
   const [orcaYamlTrustPrompt, setOrcaYamlTrustPrompt] = useState<OrcaYamlTrustPrompt | null>(null)
   const repoPickerHandoff = useBottomDrawerFollowUp(() => setWorkspaceRepoPickerItem(null))
 
-  // A lost connection keeps the form for the reconnect; only the trust prompt must be asked again.
-  const closeWorkspaceCreation = useCallback(
-    ({ keepForm }: { keepForm: boolean }): void => {
-      setOrcaYamlTrustPrompt(null)
-      if (keepForm) {
-        return
-      }
-      setWorkspaceRepoPickerItem(null)
-      updateForm(CLOSED_WORKSPACE_FORM)
-      setWorkspaceDetectedAgentIds(null)
-      setWorkspaceSshState(null)
-      setWorkspaceSshConnecting(false)
-      setSetupPrompt(null)
-    },
-    [updateForm]
-  )
+  const closeOrcaYamlTrustPrompt = useCallback(() => setOrcaYamlTrustPrompt(null), [])
+  const closeWorkspaceCreation = useCallback((): void => {
+    setWorkspaceRepoPickerItem(null)
+    updateForm(CLOSED_WORKSPACE_FORM)
+    setWorkspaceDetectedAgentIds(null)
+    setWorkspaceSshState(null)
+    setWorkspaceSshConnecting(false)
+    setSetupPrompt(null)
+    setOrcaYamlTrustPrompt(null)
+  }, [updateForm])
   return {
     repoPickerHandoff,
     workspaceRepoPickerItem,
@@ -62,6 +56,7 @@ export function useWorkspaceCreationState() {
     setCreatingKey,
     orcaYamlTrustPrompt,
     setOrcaYamlTrustPrompt,
+    closeOrcaYamlTrustPrompt,
     closeWorkspaceCreation
   }
 }
