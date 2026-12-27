@@ -37,8 +37,9 @@ export function LinearBlockingIndicator({
       <TooltipTrigger asChild>
         <span
           role="img"
+          tabIndex={0}
           aria-label={details.join(' · ')}
-          className="inline-flex shrink-0 items-center gap-1.5 font-sans text-xs tabular-nums text-muted-foreground"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-sm font-sans text-xs tabular-nums text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {blockedBy.length ? (
             <span className="inline-flex items-center gap-0.5 text-destructive">
