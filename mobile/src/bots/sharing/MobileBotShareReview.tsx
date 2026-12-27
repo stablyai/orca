@@ -270,6 +270,7 @@ export function ReviewToolTicks(props: {
   review: PhoneShareReview
   toolIds: string[]
   setToolIds: (ids: string[]) => void
+  disabled?: boolean
   first?: boolean
 }) {
   const t = useMobileTranslation()
@@ -285,6 +286,7 @@ export function ReviewToolTicks(props: {
             })}
             subtitle={tool.name}
             on={on}
+            disabled={props.disabled}
             onToggle={(next) =>
               props.setToolIds(
                 next ? [...props.toolIds, tool.id] : props.toolIds.filter((id) => id !== tool.id)

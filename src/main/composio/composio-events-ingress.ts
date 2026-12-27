@@ -1,7 +1,6 @@
 // One Orca address per Composio project: the "Composio events" hook. Composio sends every bot's
 // events there, and the host hands each call to the bot automation it's for, by the Composio user it
 // names (orca-bot-<id>) and that automation's own filter. Adding a bot never takes another's events.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -11,6 +10,7 @@ import type { Automation } from '../../shared/automations/automation-definition'
 import type { WebhookWhere } from '../../shared/connector-webhook-contract'
 import { EXPIRED_EVENT } from './composio-api-answers'
 import { composioKeyEnvelopeFile } from './composio-key-store'
+import { ComposioSavedFile } from './composio-saved-file'
 
 export const COMPOSIO_USER_PATH = 'body.metadata.user_id'
 
@@ -29,55 +29,46 @@ const SavedFile = lazyZodSchema(() => z.object({ projects: z.record(z.string(), 
 
 /** Where each project's ingress is saved, next to the key on the host that runs the bots. */
 export class ComposioIngressStore {
-  constructor(
-    private readonly file = join(dirname(composioKeyEnvelopeFile().path), 'composio-events.json')
-  ) {}
+  private readonly saved: ComposioSavedFile<{ projects: Record<string, ComposioSavedIngress> }>
 
-  all(): Record<string, ComposioSavedIngress> {
-    if (!existsSync(this.file)) {
-      return {}
-    }
-    try {
-      return SavedFile.parse(JSON.parse(readFileSync(this.file, 'utf8'))).projects
-    } catch {
-      return {}
-    }
+  constructor(file = join(dirname(composioKeyEnvelopeFile().path), 'composio-events.json')) {
+    this.saved = new ComposioSavedFile(file, SavedFile, { projects: {} })
   }
 
-  read(project: string | null): ComposioSavedIngress | null {
-    return project ? (this.all()[project] ?? null) : null
+  /** Throws while the file can't be read, so no setup makes a second hook for one it can't see. */
+  async read(project: string): Promise<ComposioSavedIngress | null> {
+    return (await this.saved.read()).projects[project] ?? null
   }
 
   /** The project's ingress whose hook this is, so an older project's calls are still recognised. */
-  byHook(hookId: string): ComposioSavedIngress | null {
-    return Object.values(this.all()).find((entry) => entry.hookId === hookId) ?? null
+  async byHook(hookId: string): Promise<ComposioSavedIngress | null> {
+    // Every webhook call asks, so a file that can't be read must not hold up the other hooks.
+    const { projects } = await this.saved.read().catch(() => ({ projects: {} }))
+    return Object.values(projects).find((entry) => entry.hookId === hookId) ?? null
   }
 
   /** The project whose saved hook this is. */
-  projectOfHook(hookId: string): string | null {
-    return Object.entries(this.all()).find(([, entry]) => entry.hookId === hookId)?.[0] ?? null
+  async projectOfHook(hookId: string): Promise<string | null> {
+    const { projects } = await this.saved.read()
+    return Object.entries(projects).find(([, entry]) => entry.hookId === hookId)?.[0] ?? null
   }
 
   /** `from`'s record becomes `to`'s, unless `to` has its own. */
-  relabel(from: string, to: string): void {
-    const { [from]: moved, ...others } = this.all()
-    if (moved && from !== to && !others[to]) {
-      this.save({ ...others, [to]: moved })
-    }
+  async relabel(from: string, to: string): Promise<void> {
+    await this.saved.update(({ projects }) => {
+      const { [from]: moved, ...others } = projects
+      return moved && from !== to && !others[to] ? { projects: { ...others, [to]: moved } } : null
+    })
   }
 
-  write(project: string, ingress: ComposioSavedIngress | null): void {
-    const { [project]: _old, ...others } = this.all()
-    this.save(ingress ? { ...others, [project]: ingress } : others)
-  }
-
-  private save(projects: Record<string, ComposioSavedIngress>): void {
-    if (Object.keys(projects).length === 0) {
-      rmSync(this.file, { force: true })
-      return
-    }
-    mkdirSync(dirname(this.file), { recursive: true })
-    writeFileSync(this.file, `${JSON.stringify({ projects })}\n`, { mode: 0o600 })
+  async write(project: string, ingress: ComposioSavedIngress | null): Promise<void> {
+    await this.saved.update(({ projects }) => {
+      const { [project]: old, ...others } = projects
+      if (ingress) {
+        return { projects: { ...others, [project]: ingress } }
+      }
+      return old ? { projects: others } : null
+    })
   }
 }
 

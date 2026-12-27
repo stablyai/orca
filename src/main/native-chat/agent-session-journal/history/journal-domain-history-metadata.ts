@@ -9,10 +9,9 @@ import {
 } from '../../../../shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import { isSubagentRow } from '../../agent-session-wire/publication/history/agent-session-history-page-bounds'
 import { journalDomainItemWire } from '../items/journal-domain-item-wire'
-export { journalDomainItemWire } from '../items/journal-domain-item-wire'
 
 /** Facts history selects before decoding a body; written from each current item revision. */
-export type JournalDomainHistoryMetadata = {
+type JournalDomainHistoryMetadata = {
   root: number
   subagentRow: number
   subagentGroupKey: string | null

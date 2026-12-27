@@ -38,7 +38,7 @@ import {
   assignKeyedGlobalField,
   directWorktreeRecordOf,
   hasRestorableOpenFile,
-  isBrowserWorkspaceStaged,
+  isUnsavedBrowserTab,
   isSafeGlobalFocusState
 } from './workspace-session-keyed-globals'
 
@@ -139,7 +139,7 @@ export function buildWorkspaceSessionKeyedWrite(
       } else if (
         field === ACTIVE_BROWSER_TAB_KEYED_FIELD &&
         typeof source[key] === 'string' &&
-        isBrowserWorkspaceStaged(snapshot, source[key])
+        isUnsavedBrowserTab(snapshot, key, source[key])
       ) {
         recordSet(field, key, null)
       } else {

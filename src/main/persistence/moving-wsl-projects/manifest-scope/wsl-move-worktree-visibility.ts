@@ -5,6 +5,8 @@
 import type { OrcadMigrationDormantStatePayload } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import type { Repo, WorktreeVisibilityDefaults } from '../../../../shared/repository/repo-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeOwnership } from '../../../../shared/worktree/types'
 import { composeWorktreeId, splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { mergeExternalWorktreeInboxPaths } from '../../../../shared/worktree/visibility/external-worktree-inbox'
 import {
@@ -26,6 +28,7 @@ import {
 import { shouldShowWorktree } from '../../../../shared/worktree/visibility/worktree-visibility-resolution'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
 import { getPersistedWorktreeOwnerId } from '../../restoring-sessions/session-worktree-ownership'
+import type { WslMoveStayingFolder } from './wsl-move-drive-workspaces'
 
 type VisibilitySettings = Pick<
   GlobalSettings,
@@ -37,7 +40,8 @@ const HOST_DEFAULTS: WorktreeVisibilityDefaults = { external: 'hide' }
 export function withWslMoveWorktreeVisibility(
   repos: readonly Repo[],
   settings: VisibilitySettings,
-  state: Pick<OrcadMigrationDormantStatePayload, 'worktreeMeta' | 'workspaceSession'>
+  state: Pick<OrcadMigrationDormantStatePayload, 'worktreeMeta' | 'workspaceSession'>,
+  stayingFolders: readonly WslMoveStayingFolder[] = []
 ): Repo[] {
   const openPaths = openWorktreePathsByRepo(state.workspaceSession)
   return repos.map((repo) => {
@@ -46,7 +50,12 @@ export function withWslMoveWorktreeVisibility(
     }
     const carried = withInheritedShow(repo, settings.worktreeVisibilityDefaults)
     const hostWouldHide = hiddenByMoveRule(repo, settings, state.worktreeMeta)
-    const imported = (openPaths.get(repo.id) ?? []).filter((path) => hostWouldHide(path, carried))
+    const imported = [
+      ...(openPaths.get(repo.id) ?? []).filter((path) => hostWouldHide(path, carried)),
+      ...stayingFolders
+        .filter((row) => row.repoId === repo.id && hostWouldHide(row.folder, carried, true))
+        .map((row) => row.linuxPath)
+    ]
     return imported.length > 0
       ? {
           ...carried,
@@ -96,7 +105,7 @@ function hiddenByMoveRule(
   repo: Repo,
   settings: VisibilitySettings,
   worktreeMeta: OrcadMigrationDormantStatePayload['worktreeMeta']
-): (path: string, carried: Repo) => boolean {
+): (path: string, carried: Repo, stays?: boolean) => boolean {
   const metaById = new Map(worktreeMeta.map((row) => [row.worktreeId, row.meta]))
   const knownOrcaLayouts = buildKnownOrcaWorkspaceLayouts(settings, repo)
   const matcherOf = (defaults?: WorktreeVisibilityDefaults) =>
@@ -108,16 +117,20 @@ function hiddenByMoveRule(
   const sourceHere = matcherOf(settings.worktreeVisibilityDefaults)
   const sourceOnHost = matcherOf()
   const isLegacyRepoForVisibility = isLegacyRepoForExternalWorktreeVisibility(repo)
-  return (path, carried) => {
+  return (path, carried, stays = false) => {
     const isSelectedCheckout = areRuntimePathsEqual(path, repo.path)
-    const ownership = classifyWorktreeOwnership({
-      repo,
-      worktree: { path, isMainWorktree: isSelectedCheckout },
-      meta: metaById.get(composeWorktreeId(repo.id, path)),
-      settings,
-      knownOrcaLayouts,
-      visibilitySource: sourceHere(path)
-    })
+    const ownershipWith = (meta: WorktreeMeta | undefined): WorktreeOwnership =>
+      classifyWorktreeOwnership({
+        repo,
+        worktree: { path, isMainWorktree: isSelectedCheckout },
+        meta,
+        settings,
+        knownOrcaLayouts,
+        visibilitySource: sourceHere(path)
+      })
+    const ownership = ownershipWith(metaById.get(composeWorktreeId(repo.id, path)))
+    // The saved details of a workspace that stays never reach the host.
+    const ownershipOnHost = stays ? ownershipWith(undefined) : ownership
     const shared = { worktree: { path }, isLegacyRepoForVisibility, isSelectedCheckout }
     return (
       shouldShowWorktree({
@@ -131,7 +144,7 @@ function hiddenByMoveRule(
       !shouldShowWorktree({
         ...shared,
         // The host's workspace folders differ, so a folder only this computer knows is external there.
-        ownership: ownership === 'unknown-legacy' ? 'external' : ownership,
+        ownership: ownershipOnHost === 'unknown-legacy' ? 'external' : ownershipOnHost,
         repo: carried,
         visibilityDefaults: HOST_DEFAULTS,
         importedExternalWorktreePaths: carried.importedExternalWorktreePaths,

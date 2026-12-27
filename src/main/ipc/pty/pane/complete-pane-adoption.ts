@@ -1,5 +1,5 @@
 import * as hooks from '../../../agent-hooks/installation/agent-hook-host-settings'
-import { restorePluginFolders } from '../host-env/opencode-config'
+import { restorePluginFolders } from '../../../pty/host-env/opencode-config'
 import { readTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import {
   getPtyEffectiveShell,
@@ -62,7 +62,7 @@ export async function completePaneAdoption(
   }
   const cachedBeforeAttach = ptySizes.get(owner.ptyId)
   const claim = runtime?.beginPtyRegistration?.(owner.ptyId, owner.runtimeIncarnationId)
-  runtime?.preparePtyExecutionContext?.(owner.ptyId, null, {
+  runtime?.parts.ptyHost.ptyExecutionContexts.prepare(owner.ptyId, null, {
     preserveExisting: true
   })
   const beforeAttach = runtime?.getPtyOutputSequence?.(owner.ptyId) ?? 0
@@ -82,7 +82,10 @@ export async function completePaneAdoption(
     }
     incarnationId = result.incarnationId
     const assertClaim = () => {
-      if (claim && !runtime?.narrowPtyRegistration(result.id, claim, result.incarnationId)) {
+      if (
+        claim &&
+        !runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(result.id, claim, result.incarnationId)
+      ) {
         throw new PaneOwnerContentionError()
       }
     }
@@ -104,7 +107,7 @@ export async function completePaneAdoption(
     if (result.wslDistro && !args.connectionId) {
       wslLocalPtyPresence.noteLive(result.id, result.wslDistro)
     }
-    runtime?.preparePtyExecutionContext?.(result.id, result.wslDistro ?? null, {
+    runtime?.parts.ptyHost.ptyExecutionContexts.prepare(result.id, result.wslDistro ?? null, {
       preserveExisting: result.wslDistro === undefined
     })
     admitPtySpawnOwnership(runtime, result)
@@ -237,7 +240,7 @@ export async function completePaneAdoption(
       pendingPtyIdBySerializerGeneration.set(pending.gen, result.id)
     }
     if (!args.connectionId && !result.wslDistro) {
-      runtime?.reconcileHydratedTerminalLimit?.(paneKey)
+      runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(paneKey)
     }
     const native = result.wslDistro === null || (!result.wslDistro && process.platform !== 'win32')
     if (native && initial && hooks.ptyHookSettings(() => initial, false).awaitingHookDecision) {

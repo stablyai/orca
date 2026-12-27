@@ -1,13 +1,13 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
 import type { Bot, BotDiscordLink, BotLinearLink, BotSlackLink } from '../../../shared/bot-types'
-import { botShareUsable, type BotShare } from '../../../shared/bots/bot-team-shares'
+import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   botAccountDisplayName,
   botHome,
   botHomeStartedAt,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type {
   BotShareProvisionedPhone,

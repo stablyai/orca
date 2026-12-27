@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { readRuntimeFileContent } from './runtime-file-read-client'
+import { streamDownloadedFile } from './runtime-remote-file-download'
 import {
+  fsCancelDownloadedFile,
+  fsStartDownloadedFile,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
   type RuntimeRpcRequest
@@ -114,6 +117,24 @@ const remote = (relativePath: string) => ({
 })
 
 describe('remote reads larger than one RPC reply', () => {
+  it.each([
+    { change: 'a same-size rewrite', bytes: 'bbbbbb', identity: '1:23' },
+    { change: 'a larger replacement', bytes: 'bbbbbbbbb', identity: '1:24' }
+  ])('rejects $change between pages at the same mtime', async ({ bytes, identity }) => {
+    fsStartDownloadedFile.mockResolvedValue({ canceled: false, transferId: 'save' })
+    fsCancelDownloadedFile.mockResolvedValue({ ok: true })
+
+    const download = streamDownloadedFile('report.gz', async (offset) => ({
+      ...sliceChunk({ offset, length: 3 }, Buffer.from(offset === 0 ? 'aaaaaa' : bytes)),
+      size: offset === 0 ? 6 : bytes.length,
+      mtime: 10,
+      ctime: offset === 0 ? 10 : 20,
+      fileIdentity: offset === 0 ? '1:23' : identity
+    }))
+
+    await expect(download).rejects.toThrow(/^$/)
+  })
+
   it('opens a paged HTML file as complete editable text', async () => {
     const bytes = htmlBytes(2 * MB)
     serveRemoteFile('report.html', { bytes })

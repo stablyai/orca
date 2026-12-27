@@ -6,8 +6,8 @@ import {
   AntigravityAutomaticSelectionBlocked,
   AntigravitySelectionSuperseded,
   type AntigravityAutomaticSelectionBlock
-} from '../../antigravity/native-account-selection-commit'
-import { AntigravityKeychainAccessError } from '../../antigravity/native-macos-credentials'
+} from '../../antigravity/credentials/native-account-selection-commit'
+import { AntigravityKeychainAccessError } from '../../antigravity/credentials/native-macos-credentials'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,

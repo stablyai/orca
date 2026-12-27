@@ -1,7 +1,9 @@
 import type Database from '../../../sqlite/sync-database'
+import { sessionIdFromStructuredWorkerIncarnation } from '../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { sharedTaskResultSql } from './dispatch-context/dispatch-worker-result'
 
 const NOTICE_FUNCTION = 'orca_worker_status_changed'
+const DELETE_NOTICE_FUNCTION = 'orca_worker_status_deleted'
 const ARMED_AUTO_RELEASE_FUNCTION = 'orca_armed_auto_release_changed'
 const SHARED_RESULT_CHANGED = `(${sharedTaskResultSql('OLD.result')}) IS NOT (${sharedTaskResultSql('NEW.result')})`
 const TASK_DISPLAY_CHANGED = `OLD.spec IS NOT NEW.spec OR OLD.task_title IS NOT NEW.task_title
@@ -9,6 +11,14 @@ const TASK_DISPLAY_CHANGED = `OLD.spec IS NOT NEW.spec OR OLD.task_title IS NOT 
 
 /** What a write did to a Dispatch's rows: a new Dispatch, a change to one, a progress-only note, or a removal. */
 export type DispatchRowChange = 'inserted' | 'written' | 'progress' | 'deleted'
+
+/** A null `dispatchId`: any Dispatch, as a reset deletes them all. `workerSessionId`: a deleted row's
+ *  structured worker, which no later read of the row can name. */
+export type DispatchRowNotice = (
+  dispatchId: string | null,
+  change: DispatchRowChange,
+  workerSessionId?: string | null
+) => void
 
 /**
  * Calls `notice` for writes to a Dispatch, its worker or its terminal resource, plus Task changes
@@ -18,21 +28,32 @@ export type DispatchRowChange = 'inserted' | 'written' | 'progress' | 'deleted'
  */
 export function installWorkerStatusNotice(
   db: Database.Database,
-  notice: (dispatchId: string | null, change: DispatchRowChange) => void,
+  notice: DispatchRowNotice,
   onArmedAutoReleaseChanged?: () => void
 ): void {
-  db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) => {
+  const tell = (
+    dispatchId: unknown,
+    change: DispatchRowChange,
+    workerSessionId?: string | null
+  ) => {
     try {
-      notice(
-        typeof dispatchId === 'string' ? dispatchId : null,
-        change === 'inserted' || change === 'deleted' ? change : 'written'
-      )
+      notice(typeof dispatchId === 'string' ? dispatchId : null, change, workerSessionId)
     } catch (error) {
       // A throw here would fail the write that fired it.
       console.warn('[orchestration] worker status notice failed', error)
     }
     return null
-  })
+  }
+  db.function(NOTICE_FUNCTION, (dispatchId: unknown, change: unknown) =>
+    tell(dispatchId, change === 'inserted' ? change : 'written')
+  )
+  db.function(DELETE_NOTICE_FUNCTION, (dispatchId: unknown, incarnation: unknown) =>
+    tell(
+      dispatchId,
+      'deleted',
+      typeof incarnation === 'string' ? sessionIdFromStructuredWorkerIncarnation(incarnation) : null
+    )
+  )
   db.function(ARMED_AUTO_RELEASE_FUNCTION, () => {
     try {
       onArmedAutoReleaseChanged?.()
@@ -50,7 +71,7 @@ export function installWorkerStatusNotice(
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.id, 'written'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_dispatch_delete_notice
     AFTER DELETE ON main.dispatch_contexts
-    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.id, 'deleted'); END;
+    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.id, OLD.process_incarnation); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_insert_notice
     AFTER INSERT ON main.worker_dispatches
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
@@ -59,7 +80,7 @@ export function installWorkerStatusNotice(
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_delete_notice
     AFTER DELETE ON main.worker_dispatches
-    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'deleted'); END;
+    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.dispatch_id, NULL); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_worker_resource_insert_notice
     AFTER INSERT ON main.worker_terminal_resources
     BEGIN
@@ -103,7 +124,7 @@ export function installWorkerStatusNotice(
         WHERE OLD.auto_release_dispatch_id = OLD.owner_dispatch_id
           AND OLD.ownership_state = 'owned'
           AND OLD.release_state = 'not_requested';
-      SELECT ${NOTICE_FUNCTION}(OLD.owner_dispatch_id, 'deleted');
+      SELECT ${DELETE_NOTICE_FUNCTION}(OLD.owner_dispatch_id, OLD.process_incarnation);
     END;
     -- A paired server's own Dispatch: its insert is 'written', as it creates no Dispatch here.
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_insert_notice
@@ -114,7 +135,7 @@ export function installWorkerStatusNotice(
     BEGIN SELECT ${NOTICE_FUNCTION}(NEW.dispatch_id, 'written'); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_remote_dispatch_delete_notice
     AFTER DELETE ON main.remote_dispatches
-    BEGIN SELECT ${NOTICE_FUNCTION}(OLD.dispatch_id, 'deleted'); END;
+    BEGIN SELECT ${DELETE_NOTICE_FUNCTION}(OLD.dispatch_id, NULL); END;
     CREATE TEMP TRIGGER IF NOT EXISTS orca_task_display_update_notice
     AFTER UPDATE ON main.tasks
     WHEN ${TASK_DISPLAY_CHANGED}

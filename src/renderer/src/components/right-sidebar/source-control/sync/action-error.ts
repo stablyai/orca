@@ -1,4 +1,4 @@
-import type { RemoteOpKind } from '../review/source-control-primary-action-types'
+import type { RemoteOpKind } from '@/lib/source-control/actions/source-control-primary-action-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 
 export type AbortActionErrorKind = 'abort_merge' | 'abort_rebase'

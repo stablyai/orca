@@ -60,7 +60,13 @@ describe('client page commands from the page server', () => {
     ['browser.keypress', { key: 'Control+v' }],
     ['browser.keypress', { key: 'Shift+Insert' }],
     ['browser.keypress', { key: 'cmd+v' }],
-    ['browser.keypress', { key: 'v+Control' }]
+    ['browser.keypress', { key: 'v+Control' }],
+    ['browser.keypress', { key: 'ControlOrMeta+v' }],
+    ['browser.keypress', { key: 'ControlOrMeta+KeyV' }],
+    ['browser.keypress', { key: 'Control+KeyV' }],
+    ['browser.keypress', { key: 'Meta+KeyV' }],
+    ['browser.keypress', { key: 'ControlLeft+v' }],
+    ['browser.keypress', { key: 'ShiftLeft+Insert' }]
   ] as const)('never reads the desktop cookies or clipboard: %s %j', async (method, params) => {
     const { ran, outcome } = await runFromServer(method, params)
     expect(ran).toEqual([])

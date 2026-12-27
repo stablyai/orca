@@ -7,32 +7,178 @@ import {
   type SshFileTransferHost,
   type SshRemoteFileOptions
 } from '../file-transfer/ssh-connection-file-transfers'
-import type { ClientChannel, PseudoTtyOptions, SFTPWrapper, ShellOptions } from 'ssh2'
-import { INITIAL_RETRY_ATTEMPTS, INITIAL_RETRY_DELAY_MS, sleep } from './ssh-connection-timing'
-import {
-  isTransientError,
-  isAuthError,
-  isPassphraseError
-} from './reconnect/ssh-reconnect-error-classification'
+import type {
+  Client as SshClient,
+  ClientChannel,
+  PseudoTtyOptions,
+  SFTPWrapper,
+  ShellOptions
+} from 'ssh2'
+import type {
+  SshTarget,
+  SshConnectionState,
+  SshConnectionStatus
+} from '../../../shared/remote-runtime/ssh/ssh-types'
+import { SshSignIn, type SshCachedCredentials } from '../authentication/ssh-sign-in'
+import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import type { SshExecOptions } from './ssh-exec-options'
-import {
-  createCancelledConnectAttemptError,
-  isCancelledConnectAttemptError
-} from './reconnect/ssh-connect-attempt-cancellation'
+import { SshConnectionReconnector } from './reconnect/ssh-connection-reconnect'
 import type { FileUploadSession } from '../../providers/filesystem/provider-contract'
 import {
   openSshExecChannel,
   openSshSftpChannel,
   openSshShellChannel,
-  type SshExecChannelOptions
+  type SshExecChannelOptions,
+  type SshSessionChannelHost
 } from './channels/ssh-connection-session-channels'
-import { SshConnectionAttempt } from './ssh-connection-attempt'
+import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
+import { SshConnectAttempts } from './ssh-connect-attempts'
+import { dialSsh } from './ssh-dial'
+import { connectSshWithRetries } from './ssh-initial-connect'
+import { Ssh2Session } from './ssh2-session'
+import { SystemSshSession } from './system-ssh-session'
 
-export type { SshCachedCredentials } from './ssh-connection-base'
+/** One SSH host's connection, over ssh2 or the system `ssh` binary, redialled until disconnect(). */
+export class SshConnection {
+  private readonly attempts = new SshConnectAttempts()
+  private readonly signIn: SshSignIn
+  private readonly ssh2: Ssh2Session
+  private readonly systemSsh: SystemSshSession
+  private readonly reconnector: SshConnectionReconnector
+  private readonly channelHost: SshSessionChannelHost
+  private readonly fileTransferHost: SshFileTransferHost
+  private state: SshConnectionState
 
-export class SshConnection extends SshConnectionAttempt {
+  constructor(
+    private readonly target: SshTarget,
+    private callbacks: SshConnectionCallbacks,
+    credentials?: SshCachedCredentials
+  ) {
+    const { attempts } = this
+    this.signIn = new SshSignIn({ target, attempts, callbacks: () => this.callbacks }, credentials)
+    this.ssh2 = new Ssh2Session({
+      target,
+      attempts,
+      signIn: this.signIn,
+      onConnected: () => this.setState('connected'),
+      onDropped: () => this.reconnector.scheduleReconnect()
+    })
+    this.systemSsh = new SystemSshSession({
+      target,
+      attempts,
+      signIn: this.signIn,
+      onTakeover: () => this.ssh2.standDown(),
+      onConnected: () => this.setState('connected')
+    })
+    this.reconnector = new SshConnectionReconnector({
+      targetId: target.id,
+      label: target.label,
+      isDisposed: () => attempts.isDisposed,
+      status: () => this.state.status,
+      isAwaitingCredential: () => this.isAwaitingCredential(),
+      claimGeneration: () => attempts.claim(),
+      currentGeneration: () => attempts.generation,
+      isCurrentAttempt: (connectGeneration) => attempts.isCurrent(connectGeneration),
+      attemptConnect: (connectGeneration) => this.dial(connectGeneration),
+      closeTransportsForReconnect: () => this.closeTransportsForReconnect(),
+      setReconnectAttempt: (attempt) => {
+        this.state.reconnectAttempt = attempt
+      },
+      setState: (status, error) => this.setState(status, error)
+    })
+    this.channelHost = {
+      ...this.systemSsh.commandHost,
+      client: () => this.ssh2.client,
+      usesSystemSshTransport: () => this.systemSsh.isInUse,
+      isConnected: () => this.state.status === 'connected'
+    }
+    this.fileTransferHost = {
+      target,
+      connectionKey: this,
+      usesSystemSshTransport: () => this.systemSsh.isInUse,
+      getConnectGeneration: () => attempts.generation,
+      systemOperationSignal: () => this.systemSsh.operationSignal,
+      systemSshBuildArgsOptions: () => this.systemSsh.buildArgsOptions(),
+      sftp: (signal) => this.sftp(signal),
+      exec: (command, options) => this.exec(command, options)
+    }
+    this.state = {
+      targetId: target.id,
+      status: 'disconnected',
+      error: null,
+      reconnectAttempt: 0,
+      supportsFolderDownload: false
+    }
+  }
+
+  getState(): SshConnectionState {
+    return { ...this.state }
+  }
+
+  /** True once disconnect() ran: this session is over, and a new connect makes a new connection. */
+  isDisposed(): boolean {
+    return this.attempts.isDisposed
+  }
+
+  getConnectGeneration(): number {
+    return this.attempts.generation
+  }
+
+  getClient(): SshClient | null {
+    return this.ssh2.client
+  }
+
+  getTarget(): SshTarget {
+    return { ...this.target }
+  }
+
+  usesSystemSshTransport(): boolean {
+    return this.systemSsh.isInUse
+  }
+
+  getSystemSshBuildArgsOptions(): SystemSshBuildArgsOptions {
+    return this.systemSsh.buildArgsOptions()
+  }
+
+  canRunConcurrentExecCommands(): boolean {
+    return !this.systemSsh.isInUse || this.systemSsh.hasOrcaControlMaster()
+  }
+
+  /** The control socket of the login that system SSH commands reuse; null when each makes, and asks for, its own. */
+  sharedLoginSocketPath(): string | null {
+    return this.systemSsh.isInUse ? this.systemSsh.sharedLoginSocketPath() : null
+  }
+
+  /** True when exec channels forward an SSH agent over a persistent SSH session (ssh2 or ControlMaster). */
+  hasPersistentAgentForwarding(): boolean {
+    return this.systemSsh.isInUse
+      ? this.systemSsh.hasPersistentAgentForwarding(this.ssh2.resolvedConfig)
+      : this.ssh2.forwardsAgent
+  }
+
+  getHostKeyFingerprint(): string | undefined {
+    // System SSH exposes no negotiated key; stale ssh2 fingerprints may identify a different load-balanced host.
+    return this.systemSsh.isInUse ? undefined : this.ssh2.hostKeyFingerprint
+  }
+
+  setCallbacks(callbacks: SshConnectionCallbacks): void {
+    this.callbacks = callbacks
+  }
+
+  hasCachedCredential(): boolean {
+    return this.signIn.hasCachedCredential
+  }
+
+  isAwaitingCredential(): boolean {
+    return this.signIn.isAwaitingCredential(this.state.status)
+  }
+
+  getReusableCredentials(): SshCachedCredentials | null {
+    return this.signIn.getReusableCredentials()
+  }
+
   exec(cmd: string, options?: SshExecChannelOptions): Promise<ClientChannel> {
-    return openSshExecChannel(this.sessionChannelHost(), cmd, options)
+    return openSshExecChannel(this.channelHost, cmd, options)
   }
 
   execWithClosedStdin(cmd: string, options?: SshExecOptions): Promise<ClientChannel> {
@@ -41,11 +187,11 @@ export class SshConnection extends SshConnectionAttempt {
 
   /** Interactive login shell over a session channel with pty-req; ssh2 transport only. */
   shell(pty: PseudoTtyOptions, options: ShellOptions = {}): Promise<ClientChannel> {
-    return openSshShellChannel(this.sessionChannelHost(), pty, options)
+    return openSshShellChannel(this.channelHost, pty, options)
   }
 
   sftp(options?: AbortSignal | { signal?: AbortSignal }): Promise<SFTPWrapper> {
-    return openSshSftpChannel(this.sessionChannelHost(), options)
+    return openSshSftpChannel(this.channelHost, options)
   }
 
   uploadDirectory(
@@ -53,8 +199,8 @@ export class SshConnection extends SshConnectionAttempt {
     remoteDir: string,
     options?: SshRemoteFileOptions & { signal?: AbortSignal }
   ): Promise<void> {
-    return this.runAdmitted(() =>
-      uploadSshDirectory(this.fileTransferHost(), localDir, remoteDir, options)
+    return this.attempts.runAdmitted(() =>
+      uploadSshDirectory(this.fileTransferHost, localDir, remoteDir, options)
     )
   }
 
@@ -63,17 +209,17 @@ export class SshConnection extends SshConnectionAttempt {
     localPath: string,
     options?: SshRemoteFileOptions
   ): Promise<void> {
-    return this.runAdmitted(() =>
-      downloadSshFile(this.fileTransferHost(), remotePath, localPath, options)
+    return this.attempts.runAdmitted(() =>
+      downloadSshFile(this.fileTransferHost, remotePath, localPath, options)
     )
   }
 
   async openFileUploadSession(options?: SshRemoteFileOptions): Promise<FileUploadSession> {
-    const session = await this.runAdmitted(() =>
-      createSshFileUploadSession(this.fileTransferHost(), options)
+    const session = await this.attempts.runAdmitted(() =>
+      createSshFileUploadSession(this.fileTransferHost, options)
     )
     return {
-      uploadFile: (...args) => this.runAdmitted(() => session.uploadFile(...args)),
+      uploadFile: (...args) => this.attempts.runAdmitted(() => session.uploadFile(...args)),
       close: () => session.close()
     }
   }
@@ -83,8 +229,8 @@ export class SshConnection extends SshConnectionAttempt {
     contents: string,
     options?: SshRemoteFileOptions & { signal?: AbortSignal }
   ): Promise<void> {
-    return this.runAdmitted(() =>
-      writeSshFile(this.fileTransferHost(), remotePath, contents, options)
+    return this.attempts.runAdmitted(() =>
+      writeSshFile(this.fileTransferHost, remotePath, contents, options)
     )
   }
 
@@ -93,75 +239,18 @@ export class SshConnection extends SshConnectionAttempt {
     contents: Buffer,
     options?: SshRemoteFileOptions & { append?: boolean; exclusive?: boolean }
   ): Promise<void> {
-    return this.runAdmitted(() =>
-      writeSshBuffer(this.fileTransferHost(), remotePath, contents, options)
+    return this.attempts.runAdmitted(() =>
+      writeSshBuffer(this.fileTransferHost, remotePath, contents, options)
     )
   }
 
-  private fileTransferHost(): SshFileTransferHost {
-    return {
-      target: this.target,
-      connectionKey: this,
-      usesSystemSshTransport: () => this.useSystemSshTransport,
-      getConnectGeneration: () => this.getConnectGeneration(),
-      systemOperationSignal: () => this.systemOperationAbortController.signal,
-      systemSshBuildArgsOptions: () => this.getSystemSshBuildArgsOptions(),
-      sftp: (signal) => this.sftp(signal),
-      exec: (command, options) => this.exec(command, options)
-    }
-  }
-
-  async connect(): Promise<void> {
-    if (this.disposed) {
-      throw new Error('Connection disposed')
-    }
-
-    let lastError: Error | null = null
-
-    for (let attempt = 0; attempt < INITIAL_RETRY_ATTEMPTS; attempt++) {
-      const connectGeneration = ++this.connectGeneration
-      try {
-        await this.attemptConnect(connectGeneration)
-        this.reconnector.markInitialConnect()
-        return
-      } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err))
-
-        // Late cancellation errors must not overwrite Disconnect's published state.
-        if (this.disposed) {
-          throw lastError
-        }
-
-        // The replacement owns state; stale retries would fight it.
-        if (
-          !this.isCurrentConnectAttempt(connectGeneration) ||
-          isCancelledConnectAttemptError(lastError)
-        ) {
-          throw lastError
-        }
-
-        if (isAuthError(lastError) || isPassphraseError(lastError)) {
-          this.setState('auth-failed', lastError.message)
-          throw lastError
-        }
-
-        if (!isTransientError(lastError)) {
-          this.setState('error', lastError.message)
-          throw lastError
-        }
-
-        if (attempt < INITIAL_RETRY_ATTEMPTS - 1) {
-          await sleep(INITIAL_RETRY_DELAY_MS)
-          if (!this.isCurrentConnectAttempt(connectGeneration)) {
-            throw createCancelledConnectAttemptError()
-          }
-        }
-      }
-    }
-
-    const finalError = lastError ?? new Error('Connection failed')
-    this.setState('error', finalError.message)
-    throw finalError
+  connect(): Promise<void> {
+    return connectSshWithRetries({
+      attempts: this.attempts,
+      dial: (connectGeneration) => this.dial(connectGeneration),
+      onConnected: () => this.reconnector.markInitialConnect(),
+      setState: (status, error) => this.setState(status, error)
+    })
   }
 
   reconnect(): Promise<void> {
@@ -175,23 +264,48 @@ export class SshConnection extends SshConnectionAttempt {
 
   /** `quiet` tears down without publishing 'disconnected', keeping a failed startup's error. */
   async disconnect(options?: { quiet?: boolean }): Promise<void> {
-    this.disposed = true
-    this.connectGeneration += 1
+    this.attempts.dispose()
     this.reconnector.cancelTimer()
-    this.cachedPassphrase = null
-    this.cachedPassword = null
-    this.keyboardInteractivePasswordState.unprovenNewPassword = null
-    this.credentialAbortController.abort()
-    try {
-      this.client?.destroy()
-    } catch {
-      /* best-effort socket teardown */
-    }
-    this.client = null
-    this.closeSessionTransports()
+    this.signIn.forget()
+    this.ssh2.destroyClient()
+    this.ssh2.abandonHandshakes()
+    this.systemSsh.close()
     this.reconnector.resetLadder()
     if (!options?.quiet) {
       this.setState('disconnected')
     }
+  }
+
+  private closeTransportsForReconnect(): void {
+    this.attempts.claim()
+    this.ssh2.destroyClient()
+    this.signIn.restartPrompts()
+    this.ssh2.abandonHandshakes()
+    this.systemSsh.close()
+  }
+
+  private dial(connectGeneration: number): Promise<void> {
+    return dialSsh(
+      {
+        target: this.target,
+        attempts: this.attempts,
+        signIn: this.signIn,
+        ssh2: this.ssh2,
+        systemSsh: this.systemSsh,
+        publishStatus: (status) => this.setState(status)
+      },
+      connectGeneration
+    )
+  }
+
+  private setState(status: SshConnectionStatus, error?: string): void {
+    this.signIn.recordStatus(status)
+    this.state = {
+      ...this.state,
+      status,
+      error: error ?? null,
+      supportsFolderDownload: status === 'connected' && !this.systemSsh.isInUse
+    }
+    this.callbacks.onStateChange(this.target.id, { ...this.state })
   }
 }

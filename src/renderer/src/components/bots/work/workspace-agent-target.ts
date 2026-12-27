@@ -10,7 +10,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botHomePlaceholderAccount } from '../../../../../shared/bots/bot-home-of'
+import { botHomePlaceholderAccount } from '../../../../../shared/bots/chats/bot-home-of'
 import {
   resolveWorkspaceAgentForAction,
   type WorkspaceAgentContext
@@ -62,11 +62,9 @@ function requireTarget(resolved: ResolvedWorkspaceAction): RuntimeClientTarget {
 /** Keeps the workspace's Home Chat, or creates one if it has none that still fits. */
 export async function openWorkspaceHomeChat(agent: Bot, workspaceId?: string): Promise<string> {
   const resolved = resolveWorkspaceAction(agent, workspaceId)
-  const { sessionId } = await callRuntimeRpc<{ sessionId: string }>(
-    requireTarget(resolved),
-    'bots.chat.open',
-    { botId: resolved.agent.id }
-  )
+  const { sessionId } = await callRuntimeRpc(requireTarget(resolved), 'bots.chat.open', {
+    botId: resolved.agent.id
+  })
   await refreshBotHost(resolved.catalogHostId)
   return sessionId
 }
@@ -78,11 +76,10 @@ export async function startWorkspaceAgentSession(
   workspaceId?: string
 ): Promise<string> {
   const resolved = resolveWorkspaceAction(agent, workspaceId)
-  const { sessionId } = await callRuntimeRpc<{ sessionId: string }>(
-    requireTarget(resolved),
-    'bots.session.start',
-    { ...params, botId: resolved.agent.id }
-  )
+  const { sessionId } = await callRuntimeRpc(requireTarget(resolved), 'bots.session.start', {
+    ...params,
+    botId: resolved.agent.id
+  })
   return sessionId
 }
 

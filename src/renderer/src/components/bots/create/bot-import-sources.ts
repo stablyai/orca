@@ -11,11 +11,7 @@ export type BotImportSourcesRead =
   | { status: 'failed' }
 
 export async function readBotImportSources(hostId: ExecutionHostId): Promise<BotImportSource[]> {
-  const { sources } = await callRuntimeRpc<{ sources: BotImportSource[] }>(
-    botHostTarget(hostId),
-    'bots.import.sources',
-    {}
-  )
+  const { sources } = await callRuntimeRpc(botHostTarget(hostId), 'bots.import.sources', {})
   return sources
 }
 

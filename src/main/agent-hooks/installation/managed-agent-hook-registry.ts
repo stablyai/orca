@@ -1,6 +1,7 @@
 import { isAgentHookInstallFailure } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { reportAgentHookFailure } from './agent-hook-failure-sink'
 import { errorStatus } from './managed-agent-hook-status-report'
+import { placeWindowsHookPostProgram } from './scripts/windows-hook-post-program'
 import { codebuddyHookService } from '../../codebuddy/hook-service'
 import { qwenCodeHookService } from '../../qwen-code/hook-service'
 import { qoderCnHookService, qoderHookService } from '../../qoder/hook-service'
@@ -8,10 +9,11 @@ import type {
   AgentHookInstallStatus,
   AgentHookTarget
 } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { HookInstallAgent } from '../../../shared/telemetry/schemas/telemetry-daemon-event-schemas'
 import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { ampHookService } from '../../amp/hook-service'
-import { antigravityHookService } from '../../antigravity/hook-service'
+import { antigravityHookService } from '../../antigravity/hooks/hook-service'
 import { claudeHookService } from '../../claude/hook-service'
 import { codexHookService } from '../../codex/hooks/installation/hook-service'
 import { commandCodeHookService } from '../../command-code/hook-service'
@@ -36,7 +38,7 @@ export type ManagedAgentHookInstallOptions = {
   /** Re-checked by installers that await before writing, so a mid-install disable wins. */
   shouldContinue?: () => boolean
   /** The agents' launch settings, for an agent whose Arguments pick where it runs. */
-  launchSettings?: AgentLaunchProfileSettings
+  launchSettings?: AgentLaunchProfileSettings & Partial<Pick<GlobalSettings, 'agentCmdOverrides'>>
 }
 export type ManagedAgentHookInstaller = readonly [
   HookInstallAgent,
@@ -68,7 +70,14 @@ export type ManagedAgentHookStatusReader = readonly [
 ]
 
 export const MANAGED_AGENT_HOOK_INSTALLERS: readonly ManagedAgentHookInstaller[] = [
-  ['claude', (options) => claudeHookService.install({ claudeVersion: options?.cliVersion })],
+  [
+    'claude',
+    (options) =>
+      claudeHookService.install({
+        claudeVersion: options?.cliVersion,
+        shouldContinue: options?.shouldContinue
+      })
+  ],
   ['openclaude', () => openClaudeHookService.install()],
   ['codex', () => codexHookService.reconcileHooks()],
   ['gemini', () => geminiHookService.install()],
@@ -184,6 +193,8 @@ export function selectedInstallers(options: {
   return MANAGED_AGENT_HOOK_INSTALLERS.filter(([agent]) => allowed.has(agent))
 }
 
+const SCRIPT_HOOK_AGENTS = new Set(MANAGED_AGENT_HOOK_SCRIPT_REFRESHERS.map(([agent]) => agent))
+
 export async function runInstaller(
   entry: ManagedAgentHookInstaller,
   onInstallError: ((agent: AgentHookTarget, error: unknown) => void) | undefined,
@@ -192,12 +203,11 @@ export async function runInstaller(
   const [agent, install] = entry
   try {
     const status = await install(options)
-    if (
-      isAgentHookInstallFailure(status) &&
-      status.failureKind !== 'version' &&
-      options.shouldContinue?.() !== false
-    ) {
+    const enabled = options.shouldContinue?.() !== false
+    if (isAgentHookInstallFailure(status) && status.failureKind !== 'version' && enabled) {
       reportAgentHookFailure('setup', agent, status)
+    } else if (status.state === 'installed' && SCRIPT_HOOK_AGENTS.has(agent) && enabled) {
+      void placeWindowsHookPostProgram(() => options.shouldContinue?.() !== false)
     }
     return status
   } catch (error) {

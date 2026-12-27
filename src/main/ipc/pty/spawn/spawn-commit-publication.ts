@@ -13,7 +13,7 @@ import { publishSpawnAccount } from './spawn-account'
 import {
   codexReattachedHomeRouteField,
   recordCodexPaneAccountForSpawn
-} from '../host-env/codex-home'
+} from '../../../pty/host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import { commitAttachedPtySize } from '../delivery/attached-pty-size'
@@ -204,7 +204,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     !args.connectionId &&
     state.codexSelectionTarget.runtime !== 'wsl'
   ) {
-    runtime?.reconcileHydratedTerminalLimit?.(input.paneKey)
+    runtime?.parts.usageLimits.reconcileHydratedTerminalLimit(input.paneKey)
   }
   return { kind: 'committed', result: input.response }
 }

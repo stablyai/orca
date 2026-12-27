@@ -101,6 +101,10 @@ export function useNativeChatLinkClick(
         openFileLink?.(event, href)
         return
       }
+      if (context.wslMove) {
+        // The chat itself runs here, so its web links keep the anchor's own open.
+        return
+      }
       if (route.kind === 'web' && /^mailto:/i.test(route.url)) {
         const openMailto = window.api.shell.openMailto
         if (!openMailto || isWebClientLocation()) {

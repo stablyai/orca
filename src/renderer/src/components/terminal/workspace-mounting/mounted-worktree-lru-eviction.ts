@@ -9,7 +9,7 @@ import { canWatcherCoverParkedTerminalTab } from '../../terminal-pane/parking/ou
 import {
   clearPreservedParkedWatcherEviction,
   preserveParkedWatcherOnEviction
-} from '../../terminal-pane/parking/output-watchers/parked-watcher-eviction-preservation'
+} from '@/store/terminals/parking/parked-watcher-eviction-preservation'
 import { hasRegisteredRuntimeTerminalTab } from '../../../runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import { getClientHostedBrowserRows } from '../../../runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { layoutHoldsOnlyOverlayViews } from '../workbench/released-layout-eligibility'
@@ -23,7 +23,7 @@ import {
   syncActiveTrackerSubscription,
   type EvictedWorktreeCoverageTracker
 } from './evicted-worktree-coverage'
-import { MountedTerminalWorktrees } from './split-group-mount'
+import { MountedTerminalWorktrees } from '@/store/terminals/mounting/split-group-mount'
 import type { TerminalParkingFoundation } from './use-terminal-parking-foundation'
 
 // Keep recently visited worktrees mounted beyond hot-retain; evict older cold-parked shells in LRU order.

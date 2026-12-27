@@ -12,6 +12,7 @@ const HTTP_STATUS_ROW_PATTERN = /^HTTP\/\d(?:\.\d)?:\d{3}(?:\s|$)/i
 const VERTICAL_LAYOUT_FRAME_PATTERN = /[│┃║╎╏┆┇┊┋|]/
 const EMPTY_LABEL_ROW_PATTERN = /^[^\s:][^:]*:$/
 const LABEL_WITH_SPACING_ROW_PATTERN = /^[^\s:][^:]*:\s/
+const LIST_VALUE_URL_ROW_PATTERN = /^ *[^\s:][^:]*:\s+https?:\/\/[^\s/?#]+[/?#]\S*$/i
 const NON_BLANK_ROW_PATTERN = /\S/
 const SINGLE_TOKEN_ROW_PATTERN = /^ *\S+\s*$/
 
@@ -85,11 +86,9 @@ function rowsCanContinueAtTerminalEdge(
   row: TrimmedTranslatedLine,
   nextRow: TrimmedTranslatedLine,
   padding: number,
-  rightPadding: number
+  rightPadding: number,
+  listValueColumn: number | undefined
 ): boolean {
-  if (rightPadding > 0 && !row.hasWrittenRightPadding) {
-    return false
-  }
   // A cursor-positioned label is not continuation evidence even after an edge-ending URL.
   // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
   const nextColumnAfterText: number | undefined = nextRow.columns[nextRow.columns.length - 1]
@@ -105,6 +104,17 @@ function rowsCanContinueAtTerminalEdge(
   }
   // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView (Chrome 74) has no Array#at
   const columnAfterText: number | undefined = row.columns[row.columns.length - 1]
+  // PowerShell lists never write the last column and align a wrapped value under its first character.
+  if (
+    padding === listValueColumn &&
+    columnAfterText === row.lineLength - 1 &&
+    SINGLE_TOKEN_ROW_PATTERN.test(nextRow.text)
+  ) {
+    return true
+  }
+  if (rightPadding > 0 && !row.hasWrittenRightPadding) {
+    return false
+  }
   const rightEdge = row.lineLength - rightPadding
   if (
     columnAfterText === undefined ||
@@ -179,6 +189,9 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
       continue
     }
 
+    const listValueColumn = LIST_VALUE_URL_ROW_PATTERN.test(start.text)
+      ? start.columns[schemeIndex]
+      : undefined
     // Keep any leading `_` emphasis opener so the URL scanner trims the matching closer on the last row.
     const openerLength = readUnderscoreEmphasisOpener(start.text, schemeIndex).length
     let text = ''
@@ -200,7 +213,8 @@ export function buildEdgeWrappedHttpLogicalLineCandidates(
           getTranslatedLine(rowY - 1)!,
           translated,
           continuationPadding,
-          rightPadding
+          rightPadding,
+          listValueColumn
         )
       ) {
         break

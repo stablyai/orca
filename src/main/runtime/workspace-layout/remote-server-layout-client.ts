@@ -247,7 +247,10 @@ export class RemoteServerLayoutManager implements RemoteSplitWorkspaceLayouts {
       return
     }
     if (decision.kind === 'forget') {
-      this.forgetEnvironment(environmentId, { removeLastSeen: decision.removeLastSeen })
+      this.forgetEnvironment(environmentId)
+      if (decision.retired) {
+        this.partitions.onConnectionRetired(environmentId)
+      }
       return
     }
     if (decision.kind === 'downgrade') {

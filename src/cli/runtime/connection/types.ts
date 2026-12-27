@@ -39,6 +39,9 @@ export class RuntimeClientError extends Error {
 /** The dial failed before the host answered the handshake, so the request was never sent. */
 export class RuntimeNeverConnectedError extends RuntimeClientError {}
 
+/** The connection dropped before the reply, so the host may still run the request or have finished it. */
+export class RuntimeConnectionLostError extends RuntimeClientError {}
+
 export class RuntimeRpcFailureError extends RuntimeClientError {
   readonly response: RuntimeRpcFailure
 

@@ -10,13 +10,14 @@ import { orcadManagedStopRequestPath } from './orcad-managed-stop-request'
 import { completeOrcadManagedStop } from './orcad-managed-stop-completion'
 import { installOrcadStopRequestListeners } from './orcad-stop-request-listener'
 import { retireOrcadDaemonIfIdle } from '../../daemon/orcad-daemon-retirement'
-import type { DaemonIdleRetirementResult } from '../../../daemon/providers/adapter/daemon-pty-runtime-state'
+import type { DaemonIdleRetirementResult } from '../../../daemon/providers/adapter/daemon-pty-adapter-options'
 import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import {
   TerminalUpdateAdmission,
   TerminalUpdateAdmissionClosedError
 } from '../../../runtime/terminal/stop/terminal-update-admission'
 import type { DaemonClient } from '../../../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../../../daemon/transport/client/daemon-client-listener-registry'
 import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
 import { spawnRelayedCodexAppServerConnection } from '../../../codex/app-server/codex-app-server-connection'
 
@@ -222,6 +223,7 @@ function installTestRelay(
       launchNonce: 'test-daemon'
     }),
     onEvent: () => () => {},
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: () => () => {},
     request: async (type: string) =>
       type === 'probeProviderCwd' ? { outcome: 'ok' } : request(type)

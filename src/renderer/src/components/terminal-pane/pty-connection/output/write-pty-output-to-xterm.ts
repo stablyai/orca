@@ -51,7 +51,7 @@ type WritePtyOutputToXtermSession = PaneSessionBase &
     | 'canUseHiddenOutputSnapshot'
     | 'shouldSnapshotHiddenCodexOutput'
     | 'shouldProtectNativeWindowsSynchronizedOutput'
-    | 'scheduleForegroundGridDriftCheck'
+    | 'gridDriftProbe'
     | 'shouldForceForegroundRenderRefresh'
     | 'shouldApplyNativeWindowsRewriteRefresh'
     | 'lastTerminalInputAt'
@@ -117,7 +117,7 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
       containsCursorRestore(data)
     const foregroundOutput = foreground || parseHiddenStartupOutput
     if (foreground) {
-      session.scheduleForegroundGridDriftCheck()
+      session.gridDriftProbe.schedule()
     }
     const renderRefreshDecision = foregroundOutput
       ? session.shouldForceForegroundRenderRefresh(data)
@@ -259,10 +259,7 @@ export function bindWritePtyOutputToXterm(session: WritePtyOutputToXtermSession)
     if (options?.repairsOwnSkips !== true) {
       if (session.isForegroundRestoreBackpressureContext()) {
         session.noteHiddenOutputRestoreFloodBackpressure()
-      } else if (
-        !session.hiddenOutputRestoreNeeded &&
-        session.hiddenOutputRestoreInFlight === null
-      ) {
+      } else if (!session.hiddenRestore.needed && session.hiddenRestore.inFlight === null) {
         session.markHiddenOutputRestoreAfterGap(ptyId)
       }
     }

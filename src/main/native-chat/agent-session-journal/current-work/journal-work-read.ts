@@ -1,5 +1,5 @@
 import type { JournalSqlQueueFacts } from '../queued-messages/journal-sql-queue-read'
-import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
+import type { JournalQueuePickAnswer } from '../submissions/journal-domain-submission-consume'
 import type { JournalSqlFailure } from '../journal-sql-failure'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -30,7 +30,7 @@ export type JournalWorkReadResult =
   | {
       kind: 'input'
       state: JournalObserverResult['work']
-      queue: { card: QueuedMessageRow | null } | { failure: JournalSqlFailure }
+      queue: JournalQueuePickAnswer | { failure: JournalSqlFailure }
     }
   | {
       kind: 'child-work'

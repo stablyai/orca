@@ -1,4 +1,4 @@
-import type { Bot } from '#shared/bots/bot-record-schemas'
+import type { Bot } from '#shared/bots/core/bot-record-schemas'
 import type { TeammateWorkspaceFrames } from './teammate-workspace-frame'
 import type {
   RuntimeMobileSessionTabsSnapshot,
@@ -8,7 +8,7 @@ import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { personTabListOf, windowOwns } from './person-workspace-target'
 import type { openEditorFileThroughLayoutOwner } from '../../files/editor-open-through-layout-owner'
 import { isSafeMobileRelativePath } from '../../files/mobile-file-kind'
-import { joinWorktreeRelativePath } from '../../files/paths/runtime-relative-paths'
+import { joinWorktreeRelativePath } from '../../../filesystem/runtime-relative-paths'
 
 type OpenedFile = { relativePath: string; mode: 'edit' | 'diff'; oldPath?: string }
 
@@ -61,7 +61,7 @@ export class TabListFileOpen {
       }
     }
     if (file.mode === 'diff') {
-      // As `openDiff` answers on a host with no window (runtime-file-command-state.ts).
+      // As `openDiff` answers on a host with no window (diff-open-through-layout-owner.ts).
       throw new Error('renderer_unavailable')
     }
     const filePath = joinWorktreeRelativePath(worktree.path, file.relativePath)

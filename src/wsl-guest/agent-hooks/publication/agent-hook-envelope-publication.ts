@@ -6,6 +6,7 @@ import {
   type AgentHookRelayEnvelope
 } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
 import { fitInteractivePrompt } from '../../../shared/agent-status/contracts/agent-status-field-normalization'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { RelayDispatcher } from '../../transport/publication/dispatcher'
 
 // Shed reconstructible fields first; keep state/paneKey and preserve interactivePrompt longest so waiting panes remain answerable.
@@ -130,6 +131,9 @@ export function publishAgentHookEnvelope(
     }
     return
   }
+  if (addDraftToPendingEnvelope(dispatcher, envelope)) {
+    return
+  }
   // Measure all fan-out sinks before writing so none receive an unshed variant; a single rejecting sink writes nothing.
   const measureBeforePublish = clientIds.length > 1
   let candidate = envelope
@@ -215,6 +219,22 @@ function setPendingEnvelope(
     }
     state.timer = timer
   }
+}
+
+/** Clients read no turn from a composer_draft, so it must not replace an undelivered envelope that has one. */
+function addDraftToPendingEnvelope(
+  dispatcher: RelayDispatcher,
+  { paneKey, hookEventName, payload }: AgentHookRelayEnvelope
+): boolean {
+  const pending = redeliveryByDispatcher.get(dispatcher)?.pending.get(paneKey)
+  if (hookEventName !== 'composer_draft' || !pending || !isPlainRecord(pending.params.payload)) {
+    return false
+  }
+  pending.params = {
+    ...pending.params,
+    payload: { ...pending.params.payload, composerDraft: payload.composerDraft }
+  }
+  return true
 }
 
 function clearPendingEnvelope(dispatcher: RelayDispatcher, paneKey: string): void {

@@ -293,7 +293,7 @@ describe('codex rows across a reattach', () => {
         relay: {
           reattached: true,
           ownServer: true,
-          releaseOutput: () => {},
+          releaseOutput: async () => {},
           endedWork: () => undefined,
           openWork: () => undefined,
           keep: async () => {

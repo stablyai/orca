@@ -146,12 +146,10 @@ export async function runRemoteBrowserNavigationCommand(
     let commandError: unknown
     let result: BrowserGotoResult | BrowserBackResult | BrowserReloadResult | undefined
     try {
-      result = await callRuntimeRpc<BrowserGotoResult | BrowserBackResult | BrowserReloadResult>(
-        target,
-        method,
-        params,
-        { timeoutMs: 30_000, suppressFeatureInteraction: true }
-      )
+      result = await callRuntimeRpc(target, method, params, {
+        timeoutMs: 30_000,
+        suppressFeatureInteraction: true
+      })
     } catch (error) {
       if (isRemoteBrowserPageMissingError(error)) {
         throw error

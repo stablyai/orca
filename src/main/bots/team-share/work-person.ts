@@ -5,7 +5,11 @@
 // the Dispatch that started its Run, whatever chat it sits under. Everything else (connector
 // members, unknown askers, several people, unnamed starters, legacy) runs in the owner's workspace
 // and is his. A removed teammate's work stays theirs.
-import { automationHomeOf, sameBotHome, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import {
+  automationHomeOf,
+  sameBotHome,
+  type BotHomeOf
+} from '../../../shared/bots/chats/bot-home-of'
 import type { AutomationBotTarget } from '../../../shared/automation-bot-target'
 import type { Bot } from '../../../shared/bot-types'
 import { structuredAgentSessionIdOfTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
@@ -61,7 +65,9 @@ export function workPersonOfSession(sources: WorkPersonSources, sessionId: strin
     return 'owner'
   }
   const worker = resolveStructuredWorkerIdentityForSession(sessionId, db)
-  const run = worker ? db.getLatestDispatchForTerminal(worker.handle, worker.paneKey) : undefined
+  const run = worker
+    ? db.dispatchLookup.getLatestDispatchForTerminal(worker.handle, worker.paneKey)
+    : undefined
   if (worker && run) {
     return runWorkPerson(run.starter_person)
   }
@@ -88,7 +94,10 @@ export function workPersonOfPane(
   }
   const run = sources
     .getExistingOrchestrationDb()
-    ?.findActiveDispatchForAssignee(sources.getTerminalHandleForPaneKey?.(paneKey) ?? '', paneKey)
+    ?.dispatchLookup.findActiveDispatchForAssignee(
+      sources.getTerminalHandleForPaneKey?.(paneKey) ?? '',
+      paneKey
+    )
   return run ? runWorkPerson(run.starter_person) : 'owner'
 }
 

@@ -16,7 +16,9 @@ async function canaryAnswers(env: Env): Promise<boolean> {
     timer = setTimeout(() => resolve(false), OBJECT_HEALTH_TIMEOUT_MS)
   })
   try {
-    const stub = env.CONNECTOR_HOST.get(env.CONNECTOR_HOST.idFromName(hostObjectName(HEALTH_CANARY_OBJECT)))
+    const stub = env.CONNECTOR_HOST.get(
+      env.CONNECTOR_HOST.idFromName(hostObjectName(HEALTH_CANARY_OBJECT))
+    )
     const check = stub.healthCheck().then(
       (result) => result.ok === true,
       () => false
@@ -30,8 +32,12 @@ async function canaryAnswers(env: Env): Promise<boolean> {
 }
 
 export async function objectHealth(env: Env, request: Request): Promise<Response> {
-  if (request.method !== 'GET') { return new Response(null, { status: 405 }) }
-  if (!(await admitPreAuth(env, request, 'health'))) { return new Response(null, { status: 429 }) }
+  if (request.method !== 'GET') {
+    return new Response(null, { status: 405 })
+  }
+  if (!(await admitPreAuth(env, request, 'health'))) {
+    return new Response(null, { status: 429 })
+  }
   const ok = await canaryAnswers(env)
   return Response.json({ ok }, { status: ok ? 200 : 503, headers: { 'cache-control': 'no-store' } })
 }

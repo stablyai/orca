@@ -5,7 +5,10 @@
  * names its distro; a caller that must run the host's Git anyway says so with `hostGit: true`.
  */
 import { isWslDistroNotFoundFailure } from '../../../wsl/discovery/wsl-distro-unsupported'
-import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
+import {
+  throwIfWslStopTripped,
+  withWslStopTripwire
+} from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
 type RoutableGitOptions = {
@@ -22,7 +25,13 @@ export type LocalGitRuntimeRouter = ((cwd: string) => string | undefined) & {
 }
 
 let router: LocalGitRuntimeRouter | null = null
-let isDistroRunning: ((distro: string) => Promise<boolean>) | null = null
+type BackgroundWslGitGate = {
+  isRunning: (distro: string) => Promise<boolean>
+  /** Whether the distro may have stopped at or after `since` (performance.now()). */
+  mayHaveStoppedSince: (distro: string, since: number) => boolean
+}
+
+let backgroundGate: BackgroundWslGitGate | null = null
 
 /** Main installs the store-backed router once the profile loads; null in tests and other hosts. */
 export function setLocalGitRuntimeRouter(next: LocalGitRuntimeRouter | null): void {
@@ -30,8 +39,8 @@ export function setLocalGitRuntimeRouter(next: LocalGitRuntimeRouter | null): vo
 }
 
 /** Background Git on a WSL `C:\` project waits for its distro instead of booting it. */
-export function setBackgroundWslGitGate(next: ((distro: string) => Promise<boolean>) | null): void {
-  isDistroRunning = next
+export function setBackgroundWslGitGate(next: BackgroundWslGitGate | null): void {
+  backgroundGate = next
 }
 
 /** True with the project-runtime Git router on, so callers can pick routing-aware paths only then. */
@@ -85,12 +94,13 @@ function distroKey(distro: string): string {
 /**
  * The checks before a WSL Git call starts, or null when there are none: a distro WSL just said is
  * missing fails at once rather than spawning wsl.exe again, and background Git on a Windows-drive
- * project never boots a stopped distro.
+ * project never boots a stopped distro. Resolves to a check to run right before the spawn: the
+ * distro may stop while the call waits in the admission queue.
  */
 export function admitWslGit(
   options: RoutableGitOptions & { admissionTier?: GitAdmissionTier },
   now: number = Date.now()
-): Promise<void> | null {
+): Promise<() => void> | null {
   const distro = options.wslDistro
   // Only with the router installed; otherwise every call runs exactly as before it.
   if (!distro || !router) {
@@ -101,17 +111,24 @@ export function admitWslGit(
     return Promise.reject(new WslGitSkippedError(distro, 'distro-missing'))
   }
   // A pre-rollout repo's own worktree commands run as they did before WSL hosts: no waiting.
+  const gate = backgroundGate
   if (
     options.admissionTier !== 'background' ||
-    !isDistroRunning ||
+    !gate ||
     !WINDOWS_DRIVE_PATH.test(options.cwd) ||
     router.isLegacyGitFolder?.(options.cwd) === true
   ) {
     return null
   }
-  return isDistroRunning(distro).then((running) => {
+  return gate.isRunning(distro).then((running) => {
     if (!running) {
       throw new WslGitSkippedError(distro, 'distro-stopped')
+    }
+    const since = performance.now()
+    return () => {
+      if (gate.mayHaveStoppedSince(distro, since)) {
+        throw new WslGitSkippedError(distro, 'distro-stopped')
+      }
     }
   })
 }
@@ -145,7 +162,9 @@ export function runAdmittedWslGit<T>(
     return run()
   }
   const admission = admitWslGit(options)
-  const started = admission ? admission.then(run) : run()
+  const started = admission
+    ? admission.then((unlessStopped) => withWslStopTripwire(unlessStopped, run))
+    : run()
   return started.catch((error: unknown) => {
     noteWslGitFailure(options, error)
     throw error

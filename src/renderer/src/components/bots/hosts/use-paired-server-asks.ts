@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotRequestCardReading } from '../../../../../shared/bots/requests/bot-request-card'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   PairedServerAskList,
@@ -13,6 +12,7 @@ import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { createBotHostRead, useBotHostRead } from './use-bot-host-read'
 import { isPairedServerAskHeld } from './paired-server-held-asks'
 import { readsPairedServerAsks } from './paired-server-read-hosts'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_CARDS: readonly PairedServerAskCard[] = []
 
@@ -93,8 +93,6 @@ const readHostCardsSnapshot = (): ReadonlyMap<ExecutionHostId, readonly PairedSe
   hostCardsSnapshot
 const readNoHostCards = (): ReadonlyMap<ExecutionHostId, readonly PairedServerAskCard[]> =>
   NO_HOST_CARDS
-const subscribeToNothing = (): (() => void) => () => {}
-
 function hostCardsOf(hostId: ExecutionHostId): HostCards {
   let entry = hostCards.get(hostId)
   if (!entry) {
@@ -196,7 +194,7 @@ export function useHeldPairedServerAskState(
     }
     let live = true
     const check = () =>
-      void callRuntimeRpc<BotRequestCardReading>(botHostTarget(hostId), 'bots.request.outcome', {
+      void callRuntimeRpc(botHostTarget(hostId), 'bots.request.outcome', {
         messageId
       })
         .then((result) => {

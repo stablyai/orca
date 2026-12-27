@@ -8,19 +8,15 @@ import type {
 } from '../../../../../shared/bots/look-around/bot-look-around'
 import {
   botLookAroundLine,
-  botTidyUpLine,
   type BotSettingsLineWords
 } from '../../../../../shared/bots/settings/bot-settings-row-lines'
-import {
-  formatTidyUpTime,
-  type BotTidyUp
-} from '../../../../../shared/bots/soul-memory/bot-tidy-up'
+import type { BotTidyUp } from '../../../../../shared/bots/soul-memory/bot-tidy-up'
 import { botToolsLine } from '../../../../../shared/bots/tools/bot-tool-labels'
 
 const none = (): string => translate('bots.settingsPage.none', 'None')
 
 /** Names as a short list: "Slack, GitHub". */
-export function nameList(names: readonly string[], intlLocale?: string): string {
+function nameList(names: readonly string[], intlLocale?: string): string {
   // Why: CJK unit lists have no separator ("SlackGitHub"); narrow conjunctions read "Slack、GitHub".
   return new Intl.ListFormat(intlLocale, { type: 'conjunction', style: 'narrow' }).format(names)
 }
@@ -33,23 +29,6 @@ const LINE_WORDS: BotSettingsLineWords = {
 /** "Every 4 hours, 8 AM to 8 PM · last looked 12:04 PM". */
 export function lookAroundLine(setting: BotLookAround, lastLookedAt: number | undefined): string {
   return botLookAroundLine(setting, lastLookedAt, LINE_WORDS)
-}
-
-/** "Every day after 3:00 AM · last tidied today". */
-export function tidyUpLine(setting: BotTidyUp, lastTidiedAt: number | undefined): string {
-  return botTidyUpLine(setting, lastTidiedAt, {
-    ...LINE_WORDS,
-    tidyEvery: (current) => {
-      const time = formatTidyUpTime(current.at, (date, options) =>
-        uiDateTimeFormat(options).format(date)
-      )
-      return current.every === 'night'
-        ? translate('settings.bots.tidyUp.everyDayAfterLine', 'Every day after {{time}}', { time })
-        : translate('settings.bots.tidyUp.everySevenDaysAfterLine', 'Every 7 days after {{time}}', {
-            time
-          })
-    }
-  })
 }
 
 /** "7 files": MEMORY.md and its topic files; null before the folder is read. */
