@@ -12,6 +12,7 @@ import type {
 } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { Delivery } from '../external-conversations/external-conversation-types'
+import { installLocalThreadMute } from '../local-connectors/admission'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
@@ -481,7 +482,49 @@ it("gives the assistant a forwarded text as somebody else's words, and never as 
     expect(own).not.toContain('/compact')
   }
 
+  // Without words it is no less forwarded; a sticker is still nothing to hand over.
+  await h.type(500001, 'Maya', words, 2_005, { ...picture, caption: undefined })
+  expect(handedOver().asker).toMatchObject({
+    text: expect.stringMatching(/^Forwarded message\.\n\n.*photo-2005/),
+    context: [],
+    note: expect.stringContaining('They forwarded')
+  })
+  const before = h.contexts.length
+  await h.type(500001, 'Maya', words, 2_006, { ...dm, text: undefined, forward_origin })
+  expect(h.contexts).toHaveLength(before)
+
+  // Only a typed /start is a greeting.
+  await h.type(500001, 'Maya', '/start', 2_007, { ...dm, forward_origin })
+  expect(handedOver().asker.context).toEqual([{ kind: 'forwarded', text: '/start' }])
+  await h.type(500001, 'Maya', words, 2_008, { ...picture, caption: '/start' })
+  expect(handedOver().asker.text).toContain('photo-2008')
+  const greeted = h.contexts.length
+  await h.type(500001, 'Maya', '/start', 2_009, dm)
+  expect(h.contexts).toHaveLength(greeted)
+
   // Maya's own words stay hers.
-  await h.type(500001, 'Maya', words, 2_005, dm)
+  await h.type(500001, 'Maya', words, 2_010, dm)
   expect(handedOver().own).toContain(words)
+})
+
+it('hears nobody addressed in a forwarded text of a group', async () => {
+  const h = await createHarness()
+  const forward_origin = { type: 'hidden_user', sender_user_name: 'Nora', date: 1 }
+  const named = '@scout_a8f29c10fe_bot prune the roses'
+
+  // Starts nothing where nobody asked, and in a topic goes on whomever it names.
+  await h.type(500001, 'Maya', named, 3_000, { forward_origin })
+  expect(h.delivered).toEqual([])
+  await h.type(500001, 'Maya', '@scout_a8f29c10fe_bot good morning', 3_001)
+  await h.type(500001, 'Maya', '@alex water the beds', 3_002, { forward_origin })
+  expect(h.contexts.at(-1)).toContain('"kind":"forwarded","text":"@alex water the beds"')
+
+  // Nor does it bring the assistant back into a thread it left.
+  const unmute = vi.fn(async () => {})
+  installLocalThreadMute('telegram', { isMuted: () => true, unmute })
+  cleanups.push(() => installLocalThreadMute('telegram', null))
+  const heard = h.delivered.length
+  await h.type(500001, 'Maya', named, 3_003, { forward_origin })
+  expect(h.delivered).toHaveLength(heard)
+  expect(unmute).not.toHaveBeenCalled()
 })

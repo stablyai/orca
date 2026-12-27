@@ -167,7 +167,7 @@ export class TelegramRouter {
       if (decision.kind !== 'admit') {
         return IGNORE
       }
-      if (rawText === '/start') {
+      if (rawText === '/start' && !msg.forward_origin) {
         return telegramGreetingNotice(botRef, msg.chat.id, author.name, bot.name, threadId)
       }
       // An album can hold more files than one request takes; the rest are fetched from here.
@@ -260,7 +260,7 @@ export class TelegramRouter {
       return IGNORE
     }
     const own = splitForwardedText(msg, text)
-    if (own.forwarded.length === 0) {
+    if (!msg.forward_origin) {
       own.text = stripMention(text, botRef.botUsername) || (hasMedia ? '' : text)
     }
     const routed: TelegramRoutedMessage = {

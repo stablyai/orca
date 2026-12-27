@@ -327,7 +327,7 @@ export function buildTelegramStartInput(
     prompt: text,
     asker: {
       ...asker,
-      ...(routed.context.some(({ kind }) => kind === 'forwarded')
+      ...(routed.message.forward_origin
         ? { note: FORWARDED_NOTE }
         : deliveryNote({ mentioned, asker }, [], null))
     },

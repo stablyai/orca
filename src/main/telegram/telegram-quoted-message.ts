@@ -7,7 +7,7 @@ import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { displayNameOf, getRealReply, type TelegramBotRef } from './telegram-addressing'
 import type { TelegramMessage } from './telegram-api-types'
 import { telegramTextWithLinks } from './telegram-linked-text'
-import { listTelegramAttachments } from './telegram-media'
+import { hasTelegramAttachments, listTelegramAttachments } from './telegram-media'
 import type { TelegramTrackedThread } from './telegram-state-codec'
 
 /** `text` as its sender's own words, or, when they forwarded it, as a forwarded part beside them:
@@ -16,8 +16,8 @@ export const splitForwardedText = (
   msg: TelegramMessage,
   text: string
 ): { text: string; forwarded: ConnectorContextItem[] } =>
-  msg.forward_origin && text
-    ? { text: 'Forwarded message.', forwarded: [{ kind: 'forwarded', text }] }
+  msg.forward_origin && (text || hasTelegramAttachments(msg))
+    ? { text: 'Forwarded message.', forwarded: text ? [{ kind: 'forwarded', text }] : [] }
     : { text, forwarded: [] }
 
 export function quotedTelegramContext(
