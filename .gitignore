@@ -57,6 +57,8 @@ package-lock.json
 .vscode/
 .idea/
 .serena/
+# Mimosa security-scan plugin state (scan ledger and hook state).
+.mimosa/
 *.swp
 *.swo
 *~
