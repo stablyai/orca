@@ -41,6 +41,7 @@ export function useChecksPanelCreatedReview({
         provider: HostedReviewProvider
         number: number
         url: string
+        head?: string
       },
       // Late creation still links its worktree but must not update a panel that switched context.
       panelShowsReview: boolean

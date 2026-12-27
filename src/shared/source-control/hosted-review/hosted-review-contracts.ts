@@ -176,7 +176,8 @@ export type CreateHostedReviewFailureReason =
   | StackedReviewFailureReason
 
 export type CreateHostedReviewResult =
-  | { ok: true; number: number; url: string }
+  /** `head`: the branch name on the server, without the owner. Set only when a local rename left it behind. */
+  | { ok: true; number: number; url: string; head?: string }
   | {
       ok: false
       code: CreateHostedReviewErrorCode
@@ -187,6 +188,7 @@ export type CreateHostedReviewResult =
       /** The base named by `base_not_on_remote`, or `owner/repo:branch` by `target_permission`. */
       base?: string
       existingReview?: HostedReviewSummary
+      head?: string
     }
 
 export type CreateStackedHostedReviewResult =

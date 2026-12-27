@@ -170,7 +170,7 @@ export function useChecksPanelCreateReview(
         if (result.ok) {
           const foreground = createdReviewIsForeground(activeWorktreeId, panelShowsReview)
           await handlePullRequestCreated(
-            { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
+            { ...result, provider: hostedReviewCreateProvider },
             panelShowsReview
           )
           if (prCreationDefaults.openAfterCreate && foreground) {
@@ -212,7 +212,12 @@ export function useChecksPanelCreateReview(
           )
           if (number) {
             await handlePullRequestCreated(
-              { provider: hostedReviewCreateProvider, number, url: result.existingReview.url },
+              {
+                provider: hostedReviewCreateProvider,
+                number,
+                url: result.existingReview.url,
+                head: result.head
+              },
               panelShowsReview
             )
             if (activePullRequestGenerationKey) {

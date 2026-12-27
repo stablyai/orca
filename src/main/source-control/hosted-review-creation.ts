@@ -110,7 +110,7 @@ async function prepareHostedReview(
       }
     }
     const head = await renamedReviewHead(repoPath, currentBranch, upstreamStatus, options)
-    return blocked ?? { base: baseProbe.ref, head, headOid }
+    return blocked ? { ...blocked, head } : { base: baseProbe.ref, head, headOid }
   } catch (error) {
     console.warn('Hosted review creation preflight failed:', error)
     return {
@@ -313,5 +313,5 @@ export async function createHostedReview(
     // Retire long-lived negative answers immediately after Orca creates a review (#11532).
     invalidateHostedReviewBranchCache(repoPath, executionHostId)
   }
-  return result
+  return { ...result, head: prepared.head }
 }

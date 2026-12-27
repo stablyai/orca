@@ -177,11 +177,7 @@ export function useSourceControlHostedReviewCreation({
           setCreatePrIntentNotice(operationStore, null)
           const context = createdContext()
           await handlePullRequestCreated(
-            {
-              provider: hostedReviewCreateProvider,
-              number: result.number,
-              url: result.url
-            },
+            { ...result, provider: hostedReviewCreateProvider },
             context
           )
           if (context.openChecks && currentDefaults.openAfterCreate) {
@@ -222,7 +218,8 @@ export function useSourceControlHostedReviewCreation({
               {
                 provider: hostedReviewCreateProvider,
                 number,
-                url: result.existingReview.url
+                url: result.existingReview.url,
+                head: result.head
               },
               createdContext()
             )

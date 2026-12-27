@@ -224,11 +224,7 @@ export function useSourceControlCreatePrIntentReview({
             if (result.ok) {
               const openChecks = createPrIntentIsForeground()
               await handlePullRequestCreated(
-                {
-                  provider: eligibility.provider,
-                  number: result.number,
-                  url: result.url
-                },
+                { ...result, provider: eligibility.provider },
                 {
                   repoPath: activeRepo.path,
                   repoId: activeRepo.id,
@@ -250,7 +246,8 @@ export function useSourceControlCreatePrIntentReview({
                 {
                   provider: eligibility.provider,
                   number: result.existingReview.number,
-                  url: result.existingReview.url
+                  url: result.existingReview.url,
+                  head: result.head
                 },
                 {
                   repoPath: activeRepo.path,

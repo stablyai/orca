@@ -27,7 +27,7 @@ export type CreatedHostedReviewLink = {
 }
 
 export function resolveCreatedHostedReviewLink(
-  { provider, number, url }: CreatedHostedReview,
+  { provider, number, url, head }: CreatedHostedReview,
   fork: HostedReviewCreationEligibility['fork'],
   branch: string
 ): CreatedHostedReviewLink {
@@ -42,7 +42,7 @@ export function resolveCreatedHostedReviewLink(
             linkedItems: [{ provider: 'github', type: 'pr', number, url }],
             linkedItemsBase: [],
             // Without it, a lookup by number could push to the branch of another review in the fork.
-            pushTarget: { remoteName: fork.remote, branchName: branch }
+            pushTarget: { remoteName: fork.remote, branchName: head ?? branch }
           })
         },
         lookup: { linkedGitHubPR: number }
