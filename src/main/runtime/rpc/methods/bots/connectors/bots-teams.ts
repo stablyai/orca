@@ -1,11 +1,20 @@
 // `bots.teams.*`: a bot's Microsoft Teams app in each company, as this host's own Orca account.
 import { BOT_SLACK_DESKTOP_ERRORS, type BotSlackResult } from '#shared/connector-bot-slack-contract'
 import { botTeamsCompanies, teamsMembersOf } from '#shared/bot-types'
-import { BOT_TEAMS_OFF } from '#shared/connector-bot-teams-contract'
+import {
+  BOT_TEAMS_OFF,
+  type ConnectorBotTeamsRemoveResponse,
+  type ConnectorBotTeamsSetupResponse
+} from '#shared/connector-bot-teams-contract'
 import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
-import { BotTeamsBot, BotTeamsCompany } from '#shared/rpc-contract/bots-connector-setup-params'
+import {
+  BotTeamsBot,
+  BotTeamsCompany,
+  BotTeamsSetUp
+} from '#shared/rpc-contract/bots-connector-setup-params'
 import type { BotsCloudClient } from '../../../../../connector-cloud/bots-cloud-client'
+import { startConnectorTrip } from '../../../../../connector-cloud/connector-connect-trips'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
 import { recordTeams, savedOf, teamsDisconnects } from './teams-record'
@@ -42,6 +51,22 @@ async function withTeams<T>(
   )
 }
 
+const CHANGED = { ok: false as const, error: CONNECT_ACCOUNT_CHANGED }
+
+/** Ends a setup's trip, asked again whether Teams is on; `startedByOther`: the account changed since it began. */
+export const teamsRedeem = (
+  context: RpcContext,
+  startedByOther = () => false
+): Pick<BotsCloudClient, 'redeemConnect'> => ({
+  // Checked before connecting too, so nothing is said to the cloud for an account that didn't begin it.
+  redeemConnect: async (source, result) =>
+    startedByOther()
+      ? CHANGED
+      : withTeams(context, async (client) =>
+          startedByOther() ? CHANGED : client.redeemConnect(source, result)
+        )
+})
+
 const notSaved = (accountChanged: () => boolean) => ({
   ok: false as const,
   error: accountChanged() ? CONNECT_ACCOUNT_CHANGED : BOT_SLACK_DESKTOP_ERRORS.failed
@@ -73,11 +98,27 @@ export const BOT_TEAMS_METHODS = [
     permission: 'accounts-admin',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'accountWide' },
-    params: BotTeamsBot,
-    handler: ({ botId }, context) =>
+    params: BotTeamsSetUp,
+    // Waited for, cancelled and (without a loopback) redeemed as any trip, through `bots.connect.*`.
+    handler: ({ botId, switchAccount = false, returnTo, clientLoopback }, context) =>
       withTeams(context, async (client, accountChanged) => {
-        const setUp = await client.setUpTeams(botId)
-        return accountChanged() ? { ok: false, error: CONNECT_ACCOUNT_CHANGED } : setUp
+        const said: Partial<ConnectorBotTeamsSetupResponse> = {}
+        const trip = await startConnectorTrip(
+          'teams',
+          {
+            ...teamsRedeem(context, accountChanged),
+            startConnect: async (_source, options) => {
+              const setUp = await client.setUpTeams(botId, options)
+              if (accountChanged()) {
+                return CHANGED
+              }
+              Object.assign(said, setUp.ok ? setUp.value : {})
+              return setUp
+            }
+          },
+          { switchAccount, returnTo, clientLoopback }
+        )
+        return trip.ok ? { ok: true, value: { ...said, ...trip.value } } : trip
       })
   }),
   defineMethod({
@@ -87,17 +128,25 @@ export const BOT_TEAMS_METHODS = [
     callers: { phone: 'refused', teammate: 'accountWide' },
     params: BotTeamsCompany,
     handler: ({ botId, companyId }, context) => {
-      const forget = async (accountChanged: () => boolean): Promise<BotSlackResult<undefined>> => {
+      const forget = async (
+        accountChanged: () => boolean,
+        left?: ConnectorBotTeamsRemoveResponse
+      ): Promise<BotSlackResult<ConnectorBotTeamsRemoveResponse | undefined>> => {
         const change = { remove: companyId }
         const saved = await recordTeams(context.runtime, botId, change, accountChanged)
-        return saved ? { ok: true, value: undefined } : notSaved(accountChanged)
+        return saved
+          ? { ok: true, value: left?.adminUrl ? left : undefined }
+          : notSaved(accountChanged)
       }
       return withTeams(
         context,
         async (client, accountChanged) => {
           const removed = await client.removeTeams(botId, companyId)
+          if (removed.ok) {
+            return forget(accountChanged, removed.value)
+          }
           // Gone from the cloud already: only this computer still lists it.
-          return removed.ok || removed.error === 'not_connected' ? forget(accountChanged) : removed
+          return removed.error === 'not_connected' ? forget(accountChanged) : removed
         },
         // Switched off again: what was saved must still come off this computer.
         async (accountChanged) => {
