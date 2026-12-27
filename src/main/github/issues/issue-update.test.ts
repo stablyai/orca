@@ -48,6 +48,10 @@ it.each([
   ['error connecting to api.github.com', 'Network error — check your connection.'],
   ['gh: HTTP 504: 504 Gateway Timeout', 'Network error — check your connection.'],
   [
+    'Post "https://api.github.com/graphql": read tcp 10.0.0.2:51000->140.82.112.6:443: read: network is down',
+    'Network error — check your connection.'
+  ],
+  [
     'gh: could not edit acme/network-sdk#7: state locked',
     'Failed to update issue: gh: could not edit acme/network-sdk#7: state locked'
   ]
