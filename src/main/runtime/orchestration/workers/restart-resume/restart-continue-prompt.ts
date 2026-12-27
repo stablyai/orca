@@ -26,5 +26,7 @@ export async function sendRestartContinuePrompt(
     return { withheldFor: submit.withheldFor }
   }
   // Only a provider that reports turns can prove a dropped prompt.
-  return sent.prompt?.observation !== 'supported' || sent.prompt.stages.includes('turn_started')
+  return sent.prompt?.observation === 'supported'
+    ? sent.prompt.stages.includes('turn_started')
+    : 'unobserved'
 }

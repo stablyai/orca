@@ -56,7 +56,7 @@ it.each([
           'd-1:restart-continue'
         )
         expect(writes.includes('\r')).toBe(enter)
-        expect(sent).toEqual(enter ? true : { withheldFor: hold })
+        expect(sent).toEqual(enter ? 'unobserved' : { withheldFor: hold })
         return
       }
       const sent = await runtime.parts.input.sendTerminalAgentPrompt(
