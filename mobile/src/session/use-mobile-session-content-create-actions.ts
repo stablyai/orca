@@ -33,20 +33,26 @@ function useCurrentBrowserRoute(
     hostId: string
     worktreeId: string
     peer: typeof peer
-    focusId: string | null
+    provisionalFocusId: string | null
   } | null>(null)
   useLayoutEffect(() => {
-    const route = { client, hostId, worktreeId, peer, focusId: null }
+    const route = { client, hostId, worktreeId, peer, provisionalFocusId: null }
     activeRouteRef.current = route
     return () => {
       activeRouteRef.current = null
-      if (pendingBrowserFocusPageIdRef.current === route.focusId) {
+      if (pendingBrowserFocusPageIdRef.current === route.provisionalFocusId) {
         pendingBrowserFocusPageIdRef.current = null
       }
     }
   }, [client, hostId, worktreeId, peer, pendingBrowserFocusPageIdRef])
 
-  // Reconnects can still report errors to the same peer. Only the original client can move focus.
+  // Confirmed tabs can arrive on a replacement connection to the same workspace.
+  useLayoutEffect(() => {
+    return () => {
+      pendingBrowserFocusPageIdRef.current = null
+    }
+  }, [hostId, worktreeId, peer, pendingBrowserFocusPageIdRef])
+
   return () => {
     const route = activeRouteRef.current
     return route?.hostId === hostId && route.worktreeId === worktreeId && route.peer === peer
@@ -174,8 +180,8 @@ export function useMobileSessionContentCreateActions(
     // The renderer can publish a link tab long before its guest registers. A blank tab needs address focus.
     const isLink = !isBlankBrowserUrl(url)
     const blankSwitchSeq = isLink ? null : tabSwitchSeqRef.current
-    route.focusId = isLink ? provisionalPageId : null
-    pendingBrowserFocusPageIdRef.current = route.focusId
+    route.provisionalFocusId = isLink ? provisionalPageId : null
+    pendingBrowserFocusPageIdRef.current = route.provisionalFocusId
     // A second tap can arrive before the busy state renders.
     creatingPageIdRef.current = provisionalPageId
     setCreatingBrowser({ pageId: provisionalPageId, isLink })
@@ -241,7 +247,7 @@ export function useMobileSessionContentCreateActions(
           switchSessionTabRef?.current?.(publishedTab)
           return true
         }
-        route.focusId = createdPageId
+        route.provisionalFocusId = null
         pendingBrowserFocusPageIdRef.current = createdPageId
         // Stop waiting if the page closes before a snapshot publishes it, so recovery polling does not run forever.
         scheduleDelayedAction(() => {
