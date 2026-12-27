@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import {
   MODE,
+  FLOOD,
   bunMode,
   daemonMode,
   OUT,
@@ -316,6 +317,58 @@ await step(
   },
   { fatal: true }
 )
+if (FLOOD) {
+  await row(G)
+  await ui.newTerminal()
+  const stalls = []
+  await step('flood: 40 times a million lines', async (n) => {
+    n.ms = []
+    for (let i = 0; i < 40; i++) {
+      const t = Date.now()
+      try {
+        await ui.run('h1', 'seq 1 1000000', 25000)
+        n.ms.push(Date.now() - t)
+      } catch {
+        const look = async () => ({
+          drawn: (await ui.screen()).trim().split('\n').at(-1),
+          read: JSON.stringify(
+            await rpc(ui.id('h1'), 'terminal.read', {
+              terminal: (await rpc(ui.id('h1'), 'terminal.list')).terminals.at(-1).handle
+            }).catch((e) => e.message)
+          ).slice(-330),
+          seq: hx(
+            'h1',
+            'for x in $(pgrep -x seq); do echo $x $(cat /proc/$x/wchan) $(grep State /proc/$x/status); done',
+            { ok: false }
+          ),
+          sockets: hx('h1', 'ss -tnpm', { ok: false, user: 'root' })
+            .split('\n')
+            .filter((l) => !/^State/.test(l))
+            .map((l) => l.replace(/\s+/g, ' ').slice(0, 260))
+        })
+        const s = { at: i, first: await look() }
+        await shot(`stall-${i}`)
+        await sleep(5000)
+        s.later = await look()
+        await p().keyboard.press('Shift')
+        await sleep(1500)
+        s.afterShift = (await ui.screen()).trim().split('\n').at(-1)
+        await p().keyboard.press('Enter')
+        await sleep(3000)
+        s.afterEnter = (await ui.screen()).trim().split('\n').at(-1)
+        await ui.newTerminal()
+        s.otherTerminal = await ui.run('h1', 'true', 10000).catch((e) => e.message.slice(0, 80))
+        stalls.push(s)
+        fs.writeFileSync(`${OUT}/stalls.json`, JSON.stringify(stalls, null, 1))
+        log('STALL', i, s.first.drawn, s.afterShift, s.afterEnter, s.otherTerminal)
+      }
+    }
+    n.stalls = stalls.length
+    must(stalls.length === 0, `${stalls.length} of 40 stood still`)
+  })
+  await quit()
+  process.exit(0)
+}
 await step('new workspace on a git worktree', async (n) => {
   await ui.newWorkspace('demo', 'feature-one', 'Create worktree')
   n.worktrees = hx('h1', 'git -C ~/demo worktree list | wc -l')
@@ -482,7 +535,7 @@ await step('files: outside change while editing asks first', async () => {
   await p().keyboard.type(' mine')
   hx('h1', "sed -i 's/Howdy/Hey/' ~/demo/src/greet.js")
   await p().getByRole('alert').filter({ hasText: 'changed on disk' }).waitFor({ timeout: 30000 })
-  await p().getByRole('button', { name: 'Reload from Disk' }).click()
+  await p().getByRole('alert').getByRole('button', { name: 'Reload from Disk' }).first().click()
   await until('disk text', async () =>
     /Hey/.test(await p().locator('.monaco-editor:visible .view-lines').first().innerText())
   )

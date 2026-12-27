@@ -5,8 +5,9 @@ import http from 'node:http'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
 export const MODE = process.env.MODE
+export const FLOOD = MODE.endsWith('-flood')
 export const bunMode = MODE.startsWith('bun'),
-  daemonMode = MODE === 'bun-daemon'
+  daemonMode = MODE.startsWith('bun-daemon')
 export const OUT = process.env.OUT,
   HOME = process.env.LABHOME,
   UD = `${HOME}/.config/orca`
