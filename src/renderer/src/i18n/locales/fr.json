@@ -3986,7 +3986,7 @@
         "wslDefault": "WSL par défaut"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Échec du réveil de l'espace de travail VM éphémère"
+        "wakeEphemeralVmFailed": "Impossible de réveiller la VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Échec de l'enregistrement sur le runtime de la racine de projet créée par la recette.",
@@ -23370,6 +23370,7 @@
         "permissionAsk": "Demander l’approbation",
         "permissionAskDescription": "Demande avant les modifications et commandes que vos réglages n'autorisent pas",
         "permissionAskSharedDescription": "Demande avant les modifications ou commandes qui ne sont pas déjà autorisées",
+        "permissionAskMiniMaxDescription": "Modifie les fichiers du projet sans demander ; demande avant les autres modifications et les commandes plus risquées",
         "permissionAcceptEdits": "Accepter les modifications",
         "permissionAcceptEditsDescription": "Approuve les modifications et commandes de fichiers ; demande pour le reste",
         "permissionAcceptEditsAntigravityDescription": "Approuve les modifications de fichiers ; demande pour le reste",
@@ -23671,6 +23672,7 @@
         "copied": "Copié",
         "copy": "Copier le message"
       },
+      "scrollMessageToTop": "Revenir au début du message",
       "loadingEarlier": "Chargement…",
       "loadEarlier": "Charger les messages précédents",
       "loadEarlierFailed": "Impossible de charger les messages précédents.",
@@ -25326,7 +25328,9 @@
         "replyingToYouName": "Réponse à <name>votre message</name>"
       },
       "notes": {
-        "add": "Ajouter",
+        "saveNote": "Enregistrer la note",
+        "keep": "Conserver",
+        "discardAll": "Supprimer vos notes ?",
         "addNote": "Ajouter la note",
         "annotate": "Annoter",
         "annotateUnavailable": "Impossible de dessiner des notes sur cette image.",
@@ -25335,7 +25339,6 @@
         "captureFailed": "Impossible de capturer cette image. Marquez de nouveau pour réessayer.",
         "clear": "Effacer",
         "close": "Fermer",
-        "closeEditor": "Fermer l’éditeur",
         "copied": "Copiée en PNG",
         "copy": "Copier l’image",
         "discard": "Supprimer",

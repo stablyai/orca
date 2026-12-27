@@ -186,6 +186,47 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
     }
   },
   {
+    // A chat opened from another chat replaces it in place, so only a saved step leads Back to the first.
+    id: 'session-chat-to-chat-back',
+    routes: ['/h/[hostId]', '/h/[hostId]/session/[worktreeId]'],
+    initialRoute: { pathname: '/h/mock-host' },
+    mockOptions: { forkedChats: true },
+    allowedUnknownMethods: [
+      'agentSession.commands',
+      'agentSession.modelCatalog',
+      'agentSession.options',
+      'orchestration.workerDockRead'
+    ],
+    async run(ctx) {
+      const { page, post } = ctx
+      const visible = (locator) => locator.locator('visible=true').first()
+      const chat = (sessionId) => visible(page.getByText(`This is ${sessionId}`, { exact: true }))
+      const shows = async (sessionId, left) => {
+        await chat(sessionId).waitFor()
+        await chat(left).waitFor({ state: 'detached' })
+        await ctx.settle()
+      }
+      await visible(page.getByText('forks', { exact: true })).click()
+      await chat('chat-fork').waitFor()
+
+      await visible(page.getByRole('link', { name: 'Annotate capabilities' })).click()
+      await shows('chat-original', 'chat-fork')
+      // Either label: without the step the button still leaves, and the first chat never shows.
+      await visible(page.getByRole('button', { name: /^Back( to worktrees)?$/ })).click()
+      await shows('chat-fork', 'chat-original')
+
+      await visible(page.getByRole('button', { name: 'From Claude Chat' })).click()
+      await shows('chat-unnamed-fork', 'chat-fork')
+      // The app's edge swipe and Android Back both reach the page as this frame.
+      await post({ type: 'back' })
+      await shows('chat-fork', 'chat-unnamed-fork')
+
+      await post({ type: 'back' })
+      await visible(page.getByText('forks', { exact: true })).waitFor()
+      await chat('chat-fork').waitFor({ state: 'detached' })
+    }
+  },
+  {
     id: 'tasks',
     routes: ['/h/[hostId]/tasks'],
     initialRoute: { pathname: '/h/mock-host/tasks' },
