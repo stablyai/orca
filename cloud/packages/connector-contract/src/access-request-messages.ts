@@ -27,8 +27,9 @@ export const ConnectorAccessRequestRedeemSchema = z.object({
 export const ConnectorAccessRequestSchema = z.object({
   requestId: OpaqueIdSchema,
   botId: OpaqueIdSchema,
-  // A computer from before Teams refuses a whole list with a Teams request in it, so those go only to
-  // one whose hello lists `teams` in its sources.
+  // A computer from before Teams can't read a Teams request, and refuses a whole list with one in it.
+  // So list and redeem give those only to one whose hello lists `teams` in its sources; redeem checks
+  // that before it spends the token, which stays good for a computer that can.
   source: z.enum(['slack', 'linear', 'teams']),
   workspaceId: z.string().min(1),
   workspaceName: z.string(),
