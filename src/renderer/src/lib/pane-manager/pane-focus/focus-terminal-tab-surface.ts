@@ -1,5 +1,6 @@
 import { refreshTerminalImeInputContext } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { UNCOVERED_TERMINAL_LEAF_SELECTOR } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
+import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 
 /** Wait two frames for a fresh tab’s xterm textarea to mount so focus cannot land on the menu/body/previous tab. */
@@ -59,6 +60,7 @@ export function focusTerminalTabSurface(
   options: FocusTerminalTabSurfaceOptions = {}
 ): void {
   cancelPendingFocusFrames()
+  const focusedAtRequest = document.activeElement
   const firstFrameId = requestAnimationFrame(() => {
     pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== firstFrameId)
     let secondFrameId = 0
@@ -105,8 +107,13 @@ export function focusTerminalTabSurface(
       if (scoped) {
         // A fresh pane is inert until its terminal is ready, and at 120 Hz two frames can be too early.
         if (inertPaneFramesLeft > 0 && scoped.closest('.terminal-pane-root[inert]')) {
+          const focused = document.activeElement
+          // Only a text field counts as the user moving on: a closing menu also moves the focus.
+          if (focused !== focusedAtRequest && shouldPreserveEditableFocus(focused)) {
+            return
+          }
           inertPaneFramesLeft -= 1
-          focusedWhileInert ??= document.activeElement
+          focusedWhileInert ??= focused
           secondFrameId = requestAnimationFrame(focusSurface)
           pendingFocusFrameIds.push(secondFrameId)
           return
