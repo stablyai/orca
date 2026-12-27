@@ -101,9 +101,6 @@ export function ComposerMemberBaseBranchesSection({
     () => getComposerMemberDraft(activeProjectId),
     () => getComposerMemberDraft(null)
   )
-  const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
-  useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
-
   const validationHostId = useMemo(() => {
     if (executionHostId) {
       return executionHostId
@@ -143,6 +140,9 @@ export function ComposerMemberBaseBranchesSection({
       window.clearTimeout(timer)
     }
   }, [activeProjectId, overrides, validationHostId])
+
+  const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
+  useEffect(() => () => clearComposerMemberBaseBranches(activeProjectId), [activeProjectId])
 
   if (!activeProjectId || gitMembers.length === 0) {
     return null
