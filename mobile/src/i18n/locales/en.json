@@ -4389,7 +4389,9 @@
       "harnessSwitched": "Switched from {{from}} to {{to}}",
       "changedFromCli": "Changed from the command line · {{when}}",
       "changedInChat": "Changed in this chat · {{when}}",
-      "changedAt": "Changed · {{when}}"
+      "changedAt": "Changed · {{when}}",
+      "botOfflineSkillsInWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}’s own skills in its settings on the computer.",
+      "botOfflineSkillsOnDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar on the computer for how to open it, then start a new chat."
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
