@@ -46,13 +46,7 @@ async function catalogInputsKey(root, references) {
 }
 
 /** Checks the catalogs unless these exact inputs already passed. */
-async function verifyCatalogsOnce(root, references) {
-  const passes = openCloneResultCache(root, {
-    name: 'localization-catalog-passes-v2',
-    disableVariable: 'ORCA_LOCALIZATION_CATALOG_PASSES',
-    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
-    maxEntries: 500
-  })
+async function verifyCatalogsOnce(root, references, passes) {
   const stamps = await catalogStamps(root)
   const key = await catalogInputsKey(root, references)
   if (passes.get(key)) {
@@ -72,13 +66,20 @@ async function verifyCatalogsOnce(root, references) {
 }
 
 export async function main(root = process.cwd()) {
+  // Opened before the slow scan: its name must describe the check code already loaded.
+  const passes = openCloneResultCache(root, {
+    name: 'localization-catalog-passes-v2',
+    disableVariable: 'ORCA_LOCALIZATION_CATALOG_PASSES',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 500
+  })
   // Share only this invocation's scan, never cached evidence from another checkout.
   const references = await collectLocalizationReferences(root)
   if (reportRawElementTranslationViolations(references)) {
     return 1
   }
   const results = await Promise.allSettled([
-    verifyCatalogsOnce(root, references),
+    verifyCatalogsOnce(root, references, passes),
     verifyProtectedCopyKeys(root, [])
   ])
   let exitCode = 0
