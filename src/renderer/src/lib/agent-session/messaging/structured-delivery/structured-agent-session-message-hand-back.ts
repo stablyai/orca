@@ -181,6 +181,7 @@ export function handBackStructuredAgentSessionMessage(
   replyCustody?: number | null
 ): boolean {
   const scopeKey = structuredAgentSessionDraftScopeKey(sessionId)
+  const before = readNativeChatComposerDraft(scopeKey).text
   const returned = returnMessageToComposer(
     scopeKey,
     `returned-${clientMessageId}`,
@@ -191,10 +192,10 @@ export function handBackStructuredAgentSessionMessage(
     replyCustody
   )
   // Handing the message off counted its command or skill; sending it again must not.
-  rememberReturnedNativeChatToken(
-    scopeKey,
-    structuredAgentSessionMessageText(body),
-    readNativeChatComposerDraft(scopeKey).text
-  )
+  const { rest } = nativeChatReplyTargetFromSentText(structuredAgentSessionMessageText(body))
+  rememberReturnedNativeChatToken(scopeKey, rest, {
+    before,
+    after: readNativeChatComposerDraft(scopeKey).text
+  })
   return returned
 }

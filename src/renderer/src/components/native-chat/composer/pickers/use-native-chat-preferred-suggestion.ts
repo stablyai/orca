@@ -15,7 +15,7 @@ export function useNativeChatPreferredSuggestion(
   const slash = autocomplete.mode === 'slash' ? autocomplete : null
   // Why draft+caret, not just query: edits that keep the query (e.g. deleting text after it) still reset the highlight to 0.
   const editKey = slash && `${caret}\0${draft}`
-  const rowKey = slash ? slash.items.map((item) => `${item.id}\n${item.name}`).join('\0') : ''
+  const rowKey = slash ? slash.items.map((item) => `${item.name}\n${item.id}`).join('\0') : ''
   const keepsRow = hasTopSection && slash?.query === ''
   const preferredIndex = slash ? preferredNativeChatPickerIndex(slash.items, slash.query) : 0
   const shownRef = useRef<{ editKey: string; rows: string[] } | null>(null)
@@ -53,10 +53,16 @@ export function useNativeChatPreferredSuggestion(
 }
 
 function findRow(rows: readonly string[], shown: string | undefined, byName: boolean): number {
-  const [id, name] = shown?.split('\n') ?? []
-  if (!id) {
+  if (!shown) {
     return -1
   }
-  const index = rows.findIndex((row) => row.split('\n')[0] === id)
-  return index === -1 && byName ? rows.findIndex((row) => row.split('\n')[1] === name) : index
+  const [name, id] = splitRow(shown)
+  const index = rows.findIndex((row) => splitRow(row)[1] === id)
+  return index === -1 && byName ? rows.findIndex((row) => splitRow(row)[0] === name) : index
+}
+
+// An id can hold a file path with a line break; a name cannot.
+function splitRow(row: string): [name: string, id: string] {
+  const at = row.indexOf('\n')
+  return [row.slice(0, at), row.slice(at + 1)]
 }

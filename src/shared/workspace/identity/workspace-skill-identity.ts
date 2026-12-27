@@ -12,6 +12,14 @@ export function projectIdOfWorkspaceSkill(workspaceId: string, skillFilePath: st
 
 // Each worktree has its own copy of a project's skill file; the relative path is the same in all of them.
 export function skillPathInWorkspace(path: string, workspaceId: string | null): string {
-  const root = workspaceId ? splitWorktreeIdForFilesystem(workspaceId)?.worktreePath : undefined
-  return (root ? relativePathInsideRoot(root, path) : null) || path
+  return (workspaceId ? relativePathInWorkspace(path, workspaceId) : null) || path
+}
+
+export function isPathInWorkspace(path: string, workspaceId: string): boolean {
+  return Boolean(relativePathInWorkspace(path, workspaceId))
+}
+
+function relativePathInWorkspace(path: string, workspaceId: string): string | null {
+  const root = splitWorktreeIdForFilesystem(workspaceId)?.worktreePath
+  return root ? relativePathInsideRoot(root, path) : null
 }

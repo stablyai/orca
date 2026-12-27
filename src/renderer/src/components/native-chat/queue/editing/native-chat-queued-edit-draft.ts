@@ -186,6 +186,7 @@ export function handBackNativeChatQueuedEdit(
   }
   releaseNativeChatReplyScope(edit.scopeKey)
   const pending = nativeChatPendingAttachmentSnapshot(edit.scopeKey)
+  const before = readNativeChatComposerDraft(edit.destination).text
   appendToNativeChatComposerDraft(edit.destination, {
     text,
     document,
@@ -193,11 +194,10 @@ export function handBackNativeChatQueuedEdit(
     pastedTextFiles: draft.pastedTextFiles
   })
   if (text !== '') {
-    moveCountedNativeChatToken(
-      edit.scopeKey,
-      edit.destination,
-      readNativeChatComposerDraft(edit.destination).text
-    )
+    moveCountedNativeChatToken(edit.scopeKey, edit.destination, {
+      before,
+      after: readNativeChatComposerDraft(edit.destination).text
+    })
   }
   redirectNativeChatEditDraft(edit.scopeKey, edit.destination)
   moveNativeChatPendingAttachments(edit.scopeKey, edit.destination)

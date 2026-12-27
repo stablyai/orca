@@ -96,23 +96,33 @@ export function rememberCountedNativeChatToken(draftScope: string, draft: string
   }
 }
 
+/** A draft before and after text was returned into it. */
+type ReturnedInto = { before: string; after: string }
+
+// A draft that already started with the same name keeps its own use, counted or not.
+function returnedTextLeads(token: string, { before, after }: ReturnedInto): boolean {
+  return (
+    leadingNativeChatPickerToken(after) === token && leadingNativeChatPickerToken(before) !== token
+  )
+}
+
 /** For sent text handed back into a draft: its use was counted, unless the draft starts with something else. */
 export function rememberReturnedNativeChatToken(
   draftScope: string,
   sent: string,
-  draft: string
+  draft: ReturnedInto
 ): void {
   const token = leadingNativeChatPickerToken(sent)
-  if (token && leadingNativeChatPickerToken(draft) === token) {
+  if (token && returnedTextLeads(token, draft)) {
     setCountedToken(draftScope, token)
   }
 }
 
 /** Follows text moved into another draft, unless that draft starts with something else. */
-export function moveCountedNativeChatToken(from: string, to: string, draft: string): void {
+export function moveCountedNativeChatToken(from: string, to: string, draft: ReturnedInto): void {
   const token = countedTokens.get(from)
   countedTokens.delete(from)
-  if (token && leadingNativeChatPickerToken(draft) === token) {
+  if (token && returnedTextLeads(token, draft)) {
     setCountedToken(to, token)
   }
 }
