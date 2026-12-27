@@ -227,6 +227,7 @@ export async function removeRegisteredLocalWorktree(
               repo.path,
               canonicalWorktreePath,
               localWorktreeGitOptions,
+              force,
               (path) => context.runtime.parts.commands.closeFileWatchersForRemoval(path),
               checkoutDeleteSignal,
               guard.markerOptions,

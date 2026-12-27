@@ -172,6 +172,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           repo.path,
           canonicalPath,
           localOptions,
+          args.force,
           args.closeWatchers,
           checkoutDeleteSignal,
           markerOptions,

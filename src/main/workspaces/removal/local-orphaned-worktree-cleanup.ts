@@ -28,6 +28,7 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   repoPath: string,
   path: string,
   options: LocalWorktreeFilesystemOptions,
+  force: boolean,
   closeWatchers: (path: string) => Promise<void>,
   signal?: AbortSignal,
   markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {},
@@ -51,6 +52,10 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
     markerOptions
   )
   throwIfSignalAborted(signal)
+  // Git can't read an orphan's changes, so only a forced deletion may lose them.
+  if (guard && !force && !guard.alreadyAbsent) {
+    throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
+  }
   if (guard) {
     await closeWatchers(path)
     throwIfSignalAborted(signal)
