@@ -122,6 +122,12 @@ export function resolveQueryAgents(
 ): TuiAgent[] {
   const agents = new Set<TuiAgent>()
   for (const term of terms) {
+    // Why: hyphenated agent ids like `qwen-code` are literal-looking but still name an agent.
+    const exactId = entries.filter((entry) => entry.agent.toLowerCase() === term)
+    if (exactId.length) {
+      exactId.forEach((entry) => agents.add(entry.agent))
+      continue
+    }
     if (agentPickerIsLiteralTerm(term)) {
       continue
     }

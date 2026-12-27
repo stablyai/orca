@@ -225,6 +225,38 @@ function rankAgentPickerSetups(
   return best.map(rankedSetup)
 }
 
+/** Literal id ranking: explicit named agents first, then existing cross-agent literal order. */
+function shareNamedLiteralMatches(
+  namedAgents: ReadonlySet<TuiAgent>
+): (
+  perEntry: readonly (readonly Match[])[],
+  limit: number,
+  entries: readonly AgentPickerEntry[]
+) => Match[] {
+  return (perEntry, limit, entries) => {
+    if (!namedAgents.size) {
+      return shareAgentPickerMatches(perEntry, limit, entries)
+    }
+    const group = (named: boolean, rows: number): Match[] => {
+      if (rows <= 0) {
+        return []
+      }
+      const indexes = entries.flatMap((entry, at) =>
+        namedAgents.has(entry.agent) === named ? [at] : []
+      )
+      return indexes.length
+        ? shareAgentPickerMatches(
+            indexes.map((at) => perEntry[at]),
+            rows,
+            indexes.map((at) => entries[at])
+          )
+        : []
+    }
+    const first = group(true, limit)
+    return [...first, ...group(false, limit - first.length)]
+  }
+}
+
 export function searchAgentPickerSetups(
   entries: readonly AgentPickerEntry[],
   query: string,
@@ -251,13 +283,13 @@ function searchNamedAgentModels(
   query: string,
   limit: number,
   lists: readonly { entry: AgentPickerEntry; models: readonly AgentPickerModel[] }[],
-  paneAgent: TuiAgent | undefined
+  priorityAgents: readonly TuiAgent[]
 ): AgentPickerSetup[] {
   const key = (agent: string, model: string) => `${agent}\u0000${model}`
-  const orderedLists = paneAgent
+  const orderedLists = priorityAgents.length
     ? [
-        ...lists.filter(({ entry }) => entry.agent === paneAgent),
-        ...lists.filter(({ entry }) => entry.agent !== paneAgent)
+        ...priorityAgents.flatMap((agent) => lists.filter(({ entry }) => entry.agent === agent)),
+        ...lists.filter(({ entry }) => !priorityAgents.includes(entry.agent))
       ]
     : lists
   const namedAgents = new Set(orderedLists.map(({ entry }) => entry.agent))
@@ -355,6 +387,7 @@ export function searchAgentPickerModels(
   const literalTerms = rawTerms.filter(agentPickerIsLiteralTerm)
   const literalProvider = literalTerms.some((term) => term.includes('/'))
   const queryAgents = resolveQueryAgents(entries, rawTerms)
+  const priorityAgents = orderedPriorityAgents(entries, queryAgents, paneAgent, rawTerms)
   // Why: a bare provider alias such as "ds" also appears inside "dsh"; let regular provider
   // scoring rank DeepSeek models across agents instead of treating dsh as the only named list.
   const modelAliasOnly = rawTerms.some(
@@ -370,9 +403,8 @@ export function searchAgentPickerModels(
           models: listedSearchedAgentModels(pickerModels(entry), limit)
         }))
   if (lists.length) {
-    return searchNamedAgentModels(entries, words, query, limit, lists, paneAgent)
+    return searchNamedAgentModels(entries, words, query, limit, lists, priorityAgents)
   }
-  const priorityAgents = orderedPriorityAgents(entries, queryAgents, paneAgent, rawTerms)
   const budget = Math.min(MATCH_ROWS, limit)
   let results: AgentPickerSetup[] = []
   if (literalProvider) {
@@ -384,11 +416,12 @@ export function searchAgentPickerModels(
           ...entries.filter((entry) => !priorityAgents.includes(entry.agent))
         ]
       : entries
+    const namedAgents = new Set(queryAgents)
     const matches = rankAgentPickerSetups(
       orderedEntries,
       words,
       budget,
-      shareAgentPickerMatches,
+      shareNamedLiteralMatches(namedAgents),
       literalTerms
     )
     results = orderSearchedAgentPickerSetups(

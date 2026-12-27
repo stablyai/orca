@@ -207,6 +207,53 @@ describe('model picker search', () => {
     expect(agents('an')).toEqual(['antigravity'])
   })
 
+  it('resolves hyphenated exact agent ids before treating terms as literals', () => {
+    const shared: AgentPickerEntry[] = [
+      entry('claude', 'Claude', [model('qwen3-max', 'Qwen3 Max')]),
+      entry('qwen-code', 'Qwen Code', [
+        model('qwen3-coder-plus', 'Qwen3 Coder Plus'),
+        model('qwen-max', 'Qwen Max')
+      ])
+    ]
+    const rows = (query: string, paneAgent?: TuiAgent) =>
+      searchAgentPickerModels(shared, query, undefined, paneAgent).map(
+        ({ entry: owner, model: row }) => `${owner.agent} · ${row.id}`
+      )
+    expect(rows('qwen-code qwen3', 'claude')[0]).toBe('qwen-code · qwen3-coder-plus')
+    expect(agentPickerQueryNamesOtherAgent(shared, 'qwen-code qwen3', 'claude')).toBe(true)
+  })
+
+  it('keeps exact agent matches ahead of active-pane substring matches', () => {
+    const shared: AgentPickerEntry[] = [
+      entry('copilot', 'GitHub Copilot', [model('copilot-model', 'Copilot Model')]),
+      entry('pi', 'Pi', [model('pi-model', 'Pi Model')])
+    ]
+    const rows = (query: string, paneAgent?: TuiAgent) =>
+      searchAgentPickerModels(shared, query, undefined, paneAgent).map(
+        ({ entry: owner, model: row }) => `${owner.agent} · ${row.id}`
+      )
+    expect(rows('pi', 'copilot')).toEqual(['pi · pi-model', 'copilot · copilot-model'])
+    // Same-level substring matches keep the active pane first.
+    expect(rows('p', 'copilot')[0]).toBe('copilot · copilot-model')
+  })
+
+  it('keeps an explicit named agent ahead of another agent literal-id bonus', () => {
+    const shared: AgentPickerEntry[] = [
+      entry('pi', 'Pi', [model('openai-codex/gpt-5.3-codex', 'GPT-5.3-Codex')]),
+      entry('codex', 'Codex', [
+        model('openai-codex/gpt-5.3-codex-preview', 'GPT-5.3-Codex Preview')
+      ])
+    ]
+    const rows = (query: string, paneAgent?: TuiAgent) =>
+      searchAgentPickerModels(shared, query, undefined, paneAgent).map(
+        ({ entry: owner, model: row }) => `${owner.agent} · ${row.id}`
+      )
+    expect(rows('codex openai-codex/gpt-5.3-codex', 'pi')[0]).toBe(
+      'codex · openai-codex/gpt-5.3-codex-preview'
+    )
+    expect(rows('openai-codex/gpt-5.3-codex', 'pi')[0]).toBe('pi · openai-codex/gpt-5.3-codex')
+  })
+
   it('keeps literal provider/model ids and the active tab from being hijacked by aliases', () => {
     const shared: AgentPickerEntry[] = [
       entry('claude', 'Claude', [

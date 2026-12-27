@@ -42,10 +42,16 @@ it('rejects a match that cannot displace a full list in one comparison', () => {
   expect(scans.mock.calls.length).toBeLessThan(100)
 })
 
-it('keeps a 2,000-model fuzzy miss off per-model buffer allocations', () => {
+it('keeps a 2,000-model fuzzy miss off per-model typed-buffer allocations', () => {
   searchAgentPickerModels([wide], 'abcdefgh')
-  const allocations = vi.spyOn(Array, 'from')
+  searchAgentPickerModels([wide], 'mode1x')
+  const ints = vi.spyOn(globalThis, 'Int32Array')
+  const bytes = vi.spyOn(globalThis, 'Uint8Array')
+  const floats = vi.spyOn(globalThis, 'Float64Array')
   searchAgentPickerModels([wide], 'abcdefgh')
-  // Banded edit rows and word-start masks are preallocated/cached, not rebuilt per model and keystroke.
-  expect(allocations.mock.calls.length).toBeLessThan(20)
+  searchAgentPickerModels([wide], 'mode1x')
+  // Banded edit rows, word-start masks and shown scores are preallocated/cached, not rebuilt per model and keystroke.
+  expect(ints.mock.calls.length).toBe(0)
+  expect(bytes.mock.calls.length).toBe(0)
+  expect(floats.mock.calls.length).toBe(0)
 })
