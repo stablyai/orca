@@ -1,12 +1,7 @@
 [
     {
         "name": "skill-missing-fix",
-        "sha": "480a9af696b1c5852ead521c1923433832a240d0",
-        "plain": true
-    },
-    {
-        "name": "skill-missing-main",
-        "sha": "1069f6bbe5267e74c8d8b1f556c75cf62bd4cf78",
+        "sha": "86688e06799e2eed6891c7c850f2b4375de61841",
         "plain": true
     }
 ]
