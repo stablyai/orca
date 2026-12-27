@@ -267,7 +267,7 @@ export function buildNativeChatTranscript(
         drawsNonSuppressedUsageLimitRow(message, usageLimitNoticeDraws) &&
         message.id !== liveReasoningId)
     if (drawsRow || status || turnDiff || openedPullRequests) {
-      slots.push({
+      const slot: NativeChatMessageSlot = {
         kind: 'message',
         message,
         turnKey,
@@ -279,13 +279,6 @@ export function buildNativeChatTranscript(
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
-        // Always written: a field some rows lack slows building every row.
-        leaving:
-          !input.unfoldBotUpdates && leaving.rows.has(index)
-            ? 'row'
-            : status !== undefined && leaving.turns.has(turnKey!)
-              ? 'bar'
-              : undefined,
         folded,
         drawsMessage: drawsRow,
         turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
@@ -298,7 +291,14 @@ export function buildNativeChatTranscript(
           { receipt, status: status ?? undefined, turnDiff, openedPullRequests, folded },
           typography
         )
-      })
+      }
+      // Marked last: rows that stay then share one shape, or every later list builds slower.
+      if (!input.unfoldBotUpdates && leaving.rows.has(index)) {
+        slot.leaving = 'row'
+      } else if (status !== undefined && leaving.turns.has(turnKey!)) {
+        slot.leaving = 'bar'
+      }
+      slots.push(slot)
     }
   }
   pushHeadsBefore(undefined)
@@ -315,7 +315,9 @@ export function buildNativeChatTranscript(
     if (slot.kind !== 'message') {
       continue
     }
-    slot.activeTurnIsWorking ||= slot.leaving === 'row'
+    if (slot.leaving === 'row') {
+      slot.activeTurnIsWorking = true
+    }
     if (forkOffer && nativeChatSlotOffersFork(slot, forkOffer)) {
       newestOffered = slot
     }
