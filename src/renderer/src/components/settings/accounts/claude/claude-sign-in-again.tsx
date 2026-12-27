@@ -1,4 +1,6 @@
 import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { Translate } from '@/i18n/use-translate'
 import { signInClaudeAccountOnHost } from '@/runtime/provider-accounts/sign-in/runtime-host-account-sign-in-client'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
@@ -8,6 +10,20 @@ import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { withCopiedClaudeLink } from './claude-sign-in-link-menu'
 
 type ClaudeAccount = ClaudeRateLimitAccountsState['accounts'][number]
+
+/** The folder can still name a login whose credentials are gone; only the usage read finds that out. */
+export function claudeAccountNeedsSignIn(
+  account: ClaudeAccount,
+  model: AccountsPaneSectionModel
+): boolean {
+  const reading = getObservedAccountUsage(model.claudeAccountUsage, {
+    accountId: account.id,
+    ...getProviderAccountRuntime(account)
+  })
+  return (
+    account.needsSignIn === true || (reading?.status === 'error' && readingNeedsSignIn(reading))
+  )
+}
 
 export function reauthenticateClaudeAccount(
   account: ClaudeAccount,
@@ -39,7 +55,7 @@ export function ClaudeSignInAgain({
   t: Translate
 }): React.JSX.Element {
   const copy = claudeAccountRowCopy({
-    account,
+    account: { ...account, needsSignIn: true },
     plan: null,
     scopeRuntimeLabel: model.accountRuntime.label,
     isRemoteScope: model.isRemoteAccountScope,
