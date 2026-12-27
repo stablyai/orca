@@ -6,6 +6,7 @@ import {
 import { randomBytes } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
@@ -19,6 +20,7 @@ import { spawnProviderProcess } from '../../provider-process/provider-process-sp
 
 const OPENCODE_PREFLIGHT_KILL_SITE = 'opencode-launch-model-preflight'
 const SUPERVISOR_PIPE_CLOSE_MS = 1_000
+const AGENT_READ_TIMEOUT_MS = 3_000
 
 const agent = lazyZodSchema(() =>
   z.object({
@@ -40,7 +42,11 @@ function parseAgentReply(
   reply: unknown
 ): OpenCodeLaunchModelContext | 'pending' | null {
   const agents = agentResponse.safeParse(reply)
-  if (!agents.success || agents.data.location.directory !== directory) {
+  if (
+    !agents.success ||
+    normalizeRuntimePathForComparison(agents.data.location.directory) !==
+      normalizeRuntimePathForComparison(directory)
+  ) {
     return null
   }
   const primary = agents.data.data
@@ -135,7 +141,7 @@ export async function probeOpenCodeLaunchModelContext(options: {
               Authorization: `Basic ${Buffer.from(`opencode:${password}`).toString('base64')}`
             },
             redirect: 'error',
-            signal
+            signal: AbortSignal.any([AbortSignal.timeout(AGENT_READ_TIMEOUT_MS), signal])
           })
           try {
             if (!response.ok) {
@@ -147,12 +153,18 @@ export async function probeOpenCodeLaunchModelContext(options: {
           }
         }
         // OpenCode 2.4+ activates plugins after it starts serving, so /api/agent can briefly
-        // list no primary agent; the shared signal bounds this re-poll.
-        let reply = parseAgentReply(options.cwd, await read('agent'))
-        while (reply === 'pending' && !failed) {
-          await delay(250, undefined, { signal })
-          reply = parseAgentReply(options.cwd, await read('agent'))
-        }
+        // list no primary agent or fail while loading; the shared signal bounds this re-poll.
+        let reply: OpenCodeLaunchModelContext | 'pending' | null = null
+        do {
+          try {
+            reply = parseAgentReply(options.cwd, await read('agent'))
+          } catch {
+            reply = signal.aborted || failed ? null : 'pending'
+          }
+          if (reply === 'pending' && !failed) {
+            await delay(250, undefined, { signal })
+          }
+        } while (reply === 'pending' && !failed)
         context = reply === 'pending' ? null : reply
         break
       }

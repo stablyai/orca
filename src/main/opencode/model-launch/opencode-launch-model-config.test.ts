@@ -24,3 +24,20 @@ it('keeps the native build permissions when it replaces the model', () => {
     resolveWithoutPrimaryAgent({ agents: { build: { model: 'other/model', permissions } } })
   ).toEqual({ model, agents: { build: { model, permissions } } })
 })
+
+it('sets the effort variant on the default build agent when no primary agent is known', () => {
+  expect(
+    resolveWithoutPrimaryAgent({ agents: { plan: { model: 'other/model' } } }, 'high')
+  ).toEqual({
+    model: `${model}#high`,
+    agents: {
+      plan: { model: 'other/model' },
+      build: { model: `${model}#high` }
+    }
+  })
+})
+
+it('leaves a legacy build entry alone when an effort is requested without a primary agent', () => {
+  const config = { agent: { build: { permission: { edit: 'deny' } } } }
+  expect(resolveWithoutPrimaryAgent(config, 'high')).toEqual({ ...config, model: `${model}#high` })
+})

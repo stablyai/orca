@@ -21,8 +21,6 @@ export function resolveOpenCodeLaunchModelConfig(options: {
 }): string | null {
   if (
     !options.model ||
-    // Fresh OpenCode 2.x sessions strip the variant from a root-only model.
-    (options.effort !== undefined && options.effort !== 'default' && !options.primaryAgent) ||
     (options.effort !== undefined &&
       (!isOpenCodeLaunchEffort(options.effort) || options.model.includes('#'))) ||
     (options.configContent?.length ?? 0) > 1_048_576
@@ -44,7 +42,8 @@ export function resolveOpenCodeLaunchModelConfig(options: {
     const definesLegacyBuild = [config.agent, config.mode].some(
       (agents) => isRecord(agents) && Object.hasOwn(agents, 'build')
     )
-    // An agent's own model beats the root one; `build` is OpenCode's default when the probe names none.
+    // An agent's own model beats the root one, and fresh OpenCode 2.x sessions strip a root-only
+    // variant; `build` is OpenCode's default when the probe names none.
     const primaryAgent = options.primaryAgent ?? (definesLegacyBuild ? undefined : 'build')
     return JSON.stringify({
       ...config,
