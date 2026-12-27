@@ -1,5 +1,5 @@
 import { constants, type Stats } from 'node:fs'
-import { open, stat, statfs, writeFile, type FileHandle } from 'node:fs/promises'
+import { open, stat, statfs, type FileHandle } from 'node:fs/promises'
 import {
   FILE_WRITE_OK,
   type FileWriteResult
@@ -134,8 +134,7 @@ async function replaceTextInPlace(
     }
     const size = Number(stats.size)
     let oldText: Buffer = Buffer.alloc(0)
-    let started = false
-    let shortened = false
+    let phase: 'read' | 'write' | 'truncate' | 'shortened' = 'read'
     try {
       oldText = await readFileHandleBytes(handle, 0, Math.min(size, bytes.length))
       const nearlyFull = size !== bytes.length && (await isNearlyFull(filePath, bytes.length))
@@ -145,7 +144,7 @@ async function replaceTextInPlace(
           return conflict
         }
       }
-      started = true
+      phase = 'write'
       if (nearlyFull && bytes.length > size) {
         // APFS can refuse to shrink a grown file, so the old part must be on disk before it grows.
         await writeRange(handle, bytes, 0, oldText.length)
@@ -161,19 +160,25 @@ async function replaceTextInPlace(
         if (nearlyFull) {
           await flush(handle)
         }
+        phase = 'truncate'
         await handle.truncate(bytes.length)
-        shortened = true
+        phase = 'shortened'
       }
       // Until this, a power loss could keep the new bytes with the old length.
       await flush(handle)
       inPlace = true
       return FILE_WRITE_OK
     } catch (error) {
-      if (shortened) {
+      if (phase === 'shortened') {
         throw error
       }
+      const started = phase !== 'read'
       const intact = !started || (await restoreOldText(handle, oldText, size, bytes.length))
-      if (!intact || !NO_IN_PLACE_WRITES.has(errnoCodeOrUnknown(error))) {
+      const code = errnoCodeOrUnknown(error)
+      // A retry can empty the file and then fail again. Empty files still need the whole-file fallback.
+      const deniedWrite =
+        phase === 'write' && oldText.length > 0 && (code === 'EPERM' || code === 'EACCES')
+      if (!intact || deniedWrite || !NO_IN_PLACE_WRITES.has(code)) {
         throw error
       }
       // The restored prefix cannot prove the untouched tail, and coarse timestamps can hide an edit there.
@@ -209,11 +214,21 @@ async function restoreOldText(
   }
 }
 
+// Bun's writeFile can report success with the old tail still present when shrinking fails.
+async function writeWholeText(filePath: string, bytes: Buffer): Promise<void> {
+  const handle = await open(filePath, 'w')
+  try {
+    await handle.writeFile(bytes)
+  } finally {
+    await handle.close()
+  }
+}
+
 /** Saves without emptying the file first, so a save that fails keeps the old text. */
 export async function writeTextFile(filePath: string, content: string): Promise<void> {
   const bytes = Buffer.from(content, 'utf-8')
   if (!(await replaceTextInPlace(filePath, bytes)) && !(await createTextFile(filePath, bytes))) {
-    await writeFile(filePath, bytes)
+    await writeWholeText(filePath, bytes)
   }
 }
 
@@ -239,6 +254,6 @@ export async function writeTextFileVersion(
   if (conflict) {
     return conflict
   }
-  await writeFile(filePath, bytes)
+  await writeWholeText(filePath, bytes)
   return FILE_WRITE_OK
 }

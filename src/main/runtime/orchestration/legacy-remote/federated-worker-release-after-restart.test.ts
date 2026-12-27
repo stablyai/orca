@@ -36,8 +36,12 @@ function makeHostRuntime(
     getTerminalProcessIncarnation: () => null,
     getTerminalLivenessVerdict: () => null,
     inspectTerminalProcessIncarnationLiveness: async () => liveness,
-    closeTerminal: async () => {
-      throw new Error('terminal_not_found')
+    parts: {
+      tabClose: {
+        closeTerminal: async () => {
+          throw new Error('terminal_not_found')
+        }
+      }
     },
     closeBoundTerminalsForDispatch: async () => {},
     notifyMessageArrived: () => {},

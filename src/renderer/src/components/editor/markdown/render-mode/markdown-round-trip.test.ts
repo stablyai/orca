@@ -501,6 +501,24 @@ describe('rich markdown links around inline HTML', () => {
   })
 })
 
+describe('rich markdown underline', () => {
+  it('keeps saved underlines and reads no underline between the pluses of other text', () => {
+    const source = '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`)'
+    const editor = new Editor({
+      element: null,
+      extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+      content: source,
+      contentType: 'markdown'
+    })
+    try {
+      expect(editor.getMarkdown()).toBe(source)
+      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual(['<u>under </u>', '<u>bold</u>'])
+    } finally {
+      editor.destroy()
+    }
+  })
+})
+
 describe('rich markdown entity references', () => {
   it.each([
     ['a&nbsp;b &mdash; &copy; &#123; &#x41;', 'a\u00a0b — © { A'],

@@ -58,7 +58,9 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
   ssh2.beginAttempt()
   signIn.resetChallenge()
 
-  const resolved = await resolveWithSshG(target.configHost || target.label).catch(() => null)
+  const resolved = await resolveWithSshG(target.configHost || target.label, signal).catch(
+    () => null
+  )
   attempts.assertCurrent(connectGeneration)
   ssh2.useResolvedConfig(resolved)
   const usesConfiguredSystemTransport = shouldUseSystemSshTransport(target, resolved)
