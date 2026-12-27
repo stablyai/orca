@@ -1,4 +1,4 @@
-import { chatPromptTextWithoutAttachments } from '../../../native-chat/attachments/native-chat-text-attachment-references'
+import { chatPromptTextWithoutAttachments } from '../../../native-chat/attachments/chat-attachment-tokens'
 
 export function namingMessageText(text: string): string {
   return chatPromptTextWithoutAttachments(text, true).trim()
