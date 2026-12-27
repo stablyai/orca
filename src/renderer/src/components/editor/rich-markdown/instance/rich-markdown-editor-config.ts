@@ -6,11 +6,7 @@ import type { EditorView } from '@tiptap/pm/view'
 import { handleRichMarkdownCut } from '../clipboard/rich-markdown-cut-handler'
 import { handleRichMarkdownPaste } from '../clipboard/rich-markdown-paste-handler'
 import { handleRichMarkdownPasteAdmission } from '../clipboard/rich-markdown-paste-admission'
-import {
-  getRichMarkdownSliceSerializer,
-  serializeRichMarkdownSliceToMarkdown
-} from '../clipboard/rich-markdown-clipboard-markdown-text'
-import { RICH_MARKDOWN_CUT_RANGE } from '../clipboard/rich-markdown-cut-range'
+import { getRichMarkdownSliceSource } from '../clipboard/rich-markdown-clipboard-markdown-text'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { autoFocusRichEditor } from './rich-markdown-auto-focus'
 import { syncSlashMenu } from '../commands/rich-markdown-slash-commands'
@@ -196,15 +192,12 @@ export function createRichMarkdownEditorConfig(
           }),
         ...linkDomEvents.domEvents
       },
-      clipboardTextSerializer: (slice, view) => {
-        const range = RICH_MARKDOWN_CUT_RANGE.current() ?? view.state.selection
-        return serializeRichMarkdownSliceToMarkdown(
-          getRichMarkdownSliceSerializer(readParams().editorRef.current),
+      clipboardTextSerializer: (slice, view) =>
+        getRichMarkdownSliceSource(
+          readParams().editorRef.current,
           slice,
-          view.state.doc.resolve(range.from),
-          range.to
-        )
-      },
+          view.state.selection.$from
+        ),
       handlePaste: (view, event, slice) =>
         handleRichMarkdownPaste({
           editor: readParams().editorRef.current,

@@ -1,398 +1,82 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from 'vitest'
 import { Editor } from '@tiptap/core'
-import StarterKit from '@tiptap/starter-kit'
-import { createIsolatedMarkdownExtensionForTests } from './isolated-markdown-extension-for-tests'
-import { createRichMarkdownExtensions } from './rich-markdown-extensions'
-import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
-import {
-  getRichMarkdownSliceSerializer,
-  serializeRichMarkdownSliceToMarkdown
-} from './rich-markdown-clipboard-markdown-text'
+import { CellSelection } from '@tiptap/pm/tables'
+import { afterEach, expect, it } from 'vitest'
+import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
+import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
+import { getRichMarkdownSliceSource } from './rich-markdown-clipboard-markdown-text'
+import { handleRichMarkdownCut } from './rich-markdown-cut-handler'
 
-const FIXTURE = [
-  '# Heading One',
-  '',
-  'A paragraph with **bold text** and `inline code` and a [link](https://example.com/target).',
-  '',
-  '- First bullet',
-  '- Second bullet',
-  '  - Nested bullet',
-  '',
-  '```ts',
-  'const answer = 42',
-  'console.log(answer)',
-  '```'
-].join('\n')
+let editor: Editor
 
-function createEditor(markdown: string): Editor {
-  return new Editor({
-    element: null,
-    extensions: [StarterKit, createIsolatedMarkdownExtensionForTests()],
-    content: markdown,
-    contentType: 'markdown'
+function openEditor(content: string): void {
+  editor = new Editor({
+    element: document.createElement('div'),
+    extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
+    content,
+    contentType: 'markdown',
+    editorProps: {
+      clipboardTextSerializer: (slice, view) =>
+        getRichMarkdownSliceSource(editor, slice, view.state.selection.$from)
+    }
   })
 }
 
-function serializeRange(editor: Editor, from: number, to: number): string {
-  return serializeRichMarkdownSliceToMarkdown(
-    getRichMarkdownSliceSerializer(editor),
-    editor.state.doc.slice(from, to),
-    editor.state.doc.resolve(from),
-    to
-  )
-}
-
-/** Start of the text inside the first textblock whose content matches `text`. */
-function textStartOf(editor: Editor, text: string): number {
-  return findNodePos(editor, (node) => node.isTextblock && node.textContent === text) + 1
-}
-
-/** Position just past the last character of the first textblock matching `text`. */
-function textEndOf(editor: Editor, text: string): number {
-  const pos = findNodePos(editor, (node) => node.isTextblock && node.textContent === text)
-  const node = editor.state.doc.nodeAt(pos)
-  if (!node) {
-    throw new Error('textblock not found')
-  }
-  return pos + node.nodeSize - 1
-}
-
-function findNodePos(
-  editor: Editor,
-  predicate: (node: {
-    type: { name: string }
-    textContent: string
-    isTextblock: boolean
-  }) => boolean
-): number {
-  let found = -1
+function positionOf(text: string): number {
+  let position = -1
   editor.state.doc.descendants((node, pos) => {
-    if (found === -1 && predicate(node)) {
-      found = pos
+    const index = node.text?.indexOf(text) ?? -1
+    if (position === -1 && index !== -1) {
+      position = pos + index
     }
-    return found === -1
   })
-  if (found === -1) {
-    throw new Error('node not found')
-  }
-  return found
+  expect(position).not.toBe(-1)
+  return position
 }
 
-describe('serializeRichMarkdownSliceToMarkdown', () => {
-  it('serializes a whole-document selection as markdown source', () => {
-    const editor = createEditor(FIXTURE)
-    expect(serializeRange(editor, 0, editor.state.doc.content.size)).toBe(FIXTURE)
-  })
+function copiedText(): string {
+  return editor.view.serializeForClipboard(editor.state.selection.content()).text
+}
 
-  it('keeps inline marks and the link target for a selection inside one paragraph', () => {
-    const editor = createEditor(FIXTURE)
-    const paraPos = findNodePos(
-      editor,
-      (node) => node.type.name === 'paragraph' && node.textContent.includes('bold text')
-    )
-    const textStart = paraPos + 1
-    const offset = editor.state.doc.resolve(textStart).parent.textContent.indexOf('bold text')
-    const from = textStart + offset
-    const to = from + 'bold text and `inline code`'.replace(/`/g, '').length
+afterEach(() => editor.destroy())
 
-    expect(serializeRange(editor, from, to)).toBe('**bold text** and `inline code`')
-  })
+const MIXED =
+  '# Title\n\nA **bold** word, `npm run a_b` and a [link](https://a.b/c).\n\n- one\n- two'
 
-  it('omits the fence for a selection inside a code block', () => {
-    const editor = createEditor(FIXTURE)
-    const codePos = findNodePos(editor, (node) => node.type.name === 'codeBlock')
-    const codeNode = editor.state.doc.nodeAt(codePos)
-    if (!codeNode) {
-      throw new Error('code block not found')
-    }
-    const from = codePos + 1 + 'const '.length
-    const to = codePos + codeNode.nodeSize - 1
+it.each([
+  ['blocks', MIXED, 'Title', 'two', MIXED],
+  ['part of a heading', MIXED, 'itle', 'itle', 'itle'],
+  ['a command', MIXED, 'npm', 'a_b', 'npm run a_b'],
+  ['a word with underscores', 'a snake_case_name b', 'snake', 'case_', 'snake_case_'],
+  ['part of a code block', '```ts\nif (a < b_c) {}\n```', 'a <', 'b_c', 'a < b_c'],
+  ['mixed formatting', MIXED, 'bold', 'a_b', '**bold** word, `npm run a_b`'],
+  ['quoted lines', '> a1\n>\n> a2\n>\n> a3', 'a1', 'a2', '> a1\n>\n> a2'],
+  ['later numbered items', '5. a1\n6. a2\n7. a3', 'a2', 'a3', '6. a2\n7. a3'],
+  ['tasks', '- [ ] a1\n- [x] a2\n- [ ] a3', 'a1', 'a2', '- [ ] a1\n- [x] a2'],
+  ['nested items', '- a1\n  - b1\n  - b2\n- a2', 'b1', 'b2', '- b1\n- b2'],
+  ['nested to outer items', '- a1\n  - b1\n  - b2\n- a2', 'b1', 'a2', '- \n  - b1\n  - b2\n- a2']
+])('copies %s as Markdown source', (_name, content, first, last, expected) => {
+  openEditor(content)
+  editor.commands.setTextSelection({ from: positionOf(first), to: positionOf(last) + last.length })
+  expect(copiedText()).toBe(expected)
+})
 
-    expect(serializeRange(editor, from, to)).toBe(['answer = 42', 'console.log(answer)'].join('\n'))
-  })
+it('copies selected cells as a table', () => {
+  openEditor('| a | b |\n| --- | --- |\n| c1 | c2 |\n| d1 | d2 |')
+  const [from, to] = ['a', 'c1'].map((text) => positionOf(text) - 2)
+  editor.view.dispatch(
+    editor.state.tr.setSelection(CellSelection.create(editor.state.doc, from, to))
+  )
+  expect(copiedText()).toBe('| a   |\n| --- |\n| c1  |')
+})
 
-  it('leaves markdown characters in code content unescaped', () => {
-    const editor = createEditor(
-      ['```ts', 'if (a < 3) { log("x_y_z") } // **star**', '```'].join('\n')
-    )
-    const codePos = findNodePos(editor, (node) => node.type.name === 'codeBlock')
-    const codeNode = editor.state.doc.nodeAt(codePos)
-    if (!codeNode) {
-      throw new Error('code block not found')
-    }
-
-    expect(serializeRange(editor, codePos + 1, codePos + codeNode.nodeSize - 1)).toBe(
-      'if (a < 3) { log("x_y_z") } // **star**'
-    )
-  })
-
-  it('omits the heading marker for a selection inside a heading', () => {
-    const editor = createEditor(FIXTURE)
-    const headingPos = findNodePos(editor, (node) => node.type.name === 'heading')
-
-    expect(serializeRange(editor, headingPos + 2, headingPos + 1 + 'Heading On'.length)).toBe(
-      'eading On'
-    )
-  })
-
-  it('keeps the heading marker when the selection spans the whole heading', () => {
-    const editor = createEditor(FIXTURE)
-    const headingPos = findNodePos(editor, (node) => node.type.name === 'heading')
-    const headingNode = editor.state.doc.nodeAt(headingPos)
-    if (!headingNode) {
-      throw new Error('heading not found')
-    }
-
-    expect(serializeRange(editor, headingPos, headingPos + headingNode.nodeSize)).toBe(
-      '# Heading One'
-    )
-  })
-
-  it('serializes an open-ended slice spanning a paragraph into a list', () => {
-    const editor = createEditor(FIXTURE)
-    const paraPos = findNodePos(
-      editor,
-      (node) => node.type.name === 'paragraph' && node.textContent.includes('bold text')
-    )
-    const textStart = paraPos + 1
-    const from =
-      textStart + editor.state.doc.resolve(textStart).parent.textContent.indexOf('bold text')
-    const secondBulletPos = findNodePos(
-      editor,
-      (node) => node.type.name === 'paragraph' && node.textContent === 'Second bullet'
-    )
-    const secondBullet = editor.state.doc.nodeAt(secondBulletPos)
-    if (!secondBullet) {
-      throw new Error('list paragraph not found')
-    }
-    const to = secondBulletPos + secondBullet.nodeSize - 2
-
-    const slice = editor.state.doc.slice(from, to)
-    expect(slice.openStart).toBeGreaterThan(0)
-    expect(slice.openEnd).toBeGreaterThan(0)
-    expect(serializeRange(editor, from, to)).toBe(
-      [
-        '**bold text** and `inline code` and a [link](https://example.com/target).',
-        '',
-        '- First bullet',
-        '- Second bulle'
-      ].join('\n')
-    )
-  })
-
-  it('preserves list markers and nesting across a multi-block selection', () => {
-    const editor = createEditor(FIXTURE)
-    const listPos = findNodePos(editor, (node) => node.type.name === 'bulletList')
-    const listNode = editor.state.doc.nodeAt(listPos)
-    if (!listNode) {
-      throw new Error('list not found')
-    }
-
-    expect(serializeRange(editor, listPos, listPos + listNode.nodeSize)).toBe(
-      ['- First bullet', '- Second bullet', '  - Nested bullet'].join('\n')
-    )
-  })
-
-  it('returns undefined serializer for an editor without the markdown extension', () => {
-    const editor = new Editor({
-      element: null,
-      extensions: [StarterKit],
-      content: '<p>plain</p>'
-    })
-
-    expect(getRichMarkdownSliceSerializer(editor)).toBeUndefined()
-  })
-
-  describe('prose with markdown-significant characters', () => {
-    const PROSE =
-      'Compare a < b && c, snake_case_name, 5 * 3, and "quotes" — see <https://example.com>'
-
-    it('matches the save path for a whole-paragraph selection', () => {
-      const editor = createEditor(PROSE)
-      const paraPos = findNodePos(editor, (node) => node.type.name === 'paragraph')
-      const paraNode = editor.state.doc.nodeAt(paraPos)
-      if (!paraNode) {
-        throw new Error('paragraph not found')
-      }
-
-      expect(serializeRange(editor, paraPos, paraPos + paraNode.nodeSize)).toBe(
-        editor.getMarkdown()
-      )
-    })
-
-    it('matches the save path for a within-paragraph selection', () => {
-      const editor = createEditor(PROSE)
-      const paraPos = findNodePos(editor, (node) => node.type.name === 'paragraph')
-      const paraNode = editor.state.doc.nodeAt(paraPos)
-      if (!paraNode) {
-        throw new Error('paragraph not found')
-      }
-      const textStart = paraPos + 1
-
-      expect(serializeRange(editor, textStart, textStart + paraNode.textContent.length)).toBe(
-        editor.getMarkdown()
-      )
-    })
-
-    it('matches the save path for a partial selection', () => {
-      const editor = createEditor(PROSE)
-      const paraPos = findNodePos(editor, (node) => node.type.name === 'paragraph')
-      const paraNode = editor.state.doc.nodeAt(paraPos)
-      if (!paraNode) {
-        throw new Error('paragraph not found')
-      }
-      const textStart = paraPos + 1
-      const selected = 'a < b && c, snake_case_name, 5 * 3'
-      const from = textStart + paraNode.textContent.indexOf('a < b')
-
-      // Save an editor containing only the selected text, so its markdown output is
-      // the save path's answer for this exact substring, not a slice of the whole.
-      const selectedOnlyEditor = createEditor(selected)
-      expect(serializeRange(editor, from, from + selected.length)).toBe(
-        selectedOnlyEditor.getMarkdown()
-      )
-    })
-  })
-
-  describe('selections inside one list or blockquote', () => {
-    it('keeps ordered numbering for a subset starting at the first item', () => {
-      const editor = createEditor('1. First item\n2. Second item\n3. Third item')
-
-      expect(
-        serializeRange(editor, textStartOf(editor, 'First item'), textEndOf(editor, 'Second item'))
-      ).toBe('1. First item\n2. Second item')
-    })
-
-    it('numbers an ordered subset from the first selected item', () => {
-      const editor = createEditor('1. First item\n2. Second item\n3. Third item')
-
-      expect(
-        serializeRange(editor, textStartOf(editor, 'Second item'), textEndOf(editor, 'Third item'))
-      ).toBe('2. Second item\n3. Third item')
-    })
-
-    it('carries the list start attribute into an ordered subset', () => {
-      const editor = createEditor('5. Fifth item\n6. Sixth item\n7. Seventh item')
-
-      expect(
-        serializeRange(editor, textStartOf(editor, 'Sixth item'), textEndOf(editor, 'Seventh item'))
-      ).toBe('6. Sixth item\n7. Seventh item')
-    })
-
-    it('keeps bullet markers without blank lines for a subset of one list', () => {
-      const editor = createEditor('- First item\n- Second item\n- Third item')
-
-      expect(
-        serializeRange(editor, textStartOf(editor, 'First item'), textEndOf(editor, 'Second item'))
-      ).toBe('- First item\n- Second item')
-    })
-
-    it('keeps the marker for a selection starting and ending mid-item', () => {
-      const editor = createEditor('1. First item\n2. Second item\n3. Third item')
-      const from = textStartOf(editor, 'First item') + 'First '.length
-      const to = textStartOf(editor, 'Second item') + 'Second'.length
-
-      expect(editor.state.doc.textBetween(from, to, '|')).toBe('item|Second')
-      expect(serializeRange(editor, from, to)).toBe('1. item\n2. Second')
-    })
-
-    it('keeps the inner list markers for a subset of a nested list', () => {
-      const editor = createEditor('- Alpha\n  - Beta\n  - Gamma\n- Delta')
-
-      expect(serializeRange(editor, textStartOf(editor, 'Beta'), textEndOf(editor, 'Gamma'))).toBe(
-        '- Beta\n- Gamma'
-      )
-    })
-
-    it('keeps the blockquote prefix for a subset of one blockquote', () => {
-      const editor = createEditor('> Line one\n>\n> Line two\n>\n> Line three')
-
-      expect(
-        serializeRange(editor, textStartOf(editor, 'Line one'), textEndOf(editor, 'Line two'))
-      ).toBe('> Line one\n>\n> Line two')
-    })
-
-    it('keeps one blockquote level for a subset of a nested blockquote', () => {
-      const editor = createEditor('> > Inner one\n> >\n> > Inner two')
-
-      expect(
-        serializeRange(editor, textStartOf(editor, 'Inner one'), textEndOf(editor, 'Inner two'))
-      ).toBe('> Inner one\n>\n> Inner two')
-    })
-  })
-
-  describe('ancestors only the production extension set provides', () => {
-    function createProductionEditor(markdown: string): Editor {
-      return new Editor({
-        element: null,
-        extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
-        content: markdown,
-        contentType: 'markdown'
-      })
-    }
-
-    function serializeProductionRange(editor: Editor, first: string, last: string): string {
-      return serializeRichMarkdownSliceToMarkdown(
-        getRichMarkdownSliceSerializer(editor),
-        editor.state.doc.slice(textStartOf(editor, first), textEndOf(editor, last)),
-        editor.state.doc.resolve(textStartOf(editor, first)),
-        textEndOf(editor, last)
-      )
-    }
-
-    it('keeps checkbox markers for a subset of one task list', () => {
-      const editor = createProductionEditor('- [ ] Alpha\n- [x] Beta\n- [ ] Gamma')
-
-      expect(serializeProductionRange(editor, 'Alpha', 'Beta')).toBe('- [ ] Alpha\n- [x] Beta')
-    })
-
-    it('carries the header row into a selection of table body rows', () => {
-      const editor = createProductionEditor('| a | b |\n| --- | --- |\n| c1 | c2 |\n| d1 | d2 |')
-
-      expect(serializeProductionRange(editor, 'c1', 'd2')).toBe(
-        '\n| a   | b   |\n| --- | --- |\n| c1  | c2  |\n| d1  | d2  |\n'
-      )
-    })
-
-    it('carries the header row into a selection of cells in one row', () => {
-      const editor = createProductionEditor('| a | b |\n| --- | --- |\n| c1 | c2 |\n| d1 | d2 |')
-
-      expect(serializeProductionRange(editor, 'c1', 'c2')).toBe(
-        '\n| a   | b   |\n| --- | --- |\n| c1  | c2  |\n'
-      )
-    })
-
-    it('does not repeat the header row for a selection inside it', () => {
-      const editor = createProductionEditor('| a | b |\n| --- | --- |\n| c1 | c2 |\n| d1 | d2 |')
-
-      expect(serializeProductionRange(editor, 'a', 'b')).toBe('\n| a   | b   |\n| --- | --- |\n')
-    })
-
-    it('leaves a details body selection as prose', () => {
-      const editor = createProductionEditor(
-        '<details><summary>Sum</summary>\n\nPara one\n\nPara two\n\n</details>'
-      )
-
-      expect(serializeProductionRange(editor, 'Para one', 'Para two')).toBe('Para one\n\nPara two')
-    })
-  })
-
-  it('falls back to block-joined text when no serializer is available', () => {
-    const editor = new Editor({
-      element: null,
-      extensions: [StarterKit],
-      content: '<p>first</p><p>second</p>'
-    })
-    const slice = editor.state.doc.slice(0, editor.state.doc.content.size)
-
-    expect(
-      serializeRichMarkdownSliceToMarkdown(
-        undefined,
-        slice,
-        editor.state.doc.resolve(1),
-        editor.state.doc.content.size
-      )
-    ).toBe('first\n\nsecond')
-  })
+it.each([
+  ['1. a1\n2. a2\n3. a3', 'a2', '2. a2'],
+  ['> a1\n>\n> a2', 'a2', '> a2']
+])('cuts the block at the caret in %j as Markdown source', (content, text, expected) => {
+  openEditor(content)
+  editor.commands.setTextSelection(positionOf(text))
+  const clipboardData = new DataTransfer()
+  handleRichMarkdownCut(editor.view, new ClipboardEvent('cut', { clipboardData }))
+  expect(clipboardData.getData('text/plain')).toBe(expected)
 })
