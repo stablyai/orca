@@ -1,9 +1,17 @@
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
 import { resolveTerminalTitlePolicyAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import { FOREGROUND_COMMAND_READS } from '#shared/terminal/pty/foreground/foreground-command-settle'
 import { isUserQuitExitStatus } from '#shared/terminal/shell/user-quit-exit-status'
 import { titleAfterConfirmedShell } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-title-reset'
 import type { PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
 import { ShellCommandMarks } from './shell-command-marks'
+
+// The finish fires before the prompt draws, whose commands (a git status, starship) lead the group until it has.
+const SHELL_RETURN_READ_DELAYS_MS = [
+  FOREGROUND_COMMAND_READS.settleMs,
+  ...FOREGROUND_COMMAND_READS.retryDelaysMs
+]
 
 /** The shell is back in front: whatever ran before it, an agent included, has ended. */
 export class ShellCommandFinishes {
@@ -26,16 +34,31 @@ export class ShellCommandFinishes {
     const { records, output, agents, sessions, tabs } = this.deps
     const title = records.terminalTitles.display(ptyId)
     const agent = title ? resolveTerminalTitlePolicyAgentType(title) : null
-    if (agent === null) {
+    const pty = records.ptysById.get(ptyId)
+    if (!title || agent === null || !pty) {
       return
     }
     const observed = output.titleTrackers.get(ptyId)?.lastTitle
-    const foreground = await agents.readLaunchedAgentForeground(
-      ptyId,
-      isTuiAgent(agent) ? agent : null
-    )
-    const pty = records.ptysById.get(ptyId)
-    if (foreground !== 'shell' || !pty || output.titleTrackers.get(ptyId)?.lastTitle !== observed) {
+    const incarnation = pty.incarnationId
+    // Why the incarnation: a rebind keeps the record and runs another process.
+    const unchanged = () =>
+      records.ptysById.get(ptyId) === pty &&
+      pty.incarnationId === incarnation &&
+      records.terminalTitles.display(ptyId) === title &&
+      output.titleTrackers.get(ptyId)?.lastTitle === observed
+    const read = () => agents.readLaunchedAgentForeground(ptyId, isTuiAgent(agent) ? agent : null)
+    // Sends held on a permission wait on this title; only the one read made before may release them.
+    const laterReads =
+      detectAgentStatusFromTitle(title) === 'permission' ? [] : SHELL_RETURN_READ_DELAYS_MS
+    let foreground = await read()
+    for (const delayMs of laterReads) {
+      if (foreground === 'shell' || !unchanged()) {
+        break
+      }
+      await new Promise((next) => setTimeout(next, delayMs))
+      foreground = await read()
+    }
+    if (foreground !== 'shell' || !unchanged()) {
       return
     }
     const { tabId } = records.paneOfPty(pty)

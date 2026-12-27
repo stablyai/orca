@@ -200,4 +200,54 @@ describe('orchestration mailbox crash recovery', () => {
     expect(write).not.toHaveBeenCalled()
     db.close()
   })
+
+  it('refuses to inject a brief into the bare shell an exited agent left its title in, once a later read finds the shell', async () => {
+    vi.useFakeTimers()
+    const db = new OrchestrationDb(':memory:')
+    // A command typed ahead runs as the agent quits, so the read at the finish mark sees it, not the shell.
+    const front: { foregroundKind: 'shell' | 'non-shell'; processName: string } = {
+      foregroundKind: 'non-shell',
+      processName: 'sleep'
+    }
+    const { runtime, write } = await createRuntime(db, {
+      headless: true,
+      foregroundProcess: 'bash',
+      foregroundObservation: front
+    })
+    registerBoundPty(runtime, SECOND_PTY_ID, WORKTREE_ID, null, {
+      tabId: SECOND_TAB_ID,
+      leafId: SECOND_LEAF_ID,
+      incarnationId: 'second-pane-incarnation',
+      freshSpawn: true,
+      launchedAgent: 'claude',
+      agentLaunchAuthority: { launchToken: 'launch-token-2', launchAgent: 'claude' }
+    })
+    runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+    runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, '\x1b]133;C\x07\x1b]0;✳ Claude Code\x07', 1)
+    runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, '\x1b]133;D;0\x07', 2)
+    await vi.advanceTimersByTimeAsync(0)
+    front.foregroundKind = 'shell'
+    front.processName = 'bash'
+    // Past every later read, so the case does not depend on when the first one comes.
+    await vi.advanceTimersByTimeAsync(8_000)
+    const run = createBoundRun(db, 'dispatch to a pane whose agent quit behind a typed command')
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const pending = new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: 'req-dispatch-leftover-title',
+      authToken: 'test-auth-token',
+      method: 'orchestration.dispatch',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: TERMINAL_HANDLE,
+        paneKey: PANE_KEY,
+        launchToken: LAUNCH_TOKEN
+      },
+      params: { task: task.id, to: SECOND_TERMINAL_HANDLE, from: TERMINAL_HANDLE, inject: true }
+    })
+    // An accepted dispatch types the brief and waits for the composer before Enter; run past that wait.
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(await pending).toMatchObject({ ok: false, error: { code: 'inject_rejected' } })
+    expect(write).not.toHaveBeenCalled()
+    db.close()
+  })
 })
