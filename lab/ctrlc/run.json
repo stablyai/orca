@@ -1,1 +1,6 @@
-{ "build": "", "parallel": 4, "seconds": 0, "jobs": ["none"] }
+{
+  "after": "52151805438",
+  "seconds": "19200",
+  "first": ["mac-1", "mac-2", "mac-3", "linux-1", "linux-2"],
+  "last": ["mac-4"]
+}

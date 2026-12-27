@@ -49,3 +49,14 @@ SIGINT to the exact `yes` process, with a snapshot before.
 - An event only in one arm is not proof by its count: one or two events differ from none by chance. Only the row counts.
 - **No event anywhere**: the cause stays unknown. Then only this is known: each arm's rate is below 3 / presses (95%).
 - Nothing here can turn a switch on.
+
+## Added after the first try, before any main press
+
+- **The host is not the same in all arms on a Mac.** A Mac's Node server has no `orca-terminal-host`: its Node daemon writes
+  with node-pty. A Bun daemon always writes through `orca-terminal-host`. So NN and BN test node-pty, NB and BB the Rust
+  host. On Linux all four use the Rust host. The failed terminal was therefore a node-pty one.
+- node-pty's write gets the same log line, and a line when the terminal takes nothing. It has no foreground group; the
+  snapshot has it.
+- An ignored press only in NN or BN with the line missing, or with only "busy" lines, places the fault in node-pty's queue.
+- The main run starts only if every arm ran the wanted server and daemon, each press left each line, and the medians of
+  logged presses are on average at most 2 ms above unlogged ones.

@@ -38,9 +38,9 @@ const node = join(
     readdirSync(join(L, 'runtimes')).find((d) => d.startsWith('node-')),
     'bin/node'
   ),
-  host = find(join(L, `orcad-${P.node}`), 'orca-terminal-host')[0]
+  host = find(join(L, `orcad-${P.bun}`), 'orca-terminal-host')[0]
 if (!host) {
-  throw new Error('no terminal host in the Node slot')
+  throw new Error('no terminal host in the Bun slot')
 }
 const DAEMON = { N: 'Node', B: 'Bun' }
 
@@ -78,9 +78,9 @@ async function boot(arm) {
     ORCA_TELEMETRY_DISABLED: '1',
     DO_NOT_TRACK: '1',
     ORCA_ORCAD_MANAGED_ACTIVATION_ROOT: join(base, 'act'),
-    ORCA_LAB_HOPS: hops,
+    ...(arm.endsWith('-') ? {} : { ORCA_LAB_HOPS: hops }),
     ...(server === 'B' ? { ORCA_SERVER_BUN_DAEMON: daemonKind === 'B' ? '1' : '0' } : {}),
-    ...(arm === 'NB'
+    ...(arm.startsWith('NB')
       ? { ORCA_LAB_BUN_DAEMON: join(W, 'daemon/orca-daemon-runtime'), ORCA_TERMINAL_HOST_BIN: host }
       : {})
   }
@@ -125,7 +125,7 @@ async function boot(arm) {
       : args.includes('/bin/node ') && args.includes('daemon-entry.js')
         ? 'Node'
         : 'unknown'
-    if (own !== { NN: 'Node', NB: 'Bun file', BN: 'Node', BB: 'Bun server' }[arm]) {
+    if (own !== { NN: 'Node', NB: 'Bun file', BN: 'Node', BB: 'Bun server' }[arm.slice(0, 2)]) {
       throw new Error(`${arm} wants a ${DAEMON[daemonKind]} daemon, has ${own}: ${args} ${err}`)
     }
     const m = JSON.parse(readFileSync(join(u, 'orca-runtime.json'))),
@@ -406,7 +406,7 @@ while (spent() < SECONDS && bad < 8) {
         }
       }
       const n = count(x),
-        whole = lost || HOPS.every((k) => n[k] === ms.length),
+        whole = lost || HOPS.every((k) => n[k] === (arm.endsWith('-') ? 0 : ms.length)),
         owned = lines(x).filter((l) => l.hop === 'host-wrote' && l.fg === l.pid).length
       total[arm].slowest = Math.max(total[arm].slowest, ...ms)
       put({
