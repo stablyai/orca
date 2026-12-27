@@ -195,7 +195,7 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
 ])
 
 // Claude's WebFetch and Antigravity's read_url_content fetch one URL rather than search.
-const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'read_url_content'])
+const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'web_fetch', 'read_url_content'])
 
 /** What a tool row says: the verb for its category and state, and the target it names. */
 export function nativeChatToolLineLabel(
