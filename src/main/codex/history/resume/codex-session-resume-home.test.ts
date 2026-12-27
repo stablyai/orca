@@ -266,12 +266,14 @@ describe('resolveTrustedCodexSessionResumeHome', () => {
     await expect(find(savedPathA)).resolves.toBeNull()
     await expect(find(join(sharedSessions, '2026', '12', '16', name))).resolves.toBeNull()
 
-    // Symlink escape inside same home's archive: must refuse.
-    const outsideFile = join(outside, name)
-    writeFileSync(outsideFile, 'outside\n')
-    symlinkSync(outsideFile, archivedA)
-    await expect(find(savedPathA)).resolves.toBeNull()
-    rmSync(archivedA)
+    // Symlink escape inside same home's archive: must refuse (Windows file symlinks require elevated rights).
+    if (process.platform !== 'win32') {
+      const outsideFile = join(outside, name)
+      writeFileSync(outsideFile, 'outside\n')
+      symlinkSync(outsideFile, archivedA)
+      await expect(find(savedPathA)).resolves.toBeNull()
+      rmSync(archivedA)
+    }
 
     // Real file with exact same name in same home's archive: resolves to same home's archive.
     writeFileSync(archivedA, 'a-archive\n')
