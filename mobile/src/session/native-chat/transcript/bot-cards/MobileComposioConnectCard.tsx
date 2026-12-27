@@ -21,7 +21,7 @@ import {
   composioCancelConnect,
   composioConnect
 } from './mobile-composio-operations'
-import { rereadMobileComposio } from './mobile-composio-store'
+import { dropMobileComposioPending, rereadMobileComposio } from './mobile-composio-store'
 import {
   MobileComposioCardLink,
   useComposioCall,
@@ -113,6 +113,7 @@ export function MobileComposioConnectCard({
       composioCancelConnect.interpret(
         await composioCancelConnect.request(client, { botId: card.botId, app: app.slug })
       )
+      dropMobileComposioPending(hostKey, card.botId, app.slug)
       rereadMobileComposio(hostKey, card.botId)
     })
   const logo = (size: number) => (

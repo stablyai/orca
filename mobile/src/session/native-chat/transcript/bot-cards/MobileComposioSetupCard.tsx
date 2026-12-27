@@ -148,20 +148,6 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
     view.status !== null &&
     (view.status.key !== 'ok' || !view.status.added || (signIns.length > 0 && !connection))
   const pending = view.connections?.pending.some((entry) => entry.app === app.slug)
-  if (gone && !pending) {
-    return (
-      <MobileNativeChatStatusCard
-        icon={Unplug}
-        tone="amber"
-        title={t('chat.botCards.composio.goneTitle', '{{bot}} can’t use {{app}} now', {
-          bot: botName,
-          app: app.name
-        })}
-        meta={t('chat.botCards.composio.goneDetail', 'Set it up again from the bot’s Tools.')}
-        fontScale={fontScale}
-      />
-    )
-  }
   const label = t('chat.botCards.composio.readyTitle', '{{bot}} can now use {{app}}', {
     bot: botName,
     app: app.name
@@ -177,7 +163,18 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
     'Browse more apps from the bot’s Tools in Orca on your computer.'
   )
   // The desktop's Browse more apps opens the bot's app catalog: the phone's is in Add a connector.
-  const line = panel ? (
+  const line = gone ? (
+    <MobileNativeChatStatusCard
+      icon={Unplug}
+      tone="amber"
+      title={t('chat.botCards.composio.goneTitle', '{{bot}} can’t use {{app}} now', {
+        bot: botName,
+        app: app.name
+      })}
+      meta={t('chat.botCards.composio.goneDetail', 'Set it up again from the bot’s Tools.')}
+      fontScale={fontScale}
+    />
+  ) : panel ? (
     <MobileNativeChatSettledLine
       label={label}
       detail={account}
@@ -201,7 +198,7 @@ function ReadyCard({ scope }: { scope: MobileComposioScope }): React.JSX.Element
   return (
     <View style={{ gap: spacing.xs }}>
       {line}
-      {connection || pending ? <MobileComposioConnectCard scope={scope} again /> : null}
+      {pending || (connection && !gone) ? <MobileComposioConnectCard scope={scope} again /> : null}
     </View>
   )
 }

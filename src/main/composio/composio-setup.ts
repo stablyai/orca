@@ -67,12 +67,14 @@ export function composioSetupAnswerLine(card: string, answer: string): string {
 const ALREADY_SHOWN = 'That card is already in the chat. '
 
 // By reason too: a Connect the bot asks for while an expiry's card is up is its own card, and reports.
-const cardKey = (ref: ComposioSetupCardRef) =>
-  `${ref.card}:${ref.app?.slug ?? ''}:${ref.hookId ?? ''}:${ref.trigger?.slug ?? ''}:${ref.reason ?? ''}`
+const cardKey = (ref: ComposioSetupCardRef) => `${ref.card}:${ref.reason ?? ''}`
+/** What a card is about: its app, else its trigger on one webhook. */
+const cardTopic = (ref: ComposioSetupCardRef) =>
+  ref.app?.slug ?? `${ref.hookId ?? ''}:${ref.trigger?.slug ?? ''}`
 
 export class ComposioSetup {
-  /** Each chat's last card, so asking again doesn't stack a second copy under the live one. */
-  private readonly lastCard = new Map<string, string>()
+  /** Each chat's last card per topic, so asking again doesn't stack a second copy of a live one. */
+  private readonly lastCards = new Map<string, Map<string, string>>()
 
   constructor(
     private readonly composio: Pick<
@@ -88,7 +90,7 @@ export class ComposioSetup {
     from: ComposioSetupStartedFrom,
     app?: ComposioSetupApp
   ): Promise<void> {
-    this.lastCard.delete(this.chat.chatOf(botId) ?? botId)
+    this.lastCards.delete(this.chat.chatOf(botId) ?? botId)
     await this.chat.tellBot(botId, composioSetupStartLine(from, app))
   }
 
@@ -158,7 +160,7 @@ export class ComposioSetup {
       return
     }
     // The app's next card, as the bot would ask for it, then what it shows.
-    this.lastCard.delete(this.chat.chatOf(botId) ?? botId)
+    this.forgetCard(botId, app.slug)
     const next = await this.card(botId, app, { index: 2, total: 2 })
     await this.chat.tellBot(
       botId,
@@ -174,9 +176,9 @@ export class ComposioSetup {
     await this.chat.tellBot(botId, composioSetupAnswerLine('key', 'not now'))
   }
 
-  /** Someone pressed the last card, so asking again may show a new one. */
-  cardPressed(botId: string): void {
-    this.lastCard.delete(this.chat.chatOf(botId) ?? botId)
+  /** Asking for the app again may show a new card, as once someone pressed its last one. */
+  forgetCard(botId: string, app: string): void {
+    this.lastCards.get(this.chat.chatOf(botId) ?? botId)?.delete(app)
   }
 
   /** A Connect a card started ended: the connected line and Ready card, and the bot hears unless the
@@ -191,9 +193,16 @@ export class ComposioSetup {
     const quiet = reason === 'expired'
     if (!connection) {
       if (!quiet) {
+        // Signing in again leaves the working sign-in as it was.
+        const kept = await this.connectedApp(botId, slug).catch(() => null)
         await this.chat.tellBot(
           botId,
-          composioSetupAnswerLine('connect', `${slug} not connected; the sign-in didn't finish`)
+          composioSetupAnswerLine(
+            'connect',
+            kept
+              ? `${slug} still connected; the new sign-in didn't finish, so nothing changed`
+              : `${slug} not connected; the sign-in didn't finish`
+          )
         )
       }
       return
@@ -247,7 +256,7 @@ export class ComposioSetup {
   signInExpired(botId: string, app: ComposioSetupApp): void {
     const sessionId = this.chat.chatOf(botId)
     this.chat.write(sessionId, `${app.name} sign-in expired · reconnect to keep using it`)
-    this.lastCard.delete(this.chat.chatOf(botId) ?? botId)
+    this.forgetCard(botId, app.slug)
     this.writeCard(sessionId, { botId, card: 'connect', app, reason: 'expired' })
   }
 
@@ -262,13 +271,14 @@ export class ComposioSetup {
     )
   }
 
-  /** Writes a card unless it is the last one in that chat; true when written. */
+  /** Writes a card unless it is the last one on its topic in that chat; true when written. */
   private writeCard(sessionId: string | undefined, ref: ComposioSetupCardRef): boolean {
     const chat = sessionId ?? ref.botId
-    if (this.lastCard.get(chat) === cardKey(ref)) {
+    const cards = this.lastCards.get(chat) ?? new Map<string, string>()
+    if (cards.get(cardTopic(ref)) === cardKey(ref)) {
       return false
     }
-    this.lastCard.set(chat, cardKey(ref))
+    this.lastCards.set(chat, cards.set(cardTopic(ref), cardKey(ref)))
     this.chat.write(sessionId, ref)
     return true
   }

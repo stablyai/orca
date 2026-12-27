@@ -282,18 +282,15 @@ function ReadyCard({
             })}
       </div>
       <p className="mt-0.5 text-xs text-muted-foreground">
-        {gone && !pending
-          ? t('bots.composio.card.goneDetail', 'Set it up again from the bot’s Tools.')
-          : connection?.label && !pending
-            ? t(
-                'bots.composio.card.readyAs',
-                'As {{label}}. Your app sign-ins are held by Composio.',
-                { label: connection.label }
-              )
-            : pending
+        {pending
+          ? t('bots.composio.connecting', 'Waiting for you to finish signing in, in your browser')
+          : gone
+            ? t('bots.composio.card.goneDetail', 'Set it up again from the bot’s Tools.')
+            : connection?.label
               ? t(
-                  'bots.composio.connecting',
-                  'Waiting for you to finish signing in, in your browser'
+                  'bots.composio.card.readyAs',
+                  'As {{label}}. Your app sign-ins are held by Composio.',
+                  { label: connection.label }
                 )
               : t('bots.composio.custody', 'Your app sign-ins are held by Composio.')}
       </p>
