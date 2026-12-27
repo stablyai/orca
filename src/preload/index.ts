@@ -48,6 +48,7 @@ import { preflightApi } from './api/preflight/preflight-bridge'
 import { backgroundWorkerApi } from './api/diagnostics/background-worker-bridge'
 import { notificationsApi } from './api/notifications/notifications-bridge'
 import { onboardingApi } from './api/onboarding/onboarding-bridge'
+import { activityWindowApi } from './api/window-ui/activity-window-bridge'
 import { dashboardApi } from './api/window-ui/dashboard-bridge'
 import { terminalPreviewApi } from './api/terminal/terminal-preview-bridge'
 import { macosTccPromptsApi } from './api/desktop-permissions/macos-tcc-prompts-bridge'
@@ -175,6 +176,7 @@ const api = {
   notifications: notificationsApi,
   onboarding: onboardingApi,
   dashboard: dashboardApi,
+  activityWindow: activityWindowApi,
   terminalPreview: terminalPreviewApi,
   macosTccPrompts: macosTccPromptsApi,
   developerPermissions: developerPermissionsApi,

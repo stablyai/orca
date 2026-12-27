@@ -3,9 +3,11 @@ import { BrowserWindow, type WebContents } from 'electron'
 
 export type FullAppWindowKind = 'main' | 'project' | 'bot' | 'workspace' | 'tab'
 export type CompanionAppWindowKind = 'dashboard' | 'space'
-export type AppWindowKind = FullAppWindowKind | CompanionAppWindowKind
+// Runs the app renderer with full trust but draws no workspace, so it never counts as a place to open one.
+export type ActivityAppWindowKind = 'activity'
+export type AppWindowKind = FullAppWindowKind | ActivityAppWindowKind | CompanionAppWindowKind
 
-export type SingletonAppWindowKind = 'main' | 'dashboard' | 'space'
+export type SingletonAppWindowKind = 'main' | 'activity' | 'dashboard' | 'space'
 
 // Full windows run the whole app renderer; companion windows get only their kind's channel allowlist.
 export type AppWindowTrust = 'full' | 'companion'
@@ -33,6 +35,7 @@ const TRUST_BY_KIND: Record<AppWindowKind, AppWindowTrust> = {
   project: 'full',
   bot: 'full',
   tab: 'full',
+  activity: 'full',
   dashboard: 'companion',
   space: 'companion'
 }
@@ -51,8 +54,19 @@ export function isFullAppWindowKind(kind: unknown): kind is FullAppWindowKind {
   )
 }
 
+export function isFullTrustAppWindowKind(
+  kind: AppWindowKind
+): kind is FullAppWindowKind | ActivityAppWindowKind {
+  return TRUST_BY_KIND[kind] === 'full'
+}
+
 // Singletons key by kind so the key stays stable across launches without persistence.
-const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set(['main', 'dashboard', 'space'])
+const SINGLETON_KINDS: ReadonlySet<AppWindowKind> = new Set([
+  'main',
+  'activity',
+  'dashboard',
+  'space'
+])
 
 export function isSingletonAppWindowKind(kind: AppWindowKind): kind is SingletonAppWindowKind {
   return SINGLETON_KINDS.has(kind)
@@ -116,14 +130,14 @@ export function registerAppWindow(
   const onFocus = (): void => {
     if (entriesByWebContentsId.get(entry.webContentsId) === entry) {
       focusRankByWebContentsId.set(entry.webContentsId, ++nextFocusRank)
-      if (entry.trust === 'full') {
+      if (isFullAppWindowKind(entry.kind)) {
         lastFocusedFullWebContentsId = entry.webContentsId
       }
     }
   }
   if (typeof window.isFocused === 'function' && window.isFocused()) {
     focusRankByWebContentsId.set(entry.webContentsId, ++nextFocusRank)
-    if (entry.trust === 'full') {
+    if (isFullAppWindowKind(entry.kind)) {
       lastFocusedFullWebContentsId = entry.webContentsId
     }
   }
@@ -270,21 +284,25 @@ export function focusedWindow(): AppWindowEntry | null {
 /** Focused full window, else most-recently-focused full window, else main, else any live full window. */
 export function focusedFullWindow(): AppWindowEntry | null {
   const focused = focusedWindow()
-  if (focused?.trust === 'full') {
+  if (focused && isFullAppWindowKind(focused.kind)) {
     return focused
   }
   if (lastFocusedFullWebContentsId !== null) {
     const lastFocused = entriesByWebContentsId.get(lastFocusedFullWebContentsId)
-    if (lastFocused && lastFocused.trust === 'full' && isLive(lastFocused)) {
+    if (lastFocused && isLive(lastFocused)) {
       return lastFocused
     }
   }
-  return appWindowsOfKind('main').at(-1) ?? fullAppWindows().at(-1) ?? null
+  return (
+    appWindowsOfKind('main').at(-1) ??
+    fullAppWindows().findLast((entry) => isFullAppWindowKind(entry.kind)) ??
+    null
+  )
 }
 
 export function hasFullTrustWindow(): boolean {
   for (const entry of entriesByWebContentsId.values()) {
-    if (entry.trust === 'full' && isLive(entry)) {
+    if (isFullAppWindowKind(entry.kind) && isLive(entry)) {
       return true
     }
   }

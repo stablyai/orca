@@ -11,6 +11,7 @@ import {
   onAppWindowsChanged,
   windowOfSender,
   isFullAppWindowKind,
+  isFullTrustAppWindowKind,
   type AppWindowEntry
 } from '../../window/app-window-registry'
 import { isMainWindowVisible } from '../../window/visibility/main-window-visibility'
@@ -32,7 +33,7 @@ export function windowTableRowOf(entry: AppWindowEntry | null): BackendWindowTab
 
 export function worktreeSenderWindow(sender: WebContents) {
   const entry = windowOfSender(sender)
-  if (entry?.trust !== 'full' || !isFullAppWindowKind(entry.kind)) {
+  if (!entry || !isFullTrustAppWindowKind(entry.kind)) {
     throw new Error('Worktree requests require a full window')
   }
   return { kind: entry.kind, windowKey: entry.windowKey }

@@ -8,7 +8,12 @@ import { installBotWindowTitleNeedsYouSync } from './bot-window-title-needs-you'
 import { mainI18n, translateMain } from '../i18n/main-i18n'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { mainProcessState } from '../startup/main-process-state'
-import { appWindowByKey, fullAppWindows, onAppWindowsChanged } from './app-window-registry'
+import {
+  appWindowByKey,
+  fullAppWindows,
+  isFullAppWindowKind,
+  onAppWindowsChanged
+} from './app-window-registry'
 import { ownerOfTab } from './app-window-routing'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import {
@@ -75,7 +80,10 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
 
   const coordinator = new WindowTitleStatusCoordinator({
     ownerOf: (ws, paneKey) => ownerOfTab(ws, paneKey ? parsePaneKey(paneKey)?.tabId : undefined),
-    listFullWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
+    listFullWindowKeys: () =>
+      fullAppWindows()
+        .filter((entry) => isFullAppWindowKind(entry.kind))
+        .map((entry) => entry.windowKey),
     getBaseTitle: (windowKey) =>
       formatFullWindowBaseTitle(windowKey, source.describeWindowTitle(windowKey)),
     getAllBaseTitles: () => {
@@ -106,7 +114,8 @@ export function installWindowTitleCoordinator(source: WindowTitleSource): {
   coordinator.invalidateBaseTitles()
 
   const unsubscribeWindows = onAppWindowsChanged((event) => {
-    if (event.entry.trust !== 'full') {
+    // The Activity window names itself.
+    if (!isFullAppWindowKind(event.entry.kind)) {
       return
     }
     if (event.type === 'unregistered') {

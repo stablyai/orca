@@ -3,8 +3,9 @@ import './diagnostics/react-commits/react-devtools-commit-hook-shim'
 import './diagnostics/react-commits/react-commit-cascade-observer'
 import './assets/renderer.css'
 
-import { StrictMode } from 'react'
+import { StrictMode, Suspense } from 'react'
 import App from './App'
+import { lazyWithRetry as lazy } from './app-shell/startup/lazy-with-retry'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from './diagnostics/crash-reporting/crash-breadcrumb-recorder'
@@ -21,7 +22,7 @@ import { installOwnerNoticeSound } from './attention/owner-notice-sound'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useTranslate } from './i18n/use-translate'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
-import { isBotWindow } from './lib/workspace/ownership/window-ownership-client'
+import { isActivityWindow, isBotWindow } from './lib/workspace/ownership/window-ownership-client'
 import { SkillWarningPreviewLauncher } from './components/skills/installation/preview/SkillWarningPreviewLauncher'
 import { installBrowserClientPageRenderer } from './components/browser-pane/host-guest/client-pages/browser-client-page-renderer-installation'
 import { registerBrowserClientPageGuestMessageHandler } from './components/browser-pane/host-guest/client-pages/browser-client-page-retained-elements'
@@ -60,6 +61,8 @@ registerBrowserClientPageGuestMessageHandler(handleGuestWindowCloseMessage)
 const browserClientPageRenderer = installBrowserClientPageRenderer()
 import.meta.hot?.dispose(() => browserClientPageRenderer?.dispose())
 
+const ActivityWindowApp = lazy(() => import('./components/activity/window/ActivityWindowApp'))
+
 function recoverMissingRendererRoot(): HTMLElement {
   recordRendererCrashBreadcrumb('renderer_root_missing')
   const body = document.body
@@ -93,8 +96,16 @@ function RendererRoot(): React.JSX.Element {
         'The app shell could not finish rendering. Retry to remount it, or relaunch Orca if the error persists.'
       )}
     >
-      <App />
-      <SkillWarningPreviewLauncher />
+      {isActivityWindow() ? (
+        <Suspense fallback={null}>
+          <ActivityWindowApp />
+        </Suspense>
+      ) : (
+        <>
+          <App />
+          <SkillWarningPreviewLauncher />
+        </>
+      )}
     </RecoverableRenderErrorBoundary>
   )
 }

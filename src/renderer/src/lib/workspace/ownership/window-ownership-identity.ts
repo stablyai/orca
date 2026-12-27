@@ -14,6 +14,7 @@ export function currentWindowKind(): PreloadWindowKind {
     raw === 'project' ||
     raw === 'bot' ||
     raw === 'tab' ||
+    raw === 'activity' ||
     raw === 'dashboard' ||
     raw === 'space'
     ? raw
@@ -34,6 +35,11 @@ export function isBotWindow(): boolean {
 
 export function isTabWindow(): boolean {
   return currentWindowKind() === 'tab'
+}
+
+/** Draws only the Activity list: every workspace belongs to another window. */
+export function isActivityWindow(): boolean {
+  return currentWindowKind() === 'activity'
 }
 
 /** Workspace and tab windows scope their sidebar to one workspace (plus its child lineage) and omit the status bar. */

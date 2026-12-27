@@ -17,7 +17,7 @@ import {
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import {
-  isFullAppWindowKind,
+  isFullTrustAppWindowKind,
   mainWindowWebContents,
   windowOfSender
 } from '../../window/app-window-registry'
@@ -49,7 +49,7 @@ function resolveCoreSenderWindow(sender: WebContents, channel: BackendCoreIpcInv
     return worktreeSenderWindow(sender)
   }
   const entry = windowOfSender(sender)
-  if (entry?.trust !== 'full' || !isFullAppWindowKind(entry.kind)) {
+  if (!entry || !isFullTrustAppWindowKind(entry.kind)) {
     return undefined
   }
   const windowId =

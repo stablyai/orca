@@ -26,6 +26,24 @@ export const WORKSPACE_SPACE_WINDOW_IPC_CHANNELS = [
   'workspaceSpace:publishWindowAnalysis'
 ] as const
 
+export const ACTIVITY_WINDOW_IPC_CHANNELS = [
+  'activityWindow:open',
+  'activityWindow:openAgent'
+] as const
+
+export function registerLazyActivityWindowHandlers(
+  loadNativeSettings: () => Promise<NativeSettingsProjection>,
+  getKeybindings?: () => KeybindingOverrides | undefined
+): void {
+  registerLazyIpcHandleGroup(ACTIVITY_WINDOW_IPC_CHANNELS, async (ipc) => {
+    const [{ registerActivityWindowHandlers }, nativeSettings] = await Promise.all([
+      import('../activity-window-ipc'),
+      loadNativeSettings()
+    ])
+    registerActivityWindowHandlers(nativeSettings, getKeybindings, ipc)
+  })
+}
+
 export function registerLazyWorkspaceSpaceWindowHandlers(
   nativeSettings: NativeSettingsProjection,
   getKeybindings?: () => KeybindingOverrides | undefined
@@ -128,6 +146,14 @@ export function registerLazySecondaryIpcHandlers(
       ipc
     )
   })
+  registerLazyActivityWindowHandlers(
+    async () => {
+      const { createStoreNativeSettingsProjection } =
+        await import('../../core-desktop/native-settings-projection')
+      return createStoreNativeSettingsProjection(store)
+    },
+    () => keybindings?.getOverrides()
+  )
   registerLazyPetWindowHandlers(async () => {
     const { createStoreNativeSettingsProjection } =
       await import('../../core-desktop/native-settings-projection')

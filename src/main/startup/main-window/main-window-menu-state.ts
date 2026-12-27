@@ -167,7 +167,7 @@ export function buildWindowMenuState(): AppWindowMenuState {
     }
   }
   for (const entry of appWindows()) {
-    if (entry.trust !== 'companion') {
+    if (entry.trust !== 'companion' && entry.kind !== 'activity') {
       continue
     }
     secondaryWindows.push({

@@ -21,6 +21,7 @@ export const MAIN_OWNED_UI_KEYS = [
   'windowFullScreen',
   'windowBounds',
   'dashboardPopoutBounds',
+  'activityWindowBounds',
   'petWindowAnchor'
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
@@ -51,6 +52,7 @@ export const MainOwnedUiUpdatesSchema = lazyZodSchema(() => {
       windowFullScreen: z.boolean().optional(),
       windowBounds: bounds.nullable().optional(),
       dashboardPopoutBounds: bounds.nullable().optional(),
+      activityWindowBounds: bounds.nullable().optional(),
       petWindowAnchor: anchor.nullable().optional()
     })
     .strict()

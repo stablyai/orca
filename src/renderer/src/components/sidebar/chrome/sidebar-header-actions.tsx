@@ -1,3 +1,4 @@
+import { ActivityWindowOpenButton } from '@/components/activity/window/ActivityWindowOpenButton'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderPlus, Plus } from 'lucide-react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -183,7 +184,9 @@ export function SidebarHeaderActions({
           />
         )}
       </div>
-      {inboxShowing ? null : (
+      {inboxShowing ? (
+        <ActivityWindowOpenButton />
+      ) : (
         <>
           {/* The activity view lists agents, not projects. */}
           {hideAddProject || agentsViewActive ? null : (

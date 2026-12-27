@@ -7,7 +7,10 @@ import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pendin
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { registerWorktreeActivationIpcBridge } from '@/app-shell/ipc-events/workspace-catalog/worktree-activation-ipc-bridge'
-import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  isActivityWindow,
+  startWindowOwnershipClientSync
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { applyOwnershipSnapshot } from '@/app-shell/window-ownership/arriving-folds'
 import { installWindowOwnershipSelectionSync } from '@/app-shell/window-ownership/window-ownership-selection-sync'
 import { registerWindowOwnershipMovedToast } from '@/app-shell/window-ownership/window-ownership-moved-toast'
@@ -34,6 +37,7 @@ import { createBackgroundSleepingAgentWakeDispatcher } from '@/lib/agent-session
 import { remoteRuntimeTerminalColorPush } from '@/runtime/hosted-terminals/streams/remote-runtime-terminal-color-push'
 import { resetAgentHookCompletionNotificationCoordinators } from '@/components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '@/store/index'
+import { installActivityWindowPublisher } from '@/components/activity/window/activity-window-mirror'
 import { registerAgentStatusIpcBridge } from '@/app-shell/ipc-events/agent-status/agent-status-ipc-bridge'
 import { registerBackgroundWorktreeRemovalBridge } from '@/app-shell/ipc-events/workspace-catalog/background-worktree-removal-bridge'
 import {
@@ -121,6 +125,16 @@ export function installAppLifetimeIpcEvents(): () => void {
       installSharedBotHostCatalog(followSharedHostsInRepoCatalog(useAppStore)),
       installSharedBotHomeCatalog(useAppStore),
       installSharedBotNewChatSwap()
+    )
+  }
+  if (window.api.activityWindow && !isActivityWindow()) {
+    unsubs.push(
+      installActivityWindowPublisher(),
+      window.api.activityWindow.onAgentOpened((target) => {
+        void import('@/components/activity/thread-list/activity-agent-open')
+          .then(({ openActivityAgent }) => openActivityAgent(target))
+          .catch((error: unknown) => console.error('[activity] agent open failed', error))
+      })
     )
   }
   unsubs.push(installBotHostListing(useAppStore, isPairedWebClientWindow()))
@@ -243,17 +257,18 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerAccountSwitchIpcBridges(unsubs)
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)
   registerZoomIpcBridge(unsubs)
-  const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
+  // The Activity window lists the other windows' agents, and they already notify about them.
+  const agentStatusBridge = isActivityWindow() ? null : registerAgentStatusIpcBridge(unsubs)
   const disposeMobileDriverHydration = registerMobileDriverIpcBridge(
     unsubs,
     isRuntimeEnvironmentActive
   )
 
   return () => {
-    agentStatusBridge.disposeAsyncState()
+    agentStatusBridge?.disposeAsyncState()
     disposeMobileDriverHydration()
     unsubscribeRuntimeEnvironmentStore()
-    agentStatusBridge.unsubscribeStore()
+    agentStatusBridge?.unsubscribeStore()
     unsubs.forEach((unsubscribe) => unsubscribe())
     stopDirectSshStateBridge()
     resetAgentHookCompletionNotificationCoordinators()
