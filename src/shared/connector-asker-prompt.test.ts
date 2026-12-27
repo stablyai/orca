@@ -52,3 +52,35 @@ it('labels quoted context with sender name, isolates it in quoted spans, and hid
     }).blocks
   ).toEqual([{ type: 'text', text: 'Can you check this?' }])
 })
+
+it('names a Discord channel, thread or DM as orca discord read takes it', () => {
+  const cases: [string, string][] = [
+    [
+      'discord:710000000000000001:710000000000000002::710000000000000101',
+      'discord:710000000000000001:710000000000000002'
+    ],
+    [
+      'discord:710000000000000001:710000000000000002:710000000000000009:710000000000000101',
+      'discord:710000000000000001:710000000000000002:710000000000000009'
+    ],
+    [
+      'discord:discord.com:710000000000000002::710000000000000101',
+      'discord:discord.com:710000000000000002'
+    ]
+  ]
+  for (const [messageRef, expectedRef] of cases) {
+    const prompt = connectorAskerPrompt('discord', {
+      userId: '710000000000000050',
+      name: 'Sam',
+      role: 'owner',
+      place: { kind: 'channel', id: 'general' },
+      text: 'What was said earlier?',
+      messageRef,
+      context: [{ kind: 'more' }]
+    }).text
+    expect(prompt).toContain(`[Orca: Discord · ${expectedRef} (channel) · from `)
+    expect(prompt).toContain(
+      `[Orca: more was posted in this thread than fits here; read the rest with \`orca discord read ${expectedRef}\`]`
+    )
+  }
+})

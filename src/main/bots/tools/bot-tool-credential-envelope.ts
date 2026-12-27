@@ -2,9 +2,9 @@
 // belongs to, so editing the credentials file can't re-point a value or move it to another tool or bot.
 import { resolve } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
-import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 
 const ENVELOPE_PATTERN = /^(?:sealed|plain):[A-Za-z0-9+/=]*$/
 const Headers = lazyZodSchema(() => z.record(z.string(), z.string()))

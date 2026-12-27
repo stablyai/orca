@@ -1,9 +1,9 @@
 import type { WebContents } from 'electron'
-import type { BrowserMouseModifier } from '../../../../shared/rpc-contract/browser/browser-params'
+import type { BrowserMouseModifier } from '#shared/rpc-contract/browser/browser-params'
 import {
   BROWSER_MOUSE_BUTTONS,
   type BrowserMouseButton
-} from '../../../../shared/browser/browser-mouse-buttons'
+} from '#shared/browser/browser-mouse-buttons'
 export type { BrowserMouseModifier }
 
 type CdpMouseButton = 'left' | 'middle' | 'right'

@@ -188,7 +188,7 @@ export function createSessionPtyRecordsRefresh({
     peekWorkspaces: () => catalog.resolvedWorktrees.peek(),
     listWorkspaces: () => catalog.listResolvedWorktrees(),
     getFolderWorkspace: (folderWorkspaceId) => {
-      const folder = host.store?.getFolderWorkspaces?.().find(({ id }) => id === folderWorkspaceId)
+      const folder = host.store?.getFolderWorkspaces().find(({ id }) => id === folderWorkspaceId)
       return folder ? catalog.folderWorkspaceToResolvedWorktree(folder) : null
     },
     buildWorkspace: (worktreeId) => catalog.worktreeCatalog.fromId(worktreeId),

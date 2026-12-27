@@ -33,6 +33,43 @@ const enum Constants {
   WRITE_BUFFER_LENGTH_THRESHOLD = 50
 }
 
+// Orca: yield to paint and input without Chromium's nested timeout delay. Share one channel across panes.
+class BrowserWriteTimer {
+  private static _channel: MessageChannel | undefined;
+  private static _pending = new Map<number, () => void>();
+  private static _nextId = 0;
+  private _id = 0;
+
+  public cancelAndSet(runner: () => void): void {
+    this.cancel();
+    if (!BrowserWriteTimer._channel) {
+      BrowserWriteTimer._channel = new window.MessageChannel();
+      BrowserWriteTimer._channel.port1.onmessage = ({ data }) => {
+        const callback = BrowserWriteTimer._pending.get(data);
+        BrowserWriteTimer._pending.delete(data);
+        callback?.();
+      };
+    }
+    this._id = ++BrowserWriteTimer._nextId;
+    BrowserWriteTimer._pending.set(this._id, runner);
+    BrowserWriteTimer._channel.port2.postMessage(this._id);
+  }
+
+  public cancel(): void {
+    BrowserWriteTimer._pending.delete(this._id);
+  }
+
+  public dispose(): void {
+    this.cancel();
+    const channel = BrowserWriteTimer._channel;
+    if (channel && BrowserWriteTimer._pending.size === 0) {
+      channel.port1.close();
+      channel.port2.close();
+      BrowserWriteTimer._channel = undefined;
+    }
+  }
+}
+
 export class WriteBuffer extends Disposable {
   private _writeBuffer: (string | Uint8Array)[] = [];
   private _callbacks: ((() => void) | undefined)[] = [];
@@ -44,7 +81,11 @@ export class WriteBuffer extends Disposable {
   // Set while the chunk at _bufferOffset waits on an async parser handler.
   private _isAwaitingAsyncHandler = false;
 
-  private readonly _innerWriteTimer = this._register(new TimeoutTimer());
+  private readonly _innerWriteTimer = this._register(
+    !__HEADLESS_FAST_PATH__ && typeof document !== 'undefined' && typeof window !== 'undefined' &&
+      typeof window.requestAnimationFrame === 'function' && typeof window.MessageChannel === 'function'
+      ? new BrowserWriteTimer() : new TimeoutTimer()
+  );
   private readonly _onWriteParsed = this._register(new Emitter<void>());
   public readonly onWriteParsed = this._onWriteParsed.event;
 

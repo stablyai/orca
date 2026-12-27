@@ -20,6 +20,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { SendToBotMenuItem, TaskStartSplit } from '@/components/bots/send-to-bot/TaskStartSplit'
+import { githubSendTarget } from '@/components/bots/send-to-bot/send-task-to-bot-open'
+import { useBotsEnabled, useHasReachableBot } from '@/lib/bot-catalog'
 import { GitHubUserAvatar } from '@/components/github/github-user-avatar'
 import { parseGitHubItemRepository as parseOwnerRepoFromItemUrl } from '../../../../../shared/github/work-items/work-item-target'
 import { formatRelativeTime, getStateLabel } from '@/components/github/work-item-state-presentation'
@@ -65,6 +68,7 @@ export function PullRequestPageHeader({
   onUseWorkItem: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const intlLocale = useIntlLocale()
   const ownerRepo = parseOwnerRepoFromItemUrl(workItem.url)
   const headBranch = workItem.branchName
@@ -77,6 +81,10 @@ export function PullRequestPageHeader({
   const workspaceActionLabel = hasAttachedWorkspace
     ? t('auto.components.PullRequestPage.a459866967', 'Resume workspace attached to PR')
     : t('auto.components.PullRequestPage.25690a3855', 'Start workspace from PR')
+  const moreActionsLabel = t('bots.sendTask.moreWorkspaceActions', 'More workspace actions')
+  const sendToBot = hasReachableBot ? (
+    <SendToBotMenuItem target={githubSendTarget(workItem, 'detail')} />
+  ) : null
   const canReview =
     (localState === 'open' || localState === 'draft') && /^https?:\/\//i.test(workItem.url)
   const reviewUrl = `${workItem.url.replace(/\/$/, '')}/files`
@@ -149,35 +157,54 @@ export function PullRequestPageHeader({
           </Tooltip>
         ) : null}
         {/* Why: the status strip holds the page's one primary action, so these header actions stay outline. */}
-        <Button
-          type="button"
+        <TaskStartSplit
           variant="outline"
-          size="toolbar"
-          className="@max-lg:hidden"
-          onClick={onOpenOrUsePR}
-          aria-label={workspaceActionLabel}
+          size="icon-toolbar"
+          groupClassName="@max-lg:hidden"
+          menuLabel={moreActionsLabel}
+          menu={sendToBot}
         >
-          <ArrowRight className="size-3.5" />
-          {workspaceLabel}
-        </Button>
-        {/* Why: at narrow widths the label drops; a workspace icon so it cannot read as "next pull request". */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-toolbar"
-              className="hidden @max-lg:inline-flex"
-              onClick={onOpenOrUsePR}
-              aria-label={workspaceActionLabel}
-            >
-              <FolderKanban className="size-4" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
+          <Button
+            type="button"
+            variant="outline"
+            size="toolbar"
+            className="@max-lg:hidden"
+            onClick={onOpenOrUsePR}
+            aria-label={workspaceActionLabel}
+          >
+            <ArrowRight className="size-3.5" />
             {workspaceLabel}
-          </TooltipContent>
-        </Tooltip>
+          </Button>
+        </TaskStartSplit>
+        {/* Why: at narrow widths the label drops; a workspace icon so it cannot read as "next pull request". */}
+        <TaskStartSplit
+          variant="ghost"
+          size="icon-toolbar"
+          className="w-4"
+          groupClassName="hidden @max-lg:flex"
+          surface="quiet"
+          chevronClassName="size-3"
+          menuLabel={moreActionsLabel}
+          menu={sendToBot}
+        >
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-toolbar"
+                className="hidden @max-lg:inline-flex"
+                onClick={onOpenOrUsePR}
+                aria-label={workspaceActionLabel}
+              >
+                <FolderKanban className="size-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={6}>
+              {workspaceLabel}
+            </TooltipContent>
+          </Tooltip>
+        </TaskStartSplit>
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
