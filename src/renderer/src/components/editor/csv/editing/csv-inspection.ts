@@ -4,20 +4,87 @@ import { uiCollator } from '@/i18n/ui-intl-formatters'
 
 const NUMERIC_COLLATION: Intl.CollatorOptions = { numeric: true }
 const PLAIN_NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+// `$1,200.50`, `-$5`, `$-5`, `12%`. A leading 0 (`0,750`) means the comma is a decimal point.
+const FORMATTED_NUMBER = /^([+-]?)([$€£¥]?)([+-]?)((?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)(%?)$/
+// Skips a second parse of text such as `Smith, John`.
+const MAYBE_COMMA_NUMBER = /^[-+$€£¥\d.]*,[-+\d.,e%]*$/i
 export type CsvInspectionSort = { column: number; direction: 'ascending' | 'descending' }
+
+function csvNumber(cell: string): { value: number; unit: string } | null {
+  if (PLAIN_NUMBER.test(cell)) {
+    return { value: Number(cell), unit: '' }
+  }
+  const [, sign, currency, innerSign, digits, percent] = FORMATTED_NUMBER.exec(cell) ?? []
+  return digits && !(sign && innerSign)
+    ? {
+        value: Number(`${sign}${innerSign}${digits.replaceAll(',', '')}`),
+        unit: currency + percent
+      }
+    : null
+}
+
+/** `1.250,50` as `1,250.50`. */
+function swapCsvSeparators(cell: string): string {
+  return cell.replace(/[.,]/g, (mark) => (mark === ',' ? '.' : ','))
+}
+
+/** A numeric cell without rounding: `digits` shifted `scale` places right of the point. */
+function exactAmount(cell: string): { digits: bigint; scale: number } {
+  const [, whole = '', part = '', exponent = '0'] =
+    /(\d*)\.?(\d*)(?:e([+-]?\d+))?$/i.exec(cell.replace(/[,%\s]/g, '')) ?? []
+  const digits = BigInt(whole + part)
+  // Doubles end near e±324; a larger exponent would only build a huge integer.
+  const shift = Math.max(-400, Math.min(400, Number(exponent)))
+  return { digits: /^[^\d.]*-/.test(cell) ? -digits : digits, scale: part.length - shift }
+}
+
+function compareExactly(a: string, b: string): number {
+  if (a === b) {
+    return 0
+  }
+  const [left, right] = [exactAmount(a), exactAmount(b)]
+  const scale = Math.max(left.scale, right.scale)
+  const x = left.digits * 10n ** BigInt(scale - left.scale)
+  const y = right.digits * 10n ** BigInt(scale - right.scale)
+  return x === y ? 0 : x < y ? -1 : 1
+}
 
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
 // Other cells with digits (versions, dates) keep the whole column in collation order.
 function compareNumericColumn(
   rows: readonly string[][],
   column: number,
-  collator: Intl.Collator
+  collator: Intl.Collator,
+  delimiter?: string
 ): ((a: number, b: number) => number) | null {
-  const values = rows.map((row, index) => {
-    const cell = index === 0 ? '' : (row[column] ?? '').trim()
-    return PLAIN_NUMBER.test(cell) ? Number(cell) : cell
+  const units = new Set<string>()
+  const written = rows.map((row, index) => (index === 0 ? '' : (row[column] ?? '').trim()))
+  // One cell that is a number only with a decimal comma (`1,25`) settles how the column is written.
+  const parsed: ReturnType<typeof csvNumber>[] = []
+  const decimalComma = written.some((cell, index) => {
+    if (!MAYBE_COMMA_NUMBER.test(cell)) {
+      return false
+    }
+    parsed[index] = csvNumber(cell)
+    return !parsed[index] && csvNumber(swapCsvSeparators(cell))
+  })
+  const cells = decimalComma ? written.map(swapCsvSeparators) : written
+  const values = cells.map((cell, index) => {
+    // In a file separated by semicolons, `1,500` alone could be 1500 or 1.5.
+    const ambiguous = delimiter === ';' && !decimalComma && cell.includes(',')
+    const number = ambiguous
+      ? null
+      : !decimalComma && index in parsed
+        ? parsed[index]
+        : csvNumber(cell)
+    if (number?.unit) {
+      units.add(number.unit)
+    }
+    return number ? number.value : cell
   })
   if (
+    // Amounts in different units don't compare by number.
+    units.size > 1 ||
     !values.some((value) => typeof value === 'number') ||
     values.some((value) => typeof value === 'string' && /\d/.test(value))
   ) {
@@ -34,10 +101,8 @@ function compareNumericColumn(
       if (left !== right) {
         return left < right ? -1 : 1
       }
-      // Past 2^53 distinct integers share a double, and collation orders negatives by magnitude.
-      return left < -Number.MAX_SAFE_INTEGER
-        ? collator.compare(rows[b]![column]!, rows[a]![column]!)
-        : 0
+      // Long amounts can share a double.
+      return compareExactly(cells[a]!, cells[b]!)
     }
     return ranks[a]! - ranks[b]!
   }
@@ -47,7 +112,8 @@ export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
   sort: CsvInspectionSort | null,
-  intlLocale?: string
+  intlLocale?: string,
+  delimiter?: string
 ): number[] | null {
   if (!filter && !sort) {
     return null
@@ -61,7 +127,7 @@ export function csvInspectionRows(
   }
   if (sort) {
     const collator = uiCollator(NUMERIC_COLLATION, intlLocale)
-    const compareNumbers = compareNumericColumn(rows, sort.column, collator)
+    const compareNumbers = compareNumericColumn(rows, sort.column, collator, delimiter)
     const direction = sort.direction === 'ascending' ? 1 : -1
     result.sort(
       (a, b) =>

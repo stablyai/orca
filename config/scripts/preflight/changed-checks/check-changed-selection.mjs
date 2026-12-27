@@ -60,6 +60,10 @@ const RATCHET_INPUTS = {
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
   'check-host-list-render-ratchet.mjs': ['src/renderer/src/'],
   'check-id-only-store-write-ratchet.mjs': ['src/main/persistence/'],
+  'check-ipc-rpc-twin-ratchet.mjs': [
+    'src/preload/',
+    'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
+  ],
   'check-layout-writer-ratchets.mjs': ['src/main/', 'src/renderer/src/'],
   // Both build the event-loop import graph, so anything that changes graph edges selects them.
   'check-main-blocking-helper-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
@@ -76,6 +80,7 @@ const RATCHET_INPUTS = {
     'mobile/src/',
     'mobile/web-entry/'
   ],
+  'check-older-host-reply-ratchet.mjs': ['src/shared/'],
   'check-react-compiler-compat-ratchet.mjs': ['src/renderer/src/'],
   'check-recurring-timer-ratchet.mjs': [
     'src/main/',
@@ -272,7 +277,7 @@ export const VERIFY_CHECKS = [
     name: 'localization extraction',
     args: [
       'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
-      '--translation-calls-only'
+      '--changed-only'
     ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)
@@ -302,7 +307,8 @@ export const VERIFY_CHECKS = [
       'config/scripts/ci/unit-selection/dependency-graph/ci-unit-files.mjs',
       'config/scripts/node-server/qualification/node-server-test-paths.mjs',
       'tests/playwright.config.ts',
-      'mobile/vitest.config.ts'
+      'mobile/vitest.config.ts',
+      CLONE_RESULT_CACHE
     ],
     matches: (files) =>
       files.some((file) => TEST_FILE.test(file) || /vitest[^/]*\.config/.test(file))
@@ -361,6 +367,7 @@ const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
 
 function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   if (typeof value === 'string') {
+    keys.add(prefix)
     keys.add(prefix.replace(/_(?:zero|one|two|few|many|other)$/, ''))
   } else if (value && typeof value === 'object') {
     for (const [key, child] of Object.entries(value)) {
@@ -472,6 +479,7 @@ const FILE_COUNT_RATCHETS = [
 ]
 const CLONE_CACHED_RATCHETS = [
   ...FILE_COUNT_RATCHETS,
+  'check-mobile-react-compiler-hazard-ratchet.mjs',
   'check-react-compiler-compat-ratchet.mjs',
   'check-unused-export-ratchet.mjs',
   'check-whole-hot-map-selector-ratchet.mjs',
@@ -525,7 +533,7 @@ const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': CLONE_CACHED_RATCHETS,
   'config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs': CLONE_CACHED_RATCHETS,
   'config/scripts/static-analysis/clone-result-cache/cached-file-counts.mjs': FILE_COUNT_RATCHETS,
-  'config/scripts/static-analysis/clone-result-cache/change-stamp.mjs': [
+  'config/scripts/static-analysis/structural-scan/indexed-file-scan.mjs': [
     'check-whole-hot-map-selector-ratchet.mjs',
     'check-zod-prefer-lazy-ratchet.mjs'
   ],

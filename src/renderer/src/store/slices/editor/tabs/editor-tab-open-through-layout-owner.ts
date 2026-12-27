@@ -11,6 +11,7 @@ import {
   isPendingTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { newGroupSplitOf } from '@/runtime/workspace-layout/commands/layout-owner-new-group-split'
+import { resendDroppedDrafts } from '@/lib/workspace/persistence/open-draft-save'
 import type { AppState } from '../../../types'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
@@ -131,6 +132,7 @@ export function openEditorTabThroughLayoutOwner(
       selectDrawnEditorTab(state, worktreeId, shownId, open.selection)
     } finally {
       settle(shownId)
+      resendDroppedDrafts()
     }
   }
   // A tab main already shows under this id is a repeat open: only main's reply names the tab it kept.

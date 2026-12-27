@@ -1,16 +1,16 @@
-import { parseWslUncPath, toLinuxPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import {
   getOpenCodeCliCapabilities,
   type OpenCodeCliCapabilities
-} from '../../../shared/agent-launch/startup/opencode-cli-version'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/startup/opencode-cli-version'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { peekOpenCodeCliVersion, probeOpenCodeCliVersion } from './opencode-cli-version'
 import {
   getAgentLaunchCommandToken,
   getAgentLaunchExecutableName
-} from '../../../shared/agent-launch/startup/agent-command-line-intent'
+} from '#shared/agent-launch/startup/agent-command-line-intent'
 
 export function getOpenCodeLaunchExecutable(
   command: string | undefined,

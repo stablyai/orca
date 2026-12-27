@@ -37,7 +37,7 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const { terminal, timeoutMs } = params
       if (params.for !== 'setup') {
         return {
-          wait: await runtime.waitForTerminal(terminal, {
+          wait: await runtime.parts.input.waitForTerminal(terminal, {
             condition: params.for,
             timeoutMs,
             signal

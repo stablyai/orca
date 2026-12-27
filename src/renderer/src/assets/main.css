@@ -368,7 +368,7 @@
   --chat-strong-mix: 98%;
   --chat-faint-mix: 100%;
   --chat-hint-mix: 72%;
-  --chat-user-mix: 4%;
+  --chat-user-mix: 6%;
   --chat-user-border-mix: 7%;
   --chat-code-mix: 2%;
   --chat-code-base: var(--chat-canvas);
@@ -378,7 +378,7 @@
   --chat-inline-code-fill-mix: 6%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
-  --chat-composer-border-mix: 11%;
+  --chat-composer-border-mix: 14%;
   --chat-selection-mix: 30%;
   --chat-content-max-width: 46rem;
   /* Why: unitless so each markdown surface multiplies it by its own font size; zoom keeps characters per line. */
@@ -573,8 +573,8 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 83%;
-  --chat-hint-mix: 67%;
-  --chat-user-mix: 7%;
+  --chat-hint-mix: 73%;
+  --chat-user-mix: 10%;
   --chat-user-border-mix: 6%;
   --chat-code-mix: 3.5%;
   --chat-code-base: transparent;
@@ -582,9 +582,9 @@
   --chat-inline-code-base: transparent;
   --chat-inline-code-border-mix: 8%;
   --chat-inline-code-fill-mix: 10%;
-  --chat-composer-mix: 4%;
+  --chat-composer-mix: 8%;
   --chat-composer-base: transparent;
-  --chat-composer-border-mix: 9%;
+  --chat-composer-border-mix: 15%;
   --chat-selection-mix: 40%;
   --chat-content-max-width: 46rem;
   --card: #171717;
@@ -3019,7 +3019,7 @@ html.native-shell body > .status-bar-change-notice-card {
   line-height: 24px;
   white-space: nowrap;
   overflow: hidden;
-  cursor: pointer;
+  cursor: default;
 }
 
 /* Why: when the app name sits inside the worktree sidebar header, it should
