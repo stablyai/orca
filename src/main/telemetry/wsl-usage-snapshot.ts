@@ -1,5 +1,8 @@
 // Count distro identities locally; only buckets/booleans reach the telemetry payload.
-import type { WslBridgeHoldReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import type {
+  WslBridgeHoldReason,
+  WslBridgeStaysOnReason
+} from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type {
   WslHostsMovedProjects,
@@ -79,6 +82,7 @@ export type WslUsageSnapshotInput = {
   moveRecords?: readonly WslMoveOrchestratorRecord[] | null
   autoMoveState?: WslMoveAutoMoveState
   bridgeOfflineState?: WslBridgeOfflineState
+  bridgeStaysOnReason?: WslBridgeStaysOnReason | null
   bridgeHoldReasons?: WslBridgeHoldReason[]
   moveState?: WslUsageMoveState
   /** Distros per legacy Codex auth drain outcome this run; null before any drain ran. */
@@ -210,6 +214,7 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
       : {}),
     ...(input.autoMoveState ? { wsl_move_auto_move: input.autoMoveState } : {}),
     ...(input.bridgeOfflineState ? { wsl_bridge_offline: input.bridgeOfflineState } : {}),
+    ...(input.bridgeStaysOnReason ? { wsl_bridge_stays_on_reason: input.bridgeStaysOnReason } : {}),
     ...(input.bridgeHoldReasons?.length
       ? { wsl_bridge_hold_reasons: input.bridgeHoldReasons }
       : {}),

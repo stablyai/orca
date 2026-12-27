@@ -92,6 +92,8 @@ export async function listManagedSkillInstalls(
   stateDirectory: string,
   options?: {
     observeReceipt?: (receipt: SkillInstallReceiptV1) => Promise<{ observedDigest: string } | null>
+    /** Why its files must not be read now; the saved state is listed instead. */
+    uncheckedReceipt?: (receipt: SkillInstallReceiptV1) => Promise<ManagedSkillInstall['unchecked']>
   }
 ): Promise<Omit<ManagedSkillInstall, 'destination'>[]> {
   const receiptsDirectory = join(stateDirectory, 'receipts')
@@ -106,11 +108,14 @@ export async function listManagedSkillInstalls(
       if (!isReceipt(parsed)) {
         return null
       }
-      const observed = options?.observeReceipt
-        ? await options.observeReceipt(parsed).catch(() => null)
-        : await nativeSkillInstallFilesystem
-            .observeSkill(parsed.canonicalPath, parsed.fileModes)
-            .catch(() => null)
+      const unchecked = await options?.uncheckedReceipt?.(parsed)
+      const observed = unchecked
+        ? { observedDigest: parsed.packageDigest }
+        : options?.observeReceipt
+          ? await options.observeReceipt(parsed).catch(() => null)
+          : await nativeSkillInstallFilesystem
+              .observeSkill(parsed.canonicalPath, parsed.fileModes)
+              .catch(() => null)
       return {
         name: basename(parsed.canonicalPath),
         packageId: parsed.packageId,
@@ -121,6 +126,7 @@ export async function listManagedSkillInstalls(
         destinationIdentity: parsed.destinationIdentity,
         installedAt: parsed.installedAt,
         ...(parsed.providers ? { providers: parsed.providers } : {}),
+        ...(unchecked ? { unchecked } : {}),
         state: observed
           ? observed.observedDigest === parsed.packageDigest
             ? 'unchanged'

@@ -1,4 +1,5 @@
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import {
   isAgentForegroundProcess,
   requiresVerifiedForegroundAgent
@@ -27,6 +28,8 @@ export type WorktreeStartupFollowupHost = {
 export type WorktreeStartupFollowupWaitOptions = {
   /** Verified-only acquisition shares the launch's one deadline instead of the 30-attempt cap. */
   deadline?: number
+  /** Reports why the agent never reached the foreground before the wait gave up. */
+  onHold?: (reason: TerminalHoldReason) => void
 }
 
 export async function waitForWorktreeStartupFollowup(
@@ -34,17 +37,26 @@ export async function waitForWorktreeStartupFollowup(
   handle: string,
   agent: TuiAgent,
   signal?: AbortSignal,
-  proof?: { verifiedProcessKey?: string },
+  proof?: { verifiedProcessKey?: string } | ((reason: TerminalHoldReason) => void),
   options: WorktreeStartupFollowupWaitOptions = {}
 ): Promise<string | null> {
+  // Upstream passed onHold in the proof slot; branch callers pass a proof sink plus options.
+  const onHold = typeof proof === 'function' ? proof : options.onHold
+  const proofSink = typeof proof === 'function' ? undefined : proof
+  const fail = (shell = false): null => {
+    onHold?.(shell ? 'launch_foreground_shell' : 'launch_foreground_unknown')
+    return null
+  }
+  const failForForeground = (foreground: string | null): null =>
+    fail(!!foreground?.trim() && isShellProcess(foreground))
   const ptyId = host.getPtyId(handle)
   if (!ptyId) {
-    return null
+    return fail()
   }
   const verifyForeground = requiresVerifiedForegroundAgent(agent)
   // Without an inspector this host can never supply the verified process key.
   if (verifyForeground && typeof host.inspectProcess !== 'function') {
-    return null
+    return fail()
   }
   // Verified-only agents get the normal readiness budget; other agents keep the 30-attempt cap.
   const deadline = verifyForeground
@@ -55,10 +67,15 @@ export async function waitForWorktreeStartupFollowup(
     signal?.aborted === true ||
     (verifyForeground && host.getPtyId(handle) !== ptyId) ||
     (deadline !== undefined && Date.now() >= deadline)
+  const failInvalidWait = (): null =>
+    signal?.aborted === true || (verifyForeground && host.getPtyId(handle) !== ptyId)
+      ? fail()
+      : failForForeground(lastForeground)
+  let lastForeground: string | null = null
   for (let attempt = 0; attempt < FOLLOWUP_ATTEMPTS || deadline !== undefined; attempt += 1) {
     const remaining = deadline === undefined ? undefined : deadline - Date.now()
     if (remaining !== undefined && remaining <= 0) {
-      return null
+      return failForForeground(lastForeground)
     }
     if (attempt > 0) {
       const pause =
@@ -71,8 +88,9 @@ export async function waitForWorktreeStartupFollowup(
     }
     // An abort, elapsed deadline or rebound handle invalidates the wait.
     if (waitInvalid()) {
-      return null
+      return failInvalidWait()
     }
+    lastForeground = null
     try {
       // A slow inspection must not outlive the shared deadline; a late proof is no proof.
       const inspected = verifyForeground
@@ -80,12 +98,13 @@ export async function waitForWorktreeStartupFollowup(
         : null
       // A late, aborted or rebound inspection proves nothing; non-verified reads keep polling.
       if (verifyForeground && waitInvalid()) {
-        return null
+        return failInvalidWait()
       }
       const evidence = readConsistentForegroundEvidence(inspected)
       const foregroundProcess = verifyForeground
         ? (inspected?.foregroundProcess ?? null)
         : await host.getForegroundProcess(ptyId)
+      lastForeground = foregroundProcess
       const processKey = verifyForeground ? verifiedProcessKeyFor(evidence, agent) : undefined
       const matched =
         (isAgentForegroundProcess(foregroundProcess, agent, {
@@ -97,8 +116,8 @@ export async function waitForWorktreeStartupFollowup(
           !isShellProcess(foregroundProcess ?? '') &&
           ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
       if (matched) {
-        if (proof) {
-          proof.verifiedProcessKey = verifyForeground ? processKey : undefined
+        if (proofSink) {
+          proofSink.verifiedProcessKey = verifyForeground ? processKey : undefined
         }
         return ptyId
       }
@@ -106,7 +125,7 @@ export async function waitForWorktreeStartupFollowup(
       // Ignore transient PTY inspection failures and keep polling.
     }
   }
-  return null
+  return failForForeground(lastForeground)
 }
 
 /** Undefined on a failed/absent inspection, which polling may retry; a deadline timeout ends the wait. */

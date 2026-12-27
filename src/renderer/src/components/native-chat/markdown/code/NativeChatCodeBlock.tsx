@@ -74,8 +74,8 @@ export function NativeChatCodeBlock({
       {language ? (
         <div
           className={cn(
-            'flex items-center justify-between px-3',
-            htmlDocument ? 'h-8.5 gap-2' : 'h-7.5'
+            'flex items-center justify-between gap-2 px-3',
+            htmlDocument ? 'h-8.5' : 'h-7.5'
           )}
         >
           {htmlDocument ? (
@@ -89,9 +89,9 @@ export function NativeChatCodeBlock({
               data-code-language={language}
               // Chrome, not the message's words: Find counts what the message says.
               data-native-chat-find-skip
-              className="min-w-0 font-sans text-xs text-chat-foreground-faint"
+              className="min-w-0 truncate font-sans text-xs text-chat-foreground-faint"
             >
-              <span className="truncate">{getCodeFenceLanguageLabel(language)}</span>
+              {getCodeFenceLanguageLabel(language)}
             </span>
           )}
           {code ? <div className="flex shrink-0 items-center gap-0.5">{actions}</div> : null}

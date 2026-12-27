@@ -31,13 +31,13 @@ import { getRuntimeBrowserPageRegistry } from '../../runtime/browser/client-page
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
   hostPagesOnTheCallersComputer,
+  losePageHost,
   openPage,
   ownersSide,
   servePagesHeadless,
   type Rig
 } from './teammate-browser-pages.test-support'
 import { closeClientHostedBrowserPagesForWorktree } from '../../runtime/workspaces/removal/worktree-browser-client-page-close'
-import { retainRuntimeBrowserClientPageRecord } from '../../runtime/browser/client-pages/runtime-browser-client-page-release'
 import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../../runtime/browser-host/leases/browser-host-capability-selection'
 import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import '../../agent-hooks/runtime/hook-status-session-tabs-republish'
@@ -241,7 +241,7 @@ describe('teammate own surfaces', () => {
     const matesPage = await openPage(r, 'mate-desk')
     const page = getRuntimeBrowserPageRegistry(r.runtime).getPage(matesPage)!
     // Their computer goes away, and they close the page from their phone.
-    retainRuntimeBrowserClientPageRecord(r.runtime, matesPage, page.placement)
+    losePageHost(r, page)
     await r.call('mate-phone', 'session.tabs.close', { worktree, tabId: matesPage, reason: 'user' })
     await chatTabCommandsSettled()
     const ownersFrames = await r.subscribe('owner-phone')
@@ -403,7 +403,7 @@ describe('teammate own surfaces', () => {
       const ownersPage = await openPage(r, 'owner-desk')
       const matesPage = await openPage(r, 'mate-desk')
       const page = getRuntimeBrowserPageRegistry(r.runtime).getPage(matesPage)!
-      retainRuntimeBrowserClientPageRecord(r.runtime, matesPage, page.placement)
+      losePageHost(r, page)
       await chatTabCommandsSettled()
       const fresh = await rig({ opened: await physicalReload(r) })
       if (rehydrated) {
@@ -453,7 +453,7 @@ describe('teammate own surfaces', () => {
     await chatTabCommandsSettled()
     expect(pages.pagesOf(K)).toHaveLength(1)
 
-    closeClientHostedBrowserPagesForWorktree(r.runtime, r.workspace)
+    closeClientHostedBrowserPagesForWorktree(r.runtime, r.runtime.parts.browser, r.workspace)
     await chatTabCommandsSettled()
     // Nothing is left for a reused path to bring back, in either list.
     expect(pages.everyPage()).toEqual([])

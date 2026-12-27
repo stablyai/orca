@@ -1,3 +1,4 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
 import {
@@ -44,6 +45,7 @@ export type WorktreeStartupReadinessHost = WorktreeStartupFollowupHost & {
 }
 
 export type StartupFollowupPromptOptions = {
+  onHold?: (reason: TerminalHoldReason) => void
   signal?: AbortSignal
   assertContinuation?: () => void
   manualContinuation?: { unconfirmed: () => void }
@@ -93,7 +95,7 @@ export async function deliverStartupFollowupPrompt(
         agent,
         signal,
         proof,
-        { deadline: readinessDeadline }
+        { deadline: readinessDeadline, onHold: options.onHold }
       )
       if (!returnedPtyId || Date.now() >= readinessDeadline) {
         console.warn(
@@ -141,7 +143,11 @@ export async function deliverStartupFollowupPrompt(
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
     if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
       const proof: { verifiedProcessKey?: string } = {}
-      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal, proof))) {
+      if (
+        !(await waitForWorktreeStartupFollowup(host, handle, agent, signal, proof, {
+          onHold: options.onHold
+        }))
+      ) {
         console.warn(
           '[agent-startup] agent did not come to the front; its prompt was not delivered'
         )

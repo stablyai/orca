@@ -1,4 +1,5 @@
-// The message a Telegram reply points at, as quoted context for the agent.
+// What a Telegram message carries of others' words, as context for the agent: the message it replies
+// to, and a forwarded text.
 import type { Bot } from '#shared/bot-types'
 import { formatConnectorFileLines } from '#shared/connectors/connector-file-line'
 import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
@@ -6,8 +7,18 @@ import { quotedAuthorAccess } from '../local-connectors/sender-role'
 import { displayNameOf, getRealReply, type TelegramBotRef } from './telegram-addressing'
 import type { TelegramMessage } from './telegram-api-types'
 import { telegramTextWithLinks } from './telegram-linked-text'
-import { listTelegramAttachments } from './telegram-media'
+import { hasTelegramAttachments, listTelegramAttachments } from './telegram-media'
 import type { TelegramTrackedThread } from './telegram-state-codec'
+
+/** `text` as its sender's own words, or, when they forwarded it, as a forwarded part beside them:
+ *  Telegram sends a comment on a forward as a message of its own. */
+export const splitForwardedText = (
+  msg: TelegramMessage,
+  text: string
+): { text: string; forwarded: ConnectorContextItem[] } =>
+  msg.forward_origin && (text || hasTelegramAttachments(msg))
+    ? { text: 'Forwarded message.', forwarded: text ? [{ kind: 'forwarded', text }] : [] }
+    : { text, forwarded: [] }
 
 export function quotedTelegramContext(
   botRef: Pick<TelegramBotRef, 'telegramBotId' | 'ownerUserId'>,
