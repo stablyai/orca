@@ -1,8 +1,8 @@
 import { toast } from 'sonner'
-import { applyOrcaAccountAvatarLifecycle } from '../../store/slices/orca-profiles/orca-account-avatar-storage'
-import { useAppStore } from '../../store'
-import { SIGN_IN_FAILED_TOAST_ID } from '../../store/slices/orca-profiles/orca-sign-in-failed-toast-id'
-import { subscribeAppStoreKeys } from '../../store/use-app-store-keys'
+import { applyOrcaAccountAvatarLifecycle } from '@/store/slices/orca-profiles/orca-account-avatar-storage'
+import { useAppStore } from '@/store'
+import { SIGN_IN_FAILED_TOAST_ID } from '@/store/slices/orca-profiles/orca-sign-in-failed-toast-id'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 
 export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
   const api = window.api.orcaProfiles
@@ -25,19 +25,18 @@ export function registerOrcaProfileAuthIpcBridge(unsubs: (() => void)[]): void {
     )
   }
   if (typeof api?.onAvatarLifecycleChanged === 'function') {
-    let ignoreSnapshot = false
+    let disposed = false
     const unsubscribe = api.onAvatarLifecycleChanged((event) => {
-      ignoreSnapshot = true
       void applyOrcaAccountAvatarLifecycle(event)
     })
     unsubs.push(() => {
-      ignoreSnapshot = true
+      disposed = true
       unsubscribe()
     })
     void Promise.resolve()
       .then(() => api.avatarLifecycle())
       .then(async (events) => {
-        if (!ignoreSnapshot) {
+        if (!disposed) {
           await Promise.all(events.map((event) => applyOrcaAccountAvatarLifecycle(event)))
         }
       })

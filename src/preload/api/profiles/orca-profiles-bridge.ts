@@ -25,6 +25,7 @@ export const orcaProfilesApi = {
     return subscribeToIpc(ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL, listener)
   },
   avatarLifecycle: () => ipcRenderer.invoke('orcaProfiles:avatarLifecycle'),
+  canCommitAvatar: (account) => ipcRenderer.invoke('orcaProfiles:canCommitAvatar', account),
   onAvatarLifecycleChanged: (
     callback: (event: OrcaAccountAvatarLifecycle) => void
   ): (() => void) => {

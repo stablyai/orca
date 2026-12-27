@@ -25,6 +25,7 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       authStatus: webOrcaProfileAuthStatus,
       onAuthStatusChanged: () => noopUnsubscribe,
       avatarLifecycle: async () => [],
+      canCommitAvatar: async () => false,
       onAvatarLifecycleChanged: () => noopUnsubscribe,
       onSignInProgressChanged: () => noopUnsubscribe,
       createLocal: () =>

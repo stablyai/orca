@@ -9,18 +9,20 @@ import {
 } from '@/store/slices/orca-profiles/orca-account-avatar-storage'
 
 const KEY = 'orca:account-avatar:["https://cloud.example","user-1"]'
+const OTHER_KEY = 'orca:account-avatar:["https://cloud.example","user-2"]'
 const ORIGINAL = 'data:image/png;base64,original'
 const REPLACEMENT = 'data:image/png;base64,replacement'
 
 function lifecycle(
   generation: number,
   phase: OrcaAccountAvatarLifecycle['phase'],
-  authorityId = 'main-1'
+  authorityId = 'main-1',
+  userId = 'user-1'
 ): OrcaAccountAvatarLifecycle {
   return {
     authorityId,
     generation,
-    account: { signInOrigin: 'https://cloud.example', userId: 'user-1' },
+    account: { signInOrigin: 'https://cloud.example', userId },
     phase
   }
 }
@@ -33,6 +35,10 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'locks', {
     configurable: true,
     value: { request: (_name: string, run: () => unknown) => Promise.resolve().then(run) }
+  })
+  Object.defineProperty(window, 'api', {
+    configurable: true,
+    value: { orcaProfiles: { canCommitAvatar: vi.fn(async () => true) } }
   })
 })
 
@@ -60,6 +66,57 @@ describe('Orca account avatar storage races', () => {
     await applyOrcaAccountAvatarLifecycle(lifecycle(1, 'signed-in', 'main-2'))
     const afterMainRestart = await beginOrcaAccountAvatarWrite(KEY)
     await expect(commitOrcaAccountAvatarWrite(afterMainRestart, ORIGINAL)).resolves.toBe(true)
+  })
+
+  it('merges a multi-account snapshot with a newer live event per account', async () => {
+    await applyOrcaAccountAvatarLifecycle(lifecycle(2, 'signed-in', 'main-1', 'user-2'))
+    await Promise.all([
+      applyOrcaAccountAvatarLifecycle(lifecycle(1, 'signed-out')),
+      applyOrcaAccountAvatarLifecycle(lifecycle(1, 'signed-out', 'main-1', 'user-2'))
+    ])
+
+    const accountA = await beginOrcaAccountAvatarWrite(KEY)
+    const accountB = await beginOrcaAccountAvatarWrite(OTHER_KEY)
+    await expect(commitOrcaAccountAvatarWrite(accountA, ORIGINAL)).resolves.toBe(false)
+    await expect(commitOrcaAccountAvatarWrite(accountB, ORIGINAL)).resolves.toBe(true)
+  })
+
+  it('rejects a commit when main fenced sign-out before the event callback runs', async () => {
+    await applyOrcaAccountAvatarLifecycle(lifecycle(1, 'signed-in', 'gate-main'))
+    const pending = await beginOrcaAccountAvatarWrite(KEY)
+    const gate = vi.fn(async () => false)
+    window.api.orcaProfiles.canCommitAvatar = gate
+
+    await expect(commitOrcaAccountAvatarWrite(pending, REPLACEMENT)).resolves.toBe(false)
+    expect(gate).toHaveBeenCalledWith({
+      signInOrigin: 'https://cloud.example',
+      userId: 'user-1'
+    })
+    expect(readAvatar()).toBeNull()
+  })
+
+  it('fails closed when lifecycle persistence or pending-token cleanup fails', async () => {
+    const storage = localStorage
+    const pending = await beginOrcaAccountAvatarWrite(KEY)
+    vi.stubGlobal('localStorage', {
+      getItem: storage.getItem.bind(storage),
+      setItem: (key: string, value: string) => {
+        if (key.startsWith('orca:account-avatar-lifecycle:')) {
+          throw new Error('quota exceeded')
+        }
+        storage.setItem(key, value)
+      },
+      removeItem: () => {
+        throw new Error('storage unavailable')
+      }
+    })
+    await expect(
+      applyOrcaAccountAvatarLifecycle(lifecycle(1, 'sign-out-started', 'storage-main'))
+    ).rejects.toThrow()
+
+    vi.unstubAllGlobals()
+    await expect(commitOrcaAccountAvatarWrite(pending, REPLACEMENT)).resolves.toBe(false)
+    expect(readAvatar()).toBeNull()
   })
 
   it('supports default restore, failed sign-out retry, storage failure, and normal retry', async () => {

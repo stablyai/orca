@@ -63,7 +63,7 @@ export function getCurrentOrcaProfileAuthStatus(userDataPath: string): OrcaProfi
 export async function connectCurrentOrcaProfile(
   userDataPath: string,
   openBrowser: (url: string) => Promise<void>,
-  mayCommit?: CloudSessionCommitGuards['mayCommit']
+  guards: Pick<CloudSessionCommitGuards, 'mayCommit' | 'onCommitted'> = {}
 ): Promise<ConnectCurrentOrcaProfileResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
@@ -116,7 +116,7 @@ export async function connectCurrentOrcaProfile(
       userDataPath,
       attempt,
       exchange,
-      guards: { mayCommit }
+      guards
     })
     if (outcome.status === 'cancelled') {
       return finish({ status: 'cancelled', auth: getCurrentOrcaProfileAuthStatus(userDataPath) })

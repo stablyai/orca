@@ -1,6 +1,9 @@
 import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
-import type { OrcaAccountAvatarLifecycle } from '#shared/orca-profiles/orca-account-avatar-lifecycle'
+import type {
+  OrcaAccountAvatarIdentity,
+  OrcaAccountAvatarLifecycle
+} from '#shared/orca-profiles/orca-account-avatar-lifecycle'
 import type {
   OrcaCloudSignInProgress,
   OrcaProfileAuthStatus,
@@ -58,6 +61,24 @@ export function registerOrcaProfileHandlers(
   ipcMain.handle('orcaProfiles:avatarLifecycle', (): OrcaAccountAvatarLifecycle[] =>
     orcaAccount.avatarLifecycleSnapshot()
   )
+
+  ipcMain.handle('orcaProfiles:canCommitAvatar', (_event, account: unknown): boolean => {
+    if (
+      !account ||
+      typeof account !== 'object' ||
+      !('userId' in account) ||
+      typeof account.userId !== 'string' ||
+      !('signInOrigin' in account) ||
+      (typeof account.signInOrigin !== 'string' && account.signInOrigin !== null)
+    ) {
+      return false
+    }
+    const identity: OrcaAccountAvatarIdentity = {
+      userId: account.userId,
+      signInOrigin: account.signInOrigin
+    }
+    return orcaAccount.mayCommitAvatar(identity)
+  })
 
   ipcMain.handle('orcaProfiles:signInProgress', (): OrcaCloudSignInProgress | null =>
     getOrcaCloudSignInProgress()

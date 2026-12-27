@@ -58,7 +58,10 @@ vi.mock('../cloud-auth/profile-artifact-cloud-cleanup', async (importOriginal) =
   }
 })
 
-import { commitExchangedCloudSession } from './profile-cloud-session-commit'
+import {
+  commitExchangedCloudSession,
+  type CloudAccountTransition
+} from './profile-cloud-session-commit'
 import {
   beginCloudConnectAttempt,
   isCloudConnectAttemptSuperseded,
@@ -251,37 +254,51 @@ describe('commitExchangedCloudSession', () => {
     ).toBe('pending')
   })
 
-  it('publishes authoritative avatar lifecycle around every sign-out path', async () => {
+  it('keeps the avatar fence through overlapping sign-outs', async () => {
     vi.stubEnv('ORCA_CLOUD_API_URL', 'https://auth.example.test')
     vi.stubEnv('ORCA_CLOUD_CLIENT_ID', 'client-sample')
     const lifecycle: OrcaAccountAvatarLifecycle[] = []
-    const leave = Promise.withResolvers<void>()
-    left.mockImplementationOnce(async () => leave.promise)
+    const firstLeave = Promise.withResolvers<void>()
+    const secondLeave = Promise.withResolvers<void>()
+    left
+      .mockImplementationOnce(async () => firstLeave.promise)
+      .mockImplementationOnce(async () => secondLeave.promise)
     const account = new OrcaAccountService({
       openBrowser: async () => {},
       userDataPath: () => userDataPath,
       hooks: { onAvatarLifecycle: (event) => lifecycle.push(event) }
     })
 
-    const signingOut = account.signOut()
+    const first = account.signOut()
     await vi.waitFor(() => expect(lifecycle).toHaveLength(1))
-    expect(lifecycle[0]).toMatchObject({
-      generation: 2,
-      account: { userId: 'user-a' },
-      phase: 'sign-out-started'
-    })
+    const second = account.signOut()
+    await vi.waitFor(() => expect(lifecycle).toHaveLength(2))
+    const identity = { signInOrigin: 'https://auth.example.test', userId: 'user-a' }
+    expect(account.avatarLifecycleSnapshot()[0]).toMatchObject({ phase: 'sign-out-started' })
+    expect(account.mayCommitAvatar(identity)).toBe(false)
 
-    await commit(exchangeFor('user-b', 'b-token'))
-    leave.resolve()
-    await expect(signingOut).resolves.toMatchObject({
-      status: 'signed-out',
-      auth: { state: 'connected', cloud: { userId: 'user-b' } }
+    firstLeave.resolve()
+    await first
+    expect(account.avatarLifecycleSnapshot()[0]).toMatchObject({ phase: 'sign-out-started' })
+    expect(account.mayCommitAvatar(identity)).toBe(false)
+
+    secondLeave.resolve()
+    await second
+    expect(account.avatarLifecycleSnapshot()[0]).toMatchObject({ phase: 'signed-out' })
+    expect(account.mayCommitAvatar(identity)).toBe(false)
+  })
+
+  it('publishes the outgoing and incoming accounts for a direct replacement', async () => {
+    const transitions: CloudAccountTransition[] = []
+    await commitExchangedCloudSession({
+      config,
+      profileId,
+      userDataPath,
+      attempt: beginCloudConnectAttempt(),
+      exchange: exchangeFor('user-b', 'b-token'),
+      guards: { onCommitted: (transition) => transitions.push(transition) }
     })
-    expect(lifecycle[1]).toMatchObject({
-      generation: 3,
-      account: { userId: 'user-a' },
-      phase: 'signed-out'
-    })
+    expect(transitions).toEqual([{ profileId, currentUserId: 'user-a', nextUserId: 'user-b' }])
   })
 
   it('signs out only the expected account, and leaves a replacement and its services running', async () => {

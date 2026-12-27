@@ -6,6 +6,7 @@ const AVATAR_PREFIX = 'orca:account-avatar:'
 const PENDING_PREFIX = 'orca:account-avatar-pending:'
 const LIFECYCLE_PREFIX = 'orca:account-avatar-lifecycle:'
 const listeners = new Set<() => void>()
+const memoryLifecycle = new Map<string, OrcaAccountAvatarLifecycle>()
 
 export type OrcaAccountAvatarWrite = {
   key: string
@@ -28,6 +29,21 @@ function lifecycleAvatarKey(event: OrcaAccountAvatarLifecycle): string {
   return (
     AVATAR_PREFIX + JSON.stringify([event.account.signInOrigin ?? undefined, event.account.userId])
   )
+}
+
+function avatarIdentityFromKey(key: string): OrcaAccountAvatarLifecycle['account'] | null {
+  try {
+    const value: unknown = JSON.parse(suffix(key))
+    if (
+      Array.isArray(value) &&
+      value.length === 2 &&
+      (typeof value[0] === 'string' || value[0] === null) &&
+      typeof value[1] === 'string'
+    ) {
+      return { signInOrigin: value[0], userId: value[1] }
+    }
+  } catch {}
+  return null
 }
 
 function readLifecycle(key: string): OrcaAccountAvatarLifecycle | null {
@@ -108,16 +124,31 @@ export async function beginOrcaAccountAvatarWrite(key: string): Promise<OrcaAcco
   })
 }
 
+function blocksAvatarWrite(lifecycle: OrcaAccountAvatarLifecycle | null): boolean {
+  return lifecycle?.phase === 'sign-out-started' || lifecycle?.phase === 'signed-out'
+}
+
 export async function commitOrcaAccountAvatarWrite(
   write: OrcaAccountAvatarWrite,
   src: string
 ): Promise<boolean> {
-  return withAvatarLock(write.key, () => {
-    const lifecycle = readLifecycle(write.key)
+  return withAvatarLock(write.key, async () => {
+    const identity = avatarIdentityFromKey(write.key)
     if (
+      !identity ||
       localStorage.getItem(pendingKey(write.key)) !== write.token ||
-      lifecycle?.phase === 'sign-out-started' ||
-      lifecycle?.phase === 'signed-out'
+      blocksAvatarWrite(memoryLifecycle.get(write.key) ?? readLifecycle(write.key))
+    ) {
+      return false
+    }
+    let authorized = false
+    try {
+      authorized = await window.api.orcaProfiles.canCommitAvatar(identity)
+    } catch {}
+    if (
+      !authorized ||
+      localStorage.getItem(pendingKey(write.key)) !== write.token ||
+      blocksAvatarWrite(memoryLifecycle.get(write.key) ?? readLifecycle(write.key))
     ) {
       return false
     }
@@ -132,12 +163,25 @@ export async function applyOrcaAccountAvatarLifecycle(
 ): Promise<void> {
   const key = lifecycleAvatarKey(event)
   await withAvatarLock(key, () => {
-    const current = readLifecycle(key)
+    const current = memoryLifecycle.get(key) ?? readLifecycle(key)
     if (current?.authorityId === event.authorityId && current.generation >= event.generation) {
       return
     }
-    localStorage.setItem(lifecycleKey(key), JSON.stringify(event))
-    localStorage.removeItem(pendingKey(key))
+    memoryLifecycle.set(key, event)
+    let storageError: unknown
+    try {
+      localStorage.removeItem(pendingKey(key))
+    } catch (error) {
+      storageError = error
+    }
+    try {
+      localStorage.setItem(lifecycleKey(key), JSON.stringify(event))
+    } catch (error) {
+      storageError ??= error
+    }
+    if (storageError) {
+      throw storageError
+    }
   })
 }
 

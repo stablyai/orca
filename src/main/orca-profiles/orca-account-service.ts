@@ -86,6 +86,7 @@ export class OrcaAccountService {
   private readonly avatarAuthorityId = createNonSecureContextUuid()
   private avatarGeneration = 0
   private readonly avatarLifecycleByAccount = new Map<string, OrcaAccountAvatarLifecycle>()
+  private readonly avatarSignOutAttempts = new Map<string, Set<string>>()
 
   constructor(ports: OrcaAccountServicePorts) {
     this.openBrowser = ports.openBrowser
@@ -116,6 +117,33 @@ export class OrcaAccountService {
     return links.refusal(transition.nextUserId, transition.currentUserId)
   }
 
+  private signInGuards(
+    onCommitted: () => void
+  ): Pick<CloudSessionCommitGuards, 'mayCommit' | 'onCommitted'> {
+    return {
+      mayCommit: this.mayCommit,
+      onCommitted: (transition) => {
+        onCommitted()
+        this.publishAvatarAccountTransition(transition)
+      }
+    }
+  }
+
+  private publishAvatarAccountTransition(transition: CloudAccountTransition): void {
+    const auth = this.getAuthStatus()
+    const incoming = this.avatarIdentity(auth)
+    if (!incoming) {
+      return
+    }
+    if (transition.currentUserId && transition.currentUserId !== transition.nextUserId) {
+      const outgoing = { signInOrigin: incoming.signInOrigin, userId: transition.currentUserId }
+      this.avatarSignOutAttempts.delete(this.avatarAccountKey(outgoing))
+      this.publishAvatarLifecycle(outgoing, 'signed-out')
+    }
+    this.avatarSignOutAttempts.delete(this.avatarAccountKey(incoming))
+    this.publishAvatarLifecycle(incoming, 'signed-in')
+  }
+
   getAuthStatus(): OrcaProfileAuthStatus {
     return getCurrentOrcaProfileAuthStatus(this.userDataPath())
   }
@@ -124,10 +152,23 @@ export class OrcaAccountService {
     return [...this.avatarLifecycleByAccount.values()]
   }
 
+  mayCommitAvatar(account: OrcaAccountAvatarIdentity): boolean {
+    const auth = this.avatarIdentity(this.getAuthStatus())
+    if (auth?.userId !== account.userId || auth.signInOrigin !== account.signInOrigin) {
+      return false
+    }
+    const lifecycle = this.avatarLifecycleByAccount.get(this.avatarAccountKey(account))
+    return lifecycle?.phase !== 'sign-out-started' && lifecycle?.phase !== 'signed-out'
+  }
+
   private avatarIdentity(auth: OrcaProfileAuthStatus): OrcaAccountAvatarIdentity | null {
     return auth.cloud?.userId
       ? { signInOrigin: auth.signInOrigin ?? null, userId: auth.cloud.userId }
       : null
+  }
+
+  private avatarAccountKey(account: OrcaAccountAvatarIdentity): string {
+    return JSON.stringify(account)
   }
 
   private publishAvatarLifecycle(
@@ -140,9 +181,36 @@ export class OrcaAccountService {
       account,
       phase
     } satisfies OrcaAccountAvatarLifecycle
-    this.avatarLifecycleByAccount.set(JSON.stringify(account), event)
+    this.avatarLifecycleByAccount.set(this.avatarAccountKey(account), event)
     this.hooks.onAvatarLifecycle?.(event)
     return event
+  }
+
+  private beginAvatarSignOut(account: OrcaAccountAvatarIdentity): string {
+    const key = this.avatarAccountKey(account)
+    const token = createNonSecureContextUuid()
+    const attempts = this.avatarSignOutAttempts.get(key) ?? new Set<string>()
+    attempts.add(token)
+    this.avatarSignOutAttempts.set(key, attempts)
+    this.publishAvatarLifecycle(account, 'sign-out-started')
+    return token
+  }
+
+  private settleAvatarSignOut(
+    account: OrcaAccountAvatarIdentity,
+    token: string,
+    phase: 'sign-out-failed' | 'signed-out' | 'signed-in'
+  ): void {
+    const key = this.avatarAccountKey(account)
+    const attempts = this.avatarSignOutAttempts.get(key)
+    if (!attempts?.delete(token)) {
+      return
+    }
+    if (attempts.size > 0) {
+      return
+    }
+    this.avatarSignOutAttempts.delete(key)
+    this.publishAvatarLifecycle(account, phase)
   }
 
   /** What a sign-in's approval page shows before it moves this host to another account: the
@@ -158,15 +226,20 @@ export class OrcaAccountService {
   }
 
   async connect(): Promise<ConnectCurrentOrcaProfileResult> {
+    let committed = false
     const result = await connectCurrentOrcaProfile(
       this.userDataPath(),
       this.openBrowser,
-      this.mayCommit
+      this.signInGuards(() => {
+        committed = true
+      })
     )
     if (result.status === 'connected') {
-      const account = this.avatarIdentity(result.auth)
-      if (account) {
-        this.publishAvatarLifecycle(account, 'signed-in')
+      if (!committed) {
+        const account = this.avatarIdentity(result.auth)
+        if (account) {
+          this.publishAvatarLifecycle(account, 'signed-in')
+        }
       }
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
@@ -182,17 +255,22 @@ export class OrcaAccountService {
     code: OrcaCloudAuthorizationCode,
     guards: Pick<
       CloudSessionCommitGuards,
-      'signal' | 'requireSealedStorage' | 'expectedLinkEpoch'
+      'signal' | 'requireSealedStorage' | 'expectedLinkEpoch' | 'onCommitted'
     > = {}
   ): Promise<ConnectCurrentOrcaProfileResult> {
+    let committed = false
     const result = await signInCurrentOrcaProfileWithCode(this.userDataPath(), config, code, {
       ...guards,
-      mayCommit: this.mayCommit
+      ...this.signInGuards(() => {
+        committed = true
+      })
     })
     if (result.status === 'connected') {
-      const account = this.avatarIdentity(result.auth)
-      if (account) {
-        this.publishAvatarLifecycle(account, 'signed-in')
+      if (!committed) {
+        const account = this.avatarIdentity(result.auth)
+        if (account) {
+          this.publishAvatarLifecycle(account, 'signed-in')
+        }
       }
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
@@ -266,19 +344,18 @@ export class OrcaAccountService {
       return { status: 'account-changed', auth }
     }
     const account = this.avatarIdentity(auth)
-    if (account) {
-      this.publishAvatarLifecycle(account, 'sign-out-started')
-    }
+    const avatarSignOut = account ? this.beginAvatarSignOut(account) : null
     for (const listener of this.signOutListeners) {
       listener()
     }
     this.hooks.onBeforeSignOut?.()
     try {
       const result = await signOutCurrentOrcaProfile(this.userDataPath())
-      if (account) {
+      if (account && avatarSignOut) {
         const current = this.avatarIdentity(result.auth)
-        this.publishAvatarLifecycle(
+        this.settleAvatarSignOut(
           account,
+          avatarSignOut,
           current?.userId === account.userId && current.signInOrigin === account.signInOrigin
             ? 'signed-in'
             : 'signed-out'
@@ -286,8 +363,8 @@ export class OrcaAccountService {
       }
       return result
     } catch (error) {
-      if (account) {
-        this.publishAvatarLifecycle(account, 'sign-out-failed')
+      if (account && avatarSignOut) {
+        this.settleAvatarSignOut(account, avatarSignOut, 'sign-out-failed')
       }
       throw error
     } finally {
