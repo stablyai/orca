@@ -14,21 +14,33 @@ const DEFAULT_COLLECTION = '/org/freedesktop/secrets/aliases/default'
 const PROBE_TIMEOUT_MS = 1500
 type CollectionState = 'unlocked' | 'locked' | 'unavailable'
 
+// SearchItems returns matching object paths in separate unlocked and locked arrays.
+const GDBUS_PATHS = String.raw`(?:@ao \[\]|\[objectpath '(?:\/\w+)+'(?:, '(?:\/\w+)+')*\])`
+const DBUS_SEND_PATHS = String.raw`array \[(?: object path "(?:\/\w+)+")* \]`
+const GDBUS_SEARCH = new RegExp(`^\\(${GDBUS_PATHS}, (${GDBUS_PATHS})\\)$`)
+const DBUS_SEND_SEARCH = new RegExp(`^${DBUS_SEND_PATHS} (${DBUS_SEND_PATHS})$`)
+
 // GLib also resolves TCP and autolaunch transports.
-function probeGlibBus(deadline: number): Promise<CollectionState> {
+function probeGlibBus(deadline: number, application: string): Promise<CollectionState> {
   // A child ignoring SIGTERM can take two more seconds to reap. Do not hold up navigation.
-  return withTimeout(callUnlock(deadline, 'gdbus'), deadline - Date.now(), 'unavailable')
+  return withTimeout(
+    callProbe(deadline, 'gdbus', application),
+    deadline - Date.now(),
+    'unavailable'
+  )
 }
 
-async function callUnlock(
+async function callProbe(
   deadline: number,
-  program: 'gdbus' | 'dbus-send'
+  program: 'gdbus' | 'dbus-send',
+  application: string,
+  member: 'Unlock' | 'SearchItems' = 'Unlock'
 ): Promise<CollectionState> {
   const timeoutMs = deadline - Date.now()
   if (timeoutMs <= 0) {
     return 'unavailable'
   }
-  const method = `${SECRET_SERVICE.interface}.Unlock`
+  const method = `${SECRET_SERVICE.interface}.${member}`
   const args =
     program === 'gdbus'
       ? [
@@ -40,7 +52,7 @@ async function callUnlock(
           SECRET_SERVICE.path,
           '--method',
           method,
-          `['${DEFAULT_COLLECTION}']`
+          member === 'Unlock' ? `['${DEFAULT_COLLECTION}']` : `{'application': '${application}'}`
         ]
       : [
           '--session',
@@ -49,7 +61,9 @@ async function callUnlock(
           `--dest=${SECRET_SERVICE.destination}`,
           SECRET_SERVICE.path,
           method,
-          `array:objpath:${DEFAULT_COLLECTION}`
+          member === 'Unlock'
+            ? `array:objpath:${DEFAULT_COLLECTION}`
+            : `dict:string:string:application,${application}`
         ]
   let result
   try {
@@ -62,34 +76,43 @@ async function callUnlock(
       'code' in error &&
       (error.code === 'ENOENT' || error.code === 'EACCES')
     ) {
-      return callUnlock(deadline, 'dbus-send')
+      return callProbe(deadline, 'dbus-send', application, member)
     }
     return 'unavailable'
   }
-  if (result.code !== 0 || result.timedOut || result.outputTruncated) {
+  if (result.code !== 0 || result.timedOut || result.outputTruncated || deadline <= Date.now()) {
     return 'unavailable'
   }
-  const reply = result.stdout.trim()
+  let reply = result.stdout.trim()
   if (program === 'dbus-send') {
     if (!reply.startsWith('method return ')) {
       return 'unavailable'
     }
-    const body = reply
+    reply = reply
       .slice(reply.indexOf('\n') + 1)
       .trim()
       .replace(/\s+/g, ' ')
-    if (/^array \[ object path "(?:\/[a-zA-Z0-9_]+)+" \] object path "\/"$/.test(body)) {
-      return 'unlocked'
+  }
+  if (member === 'SearchItems') {
+    const locked = (program === 'gdbus' ? GDBUS_SEARCH : DBUS_SEND_SEARCH).exec(reply)?.[1]
+    if (!locked) {
+      return 'unavailable'
+    }
+    return locked === '@ao []' || locked === 'array [ ]' ? 'unlocked' : 'locked'
+  }
+  if (program === 'dbus-send') {
+    if (/^array \[ object path "(?:\/[a-zA-Z0-9_]+)+" \] object path "\/"$/.test(reply)) {
+      return callProbe(deadline, program, application, 'SearchItems')
     }
     return /^array \[ \] object path "\/org\/freedesktop\/secrets\/prompt(?:\/[a-zA-Z0-9_]+)+"$/.test(
-      body
+      reply
     )
       ? 'locked'
       : 'unavailable'
   }
   // A service may return the collection's canonical object path instead of its alias.
   if (/^\(\[objectpath '(?:\/[a-zA-Z0-9_]+)+'\], objectpath '\/'\)$/.test(reply)) {
-    return 'unlocked'
+    return callProbe(deadline, program, application, 'SearchItems')
   }
   return /^\(@ao \[\], objectpath '\/org\/freedesktop\/secrets\/prompt(?:\/[a-zA-Z0-9_]+)+'\)$/.test(
     reply
@@ -99,13 +122,17 @@ async function callUnlock(
 }
 
 // A passwordless collection can report Locked until opened. Never invoke the returned Prompt.
-export async function openDefaultCollectionWithoutPrompt(): Promise<CollectionState> {
+export async function probeApplicationWithoutPrompt(application: string): Promise<CollectionState> {
+  // Pass only names representable verbatim by both command-line dictionary formats.
+  if (!/^[\w .-]+$/.test(application)) {
+    return 'unavailable'
+  }
   const deadline = Date.now() + PROBE_TIMEOUT_MS
   const configured = process.env.DBUS_SESSION_BUS_ADDRESS
   const address = configured ?? ''
   const tcp = address.search(/(?:^|;)(?:nonce-)?tcp:/)
   if (tcp === 0 || /(?:^|;)autolaunch:/.test(address)) {
-    return probeGlibBus(deadline)
+    return probeGlibBus(deadline, application)
   }
   // GLib only falls back to the runtime socket when the address is unset.
   if (configured !== undefined && NO_SESSION_BUS_ADDRESSES.includes(configured)) {
@@ -115,7 +142,7 @@ export async function openDefaultCollectionWithoutPrompt(): Promise<CollectionSt
   const env = tcp < 0 ? process.env : { DBUS_SESSION_BUS_ADDRESS: address.slice(0, tcp + 1) }
   const connection = await openSessionBus(deadline, env).catch(() => null)
   if (!connection) {
-    return tcp > 0 ? probeGlibBus(deadline) : 'unavailable'
+    return tcp > 0 ? probeGlibBus(deadline, application) : 'unavailable'
   }
   try {
     const [items, prompt] = await connection.call({
@@ -128,7 +155,21 @@ export async function openDefaultCollectionWithoutPrompt(): Promise<CollectionSt
     if (dbusString(prompt) !== '/') {
       return 'locked'
     }
-    return dbusStringArray(items).length === 1 ? 'unlocked' : 'unavailable'
+    if (dbusStringArray(items).length !== 1 || deadline <= Date.now()) {
+      return 'unavailable'
+    }
+    // libsecret tries to unlock every matching item, even outside the current default collection.
+    const matches = await connection.call({
+      ...SECRET_SERVICE,
+      member: 'SearchItems',
+      signature: 'a{ss}',
+      body: [[['application', application]]],
+      timeoutMs: deadline - Date.now()
+    })
+    if (matches.length !== 2 || !matches.every(Array.isArray) || deadline <= Date.now()) {
+      return 'unavailable'
+    }
+    return matches[1].length === 0 ? 'unlocked' : 'locked'
   } catch {
     return 'unavailable'
   } finally {

@@ -3,7 +3,7 @@ import { access, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BROWSER_SIDECAR_COOKIE_WARNING } from '#shared/browser/runtime/browser-sidecar-lifetime'
 import { readLinuxBackend } from '../../../host/electron-secret-store'
-import { isBrowserEngineSidecarLaunch } from '../../../runtime/rpc/callers/browser-engine-sidecar-launch'
+import { getBrowserEngineSidecarAppName } from '../../../runtime/rpc/callers/browser-engine-sidecar-launch'
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
 import { getSecretStore, hasSecretStore } from '../../../../shared/secure-storage/secret-store'
 import { writeSecureFile } from '../../../../shared/secure-storage/secure-file'
@@ -106,7 +106,8 @@ let warnedAboutKeyring = false
 function sidecarCookieKeyringFailure(
   retryFailure: boolean
 ): Promise<CookieKeyringIssue | null> | undefined {
-  if (!isBrowserEngineSidecarLaunch() || readLinuxBackend() !== 'gnome_libsecret') {
+  const application = getBrowserEngineSidecarAppName()
+  if (application === undefined || readLinuxBackend() !== 'gnome_libsecret') {
     return
   }
   if (retryFailure && sidecarFailureAt !== undefined) {
@@ -115,7 +116,7 @@ function sidecarCookieKeyringFailure(
   }
   return (sidecarKeyring ??= (async () => {
     const state = await import('../../../linux-secret-service/secret-service-unlock')
-      .then(({ openDefaultCollectionWithoutPrompt }) => openDefaultCollectionWithoutPrompt())
+      .then(({ probeApplicationWithoutPrompt }) => probeApplicationWithoutPrompt(application))
       .catch(() => 'unavailable')
     if (state === 'unlocked') {
       return null
