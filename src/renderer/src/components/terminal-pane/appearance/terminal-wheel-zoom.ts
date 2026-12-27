@@ -65,14 +65,17 @@ export function installTerminalWheelZoom(
     const deltaY = event.ctrlKey ? event.deltaY : event.deltaY / CMD_SCROLL_DAMPING
     // A configured size may lie outside the limits; zoom from there instead of snapping. Clamping as it
     // grows makes reversing at a limit respond at once.
+    const smallest = Math.min(host.minFontSize, startSize)
+    const largest = Math.max(host.maxFontSize, startSize)
     gesture.requestedSize = Math.max(
-      Math.min(host.minFontSize, startSize),
-      Math.min(
-        Math.max(host.maxFontSize, startSize),
-        gesture.requestedSize * getPinchZoomFactor(deltaY, event.deltaMode)
-      )
+      smallest,
+      Math.min(largest, gesture.requestedSize * getPinchZoomFactor(deltaY, event.deltaMode))
     )
-    const size = startSize + Math.round(gesture.requestedSize - startSize)
+    // Rounding from a fractional start can step past a limit.
+    const size = Math.max(
+      smallest,
+      Math.min(largest, startSize + Math.round(gesture.requestedSize - startSize))
+    )
     if (size !== currentSize) {
       gesture.appliedSize = size
       host.setFontSize(pane, size)
