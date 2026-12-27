@@ -142,7 +142,13 @@ export function readThreadMute(
   store: ExternalConversationLinkStore,
   key: ConversationKey
 ):
-  | { botId: string; muted: boolean; leaveLine?: number; slackPlace?: SlackPlace }
+  | {
+      botId: string
+      muted: boolean
+      leaveLine?: number
+      slackPlace?: SlackPlace
+      teamsChannel?: true
+    }
   | 'not_bot'
   | null {
   const link = findLink(store, key)?.link
@@ -154,7 +160,8 @@ export function readThreadMute(
         botId: link.bot.botId,
         muted: link.muted === true,
         ...(link.leaveLine !== undefined ? { leaveLine: link.leaveLine } : {}),
-        ...(link.slackPlace ? { slackPlace: link.slackPlace } : {})
+        ...(link.slackPlace ? { slackPlace: link.slackPlace } : {}),
+        ...(link.teamsChannel ? { teamsChannel: true as const } : {})
       }
     : 'not_bot'
 }
