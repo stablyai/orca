@@ -38,6 +38,7 @@ import {
   subprojectCommitText
 } from '../submodules/submodule-gitlink-oid'
 import { buildSubmoduleInnerDiff, buildSubmodulePointerDiff } from '../submodules/submodule-diff'
+import { getRepoRelativePrefix } from '../mutations/intent-to-add-discard'
 
 type FileDiffOptions = GitDiffReadOptions & { oldPath?: string }
 
@@ -54,6 +55,7 @@ export async function getDiff(
     filePath,
     staged,
     compareAgainstHead,
+    options.stagedInSubmodule === true,
     options.oldPath ?? null,
     ...gitDiffReadOptionsKey(filePath, options)
   ])
@@ -222,6 +224,31 @@ async function currentRenameOptions(
   return entry && entry.type !== 'tree' ? { ...options, oldPath: undefined } : options
 }
 
+async function submoduleCommitRange(
+  worktreePath: string,
+  submodule: string,
+  submoduleWorktreePath: string,
+  staged: boolean,
+  options: FileDiffOptions
+): Promise<{ fromOid: string; toOid: string } | null> {
+  // A staged child row compares its own HEAD and index, even if the parent also staged a pointer.
+  if (staged && options.stagedInSubmodule) {
+    // A deinitialized directory lets Git silently discover the enclosing repository.
+    if (await getRepoRelativePrefix(submoduleWorktreePath, options)) {
+      throw new UnreadableGitBlobError(submodule, 'HEAD')
+    }
+    return null
+  }
+  const fromOid = staged
+    ? await readGitlinkOidFromTree(worktreePath, 'HEAD', submodule, options)
+    : (await readGitlinkOidFromIndex(worktreePath, submodule, options)) ||
+      (await readGitlinkOidFromTree(worktreePath, 'HEAD', submodule, options))
+  const toOid = staged
+    ? await readGitlinkOidFromIndex(worktreePath, submodule, options)
+    : await readWorkingSubmoduleHead(submoduleWorktreePath, options)
+  return fromOid && toOid && fromOid !== toOid ? { fromOid, toOid } : null
+}
+
 async function loadDiff(
   worktreePath: string,
   filePath: string,
@@ -251,15 +278,16 @@ async function loadDiff(
       }
       const innerPath = normalizedFilePath.slice(matchedSubmodule.length + 1)
       const innerOptions = submoduleDiffOptions(worktreePath, matchedSubmodule, options)
-      const fromOid = staged
-        ? await readGitlinkOidFromTree(worktreePath, 'HEAD', matchedSubmodule, options)
-        : (await readGitlinkOidFromIndex(worktreePath, matchedSubmodule, options)) ||
-          (await readGitlinkOidFromTree(worktreePath, 'HEAD', matchedSubmodule, options))
-      const toOid = staged
-        ? await readGitlinkOidFromIndex(worktreePath, matchedSubmodule, options)
-        : await readWorkingSubmoduleHead(submoduleWorktreePath, options)
+      const range = await submoduleCommitRange(
+        worktreePath,
+        matchedSubmodule,
+        submoduleWorktreePath,
+        staged,
+        options
+      )
       // A moved gitlink represents committed changes even when the submodule worktree is clean.
-      if (fromOid && toOid && fromOid !== toOid) {
+      if (range) {
+        const { fromOid, toOid } = range
         return notReusable(
           await buildSubmoduleInnerDiff(
             submoduleWorktreePath,
@@ -280,11 +308,18 @@ async function loadDiff(
           staged,
           compareAgainstHead,
           staged
-            ? await currentRenameOptions(submoduleWorktreePath, 'HEAD', innerPath, innerOptions)
+            ? await currentRenameOptions(submoduleWorktreePath, 'HEAD', innerPath, {
+                ...innerOptions,
+                stagedInSubmodule: undefined
+              })
             : { ...innerOptions, oldPath: undefined }
         )
       )
     }
+  }
+
+  if (staged && options.stagedInSubmodule) {
+    throw new UnreadableGitBlobError(filePath, 'HEAD')
   }
 
   let blobs: [GitBlobReadResult, GitBlobReadResult]

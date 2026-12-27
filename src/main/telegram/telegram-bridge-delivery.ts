@@ -42,7 +42,8 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
   if (isPrivateTelegramChatId(chatId)) {
     return telegramConversationExternalId({ telegramBotId: botId, chatId, kind: 'dm' })
   }
-  if (msg.message_thread_id !== undefined) {
+  const chain = store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+  if (!chain && msg.message_thread_id !== undefined) {
     return (
       store?.findThreadByTopic(botId, chatId, msg.message_thread_id)?.conversationId ??
       telegramConversationExternalId({
@@ -53,7 +54,7 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
       })
     )
   }
-  return store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+  return chain
 }
 
 export async function resolveTelegramCallback(params: {
@@ -214,7 +215,7 @@ export async function deliverTelegramAnswer(p: {
     `${markdownToTelegramHtml(p.markdown)}${footer}`,
     TELEGRAM_MAX_MESSAGE_CHARS
   )
-  const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
+  const messageThreadId = p.target.threadId
   let chatId = p.target.chatId
   let replyId =
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)

@@ -1,6 +1,7 @@
 import { probeLocalExactCommitRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
 import type { RemoteFetchResult } from '../../../runtime/repositories/runtime-remote-fetch-controller'
-import { staleRemoteTrackingBaseWarning } from '../../../runtime/repositories/runtime-remote-tracking-base-fetch'
+import { staleRemoteTrackingBase } from '../../../runtime/repositories/runtime-remote-tracking-base-fetch'
+import type { StaleWorktreeBase } from '#shared/worktree/base-refs/stale-worktree-base'
 import { canCheckoutExistingLocalBranch } from '../worktree-create-branch'
 import {
   findLocalFallbackBase,
@@ -20,7 +21,7 @@ export async function settleLocalCreateBaseAndName(
   { base, refresh }: StartedLocalCreateBase,
   name: LocalCreateName,
   nameAgain: (settledBase: LocalCreateBase) => Promise<LocalCreateName>
-): Promise<{ base: LocalCreateBase; name: LocalCreateName; staleBaseWarning?: string }> {
+): Promise<{ base: LocalCreateBase; name: LocalCreateName; staleBase?: StaleWorktreeBase }> {
   if (!refresh) {
     return { base, name }
   }
@@ -44,13 +45,9 @@ export async function settleLocalCreateBaseAndName(
   return {
     base: settled.base,
     name: settledName,
-    staleBaseWarning: settled.fellBack
+    staleBase: settled.fellBack
       ? undefined
-      : staleRemoteTrackingBaseWarning(
-          settled.result,
-          refresh.base,
-          settledName.checkoutExistingBranch
-        )
+      : staleRemoteTrackingBase(settled.result, refresh.base, settledName.checkoutExistingBranch)
   }
 }
 
