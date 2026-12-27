@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { chmodSync, existsSync } from 'node:fs'
-import { chmod, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { OrcadCandidateProcess } from '../../../../main/managed-server/activation/orcad-foreground-candidate-process'
@@ -21,6 +21,7 @@ import {
   writeOrcadActivationTransaction
 } from '../../../../main/managed-server/orcad-serve-update-runtime'
 import { acquireProfileStateRuntimeAdmission } from '../../../../main/persistence/profile-state/access/profile-state-access'
+import { writeOrcadUpdateFailureNotice } from './serve-orcad-pending-intent'
 import {
   reserveSupervisedProfileState,
   supervisedOrcadRecoveryOptions,
@@ -39,6 +40,35 @@ import {
   STRANDED_SERVER,
   type CandidateProfile
 } from './testing/supervised-orcad-profile-fixture'
+
+/** What the next server reads, once, as it starts. */
+async function failureNotice(profile: CandidateProfile): Promise<unknown> {
+  return existsSync(profile.paths.notice)
+    ? JSON.parse(await readFile(profile.paths.notice, 'utf8'))
+    : null
+}
+
+/** The request a server leaves when it accepts an update. */
+function acceptUpdate(profile: CandidateProfile, incumbentPid: number): Promise<void> {
+  return writeFile(
+    profile.paths.intent,
+    JSON.stringify({
+      schemaVersion: 1,
+      candidateVersion: CANDIDATE,
+      candidateAppVersion: '1.4.301',
+      buildHash: 'feedfacefeedface',
+      fromVersion: '1.4.300',
+      requestedAt: '2026-12-01T00:00:00.000Z',
+      incumbentPid
+    })
+  )
+}
+
+async function exitedPid(): Promise<number> {
+  const child = spawn(process.execPath, ['-e', ''], { stdio: 'ignore' })
+  await once(child, 'exit')
+  return child.pid!
+}
 
 /** The durable state a supervisor killed mid-cutover leaves behind, with a server still holding the profile. */
 async function strandCutover(
@@ -331,6 +361,74 @@ describe.skipIf(process.platform === 'win32')(
         acquireProfileStateRuntimeAdmission(profile.userDataPath).release()
       }
     )
+
+    it('tells the next server that an update cut off after it was accepted failed, whichever step was reached', async () => {
+      // Real pids: one that is gone, as after a kill, and one still running whose supervisor may yet act.
+      const gone = await exitedPid()
+      const failed = { failurePhase: 'install', targetVersion: '1.4.301' }
+
+      const beforeCutover = await createCandidateProfile()
+      await acceptUpdate(beforeCutover, gone)
+      expect(await beforeCutover.select()).toMatchObject({ slot: { version: ACTIVE } })
+      expect(await failureNotice(beforeCutover)).toMatchObject(failed)
+      expect(existsSync(beforeCutover.paths.intent)).toBe(false)
+
+      const duringCutover = await createCandidateProfile()
+      await strandCutover(duringCutover, { changesState: true })
+      expect(await duringCutover.select()).toMatchObject({ slot: { version: ACTIVE } })
+      expect(await failureNotice(duringCutover)).toMatchObject(failed)
+
+      const committed = await createCandidateProfile()
+      await strandCutover(committed, { committed: 'journal-only' })
+      expect(await committed.select()).toMatchObject({ slot: { version: CANDIDATE } })
+      expect(await failureNotice(committed)).toBeNull()
+
+      const stillServing = await createCandidateProfile()
+      await acceptUpdate(stillServing, process.pid)
+      await stillServing.select()
+      expect(await failureNotice(stillServing)).toBeNull()
+      expect(existsSync(stillServing.paths.intent)).toBe(true)
+    })
+
+    it('keeps the exact reason a failed cutover already left, and reports nothing once a manual install reached that version', async () => {
+      const explained = await createCandidateProfile()
+      await strandCutover(explained, { changesState: true })
+      await acceptUpdate(explained, await exitedPid())
+      await writeOrcadUpdateFailureNotice(explained.userDataPath, '1.4.301', 'the disk was full')
+      const lines: string[] = []
+      await explained.select(explained.conn, (line) => lines.push(line))
+      expect(lines.join()).not.toContain('Could not record')
+      expect(await failureNotice(explained)).toMatchObject({ message: 'the disk was full' })
+      expect(existsSync(explained.paths.intent)).toBe(false)
+
+      for (const left of ['cutover', 'request', 'notice'] as const) {
+        const installedByHand = await createCandidateProfile()
+        await writeFile(
+          join(installedByHand.appRoot, 'VERSION'),
+          'orca 1.4.301\norcad 0.1.0+111111111111\nnode 22.14.0\ntarget linux-x64-glibc\n'
+        )
+        if (left === 'cutover') {
+          await strandCutover(installedByHand, { changesState: true })
+        }
+        await (left === 'notice'
+          ? writeOrcadUpdateFailureNotice(installedByHand.userDataPath, '1.4.301', 'it failed')
+          : acceptUpdate(installedByHand, await exitedPid()))
+        expect(await installedByHand.select()).toMatchObject({ kind: 'base', reason: 'newer-base' })
+        expect(await failureNotice(installedByHand)).toBeNull()
+        expect(existsSync(installedByHand.paths.intent)).toBe(false)
+      }
+    })
+
+    it('still starts the previous server when the failure cannot be written down', async () => {
+      const profile = await createCandidateProfile()
+      await strandCutover(profile, { changesState: true })
+      await mkdir(profile.paths.notice)
+      const lines: string[] = []
+      expect(await profile.select(profile.conn, (line) => lines.push(line))).toMatchObject({
+        slot: { version: ACTIVE }
+      })
+      expect(lines.join()).toContain('Could not record that a server update failed')
+    })
 
     it('stops a committed candidate that never heard its commit, then boots the committed slot', async () => {
       const profile = await createCandidateProfile()

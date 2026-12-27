@@ -126,6 +126,16 @@ function text(fields: Map<string, unknown>, key: string, pattern = /\S/u): strin
   return typeof value === 'string' && pattern.test(value) ? value : null
 }
 
+/** Which update a failure notice is about and when it failed; null when it can't be read. */
+export function parseOrcadUpdateFailureNotice(
+  raw: string
+): Pick<OrcadUpdateFailureNotice, 'targetVersion' | 'failedAt'> | null {
+  const fields = parseRecord(raw)
+  const targetVersion = fields && text(fields, 'targetVersion')
+  const failedAt = fields && text(fields, 'failedAt')
+  return targetVersion && failedAt ? { targetVersion, failedAt } : null
+}
+
 export function parseOrcadPendingActivationIntent(
   raw: string
 ): OrcadPendingActivationIntent | null {

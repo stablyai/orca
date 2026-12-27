@@ -297,6 +297,9 @@ async function reconcileOrcadTransaction(
       transaction.operation === 'activate' ? transaction.candidateProcess : undefined,
     failedStart
   })
+  if (recovery.outcome === 'restored' && transaction.operation === 'activate') {
+    await options.onActivationUndone?.(transaction)
+  }
   return recovery.outcome === 'refused'
     ? { ...recovery, ...(launchFailure ? { launchFailure } : {}) }
     : {

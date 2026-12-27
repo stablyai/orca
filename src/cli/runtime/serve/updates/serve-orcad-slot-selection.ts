@@ -30,6 +30,10 @@ import {
   supervisedOrcadRecoveryOptions,
   supervisedOrcadSlotOptions
 } from './serve-orcad-recovery-options'
+import {
+  reportUndoneOrcadActivation,
+  settleOrcadUpdateFailureNotice
+} from './serve-orcad-pending-intent'
 
 export type SupervisedOrcadBoot =
   | {
@@ -68,6 +72,16 @@ export function baseOutranksActiveSlot(
   return (compareActiveToBase(base, record) ?? 0) < 0
 }
 
+/** The next server must say that an accepted update failed, but failing to record it must not keep that server down. */
+async function recordUpdateFailure(
+  options: SupervisedOrcadBootOptions,
+  record: () => Promise<void>
+): Promise<void> {
+  await record().catch((error: unknown) =>
+    options.log?.(`[serve] Could not record that a server update failed: ${errorMessage(error)}`)
+  )
+}
+
 /** Reconciles a journal or fence before anything reads the record; only an undo to the base hashes it. */
 async function recoverInterruptedActivation(
   options: SupervisedOrcadBootOptions,
@@ -75,6 +89,16 @@ async function recoverInterruptedActivation(
 ): Promise<SupervisedOrcadBootBlocked | null> {
   const recovery = await recoverInterruptedOrcadActivation({
     ...supervisedOrcadRecoveryOptions(options),
+    onActivationUndone: async ({ candidateAppVersion, startedAt }) => {
+      if (candidateAppVersion) {
+        await recordUpdateFailure(options, () =>
+          reportUndoneOrcadActivation(options.userDataPath, {
+            candidateAppVersion,
+            startedAt
+          })
+        )
+      }
+    },
     fallbackIncumbent: async (recordBefore) => {
       if (recordBefore.active && !baseOutranksActiveSlot(base, recordBefore)) {
         return null
@@ -208,6 +232,9 @@ export async function selectSupervisedOrcadBoot(
       diagnostic: `The server's activation state could not be read, so nothing was started and no slot was chosen: ${errorMessage(error)} The record, slots and snapshots were left unchanged; repair or remove the record to recover.`
     }
   }
+  await recordUpdateFailure(options, () =>
+    settleOrcadUpdateFailureNotice(options.userDataPath, base.appVersion)
+  )
   if (!record.active) {
     return { kind: 'base', reason: 'no-active-slot' }
   }
