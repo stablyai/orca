@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { realpath, rename, stat, unlink } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { resolveSessionFilePath } from '../../../native-chat/session-file-resolver'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'

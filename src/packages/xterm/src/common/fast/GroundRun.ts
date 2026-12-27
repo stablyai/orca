@@ -5,7 +5,7 @@
 
 import type { IDirtyRowTracker, InputHandler } from '../InputHandler';
 import type { AttributeData } from '../buffer/AttributeData';
-import type { BufferLine } from '../buffer/BufferLine';
+import { type BufferLine, writeAsciiCells } from '../buffer/BufferLine';
 import { EscapeSequenceParser } from '../parser/EscapeSequenceParser';
 import type { IBufferService, ICharsetService, ICoreService, IOptionsService, IUnicodeService } from '../services/Services';
 import type { ICharset } from '../Types';
@@ -97,21 +97,6 @@ function widthsForVersion(version: string): Uint8Array {
     $widthsByVersion.set(version, widths);
   }
   return widths;
-}
-
-function writeAsciiCells(cells: Uint32Array, at: number, data: Uint32Array, start: number, end: number, fg: number, bg: number): number {
-  let i = start;
-  for (; i < end; i++) {
-    const code = data[i];
-    if (code < 0x20 || code > 0x7e) {
-      break;
-    }
-    cells[at] = code | 0x400000;
-    cells[at + 1] = fg;
-    cells[at + 2] = bg;
-    at += 3;
-  }
-  return i - start;
 }
 
 /** Handles plain text and common sequences in one loop; xterm's own path makes several calls per character. */

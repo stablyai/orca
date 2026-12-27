@@ -90,6 +90,13 @@ export function wslMovePauseReasonProps(refusal: WslMoveRefusal): Pick<Props, 'p
     : {}
 }
 
+/** Why a `host_unavailable` host could not be set up or reached; nothing for any other refusal. */
+export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'host_failure'> {
+  return refusal.code === 'wsl_move_host_unavailable'
+    ? { host_failure: refusal.hostFailure ?? 'other' }
+    : {}
+}
+
 /** Why Orca could not prepare a move, from the refusal's code; `none` when it carries none. */
 export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reason'] {
   return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
@@ -132,6 +139,7 @@ export function wslMoveOutcomeProps(
           ? wslMoveResetReason(result.detail)
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
+        ...wslMoveHostFailureProps(result),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }

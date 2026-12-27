@@ -1,19 +1,10 @@
 // Host deletion needs bounded Windows lock retries and unpatched fs for Electron’s .asar handling.
 
 import { getErrorCode } from '../git/worktrees/worktree-operation-options'
-import { parseGitdirMarkerPayload } from '../../shared/git/metadata/gitdir-marker-payload'
+import { readCheckoutMarkerFile } from './checkout-marker-file'
 import { differentCheckoutAtPathError } from '../../shared/worktree/removal/removal'
 import { join, win32 } from 'node:path'
-import {
-  lstat,
-  lstatBigInt,
-  readUtf8File,
-  readdir,
-  rename,
-  rm,
-  rmdir,
-  unlink
-} from './asar-transparent-fs'
+import { lstat, lstatBigInt, readdir, rename, rm, rmdir, unlink } from './asar-transparent-fs'
 import { isWindowsAbsolutePathLike } from '../../shared/file-access/cross-platform-path'
 import { isWslUncPath } from '../../shared/file-access/wsl-paths'
 import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
@@ -223,22 +214,14 @@ async function inspectHostCheckoutMarker(
   if (!entry) {
     return null
   }
-  if (!entry.isFile()) {
-    throw differentCheckoutAtPathError(targetPath)
-  }
-  const contents = await orNullIfMissing(readUtf8File(markerPath))
-  const after = contents === null ? null : await orNullIfMissing(lstatBigInt(markerPath))
-  if (!after) {
+  const marker = await orNullIfMissing(readCheckoutMarkerFile(markerPath, entry))
+  if (!marker) {
     return null
   }
-  const gitdir =
-    after.isFile() && after.dev === entry.dev && after.ino === entry.ino
-      ? parseGitdirMarkerPayload(contents!)
-      : null
-  if (!gitdir) {
+  if (marker.kind !== 'file') {
     throw differentCheckoutAtPathError(targetPath)
   }
-  return { identity: `${gitdir}#${entry.ino}`, dev: entry.dev, ino: entry.ino }
+  return { identity: `${marker.gitdir}#${entry.ino}`, dev: entry.dev, ino: entry.ino }
 }
 
 /** Delete a checkout Git no longer registers, `.git` last, so a failure keeps the link that proves whose folder it is. */

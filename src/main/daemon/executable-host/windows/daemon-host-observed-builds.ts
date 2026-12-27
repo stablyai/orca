@@ -1,4 +1,4 @@
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { DaemonHostSources } from './daemon-host-manifest'
 
 const observedBuilds = new Map<string, { fingerprint: string; entrySourcePath: string }>()

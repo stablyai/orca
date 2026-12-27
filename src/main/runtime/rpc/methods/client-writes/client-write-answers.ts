@@ -13,7 +13,8 @@ const shared: AnswersByRuntime = new WeakMap()
 // Bursts of terminal and automation activity must not displace one another or a lost commit receipt.
 const dedicated = new Map<string, { writes: AnswersByRuntime; refusals: AnswersByRuntime }>([
   ['terminal.send', { writes: new WeakMap(), refusals: new WeakMap() }],
-  ['automation.runNow', { writes: new WeakMap(), refusals: new WeakMap() }]
+  ['automation.runNow', { writes: new WeakMap(), refusals: new WeakMap() }],
+  ['automation.rerun', { writes: new WeakMap(), refusals: new WeakMap() }]
 ])
 
 function answersOf(

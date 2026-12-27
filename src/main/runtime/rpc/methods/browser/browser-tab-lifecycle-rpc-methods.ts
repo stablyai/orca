@@ -22,7 +22,7 @@ function directPhoneHomePage(context: RpcContext): string | undefined {
   ) {
     return undefined
   }
-  return context.runtime.clientUi.readBrowserHomePage()
+  return context.runtime.parts.commands.clientUi.readBrowserHomePage()
 }
 
 export const BROWSER_TAB_LIFECYCLE_METHODS = [

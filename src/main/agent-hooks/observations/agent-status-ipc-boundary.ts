@@ -99,10 +99,7 @@ export function enrichAgentStatusIpcPayload(
   }
   const terminalHandle = runtime.getAgentStatusTerminalHandleForPaneKey(data.paneKey)
   const orchestration = runtime.getAgentStatusOrchestrationContextForPaneKey(data.paneKey)
-  const launchConfig = runtime.parts.launches.getLaunchStatementForPaneKey(
-    data.paneKey,
-    data.agentType
-  )
+  const launchConfig = runtime.parts.launches.getLaunchStatementForPaneKey(data.paneKey, data, true)
   return {
     ...data,
     ...(terminalHandle ? { terminalHandle } : {}),
