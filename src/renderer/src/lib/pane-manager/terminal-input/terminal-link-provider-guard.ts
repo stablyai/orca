@@ -1,6 +1,6 @@
 import type { ILinkProvider, Terminal } from '@xterm/xterm'
 import '@/diagnostics/crash-reporting/crash-diagnostics'
-import { findProseUrlEnd } from '../../../../../shared/text/prose-url-boundary'
+import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 import { recordRendererCrashBreadcrumb } from '../../../diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
