@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { BarChart3 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
@@ -44,6 +45,10 @@ export function StatusBarUsageChangeNoticeCard({
   action?: { label: string; onClick: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
+  const rightAligned = useAppStoreKey(
+    'settings',
+    (settings) => settings?.rightAlignUsageMeters === true
+  )
   const [elapsedNoticeKey, setElapsedNoticeKey] = useState<string | null>(null)
   const anchorRef = useRef<HTMLDivElement>(null)
   const [anchorPosition, setAnchorPosition] = useState<AnchorPosition | null>(null)
@@ -63,6 +68,7 @@ export function StatusBarUsageChangeNoticeCard({
 
   const open = eligible && elapsedNoticeKey === noticeKey
 
+  // Alignment can move the anchor without changing its measured size.
   useLayoutEffect(() => {
     if (!open) {
       setAnchorPosition(null)
@@ -92,7 +98,7 @@ export function StatusBarUsageChangeNoticeCard({
       observer.disconnect()
       window.removeEventListener('resize', update)
     }
-  }, [open])
+  }, [open, rightAligned])
 
   const shown = open && anchorPosition !== null
 
