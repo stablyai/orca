@@ -1,11 +1,11 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { isPathOutsideAllowedDirectoriesError } from '../../../shared/file-access/local-file-access'
-import { resolveAuthorizedPath } from '../../ipc/filesystem/access/filesystem-auth'
+import { resolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import {
   isDeviceNamespacePath,
   isNetworkSharePath
-} from '../../ipc/filesystem/access/automatic-load-path-text'
-import { resolveProjectFolderLinkPath } from '../../ipc/shell/project-folder-link-path'
+} from '../../filesystem/access/automatic-load-path-text'
+import { resolveProjectFolderLinkPath } from '../../filesystem/access/project-folder-link-path'
 import { isWindowsReservedDeviceName } from '../../filesystem/windows-entry-name'
 import { assertWslBridgePathOnline } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'

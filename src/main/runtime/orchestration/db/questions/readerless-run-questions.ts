@@ -20,7 +20,7 @@ export function dropReaderlessRunQuestions(
   runId: string,
   retiredChat?: string
 ): void {
-  const run = db.getRun(runId)
+  const run = db.runs.getRun(runId)
   if (!run || !readerless(run, retiredChat)) {
     return
   }

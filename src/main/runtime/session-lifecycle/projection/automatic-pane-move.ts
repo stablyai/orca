@@ -8,13 +8,14 @@ import type {
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { OrcaRuntimeWithRestartAgentPaneInPlace } from './restart-agent-pane-in-place'
+import type { PaneRestarts } from '../pane-restarts-contract'
 import { AutomaticPaneHolderStore } from './automatic-pane-holders'
 import { startSpan } from '../../../observability/tracer'
 
 export type AutomaticPaneMoveDeps = {
+  readTypedInputRevision?: (ptyId: string) => number
   paneRestartDispatchId?: (paneKey: string) => string | null | undefined
-  capturePaneRestartWorker?: OrcaRuntimeWithRestartAgentPaneInPlace['capturePaneRestartWorker']
+  capturePaneRestartWorker?: (pane: AutomaticSwitchTerminalPane) => PaneRestartWorker
   isSwitchingEnabled: () => boolean
   continuesAfterUsageLimit?: () => boolean
   phaseOf: (paneKey: string) => AgentPhase
@@ -27,8 +28,8 @@ export type AutomaticPaneMoveDeps = {
     pane: AutomaticSwitchTerminalPane
   ) => void
   restartAgentPaneInPlace: (
-    ...args: Required<Parameters<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>>
-  ) => ReturnType<OrcaRuntimeWithRestartAgentPaneInPlace['restartAgentPaneInPlace']>
+    ...args: Required<Parameters<PaneRestarts['restartAgentPaneInPlace']>>
+  ) => ReturnType<PaneRestarts['restartAgentPaneInPlace']>
 }
 
 export type AutomaticPaneMoveResult =
@@ -43,6 +44,7 @@ type MoveOptions = {
   now?: () => number
   isCurrent?: () => boolean
   canContinue?: () => boolean
+  beforeFollowup?: (ptyId: string) => void
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -107,6 +109,8 @@ export class AutomaticPaneMover {
     options?: MoveOptions
   ): Promise<AutomaticPaneMoveResult> {
     const deadline = options?.deadline
+    const { incarnationId, launchToken } = pane.pty
+    const inputRevision = this.deps.readTypedInputRevision?.(pane.pty.ptyId)
     try {
       const target = options?.target !== undefined ? options.target : terminal.hostAccount()
       if (options?.isCurrent && !options.isCurrent()) {
@@ -155,6 +159,8 @@ export class AutomaticPaneMover {
       const revision = terminal.accountRevision?.()
       const sameAccount = () =>
         terminal.accountRevision?.() === revision && terminal.hostAccount() === target
+      const sameLaunch = (current: RuntimePtyWorktreeRecord) =>
+        current.incarnationId === incarnationId && current.launchToken === launchToken
       const canMoveNow = () =>
         enabled() &&
         terminal.resumes &&
@@ -190,22 +196,42 @@ export class AutomaticPaneMover {
                 throw new Error('startup_followup_expired')
               }
             },
-            ...(terminal.continueBeforePaste && {
-              followupBeforePaste: (ptyId) => terminal.continueBeforePaste!(pane, ptyId)
-            })
+            followupBeforePaste: async (ptyId) => {
+              options?.beforeFollowup?.(ptyId)
+              return terminal.continueBeforePaste?.(pane, ptyId)
+            }
           })
         },
         async () => {
           if (!canMoveNow()) {
             return false
           }
-          const check = Promise.resolve(terminal.paneStillMoves?.(pane) ?? true)
-          const result =
-            deadline === undefined
-              ? { ok: true, value: await check }
-              : await awaitWithinDeadline(check, deadline, now)
-          if (!result.ok || !result.value) {
-            return false
+          for (const mode of ['initial', 'retry'] as const) {
+            const check = Promise.resolve(terminal.paneStillMoves?.(pane, mode) ?? true)
+            const result =
+              deadline === undefined
+                ? { ok: true, value: await check }
+                : await awaitWithinDeadline(check, deadline, now)
+            if (!result.ok || result.value === false) {
+              return false
+            }
+            if (result.value === true) {
+              break
+            }
+            // A short-lived member can exit while the process group is being read.
+            if (
+              result.value !== 'foreground_unknown' ||
+              mode === 'retry' ||
+              deadline === undefined ||
+              now() + 100 >= deadline
+            ) {
+              refusal = result.value
+              return false
+            }
+            await new Promise((resolve) => setTimeout(resolve, 100))
+            if (!canMoveNow()) {
+              return false
+            }
           }
           if (await this.deps.readUnsentText?.(pane.pty.ptyId)) {
             refusal = UNSENT_INPUT
@@ -215,7 +241,12 @@ export class AutomaticPaneMover {
         },
         (current) => {
           refusal = this.deps.restartRefusalBeforeStop(current)
-          return refusal === null && canMoveNow()
+          return (
+            refusal === null &&
+            sameLaunch(current) &&
+            this.deps.readTypedInputRevision?.(current.ptyId) === inputRevision &&
+            canMoveNow()
+          )
         }
       )
       if (!result.ok) {

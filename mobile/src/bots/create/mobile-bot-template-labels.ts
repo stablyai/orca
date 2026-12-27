@@ -1,5 +1,5 @@
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { BotTemplateCategory } from '../../../../src/shared/bots/bot-templates'
+import type { BotTemplateCategory } from '../../../../src/shared/bots/create/bot-templates'
 
 /** A template category's name, as the desktop page says it. */
 export function useBotTemplateCategoryLabel(): (category: BotTemplateCategory) => string {

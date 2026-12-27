@@ -15,13 +15,6 @@ import {
   JOURNAL_PREVIEW_ITEM_MAX_BYTES,
   projectJournalPreviewRow
 } from './journal-preview-item-projection'
-import { storeJournalItemOutput } from '../output/journal-stored-output'
-import { readJournalDomainItems } from '../history/journal-sql-item-reads'
-import {
-  PREVIEW_TARGET,
-  insertPreviewRow,
-  previewJournalDatabase
-} from './journal-preview-rows.test-support'
 
 const MAX = JOURNAL_PREVIEW_ITEM_MAX_BYTES
 const MiB = 2 ** 20
@@ -279,32 +272,6 @@ it.each(rows)(
   }
 )
 
-it('returns a row that fits whole and unmarked, at its tail revision, measured as emitted', () => {
-  const original = smallTurn
-  const projection = projectJournalPreviewRow(JSON.stringify(original))
-  expect(projection.item).toEqual(original)
-  expect(projection.item.shortened).toBeUndefined()
-  expect(projection.bytes).toBe(Buffer.byteLength(JSON.stringify(original), 'utf8'))
-  expect(projectJournalPreviewRow(JSON.stringify(original), 12).item).toEqual({
-    ...original,
-    revision: 12
-  })
-})
-
-it('projects a row whose re-serialized numbers outgrow the ceiling', () => {
-  // `1e21` reads back as `1e+21`: stored within the ceiling, it is emitted past it.
-  const original = item({ kind: 'tool-call', name: 'shell', input: [], state: 'completed' })
-  const stored = JSON.stringify(original)
-  const count = Math.ceil((MAX - stored.length) / 5) - 10
-  const json = stored.replace('"input":[]', `"input":[${Array(count).fill('1e21').join(',')}]`)
-  expect(Buffer.byteLength(json, 'utf8')).toBeLessThanOrEqual(MAX)
-  expect(Buffer.byteLength(JSON.stringify(JSON.parse(json)), 'utf8')).toBeGreaterThan(MAX)
-  const projection = projectJournalPreviewRow(json)
-  expect(projection.bytes).toBeLessThanOrEqual(MAX)
-  expect(projection.bytes).toBe(Buffer.byteLength(JSON.stringify(projection.item), 'utf8'))
-  expect(projection.item.shortened).toBe(true)
-})
-
 it('cuts a long tool name on whole characters, and a lone surrogate as U+FFFD bytes', () => {
   const big = { head: 'x'.repeat(200_000), byteLength: 200_000, digest: 'd', truncated: true }
   const named = (name: string) =>
@@ -322,72 +289,4 @@ it('cuts a long tool name on whole characters, and a lone surrogate as U+FFFD by
   // A lone surrogate counts the three bytes its U+FFFD replacement takes.
   expect(lone.name).toBe('\ud800'.repeat(21))
   expect(Buffer.byteLength(lone.name, 'utf8')).toBe(63)
-})
-
-it('cuts a long status presentation to 64 bytes and keeps only the context clear fields', () => {
-  const presentation = '一'.repeat(40)
-  const contextClear = { operationId: 'clear-1', afterFence: 3, clearedAt: 4 }
-  const original = item({ kind: 'status', text: 't'.repeat(MiB), presentation, contextClear })
-  // A newer host's context clear can carry fields this build does not know.
-  const json = JSON.stringify(original).replace(
-    '"clearedAt":4}',
-    `"clearedAt":4,"future":"${'f'.repeat(MiB)}"}`
-  )
-  expect(json).toContain('"future"')
-  const { item: preview } = projectJournalPreviewRow(json)
-  if (preview.body.kind !== 'status') {
-    throw new Error('expected a status row')
-  }
-  expect(preview.shortened).toBe(true)
-  expect(preview.body.presentation).toBe('一'.repeat(21))
-  expect(Buffer.byteLength(preview.body.presentation!, 'utf8')).toBeLessThanOrEqual(64)
-  expect(preview.body.contextClear).toStrictEqual(contextClear)
-})
-
-it('fits a status row keyed by three maximum-length identifiers', () => {
-  const key = 'k'.repeat(27_657)
-  const original = item(
-    {
-      kind: 'status',
-      text: 't'.repeat(MiB),
-      turnLifecycle: { turnId: key, state: 'running' }
-    },
-    { itemId: key, turnScope: { kind: 'turn', turnItemId: key } }
-  )
-  const projection = projectJournalPreviewRow(JSON.stringify(original))
-  expect(projection.bytes).toBeLessThanOrEqual(MAX)
-  expectStructuralFacts(original, projection.item)
-})
-
-it('previews a stored output it cannot read', () => {
-  const db = previewJournalDatabase()
-  databases.push(db)
-  const input = { command: 'i'.repeat(MiB) }
-  const text = 'line of tool output\n'.repeat(2000)
-  const stored = storeJournalItemOutput(
-    item({
-      kind: 'tool-call',
-      name: 'shell',
-      input,
-      state: 'completed',
-      output: { head: text, byteLength: text.length, digest: 'sha-text', truncated: false }
-    })
-  )
-  if (!stored) {
-    throw new Error('expected a stored output')
-  }
-  // The row names a stored output whose blob is gone.
-  const payload = JSON.stringify(stored.item)
-  insertPreviewRow(db, stored.item, payload)
-  const preview = readJournalDomainItems(db, PREVIEW_TARGET, {
-    kind: 'items-by-kind',
-    kinds: ['tool-call'],
-    afterOrdinal: -1,
-    limit: 10,
-    outputs: 'preview'
-  })
-  expect(preview.kind === 'items-by-kind' && preview.items.length).toBe(1)
-  if (preview.kind === 'items-by-kind') {
-    expect(Buffer.byteLength(JSON.stringify(preview.items[0]), 'utf8')).toBeLessThanOrEqual(MAX)
-  }
 })

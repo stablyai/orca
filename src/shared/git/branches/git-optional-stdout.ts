@@ -1,5 +1,9 @@
 import type { GitBranchCleanupExec, GitBranchCleanupExecOptions } from './git-branch-cleanup'
 
+export function exitedWithCode1(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
+}
+
 export async function readOptionalGitStdout(
   runGit: GitBranchCleanupExec,
   argv: string[],

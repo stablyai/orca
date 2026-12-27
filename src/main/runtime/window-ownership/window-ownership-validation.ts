@@ -225,7 +225,9 @@ export function validateWindowClaimRequest(
     }
   }
   if (normalized.kind === 'project') {
-    return ports.catalog.hasProject(normalized.hostId, normalized.repoId)
+    // Main owns no catalog for a paired server, so a miss there is not a removal.
+    return ports.catalog.hasProject(normalized.hostId, normalized.repoId) ||
+      parseRoutableExecutionHostId(normalized.hostId)?.kind === 'runtime'
       ? { ok: true, claim: normalized }
       : { ok: false, code: 'item_not_found' }
   }

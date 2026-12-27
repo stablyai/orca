@@ -6,7 +6,7 @@ import {
   isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource
-} from '../../../../../src/shared/bots/bot-connector-offer'
+} from '../../../../../src/shared/bots/connectors/bot-connector-offer'
 import { useHostBotById, useHostBotsEntry } from '../../../bots/core/host-bot-store'
 import { useBotPanelOpener } from '../../../bots/items/bot-item-open'
 import { botLinearWorkspaces } from '../../../../../src/shared/bot-types'
@@ -125,7 +125,7 @@ export function MobileNativeChatConnectorOfferRow({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const bot = useHostBotById(offer.botId)
-  const answer = useMobileBotOfferAnswer(offer.botId, cardId)
+  const answer = useMobileBotOfferAnswer(offer.botId, cardId, offer.source)
   const clipboard = useClipboardWriter()
   const [copied, setCopied] = useState(false)
   const name = CONNECTOR_OFFER_NAMES[offer.source]

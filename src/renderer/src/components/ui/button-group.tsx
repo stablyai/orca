@@ -12,6 +12,12 @@ const buttonGroupVariants = cva(
           '[&>*:not(:first-child)]:rounded-l-none [&>*:not(:first-child)]:border-l-0 [&>*:not(:last-child)]:rounded-r-none',
         vertical:
           'flex-col [&>*:not(:first-child)]:rounded-t-none [&>*:not(:first-child)]:border-t-0 [&>*:not(:last-child)]:rounded-b-none'
+      },
+      // Borderless icon buttons that read as one control once the pointer is on either.
+      surface: {
+        none: '',
+        quiet: 'rounded-md hover:bg-foreground/10 has-[[data-state=open]]:bg-foreground/10',
+        'quiet-row': 'rounded hover:bg-foreground/10 has-[[data-state=open]]:bg-foreground/10'
       }
     },
     defaultVariants: {
@@ -23,6 +29,7 @@ const buttonGroupVariants = cva(
 function ButtonGroup({
   className,
   orientation,
+  surface,
   ...props
 }: React.ComponentProps<'div'> & VariantProps<typeof buttonGroupVariants>) {
   return (
@@ -30,7 +37,7 @@ function ButtonGroup({
       role="group"
       data-slot="button-group"
       data-orientation={orientation}
-      className={cn(buttonGroupVariants({ orientation }), className)}
+      className={cn(buttonGroupVariants({ orientation, surface }), className)}
       {...props}
     />
   )

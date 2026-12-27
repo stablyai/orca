@@ -1,10 +1,10 @@
 import type { BotHostDown } from '@/lib/bot-host-views'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import {
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/workspace-agent-resolution'
+} from '../../../../../shared/bots/work/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   getWorktreeExecutionHostId,
@@ -100,23 +100,7 @@ function worktreeLabel(worktree: Worktree): string | null {
 export function resolveTabWindowSidebarScope(
   input: ResolveTabWindowSidebarScopeInput
 ): TabWindowSidebarScope {
-  const {
-    tabRef,
-    botsEnabled,
-    bots,
-    groups,
-    botHostListed,
-    botHostListFailed = false,
-    botHostDown,
-    folderWorkspaces,
-    projectGroups,
-    worktrees,
-    repoOf,
-    defaultHostId = LOCAL_EXECUTION_HOST_ID,
-    discoveryCompleted,
-    remembered
-  } = input
-
+  const { tabRef, folderWorkspaces, projectGroups } = input
   if (!tabRef) {
     return { kind: 'pending' }
   }
@@ -126,178 +110,161 @@ export function resolveTabWindowSidebarScope(
 
   const physicalKey = physicalWorkspaceOf(tabRef.workspaceKey)
   const parsedWorkspace = parseWorkspaceKey(physicalKey)
-  const matchingFolder =
+  const folder =
     parsedWorkspace?.type === 'folder'
       ? (folderWorkspaces.find(
-          (folder) =>
-            folder.id === parsedWorkspace.folderWorkspaceId &&
-            getFolderWorkspaceHostId(folder, projectGroups) === tabRef.hostId
+          (candidate) =>
+            candidate.id === parsedWorkspace.folderWorkspaceId &&
+            getFolderWorkspaceHostId(candidate, projectGroups) === tabRef.hostId
         ) ?? null)
       : null
-  const hasVisibleProjectGroup = Boolean(
-    matchingFolder && projectGroups.some((group) => group.id === matchingFolder.projectGroupId)
-  )
+  const source: TabWindowSource = {
+    tabRef,
+    physicalKey,
+    folder,
+    folderIsListed: projectGroups.some((group) => group.id === folder?.projectGroupId)
+  }
 
-  if (botsEnabled && workspaceMayHaveAgent(tabRef.workspaceKey)) {
-    const resolvedAgent = resolveWorkspaceAgent(bots, tabRef.workspaceKey, tabRef.hostId)
-    if (resolvedAgent) {
-      return {
-        kind: 'bot',
-        claim: {
-          kind: 'bot',
-          hostId: resolvedAgent.catalogHostId,
-          homeWorkspaceKey: folderWorkspaceKey(resolvedAgent.agent.folderWorkspaceId),
-          botId: resolvedAgent.agent.id
-        },
-        name: resolvedAgent.agent.name
-      }
-    }
+  if (input.botsEnabled && workspaceMayHaveAgent(tabRef.workspaceKey)) {
+    return resolveBotSource(input, source)
+  }
+  return parsedWorkspace?.type === 'folder'
+    ? resolveFolderSource(input, source)
+    : resolveWorktreeSource(input, tabRef)
+}
 
-    const matchingGroup = groups.find(
-      (group) =>
-        group.hostId === tabRef.hostId &&
-        folderWorkspaceKey(group.folderWorkspaceId) === physicalKey
+type TabWindowSource = {
+  readonly tabRef: WindowWorkspaceRef
+  /** The workspace behind a bot's per-person key. */
+  readonly physicalKey: string
+  readonly folder: FolderWorkspace | null
+  /** The sidebar shows a folder workspace only under a known project group. */
+  readonly folderIsListed: boolean
+}
+
+type UnavailableReason = Extract<TabWindowSidebarScope, { kind: 'unavailable' }>['reason']
+
+function unavailable(reason: UnavailableReason, label: string | null): TabWindowSidebarScope {
+  return { kind: 'unavailable', reason, label }
+}
+
+function botScope(
+  hostId: ExecutionHostId,
+  homeWorkspaceKey: string,
+  botId: string,
+  name: string | null
+): TabWindowSidebarScope {
+  return { kind: 'bot', claim: { kind: 'bot', hostId, homeWorkspaceKey, botId }, name }
+}
+
+function folderScope(folder: FolderWorkspace): TabWindowSidebarScope {
+  return folder.isArchived
+    ? unavailable('workspace-archived', folder.name)
+    : { kind: 'workspace', name: folder.name }
+}
+
+function resolveBotSource(
+  input: ResolveTabWindowSidebarScopeInput,
+  source: TabWindowSource
+): TabWindowSidebarScope {
+  const { remembered } = input
+  const { tabRef, physicalKey, folder } = source
+  const rememberedName = remembered?.name ?? null
+
+  const resolvedAgent = resolveWorkspaceAgent(input.bots, tabRef.workspaceKey, tabRef.hostId)
+  if (resolvedAgent) {
+    const { agent, catalogHostId } = resolvedAgent
+    return botScope(
+      catalogHostId,
+      folderWorkspaceKey(agent.folderWorkspaceId),
+      agent.id,
+      agent.name
     )
-    if (matchingGroup) {
-      return {
-        kind: 'bot',
-        claim: {
-          kind: 'bot',
-          hostId: matchingGroup.hostId,
-          homeWorkspaceKey: physicalKey,
-          botId: matchingGroup.id
-        },
-        name: matchingGroup.name
-      }
-    }
-
-    if (physicalKey !== tabRef.workspaceKey) {
-      if (botHostDown !== null) {
-        return {
-          kind: 'bot',
-          claim: {
-            kind: 'bot',
-            hostId: tabRef.hostId,
-            homeWorkspaceKey: physicalKey,
-            botId: ''
-          },
-          name: remembered?.name ?? null
-        }
-      }
-      if (botHostListFailed) {
-        return {
-          kind: 'unavailable',
-          reason: 'bot-unavailable',
-          label: remembered?.name ?? null
-        }
-      }
-      if (!botHostListed) {
-        return { kind: 'pending' }
-      }
-      return {
-        kind: 'unavailable',
-        reason: 'bot-deleted',
-        label: remembered?.name ?? null
-      }
-    }
-
-    if (matchingFolder && hasVisibleProjectGroup) {
-      return matchingFolder.isArchived
-        ? { kind: 'unavailable', reason: 'workspace-archived', label: matchingFolder.name }
-        : { kind: 'workspace', name: matchingFolder.name }
-    }
-
-    if (botHostDown !== null) {
-      return {
-        kind: 'bot',
-        claim: {
-          kind: 'bot',
-          hostId: tabRef.hostId,
-          homeWorkspaceKey: physicalKey,
-          botId: ''
-        },
-        name: remembered?.name ?? null
-      }
-    }
-    if (botHostListFailed) {
-      return {
-        kind: 'unavailable',
-        reason: 'bot-unavailable',
-        label: remembered?.name ?? matchingFolder?.name ?? null
-      }
-    }
-    if (!botHostListed) {
-      return { kind: 'pending' }
-    }
-    if (remembered?.kind === 'bot') {
-      return {
-        kind: 'unavailable',
-        reason: 'bot-deleted',
-        label: remembered.name
-      }
-    }
-    if (matchingFolder) {
-      return matchingFolder.isArchived
-        ? { kind: 'unavailable', reason: 'workspace-archived', label: matchingFolder.name }
-        : { kind: 'unavailable', reason: 'bot-deleted', label: matchingFolder.name }
-    }
-    if (!discoveryCompleted) {
-      return { kind: 'pending' }
-    }
-    return {
-      kind: 'unavailable',
-      reason: 'workspace-deleted',
-      label: remembered?.name ?? null
-    }
+  }
+  const group = input.groups.find(
+    (candidate) =>
+      candidate.hostId === tabRef.hostId &&
+      folderWorkspaceKey(candidate.folderWorkspaceId) === physicalKey
+  )
+  if (group) {
+    return botScope(group.hostId, physicalKey, group.id, group.name)
   }
 
-  if (parsedWorkspace?.type === 'folder') {
-    if (matchingFolder && hasVisibleProjectGroup) {
-      return matchingFolder.isArchived
-        ? { kind: 'unavailable', reason: 'workspace-archived', label: matchingFolder.name }
-        : { kind: 'workspace', name: matchingFolder.name }
-    }
-    if (matchingFolder?.isArchived) {
-      return { kind: 'unavailable', reason: 'workspace-archived', label: matchingFolder.name }
-    }
-    if (!discoveryCompleted) {
-      return { kind: 'pending' }
-    }
-    return {
-      kind: 'unavailable',
-      reason: 'workspace-deleted',
-      label: remembered?.name ?? matchingFolder?.name ?? null
-    }
+  // A per-person key only ever names a bot's workspace.
+  if (physicalKey !== tabRef.workspaceKey) {
+    return (
+      resolveUnreadableBotHost(input, source, rememberedName) ??
+      unavailable('bot-deleted', rememberedName)
+    )
   }
+  if (folder && source.folderIsListed) {
+    return folderScope(folder)
+  }
+  const unreadable = resolveUnreadableBotHost(input, source, rememberedName ?? folder?.name ?? null)
+  if (unreadable) {
+    return unreadable
+  }
+  if (remembered?.kind === 'bot') {
+    return unavailable('bot-deleted', remembered.name)
+  }
+  if (folder) {
+    return unavailable(folder.isArchived ? 'workspace-archived' : 'bot-deleted', folder.name)
+  }
+  return input.discoveryCompleted
+    ? unavailable('workspace-deleted', rememberedName)
+    : { kind: 'pending' }
+}
 
-  const matchingWorktree =
-    worktrees.find(
-      (worktree) =>
-        worktree.id === tabRef.workspaceKey &&
-        getWorktreeExecutionHostId(worktree, repoOf(worktree), defaultHostId) === tabRef.hostId
-    ) ?? null
+/** Null once the bot host's catalog was read, so a missing bot really is gone. */
+function resolveUnreadableBotHost(
+  { botHostDown, botHostListed, botHostListFailed, remembered }: ResolveTabWindowSidebarScopeInput,
+  { tabRef, physicalKey }: TabWindowSource,
+  unavailableLabel: string | null
+): TabWindowSidebarScope | null {
+  if (botHostDown !== null) {
+    return botScope(tabRef.hostId, physicalKey, '', remembered?.name ?? null)
+  }
+  if (botHostListFailed) {
+    return unavailable('bot-unavailable', unavailableLabel)
+  }
+  return botHostListed ? null : { kind: 'pending' }
+}
 
-  if (matchingWorktree) {
-    const label = worktreeLabel(matchingWorktree)
-    if (matchingWorktree.isArchived) {
-      return { kind: 'unavailable', reason: 'workspace-archived', label }
-    }
-    if (isWorktreeRetiredByRemoval(matchingWorktree)) {
-      return {
-        kind: 'unavailable',
-        reason: 'workspace-deleted',
-        label: label ?? remembered?.name ?? null
-      }
-    }
-    return { kind: 'workspace', name: label }
+function resolveFolderSource(
+  { discoveryCompleted, remembered }: ResolveTabWindowSidebarScopeInput,
+  { folder, folderIsListed }: TabWindowSource
+): TabWindowSidebarScope {
+  if (folder && (folderIsListed || folder.isArchived)) {
+    return folderScope(folder)
   }
+  return discoveryCompleted
+    ? unavailable('workspace-deleted', remembered?.name ?? folder?.name ?? null)
+    : { kind: 'pending' }
+}
 
-  if (!discoveryCompleted) {
-    return { kind: 'pending' }
+function resolveWorktreeSource(
+  input: ResolveTabWindowSidebarScopeInput,
+  tabRef: WindowWorkspaceRef
+): TabWindowSidebarScope {
+  const { repoOf, defaultHostId = LOCAL_EXECUTION_HOST_ID, remembered } = input
+  const worktree = input.worktrees.find(
+    (candidate) =>
+      candidate.id === tabRef.workspaceKey &&
+      getWorktreeExecutionHostId(candidate, repoOf(candidate), defaultHostId) === tabRef.hostId
+  )
+  if (worktree) {
+    const label = worktreeLabel(worktree)
+    if (worktree.isArchived) {
+      return unavailable('workspace-archived', label)
+    }
+    return isWorktreeRetiredByRemoval(worktree)
+      ? unavailable('workspace-deleted', label ?? remembered?.name ?? null)
+      : { kind: 'workspace', name: label }
   }
-  return {
-    kind: 'unavailable',
-    reason: 'workspace-deleted',
-    label: remembered?.name ?? fallbackLabelFromWorktreeKey(tabRef.workspaceKey)
-  }
+  return input.discoveryCompleted
+    ? unavailable(
+        'workspace-deleted',
+        remembered?.name ?? fallbackLabelFromWorktreeKey(tabRef.workspaceKey)
+      )
+    : { kind: 'pending' }
 }

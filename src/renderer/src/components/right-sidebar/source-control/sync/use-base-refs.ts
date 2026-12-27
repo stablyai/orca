@@ -65,7 +65,7 @@ export function useSourceControlBaseRefs({
     repoBaseRef: normalizedRepoBaseRef,
     defaultBaseRef,
     compareAgainstUpstream: settings?.sourceControlCompareAgainstUpstream ?? false,
-    upstreamName: remoteStatus?.upstreamName ?? null
+    upstreamName: remoteStatus?.hasUpstream ? (remoteStatus.upstreamName ?? null) : null
   })
   // Above the memo below: React Compiler treats a later call as able to change the memo's deps.
   const pickerBaseRef = resolveSourceControlPickerBaseRef({

@@ -93,6 +93,15 @@ export const nativeChatEventSchemas = {
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema
 } as const
 
+export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>
+  z
+    .object({
+      panel: z.enum(['bot', 'group']),
+      result: z.enum(['shown', 'missing', 'forbidden', 'member_removed', 'offline', 'read_failed'])
+    })
+    .strict()
+)
+
 export const telemetryOptedInSchema = lazyZodSchema(() =>
   z.object({ via: optInViaSchema }).strict()
 )

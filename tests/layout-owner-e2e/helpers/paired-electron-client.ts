@@ -10,27 +10,30 @@ import {
 } from '@stablyai/playwright-test'
 
 import type { ContextualTourId } from '../../../src/shared/feature-education/contextual-tours/contextual-tours'
-import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
-import { getOrcaElectronLaunchArgs } from './electron-launch-args'
+import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
+import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
 import { installMainStartedPaneSpawnOracle } from './main-started-pane-spawn-oracle'
 import { runWithOracleCleanCheck, watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
-} from './electron-home-isolation'
-import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
+} from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
+import { retryTransientMainEvaluate } from '../../e2e/desktop/electron-fixtures/electron-main-evaluate-retry'
 import { forwardElectronProcessLogs } from './orca-app'
 import {
   replaceRuntimePairingInPlace,
   type SameIdPairingReplacement
-} from './nested-runtime-same-id-pairing'
-import { createPairedWebClientUrl, type PairedWebClientOptions } from './paired-web-client-url'
+} from '../../e2e/remote/paired-runtime/client-hosts/nested-runtime-same-id-pairing'
+import {
+  createPairedWebClientUrl,
+  type PairedWebClientOptions
+} from '../../e2e/remote/paired-runtime/client-hosts/paired-web-client-url'
 import { selectPairedRuntimeEnvironment } from './paired-client-runtime-environment'
 
 export { rePairPairedElectronClient } from './paired-client-runtime-environment'
 
-export type { SameIdPairingReplacement } from './nested-runtime-same-id-pairing'
+export type { SameIdPairingReplacement } from '../../e2e/remote/paired-runtime/client-hosts/nested-runtime-same-id-pairing'
 
 export type PairedElectronClient = {
   app: ElectronApplication

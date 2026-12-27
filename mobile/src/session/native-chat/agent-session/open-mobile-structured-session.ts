@@ -1,5 +1,5 @@
 import type { ExpectedRuntimeSource } from '../../../../../src/shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { BotLinkOpenTarget } from '../../../../../src/shared/bots/bot-link-open-target'
+import type { BotLinkOpenTarget } from '../../../../../src/shared/bots/links/bot-link-open-target'
 import {
   openStructuredAgentSession,
   structuredSessionOpenFailure,
@@ -23,7 +23,7 @@ import {
   groupRoomOfMemberSession,
   type MobileGroupRoomTarget
 } from './mobile-group-member-room'
-import { isBotGroupMemberSession } from '../../../../../src/shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../src/shared/bots/groups/bot-group'
 import { readWhileBotLinkConnected } from '../../../bots/links/bot-link-connection-read'
 import type { SendRequestOptions } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { chatPaneKey } from '../../../../../src/shared/agent-session/view/chat-pane-address'

@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
-import { CSV_RECORD_BYTES } from '../../document/csv-byte-index'
-import { mutateCsvTextDocument, parseCsvTextDocument } from '../../document/csv-text-document'
+import { CSV_RECORD_BYTES } from '@/lib/editor/csv/csv-byte-index'
+import { mutateCsvTextDocument, parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { copyCsvSelection, pasteCsvSelection } from './csv-cell-clipboard'
 
 const rows = [['name'], ['Smith, John'], ['']]
