@@ -1,14 +1,19 @@
-import { requestJsonPageAtBase } from './api-request'
+import { requestJsonAtBase, requestJsonPageAtBase } from './api-request'
 import { matchesBranch } from './pull-request-head-ownership'
 import { mapGiteaPullRequestState, type RawGiteaPullRequest } from './pull-request-mappers'
 import { scanGiteaPullRequests, type GiteaPullRequestScanResult } from './pull-request-scan-cache'
 
 // Forgejo loads reviewers per listed PR, and one reused branch name can carry many PRs.
 const HEAD_FILTER_LIMIT = 5
-const IGNORED_FILTER_RETRY_MS = 6 * 60 * 60_000
-const FAILED_FILTER_RETRY_MS = 5 * 60_000
+const FIRST_FORGEJO_MAJOR_WITH_HEAD_FILTER = 16
+const SERVER_VERSION_TTL_MS = 6 * 60 * 60_000
+const FAILED_READ_RETRY_MS = 5 * 60_000
 
-// Keyed by server when it ignores the filter, by repository when the request failed.
+type HeadFilterSupport = { isSupported: Promise<boolean>; expiresAt: number }
+
+// Keyed by server.
+const supportByApiBase = new Map<string, HeadFilterSupport>()
+// Keyed by repository, whose filtered listing failed or named another branch.
 const filterUnusableUntil = new Map<string, number>()
 const firstReads = new Map<string, Promise<unknown>>()
 
@@ -17,6 +22,32 @@ type HeadFilterTarget = {
   pullsPath: string
   scanKey: string
   branchName: string
+}
+
+/** Forgejo reports `16.0.1+gitea-1.22.0`; Gitea never has the suffix. */
+function isForgejoWithHeadFilter(version: string): boolean {
+  const major = /^(\d+)\..*\+gitea-/.exec(version)?.[1]
+  return major !== undefined && Number(major) >= FIRST_FORGEJO_MAJOR_WITH_HEAD_FILTER
+}
+
+function supportsHeadFilter(apiBase: string): Promise<boolean> {
+  const known = supportByApiBase.get(apiBase)
+  if (known && Date.now() < known.expiresAt) {
+    return known.isSupported
+  }
+  const readVersion = async (): Promise<boolean> => {
+    const reply = await requestJsonAtBase<{ version?: unknown }>(apiBase, '/version').catch(
+      () => null
+    )
+    const version = reply?.version
+    const isRead = typeof version === 'string'
+    support.expiresAt = Date.now() + (isRead ? SERVER_VERSION_TTL_MS : FAILED_READ_RETRY_MS)
+    return isRead && isForgejoWithHeadFilter(version)
+  }
+  // Writes only to its own entry, so a read from before new credentials cannot answer after them.
+  const support: HeadFilterSupport = { isSupported: readVersion(), expiresAt: Infinity }
+  supportByApiBase.set(apiBase, support)
+  return support.isSupported
 }
 
 async function requestPullRequestsByHead(
@@ -34,46 +65,49 @@ async function requestPullRequestsByHead(
     HEAD_FILTER_LIMIT,
     1
   )
-  if (result.status === 'failed') {
-    filterUnusableUntil.set(scanKey, Date.now() + FAILED_FILTER_RETRY_MS)
-    return null
-  }
-  if (result.pullRequests.some((raw) => !matchesBranch(raw, branchName))) {
-    filterUnusableUntil.set(apiBase, Date.now() + IGNORED_FILTER_RETRY_MS)
+  if (
+    result.status === 'failed' ||
+    result.pullRequests.some((raw) => !matchesBranch(raw, branchName))
+  ) {
+    filterUnusableUntil.set(scanKey, Date.now() + FAILED_READ_RETRY_MS)
     return null
   }
   return result
-}
-
-function isFilterUnusable({ apiBase, scanKey }: HeadFilterTarget): boolean {
-  return [apiBase, scanKey].some((key) => Date.now() < (filterUnusableUntil.get(key) ?? 0))
 }
 
 async function readPullRequestsByHead(
   target: HeadFilterTarget,
   state: 'open' | 'all'
 ): Promise<GiteaPullRequestScanResult | null> {
-  const { apiBase } = target
-  // One lookup finds out whether a server filters; a burst of cards must not each pay for that.
-  const firstRead = firstReads.get(apiBase)
+  const { apiBase, scanKey } = target
+  if (!(await supportsHeadFilter(apiBase))) {
+    return null
+  }
+  // One lookup finds out whether the filter fails; a burst of cards must not each pay for that.
+  const firstRead = firstReads.get(scanKey)
   if (firstRead) {
     await firstRead
   }
-  if (isFilterUnusable(target)) {
+  if (Date.now() < (filterUnusableUntil.get(scanKey) ?? 0)) {
     return null
   }
   const read = requestPullRequestsByHead(target, state)
-  if (!firstRead) {
-    firstReads.set(
-      apiBase,
-      read.catch(() => null)
-    )
+  if (firstRead) {
+    return read
   }
-  return read
+  const settled = read.catch(() => null)
+  firstReads.set(scanKey, settled)
+  try {
+    return await read
+  } finally {
+    if (firstReads.get(scanKey) === settled) {
+      firstReads.delete(scanKey)
+    }
+  }
 }
 
 /**
- * Forgejo 16+ filters listings by `head`; Gitea and older Forgejo ignore it.
+ * Asks Forgejo 16+ alone: older Forgejo ignores `head`, and Gitea's own filter leaves out fork PRs.
  * Undefined means only the repository scan can answer, null that the branch has no current PR.
  */
 export async function findPullRequestByHeadFilter(
@@ -105,6 +139,7 @@ export async function findPullRequestByHeadFilter(
 }
 
 export function forgetGiteaHeadFilterSupport(): void {
+  supportByApiBase.clear()
   filterUnusableUntil.clear()
   firstReads.clear()
 }

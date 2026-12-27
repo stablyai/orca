@@ -20,7 +20,9 @@ const { repo } = vi.hoisted(() => ({
 }))
 
 vi.mock('../github/client/lookup/tracked-upstream-branch', () => ({
-  getReviewBranchSource: async () => ({ urls: ['https://gitea.example/team/repo.git'] })
+  getReviewBranchSource: async () => ({
+    urls: ['https://gitea.example/team/repo.git', 'https://gitea.example/me/repo.git']
+  })
 }))
 vi.mock('./repository-ref', async (importOriginal) => ({
   ...(await importOriginal<typeof RepositoryRef>()),
@@ -36,8 +38,12 @@ const review = (number: number, branch: string, state = 'closed', headRepo = 'te
   base: { repo: { full_name: 'team/repo' } }
 })
 
+const FORGEJO_16 = '16.0.1+gitea-1.22.0'
+
 type Server = {
-  filtersByHead?: boolean
+  version: string
+  /** Gitea's own filter lists only PRs from the base repository. */
+  headFilter?: 'all' | 'base-only'
   failsOnHead?: boolean
   beforeAnswer?: () => Promise<void>
 }
@@ -45,7 +51,11 @@ type Server = {
 function serve(pulls: ReturnType<typeof review>[], server: Server): void {
   setMainHttpClient({
     fetch: async (input: string | URL) => {
-      const params = new URL(input).searchParams
+      const url = new URL(input)
+      if (url.pathname.endsWith('/version')) {
+        return Response.json({ version: server.version })
+      }
+      const params = url.searchParams
       const head = params.get('head')
       if (head && server.failsOnHead) {
         return new Response(null, { status: 500 })
@@ -54,7 +64,13 @@ function serve(pulls: ReturnType<typeof review>[], server: Server): void {
       const start = (Number(params.get('page') ?? 1) - 1) * limit
       const page = pulls
         .filter((pull) => params.get('state') === 'all' || pull.state === params.get('state'))
-        .filter((pull) => !head || !server.filtersByHead || pull.head.ref === head)
+        .filter((pull) => !head || !server.headFilter || pull.head.ref === head)
+        .filter(
+          (pull) =>
+            !head ||
+            server.headFilter !== 'base-only' ||
+            pull.head.repo.full_name === pull.base.repo.full_name
+        )
         .slice(start, start + limit)
       await server.beforeAnswer?.()
       return Response.json(page)
@@ -77,34 +93,35 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it.each<Server>([{ filtersByHead: true }, { filtersByHead: false }, { failsOnHead: true }])(
-  'finds the same PRs from a server that answers `head` with %o',
-  async (server) => {
-    serve(
-      [
-        review(90, 'shared', 'open', 'stranger/repo'),
-        review(80, 'done'),
-        ...Array.from({ length: 6 }, (_, i) => review(70 - i, 'reused')),
-        ...Array.from({ length: 60 }, (_, i) => review(200 + i, `other-${i}`)),
-        review(3, 'reused', 'open')
-      ],
-      server
-    )
+it.each<Server>([
+  { version: FORGEJO_16, headFilter: 'all' },
+  { version: FORGEJO_16 },
+  { version: FORGEJO_16, failsOnHead: true },
+  { version: '15.0.3+gitea-1.22.0' },
+  { version: '29.0.0+dev-661-gf2968818eb', headFilter: 'base-only' }
+])('finds the same PRs from the server %o', async (server) => {
+  serve(
+    [
+      review(90, 'shared', 'open', 'stranger/repo'),
+      review(85, 'from-my-fork', 'open', 'me/repo'),
+      review(80, 'done'),
+      ...Array.from({ length: 6 }, (_, i) => review(70 - i, 'reused')),
+      ...Array.from({ length: 60 }, (_, i) => review(200 + i, `other-${i}`)),
+      review(3, 'reused', 'open')
+    ],
+    server
+  )
 
-    expect(await Promise.all(['shared', 'done', 'reused', 'unpublished'].map(lookup))).toEqual([
-      null,
-      80,
-      3,
-      null
-    ])
-  }
-)
+  const branches = ['shared', 'from-my-fork', 'done', 'reused', 'unpublished']
+  expect(await Promise.all(branches.map(lookup))).toEqual([null, 85, 80, 3, null])
+})
 
 it('does not keep an empty answer that was read before the PR was created', async () => {
   const asked = Promise.withResolvers<void>()
   const answer = Promise.withResolvers<void>()
   serve([], {
-    filtersByHead: true,
+    version: FORGEJO_16,
+    headFilter: 'all',
     beforeAnswer: () => {
       asked.resolve()
       return answer.promise
@@ -116,6 +133,6 @@ it('does not keep an empty answer that was read before the PR was created', asyn
   answer.resolve()
   await early
 
-  serve([review(7, 'feature', 'open')], { filtersByHead: true })
+  serve([review(7, 'feature', 'open')], { version: FORGEJO_16, headFilter: 'all' })
   expect(await lookup('feature')).toBe(7)
 })
