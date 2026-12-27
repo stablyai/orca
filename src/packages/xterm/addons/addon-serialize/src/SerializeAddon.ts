@@ -51,6 +51,8 @@ function isClippedWideCell(line: IBufferLine, col: number, cols: number, cell: I
 }
 
 type RawBufferLine = IBufferLine & {
+  getSameStyleText?: (start: number, limit: number) => string | undefined;
+  getStoredLength?: () => number;
   getNoBgTrimmedLength?: () => number;
   getWidth?: (col: number) => number;
   getFg?: (col: number) => number;
@@ -60,6 +62,10 @@ const INVERSE_FG_FLAG = 0x4000000;
 
 // PATCH(orca): start of the unpainted cells that end [startCol, endCol); most scrollback is these.
 function findBlankTail(line: RawBufferLine, startCol: number, endCol: number): number {
+  const stored = line.getStoredLength?.() ?? endCol;
+  if (stored < endCol) {
+    return Math.max(startCol, stored);
+  }
   if (!line.getNoBgTrimmedLength || !line.getWidth || !line.getFg) {
     return endCol;
   }
@@ -133,7 +139,10 @@ abstract class BaseSerializeHandler {
           if (isClippedWideCell(line, col, this._terminal.cols, c)) {
             c = blankClippedWideCell(c);
           }
-          this._nextCell(c, oldCell, row, col);
+          const extra = this._nextCell(c, oldCell, row, col, line, blankTail);
+          if (extra) {
+            col += extra;
+          }
           oldCell = c;
         }
       }
@@ -145,7 +154,7 @@ abstract class BaseSerializeHandler {
     return this._serializeString(excludeFinalCursorPosition);
   }
 
-  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void { }
+  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number, line: RawBufferLine, limit: number): number | void { }
   protected _skipBlankCells(count: number): boolean { return false; }
   protected _rowEnd(row: number, isLastRow: boolean): void { }
   protected _beforeSerialize(rows: number, startRow: number, endRow: number): void { }
@@ -473,7 +482,7 @@ class StringSerializeHandler extends BaseSerializeHandler {
     return true;
   }
 
-  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number): void {
+  protected _nextCell(cell: IBufferCell, oldCell: IBufferCell, row: number, col: number, line: RawBufferLine, limit: number): number | void {
     // a width 0 cell don't need to be count because it is just a placeholder after a CJK character;
     // PATCH(orca): unless it has text. A zero-width character right after an escape takes a column of its own.
     const width = cell.getWidth();
@@ -484,7 +493,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
     }
 
     // this cell don't have content
-    const chars = cell.getChars();
+    const first = cell.getChars();
+    const run = width === 1 && first.length === 1 ? line.getSameStyleText?.(col, limit) : undefined;
+    const chars = run ?? first;
     const isEmptyCell = chars === '';
     const nextLine = isEmptyCell && cell.isInverse() ? this._buffer.getLine(row + 1) : undefined;
     const nextRowFirstCell = nextLine?.getCell(0, this._nextRowFirstChar);
@@ -526,12 +537,9 @@ class StringSerializeHandler extends BaseSerializeHandler {
       this._currentRow += `\u001b[${sgrSeq.join(';')}m`;
 
       // update the last cursor style
-      const line = this._buffer.getLine(row);
-      if (line !== undefined) {
-        line.getCell(col, this._cursorStyle);
-        this._cursorStyleRow = row;
-        this._cursorStyleCol = col;
-      }
+      line.getCell(col, this._cursorStyle);
+      this._cursorStyleRow = row;
+      this._cursorStyleCol = col;
     }
 
     /**
@@ -573,7 +581,10 @@ class StringSerializeHandler extends BaseSerializeHandler {
 
       // update cursor
       this._lastContentCursorRow = this._lastCursorRow = row;
-      this._lastContentCursorCol = this._lastCursorCol = col + (width || 1);
+      this._lastContentCursorCol = this._lastCursorCol = col + (run?.length ?? (width || 1));
+      if (run) {
+        return run.length - 1;
+      }
     }
   }
 
