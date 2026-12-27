@@ -90,8 +90,10 @@ function syncListNumbers(scope: RichMarkdownEditorScope) {
     .forEach((list) => {
       listItemNumbers(list).forEach((number, index) => {
         const item = list.children.item(index)
-        if (item?.hasAttribute('data-list-number')) {
-          item.setAttribute('value', String(number))
+        const value = String(number)
+        // Writing an unchanged number would make every numbered list be written again on each key.
+        if (item?.hasAttribute('data-list-number') && item.getAttribute('value') !== value) {
+          item.setAttribute('value', value)
         }
       })
     })
