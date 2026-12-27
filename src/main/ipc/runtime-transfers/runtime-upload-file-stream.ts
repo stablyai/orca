@@ -80,8 +80,9 @@ export async function streamExternalFileSlices(
 
   args.signal?.throwIfAborted()
 
-  const handle = await readSource(() =>
-    open(sourcePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+  const handle = await readSource(
+    () => open(sourcePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0)),
+    'open'
   )
   try {
     const openedStat = await readSource(() => handle.stat())

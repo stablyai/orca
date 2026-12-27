@@ -13,8 +13,9 @@ import { wasWslDistroSeenRunningWithin } from '../discovery/wsl-distro-seen-runn
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import { WslDistroUnverifiableError, WSL_UNC_RUNNING_LEASE_MS } from './wsl-unc-access-gate'
 
-// Leave a slot to close handles even if all native reads stall.
+// Reads and closes each leave the other one of the three native slots.
 const withReadPermit = createWslReadLimit(2, 1)
+const withClosePermit = createWslReadLimit(2, 1)
 // A hung start keeps its permit until native I/O settles, leaving one slot for running distros.
 const startup = new PrioritySemaphore(1)
 const BOOT_WAIT_MS = 60_000
@@ -85,12 +86,12 @@ function wslReadAdmission(distro: string, signal?: AbortSignal) {
   const wait = new AbortController()
   const refuse = () => wait.abort(new WslDistroUnverifiableError(distro))
   const key = distro.toLowerCase()
-  const queuedAt = performance.now()
+  let advancedAt = performance.now()
   const check = () => {
     const local = activeReads.get(key)
     const boot = local || [...activeReads.values()].some(({ mode }) => mode === 'wake')
-    // A new native operation resets the stall deadline for its own distro.
-    const progress = Math.max(queuedAt, local?.started ?? 0)
+    // A permit advances only this request. Native work advances every waiter on its distro.
+    const progress = Math.max(advancedAt, local?.started ?? 0)
     const remaining =
       progress + (boot ? BOOT_WAIT_MS : WSL_UNC_RUNNING_LEASE_MS) - performance.now()
     if (remaining > 0) {
@@ -102,6 +103,9 @@ function wslReadAdmission(distro: string, signal?: AbortSignal) {
   let timer = setTimeout(check, WSL_UNC_RUNNING_LEASE_MS).unref()
   return {
     signal: signal ? AbortSignal.any([signal, wait.signal]) : wait.signal,
+    advance: () => {
+      advancedAt = performance.now()
+    },
     clear: () => clearTimeout(timer)
   }
 }
@@ -110,7 +114,8 @@ async function withWslReadPermit<T>(
   distro: string | null,
   signal: AbortSignal,
   read: () => Promise<T>,
-  mode: ReadMode
+  mode: ReadMode,
+  onGrant: () => void
 ): Promise<T> {
   if (!distro) {
     return read()
@@ -129,19 +134,30 @@ async function withWslReadPermit<T>(
     mode === 'wake'
       ? (yieldDistro: () => void) => reserveStartup(key, signal, yieldDistro)
       : undefined
-  return withReadPermit(key, () => withWslReadSlot(key, run, signal), signal, reserve)
+  return withReadPermit(key, () => withWslReadSlot(key, run, signal), signal, reserve, onGrant)
+}
+
+function closeWslFile<T>(distro: string, close: () => Promise<T>, signal?: AbortSignal) {
+  const deadline = new AbortController()
+  const timer = setTimeout(
+    () => deadline.abort(new WslDistroUnverifiableError(distro)),
+    WSL_UNC_RUNNING_LEASE_MS
+  ).unref()
+  const waiting = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal
+  // A cancelled caller can leave, but the handle must close and keep its native permit until then.
+  const pending = withClosePermit(distro, () => withWslReadSlot(distro, close))
+  return waitForPromiseWithSignal(pending, waiting).finally(() => clearTimeout(timer))
 }
 
 export function wslReader(path: string, signal?: AbortSignal) {
   const distro = wslFileDistro(path)
   let cleanupSignal: AbortSignal | undefined
-  return <T>(read: () => Promise<T>, operation?: 'close') => {
+  return <T>(read: () => Promise<T>, operation?: 'open' | 'close') => {
     if (!distro) {
       return read()
     }
     if (operation === 'close') {
-      // A cancelled or expired read still schedules cleanup without delaying the upload abort.
-      return waitForPromiseWithSignal(withWslReadSlot(distro, read), cleanupSignal)
+      return closeWslFile(distro, read, cleanupSignal)
     }
     const wait = wslReadAdmission(distro, signal)
     const mode = cleanupSignal ? 'stream' : 'wake'
@@ -150,6 +166,12 @@ export function wslReader(path: string, signal?: AbortSignal) {
       wait.clear()
       return read()
     }
-    return withWslReadPermit(distro, wait.signal, startUpload, mode).finally(wait.clear)
+    const proceed = () => withWslReadPermit(distro, wait.signal, startUpload, mode, wait.advance)
+    // A hung close must not accumulate more open handles on retries. Wait outside the read slots.
+    const pending =
+      operation === 'open'
+        ? withClosePermit(distro, () => Promise.resolve(), wait.signal).then(proceed)
+        : proceed()
+    return pending.finally(wait.clear)
   }
 }

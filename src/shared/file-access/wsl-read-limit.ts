@@ -12,7 +12,8 @@ export function createWslReadLimit(total: number, perDistro: number, localUpload
     distro: string | null | undefined,
     read: () => Promise<T>,
     signal?: AbortSignal,
-    reserve?: (yieldDistro: () => void) => Promise<(() => void) | undefined>
+    reserve?: (yieldDistro: () => void) => Promise<(() => void) | undefined>,
+    onGrant?: () => void
   ): Promise<T> {
     const key = distro?.toLowerCase() ?? ''
     const limit = !key && localUploads ? localUploads : perDistro
@@ -51,8 +52,10 @@ export function createWslReadLimit(total: number, perDistro: number, localUpload
       } else if (key && wsl) {
         releaseGate = await wsl.acquire(0, signal)
       }
+      onGrant?.()
       releaseGlobal = await reads.acquire(0, signal)
       signal?.throwIfAborted()
+      onGrant?.()
       return await read()
     } finally {
       releaseGlobal?.()
