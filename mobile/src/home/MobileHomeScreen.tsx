@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -44,6 +44,7 @@ import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
 import { HomeNewBotSheet } from './bots/HomeNewBotSheet'
 import { homeNewBotComputers, type HomeBotRow } from './bots/home-bot-rows'
 import { botGroupRouteHref } from '../bots/bot-group-room-host'
+import { holdsStoredBotHomeChat } from '../bots/chats/stored-bot-home-chat'
 import { useOpenBotHome } from '../bots/chats/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
@@ -82,10 +83,15 @@ export function MobileHomeScreen() {
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
+  // The newest bot tap: an older one, or one Home was left during, opens nothing once its store read lands.
+  const botTap = useRef(0)
   useFocusEffect(
     useCallback(() => {
       setFocused(true)
-      return () => setFocused(false)
+      return () => {
+        botTap.current += 1
+        setFocused(false)
+      }
     }, [])
   )
   // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
@@ -181,21 +187,35 @@ export function MobileHomeScreen() {
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
   const openBot = useCallback(
-    (row: HomeBotRow, paneKey?: string) =>
-      // A shared agent opens while its owner's computer is away: its page says so.
-      row.kind === 'shared'
-        ? router.push(
-            `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
+    async (row: HomeBotRow, paneKey?: string) => {
+      const tap = ++botTap.current
+      if (row.kind === 'shared') {
+        // A shared agent opens while its owner's computer is away: its page says so.
+        router.push(
+          `/h/${encodeURIComponent(row.pairedHostId)}/shared/${encodeURIComponent(row.environmentId)}`
+        )
+        return
+      }
+      if (row.offline) {
+        const stored = row.kind === 'bot' && (await holdsStoredBotHomeChat(row, row.bot))
+        if (tap !== botTap.current) {
+          return
+        }
+        if (!stored) {
+          Alert.alert(
+            t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
+              host: row.hostLabel
+            })
           )
-        : row.offline
-          ? Alert.alert(
-              t('bots.list.cantReach', 'Can’t reach {{host}}. Its bots show when it’s back.', {
-                host: row.hostLabel
-              })
-            )
-          : row.kind === 'bot'
-            ? openBotHome(row, row.bot, paneKey ? { paneKey } : undefined)
-            : router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost)),
+          return
+        }
+      }
+      if (row.kind === 'bot') {
+        openBotHome(row, row.bot, { paneKey, offline: row.offline })
+      } else {
+        router.push(botGroupRouteHref(row.pairedHostId, row.group.id, row.executionHost))
+      }
+    },
     [openBotHome, router, t]
   )
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
