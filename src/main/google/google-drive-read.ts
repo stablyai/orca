@@ -4,6 +4,7 @@ import type { DriveDownload, DriveReadView } from '../../shared/google/google-fi
 import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
 import { decodeTextWithByteOrderMark } from '../../shared/text/byte-order-mark'
 import { pageOfText } from '../../shared/tool-output-limits'
+import { decodeLegacyGitDiffText } from '../git/source-control/diffs/git-diff-text-encoding'
 import { GoogleToolError, type GoogleApi, type GoogleDownloadLimits } from './google-api-client'
 import {
   DOC_TYPE,
@@ -57,9 +58,15 @@ async function contentFile(
   return { file: await getDriveFile(api, target.id, target.headers), ref: target }
 }
 
-/** Plain-text uploads keep their original bytes; a BOM declares their Unicode encoding. */
-function decodeFileText(data: Buffer): string {
-  const text = decodeTextWithByteOrderMark(data)
+// Tables of names score 40 to 49 in their own encoding, and unread they are damaged for certain.
+const TABLE_GUESS_CONFIDENCE = 40
+
+/** Plain-text uploads keep their original bytes: a BOM declares their Unicode encoding, and text that
+ *  isn't valid UTF-8, such as a CSV Excel saved on Windows, is read in the encoding it looks like. */
+async function decodeFileText(data: Buffer): Promise<string> {
+  const text =
+    (await decodeLegacyGitDiffText(data, {}, TABLE_GUESS_CONFIDENCE)) ??
+    decodeTextWithByteOrderMark(data)
   if (text === undefined) {
     throw new GoogleToolError(
       'This text file uses UTF-32. Save it with --download, or convert it to UTF-8 to read it here.'
@@ -108,7 +115,13 @@ async function fileText(
   }
   if (TEXT_TYPES.test(file.mimeType) || STRUCTURED_TEXT_TYPES.test(file.mimeType)) {
     const { data } = await bytes(mediaUrl(file.id))
-    return { text: decodeFileText(data), source: file.mimeType }
+    const text = await decodeFileText(data)
+    return {
+      text,
+      source: text.includes('\ufffd')
+        ? `${file.mimeType}, with characters Orca can't read shown as \ufffd; --download saves the original`
+        : file.mimeType
+    }
   }
   throw new GoogleToolError(
     file.mimeType === FOLDER_TYPE
