@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { EventName } from '../../shared/telemetry/telemetry-event-classification'
+import type { EventName, EventProps } from '../../shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '../../shared/telemetry/telemetry-settings-types'
 import {
   isWorkflowOutcomeEventName,
@@ -84,8 +84,20 @@ const TENTH_SAMPLED_EVENTS: ReadonlySet<string> = new Set<EventName>([
   'daemon_pty_cwd_readable',
   'native_chat_reset_continue',
   'terminal_agent_wake_outcome',
-  'wsl_hook_install'
+  'wsl_hook_install',
+  'codex_server_launched'
 ])
+// The bridge and WSL 1 are retired on these counts, so an install with any of them always reports.
+const WSL_RETIREMENT_COUNTS = [
+  'bridge_projects',
+  'bridge_projects_unknown_drive',
+  'bridge_projects_missing_drive',
+  'bridge_projects_windows_drive',
+  'bridge_projects_distro_worktrees',
+  'projects_wsl_windows_drive',
+  'distros_wsl1'
+] as const satisfies readonly (keyof EventProps<'wsl_usage_snapshot'>)[]
+const NO_SAMPLE_RESETS: ReadonlySet<unknown> = new Set(['no_reset', 'reset_found'])
 
 // Diagnostic repeats add nothing after the first per reason in a session.
 const unattributedHookReasonsSeen = new Set<string>()
@@ -148,8 +160,14 @@ export function telemetryEventSampleRate(
   if (name === 'daemon_audit_eligibility') {
     return 0.001
   }
+  if (
+    name === 'wsl_usage_snapshot' &&
+    WSL_RETIREMENT_COUNTS.some((key) => props[key] !== undefined && props[key] !== '0')
+  ) {
+    return 1
+  }
   if (TENTH_SAMPLED_EVENTS.has(name)) {
-    return 0.1
+    return name === 'native_chat_reset_continue' && NO_SAMPLE_RESETS.has(props.result) ? 1 : 0.1
   }
   if (name === 'codex_trust_grant') {
     // A retry deferred to an earlier cached result or a pending backfill; real errors keep their own reasons.

@@ -1,4 +1,5 @@
-import { basename, dirname, extname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { isMuseSessionRelativePath } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
 import {
   isAiVaultFileDeletableAgent,
@@ -46,7 +47,8 @@ import type { AiVaultScanOptions } from '../session-scanner-types'
 const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultFileDeletableAgent>([
   'rovo',
   'grok',
-  'cline'
+  'cline',
+  'muse'
 ])
 
 const ANTIGRAVITY_COMPANIONS: readonly [string, string][] = [
@@ -187,7 +189,9 @@ function sessionDeleteRemovals(args: {
     if (
       normalizeRuntimePathForComparison(sessionDir) ===
         normalizeRuntimePathForComparison(matchedRoot) ||
-      !isPathInsideOrEqual(matchedRoot, sessionDir)
+      !isPathInsideOrEqual(matchedRoot, sessionDir) ||
+      // Guard Muse date shards so a misplaced file under YYYY/, MM/, or DD/ can never delete sibling sessions.
+      (agent === 'muse' && !isMuseSessionRelativePath(relative(matchedRoot, resolvedPath)))
     ) {
       return null
     }

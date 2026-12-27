@@ -93,7 +93,7 @@ export async function launchFederatedWorkerAgent(args: {
         const setupLaunch = resolveUnattendedSetupLaunch(
           repoInfo,
           params.setup,
-          readUnattendedSetupTrustContext(runtime)
+          readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
         )
         const result = await runtime.parts.workspaceCreation.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
@@ -185,9 +185,11 @@ export async function launchFederatedWorkerAgent(args: {
         if (!terminalHandle) {
           throw new Error(result.warning ?? 'Agent-first worktree creation returned no terminal.')
         }
-        const listed = await runtime.listTerminals(`id:${result.worktree.id}`, undefined, {
-          includeVisualLayouts: false
-        })
+        const listed = await runtime.parts.queries.listTerminals(
+          `id:${result.worktree.id}`,
+          undefined,
+          { includeVisualLayouts: false }
+        )
         appendFederationTerminalEffects(
           effects,
           listed.terminals,

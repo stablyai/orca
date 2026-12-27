@@ -1,9 +1,10 @@
 // Layout owner: a windowless server keeps a tab record for each page a paired desktop runs; these remove the records no desktop will come back for.
 
+import type { RuntimeKey } from '../../construction/runtime-key'
 import type { ServeBrowserTabs } from '../headless/serve-browser-tabs'
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 
-type ClientHostedTabsRuntime = {
+type ClientHostedTabsRuntime = RuntimeKey & {
   serveBrowserTabs: Pick<ServeBrowserTabs, 'closeClientHostedTabs' | 'keepDesktopTabs'>
   retireRuntimeOwnedBrowserSessionTab(worktreeId: string, browserPageId: string): boolean | void
 }

@@ -4,7 +4,7 @@ import type {
 } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { ServerReadsInParts } from '../../mobile-desktop-relay/server-reads-in-parts'
 import { fetchServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
-import { fetchPairedServerCatalog } from '../../../../shared/sidebar-list/catalog/paired-server-catalog'
+import { fetchPairedServerCatalog } from '#shared/sidebar-list/catalog/paired-server-catalog'
 import type { ServerEntry } from './paired-server-rows-state'
 
 export async function fetchPairedServerEntry(params: {
@@ -49,9 +49,7 @@ export async function fetchPairedServerEntry(params: {
     unconfirm(entry)
     return false
   }
-  entry.rows = fetched.rows
-  entry.rowsSentAt = fetched.sentAt
-  entry.rowsReceivedAt = fetched.receivedAt
+  entry.fetched = fetched
   // An answer from before a contact gap may keep its rows, but cannot vouch for them now.
   entry.confirmed = entry.inContact && entry.contactGeneration === contactGeneration
   // Every answer moves the revision: rows carry activity that changes without a catalog event.

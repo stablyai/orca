@@ -3,7 +3,7 @@
  * again once the move is finished, or asked for once more when the host may see its folders again.
  */
 import type { HostWorktreeListing } from '../../../host-repo-catalog-snapshot/wsl-host-worktree-listing-observer'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { onWslMoveJournalChange } from '../cutover-recovery/wsl-move-cutover-journal'
 import type { StayingHandOverWait } from './wsl-move-staying-hand-over'
 
