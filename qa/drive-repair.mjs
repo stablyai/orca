@@ -113,4 +113,22 @@ export async function more(...names) {
     await add(A, 'six'); await add(A, 'four'); await add(B, 'five'); await toWindowsGit('six', A); await toWindowsGit('four', B); await toWindowsGit('five', B)
   } catch (e) { log('SETUP THREW ' + e.stack); await q.shot('setup-threw').catch(() => ''); process.exit(0) }
   await only(...names) }
+/** a main build: when does a second recovered copy appear, and what does a C:\ worktree of a stopped distro show */
+export async function onMain() {
+  app(); const KEY = 'orca:kept-worktree-text-copies', dontSave = '/^Don.t Save$/', copies = (k) => (k?.files ?? []).filter(([p]) => /recovered from/.test(p)).length
+  const look = async (t) => { const k = await known('three'), key = await js(`return localStorage.getItem('${KEY}')`); log(`COPIES ${t}: ${copies(k)}; tabs ${J((k?.files ?? []).map(([p, , , w]) => [p, w]), 2500)}; key ${J(key, 2500)}`); return { n: copies(k), key } }
+  try {
+    mkdirSync(ROOT, { recursive: true }); importDistro(A); importDistro(B, '/win/'); project(A, 'one', '/mnt'); project(B, 'three', '/win'); copyOnDrive('three'); q.hold(A); q.hold(B); await boot('start app'); await step('settings', q.basics)
+    await js(`await g().updateSettings({experimentalWslHosts:true,editorAutoSave:false,worktreeVisibilityDefaults:{external:'show'}});await zz(2500);return 1`); await add(A, 'one'); await add(B, 'three'); await toWindowsGit('three', B)
+    const c = [await look('after the switch')]; await sleep(12000); c.push(await look('12 s later'))
+    let ended = false, clicks = 0; await q.leaveSettings().catch(() => ''); const quit = q.quitApp().then((r) => { ended = true; return r }); await sleep(2500); while (!ended && clicks < 8) { const r = await Promise.race([button(dontSave).catch((e) => 'NOT FOUND ' + e.message), sleep(6000).then(() => 'NOT FOUND in time')]); if (!/NOT FOUND/.test(String(r))) { clicks++; log("Don't Save " + r) } await sleep(1500) }
+    const how = await quit; log(`clean quit: ${how}; Don't Save clicked ${clicks} times`); await q.killApp().catch(() => ''); mine(); await sleep(3000); await boot('start after the clean quit'); c.push(await look('after the clean quit'))
+    for (const i of [1, 2, 3]) { await sleep(12000); await q.killApp().catch(() => ''); mine(); await sleep(3000); await boot(`start after kill ${i}`); c.push(await look(`after kill ${i}`)) }
+    log('RESULT copies ' + J(c.map((x) => x.n)) + `, quit was ${how}`)
+  } catch (e) { log('COPIES THREW ' + e.stack); await q.shot('copies-threw').catch(() => '') }
+  try {
+    log('one ' + J(await known('one'))); if (!await draftOf('one')) log("one's text is gone after Don't Save, only the file is judged"); await stop(A); await restart('start with the distro stopped', ['one']); const said = async () => js(`const w=(g().worktreesByRepo[A.r]||[]).find(w=>w.path.endsWith('one-wt'));if(!w)return 'worktree not listed';g().setActiveView('terminal');g().setActiveWorktree(w.id);await zz(3000);const f=w.path.replace(/\\/$/,'')+'/a.txt';await g().openFile({filePath:f,relativePath:'a.txt',worktreeId:w.id,language:'plaintext',mode:'edit'});await zz(5000);const t=document.body.innerText;return {denied:/Access denied/.test(t),said:(t.match(/Unable to load file[\\s\\S]{0,260}/)||[''])[0],editor:[...document.querySelectorAll('.monaco-editor .view-lines')].filter(e=>e.offsetParent).map(e=>e.innerText).join('|')}`, { r: (await known('one')).repo })
+    log('DENIED? distro stopped: ' + J(await said()) + `; distro runs ${up(A)}`); await q.shot('denied-stopped'); q.hold(A); await sleep(5000); log('Retry ' + await button('/^Retry$/')); await sleep(6000); log('DENIED? distro started by the test, after Retry: ' + J(await said())); await q.shot('denied-running')
+  } catch (e) { log('DENIED THREW ' + e.stack); await q.shot('denied-threw').catch(() => '') }
+  log('ALL'); await q.killApp().catch(() => ''); process.exit(0) }
 export async function only(...names) { for (const n of names) try { log(`##### ${n}`); await cases[n]() } catch (e) { log(`VERDICT NO RESULT ${n}: ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } log('ALL\n' + verdicts.join('\n')); await q.killApp().catch(() => ''); process.exit(0) }
