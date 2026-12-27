@@ -150,6 +150,8 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
   const showAppName = showTitlebarAppName && savedSidebarOpen
   // Same rule for the Windows/Linux logo so the menu and toggle hold their x across every page.
   const showLogo = savedSidebarOpen
+  // Only this chrome puts the menu next to the toggle, so only here do they share one box.
+  const leftButtonClass = `sidebar-toggle${hasCustomTitleBar ? ' titlebar-left-button' : ''}`
 
   return (
     // Measure the whole row for tab-strip spacing. w-max prevents the collapsed w-0 wrapper shrinking Windows text to one glyph.
@@ -159,7 +161,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
         leftTitlebarChromeLayout.isFloating ? ' w-max' : ' w-full'
       }`}
     >
-      <div className="flex h-full items-center gap-1">
+      <div className={`flex h-full items-center${hasCustomTitleBar ? ' gap-1' : ''}`}>
         {hasMacTrafficLights && !isFullScreen ? (
           <div className="titlebar-traffic-light-pad" />
         ) : hasCustomTitleBar ? (
@@ -194,7 +196,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
           <Tooltip>
             <TooltipTrigger asChild>
               <button
-                className="sidebar-toggle"
+                className={leftButtonClass}
                 disabled={movingBack}
                 onClick={moveBack}
                 {...keepPaneFocusPressProps}
@@ -214,7 +216,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
             <TooltipTrigger asChild>
               <button
                 ref={sidebarToggleRef}
-                className="sidebar-toggle titlebar-left-button"
+                className={leftButtonClass}
                 onClick={() => {
                   if (!showWorkspaceListThen(useAppStore)) {
                     toggleSidebar()
@@ -261,7 +263,7 @@ export function TitlebarLeftControls({ layout }: { layout: AppChromeLayout }): R
       {shouldShowWorktreeHistoryControls(activeView) && !isTabWindow() && (
         // Collapsed headers shrink-wrap, so ml-auto alone cannot leave a history-button gutter.
         <div
-          className={`ml-auto ${leftTitlebarChromeLayout.isFloating ? 'mr-0.5' : 'mr-3'} flex items-center pl-3`}
+          className={`ml-auto ${leftTitlebarChromeLayout.isFloating ? 'mr-0.5' : 'mr-3'} flex items-center ${hasCustomTitleBar ? 'pl-3' : 'pl-2'}`}
         >
           <Tooltip>
             <TooltipTrigger asChild>
