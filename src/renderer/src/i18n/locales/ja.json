@@ -3272,7 +3272,7 @@
         "wslDefault": "WSL のデフォルト"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "一時的なVMワークスペースの起動に失敗しました"
+        "wakeEphemeralVmFailed": "VM を復帰できませんでした"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "レシピによって作成されたプロジェクトルートをランタイムに登録できませんでした。",
@@ -16197,7 +16197,6 @@
             "476b77745b": "ベース参照の変更",
             "ed34038d0d": "ブランチ比較を更新",
             "a9bf7c171a": "コミット失敗",
-            "011f9713fc": "コミットがブロックされました",
             "cc199ccc5f": "コミットおよびリモート操作",
             "4d6e1fd7f3": "その他の操作",
             "37a81f29ad": "コミットメッセージを生成しています。クリックして停止します。",
@@ -16347,7 +16346,6 @@
               "9e5ccd00aa": "プッシュ失敗のコンテキストが利用できません",
               "054ead86b1": "AI でプッシュ失敗を修正",
               "15b7f210d7": "起動前に Agent を選択し、コマンド入力全体を編集してください。",
-              "011f9713fc": "プッシュがブロックされました",
               "60bd988f0b": "AI 修正",
               "03d238218c": "詳細",
               "a9bf7c171a": "プッシュ失敗",
@@ -22463,6 +22461,7 @@
         "permissionAsk": "承認を求める",
         "permissionAskDescription": "設定で許可されていない編集やコマンドの前に確認します",
         "permissionAskSharedDescription": "まだ許可されていない編集やコマンドの前に確認します",
+        "permissionAskMiniMaxDescription": "プロジェクト内のファイルは確認なしで編集し、それ以外の編集やリスクの高いコマンドの前に確認します",
         "permissionAcceptEdits": "編集を許可",
         "permissionAcceptEditsDescription": "ファイルの編集とファイル操作コマンドを承認し、それ以外は確認します",
         "permissionAcceptEditsAntigravityDescription": "ファイルの編集を承認し、それ以外は確認します",
@@ -24381,7 +24380,9 @@
         "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
       },
       "notes": {
-        "add": "追加",
+        "saveNote": "メモを保存",
+        "keep": "残す",
+        "discardAll": "メモを破棄しますか？",
         "addNote": "メモを追加",
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",
@@ -24390,7 +24391,6 @@
         "captureFailed": "このフレームをキャプチャできませんでした。もう一度ピン留めしてやり直してください。",
         "clear": "クリア",
         "close": "閉じる",
-        "closeEditor": "エディターを閉じる",
         "copied": "PNG としてコピーしました",
         "copy": "画像をコピー",
         "discard": "破棄",

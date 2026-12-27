@@ -3986,7 +3986,7 @@
         "wslDefault": "WSL par défaut"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "Échec du réveil de l'espace de travail VM éphémère"
+        "wakeEphemeralVmFailed": "Impossible de réveiller la VM"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "Échec de l'enregistrement sur le runtime de la racine de projet créée par la recette.",
@@ -17113,7 +17113,6 @@
             "476b77745b": "Modifier la ref de base",
             "ed34038d0d": "Actualiser la comparaison de branches",
             "a9bf7c171a": "Échec du commit",
-            "011f9713fc": "Commit bloqué",
             "cc199ccc5f": "Autres actions de commit et de remote",
             "4d6e1fd7f3": "Plus d'actions",
             "37a81f29ad": "Génération du message de commit. Cliquez pour arrêter.",
@@ -17263,7 +17262,6 @@
               "9e5ccd00aa": "Contexte de l'échec de push indisponible",
               "054ead86b1": "Corriger l'échec de push avec l'IA",
               "15b7f210d7": "Choisissez l'agent et modifiez la commande complète avant le lancement.",
-              "011f9713fc": "Push bloqué",
               "60bd988f0b": "Correction IA",
               "03d238218c": "Détails",
               "a9bf7c171a": "Échec du push",
@@ -23372,6 +23370,7 @@
         "permissionAsk": "Demander l’approbation",
         "permissionAskDescription": "Demande avant les modifications et commandes que vos réglages n'autorisent pas",
         "permissionAskSharedDescription": "Demande avant les modifications ou commandes qui ne sont pas déjà autorisées",
+        "permissionAskMiniMaxDescription": "Modifie les fichiers du projet sans demander ; demande avant les autres modifications et les commandes plus risquées",
         "permissionAcceptEdits": "Accepter les modifications",
         "permissionAcceptEditsDescription": "Approuve les modifications et commandes de fichiers ; demande pour le reste",
         "permissionAcceptEditsAntigravityDescription": "Approuve les modifications de fichiers ; demande pour le reste",
@@ -25328,7 +25327,9 @@
         "replyingToYouName": "Réponse à <name>votre message</name>"
       },
       "notes": {
-        "add": "Ajouter",
+        "saveNote": "Enregistrer la note",
+        "keep": "Conserver",
+        "discardAll": "Supprimer vos notes ?",
         "addNote": "Ajouter la note",
         "annotate": "Annoter",
         "annotateUnavailable": "Impossible de dessiner des notes sur cette image.",
@@ -25337,7 +25338,6 @@
         "captureFailed": "Impossible de capturer cette image. Marquez de nouveau pour réessayer.",
         "clear": "Effacer",
         "close": "Fermer",
-        "closeEditor": "Fermer l’éditeur",
         "copied": "Copiée en PNG",
         "copy": "Copier l’image",
         "discard": "Supprimer",
