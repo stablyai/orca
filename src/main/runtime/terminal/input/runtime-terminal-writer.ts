@@ -1,4 +1,5 @@
 import {
+  AGENT_PROMPT_SUBMIT,
   getAgentPromptSubmitDelayMs,
   getWindowsInputRecordPasteBurstMs,
   resolveAgentPromptSubmitDelayForAgent
@@ -29,6 +30,8 @@ export type RuntimeTerminalWriteOptions = {
   requireWriteSettlement?: true
   /** Hold an Enter until a fresh launch's composer is up, refusing the send if it never comes (#34580). */
   waitForLaunchComposer?: true
+  /** A bare Enter here submits the text an earlier send left in the prompt; it is not a dialog's answer. */
+  submitsPrompt?: true
   /** A cancelled request stops only the waits before typing: its client can ask for the result later. */
   finishOnceTyping?: true
 }
@@ -44,7 +47,9 @@ export class RuntimeTerminalWriter {
       data: string,
       inputKind: TerminalInputKind
     ) => WriteSettlement | Promise<WriteSettlement>,
-    private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false
+    private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
+    private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
+      AGENT_PROMPT_SUBMIT
   ) {}
 
   async writeAction(
@@ -95,7 +100,9 @@ export class RuntimeTerminalWriter {
       }
     }
     if (hasSuffix) {
-      const suffix = (action.enter ? '\r' : '') + (action.interrupt ? '\x03' : '')
+      const submitsPrompt = action.enter && (text || options.submitsPrompt)
+      const enter = submitsPrompt ? await this.readSubmitInput(ptyId) : AGENT_PROMPT_SUBMIT
+      const suffix = (action.enter ? enter : '') + (action.interrupt ? '\x03' : '')
       const claimStartedAt = performance.now()
       // A shell at its prompt reads one line as typed; agent TUIs need the paste to settle.
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {

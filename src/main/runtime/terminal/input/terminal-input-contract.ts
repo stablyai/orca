@@ -68,6 +68,8 @@ export type TerminalInput = {
   /** The PTY a handle names right now, read without resolving or refusing the handle. */
   handlePtyId(handle: string): string | undefined
   sendTerminal: PluginHookedTerminalInput['send']
+  /** The bytes that submit the prompt of the agent in this terminal. */
+  readTerminalSubmitInput(ptyId: string): Promise<string>
   getTerminalInteractiveWait(
     handle: string
   ): Promise<RuntimeTerminalInteractiveWait | null | undefined>
@@ -162,6 +164,7 @@ export const TERMINAL_INPUT_API = [
   'observeTerminalAgentPrompt',
   'readOpenCodeStartupPromptOwner',
   'readTerminalPersonHold',
+  'readTerminalSubmitInput',
   'registerCarriedLaunchPromptDelivery',
   'sendTerminal',
   'sendTerminalAgentPrompt',

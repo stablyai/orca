@@ -41,6 +41,7 @@ export type TerminalRpcResults = {
   'terminal.restoreFit': { restored: boolean }
   'terminal.send': { send: RuntimeTerminalSend }
   'terminal.stopExact': ExactTerminalStopResult
+  'terminal.submitInput': { input: string }
   'terminal.viewClaudeAgent': { view: ClaudeAgentViewResult }
   'terminal.wait': { wait: RuntimeTerminalWait }
 }

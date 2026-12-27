@@ -4,6 +4,7 @@ import {
   getAgentPromptHeldSubmitBudgetMs
 } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { readAgentSubmitInput } from './agent-submit-input'
 import type { DueEdge } from './agent-prompt-due-edges'
 import type { AgentPromptControls } from './agent-prompt-controls'
 import type { AgentPromptPermissionGuards } from './agent-prompt-permission-guards'
@@ -148,10 +149,11 @@ export class AgentPromptAttempt {
     }
   }
 
-  submit(): Promise<AgentPromptSubmission> {
+  async submit(): Promise<AgentPromptSubmission> {
     const { controls, options, permission, write } = this
     const { handle, ptyId } = this.target
     const { deliverySignal } = this.signals
+    const submitInput = await readAgentSubmitInput(this.deps, ptyId)
     return deliverPastedAgentPromptSubmit({
       initialPastedAt: this.pastedAt,
       renderGate: this.renderGate,
@@ -193,7 +195,7 @@ export class AgentPromptAttempt {
         this.assertInputAdmitted()
         return this.send(write.pastePayload)
       },
-      writeSubmit: (bytes) => this.send(bytes),
+      writeSubmit: () => this.send(submitInput),
       onSubmitWritten: options.onSubmitWritten
     })
   }

@@ -1,6 +1,7 @@
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { LazyRuntimeTerminalWriter } from '../../construction/lazy-runtime-terminal-io'
+import { readAgentSubmitInput } from './agent-submit-input'
 import { resolvePtyWriteHostPlatform } from './pty-write-host-platform'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
 import { createTerminalWriteGuards } from './terminal-input-admission'
@@ -26,7 +27,8 @@ export class TerminalTextSends {
       (ptyId, data, inputKind) =>
         ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
         writeRefused('provider_cannot_settle'),
-      (ptyId) => agents.claimIdleShellPromptForPty(ptyId)
+      (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
+      (ptyId) => readAgentSubmitInput(deps, ptyId)
     ])
   }
 
