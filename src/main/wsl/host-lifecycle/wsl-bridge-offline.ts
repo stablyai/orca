@@ -33,10 +33,9 @@ let tellBackOnline: (() => void) | null = null
 // mid-run (a download confirms a policy-decided Stage 2), so the latch is sticky: the first no turns
 // offline off for the rest of the run, and a later yes never turns it back on (fails safe).
 let stillAllowed: (() => boolean) | null = null
-type RootSource = (() => readonly WslBridgeOfflineRoot[]) | null
-type CoveredRoots = { read: RootSource; cached: { at: number; keys: readonly RootKey[] } | null }
-let projectRoots: CoveredRoots = { read: null, cached: null }
-let startRoots: CoveredRoots = { read: null, cached: null }
+type RootSource = () => readonly WslBridgeOfflineRoot[]
+type CoveredRoots = { read: RootSource; cached?: { at: number; keys: readonly RootKey[] } }
+let projectRoots: CoveredRoots | null = null
 // Coalesces catalog walks: a burst of refusals (a scan, a status poll) reads the catalog once.
 const ROOTS_TTL_MS = 2_000
 
@@ -68,15 +67,10 @@ export function wslBridgeOffline(): boolean {
 
 /**
  * The local project folders (repos, their worktrees, folder workspaces) the offline state covers.
- * `startSource`: those no terminal or agent may start in, which adds moved projects' old folders.
  * Other distro paths, e.g. an agent home a C:\ project's WSL runtime uses, stay reachable.
  */
-export function setWslBridgeOfflineProjectRoots(
-  source: RootSource,
-  startSource: RootSource = source
-): void {
-  projectRoots = { read: source, cached: null }
-  startRoots = { read: startSource, cached: null }
+export function setWslBridgeOfflineProjectRoots(source: RootSource | null): void {
+  projectRoots = source && { read: source }
 }
 
 /** The saved rows the offline state reads its roots from; an SSH or host row is never local. */
@@ -148,10 +142,20 @@ export function runAsWslBridgeMove<T>(work: () => Promise<T>): Promise<T> {
   return moveScope.run(true, work)
 }
 
+const chatScope = new AsyncLocalStorage<{ own: CoveredRoots; unmoved: CoveredRoots }>()
+
+/** Runs a moved project's chat work: `own` folders open unless an `unmoved` project holds them too. */
+export function runAsWslBridgeChat<T>(
+  roots: { own: RootSource; unmoved: RootSource },
+  work: () => T
+): T {
+  return chatScope.run({ own: { read: roots.own }, unmoved: { read: roots.unmoved } }, work)
+}
+
 export function resetWslBridgeOfflineForTests(): void {
   offline = false
   stillAllowed = null
-  setWslBridgeOfflineProjectRoots(null)
+  projectRoots = null
 }
 
 function pathKey(path: string): string {
@@ -193,7 +197,7 @@ function rootKeys(covered: CoveredRoots): readonly RootKey[] {
   if (!covered.cached || now - covered.cached.at > ROOTS_TTL_MS) {
     let roots: readonly WslBridgeOfflineRoot[] = []
     try {
-      roots = covered.read?.() ?? []
+      roots = covered.read()
     } catch {
       // An unreadable catalog covers nothing; the bridge's own gates still apply.
     }
@@ -210,22 +214,18 @@ function rootKeys(covered: CoveredRoots): readonly RootKey[] {
   return covered.cached.keys
 }
 
+function rootsCovering(
+  covered: CoveredRoots,
+  { key, drive }: { key: string; drive: boolean }
+): readonly RootKey[] {
+  // A drive path inside a distro-root project stays uncovered, as before drive rows went offline.
+  return rootKeys(covered).filter(
+    (root) => root.drive === drive && (key === root.key || key.startsWith(`${root.key}\\`))
+  )
+}
+
 /** Set when `path` sits in a local bridge project while the bridge is offline, else null. */
 export function wslBridgeOfflineSubjectOfPath(
-  path: string | null | undefined
-): WslBridgeOfflineSubject | null {
-  return offlineSubjectIn(projectRoots, path)
-}
-
-/** The same for a folder a terminal or agent would start in: a moved project's old one counts too. */
-export function wslBridgeOfflineSubjectOfStartFolder(
-  path: string | null | undefined
-): WslBridgeOfflineSubject | null {
-  return offlineSubjectIn(startRoots, path)
-}
-
-function offlineSubjectIn(
-  covered: CoveredRoots,
   path: string | null | undefined
 ): WslBridgeOfflineSubject | null {
   if (!path || !wslBridgeOffline() || moveScope.getStore()) {
@@ -235,12 +235,16 @@ function offlineSubjectIn(
   if (!bridge) {
     return null
   }
-  const { key } = bridge
-  // A drive path inside a distro-root project stays uncovered, as before drive rows went offline.
-  const covering = rootKeys(covered).filter(
-    (root) => root.drive === bridge.drive && (key === root.key || key.startsWith(`${root.key}\\`))
-  )
+  const covering = projectRoots ? rootsCovering(projectRoots, bridge) : []
   if (covering.length === 0) {
+    return null
+  }
+  const chat = chatScope.getStore()
+  if (
+    chat &&
+    rootsCovering(chat.own, bridge).length > 0 &&
+    rootsCovering(chat.unmoved, bridge).length === 0
+  ) {
     return null
   }
   // A bridge project's own root wins: its way back is a move, which a drive project's isn't.
@@ -273,14 +277,7 @@ export class WslBridgeOfflineError extends Error {
 
 /** Refuses any touch of a local bridge project while the bridge is offline, user act or not. */
 export function assertWslBridgePathOnline(path: string | null | undefined): void {
-  throwIfOffline(wslBridgeOfflineSubjectOfPath(path))
-}
-
-export function assertWslBridgeStartFolderOnline(path: string | null | undefined): void {
-  throwIfOffline(wslBridgeOfflineSubjectOfStartFolder(path))
-}
-
-function throwIfOffline(subject: WslBridgeOfflineSubject | null): void {
+  const subject = wslBridgeOfflineSubjectOfPath(path)
   if (subject) {
     throw new WslBridgeOfflineError(subject.distro, subject.drive, subject.driveProject)
   }

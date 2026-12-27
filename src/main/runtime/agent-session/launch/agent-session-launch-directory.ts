@@ -11,7 +11,7 @@ import { isLocalBotHomeDirectory } from '../../../workspaces/cleanup/chat-histor
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { wslMovedChatLaunchFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { wslMovedChatSource } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
-import { assertWslBridgeStartFolderOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
+import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { providerRelayRunLiveness } from '../../../provider-relay/provider-relay-run-liveness'
 import { isWorkspaceSelectorNotFound } from '../../workspaces/catalog/workspace-selector-candidates'
 
@@ -35,7 +35,7 @@ async function assertLaunchFolderOnline(record: AgentSessionRecord, folder: stri
     return
   }
   try {
-    assertWslBridgeStartFolderOnline(folder)
+    assertWslBridgePathOnline(folder)
   } catch (error) {
     // An agent kept over a restart is reattached, not started; refusing would orphan it.
     if ((await providerRelayRunLiveness(record, { observe: true })) === 'gone') {

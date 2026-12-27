@@ -1,3 +1,4 @@
+import { setWslMovedChatCatalog } from '../host-lifecycle/wsl-moved-chat-scope'
 import { splitWorktreeId } from '../../../shared/worktree/id'
 import type { WslBridgeHoldCatalog } from '../host-lifecycle/wsl-bridge-hold-project-roots'
 import type { MainWslBridgeOfflineLaunch } from '../host-lifecycle/wsl-bridge-offline-main-resolve'
@@ -101,11 +102,8 @@ export async function loadWslMappedDriveStartup(
       )
     }
     // The same saved rows bound the bridge's offline state, in main and in a backend core alike.
-    // A moved project's old chats stay here and use Git and files there; nothing else starts there.
-    setWslBridgeOfflineProjectRoots(
-      () => wslBridgeHoldProjectRoots(store),
-      () => wslBridgeOfflineProjectRoots(store)
-    )
+    setWslBridgeOfflineProjectRoots(() => wslBridgeOfflineProjectRoots(store))
+    setWslMovedChatCatalog(store)
     setFolderUpgradeBridgeOfflineCheck((path) => wslBridgeOfflineDistroOfPath(path) !== null)
     const { projects, others } = wslMappedDriveLaunchPaths(store)
     await classifyProjectDriveLetters(projects, others)

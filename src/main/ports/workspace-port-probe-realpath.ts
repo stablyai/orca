@@ -13,8 +13,6 @@ import type {
 } from './local-workspace-port-scan-state'
 import type { WorkspacePortPathIndex } from './workspace-port-path-index'
 import type { WorkspacePortProbeSnapshot } from './workspace-port-probe-cache'
-import { isWslMoveWorkspaceHostOwned } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { bridgeDistroOf } from '../wsl/host-lifecycle/wsl-bridge-offline'
 
 const REALPATH_TIMEOUT_MS = 1_000
 const realpathSlots = new PrioritySemaphore(2)
@@ -73,17 +71,6 @@ async function realpathUnlessWslStopped(
   return normalizeComparablePath(await realpath(root))
 }
 
-/** A moved project's kept rows still own their ports, by the paths known here: nothing reads its share. */
-function movedProjectRoots(worktrees: readonly WorkspacePortProbe[]): ReadonlySet<string> {
-  return new Set(
-    worktrees.filter(({ id }) => isWslMoveWorkspaceHostOwned(id)).map(({ path }) => path)
-  )
-}
-
-function knownShareOf(root: string, normalizeComparablePath: (input: string) => string): string {
-  return normalizeComparablePath(bridgeDistroOf(root)?.sharePath ?? root)
-}
-
 export async function resolveWorkspacePortProbesWithRealpath(
   worktrees: readonly WorkspacePortProbe[],
   normalizeProbes: (worktrees: readonly WorkspacePortProbe[]) => NormalizedWorkspacePortProbe[],
@@ -100,13 +87,8 @@ export async function resolveWorkspacePortProbesWithRealpath(
   }
   const deadline = Date.now() + REALPATH_TIMEOUT_MS
   const resolvedPaths = new Map<string, string | null | undefined>()
-  const moved = movedProjectRoots(worktrees)
   await withTimeout(
     mapWithConcurrency(paths, 2, async (workspacePath, index) => {
-      if (moved.has(workspacePath)) {
-        resolvedPaths.set(workspacePath, knownShareOf(workspacePath, normalizeComparablePath))
-        return
-      }
       const old = older[index]
       const blocked = requireFresh && old && pendingRealpaths.get(workspacePath) === old
       if (blocked || Date.now() >= deadline) {
@@ -156,15 +138,12 @@ export async function resolveCachedWorkspacePortProbesWithRealpath(
   if (missingPaths.length > 0) {
     missingPaths.push(...missingPaths.splice(0, aliasStart++ % missingPaths.length))
     const deadline = Date.now() + REALPATH_TIMEOUT_MS
-    const moved = movedProjectRoots(snapshot.probes)
     await withTimeout(
       mapWithConcurrency(missingPaths, 2, async (workspacePath) => {
         if (Date.now() >= deadline) {
           return
         }
-        const resolved = moved.has(workspacePath)
-          ? knownShareOf(workspacePath, normalizeComparablePath)
-          : await observeRealpath(workspacePath, deadline, normalizeComparablePath)
+        const resolved = await observeRealpath(workspacePath, deadline, normalizeComparablePath)
         if (resolved !== undefined) {
           snapshot.recordAlias(workspacePath, resolved, now)
           freshlyResolvedPaths.add(workspacePath)
@@ -201,13 +180,7 @@ export async function refreshMissingTrackedWorktreeAliasesWithRealpath(
   const seen = new Set<string>()
   for (const worktreeId of trackedWorktreeIds) {
     const workspacePath = snapshot.getWorktree(worktreeId)?.path
-    // A moved project's path is never re-read, so its alias can't go stale here.
-    if (
-      !workspacePath ||
-      isWslMoveWorkspaceHostOwned(worktreeId) ||
-      freshlyResolvedPaths.has(workspacePath) ||
-      seen.has(workspacePath)
-    ) {
+    if (!workspacePath || freshlyResolvedPaths.has(workspacePath) || seen.has(workspacePath)) {
       continue
     }
     seen.add(workspacePath)
