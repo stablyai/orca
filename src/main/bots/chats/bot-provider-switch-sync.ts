@@ -6,6 +6,7 @@ import {
   resolveAgentPermission
 } from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
 import { isBotAgent, type Bot } from '../../../shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../../shared/bots/chats/bot-launch'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -26,6 +27,8 @@ import {
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
+  /** The bot whose current group seat this session is; undefined once it left. */
+  groupMemberBotId?: (sessionId: string) => string | undefined
   platform?: NodeJS.Platform
 }
 
@@ -116,20 +119,15 @@ export function createBotDefaultTargetResolver(
 ) {
   return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
     const bot = deps.botOfRecord(record)
-    if (
-      !bot ||
-      bot.chatAgent === undefined ||
-      bot.chatAgent !== record.provider ||
-      bot.chatAgent === bot.agent ||
-      record.defaultSwitchDismissedAt !== undefined
-    ) {
+    if (!bot || bot.agent === record.provider || record.defaultSwitchDismissedAt !== undefined) {
       return undefined
     }
-    const rootOf = deps.rootOfSession ?? ((id: string) => id)
-    if (botHomeOfSession(bot, record.sessionId, rootOf) !== 'owner') {
-      return undefined
-    }
-    return botDefaultTarget(bot, deps.getSettings())
+    const { sessionId } = record
+    const follows = isBotGroupMemberSession(sessionId)
+      ? deps.groupMemberBotId?.(sessionId) === bot.id
+      : bot.chatAgent === record.provider &&
+        botHomeOfSession(bot, sessionId, deps.rootOfSession ?? ((id) => id)) === 'owner'
+    return follows ? botDefaultTarget(bot, deps.getSettings()) : undefined
   }
 }
 

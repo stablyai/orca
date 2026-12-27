@@ -1,8 +1,5 @@
 import type { BotGroupLiveReader } from './bot-group-journal'
-import type {
-  AgentJournalRenderItem,
-  AgentJournalTurnItem
-} from '../../agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../../agent-session/lifecycle/records/agent-session-turn-record'
 import {
   agentTurnVerdict,
@@ -17,12 +14,17 @@ export type BotGroupSavedTurnStatus =
 export type BotGroupSavedTurnNoReplyKind = 'stopped' | 'no-reply' | 'continued'
 
 /** Extract persisted end fields from a settled journal turn row. */
-export function botGroupTurnEndFields(
-  body: Pick<
-    AgentJournalTurnItem,
-    'turnId' | 'state' | 'outcome' | 'durationMs' | 'startedAt' | 'completedAt'
-  >
-): { outcome?: AgentTurnOutcome; durationMs?: number } {
+export function botGroupTurnEndFields({
+  body,
+  recoveredAt,
+  observedAt
+}: Pick<AgentJournalRenderItem, 'body' | 'recoveredAt' | 'observedAt'>): Pick<
+  BotGroupTurn,
+  'outcome' | 'durationMs' | 'endedAt'
+> {
+  if (body.kind !== 'turn' || body.state === 'running') {
+    return {}
+  }
   const outcome =
     agentTurnVerdict({ state: body.state, outcome: readAgentJournalTurnOutcome(body) }) ?? undefined
   const durationMs =
@@ -37,7 +39,9 @@ export function botGroupTurnEndFields(
         : undefined
   return {
     ...(outcome !== undefined ? { outcome } : {}),
-    ...(durationMs !== undefined ? { durationMs } : {})
+    ...(durationMs !== undefined ? { durationMs } : {}),
+    // A revised row keeps its start in `observedAt`; recovery dates the end it could not prove.
+    endedAt: body.completedAt ?? recoveredAt ?? observedAt
   }
 }
 

@@ -99,6 +99,9 @@ export async function runLegacyWorkerTerminalRecovery(
       }
     }
   }
+  // One listing per pass answers for every absent local worker.
+  let localForExitProof: ReturnType<typeof ports.listLocalForExitProof> | undefined
+  const listLocalForExitProof = () => (localForExitProof ??= ports.listLocalForExitProof())
   for (const provider of providers.values()) {
     const resolvedWorktrees = [
       ...new Map(
@@ -121,7 +124,8 @@ export async function runLegacyWorkerTerminalRecovery(
             (await isAbsentLegacyWorkerTerminalProvenExited(
               ports,
               candidate,
-              provider.connectionId
+              provider.connectionId,
+              listLocalForExitProof
             ))) ||
           (identity &&
             (identity.handle !== candidate.terminalHandle ||
@@ -141,6 +145,7 @@ export async function runLegacyWorkerTerminalRecovery(
         workspace,
         resolvedWorktrees,
         inventory,
+        listLocalForExitProof,
         deferredDispatchIds,
         pendingResolutions
       })

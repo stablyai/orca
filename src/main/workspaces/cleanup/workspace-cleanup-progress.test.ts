@@ -7,7 +7,7 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorkspaceCleanupRun } from '../../../shared/workspace-cleanup/workspace-cleanup-run'
 import { getDefaultWorkspaceCleanupRules } from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
 import type { Worktree } from '../../../shared/worktree/types'
-import { createWorkspaceCleanupRepoRefs } from '../../ipc/workspace-cleanup/workspace-cleanup-merge-evidence'
+import { createWorkspaceCleanupRepoRefs } from './scan/workspace-cleanup-merge-evidence'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -124,19 +124,25 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
   const runner = new WorkspaceCleanupRunner({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime fixture supplies the host subset used to read and remove real Git worktrees.
     runtime: {
-      getWorktreePs: async () => ({
-        truncated: false,
-        worktrees: entries
-          .filter(({ path }) => existsSync(path))
-          .map((entry) => ({
-            ...entry,
-            workspaceKind: 'git',
-            worktreeId: entry.id,
-            agents: [],
-            isActive: false,
-            unverifiableTerminalCount: 0
-          }))
-      }),
+      parts: {
+        commands: { hostPRCache: null },
+        events: { notifyWorkspaceCleanupRunFinished: () => {} },
+        overview: {
+          getWorktreePs: async () => ({
+            truncated: false,
+            worktrees: entries
+              .filter(({ path }) => existsSync(path))
+              .map((entry) => ({
+                ...entry,
+                workspaceKind: 'git',
+                worktreeId: entry.id,
+                agents: [],
+                isActive: false,
+                unverifiableTerminalCount: 0
+              }))
+          })
+        }
+      },
       getExistingOrchestrationDb: () => null,
       listConnectedClientSessions: () => [],
       listTerminals: async () => ({ terminals: [], truncated: false }),
@@ -150,8 +156,7 @@ it('durably saves the new rules before deleting only the confirmed workspace', a
         }
         git(repo.path, ['worktree', 'remove', entry.path])
         return {}
-      },
-      notifyWorkspaceCleanupRunFinished: () => {}
+      }
     } as unknown as OrcaRuntimeService,
     store,
     historyDirectory: root
@@ -326,31 +331,36 @@ it('never removes a dirty workspace that a saved answer calls clean', async () =
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture stub provides the subset of fields exercised by this test.
       runtime: {
         onClientEvent: () => () => {},
-        getWorktreePs: async () => ({
-          truncated: false,
-          worktrees: [
-            {
-              workspaceKind: 'git',
-              worktreeId: worktree.id,
-              repoId: repo.id,
-              path: worktree.path,
-              displayName: 'feature',
-              branch: worktree.branch,
-              isMainWorktree: false,
-              isPinned: false,
-              isActive: false,
-              isArchived: false,
-              lastActivityAt: 0,
-              unverifiableTerminalCount: 0,
-              agents: []
-            }
-          ]
-        }),
+        parts: {
+          commands: { hostPRCache: null },
+          events: { notifyWorkspaceCleanupRunFinished: () => {} },
+          overview: {
+            getWorktreePs: async () => ({
+              truncated: false,
+              worktrees: [
+                {
+                  workspaceKind: 'git',
+                  worktreeId: worktree.id,
+                  repoId: repo.id,
+                  path: worktree.path,
+                  displayName: 'feature',
+                  branch: worktree.branch,
+                  isMainWorktree: false,
+                  isPinned: false,
+                  isActive: false,
+                  isArchived: false,
+                  lastActivityAt: 0,
+                  unverifiableTerminalCount: 0,
+                  agents: []
+                }
+              ]
+            })
+          }
+        },
         getExistingOrchestrationDb: () => null,
         listConnectedClientSessions: () => [],
         listTerminals: async () => ({ terminals: [], truncated: false }),
-        getLocalProvider: () => ({ listProcesses: async () => [] }),
-        notifyWorkspaceCleanupRunFinished: () => {}
+        getLocalProvider: () => ({ listProcesses: async () => [] })
       } as unknown as OrcaRuntimeService,
       store: partialRuntimeStore({
         getProjects: () => [],

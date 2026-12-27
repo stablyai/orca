@@ -5,6 +5,7 @@ import {
   AGENT_CHILD_WORK_WORKFLOW_ENTRY_MAX,
   AGENT_CHILD_WORK_WORKFLOW_ERROR_MAX_LENGTH,
   AGENT_CHILD_WORK_WORKFLOW_TEXT_MAX_LENGTH,
+  isWorkflowAgentStoppedWithRun,
   type AgentChildWorkWorkflow,
   type AgentChildWorkWorkflowAgent,
   type AgentChildWorkWorkflowAgentState,
@@ -139,6 +140,9 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
     counts.done += agent.state === 'done' ? 1 : 0
     counts.failed += agent.state === 'failed' ? 1 : 0
     counts.queued += agent.state === 'queued' ? 1 : 0
+    if (isWorkflowAgentStoppedWithRun(agent)) {
+      counts.stopped = (counts.stopped ?? 0) + 1
+    }
   }
   return {
     phases: [...keptPhases.values()],

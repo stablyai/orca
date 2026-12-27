@@ -1,8 +1,17 @@
-import { markInputRule, markPasteRule, type AnyExtension, type MarkConfig } from '@tiptap/core'
+import {
+  InputRule,
+  markInputRule,
+  markPasteRule,
+  PasteRule,
+  type Range,
+  type AnyExtension,
+  type MarkConfig
+} from '@tiptap/core'
 import { Bold } from '@tiptap/extension-bold'
 import { Italic } from '@tiptap/extension-italic'
 import { Strike } from '@tiptap/extension-strike'
-import { Underline } from '@tiptap/extension-underline'
+import type { MarkType, ResolvedPos } from '@tiptap/pm/model'
+import type { EditorState } from '@tiptap/pm/state'
 import StarterKit, { type StarterKitOptions } from '@tiptap/starter-kit'
 
 type EmphasisDelimiter = '**' | '__' | '*' | '_' | '~~'
@@ -19,65 +28,88 @@ function emphasisShortcutPatterns(delimiter: EmphasisDelimiter): {
   return { input: new RegExp(`${source}$`), paste: new RegExp(source, 'g') }
 }
 
+const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—]`
+const WORD_CHAR = String.raw`[^\s\p{P}\p{S}]`
+// Bounded, so that a long paste without spaces stays linear.
+const NOT_IN_URL = String.raw`(?<!(?::\/\/|www\.)\S{0,500})`
+// Every marked run edits the document three times; many in one paste would freeze a long note.
+const MAX_PASTE_STEPS = 90
+const MAX_PASTED_BLOCK_LENGTH = 5_000
+
+function hasLiteralDelimiterBefore($pos: ResolvedPos, delimiter: string): boolean {
+  return $pos.parent
+    .cut(0, $pos.parentOffset)
+    .children.some(
+      ({ text, marks }) => text?.includes(delimiter) && !marks.some(({ type }) => type.spec.code)
+    )
+}
+
+/** CJK has no space before emphasis. Beside punctuation, Markdown may read the delimiter as text. */
+function emphasisAfterCjkRules(
+  delimiter: '**' | '~~',
+  type: MarkType
+): { input: InputRule; paste: PasteRule } {
+  const literal = delimiter.replace(/\*/g, '\\*')
+  const mark = `${literal}${NOT_IN_URL}`
+  const text = `${WORD_CHAR}(?:[^\`${delimiter[0]}]*${WORD_CHAR})?`
+  const source = `(?<=${CJK})(${mark}(${text})${mark})`
+  // Code spans match without a group, so the paste rule steps over them.
+  const pasted = new RegExp(`\`+[^\`]*\`+|${source}`, 'gu')
+
+  const input = markInputRule({ find: new RegExp(`${source}$(?<!\`.*)`, 'u'), type })
+  const paste = markPasteRule({
+    find: (block) =>
+      block.length > MAX_PASTED_BLOCK_LENGTH
+        ? []
+        : Array.from(block.matchAll(pasted), (match) => ({
+            index: match.index,
+            text: match[0],
+            replaceWith: match[2]
+          })).filter(({ replaceWith }) => replaceWith),
+    type
+  })
+  // A delimiter in code is text, and an earlier one that stayed text may own this one.
+  const mayMarkWrongWords = ({ state, range }: { state: EditorState; range: Range }): boolean =>
+    hasLiteralDelimiterBefore(state.doc.resolve(range.from), delimiter) ||
+    state.doc.rangeHasMark(range.from, range.to, state.schema.marks.code)
+  return {
+    input: new InputRule({
+      find: input.find,
+      handler: (props) => (mayMarkWrongWords(props) ? null : input.handler(props))
+    }),
+    paste: new PasteRule({
+      find: paste.find,
+      handler: (props) => {
+        if (props.state.tr.steps.length >= MAX_PASTE_STEPS) {
+          // Null leaves the whole paste as text.
+          return null
+        }
+        return mayMarkWrongWords(props) ? undefined : paste.handler(props)
+      }
+    })
+  }
+}
+
 function emphasisShortcutRules(
   delimiters: EmphasisDelimiter[]
 ): Pick<MarkConfig, 'addInputRules' | 'addPasteRules'> {
+  const patterns = delimiters.map(emphasisShortcutPatterns)
+  const afterCjk = delimiters.filter((delimiter) => delimiter === '**' || delimiter === '~~')
   return {
     addInputRules() {
-      return delimiters.map((delimiter) =>
-        markInputRule({ find: emphasisShortcutPatterns(delimiter).input, type: this.type })
-      )
+      return [
+        ...patterns.map(({ input }) => markInputRule({ find: input, type: this.type })),
+        ...afterCjk.map((delimiter) => emphasisAfterCjkRules(delimiter, this.type).input)
+      ]
     },
     addPasteRules() {
-      return delimiters.map((delimiter) =>
-        markPasteRule({ find: emphasisShortcutPatterns(delimiter).paste, type: this.type })
-      )
+      return [
+        ...patterns.map(({ paste }) => markPasteRule({ find: paste, type: this.type })),
+        ...afterCjk.map((delimiter) => emphasisAfterCjkRules(delimiter, this.type).paste)
+      ]
     }
   }
 }
-
-const UNDERLINE_RUN = /^\+\+(?!\+?\s)((?:\\[\s\S]|\+(?!\+)|[^\\+])+)(?<!\s)(\+{2,})/
-/** After a word, only its rest is an underline: `un++believ++able`, not `C++17` or `i++, j++`. */
-const REST_OF_WORD = /^(?:\p{Script=Latin}|\w+$|[^!-~\p{P}](?![\s\S]*\w$))/u
-
-function crossesCodeOrLink(text: string): boolean {
-  const source = text.replace(/\\[\s\S]/g, '')
-  return (
-    source.split('`').length % 2 === 0 ||
-    source.lastIndexOf('[') > source.lastIndexOf(']') ||
-    source.lastIndexOf('](') > source.lastIndexOf(')')
-  )
-}
-
-function matchUnderlinedText(src: string, precedingChar: string): string | null {
-  const match = UNDERLINE_RUN.exec(src)
-  if (!match) {
-    return null
-  }
-  // Underlined text may itself end in `+`: `++A+++`.
-  const text = match[1] + (/\w/.test(src.charAt(match[0].length)) ? '' : match[2].slice(2))
-  const isGlued = /[\w)\]+]/.test(precedingChar)
-  return (isGlued && !REST_OF_WORD.test(text)) || crossesCodeOrLink(text) ? null : text
-}
-
-/** Tiptap's tokenizer pairs any two `++`, so it underlines the text between two mentions of C++. */
-const RichMarkdownUnderline = Underline.extend({
-  markdownTokenizer: {
-    name: 'underline',
-    level: 'inline',
-    start: (src) => src.indexOf('++'),
-    tokenize(src, tokens, lexer) {
-      if (!src.startsWith('++')) {
-        return undefined
-      }
-      const text = matchUnderlinedText(src, tokens.at(-1)?.raw?.at(-1) ?? '')
-      // Take a literal `+` here: left to Marked, each one rescans the rest of the paragraph.
-      return text === null
-        ? { type: 'text', raw: '+', text: '+' }
-        : { type: 'underline', raw: `++${text}++`, text, tokens: lexer.inlineTokens(text) }
-    }
-  }
-})
 
 /** Registered ahead of StarterKit so the replaced marks keep the kit's schema order. */
 export function starterKitWithEmphasisShortcuts(
@@ -87,13 +119,6 @@ export function starterKitWithEmphasisShortcuts(
     Bold.extend(emphasisShortcutRules(['**', '__'])),
     Italic.extend(emphasisShortcutRules(['*', '_'])),
     Strike.extend(emphasisShortcutRules(['~~'])),
-    RichMarkdownUnderline,
-    StarterKit.configure({
-      ...options,
-      bold: false,
-      italic: false,
-      strike: false,
-      underline: false
-    })
+    StarterKit.configure({ ...options, bold: false, italic: false, strike: false })
   ]
 }

@@ -19,7 +19,10 @@ import type { PaneAgents, PaneAgentsDeps } from './pane-agents-contract'
 export function createPaneAgentStatusReaders(
   deps: PaneAgentsDeps,
   identities: PaneAgentIdentities,
-  { reattachedAgentStatus }: Pick<PaneAgentDetection, 'reattachedAgentStatus'>,
+  {
+    reattachedAgentStatus,
+    launchedAgentForegrounds
+  }: Pick<PaneAgentDetection, 'reattachedAgentStatus' | 'launchedAgentForegrounds'>,
   isRunningAgent: PaneAgents['isTerminalRunningAgent']
 ) {
   const { window, host, orchestration, records, ptyHost, screens, input, mail } = deps
@@ -35,7 +38,7 @@ export function createPaneAgentStatusReaders(
       inputs.getAgentProviderSessionSnapshot?.() ?? inputs.getAgentStatusSnapshot?.() ?? [],
     hookRowsOfPane: (paneKey) => inputs.getAgentProviderSessionRowsForPane?.(paneKey),
     windowStatusOfPane: (paneKey) =>
-      window.authoritativeWindowId ? windowStatusReplicaPool(host.service).get(paneKey) : undefined
+      window.authoritativeWindowId ? windowStatusReplicaPool(host.key).get(paneKey) : undefined
   })
 
   const ptyHookRows = new PtyHookRows(
@@ -91,10 +94,12 @@ export function createPaneAgentStatusReaders(
     getLiveLeaf: (handle) => records.getLiveLeafForHandle(handle).leaf,
     getPrimaryLeaf: (ptyId) => records.getLeavesForPty(ptyId)[0] ?? null,
     getTrackedPty: (ptyId) => getPty(ptyId) ?? null,
-    getTabTitle: (tabId) => records.tabs.get(tabId)?.title?.trim() || null,
+    getTabTitle: (tabId) => records.windowTabs.get(tabId)?.title?.trim() || null,
     getForegroundProcess: (ptyId) => ptyHost.ptyController?.getForegroundProcess(ptyId) ?? null,
     confirmForegroundProcess: (ptyId) =>
       ptyHost.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
+    shellProvenInFront: async (ptyId) =>
+      (await launchedAgentForegrounds.readLaunchedAgentForeground(ptyId, null)) === 'shell',
     getTitleDisplayClear
   })
 
@@ -103,7 +108,7 @@ export function createPaneAgentStatusReaders(
     getLivePty: (handle) => records.getLivePtyForHandle(handle),
     getLiveLeaf: (handle) => records.getLiveLeafForHandle(handle),
     getPrimaryLeaf: (ptyId) => records.getPrimaryLeafForPty(ptyId),
-    getTabTitle: (tabId) => records.tabs.get(tabId)?.title ?? null,
+    getTabTitle: (tabId) => records.windowTabs.get(tabId)?.title ?? null,
     getExplicitStatus: (handle, ptyId) => freshHookStatuses.ofHandle(handle, ptyId),
     getLifecycleStatus: (ptyId) => input().agentPromptLifecycles.get(ptyId),
     isRunning: isRunningAgent,
@@ -120,7 +125,8 @@ export function createPaneAgentStatusReaders(
       getRespawnedAt,
       getLastInputAt: (ptyId) => records.terminalRunFacts.readLastInputAt(ptyId),
       getLifecycle: (ptyId) => input().agentPromptLifecycles.get(ptyId),
-      getStatusSnapshot: (handle, ptyId) => terminalAgentStatus.getSnapshot(handle, ptyId)
+      getBlockedSnapshot: (handle, ptyId, agent) =>
+        terminalAgentStatus.getBlockedSnapshot(handle, ptyId, agent)
     },
     ptyHookRows
   )

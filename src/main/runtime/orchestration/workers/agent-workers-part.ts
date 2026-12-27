@@ -113,7 +113,7 @@ export class AgentWorkersPart implements AgentWorkers {
 
   releaseUsageLimitStalls(): void {
     this.workerTurnStopReportDeps.usageLimitStall?.dispose()
-    disposeStrandedWorkerMailMonitor(this.deps.host.service)
+    disposeStrandedWorkerMailMonitor(this.deps.host.key)
   }
 
   reportUnconfirmedWorkerStart(

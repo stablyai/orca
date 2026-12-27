@@ -30,6 +30,14 @@ function getCannotDeleteText(
     )
   }
   if (candidate.blockers.includes('wsl-stopped')) {
+    const distro = candidate.git.stoppedWslDistro
+    if (distro) {
+      return t(
+        'components.workspace.cleanup.row.wslNotRunning',
+        "{{distro}} isn't running, so its Git state wasn't checked.",
+        { distro }
+      )
+    }
     return t(
       'components.workspace.cleanup.row.wslStopped',
       "Can't check its Git state while its WSL distro is unavailable."
