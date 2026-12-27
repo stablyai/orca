@@ -49,7 +49,13 @@ import {
 } from '../../messages/actions/native-chat-side-chat-fork-point'
 import { chargeNativeChatResponseControls } from './native-chat-response-controls-height'
 import { markNativeChatTurnBarJoins } from './native-chat-turn-bar-joins'
-import { nativeChatBotIntroTurn, nativeChatShownRows } from './native-chat-quiet-turn-rows'
+import {
+  nativeChatBotIntroTurn,
+  nativeChatShownRows,
+  placeNativeChatLeavingLines,
+  unsettleNativeChatLeavingTurns
+} from './native-chat-quiet-turn-rows'
+import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
 import type { Translate } from '../../../../i18n/use-translate'
 
@@ -82,8 +88,12 @@ export type NativeChatMessageSlot = {
   statusAbove?: boolean
   /** The bar sits right above a work or compaction row, which it draws close under it. */
   barJoinsBelow?: boolean
-  /** On the bar's row: its quiet turn is held for the closing transition, which takes it away. */
-  going?: true
+  /** In a quiet turn that just settled, what fades out and then goes: the row, or only its bar. */
+  leaving?: 'row' | 'bar'
+  /** On such a turn's last slot: the live line it ended under, which goes with it. */
+  leavingLine?: NativeChatLiveLine
+  /** A fading row right under one of its turn that stays: it holds the small gap between them. */
+  joinsStaying?: boolean
   /** Fold prose/tools behind turn status while retaining work that outlives the turn. */
   folded: boolean
   /** False when only turn chrome draws: empty/folded rows or reasoning owned by the live line. */
@@ -134,6 +144,8 @@ export function buildNativeChatTranscript(
 ): {
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
+  /** Settled quiet turns, drawn or still fading out. */
+  quietTurnKeys: ReadonlySet<string>
   /** The closed turn that hides this loaded message, if one does. */
   foldedTurnOf: (messageId: string) => string | undefined
 } {
@@ -158,7 +170,8 @@ export function buildNativeChatTranscript(
       .filter(([, status]) => status.workedSeconds != null)
       .map(([turnKey]) => turnKey)
   )
-  const { quiet, held, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
+  const { quiet, leaving, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
+  unsettleNativeChatLeavingTurns(settledTurnKeys, leaving)
   const automationTurns = nativeChatAutomationTurnKeys(messages, turnKeys)
   const actingTurns = nativeChatActingTurnKeys(messages, turnKeys)
   const working = input.isWorking || input.lifecycleWorking
@@ -176,7 +189,7 @@ export function buildNativeChatTranscript(
     actingTurns,
     workingRows,
     hidden: quiet.rows,
-    held: held?.rows
+    leaving
   })
   // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
   const speaksOrActs = (row: NativeChatMessage) =>
@@ -262,6 +275,14 @@ export function buildNativeChatTranscript(
         receipt,
         status: status ?? undefined,
         statusAbove: bar?.above === true && status !== undefined,
+        // Always written: a field some rows lack slows building every row.
+        // Always written: a field some rows lack slows building every row.
+        leaving:
+          !input.unfoldBotUpdates && leaving.rows.has(index)
+            ? 'row'
+            : status !== undefined && leaving.turns.has(turnKey!)
+              ? 'bar'
+              : undefined,
         folded,
         drawsMessage: drawsRow,
         turnFolds: turnKey !== undefined && foldableTurnKeys.has(turnKey),
@@ -281,14 +302,7 @@ export function buildNativeChatTranscript(
   // A strip can lead a run when a command followed its last image.
   const strips = nativeChatImageViewSlots(slots, input)
   const drawn = nativeChatGroupedSlots(nativeChatTranscriptWorkRuns(strips, typography), input)
-  for (const key of held?.turns ?? []) {
-    const bar = drawn.findLast(
-      (slot) => slot.kind === 'message' && slot.turnKey === key && slot.status !== undefined
-    )
-    if (bar?.kind === 'message') {
-      bar.going = true
-    }
-  }
+  placeNativeChatLeavingLines(drawn, leaving)
   // One action holder per turn: its last drawn response with words, else (when folding hid them)
   // its last drawn image response. Tools and thoughts never hold them.
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
@@ -298,6 +312,7 @@ export function buildNativeChatTranscript(
     if (slot.kind !== 'message') {
       continue
     }
+    slot.activeTurnIsWorking ||= slot.leaving === 'row'
     if (forkOffer && nativeChatSlotOffersFork(slot, forkOffer)) {
       newestOffered = slot
     }
@@ -329,6 +344,7 @@ export function buildNativeChatTranscript(
     (slot) =>
       slot.kind === 'message' &&
       slot.drawsMessage &&
+      slot.leaving !== 'row' &&
       !slot.receipt &&
       slot.message.role === 'assistant' &&
       (slot.endsResponse === true ||
@@ -350,6 +366,7 @@ export function buildNativeChatTranscript(
   markNativeChatTurnBarJoins(drawn, typography)
   return {
     slots: drawn,
+    quietTurnKeys: leaving.turns.size ? new Set([...quiet.turns, ...leaving.turns]) : quiet.turns,
     foldedTurnOf: (messageId) => {
       const index = messages.findIndex(({ id }) => id === messageId)
       return !input.unfoldBotUpdates && foldedRows.has(index) ? turnKeys[index] : undefined

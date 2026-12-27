@@ -3,6 +3,7 @@ import {
   drawsOnlyQuietMarker,
   nativeChatUndrawnQuietAnswers
 } from '../../../../../../shared/native-chat/transcript/turns/native-chat-quiet-turns'
+import type { NativeChatLeavingTurns } from '../turns/use-native-chat-quiet-turn-leave'
 import {
   nativeChatSideChatForkPoint,
   nativeChatSlotOffersFork,
@@ -34,8 +35,8 @@ const NO_UNDRAWN_ANSWERS: UndrawnAnswerSlots = {
   forkPoint: (newestOffered, _offer, working) => nativeChatSideChatForkPoint(newestOffered, working)
 }
 
-/** The replies that take no slot (`nativeChatUndrawnQuietAnswers`, and the marker of a held
- *  quiet turn). A settled one still answers its turn, so an earlier row must not stand in as the newest
+/** The replies that take no slot (`nativeChatUndrawnQuietAnswers`, and the marker of a turn fading
+ *  out). A settled one still answers its turn, so an earlier row must not stand in as the newest
  *  response or the side chat's fork. */
 export function nativeChatUndrawnAnswerSlots(
   input: Pick<NativeChatTranscriptSlotsInput, 'botAnswers' | 'turnKeys' | 'unfoldBotUpdates'>,
@@ -47,8 +48,8 @@ export function nativeChatUndrawnAnswerSlots(
     workingRows: readonly boolean[]
     /** The rows quiet turns hide. */
     hidden: ReadonlySet<number>
-    /** The rows of quiet turns held for the closing transition. */
-    held: ReadonlySet<number> | undefined
+    /** The rows of quiet turns that still fade out, and the live line each ended under. */
+    leaving: { rows: ReadonlySet<number>; lines: NativeChatLeavingTurns }
   }
 ): UndrawnAnswerSlots {
   const { turnKeys } = input
@@ -59,11 +60,21 @@ export function nativeChatUndrawnAnswerSlots(
     working: (index) => turns.workingRows[index]!,
     botAnswers: input.botAnswers === true && !unfolded
   })
-  const markers =
-    unfolded || !turns.held
-      ? []
-      : [...turns.held].filter((index) => drawsOnlyQuietMarker(messages[index]!))
-  const rows = markers.length ? new Set([...answers, ...markers].sort((a, b) => a - b)) : answers
+  const leavingRows = turns.leaving.rows
+  // The line still discloses its thought, whose own row then draws nothing.
+  const shownByLine = (index: number): boolean =>
+    turns.leaving.lines.get(turnKeys[index]!)?.reasoning?.message.id === messages[index]!.id
+  const rows =
+    leavingRows.size === 0
+      ? answers
+      : new Set(
+          [
+            ...answers,
+            ...[...leavingRows].filter(
+              (index) => shownByLine(index) || (!unfolded && drawsOnlyQuietMarker(messages[index]!))
+            )
+          ].sort((a, b) => a - b)
+        )
   if (rows.size === 0) {
     return NO_UNDRAWN_ANSWERS
   }
@@ -85,10 +96,10 @@ export function nativeChatUndrawnAnswerSlots(
   return {
     rows,
     inLaterTurn: (slot) => {
-      // A turn that is still silent, or about to go, changes nothing on an earlier response.
+      // A turn that is still silent, or fading out, changes nothing on an earlier response.
       const newest = newestAfter(
         slot,
-        (index) => !turns.workingRows[index] && !turns.held?.has(index)
+        (index) => !turns.workingRows[index] && !leavingRows.has(index)
       )
       return newest !== undefined && turnKeys[newest] !== slot.turnKey
     },

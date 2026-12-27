@@ -12,7 +12,7 @@ import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-in
 const IMAGES_PER_STRIP = 8
 
 function isImageView(slot: NativeChatTranscriptSlot): slot is NativeChatMessageSlot {
-  if (slot.kind !== 'message' || !slot.drawsMessage || slot.receipt) {
+  if (slot.kind !== 'message' || !slot.drawsMessage || slot.receipt || slot.leaving) {
     return false
   }
   const { role, blocks } = slot.message

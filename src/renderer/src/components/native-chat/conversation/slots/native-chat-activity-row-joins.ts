@@ -100,12 +100,17 @@ export function markNativeChatTurnContinuations(
       (next.message.role === 'assistant' || next.message.role === 'reasoning') &&
       next.drawsMessage
     ) {
-      slot.continuesTurn = true
-      if (
+      const endsBlock =
         slot.message.role === 'user' ||
         nativeChatSlotEndsOnBar(slot) ||
         (turnIsOpen(slot.turnKey) && endsWorkAboveReply(slot, next, typography))
-      ) {
+      if (next.leaving === 'row' && slot.leaving !== 'row') {
+        // The row that stays keeps its place when the fading one goes, so that one holds the join.
+        next.joinsStaying = !endsBlock
+        continue
+      }
+      slot.continuesTurn = true
+      if (endsBlock) {
         slot.endsBlock = true
       }
     }

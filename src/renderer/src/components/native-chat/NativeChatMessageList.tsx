@@ -148,23 +148,17 @@ export function NativeChatMessageList({
     settledTurns,
     thinking: useNativeChatTranscriptThinking(journalItems, latestTurn, subagentId !== null)
   })
-  const {
-    expandedTurnIds,
-    heldTurnKeys,
-    expandTurn,
-    onToggleExpandedTurn,
-    turnToggleRevision,
-    holdingWork
-  } = useNativeChatTurnFoldMotion({
-    scrollRef,
-    transcriptKey,
-    isVisible,
-    isWorking: turnWorking,
-    liveTurnKey,
-    turnKeys,
-    turnStatuses,
-    reading: historyRetention.reading
-  })
+  const { expandedTurnIds, expandTurn, onToggleExpandedTurn, turnToggleRevision, holdingWork } =
+    useNativeChatTurnFoldMotion({
+      scrollRef,
+      transcriptKey,
+      isVisible,
+      isWorking: turnWorking,
+      liveTurnKey,
+      turnKeys,
+      turnStatuses,
+      reading: historyRetention.reading
+    })
   const displayWorking = working || holdingWork
   // Only unshown prompts need a waiting tail row; prompt cards explain their own wait.
   const { tailRow, waitingFor, delivering } = useNativeChatTranscriptTail(
@@ -201,7 +195,6 @@ export function NativeChatMessageList({
     turnDiffs,
     openedPullRequests: openedPullRequests.byTurn,
     expandedTurnKeys: expandedTurnIds,
-    heldTurnKeys,
     isWorking: displayWorking,
     queueSendsNext: parentQueueSendsNext(subagentId, queueSendsNext),
     lifecycleWorking: subagentId === null && session.transcriptLifecycle?.state === 'working',

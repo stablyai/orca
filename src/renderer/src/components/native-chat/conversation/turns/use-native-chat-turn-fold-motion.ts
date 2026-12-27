@@ -24,7 +24,7 @@ function hasOpenWork(viewport: HTMLElement, key: string, liveTurnKey: string | u
 }
 
 function animateTurnFold(viewport: HTMLElement | null, update: () => void): void {
-  animateListFold(viewport, update, '[data-native-chat-scroll]', 'data-native-chat-fold-key')
+  animateListFold(viewport, update, '[data-native-chat-scroll]', 'data-native-chat-row-key')
 }
 
 export function useNativeChatTurnFoldMotion({
@@ -94,12 +94,8 @@ export function useNativeChatTurnFoldMotion({
     const keep = folding.filter(
       (key) => reading || (viewport && hasOpenWork(viewport, key, liveTurnKey))
     )
-    // Leave the browser's text selection and a detached reader's viewport alone, unless rows go
-    // and no selection is being dragged.
-    const still =
-      reading &&
-      (!viewport?.querySelector('[data-native-chat-going]') || viewport.matches(':active'))
-    animateTurnFold(still || !folding.length ? null : viewport, () => {
+    // Leave the browser's text selection and a detached reader's viewport alone.
+    animateTurnFold(reading || !folding.length ? null : viewport, () => {
       for (const key of keep) {
         expandTurn(key)
       }
@@ -121,12 +117,5 @@ export function useNativeChatTurnFoldMotion({
     seen?.includes(liveTurnKey) === true &&
     !expanded.has(liveTurnKey) &&
     (settled.includes(liveTurnKey) || turnStatuses.active?.workedSeconds === null)
-  return {
-    expandedTurnIds,
-    heldTurnKeys: settled,
-    expandTurn,
-    onToggleExpandedTurn,
-    turnToggleRevision,
-    holdingWork
-  }
+  return { expandedTurnIds, expandTurn, onToggleExpandedTurn, turnToggleRevision, holdingWork }
 }
