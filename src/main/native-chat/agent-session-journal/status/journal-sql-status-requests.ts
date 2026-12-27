@@ -27,14 +27,8 @@ import {
   type StructuredAgentSessionBotRequest
 } from '../../../../shared/agent-session/requests/structured-agent-session-bot-request'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import {
-  compareJournalStatusPositions,
-  type JournalStatusItem,
-  type JournalStatusPosition
-} from './journal-status-items'
+import { compareJournalStatusPositions, type JournalStatusItem } from './journal-status-items'
 import { resolveQuietSqlAssistant } from './journal-sql-quiet-answer'
-import { isJournalSqlNoWorkWakeTurn } from './journal-sql-wake-turn'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type JournalRequestStatus = {
   hasRequest: boolean
@@ -45,43 +39,8 @@ export type JournalRequestStatus = {
   quietAnswer?: true
   /** The settled turn wrote no root assistant prose of its own. */
   withoutAssistantMessage?: true
-  /** The settled self-started wake turn held no agent work beyond its task notices. */
-  noWorkWakeTurn?: true
   /** A bot's session: who sent its newest request, skipping Orca's own messages. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
-}
-
-function assistantRowBelongsToTurn(
-  row: JournalStatusItem | undefined,
-  turn: { itemId: string; position: JournalStatusPosition } | undefined
-): boolean {
-  if (!row || !turn) {
-    return false
-  }
-  if (row.item.turnScope?.kind === 'turn') {
-    return row.item.turnScope.turnItemId === turn.itemId
-  }
-  return compareJournalStatusPositions(row.position, turn.position) > 0
-}
-
-function readSettledTurnNotificationFlags(
-  scope: JournalSqlStatusContext['scope'],
-  latestRequest: StructuredAgentSessionLatestRequest | null,
-  latestTurn:
-    | { itemId: string; item: AgentJournalRenderItem; position: JournalStatusPosition }
-    | undefined,
-  assistantRow: JournalStatusItem | undefined
-): Pick<JournalRequestStatus, 'withoutAssistantMessage' | 'noWorkWakeTurn'> {
-  if (latestRequest?.kind !== 'turn' || latestRequest.turnState === 'running' || !latestTurn) {
-    return {}
-  }
-  const withoutAssistantMessage = !assistantRowBelongsToTurn(assistantRow, latestTurn)
-  const noWorkWakeTurn =
-    latestRequest.selfStarted === true && isJournalSqlNoWorkWakeTurn(scope, latestTurn.item)
-  return {
-    ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
-    ...(noWorkWakeTurn ? { noWorkWakeTurn: true as const } : {})
-  }
 }
 
 type Candidate = JournalStatusItem | Pick<JournalStatusItem, 'position'>
@@ -158,9 +117,7 @@ export function readJournalSqlRequestStatus(
   }
   const commands = commandTurnsByBody(bodyOf)
   let latestRequest: StructuredAgentSessionLatestRequest | null = null
-  let latestTurn:
-    | { itemId: string; item: AgentJournalRenderItem; position: JournalStatusPosition }
-    | undefined
+  let latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
   for (const { item, position } of newestCandidates(
     selects({ kind: 'turns', root: true, floor }),
     users(true),
@@ -189,7 +146,7 @@ export function readJournalSqlRequestStatus(
     )
     if (candidate !== undefined) {
       if (candidate?.kind === 'turn') {
-        latestTurn = { itemId: item.itemId, item: displayed, position }
+        latestTurnOrdinal = { itemId: item.itemId, ordinal: position.ordinal }
       }
       latestRequest = candidate
       break
@@ -218,9 +175,6 @@ export function readJournalSqlRequestStatus(
     assistantRow = row
     break
   }
-  const latestTurnOrdinal = latestTurn
-    ? { itemId: latestTurn.itemId, ordinal: latestTurn.position.ordinal }
-    : undefined
   const resolved = botSession
     ? resolveQuietSqlAssistant({
         selects,
@@ -234,12 +188,13 @@ export function readJournalSqlRequestStatus(
         latestTurnOrdinal
       })
     : { assistant, quietAnswer: false }
-  const turnFlags = readSettledTurnNotificationFlags(
-    state.scope,
-    latestRequest,
-    latestTurn,
-    assistantRow
-  )
+  const assistantScope = assistantRow?.item.turnScope
+  const withoutAssistantMessage =
+    latestTurnOrdinal !== undefined &&
+    latestRequest?.turnState !== 'running' &&
+    (assistantScope?.kind === 'turn'
+      ? assistantScope.turnItemId !== latestTurnOrdinal.itemId
+      : !assistantRow || assistantRow.position.ordinal < latestTurnOrdinal.ordinal)
   // The prompt row, then every user row before it: the same rows newest first as the array read.
   function* newestUsers(newest: typeof firstPrompt) {
     if (newest) {
@@ -264,7 +219,7 @@ export function readJournalSqlRequestStatus(
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
-    ...turnFlags
+    ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {})
   }
 }
 
