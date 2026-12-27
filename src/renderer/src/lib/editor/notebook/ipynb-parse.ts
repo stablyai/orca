@@ -69,6 +69,7 @@ const STREAM_TOKEN_PATTERN =
 function eraseBackspacedCharacters(line: string): string {
   const kept: string[] = []
   let pending = 0
+  let rewritten = false
   // Why: from the end, each run of text is cut once, however many backspaces follow it.
   for (const token of (line.match(STREAM_TOKEN_PATTERN) ?? []).toReversed()) {
     let end = token.length
@@ -77,11 +78,19 @@ function eraseBackspacedCharacters(line: string): string {
       continue
     }
     if (token.startsWith('\r')) {
+      // Text written after this return, even if erased since, already replaced what came before it.
+      if (rewritten) {
+        break
+      }
       // A carriage return already put the cursor at the line start, where a backspace does nothing.
       pending = 0
-    } else if (!token.startsWith('\u001b')) {
-      for (; pending > 0 && end > 0; pending -= 1) {
-        end -= (token.codePointAt(end - 2) ?? 0) > 0xffff ? 2 : 1
+    } else {
+      rewritten = true
+      while (!token.startsWith('\u001b') && pending > 0 && end > 0) {
+        // An emoji is two columns wide, so spinners step back over it with one or two backspaces.
+        const units = (token.codePointAt(end - 2) ?? 0) > 0xffff ? 2 : 1
+        end -= units
+        pending = Math.max(0, pending - units)
       }
     }
     kept.push(token.slice(0, end))
