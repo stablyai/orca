@@ -142,7 +142,9 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
   }
   const dragFollow = (translationX: number) => {
     const travel = Math.max(undockedSidebarWidth(width.value), 1)
-    progress.value = banded(dragStart.value - translationX / travel)
+    // A capped sidebar leaves the finger more room past open than the peek a phone has.
+    const furthest = 1 + SIDEBAR_PEEK / travel
+    progress.value = banded(Math.min(dragStart.value - translationX / travel, furthest))
   }
   const dragEnd = (velocityX: number, success: boolean) => {
     // oxlint-disable-next-line react/purity -- runs when the drag ends, never during render.
