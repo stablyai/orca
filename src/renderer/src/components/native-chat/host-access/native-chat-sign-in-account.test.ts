@@ -4,7 +4,8 @@ import type { NativeChatClaudePin } from '../claude-account/use-native-chat-clau
 import type { NativeChatHostSetup } from './native-chat-host-setup'
 import {
   activeManagedSignInAccountId,
-  claudePinWithholdsSignIn
+  claudePinWithholdsSignIn,
+  failedTurnWithholdsSignIn
 } from './native-chat-sign-in-account'
 import { nativeChatSetupAction } from './native-chat-sign-in-notice'
 
@@ -38,6 +39,7 @@ it("signs a pinned chat in to its pinned account, never this computer's selected
   expect(signsIn(pin, 'system')).toBe('pinned')
   expect(signsIn({ accountId: 'removed', saved: false })).toBeNull()
   expect(signsIn('unknown')).toBeNull()
+  expect(signsIn('pending')).toBeNull()
   expect(signsIn(undefined)).toBe('selected')
 })
 
@@ -47,7 +49,19 @@ it('withholds the terminal sign-in from a pinned chat, not from one that failed 
   expect(withheld({ accountId: 'removed', saved: false }, 'system')).toBe(true)
   expect(withheld('unknown', 'managed')).toBe(true)
   expect(withheld('unknown', 'system')).toBe(false)
+  expect(withheld('pending', 'system')).toBe(true)
   expect(withheld(undefined, 'managed')).toBe(false)
+})
+
+it("offers a failed turn's own account only while the chat may still run on it", () => {
+  const withheld = (claudePin: NativeChatClaudePin, accountId = 'first') =>
+    failedTurnWithholdsSignIn({ account: 'managed', accountId, claudePin })
+  expect(withheld({ accountId: 'first', saved: true })).toBe(false)
+  expect(withheld({ accountId: 'pinned', saved: true })).toBe(true)
+  // The host removed it; this window's account list may not say so yet.
+  expect(withheld({ accountId: 'first', saved: false })).toBe(true)
+  expect(withheld('unknown')).toBe(true)
+  expect(withheld(undefined)).toBe(false)
 })
 
 it("offers a pinned account's refusal only the pinned account's own sign-in", () => {

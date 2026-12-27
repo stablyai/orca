@@ -16,6 +16,7 @@ import type { NativeChatHostSetup, NativeChatSignIn } from './native-chat-host-s
 import {
   activeManagedSignInAccountId,
   activeSignInAccountLabel,
+  failedTurnWithholdsSignIn,
   launchedManagedSignInAccountId
 } from './native-chat-sign-in-account'
 
@@ -35,14 +36,17 @@ export function useSavedAccountChat(
 ): NativeChatHostSetup['savedAccountChat'] {
   const { agent, sessionId, failure } = input
   const local = input.target.kind === 'local'
-  const pinned = input.claudePin === 'unknown' ? undefined : input.claudePin !== undefined
-  return useMemo(
-    () =>
-      local && (agent === 'claude' || agent === 'codex')
-        ? { agent, sessionId, failure, failureRows, systemSignIn, pinned }
-        : undefined,
-    [local, agent, sessionId, failure, failureRows, systemSignIn, pinned]
-  )
+  // Each read answers a new object, so the rows follow what it says rather than its identity.
+  const pin = typeof input.claudePin === 'object' ? input.claudePin : undefined
+  const pinnedTo = pin?.accountId
+  const saved = pin?.saved === true
+  const unsettled = typeof input.claudePin === 'string' ? input.claudePin : undefined
+  return useMemo(() => {
+    const claudePin = pinnedTo === undefined ? unsettled : { accountId: pinnedTo, saved }
+    return local && (agent === 'claude' || agent === 'codex')
+      ? { agent, sessionId, failure, failureRows, systemSignIn, claudePin }
+      : undefined
+  }, [local, agent, sessionId, failure, failureRows, systemSignIn, pinnedTo, saved, unsettled])
 }
 
 /** Asked of the host because the transcript never carries account ids: undefined until it answers,
@@ -124,8 +128,18 @@ export function useNativeChatFailedTurnSetup(
   )
   const signIn = useManagedAccountSignIn(agent, accountId, chat?.failure, chat?.failureRows ?? 0)
   const systemLabel = t('accounts.claude.systemDefault', 'System default')
-  // A pinned chat never runs on System default again, so signing that in fixes nothing here.
-  if (setup && saved?.agent === 'claude' && row.account === 'system' && saved.pinned) {
+  // The recorded id, though its account may be gone: signing in the pinned one wouldn't undo this row.
+  const ranOn = row.account === 'system' ? null : (recorded?.accountId ?? null)
+  if (
+    setup &&
+    saved?.agent === 'claude' &&
+    (row.account === 'system' || ranOn !== null) &&
+    failedTurnWithholdsSignIn({
+      account: row.account,
+      accountId: ranOn,
+      claudePin: saved.claudePin
+    })
+  ) {
     return { ...setup, signIn: null, signInAccountLabel: undefined, switchedToSignInAccount: false }
   }
   // Claude only: a Codex terminal keeps the selected account's home, so its login can't be the system one.

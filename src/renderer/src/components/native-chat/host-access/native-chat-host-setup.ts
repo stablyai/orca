@@ -116,7 +116,7 @@ export type NativeChatHostSetup = {
     failureRows: number
     /** Signs in Claude's own login while `signIn` targets a saved account; null where no terminal can. */
     systemSignIn?: NativeChatSignIn | null
-    pinned?: boolean
+    claudePin?: NativeChatClaudePin
   }
   /** True when this chat's latest automatic-switch note moved it to `signInAccountLabel`. */
   switchedToSignInAccount?: boolean

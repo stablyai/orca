@@ -17,9 +17,9 @@ import {
 } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { remoteClaudeAccountsKey } from './native-chat-claude-account-remote-key'
 
-/** A chat's account pin as its sign-in needs it; `unknown` until the host says whether it has one,
- *  undefined when it has none. */
-export type NativeChatClaudePin = AgentSessionClaudePin | 'unknown' | undefined
+/** A chat's account pin as its sign-in needs it; `pending` while the host is still asked whether it
+ *  has one, `unknown` once it couldn't say; undefined when it has none. */
+export type NativeChatClaudePin = AgentSessionClaudePin | 'unknown' | 'pending' | undefined
 
 // Without another read, a chat whose host briefly failed to answer would keep no Sign in.
 const RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000]
@@ -130,14 +130,16 @@ export function useNativeChatClaudeAccount(args: {
         }
         reading.current = false
         // A failed read drops the last answer: the selection or pin may have moved since.
-        setShown((last) => ({
-          key,
-          botRevision,
-          result,
-          failures: settlesPin(result, mayBeBotChat)
-            ? 0
-            : (last?.key === key ? last.failures : 0) + 1
-        }))
+        setShown((last) => {
+          const before = last?.key === key ? last : null
+          const settled = settlesPin(result, mayBeBotChat)
+          return {
+            key,
+            botRevision,
+            result,
+            failures: settled ? 0 : (before?.failures ?? 0) + 1
+          }
+        })
       })
     return () => {
       live = false
@@ -174,8 +176,11 @@ export function useNativeChatClaudeAccount(args: {
   const pinAnswer = current && settlesPin(answer.result, mayBeBotChat) ? answer.result : null
   // A paired host without this capability can't say, so its sign-in stays as it was.
   const cannotSay = enabled && !local && remoteCapability === 'unsupported'
+  const pending =
+    readable &&
+    (!answer || (mayBeBotChat && (answer.botRevision !== botRevision || retryDelay !== undefined)))
   return {
     account: unreachable ? null : (answer?.result ?? null),
-    pin: pinAnswer ? pinAnswer.pin : cannotSay ? undefined : 'unknown'
+    pin: pinAnswer ? pinAnswer.pin : cannotSay ? undefined : pending ? 'pending' : 'unknown'
   }
 }
