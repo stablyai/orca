@@ -87,8 +87,9 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   }
   // Drop secret-key families whose unlabeled values cannot be classified by string rules.
   if (
-    /\b(api[-_]?key|token|secret|password|bearer|authorization|private[-_]?key)\b/i.test(key) ||
-    /(apikey|token|secret|password|authorization|bearer|privkey|privatekey)/.test(normalized)
+    /\b(api[-_]?key|token|secret|password|passwd|pwd|bearer|authorization|private[-_]?key)\b/i.test(key) ||
+    /(?:^|[^a-z0-9])pass$/.test(k) ||
+    /(apikey|token|secret|password|passwd|pwd|authorization|bearer|privkey|privatekey)/.test(normalized)
   ) {
     return true
   }

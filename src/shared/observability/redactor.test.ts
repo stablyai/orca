@@ -22,6 +22,12 @@ describe('redactor — labeled key-value', () => {
       keep: ['harness unavailable tokenCount=4']
     },
     {
+      name: 'short password aliases in inline assignments and JSON',
+      text: 'connect DB_PASS=synthetic-pass DB_PASSWD=synthetic-passwd MYSQL_PWD=synthetic-pwd {"DB_PASS":"synthetic-json"} then retry',
+      secrets: ['synthetic-pass', 'synthetic-passwd', 'synthetic-pwd', 'synthetic-json'],
+      keep: ['connect', 'then retry']
+    },
+    {
       name: 'complete authorization schemes and standalone Bearer',
       text: 'denied Authorization: Basic c3ludGhldGlj next Authorization=Token synthetic-token next Bearer opaque~+/=; harness unavailable; token expired',
       secrets: ['c3ludGhldGlj', 'synthetic-token', 'opaque~+/='],
@@ -130,7 +136,11 @@ describe('redactor — attribute-key blocklist', () => {
       sessionToken: 'plain-session',
       githubToken: 'plain-github',
       DB_PASSWORD: 'plain-db',
+      DB_PASS: 'plain-db-pass',
+      DB_PASSWD: 'plain-db-passwd',
+      MYSQL_PWD: 'plain-mysql-pwd',
       serverSecretKey: 'plain-server',
+      bypass: 'still-visible',
       keep: 'ok'
     })
     expect(out).not.toHaveProperty('ANTHROPIC_API_KEY')
@@ -146,7 +156,11 @@ describe('redactor — attribute-key blocklist', () => {
     expect(out).not.toHaveProperty('sessionToken')
     expect(out).not.toHaveProperty('githubToken')
     expect(out).not.toHaveProperty('DB_PASSWORD')
+    expect(out).not.toHaveProperty('DB_PASS')
+    expect(out).not.toHaveProperty('DB_PASSWD')
+    expect(out).not.toHaveProperty('MYSQL_PWD')
     expect(out).not.toHaveProperty('serverSecretKey')
+    expect(out).toHaveProperty('bypass', 'still-visible')
     expect(out).toHaveProperty('keep', 'ok')
   })
 })

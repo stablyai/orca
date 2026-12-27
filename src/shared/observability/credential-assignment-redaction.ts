@@ -1,12 +1,13 @@
 const CREDENTIAL_ASSIGNMENT = /(?<![\w-])(?:\\?["'])?([\w-]+)(?:\\?["'])?\s*[:=]\s*/g
 const CREDENTIAL_NAME =
-  /(?:apikey|token|secret|password|bearer|authorization|privkey|privatekey|secretkey)$/i
+  /(?:apikey|token|secret|password|passwd|pwd|bearer|authorization|privkey|privatekey|secretkey)$/i
+const STANDALONE_PASS_NAME = /(?:^|[^A-Za-z0-9])pass$/i
 const BARE_CREDENTIAL_NAME = /^(?:api[-_]?key|token|secret|password|bearer|authorization)$/i
 const AUTH_SCHEME = /(?:Basic|Bearer|Token)[^\S\r\n\u2028\u2029]+/iy
 const LINE_END = /[\r\n\u2028\u2029]/
 
 export const isCredentialName = (name: string): boolean =>
-  CREDENTIAL_NAME.test(name.replace(/[-_]/g, ''))
+  CREDENTIAL_NAME.test(name.replace(/[-_]/g, '')) || STANDALONE_PASS_NAME.test(name)
 
 function credentialValueSpan(
   input: string,
