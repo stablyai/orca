@@ -2,8 +2,8 @@
 const ESCAPE = /\\([!-/:-@[-`{-~])/g
 const PLACEHOLDER = /\uE000ESC(\d+)\uE001/g
 
-// Why: only a Windows path has a backslash before a letter, and its others are separators too.
-const WINDOWS_PATH = /\\[a-z0-9]/i
+// Why: a backslash before a letter or after a root (`~\.ssh`) is a Windows path, so its others are separators too.
+const WINDOWS_PATH = /\\[a-z0-9]|^["(]?(?:[a-z]:|~|\.{1,2}|%\w+%|\$(?:env:)?\w+)\\/i
 
 export function holdMarkdownEscapes(text: string): string {
   return text.replace(/\S+/g, (word) =>
