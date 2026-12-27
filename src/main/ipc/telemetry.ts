@@ -78,6 +78,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'native_chat_early_continue',
   'account_sign_in_result',
   'windows_claude_hook_helper_checked',
+  'agent_hook_ran_long',
   'agent_started',
   'terminal_agent_wake_outcome',
   'agent_hook_setup_ended',

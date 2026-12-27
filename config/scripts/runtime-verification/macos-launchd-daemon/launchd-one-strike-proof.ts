@@ -2,15 +2,15 @@
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/runtime/bun-aot-runtime-boot'
+import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/bun-runtime/bun-aot-runtime-boot'
 import {
   daemonJitSelection,
   prepareStagedBunAotHelpers
-} from '../../../../src/main/runtime/bun-aot-staged-rollout'
+} from '../../../../src/main/bun-runtime/bun-aot-staged-rollout'
 import {
   prestageDaemonJitRuntime,
   startDaemonJitDelivery
-} from '../../../../src/main/runtime/daemon-jit-delivery'
+} from '../../../../src/main/bun-runtime/daemon-jit-delivery'
 import {
   resolveDaemonJitRuntimePath,
   setInstalledBunAotRuntimePath

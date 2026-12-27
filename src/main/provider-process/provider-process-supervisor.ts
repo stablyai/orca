@@ -1,7 +1,11 @@
 import { resolveProviderChildEnv, type ProviderProcessLaunch } from './provider-process-launch'
 import { PROVIDER_SPAWN_FAILURE_MARKER } from './provider-spawn-failure-report'
-import { isBunStandaloneRuntime } from '../../shared/runtime/bun-compiled-executable'
+import {
+  isBunAotExecutable,
+  isBunStandaloneRuntime
+} from '../../shared/runtime/bun-compiled-executable'
 import { nodeModeEnv } from '../../shared/runtime/install-sibling-require'
+import { PROVIDER_SUPERVISOR_ENTRY } from '#shared/runtime/orcad-internal-child'
 import { resolveProviderExecPath } from './provider-exec-path'
 
 /** Time the provider gets to exit on its own after its stdin ends, before SIGTERM. */
@@ -271,9 +275,13 @@ export function supervisedPosixLaunch(
   return {
     command: process.execPath,
     args: [
-      ...(isBunStandaloneRuntime() ? ['--config=/dev/null', '--no-env-file'] : []),
-      '-e',
-      POSIX_PROVIDER_SUPERVISOR_SCRIPT,
+      ...(isBunAotExecutable()
+        ? [PROVIDER_SUPERVISOR_ENTRY]
+        : [
+            ...(isBunStandaloneRuntime() ? ['--config=/dev/null', '--no-env-file'] : []),
+            '-e',
+            POSIX_PROVIDER_SUPERVISOR_SCRIPT
+          ]),
       '--',
       launch.command,
       ...launch.args

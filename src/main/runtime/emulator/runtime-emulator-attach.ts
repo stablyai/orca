@@ -16,6 +16,7 @@ import {
   getEmulatorOpeningMode,
   type EmulatorSelectionRequired
 } from '../../../shared/emulator/emulator-opening-preferences'
+import { isWorkspaceSelectorNotFound } from '../workspaces/catalog/workspace-selector-candidates'
 
 export type RuntimeEmulatorAttachParams = {
   device?: string
@@ -255,7 +256,7 @@ export class RuntimeEmulatorAttach {
         assertCurrent()
       } catch (error) {
         await lease.release({ cleanupIfUnused: true }).catch(() => {})
-        if (error instanceof Error && error.message === 'selector_not_found') {
+        if (isWorkspaceSelectorNotFound(error)) {
           throw new EmulatorError('emulator_no_active', emulatorFailureText('workspaceChanged'))
         }
         throw error

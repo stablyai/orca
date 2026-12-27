@@ -13,8 +13,8 @@ import {
   removeBunLinuxServer,
   type BunLinuxServer
 } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
-import { linuxServerSelection } from '../../runtime/linux-server-selection'
-import { BunAotDownloadError } from '../../runtime/bun-aot-runtime-stream'
+import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
+import { BunAotDownloadError } from '../../bun-runtime/bun-aot-runtime-stream'
 import { execCommand, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { track } from '../../telemetry/client'
 import {

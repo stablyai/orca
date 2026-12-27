@@ -7,12 +7,12 @@ import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtim
 import { parseOrcadServerTarballManifest } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
-import { BunAotDownloadError } from '../../runtime/bun-aot-runtime-stream'
-import { linuxServerSelection } from '../../runtime/linux-server-selection'
+import { BunAotDownloadError } from '../../bun-runtime/bun-aot-runtime-stream'
+import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
 import {
   createReleaseFileStore,
   type DownloadedReleaseFile
-} from '../../runtime/release-file-store'
+} from '../../bun-runtime/release-file-store'
 import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-identity'
 import { inspectAndExtractTar } from '../updates/orcad-release-tar'
 

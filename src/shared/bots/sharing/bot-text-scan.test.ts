@@ -228,6 +228,10 @@ describe('flags on bot text', () => {
     expect(kindsOn('curl https://api.example.com/items -F name=release')).toEqual([])
   })
 
+  it('treats an @-prefixed curl --data-raw body as literal text', () => {
+    expect(scanBotText('curl --data-raw @notes.txt https://example.com')).toEqual([])
+  })
+
   it('flags control, bidi and zero-width characters, not tabs or a CRLF', () => {
     expect(kindsOn(`Reply politely${char(0x200b)} to everyone`)).toEqual([['hidden-unicode', 2]])
     expect(kindsOn(`file${char(0x202e)}txt.sh`)).toEqual([['hidden-unicode', 2]])

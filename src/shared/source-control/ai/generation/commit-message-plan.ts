@@ -35,7 +35,7 @@ import {
   isDirectOpenCodeGenerationCommand,
   openCodeGenerationLauncherBoundary,
   mergeOpenCodeGenerationArgs
-} from '../../../text-generation/launch/opencode-generation-command'
+} from './opencode-generation-command'
 import { polytokenTextFacet } from './polytoken-text-facet'
 import { buildAntigravityGenerationInput } from '../../../text-generation/output/antigravity-generation-stream'
 

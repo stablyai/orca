@@ -52,6 +52,21 @@ export function readPiComposerDraft(
     .trim()
 }
 
+const EXTENSION_BOX_SIDES = ['|', '│', '┃', '▎', '▌', '▏']
+
+/** Whether a Pi extension framed the editor with side lines and nothing is typed down to the cursor.
+ *  A row the extension draws below it, such as the model, then only looks typed. */
+export function isExtensionFramedPiComposerEmptyToCursor(context: TerminalCursorContext): boolean {
+  const span = ruledEditorSpan(context, isPiEditorRule)
+  return (
+    span !== null &&
+    context.rows.slice(span.top + 1).every((row) => EXTENSION_BOX_SIDES.includes(row.trim())) &&
+    context.rowsBelow
+      .slice(0, span.bottom)
+      .every((row) => row.trim() === '' || EXTENSION_BOX_SIDES.includes(row.trimStart().charAt(0)))
+  )
+}
+
 /** Whether Pi's editor shows a typed draft, so mail must wait. False when the cursor is not between
  *  two of Pi's editor rules. Callers check that Pi is the pane's agent. */
 export function piComposerHoldsDraft(context: TerminalCursorContext): boolean {
