@@ -10,15 +10,17 @@ import { AccountStateMark } from '../../provider-accounts/AccountStateMark'
 const USAGE_LIST_CELLS_CLASS =
   'col-span-full grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 has-data-usage-limits:grid-cols-subgrid [&>*:nth-child(n+3)]:pointer-events-auto @max-[320px]:[&>*:nth-child(n+2)]:col-[2/-1] @max-[320px]:[&>span:nth-child(n+3)]:justify-start @max-[240px]:gap-x-1'
 
-/** An address runs onto a second line at the @ instead of inside a word. */
+const ADDRESS = /^(\S+)(@\S+)$/
+
+/** An address runs onto a second line only at the @. */
 function wrappingName(label: string): React.ReactNode {
-  const local = /^\S+(?=@\S+$)/.exec(label)?.[0]
-  return local ? (
+  const parts = ADDRESS.exec(label)
+  return parts ? (
     <>
-      <span className="after:content-['\200b']">{local}</span>
-      <span className="whitespace-nowrap @max-[320px]:whitespace-normal">
-        {label.slice(local.length)}
-      </span>
+      {parts[1]}
+      {/* Why inline: spoken-name code puts a space around an element whose display it cannot read. */}
+      <wbr className="whitespace-normal" style={{ display: 'inline' }} />
+      {parts[2]}
     </>
   ) : (
     label
@@ -115,7 +117,10 @@ export function AccountSwitchRowItem({
                 inSurface && 'pointer-events-auto',
                 inUsageList
                   ? 'line-clamp-2 text-ellipsis wrap-anywhere @max-[320px]:line-clamp-none'
-                  : 'truncate'
+                  : 'truncate',
+                inUsageList &&
+                  ADDRESS.test(label) &&
+                  'whitespace-nowrap @max-[320px]:whitespace-normal'
               )}
             >
               {inUsageList ? wrappingName(label) : label}

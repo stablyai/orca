@@ -32,7 +32,7 @@ const FABLE_LIST_COLUMNS =
 
 // In the menu's own padding, so times stay in line with Used/Left and overflow stays visible.
 const LIST_SCROLLBAR_CLASS =
-  '-mr-1.5 scrollbar-sleek scrollbar-sleek-persistent [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-1.5! [&::-webkit-scrollbar-thumb]:[border-width:0_0_0_2px]!'
+  '-mr-1.5 [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-1.5! [&::-webkit-scrollbar-thumb]:[border-width:0_0_0_2px]!'
 
 // A blocked limit counts down to its blocker's reset instead of its own.
 function shownResets(p: ProviderRateLimits): (number | null | undefined)[] {
@@ -103,7 +103,7 @@ export function AccountUsageList({
             <div
               ref={listRef}
               className={cn(
-                '@container relative max-h-[min(380px,50vh)] min-h-0 scroll-py-[26px] overflow-y-auto',
+                '@container relative max-h-[min(380px,50vh)] min-h-0 scroll-py-[26px] overflow-y-auto scrollbar-sleek scrollbar-sleek-persistent',
                 hasFable && 'scroll-pt-12',
                 LIST_SCROLLBAR_CLASS
               )}
