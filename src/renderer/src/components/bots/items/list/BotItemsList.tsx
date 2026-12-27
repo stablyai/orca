@@ -13,7 +13,7 @@ import {
   isBotItemLive,
   type BotItem,
   type BotItemStatus
-} from '../../../../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import type { BotItemSearchMatch } from '../../../../../../shared/bots/items/bot-items-search'
 import {
   BOT_ITEM_GROUP_IDS,
@@ -163,17 +163,15 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const notes = useBotItemStatusNotes((items, to, note) => void move(items, to, note))
 
   const [moving, setMoving] = useState<ReadonlySet<string>>(new Set())
-  const moveRow = async (item: BotItem, to: BotItemStatus) => {
+  const moveRow = (item: BotItem, to: BotItemStatus): void => {
     setMoving((previous) => new Set(previous).add(item.uid))
-    try {
-      await move([item], to)
-    } finally {
+    void move([item], to).finally(() => {
       setMoving((previous) => {
         const next = new Set(previous)
         next.delete(item.uid)
         return next
       })
-    }
+    })
   }
 
   // Worker activity can change without a new item version or a repaint of the memoized row.
@@ -202,7 +200,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
     if (action.kind === 'cancel' && (latest.status === 'needs_you' || isBotItemLive(latest))) {
       setCanceling({ item: latest, bot: botOf(latest) })
     } else {
-      void moveRow(latest, rowStatus[action.kind])
+      moveRow(latest, rowStatus[action.kind])
     }
   })
 
@@ -254,7 +252,7 @@ export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
           onKeep={() => setCanceling(null)}
           onConfirm={() => {
             setCanceling(null)
-            void moveRow(target, 'canceled')
+            moveRow(target, 'canceled')
           }}
         />
       ) : null}

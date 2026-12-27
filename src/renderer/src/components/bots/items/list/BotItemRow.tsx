@@ -154,7 +154,7 @@ function BotItemRowView({
   unseen,
   selected,
   selecting,
-  moving = false,
+  moving,
   now,
   onSelect,
   onAction,
@@ -171,7 +171,6 @@ function BotItemRowView({
   const closed = item.status === 'done' || item.status === 'canceled'
   // Done here would discard the unanswered question; the item's own view can still close it.
   const asksOwner = item.status === 'needs_you' && Boolean(item.question?.decisions?.length)
-  const doneLabel = t('bots.items.row.done', 'Done')
   const snoozeLabel = t('bots.items.snooze.menu', 'Snooze')
   const cancelLabel = t('bots.items.row.cancel', 'Cancel item')
   const question = !stale && !snoozed && item.status === 'needs_you' ? item.question : null
@@ -189,10 +188,11 @@ function BotItemRowView({
       : wait
         ? wait.text
         : (item.descriptionSnippet ?? '')
-  const dismissLabel =
-    asksOwner && question
+  const quickAction = asksOwner ? (question ? 'dismiss' : null) : 'done'
+  const quickLabel =
+    quickAction === 'dismiss'
       ? t('bots.items.row.dismissQuestion', 'Dismiss question and move to In progress')
-      : null
+      : t('bots.items.row.done', 'Done')
   const questionId = useId()
   const checkbox = selecting || selected
   const { rowRef, triggerRef, ...menu } = useMenuPointerExitClose<
@@ -317,48 +317,34 @@ function BotItemRowView({
             'pointer-events-none flex gap-0.5 opacity-0 group-has-[:focus-visible]/item:pointer-events-auto group-has-[:focus-visible]/item:opacity-100 group-hover/item:pointer-events-auto group-hover/item:opacity-100 has-[[aria-expanded=true]]:pointer-events-auto has-[[aria-expanded=true]]:opacity-100'
           )}
         >
-          {dismissLabel ? (
+          {quickAction ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost-on-accent"
-                  size="xs"
-                  className="h-6 @max-[284px]:w-6 @max-[284px]:p-0"
+                  size={quickAction === 'dismiss' ? 'xs' : 'icon-xs'}
                   disabled={moving}
-                  aria-label={dismissLabel}
+                  aria-label={quickLabel}
                   tabIndex={tabbable ? undefined : -1}
-                  onClick={() => onAction(item, { kind: 'dismiss' })}
+                  onClick={() => onAction(item, { kind: quickAction })}
                 >
-                  <MessageSquareOff className="hidden size-3.5 @max-[284px]:block" />
-                  <span className="@max-[284px]:hidden">
-                    {t('bots.items.row.dismiss', 'Dismiss')}
-                  </span>
+                  {quickAction === 'dismiss' ? (
+                    <>
+                      <MessageSquareOff className="hidden size-3.5 @max-[284px]:block" />
+                      <span className="@max-[284px]:hidden">
+                        {t('bots.items.row.dismiss', 'Dismiss')}
+                      </span>
+                    </>
+                  ) : (
+                    <Check className="size-3.5" />
+                  )}
                 </Button>
               </TooltipTrigger>
               <TooltipContent side="top" sideOffset={4}>
-                {dismissLabel}
+                {quickLabel}
               </TooltipContent>
             </Tooltip>
           ) : null}
-          {asksOwner ? null : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost-on-accent"
-                  size="icon-xs"
-                  disabled={moving}
-                  aria-label={doneLabel}
-                  tabIndex={tabbable ? undefined : -1}
-                  onClick={() => onAction(item, { kind: 'done' })}
-                >
-                  <Check className="size-3.5" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {doneLabel}
-              </TooltipContent>
-            </Tooltip>
-          )}
           <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
             <Tooltip>
               <TooltipTrigger asChild>

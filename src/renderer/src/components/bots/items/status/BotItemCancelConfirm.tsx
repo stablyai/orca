@@ -12,7 +12,7 @@ import {
   botItemLinksOnePerChain,
   formatBotItemNumber,
   type BotItem
-} from '../../../../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 
 export function BotItemCancelConfirm({
   item,
