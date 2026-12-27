@@ -139,7 +139,7 @@ export async function listMergeRequests(
   // A filtered list pins the project's host so the user lookup and the list share one account.
   const hostArgs = involvement
     ? ['--hostname', projectRef.host]
-    : glabHostnameArgs(projectRef, connectionId)
+    : glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
 
   await acquire()
   try {

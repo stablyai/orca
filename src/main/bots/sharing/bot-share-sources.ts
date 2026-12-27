@@ -4,7 +4,8 @@ import { readdir, readFile, realpath } from 'node:fs/promises'
 import { basename, relative, sep } from 'node:path'
 import {
   hasAutomationSchedule,
-  isConnectorTrigger
+  isConnectorTrigger,
+  isLocalChatTrigger
 } from '../../../shared/automation-event-triggers'
 import { isGoogleTrigger } from '../../../shared/automation-google-triggers'
 import type { Automation } from '../../../shared/automations/automation-definition'
@@ -120,7 +121,14 @@ function readAutomations(
         results: results === 'thread' ? 'chat' : results
       })
     }
-    for (const trigger of automation.on ?? []) {
+    const on = automation.on ?? []
+    if (on.length > 0 && on.every(isLocalChatTrigger)) {
+      leftOut.push({ kind: 'automation', name: automation.name, why: 'event' })
+    }
+    for (const trigger of on) {
+      if (isLocalChatTrigger(trigger)) {
+        continue
+      }
       if (!isConnectorTrigger(trigger) && !isGoogleTrigger(trigger)) {
         leftOut.push({ kind: 'automation', name: automation.name, why: 'webhook' })
         continue

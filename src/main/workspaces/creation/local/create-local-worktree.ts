@@ -260,7 +260,7 @@ async function performLocalWorktreeCreate(
     (repoId) => {
       notifyWorktreesChanged(request.mainWindow, repoId)
       // Paired clients otherwise hear of the new checkout only once its held watcher echoes flush.
-      runtime.notifyWorktreesChangedForRemoteClients(repoId)
+      runtime.parts.events.notifyWorktreesChangedForRemoteClients(repoId)
     },
     repo.id,
     lineage.lineage?.parentWorktreeId

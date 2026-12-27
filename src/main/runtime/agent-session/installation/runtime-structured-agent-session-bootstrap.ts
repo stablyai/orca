@@ -42,6 +42,8 @@ import { acpAutoVersionFallbackAllowed } from '../../../agent-acp/acp-launch-reg
 import type { StructuredAgentSessionStatusSink } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-status-ownership'
 import { wslMovedChatFolder } from '../../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-drive-refresh'
 import { workspaceRecordGone } from '../../workspaces/catalog/workspace-record-gone'
+import { reportKeptWorkerExit } from '../../orchestration/workers/turn-stops/restart-worker-stop-report'
+import type { StructuredAgentSessionLaunchContinuation } from '../lifecycle/structured-agent-session-launch-continuation'
 
 type StructuredHostDeps = Exclude<
   Parameters<typeof installStructuredAgentSessionHost>[0],
@@ -85,6 +87,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   >
   codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
+  chatLaunch: () => Promise<StructuredAgentSessionLaunchContinuation>
   onStructuredIdleProviderDeathForMail: NonNullable<StructuredHostDeps['onIdleProviderDeath']>
   onStructuredUserClosedProviderForMail: NonNullable<StructuredHostDeps['onUserClosedProvider']>
   notifyCrewChanges: (change: ReturnType<typeof crewChatStatusChange>) => void
@@ -195,6 +198,17 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
+      onKeptAgentGone: (id, fence, journal) => {
+        void reportKeptWorkerExit(
+          context.workerTurnStopReportDeps,
+          context.chatLaunch(),
+          id,
+          fence,
+          journal
+        ).catch((error: unknown) =>
+          console.warn('[orchestration] reporting a kept worker exit failed', id, error)
+        )
+      },
       onIdleProviderDeath: (death) => context.onStructuredIdleProviderDeathForMail(death),
       onUserClosedProvider: (closed) => context.onStructuredUserClosedProviderForMail(closed),
       bindWorkerRuntime: (sessionId) =>
