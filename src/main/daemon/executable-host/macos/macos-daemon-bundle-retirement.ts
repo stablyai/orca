@@ -1,10 +1,10 @@
-import { readdir, rmdir } from 'node:fs/promises'
+import { lstat, readdir, rename, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { macDaemonJitCopiesToKeep } from './macos-daemon-jit-copy'
-import { discardedMacBundlePath, listDeadMacBundlePublishers } from './macos-bundle-publish-lock'
+import { isDeadOwner } from './macos-bundle-publish-lock'
 import { isMacDaemonCopyClaimed, MAC_TERMINAL_HOST_BUNDLE } from './macos-daemon-bundle'
 
 const LSREGISTER =
@@ -53,12 +53,30 @@ export async function retireUnusedMacDaemonCopy(directory: string): Promise<void
   }
 }
 
+const isRealDirectory = (path: string): Promise<boolean> =>
+  lstat(path).then(
+    (entry) => entry.isDirectory(),
+    () => false
+  )
+
 /** A publisher that crashed after replacing a damaged copy leaves that copy in its lock. */
 async function retireCopiesOfDeadPublishers(lockDir: string): Promise<void> {
-  for (const publisherDir of await listDeadMacBundlePublishers(lockDir)) {
-    await retireUnusedMacDaemonCopy(discardedMacBundlePath(publisherDir))
-    // Neither goes while it still holds something: a copy in use, or another publisher.
-    await rmdir(publisherDir).catch(() => {})
+  if (!(await isRealDirectory(lockDir))) {
+    return
+  }
+  for (const owner of (await readdir(lockDir).catch((): string[] => [])).filter(isDeadOwner)) {
+    if (!(await isRealDirectory(join(lockDir, owner)))) {
+      continue
+    }
+    // Moved out first, so the folder lsof checks is the one removed. If it stays, for example because
+    // it is in use, the next collection finds it under this name.
+    const moved = `${lockDir}.${owner}.unused`
+    try {
+      await rename(join(lockDir, owner), moved)
+    } catch {
+      continue
+    }
+    await retireUnusedMacDaemonCopy(moved)
     await rmdir(lockDir).catch(() => {})
   }
 }

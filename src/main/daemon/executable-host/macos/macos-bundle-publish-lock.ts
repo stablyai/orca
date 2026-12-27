@@ -17,18 +17,9 @@ function isProcessAlive(pid: number): boolean {
   }
 }
 
-const isDeadOwner = (name: string): boolean =>
+/** Whether `name` belongs to a publisher that exited without releasing the lock. */
+export const isDeadOwner = (name: string): boolean =>
   /^\d+\./.test(name) && !isProcessAlive(Number.parseInt(name, 10))
-
-/** Folders inside `lockDir` whose publisher exited without releasing the lock. */
-export async function listDeadMacBundlePublishers(lockDir: string): Promise<string[]> {
-  const owners = await readdir(lockDir).catch((): string[] => [])
-  return owners.filter(isDeadOwner).map((owner) => join(lockDir, owner))
-}
-
-/** Where a publisher keeps the damaged copy it replaced, until it releases the lock. */
-export const discardedMacBundlePath = (publisherDir: string): string =>
-  join(publisherDir, 'discarded')
 
 /** Moves a path away for deletion; rejects, leaving it alone, once another process took the lock. */
 type DiscardPath = (path: string) => Promise<void>
@@ -80,7 +71,7 @@ export async function withMacBundlePublishLock<T>(
     await new Promise((r) => setTimeout(r, 40))
   }
   try {
-    return await fn((path) => rename(path, discardedMacBundlePath(join(lockDir, owner))))
+    return await fn((path) => rename(path, join(lockDir, owner, 'discarded')))
   } finally {
     await removeOwner(owner)
     await rmdir(lockDir).catch(() => {})
