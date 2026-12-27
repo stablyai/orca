@@ -2,7 +2,11 @@ import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-bac
 import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
-import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
+import {
+  acpKeptToolsDiffer,
+  acpLaunchNote,
+  type AcpRelayLaunchGrant
+} from './acp-kept-launch-permission'
 import {
   launchRelayedProviderProcess,
   type ProviderRelayLaunch,
@@ -73,15 +77,22 @@ export function acpKeptLaunchStale(
 }
 
 export function acpRelayLaunchIdentity(
-  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
+  spec: AcpLaunchSpec,
   launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
   launchAccountKey?: string
 ): { markers: ProviderRelayWorkMarkers; note: string } {
-  const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
+  let grant: AcpRelayLaunchGrant | undefined
+  if (launch.fullAccess) {
+    if (spec.fullAccessEnv !== undefined) {
+      grant = 'full-access-env'
+    } else if (spec.permissionModeConfig?.fullAccessAtLaunch && acpSpecRelays(spec)) {
+      grant = 'full-access-args'
+    }
+  }
   return {
-    markers: acpRelayWorkMarkers(spec.agent, envGrant),
+    markers: acpRelayWorkMarkers(spec.agent, grant),
     note: withAccountNote(
-      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, grant),
       launchAccountKey
     )
   }
