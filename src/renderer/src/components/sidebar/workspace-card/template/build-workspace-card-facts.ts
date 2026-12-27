@@ -1,4 +1,4 @@
-import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
+import { isTaskIntegrationVisible } from '#shared/work-items/task-providers'
 import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type {

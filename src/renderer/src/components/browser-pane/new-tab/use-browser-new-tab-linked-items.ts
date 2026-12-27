@@ -1,5 +1,5 @@
-import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
-import { getWorkspaceAttachments } from '../../../../../shared/workspace-attachments/workspace-attachments'
+import { isTaskIntegrationVisible } from '#shared/work-items/task-providers'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useWorktreeCardFoundation } from '../../sidebar/workspace-card/controller/use-worktree-card-foundation'

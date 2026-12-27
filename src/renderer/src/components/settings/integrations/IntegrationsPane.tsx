@@ -27,7 +27,7 @@ import { toast } from 'sonner'
 import {
   isTaskIntegrationVisible,
   type TaskIntegrationProvider
-} from '../../../../../shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'

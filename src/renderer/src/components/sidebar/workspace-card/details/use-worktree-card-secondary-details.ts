@@ -3,7 +3,7 @@ import React, { useCallback } from 'react'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
-import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
+import { isTaskIntegrationVisible } from '#shared/work-items/task-providers'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
@@ -154,10 +154,12 @@ export function useWorktreeCardSecondaryDetails({
     },
     [hoverReview, openTaskPage, repo]
   )
-  const handleOpenIssueInBrowser = useCallback(
+  const openLinkedUrlInBrowser = useCallback(
     (url: string): void => void openLinkedUrlInWorkspaceBrowser(worktree.id, url),
     [worktree.id]
   )
+  const handleOpenIssueInBrowser = openLinkedUrlInBrowser
+  const handleOpenReviewInBrowser = openLinkedUrlInBrowser
   const hoverReviewProvider = hoverReview?.provider
   const canUnlinkReview =
     hoverReviewProvider === 'github' ||
@@ -274,6 +276,7 @@ export function useWorktreeCardSecondaryDetails({
     handleOpenIssueInBrowser,
     handleOpenReviewInOrca,
     canUnlinkReview,
+    handleOpenReviewInBrowser,
     hasExplicitLinkedReview,
     handleUnlinkReview,
     handleOpenLinearIssueInOrca,

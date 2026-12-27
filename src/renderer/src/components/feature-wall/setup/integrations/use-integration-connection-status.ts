@@ -10,7 +10,7 @@ import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/lo
 import {
   isTaskIntegrationVisible,
   type TaskIntegrationVisibility
-} from '../../../../../../shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 
 export type IntegrationStepState = 'active' | 'done' | 'upcoming'
 

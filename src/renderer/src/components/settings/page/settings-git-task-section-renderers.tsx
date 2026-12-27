@@ -43,6 +43,7 @@ export function renderGitSettingsSection(
             onCustomPromptDirtyChange={model.setHasUnsavedCommitPromptChanges}
             customPromptDiscardSignal={model.sourceControlAiPromptDiscardSignal}
             settingsSearchQuery={model.settingsSearchQuery}
+            hostScope={model.settingsHostScope}
           />
           <GitProviderApiBudgetPane
             settingsSearchQuery={model.settingsSearchQuery}

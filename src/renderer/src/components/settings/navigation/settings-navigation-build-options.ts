@@ -3,7 +3,7 @@ import type { ProjectGroupingModel } from '../../../../../shared/sidebar-list/se
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { OptInOnlyExperimentVisibility } from '../advanced/experimental-search'
-import type { TaskIntegrationVisibility } from '../../../../../shared/work-items/task-providers'
+import type { TaskIntegrationVisibility } from '#shared/work-items/task-providers'
 
 export type SettingsNavigationBuildOptions = {
   isMac: boolean

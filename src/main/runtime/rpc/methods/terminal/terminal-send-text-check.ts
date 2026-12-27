@@ -19,7 +19,7 @@ export function assertTerminalSendTextsAllowed(
         await assertLegacyAiVaultResumeCommandAllowed(
           text,
           () => runtime.ensureStructuredAgentSessionHost(),
-          () => runtime.resolveTerminalResumeScopeForHandle?.(params.terminal)
+          () => runtime.parts.resume.resolveTerminalResumeScopeForHandle(params.terminal)
         )
       }
     }

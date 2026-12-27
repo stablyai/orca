@@ -30,7 +30,7 @@ import {
   TabletSmartphone
 } from 'lucide-react'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
-import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
+import { isTaskIntegrationVisible } from '#shared/work-items/task-providers'
 
 export function buildWorkflowSettingsSections(
   {

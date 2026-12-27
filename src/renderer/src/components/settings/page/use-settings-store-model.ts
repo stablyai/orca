@@ -28,7 +28,7 @@ import {
 } from '@/hooks/skills/discovery/useInstalledAgentSkills'
 import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
-import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
+import { isTaskIntegrationVisible } from '#shared/work-items/task-providers'
 import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
 import {
   getFallbackTerminalFonts,

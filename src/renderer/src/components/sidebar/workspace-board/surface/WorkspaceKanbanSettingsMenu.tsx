@@ -17,7 +17,7 @@ import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentatio
 import WorkspaceStatusAppearancePopover from '../../workspace-status/presentation/WorkspaceStatusAppearancePopover'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { isTaskIntegrationVisible } from '../../../../../../shared/work-items/task-providers'
+import { isTaskIntegrationVisible } from '#shared/work-items/task-providers'
 import { translateWorkspaceBoardStatusLabel } from '../../workspace-status/presentation/workspace-board-status-label'
 
 type WorkspaceKanbanSettingsMenuProps = {

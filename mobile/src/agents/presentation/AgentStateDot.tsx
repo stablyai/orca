@@ -56,12 +56,15 @@ export function WorkingRing({
   style,
   paused = false,
   visibilityKey,
+  inStep,
   strokeWidth = workingRingStrokeWidth(size)
 }: {
   size: number
   style?: ViewStyle
   paused?: boolean
   visibilityKey?: string
+  /** Turns with every other `inStep` ring. */
+  inStep?: boolean
   strokeWidth?: number
 }) {
   const colors = useMobileColors()
@@ -70,7 +73,7 @@ export function WorkingRing({
   // Unknown counts as reduced, the same as LoadingSpinner.
   const reduced = useReduceMotion()
   const animate = !reduced && !paused && contextActive && rowVisible
-  const ring = useWorkingRingRotation(animate)
+  const ring = useWorkingRingRotation(animate, inStep)
   return (
     <Animated.View
       ref={ring.ref}

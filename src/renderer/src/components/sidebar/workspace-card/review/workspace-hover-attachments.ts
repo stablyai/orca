@@ -162,6 +162,19 @@ export function getWorkspaceLinkedItemRows(
     .toReversed()
 }
 
+function liveReviewItem(review: WorktreeCardPrDisplay): WorkspaceAttachment | null {
+  if (!review.url || review.provider === 'unsupported') {
+    return null
+  }
+  return {
+    provider: review.provider,
+    type: review.provider === 'gitlab' ? 'mr' : 'pr',
+    number: review.number,
+    title: review.title,
+    url: review.url
+  }
+}
+
 /** Whether a stored link names this review; URL casing that the forge ignores does not split them. */
 export function isStoredLinkForReview(
   storedItem: WorkspaceAttachment,
@@ -178,16 +191,15 @@ export function isStoredLinkForReview(
   return matchWorkspaceReferenceReview(item, review)
 }
 
-export function getLiveReviewRow(review: WorktreeCardPrDisplay): WorkspaceLinkedItemRow | null {
-  if (review.provider === 'unsupported') {
+/** The card's live review as a hover row when no stored link names it, so both stay reachable. */
+export function getUnstoredLiveReviewRow(
+  items: readonly WorkspaceAttachment[],
+  review: WorktreeCardPrDisplay | null | undefined,
+  details?: WorkspaceReferenceDetailsMap
+): WorkspaceLinkedItemRow | null {
+  const item = review ? liveReviewItem(review) : null
+  if (!review || !item || items.some((stored) => isStoredLinkForReview(stored, review, details))) {
     return null
-  }
-  const item: WorkspaceAttachment = {
-    provider: review.provider,
-    type: review.provider === 'gitlab' ? 'mr' : 'pr',
-    number: review.number,
-    title: review.title,
-    url: review.url
   }
   return {
     item,
@@ -197,15 +209,4 @@ export function getLiveReviewRow(review: WorktreeCardPrDisplay): WorkspaceLinked
     live: review,
     liveTask: null
   }
-}
-
-/** The card's live review as a hover row when no stored link names it, so both stay reachable. */
-export function getUnstoredLiveReviewRow(
-  items: readonly WorkspaceAttachment[],
-  review: WorktreeCardPrDisplay | null | undefined,
-  details?: WorkspaceReferenceDetailsMap
-): WorkspaceLinkedItemRow | null {
-  return review?.url && !items.some((stored) => isStoredLinkForReview(stored, review, details))
-    ? getLiveReviewRow(review)
-    : null
 }

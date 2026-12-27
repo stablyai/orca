@@ -3,7 +3,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { withLaterCloseReasons } from './closed-terminal-tab-records'
 
-export type ClosedTabReasonPublisherHost = {
+type ClosedTabReasonHost = {
   getStore(): RuntimeStore | null
   getSession(worktreeId: string): WorkspaceSessionState | null
   getSnapshots(): ReadonlyMap<string, RuntimeMobileSessionTabsSnapshot>
@@ -12,18 +12,14 @@ export type ClosedTabReasonPublisherHost = {
 }
 
 /** Closing an already exited tab changes no row, so nothing else would tell clients of it. */
-export class ClosedTabReasonPublisher {
-  constructor(private readonly host: ClosedTabReasonPublisherHost) {
-    host.getStore()?.onWorkspaceSessionWritten?.(() => this.publishLaterReasons())
-  }
-
-  private publishLaterReasons(): void {
-    for (const [worktreeId, snapshot] of this.host.getSnapshots()) {
-      const next = withLaterCloseReasons(snapshot, () => this.host.getSession(worktreeId))
+export function publishLaterCloseReasons(host: ClosedTabReasonHost): void {
+  host.getStore()?.onWorkspaceSessionWritten(() => {
+    for (const [worktreeId, snapshot] of host.getSnapshots()) {
+      const next = withLaterCloseReasons(snapshot, () => host.getSession(worktreeId))
       if (next) {
-        this.host.storeSnapshot(worktreeId, next)
-        this.host.schedule(worktreeId)
+        host.storeSnapshot(worktreeId, next)
+        host.schedule(worktreeId)
       }
     }
-  }
+  })
 }

@@ -296,6 +296,7 @@ export class KittyPlaceholderImages {
   }
 
   private delete(command: KittyCommand): void {
+    this.release(this.pending)
     const selector = command.get('d') ?? 'a'
     if (selector === 'A') {
       // Virtual placements are not on screen, so only images without one go.

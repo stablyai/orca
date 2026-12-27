@@ -6,6 +6,7 @@ import { botMemoryDate } from '../../../shared/bot-memory-lines'
 import {
   actsForOwner,
   type BotRequestAsker,
+  type BotRequestPerson,
   distinctAskers
 } from '../../../shared/bots/access/bot-acts-for'
 import type { BotItem } from '../../../shared/bots/items/bot-items'
@@ -18,6 +19,11 @@ export type JournalItem = Pick<BotItem, 'number' | 'title' | 'status' | 'links'>
   closedAt: number
   /** Whom its closing chat acted for, when not the owner (see `journalCloseLabel`). */
   closedFor?: string
+}
+
+const ASKER_SOURCE_NAMES: Record<BotRequestPerson['source'], string> = {
+  ...CONNECTOR_SOURCE_NAMES,
+  orca: 'Orca'
 }
 
 /** The label a close for someone other than the owner carries, so the journal never reads as the
@@ -33,7 +39,7 @@ function journalCloserLabel(askers: readonly BotRequestAsker[] | null): string |
       if (asker.kind !== 'person' || asker.role === 'owner') {
         return []
       }
-      const source = CONNECTOR_SOURCE_NAMES[asker.source]
+      const source = ASKER_SOURCE_NAMES[asker.source]
       const name = clean(asker.name ?? '') || `${source} user ${clean(asker.userId)}`
       return [`${name} via ${source}`]
     })

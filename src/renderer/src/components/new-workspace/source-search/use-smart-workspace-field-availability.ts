@@ -1,4 +1,4 @@
-import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
+import { parseBoundedSmartWorkspaceLinearIssueUrlIntent } from '#shared/new-workspace/smart-workspace-linear-intent'
 import { useEffect, useMemo } from 'react'
 import { filterAvailableTaskProviders } from '../../../../../shared/work-items/task-providers'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'

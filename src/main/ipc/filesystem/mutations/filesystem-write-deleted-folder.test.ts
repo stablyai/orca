@@ -13,7 +13,7 @@ const ipc: IpcHandleRegistrar = {
     handlers.set(channel, listener)
   }
 }
-vi.mock('../access/local-file-access-resolution', () => ({
+vi.mock('../../../filesystem/access/local-file-access-resolution', () => ({
   resolveLocalWriteRequestPath: async (path: string) => path
 }))
 

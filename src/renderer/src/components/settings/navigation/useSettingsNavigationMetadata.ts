@@ -60,7 +60,7 @@ import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/ke
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
+import { isTaskIntegrationVisible } from '#shared/work-items/task-providers'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
 
 const NO_SETTINGS_NAV_SECTIONS: SettingsNavSection[] = []

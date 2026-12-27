@@ -30,7 +30,7 @@ import { getRepositoryPaneSearchMetadata } from './repository-search'
 import type { RepositoryPaneRepoUpdate } from './repository-pane-repo-update'
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesRepositoryIdentitySearch } from './identity/repository-identity-search'
-import { isTaskIntegrationVisible } from '../../../../../shared/work-items/task-providers'
+import { isTaskIntegrationVisible } from '#shared/work-items/task-providers'
 import { ProjectConfigurationSections } from './project/ProjectConfigurationSections'
 import { ProjectSettingsHub, type ProjectSettingsSubpage } from './project/ProjectSettingsHub'
 import { ProjectSettingsSubpageView } from './project/ProjectSettingsSubpageView'
@@ -151,11 +151,10 @@ export function RepositoryPane({
   // Project-name search navigates to the project; it must not hide child controls that omit the name.
   const forceFullPaneForRepoMatch = matchesRepositoryIdentitySearch(searchQuery, repo)
 
-  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) => {
+  const updateSelectedRepoHookSettings = (nextSettings: RepoHookSettings) =>
     updateSelectedRepo(repo.id, {
       hookSettings: nextSettings
     })
-  }
 
   const refreshRepoWorktrees = useCallback(
     (repoId: string) =>

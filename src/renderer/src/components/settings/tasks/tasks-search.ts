@@ -3,7 +3,7 @@ import { searchKeywords } from '../search/settings-search-keywords'
 import {
   isTaskIntegrationVisible,
   type TaskIntegrationVisibility
-} from '../../../../../shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 
 export const getTasksPaneSearchKeywords = (settings?: TaskIntegrationVisibility | null) => [
   ...searchKeywords([

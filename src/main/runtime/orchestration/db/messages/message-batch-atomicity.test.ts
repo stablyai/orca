@@ -92,7 +92,7 @@ describe('message batch atomicity', () => {
     `)
 
     expect(() =>
-      db?.messages.commitWorkerDoneMessageMutation(() => {
+      db?.messages.commitMessageMutation(() => {
         db?.messages.insertMessage({
           runId: 'run_legacy_local',
           id: 'inner',

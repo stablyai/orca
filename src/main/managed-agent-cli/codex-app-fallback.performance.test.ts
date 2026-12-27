@@ -54,7 +54,7 @@ vi.mock('@orca/process-host', async (importOriginal) => {
 })
 
 import * as codexAppLauncher from '../../shared/shell/command-resolution/codex-app-launcher'
-import { buildPtyHostEnv } from '../ipc/pty/host-env/assembly'
+import { buildPtyHostEnv } from '../pty/host-env/assembly'
 
 const tempDirs: string[] = []
 

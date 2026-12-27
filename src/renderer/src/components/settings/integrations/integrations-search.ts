@@ -4,7 +4,7 @@ import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import {
   isTaskIntegrationVisible,
   type TaskIntegrationVisibility
-} from '../../../../../shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 import {
   JIRA_INTEGRATION_SECTION_ID,
   LINEAR_INTEGRATION_SECTION_ID
