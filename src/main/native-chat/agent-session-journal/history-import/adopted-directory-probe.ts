@@ -1,7 +1,7 @@
 import { dirname } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { isBunAotExecutable } from '#shared/runtime/bun-compiled-executable'
-import { nodeModeEnv } from '../../../../shared/runtime/install-sibling-require'
+import { nodeModeEnv } from '#shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import {
   pickAllowedEnv,
