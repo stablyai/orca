@@ -12,7 +12,7 @@ type FloatingWorkspaceKeybindingSyncArgs = {
   keybindings: Pick<
     KeybindingService,
     | 'reload'
-    | 'reloadForHiddenActions'
+    | 'reloadForInactiveActions'
     | 'publishInactiveFloatingWorkspaceFallback'
     | 'committedFloatingWorkspaceShortcutsActive'
   >
@@ -24,7 +24,7 @@ function logFailure(step: string, error: unknown): void {
   console.error(`[keybindings] Floating workspace change: ${step} failed:`, error)
 }
 
-/** Republishes keybindings when the floating predicate or the hidden Settings rows change, so no reader keeps a stale map. */
+/** Republishes keybindings when the floating predicate or the hidden or switched-off actions change, so no reader keeps a stale map. */
 export function installFloatingWorkspaceKeybindingSync({
   store,
   keybindings,
@@ -44,8 +44,8 @@ export function installFloatingWorkspaceKeybindingSync({
     let snapshot: KeybindingFileSnapshot | null
     try {
       // Synchronous, so main's next keydown already matches against the republished snapshot.
-      // A hidden row's chord is no conflict, so the hidden rows decide which overrides the map keeps.
-      snapshot = floatingChanged ? keybindings.reload() : keybindings.reloadForHiddenActions()
+      // A hidden or switched-off action's chord takes no key, so those actions decide which overrides the map keeps.
+      snapshot = floatingChanged ? keybindings.reload() : keybindings.reloadForInactiveActions()
     } catch (error) {
       logFailure('reload', error)
       if (!floatingChanged) {

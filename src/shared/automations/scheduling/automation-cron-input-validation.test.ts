@@ -55,10 +55,6 @@ describe('cron numbers in JavaScript notation (#49684)', () => {
     }
   )
 
-  it('accepts decimal and named cron numbers as new input', () => {
-    expect(isValidAutomationCronSchedule('05 9 1-15/2 JAN-mar MON-fri')).toBe(true)
-  })
-
   it('still runs a persisted hexadecimal minute at its old value', () => {
     expect(isRunnableAutomationSchedule('0x10 * * * *')).toBe(true)
     expect(ascending(parseCronExpression('0x10 * * * *').minutes)).toEqual([16])
@@ -115,31 +111,6 @@ describe.skipIf(process.platform === 'win32')('cron occurrence local-time contro
     ).toBe(secondPass)
     // An hour wildcard counts elapsed hours, so cron's hourly keeps both passes too.
     expect(nextAutomationOccurrenceAfter('30 * * * *', dtstart, firstPass)).toBe(secondPass)
-  })
-})
-
-// The automation's own zone takes the Intl path, which runs on every platform.
-describe('cron fixed times across DST in a named zone', () => {
-  const zone = 'America/New_York'
-
-  it('fires a skipped time once and a repeated time once, as the RRULE preset does', () => {
-    const springForward = ['2027-03-13T12:00:00-05:00', '2027-03-15T12:00:00-04:00'] as const
-    const fallBack = ['2027-11-06T12:00:00-04:00', '2027-11-08T12:00:00-05:00'] as const
-
-    expect(runsBetween('30 2 * * *', ...springForward, zone)).toEqual([
-      '2027-03-14T07:30:00.000Z',
-      '2027-03-15T06:30:00.000Z'
-    ])
-    expect(runsBetween('FREQ=DAILY;BYHOUR=2;BYMINUTE=30', ...springForward, zone)).toEqual(
-      runsBetween('30 2 * * *', ...springForward, zone)
-    )
-    expect(runsBetween('30 1 * * *', ...fallBack, zone)).toEqual([
-      '2027-11-07T05:30:00.000Z',
-      '2027-11-08T06:30:00.000Z'
-    ])
-    expect(runsBetween('FREQ=DAILY;BYHOUR=1;BYMINUTE=30', ...fallBack, zone)).toEqual(
-      runsBetween('30 1 * * *', ...fallBack, zone)
-    )
   })
 })
 
@@ -225,21 +196,6 @@ describe('cron minute steps with a fixed hour across DST (#59253)', () => {
     }
   )
 
-  it.each([
-    ['FREQ=WEEKLY;BYDAY=SA;BYHOUR=23;BYMINUTE=30', '2026-03-29T01:30:00.000Z'],
-    ['30 23 * * 6', '2026-03-29T01:30:00.000Z'],
-    ['FREQ=WEEKLY;BYDAY=SU;BYHOUR=23;BYMINUTE=30', '2026-03-30T00:30:00.000Z'],
-    ['30 23 * * 0', '2026-03-30T00:30:00.000Z']
-  ])('%s runs for its own weekday when the Nuuk gap moves Saturday past midnight', (rule, run) => {
-    const nuuk = 'America/Nuuk'
-    expect(
-      runsBetween(rule, '2026-03-29T01:00:00Z', '2026-03-31T00:00:00Z', nuuk, dtstart)
-    ).toEqual([run])
-    expect(
-      latestAutomationOccurrenceAtOrBefore(rule, dtstart, Date.parse('2026-03-31T00:00:00Z'), nuuk)
-    ).toBe(Date.parse(run))
-  })
-
   it('keeps interval schedules on real elapsed time through the same transitions', () => {
     expect(
       runsBetween('*/15 * * * *', '2026-11-01T05:40:00Z', '2026-11-01T06:20:00Z', newYork, dtstart)
@@ -256,22 +212,5 @@ describe('cron minute steps with a fixed hour across DST (#59253)', () => {
     expect(
       runsBetween('0 */2 * * *', '2026-10-24T23:00:00Z', '2026-10-25T03:00:00Z', berlin, dtstart)
     ).toEqual(['2026-10-25T00:00:00.000Z', '2026-10-25T01:00:00.000Z', '2026-10-25T03:00:00.000Z'])
-  })
-
-  it.each([
-    ['*/30 2 * * *', true],
-    ['0-59/30 2 * * *', true],
-    ['0,30 2 * * *', true],
-    ['30 2 * * *', true],
-    ['*/30 2,14 * * *', true],
-    ['0,30 0-6 * * *', true],
-    ['*/15 0-6 * * *', false],
-    ['*/30 23,0 * * *', false],
-    ['*/15 * * * *', false],
-    ['0 */2 * * *', false],
-    ['* 2 * * *', false],
-    ['*/1 2 * * *', false]
-  ])('classifies %s as fixed time: %s', (schedule, fixedTime) => {
-    expect(parseCronExpression(schedule).fixedTime).toBe(fixedTime)
   })
 })

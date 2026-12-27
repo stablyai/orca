@@ -3,6 +3,7 @@ import { Check, Folder, GitBranch, GitCommitHorizontal, Server } from 'lucide-re
 import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
+import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -87,7 +88,10 @@ export function NativeChatComposerWorkspace({
     toast.error(t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy'))
   }
   const identityCopy = useClipboardTextCopyFeedback(identityCopyValue ?? '', { onCopyError })
-  const checkoutCopy = useClipboardTextCopyFeedback(checkout ?? '', { onCopyError })
+  const checkoutCopyValue = path
+    ? formatClipboardFilePath(path, hostId ?? 'unresolved')
+    : (checkout ?? '')
+  const checkoutCopy = useClipboardTextCopyFeedback(checkoutCopyValue, { onCopyError })
   const copiedLabel = t('components.native-chat.copyMessage.copied', 'Copied')
   const copyIdentityButton =
     identity && label ? (
@@ -156,7 +160,7 @@ export function NativeChatComposerWorkspace({
               aria-label={t(
                 'components.native-chat.composerWorkspace.copyIdentity',
                 'Copy {{value0}}',
-                { value0: checkout }
+                { value0: checkoutCopyValue }
               )}
               onClick={() => void checkoutCopy.copyText()}
             >

@@ -1,14 +1,11 @@
-import { AgentSessionRecordPublication } from './agent-session-record-publication'
 import { isAgentSessionSurfaceTabId } from '../../../../shared/agent-session/view/agent-session-surface-tab-id'
 import type { AgentSessionReserveRequest } from '../ownership/agent-session-reservation-admission'
 import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   hasAgentSessionConversation,
-  listAgentSessionConversations,
   type AgentSessionStoreState
 } from './agent-session-store-state'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 
 /** Tab membership defines visibility; tab and session ids form a one-to-one mapping. */
 export class AgentSessionTabTable {
@@ -265,96 +262,5 @@ export function assertReservedTabUnheld(
   )
   if (holder !== undefined && holder !== request.sessionId) {
     throw agentSessionRefusalError('agent_session_conflict', { reason: 'tabIdTaken' })
-  }
-}
-
-/** Publish tab visibility through the same committed store boundary as record changes. */
-export abstract class AgentSessionRecordTabs extends AgentSessionRecordPublication {
-  private readonly legacyTabIds: ReadonlySet<string> = new Set(
-    this.transactions.legacySessionTabIds
-  )
-
-  listVisibleSessionIds = (): string[] =>
-    this.transactions.state.sessionTabs
-      ? listVisibleAgentSessionIds(this.transactions.state)
-      : this.transactions.legacySessionTabIds.filter((id) => this.isSessionTabVisible(id))
-
-  isSessionTabVisible = (id: string): boolean =>
-    (this.transactions.state.sessionTabs
-      ? this.transactions.state.sessionTabs.tabIdFor(id) !== undefined
-      : this.legacyTabIds.has(id)) && hasAgentSessionConversation(this.transactions.state, id)
-
-  isSessionTabRetired = (id: string): boolean =>
-    this.transactions.state.sessionTabs !== null && !this.isSessionTabVisible(id)
-
-  initializeSessionTabs(): Promise<void> {
-    return this.commitStoreCommand({
-      kind: 'tabs-initialize',
-      legacyTabIds: this.transactions.legacySessionTabIds
-    })
-  }
-
-  getVisibleSessionTabIndex = (): { present: boolean; sessionIds: string[] } =>
-    agentSessionVisibleTabIndex(this.transactions.state)
-
-  getSessionTabId = (sessionId: string): string | null =>
-    this.transactions.state.sessionTabs?.tabIdFor(sessionId) ?? null
-
-  /** A live chat with no tab, which no person closed. */
-  isSessionInBackground = (id: string): boolean =>
-    (this.transactions.state.sessionTabs?.isInBackground(id) ?? false) &&
-    hasAgentSessionConversation(this.transactions.state, id)
-
-  /** Proven explicitly closed only once both the tab table and background backfill have settled. */
-  isSessionExplicitlyClosed = (id: string): boolean =>
-    this.transactions.state.sessionTabs?.backgroundBackfilled === true &&
-    !(this.isSessionTabVisible(id) || this.isSessionInBackground(id))
-
-  /** TEMPORARY (delete after the next release): adds once the tabless chats `select` names that
-   *  predate the background list. Returns the ids added. */
-  backfillBackgroundSessions(
-    select: (conversation: AgentSessionConversationView) => boolean
-  ): Promise<string[]> {
-    const { state } = this.transactions
-    if (!state.sessionTabs || state.sessionTabs.backgroundBackfilled) {
-      return Promise.resolve([])
-    }
-    // The predicate runs here; the writer re-checks each chat is still tabless.
-    const sessionIds = listAgentSessionConversations(state)
-      .filter((conversation) => state.sessionTabs?.tabIdFor(conversation.sessionId) === undefined)
-      .filter(select)
-      .map(({ sessionId }) => sessionId)
-    return this.commitStoreCommand({ kind: 'tabs-background-backfill', sessionIds })
-  }
-
-  /** Persist chat-tab identity separately from rollback-sensitive profile tabs; explicit tabId restores hidden tabs under their old ids. */
-  setSessionTabVisibility(
-    sessionId: string,
-    visible: boolean,
-    tabId?: string,
-    options: AgentSessionTabVisibilityOptions = {}
-  ): Promise<void> {
-    return this.commitStoreCommand(
-      {
-        kind: 'tab-visibility',
-        sessionId,
-        visible,
-        tabId,
-        legacyTabIds: this.transactions.legacySessionTabIds,
-        ...(options.writerFence ? { writerFence: options.writerFence } : {}),
-        ...(options.background ? { background: true } : {}),
-        ...(visible ? { now: options.now ?? Date.now() } : {})
-      },
-      options.check
-    ).then((tab) => options.capture?.(tab))
-  }
-
-  /** Publish the complete tab index in one write; a partial index would drop remaining chats on restart. */
-  showSessionTabs(sessionIds: readonly string[]): Promise<void> {
-    return this.commitStoreCommand({
-      kind: 'tabs-show',
-      sessionIds,
-      legacyTabIds: this.transactions.legacySessionTabIds
-    })
   }
 }

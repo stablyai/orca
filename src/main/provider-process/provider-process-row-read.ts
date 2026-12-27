@@ -31,6 +31,18 @@ export type ProviderProcessRowReader = (
   resolution?: ProviderProcessRow['startResolution']
 ) => Promise<ProcessRowRead>
 
+/** Undefined for Linux clock ticks, which mean nothing without the boot time. */
+export function providerProcessStartTimeMs(row: ProviderProcessRow): number | undefined {
+  if (row.startResolution === 'clock-tick') {
+    return undefined
+  }
+  const micros = /^microsecond:(\d+):(\d+)$/.exec(row.startedAt)
+  const startTimeMs = micros
+    ? Number(micros[1]) * 1000 + Math.floor(Number(micros[2]) / 1000)
+    : Date.parse(row.startedAt)
+  return Number.isFinite(startTimeMs) ? startTimeMs : undefined
+}
+
 /** Older native readers can omit a PID when inspection fails; only ESRCH proves absence. */
 export function providerOwnerPidAbsent(pid: number): boolean {
   try {
@@ -141,15 +153,18 @@ async function readPsProcessRow(pid: number): Promise<ProcessRowRead> {
         timeoutMs: PROCESS_ROW_TIMEOUT_MS,
         maxOutputBytes: 4096
       }))
+    if (result.timedOut || result.signal !== null || result.outputTruncated) {
+      return 'unverifiable'
+    }
     const row = parseProcessTable(result.stdout).find((entry) => entry.pid === pid)
-    if (row) {
+    if (result.code === 0 && row) {
       const startedAtMs = Date.parse(`${row.startedAt} UTC`)
       return Number.isFinite(startedAtMs)
         ? { ...row, startedAt: new Date(startedAtMs).toISOString(), startResolution: 'second' }
         : 'unverifiable'
     }
     // ps exits 1 with no rows for a pid that does not exist; anything else is a failed read.
-    return !result.timedOut && result.code === 1 ? null : 'unverifiable'
+    return result.code === 1 && !result.stdout.trim() ? null : 'unverifiable'
   } catch {
     return 'unverifiable'
   }

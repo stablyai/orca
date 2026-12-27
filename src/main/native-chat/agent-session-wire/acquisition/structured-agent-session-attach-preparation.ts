@@ -6,7 +6,6 @@ import type {
 } from './structured-agent-session-attach-context'
 import type { StructuredAgentSessionAttachLock } from './structured-agent-session-attach-lock'
 
-import '../operations/structured-agent-session-mutation-admission'
 import { refuseAgentSessionMutation } from '../operations/structured-agent-session-mutation-refusals'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import { openConversationForWrite } from '../operations/structured-agent-session-send-preparation'

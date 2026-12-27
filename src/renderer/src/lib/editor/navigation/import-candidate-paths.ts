@@ -299,15 +299,3 @@ export async function resolveFirstExistingCandidatePaths(
   }
   return null
 }
-
-export async function resolveFirstExistingRelativeImport(
-  worktreePath: string,
-  currentRelativePath: string,
-  specifier: string,
-  family: LanguageFamilyId,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
-  readFile?: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>
-): Promise<{ filePath: string; relativePath: string } | null> {
-  const relCandidates = buildRelativeImportCandidates(currentRelativePath, specifier, family)
-  return resolveFirstExistingCandidatePaths(worktreePath, relCandidates, pathsExist, readFile)
-}

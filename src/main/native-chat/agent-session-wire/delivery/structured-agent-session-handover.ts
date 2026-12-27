@@ -31,8 +31,10 @@ import {
   isPromptCommand,
   withStoppedHistory
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { noteChatSwitchHandover } from '../../../telemetry/native-chat-switch-outcome'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
-  buildStructuredAgentSessionProviderHandoffText,
+  buildStructuredAgentSessionProviderHandoffText as buildHandoffText,
   hasProviderHandoffBeenConsumed
 } from '../operations/structured-agent-session-provider-handoff'
 import { structuredAgentSessionRideAlong } from '../structured-agent-session-ride-along'
@@ -77,6 +79,10 @@ export async function beginSubmissionHandover(
   }
   // Join only current turns; persist stopped-history carry before writing to the provider.
   const turnScope = await readContextStructuredAgentSessionTurnScope(ctx)
+  // Quit closes only handovers already registered; nothing may await between this check and that.
+  if (ctx.quitting?.()) {
+    return null
+  }
   // Notify before registering handover abort/finalizer so a throwing listener cannot strand Close.
   tellPickedMessageAdmitted(ctx, submission, body, turnScope.kind !== 'thread')
   const executionOptions = effectiveHandoverExecutionOptions(ctx.record?.(), submission)
@@ -107,16 +113,14 @@ export async function beginSubmissionHandover(
     }
     providerHandoffPending = needsHandoff
     providerHandoffText = needsHandoff
-      ? await buildStructuredAgentSessionProviderHandoffText(
-          ctx.journal,
-          clientMessageId,
-          ctx.fence
-        )
+      ? await buildHandoffText(ctx.journal, clientMessageId, ctx.fence)
       : null
+    noteChatSwitchHandover(ctx.sessionId, submission, needsHandoff && !providerHandoffText)
   }
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
+  let preparedFence = ctx.fence
   const release = ctx.deliveryOrder?.activateSend(ctx.sessionId, clientMessageId)
   // Pending rows precede the adapter’s held-send evidence.
   const released = beginStructuredAgentSessionHandover(
@@ -138,6 +142,7 @@ export async function beginSubmissionHandover(
       turnScope: scope,
       body
     })
+    preparedFence = fence
     carried = prepared.carried
     await loadProviderHandoff()
     await rideAlong.claim(fence, scope, prepared.personal)
@@ -261,7 +266,7 @@ export async function beginSubmissionHandover(
         } catch (error) {
           outcome = {
             state: 'unknown',
-            reason: error instanceof Error ? error.message : String(error)
+            reason: errorMessage(error)
           }
         } finally {
           markStructuredAgentSessionInputUnadmitted(ctx.journal, clientMessageId, released, false)
@@ -281,9 +286,8 @@ export async function beginSubmissionHandover(
             )
           }
           if (unwritten && closing) {
-            await (closing && ctx.holdClosedInput
-              ? ctx.holdClosedInput(clientMessageId, ctx.fence, closing)
-              : resolveHandover(ctx, clientMessageId, outcome))
+            await (ctx.holdClosedInput?.(clientMessageId, preparedFence, closing) ??
+              resolveHandover(ctx, clientMessageId, outcome))
           }
           if (!outcome || outcome.state === 'admitted') {
             await ctx.settleEndedInput?.(released)

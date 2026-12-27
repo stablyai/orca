@@ -6,6 +6,7 @@ import {
   getOwnerNotSetUpNote
 } from '../../../../../shared/agent-usage/status-copy/owner-not-set-up-copy'
 import { getProviderUsageStatusLabel } from '../../../../../shared/agent-usage/status-copy/usage-error-copy'
+import { getEarlierReadingLabel } from '../../../../../shared/agent-usage/status-copy/earlier-reading-copy'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { formatApiSpend } from '../../../../../shared/agent-usage/display/api-spend-format'
 import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
@@ -72,7 +73,11 @@ export function getUsageRosterRowState(
   mode?: StatusBarUsageMode
 ): UsageRosterRowState {
   if (hasUsage) {
-    return { kind: 'usage', statusLabel: null }
+    return {
+      kind: 'usage',
+      statusLabel: null,
+      detail: getEarlierReadingLabel(provider, t, getIntlLocale())
+    }
   }
   const placeholder = provider.usageMetadata?.ownerNotSetUp
   if (placeholder) {

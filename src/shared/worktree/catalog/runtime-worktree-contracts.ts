@@ -17,24 +17,16 @@ import type { AgentChildWorkView } from '../../agent-status/child-work/agent-sta
 import type { AgentSubagentSnapshot } from '../../agent-status/contracts/agent-status-subagent-snapshot'
 import type { RuntimeTerminalInteractiveWait } from '../../terminal/runtime/runtime-terminal-contracts'
 import type { BaseRefSearchResult, Repo } from '../../repository/repo-types'
-import type { CreateWorktreeResult, RemoveWorktreeResult } from '../create-types'
+import type { RemoveWorktreeResult } from '../create-types'
 import type {
   CrossStoreWorkspaceLineage,
   WorkspaceLineageEdge,
   WorkspaceLineage,
-  WorktreeLineage,
-  WorktreeLineageWarning
+  WorktreeLineage
 } from '../lineage-types'
 import type { RuntimeListingHostScope } from '../../execution-host/runtime-listing-host-scope'
 import type { GitWorktreeInfo, Worktree } from '../types'
-import type { WorkspaceStatusWarning } from '../../workspace/status/workspace-status-warning'
 import type { WorktreeStatus } from '../row-display/worktree-status-rollup'
-
-export type RuntimeWorktreeSetResult = {
-  worktree: RuntimeWorktreeRecord
-  /** Older hosts omit warnings; metadata writes still succeed. */
-  warnings?: WorkspaceStatusWarning[]
-}
 
 export type RuntimeWorktreeAgentRow = {
   paneKey: string
@@ -227,17 +219,6 @@ export type RuntimeWorktreeRecord = Worktree & {
   /** A parent in another Orca store (worktree.show); older hosts omit it. */
   crossStoreLineage?: CrossStoreWorkspaceLineage | null
   git: GitWorktreeInfo
-}
-
-export type RuntimeWorktreeCreateResult = {
-  worktree: RuntimeWorktreeRecord
-  lineage: WorktreeLineage | null
-  workspaceLineage?: WorkspaceLineage | null
-  crossStoreLineage?: CrossStoreWorkspaceLineage | null
-  warnings: WorktreeLineageWarning[]
-  warning?: string
-  startupTerminal?: CreateWorktreeResult['startupTerminal']
-  agentTerminalHandle?: string
 }
 
 export type RuntimeWorktreeRemoveResult = RemoveWorktreeResult & {

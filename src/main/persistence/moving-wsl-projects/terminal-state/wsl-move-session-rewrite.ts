@@ -1,8 +1,8 @@
 /**
  * The saved session after a WSL move commits: the desktop's focus follows a moved workspace to the
  * host, and the host's partition starts from the session the move carried, so the first paint
- * shows the moved tabs before the host publishes. Native chats stay on this computer (owner
- * decision, option C), and terminals restart on the host, so neither is seeded.
+ * shows the moved tabs before the host publishes. Native chats stay on this computer with their
+ * records, and terminals restart on the host, so neither is seeded.
  */
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -166,8 +166,6 @@ export function withoutDesktopFocus(session: WorkspaceSessionState): WorkspaceSe
 export function withoutPtyBindings(session: WorkspaceSessionState): WorkspaceSessionState {
   const {
     remoteSessionIdsByTabId: _remoteSessions,
-    desktopRelayOwnerByTabId: _relayOwners,
-    desktopRelayAdoptionVersion: _relayAdoption,
     terminalPtyIncarnationsByPaneKey: _incarnations,
     ...rest
   } = session
@@ -193,7 +191,7 @@ function isChatTab(tab: Pick<Tab, 'contentType'>): boolean {
 }
 
 /** Chat tabs, and the groups, focus and sleeping records that name them; they stay local. */
-function withoutChatTabs(session: WorkspaceSessionState): WorkspaceSessionState {
+export function withoutChatTabs(session: WorkspaceSessionState): WorkspaceSessionState {
   const chatIds = new Set(
     Object.values(session.unifiedTabs ?? {}).flatMap((tabs) =>
       tabs.filter(isChatTab).map((tab) => tab.id)

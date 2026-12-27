@@ -5,7 +5,6 @@ import {
   type AgentJournalItemBody
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
-import { isRecord } from '../../../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { itemBlocks } from '../../../../../../shared/agent-session/view/structured-agent-session-item-blocks'
 import { projectMobileStatusSummary } from '../../../../../runtime/rpc/methods/structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { journalPayload } from '../../../../agent-session-journal/item-lifecycle/journal-payload-bounds'
@@ -17,6 +16,7 @@ import {
 } from '../agent-session-history-page'
 import { agentJournalItemForWire, CLIENT_HISTORY_READER } from '../agent-session-item-wire-form'
 import { fixture, item } from './agent-session-history-contract.test-fixture'
+import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
 
 const wireSizes = (payload: unknown) => {
   const buf = Buffer.from(JSON.stringify(payload), 'utf8')
@@ -103,7 +103,7 @@ describe('mobile transcript & status wire diet', () => {
     }
     expect(settled.body.output).toMatchObject({ truncated: true, byteLength: utf8Len(full) })
     expect(utf8Len(settled.body.output?.head)).toBeLessThanOrEqual(256)
-    const input = isRecord(settled.body.input) ? settled.body.input : null
+    const input = isPlainRecord(settled.body.input) ? settled.body.input : null
     const cmd = typeof input?.command === 'string' ? input.command : ''
     expect(utf8Len(cmd)).toBeLessThanOrEqual(512)
     expect(cmd.endsWith('…')).toBe(true)

@@ -1,11 +1,11 @@
 /**
- * The bridge's end state (slice 10): local `\\wsl.localhost` projects that were never moved show
+ * The bridge's end state: local `\\wsl.localhost` projects that were never moved show
  * offline, and nothing reaches them through the bridge (terminals, agents, Git, file access). So do
  * `\\wsl.localhost\<d>\mnt\<x>` projects (a Windows drive seen through WSL), which offer their drive
  * path instead of a move. Its rollout (the code's percent, a cached policy, or a prerelease QA
  * override; see wsl-bridge-offline-rollout) reaches only installs Stage 2 moves for. It can only turn
  * off mid-run, never on: turning on could pull a live terminal from under the user. Deciding it never
- * touches a distro (E9).
+ * touches a distro.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
@@ -125,6 +125,11 @@ function taskFolderRootOf(meta: unknown): string | null {
 // the bridge one last time, so work inside them passes. It ends with the move.
 const moveScope = new AsyncLocalStorage<true>()
 
+/** True while offline, outside a move: no local project may be saved inside a distro. */
+export function wslBridgeRefusesNewProjects(): boolean {
+  return wslBridgeOffline() && !moveScope.getStore()
+}
+
 /** Runs a WSL move's preview or run, which may read the offline project it is moving. */
 export function runAsWslBridgeMove<T>(work: () => Promise<T>): Promise<T> {
   return moveScope.run(true, work)
@@ -155,16 +160,18 @@ export type WslBridgeOfflineSubject = WslUncPathSubject & { driveProject?: true 
  * through WSL too), or a drive letter whose last known answer maps into the distro's own filesystem
  * (never read here).
  */
-function bridgeDistroOf(path: string): (WslBridgeOfflineSubject & { key: string }) | null {
+export function bridgeDistroOf(
+  path: string
+): (WslBridgeOfflineSubject & { key: string; sharePath: string }) | null {
   const unc = wslUncPathSubject(path)
   if (unc) {
-    return { ...unc, key: pathKey(path) }
+    return { ...unc, key: pathKey(path), sharePath: path }
   }
   const letter = /^([A-Za-z]):[\\/]/.exec(path)?.[1]
   const share = letter ? wslMappedDriveLastKnownWslShare(letter) : null
   const shared = letter && share ? wslMappedDrivePathToShare(path, { letter, share }) : null
   const distro = shared ? wslHostMovableDistroOfPath(shared) : null
-  return distro && shared ? { distro, drive: false, key: pathKey(shared) } : null
+  return distro && shared ? { distro, drive: false, key: pathKey(shared), sharePath: shared } : null
 }
 
 type RootKey = { key: string; drive: boolean; driveProject: boolean }

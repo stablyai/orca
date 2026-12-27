@@ -9,8 +9,6 @@ import {
   type PiBackgroundCompactionLastRun
 } from './rpc-background-compaction-helper'
 
-export type { PiBackgroundCompactionDeps } from './rpc-background-compaction-helper'
-
 const MAX_CONCURRENT_HELPERS = 2
 let activeHelpers = 0
 

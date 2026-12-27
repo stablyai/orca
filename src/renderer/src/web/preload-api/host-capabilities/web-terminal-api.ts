@@ -25,7 +25,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     clearBuffer: () => {},
     // Likewise terminal.resetInputModes.
     resetInputModes: () => {},
-    kill: () => Promise.resolve(),
+    kill: async () => false as const,
     sleepAdmitted: () => Promise.resolve({ admitted: true, terminalHandle: null }),
     killFenced: () => Promise.resolve({ outcome: 'refused', reason: 'unsupported' }),
     ackColdRestore: () => {},
@@ -51,6 +51,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     cancelRunningWorkCheck: () => {},
     // Why: paired web panes cannot provide a local post-boundary process scan.
     confirmForegroundProcess: () => Promise.resolve(null),
+    confirmMouseTrackingStale: () => Promise.resolve(false),
     // Why: a paired client's terminals belong to the host, whose Codex settings this client does not own.
     isCodexOnSharedServer: () => Promise.resolve({ joined: false }),
     disableCodexSharedServerAutoStart: () => Promise.resolve(false),
@@ -69,6 +70,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     // Why: no local main owns a paired client's session, so the move stays in this window.
     moveLeafToNewTab: () => Promise.resolve({ status: 'not_held' }),
     getMainBufferSnapshot: () => Promise.resolve(null),
+    getPlaceholderImages: () => Promise.resolve([]),
     // Why: remote-runtime PTYs skip local main (no side-effect source); renderer byte parsing stays authoritative.
     onSideEffect: () => noopUnsubscribe,
     getSideEffectSnapshot: () => Promise.resolve(null),
@@ -117,9 +119,10 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     reportRendererSerializerReady: () => Promise.resolve(),
     management: {
       asyncIoHealth: () => Promise.resolve({ state: 'unsupported' as const }),
-      listSessions: () => Promise.resolve({ sessions: [], degraded: false }),
+      listSessions: () => Promise.resolve({ sessions: [], degraded: false, olderHosts: [] }),
       killAll: () => Promise.resolve({ killedCount: 0, remainingCount: 0, killedSessionIds: [] }),
       killOne: () => Promise.resolve({ success: false }),
+      killOlderHostSessions: () => Promise.resolve({ killedCount: 0, remainingCount: 0 }),
       restart: () => Promise.resolve({ success: false, reason: 'failed' }),
       // Why: web clients can't inspect the host daemon's pid record; 'unknown' keeps the banner hidden.
       macTccAttribution: () =>
