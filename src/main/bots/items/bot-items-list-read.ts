@@ -2,6 +2,8 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
 import type { BotItemLinkInput } from './bot-items-input'
+import type { BotItemRecentComments } from './bot-item-activity-note'
+import { eventRecordOf } from './bot-items-rows'
 
 export type BotItemListQuery = {
   botId: string
@@ -25,9 +27,42 @@ export type BotItemListQuery = {
   skipCounts?: boolean
   /** Also when each item's status began; first page only. */
   withStatusEvents?: boolean
+  /** Include recent comment authors and times for this many items on the first page. */
+  recentCommentItems?: number
   limit: number
   /** The last row of the previous page. */
   cursor?: { at: number; number: number }
+}
+
+/** Only the owner's latest comment and a subsequent comment by this bot, within the last ten events. */
+export function readRecentItemComments(
+  db: SyncDatabase,
+  botId: string,
+  uids: readonly string[]
+): BotItemRecentComments {
+  const comments: BotItemRecentComments = Object.create(null)
+  if (!uids.length) {
+    return comments
+  }
+  const rows = db
+    .prepare(
+      `SELECT e.id, item_uid, kind, actor, created_at FROM json_each(?) AS named CROSS JOIN item_events AS e
+       WHERE e.id IN (SELECT id FROM item_events WHERE item_uid = named.value ORDER BY id DESC LIMIT 10)
+         AND e.kind IN ('commented', 'reassigned')
+       ORDER BY e.id`
+    )
+    .all(JSON.stringify(uids))
+  for (const row of rows) {
+    const { itemUid, id, kind, actor, createdAt: at } = eventRecordOf(row)
+    if (kind === 'reassigned') {
+      delete comments[itemUid]
+    } else if (actor.kind === 'owner' && !actor.person) {
+      comments[itemUid] = { owner: { id, at } }
+    } else if (actor.kind === 'bot' && actor.botId === botId && comments[itemUid]) {
+      comments[itemUid].bot = { id, at }
+    }
+  }
+  return comments
 }
 
 /** The list's people part: the owner's own (null), any of these teammates', or everyone's (absent). */

@@ -37,10 +37,12 @@ import {
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
+import type { BotItemRecentComments } from './bot-item-activity-note'
 
 import {
   peopleScope,
   readPlainUrlsOfPr,
+  readRecentItemComments,
   readStatusEvents,
   type BotItemListQuery
 } from './bot-items-list-read'
@@ -149,6 +151,7 @@ export class BotItemsReads {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
     statusEvents?: Record<string, number>
+    recentComments?: BotItemRecentComments
   } {
     const chat = !query.chatIds
       ? ''
@@ -217,7 +220,19 @@ export class BotItemsReads {
             items.map(({ uid }) => uid)
           )
         : undefined
-      return { items, counts, ...(statusEvents ? { statusEvents } : {}) }
+      const recentComments = query.recentCommentItems
+        ? readRecentItemComments(
+            this.db,
+            query.botId,
+            items.slice(0, query.recentCommentItems).map(({ uid }) => uid)
+          )
+        : undefined
+      return {
+        items,
+        counts,
+        ...(statusEvents && { statusEvents }),
+        ...(recentComments && { recentComments })
+      }
     }
     // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
     const sameAt =

@@ -64,7 +64,7 @@ const turnItems = (audience: BotTurnAudience): BotItemAccess =>
   botItemsOfPeople(botItemPeopleOfAudience(audience))
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
-  // A slow or failed read keeps what the chat last got (undefined).
+  // A slow or failed read gives no evidence about which items still need attention.
   const activeWorkSlot = (
     botId: string,
     audience: BotTurnAudience,
@@ -73,7 +73,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     withTimeout<BotActiveWorkSection | undefined>(
       sources.activeWork(
         botId,
-        { items: turnItems(audience), workers: botTurnScope(audience).ownerWork },
+        {
+          items: turnItems(audience),
+          workers: botTurnScope(audience).ownerWork,
+          owner: audience.kind === 'owner'
+        },
         turn
       ),
       BOT_WORK_NOTE_TIMEOUT_MS,
@@ -87,6 +91,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
     recentChats: async (botId, sessionId) => {
       const audience = sources.audience(sessionId)
       const agent = sources.agent(botId, sessionId)
+      const cliCommand = botSessionCliCommand(sessionId)
       const [chats, work] = await Promise.all([
         botTurnScope(audience).ownerChats
           ? withTimeout(
@@ -95,11 +100,19 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
               undefined
             )
           : undefined,
-        activeWorkSlot(botId, audience, { agent, cliCommand: botSessionCliCommand(sessionId) })
+        activeWorkSlot(botId, audience, { agent, cliCommand })
       ])
+      const current =
+        work ??
+        (audience.kind === 'owner'
+          ? {
+              key: 'work-unavailable',
+              text: `[Orca: Current item and worker status unavailable. Check \`${cliCommand} bot item show <n> --json\` before relying on an earlier reminder.]`
+            }
+          : undefined)
       return {
         chats,
-        work: work?.key === NOTHING_LIVE_KEY ? null : work,
+        work: current?.key === NOTHING_LIVE_KEY ? null : current,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }
     },

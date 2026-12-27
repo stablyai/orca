@@ -1,0 +1,34 @@
+import { botItemEventId, botItemLinksOnePerChain, type BotItem } from '#shared/bots/items/bot-items'
+
+type CommentStamp = { id: number; at: number }
+export type BotItemRecentComments = Record<string, { owner: CommentStamp; bot?: CommentStamp }>
+
+/** Pointers for owner turns. A comment alone doesn't establish acceptance of an instruction. */
+export function botItemActivityNote(
+  item: Pick<BotItem, 'uid' | 'links'>,
+  comments: BotItemRecentComments
+): string {
+  const pair = Object.hasOwn(comments, item.uid) ? comments[item.uid] : undefined
+  if (!pair && !item.links.length) {
+    return ''
+  }
+  const stamp = ({ id, at }: CommentStamp) => `${botItemEventId(id)} ${new Date(at).toISOString()}`
+  const owner = pair ? ` · owner comment ${stamp(pair.owner)}` : ''
+  const bot = pair?.bot ? ` · bot comment ${stamp(pair.bot)}` : ''
+  const states = new Map<string, number>()
+  let latest = 0
+  let phase = ''
+  for (const link of botItemLinksOnePerChain(item.links)) {
+    if (link.kind === 'dispatch') {
+      states.set(link.state, (states.get(link.state) ?? 0) + 1)
+      const at = link.state === 'working' ? link.startedAt : link.settledAt
+      if (at && at > latest) {
+        latest = at
+        phase = link.state === 'working' ? 'start' : 'end'
+      }
+    }
+  }
+  const workers = [...states].map(([state, count]) => `${count} ${state}`).join(', ')
+  const when = latest ? ` (last ${phase} ${new Date(latest).toISOString()})` : ''
+  return `${owner}${bot}${workers ? ` · workers: ${workers}${when}` : ''}`
+}
