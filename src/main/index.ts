@@ -1,4 +1,4 @@
-import { app, clipboard, dialog, ipcMain } from 'electron'
+import { app, clipboard, dialog, ipcMain, systemPreferences } from 'electron'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -98,6 +98,10 @@ installWorkerThreadDiagnostics()
 installNativeSha256Digest()
 // Each subsystem registers its own will-quit cleanup, more than Node's default cap of 10.
 app.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+if (process.platform === 'darwin') {
+  // After two early crashes AppKit asks to reopen windows and holds startup; Orca restores its own.
+  systemPreferences.registerDefaults({ ApplePersistenceIgnoreState: true })
+}
 if (process.platform === 'linux') {
   // Register the exit hook synchronously before preflight can call app.exit(1); /proc discovery runs async.
   void installAppImageMountExit()
