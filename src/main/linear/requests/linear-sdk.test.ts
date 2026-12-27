@@ -56,3 +56,27 @@ it('classifies a 2xx write whose body cannot be parsed as unconfirmed', async ()
   })
   expect(classifyLinearWriteFailure(error).kind).toBe('unconfirmed')
 })
+
+it('throws instead of looping forever when Linear returns a stalled cursor', async () => {
+  let calls = 0
+  setMainHttpClient({
+    fetch: async () => {
+      calls += 1
+      return Response.json({
+        data: {
+          teams: {
+            nodes: [{ id: 't1', name: 'Eng', key: 'ENG' }],
+            pageInfo: { hasNextPage: true, endCursor: 'cursor-1' }
+          }
+        }
+      })
+    },
+    proxySession: () => null
+  })
+
+  const page = await client().teams({ first: 1 })
+  expect(page.pageInfo.hasNextPage).toBe(true)
+  await expect(page.fetchNext()).rejects.toThrow(/pagination stalled/i)
+  expect(page.nodes).toHaveLength(1)
+  expect(calls).toBe(2)
+})

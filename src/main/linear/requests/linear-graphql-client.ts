@@ -188,10 +188,21 @@ function makeConnectionPage<TNode>(
     nodes: [...initial.nodes],
     pageInfo: { ...initial.pageInfo },
     async fetchNext() {
-      if (!page.pageInfo.hasNextPage || !page.pageInfo.endCursor) {
+      const cursor = page.pageInfo.endCursor
+      if (!page.pageInfo.hasNextPage) {
         return page
       }
-      const next = await loadNext(page.pageInfo.endCursor)
+      if (!cursor) {
+        throw new Error('Linear pagination stalled: hasNextPage is true without endCursor')
+      }
+      const next = await loadNext(cursor)
+      const nextCursor = next.pageInfo.endCursor
+      if (nextCursor === cursor) {
+        throw new Error('Linear pagination stalled: endCursor did not advance')
+      }
+      if (next.pageInfo.hasNextPage && (!nextCursor || next.nodes.length === 0)) {
+        throw new Error('Linear pagination stalled: next page made no progress')
+      }
       page.nodes.push(...next.nodes)
       page.pageInfo = { ...next.pageInfo }
       return page
