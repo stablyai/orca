@@ -38,6 +38,8 @@ function closesBeforeBoundary(field: string, close: number): boolean {
 function renameBraces(field: string): { open: number; arrow: number; close: number } | null {
   const unclosed: number[] = []
   const closeByOpen = new Map<number, number>()
+  const closes: number[] = []
+  const unopenedCloses: number[] = []
   const arrows: { open: number; arrow: number; nested: boolean }[] = []
   let open = -1
   for (let index = 0; index < field.length; index += 1) {
@@ -45,8 +47,11 @@ function renameBraces(field: string): { open: number; arrow: number; close: numb
       unclosed.push(index)
       open = index === 0 || field[index - 1] === '/' ? index : open
     } else if (field[index] === '}') {
+      closes.push(index)
       const opened = unclosed.pop()
-      if (opened !== undefined) {
+      if (opened === undefined) {
+        unopenedCloses.push(index)
+      } else {
         closeByOpen.set(opened, index)
       }
     } else if (open !== -1 && field.startsWith(' => ', index)) {
@@ -58,15 +63,14 @@ function renameBraces(field: string): { open: number; arrow: number; close: numb
   for (const { open, arrow, nested } of arrows) {
     let close = closeByOpen.get(open) ?? -1
     const paired = close !== -1 && closesBeforeBoundary(field, close)
-    if ((close !== -1 && close < arrow) || (paired && nested)) {
+    if (paired && (close < arrow || nested)) {
       continue
     }
     if (!paired) {
       // Why: a lone brace in a name leaves no usable pair, so take the first close at a boundary.
-      close = field.indexOf('}', arrow + 4)
-      while (close !== -1 && !closesBeforeBoundary(field, close)) {
-        close = field.indexOf('}', close + 1)
-      }
+      // If the old name's own `}` took the opening brace, git's close is one left without a partner.
+      const candidates = close !== -1 && close < arrow ? unopenedCloses : closes
+      close = candidates.find((index) => index > arrow && closesBeforeBoundary(field, index)) ?? -1
       if (close === -1) {
         return found
       }
