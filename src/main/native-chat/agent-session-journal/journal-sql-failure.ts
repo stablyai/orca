@@ -1,4 +1,4 @@
-import { isSqliteCorruption } from '../../sqlite/sqlite-read-failure'
+import { isSqliteCorruption, sqliteErrcode } from '../../sqlite/sqlite-read-failure'
 import { storageCapacityErrorCode } from '../../../shared/errors/storage-capacity-error'
 import { AgentSessionJournalError, JournalOutcomeDecodeError } from './writing/journal-write-guards'
 import { JournalDamageError, JournalUnreleasedSchemaError } from './replay/journal-open-failure'
@@ -71,8 +71,9 @@ function errorErrcode(error: unknown, seen = new Set<object>()): number | undefi
     return undefined
   }
   seen.add(error)
-  if ('errcode' in error && typeof error.errcode === 'number' && Number.isFinite(error.errcode)) {
-    return error.errcode
+  const errcode = sqliteErrcode(error)
+  if (errcode !== null) {
+    return errcode
   }
   return 'cause' in error ? errorErrcode(error.cause, seen) : undefined
 }
