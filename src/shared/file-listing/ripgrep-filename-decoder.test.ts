@@ -46,11 +46,3 @@ describe('ripgrep filename decoding', () => {
     expect(errors[0]?.message).toContain('too long')
   })
 })
-
-it('refuses literal WSL backslashes only when Windows translation is required', () => {
-  const errors: Error[] = []
-  const decoder = new RipgrepFilenameDecoder((error) => errors.push(error), true)
-  expect(decoder.decode(Buffer.from('./a\\b.txt\0'))).toBeNull()
-  expect(errors[0]?.message).toContain('WSL filenames containing a backslash')
-  expect(new RipgrepFilenameDecoder().decode(Buffer.from('./a\\b.txt\0'))).toBe('./a\\b.txt\0')
-})

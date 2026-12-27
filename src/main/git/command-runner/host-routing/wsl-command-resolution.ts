@@ -142,8 +142,6 @@ export function resolveCommand(
     terminationBarrier?: boolean
     /** Pre-quoted shell expression that names the program inside WSL, replacing `command`. */
     wslShellCommand?: string
-    /** Distinguish failed cd from rg's no-match exit 1. */
-    cwdFailureExitCode?: number
     /** Skip Windows PATH probing for non-spawning callers (e.g. command-line length budgeting). */
     skipWindowsPathResolution?: boolean
   } = {}
@@ -178,14 +176,13 @@ export function resolveCommand(
 
   // Drive paths resolve in the guest, which alone knows its automount root.
   const hostCwd = cwdWsl ? null : cwd && wslDistroOverride ? cwd : null
-  const cwdFailureExitCode = options.cwdFailureExitCode ?? (command === 'git' ? 128 : 1)
   const literals = new Set(options.literalArgIndices)
   const guestArgs = args.map((arg, index) =>
     literals.has(index) ? arg : translateUncArgForWsl(arg)
   )
   const guest = wslGuestShellPaths(
     hostCwd === null ? guestArgs : [hostCwd, ...guestArgs],
-    cwdFailureExitCode,
+    command === 'git' ? 128 : 1,
     hostCwd === null ? literals : new Set([...literals].map((index) => index + 1))
   )
   const cwdWord = cwdWsl
@@ -207,11 +204,7 @@ export function resolveCommand(
       : ''
   const escapedCommand = options.wslShellCommand ?? quotePosixShell(command)
   const invocation = `${localePrefix}${editorPrefix}${escapedCommand} ${escapedArgs.join(' ')}`
-  const enterCwd = cwdWord
-    ? options.cwdFailureExitCode === undefined
-      ? `cd ${cwdWord} && `
-      : `cd ${cwdWord} || exit ${Math.trunc(options.cwdFailureExitCode)}; `
-    : ''
+  const enterCwd = cwdWord ? `cd ${cwdWord} && ` : ''
   const shellCmd = `${guest.prelude}${enterCwd}${invocation}`
 
   const wslSpawnCwd = resolveWslInteropSpawnCwd()

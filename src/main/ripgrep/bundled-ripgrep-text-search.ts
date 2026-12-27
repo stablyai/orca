@@ -22,20 +22,17 @@ import {
   fileExtensionIncludes,
   singleIncludeFolderSegments
 } from '../../shared/file-search/text-search-glob-patterns'
-import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
   absorbPendingRipgrepSpawnError,
   classifySynchronousRipgrepSpawnFailure,
-  isRipgrepMissingCwdExit,
   isRipgrepSpawnCwdUsable,
   isRipgrepUnavailableExit,
   isTransientRipgrepSpawnError,
   ripgrepMissingCwdError
 } from '../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
-import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
+import { bundledRipgrepHostRoot, spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { nestedWorktreesToSkip } from './nested-worktree-prefixes'
 import { stopBundledRipgrep } from './bundled-ripgrep-stop'
 
@@ -49,17 +46,13 @@ function ignoreCompletedSearchTerminationError(): void {}
 const FOLDER_CHECK_TIMEOUT_MS = 2_000
 
 async function isRealFolderInRoot(rootPath: string, segments: string[]): Promise<boolean> {
-  // WSL refuses file access to its drive mounts over UNC; their drive path opens the same folder.
-  const fsRoot = windowsFsPath(rootPath)
-  return (await realFolderUnderRoot(fsRoot, await realpath(fsRoot), segments)) === 'real'
+  return (await realFolderUnderRoot(rootPath, await realpath(rootPath), segments)) === 'real'
 }
 
 type BundledTextSearch = {
   options: SearchOptions & SearchOptionsLike
   rootPath: string
   resultRootPath: string
-  wslDistro?: string
-  wslDistroForOutput?: string
   signal?: AbortSignal
   onSpawn: (child: ChildProcess) => () => void
 }
@@ -74,8 +67,13 @@ function isFinal(result: SearchResult, { deadline }: TimedTextSearch): boolean {
 export async function runBundledRipgrepTextSearch(
   request: BundledTextSearch
 ): Promise<SearchResult> {
-  const search = { ...request, deadline: performance.now() + SEARCH_TIMEOUT_MS }
-  throwIfSignalAborted(search.signal)
+  throwIfSignalAborted(request.signal)
+  const search = {
+    ...request,
+    // Results keep the caller's spelling through `resultRootPath`.
+    rootPath: bundledRipgrepHostRoot(request.rootPath),
+    deadline: performance.now() + SEARCH_TIMEOUT_MS
+  }
   const excludePathPrefixes = await waitForPromiseWithSignal(
     nestedWorktreesToSkip(search),
     search.signal
@@ -131,16 +129,7 @@ async function searchWithInclude(search: TimedTextSearch): Promise<SearchResult>
 }
 
 function runRipgrepProcess(
-  {
-    options,
-    rootPath,
-    resultRootPath,
-    wslDistro,
-    wslDistroForOutput,
-    signal,
-    onSpawn,
-    deadline
-  }: TimedTextSearch,
+  { options, rootPath, resultRootPath, signal, onSpawn, deadline }: TimedTextSearch,
   target: string,
   argOptions: SearchOptionsLike
 ): Promise<SearchResult> {
@@ -153,9 +142,8 @@ function runRipgrepProcess(
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')
-    // rg routed through wsl.exe runs on Linux and reports Linux errno values.
     const diagnostics = new RipgrepSearchDiagnostics(
-      process.platform === 'win32' && !wslDistroForOutput
+      process.platform === 'win32'
         ? WINDOWS_UNOPENABLE_PATH_OS_ERRORS
         : POSIX_UNOPENABLE_PATH_OS_ERRORS
     )
@@ -165,15 +153,6 @@ function runRipgrepProcess(
     let child: ChildProcess | null = null
     let killTimeout: ReturnType<typeof setTimeout> | undefined
     let releaseChild: (() => void) | undefined
-
-    const transformAbsPath = wslDistroForOutput
-      ? (path: string): string | null =>
-          path.includes('\\')
-            ? null
-            : path.startsWith('/')
-              ? toWindowsWslPath(path, wslDistroForOutput)
-              : path
-      : undefined
 
     const finish = (result: SearchResult | PromiseLike<SearchResult>): void => {
       if (resolved) {
@@ -200,7 +179,7 @@ function runRipgrepProcess(
     const onAbort = (): void => {
       finish(Promise.reject(abortSignalReason(signal!)))
       if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        stopBundledRipgrep(child)
       }
     }
     const resolveOnce = (code = 0, signal: NodeJS.Signals | null = null): void => {
@@ -209,15 +188,13 @@ function runRipgrepProcess(
     }
     const rejectUnavailable = (): void => finish(Promise.reject(bundledRipgrepUnavailableError()))
     const processLine = (line: string): void => {
-      ingestRgJsonLine(line, resultRootPath, acc, maxResults, transformAbsPath)
+      ingestRgJsonLine(line, resultRootPath, acc, maxResults)
     }
 
     let nextChild: ReturnType<typeof spawnBundledRipgrep>
     try {
       nextChild = spawnBundledRipgrep(rgArgs, {
         cwd: rootPath,
-        wslDistro,
-        wslDistroForOutput,
         stdio: ['ignore', 'pipe', 'pipe']
       })
     } catch (error) {
@@ -239,7 +216,7 @@ function runRipgrepProcess(
         child?.once('error', ignoreCompletedSearchTerminationError)
         resolveOnce()
         if (child) {
-          stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+          stopBundledRipgrep(child)
         }
       }
     }
@@ -273,15 +250,10 @@ function runRipgrepProcess(
       }
       finish(Promise.reject(error))
       if (child) {
-        stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+        stopBundledRipgrep(child)
       }
     }
     const handleClose = (code: number | null, signal: NodeJS.Signals | null): void => {
-      // Diagnose missing cwd before rg availability or users would be told to reinstall for moved workspaces.
-      if (isRipgrepMissingCwdExit(code)) {
-        finish(Promise.reject(ripgrepMissingCwdError(rootPath)))
-        return
-      }
       if (
         child &&
         isRipgrepUnavailableExit(child, code, signal, {
@@ -315,7 +287,7 @@ function runRipgrepProcess(
       () => {
         acc.truncated = true
         if (child) {
-          stopBundledRipgrep(child, Boolean(wslDistroForOutput))
+          stopBundledRipgrep(child)
         }
         resolveOnce()
       },

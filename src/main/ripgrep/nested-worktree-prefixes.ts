@@ -28,18 +28,15 @@ const pointersByAdminDir = new BoundedMap<string, WorktreePointers>({ maxEntries
 export async function nestedWorktreesToSkip({
   rootPath,
   options: { includePattern = '' },
-  wslDistroForOutput,
   signal
 }: {
   rootPath: string
   options: { includePattern?: string }
-  wslDistroForOutput?: string
   signal?: AbortSignal
 }): Promise<string[]> {
   const includes = splitSearchGlobPatterns(includePattern).filter((glob) => !glob.startsWith('!'))
   const names = includes.filter((glob) => !isFileExtensionGlob(glob))
-  // rg inside WSL sees other paths than Node does.
-  if (wslDistroForOutput || names.some((name) => /[\\/*?[\]{}]/.test(name))) {
+  if (names.some((name) => /[\\/*?[\]{}]/.test(name))) {
     return []
   }
   const finished = new AbortController()
