@@ -1,6 +1,5 @@
-import { openThreadMenu } from '@/components/sidebar/threads/unified/open-thread-menu'
 import React, { useCallback } from 'react'
-import { Ellipsis, ChevronDown, Send, X } from 'lucide-react'
+import { Check, ChevronDown, Send, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { DashboardAgentChildDisclosure } from './DashboardAgentChildDisclosure'
@@ -15,7 +14,7 @@ type DashboardAgentRowTrailingControlsProps = {
   hideExpand: boolean
   /** Subagents have no dismissible store entry; hide the otherwise inert control. */
   hideDismiss?: boolean
-  threadMenu?: boolean
+  archives?: boolean
   sendTargetStatus?: 'eligible' | 'disabled' | 'sending'
   onDismiss: (paneKey: string) => void
   onToggleExpanded: () => void
@@ -31,7 +30,7 @@ export function DashboardAgentRowTrailingControls({
   expanded,
   hideExpand,
   hideDismiss = false,
-  threadMenu = false,
+  archives = false,
   sendTargetStatus,
   onDismiss,
   onToggleExpanded,
@@ -50,13 +49,9 @@ export function DashboardAgentRowTrailingControls({
   const handleDismiss = useCallback(
     (event: React.MouseEvent) => {
       event.stopPropagation()
-      if (threadMenu) {
-        openThreadMenu(event.currentTarget)
-        return
-      }
       onDismiss(paneKey)
     },
-    [onDismiss, paneKey, threadMenu]
+    [onDismiss, paneKey]
   )
   const handleToggleExpand = useCallback(
     (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -77,12 +72,12 @@ export function DashboardAgentRowTrailingControls({
     [onSendTargetClick, paneKey, sendTargetStatus]
   )
 
-  const DismissIcon = threadMenu ? Ellipsis : X
-  const dismissLabel = threadMenu
-    ? t('threads.actions', 'Thread actions')
+  const DismissIcon = archives ? Check : X
+  const dismissLabel = archives
+    ? t('threads.markDone', 'Mark as done')
     : t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')
-  const dismissTitle = threadMenu
-    ? t('threads.actions', 'Thread actions')
+  const dismissTitle = archives
+    ? t('threads.markDone', 'Mark as done')
     : t('auto.components.dashboard.DashboardAgentRow.5ae84475cc', 'Dismiss')
   const hasChildDisclosure = Boolean(childAgentCount && onToggleChildAgents)
   const hasSendTargetButton = sendTargetStatus === 'eligible' || sendTargetStatus === 'sending'
@@ -147,7 +142,6 @@ export function DashboardAgentRowTrailingControls({
               'can-hover:opacity-0 transition-opacity duration-150',
               'group-hover/agent-row:opacity-100 focus-visible:opacity-100'
             )}
-            aria-haspopup={threadMenu ? 'menu' : undefined}
             aria-label={dismissLabel}
             title={dismissTitle}
           >
@@ -166,7 +160,6 @@ export function DashboardAgentRowTrailingControls({
             'can-hover:opacity-0 transition-opacity duration-150',
             'group-hover/agent-row:opacity-100 focus-visible:opacity-100'
           )}
-          aria-haspopup={threadMenu ? 'menu' : undefined}
           aria-label={dismissLabel}
           title={dismissTitle}
         >

@@ -1,26 +1,32 @@
 import type { MouseEvent, ReactNode, SyntheticEvent } from 'react'
-import { Ellipsis } from 'lucide-react'
+import { Check, Undo2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { openThreadMenu } from './open-thread-menu'
 import { cn } from '@/lib/class-names'
 
 const stop = (event: SyntheticEvent) => event.stopPropagation()
 
 /** A compact row's one button; it takes the place of the row's time while the row is hovered. */
-export function ThreadMenuButton({
+export function RowDoneButton({
+  onArchive,
+  archived = false,
   time,
   besideTime = false
 }: {
+  onArchive: () => void
+  archived?: boolean
   time?: ReactNode
   /** Where nothing hovers the button always shows; keep what it would cover next to it. */
   besideTime?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const label = t('threads.actions', 'Thread actions')
+  const Icon = archived ? Undo2 : Check
+  const label = archived
+    ? t('threads.markNotDone', 'Mark as not done')
+    : t('threads.markDone', 'Mark as done')
   return (
     <span
       className={cn(
-        'group/thread-menu relative grid shrink-0 items-center justify-items-end leading-none',
+        'group/thread-done relative grid shrink-0 items-center justify-items-end leading-none',
         // Long words give way before the row's edge does.
         besideTime &&
           'min-w-0 shrink grid-cols-[minmax(0,auto)] [@media(hover:none)]:flex [@media(hover:none)]:gap-1.5'
@@ -31,8 +37,8 @@ export function ThreadMenuButton({
           className={cn(
             'pointer-events-none flex items-center [grid-area:1/1] transition-opacity duration-150',
             besideTime
-              ? 'max-w-full min-w-0 [@media(hover:none)]:min-w-6 [@media(hover:none)]:justify-end can-hover:group-hover/compact-agent-row:opacity-0 can-hover:group-has-focus-visible/thread-menu:opacity-0'
-              : 'group-hover/compact-agent-row:opacity-0 group-has-focus-visible/thread-menu:opacity-0 [@media(hover:none)]:opacity-0'
+              ? 'max-w-full min-w-0 [@media(hover:none)]:min-w-6 [@media(hover:none)]:justify-end can-hover:group-hover/compact-agent-row:opacity-0 can-hover:group-has-focus-visible/thread-done:opacity-0'
+              : 'group-hover/compact-agent-row:opacity-0 group-has-focus-visible/thread-done:opacity-0 [@media(hover:none)]:opacity-0'
           )}
         >
           {time}
@@ -41,11 +47,13 @@ export function ThreadMenuButton({
       <button
         type="button"
         aria-label={label}
-        aria-haspopup="menu"
         title={label}
         onClick={(event: MouseEvent) => {
           event.stopPropagation()
-          openThreadMenu(event.currentTarget)
+          // A second click could hit the next row after this one moves.
+          if (event.detail <= 1) {
+            onArchive()
+          }
         }}
         onMouseDown={stop}
         onPointerDown={stop}
@@ -61,7 +69,7 @@ export function ThreadMenuButton({
           'group-hover/compact-agent-row:opacity-100 focus-visible:opacity-100'
         )}
       >
-        <Ellipsis className="size-3.5" />
+        <Icon className="size-3.5" />
       </button>
     </span>
   )

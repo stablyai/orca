@@ -3,7 +3,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import type { SidebarThread } from '../thread-record'
-import { ThreadMenuButton } from './ThreadMenuButton'
+import { RowDoneButton } from './RowDoneButton'
 import { isThreadRunning } from './thread-archive-rule'
 import { useThreadRowFacts } from './thread-row-facts'
 import { threadRowPlaces } from './thread-row-places'
@@ -87,11 +87,22 @@ export function UnifiedThreadRow({
                 'flex h-5 min-w-0 items-center',
                 // Keeps the agents of one-line rows in a column.
                 !detailed && 'min-w-6 justify-end',
-                // As wide as the menu button that always shows on the other rows where nothing hovers.
-                !isThread && '[@media(hover:none)]:pr-5.75'
+                // As wide as the checkmark that always shows on the other rows where nothing hovers.
+                !(archivable || archived) && '[@media(hover:none)]:pr-5.75'
               )}
             >
-              {isThread ? <ThreadMenuButton time={state} besideTime /> : state}
+              {archivable || archived ? (
+                <RowDoneButton
+                  archived={archived}
+                  onArchive={() =>
+                    archived ? actions.restore(thread.paneKey) : actions.archive(thread.paneKey)
+                  }
+                  time={state}
+                  besideTime
+                />
+              ) : (
+                state
+              )}
             </span>
           }
         />
