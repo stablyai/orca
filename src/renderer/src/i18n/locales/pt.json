@@ -24901,7 +24901,6 @@
         "copied": "Copiado",
         "copy": "Copiar mensagem"
       },
-      "scrollMessageToTop": "Rolar esta mensagem para o topo",
       "loadingEarlier": "Carregando…",
       "loadEarlier": "Carregar mensagens anteriores",
       "loadEarlierFailed": "Não foi possível carregar as mensagens anteriores.",
@@ -36327,6 +36326,7 @@
     "loading": "Carregando…",
     "choose": "Escolher…",
     "automaticHelp": "Atualizar CLIs compatíveis entre sessões",
+    "automaticOnceChosen": "Selecione “{{mode}}” novamente em Configurações para atualizar automaticamente: {{clis}}",
     "veto": "Atualização automática indisponível em {{host}}",
     "saved": "Salvo",
     "unchanged": "Sem alterações",

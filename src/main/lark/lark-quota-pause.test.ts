@@ -1,11 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { refused } from '../external-conversations/external-conversation-types'
+import {
+  APP_SCOUT,
+  cleanupTopicHarness,
+  createTopicHarness,
+  type TopicHarnessTracker
+} from './__tests__/lark-topic-test-harness'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 import { acquireStatusCardUpdate } from './lark-status-card-patch'
+import { bindStatusCardDrainerCallbacks, createLarkTurnUi } from './lark-status-cards'
 
 const HOUR_MS = 60 * 60 * 1_000
 
@@ -235,6 +244,258 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       drainer.stop()
       store.close()
       vi.useRealTimers()
+    }
+  })
+
+  it('never posts an answer the quota held back for more than 24 hours, also after a restart', async () => {
+    vi.useFakeTimers()
+    const startMs = Date.UTC(2026, 11, 18)
+    vi.setSystemTime(startMs)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const [app, secondApp] = ['cli_held_app_0001', 'cli_held_app_0002']
+    let overQuota = true
+    let refusesPatches = true
+    const posted: string[] = []
+    const deleted: string[] = []
+    const clientOf = (appId: string) =>
+      new LarkRestClient({
+        appId,
+        appSecret: 'sec_held',
+        region: 'feishu',
+        fetchImpl: async (input, init) => {
+          if (String(input).includes('/tenant_access_token/')) {
+            return jsonResp({ code: 0, tenant_access_token: 'tok_held', expire: 7200 })
+          }
+          const method = init?.method
+          if (overQuota && appId === app && (method !== 'PATCH' || refusesPatches)) {
+            return jsonResp({ code: 99991403, msg: 'monthly api quota exceeded' }, 429)
+          }
+          if (method === 'DELETE') {
+            deleted.push(String(input))
+          } else if (method === 'POST') {
+            posted.push(String(init?.body))
+          }
+          return jsonResp({ code: 0, data: { message_id: `om_held_${posted.length}` } })
+        }
+      })
+    let rows: JournalConnectorReplyRow[] = []
+    const owe = (id: string, prose: string, ageHours: number, appId = app) =>
+      rows.push({
+        account: larkReplyAccount(appId),
+        deliveryId: id,
+        conversation: { source: 'lark', externalId: `${appId}:oc_${id}` },
+        sessionId: `s_${id}`,
+        epoch: 'e1',
+        messageId: id,
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          prose,
+          answerDeliveryId: id,
+          filledAt: Date.now() - ageHours * HOUR_MS
+        }
+      })
+    const journal: ConnectorReplyJournal = {
+      read: async () => rows,
+      readOwed: async (account, after, limit) =>
+        rows
+          .filter((r) => r.account === account && (after === null || r.deliveryId > after))
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        const ids = new Set(keys.map((k) => k.deliveryId))
+        rows = rows.filter((r) => !ids.has(r.deliveryId))
+      }
+    }
+    const store = new LarkStateStore(':memory:')
+    // A new one stands for Orca started again: it knows of no pause until Lark refuses.
+    const startDrainer = () => {
+      const clients = new Map([app, secondApp].map((id) => [id, clientOf(id)]))
+      const turnUi = createLarkTurnUi({
+        stateStore: store,
+        getClient: (id) => clients.get(id) ?? null,
+        replyInThreadDisabled: new Set(),
+        now: Date.now,
+        patchThrottleMs: 0
+      })
+      return new LarkReplyDrainer({
+        stateStore: store,
+        getClient: (id) => clients.get(id) ?? null,
+        listConnectedAppIds: () => [app, secondApp],
+        getBotNameForApp: () => 'Scout',
+        replyJournal: () => journal,
+        replyInThreadDisabled: new Set(),
+        ...bindStatusCardDrainerCallbacks(turnUi, store),
+        isBusy: (externalId) => externalId === busyChat
+      })
+    }
+    let busyChat: string | undefined
+    let drainer = startDrainer()
+    try {
+      // More than one page of old answers, the refused first one among them.
+      for (let i = 0; i < 60; i += 1) {
+        owe(`a${String(i).padStart(2, '0')}`, `Old ${i}`, 25)
+      }
+      owe('b1', 'Finished today', 2)
+      owe('b2', 'Late only because Orca was closed', 72, secondApp)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['b1'])
+      expect(posted).toHaveLength(1)
+      expect(posted[0]).toContain('Late only because Orca was closed')
+
+      // The computer sleeps for a day, and the limit is lifted before it wakes.
+      vi.setSystemTime(startMs + 23 * HOUR_MS)
+      owe('b3', 'Finished yesterday', 1)
+      overQuota = false
+      // A chat whose card is being picked up again when the pause ends is passed over at first.
+      busyChat = `${app}:oc_b1`
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['b1'])
+      busyChat = undefined
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted).toHaveLength(2)
+      expect(posted[1]).toContain('Finished yesterday')
+
+      overQuota = true
+      drainer.stop()
+      drainer = startDrainer()
+      owe('c1', 'Saved by an earlier run', 30)
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted).toHaveLength(2)
+
+      // The card already said Done when the limit refused the answer under it.
+      drainer.stop()
+      drainer = startDrainer()
+      refusesPatches = false
+      store.upsertPendingStatusCard({
+        appId: app,
+        externalId: `${app}:oc_d1`,
+        messageId: 'om_done_card',
+        deliveryIds: ['d1'],
+        createdAt: Date.now()
+      })
+      owe('d1', 'Refused after its card', 0)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['d1'])
+      vi.setSystemTime(Date.now() + 25 * HOUR_MS)
+      overQuota = false
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted).toHaveLength(2)
+      expect(deleted).toEqual([expect.stringContaining('/messages/om_done_card')])
+    } finally {
+      drainer.stop()
+      store.close()
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  })
+
+  it('starts on a group message that arrives over quota and answers it in the same topic after the pause', async () => {
+    const slot = Symbol.for('orca.host.secretStore')
+    const previousStore = Object.getOwnPropertyDescriptor(globalThis, slot)
+    const unused = () => {
+      throw new Error('unused')
+    }
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => null,
+      encryptString: unused,
+      decryptString: unused
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
+    try {
+      const { server, service, fake, outbox, push } = await createTopicHarness(tracker, {
+        scout: { sendErrors: [{ httpStatus: 429, code: 99991403, msg: 'monthly quota exceeded' }] }
+      })
+      await expect(
+        service.getRestClient(APP_SCOUT)?.sendMessage({
+          receiveIdType: 'chat_id',
+          receiveId: 'oc_other',
+          msgType: 'text',
+          content: '{"text":"hi"}'
+        })
+      ).rejects.toThrow()
+      vi.setSystemTime(Date.now() + 10 * 60_000)
+      await push(APP_SCOUT, {
+        id: 'om_over',
+        rootId: 'om_quoted',
+        text: '@_user_1 summarize the launch'
+      })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+      expect(fake.turns[0]).toMatchObject({
+        externalId: `${APP_SCOUT}:om_over`,
+        deliveryId: 'om_over',
+        prompt: expect.stringContaining('summarize the launch')
+      })
+
+      // Refused by the chat: nothing of it may show up in the group later.
+      vi.spyOn(fake.seam, 'start').mockImplementationOnce(async (_host, conversation) => ({
+        conversation,
+        initial: refused('chat_gone')
+      }))
+      await push(APP_SCOUT, { id: 'om_refused', text: '@_user_1 and the logo?' })
+      await vi.waitFor(() => expect(fake.seam.start).toHaveBeenCalledTimes(1))
+
+      // The pause ends soon enough that Lark would still accept the cards' own requests.
+      vi.setSystemTime(Date.now() + 50 * 60_000 + 1)
+      await outbox.journal.enqueueFilled?.({
+        account: larkReplyAccount(APP_SCOUT),
+        deliveryId: 'om_over',
+        conversation: { source: 'lark', externalId: `${APP_SCOUT}:om_over` },
+        sessionId: 's_over',
+        prose: 'Launch is on track.',
+        filledAt: Date.now()
+      })
+      service.repliesFilled()
+      await vi.waitFor(() => expect(outbox.rows).toEqual([]))
+      await service.bridge.drainReplies()
+      expect(server.ops).toEqual([
+        expect.objectContaining({
+          kind: 'reply',
+          targetId: 'om_over',
+          content: expect.stringContaining('Launch is on track.')
+        })
+      ])
+
+      // People quoting the question in the main chat are not talking to the assistant.
+      await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_member_sam' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_aside',
+          root_id: 'om_over',
+          parent_id: 'om_over',
+          chat_id: 'oc_topic_grp',
+          chat_type: 'group',
+          message_type: 'text',
+          content: JSON.stringify({ text: 'nice, thanks everyone' })
+        }
+      })
+
+      await push(APP_SCOUT, {
+        id: 'om_next',
+        threadId: 'omt_minted',
+        rootId: 'om_over',
+        text: '@_user_1 and the budget?'
+      })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
+      expect(fake.turns[1]).toMatchObject({
+        externalId: `${APP_SCOUT}:om_over`,
+        deliveryId: 'om_next'
+      })
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+      await cleanupTopicHarness(tracker)
+      Object.defineProperty(
+        globalThis,
+        slot,
+        previousStore ?? { value: undefined, writable: true, configurable: true }
+      )
     }
   })
 })
