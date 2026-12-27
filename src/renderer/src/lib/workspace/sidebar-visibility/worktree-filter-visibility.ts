@@ -20,11 +20,11 @@ export function worktreePassesSidebarFilters(
   const repoMap = getIndexedRepoMap(state.repos)
   const requestedHostId = executionHostId ? normalizeExecutionHostId(executionHostId) : null
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
-  return computeVisibleWorktrees(
-    selectWorktreesByRepo(state),
-    [],
-    buildVisibleWorktreeOptionsFromState(state, readRuntimeStatuses(), repoMap)
-  ).some((worktree) => {
+  return computeVisibleWorktrees(selectWorktreesByRepo(state), [], {
+    ...buildVisibleWorktreeOptionsFromState(state, readRuntimeStatuses(), repoMap),
+    // An unused bare store is left out by the listing, not by a filter the user can clear.
+    unusedBareStores: undefined
+  }).some((worktree) => {
     if (worktree.id !== worktreeId) {
       return false
     }
