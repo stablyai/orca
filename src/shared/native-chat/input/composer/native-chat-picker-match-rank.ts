@@ -26,7 +26,10 @@ export function getMatchRank(
     )
   }
   for (const alias of item.aliases ?? NO_ALIASES) {
-    rank = bestRankWithLabel(rank, getNameRank(alias, query.lower))
+    rank = bestRankWithLabel(
+      rank,
+      matchComposedSearchText(alias.toLowerCase(), query, getNameRank)
+    )
   }
   if (rank !== null) {
     return rank
