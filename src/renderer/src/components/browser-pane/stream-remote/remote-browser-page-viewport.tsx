@@ -14,7 +14,6 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import type {
   BrowserCertificateFailure,
-  BrowserCertificateProceedResult,
   BrowserPage as BrowserPageState
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
@@ -318,7 +317,7 @@ export function RemoteBrowserPageViewport({
               return { ok: false, reason: 'missing' }
             }
             onBeforeProceedCertificate()
-            return callRuntimeRpc<BrowserCertificateProceedResult>(
+            return callRuntimeRpc(
               target,
               'browser.certificate.proceed',
               {

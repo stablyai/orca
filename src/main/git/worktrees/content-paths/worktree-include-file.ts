@@ -5,9 +5,11 @@ import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options
 import { decodeTextWithByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
 import {
+  expandAroundLinkedWorktrees,
   listWorktreeIncludePatternCandidates,
   withoutLinkedWorktrees
 } from './worktree-include-patterns'
+import { getSafeRelativePath } from './worktree-symlink-detection'
 
 /** Cross-tool convention for copying selected gitignored paths into new worktrees (#7549). */
 export const WORKTREE_INCLUDE_FILE = '.worktreeinclude'
@@ -117,7 +119,14 @@ async function resolveLiterals(
 
   // Copying unignored paths would introduce spurious worktree diffs.
   const ignored = new Set(await checkIgnoredPaths(repoPath, existing, options))
-  return existing.filter((relativePath) => ignored.has(relativePath)).sort()
+  const copyable = existing.filter((relativePath) => ignored.has(relativePath)).sort()
+  try {
+    return await expandAroundLinkedWorktrees(repoPath, copyable)
+  } catch (error) {
+    // Unreadable worktree records must not cost the user files such as `.env`.
+    console.warn('[worktree-include] Failed to look for linked worktrees:', error)
+    return copyable
+  }
 }
 
 async function resolvePatterns(
@@ -137,8 +146,11 @@ async function resolvePatterns(
       options
     )
     const candidates = matches
-      // The copier trims names, which would point it at a different file.
-      .filter((path) => isSafeIncludePath(path) && path === path.trim())
+      // The copier normalizes names, which would point it at a different file.
+      .filter((path) => {
+        const safePath = getSafeRelativePath(path, { preserveEdgeSpaces: true })
+        return isSafeIncludePath(path) && safePath.safe && safePath.rel === path
+      })
       .sort()
     const copyable = await withoutLinkedWorktrees(
       repoPath,

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import { botMessageBody } from '../../bots/bot-run-message-body'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { botMessageBody } from '../../bots/runs/bot-run-message-body'
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION
@@ -11,7 +11,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { agentSessionMessagePayload } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { automationRunOperationId } from '../launch/automation-run-operation'
 import { selfSentRunReceipt, sendRunPromptKeptAtRestart } from './self-sent-run-restart-recovery'
 

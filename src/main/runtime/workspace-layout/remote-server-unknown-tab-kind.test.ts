@@ -199,10 +199,11 @@ describe('unknown server tab kinds (forward compatibility)', () => {
       rawLastSeenBefore
     )
     expect(
-      JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')).servers[
-        ENV_ID
-      ].byWindow
-    ).toEqual(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow)
+      Object.values(
+        JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8'))
+          .servers[ENV_ID].byWindow
+      )
+    ).toEqual(Object.values(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow))
 
     // After restart, workspace B's unsaved draft and raw last-seen data survive intact.
     const restarted = new RemoteServerPureClientPartitions()

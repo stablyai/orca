@@ -8,7 +8,7 @@ import {
   botToolDraftInput,
   draftFromServer,
   type BotToolDraft
-} from '../../../../src/shared/bots/bot-tool-draft'
+} from '../../../../src/shared/bots/tools/bot-tool-draft'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'

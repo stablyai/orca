@@ -8,12 +8,12 @@ import {
   BOT_MCP_APPS,
   type BotAppCategory,
   type BotMcpApp
-} from '../../../../../shared/bots/bot-mcp-apps'
+} from '../../../../../shared/bots/connectors/bot-mcp-apps'
 import {
   COMPOSIO_CURATED_APPS,
   type ComposioCuratedApp
 } from '../../../../../shared/composio/composio-curated-apps'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
+import { botMcpAppLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 
 export type { BotAppCategory }
 export { BOT_APP_CATEGORIES }

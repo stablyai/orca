@@ -17,9 +17,9 @@ import {
   attributedActivityTabContext,
   resolveActivityEventOwner,
   type ActivityEventOwner,
-  type ActivityTabContext,
-  type ActivityTabHostIndex
+  type ActivityTabContext
 } from './activity-event-builder-context'
+import type { ActivityTabHostIndex } from '@/lib/workspace/activity/activity-tab-hosts'
 import { activityLiveAgentState } from './activity-event-state'
 import type { LivePaneCacheSlot } from './activity-live-pane-slot-cache'
 

@@ -6,7 +6,7 @@ import {
   prunedBotItemActivityMark,
   type BotItemActivityMark,
   type BotItemMarkFacts
-} from '../../../shared/bots/bot-item-activity-marks'
+} from '../../../shared/bots/items/bot-item-activity-marks'
 import { publishBots } from './bot-catalog-snapshot'
 import { queueBotItemMarkPrunes, startBotItemMarkHostSync } from './bot-item-mark-host-sync'
 

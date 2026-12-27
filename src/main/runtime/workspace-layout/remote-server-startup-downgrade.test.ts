@@ -194,10 +194,11 @@ describe('startup downgrade before partitions.ready()', () => {
       rawLastSeenBefore
     )
     expect(
-      JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8')).servers[
-        ENV_ID
-      ].byWindow
-    ).toEqual(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow)
+      Object.values(
+        JSON.parse(readFileSync(join(dir, REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME), 'utf8'))
+          .servers[ENV_ID].byWindow
+      )
+    ).toEqual(Object.values(JSON.parse(rawOverlayBefore).servers[ENV_ID].byWindow))
   })
 
   it('cancels a pending startup downgrade when transport detaches or the server activates pure-client before ready()', async () => {

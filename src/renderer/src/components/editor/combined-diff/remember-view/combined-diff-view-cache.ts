@@ -7,9 +7,9 @@ import {
   type CombinedDiffViewSuccessionTag
 } from './combined-diff-view-succession'
 
-export type { CombinedDiffViewSuccession, CombinedDiffViewSuccessionTag }
+export type { CombinedDiffViewSuccession }
 
-export type CachedCombinedDiffViewState = {
+type CachedCombinedDiffViewState = {
   entrySignature: string
   gitStatusSignature: string
   sections: DiffSection[]
@@ -43,13 +43,11 @@ const bodyCharactersBySections = new WeakMap<DiffSection[], number>()
 const memoryByViewKey = new Map<string, CombinedDiffViewMemory>()
 const mountedLeases = new Set<CombinedDiffViewLease>()
 
-export function hasUnsavedCombinedDiffEdits(): boolean {
-  for (const memory of memoryByViewKey.values()) {
-    if (memory.view?.sections.some(hasUnsavedEdit)) {
-      return true
-    }
-  }
-  return false
+/** Sections holding text no session save carries, closed tabs' included. */
+export function unsavedCombinedDiffSections(): { worktreeId: string; section: DiffSection }[] {
+  return [...memoryByViewKey.values()].flatMap(({ worktreeId, view }) =>
+    (view?.sections ?? []).filter(hasUnsavedEdit).map((section) => ({ worktreeId, section }))
+  )
 }
 
 function isMountedViewKey(viewKey: string): boolean {

@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { useChecksDetailTimer } from './use-checks-detail-timer'
 import {
   ChecksDetailPollingPolicy,
@@ -13,9 +14,6 @@ import {
   checksPanelAsyncResultKey,
   checksPanelHostedReviewAsyncResultKey
 } from './checks-panel-async-result-key'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
 import {
   fetchGitLabMRDetailsForChecks,
   gitLabMRCommentsToPRComments
@@ -26,45 +24,29 @@ import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-ru
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-export type ChecksPanelPollingInput = Pick<
-  ChecksPanelContextState,
-  'activeGitLabReview' | 'hostedReviewCacheKey' | 'pr' | 'prCacheKey' | 'prNumber'
-> &
-  Pick<
-    ChecksPanelControllerState,
-    | 'asyncResultKeyRef'
-    | 'activeWorktree'
-    | 'branch'
-    | 'fetchPRChecks'
-    | 'isPanelVisible'
-    | 'pollIntervalRef'
-    | 'prevChecksRef'
-    | 'repo'
-    | 'setChecks'
-    | 'setChecksError'
-    | 'setChecksLoading'
-    | 'setComments'
-    | 'setCommentsError'
-    | 'setCommentsLoading'
-    | 'gitLabProjectRefRef'
-  > &
-  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'>
+export type ChecksPanelPollingGroups = Pick<
+  ChecksPanelGroups,
+  'workspace' | 'panel' | 'checksRead' | 'commentsRead' | 'readTracking' | 'review' | 'activeRead'
+>
 
-export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
-  const modelRef = useRef(model)
+export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
+  const { workspace, review } = groups
+  const groupsRef = useRef(groups)
   const [policy] = useState(() => new ChecksDetailPollingPolicy())
   const policyRef = useRef(policy)
   useEffect(() => {
-    modelRef.current = model
+    groupsRef.current = groups
   })
-  const { activeGitLabReview, pr, prNumber, prCacheKey, branch, repo, hostedReviewCacheKey } = model
+  const { branch, repo } = workspace
+  const { activeGitLabReview, pr, prNumber, prCacheKey, hostedReviewCacheKey } = review
   const requestIdentity = JSON.stringify([
     repo?.id,
     repo?.path,
     repo?.executionHostId,
     repo?.connectionId,
-    model.activeWorktree?.hostId,
+    workspace.activeWorktree?.hostId,
     branch,
     activeGitLabReview ? 'gitlab' : 'github',
     activeGitLabReview?.number ?? prNumber,
@@ -95,20 +77,13 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       /** The panel's own timer: a paired host may answer from its last read at its cadence. */
       background?: boolean
     } = {}) => {
-      const {
-        repo,
-        prNumber,
-        branch,
-        pr,
-        prCacheKey,
-        fetchPRChecks,
-        isCurrentAsyncResult,
-        setChecksLoading,
-        setChecks,
-        setChecksError,
-        pollIntervalRef,
-        prevChecksRef
-      } = modelRef.current
+      const { workspace, checksRead, readTracking, review, activeRead } = groupsRef.current
+      const { repo, branch } = workspace
+      const { setChecksLoading, setChecks, setChecksError } = checksRead
+      const { pollIntervalRef, prevChecksRef } = readTracking
+      const { fetchPRChecks } = appStoreActions
+      const { prNumber, pr, prCacheKey } = review
+      const { isCurrentAsyncResult } = activeRead
       const targetPRNumber = prNumberOverride ?? prNumber
       if (!repo || !targetPRNumber) {
         return
@@ -205,24 +180,15 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
       /** A poll or tab entry: refused rather than booting a stopped WSL distro. */
       background?: boolean
     } = {}) => {
-      const {
-        activeGitLabReview,
-        repo,
-        branch,
-        hostedReviewCacheKey,
-        asyncResultKeyRef,
-        activeWorktree,
-        isCurrentAsyncResult,
-        gitLabProjectRefRef,
-        setChecks,
-        setChecksError,
-        setChecksLoading,
-        setComments,
-        setCommentsError,
-        setCommentsLoading,
-        pollIntervalRef,
-        prevChecksRef
-      } = modelRef.current
+      const { workspace, checksRead, commentsRead, readTracking, review, activeRead } =
+        groupsRef.current
+      const { repo, branch, activeWorktree } = workspace
+      const { setChecks, setChecksError, setChecksLoading } = checksRead
+      const { setComments, setCommentsError, setCommentsLoading } = commentsRead
+      const { asyncResultKeyRef, gitLabProjectRefRef, pollIntervalRef, prevChecksRef } =
+        readTracking
+      const { activeGitLabReview, hostedReviewCacheKey } = review
+      const { isCurrentAsyncResult } = activeRead
       const targetMRNumber = mrNumberOverride ?? activeGitLabReview?.number ?? null
       // Why: the project must belong to the same review as the iid; a missing one stays out of the payload.
       const targetProjectRef =
@@ -334,8 +300,8 @@ export function useChecksPanelPolling(model: ChecksPanelPollingInput) {
   )
 
   useChecksDetailTimer({
-    model,
-    modelRef,
+    groups,
+    groupsRef,
     policyRef,
     requestIdentity,
     fetchChecks,

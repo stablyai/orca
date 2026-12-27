@@ -149,7 +149,8 @@ it('names the reset that expires first, and the same one after a restart reorder
   const { outcome } = await afterRestart.consumeCurrentRateLimitResetCredit()
 
   expect(outcome).toBe('alreadyRedeemed')
-  const { idempotencyKey } = store.getCodexResetCreditAttemptLedger().attempts[0]
+  const { idempotencyKey } =
+    store.parts.codexResetCredits.getCodexResetCreditAttemptLedger().attempts[0]
   expect(requests).toEqual([
     { idempotencyKey, creditId: 'in-3-days-a' },
     { idempotencyKey, creditId: 'in-3-days-a' },

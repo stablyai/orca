@@ -51,7 +51,7 @@ describe('supervised Antigravity NOT_FOUND (code 404) one-shot auto-continue', (
   it('cannot reset the one-shot cap when the first coordinator notice write fails', async () => {
     const h = await createSupervisedHarness()
     const first = await h.appendFailedTurn('turn-1', EXACT_404_WARNING)
-    const insertSpy = vi.spyOn(h.db, 'insertMessage').mockImplementation(() => {
+    const insertSpy = vi.spyOn(h.db.messages, 'insertMessage').mockImplementation(() => {
       throw new Error('SQLITE_BUSY')
     })
     await escalateChatWorkerError(first.failure, h.deps)
@@ -125,7 +125,7 @@ describe('supervised Antigravity NOT_FOUND (code 404) one-shot auto-continue', (
       realSendVeto(caller, {
         ...params,
         admitting: () => {
-          hVeto.db.failDispatch(hVeto.dispatch!.id, 'stopped mid-admit')
+          hVeto.db.dispatchCompletion.failDispatch(hVeto.dispatch!.id, 'stopped mid-admit')
           params.admitting?.()
         }
       })
@@ -178,7 +178,7 @@ describe('supervised Antigravity NOT_FOUND (code 404) one-shot auto-continue', (
       realSend(caller, {
         ...params,
         admitted: async () => {
-          h.db.beginWorkerStop(h.dispatch!.id, 'rt-1')
+          h.db.workerStops.beginWorkerStop(h.dispatch!.id, 'rt-1')
           await params.admitted?.()
         }
       })

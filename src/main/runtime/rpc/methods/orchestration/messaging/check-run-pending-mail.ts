@@ -4,13 +4,14 @@ import type {
   RunRow
 } from '../../../../orchestration/db/orchestration-records'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { MailTaker } from '../../../../orchestration/db/messages/mail-taker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { interruptedAcknowledgedCheck } from '../routing'
 import { checkWorkerMailbox } from './check-worker'
 import { acknowledgedOnlyReceipt, handsOverBatch } from './mailbox-message-receipt'
 import type { CheckMailReconciliation } from './check-mail-reconciliation'
 import { currentDispatchAssigneeRun } from './recipient-routing'
-import { callerHoldsDispatchPane, dispatchFenced } from './dispatch-mailbox-fence'
+import { callerHoldsDispatch, dispatchFenced } from './dispatch-mailbox-fence'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import type {
   OrchestrationEntryCaller,
@@ -28,6 +29,36 @@ export type RecoveredRunChecker = {
   recovered?: RemintedWorkerReporter | null
   processIncarnation?: () => string | null
   recoveredLocalProcessCurrent?: () => boolean
+}
+
+function identifyTerminalTaker(
+  runtime: OrcaRuntimeService,
+  taker: Extract<MailTaker, { kind: 'terminal' }>,
+  recovered: RecoveredRunChecker['recovered'],
+  findOwner: () => DispatchContextRow | undefined
+): void {
+  const { handle } = taker
+  const incarnation = recovered?.processIncarnation ?? runtime.getTerminalProcessIncarnation(handle)
+  if (!incarnation) {
+    return
+  }
+  taker.processIncarnation = incarnation
+  const owner = findOwner()
+  if (
+    !owner?.assignee_pane_key ||
+    owner.assignee_handle === handle ||
+    owner.process_incarnation !== incarnation
+  ) {
+    return
+  }
+  const pane = runtime.getTerminalPaneKey(handle)
+  if (
+    pane &&
+    callerHoldsDispatch(owner, pane) &&
+    runtime.resolveTerminalHandleByProcessIncarnation(incarnation, owner.host_scope) === handle
+  ) {
+    taker.remintedDispatchId = owner.id
+  }
 }
 
 export async function checkRunPendingMail(
@@ -65,7 +96,7 @@ export async function checkRunPendingMail(
   // Drain pre-bind mail through its original Dispatch owner, never by changing its Run. A recovered
   // caller drains only the Dispatch it was recovered as, while its recovered process still holds it.
   const residualFor = (): DispatchContextRow | undefined => {
-    const found = !params.run ? db.getActiveDispatchForIdentity(handle, paneKey) : undefined
+    const found = db.dispatchLookup.getActiveDispatchForIdentity(handle, paneKey)
     return !recovered ||
       (found?.id === recovered.dispatchId && args.recoveredLocalProcessCurrent?.())
       ? found
@@ -73,7 +104,12 @@ export async function checkRunPendingMail(
   }
   const assigneeRun = (dispatch: DispatchContextRow) =>
     currentDispatchAssigneeRun(runtime, db, asRecoveredAssignee(dispatch, recovered))
-  const residual = residualFor()
+  const residual = params.run ? undefined : residualFor()
+  const { taker } = args.reconciliation
+  if (taker.kind === 'terminal' && taker.handle === handle) {
+    // A named Run skips the residual drain, but can still contain redirected Dispatch mail.
+    identifyTerminalTaker(runtime, taker, recovered, () => (params.run ? residualFor() : residual))
+  }
   const caller = orchestrationCallerIdentity(runtime, {
     handle,
     paneKey,
@@ -82,12 +118,12 @@ export async function checkRunPendingMail(
   const residualAck =
     params.ack &&
     residual &&
-    db.getDeliveryRaw(params.ack)?.mailbox_handle === `dispatch:${residual.id}`
+    db.mailboxDeliveries.getDeliveryRaw(params.ack)?.mailbox_handle === `dispatch:${residual.id}`
       ? params.ack
       : undefined
   const acknowledgeRun = () =>
     params.ack
-      ? db.acknowledgeRunDelivery({
+      ? db.runDeliveries.acknowledgeRunDelivery({
           runId: run.id,
           consumerGeneration: generation,
           deliveryId: params.ack,
@@ -114,9 +150,9 @@ export async function checkRunPendingMail(
     residual.run_id !== run.id &&
     (residual.assignee_orca_session_id === null ||
       residual.assignee_orca_session_id === caller.orcaSessionId) &&
-    callerHoldsDispatchPane(residual, paneKey) &&
+    callerHoldsDispatch(residual, paneKey) &&
     assigneeRun(residual)?.id === run.id &&
-    (residualAck || !db.hasOutstandingMailboxDelivery(address))
+    (residualAck || !db.mailboxDeliveries.hasOutstandingMailboxDelivery(address))
   ) {
     const result = await checkWorkerMailbox({
       params: { ...params, ack: residualAck, wait: false },
@@ -135,7 +171,7 @@ export async function checkRunPendingMail(
       recoveredLocalProcessCurrent: args.recoveredLocalProcessCurrent,
       wakeTypes: params.wait ? typeFilter : undefined,
       // Accept the original owner's ack without creating a batch ahead of Run replay.
-      deferDelivery: () => db.hasOutstandingMailboxDelivery(address),
+      deferDelivery: () => db.mailboxDeliveries.hasOutstandingMailboxDelivery(address),
       revalidateConsumer: () => {
         revalidateConsumer()
         const current = residualFor()
@@ -171,7 +207,7 @@ export async function checkRunPendingMail(
     if (
       result &&
       result.count > 0 &&
-      (!inspectingHistory || db.getUnreadMessages(`dispatch:${residual.id}`).length > 0)
+      (!inspectingHistory || db.inbox.getUnreadMessages(`dispatch:${residual.id}`).length > 0)
     ) {
       return {
         acknowledged: acknowledged?.delivery.id,

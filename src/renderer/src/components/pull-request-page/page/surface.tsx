@@ -14,14 +14,16 @@ import { findGithubPrWorkspaceAttachment } from '@/lib/work-items/github/github-
 import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { PullRequestPageProps } from '../page-types'
-import { GitHubWorkItemTargetContext } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
+import { GitHubWorkItemTargetContext } from '@/lib/work-items/github/github-work-item-target-context'
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
 import { WorkItemDetailsErrorPane } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
 import { GHEditSection } from '../edit/section'
+import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { usePullRequestStateActions } from '../actions/pull-request-state-actions'
 import { PRStatusStrip } from '../actions/status-strip'
 import { PullRequestPageHeader } from './header'
@@ -225,18 +227,18 @@ function PullRequestPageItem({
     if (!workItem) {
       return
     }
-    try {
-      // Why: Electron clipboard IPC works even when browser clipboard APIs lose focus/activation in nested overlays.
-      await window.api.ui.writeClipboardText(workItem.url)
-      toast.success(translate('auto.components.PullRequestPage.992e799227', 'GitHub link copied'))
-    } catch {
-      toast.error(
-        translate('auto.components.PullRequestPage.e0b15c793f', 'Failed to copy GitHub link')
-      )
-    }
+    await copyClipboardText({
+      text: workItem.url,
+      failureMessage: translate(
+        'auto.components.PullRequestPage.e0b15c793f',
+        'Failed to copy GitHub link'
+      ),
+      successMessage: translate('auto.components.PullRequestPage.992e799227', 'GitHub link copied')
+    })
   }, [workItem])
 
   const statusItem = displayWorkItem ?? workItem
+  const { announce, statusRegion } = useIsolatedStatusAnnouncement()
   const stateActions = usePullRequestStateActions({
     item: statusItem,
     headSha: details?.headSha,
@@ -247,6 +249,7 @@ function PullRequestPageItem({
     projectOrigin,
     localState,
     onStateChange: setLocalState,
+    announce,
     onMutated: invalidateCurrentDetailsCache
   })
   // Why: Fix checks opens the Checks tab's own dialog, so the bar leaves a request for that tab to take on mount.
@@ -256,6 +259,7 @@ function PullRequestPageItem({
 
   const content = (
     <div className="flex h-full min-h-0 flex-col">
+      {statusRegion}
       <PullRequestPageHeader
         workItem={workItem}
         displayWorkItem={displayWorkItem}

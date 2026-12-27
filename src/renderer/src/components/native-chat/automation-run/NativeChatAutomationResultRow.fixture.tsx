@@ -2,7 +2,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import {
   makeAutomationResultNote,
   type AutomationResultNote
-} from '../../../../../shared/bots/bot-automation-result-note'
+} from '../../../../../shared/bots/automations/bot-automation-result-note'
 import { NativeChatAutomationResultRow } from './NativeChatAutomationResultRow'
 
 const AT = new Date(2026, 10, 9, 6, 19).getTime()

@@ -5,7 +5,7 @@ import { readConnectorMessageAsker } from './connector-message-asker'
 import { readTookOverNotice } from './native-chat/took-over-notice'
 import type { NativeChatMessage } from './native-chat/native-chat-types'
 import { readAutomationRunMessage } from './automations/automation-run-message'
-import { readBotItemOwner } from './bots/bot-item-owner'
+import { readBotItemOwner } from './bots/items/bot-item-owner'
 
 /** Who sent a user-role message: another agent (`from`), someone Orca delivered for through a
  *  connector (`asker`), a bot automation's run (`automationRun`), or a person on a paired computer

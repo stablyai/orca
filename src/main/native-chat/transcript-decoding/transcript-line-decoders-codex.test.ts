@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
 import { mergeNativeChatMessages } from '../../../shared/native-chat/transcript/streaming/native-chat-merge'
+import { visibleNativeChatPendingSends } from '../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 function responseItem(payload: Record<string, unknown>): string {
   return JSON.stringify({ type: 'response_item', timestamp: '2026-01-01T00:00:00Z', payload })
@@ -53,4 +54,55 @@ describe('Codex standalone generated images', () => {
       expect(decodeCodexTranscriptLine(completed(item), 'x')).toBeNull()
     }
   })
+})
+
+describe('Codex legacy prompts with attached images', () => {
+  const PATH = '/tmp/shot one.png'
+  // Codex writes both records for one legacy prompt.
+  const decodePrompt = (message: string) =>
+    [
+      responseItem({
+        type: 'message',
+        role: 'user',
+        content: [
+          { type: 'input_text', text: '<image name=[Image #1]>' },
+          { type: 'input_image', image_url: 'data:image/png;base64,iVBORw0KGgo=' },
+          { type: 'input_text', text: '</image>' },
+          { type: 'input_text', text: message }
+        ]
+      }),
+      JSON.stringify({
+        type: 'event_msg',
+        timestamp: '2026-01-01T00:00:00Z',
+        payload: { type: 'user_message', message, images: [], local_images: [PATH] }
+      })
+    ].flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? [])
+
+  it.each([
+    {
+      message: '[Image #1] describe this',
+      text: 'describe this',
+      blocks: [
+        { type: 'image-ref', path: PATH },
+        { type: 'text', text: '[Image #1] describe this' }
+      ]
+    },
+    {
+      message: '[Image #1]',
+      text: '',
+      blocks: [
+        { type: 'image-ref', path: PATH },
+        { type: 'text', text: '[Image #1]' }
+      ]
+    },
+    { message: '', text: '', blocks: [{ type: 'image-ref', path: PATH }] }
+  ])(
+    'keeps the image on one row that settles its send: "$message"',
+    ({ message, text, blocks }) => {
+      const decoded = decodePrompt(message)
+      expect(decoded.map((row) => row.blocks)).toEqual([blocks])
+      const pending = { id: 'send', text, imagePaths: [PATH], sentAt: 0, afterMessageId: null }
+      expect(visibleNativeChatPendingSends([pending], decoded)).toEqual([])
+    }
+  )
 })
