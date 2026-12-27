@@ -33725,6 +33725,7 @@
       "actions": "Aktionen für {{name}}",
       "reconnecting": "Verbindung wird wiederhergestellt…",
       "credentialsUnreadable": "Anmeldedaten konnten nicht gelesen werden",
+      "credentialsUnreadableOwner": "Die gespeicherten Anmeldedaten auf {{host}} konnten nicht gelesen werden. Der Eigentümer muss die Verbindung auf diesem Computer erneut einrichten.",
       "failedToStart": "Start fehlgeschlagen"
     },
     "webhooks": {
@@ -35334,6 +35335,7 @@
         "tryItDm": "Direktnachricht an {{name}}",
         "tryItGroup": "oder in einer Gruppe erwähnen, in der {{name}} Mitglied ist",
         "doneNote": "Derzeit kannst nur du {{name}} etwas fragen. Füge unter „Konnektoren“ jederzeit weitere Personen hinzu.",
+        "doneNoteTeammate": "Derzeit kannst hier nur du {{name}} etwas fragen. Der Eigentümer kann unter „Konnektoren“ weitere Personen hinzufügen.",
         "hostAwakeLocal": "{{name}} lauscht, solange auf {{host}} kein Ruhezustand aktiv ist. Zugangsdaten bleiben verschlüsselt auf diesem Computer.",
         "hostAwakeServer": "{{name}} lauscht, solange {{host}} läuft. Zugangsdaten bleiben verschlüsselt auf {{host}}.",
         "openService": "In {{service}} öffnen",
