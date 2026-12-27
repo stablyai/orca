@@ -322,4 +322,48 @@ describe('useDictationMediaPause', () => {
     expect(await starting).toBe(false)
     expect(events).toEqual(['pause', 'resume:spotify'])
   })
+
+  it('waits out the start delay when a replacement start inherits an in-flight pause', async () => {
+    const playingRef = { playing: true }
+    const events: string[] = []
+    let finishFirstPause: (paused: string[]) => void = () => undefined
+    const hook = mountHook(
+      {
+        pauseMediaWhileDictating: true,
+        pauseMediaStartDelayMs: 600,
+        pauseMediaResumeDelayMs: 2000
+      },
+      playingRef,
+      events,
+      {
+        pausePlaying: () => {
+          events.push('pause')
+          return new Promise<string[]>((resolve) => (finishFirstPause = resolve))
+        }
+      }
+    )
+
+    let aLive = true
+    const startA = hook.current().start(undefined, () => aLive)
+    await act(async () => {
+      await Promise.resolve()
+    })
+    aLive = false
+    const startB = hook.current().start(undefined, () => true)
+
+    playingRef.playing = false
+    finishFirstPause(['spotify'])
+    await act(async () => {
+      await Promise.resolve()
+      await vi.advanceTimersByTimeAsync(599)
+    })
+    expect(await startA).toBe(false)
+    expect(events).toEqual(['pause'])
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(await startB).toBe(true)
+    expect(events).toEqual(['pause', 'capture-start'])
+  })
 })

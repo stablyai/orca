@@ -29,6 +29,7 @@ export function useDictationMediaPause<StartOptions, Capture extends Record<stri
   const { start: startAudioCapture, stop: stopAudioCapture, finish: finishAudioCapture } = capture
   // From asking main to pause until asking it to resume; main knows what actually paused.
   const heldRef = useRef(false)
+  const pausedAtRef = useRef<number | null>(null)
   const holdTokenRef = useRef(0)
   const mountedRef = useRef(true)
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -55,12 +56,13 @@ export function useDictationMediaPause<StartOptions, Capture extends Record<stri
     abortStartDelayRef.current?.()
     if (heldRef.current) {
       heldRef.current = false
+      pausedAtRef.current = null
       void window.api.speech.resumeMedia?.().catch(() => undefined)
     }
   }, [clearPendingResume])
 
   const waitStartDelay = useCallback(
-    () =>
+    (delayMs: number) =>
       new Promise<boolean>((resolve) => {
         const settle = (completed: boolean): void => {
           clearTimeout(timer)
@@ -70,10 +72,10 @@ export function useDictationMediaPause<StartOptions, Capture extends Record<stri
           resolve(completed)
         }
         const abort = (): void => settle(false)
-        const timer = setTimeout(() => settle(true), startDelayMs)
+        const timer = setTimeout(() => settle(true), delayMs)
         abortStartDelayRef.current = abort
       }),
-    [startDelayMs]
+    []
   )
 
   const pauseMediaBeforeCapture = useCallback(
@@ -85,6 +87,7 @@ export function useDictationMediaPause<StartOptions, Capture extends Record<stri
       }
       // A dictation started during the last one's resume delay keeps media paused rather than resuming it.
       clearPendingResume()
+      abortStartDelayRef.current?.()
       const token = holdTokenRef.current + 1
       holdTokenRef.current = token
       heldRef.current = true
@@ -93,15 +96,22 @@ export function useDictationMediaPause<StartOptions, Capture extends Record<stri
 
       // Wait for pause completion before opening the mic so pre-pause audio is never captured.
       const didPause = await pauseMedia().catch(() => false)
+      if (didPause && heldRef.current) {
+        pausedAtRef.current = Date.now()
+      }
       if (!stillCurrent()) {
         if (holdTokenRef.current === token) {
           resumeMediaNow()
         }
         return false
       }
-      // Media that was already paused has no fade-out left to wait out.
-      if (didPause && startDelayMs > 0) {
-        const waited = await waitStartDelay()
+      // Wait only the fade-out time remaining since Orca paused media; already-settled holds skip it.
+      const remainingStartDelayMs =
+        pausedAtRef.current === null
+          ? 0
+          : Math.max(0, startDelayMs - Math.max(0, Date.now() - pausedAtRef.current))
+      if (remainingStartDelayMs > 0) {
+        const waited = await waitStartDelay(remainingStartDelayMs)
         if (!waited || !stillCurrent()) {
           if (holdTokenRef.current === token) {
             resumeMediaNow()
