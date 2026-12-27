@@ -123,6 +123,8 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       const allowed = () => !!usable && usable(cut.source, cut.model, cut.group)
       return allowed() ? { key, live: false, run: () => cut.run(allowed, 'confirmed') } : undefined
     }
+    const turn = () => runtime.agentTransitions.latestRow(paneKey)?.turnStartedAt?.toString()
+    const offered = starting ? batch.asked?.get(prefix + paneKey) : turn()
     const move = await inspectManualPaneMove({
       runtime,
       mover,
@@ -131,13 +133,15 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       holders,
       target,
       deadline: Date.now() + timeout,
+      mayInterrupt: () => !starting || (!!offered && turn() === offered),
       isCurrent: () => (starting ? pick.running() : current()) && !limited(paneKey)
     })
     if ('reason' in move) {
       return
     }
     const run = async () => paneMoveFailure(await move.move())
-    return { key: identity(move.source, move.dispatchId), live: true, run }
+    const key = identity(move.source, move.dispatchId)
+    return { key, live: true, turn: move.busy ? offered : undefined, run }
   }
   for (const key of keys) {
     batch.rows.set(prefix + key, (starting) => inspect(key, starting))
