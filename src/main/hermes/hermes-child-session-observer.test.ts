@@ -117,8 +117,8 @@ describe('Hermes state.db subagent reader and observer', () => {
       )
       db.prepare(
         `INSERT INTO messages (session_id, role, content, tool_call_id, timestamp) VALUES
-         ('child-seg-2', 'tool', 'CREATE TABLE ...', 'tc-1', 1073)`
-      ).run()
+         ('child-seg-2', 'tool', ?, 'tc-1', 1073)`
+      ).run(JSON.stringify({ error: 'rate limited', detail: 'x'.repeat(20_000) }))
 
       // Nested subagent spawned by subagent 1, failed with error in async_delegations + multimodal kickoff.
       db.prepare(
@@ -166,6 +166,11 @@ describe('Hermes state.db subagent reader and observer', () => {
         text: 'Checking schema...',
         reasoning: 'Need to inspect DDL',
         toolCalls: [{ id: 'tc-1', name: 'read_file', input: { path: 'schema.sql' } }]
+      })
+      expect(snap.children[0]!.messages[2]).toMatchObject({
+        role: 'tool',
+        toolCallId: 'tc-1',
+        toolError: true
       })
 
       expect(snap.children[1]).toMatchObject({
@@ -327,10 +332,38 @@ describe('Hermes state.db subagent reader and observer', () => {
       })
       parentTurnOpen = false
       await vi.advanceTimersByTimeAsync(90_000)
+      const orphanSettled = translator.subagents.drainEvidence()
+      expect(orphanSettled.at(-1)).toMatchObject({
+        type: 'ended',
+        handle: { idKind: 'task_id', id: 'sa-orphan' },
+        outcome: 'unknown'
+      })
       const pollsAfterCutoff = pollCount
       await vi.advanceTimersByTimeAsync(300_000)
       expect(pollCount).toBe(pollsAfterCutoff)
       observer.dispose()
+
+      // Kept-session restore (reopening=true, deferred=false) seeds pre-existing working child immediately.
+      const keptEmitted: unknown[] = []
+      const keptObserver = createHermesChildSessionObserver(
+        {
+          launch: { args: ['acp'], env: {} },
+          providerSessionId: 'root-1',
+          deferred: false,
+          reopening: true,
+          emit: (_m, p) => keptEmitted.push(p),
+          now: () => Date.now()
+        },
+        {
+          dbPath,
+          readSubagents: async (query) => readHermesSubagents(query)
+        }
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      expect(keptEmitted).toContainEqual(
+        expect.objectContaining({ childSessionId: 'sa-orphan', state: 'working' })
+      )
+      keptObserver.dispose()
 
       // Brand-new chat (deferred !== true) does 0 polls on startup, and native subagent_update mutes before debounce.
       let suppressedPolls = 0

@@ -20,7 +20,8 @@ const MULTIMODAL_CHECK = `substr(CAST(m.content AS BLOB), 1, 6) = x'006a736f6e3a
 const MULTIMODAL_PARTS = 'CAST(substr(CAST(m.content AS BLOB), 7) AS TEXT)'
 const MULTIMODAL_STRIPPED = `char(0) || 'json:' || (SELECT json_group_array(CASE WHEN p.type = 'object' AND json_extract(p.value, '$.type') = 'image_url' THEN json_object('type', 'image_url') ELSE p.value END) FROM json_each(${MULTIMODAL_PARTS}) p)`
 const MULTIMODAL_ARRAY = `CASE WHEN ${MULTIMODAL_CHECK} AND json_valid(${MULTIMODAL_PARTS}) THEN json_type(${MULTIMODAL_PARTS}) = 'array' ELSE 0 END`
-const SQL_TOOL_ERROR = `CASE WHEN m.role = 'tool' AND json_valid(m.content) AND json_type(m.content) = 'object' AND (json_extract(m.content, '$.success') = 0 OR (json_type(json_extract(m.content, '$.error')) = 'text' AND length(json_extract(m.content, '$.error')) > 0)) THEN 1 ELSE 0 END`
+const SQL_TOOL_ERROR = `CASE WHEN m.role = 'tool' AND json_valid(m.content) AND json_type(m.content) = 'object' AND (json_type(m.content, '$.success') = 'false' OR (json_type(m.content, '$.error') = 'text' AND length(json_extract(m.content, '$.error')) > 0)) THEN 1 ELSE 0 END`
+const SQL_BOUNDED_TOOL_CALLS = `(SELECT json_group_array(json_object('id', json_extract(tc.value, '$.id'), 'function', json_object('name', json_extract(tc.value, '$.function.name'), 'arguments', CASE WHEN json_extract(tc.value, '$.function.arguments') IS NULL THEN NULL ELSE substr(json_extract(tc.value, '$.function.arguments'), 1, ${TOOL_INPUT_LIMIT}) END))) FROM json_each(m.tool_calls) tc WHERE tc.type = 'object')`
 
 type ChildMessageRow = {
   id: number
@@ -77,7 +78,21 @@ function boundToolInput(rawArgs: unknown): unknown {
     return boundObjectValues(parsed)
   }
   const record = asRecord(rawArgs)
-  return record ? boundObjectValues(record) : rawArgs
+  if (record) {
+    return boundObjectValues(record)
+  }
+  if (
+    rawArgs === null ||
+    rawArgs === undefined ||
+    typeof rawArgs === 'number' ||
+    typeof rawArgs === 'boolean'
+  ) {
+    return rawArgs
+  }
+  const serialized = JSON.stringify(rawArgs) ?? ''
+  return serialized.length <= TOOL_INPUT_LIMIT
+    ? rawArgs
+    : sliceAtCodeUnitLimit(serialized, TOOL_INPUT_LIMIT)
 }
 
 function boundObjectValues(record: Record<string, unknown>): Record<string, unknown> {
@@ -155,7 +170,7 @@ function messageSelectSql(schema: HermesSchema): string {
       ? `COALESCE(${reasoningCols.join(', ')})`
       : (reasoningCols[0] ?? 'NULL')
   const toolCallsCol = has('tool_calls')
-    ? `CASE WHEN length(CAST(m.tool_calls AS BLOB)) <= ${TOOL_CALLS_SQL_LIMIT} THEN m.tool_calls ELSE NULL END AS tool_calls`
+    ? `CASE WHEN length(CAST(m.tool_calls AS BLOB)) <= ${TOOL_CALLS_SQL_LIMIT} THEN m.tool_calls WHEN json_valid(m.tool_calls) AND json_type(m.tool_calls) = 'array' THEN ${SQL_BOUNDED_TOOL_CALLS} ELSE NULL END AS tool_calls`
     : 'NULL AS tool_calls'
   return [
     'm.id',
@@ -260,10 +275,8 @@ export function readHermesChildMessages(
       if (role !== 'user' && role !== 'assistant' && role !== 'tool') {
         continue
       }
-      const text = sliceAtCodeUnitLimit(
-        extractText(decodedContent(row.content)),
-        MESSAGE_TEXT_LIMIT
-      )
+      const fullText = extractText(decodedContent(row.content))
+      const text = sliceAtCodeUnitLimit(fullText, MESSAGE_TEXT_LIMIT)
       if (role === 'user') {
         if (!firstUserText && text.trim()) {
           firstUserText = text.trim()
@@ -272,7 +285,7 @@ export function readHermesChildMessages(
         continue
       }
       if (role === 'tool') {
-        const isError = row.tool_error === 1 || looksLikeToolError(text)
+        const isError = row.tool_error === 1 || looksLikeToolError(fullText)
         messages.push({
           id: row.id,
           segmentId,

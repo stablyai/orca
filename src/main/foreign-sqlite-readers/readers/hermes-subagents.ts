@@ -92,6 +92,11 @@ function stringField(record: Record<string, unknown> | null, key: string): strin
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
+function numberField(record: Record<string, unknown> | null, key: string): number | undefined {
+  const value = record?.[key]
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
 function isDelegatedChild(row: SubagentSessionRow, parentId: string): boolean {
   const config = readModelConfig(row)
   if (config?._branched_from !== undefined && config._branched_from !== null) {
@@ -449,10 +454,15 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
       const delegation = child.subagentId ? delegationById.get(child.subagentId) : undefined
       const { state, error } = resolveChildState(tip, resumable, resumableDoc, delegation)
       const isTerminal = state !== 'working' && state !== 'idle'
+      const endedAt =
+        tip.ended_at ??
+        numberField(resumableDoc, 'completed_at') ??
+        numberField(resumableDoc, 'updated_at')
+      const historicalCutoff = endedAt ?? startedAt
       const isHistoricalOnSeed =
         query.seed === true &&
         isTerminal &&
-        (query.seedBeforeSec === undefined || startedAt < query.seedBeforeSec)
+        (query.seedBeforeSec === undefined || historicalCutoff < query.seedBeforeSec)
       const emptyMessages: HermesSubagentMessageDelta[] = []
       let drained: {
         messages: HermesSubagentMessageDelta[]
@@ -483,6 +493,7 @@ export function readHermesSubagents(query: HermesSubagentsQuery): HermesSubagent
         ...(child.parentId ? { parentId: child.parentId } : {}),
         segmentIds,
         startedAt,
+        ...(endedAt !== undefined ? { endedAt } : {}),
         state,
         ...(label ? { label } : {}),
         ...(error ? { error } : {}),

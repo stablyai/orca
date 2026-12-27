@@ -59,6 +59,8 @@ export class AcpChildSessions {
   private readonly executing = new Map<string, symbol>()
   /** Children announced via standard ACP `subagent_update` (RFD #1992), mapped to their parent child id. */
   private readonly acpAnnounced = new Map<string, string | undefined>()
+  /** Currently open child tool calls (`childId -> (toolCallId -> toolName)`), so metadata-only hints do not drop input previews. */
+  private readonly openChildTools = new Map<string, Map<string, string>>()
   private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
@@ -93,6 +95,7 @@ export class AcpChildSessions {
   reconcile(id: string, state: NativeChatSubagentState, at: number): ProviderTimelineEvent[] {
     const events = this.subagents.reconcile(id, state, this.rootSessionId, at)
     if (this.subagents.isEnded(id)) {
+      this.openChildTools.delete(id)
       this.activeCalls.clearChild(id)
     }
     return events
@@ -114,6 +117,7 @@ export class AcpChildSessions {
     this.running.clear()
     this.executing.clear()
     this.acpAnnounced.clear()
+    this.openChildTools.clear()
     this.activeCalls.clear()
   }
 
@@ -172,6 +176,9 @@ export class AcpChildSessions {
     }
     this.acpAnnounced.set(childSessionId, parentAgentId)
     const restarted = state === 'working' && this.subagents.isEnded(childSessionId)
+    if (restarted) {
+      this.openChildTools.delete(childSessionId)
+    }
     const events = this.report(
       {
         rootSessionId: this.rootSessionId,
@@ -185,7 +192,13 @@ export class AcpChildSessions {
       turn,
       at
     )
-    if (tool && (!state || acpSubagentOutcome(state) === undefined)) {
+    if (
+      tool &&
+      (!state || acpSubagentOutcome(state) === undefined) &&
+      !this.hasOpenChildTool(childSessionId, tool.name)
+    ) {
+      // Native tool progressed past any observer-opened call; drop stale observer entries.
+      this.openChildTools.delete(childSessionId)
       this.subagents.toolCalled(
         childSessionId,
         tool.callKey,
@@ -229,6 +242,7 @@ export class AcpChildSessions {
     // A child that notifies on its own session supplies only its outcome.
     const state = this.dialect.subagentSessionEnd?.(method, params)
     if (state) {
+      this.openChildTools.delete(id)
       this.activeCalls.clearChild(id)
     }
     return state ? this.subagents.reconcile(id, state, this.rootSessionId, at) : []
@@ -246,6 +260,7 @@ export class AcpChildSessions {
     const known = subagents.has(child.agentId)
     if (child.started) {
       this.replies.delete(child.agentId)
+      this.openChildTools.delete(child.agentId)
     }
     const latest = this.replies.get(child.agentId)
     const reply =
@@ -319,8 +334,46 @@ export class AcpChildSessions {
   private settle(id: string): ProviderTimelineEvent[] {
     this.running.delete(id)
     this.executing.delete(id)
+    this.openChildTools.delete(id)
     this.activeCalls.clearChild(id)
     return [...this.closeText(`${id}:assistant`), ...this.closeText(`${id}:reasoning`)]
+  }
+
+  private hasOpenChildTool(childId: string, toolName: string): boolean {
+    const open = this.openChildTools.get(childId)
+    if (!open) {
+      return false
+    }
+    for (const name of open.values()) {
+      if (name === toolName) {
+        return true
+      }
+    }
+    return false
+  }
+
+  private trackOpenChildTool(
+    childId: string,
+    callId: string,
+    toolName: string | undefined,
+    terminal: boolean
+  ): void {
+    const open = this.openChildTools.get(childId)
+    if (terminal) {
+      open?.delete(callId)
+      if (open && open.size === 0) {
+        this.openChildTools.delete(childId)
+      }
+      return
+    }
+    if (!toolName) {
+      return
+    }
+    if (open) {
+      open.set(callId, toolName)
+    } else {
+      this.openChildTools.set(childId, new Map([[callId, toolName]]))
+    }
   }
 
   /** Messages and tools only; a child's plans, usage and commands are not the root's. */
@@ -377,6 +430,12 @@ export class AcpChildSessions {
           ? first.body
           : undefined
       this.activeCalls.observe(producer.agentId, update, toolBody)
+      const toolTerminal =
+        update.status === 'completed' ||
+        update.status === 'failed' ||
+        toolBody?.state === 'completed' ||
+        toolBody?.state === 'failed'
+      this.trackOpenChildTool(producer.agentId, update.toolCallId, toolBody?.name, toolTerminal)
       // Antigravity reports a call once, already completed; it stays the latest until the next.
       if (toolBody && (toolBody.state === 'running' || update.sessionUpdate === 'tool_call')) {
         this.subagents.toolCalled(producer.agentId, update.toolCallId, toolBody, at)

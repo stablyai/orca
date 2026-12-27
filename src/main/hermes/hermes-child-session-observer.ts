@@ -10,40 +10,38 @@ import type {
   AcpChildSessionObserverFactory
 } from '../acp/launch/acp-launch-observers'
 import type {
+  HermesSubagentSnapshot,
   HermesSubagentsQuery,
   HermesSubagentsReadResult
 } from '../foreign-sqlite-readers/hermes-subagents-result'
-import { HermesChildRoster, isTerminalHermesChildState } from './hermes-child-roster'
+import {
+  extractLiveDelegateChildIds,
+  HermesChildRoster,
+  isDelegateToolTitle,
+  isTerminalHermesChildState
+} from './hermes-child-roster'
 import {
   resolveDefaultHermesHomeAsync,
   resolveHermesActiveProfileHome
 } from './hermes-default-home'
 
-const ACTIVE_POLL_MS = 1_000
-const INITIAL_POLL_DELAY_MS = 250
-const PENDING_SPAWN_WINDOW_MS = 20_000
-const POST_COMPLETE_GRACE_MS = 5_000
+const DEFAULT_TIMING = {
+  activePollMs: 1_000,
+  initialPollDelayMs: 250,
+  pendingSpawnWindowMs: 20_000,
+  postCompleteGraceMs: 5_000,
+  idleStaleCutoffMs: 60_000
+} as const
 const MAX_BACKOFF_MS = 10_000
-const IDLE_STALE_CUTOFF_MS = 60_000
 const MAX_CONSECUTIVE_FAILURES = 5
-const DELEGATE_TOOL_TITLE = /^delegate_task(?::|\s|$)/u
 
-export type HermesChildObserverOptions = {
+export type HermesChildObserverOptions = Partial<typeof DEFAULT_TIMING> & {
   dbPath?: string
-  activePollMs?: number
-  initialPollDelayMs?: number
-  pendingSpawnWindowMs?: number
-  postCompleteGraceMs?: number
-  idleStaleCutoffMs?: number
   readSubagents?: (query: HermesSubagentsQuery) => Promise<HermesSubagentsReadResult>
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
-}
-
-function isDelegateToolTitle(value: unknown): boolean {
-  return typeof value === 'string' && DELEGATE_TOOL_TITLE.test(value.trim())
 }
 
 async function resolveHermesDbPathAsync(env: Readonly<Record<string, string>>): Promise<string> {
@@ -72,23 +70,14 @@ async function readHermesSubagentsLazy(
 }
 
 class HermesChildSessionObserver implements AcpChildSessionObserver {
-  private readonly providerSessionId: string
-  private readonly emit: (method: string, params: unknown) => void
-  private readonly now: () => number
-  private readonly isParentTurnOpen?: () => boolean
+  private readonly timing: { [K in keyof typeof DEFAULT_TIMING]: number }
   private readonly readSubagents: (
     query: HermesSubagentsQuery
   ) => Promise<HermesSubagentsReadResult>
-  private readonly activePollMs: number
-  private readonly initialPollDelayMs: number
-  private readonly pendingSpawnWindowMs: number
-  private readonly postCompleteGraceMs: number
-  private readonly idleStaleCutoffMs: number
-  private readonly env: Readonly<Record<string, string>>
-  private readonly explicitDbPath?: string
   private readonly attachedAtSec: number
   private readonly roster: HermesChildRoster
   private readonly openDelegateCalls = new Set<string>()
+  private readonly liveChildIds = new Set<string>()
   private readonly pendingEmits: Record<string, unknown>[] = []
   private pendingEmitIndex = 0
   private dbPathPromise: Promise<string> | null = null
@@ -98,7 +87,6 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
   private nativeSubagentsActive = false
   private started: boolean
   private needsSeed: boolean
-  private liveDelegateSeen = false
   private paused = false
   private active = false
   private pendingActivate = false
@@ -111,26 +99,16 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
   private timerDueAt = 0
 
   constructor(
-    input: Parameters<AcpChildSessionObserverFactory>[0],
-    options: HermesChildObserverOptions = {}
+    private readonly input: Parameters<AcpChildSessionObserverFactory>[0],
+    private readonly options: HermesChildObserverOptions = {}
   ) {
-    this.providerSessionId = input.providerSessionId
-    this.emit = input.emit
-    this.now = input.now
-    this.isParentTurnOpen = input.isParentTurnOpen
     this.started = input.deferred !== true
-    // Only reopened/attached chats can have pre-existing subagents; brand-new chats stay completely idle.
-    this.needsSeed = input.deferred === true
+    // Only reopened/attached chats (including kept-agent restores) can have pre-existing subagents.
+    this.needsSeed = input.reopening ?? input.deferred === true
     this.readSubagents = options.readSubagents ?? readHermesSubagentsLazy
-    this.activePollMs = options.activePollMs ?? ACTIVE_POLL_MS
-    this.initialPollDelayMs = options.initialPollDelayMs ?? INITIAL_POLL_DELAY_MS
-    this.pendingSpawnWindowMs = options.pendingSpawnWindowMs ?? PENDING_SPAWN_WINDOW_MS
-    this.postCompleteGraceMs = options.postCompleteGraceMs ?? POST_COMPLETE_GRACE_MS
-    this.idleStaleCutoffMs = options.idleStaleCutoffMs ?? IDLE_STALE_CUTOFF_MS
-    this.env = input.launch.env
-    this.explicitDbPath = options.dbPath
-    this.attachedAtSec = Math.floor(this.now() / 1000)
-    this.roster = new HermesChildRoster(this.providerSessionId, (payload) => this.enqueue(payload))
+    this.timing = { ...DEFAULT_TIMING, ...options }
+    this.attachedAtSec = input.now() / 1000
+    this.roster = new HermesChildRoster(input.providerSessionId, (payload) => this.enqueue(payload))
     if (this.needsSeed) {
       this.seedPromise = this.seed()
     }
@@ -155,11 +133,12 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     if (!matchesDelegate) {
       return
     }
-    this.liveDelegateSeen = true
     this.consecutiveFailures = 0
     this.unchangedSince = null
-    const status = typeof update.status === 'string' ? update.status : undefined
-    const terminal = status === 'completed' || status === 'failed'
+    if (this.needsSeed && 'rawOutput' in update) {
+      extractLiveDelegateChildIds(update.rawOutput, this.liveChildIds)
+    }
+    const terminal = update.status === 'completed' || update.status === 'failed'
     if (toolCallId) {
       if (terminal) {
         this.openDelegateCalls.delete(toolCallId)
@@ -167,11 +146,10 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         this.openDelegateCalls.add(toolCallId)
       }
     }
-    if (terminal) {
-      this.activate(0, this.postCompleteGraceMs)
-    } else {
-      this.activate(this.initialPollDelayMs, this.pendingSpawnWindowMs)
-    }
+    this.activate(
+      terminal ? 0 : this.timing.initialPollDelayMs,
+      terminal ? this.timing.postCompleteGraceMs : this.timing.pendingSpawnWindowMs
+    )
   }
 
   start(): void {
@@ -184,7 +162,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     }
     if (this.pendingActivate || this.hasActiveWork()) {
       this.pendingActivate = false
-      this.activate(0, this.pendingSpawnWindowMs)
+      this.activate(0, this.timing.pendingSpawnWindowMs)
     }
   }
 
@@ -208,14 +186,9 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     this.flushPendingEmits()
     if (this.pendingActivate) {
       this.pendingActivate = false
-      this.activate(0, this.pendingSpawnWindowMs)
+      this.activate(0, this.timing.pendingSpawnWindowMs)
     } else if (this.active) {
-      if (this.activePoll) {
-        this.pollAgain = true
-      } else {
-        this.clearTimer()
-        void this.runPoll()
-      }
+      this.triggerImmediatePoll()
     }
   }
 
@@ -225,15 +198,25 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     this.clearTimer()
     this.roster.clear()
     this.openDelegateCalls.clear()
+    this.liveChildIds.clear()
     this.pendingEmits.length = 0
     this.pendingEmitIndex = 0
   }
 
   private resolveDbPath(): Promise<string> {
-    this.dbPathPromise ??= this.explicitDbPath
-      ? Promise.resolve(this.explicitDbPath)
-      : resolveHermesDbPathAsync(this.env)
+    this.dbPathPromise ??= this.options.dbPath
+      ? Promise.resolve(this.options.dbPath)
+      : resolveHermesDbPathAsync(this.input.launch.env)
     return this.dbPathPromise
+  }
+
+  private triggerImmediatePoll(): void {
+    if (this.activePoll) {
+      this.pollAgain = true
+    } else {
+      this.clearTimer()
+      void this.runPoll()
+    }
   }
 
   private muteForNativeSubagents(): void {
@@ -243,6 +226,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     this.pendingEmits.length = 0
     this.pendingEmitIndex = 0
     this.openDelegateCalls.clear()
+    this.liveChildIds.clear()
   }
 
   private clearTimer(): void {
@@ -267,7 +251,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       }
       const next = this.pendingEmits[this.pendingEmitIndex]!
       this.pendingEmitIndex += 1
-      this.emit(HERMES_CHILD_UPDATE_METHOD, next)
+      this.input.emit(HERMES_CHILD_UPDATE_METHOD, next)
     }
     this.pendingEmits.length = 0
     this.pendingEmitIndex = 0
@@ -282,11 +266,11 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       this.pendingEmits.push(payload)
       return
     }
-    this.emit(HERMES_CHILD_UPDATE_METHOD, payload)
+    this.input.emit(HERMES_CHILD_UPDATE_METHOD, payload)
   }
 
   private hasActiveWork(): boolean {
-    if (this.isParentTurnOpen?.() === false && this.openDelegateCalls.size > 0) {
+    if (this.input.isParentTurnOpen?.() === false && this.openDelegateCalls.size > 0) {
       // A cancelled or failed turn may drop a terminal tool_call_update; never pin polling forever.
       this.openDelegateCalls.clear()
     }
@@ -299,27 +283,26 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     if (this.consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
       return null
     }
-    const parentClosed = this.isParentTurnOpen?.() === false
-    if (parentClosed && this.unchangedSince !== null) {
-      const quietFor = this.now() - this.unchangedSince
-      if (quietFor >= this.idleStaleCutoffMs) {
+    const { activePollMs, idleStaleCutoffMs } = this.timing
+    if (this.input.isParentTurnOpen?.() === false && this.unchangedSince !== null) {
+      const quietFor = this.input.now() - this.unchangedSince
+      if (quietFor >= idleStaleCutoffMs) {
         return null
       }
-      if (quietFor >= this.activePollMs * 10) {
-        return Math.min(MAX_BACKOFF_MS, this.activePollMs * 5)
+      if (quietFor >= activePollMs * 10) {
+        return Math.min(MAX_BACKOFF_MS, activePollMs * 5)
       }
-      if (quietFor >= this.activePollMs * 4) {
-        return Math.min(MAX_BACKOFF_MS, this.activePollMs * 2)
+      if (quietFor >= activePollMs * 4) {
+        return Math.min(MAX_BACKOFF_MS, activePollMs * 2)
       }
     }
-    if (this.consecutiveFailures > 0) {
-      return Math.min(MAX_BACKOFF_MS, this.activePollMs * 2 ** (this.consecutiveFailures - 1))
-    }
-    return this.activePollMs
+    return this.consecutiveFailures > 0
+      ? Math.min(MAX_BACKOFF_MS, activePollMs * 2 ** (this.consecutiveFailures - 1))
+      : activePollMs
   }
 
   private armTimer(delay: number): void {
-    const nextDueAt = this.now() + delay
+    const nextDueAt = this.input.now() + delay
     if (this.timer !== null && this.timerDueAt <= nextDueAt) {
       return
     }
@@ -344,11 +327,15 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       this.clearTimer()
       return
     }
-    const shouldContinue = this.hasActiveWork() || this.now() < this.pendingUntil
+    const shouldContinue = this.hasActiveWork() || this.input.now() < this.pendingUntil
     const delay = shouldContinue ? this.nextPollDelay() : null
     if (delay === null) {
       this.clearTimer()
       this.active = false
+      if (shouldContinue && this.roster.hasActiveChildren()) {
+        // Polling stopped due to stale cutoff or repeated read failures: settle active rows cleanly.
+        this.roster.reconcileMissing(new Set())
+      }
       return
     }
     this.armTimer(delay)
@@ -362,7 +349,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       this.pendingActivate = true
       return
     }
-    const deadline = this.now() + windowMs
+    const deadline = this.input.now() + windowMs
     this.pendingUntil = delayMs === 0 ? deadline : Math.max(this.pendingUntil, deadline)
     const wasActive = this.active
     this.active = true
@@ -370,19 +357,41 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       return
     }
     if (delayMs === 0) {
-      if (this.activePoll) {
-        this.pollAgain = true
-      } else {
-        this.clearTimer()
-        void this.runPoll()
-      }
-    } else if (!wasActive && delayMs > 0) {
-      this.armTimer(delayMs)
+      this.triggerImmediatePoll()
     } else if (!wasActive) {
-      void this.runPoll()
+      this.armTimer(delayMs)
     } else if (this.timer !== null) {
       this.schedule()
     }
+  }
+
+  private applyReadChildren(
+    children: readonly HermesSubagentSnapshot[],
+    seedPass: boolean
+  ): { changed: boolean; needsFollowUp: boolean; presentIds: Set<string> } {
+    let changed = false
+    let needsFollowUp = false
+    const presentIds = new Set<string>()
+    for (const child of children) {
+      presentIds.add(child.id)
+      const skippedByWorker =
+        seedPass &&
+        isTerminalHermesChildState(child.state) &&
+        (child.endedAt ?? child.startedAt) < this.attachedAtSec
+      if (skippedByWorker && this.liveChildIds.has(child.id)) {
+        // Live completion raced with seedBeforeSec: let the next non-seed poll read its transcript.
+        needsFollowUp = true
+        changed = true
+        continue
+      }
+      if (this.roster.applySnapshot(child, skippedByWorker)) {
+        changed = true
+      }
+    }
+    if (seedPass) {
+      this.liveChildIds.clear()
+    }
+    return { changed, needsFollowUp, presentIds }
   }
 
   private async seed(): Promise<void> {
@@ -393,31 +402,22 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       }
       const result = await this.readSubagents({
         dbPath,
-        parentSessionId: this.providerSessionId,
+        parentSessionId: this.input.providerSessionId,
         messageCursors: {},
         seed: true,
         seedBeforeSec: this.attachedAtSec
       })
-      if (this.disposed || this.nativeSubagentsActive) {
-        return
-      }
-      if (result.status === 'unreadable') {
+      if (this.disposed || this.nativeSubagentsActive || result.status === 'unreadable') {
         return
       }
       this.needsSeed = false
       if (result.status !== 'ok') {
+        this.liveChildIds.clear()
         return
       }
-      let hasRunning = false
-      for (const child of result.children) {
-        const isHistorical = !this.liveDelegateSeen && child.startedAt < this.attachedAtSec
-        this.roster.applySnapshot(child, isHistorical)
-        if (!isTerminalHermesChildState(child.state)) {
-          hasRunning = true
-        }
-      }
-      if (hasRunning) {
-        this.activate(0, this.pendingSpawnWindowMs)
+      const { needsFollowUp } = this.applyReadChildren(result.children, true)
+      if (needsFollowUp || this.roster.hasActiveChildren()) {
+        this.activate(0, this.timing.pendingSpawnWindowMs)
       }
     } catch {
       // Leave needsSeed=true so a future poll retries seeding before emitting historical rows.
@@ -450,10 +450,10 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         if (this.disposed || this.nativeSubagentsActive || this.paused) {
           return
         }
-        const seedPass = this.needsSeed && !this.liveDelegateSeen
+        const seedPass = this.needsSeed
         const result = await this.readSubagents({
           dbPath,
-          parentSessionId: this.providerSessionId,
+          parentSessionId: this.input.providerSessionId,
           messageCursors: { ...this.roster.messageCursors },
           skipTerminalIds: this.roster.drainedTerminalIds(),
           ...(seedPass ? { seed: true, seedBeforeSec: this.attachedAtSec } : {})
@@ -469,30 +469,27 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         if (seedPass) {
           this.needsSeed = false
         }
-        if (result.status === 'unchanged') {
-          this.unchangedSince ??= this.now()
-          return
-        }
-        if (result.status === 'missing') {
-          const settled = this.roster.reconcileMissing(new Set())
-          this.unchangedSince = settled ? null : (this.unchangedSince ?? this.now())
-          return
-        }
-        let changed = false
-        const presentIds = new Set<string>()
-        for (const child of result.children) {
-          presentIds.add(child.id)
-          const isHistorical = seedPass && child.startedAt < this.attachedAtSec
-          if (this.roster.applySnapshot(child, isHistorical)) {
-            changed = true
+        if (result.status === 'unchanged' || result.status === 'missing') {
+          if (seedPass) {
+            this.liveChildIds.clear()
           }
+          const settled =
+            result.status === 'missing' ? this.roster.reconcileMissing(new Set()) : false
+          this.unchangedSince = settled ? null : (this.unchangedSince ?? this.input.now())
+          return
         }
-        if (this.roster.reconcileMissing(presentIds)) {
-          changed = true
+        const {
+          changed: applied,
+          needsFollowUp,
+          presentIds
+        } = this.applyReadChildren(result.children, seedPass)
+        if (needsFollowUp) {
+          this.pollAgain = true
         }
-        this.unchangedSince = changed ? null : (this.unchangedSince ?? this.now())
-        // If all tracked children are already terminal & drained after delegate_task finished, stop early.
+        const changed = this.roster.reconcileMissing(presentIds) || applied
+        this.unchangedSince = changed ? null : (this.unchangedSince ?? this.input.now())
         if (
+          !this.pollAgain &&
           !this.hasActiveWork() &&
           this.openDelegateCalls.size === 0 &&
           result.children.length > 0

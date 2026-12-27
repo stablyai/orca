@@ -21,8 +21,48 @@ type TrackedChild = {
   hasMoreMessages: boolean
 }
 
+const DELEGATE_TOOL_TITLE = /^delegate_task(?::|\s|$)/u
+
 export const isTerminalHermesChildState = (state: NativeChatSubagentState): boolean =>
   state !== 'working' && state !== 'idle'
+
+export function isDelegateToolTitle(value: unknown): boolean {
+  return typeof value === 'string' && DELEGATE_TOOL_TITLE.test(value.trim())
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null
+}
+
+export function extractLiveDelegateChildIds(rawOutput: unknown, target: Set<string>): void {
+  let parsed: unknown = rawOutput
+  if (typeof rawOutput === 'string') {
+    try {
+      parsed = JSON.parse(rawOutput)
+    } catch {
+      return
+    }
+  }
+  if (!isRecord(parsed)) {
+    return
+  }
+  const addId = (record: Record<string, unknown>): void => {
+    for (const key of ['subagent_id', 'session_id']) {
+      const value = record[key]
+      if (typeof value === 'string' && value.trim()) {
+        target.add(value.trim())
+      }
+    }
+  }
+  addId(parsed)
+  if (Array.isArray(parsed.results)) {
+    for (const item of parsed.results) {
+      if (isRecord(item)) {
+        addId(item)
+      }
+    }
+  }
+}
 
 function messageToAcpUpdates(
   childId: string,
@@ -167,10 +207,15 @@ export class HermesChildRoster {
   reconcileMissing(presentIds: ReadonlySet<string>): boolean {
     let changed = false
     for (const child of this.tracked.values()) {
-      if (isTerminalHermesChildState(child.state) || presentIds.has(child.id)) {
+      if (
+        (isTerminalHermesChildState(child.state) && !child.hasMoreMessages) ||
+        presentIds.has(child.id)
+      ) {
         continue
       }
-      child.state = 'unverifiable'
+      if (!isTerminalHermesChildState(child.state)) {
+        child.state = 'unverifiable'
+      }
       child.hasMoreMessages = false
       this.enqueueStatus(child)
       changed = true

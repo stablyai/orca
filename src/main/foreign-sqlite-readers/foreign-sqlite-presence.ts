@@ -249,7 +249,7 @@ export async function probeHermesSubagents(query: HermesSubagentsQuery) {
     return { value: { status: 'unchanged', children: [] } satisfies HermesSubagentsReadResult }
   }
   lastHermesSubagentStampByKey.delete(key)
-  if (stamp !== null && triplet.settled) {
+  if (!query.seed && stamp !== null && triplet.settled) {
     return {
       cache(result: HermesSubagentsReadResult) {
         if (result.status === 'ok' && !result.children.some((child) => child.hasMoreMessages)) {

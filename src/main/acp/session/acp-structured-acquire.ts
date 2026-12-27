@@ -222,6 +222,7 @@ export async function acquireAcpStructuredSession(input: {
       lane,
       providerSessionId,
       attaching,
+      reopening,
       now,
       onChildNotification: () => session?.turns?.syncQueueBoundary(),
       onReplayOverflow: () =>

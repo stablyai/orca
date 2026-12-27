@@ -292,5 +292,54 @@ describe('ACP RFD #1992 subagent_update support', () => {
       190
     )
     expect(translator.subagents.drainEvidence()).toEqual([])
+
+    // Observer tool input preview is preserved when a name-only native subagent_update arrives mid-call.
+    translator.notification(
+      'hermes/session/child_update',
+      {
+        type: 'status',
+        rootSessionId: 'root-1',
+        childSessionId: 'handoff-child',
+        label: 'Check handoff',
+        state: 'working',
+        started: true
+      },
+      200
+    )
+    translator.notification(
+      'hermes/session/child_update',
+      {
+        type: 'update',
+        rootSessionId: 'root-1',
+        childSessionId: 'handoff-child',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'handoff-child:call-1',
+          title: 'read_file',
+          status: 'in_progress',
+          rawInput: { path: 'src/app.ts' }
+        }
+      },
+      205
+    )
+    expect(translator.subagents.drainEvidence().at(-1)).toMatchObject({
+      type: 'operation',
+      childId: 'handoff-child',
+      operation: { toolName: 'read_file', input: 'src/app.ts' }
+    })
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-1',
+        update: {
+          sessionUpdate: 'subagent_update',
+          sessionId: 'handoff-child',
+          state: { state: 'running' },
+          _meta: { hermes: { tool: 'read_file', tool_count: 1 } }
+        }
+      },
+      210
+    )
+    expect(translator.subagents.drainEvidence().filter((e) => e.type === 'operation')).toEqual([])
   })
 })
