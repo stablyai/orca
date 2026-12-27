@@ -44,10 +44,13 @@ async function checkoutWithSubfolder() {
   return { repo, checkout, record: join(repo, '.git', 'worktrees', 'side') }
 }
 
+const leftoverRefusal = new Error(LEFTOVER_MESSAGE)
+
 function recoverUnforced(repo: string, checkout: string, error: unknown) {
   return recoverPartialLocalWorktreeRemoval({
     error,
     force: false,
+    leftoverRefusal,
     canonicalWorktreePath: checkout,
     repoPath: repo,
     localWorktreeGitOptions: {},
@@ -69,7 +72,13 @@ it('keeps uncommitted work in a checkout whose Git record vanished until the del
   await writeFile(join(checkout, 'new.txt'), 'untracked\n')
   await rm(record, { recursive: true })
   const cleanup = (force: boolean) =>
-    cleanupLocalOrphanedWorktreeDirectory(repo, checkout, {}, force, async () => {})
+    cleanupLocalOrphanedWorktreeDirectory(
+      repo,
+      checkout,
+      {},
+      force ? null : leftoverRefusal,
+      async () => {}
+    )
 
   await expect(cleanup(false)).rejects.toThrow(LEFTOVER_MESSAGE)
   expect(await readFile(join(checkout, 'sub', 'seed.txt'), 'utf8')).toBe('edited\n')
@@ -85,7 +94,11 @@ it('keeps a file written after the checks when Git refuses and its record then v
   const refusal = await gitRemoveError(repo, checkout)
   await rm(record, { recursive: true })
 
-  await expect(recoverUnforced(repo, checkout, refusal)).rejects.toThrow(LEFTOVER_MESSAGE)
+  // Orca's own last check throws without an exit code, before Git is called.
+  const companionRefusal = new Error('Companion repositories have uncommitted or untracked changes')
+  for (const error of [refusal, companionRefusal]) {
+    await expect(recoverUnforced(repo, checkout, error)).rejects.toThrow(LEFTOVER_MESSAGE)
+  }
   expect(await readFile(join(checkout, 'new.txt'), 'utf8')).toBe('untracked\n')
 })
 
