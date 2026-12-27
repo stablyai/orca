@@ -78,7 +78,7 @@ export function activateTerminalSubscribeBinaryLive(
           return
         }
         // Without buffered-output gating, only exact renderer high-water can reset the client without erasing live bytes.
-        if (recovery.seq !== runtime.getPtyOutputSequence(ptyId)) {
+        if (recovery.seq !== runtime.parts.output.getPtyOutputSequence(ptyId)) {
           return
         }
         if (state.canSeedHeadlessFromRenderer) {

@@ -22,8 +22,7 @@ export class HeadlessTerminalReplacement {
     const state = this.models.create(ptyId, dims)
     this.models.live.set(ptyId, state)
     const generation = this.getLifecycleGeneration(ptyId)
-    let seedTimedOut = false
-    let seeded = false
+    let trustLiveModel = false
     state.writeChain = state.writeChain
       .then(async () => {
         if (this.models.live.get(ptyId) !== state) {
@@ -34,7 +33,7 @@ export class HeadlessTerminalReplacement {
           return
         }
         if (!snapshot) {
-          seedTimedOut = late !== null
+          trustLiveModel = retryLateSeed && late === null
           void late?.then((landed) => {
             if (
               this.models.live.get(ptyId) !== state ||
@@ -76,14 +75,14 @@ export class HeadlessTerminalReplacement {
           alternateScreen: state.emulator.isAlternateScreen
         })
         state.outputSequence = snapshot.seq
-        seeded = true
+        trustLiveModel = true
       })
       .catch(() => {
         // Best-effort: live bytes already chain behind this replacement state.
       })
       .finally(() => {
-        // An unseeded model stays partial, so readers keep preferring the provider; a retry also dropped the bytes its predecessor held.
-        if (this.models.live.get(ptyId) === state && (seeded || (retryLateSeed && !seedTimedOut))) {
+        // A failed seed leaves a partial model even when the provider answered on time.
+        if (trustLiveModel && this.models.live.get(ptyId) === state) {
           this.providerSnapshotPreferredPtys.delete(ptyId)
         }
       })

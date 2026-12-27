@@ -35,13 +35,15 @@ function terminalStart({ reload = false, inStartupTerminal = true } = {}) {
   }
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
-    subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
-    },
-    readRecentTerminalOutput: () => output,
     readLaunchedAgentForeground: async () => 'shell',
     parts: {
+      output: {
+        subscribeToTerminalData: (_ptyId: string, listener: (data: string) => void) => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+        readRecentTerminalOutput: () => output
+      },
       input: {
         waitForTerminal: (
           _handle: string,
