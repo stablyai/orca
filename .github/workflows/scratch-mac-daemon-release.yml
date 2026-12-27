@@ -12,11 +12,13 @@ jobs:
   check:
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 4
       matrix:
         include:
-          - { os: macos-15, part: extras }
-          - { os: macos-26-intel, part: extras }
+          - { os: macos-15-intel, part: 'tail 1' }
+          - { os: macos-26-intel, part: 'tail 1' }
+          - { os: macos-15-intel, part: 'tail 2' }
+          - { os: macos-26-intel, part: 'tail 2' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 350
     env: { CYCLES: 1, ORCA_PROOF_ROUNDS: 16, ORCA_PROOF_TAIL: coloured }
