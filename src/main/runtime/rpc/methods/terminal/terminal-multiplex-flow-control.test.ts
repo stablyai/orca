@@ -421,9 +421,13 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   expect(replies).toEqual([])
 })
 
-async function floodDuringSnapshotRequest(
+async function floodDuringSnapshotRequest({
+  onSecondFlood,
+  imageInFlight = false
+}: {
   onSecondFlood?: (stream: TerminalMultiplexStream) => void
-) {
+  imageInFlight?: boolean
+} = {}) {
   const connection = connectionWithSixBytesOfCredit()
   const { state, runtime, receive } = connection
   state.ackTotalWindowBytes = 8 * 1024 * 1024
@@ -432,7 +436,20 @@ async function floodDuringSnapshotRequest(
   const { screens } = runtime.parts
   const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
   const floods = [numberedLines(0, 3_000), `${numberedLines(3_000, 6_000)}THE END`]
-  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async (...args) => {
+  const captures = vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer')
+  const imageTaken = Promise.withResolvers<void>()
+  let recovery: Promise<void> | undefined
+  if (imageInFlight) {
+    runtime.parts.ingestion.onPtyData(stream.ptyId, 'before the flood', Date.now())
+    captures.mockImplementationOnce(async (...args) => {
+      const image = await serialize(...args)
+      await imageTaken.promise
+      return image
+    })
+    stream.ackPendingOutputOverflowed = true
+    recovery = state.sendAckRecoverySnapshot(stream)
+  }
+  captures.mockImplementation(async (...args) => {
     const image = await serialize(...args)
     const flood = floods.shift()
     if (flood) {
@@ -450,12 +467,17 @@ async function floodDuringSnapshotRequest(
     return sendFrame(streamId, opcode, ...rest)
   }
   await state.sendRequestedSnapshot(stream, { requestId: 7 })
-  receive(stream, TerminalStreamOpcode.Ack, { bytes: 0 })
+  imageTaken.resolve()
+  await recovery
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
   return { ...connection, opcodes }
 }
 
-it('repaints the end of a flood dropped while a requested image was given up', async () => {
-  const { events } = await floodDuringSnapshotRequest()
+it.each([
+  ['a requested image was given up', false],
+  ['an image taken before the drop was still on its way', true]
+])('repaints the end of a flood dropped while %s', async (_when, imageInFlight) => {
+  const { events } = await floodDuringSnapshotRequest({ imageInFlight })
 
   // The program is silent from here on, so no later output can carry the repaint.
   await vi.waitFor(() =>
@@ -464,8 +486,10 @@ it('repaints the end of a flood dropped while a requested image was given up', a
 })
 
 it('tells a pane hidden meanwhile that the end of its flood was dropped', async () => {
-  const { opcodes } = await floodDuringSnapshotRequest((stream) => {
-    stream.outputPaused = true
+  const { opcodes } = await floodDuringSnapshotRequest({
+    onSecondFlood: (stream) => {
+      stream.outputPaused = true
+    }
   })
 
   // Without the notice the pane reveals the old screen and never asks for a new one.

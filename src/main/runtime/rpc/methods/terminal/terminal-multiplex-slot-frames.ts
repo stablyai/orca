@@ -300,6 +300,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
             notePausedOutputDropped(state, stream)
           } else {
             stream.ackPendingOutputOverflowed = true
+            stream.ackRecoveryImageOutdated = true
             state.flushAckPendingOutput(stream)
           }
         }
