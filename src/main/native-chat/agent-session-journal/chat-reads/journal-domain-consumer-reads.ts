@@ -39,7 +39,7 @@ import {
 } from './journal-domain-first-submitted-prompt'
 
 import {
-  readJournalDomainTurnAttribution,
+  readJournalDomainTurnAttributions,
   type JournalTurnAttribution
 } from './journal-domain-turn-attribution'
 export type JournalConsumerRead =
@@ -50,7 +50,7 @@ export type JournalConsumerRead =
   /** Automation-result notes since the last clear, with the sends that read them. */
   | { kind: 'automation-result-notes' }
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
-  | { kind: 'turn-attribution'; turnId: string; through: number }
+  | { kind: 'turn-attribution'; turnIds: readonly string[]; through: number }
   | { kind: 'prompt-item'; end: 'first' | 'last' }
   | { kind: 'latest-task-list' }
   | { kind: 'run-mentions'; runId: string }
@@ -69,7 +69,7 @@ export type JournalConsumerReadResult =
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
   | { kind: 'operation-window'; window: JournalOperationWindow }
-  | { kind: 'turn-attribution'; attribution: JournalTurnAttribution }
+  | { kind: 'turn-attribution'; attributions: JournalTurnAttribution[] }
   | { kind: 'prompt-item'; item: AgentJournalRenderItem | null }
   | { kind: 'latest-task-list'; list: NativeChatTaskList | null }
   | {
@@ -93,7 +93,7 @@ export function readJournalDomainConsumer(
   if (operation.kind === 'turn-attribution') {
     return {
       kind: operation.kind,
-      attribution: readJournalDomainTurnAttribution(scope, operation.turnId, operation.through)
+      attributions: readJournalDomainTurnAttributions(scope, operation)
     }
   }
   if (operation.kind === 'first-submitted-prompt') {

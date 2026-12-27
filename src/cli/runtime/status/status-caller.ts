@@ -1,9 +1,9 @@
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type {
   CliStatusCaller,
   OrchestrationCallerShowResult
-} from '../../../shared/orchestration/orchestration-caller-status'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '../../../shared/orchestration/orchestration-session-caller-codes'
+} from '#shared/orchestration/orchestration-caller-status'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import type { RuntimeClient } from '../client'
 import { RuntimeClientError } from '../connection/types'
 

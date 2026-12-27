@@ -168,7 +168,7 @@ class CachedDiffReader {
       listed
         .filter((entry) => entry.area === 'staged')
         .flatMap((entry) =>
-          entry.oldPath === undefined ? [entry.path] : [entry.path, entry.oldPath]
+          entry.status === 'renamed' && entry.oldPath ? [entry.path, entry.oldPath] : [entry.path]
         )
     )
   }

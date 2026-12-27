@@ -21,15 +21,17 @@ export type WslProviderState =
   | { kind: 'pending' }
   | { kind: 'failed'; reason: OwnerUsageFailureReason }
 
-type WslReadProvider = 'claude' | 'codex' | 'antigravity' | 'copilot'
+type WslReadProvider = 'claude' | 'codex' | 'antigravity' | 'copilot' | 'grok'
 
-/** A WSL distro's usage: Claude, Codex, Antigravity, Copilot, plus plans read with a key saved here; other locally configured slots fail closed. */
+/** A WSL distro's usage: Claude, Codex, Antigravity, Copilot, Grok, plus plans read with a key saved here; other locally configured slots fail closed. */
 export function wslOwnerRateLimits(
   local: RateLimitState,
   distro: string,
   providers: Record<'claude' | 'codex' | 'antigravity', WslProviderState> & {
     /** Absent when the distro's Copilot is not read, so its slot keeps the not-shown placeholder. */
     copilot?: WslProviderState
+    /** Absent when the distro's Grok is not read. */
+    grok?: WslProviderState
   },
   copy: { ownerLabel: string; notShown: string },
   t?: Translate,
@@ -43,9 +45,9 @@ export function wslOwnerRateLimits(
       return createPendingProviderSnapshot(key)
     }
     if (
-      key === 'antigravity' &&
-      state.reason === 'unsupported-owner' &&
-      !isSetUpHere(local, 'antigravity')
+      // Why: Grok is read without a desktop sign-in, so a failed read is no sign of a Grok account.
+      (key === 'grok' || (key === 'antigravity' && state.reason === 'unsupported-owner')) &&
+      !isSetUpHere(local, key)
     ) {
       return null
     }
@@ -70,6 +72,14 @@ export function wslOwnerRateLimits(
     providers.copilot?.kind === 'value' &&
     copilotReading !== null &&
     (copilotReading.status === 'ok' || Boolean(copilotReading.usageMetadata?.account?.id))
+  const grokReading = providers.grok ? resolve('grok', providers.grok) : notShown('grok')
+  const grokFailureKind = grokReading?.usageMetadata?.failureKind
+  const grokAuthConfigured =
+    providers.grok?.kind === 'value' &&
+    grokReading !== null &&
+    grokReading.usageMetadata?.unsupportedUsage !== true &&
+    grokFailureKind !== 'missing-credentials' &&
+    grokFailureKind !== 'cli-unavailable'
   return createEmptyRateLimitState({
     // Why: a key saved on this desktop is not tied to a runtime, so its reading holds for the distro too.
     // Others fail closed only when set up on this desktop; unconfigured ones stay absent.
@@ -86,6 +96,8 @@ export function wslOwnerRateLimits(
     inactiveCodexAccounts: local.inactiveCodexAccounts,
     copilot: copilotReading,
     copilotAuthConfigured,
+    grok: grokReading,
+    grokAuthConfigured,
     claudeTarget: target,
     codexTarget: target,
     antigravityTarget: target,

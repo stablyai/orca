@@ -208,7 +208,7 @@ it('claims and rebuilds every helper of the tree, each under the parent that spa
     relay: {
       reattached: false,
       ownServer: false,
-      releaseOutput: () => {},
+      releaseOutput: async () => {},
       endedWork: () => undefined,
       openWork: () => undefined,
       claimHelper: (threadId: string) => {

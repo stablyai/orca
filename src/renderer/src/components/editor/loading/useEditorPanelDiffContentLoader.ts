@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { diffIdentitySource } from '@/store/slices/editor/file-ids/editor-file-ids'
 import { useAppStore } from '@/store/index'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
 import {
@@ -59,7 +60,8 @@ function inFlightDiffKey(
     file.diffSource === 'commit' && file.commitCompare
       ? `${file.commitCompare.parentOid ?? 'empty-tree'}..${file.commitCompare.commitOid}::${file.branchOldPath ?? ''}`
       : ''
-  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
+  const source = diffIdentitySource(file.diffSource, file.stagedInSubmodule)
+  return `${connectionId ?? ''}::${source ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
 }
 
 export function useEditorPanelDiffContentLoader({
@@ -193,8 +195,10 @@ export function useEditorPanelDiffContentLoader({
                         {
                           filePath: taskFolderMember?.relativePath ?? file.relativePath,
                           staged: effectiveDiffSource === 'staged',
+                          stagedInSubmodule:
+                            effectiveDiffSource === 'staged' ? file.stagedInSubmodule : undefined,
                           compareAgainstHead,
-                          ...(effectiveDiffSource === 'staged' && file.branchOldPath
+                          ...(!compareAgainstHead && file.branchOldPath
                             ? { oldPath: file.branchOldPath }
                             : {})
                         },
@@ -228,7 +232,7 @@ export function useEditorPanelDiffContentLoader({
               stampCleanTabDiskBaseline(
                 file.id,
                 { content: result.modifiedContent, isBinary: false },
-                result.modifiedUtf8DiskSignature
+                result.modifiedHasUtf16Bom ? undefined : result.modifiedUtf8DiskSignature
               )
             }
           } catch (err) {

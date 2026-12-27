@@ -18,7 +18,7 @@ const { assertWslUncPathRunning, blockedWslDistroForPath, guardWslUncPathAccess 
   await import('../filesystem/wsl-unc-access-gate')
 const { resolveCommand } =
   await import('../../git/command-runner/host-routing/wsl-command-resolution')
-const { assertWorkspaceAcceptsNewPty } = await import('../../ipc/pty/host-env/spawn-cwd')
+const { assertWorkspaceAcceptsNewPty } = await import('../../pty/host-env/spawn-cwd')
 const {
   noteWslBridgeOffline,
   resetWslBridgeOfflineForTests,
@@ -95,7 +95,7 @@ describe('the offline end state for leftover bridge projects', () => {
       isDaemonSessionProvenLive.mockResolvedValue(true)
       await expect(
         Promise.resolve(assertWorkspaceAcceptsNewPty(undefined, `r1::${REPO}`, 'live', REPO))
-      ).resolves.toBeUndefined()
+      ).resolves.toBe('live-session')
     })
 
     it('lets the move read the project it is moving, and only inside the move', async () => {

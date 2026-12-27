@@ -138,6 +138,15 @@ export function isBotGroupThreadId(roomId: string | null | undefined): roomId is
   return roomId?.startsWith('bot-group-thread-') === true
 }
 
+const WOKEN_OPERATION_PREFIX = 'woken:'
+
+/** The room's operation id for a turn a member opened on its own, which no send in its chat has. */
+export const botGroupWokenOperation = (sessionId: string, turnItemId: string): string =>
+  `${WOKEN_OPERATION_PREFIX}${sessionId}:${turnItemId}`
+
+export const isBotGroupWokenOperation = (operationId: string): boolean =>
+  operationId.startsWith(WOKEN_OPERATION_PREFIX)
+
 /** The group room seat an automation's bot target runs in, if it runs in one. */
 export function botGroupRoomSeatOfTarget(
   target: { runsIn: string; chat?: { sessionId: string } } | undefined
