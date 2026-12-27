@@ -12,7 +12,11 @@ import {
   WORKSPACE_CLEANUP_APPLY_TIMEOUT_MS,
   type WorkspaceCleanupApplyResult
 } from '#shared/workspace-cleanup/workspace-cleanup-run'
-import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
+import {
+  getOptionalPositiveIntegerFlag,
+  getOptionalStringFlag,
+  getPresentStringFlag
+} from '../arguments/flags'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
@@ -71,7 +75,7 @@ function readRulesHint(flags: Map<string, string | boolean>): string {
 function readKeepWhenFlag(
   flags: Map<string, string | boolean>
 ): WorkspaceCleanupKeepWhen | undefined {
-  const value = getOptionalStringFlag(flags, 'keep-when')
+  const value = getPresentStringFlag(flags, 'keep-when')
   if (value === undefined) {
     return undefined
   }
@@ -128,7 +132,7 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'workspace cleanup rules set': async ({ client, flags, json }) => {
-    const rule = getOptionalStringFlag(flags, 'rule')
+    const rule = getPresentStringFlag(flags, 'rule')
     const entry = rule === undefined ? undefined : RULE_ENTRIES.find(([name]) => name === rule)
     if (rule !== undefined && !entry) {
       throw new RuntimeClientError('invalid_argument', `--rule must be one of: ${RULES_USAGE}`)
@@ -142,7 +146,9 @@ export const WORKSPACE_CLEANUP_RULE_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', 'Pass exactly one bare --on or --off.')
     }
     const enabled = hasOn ? true : hasOff ? false : undefined
-    const afterDays = getOptionalPositiveIntegerFlag(flags, 'after-days')
+    const rawAfterDays = getPresentStringFlag(flags, 'after-days')
+    const afterDays =
+      rawAfterDays === undefined ? undefined : getOptionalPositiveIntegerFlag(flags, 'after-days')
     const keepWhen = readKeepWhenFlag(flags)
     if (enabled !== undefined && !entry) {
       throw new RuntimeClientError('invalid_argument', '--on or --off requires --rule.')

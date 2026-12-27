@@ -229,6 +229,10 @@ describe('workspace cleanup rules CLI', () => {
       ['--rule', 'unchanged', '--after-days', '0'],
       ['--rule', 'unchanged', '--after-days', '3651'],
       ['--keep-when', 'sometimes'],
+      ['--keep-when=', '--rule', 'merged', '--on'],
+      ['--rule=', '--keep-when', 'any-local-files'],
+      ['--after-days=', '--rule', 'merged', '--on'],
+      ['--rule', 'merged', '--after-days='],
       ['--on']
     ]) {
       await expect(runCli(set(...args), rpc)).rejects.toMatchObject({ code: 'invalid_argument' })
