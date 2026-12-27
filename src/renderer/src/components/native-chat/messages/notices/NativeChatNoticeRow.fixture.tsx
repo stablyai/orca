@@ -195,6 +195,27 @@ function AccountSwitchNote({ notice }: { notice: AgentAccountSwitchNotice }): Re
   )
 }
 
+// A bot's chat that started without the skills of its offline WSL projects.
+export const offlineSkills = defineFixture({
+  width: 600,
+  render: () => (
+    <div className="bg-chat-pane p-4">
+      <NativeChatNoticeRow
+        block={{
+          type: 'text',
+          text: [
+            'Skills not loaded from offline WSL projects: api, web. To use them, copy their skill folders into Scout’s own skills in its settings.',
+            'Skills not loaded from offline projects on a Windows drive: tools. Open them at their drive path from the sidebar, then start a new chat.'
+          ].join('\n'),
+          tone: 'notice',
+          presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
+        }}
+        agentName="Claude"
+      />
+    </div>
+  )
+})
+
 // A chat still running a turn when the account was switched.
 export const accountSwitch = defineFixture({
   width: 600,
