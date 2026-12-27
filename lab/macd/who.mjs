@@ -22,12 +22,65 @@ export async function whoIsResponsible({ LAB, proof, app, assets, say, verdict }
   ])
   execFileSync('/bin/cp', ['-cR', app, installed])
   grant(scratch, installed)
-  const rows = privacyRows(),
-    seen = {}
+  const rows = privacyRows()
+  const outside = await askOutside({ scratch, probe, domain })
+  for (let round = 1; round <= 3; round++) {
+    await oneRound({
+      LAB,
+      scratch,
+      installed,
+      probe,
+      domain,
+      proof,
+      assets,
+      say,
+      verdict,
+      outside,
+      round
+    })
+  }
+  verdict(
+    JSON.stringify(privacyRows()) === JSON.stringify(rows),
+    'no permission entry was added or changed'
+  )
+}
+/** The control: the same probe as its own job, with no Orca above it, must get other answers. */
+async function askOutside({ scratch, probe, domain }) {
+  const job = join(scratch, 'outside.plist'),
+    answer = join(scratch, 'outside.json')
+  writeFileSync(
+    job,
+    JSON.stringify({
+      Label: 'orca-lab-outside',
+      ProgramArguments: [probe],
+      RunAtLoad: true,
+      StandardOutPath: answer
+    })
+  )
+  execFileSync('/usr/bin/plutil', ['-convert', 'xml1', job])
+  execFileSync('/bin/launchctl', ['bootstrap', domain, job])
+  await delay(10_000)
+  sh(`/bin/launchctl bootout ${domain}/orca-lab-outside`)
+  return JSON.parse(readFileSync(answer, 'utf8'))
+}
+async function oneRound({
+  LAB,
+  scratch,
+  installed,
+  probe,
+  domain,
+  proof,
+  assets,
+  say,
+  verdict,
+  outside,
+  round
+}) {
+  const seen = {}
   for (const state of ['launchd', 'forked']) {
-    const report = join(LAB, `who-${state}.json`),
-      job = join(scratch, `who-${state}.plist`),
-      label = `orca-who-${state}`
+    const report = join(LAB, `who-${state}-${round}.json`),
+      job = join(scratch, `who-${state}-${round}.plist`),
+      label = `orca-who-${state}-${round}`
     rmSync(report, { force: true })
     writeFileSync(
       job,
@@ -49,8 +102,8 @@ export async function whoIsResponsible({ LAB, proof, app, assets, say, verdict }
         },
         RunAtLoad: true,
         AbandonProcessGroup: true,
-        StandardOutPath: join(LAB, `who-${state}.log`),
-        StandardErrorPath: join(LAB, `who-${state}.log`)
+        StandardOutPath: join(LAB, `who-${state}-${round}.log`),
+        StandardErrorPath: join(LAB, `who-${state}-${round}.log`)
       })
     )
     execFileSync('/usr/bin/plutil', ['-convert', 'xml1', job])
@@ -69,7 +122,7 @@ export async function whoIsResponsible({ LAB, proof, app, assets, say, verdict }
       await delay(1000)
     }
     const after = existsSync(who.after) ? JSON.parse(readFileSync(who.after, 'utf8')) : null
-    writeFileSync(join(LAB, `who-${state}-after.json`), JSON.stringify(after, null, 2))
+    writeFileSync(join(LAB, `who-${state}-${round}-after.json`), JSON.stringify(after, null, 2))
     seen[state] = { who, after }
     say(
       `${state}: fork reason ${who.fork}; launchd job ${who.launchd || 'none'}; signed as ${who.code.identifier}; ${who.command.slice(0, 200)}`
@@ -101,8 +154,6 @@ export async function whoIsResponsible({ LAB, proof, app, assets, say, verdict }
     const d = differ(launchd.who.during.decisions, answer?.decisions)
     verdict(!d, `${name}: the same decisions as the launchd daemon with the app open`, d)
   }
-  verdict(
-    JSON.stringify(privacyRows()) === JSON.stringify(rows),
-    'no permission entry was added or changed'
-  )
+  const control = differ(forked.after?.decisions ?? {}, outside.decisions)
+  verdict(control, 'control: the same probe outside Orca gets other answers', control)
 }
