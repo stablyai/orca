@@ -342,23 +342,25 @@ describe('Lark prompt lifecycle', () => {
   })
 
   it('answers a shown question with typed words, not with a file or words sent before it', async () => {
-    const { server, fake } = await createHarness()
+    const { server, service, fake } = await createHarness()
     const chatId = 'oc_dm_words'
     const key = { source: 'lark', externalId: larkConversationExternalId(APP_SCOUT, chatId) }
     const answer = vi.spyOn(fake.seam, 'answer')
-    fake.emit({
-      conversation: { source: 'lark', externalId: key.externalId },
-      worktreeId: 'folder:scout',
-      paneKey: 'pane:dm',
-      kind: 'prompt',
-      prompt: {
-        kind: 'unsupported',
-        promptId: 'prompt_words',
-        text: 'Which seeds?',
-        byReply: true,
-        raisedBy: 'conversation'
-      }
-    })
+    const ask = (promptId: string) =>
+      fake.emit({
+        conversation: { source: 'lark', externalId: key.externalId },
+        worktreeId: 'folder:scout',
+        paneKey: 'pane:dm',
+        kind: 'prompt',
+        prompt: {
+          kind: 'unsupported',
+          promptId,
+          text: 'Which seeds?',
+          byReply: true,
+          raisedBy: 'conversation'
+        }
+      })
+    ask('prompt_words')
     const card = () => server.ops.find((op) => op.content?.includes('Which seeds?'))
     await vi.waitFor(() => expect(card()?.content).toContain('counts as the answer'))
     const say = (
@@ -412,5 +414,78 @@ describe('Lark prompt lifecycle', () => {
     await say('om_again', 'text', { text: 'Poppies' })
     await say('om_next', 'text', { text: 'thanks' })
     await vi.waitFor(() => expect(fake.delivered).toEqual([...others, 'om_next']))
+
+    // No event closes a question once nothing watches the chat.
+    ask('prompt_unwatched')
+    const { promptCards } = service.router
+    await vi.waitFor(() => expect(promptCards.awaitingWords(key.externalId)).toBeDefined())
+    service.stop()
+    expect(promptCards.awaitingWords(key.externalId)).toBeUndefined()
+  })
+
+  it('leaves a reply to an older message out of the open question, in chats, topics and groups', async () => {
+    const { server, stateStore, fake } = await createHarness()
+    const answer = vi.spyOn(fake.seam, 'answer')
+    const card = (text: string) => server.ops.find((op) => op.content?.includes(text))
+    const say = (chat: object, id: string, text: string, aimed: object) =>
+      server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_owner_ada' }, sender_type: 'user' },
+        message: {
+          message_id: id,
+          message_type: 'text',
+          create_time: '9999999999999',
+          content: JSON.stringify({ text }),
+          ...chat,
+          ...aimed
+        }
+      })
+    const dm = { chat_id: 'oc_kitchen', chat_type: 'p2p' }
+    const topic = { chat_id: 'oc_yard', chat_type: 'group', thread_id: 'omt_1', root_id: 'om_1' }
+    const plain = { chat_id: 'oc_roof', chat_type: 'group', root_id: 'om_2' }
+    for (const { chat, containerId, aimedAt } of [
+      { chat: dm, containerId: 'oc_kitchen', aimedAt: () => undefined },
+      // A topic's messages reply to its first one.
+      { chat: topic, containerId: 'omt_1', aimedAt: () => 'om_1' },
+      // Nothing else reaches the question where Lark refuses topics.
+      { chat: plain, containerId: 'om_2', aimedAt: (cardId: string) => cardId }
+    ]) {
+      if (chat !== dm) {
+        stateStore.upsertThread({
+          appId: APP_SCOUT,
+          threadId: containerId,
+          rootMessageId: containerId === 'omt_1' ? 'om_1' : 'om_2',
+          chatId: chat.chat_id,
+          botId: 'bot-scout',
+          now: 1_700_000_000_000
+        })
+      }
+      const text = `Which pots for the ${chat.chat_id.slice(3)}?`
+      const externalId = larkConversationExternalId(APP_SCOUT, containerId)
+      fake.emit({
+        conversation: { source: 'lark', externalId },
+        worktreeId: 'folder:scout',
+        paneKey: `pane:${containerId}`,
+        kind: 'prompt',
+        prompt: {
+          kind: 'unsupported',
+          promptId: text,
+          text,
+          byReply: true,
+          raisedBy: 'conversation'
+        }
+      })
+      await vi.waitFor(() => expect(card(text)).toBeDefined())
+      expect(card(text)!.content!.includes('counts as the answer')).toBe(chat !== plain)
+
+      answer.mockClear()
+      await say(chat, `om_old_${containerId}`, '2', { parent_id: 'om_closed_question' })
+      await vi.waitFor(() => expect(fake.delivered).toContain(`om_old_${containerId}`))
+      expect(answer).not.toHaveBeenCalled()
+      await say(chat, `om_new_${containerId}`, '1, 3', {
+        parent_id: aimedAt(card(text)!.messageId!)
+      })
+      await vi.waitFor(() => expect(answer).toHaveBeenCalledTimes(1))
+      expect(answer.mock.calls[0]?.slice(2, 4)).toEqual([text, { text: '1, 3' }])
+    }
   })
 })

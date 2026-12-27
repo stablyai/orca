@@ -27,7 +27,7 @@ import {
 } from './lark-card-words'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
-import { larkReplyAccount } from './lark-message-text'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
@@ -59,14 +59,15 @@ export async function postLarkPromptCard(
       /^([ \t]*(?:\d+(?=[.)])|(?=[-+#=|])))/gm,
       '$1\\'
     )
+    const inTopic = parseLarkConversationExternalId(externalId)?.containerId.startsWith('omt_')
     const note = larkCardText((words) =>
       !question.trim()
         ? `${words.needsAttention}\n\n${words.answerInOrca}`
-        : prompt.numbered
-          ? words.answerFromList
-          : prompt.byReply
+        : !prompt.byReply
+          ? words.answerInOrca
+          : target.isGroup && !inTopic
             ? words.answerByWords
-            : words.answerInOrca
+            : `${words.answerByWords}\n${words.nextIsAnswer}`
     )
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
     return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)

@@ -98,7 +98,7 @@ export async function postTelegramPrompt(
   const where = isPrivateTelegramChatId(target.chatId) ? 'here' : 'to this message'
   const how =
     prompt.kind === 'unsupported' && prompt.byReply
-      ? `Reply ${where} with ${prompt.numbered ? 'numbers or your own words' : 'your answer'}, or answer in Orca.${target.kind === 'chain' ? '' : ' The next message here counts as the answer.'}`
+      ? `Reply ${where} with your answer, or answer in Orca.${target.kind === 'chain' ? '' : ' The next message here counts as the answer.'}`
       : 'Answer in Orca to continue.'
   const msg = await client.sendMessage({
     chatId: target.chatId,

@@ -133,9 +133,10 @@ it('passes on what the person typed for a pick-several question, never as listed
   const reply = async (
     text: string,
     source: ExternalConversationLink['source'],
-    ownWords?: { freeTextQuestionId: string }
+    ownWords?: { freeTextQuestionId: string },
+    asked = 'Which tools?'
   ) => {
-    const question = { id: 'q1', question: 'Which tools?', multiSelect: true, options, ...ownWords }
+    const question = { id: 'q1', question: asked, multiSelect: true, options, ...ownWords }
     const item = { itemId: 'ask-1', revision: 1, body: { kind: 'question', questions: [question] } }
     const respondToPrompt = vi.fn(async (_caller: unknown, _fields: unknown) => ({ ok: true }))
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a chat stub with only the open prompt.
@@ -152,26 +153,29 @@ it('passes on what the person typed for a pick-several question, never as listed
     return { prompt: pendingChatPrompt(chat, at), result, sent: sent?.[1] }
   }
   const ownWords = { freeTextQuestionId: 'q1' }
-  const listed = { byReply: true, text: 'Which tools?\n1. Rake\n2. Spade\n3. Hose' }
   const local = await reply('1, 9', 'telegram', ownWords)
-  expect(local.prompt).toMatchObject({ ...listed, numbered: true })
+  expect(local.prompt).toMatchObject({
+    byReply: true,
+    text: 'Which tools?\n1. Rake\n2. Spade\n3. Hose'
+  })
   expect(local.sent).toMatchObject({
     answers: [{ questionId: 'q1', optionIds: [], other: '1, 9' }]
   })
-  // The cloud takes Slack's reply and sends it on as text.
-  const slack = await reply('all but the hose', 'slack', ownWords)
-  expect(slack.prompt).toEqual({ kind: 'unsupported', promptId: 'ask-1', ...listed })
-  expect(slack.sent).toMatchObject({ answers: [{ optionIds: [], other: 'all but the hose' }] })
+  // A list cut off before its end offers no typing, and neither would an agent store a huge answer.
+  const cut = await reply('3', 'telegram', ownWords, 'Which tools? '.repeat(115))
+  expect(cut.prompt).not.toHaveProperty('byReply')
+  expect((await reply('x'.repeat(64 * 1024 + 1), 'lark', ownWords)).sent).toBeUndefined()
 
-  // An agent that takes only listed picks is answered in Orca.
-  const picksOnly = await reply('1, 3', 'telegram')
-  expect(picksOnly.prompt).toEqual({
-    kind: 'unsupported',
-    promptId: 'ask-1',
-    text: 'Which tools?\nRake\nSpade\nHose'
-  })
-  expect(picksOnly.result).toEqual({ outcome: 'refused', reason: 'option_not_offered' })
-  expect(picksOnly.sent).toBeUndefined()
+  // Slack's replies are read in the cloud, and some agents take only listed picks: answered in Orca.
+  for (const inOrca of [await reply('1, 3', 'slack', ownWords), await reply('1, 3', 'telegram')]) {
+    expect(inOrca.prompt).toEqual({
+      kind: 'unsupported',
+      promptId: 'ask-1',
+      text: 'Which tools?\nRake\nSpade\nHose'
+    })
+    expect(inOrca.result).toEqual({ outcome: 'refused', reason: 'option_not_offered' })
+    expect(inOrca.sent).toBeUndefined()
+  }
 })
 
 it('takes no typed answer to a question without words, whose card says to open Orca', () => {

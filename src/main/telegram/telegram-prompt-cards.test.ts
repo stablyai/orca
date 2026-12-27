@@ -79,6 +79,7 @@ async function createHarness() {
   let openAsync: { itemId: string; text: string; header?: string } | null = null
   const openAsyncQuestion = vi.fn(async () => openAsync)
   const delivered: string[] = []
+  const contexts: string[] = []
   const seam = {
     watch: (_h: unknown, cb: (e: ConversationEvent | ConversationSnapshot) => void) => {
       listener = cb
@@ -97,8 +98,14 @@ async function createHarness() {
       delivered.push(input.prompt)
       return { initial: { outcome: 'accepted' } }
     },
-    send: async (_h: unknown, _k: unknown, _id: string, message: { text: string }) => {
+    send: async (
+      _h: unknown,
+      _k: unknown,
+      _id: string,
+      message: { text: string; asker?: unknown }
+    ) => {
       delivered.push(message.text)
+      contexts.push(JSON.stringify(message.asker))
       return { outcome: 'accepted' }
     }
   }
@@ -195,6 +202,7 @@ async function createHarness() {
     bot,
     answer,
     delivered,
+    contexts,
     type,
     openAsyncQuestion,
     emit,
@@ -329,7 +337,15 @@ it('takes a typed answer only from someone who may answer the question the chat 
     'a rose poem'
   ])
 
-  await h.type(500002, 'Leo', 'Poppies', 2_002)
+  // About Rae's newer message, not the question.
+  const chat = { id: -700, type: 'supergroup' as const }
+  await h.type(500001, 'Maya', 'no weeds', 2_011, undefined, {
+    reply_to_message: { message_id: 2_001, date: NOW / 1000, chat }
+  })
+  expect(h.answer).not.toHaveBeenCalled()
+  await h.type(500009, 'Rae', 'we have no pots', 2_012)
+
+  await h.type(500002, 'Leo', 'Poppies', 2_013)
   expect(h.answer).toHaveBeenCalledExactlyOnceWith(
     expect.anything(),
     { source: 'telegram', externalId: topic },
@@ -338,15 +354,21 @@ it('takes a typed answer only from someone who may answer the question the chat 
     expect.objectContaining({ asker: expect.objectContaining({ userId: '500002' }) })
   )
   expect(h.edits('Which seeds?')).toEqual(['Which seeds?\n\n\u2713 Answered here'])
-  await h.type(500002, 'Leo', 'thanks', 2_003)
+  await h.type(500002, 'Leo', 'thanks', 2_014)
   expect(h.delivered.at(-1)).toBe('thanks')
+  // An answer takes no context along, so Rae's line comes with the next message.
+  expect(h.contexts.at(-1)).toContain('we have no pots')
 
   // Answered elsewhere meanwhile: the words are not lost.
   ask('Which bed?')
   await vi.waitFor(() => expect(h.sent('Which bed?')).toHaveLength(1))
   h.setNextAnswer({ outcome: 'refused', reason: 'prompt_not_pending' })
-  await h.type(500001, 'Maya', 'the left one', 2_004)
+  h.answer.mockClear()
+  await h.type(500001, 'Maya', 'the left one', 2_015)
   expect(h.delivered.at(-1)).toBe('the left one')
+  expect(h.edits('Which bed?')).toEqual(['Which bed?\n\nThis prompt is no longer pending.'])
+  await h.type(500001, 'Maya', 'and water it', 2_016)
+  expect(h.answer).toHaveBeenCalledTimes(1)
 })
 
 it('keeps a group reply with the question it is about, and a bare mention out of it', async () => {

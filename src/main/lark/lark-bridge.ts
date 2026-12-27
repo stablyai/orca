@@ -104,6 +104,7 @@ export class LarkBridge {
     this.turnUi.clearAccount()
     this.turns.clear()
     clearLarkTopicState()
+    this.deps.getRouter().promptCards.clear()
     this.ackReactions.forget()
     this.drainer.stop()
   }

@@ -31,8 +31,8 @@ export function answerTelegramByTyping(input: {
       !message.via_bot &&
       !message.forward_origin &&
       message.message_id > card.messageId &&
-      // A reply to something older is about that, such as a question since closed.
-      (getRealReply(message)?.message_id ?? card.messageId) >= card.messageId &&
+      // A reply to anything else is about that, such as a question since closed.
+      (getRealReply(message)?.message_id ?? card.messageId) === card.messageId &&
       canActOnLocalConversation(
         bot,
         'telegram',

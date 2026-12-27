@@ -125,7 +125,6 @@ export class TelegramBridge {
     const msgId = routed.message.message_id
     const deliveryId = telegramDeliveryId(telegramBotId, chatId, msgId)
     const typed = {
-      ...this.deps,
       routed,
       client,
       seam,
@@ -134,7 +133,14 @@ export class TelegramBridge {
       deliveryId
     }
     // A cancelled handler's message comes again, to the poller that replaced it.
-    if (isStale() || (await answerTelegramByTyping(typed))) {
+    if (isStale()) {
+      return
+    }
+    if (await answerTelegramByTyping(typed)) {
+      if (routed.boundBefore) {
+        // The answer carried no context, so what others wrote before it waits for the next message.
+        await this.deps.stateStore.bindThread(telegramBotId, routed.boundBefore)
+      }
       return
     }
     const noticeKey = `n:${chatId}:${msgId}`
@@ -153,10 +159,6 @@ export class TelegramBridge {
     this.startWatching()
     const { target, externalId } = routed
     const key = { source: 'telegram' as const, externalId }
-    // A repeat of a delivery the seam already took starts no turn, so it gets no status.
-    if (seam.receipts.known(key, deliveryId)) {
-      return
-    }
     const ack = client
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))

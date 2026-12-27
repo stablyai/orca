@@ -30,15 +30,13 @@ export async function answerByTyping<C extends { promptId: string }>(input: {
   const result = await seam.receipts.run(key, deliveryId, 'connector.send', [text], () =>
     seam.answer(host, key, card.promptId, { text }, { deliveryId, asker, reply })
   )
-  if (result.outcome === 'accepted') {
+  const accepted = result.outcome === 'accepted'
+  // Not pending: somebody was faster, and the words still reach the chat.
+  if (accepted || (result.outcome === 'refused' && result.reason === 'prompt_not_pending')) {
     if (cards.drop(card)) {
-      await input.retire([card], { kind: 'answered_here' })
+      await input.retire([card], { kind: accepted ? 'answered_here' : 'closed' })
     }
-    return true
-  }
-  // Somebody was faster: the words still reach the chat.
-  if (result.outcome === 'refused' && result.reason === 'prompt_not_pending') {
-    return false
+    return accepted
   }
   await input.say("Couldn't confirm your answer. Check the question in Orca.")
   return true

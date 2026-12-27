@@ -10,7 +10,10 @@ import {
   type ConnectorAnswer
 } from '../../shared/connectors/connector-cloud-contract'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import {
+  AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES,
+  agentSessionPromptQuestions
+} from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import {
@@ -53,8 +56,15 @@ function buttonQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nu
     : null
 }
 
+// Their typed answers are read on this host; other apps' in the cloud.
+const typesHere = ({ source }: ExternalConversationLink): boolean =>
+  source === 'telegram' || source === 'lark'
+
 /** One question answered with typed words, exactly as typed: "1, 3" is the agent's to understand. */
-function replyQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | null {
+function replyQuestion(
+  item: AgentJournalRenderItem,
+  link: ExternalConversationLink
+): AgentJournalQuestion | null {
   if (item.body.kind !== 'question') {
     return null
   }
@@ -62,17 +72,17 @@ function replyQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nul
   const [question] = questions
   return questions.length === 1 &&
     question?.freeTextQuestionId &&
-    (question.multiSelect || question.options.length === 0)
+    (question.options.length === 0 || (question.multiSelect && typesHere(link)))
     ? question
     : null
 }
 
-function questionText(item: AgentJournalRenderItem, numbered: boolean): string | undefined {
+function questionText(item: AgentJournalRenderItem, numbered: boolean): string {
   if (item.body.kind !== 'question') {
-    return undefined
+    return ''
   }
   const questions = agentSessionPromptQuestions(item.body)
-  const text = fitOptionMeanings((room) =>
+  return fitOptionMeanings((room) =>
     questions
       .map((question, index) => {
         const meanings = optionMeanings(question.options, room, numbered)
@@ -86,6 +96,9 @@ function questionText(item: AgentJournalRenderItem, numbered: boolean): string |
       })
       .join('\n\n')
   )
+}
+
+function clipPromptText(text: string): string {
   let result = ''
   let bytes = 0
   for (const char of text) {
@@ -95,7 +108,7 @@ function questionText(item: AgentJournalRenderItem, numbered: boolean): string |
     }
     result += char
   }
-  return result || undefined
+  return result
 }
 
 // Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
@@ -139,20 +152,16 @@ export function pendingChatPrompt(
   }
   const tool = body.kind === 'approval' ? body.displayName || body.title : ''
   if (body.kind !== 'approval' || !tool) {
-    const typed = replyQuestion(item)
-    const text = questionText(item, typed !== null)
-    const local = link.source === 'telegram' || link.source === 'lark'
-    // A question without words can't tell the chat that a message answers it.
-    const byReply = typed && (text?.trim() || !local)
+    const typed = replyQuestion(item, link) !== null
+    const whole = questionText(item, typed)
+    const text = clipPromptText(whole)
+    // Shown without words or cut off, it can't tell the chat what a message would answer.
+    const byReply = typed && (!typesHere(link) || (text.trim() !== '' && text === whole))
     return {
       kind: 'unsupported',
       promptId,
       ...(link.bot
-        ? {
-            text,
-            ...(byReply ? { byReply: true as const } : {}),
-            ...(byReply && local && typed.options.length > 0 ? { numbered: true as const } : {})
-          }
+        ? { text: text || undefined, ...(byReply ? { byReply: true as const } : {}) }
         : {})
     }
   }
@@ -177,11 +186,15 @@ export function pendingChatPrompt(
 }
 
 /** The host fields of an answer, as a click in Orca would send them; null when not offered. */
-function answerFields(item: AgentJournalRenderItem, answer: ConnectorAnswer) {
+function answerFields(
+  item: AgentJournalRenderItem,
+  link: ExternalConversationLink,
+  answer: ConnectorAnswer
+) {
   const target = { itemId: item.itemId, expectedRevision: item.revision }
   if (answer.text !== undefined) {
-    const question = replyQuestion(item)
-    return question
+    const question = replyQuestion(item, link)
+    return question && Buffer.byteLength(answer.text) <= AGENT_SESSION_QUESTION_ANSWER_MAX_BYTES
       ? {
           kind: 'question' as const,
           fields: {
@@ -231,7 +244,7 @@ export async function answerChatPrompt(
   if (answer.text === undefined && item.body.kind !== 'approval' && !buttonQuestion(item)) {
     return refused('prompt_unsupported')
   }
-  const answering = answerFields(item, answer)
+  const answering = answerFields(item, link, answer)
   if (!answering) {
     return refused('option_not_offered')
   }

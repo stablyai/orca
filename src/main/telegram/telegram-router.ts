@@ -278,7 +278,8 @@ export class TelegramRouter {
       role: decision.role,
       isDm: false,
       isNewThread: !bound,
-      context: [...recent, ...quoted]
+      context: [...recent, ...quoted],
+      ...(bound ? { boundBefore: bound } : {})
     }
   }
 

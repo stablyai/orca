@@ -24,6 +24,9 @@ export async function answerLarkByTyping(input: {
   if (!containerId) {
     return false
   }
+  // A topic's messages reply to its first one, and outside a topic a group's must reply to the card.
+  const topicRoot = event.threadId ? event.rootId : undefined
+  const mustReply = routed.isGroup && !event.threadId
   return answerByTyping({
     ...input,
     cards: router.promptCards,
@@ -44,6 +47,9 @@ export async function answerLarkByTyping(input: {
       (event.msgType === 'text' || event.msgType === 'post') &&
       !hasLarkMessageAttachments(event.msgType, event.content) &&
       Number(event.createTime) >= Number(card.sentAt) &&
+      (event.parentId
+        ? event.parentId === card.openMessageId || event.parentId === topicRoot
+        : !mustReply) &&
       canActOnLocalConversation(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId),
     retire: (cards, why) => retireLarkPrompts(client, cards, why),
     say: (notice) => replyLarkNote(client, event.messageId, notice)
