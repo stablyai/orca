@@ -22,6 +22,10 @@ export type DiscoveredSkill = {
   rootPath: string
   /** Retain co-owning roots during canonical-path dedup or symlinked skills lose agents. */
   rootPaths?: string[]
+  /** Folder names OpenCode finds the skill under, links included. Absent on older hosts, or when every one is `name`. */
+  skillFolders?: { rootPath: string; name: string }[]
+  /** What the viewing agent invokes the skill by, when that is not `name`. */
+  invocationName?: string
   directoryPath: string
   skillFilePath: string
   /** Every account's copy, this one included, when the row stands for several. */

@@ -54,6 +54,8 @@ export type DistroWorktreeMove = {
   driveLinks?: WslDriveUncWorktreeLink[]
   /** Folder projects and workspaces that go along, from the re-key; absent when there are none. */
   followed?: MovedFolder[]
+  /** Whether WSL Git is still to get the line endings of Git for Windows, or couldn't be given them. */
+  lineEndings?: 'asked' | 'failed'
   phase: (typeof PHASES)[number]
   /** Old → new ids, from the re-key of the profile; empty before it. */
   worktreeIds: [string, string][]
@@ -131,6 +133,9 @@ function parseMove(value: unknown): DistroWorktreeMove {
     stayed: value.stayed,
     ...(value.driveLinks === undefined ? {} : { driveLinks: value.driveLinks }),
     ...(value.followed === undefined ? {} : { followed: value.followed.map(parseFollowed) }),
+    ...(value.lineEndings === 'asked' || value.lineEndings === 'failed'
+      ? { lineEndings: value.lineEndings }
+      : {}),
     phase,
     worktreeIds: value.worktreeIds,
     rewrittenStores: value.rewrittenStores,
