@@ -21,3 +21,14 @@ it('does not treat a full numstat rename as a brace, and still reads a stat line
   expect(renamed('0       0       src/sub/old.ts => dst/new.ts')).toEqual([])
   expect(renamed(' src/{my file.ts => new file.ts}  | 0')).toEqual([['src/new file.ts', 1, 32]])
 })
+
+it('pairs the rename braces when the names hold braces or arrows of their own', () => {
+  const newPath = (field: string) => renamed(`0       0       ${field}`).map(([path]) => path)
+  expect(newPath('t/{{{cookiecutter.slug}}/a.py => {{cookiecutter.name}}/b.py}')).toEqual([
+    't/{{cookiecutter.name}}/b.py'
+  ])
+  expect(newPath('pkg/{{a => b}/x.ts => y/z.ts}')).toEqual(['pkg/y/z.ts'])
+  expect(newPath('src/{x.ts => y}.ts}')).toEqual(['src/y}.ts'])
+  expect(newPath('src/{v1}/a.ts => other/b}/c.ts')).toEqual([])
+  expect(newPath('src/{c.ts => a => b.ts}')).toEqual([])
+})
