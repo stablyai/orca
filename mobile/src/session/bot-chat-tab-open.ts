@@ -13,14 +13,15 @@ export type BotChatTabScope = Pick<MobileSessionGroups['route'], 'worktreeId'> &
 export function openBotChatTab(
   chat: { chatId: string | null; home: boolean },
   scope: BotChatTabScope,
-  onOpened?: (sessionId: string) => void
+  onOpened?: (chat: { id: string; sessionId: string }) => void
 ): void {
   const { client, routeBot, sessionTabs, worktreeId } = scope
   const homeChatId = routeBot?.bot.chatSessionId
   const homeTab = homeChatId
     ? sessionTabs.find((tab) => tab.type === 'agent-session' && tab.sessionId === homeChatId)
     : undefined
-  if (chat.home && homeTab) {
+  if (chat.home && homeTab && homeChatId) {
+    onOpened?.({ id: homeTab.id, sessionId: homeChatId })
     if (scope.activeSessionTabId !== homeTab.id) {
       scope.switchSessionTab(homeTab)
     }

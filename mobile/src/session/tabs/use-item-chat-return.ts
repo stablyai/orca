@@ -1,46 +1,45 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { MobileSessionGroups } from '../mobile-session-groups'
+import type { MobileSessionTab } from './mobile-session-tabs'
+import { pendingSelectionTabId } from './pending-session-selection'
 
 const MAX_STEPS = 5
 
-/** A chat opened from Items, and the way back to where it was tapped. */
-export type ItemChatStep = {
-  /** The tab that showed under Items. */
-  tabId: string | null
-  /** The chat asked for; null until the host has started it. */
-  sessionId: string | null
+/** What Items showed when a chat was tapped there. */
+type ItemReturn = {
   /** Opened from Activity: a full page at any width. */
   only: boolean
   reopen: () => void
 }
+type ItemChat = { id: string; sessionId: string }
 
 /** Back from an item's chat reopens the item. Moving to any other tab ends every step. */
 export function useItemChatReturn(
   scope: Pick<MobileSessionGroups, 'tabState' | 'selection' | 'tabSwitching'>,
   /** The chat whose file covers it; Back closes that file first. */
-  fileChatTabId: string | null
+  fileChat: MobileSessionTab | null
 ) {
-  const { sessionTabs, activeSessionTabId, tabSwitchSeqRef } = scope.tabState
-  const { activeSessionTab } = scope.selection
-  const [steps, setSteps] = useState<readonly (ItemChatStep & { landed?: true })[]>([])
-  // The tab switches counted while the newest step last held, and whether its chat has gone since.
+  const { activeSessionTabId, activeSessionTabIdRef, tabSwitchSeqRef } = scope.tabState
+  const { activeSessionTab, pendingSelectionRef } = scope.selection
+  const [steps, setSteps] = useState<
+    readonly (ItemReturn & { fromTabId: string | null; chat: ItemChat })[]
+  >([])
+  // The tab switches counted when the newest step's chat last showed, and whether it has gone.
   const seen = useRef({ switches: 0, away: false })
   const step = steps.at(-1)
-  const shown = fileChatTabId
-    ? sessionTabs.find((tab) => tab.id === fileChatTabId)
-    : activeSessionTab
-  const onChat = shown?.type === 'agent-session' && shown.sessionId === step?.sessionId
+  const shown = fileChat ?? activeSessionTab
+  const onChat = shown
+    ? shown.type === 'agent-session' && shown.sessionId === step?.chat.sessionId
+    : // Just opened, before the tab list has it.
+      step?.chat.id === activeSessionTabId &&
+      step?.chat.id === pendingSelectionTabId(pendingSelectionRef.current)
   const moved = tabSwitchSeqRef.current !== seen.current.switches
-  // Still opening, refused, or open before the tab list has it. A list landing is no one's pick.
-  const waiting = step && !step.landed && !moved
-  const canReturnToItem = Boolean(step && (waiting || (onChat && !(moved && seen.current.away))))
-  if (step && !canReturnToItem && moved) {
+  const canReturnToItem = step !== undefined && onChat && !(moved && seen.current.away)
+  if (step && moved && !canReturnToItem) {
     setSteps([])
-  } else if (step && canReturnToItem && onChat && !step.landed) {
-    setSteps([...steps.slice(0, -1), { ...step, landed: true }])
   }
   useLayoutEffect(() => {
-    // A chat missing from a partial list keeps its step, unused, until it shows again or a tab is picked.
+    // A chat a partial list lacks keeps its step, unused, until it shows again or a tab is picked.
     seen.current = canReturnToItem
       ? { switches: tabSwitchSeqRef.current, away: false }
       : { ...seen.current, away: true }
@@ -50,31 +49,21 @@ export function useItemChatReturn(
       return
     }
     setSteps(steps.slice(0, -1))
-    if (!onChat) {
-      // Drops the chat still opening, so it can't switch tabs under the item.
-      tabSwitchSeqRef.current += 1
-    }
-    const from = sessionTabs.find((tab) => tab.id === step.tabId)
+    const from = scope.tabState.sessionTabs.find((tab) => tab.id === step.fromTabId)
     if (from && from.id !== activeSessionTabId) {
       // Refused, the chat being left stays; under Items that settles once the session shows again.
-      scope.tabSwitching.switchSessionTab(from, { fallbackTabId: activeSessionTabId ?? undefined })
+      scope.tabSwitching.switchSessionTab(from, { fallbackTabId: step.chat.id })
     }
     step.reopen()
   }
   return {
     canReturnToItem,
     returnToItem,
-    rememberItemChat: (next: ItemChatStep) => {
+    /** Called as `chat` is about to show; one still opening, or refused, leaves no step. */
+    rememberItemChat: (chat: ItemChat, item: ItemReturn) => {
+      const fromTabId = activeSessionTabIdRef.current
       seen.current = { switches: tabSwitchSeqRef.current, away: false }
-      setSteps((held) => [...held, next].slice(-MAX_STEPS))
-    },
-    /** The host opened `opening` as this chat, started just now or under another id. */
-    nameItemChat: (opening: ItemChatStep, sessionId: string) => {
-      // The open's own tab switch is not the owner moving on.
-      seen.current = { switches: tabSwitchSeqRef.current, away: false }
-      setSteps((held) =>
-        held.at(-1) === opening ? [...held.slice(0, -1), { ...opening, sessionId }] : held
-      )
+      setSteps((held) => [...held, { ...item, fromTabId, chat }].slice(-MAX_STEPS))
     },
     /** Items now shows beside its chats, so only a full-page item is still behind one. */
     endDockedItemChats: () => setSteps((held) => held.filter(({ only }) => only))

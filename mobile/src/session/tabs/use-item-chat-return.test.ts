@@ -9,6 +9,7 @@ import {
   type FakeRpcClient
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { openBotChatTab, type BotChatTabScope } from '../bot-chat-tab-open'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
 import { MobileSessionTabsStreamHealth } from './mobile-session-tabs-stream-health'
 import type { PendingSessionSelection } from './pending-session-selection'
@@ -116,7 +117,10 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         tabReconciliation: { fetchSessionTabs: (source) => health.requestReconciliation(source) }
       })
     )
-    const back = useItemChatReturn({ tabState, selection, tabSwitching }, fileChat)
+    const back = useItemChatReturn(
+      { tabState, selection, tabSwitching },
+      tabs.find((tab) => tab.id === fileChat) ?? null
+    )
     screen = {
       ...back,
       active,
@@ -125,6 +129,7 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
       selected,
       show: (tabId) => {
         seq.current += 1
+        pending.current = { kind: 'tab', tabId }
         setActive(tabId)
       },
       list: setActive,
@@ -145,19 +150,15 @@ afterEach(() => {
 })
 
 const reopened: string[] = []
-/** Taps an item's chat over the tab showing; `lands` false leaves it opening. */
-function openChat(item: string, sessionId: string, lands = true): void {
+/** Taps an item's chat, which opens over the tab showing. */
+function openChat(item: string, id: string): void {
   act(() => {
-    screen.rememberItemChat({
-      tabId: screen.active,
-      sessionId,
-      only: false,
-      reopen: () => reopened.push(item)
-    })
+    screen.rememberItemChat(
+      { id, sessionId: id },
+      { only: false, reopen: () => reopened.push(item) }
+    )
+    screen.show(id)
   })
-  if (lands) {
-    act(() => screen.show(sessionId))
-  }
 }
 const back = (): void => {
   act(() => screen.returnToItem())
@@ -187,6 +188,65 @@ it('goes back through each round, keeping the last five', () => {
   expect(reopened).toEqual(['round 6', 'round 5', 'round 4', 'round 3', 'round 2'])
 })
 
+it('returns only once the chat shows, not while it opens or after a refusal', () => {
+  mount()
+  type Options = Parameters<BotChatTabScope['openNativeSession']>[1]
+  const opens: Options[] = []
+  const tapItemChat = (): void => {
+    act(() =>
+      openBotChatTab(
+        { chatId: null, home: true },
+        mountFixture<BotChatTabScope>({
+          worktreeId: 'w1',
+          client: createFakeRpcClient(),
+          sessionTabs: TABS,
+          activeSessionTabId: screen.active,
+          routeBot: { bot: { id: 'bot', chatSessionId: null } },
+          openNativeSession: async (_source, options) => {
+            opens.push(options)
+          }
+        }),
+        (opened) => screen.rememberItemChat(opened, { only: false, reopen: () => {} })
+      )
+    )
+  }
+  // Refused: the open ends without a chat.
+  tapItemChat()
+  expect(screen.canReturnToItem).toBe(false)
+
+  // A Home Chat the tap started has no id until the host opens it.
+  tapItemChat()
+  expect(screen.canReturnToItem).toBe(false)
+  act(() => {
+    opens[1]!.onOpened!({ id: 'third', sessionId: 'third' })
+    screen.show('third')
+  })
+  expect(screen.canReturnToItem).toBe(true)
+})
+
+it('keeps the item when its chat shows before the tab list has it', () => {
+  mount()
+  reopened.length = 0
+  act(() => screen.setTabs([TABS[0]!]))
+  openChat('item', 'second')
+  expect(screen.canReturnToItem).toBe(true)
+  act(() => screen.setTabs(TABS))
+  expect(screen.canReturnToItem).toBe(true)
+  back()
+  expect([reopened, screen.active]).toEqual([['item'], 'first'])
+
+  // Back can also come before the list does.
+  act(() => screen.setTabs([TABS[0]!]))
+  openChat('item', 'second')
+  back()
+  expect([reopened, screen.active]).toEqual([['item', 'item'], 'first'])
+
+  // Any other tab the list lacks is not the item's chat.
+  openChat('item', 'second')
+  act(() => screen.show('third'))
+  expect(screen.canReturnToItem).toBe(false)
+})
+
 it('forgets the item once another tab shows or its chat is gone, but not under a file', () => {
   mount()
   openChat('item', 'second')
@@ -211,69 +271,9 @@ it('forgets the item once another tab shows or its chat is gone, but not under a
   expect(screen.canReturnToItem).toBe(false)
 })
 
-it('follows its chat to the id the host opened, only while that open is the newest', () => {
+it('keeps the item through a partial tab list, but not a chat closed and picked again', () => {
   mount()
-  const started = { tabId: 'first', sessionId: null, only: false, reopen: () => {} }
-  act(() => screen.rememberItemChat(started))
-  act(() => {
-    screen.show('third')
-    screen.nameItemChat(started, 'third')
-  })
-  expect(screen.canReturnToItem).toBe(true)
-
-  openChat('newer', 'second', false)
-  act(() => {
-    screen.show('second')
-    screen.nameItemChat(started, 'first')
-  })
-  act(() => screen.show('first'))
-  expect(screen.canReturnToItem).toBe(false)
-})
-
-it('keeps the item when its chat opens before the tab list has it', () => {
-  mount()
-  reopened.length = 0
-  const openUnlisted = (): void => {
-    act(() => screen.setTabs([TABS[0]!]))
-    const step = {
-      tabId: 'first',
-      sessionId: 'second',
-      only: false,
-      reopen: () => reopened.push('item')
-    }
-    act(() => screen.rememberItemChat(step))
-    act(() => {
-      screen.show('second')
-      screen.nameItemChat(step, 'second')
-    })
-  }
-  openUnlisted()
-  expect(screen.canReturnToItem).toBe(true)
-  act(() => screen.setTabs(TABS))
-  expect(screen.canReturnToItem).toBe(true)
-  back()
-  expect([reopened, screen.active]).toEqual([['item'], 'first'])
-
-  // Back can also come before the list does.
-  openUnlisted()
-  back()
-  expect([reopened, screen.active]).toEqual([['item', 'item'], 'first'])
-
-  // A tab picked before the list arrives still ends it.
-  openUnlisted()
-  act(() => screen.show('first'))
-  expect(screen.canReturnToItem).toBe(false)
-})
-
-it('keeps the item through tab lists nobody asked for', () => {
-  mount()
-  act(() => screen.list(null))
-  openChat('item', 'second', false)
-  act(() => screen.list('first'))
-  expect(screen.canReturnToItem).toBe(true)
-  act(() => screen.show('second'))
-
-  // A reconnect's empty or partial list, then the whole one.
+  openChat('item', 'second')
   act(() => {
     screen.setTabs([TABS[0]!])
     screen.list('first')
@@ -285,30 +285,15 @@ it('keeps the item through tab lists nobody asked for', () => {
   })
   expect(screen.canReturnToItem).toBe(true)
 
-  // A closed chat picked again later is a new visit.
-  act(() => screen.setTabs([TABS[0]!]))
+  act(() => {
+    screen.setTabs([TABS[0]!])
+    screen.list('first')
+  })
   act(() => {
     screen.setTabs(TABS)
     screen.show('second')
   })
   expect(screen.canReturnToItem).toBe(false)
-})
-
-it('drops only the open still on its way when Back beats it', () => {
-  mount()
-  reopened.length = 0
-  openChat('item', 'second', false)
-  // What an open captures, and checks before it switches tabs.
-  const opening = screen.seq.current
-  back()
-  expect([reopened, screen.active, screen.seq.current === opening]).toEqual([
-    ['item'],
-    'first',
-    false
-  ])
-  const next = screen.seq.current
-  openChat('item', 'second', false)
-  expect(screen.seq.current).toBe(next)
 })
 
 it('settles a refused return on the chat it left, once Items no longer covers the session', async () => {

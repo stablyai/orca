@@ -286,18 +286,16 @@ export function MobileSessionBotItemsHost({
   const onOpenItemChat = useCallback<ComponentProps<typeof MobileBotPanel>['onOpenItemChat']>(
     (item, chatId, from) => {
       const cur = actionsRef.current
-      const chat = itemChatTarget(item, chatId)
       leaveBotItemsPage(cur.pageKey)
-      const step = from && {
-        tabId: cur.activeSessionTabId,
-        sessionId: (chat.home && cur.routeBot?.bot.chatSessionId) || chat.chatId,
+      const back = from && {
         only: 'only' in from && from.only === true,
         reopen: () => actionsRef.current.openBotPanel(from)
       }
-      openBotChatTab(chat, cur, (id) => step && cur.itemReturn.nameItemChat(step, id))
-      if (step) {
-        cur.itemReturn.rememberItemChat(step)
-      }
+      openBotChatTab(
+        itemChatTarget(item, chatId),
+        cur,
+        back ? (chat) => cur.itemReturn.rememberItemChat(chat, back) : undefined
+      )
     },
     []
   )
