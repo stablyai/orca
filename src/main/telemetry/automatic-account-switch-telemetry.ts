@@ -192,6 +192,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   result: AutomaticAccountSwitchContinuedResult
   reason?: AutomaticAccountSwitchContinuedReason
   recoverMs?: number
+  commandsRunning?: boolean
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
   if (!provider) {
@@ -205,6 +206,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       hop: clampAutomaticSwitchHop(args.hop),
       ...(args.onwardCause && { onward_cause: args.onwardCause }),
       result: args.result,
+      ...(args.commandsRunning !== undefined && { commands_running: args.commandsRunning }),
       ...(args.reason && { reason: args.reason }),
       ...(needsRecover
         ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
@@ -220,11 +222,13 @@ export function trackTerminalSwitchContinued(
   hop: number,
   continued: boolean,
   reason: TerminalMoveOutcome['reason'],
-  recoverMs: number
+  recoverMs: number,
+  commandsRunning?: boolean
 ): void {
   trackAutomaticAccountSwitchContinued({
     provider,
     surface: 'terminal',
+    commandsRunning,
     hop,
     result: continued ? 'turn_started' : 'not_continued',
     ...(reason && { reason }),

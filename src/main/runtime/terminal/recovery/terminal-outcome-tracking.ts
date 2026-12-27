@@ -95,7 +95,8 @@ type OutcomeByPane = Map<string, TerminalOutcomeEntry>
 
 type OutcomeRow = Turn & {
   stateStartedAt: number
-  mainAgent?: { stateStartedAt?: number }
+  state?: string
+  mainAgent?: { stateStartedAt?: number; outcome?: string }
 }
 
 export const terminalRowTurnEndedAt = (row: OutcomeRow): number =>
@@ -153,7 +154,10 @@ export const isTerminalOutcomeHandled = (
   if (!entry || !row) {
     return false
   }
-  const end = claudeLimitTurnEnd(row)
+  const end =
+    row.state === 'working' && row.mainAgent?.outcome === 'failure'
+      ? terminalRowTurnEndedAt(row)
+      : claudeLimitTurnEnd(row)
   if (end !== undefined && end !== entry.turnEndedAt) {
     return false
   }
@@ -170,14 +174,15 @@ export const isTerminalOutcomeHandled = (
 export const canRetryTerminalWarm = (
   current: TerminalOutcomeEntry | undefined,
   retry: TerminalOutcomeEntry,
-  row: { stateStartedAt: number } | null,
-  phase: AgentPhase
+  row: OutcomeRow | null,
+  atRest: boolean
 ): boolean =>
   current === retry &&
   retry.unhydrated === true &&
   !retry.superseded &&
   row?.stateStartedAt === retry.stateStartedAt &&
-  (phase === 'rest' || phase === 'done')
+  terminalRowTurnEndedAt(row) === retry.turnEndedAt &&
+  atRest
 
 export const seededLocalPaneChange = (paneKey: string, phase: AgentPhase, at: number) => ({
   kind: 'seeded' as const,

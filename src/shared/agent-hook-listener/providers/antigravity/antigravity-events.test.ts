@@ -195,7 +195,7 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
   ).toMatchObject({ state: 'done' })
   expect(state.antigravityChildWorkByPaneKey.get(nestedPane)).toBeUndefined()
 
-  // A failed busy Stop with a pending background command must not claim mainAgent done or monitoring.
+  // A transient error can recover while the command runs. A quota stop ends the turn.
   const cmdPane = 'tab-cmd:11111111-1111-4111-8111-111111111111'
   normalizeAntigravityEvent(state, 'PreToolUse', '', cmdPane, {
     conversationId: 'root-cmd',
@@ -210,6 +210,18 @@ it('recovers subagentParent across restarts from a restored helper-held row or c
       error: '429 rate limited'
     })
   ).toMatchObject({ state: 'working', workingMode: undefined, mainAgent: undefined })
+  expect(
+    normalizeAntigravityEvent(state, 'Stop', '', cmdPane, {
+      conversationId: 'root-cmd',
+      fullyIdle: false,
+      terminationReason: 'ERROR',
+      error: 'Individual quota reached.'
+    })
+  ).toMatchObject({
+    state: 'working',
+    workingMode: 'monitoring',
+    mainAgent: { state: 'done', outcome: 'failure' }
+  })
 })
 
 it('drops /btw side conversations via presence locks while admitting subagents, /new, /resume, and new processes', async () => {

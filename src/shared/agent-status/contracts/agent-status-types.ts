@@ -208,6 +208,8 @@ export type AgentStatusPayload = {
   subagents?: AgentSubagentSnapshot[]
   /** While the lead's turn is over and only its background shells keep the row `working`: what they run. */
   backgroundCommands?: string[]
+  /** The entire live inventory consists of commands or monitors, with no session cron. */
+  claudeCommandsOnly?: true
   /** The main agent's own state and last-turn verdict. See AgentMainAgentStatus. Producers publish it
    *  beside the combined `state`; a reader that predates it keeps reading `state`. */
   mainAgent?: AgentMainAgentStatus
@@ -250,6 +252,7 @@ export function pickParsedAgentStatusPayload(
     ...(row.hasEarlierTurns ? { hasEarlierTurns: row.hasEarlierTurns } : {}),
     ...(row.turnCompletedAt !== undefined ? { turnCompletedAt: row.turnCompletedAt } : {}),
     ...(row.subagents !== undefined ? { subagents: row.subagents } : {}),
+    ...(row.claudeCommandsOnly && { claudeCommandsOnly: true as const }),
     ...(row.backgroundCommands !== undefined ? { backgroundCommands: row.backgroundCommands } : {}),
     ...(row.mainAgent !== undefined ? { mainAgent: row.mainAgent } : {}),
     ...(row.claudeTaskWakeupPending !== undefined
@@ -392,6 +395,9 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
       : {}),
     turnCompletedAt: normalizeTurnCompletedAtField(obj.turnCompletedAt, state),
     subagents: normalizeAgentSubagentsField(obj.subagents),
+    ...(obj.claudeCommandsOnly === true &&
+      obj.agentType === 'claude' &&
+      state === 'working' && { claudeCommandsOnly: true as const }),
     backgroundCommands: normalizeBackgroundCommandsField(obj.backgroundCommands, state),
     mainAgent: normalizeMainAgentStatusField(obj.mainAgent),
     ...(obj.agentType === 'claude' &&

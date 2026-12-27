@@ -1,3 +1,4 @@
+import { isLeadDoneUnderMonitoring } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
@@ -140,6 +141,24 @@ export function detectTerminalUsageLimit(
   return null
 }
 
+export function limitedUnderCommands(row: AgentStatusIpcPayload | null, now: number): boolean {
+  const eligible =
+    !!row &&
+    !row.connectionId &&
+    !row.restoredUnconfirmed &&
+    !row.isReplay &&
+    !row.structuredHost &&
+    !row.providerSessionOnly &&
+    !row.interactivePrompt &&
+    row.turnEndDisposition !== 'ambiguous' &&
+    isLeadDoneUnderMonitoring(row) &&
+    row.mainAgent?.outcome === 'failure' &&
+    (row.agentType === 'antigravity' ||
+      (row.agentType === 'claude' && row.claudeCommandsOnly === true))
+  const detected = eligible ? detectTerminalUsageLimit(row, now) : null
+  return !!detected && detected.limit.cause !== 'prediction-denied'
+}
+
 export function terminalLimitKey(row: AgentStatusIpcPayload, end: number): string {
   const session =
     row.agentType === 'claude'
@@ -207,14 +226,36 @@ export function buildTerminalSwitchCut(args: {
 
 export function observeTerminalLimitGate(
   change: AgentPaneChange,
-  isIdle: (phase: AgentPhase) => boolean
-): { isTurnEnd: boolean; isRestored: boolean } {
+  isIdle: (phase: AgentPhase) => boolean,
+  row: AgentStatusIpcPayload | null | undefined,
+  deps: Pick<TerminalUsageLimitDeps, 'readHookRow'>
+) {
+  const held = change.kind === 'observed' && change.heldFailure
+  const seeded = change.kind === 'seeded' && !change.fromTitle
+  if (held || (seeded && change.phase === 'working')) {
+    if (row === undefined) {
+      row = deps.readHookRow(change.paneKey)
+    }
+    const commands = limitedUnderCommands(row, change.at)
+    return {
+      row,
+      commands,
+      isTurnEnd: !!held && commands,
+      isRestored: seeded && commands,
+      held: held && !commands
+    }
+  }
   const isTurnEnd =
     change.kind === 'moved'
       ? isIdle(change.to) && !isIdle(change.from)
       : Boolean(claude.observedClaudeLimit(change))
-  const isRestored = change.kind === 'seeded' && !change.fromTitle && isIdle(change.phase)
-  return { isTurnEnd, isRestored }
+  return {
+    row,
+    commands: false,
+    isTurnEnd,
+    isRestored: seeded && isIdle(change.phase),
+    held: false
+  }
 }
 
 export function noteLocalTerminalLimit(

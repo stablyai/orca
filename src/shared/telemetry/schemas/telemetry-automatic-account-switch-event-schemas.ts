@@ -218,6 +218,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
         ])
         .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
+      commands_running: z.boolean().optional(),
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()

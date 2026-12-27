@@ -1,3 +1,5 @@
+import { ANTIGRAVITY_QUOTA_WORDS } from '../../../agent-accounts/antigravity/antigravity-quota-words'
+import { readFirstString } from '../../interactive-tool'
 import type { AntigravityChildWork } from '../../listener-event'
 import {
   isAntigravityStopCanceled,
@@ -31,8 +33,14 @@ function readAntigravityStop(
     }
   }
   const working = { stateName: 'working', stopContinuesRun: true } as const
+  const commandsHold =
+    childWork?.subagentParent === undefined && (childWork?.commands?.size ?? 0) > 0
   if (failed) {
-    return working
+    // Any other error can be one agy goes on from; out of quota it has given up on the turn.
+    return commandsHold &&
+      ANTIGRAVITY_QUOTA_WORDS.test(readFirstString(hookPayload, ['error']) ?? '')
+      ? { ...working, heldOpenBy: 'commands', outcome: 'failure' }
+      : working
   }
   // agy ends the parent's turn with fullyIdle=false while its helpers run, or on swarm_wait while
   // parked for swarm posts; either way helpers hold the pane open.
@@ -40,7 +48,7 @@ function readAntigravityStop(
     return { ...working, heldOpenBy: 'helpers' }
   }
   // A backgrounded command holds it the same way, as monitoring so silence can still bound it.
-  return (childWork?.commands?.size ?? 0) > 0 ? { ...working, heldOpenBy: 'commands' } : working
+  return commandsHold ? { ...working, heldOpenBy: 'commands' } : working
 }
 
 /** The pane state a root event reports, or null for an event that says nothing about it. */
