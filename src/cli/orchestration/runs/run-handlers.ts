@@ -8,6 +8,7 @@ import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../../shared/orchestration/orch
 import type { RunRemovedWork } from '../../../shared/orchestration/orchestration-removed-work'
 import type { DisplacedCoordinator } from '../../../shared/orchestration/displaced-coordinator'
 import type { RunCoordinator } from '#shared/orchestration/run-coordinator'
+import { escapeTerminalControlCharacters } from '#shared/terminal/output/terminal-control-character-escape'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { formatRemovedWorkListing, formatRunRemovedWorkLine } from './removed-work-format'
 import { followUpServerFlag } from '../../hosts/remote-server-selection'
@@ -203,7 +204,9 @@ function formatRunCoordinatorLine(
     return `\n${indent}coordinator: none`
   }
   const { liveness, repoId, worktreePath } = coordinator
-  return `\n${indent}coordinator: ${liveness}${worktreePath ? ` in ${worktreePath}` : ''}${repoId ? ` (repo ${repoId})` : ''}`
+  // The answering host's names become display text here; keep control bytes out, as the short view does.
+  const shown = (value: string) => escapeTerminalControlCharacters(value, true)
+  return `\n${indent}coordinator: ${liveness}${worktreePath ? ` in ${shown(worktreePath)}` : ''}${repoId ? ` (repo ${shown(repoId)})` : ''}`
 }
 
 function runFields(run: { id: string; objective: string; legacy?: number }) {
