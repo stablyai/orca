@@ -55,7 +55,7 @@ export class BotItemsReads {
   constructor(
     private readonly db: SyncDatabase,
     private readonly readOnly: boolean,
-    private readonly canMutateSchema: boolean,
+    readonly canMutateSchema: boolean,
     private readonly tables: BotItemsTables,
     private readonly transactions: Pick<BotItemTransactions, 'waitingAsk'>
   ) {}
@@ -79,7 +79,7 @@ export class BotItemsReads {
 
   /** Next due wait or question, or null when none are eligible. */
   nextWaitingCheckBackAt = (days: QuestionStaleDays, skipUids: readonly string[] = []) =>
-    readNextWaitingCheckBackAt(this.db, this.readOnly, days, skipUids)
+    readNextWaitingCheckBackAt(this.db, this.readOnly, days, skipUids, this.canMutateSchema)
 
   /** Distinct items linking any of these refs, by the ref index; `limit` bounds existence checks. */
   itemsLinking(kind: BotItemLinkKind, refs: readonly string[], limit?: number): string[] {
@@ -263,13 +263,14 @@ export class BotItemsReads {
     snoozedUntil: number | null
     lastActivityAt: number
     othersLastEventId: number
+    lastEventId: number
   }[] {
     if (uids.length === 0) {
       return []
     }
     return this.db
       .prepare(
-        `SELECT uid, status, snoozed_until, last_activity_at, others_last_event_id FROM items
+        `SELECT uid, status, snoozed_until, last_activity_at, others_last_event_id, last_event_id FROM items
            WHERE owner_bot_id = ? AND uid IN (SELECT value FROM json_each(?))`
       )
       .all(botId, JSON.stringify(uids))
@@ -278,7 +279,8 @@ export class BotItemsReads {
         status: statusOf(row.status),
         snoozedUntil: optionalInteger(row, 'snoozed_until'),
         lastActivityAt: Number(row.last_activity_at),
-        othersLastEventId: Number(row.others_last_event_id)
+        othersLastEventId: Number(row.others_last_event_id),
+        lastEventId: Number(row.last_event_id)
       }))
   }
 

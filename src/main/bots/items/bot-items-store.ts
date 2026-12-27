@@ -234,11 +234,18 @@ export class BotItemsStore {
     }
     const byOwner = 'item_uid IN (SELECT uid FROM items WHERE owner_bot_id = ?)'
     return this.transactions.run(() => {
-      const clearedOwedMail = Number(
-        this.db
-          .prepare(`UPDATE item_events SET mail = NULL WHERE mail = 'owed' AND ${byOwner}`)
-          .run(botId).changes
-      )
+      const clearedChecks = this.canMutateSchema
+        ? Number(
+            this.db.prepare('DELETE FROM item_question_mail WHERE bot_id = ?').run(botId).changes
+          )
+        : 0
+      const clearedOwedMail =
+        clearedChecks +
+        Number(
+          this.db
+            .prepare(`UPDATE item_events SET mail = NULL WHERE mail = 'owed' AND ${byOwner}`)
+            .run(botId).changes
+        )
       const closedItems = Number(
         this.db
           .prepare(

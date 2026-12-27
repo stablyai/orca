@@ -113,8 +113,8 @@ export class BotItemWaitingCheckBacks {
       const changed = await store.waitingCheckBacks(now, days, skipUids)
       if (changed.length > 0) {
         this.deps.changed(changed)
-        await this.deps.sendOwedMail()
       }
+      await this.deps.sendOwedMail()
       const afterGen = this.generation
       const nextAfter = await store.nextWaitingCheckBackAt(days, skipUids)
       if (this.generation === afterGen) {

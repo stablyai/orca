@@ -25,7 +25,9 @@ import {
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { agentSessionAttachmentReferences } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import type { BotItemNoteBy } from '../../../../../../shared/bots/items/bot-item-note'
-import { normalizeBotItemOwner } from '../../../../../../shared/bots/items/bot-item-owner'
+import { normalizeBotItemOwner, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
+import { BOT_ITEM_DAY_MS } from '#shared/bots/items/bot-items'
+import { botItemStaleDays } from '#shared/bots/bot-item-groups'
 import { appendBotItemNote, botItemNote } from '../../../../../bots/items/bot-item-chat-notes'
 import {
   botItemChangeMail,
@@ -34,7 +36,7 @@ import {
   isQuestionCheckBack
 } from '../../../../../bots/items/bot-items-mail-text'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
-import type { BotItemMail } from '../../../../../bots/items/bot-items-schema'
+import type { BotItemMail, BotItemMailResult } from '../../../../../bots/items/bot-items-schema'
 import {
   isBotItemChatQuestion,
   type BotItemChatQuestion
@@ -164,21 +166,73 @@ function leadActor(botId: string, changes: BotItemMail['changes']): BotItemActor
   )
 }
 
-// An outbox retry must keep its mail id even if some questions no longer need a check.
-function currentItemMail(queued: BotItemMail, bot: Bot): BotItemMail {
-  if (!queued.changes.some(({ event }) => isQuestionCheckBack(event))) {
-    return queued
+function itemMailContent(
+  owed: BotItemMail,
+  bot: Bot,
+  mail: NonNullable<ReturnType<typeof botItemChangeMail>>,
+  expired: Set<string>
+) {
+  const deliveredChanges = expired.size
+    ? botItemMailWithoutExpiredImages(owed.changes, expired)
+    : owed.changes
+  const images = botItemMailImages(deliveredChanges)
+  const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
+  const asker = answerAskedIn(owed)
+  const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
+  // Only the owner's own writes clear bot memory's outside-source tag; a teammate's (`person`) does not.
+  const ownerSourced = owed.changes.every(
+    ({ event }) => event.actor.kind === 'owner' && !event.actor.person
+  )
+  const payload = JSON.stringify({
+    botItems: owed.changes.map(({ event, item }) => ({
+      uid: item.uid,
+      number: item.number,
+      eventId: botItemEventId(event.id),
+      kind: event.kind
+    })),
+    ...(itemOwner ? { itemOwner } : {}),
+    ...(ownerSourced ? { ownerSourced: true } : {}),
+    // Delivered as the chat's image blocks, as chat sends a pasted image.
+    ...(images.length > 0 ? { images } : {}),
+    // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
+    // checks it is that chat (conversation-ask-answer.ts).
+    ...(asker ? { askedInConversation: asker } : {})
+  })
+  return {
+    subject: mail.subject,
+    body: expired.size
+      ? `${delivered.body}\n\n[Orca: Some of the owner's attachments expired before delivery.]`
+      : delivered.body,
+    payload
   }
+}
+
+// The persisted payload also tells a retry which checks made it into the inbox before a crash.
+function checkReceipt(queued: BotItemMail, delivered: readonly string[]): BotItemMailResult {
+  const included = new Set(delivered)
+  const skipped = queued.changes.flatMap(({ event, item }) =>
+    included.has(item.uid) ? [] : [event.id]
+  )
+  return skipped.length ? { skipped } : true
+}
+
+function currentChecks(
+  queued: BotItemMail,
+  bot: Bot | undefined,
+  latest?: Map<string, number>
+): BotItemMail {
+  const days = bot && !bot.paused ? botItemStaleDays(bot.itemsStale) : null
   const changes = queued.changes.filter(
     ({ event, item }) =>
-      !isQuestionCheckBack(event) ||
-      (!bot.paused &&
-        bot.itemsStale !== 'never' &&
-        item.status === 'needs_you' &&
-        item.questionEvent === event.data.questionEvent &&
-        item.assigneeKind === null &&
-        item.lastActivityAt <= event.createdAt &&
-        (item.snoozedUntil ?? 0) <= event.createdAt)
+      days !== null &&
+      item.ownerBotId === queued.ownerBotId &&
+      item.chatId === queued.chatId &&
+      item.status === 'needs_you' &&
+      item.assigneeKind === null &&
+      item.questionEvent === event.data.questionEvent &&
+      (latest ? latest.get(item.uid) : item.lastEventId) === event.id &&
+      typeof event.data.quietSince === 'number' &&
+      event.data.quietSince + days * BOT_ITEM_DAY_MS <= event.createdAt
   )
   return { ...queued, changes }
 }
@@ -187,20 +241,22 @@ function currentItemMail(queued: BotItemMail, bot: Bot): BotItemMail {
 export async function sendBotItemMail(
   runtime: OrcaRuntimeService,
   queued: BotItemMail
-): Promise<boolean> {
+): Promise<BotItemMailResult> {
   const db = runtime.getOrchestrationDb()
   const id = botItemMailId(queued.id)
-  if (db.inbox.getMessageById(id) || notedSelfEchoes.get(db)?.has(queued.id)) {
-    return true
+  const checking = queued.changes.every(({ event }) => isQuestionCheckBack(event))
+  const saved = db.inbox.getMessageById(id)
+  if (saved || notedSelfEchoes.get(db)?.has(queued.id)) {
+    return checking ? checkReceipt(queued, parseBotItemMailUids(saved?.payload)) : true
   }
   const bot = runtime.bots.list().find((entry) => entry.id === queued.ownerBotId)
   if (!bot) {
-    return true
+    return checking ? checkReceipt(queued, []) : true
   }
-  const owed = currentItemMail(queued, bot)
-  const mail = botItemChangeMail(owed.changes)
+  let owed = checking ? currentChecks(queued, bot) : queued
+  let mail = botItemChangeMail(owed.changes)
   if (!mail) {
-    return true
+    return checking ? checkReceipt(queued, []) : true
   }
   const selfEcho = isSameBotSelfEcho(bot.id, owed.changes)
   // Before the recipient is chosen: a retried send settles again (skips only move forward), and no
@@ -260,47 +316,45 @@ export async function sendBotItemMail(
         }
       }
     }
-    const deliveredChanges = expired.size
-      ? botItemMailWithoutExpiredImages(owed.changes, expired)
-      : owed.changes
-    const images = botItemMailImages(deliveredChanges)
-    const delivered = expired.size ? (botItemChangeMail(deliveredChanges) ?? mail) : mail
-    const asker = answerAskedIn(owed)
-    const itemOwner = normalizeBotItemOwner(bot.id, bot.name)
-    // Only the owner's own writes clear bot memory's outside-source tag; a teammate's (`person`) does not.
-    const ownerSourced = owed.changes.every(
-      ({ event }) => event.actor.kind === 'owner' && !event.actor.person
-    )
-    const payload = JSON.stringify({
-      botItems: owed.changes.map(({ event, item }) => ({
-        uid: item.uid,
-        number: item.number,
-        eventId: botItemEventId(event.id),
-        kind: event.kind
-      })),
-      ...(itemOwner ? { itemOwner } : {}),
-      ...(ownerSourced ? { ownerSourced: true } : {}),
-      // Delivered as the chat's image blocks, as chat sends a pasted image.
-      ...(images.length > 0 ? { images } : {}),
-      // The owner's answer to a question the item's chat asked while its thread's turn ran; the reader
-      // checks it is that chat (conversation-ask-answer.ts).
-      ...(asker ? { askedInConversation: asker } : {})
-    })
+    if (checking) {
+      if (!items) {
+        return false
+      }
+      // One read after routing and attachment claims. A write crossing it leaves this batch queued.
+      const uids = owed.changes.map(({ item }) => item.uid)
+      const writes = runtime.botItems.itemWrites
+      const revision = writes.itemsRevision(uids)
+      const rows = await items.markFacts(bot.id, uids)
+      if (!writes.itemsUnchanged(revision)) {
+        return false
+      }
+      const current = runtime.bots.list().find((entry) => entry.id === bot.id)
+      owed = currentChecks(owed, current, new Map(rows.map((row) => [row.uid, row.lastEventId])))
+      mail = botItemChangeMail(owed.changes)
+      if (!mail) {
+        return checkReceipt(queued, [])
+      }
+      if (!botMailSessionStillCurrent(runtime, bot.id, chatId, sessionId)) {
+        return false
+      }
+    }
     const to = `orca_session_id:${sessionId}`
     db.messages.insertMessage({
       id,
       from: BOT_ITEM_MAIL_SENDER,
       to,
       type: 'status',
-      subject: mail.subject,
-      body: expired.size
-        ? `${delivered.body}\n\n[Orca: Some of the owner's attachments expired before delivery.]`
-        : delivered.body,
-      payload,
+      ...itemMailContent(owed, bot, mail, expired),
       orcaAuthored: 'item-mail'
     })
     noteQuestionEdge({ kind: 'mail', ids: [id] })
     runtime.notifyMessageArrived(to, 'status')
+    if (checking) {
+      return checkReceipt(
+        queued,
+        owed.changes.map(({ item }) => item.uid)
+      )
+    }
   }
   // Only mailed asks show in the chat; comments and status moves stay in the item's Activity, and
   // Orca's own automated mail (e.g. 3-day check-backs) wakes the bot without an extra chat note card.

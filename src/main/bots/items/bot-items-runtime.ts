@@ -26,7 +26,12 @@ import {
 } from './bot-items-ops'
 import type { ItemWaitEnded } from '../../../shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
-import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
+import type {
+  BotItemMail,
+  BotItemMailResult,
+  BotItemRecord,
+  BotItemSource
+} from './bot-items-schema'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
 import type { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
@@ -54,7 +59,7 @@ export type BotItemsHostDeps = {
   automationRunChat: (chatId: string) => boolean
   notify: (scope: BotChangeScope) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
-  sendMail: (mail: BotItemMail) => Promise<boolean>
+  sendMail: (mail: BotItemMail) => Promise<BotItemMailResult>
 }
 
 function isHomeChat(

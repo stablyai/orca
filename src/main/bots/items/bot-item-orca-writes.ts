@@ -21,7 +21,7 @@ export class BotItemOrcaWrites {
     private readonly db: SyncDatabase,
     private readonly readOnly: boolean,
     private readonly tables: Pick<BotItemsTables, 'get' | 'links' | 'requireItem' | 'waitText'>,
-    private readonly reads: Pick<BotItemsReads, 'itemsLinking'>,
+    private readonly reads: Pick<BotItemsReads, 'itemsLinking' | 'canMutateSchema'>,
     private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
     private readonly steps: Pick<
       BotItemSteps,
@@ -135,8 +135,13 @@ export class BotItemOrcaWrites {
   waitingCheckBacks(now: number, days: QuestionStaleDays, skip: readonly string[] = []) {
     const tx = <T>(write: () => T) => this.transactions.run(write)
     const add = (u: string, a: BotItemActor, d: Record<string, unknown>, t: number) =>
-      this.transactions.appendEvent(u, 'commented', a, d, true, t)
-    return runWaitingCheckBacks({ db: this.db, readOnly: this.readOnly, tx, add }, now, days, skip)
+      this.transactions.appendEvent(u, 'commented', a, d, d.questionEvent === undefined, t)
+    return runWaitingCheckBacks(
+      { db: this.db, readOnly: this.readOnly, questions: this.reads.canMutateSchema, tx, add },
+      now,
+      days,
+      skip
+    )
   }
 
   /** Orca's own line on an item, such as why a worker started for it had to start in a terminal.

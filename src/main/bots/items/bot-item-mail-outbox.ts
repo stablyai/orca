@@ -28,15 +28,26 @@ export class BotItemMailOutbox {
   /** Mail the host still owes, a page of writes after `afterAction`, oldest first: one per write
    *  and chat. `through` is the page's last write, or null when none are left. */
   owedMail(afterAction: number): { mails: BotItemMail[]; through: number | null } {
-    const columns = this.canMutateSchema ? `${this.tables.columns.event}, action` : '*'
+    const columns = this.canMutateSchema ? `${this.tables.columns.event}, action` : 'item_events.*'
+    const pending = this.canMutateSchema
+      ? 'SELECT event_id, write_id, bot_id, chat FROM item_question_mail'
+      : 'SELECT NULL AS event_id, NULL AS write_id, NULL AS bot_id, NULL AS chat WHERE 0'
     const rows = this.db
       .prepare(
-        `SELECT ${columns} FROM item_events WHERE mail = 'owed' AND action IN (
-           SELECT DISTINCT action FROM item_events WHERE mail = 'owed' AND action > ?
-            ORDER BY action LIMIT ?)
+        `WITH checks AS NOT MATERIALIZED (${pending}),
+          page AS (
+            SELECT action FROM item_events WHERE mail = 'owed' AND action > ?
+            UNION SELECT write_id FROM checks WHERE write_id > ?
+            ORDER BY 1 LIMIT ?
+          )
+          SELECT ${columns}, NULL AS check_bot, NULL AS check_chat FROM item_events
+            WHERE mail = 'owed' AND action IN page
+          UNION ALL
+          SELECT ${columns}, bot_id, chat FROM checks JOIN item_events ON id = event_id
+            WHERE write_id IN page
           ORDER BY id`
       )
-      .all(afterAction, OWED_MAIL_PAGE)
+      .all(afterAction, afterAction, OWED_MAIL_PAGE)
     const mails = new Map<string, BotItemMail>()
     const items = new Map<string, BotItemRecord | null>()
     let through: number | null = null
@@ -49,8 +60,10 @@ export class BotItemMailOutbox {
       }
       through = Math.max(through ?? 0, Number(row.action))
       if (item) {
-        const { ownerBotId, chatId } = item
-        const key = `${String(row.action)} ${ownerBotId} ${chatId}`
+        // Retries keep the original group and mail id even if an item has since moved.
+        const ownerBotId = typeof row.check_bot === 'string' ? row.check_bot : item.ownerBotId
+        const chatId = typeof row.check_chat === 'string' ? row.check_chat : item.chatId
+        const key = `${String(row.action)} ${ownerBotId} ${chatId} ${row.check_bot ? 'check' : 'item'}`
         const mail = mails.get(key)
         if (mail) {
           mail.changes.push({ event, item })
@@ -64,10 +77,33 @@ export class BotItemMailOutbox {
     return { mails: [...mails.values()], through }
   }
 
-  markMailSent(eventIds: readonly number[]): void {
-    const sql =
-      "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
-    this.transactions.run(() => this.db.prepare(sql).run(JSON.stringify(eventIds)))
+  markMailSent(eventIds: readonly number[], skipped: readonly number[] = []): void {
+    this.transactions.run(() => {
+      const ids = JSON.stringify(eventIds)
+      this.db
+        .prepare(
+          "UPDATE item_events SET mail = 'sent' WHERE mail = 'owed' AND id IN (SELECT value FROM json_each(?))"
+        )
+        .run(ids)
+      if (!this.canMutateSchema) {
+        return
+      }
+      // Retire the whole batch. Only a check that reached the inbox spends the question's reminder.
+      const checks = this.db
+        .prepare(`DELETE FROM item_question_mail
+        WHERE event_id IN (SELECT value FROM json_each(?)) RETURNING event_id`)
+        .all(skipped.length ? JSON.stringify([...eventIds, ...skipped]) : ids)
+      if (checks.length) {
+        const omitted = new Set(skipped)
+        const sent = this.db.prepare("UPDATE item_events SET mail = 'sent' WHERE id = ?")
+        for (const row of checks) {
+          const id = Number(row.event_id)
+          if (!omitted.has(id)) {
+            sent.run(id)
+          }
+        }
+      }
+    })
   }
 
   /** Accepted uploads stay with the outbox until mail has custody, even when the first chat is deleted. */

@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/bots/turns/bot-memory-source'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { BOT_ITEM_WAITING_CHECK_BACK_MS } from '../../../../../bots/items/bot-item-waiting-check-back'
+import { BotItemWriteRevisions } from '../../../../../bots/items/bot-item-write-revisions'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { createTrackedJournalOpener } from '../../../../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
 import { structuredAgentStartJournal } from '../../../../../native-chat/agent-session-wire/acquisition/structured-agent-start-journal'
@@ -195,6 +196,7 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises sendBotItemMail against real item, orchestration, and journal SQLite stores.
     ({
       getOrchestrationDb: () => mail,
+      getExistingOrchestrationDb: () => mail,
       ensureStructuredAgentSessionHost: async () => {},
       notifyMessageArrived: (to: string, type: string) => {
         wakes.push({ to, type })
@@ -202,6 +204,7 @@ async function createRig() {
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
       bots: { list: () => [bot, otherBot] },
       botItems: {
+        itemWrites: new BotItemWriteRevisions(),
         openedStore: () => items,
         chatRootOf: (sessionId: string) => sessionId,
         chatSource: (
@@ -443,6 +446,22 @@ describe("sendBotItemMail for the owner's answer to another chat's question", ()
   }
 
   const woken = (sessionId: string) => [{ to: `orca_session_id:${sessionId}`, type: 'status' }]
+
+  it('leaves an answer that races reminder delivery out of the inbox batch', async () => {
+    const rig = await createRig()
+    const answered = askFrom(rig, SIBLING_ACTOR)
+    const pending = askFrom(rig, SIBLING_ACTOR)
+    const now = rig.items.get(pending)!.lastActivityAt + 7 * 86_400_000
+    rig.items.waitingCheckBacks(now, { [BOT_ID]: 5 })
+    const [batch] = rig.items.owedMail(0).mails
+
+    const sending = sendBotItemMail(rig.runtime, batch!)
+    rig.items.ownerComment(answered, 'Yes', OWNER_ACTOR, [], now + 1)
+    await sending
+
+    const message = rig.mail.inbox.getMessageById(botItemMailId(batch!.id))!
+    expect(JSON.parse(message.payload!)).toMatchObject({ botItems: [{ number: 2 }] })
+  })
 
   it('wakes only the chat that asked, and a resend after a crash reaches no other chat', async () => {
     const rig = await createRig()

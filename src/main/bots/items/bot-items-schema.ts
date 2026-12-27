@@ -270,6 +270,11 @@ export function migrateBotItems(db: SyncDatabase): SqliteSchemaAccess {
     db.exec(BOT_ITEMS_INDEX_SQL)
     ensureActiveItemLinksTable(db, ACTIVE_ITEM_LINKS_TRIGGERS_SQL)
     ensureItemSlackIntentsTable(db)
+    // Older senders must never mistake a question for a three-day Waiting reminder.
+    db.exec(`CREATE TABLE IF NOT EXISTS item_question_mail (
+      event_id INTEGER PRIMARY KEY, write_id INTEGER NOT NULL, bot_id TEXT NOT NULL, chat TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_item_question_mail_write ON item_question_mail(write_id)`)
   }
   return access
 }
@@ -323,6 +328,9 @@ export type BotItemEventRecord = {
   data: Record<string, unknown>
   createdAt: number
 }
+
+/** A failed send stays queued. A successful send can leave out checks no longer due. */
+export type BotItemMailResult = boolean | { skipped: number[] }
 
 /** One owed mail: what one write changed on one chat's items. Its id is its first event's. */
 export type BotItemMail = {
