@@ -32598,7 +32598,7 @@
       "resumeExitedWithoutCode": "Возобновление завершилось с неизвестным кодом.",
       "recipeTimedOut": "Шаг рецепта «{{mode}}» не завершился за {{timeout}}, поэтому Orca остановила его. Проверьте вывод рецепта или увеличьте timeoutSeconds в orca.yaml, если ему нужно больше времени.",
       "provisionInterrupted": "Orca остановилась во время создания этой ВМ. Уничтожьте её, чтобы освободить ресурсы провайдера.",
-      "recipeTrustMismatch": "Рецепт {{recipeId}} изменился в orca.yaml и требует подтверждения перед запуском."
+      "recipeTrustMismatch": "Рецепт {{recipeId}} изменился в orca.yaml и требует одобрения перед запуском."
     }
   },
   "installDirAcl": {
