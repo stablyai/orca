@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
-        run: echo "modes=$(cat lab/ui/modes.json)" >> "$GITHUB_OUTPUT"
+        run: echo "modes=$(jq -c . lab/ui/modes.json)" >> "$GITHUB_OUTPUT"
   ui:
     needs: plan
     strategy:
