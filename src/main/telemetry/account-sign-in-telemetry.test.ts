@@ -425,6 +425,23 @@ describe('account_sign_in_result telemetry', () => {
     ])
   })
 
+  it('stops a sign-in cancelled while its folder is still being prepared', async () => {
+    const started: boolean[] = []
+    const claude = makeClaudeService(
+      makeStore(true),
+      makeRoot(),
+      async (_args, _folder, _ms, o) => {
+        started.push(o?.signal?.aborted === true)
+        throw new Error('Claude sign-in was cancelled.')
+      }
+    )
+    const cancelled = claude.addAccount()
+    expect(claude.cancelPendingLogin()).toBe(true)
+    await expect(cancelled).rejects.toThrow('Claude sign-in was cancelled.')
+    await expect(claude.addAccount()).rejects.toThrow()
+    expect(started).toEqual([true, false])
+  })
+
   it('drives CodexAccountService copy-link OAuth denial as refused', async () => {
     const store = makeStore(true)
     appRoot.dir = makeRoot()

@@ -65,18 +65,27 @@ export function createSignInTracker(
 ) {
   let cancelFn: (() => boolean) | null = null
   let active: (() => void) | null = null
-  const cancel = (): boolean => cancelFn?.() ?? false
+  // The newest sign-in while it has no login to stop yet; Cancel then stops the login as it starts.
+  let preparing: { cancelled: boolean } | null = null
   const label = provider === 'claude' ? 'Claude' : 'Codex'
   return {
-    setCancel: (fn: (() => boolean) | null) => void (cancelFn = fn),
-    cancel,
+    setCancel: (fn: (() => boolean) | null): void => {
+      cancelFn = fn
+      if (fn && preparing?.cancelled) {
+        fn()
+      }
+      preparing = fn ? null : preparing
+    },
+    cancel: (): boolean => cancelFn?.() || (preparing ? (preparing.cancelled = true) : false),
     supersede: (replaced = false): void => {
-      if (cancel()) {
+      if (cancelFn?.()) {
         void (replaced && active?.())
         console.info(
           `[${provider}-accounts] Cancelled a pending ${label} login superseded by a new request.`
         )
       }
+      // Only a new sign-in replaces another one.
+      preparing = replaced ? { cancelled: false } : preparing
     },
     watch: async <T>(way: Props['way'], t: Target, p: Promise<T>, ch?: Stoppable): Promise<T> => {
       let replaced = false
