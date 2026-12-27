@@ -6,7 +6,10 @@ import type {
 import type { Worktree } from '../../../../shared/worktree/types'
 import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  type ExecutionHostId,
+  getRepoExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import {
   isFolderWorkspaceInstanceId,
@@ -29,6 +32,10 @@ import {
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { branchSelectorMatches, runtimePathsEqual } from '../catalog/runtime-worktree-path-identity'
 import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
+import {
+  WORKSPACE_SELECTOR_NOT_FOUND,
+  isWorkspaceSelectorNotFound
+} from '../catalog/workspace-selector-candidates'
 
 export function listReferenceWorkspaces(
   store: Pick<
@@ -161,24 +168,21 @@ export async function selectWarmedReferenceWorkspace(
   store: Parameters<typeof listReferenceWorkspaces>[0],
   listing: ReferenceWorktreeListing,
   selector: string,
-  cwd?: string
+  cwd?: string,
+  requiredHostId?: ExecutionHostId
 ): Promise<ReferenceWorkspace> {
+  const rowsOf = (worktrees: readonly Worktree[]) =>
+    listReferenceWorkspaces(store, worktrees).filter(
+      (row) => requiredHostId === undefined || row.hostId === requiredHostId
+    )
   const cached = listing.cached()
   try {
-    return selectReferenceWorkspace(
-      listReferenceWorkspaces(store, cached ?? (await listing.scan())),
-      selector,
-      cwd
-    )
+    return selectReferenceWorkspace(rowsOf(cached ?? (await listing.scan())), selector, cwd)
   } catch (error) {
-    if (!cached || !(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!cached || !isWorkspaceSelectorNotFound(error)) {
       throw error
     }
-    return selectReferenceWorkspace(
-      listReferenceWorkspaces(store, await listing.scan()),
-      selector,
-      cwd
-    )
+    return selectReferenceWorkspace(rowsOf(await listing.scan()), selector, cwd)
   }
 }
 
@@ -244,7 +248,7 @@ export function selectReferenceWorkspace(
     return matches[0]
   }
   if (matches.length !== 1) {
-    throw new Error(matches.length ? 'selector_ambiguous' : 'selector_not_found')
+    throw new Error(matches.length ? 'selector_ambiguous' : WORKSPACE_SELECTOR_NOT_FOUND)
   }
   return matches[0]
 }

@@ -62,6 +62,7 @@
     "check:flaky-test-pattern-ratchet": "node config/scripts/static-analysis/ratchets/test-quality/check-flaky-test-pattern-ratchet.mjs",
     "check:path-literal-ratchet": "node config/scripts/static-analysis/ratchets/source-budget/check-path-literal-ratchet.mjs",
     "compat:list": "node config/scripts/static-analysis/compat-tags/list-compat-tags.mjs",
+    "compat:removable": "node config/scripts/static-analysis/compat-tags/list-removable-compat.mjs",
     "check:legacy-relay-fence-ratchet": "node config/scripts/static-analysis/process-boundaries/check-legacy-relay-fence-ratchet.mjs",
     "check:unproven-pty-retirement-ratchet": "node config/scripts/static-analysis/ratchets/runtime-lifecycle/check-unproven-pty-retirement-ratchet.mjs",
     "check:raw-tab-list-read-ratchet": "node config/scripts/static-analysis/ratchets/runtime-lifecycle/check-raw-tab-list-read-ratchet.mjs",
@@ -421,14 +422,14 @@
   },
   "lint-staged": {
     "{*,!(src)/**/*,src/*,src/!(packages)/**/*,src/packages/!(xterm)/**/*,src/packages/xterm/*,src/packages/xterm/{scripts,tests}/**/*}.{ts,tsx,js,jsx,mjs,mts,cts}": [
-      "oxlint --no-error-on-unmatched-pattern",
-      "oxlint --config config/oxlint-js-plugins.json --no-error-on-unmatched-pattern",
+      "oxlint --threads=2 --no-error-on-unmatched-pattern",
+      "oxlint --threads=2 --config config/oxlint-js-plugins.json --no-error-on-unmatched-pattern",
       "ast-grep scan --config config/sgconfig.yml --min-severity warning",
-      "oxlint --config config/oxlint-react-doctor.json --no-error-on-unmatched-pattern",
-      "oxfmt --write --no-error-on-unmatched-pattern"
+      "oxlint --threads=2 --config config/oxlint-react-doctor.json --no-error-on-unmatched-pattern",
+      "oxfmt --threads=2 --write --no-error-on-unmatched-pattern"
     ],
     "*.{json,css,md,mdx,yml,yaml}": [
-      "oxfmt --write --no-error-on-unmatched-pattern"
+      "oxfmt --threads=2 --write --no-error-on-unmatched-pattern"
     ]
   },
   "engines": {

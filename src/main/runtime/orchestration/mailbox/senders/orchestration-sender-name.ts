@@ -175,7 +175,7 @@ export type SenderNamingSources = {
 /** The host store a sender is named from: its settings and its bots. */
 export type SenderNamingStore = {
   getSettings?: () => Partial<Pick<GlobalSettings, 'tabAutoGenerateTitle' | 'botsEnabled'>>
-  getBots?: () => readonly Pick<Bot, 'name' | 'folderWorkspaceId' | 'chatSessionId' | 'shares'>[]
+  getBots: () => readonly Pick<Bot, 'name' | 'folderWorkspaceId' | 'chatSessionId' | 'shares'>[]
 }
 
 /** The person's "generate tab titles" setting, which decides whether a generated title names a tab. */

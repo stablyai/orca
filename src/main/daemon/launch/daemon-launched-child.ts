@@ -22,6 +22,8 @@ import { parseDaemonReadyIdentity } from '../endpoint/identity/daemon-ready-iden
 import { unlinkOwnedDaemonPidFile, type DaemonProcessHandle } from './daemon-spawner'
 import { watchLaunchedDaemonExit } from './daemon-exit-record'
 
+import { removeBunDaemonRun } from './bun-daemon-run-record'
+import { getDaemonRuntimeDirPath } from './daemon-launch-paths'
 import { terminateLaunchedDaemonChild } from './daemon-child-termination'
 import { errorMessage } from '../../../shared/errors/error-message'
 
@@ -52,10 +54,18 @@ export function launchedDaemonHandle({
     launchNonce: identity.launchNonce,
     observedIdentity: identity,
     shutdown: async () => {
-      await terminateLaunchedDaemonChild(child)
+      await terminateReadyDaemonChild({ child, identity })
     }
   }
 }
+
+export const terminateReadyDaemonChild = ({
+  child,
+  identity
+}: LaunchedDaemonChild): Promise<boolean> =>
+  terminateLaunchedDaemonChild(child, () =>
+    removeBunDaemonRun(getDaemonRuntimeDirPath(), identity.launchNonce)
+  )
 
 export async function launchDaemonChild(
   options: DaemonChildSpawnOptions,

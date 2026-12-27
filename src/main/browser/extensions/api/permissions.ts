@@ -151,10 +151,10 @@ async function remove(
 }
 
 export function registerPermissionsNamespace(): void {
-  setBrowserExtensionGrantedPermissionsLookup((extension, session) => {
+  setBrowserExtensionGrantedPermissionsLookup((extension, session, perRequest) => {
     const profileId = getBrowserExtensionProfileIdForSession(session)
     return profileId
-      ? readBrowserExtensionProfileGrants(profileId, extension.id).grantedPermissions
+      ? readBrowserExtensionProfileGrants(profileId, extension.id, perRequest).grantedPermissions
       : []
   })
   registerBrowserExtensionNamespace('permissions', {

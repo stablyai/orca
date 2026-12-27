@@ -6,7 +6,7 @@ import {
   HostIdentityRotationNotStartedError,
   rotateHostIdentity
 } from '../../runtime/host-instance-identity'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type HostIdentityResetResult =
   | { status: 'reset' }

@@ -45,12 +45,12 @@ it('keeps one headline when a provider has only a session or only a weekly windo
   const sessionOnly = getStatusBarUsageSections(limits('claude', { session }), 'compact')
   expect(sessionOnly).toHaveLength(1)
   expect(sessionOnly[0]?.window).toBe(session)
-  expect(sessionOnly[0]?.label).toBe('')
+  expect(sessionOnly[0]?.label).toBe('5h')
 
   const weeklyOnly = getStatusBarUsageSections(limits('claude', { weekly }), 'compact')
   expect(weeklyOnly).toHaveLength(1)
   expect(weeklyOnly[0]?.window).toBe(weekly)
-  expect(weeklyOnly[0]?.label).toBe('')
+  expect(weeklyOnly[0]?.label).toBe('wk')
 })
 
 it('leaves bucket providers on their single compact headline', () => {

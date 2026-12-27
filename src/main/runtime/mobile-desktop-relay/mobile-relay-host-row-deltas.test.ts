@@ -40,14 +40,16 @@ describe('relayed server row deltas', () => {
       literalRows: 1
     })
     expect(next[3]).toMatchObject({ preview: '', agents: [{ state: 'working' }] })
-    expect(server.serverRows.rows('env-1', '1\0rt-1')?.[3]).toMatchObject({ preview: 'live tail' })
+    expect(server.serverRows.cached('env-1', '1\0rt-1')?.rows[3]).toMatchObject({
+      preview: 'live tail'
+    })
   })
 
   it('drops a reply that lands after the entry it was sent against was replaced', async () => {
     const server = relayedServer({ rowChanges: true })
     const host = server.describe()
     await server.serverRows.refresh('env-1', host, 'coarse')
-    expect(server.serverRows.rows('env-1', '1\0rt-1', 'coarse')).toHaveLength(20)
+    expect(server.serverRows.cached('env-1', '1\0rt-1', 'coarse')?.rows).toHaveLength(20)
 
     server.hold()
     const late = server.serverRows.refresh('env-1', host, 'coarse')
@@ -57,6 +59,6 @@ describe('relayed server row deltas', () => {
     server.setListed(true)
     server.release()
     await late
-    expect(server.serverRows.rows('env-1', '1\0rt-1', 'coarse')).toBeNull()
+    expect(server.serverRows.cached('env-1', '1\0rt-1', 'coarse')).toBeNull()
   })
 })

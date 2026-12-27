@@ -422,7 +422,7 @@ export function ProviderSegment({
               w={section.window}
               label={
                 mode === 'compact'
-                  ? section.label
+                  ? (section.windowLabel ?? section.label)
                   : formatStatusBarSectionLabel(p, section, activeNow, t, sectionPoolLabels)
               }
               display={display}

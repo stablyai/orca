@@ -1,3 +1,4 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
@@ -39,18 +40,15 @@ export class InPlacePaneRestarts {
    *  manual move. `stillCurrent` confirms, last before the stop, that the pane still runs `session`
    *  and should move. A null `providerSession` starts the agent afresh. */
   async restart(
-    ptyId: string,
+    inspected: Extract<ReturnType<PaneRestartAdmission['inspect']>, { ok: true }>,
     session: PaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
     const { host, restoredPanes, launches, resume, mobileTerminals } = this.deps
     const manual = session.manualMove
-    const inspected = this.admission.inspect(ptyId, !!manual)
-    if (!inspected.ok) {
-      return inspected
-    }
-    const { pty, paneRef, key } = inspected
+    const { pty, paneRef } = inspected
+    const { ptyId } = pty
     const attempt = new PaneRestartAttempt(
       this.deps,
       this.admission,
@@ -58,7 +56,6 @@ export class InPlacePaneRestarts {
       session,
       beforeStop
     )
-    this.admission.restarting.add(key)
     try {
       const starter = restoredPanes.paneStarter()
       const opening = starter.pending(paneRef)
@@ -75,9 +72,11 @@ export class InPlacePaneRestarts {
         return { ok: false, reason: 'no_resume_command' }
       }
       if (!attempt.claimConversation()) {
+        noteHold(session, 'shared_session')
         return { ok: false, reason: manual ? 'resume_in_progress' : 'busy' }
       }
       if (await attempt.isLiveElsewhere()) {
+        noteHold(session, 'shared_session')
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
       const wasActive = this.paneRows.wasActive(pty.worktreeId, paneRef.tabId, paneRef.leafId)
@@ -91,16 +90,21 @@ export class InPlacePaneRestarts {
       }
       const history = await this.restartHistory(ptyId, !!manual)
       if (history.busy) {
+        noteHold(session, 'history_timeout')
         return attempt.refuse(manual ? 'history_unavailable' : 'busy')
       }
       const isCurrent = await Promise.resolve()
         .then(stillCurrent)
-        .catch(() => false)
+        .catch(() => {
+          noteHold(session, 'move_error')
+          return false
+        })
       if (!isCurrent) {
         return attempt.refuse(manual ? 'foreground_unverified' : 'busy')
       }
       // A conversation started outside Orca holds no claim; it may have appeared during that await.
       if (await attempt.isLiveElsewhere()) {
+        noteHold(session, 'shared_session')
         return attempt.refuse(manual ? 'shared_session' : 'busy')
       }
       const finishSave =
@@ -124,6 +128,9 @@ export class InPlacePaneRestarts {
         )
         releaseRestart = stop.release
         attempt.stopped = stop.stopped
+        if (stop.stopped) {
+          restoredPanes.forgetRestoredPaneStart(ptyId)
+        }
         if (!stop.ok) {
           attempt.settleFailure(false)
           return stop.stopped ? await leaveSlept() : attempt.stopRefused(stop.refusal)
@@ -135,7 +142,7 @@ export class InPlacePaneRestarts {
         })
         if (!released) {
           // Another terminal or a close took the pane meanwhile: nothing is left to resume.
-          return attempt.refuse('create_failed')
+          return attempt.refuse(session.onHold ? 'superseded' : 'create_failed')
         }
         attempt.assertMayCreate()
         const followup = attempt.followup(stop.keptOldAccount)
@@ -185,10 +192,12 @@ export class InPlacePaneRestarts {
       warnRestartFailed(ptyId, error)
       return {
         ok: false,
-        reason: manual && !manual.stopBegan ? 'preflight_failed' : 'create_failed'
+        reason:
+          (manual && !manual.stopBegan) || (session.onHold && !attempt.stopped)
+            ? 'preflight_failed'
+            : 'create_failed'
       }
     } finally {
-      this.admission.restarting.delete(key)
       attempt.releasePane()
     }
   }
@@ -206,6 +215,10 @@ export class InPlacePaneRestarts {
       .then(() => screens.captureAgentRestartHistorySeed(ptyId))
       .catch(() => ({ busy: true as const }))
   }
+}
+
+function noteHold(session: PaneRestartSession, reason: TerminalHoldReason): void {
+  session.onHold?.(reason)
 }
 
 function warnRestartFailed(ptyId: string, error: unknown): void {
