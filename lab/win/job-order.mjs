@@ -41,13 +41,13 @@ export async function jobOrder(APP, say, need) {
   const addon = find(join(APP, 'resources'), /windows.process.tree.*\.node$/i).find(
     (f) => !f.includes('arm64')
   )
-  const [helper] = find(join(APP, 'resources'), /bun-aot[\\/][^\\/]*\.exe$/i)
+  const helper = 'C:\\wd3\\tool\\node_modules\\bun\\bin\\bun.exe'
   say('files', JSON.stringify({ addon, helper }))
-  need(addon && helper, 'files missing')
+  need(addon && fs.existsSync(helper), 'files missing')
   const out = {}
   for (const [name, exe, env] of [
     ['node', process.execPath, {}],
-    ['bun', helper, { BUN_BE_BUN: '1' }]
+    ['bun', helper, {}]
   ]) {
     for (const order of ['child-first', 'job-first']) {
       const kept = []

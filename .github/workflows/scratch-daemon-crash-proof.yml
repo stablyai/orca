@@ -174,7 +174,7 @@ jobs:
           for v in 1.4.325 1.4.326; do gh run download "$run" -R "$GITHUB_REPOSITORY" -n win-$v -D /c/wd3/$v; done
           gh release download v1.4.324 -R stablyai/orca -p orca-windows-setup.exe -D /c/wd3/new
           echo "1d3471e78a89ebb2cb3aa6a0990fdc835322b3edb01a1ecf2ee6d1340eece095 */c/wd3/new/orca-windows-setup.exe" | sha256sum -c
-          cp lab/win/* /c/wd3/tool/; cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
+          cp lab/win/* /c/wd3/tool/; cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1 bun@1.5.0
           echo '127.0.0.1 raw.githubusercontent.com' >> /c/Windows/System32/drivers/etc/hosts
       - shell: bash
         working-directory: C:\wd3\tool
