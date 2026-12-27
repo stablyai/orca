@@ -234,13 +234,29 @@ export const createProjectRowActions = (
       number,
       issueTypeId: issueType?.id ?? null
     }
-    const res = await gitHubSlugApiForTarget(target).updateIssueTypeBySlug({
-      ...args,
-      wakeWslDistro: true
-    })
-    if (!res.ok) {
-      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+    const restoreIssueType = (): void => {
+      const current = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === rowId)
+      // A newer edit or refetch owns the value once it differs from ours.
+      if (current?.content.issueType !== issueType) {
+        return
+      }
+      applyRowPatch(set, cacheKey, rowId, {
+        ...current,
+        content: { ...current.content, issueType: previousRow.content.issueType }
+      })
     }
-    return res
+    try {
+      const res = await gitHubSlugApiForTarget(target).updateIssueTypeBySlug({
+        ...args,
+        wakeWslDistro: true
+      })
+      if (!res.ok) {
+        restoreIssueType()
+      }
+      return res
+    } catch (error) {
+      restoreIssueType()
+      throw error
+    }
   }
 })

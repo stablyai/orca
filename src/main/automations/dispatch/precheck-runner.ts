@@ -1,5 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
+import {
+  childProcessHasExited,
+  signalProcessTree
+} from '@orca/process-host/process-tree-termination'
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ClientChannel } from 'ssh2'
@@ -7,10 +10,13 @@ import type { AutomationPrecheck } from '../../../shared/automations/automation-
 import type { AutomationPrecheckResult } from '../../../shared/automations/history/automation-run'
 import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automations/launch/automation-precheck'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
+import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
+import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { applyHostHookOrcaCliEnv } from '../../workspace-hooks/hook-orca-cli-env'
 import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
 import {
   decodeShellOutputTail,
@@ -139,6 +145,10 @@ function spawnLocalPrecheck(
   startedAt: number,
   env?: Readonly<Record<string, string>>
 ): Promise<AutomationPrecheckResult> {
+  const shutdownError = 'Orca is shutting down.'
+  if (process.platform !== 'win32' && isHostShuttingDown()) {
+    return Promise.resolve(failedPrecheckResult(precheck, startedAt, shutdownError))
+  }
   const timeoutMs = precheck.timeoutSeconds * 1000
   return new Promise((resolve) => {
     const stdout = createOutputSink(MAX_PRECHECK_OUTPUT_BYTES, 'tail')
@@ -146,13 +156,16 @@ function spawnLocalPrecheck(
     let timedOut = false
     let settled = false
     let timeout: ReturnType<typeof setTimeout> | null = null
+    let unsubscribeShutdown: (() => void) | undefined
 
+    const childEnv = { ...process.env, ...env }
+    applyHostHookOrcaCliEnv(childEnv)
     const child = spawn(command, {
       cwd: target.cwd,
       detached: process.platform !== 'win32',
       // Nothing writes precheck input; an open stdin pipe hangs commands that read to EOF.
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: env ? { ...process.env, ...env } : process.env,
+      env: childEnv,
       shell: true,
       windowsHide: true
     })
@@ -162,6 +175,7 @@ function spawnLocalPrecheck(
         return
       }
       settled = true
+      unsubscribeShutdown?.()
       if (timeout) {
         clearTimeout(timeout)
         timeout = null
@@ -189,6 +203,16 @@ function spawnLocalPrecheck(
     }
     const posixGroup =
       process.platform === 'win32' ? null : createPosixGroupTermination(child, () => undefined)
+
+    if (posixGroup) {
+      unsubscribeShutdown = onHostShutdown(() => {
+        // The host can exit before the timeout's SIGTERM grace period ends.
+        void signalProcessTree(child, 'SIGKILL')
+        if (!timedOut) {
+          settle(null, shutdownError)
+        }
+      })
+    }
 
     timeout = setTimeout(() => {
       timedOut = true
@@ -316,5 +340,10 @@ export async function runAutomationPrecheck(args: {
   if (args.target.type === 'ssh') {
     return await runSshPrecheck(args.precheck, args.target, args.signal)
   }
-  return await runLocalPrecheck(args.precheck, args.target, args.env)
+  const result = await runLocalPrecheck(args.precheck, args.target, args.env)
+  if (process.platform !== 'win32' && isHostShuttingDown()) {
+    // Leave the interrupted run for restart recovery instead of recording a precheck skip.
+    throw new AutomationDispatchCancelledError('Orca stopped before this automation could launch.')
+  }
+  return result
 }

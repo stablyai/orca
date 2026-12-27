@@ -59,13 +59,24 @@ function wordsOf(line: string): string {
   return line.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]/g, ' ')
 }
 
+// Splits JWTToken but not APIs. Read beside wordsOf, never instead: it breaks up APIkey and PAssword.
+function splitAcronyms(words: string): string {
+  return words.replace(/([A-Z])(?=[A-Z][a-z]{2})/g, '$1 ')
+}
+
+function namesSecret(line: string): boolean {
+  const words = wordsOf(line)
+  const acronymWords = splitAcronyms(words)
+  return SECRET_LINE.test(words) || (acronymWords !== words && SECRET_LINE.test(acronymWords))
+}
+
 function hasKeyShape(line: string): boolean {
   return SECRET_SHAPE.test(line) || FULL_LENGTH_KEY.test(line)
 }
 
 function looksSecret(line: string): boolean {
   // redactString is the log redactor; anything it would rewrite is a line to leave out.
-  return SECRET_LINE.test(wordsOf(line)) || hasKeyShape(line) || redactString(line) !== line
+  return namesSecret(line) || hasKeyShape(line) || redactString(line) !== line
 }
 
 type SecretRead = {
@@ -161,9 +172,8 @@ function hasSecretQueryParam(line: string): boolean {
     const queryText = word.slice(query + 1, urlEnd(word)).split('#')[0]
     // Decoded as a server reads them, so `%74oken=` is the `token` it is.
     for (const [name, value] of new URLSearchParams(queryText)) {
-      const words = wordsOf(name)
-        .toLowerCase()
-        .split(/[\s.]+/)
+      const joined = wordsOf(name)
+      const words = `${joined} ${splitAcronyms(joined)}`.toLowerCase().split(/[\s.]+/)
       if (value && words.some((part) => SECRET_PARAM_WORDS.has(part))) {
         return true
       }
@@ -203,8 +213,8 @@ const COMMAND_SEPARATORS = new Set(['|', '||', '&&', ';'])
 // run a download as surely as a pipe does.
 const FETCH_SUBSTITUTION =
   /(?:<\(|\$\(|\b(?:iex|invoke-expression)\s*\(+)\s*(?:curl|wget|irm|iwr|invoke-restmethod|invoke-webrequest)\b|\b(?:iex|invoke-expression)\s*\(+\s*new-object\b/i
-// Options whose value curl sends as the request body; `@file` makes that value a local file.
-const DATA_OPTION = /^(?:-d|--data(?:-binary|-raw|-urlencode|-ascii)?|--json)$/
+// Options where a leading `@` tells curl to read body data from a file.
+const DATA_OPTION = /^(?:-d|--data(?:-binary|-urlencode|-ascii)?|--json)$/
 const FORM_OPTION = /^(?:-F|--form)$/
 const UPLOAD_OPTION = /^(?:-T|--upload-file)$/
 // A quoted Windows path such as "C:\Program Files\sudo.exe": one word where it names the command, as a shell reads it.

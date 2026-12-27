@@ -1,6 +1,6 @@
 // A tools-file server entry's keys beyond the tools schema, kept across writes as they are; the
 // host MCP list keeps its own per-server fields there.
-import type { BotToolServer } from '../../../shared/bot-tools'
+import type { BotToolServer } from '#shared/bot-tools'
 
 const KNOWN_KEYS = ['name', 'url', 'transport', 'headers', 'credential', 'command', 'args', 'env']
 
