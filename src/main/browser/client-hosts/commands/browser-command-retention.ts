@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 
 type Command = BrowserClientHostCommandEvent['command']
 

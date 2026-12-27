@@ -7,8 +7,15 @@ import {
   fsStartDownloadedFile,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
+  runtimeEnvironmentTransportCall,
   type RuntimeRpcRequest
 } from '../runtime-file-client-test-harness'
+import { writeRuntimeFile } from '../mutations/runtime-file-mutation-client'
+import {
+  missingOrIdenticalPrecondition,
+  type FileWriteDiskPrecondition
+} from '#shared/file-write/file-write-disk-precondition'
+import { createCompatibleRuntimeStatusResponse } from '../../rpc/testing/runtime-compatibility-test-fixture'
 
 installRuntimeFileClientEnvironment()
 
@@ -172,5 +179,102 @@ describe('remote reads larger than one RPC reply', () => {
     await expect(readRuntimeFileContent(remote('report.html'))).rejects.toThrow(
       'Remote file read returned an invalid chunk'
     )
+  })
+})
+
+type SaveParams = { relativePath?: string; contentBase64?: string }
+
+function isSaveParams(params: unknown): params is SaveParams {
+  return (
+    typeof params === 'object' &&
+    params !== null &&
+    ('relativePath' in params || 'contentBase64' in params)
+  )
+}
+
+describe('remote saves larger than one RPC request', () => {
+  // A landed save shown as failed makes the next save a false "changed on disk" conflict. A save
+  // shown as landed that the host never wrote would lose the text.
+  it('keeps a staged save whose commit reply was lost only when the host holds the text', async () => {
+    const text = 'a line of saved text\n'.repeat(45_000)
+    const lost = fail('remote_runtime_unavailable', 'Remote Orca runtime closed the connection.')
+    /** The host takes begin and chunks; at the commit it may write the file, then answers `reply`. */
+    const save = (host: {
+      disk: string | Buffer
+      writes: boolean
+      reply: unknown
+      chunk?: unknown
+      content?: string
+      precondition?: FileWriteDiskPrecondition
+      recover?: boolean
+    }) => {
+      const staged: Buffer[] = []
+      serveRemoteFile('big.txt', { bytes: Buffer.from(host.disk) })
+      runtimeEnvironmentTransportCall.mockImplementation((request: RuntimeRpcRequest) => {
+        const params = isSaveParams(request.params) ? request.params : {}
+        if (request.method === 'status.get') {
+          return Promise.resolve(createCompatibleRuntimeStatusResponse())
+        }
+        if (request.method === 'files.saveBegin') {
+          return Promise.resolve(ok({ saveId: 'save-1' }))
+        }
+        if (request.method === 'files.saveChunk') {
+          staged.push(Buffer.from(params.contentBase64 ?? '', 'base64'))
+          return Promise.resolve(host.chunk ?? ok({}))
+        }
+        if (request.method === 'files.saveCommit') {
+          if (host.writes) {
+            serveRemoteFile('big.txt', { bytes: Buffer.concat(staged) })
+          }
+          return Promise.resolve(host.reply)
+        }
+        return params.relativePath === 'big.txt'
+          ? runtimeEnvironmentCall(request)
+          : Promise.resolve(fail('runtime_error', 'ENOENT'))
+      })
+      return writeRuntimeFile(
+        { target: remote('big.txt').target, worktreeId: 'wt-1', worktreePath: '/remote/repo' },
+        '/remote/repo/big.txt',
+        host.content ?? text,
+        undefined,
+        host.precondition,
+        undefined,
+        // Undo passes no options, so its step leaves them out to pin the default.
+        host.recover === false ? undefined : { recoverLostReply: true }
+      )
+    }
+
+    await expect(save({ disk: 'old', writes: true, reply: lost })).resolves.toEqual({ ok: true })
+    // Same length as the sent text, so only a content compare tells them apart.
+    const other = text.replace('saved', 'other')
+    await expect(save({ disk: other, writes: false, reply: lost })).rejects.toThrow(
+      'closed the connection'
+    )
+    await expect(
+      save({ disk: 'old', writes: true, reply: fail('runtime_error', 'EIO') })
+    ).rejects.toThrow('EIO')
+    await expect(save({ disk: text, writes: false, reply: lost, chunk: lost })).rejects.toThrow(
+      'closed the connection'
+    )
+    // The Explorer's Undo restores an entry: matching text from another writer must not count as
+    // its restore, or Redo would delete that writer's file.
+    await expect(
+      save({
+        disk: text,
+        writes: false,
+        reply: lost,
+        recover: false,
+        precondition: missingOrIdenticalPrecondition(text)
+      })
+    ).rejects.toThrow('closed the connection')
+    // A malformed byte decodes to U+FFFD and would match a sent U+FFFD; bytes are not proven.
+    await expect(
+      save({
+        disk: Buffer.concat([Buffer.from(text), Buffer.from([0xff])]),
+        writes: false,
+        reply: lost,
+        content: `${text}\uFFFD`
+      })
+    ).rejects.toThrow('closed the connection')
   })
 })

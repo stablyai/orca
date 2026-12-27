@@ -134,6 +134,7 @@
       "showDetails": "Details anzeigen",
       "loading": "Agentensitzungen werden geladen…",
       "showAllAgents": "Alle Agenten anzeigen",
+      "showAllSessions": "Alle Sitzungstypen anzeigen",
       "needsNewerOrca": "Der Agentenverlauf erfordert eine neuere Version.",
       "missingResumeId": "Dieser Sitzung fehlt eine ID zum Fortsetzen.",
       "noSearchResults": "Keine Sitzungen entsprechen der Suche.",
@@ -159,6 +160,8 @@
       "untitledSession": "Sitzung ohne Titel"
     },
     "sessionHistoryList": {
+      "orcaWorker": "Orca-Worker",
+      "subagent": "Unteragent",
       "messages_one": "{{count}} Nachricht",
       "messages_other": "{{count}} Nachrichten",
       "resumeSession": "Agentensitzung fortsetzen",
@@ -193,6 +196,10 @@
       "agents": "Agenten"
     },
     "filterSheet": {
+      "sessionType": "Sitzungstyp",
+      "allSessions": "Alle Sitzungen",
+      "mainSessions": "Nur Hauptsitzungen",
+      "subagents": "Nur Unteragenten",
       "title": "Filtern & sortieren",
       "activeLabel": "Filtern und sortieren, {{count}} aktiv",
       "reset": "Zurücksetzen",
@@ -701,7 +708,7 @@
       "compactionTokensAfter": "jetzt {{after}} Tokens",
       "idleCompaction": "Kontext im Leerlauf komprimiert",
       "automaticSwitchMoved": "Gewechselt zu {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} ist nicht angemeldet. Gewechselt zu {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} ist abgemeldet. Gewechselt zu {{to}}",
       "permissionNextMessage": "{{mode}} gilt ab deiner nächsten Nachricht. Stoppe diese Antwort, um den Modus sofort anzuwenden.",
       "permissionOwnNextMessage": "Die Einstellungen von {{agent}} gelten ab deiner nächsten Nachricht. Stoppe diese Antwort, um sie sofort anzuwenden.",
       "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}.",
@@ -798,7 +805,11 @@
       "couldNotSend": "Senden fehlgeschlagen",
       "couldNotSendRetryAfterTurn": "Senden fehlgeschlagen · Nach diesem Durchgang erneut versuchen",
       "sendFailedWaitForAgent": "Senden fehlgeschlagen – tippe auf „Senden“, um es erneut zu versuchen, sobald der Agent fertig ist",
-      "stoppedBeforeSent": "Vor dem Senden gestoppt"
+      "stoppedBeforeSent": "Vor dem Senden gestoppt",
+      "stopCommands": "Alle Befehle stoppen, um zu {{agent}} zu wechseln",
+      "stopCommandsTitle": "Alle Hintergrundbefehle von {{from}} stoppen, damit dieser Chat zu {{agent}} wechseln kann?",
+      "stopCommandsWarning": "Dies umfasst alle Befehle, die ausgeführt werden, während Codex die Anfrage bearbeitet, auch solche, die nach deiner Bestätigung gestartet werden. Entwicklungsserver können stoppen und starten nicht von selbst neu. Deine Nachricht bleibt in der Warteschlange.",
+      "stopCommandsConfirm": "Alle Befehle stoppen"
     },
     "offlineQueue": {
       "failed": "Nicht gesendet – zum erneuten Versuch auf Senden tippen",
@@ -8616,6 +8627,7 @@
       "sent": "„{{answer}}“ gesendet",
       "answer": "Antworten…",
       "changed": "Es hat sich geändert, bevor deine Antwort ankam. Sieh es dir noch einmal an.",
+      "outsideSandbox": "Läuft außerhalb der Sandbox",
       "alreadySent": "Es wurde bereits gesendet.",
       "questionWithCount": "{{question}} · {{count}} Fragen"
     },

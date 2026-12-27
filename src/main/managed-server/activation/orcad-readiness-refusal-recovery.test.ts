@@ -7,6 +7,8 @@ import type * as InstallLockModule from '../install/remote-install-lock'
 import { RemoteInstallLockBusyError } from '../install/remote-install-lock'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { FakeOrcadHost, NEW, OLD } from './orcad-activation-host-test-harness'
+import { noteOrcadFailedStart, readOrcadHeldBuild } from './orcad-failed-starts'
+import { finishAnsweringOrcadUpdate } from './orcad-answering-update-finish'
 import { recoverInterruptedOrcadActivation } from './orcad-activation-recovery'
 import { serializeOrcadActivationTransaction } from './orcad-activation-transaction'
 import {
@@ -174,6 +176,7 @@ it.each([
     expect(now - START).toBe(observed)
     expect([...host.alive]).toEqual([OLD])
     expect(JSON.parse(host.runtimeFallback ?? '')).toMatchObject({ failed: { bun: HUNG } })
+    expect(host.failedStarts).toBeNull()
     expect(host.fence).toBe(false)
   }
 )
@@ -193,4 +196,89 @@ it('keeps a slow start that becomes ready during the wait', async () => {
   })
   expect(recovered).toMatchObject({ resolution: 'committed', activeVersion: HUNG })
   expect([...host.alive]).toEqual([HUNG])
+})
+
+it('finishes an answering update without stopping or starting a server', async () => {
+  const host = interruptedStart()
+  host.hung.clear()
+  expect(await finishAnsweringOrcadUpdate(slot)).toBe(true)
+  expect(host.activeVersion()).toBe(HUNG)
+  expect([host.journal, host.fence]).toEqual([null, false])
+  expect([...host.alive]).toEqual([HUNG])
+  expect(host.commands.filter((command) => /kill -(TERM|KILL)|nohup/u.test(command))).toEqual([])
+})
+
+it.each([
+  ['another desktop holds the lock', (host: FakeOrcadHost) => (host.fenceFresh = true)],
+  ['the new server is not ready', (host: FakeOrcadHost) => host.hung.add(HUNG)],
+  ['the old server still runs', (host: FakeOrcadHost) => host.alive.add(OLD)],
+  [
+    'the new server stopped before the lock was taken',
+    (host: FakeOrcadHost) => {
+      const acquire = host.acquireFence.bind(host)
+      host.acquireFence = (options) => {
+        host.alive.clear()
+        return acquire(options)
+      }
+    }
+  ]
+])('leaves an unfinished update alone when %s', async (_name, arrange) => {
+  const host = interruptedStart()
+  host.hung.clear()
+  arrange(host)
+  expect(await finishAnsweringOrcadUpdate(slot)).toBe(false)
+  expect([host.activeVersion(), host.fence]).toEqual([OLD, true])
+  expect(host.journal).toContain('snapshot-captured')
+})
+
+it('still finishes after the link drops at any step of finishing', async () => {
+  const arrange = (): FakeOrcadHost => {
+    const host = interruptedStart()
+    host.hung.clear()
+    return host
+  }
+  const whole = arrange()
+  await finishAnsweringOrcadUpdate(slot)
+  expect(whole.mutations).toBeGreaterThan(2)
+  for (let step = 1; step <= whole.mutations; step += 1) {
+    for (const mode of ['before', 'after'] as const) {
+      const host = arrange()
+      host.crashAt = step
+      host.crashMode = mode
+      await finishAnsweringOrcadUpdate(slot).catch(() => {})
+      // The journal goes only once the record names the new server.
+      expect(host.journal !== null || host.activeVersion() === HUNG).toBe(true)
+      host.fenceFresh = false
+      await finishAnsweringOrcadUpdate(slot)
+      expect([host.activeVersion(), host.journal, host.fence, ...host.alive]).toEqual([
+        HUNG,
+        null,
+        false,
+        HUNG
+      ])
+    }
+  }
+})
+
+it('holds a Node build back after two updates it never became ready in, and keeps an older rollback mark', async () => {
+  const older = '0.1.9+dd01dd01dd01'
+  const first = interruptedStart()
+  first.processAge = 400
+  first.record = JSON.stringify({ ...JSON.parse(first.record ?? ''), rolledBackFrom: older })
+  await recoverInterruptedOrcadActivation(slot)
+  expect(JSON.parse(first.failedStarts ?? '')).toMatchObject({ build: HUNG, count: 1 })
+  // An update already counted is not counted again.
+  const [transactionId, reason] = ['8410e076-1e4d-4010-ac88-a366563df21d', 'never ready']
+  await noteOrcadFailedStart(slot, { transactionId, build: HUNG, reason })
+  expect(await readOrcadHeldBuild(slot, HUNG)).toBeNull()
+  expect(JSON.parse(first.record ?? '')).toMatchObject({ active: OLD, rolledBackFrom: older })
+
+  await noteOrcadFailedStart(slot, { transactionId: 'second', build: HUNG, reason })
+  expect(await readOrcadHeldBuild(slot, HUNG)).toEqual({ held: 'start-failed', reason })
+  expect(await readOrcadHeldBuild(slot, older)).toEqual({ held: 'rolled-back' })
+  expect(JSON.parse(first.record ?? '')).toMatchObject({ active: OLD, rolledBackFrom: HUNG })
+
+  await noteOrcadFailedStart(slot, { transactionId: 'third', build: NEW, reason })
+  expect(await readOrcadHeldBuild(slot, NEW)).toBeNull()
+  expect(await readOrcadHeldBuild(slot, HUNG)).toEqual({ held: 'rolled-back' })
 })

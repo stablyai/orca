@@ -1,6 +1,6 @@
 import { BranchSwitchCollisionError, validateNewBranchName } from './branch-switch-target'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import type { GitCommitActionResult } from '../../../../shared/git/commands/git-commit-action'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
+import type { GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 import { withCheckoutLock } from './branch-switch'
 import {
   gitOptionsForWorktree,
