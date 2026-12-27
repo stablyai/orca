@@ -419,11 +419,21 @@ describe('persistent profile state write worker', () => {
       context.skip()
     }
 
+    const restoreWritable = (): void => {
+      for (const path of [f.path, `${f.path}-wal`, `${f.path}-shm`]) {
+        if (existsSync(path)) {
+          chmodSync(path, 0o644)
+        }
+      }
+    }
     const client = clientFor(f.initialization)
     try {
       await client.ready
-      // Keep the file read-only across the first save after POSIX open hardening.
+      // Keep the file read-only across two failed saves after POSIX open hardening.
       chmodSync(f.path, 0o444)
+      await expect(
+        client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
+      ).rejects.toMatchObject({ code: 'profile-state-write-failed' })
       await expect(
         client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
       ).rejects.toMatchObject({ code: 'profile-state-write-failed' })
@@ -434,7 +444,7 @@ describe('persistent profile state write worker', () => {
         readOnlyCheck.db.close()
       }
 
-      chmodSync(f.path, 0o644)
+      restoreWritable()
       expect(
         await client.writeSerializedDomains([{ domain: 'settings', payload: '{"theme":"light"}' }])
       ).toBe(2)
@@ -448,7 +458,7 @@ describe('persistent profile state write worker', () => {
         finalCheck.db.close()
       }
     } finally {
-      chmodSync(f.path, 0o644)
+      restoreWritable()
     }
   })
 })

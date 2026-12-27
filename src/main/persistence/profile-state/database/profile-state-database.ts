@@ -26,14 +26,14 @@ export type OpenProfileStateDatabase = {
   profileId: string
 }
 
-export type OpenProfileStateDatabaseOptions = {
-  verifyIntegrity?: boolean
+export type OpenWritableProfileStateDatabaseOptions = {
+  probeWrite?: boolean
 }
 
 export function openWritableProfileStateDatabase(
   databasePath: string,
   profileId: string,
-  options?: OpenProfileStateDatabaseOptions
+  options?: OpenWritableProfileStateDatabaseOptions
 ): OpenProfileStateDatabase {
   mkdirSync(dirname(databasePath), { recursive: true })
   const opened = openProfileStateDatabase(databasePath, profileId, options)
@@ -51,7 +51,7 @@ export function openWritableProfileStateDatabase(
 export function openProfileStateDatabase(
   dbPath: string,
   profileId: string,
-  { verifyIntegrity = true }: OpenProfileStateDatabaseOptions = {}
+  { probeWrite = false }: OpenWritableProfileStateDatabaseOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -70,9 +70,10 @@ export function openProfileStateDatabase(
   let transferred = false
   try {
     const storedVersion = profileStatePragmaNumber(probe, 'user_version')
-    if (verifyIntegrity || storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
-      verifyProfileStateIntegrity(probe)
+    if (probeWrite && storedVersion === PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      probe.exec('UPDATE profile_state_meta SET value = value WHERE 0')
     }
+    verifyProfileStateIntegrity(probe)
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       probe.close()
       transferred = true
@@ -128,11 +129,15 @@ export function openProfileStateDatabase(
   }
 }
 
+export type OpenProfileStateDatabaseReadOnlyOptions = {
+  verifyIntegrity?: boolean
+}
+
 /** No migrations or journal changes; GC must fail closed when an authoritative database cannot be read. */
 export function openProfileStateDatabaseReadOnly(
   dbPath: string,
   profileId: string,
-  { verifyIntegrity = true }: OpenProfileStateDatabaseOptions = {}
+  { verifyIntegrity = true }: OpenProfileStateDatabaseReadOnlyOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')

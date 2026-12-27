@@ -14,9 +14,9 @@ import {
 import { readProfileStateRevision } from './database/profile-state-revision'
 import {
   openWritableProfileStateDatabase,
-  openProfileStateDatabaseReadOnly,
-  type OpenProfileStateDatabaseOptions
+  openProfileStateDatabaseReadOnly
 } from './database/profile-state-database'
+import { ProfileStateDatabaseOpenError } from './database/profile-state-database-errors'
 import {
   writeProfileStateDomains,
   type ProfileStateDomainTransaction
@@ -43,6 +43,7 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
   private retired = false
   private observedRevision: number | undefined
   private writableDatabase: ReturnType<typeof openWritableProfileStateDatabase> | undefined
+  private probeWriteOnOpen = false
   private backupRotation: ProfileStateBackupRotation | undefined
   private backupsStopped = false
 
@@ -322,23 +323,39 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       if (!isSqliteReadOnly(error) || !this.writableDatabase) {
         throw error
       }
+      this.probeWriteOnOpen = true
       const stale = this.writableDatabase
       this.writableDatabase = undefined
       stale.db.close()
-      // The replaced connection was already integrity-checked when this authority opened it.
-      return write(this.openWritableDatabase({ verifyIntegrity: false }))
+      return write(this.openWritableDatabase())
     }
   }
 
-  private openWritableDatabase(
-    options?: OpenProfileStateDatabaseOptions
-  ): NonNullable<ProfileStateSqliteAuthority['writableDatabase']> {
+  private openWritableDatabase(): NonNullable<ProfileStateSqliteAuthority['writableDatabase']> {
     this.assertActive()
     if (!this.writableDatabase) {
-      const opened = openWritableProfileStateDatabase(this.databasePath, this.profileId, options)
+      const probeWrite = this.probeWriteOnOpen
+      let opened: ReturnType<typeof openWritableProfileStateDatabase>
+      try {
+        opened = openWritableProfileStateDatabase(
+          this.databasePath,
+          this.profileId,
+          probeWrite ? { probeWrite: true } : undefined
+        )
+      } catch (error) {
+        if (
+          probeWrite &&
+          error instanceof ProfileStateDatabaseOpenError &&
+          isSqliteReadOnly(error.cause)
+        ) {
+          throw error.cause
+        }
+        throw error
+      }
       try {
         ensureProfileStateAuthorityMarker(this.databasePath)
         this.writableDatabase = opened
+        this.probeWriteOnOpen = false
       } catch (error) {
         opened.db.close()
         throw error
