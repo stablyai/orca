@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FILE_INVENTORY_MAX_PATH_BYTES } from '../file-listing/file-inventory-budget'
+import { FILE_INVENTORY_MAX_PATH_BYTES } from './file-inventory-budget'
 import { RipgrepFilenameDecoder } from './ripgrep-filename-decoder'
 
 describe('ripgrep filename decoding', () => {

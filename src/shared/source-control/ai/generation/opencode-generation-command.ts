@@ -2,9 +2,9 @@ import {
   generationOptionTokens,
   generationArgumentText,
   type GenerationArgument
-} from '../../source-control/ai/generation/generation-argument'
-import { findOptionOccurrence } from '../../cli/command-option-occurrence'
-import type { CommitMessagePlan } from '../../source-control/ai/generation/commit-message-plan'
+} from './generation-argument'
+import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
+import type { CommitMessagePlan } from './commit-message-plan'
 
 export function isDirectOpenCodeGenerationCommand(binary: string, prefixArgs: string[]): boolean {
   return /(?:^|[\\/])opencode2?(?:\.(?:cmd|exe))?$/i.test(binary) && !prefixArgs.includes('--')
