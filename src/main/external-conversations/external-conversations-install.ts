@@ -66,15 +66,19 @@ export function installExternalConversations(
     getExistingOrchestrationDb: BotConversationActsForSources['getExistingOrchestrationDb']
     listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
     showAutomation: BotConversationActsForSources['showAutomation']
-    parts: { events: Pick<RuntimeEvents, 'onWorktreeLifecycle'> }
+    parts: {
+      events: Pick<RuntimeEvents, 'onWorktreeLifecycle'>
+      chats: {
+        /** Settles once this start continued what the last run cut, naming what it did not. */
+        structuredAgentSessionLaunchContinuation: {
+          continued: Promise<{ cutByLastRun: ReadonlySet<string> }>
+        }
+      }
+    }
     agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'>
     onConversationLinked?: () => void
     onConversationUnlinked?: (dropped: UnlinkedConversation) => void
     ensureStructuredAgentSessionHost?: () => Promise<unknown>
-    /** Settles once this start continued what the last run cut, naming what it did not. */
-    structuredAgentSessionLaunchContinuation?: {
-      continued: Promise<{ cutByLastRun: ReadonlySet<string> }>
-    }
     getConnectorCloud?: () =>
       | (SlackMirrorCloud & {
           refResolver(): ConnectorRefResolver | null
@@ -196,7 +200,7 @@ export function installExternalConversations(
     replyOutbox = connectorReplyOutbox(store, runtime, seam.signal)
     endRestartCutTurns(
       store,
-      runtime.structuredAgentSessionLaunchContinuation,
+      runtime.parts.chats.structuredAgentSessionLaunchContinuation,
       seam.signal,
       restartCuts.tell
     )
@@ -220,7 +224,9 @@ function connectorReplyOutbox(
     getConnectorCloud?: () => { repliesFilled(): void } | null
     telegramHost?: { repliesFilled(): void } | null
     larkHost?: { repliesFilled(): void; placeNames?: { resolve: LarkPlaceNameResolver } } | null
-    structuredAgentSessionLaunchContinuation?: { continued: Promise<unknown> }
+    parts: {
+      chats: { structuredAgentSessionLaunchContinuation: { continued: Promise<unknown> } }
+    }
   },
   signal: AbortSignal
 ) {
@@ -255,9 +261,7 @@ function connectorReplyOutbox(
     usageLimitDisposition,
     retrySending: retry.sending,
     // This start's own continuations of restart cuts claim first; whatever they left closes then.
-    ...(runtime.structuredAgentSessionLaunchContinuation
-      ? { continuationsSettled: runtime.structuredAgentSessionLaunchContinuation.continued }
-      : {})
+    continuationsSettled: runtime.parts.chats.structuredAgentSessionLaunchContinuation.continued
   })
   settleWith(recovery)
   setConnectorClaimSource((sessionId, cut) => recovery.claimFor(sessionId, cut, store))
