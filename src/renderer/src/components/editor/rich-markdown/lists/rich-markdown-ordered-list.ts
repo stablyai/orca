@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import { OrderedList } from '@tiptap/extension-list'
 import { Plugin } from '@tiptap/pm/state'
+import { getRichMarkdownPastedText } from '../clipboard/rich-markdown-copied-text'
 import { ORDERED_LIST_MARKER_PATTERN } from './rich-markdown-ordered-list-lines'
 import { tokenizeRichMarkdownOrderedList } from './rich-markdown-ordered-list-tokenizer'
 
@@ -54,8 +55,9 @@ export const RichMarkdownOrderedList = OrderedList.extend({
           ...plugin.spec.props,
           // Why: upstream also turns pasted "a." and "iv." lines into a list, which would save as "1."
           handlePaste(view, event, slice) {
-            const lines = event.clipboardData?.getData('text/plain').split('\n') ?? []
-            return lines.every((line) => !line.trim() || NUMBERED_LINE.test(line))
+            const text = event.clipboardData?.getData('text/plain') ?? ''
+            return getRichMarkdownPastedText(text) === text &&
+              text.split('\n').every((line) => !line.trim() || NUMBERED_LINE.test(line))
               ? handlePaste.call(plugin, view, event, slice)
               : false
           }

@@ -1,5 +1,6 @@
 import type { Editor } from '@tiptap/react'
 import { escapeRegex } from '../../../../../../shared/text/regex-escaping'
+import { getRichMarkdownPastedText } from './rich-markdown-copied-text'
 
 const WINDOWS_PATH_ROOT = /(?:[A-Za-z]:[\\/]+|\\\\[^\s\\/:*?"<>|]+\\+)/
 // Separator runs cover escaped paths; spaced folders must be backslash-delimited so "C:\App and lib/README.md" stays rich.
@@ -65,7 +66,7 @@ export function handleRichMarkdownTerminalPathPaste(
     return false
   }
 
-  const plainText = readClipboardText(event, 'text/plain')
+  const plainText = getRichMarkdownPastedText(readClipboardText(event, 'text/plain'))
   if (!plainText) {
     return false
   }

@@ -23,7 +23,7 @@ const GFM_AUTOLINK_START = /^(?:[a-z][a-z0-9+-]*:|www\.)/i
 const EMAIL_ADDRESS = /^[^\s@/]+@[^\s@/]+$/
 
 // Linkify links any name ending in a TLD (README.md, lib.rs); GFM needs a scheme, www. or an email.
-function isGfmAutolinkText(text: string): boolean {
+export function isGfmAutolinkText(text: string): boolean {
   return GFM_AUTOLINK_START.test(text) || EMAIL_ADDRESS.test(text)
 }
 

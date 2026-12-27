@@ -1,4 +1,6 @@
 import { Markdown } from '@tiptap/markdown'
+import { Plugin } from '@tiptap/pm/state'
+import { getRichMarkdownPastedText } from '../clipboard/rich-markdown-copied-text'
 import { registerRichMarkdownBlockSource } from '../document/rich-markdown-source-blocks'
 import { preserveLiteralMarkdownSource } from '../document/rich-markdown-literal-serialization'
 import { preserveLiteralProseEntities } from './rich-markdown-prose-entities'
@@ -16,6 +18,17 @@ export const RichMarkdownExtension = Markdown.extend({
     ) {
       this.editor.options.content = this.editor.schema.topNodeType.createAndFill()!.toJSON()
     }
+  },
+  addProseMirrorPlugins() {
+    return [
+      ...(this.parent?.() ?? []),
+      new Plugin({
+        props: {
+          // A code block cannot take empty text.
+          transformPastedText: (text) => getRichMarkdownPastedText(text) || text
+        }
+      })
+    ]
   }
 })
 

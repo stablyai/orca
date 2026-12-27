@@ -86,12 +86,12 @@ export function handleRichMarkdownCut(view: EditorView, event: ClipboardEvent): 
   }
   event.preventDefault()
 
-  const slice = view.state.doc.slice($from.before(cutDepth), $from.after(cutDepth))
-  if (!writeRichMarkdownSliceToClipboard(event.clipboardData, view, slice, text)) {
+  const range = { from: $from.before(cutDepth), to: $from.after(cutDepth) }
+  if (!writeRichMarkdownSliceToClipboard(event.clipboardData, view, range, text)) {
     return true
   }
 
-  deleteBlockAndRestoreSelection(view, $from.before(cutDepth), $from.after(cutDepth))
+  deleteBlockAndRestoreSelection(view, range.from, range.to)
 
   return true
 }
