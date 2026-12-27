@@ -4,6 +4,7 @@ import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { isDescendantOrEqualExact } from './filesystem-path-containment'
 import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { WATCHER_IGNORE_DIRS } from '#shared/file-watch/watcher-ignore-dirs'
 import { setBoundedMapEntry } from '../../runtime/repositories/remote-fetch-cache'
 
@@ -13,6 +14,8 @@ const LINKED_FOLDER_WATCH_MAX_SCAN_MS = 2_000
 const linkedFolderScanSlot = new PrioritySemaphore(1)
 const LINKED_FOLDER_ANSWERS_MAX = 1_000
 const lastAnswerByLink = new Map<string, { target: string; small: boolean }>()
+// Folders a watch cannot read either, so they leave a scan complete.
+const UNWATCHABLE_FOLDER_CODES = new Set(['EACCES', 'EPERM', 'ENOENT'])
 
 /**
  * Whether a recursive watch on the linked folder at `linkPath` starts quickly. All local watches share one child process,
@@ -49,42 +52,53 @@ async function isSmallLinkTarget(link: string, onlyIfRepointed: boolean): Promis
   const target = await realpath(link).catch(() => null)
   if (target === null) {
     lastAnswerByLink.delete(link)
-    return isSmallFolder(link)
+    return (await scanFolderSize(link)).small
   }
   const last = lastAnswerByLink.get(link)
   if (onlyIfRepointed && last?.target === target) {
     return last.small
   }
   // Why the target: a link repointed during the scan must not store the new folder's size under the old one.
-  const small = await isSmallFolder(target)
-  setBoundedMapEntry(lastAnswerByLink, link, { target, small }, LINKED_FOLDER_ANSWERS_MAX)
+  const { small, complete } = await scanFolderSize(target)
+  if (complete) {
+    setBoundedMapEntry(lastAnswerByLink, link, { target, small }, LINKED_FOLDER_ANSWERS_MAX)
+  } else {
+    lastAnswerByLink.delete(link)
+  }
   return small
 }
 
-async function isSmallFolder(rootFolder: string): Promise<boolean> {
+/** `complete` is false when a slow disk or a passing read error decided the answer, so a later scan may differ. */
+async function scanFolderSize(rootFolder: string): Promise<{ small: boolean; complete: boolean }> {
   const deadline = performance.now() + LINKED_FOLDER_WATCH_MAX_SCAN_MS
   let entries = 0
+  let complete = true
   const folders = [rootFolder]
   for (const folder of folders) {
     if (performance.now() > deadline) {
-      return false
+      return { small: false, complete: false }
     }
     try {
       // Why opendir: the limits must also bound the read of one huge flat folder.
       for await (const child of await opendir(windowsFsPath(folder), { bufferSize: 256 })) {
         entries += 1
-        if (entries > LINKED_FOLDER_WATCH_MAX_ENTRIES || performance.now() > deadline) {
-          return false
+        if (entries > LINKED_FOLDER_WATCH_MAX_ENTRIES) {
+          return { small: false, complete: true }
+        }
+        if (performance.now() > deadline) {
+          return { small: false, complete: false }
         }
         if (child.isDirectory() && !WATCHER_IGNORE_DIRS.includes(child.name)) {
           folders.push(join(folder, child.name))
         }
       }
-    } catch {
+    } catch (error) {
       // An unreadable folder adds nothing to the scan.
+      complete &&= UNWATCHABLE_FOLDER_CODES.has(errnoCodeOrUnknown(error))
     }
   }
-  return performance.now() <= deadline
+  const inTime = performance.now() <= deadline
+  return { small: inTime, complete: complete && inTime }
 }
 
 /** The first or deepest component strictly below `rootPath` on the way to `targetPath` that is a symlink or junction, or null. */

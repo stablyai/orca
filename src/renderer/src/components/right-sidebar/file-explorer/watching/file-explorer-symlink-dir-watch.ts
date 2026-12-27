@@ -30,9 +30,9 @@ export function selectExpandedSymlinkDirPaths(
 /** Lists the expanded links small enough for their own watch, and asks again when a change may have repointed one. */
 class ExpandedLinkChecks {
   private links: readonly { path: string; key: string }[] = []
-  /** Null until first answered. */
-  private readonly watchable = new Map<string, boolean | null>()
-  private readonly due = new Set<string>()
+  private readonly watchable = new Map<string, boolean>()
+  /** Links to ask about; true when only a new target needs a scan, false for a just expanded link. */
+  private readonly due = new Map<string, boolean>()
   private asking = false
   private disposed = false
 
@@ -52,8 +52,8 @@ class ExpandedLinkChecks {
     }
     for (const path of paths) {
       if (!this.watchable.has(path)) {
-        this.watchable.set(path, null)
-        this.due.add(path)
+        this.watchable.set(path, false)
+        this.due.set(path, false)
       }
     }
     this.publish()
@@ -74,7 +74,7 @@ class ExpandedLinkChecks {
           this.watchable.set(link.path, false)
           this.publish()
         } else if (link.key === key || link.key.startsWith(below)) {
-          this.due.add(link.path)
+          this.due.set(link.path, this.due.get(link.path) ?? true)
         }
       }
     }
@@ -93,14 +93,10 @@ class ExpandedLinkChecks {
     }
     this.asking = true
     // Also visits links that become due during the loop.
-    for (const path of this.due) {
+    for (const [path, onlyIfRepointed] of this.due) {
       this.due.delete(path)
       const answer = await window.api.fs
-        .canWatchLinkedFolder({
-          rootPath: this.rootPath,
-          path,
-          onlyIfRepointed: this.watchable.get(path) !== null
-        })
+        .canWatchLinkedFolder({ rootPath: this.rootPath, path, onlyIfRepointed })
         .catch(() => false)
       if (this.disposed) {
         return
