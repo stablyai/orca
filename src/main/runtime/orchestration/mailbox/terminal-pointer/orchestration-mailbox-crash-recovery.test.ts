@@ -46,14 +46,13 @@ vi.mock('electron', () => ({
 }))
 
 const processTable = vi.hoisted((): { rows: ProcessTableRow[] } => ({ rows: [] }))
-vi.mock(
-  '#shared/agent-hook-listener/presence/tmux-host-attachment-probe',
-  async (importOriginal) => ({
-    ...(await importOriginal<object>()),
-    readSelectedRows: async (pids: readonly number[]) =>
-      processTable.rows.filter((row) => pids.includes(row.pid))
-  })
-)
+vi.mock('../../../../pty/process-retirement/terminal-process-rows', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readTerminalProcessRows: async (rootPid: number) => {
+    const root = processTable.rows.find((row) => row.pid === rootPid)
+    return root ? processTable.rows.filter((row) => row.tty === root.tty) : null
+  }
+}))
 
 describe('orchestration mailbox crash recovery', () => {
   afterEach(() => {
@@ -221,18 +220,18 @@ const CLAUDE_PID = 200
 const OTHER_PID = 300
 const CLAUDE_STARTED = 'Sat Jan 2 10:00:00 2027'
 
-type Process = { pid: number; ppid?: number; stat?: string; startTime?: string; command: string }
+type Process = Partial<ProcessTableRow> & { pid: number; command: string }
 
-/** Each process leads its own job, as an interactive shell starts them; `front` holds the terminal. */
+/** Each process leads its own job unless it says otherwise; `front` holds the terminal. */
 function paneProcesses(front: number, processes: readonly Process[]): ProcessTableRow[] {
   return [{ pid: SHELL_PID, ppid: 1, command: '-zsh' }, ...processes].map((row: Process) => ({
     ppid: SHELL_PID,
     stat: 'S',
     startTime: 'Sat Jan 2 09:00:00 2027',
-    ...row,
     pgid: row.pid,
     tpgid: front,
-    tty: 'ttys001'
+    tty: 'ttys001',
+    ...row
   }))
 }
 
@@ -243,7 +242,7 @@ const claude = (command: string): Process => ({
 })
 
 /** A Claude whose hooks named its process, in the second pane; names and jobs come from `processTable`. */
-async function hookedClaudePane() {
+async function hookedClaudePane(hooksReported = true) {
   const db = new OrchestrationDb(':memory:')
   const front = () => {
     const group = processTable.rows[0].tpgid!
@@ -258,7 +257,7 @@ async function hookedClaudePane() {
     platform: process.platform === 'linux' ? ('linux' as const) : ('darwin' as const),
     startTime: CLAUDE_STARTED
   }
-  const hooked = (paneKey: string) => paneKey.startsWith(`${SECOND_TAB_ID}:`)
+  const hooked = (paneKey: string) => hooksReported && paneKey.startsWith(`${SECOND_TAB_ID}:`)
   const { runtime, write } = await createRuntime(db, {
     rootProcessId: SHELL_PID,
     foregroundProcess: async () => front().processName,
@@ -437,6 +436,28 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
     ['vim over a stopped Claude', OTHER_PID, [stopped, vim]],
     ['vim over a Claude left in the background', OTHER_PID, [running, vim]],
     [
+      'an editor whose own terminal runs the Claude behind a file',
+      OTHER_PID,
+      [
+        { pid: OTHER_PID, command: 'nvim notes.md' },
+        { ...running, ppid: OTHER_PID, tpgid: CLAUDE_PID, tty: 'ttys002' }
+      ]
+    ],
+    ['a one-shot Claude', CLAUDE_PID, [claude("company-ai don't stop -p")]],
+    [
+      'a pager beside a Claude',
+      CLAUDE_PID,
+      [running, { pid: OTHER_PID, pgid: CLAUDE_PID, command: 'less' }]
+    ],
+    [
+      'an editor that runs the Claude in its own job',
+      OTHER_PID,
+      [
+        { pid: OTHER_PID, command: 'nvim notes.md' },
+        { ...running, ppid: OTHER_PID, pgid: OTHER_PID }
+      ]
+    ],
+    [
       "another program that reuses its Claude's process number",
       CLAUDE_PID,
       [{ ...running, startTime: 'Sat Jan 2 11:00:00 2027' }]
@@ -452,6 +473,31 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
     expect(pane.write).not.toHaveBeenCalled()
     pane.db.close()
   })
+
+  // Orca trusts no hook record right after a restart, so only the installer's own file name counts.
+  it.each([
+    ['/Users/me/.local/share/claude/versions/2.1.358 --verbose', true],
+    ['/Users/me/.local/share/claude/versions/2.1.358 mcp serve', false],
+    ['/tmp/claude/versions/2.1.358-debug.sh', false],
+    ['/opt/tool/versions/2.1.358', false]
+  ])(
+    'takes a task without a hook record only from a Claude version file: %s',
+    async (command, ok) => {
+      const pane = await hookedClaudePane(false)
+      processTable.rows = paneProcesses(CLAUDE_PID, [
+        claude(command),
+        { pid: OTHER_PID, ppid: CLAUDE_PID, pgid: CLAUDE_PID, command: 'node helper.js' }
+      ])
+      vi.spyOn(pane.runtime.parts.ptyHost.ptyController!, 'getForegroundProcess').mockResolvedValue(
+        '2.1.358'
+      )
+      await pane.print('\x1b]0;Login page\x07')
+      expect(await pane.start('Fix the logout page')).toMatchObject({ ok })
+      // Without a turn report an accepted brief waits for the agent, so nothing is typed yet.
+      expect(pane.write).not.toHaveBeenCalled()
+      pane.db.close()
+    }
+  )
 })
 
 function dispatchIdOf(result: unknown): string {

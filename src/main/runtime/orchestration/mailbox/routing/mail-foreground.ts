@@ -15,6 +15,8 @@ import {
   readPaneFrontEvidence,
   type PaneFrontEvidence
 } from '../../../terminal/wait/pane-front-evidence'
+import { claudeHoldsTerminal } from '../../../terminal/lifecycle/terminal-foreground-group'
+import { readTerminalProcessRows } from '../../../../pty/process-retirement/terminal-process-rows'
 import { isScreenIdleRefused } from '../../../terminal/wait/statusless-agent-mail-readiness'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
@@ -172,14 +174,23 @@ export class MailForeground {
     }
   }
 
-  /** The exact process the pane's agent hooks named still runs in front, whatever its command line says. */
-  async isHookOwnerInFront(ptyId: string): Promise<boolean> {
-    const pty = this.host.getPty(ptyId)
-    const owner = pty && this.readHookOwner(ptyId)
+  /** A Claude its command line does not name: the exact process its hooks named, or its version file. */
+  async isClaudeInFront(ptyId: string, foregroundName: string): Promise<boolean> {
+    const incarnationId = this.host.getPty(ptyId)?.incarnationId
+    const owner = this.readHookOwner(ptyId)
+    if (!incarnationId || (owner ? owner.agent !== 'claude' : !/^[\d.]+$/.test(foregroundName))) {
+      return false
+    }
+    const rootPid = await readLocalPtyRootPid(this.host.getPtyController(), ptyId, incarnationId)
+    const rows = rootPid ? await readTerminalProcessRows(rootPid) : null
     return (
-      !!owner &&
-      (await this.host.readLaunchedAgentForeground(ptyId, owner.agent)) === 'agent' &&
-      (await this.readHookOwnerFront(ptyId, pty.incarnationId ?? undefined, owner)) === 'in-front'
+      !!rootPid &&
+      !!rows &&
+      claudeHoldsTerminal(rows, rootPid, owner?.process.pid) &&
+      // Asked after the read: still alive with its start time, so the rows showed this very process.
+      (!owner ||
+        ((await this.hooks.checkPresence(owner.paneKey)) === 'live' &&
+          this.readHookOwner(ptyId)?.process.pid === owner.process.pid))
     )
   }
 

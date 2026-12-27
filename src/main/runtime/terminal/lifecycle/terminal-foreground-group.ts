@@ -3,8 +3,11 @@ import {
   unreadableArgvName,
   type ProcessTableRow
 } from '../../../../shared/process-observation/tables/process-table-snapshot'
+import { classifyClaudeArgv } from '#shared/agent-status/title/claude-cli-argv-classification'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+
+const CLAUDE_VERSION_FILE_RE = /^(?:\S*\/)?claude\/versions\/\d+\.\d+\.\d+(?:\s|$)/
 
 function isShellCommand(command: string): boolean {
   const executable = command.trim().split(/\s+/, 1)[0]?.replace(/^-/, '') ?? ''
@@ -39,4 +42,24 @@ export function judgeTerminalForeground(
   )
     ? 'agent'
     : 'shell'
+}
+
+/** Whether an interactive Claude, `hookedPid` or else its installer's version file, started the job in front.
+ *  Everything else in that job must be its child: a pager beside it or a program around it could take the input. */
+export function claudeHoldsTerminal(
+  rows: readonly ProcessTableRow[],
+  rootPid: number,
+  hookedPid: number | undefined
+): boolean {
+  const group = rows.find((row) => row.pid === rootPid)?.tpgid
+  const front = rows.filter((row) => row.pgid === group)
+  const claude = front.find((row) =>
+    hookedPid ? row.pid === hookedPid : CLAUDE_VERSION_FILE_RE.test(row.command)
+  )
+  return (
+    !!claude &&
+    // ps drops quotes, so split plain words: a stray apostrophe must not hide a later `-p`.
+    classifyClaudeArgv(claude.command.trim().split(/\s+/).slice(1)) === 'interactive-session' &&
+    front.every((row) => row === claude || front.some(({ pid }) => pid === row.ppid))
+  )
 }

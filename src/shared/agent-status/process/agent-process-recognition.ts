@@ -24,8 +24,6 @@ export type RecognizedAgentProcess = { agent: TerminalAgent; processName: string
 
 const PROCESS_EXTENSION_RE = /\.(?:exe|cmd|bat|ps1)$/i
 const INTERPRETER_SCRIPT_EXTENSION_RE = /\.(?:js|mjs|cjs)$/i
-// Claude's native installer runs `claude/versions/<version>`, which a wrapper may exec directly.
-const NATIVE_CLAUDE_VERSION_PATH_RE = /\/claude\/versions\/\d+\.\d+\.\d+[^/]*$/
 const PYTHON_SCRIPT_EXTENSION_RE = /\.(?:py|pyw)$/i
 
 function normalizeProcessName(
@@ -234,9 +232,7 @@ export function recognizeAgentProcessFromCommandLine(
   // Shell-agnostic: only PowerShell's call operator starts a line with a lone `&`.
   const tokens = commandTokens[0] === '&' ? commandTokens.slice(1) : commandTokens
   const firstNormalized = normalizeProcessName(tokens[0])
-  let direct = NATIVE_CLAUDE_VERSION_PATH_RE.test(comparablePath(tokens[0] ?? ''))
-    ? recognizedAgentForProcess('claude')
-    : recognizedAgentForProcess(firstNormalized)
+  let direct = recognizedAgentForProcess(firstNormalized)
   // Qoder's public dispatcher routes these commands to the IDE rather than the agent CLI.
   if (firstNormalized === 'qoder' && tokens[1] && !tokens[1].startsWith('-')) {
     return null
