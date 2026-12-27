@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 // Frozen group turns are validated by older clients' BotGroupMessageSchema; strip display-only context usage.
 export function frozenBotGroupTurnItems(items: AgentJournalRenderItem[]): AgentJournalRenderItem[] {

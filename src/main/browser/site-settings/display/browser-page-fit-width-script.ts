@@ -1,4 +1,4 @@
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Clear of Electron's 999, extension worlds, and 1207-1209/1998/1999 already used in Orca.
 const FIT_WIDTH_WORLD_ID = 1_210

@@ -19,6 +19,7 @@ import {
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
 import type { OrcadIncumbentRecoveryOptions } from './orcad-incumbent-recovery'
+import { clearOrcadFailedStarts } from './orcad-failed-starts'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
 import { readOrcadSlotProcess, waitOutInterruptedStart } from './orcad-interrupted-start'
 import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
@@ -128,4 +129,5 @@ export async function commitReadyOrcadCandidate(
     withOrcadActivationCandidateReady(transaction, recordAfter, now)
   )
   await writeOrcadActivationRecord(options, recordAfter)
+  await clearOrcadFailedStarts(options)
 }
