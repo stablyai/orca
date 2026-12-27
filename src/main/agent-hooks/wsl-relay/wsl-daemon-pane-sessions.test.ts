@@ -181,4 +181,30 @@ describe('restoreDaemonWslHookRelays', () => {
     expect(loadWslHookRelayManager).not.toHaveBeenCalled()
     expect(isWslDistroRunning).not.toHaveBeenCalled()
   })
+
+  it('starts nothing when the daemon provider is replaced while the running-distro check is outstanding', async () => {
+    const initial = makeRouter(async () => [session({ sessionId: 'live', wslDistro: 'Ubuntu' })])
+    const replacement = makeRouter(async () => [])
+    vi.mocked(getDaemonProvider).mockReturnValue(initial)
+
+    const manager = new WslHookRelayManager()
+    managersToDispose.push(manager)
+    const ensureForDistro = vi.spyOn(manager, 'ensureForDistro').mockResolvedValue(undefined)
+    vi.mocked(loadWslHookRelayManager).mockResolvedValue(manager)
+
+    const runningProbe = Promise.withResolvers<boolean>()
+    vi.mocked(isWslDistroRunning).mockImplementationOnce(() => runningProbe.promise)
+
+    const restore = restoreDaemonWslHookRelays(initial)
+    await vi.waitFor(() => {
+      expect(isWslDistroRunning).toHaveBeenCalledWith('Ubuntu', expect.any(Object))
+    })
+
+    // Terminal service restarts and commits an empty replacement while the probe is in flight.
+    vi.mocked(getDaemonProvider).mockReturnValue(replacement)
+    runningProbe.resolve(true)
+    await restore
+
+    expect(ensureForDistro).not.toHaveBeenCalled()
+  })
 })

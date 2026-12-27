@@ -75,7 +75,8 @@ export async function restoreDaemonWslHookRelays(provider: DaemonProvider): Prom
   const startedAfter = performance.now()
   await Promise.all(
     [...distros.values()].map(async (distro) => {
-      if (await isWslDistroRunning(distro, { startedAfter })) {
+      const running = await isWslDistroRunning(distro, { startedAfter })
+      if (running && provider === getDaemonProvider()) {
         await manager.ensureForDistro(distro)
       }
     })
