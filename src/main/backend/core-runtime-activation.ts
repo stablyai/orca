@@ -58,7 +58,7 @@ export async function activateBackendRuntime(
 ): Promise<Pick<OrcadHandle, 'readiness'>> {
   const { time: timed, report } = createOrcadStartupTimingForHost(host.onProgress)
   // Overlap login-shell probing with imports and store startup.
-  const loginEnvironment = adoptWslHostLoginEnvironmentLogged()
+  const loginEnvironment = timed('login-env', adoptWslHostLoginEnvironmentLogged)
   const { ready: daemonStartup } = await prepareBackendDaemon(
     loginEnvironment,
     timed,
