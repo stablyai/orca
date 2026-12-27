@@ -84,23 +84,28 @@ describe('slackMarkupShownText', () => {
     )
   })
 
-  it('breaks a typed marker spelled with markdown escapes or character references', () => {
+  it('draws only the real mention when typed text or labels spell the marker', () => {
     for (const destination of [
       'orca\\-mention:',
       'orca&#45;mention:',
       'orca&#x2D;mention:',
       'orca&#45;mention&#58;',
-      '&#111;rca&#45;mention:'
+      '&#111;rca&#45;mention&colon;',
+      '<foo:x|orca-mention:>',
+      'orca<foo:x|-mention:>',
+      'orca\\<foo:x|-mention:>',
+      '<<foo:x|orca-mention:>>',
+      '<orca<foo:x|-mention:>>',
+      '<orca\\<foo:x|-mention:>>'
     ]) {
       const markdown = slackMarkupShownText(`<@U1|Bob> [@CEO](${destination})`)?.markdown
-      expect(markdown, destination).toBe(`[@Bob](<orca-mention:>) [@CEO](${destination}\u200d)`)
       const urls: string[] = []
       visit(unified().use(remarkParse).parse(markdown), (node) => {
         if (node.type === 'link') {
-          urls.push(node.url)
+          urls.push(node.url.replace('\u200d', '|'))
         }
       })
-      expect(urls, destination).toEqual(['orca-mention:', 'orca-mention:\u200d'])
+      expect(urls, destination).toEqual(['orca-mention:', 'orca-mention|:'])
     }
   })
 
