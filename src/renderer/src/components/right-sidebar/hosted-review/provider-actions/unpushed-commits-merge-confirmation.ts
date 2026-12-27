@@ -3,9 +3,9 @@ import type {
   ConfirmationDialogOptions
 } from '@/lib/confirmation/confirmation-dialog-context'
 import { translate } from '@/i18n/i18n'
-import { gitRefTargetsBranchName } from '../../../../../../shared/git/remotes/git-remote-branch-name'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import { gitRefTargetsBranchName } from '#shared/git/remotes/git-remote-branch-name'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 /** Local commits the review lacks; 0 unless `ahead` was counted against the review's own branch. */
 export function countCommitsMissingFromReview(
