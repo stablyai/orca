@@ -9,7 +9,7 @@ import type {
   SessionSearchFileRow,
   SessionSearchIndexStore
 } from '../storage/session-search-store-types'
-import type { AntigravityWorkspaceSearchCache } from './session-search-antigravity-workspace-cache'
+import type { AntigravityBackfillProgress } from './session-search-antigravity-workspace-cache'
 import {
   isCurrentSessionSearchAlias,
   sessionSearchReadDecision
@@ -180,7 +180,7 @@ export function invalidateRootsWithReadFailures(args: {
   readPaths: ReadonlySet<string>
   sawTransientFailure: (historyPath: string, dbPath: string) => boolean
   sawSummaryFailure?: (dbPath: string) => boolean
-  cache?: AntigravityWorkspaceSearchCache
+  cache?: AntigravityBackfillProgress
 }): void {
   if (!args.cache || args.readPaths.size === 0) {
     return

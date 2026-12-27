@@ -1,4 +1,5 @@
 import { posix, win32 } from 'node:path'
+import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import type {
@@ -37,6 +38,7 @@ function createBaseWorktreeRow(repo: Repo, worktree: Worktree, scannedAt: number
     path: worktree.path,
     branch: worktree.branch,
     isMainWorktree: worktree.isMainWorktree,
+    ...(isFolderRepo(repo) ? { isFolder: true } : {}),
     isRemote: Boolean(repo.connectionId),
     isSparse: worktree.isSparse === true,
     canDelete: !worktree.isMainWorktree && !worktree.locked,

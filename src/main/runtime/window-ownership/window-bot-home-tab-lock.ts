@@ -1,5 +1,5 @@
 import type { Bot } from '../../../shared/bot-types'
-import { resolveWorkspaceAgent } from '../../../shared/bots/workspace-agent-resolution'
+import { resolveWorkspaceAgent } from '../../../shared/bots/work/workspace-agent-resolution'
 import type { WindowOwnershipCatalogPort } from './window-ownership-ports'
 
 export type BotHomeTabGuardSource = {

@@ -14,8 +14,11 @@ import {
   replaceBackupText,
   skillOutcomeText,
   skillPlanHeadline
-} from './skill-plan-op-copy'
-import { skillBackupPaths, type SkillBackupLocation } from './skill-backup-location'
+} from '@/lib/skills/presentation/skill-plan-op-copy'
+import {
+  skillBackupPaths,
+  type SkillBackupLocation
+} from '@/lib/skills/presentation/skill-backup-location'
 import { SkillBackupPathLine } from './SkillBackupPathLine'
 import { SkillRefusalNotice } from './SkillRefusalNotice'
 
@@ -61,7 +64,7 @@ function ChoiceLine({
             />
             {t(
               'auto.components.skills.SkillUpdateRow.replaceWithOrca',
-              "Replace with Orca's copy (keeps a backup)"
+              "Replace with this Orca version's copy (keeps a backup)"
             )}
           </label>
           <span

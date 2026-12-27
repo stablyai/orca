@@ -9,11 +9,12 @@ import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
-import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
+import { useWindowBottomKeyboardHeight } from '../../../../platform/keyboard/use-window-bottom-keyboard-height'
 import { isResolvableComment } from './pr-comment-actions'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { PrMarkdown } from '../PrMarkdown'
 import { PRCommentComposer } from './PRCommentComposer'
+import { useOwnPostsInView } from './use-own-posts-in-view'
 import { PrCommentAvatar } from './PrCommentAvatar'
 import { NavBarButton } from '../../../../components/nav-bar/NavBarButton'
 import { PrThreadCode } from './PrThreadCode'
@@ -56,7 +57,8 @@ export function PrThreadScreen({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const keyboardHeight = useKeyboardOcclusion()
+  const keyboardHeight = useWindowBottomKeyboardHeight(bottomInset)
+  const { scrollRef, rowRef } = useOwnPostsInView(actions?.postedIds)
   if (!thread) {
     return (
       <ScreenFrame
@@ -141,6 +143,7 @@ export function PrThreadScreen({
       }
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -161,7 +164,7 @@ export function PrThreadScreen({
           <PrThreadCode lines={threadDiffLines(hunk, root.line, root.startLine, root.side)} />
         ) : null}
         {messages.map((comment) => (
-          <View key={comment.id} style={styles.message}>
+          <View key={comment.id} ref={rowRef(comment.id)} style={styles.message}>
             <View style={styles.head}>
               <PrCommentAvatar login={comment.author} size={PR_COMMENT_AVATAR} />
               <View style={styles.byline}>

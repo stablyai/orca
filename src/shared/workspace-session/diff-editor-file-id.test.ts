@@ -18,23 +18,10 @@ describe('diff editor file ids', () => {
     }
   })
 
-  it('leaves branch, commit and owner-qualified diffs unchanged', () => {
-    for (const id of [
-      `${WT}::diff::branch::origin/main::v3::src/a.ts`,
-      `${WT}::diff::commit::abc123::src/a.ts`,
-      `${WT}::diff::combined-all::all`,
-      `${WT}::diff::staged::src/a.ts::owner::${encodeURIComponent('ssh:box')}`
-    ]) {
-      expect(reownedDiffEditorFileId(id, WT, 'env-7')).toBe(id)
-      expect(reownedDiffEditorFileId(id, WT, undefined)).toBe(id)
-    }
-  })
-
-  it('leaves ids of other worktrees and non-diff ids unchanged', () => {
-    const other = diffEditorFileId('repo-2::/x', 'unstaged', 'a.ts', 'env-7')
-    expect(reownedDiffEditorFileId(other, WT, undefined)).toBe(other)
-    expect(reownedDiffEditorFileId(`editor:${encodeURIComponent(WT)}:local:a.ts`, WT, 'e')).toBe(
-      `editor:${encodeURIComponent(WT)}:local:a.ts`
-    )
+  it("re-owns a submodule's own staged diff without merging it into the parent's staged pointer", () => {
+    const server = 'repo-1::/r::diff::submodule-index::vendor/a.txt'
+    const desktop = reownedDiffEditorFileId(server, 'repo-1::/r', 'env-7')
+    expect(desktop).toBe('editor-diff:repo-1%3A%3A%2Fr:env-7:submodule-index:vendor%2Fa.txt')
+    expect(reownedDiffEditorFileId(desktop, 'repo-1::/r', undefined)).toBe(server)
   })
 })

@@ -8,6 +8,17 @@ export function storedPaneBindingIn(
   { worktreeId, tabId, leafId }: RestoredPane
 ): string | null | undefined {
   const row = session?.tabsByWorktree?.[worktreeId]?.find((candidate) => candidate.id === tabId)
+  return bindingForRow(session, tabId, leafId, row)
+}
+
+type Row = WorkspaceSessionState['tabsByWorktree'][string][number]
+
+function bindingForRow(
+  session: WorkspaceSessionState | null | undefined,
+  tabId: string,
+  leafId: string,
+  row: Row | undefined
+) {
   if (!row) {
     return null
   }
@@ -38,4 +49,57 @@ export function storedPaneResumeRecordIn(
   { tabId, leafId }: RestoredPane
 ): boolean {
   return session?.sleepingAgentSessionsByPaneKey?.[`${tabId}:${leafId}`] !== undefined
+}
+
+// Workspace edits replace the tab arrays. Keep the index only as long as its snapshot.
+const rows = new WeakMap<Row[], Map<string, Row>>()
+const unified = new WeakMap<object, Set<string>>()
+
+export function indexedPaneBinding(
+  { worktreeId, tabId, leafId }: RestoredPane,
+  routed: WorkspaceSessionState | null | undefined,
+  store?: {
+    getWorkspaceSessionHostIds?: () => readonly string[]
+    getWorkspaceSession?: (id: string) => WorkspaceSessionState | null | undefined
+  } | null
+) {
+  function lookup(session: WorkspaceSessionState | null | undefined) {
+    const tabs = session?.tabsByWorktree[worktreeId]
+    if (tabs) {
+      let index = rows.get(tabs)
+      if (!index) {
+        index = new Map(tabs.map((row) => [row.id, row]))
+        rows.set(tabs, index)
+      }
+      const row = index.get(tabId)
+      if (row) {
+        return { binding: bindingForRow(session, tabId, leafId, row) }
+      }
+    }
+    const other = session?.unifiedTabs?.[worktreeId]
+    if (other) {
+      let ids = unified.get(other)
+      if (!ids) {
+        ids = new Set(
+          other.flatMap((tab) => (tab.contentType === 'terminal' ? [tab.entityId, tab.id] : []))
+        )
+        unified.set(other, ids)
+      }
+      if (ids.has(tabId)) {
+        return { binding: null }
+      }
+    }
+    return null
+  }
+  const first = lookup(routed)
+  if (first) {
+    return first.binding
+  }
+  for (const id of store?.getWorkspaceSessionHostIds?.() ?? []) {
+    const match = lookup(store?.getWorkspaceSession?.(id))
+    if (match) {
+      return match.binding
+    }
+  }
+  return null
 }

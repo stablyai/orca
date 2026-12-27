@@ -16,7 +16,7 @@ describe('federation acknowledgment integrity', () => {
   } {
     db = new OrchestrationDb(':memory:')
     const dispatchId = `ctx_protocol_${protocolVersion}`
-    db.createRemoteDispatchAttachment({
+    db.remoteAttachments.createRemoteDispatchAttachment({
       runId: 'run-home',
       dispatchId,
       taskId: `task_protocol_${protocolVersion}`,
@@ -30,7 +30,7 @@ describe('federation acknowledgment integrity', () => {
         payloadHash: `attach_hash_${protocolVersion}`
       }
     })
-    db.recordRemoteAttachmentStage({
+    db.remoteAttachments.recordRemoteAttachmentStage({
       dispatchId,
       stage: 'input_accepted',
       state: 'ready'
@@ -43,7 +43,7 @@ describe('federation acknowledgment integrity', () => {
     dispatchId: string,
     settleRemoteOutcome?: 'succeeded'
   ) {
-    return target.enqueueFederationRelay({
+    return target.relayQueue.enqueueFederationRelay({
       dispatchId,
       direction: 'to_home',
       kind: 'worker_done',
@@ -59,7 +59,7 @@ describe('federation acknowledgment integrity', () => {
   }
 
   function enqueueQuestion(target: OrchestrationDb, dispatchId: string, messageId: string): void {
-    target.enqueueFederationRelay({
+    target.relayQueue.enqueueFederationRelay({
       dispatchId,
       direction: 'to_home',
       kind: 'question',
@@ -74,14 +74,18 @@ describe('federation acknowledgment integrity', () => {
     const report = enqueueCompletion(current.db, current.dispatchId)
 
     expect(() =>
-      current.db.acknowledgeFederationRelay({
+      current.db.relayAcks.acknowledgeFederationRelay({
         dispatchId: current.dispatchId,
         direction: 'to_home',
         throughSequence: report.sequence
       })
     ).toThrowError(expect.objectContaining({ code: 'request_mismatch' }))
-    expect(current.db.getRemoteDispatchAttachment(current.dispatchId)?.state).toBe('ready')
-    expect(current.db.listPendingFederationRelay(current.dispatchId, 'to_home')).toHaveLength(1)
+    expect(
+      current.db.remoteAttachments.getRemoteDispatchAttachment(current.dispatchId)?.state
+    ).toBe('ready')
+    expect(
+      current.db.relayAcks.listPendingFederationRelay(current.dispatchId, 'to_home')
+    ).toHaveLength(1)
   })
 
   it('accepts an identical remote answer replay and rejects a conflicting replay', () => {
@@ -94,11 +98,11 @@ describe('federation acknowledgment integrity', () => {
       body: 'Yes'
     }
 
-    current.db.answerRemoteQuestion(answer)
+    current.db.remoteQuestions.answerRemoteQuestion(answer)
 
-    expect(() => current.db.answerRemoteQuestion(answer)).not.toThrow()
-    expect(() => current.db.answerRemoteQuestion({ ...answer, body: 'No' })).toThrowError(
-      expect.objectContaining({ code: 'answer_conflict' })
-    )
+    expect(() => current.db.remoteQuestions.answerRemoteQuestion(answer)).not.toThrow()
+    expect(() =>
+      current.db.remoteQuestions.answerRemoteQuestion({ ...answer, body: 'No' })
+    ).toThrowError(expect.objectContaining({ code: 'answer_conflict' }))
   })
 })

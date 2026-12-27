@@ -40,6 +40,9 @@ export function sourceControlTabRouteConflicts(
   file: AppState['openFiles'][number],
   { route, isTwin }: { route: WorktreeOperationRoute; isTwin: boolean }
 ): boolean {
+  if (!file.operationProvenance && file.sourceControlOwnerHostId) {
+    return file.sourceControlOwnerHostId !== route.executionHostId
+  }
   const pinned = file.operationProvenance?.generation.route
   return pinned
     ? pinned.executionHostId !== route.executionHostId ||

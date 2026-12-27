@@ -4,8 +4,8 @@ import { translate } from '@/i18n/i18n'
 import {
   BOT_SHARE_ERRORS,
   type BotShareErrorCode
-} from '../../../../../shared/bots/bot-share-errors'
-import { botErrorMessage } from '../bot-presentation'
+} from '../../../../../shared/bots/sharing/bot-share-errors'
+import { botErrorMessage } from '../core/bot-presentation'
 
 function copyFor(code: BotShareErrorCode): string {
   switch (code) {

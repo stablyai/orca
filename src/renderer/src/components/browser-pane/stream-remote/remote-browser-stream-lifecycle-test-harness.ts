@@ -18,13 +18,7 @@ import {
   type RemoteBrowserStreamStatus
 } from './remote-browser-stream-status'
 
-export {
-  createGate,
-  rpcError,
-  type DialogAsk,
-  type FakeScreencastStream,
-  type Gate
-} from './remote-browser-stream-lifecycle-test-support'
+export { rpcError, type Gate } from './remote-browser-stream-lifecycle-test-support'
 
 /** `transport` replaces the fake host calls, e.g. with a real dispatcher; the fakes stay the default. */
 export function createHarness(

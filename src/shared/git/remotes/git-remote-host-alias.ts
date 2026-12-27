@@ -15,6 +15,12 @@ export function normalizeGitHubRemoteHost(host: string): string {
   return normalizedHost === 'ssh.github.com' ? 'github.com' : normalizedHost
 }
 
+/** Also folds github.com's exact `www.` alias; not for persisted project keys, which keep it. */
+export function foldGitHubWwwRemoteHost(host: string): string {
+  const normalizedHost = normalizeGitHubRemoteHost(host)
+  return normalizedHost === 'www.github.com' ? 'github.com' : normalizedHost
+}
+
 export function normalizeGitLabRemoteHost(host: string): string {
   const normalizedHost = normalizeRemoteHost(host)
   // Why: GitLab documents altssh.gitlab.com as SSH-over-443 for gitlab.com projects.

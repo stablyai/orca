@@ -1,11 +1,11 @@
 import { decodeSavedLocalTerminalIds } from '../../restoring-sessions/saved-local-terminal-ids'
 import { serializeOrcadMigrationValue } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { SESSION_FOCUS_FIELDS } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
 import { mergeWorkspaceSessions } from '../../../orca-profiles/project-transfer/profile-project-session-state'
 import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const MERGED_SESSION_RECORD_FIELDS = [
   'tabsByWorktree',
@@ -37,21 +37,19 @@ export type PreparedOrcadMigrationWorkspaceSession = {
 
 export function prepareOrcadMigrationWorkspaceSession(
   incoming: WorkspaceSessionState | undefined,
-  state: PersistedState
+  session: WorkspaceSessionState
 ): PreparedOrcadMigrationWorkspaceSession {
   if (!incoming) {
     return { incoming: undefined, merged: undefined }
   }
   incoming = decodeSavedLocalTerminalIds(incoming)
-  assertNoSessionRecordConflicts(state.workspaceSession, incoming)
-  assertNoSessionEntityConflicts(state.workspaceSession, incoming)
-  const merged = mergeWorkspaceSessions(state.workspaceSession, incoming)
+  assertNoSessionRecordConflicts(session, incoming)
+  assertNoSessionEntityConflicts(session, incoming)
+  const merged = mergeWorkspaceSessions(session, incoming)
   // Focus is one desktop's selection, not saved state: a host already focused keeps all of its own.
   return {
     incoming,
-    merged: hasSessionFocus(state.workspaceSession)
-      ? { ...merged, ...sessionFocus(state.workspaceSession) }
-      : merged
+    merged: hasSessionFocus(session) ? { ...merged, ...sessionFocus(session) } : merged
   }
 }
 
@@ -82,8 +80,8 @@ function assertNoSessionRecordConflicts(
   for (const field of MERGED_SESSION_RECORD_FIELDS) {
     const existingValue: unknown = existing[field]
     const incomingValue: unknown = incoming[field]
-    const existingRecord = isRecord(existingValue) ? existingValue : {}
-    const incomingRecord = isRecord(incomingValue) ? incomingValue : {}
+    const existingRecord = isPlainRecord(existingValue) ? existingValue : {}
+    const incomingRecord = isPlainRecord(incomingValue) ? incomingValue : {}
     for (const [key, value] of Object.entries(incomingRecord)) {
       const current = existingRecord[key]
       if (

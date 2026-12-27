@@ -2,7 +2,7 @@ import { ipcMain } from 'electron'
 import type {
   PendingRuntimeSubscription,
   RetainedRemoteRuntimeSubscription
-} from './runtime-environment-subscription-setup'
+} from '../../../runtime/environments/subscriptions/runtime-environment-subscription-setup'
 export function toBinaryPayload(value: unknown): Uint8Array<ArrayBufferLike> | null {
   if (value instanceof Uint8Array) {
     return value

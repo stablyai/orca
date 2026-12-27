@@ -59,13 +59,15 @@ export function rememberHtmlPage(
   }
 }
 
-/** Whether this client cached the page and a fresh stat shows it still past the single-read cap. */
+/** Whether this client cached the page and a fresh stat shows it still past the single read, within the preview cap. */
 export async function isCachedHtmlPagePastSingleRead(
   client: MobileFilePreviewRpcSender,
   target: MobileMediaDownloadTarget,
   isCurrent?: () => boolean
 ): Promise<boolean> {
-  if (recentPages.get(recentHtmlPageKey(target))?.client !== client) {
+  const key = recentHtmlPageKey(target)
+  const page = recentPages.get(key)
+  if (page?.client !== client) {
     return false
   }
   try {
@@ -73,9 +75,15 @@ export async function isCachedHtmlPagePastSingleRead(
       failWhenDisconnected: true,
       timeoutMs: 30_000
     })
-    return (
-      !stat.isDirectory && stat.size > MOBILE_HTML_SINGLE_READ_MAX_BYTES && isCurrent?.() !== false
-    )
+    const needsChunks =
+      !stat.isDirectory &&
+      stat.size > MOBILE_HTML_SINGLE_READ_MAX_BYTES &&
+      stat.size <= MOBILE_HTML_PREVIEW_MAX_BYTES
+    // Only the chunk read replaces an entry, so one it no longer serves would cost every open this stat.
+    if (!needsChunks && recentPages.get(key) === page) {
+      recentPages.delete(key)
+    }
+    return needsChunks && isCurrent?.() !== false
   } catch {
     // The single read reports any real failure, including a stale grant it can renew.
     return false

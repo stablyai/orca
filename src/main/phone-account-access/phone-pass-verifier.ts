@@ -18,9 +18,11 @@ export type PhonePass = { accountId: string; sessionId: string; phoneKey: string
 export type PhonePassProblem = 'bad_pass' | 'pass_expired' | 'try_again'
 
 const Header = lazyZodSchema(() => z.object({ alg: z.literal('ES256'), kid: z.string() }))
-const Keys = lazyZodSchema(() =>
-  z.object({ keys: z.array(z.looseObject({ kid: z.string() })).max(20) })
+const Key = lazyZodSchema(() =>
+  z.looseObject({ kid: z.string(), kty: z.literal('EC'), crv: z.literal('P-256') })
 )
+// Any other kind of key is passed over.
+const Keys = lazyZodSchema(() => z.object({ keys: z.array(Key.nullable().catch(null)).max(20) }))
 
 function json(part: string): unknown {
   try {
@@ -34,6 +36,7 @@ export class PhonePassVerifier {
   private keys: ReadonlyMap<string, KeyObject> = new Map()
   private fetchedAt = -Infinity
   private failedAt = -Infinity
+  private fetching: Promise<boolean> | null = null
   // The service's clock minus this computer's.
   private ahead = 0
 
@@ -50,7 +53,8 @@ export class PhonePassVerifier {
     if (age <= (typeof held === 'string' ? RECHECK_MS : REFRESH_MS)) {
       return held
     }
-    const fetched = await this.fetchKeys()
+    this.fetching ??= this.fetchKeys().finally(() => (this.fetching = null))
+    const fetched = await this.fetching
     const found = this.check(token)
     return fetched || (found !== 'bad_pass' && age <= KEEP_MS) ? found : 'try_again'
   }
@@ -101,7 +105,9 @@ export class PhonePassVerifier {
       if (!response.ok || !Number.isFinite(serverNow)) {
         throw new Error('unreadable keys')
       }
-      this.keys = new Map(keys.map((key) => [key.kid, createPublicKey({ key, format: 'jwk' })]))
+      this.keys = new Map(
+        keys.flatMap((key) => (key ? [[key.kid, createPublicKey({ key, format: 'jwk' })]] : []))
+      )
       this.fetchedAt = Date.now()
       this.ahead = serverNow - this.fetchedAt
       return true

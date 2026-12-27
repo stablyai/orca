@@ -1,15 +1,63 @@
 import type { DetectedTerminalFileLinkRange } from './terminal-file-link-detection-ranges'
 
+export type LsListingMarkStatus = 'allow-extensionless' | 'allow-known' | 'reject'
+
 // Matches `ls -l` / `eza -l` mode prefixes; capture file type and 9-char permission bits.
 const LS_LONG_LISTING_PREFIX =
-  /^ *(?:\d+(?:[.,]\d+)?[A-Za-z]? +){0,2}([-.dlbcpsD])([r-][w-][xsStT-][r-][w-][xsStT-][r-][w-][xsStT-])[.+@]?\s/
+  /^ *(?:\d+(?:[.,]\d+)?[A-Za-z]{0,3} +){0,2}([-.dlbcpsD])([r-][w-][xsStT-][r-][w-][xsStT-][r-][w-][xsStT-])[.+@]?\s/
+const LS_SIZE_TOKEN = String.raw`\d+(?:[.,\u00a0]\d+)*[A-Za-z]{0,3}`
+const LS_MONTH_TOKEN = String.raw`(?:\p{L}[\p{L}\p{M}]*\.?|\d{1,2}[月월])`
+const LS_DAY_TOKEN = String.raw`(?:3[01]|[12]\d|0?[1-9])[.,日일]?`
+const LS_HM_TOKEN = String.raw`(?:[01]?\d|2[0-3]):[0-5]\d(?:[AP]M)?`
+const LS_HMS_TOKEN = String.raw`(?:[01]?\d|2[0-3]):[0-5]\d:[0-5]\d(?:[AP]M)?`
+const LS_YEAR_TOKEN = String.raw`(?:19|2[01])\d{2}`
+const LS_ISO_MONTH_DAY = String.raw`(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])`
+const LS_SLASH_MONTH_DAY = String.raw`(?:0[1-9]|1[0-2])/(?:0[1-9]|[12]\d|3[01])`
+const LS_DOT_MONTH = String.raw`(?:1[0-2]|0?[1-9])`
+const LS_DOT_DAY = String.raw`(?:3[01]|[12]\d|0?[1-9])`
+const LS_ISO_TIME_SUFFIX = String.raw`(?:[ T](?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:[.,]\d+)?(?:Z|[ \t]*[+-]\d{2}:?\d{2})?)?)?`
+const LS_TIME_OR_YEAR = String.raw`(?:${LS_HMS_TOKEN}(?:[ \t]+${LS_YEAR_TOKEN})?|${LS_HM_TOKEN}|${LS_YEAR_TOKEN})`
+const LS_TIMESTAMP = String.raw`(?:\d{4}-${LS_ISO_MONTH_DAY}${LS_ISO_TIME_SUFFIX}|\d{4}/${LS_SLASH_MONTH_DAY}${LS_ISO_TIME_SUFFIX}|${LS_ISO_MONTH_DAY}[ \t]+(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?|\d{4}[年년][ \t]*\d{1,2}[月월][ \t]*\d{1,2}[日일](?:[ \t]+${LS_HMS_TOKEN}|[ \t]+${LS_HM_TOKEN})?|\d{4}\.[ \t]*${LS_DOT_MONTH}\.[ \t]*${LS_DOT_DAY}\.?(?:[ \t]+${LS_HMS_TOKEN}|[ \t]+${LS_HM_TOKEN})?|${LS_DOT_DAY}\.[ \t]*${LS_DOT_MONTH}\.[ \t]*${LS_YEAR_TOKEN}\.?(?:[ \t]+${LS_HMS_TOKEN}|[ \t]+${LS_HM_TOKEN})?|${LS_MONTH_TOKEN}[ \t]+${LS_DAY_TOKEN}[ \t]+${LS_TIME_OR_YEAR}|${LS_DAY_TOKEN}[ \t]+${LS_MONTH_TOKEN}[ \t]+${LS_TIME_OR_YEAR})`
+// GNU ls adds an alignment space after timestamps when any sibling is quoted, or pads shorter iso dates.
+// Standard `ls -l`: links, 0-5 owner/group/author/flags/context columns, size, then timestamp.
+const LS_LONG_LISTING_HEADER_REGEX = new RegExp(
+  String.raw`[ \t]*\d+[ \t]+(?:\S+[ \t]+){0,5}?${LS_SIZE_TOKEN}[ \t]+${LS_TIMESTAMP}[ \t]+`,
+  'uy'
+)
+// `eza -l`: omits links by default, puts size before user/group, and may add extra timestamps, `--git`, or `--icons`.
+const EZA_GIT_STATUS = String.raw`(?:--|-[NMDRTIU]|[NMDRTIU]-|[NMDRTU][MDTU])`
+const EZA_LONG_LISTING_HEADER_REGEX = new RegExp(
+  String.raw`[ \t]*(?:\S+[ \t]+){0,6}?(?:${LS_TIMESTAMP}[ \t]+){1,3}(?:${EZA_GIT_STATUS}[ \t]+)?(?:\p{Co}[ \t]+)?`,
+  'uy'
+)
 const LS_MODE_TOKEN_PATTERN = /^[-.dlbcpsD][r-][w-][xsStT-][r-][w-][xsStT-][r-][w-][xsStT-][.+@]?$/
-const LS_COLUMN_ENTRY_BODY = /^\.?[\p{L}\p{N}_$@][\p{L}\p{N}\p{M}._+$,~@-]*$/u
+const LS_COLUMN_ENTRY_BODY = /^\.*[\p{L}\p{N}_$@][\p{L}\p{N}\p{M}._+$,~@-]*$/u
 const LS_CLASSIFIER_MARKS = new Set(['/', '*', '@', '=', '|'])
 const TRAILING_FILENAME_CHAR = /[\p{L}\p{N}\p{M}]$/u
 
 function isSpaceOrTab(char: string | undefined): boolean {
   return char === ' ' || char === '\t'
+}
+
+function execStickyAt(regex: RegExp, text: string, start: number): number | null {
+  regex.lastIndex = start
+  const match = regex.exec(text)
+  return match ? start + match[0].length : null
+}
+
+function readLongListingNameStart(
+  lineText: string,
+  start: number,
+  fileType: string
+): number | null {
+  if (fileType === '.') {
+    return execStickyAt(EZA_LONG_LISTING_HEADER_REGEX, lineText, start)
+  }
+  const lsNameStart = execStickyAt(LS_LONG_LISTING_HEADER_REGEX, lineText, start)
+  if (lsNameStart !== null || fileType !== 'l') {
+    return lsNameStart
+  }
+  return execStickyAt(EZA_LONG_LISTING_HEADER_REGEX, lineText, start)
 }
 
 function readLsColumnEntryEnd(
@@ -118,14 +166,16 @@ function readLsColumnUnquotedStarts(lineText: string): Set<number> | null {
 }
 
 // Extensionless `word*` / `word@` appears in code, globs and prose; require `ls -F` column or `-lF` shape.
-export function createLsListingTokenChecker(
-  lineText: string
-): (range: DetectedTerminalFileLinkRange) => boolean {
+export function createLsListingMarkClassifier(
+  lineText: string,
+  allowExtensionless = true
+): (range: DetectedTerminalFileLinkRange) => LsListingMarkStatus {
   let longListingPrefix:
     | {
         end: number
         fileType: string
         allowsFileMarks: boolean
+        nameStart: number | null
         arrowIndex: number
         lineContentEnd: number
       }
@@ -140,16 +190,26 @@ export function createLsListingTokenChecker(
         const end = match[0].length
         const fileType = match[1]
         const perms = match[2]
+        const allowsFileMarks =
+          fileType === 'l' || ((fileType === '-' || fileType === '.') && /[xst]/.test(perms))
         let lineContentEnd = lineText.length
         while (lineContentEnd > end && isSpaceOrTab(lineText[lineContentEnd - 1])) {
           lineContentEnd -= 1
         }
+        const arrowIndex = fileType === 'l' ? lineText.indexOf(' -> ', end) : -1
+        const parsedNameStart = allowsFileMarks
+          ? readLongListingNameStart(lineText, end, fileType)
+          : null
+        const nameStart =
+          parsedNameStart !== null && (arrowIndex === -1 || parsedNameStart <= arrowIndex)
+            ? parsedNameStart
+            : null
         longListingPrefix = {
           end,
           fileType,
-          allowsFileMarks:
-            fileType === 'l' || ((fileType === '-' || fileType === '.') && /[xst]/.test(perms)),
-          arrowIndex: fileType === 'l' ? lineText.indexOf(' -> ', end) : -1,
+          allowsFileMarks,
+          nameStart,
+          arrowIndex,
           lineContentEnd
         }
       } else {
@@ -166,7 +226,11 @@ export function createLsListingTokenChecker(
     return columnUnquotedStarts
   }
 
-  return (range: DetectedTerminalFileLinkRange): boolean => {
+  const allowedStatus: LsListingMarkStatus = allowExtensionless
+    ? 'allow-extensionless'
+    : 'allow-known'
+
+  return (range: DetectedTerminalFileLinkRange): LsListingMarkStatus => {
     const prefix = getLongListingPrefix()
     if (prefix !== null) {
       if (
@@ -174,25 +238,36 @@ export function createLsListingTokenChecker(
         range.startIndex < prefix.end ||
         !isSpaceOrTab(lineText[range.startIndex - 1])
       ) {
-        return false
+        return 'reject'
       }
       const atLineEnd = range.endIndex === prefix.lineContentEnd
-      if (prefix.fileType === 'l') {
-        if (prefix.arrowIndex === -1) {
-          return atLineEnd
-        }
-        return (
-          range.endIndex === prefix.arrowIndex ||
-          (range.startIndex === prefix.arrowIndex + 4 && atLineEnd)
-        )
+      if (
+        prefix.fileType === 'l' &&
+        prefix.arrowIndex !== -1 &&
+        range.startIndex > prefix.arrowIndex
+      ) {
+        return range.startIndex === prefix.arrowIndex + 4 && atLineEnd ? allowedStatus : 'reject'
       }
-      return range.text.endsWith('*') && atLineEnd
+      if (prefix.nameStart !== null && range.startIndex !== prefix.nameStart) {
+        return 'reject'
+      }
+      // Unparsed headers still allow dotted/known marks at line end (or before ` -> `), never extensionless.
+      const status = prefix.nameStart === null ? 'allow-known' : allowedStatus
+      if (prefix.fileType === 'l') {
+        const atNameEnd =
+          prefix.arrowIndex === -1 ? atLineEnd : range.endIndex === prefix.arrowIndex
+        return range.text.endsWith('@') && atNameEnd ? status : 'reject'
+      }
+      return range.text.endsWith('*') && atLineEnd ? status : 'reject'
+    }
+    if (!allowExtensionless) {
+      return 'allow-known'
     }
     const unquotedStarts = getColumnUnquotedStarts()
     if (!unquotedStarts || !unquotedStarts.has(range.startIndex)) {
-      return false
+      return 'allow-known'
     }
     const after = lineText[range.endIndex]
-    return after === undefined || isSpaceOrTab(after)
+    return after === undefined || isSpaceOrTab(after) ? 'allow-extensionless' : 'allow-known'
   }
 }

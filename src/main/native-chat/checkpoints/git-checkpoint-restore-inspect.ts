@@ -10,6 +10,9 @@ import {
 } from './git-checkpoint-env'
 import { isSafeWslHostPosixPath } from './git-checkpoint-file-identity'
 
+// Ref names cannot contain spaces but can contain parentheses, e.g. `(heads/fix(ui))`.
+const SUBMODULE_DESCRIBE_SUFFIX = / \([^ ]+\)$/
+
 export function isPathWithinCheckpointRoot(
   root: string,
   candidate: string,
@@ -58,7 +61,7 @@ export async function listPopulatedSubmodules(target: CheckpointGitTarget): Prom
       continue
     }
     const raw = match[1]
-    const stripped = raw.replace(/ \([^()]+\)$/, '')
+    const stripped = raw.replace(SUBMODULE_DESCRIBE_SUFFIX, '')
     let resolved = resolveSubPath(raw)
     if (stripped !== raw && !(await pathExistsOnHost(resolved))) {
       resolved = resolveSubPath(stripped)
@@ -198,7 +201,7 @@ export type DiffFileEntry = {
   srcMode: string
 }
 
-export function parseDiffFilesRaw(stdout: string): DiffFileEntry[] {
+function parseDiffFilesRaw(stdout: string): DiffFileEntry[] {
   const entries: DiffFileEntry[] = []
   const parts = stdout.split('\0')
   for (let i = 0; i + 1 < parts.length; i += 2) {
@@ -218,4 +221,46 @@ export function parseDiffFilesRaw(stdout: string): DiffFileEntry[] {
     entries.push({ relFromTop, expectedBlobOid, srcMode })
   }
   return entries
+}
+
+/** Read the checkpoint into the scratch index and list its files that differ on disk. */
+export async function listFilesChangedSinceCheckpoint(input: {
+  target: CheckpointGitTarget
+  commitOid: string
+  env: NodeJS.ProcessEnv
+  sparseCheckout: boolean
+  indexGitArgs: readonly string[]
+  worktreeGitArgs: readonly string[]
+}): Promise<DiffFileEntry[]> {
+  const { target, commitOid, env, indexGitArgs, worktreeGitArgs } = input
+  const readTreeArgs = input.sparseCheckout
+    ? [
+        ...indexGitArgs,
+        '-c',
+        'index.sparse=true',
+        '-c',
+        'advice.sparseIndexExpanded=false',
+        'read-tree',
+        '--reset',
+        commitOid
+      ]
+    : [...indexGitArgs, 'read-tree', commitOid]
+  await runCheckpointGit(target, readTreeArgs, { env, terminationBarrier: true })
+  // Refresh scratch-index stat data without running LFS clean filters so .git/lfs/objects never grows.
+  await runCheckpointGit(target, [...worktreeGitArgs, 'update-index', '-q', '--refresh'], {
+    env,
+    allowNonZeroExit: true,
+    terminationBarrier: true
+  })
+  const diffRaw = await runCheckpointGit(
+    target,
+    [...worktreeGitArgs, 'diff-files', '--raw', '-z', '--', '.'],
+    { env, allowNonZeroExit: true }
+  )
+  if (diffRaw.exitCode !== 0) {
+    throw new Error(
+      diffRaw.stderr.trim() || 'Could not inspect the workspace for checkpoint restore.'
+    )
+  }
+  return parseDiffFilesRaw(diffRaw.stdout)
 }

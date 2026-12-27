@@ -1,16 +1,10 @@
-import { protocol } from 'electron'
-import { JIRA_IMAGE_SCHEME, jiraImageReference } from '../../../shared/jira/jira-attachment-image'
+import { jiraImageReference } from '../../../shared/jira/jira-attachment-image'
 import type { AttachmentImageBytes } from './image-cache'
 
 export type JiraAttachmentImageReader = (
   reference: string,
   signal?: AbortSignal
 ) => Promise<AttachmentImageBytes | null>
-
-export const JIRA_IMAGE_CUSTOM_SCHEME: Electron.CustomScheme = {
-  scheme: JIRA_IMAGE_SCHEME,
-  privileges: { standard: true, secure: true, stream: true }
-}
 
 export async function handleJiraImageRequest(
   request: Request,
@@ -41,8 +35,4 @@ export async function handleJiraImageRequest(
   } catch {
     return new Response(null, { status: 404 })
   }
-}
-
-export function installJiraImageProtocolHandler(): void {
-  protocol.handle(JIRA_IMAGE_SCHEME, handleJiraImageRequest)
 }

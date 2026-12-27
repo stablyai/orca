@@ -2,7 +2,7 @@ import type {
   ComputerOpenAnswer,
   PendingComputerOpen
 } from '../../shared/connector-computer-contract'
-import { sealComputerCode } from '../../shared/bots/bot-team-share-seal'
+import { sealComputerCode } from '../../shared/bots/sharing/bot-team-share-seal'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import type { PhoneAccountAccessDeps } from './phone-account-access'
 import type { PhonePass } from './phone-pass-verifier'
@@ -25,7 +25,7 @@ export async function makePhoneCode(
 ): Promise<MadeCode | null> {
   let deviceId: string | null = null
   try {
-    const offer = await deps.mintCode(request.deviceName)
+    const offer = await deps.mintCode(request.deviceName, pass)
     if (!offer?.available) {
       return null
     }

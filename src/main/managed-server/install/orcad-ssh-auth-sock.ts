@@ -25,6 +25,7 @@ export * from './orcad-ssh-auth-sock-command'
 const REFRESH_TIMEOUT_MS = 10_000
 const MAX_UNFENCED_INITIAL_ERROR_RETRIES = 2
 const DEFERRED_TAKEOVER_DELAYS_MS = [5_000, 10_000, 20_000, 30_000] as const
+const MAX_ERROR_RETRY_DELAY_MS = 5 * 60_000
 
 const deferredTakeoverByConnection = new WeakMap<
   OrcadHostTransport,
@@ -38,6 +39,14 @@ type RefreshSshAuthSockContext = {
   userDataDir: string
   signal?: AbortSignal
   retryDelayMs?: readonly number[]
+}
+
+type SshAuthRefreshState = {
+  token: number
+  attempt: number
+  unavailableStreak: number
+  execErrorStreak: number
+  expectedIncarnation?: string
 }
 
 function isConnectionActiveForGeneration(
@@ -66,11 +75,9 @@ function parseFencedIncarnation(output: string, marker: string): string | null {
 function scheduleDeferredSshAuthTakeover(
   context: RefreshSshAuthSockContext,
   generation: number,
-  attempt: number,
-  token: number,
-  expectedIncarnation?: string,
-  unavailableStreak = 0
+  state: SshAuthRefreshState
 ): void {
+  const { token, attempt, execErrorStreak } = state
   const current = deferredTakeoverByConnection.get(context.connection)
   if (current?.token !== token) {
     return
@@ -81,7 +88,12 @@ function scheduleDeferredSshAuthTakeover(
     return
   }
   const delays = context.retryDelayMs ?? DEFERRED_TAKEOVER_DELAYS_MS
-  const delayMs = delays[Math.min(attempt, delays.length - 1)]
+  // Back off rather than stop: exec can recover (e.g. a freed MaxSessions slot) without a reconnect.
+  const delayMs = Math.min(
+    delays[Math.min(attempt, delays.length - 1)] *
+      2 ** Math.max(0, execErrorStreak - MAX_UNFENCED_INITIAL_ERROR_RETRIES),
+    MAX_ERROR_RETRY_DELAY_MS
+  )
   let cancelled = false
   let timer: ReturnType<typeof setTimeout> | null = null
   const onAbort = (): void => cancel()
@@ -108,24 +120,16 @@ function scheduleDeferredSshAuthTakeover(
       deferredTakeoverByConnection.delete(context.connection)
       return
     }
-    void refreshManagedOrcadSshAuthSockInternal(
-      context,
-      attempt + 1,
-      token,
-      expectedIncarnation,
-      unavailableStreak
-    )
+    void refreshManagedOrcadSshAuthSockInternal(context, { ...state, attempt: attempt + 1 })
   }, delayMs)
   timer.unref?.()
 }
 
 async function refreshManagedOrcadSshAuthSockInternal(
   context: RefreshSshAuthSockContext,
-  attempt: number,
-  token: number,
-  expectedIncarnation?: string,
-  unavailableStreak = 0
+  state: SshAuthRefreshState
 ): Promise<void> {
+  const { token, attempt, unavailableStreak, execErrorStreak, expectedIncarnation } = state
   if (context.connection.hasPersistentAgentForwarding?.() !== true) {
     return
   }
@@ -162,34 +166,31 @@ async function refreshManagedOrcadSshAuthSockInternal(
       retryIncarnation &&
       isConnectionActiveForGeneration(context.connection, generation, context.signal)
     ) {
-      scheduleDeferredSshAuthTakeover(
-        context,
-        generation,
-        attempt,
+      scheduleDeferredSshAuthTakeover(context, generation, {
         token,
-        retryIncarnation,
-        nextUnavailableStreak
-      )
+        attempt,
+        unavailableStreak: nextUnavailableStreak,
+        execErrorStreak: 0,
+        expectedIncarnation: retryIncarnation
+      })
     } else {
       deferredTakeoverByConnection.get(context.connection)?.cancel()
       deferredTakeoverByConnection.delete(context.connection)
     }
   } catch (error) {
-    console.warn('[ssh] Could not refresh remote SSH_AUTH_SOCK symlink:', error)
+    if (execErrorStreak <= MAX_UNFENCED_INITIAL_ERROR_RETRIES) {
+      console.warn('[ssh] Could not refresh remote SSH_AUTH_SOCK symlink:', error)
+    }
     if (
       ((expectedIncarnation !== undefined && unavailableStreak === 0) ||
         attempt < MAX_UNFENCED_INITIAL_ERROR_RETRIES) &&
       deferredTakeoverByConnection.get(context.connection)?.token === token &&
       isConnectionActiveForGeneration(context.connection, generation, context.signal)
     ) {
-      scheduleDeferredSshAuthTakeover(
-        context,
-        generation,
-        attempt,
-        token,
-        expectedIncarnation,
-        unavailableStreak
-      )
+      scheduleDeferredSshAuthTakeover(context, generation, {
+        ...state,
+        execErrorStreak: execErrorStreak + 1
+      })
     }
   }
 }
@@ -302,5 +303,10 @@ export async function refreshManagedOrcadSshAuthSock(
   const token = ++nextDeferredTakeoverToken
   deferredTakeoverByConnection.get(context.connection)?.cancel()
   deferredTakeoverByConnection.set(context.connection, { token, cancel: () => {} })
-  await refreshManagedOrcadSshAuthSockInternal(context, 0, token)
+  await refreshManagedOrcadSshAuthSockInternal(context, {
+    token,
+    attempt: 0,
+    unavailableStreak: 0,
+    execErrorStreak: 0
+  })
 }

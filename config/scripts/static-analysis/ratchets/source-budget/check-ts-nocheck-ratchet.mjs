@@ -2,22 +2,14 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
   readTrackedSourcesMatching,
-  runEntryRatchet
+  runStrictCheck
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
-// Ratchet gate for the `@ts-nocheck` directive.
-//
-// TypeScript only honours `@ts-nocheck` in a comment before the first statement, and
-// once present it disables type checking for the ENTIRE file. PR #17605 split a single
-// 43,928-line class into ~172 modules whose linear mixin-inheritance chain cannot yet
-// express forward references, so each carries a grandfathered `@ts-nocheck` header. This
-// check freezes that set (the baseline) and fails CI when a NEW file adds the directive —
-// the existing files are grandfathered; new ones must fix their types instead. The
-// baseline may only shrink.
+// `@ts-nocheck` in a comment before the first statement disables type checking for the ENTIRE
+// file, so no file may carry it.
 
-const BASELINE_PATH = 'config/ts-nocheck-baseline.txt'
 // These two files legitimately contain the directive text as data (regex, fixtures),
-// so scanning them would self-flag. The ratchet does not police itself.
+// so scanning them would self-flag. The check does not police itself.
 const SELF_FILES = new Set([
   'config/scripts/static-analysis/ratchets/source-budget/check-ts-nocheck-ratchet.mjs',
   'config/scripts/static-analysis/ratchets/source-budget/check-ts-nocheck-ratchet.test.mjs'
@@ -75,29 +67,17 @@ export function collectCurrentTsNoCheckFiles(root = process.cwd()) {
     .sort()
 }
 
-const RATCHET = {
-  name: 'ts-nocheck',
-  baselinePath: BASELINE_PATH,
-  header: [
-    '# Files currently allowed to carry a `@ts-nocheck` header.',
-    '# This is a RATCHET: the list may only SHRINK. These exist only because the split',
-    '# runtime mixin chain cannot express forward references yet — do NOT add entries to',
-    '# get CI green; fix the types instead.',
-    '# Regenerate/prune: pnpm check:ts-nocheck-ratchet --prune   (removes stale entries only)'
-  ],
-  collect: collectCurrentTsNoCheckFiles,
-  fix: [
-    '`@ts-nocheck` disables ALL type checking for the whole file, not just one line. The',
-    'grandfathered entries exist only because the split runtime mixin chain cannot express',
-    'forward references yet — that is not a general license to suppress.',
-    'Fix it: fix the types instead of suppressing the whole file.'
-  ]
-}
-
-export function main(root = process.cwd(), arg = undefined) {
-  return runEntryRatchet(RATCHET, root, arg)
+export function main(root = process.cwd()) {
+  return runStrictCheck({
+    name: 'ts-nocheck',
+    violations: collectCurrentTsNoCheckFiles(root).map((rel) => `${rel}: @ts-nocheck header`),
+    fix: [
+      '`@ts-nocheck` disables ALL type checking for the whole file, not just one line.',
+      'Fix the types instead of suppressing the whole file.'
+    ]
+  })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exit(main(process.cwd(), process.argv[2]))
+  process.exit(main())
 }

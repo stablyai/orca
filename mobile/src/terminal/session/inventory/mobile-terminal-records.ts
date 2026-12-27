@@ -31,6 +31,7 @@ export type MobileTerminalSessionTab = Partial<
   title: string
   parentTabId?: string
   leafId?: string
+  parentLayout?: { activeLeafId: string | null }
   status?: 'pending-handle' | 'ready'
   terminal: string | null
   agentStatus?: AgentStatusEntry | null
@@ -44,7 +45,8 @@ export type MobileTerminalSessionTab = Partial<
   isActive: boolean
 }
 
-type MobileSessionTabLike =
+type MobileSessionTabLike = MobileSessionTabFields & { isPinned?: boolean }
+type MobileSessionTabFields =
   | MobileTerminalSessionTab
   | {
       type: 'markdown'
@@ -65,6 +67,7 @@ type MobileSessionTabLike =
       language?: string
       diffSource?: 'staged' | 'unstaged' | 'branch' | 'commit'
       oldPath?: string
+      stagedInSubmodule?: boolean
       isDirty?: boolean
       isActive?: boolean
     }
@@ -119,15 +122,18 @@ export function mobileSessionTabsEqual(
 export function mobileFileTabsReadSameDocument(
   a: Pick<
     Extract<MobileSessionTabLike, { type: 'file' }>,
-    'relativePath' | 'diffSource' | 'oldPath'
+    'relativePath' | 'diffSource' | 'oldPath' | 'stagedInSubmodule'
   >,
   b: Pick<
     Extract<MobileSessionTabLike, { type: 'file' }>,
-    'relativePath' | 'diffSource' | 'oldPath'
+    'relativePath' | 'diffSource' | 'oldPath' | 'stagedInSubmodule'
   >
 ): boolean {
   return (
-    a.relativePath === b.relativePath && a.diffSource === b.diffSource && a.oldPath === b.oldPath
+    a.relativePath === b.relativePath &&
+    a.diffSource === b.diffSource &&
+    a.oldPath === b.oldPath &&
+    a.stagedInSubmodule === b.stagedInSubmodule
   )
 }
 
@@ -135,13 +141,10 @@ function mobileSessionTabEqual(
   a: MobileSessionTabLike,
   b: MobileSessionTabLike | undefined
 ): boolean {
-  if (
-    !b ||
-    a.type !== b.type ||
-    a.id !== b.id ||
-    a.title !== b.title ||
-    a.isActive !== b.isActive
-  ) {
+  if (!b || a.type !== b.type || a.id !== b.id || a.isPinned !== b.isPinned) {
+    return false
+  }
+  if (a.title !== b.title || a.isActive !== b.isActive) {
     return false
   }
   switch (a.type) {
@@ -150,6 +153,7 @@ function mobileSessionTabEqual(
         b.type === 'terminal' &&
         a.parentTabId === b.parentTabId &&
         a.leafId === b.leafId &&
+        a.parentLayout?.activeLeafId === b.parentLayout?.activeLeafId &&
         a.status === b.status &&
         a.terminal === b.terminal &&
         a.launchDraft === b.launchDraft &&

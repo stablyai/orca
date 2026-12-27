@@ -18,7 +18,6 @@ import {
   validateSkillPackageName
 } from '../../../shared/skills/packages/skill-package-manifest'
 import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
-import { renameSkillPathWithWindowsRetry } from '../filesystem/skill-windows-rename-retry'
 import { extractSkillBundleArchive } from './skill-bundle-extraction'
 import {
   observedSkillPackagesMatch,
@@ -28,6 +27,7 @@ import {
 import { writeSkillTarGzip, type SkillTarWriteEntry } from '../package-archive/skill-package-tar'
 import { startSkillPhaseOperation } from '../observability/skill-operation-observability'
 import { copyPath } from '../../../shared/copy-path'
+import { renameWithWindowsRetry } from '../../filesystem/windows-rename-retry'
 
 export type SkillBundleSource = {
   id?: string
@@ -240,7 +240,7 @@ async function createSkillBundleArchiveUnobserved(
       expectedPackageId: manifest.packageId,
       expectedVersionId: manifest.versionId
     })
-    await renameSkillPathWithWindowsRetry(temporaryArchive, input.archivePath)
+    await renameWithWindowsRetry(temporaryArchive, input.archivePath)
     return { pluginManifest, manifest, archivePath: input.archivePath, ...archiveIdentity }
   } finally {
     await rm(workDirectory, { recursive: true, force: true })

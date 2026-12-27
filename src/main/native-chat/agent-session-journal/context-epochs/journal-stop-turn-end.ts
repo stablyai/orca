@@ -1,4 +1,4 @@
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'
 import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
 // All turn-end writers apply this rule on the journal lane. Session-ending Stop bindings are memory-only
 // and disappear on relaunch; success verdicts, ends observed before Stop, and failures long after it
@@ -36,11 +36,6 @@ type TurnEndState = Pick<
   JournalReducerState,
   'items' | 'queuePauseMarks' | 'submissions' | 'aliases'
 >
-
-/** Accepted openers may precede their turn row; steers/folds into running turns open none. */
-export function latestAcceptedSendUnopened(state: JournalReducerState): boolean {
-  return state.queries.latestAcceptedUnopened(state)
-}
 
 export function memoryLatestAcceptedSendUnopened(state: JournalReducerState): boolean {
   let latest: { submission: AgentJournalSubmission; sequence: number } | undefined
