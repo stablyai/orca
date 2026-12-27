@@ -1,7 +1,7 @@
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { createPtyWriteInput } from './write-input'
+import { createPtyWriteInput } from '../delivery/write-input'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -100,7 +100,12 @@ export function installPtyWriteIpcHandlers(deps: {
       if (!runtime) {
         return { allowed: true, text: args.data, enter }
       }
-      return runtime.evaluateLaunchDraftPluginHook(args.id, args.data, args.inputKind, enter)
+      return runtime.parts.input.evaluateLaunchDraftPluginHook(
+        args.id,
+        args.data,
+        args.inputKind,
+        enter
+      )
     }
   )
 

@@ -1,10 +1,10 @@
 // Tells one listener which worktrees a WSL host listed, from the answers the windows already ask for.
-import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isWslHostRuntimeEnvironment,
   type OrcadDeploymentLink
-} from '../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** `isNameAutomatic`: the host says nobody named it; an older host that doesn't say counts as named. */
 export type ListedHostWorktree = {

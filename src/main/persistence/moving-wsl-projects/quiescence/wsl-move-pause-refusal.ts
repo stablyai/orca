@@ -1,6 +1,6 @@
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
+import { splitWorktreeId } from '#shared/worktree/id'
 import type { WslMoveQuiesceResult } from './wsl-move-quiesce'
 
 /** The refusal names what stayed awake, since the console is not visible in a packaged build. */

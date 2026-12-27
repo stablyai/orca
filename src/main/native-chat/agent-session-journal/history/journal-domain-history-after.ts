@@ -2,13 +2,13 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentSessionHistoryPage,
   AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { readAgentSessionForwardHistory } from '../../agent-session-wire/publication/history/agent-session-history-forward-page'
 import type {
   HistoryReader,
@@ -17,7 +17,7 @@ import type {
 import type { QueuedImageHistoryPolicy } from '../../agent-session-wire/publication/history/agent-session-queued-image-reader'
 import type { JournalReadSince } from '../journal-store-contracts'
 import type { JournalOutcomeReadRow } from '../replay/journal-read-row'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   readJournalDomainSourceHeaders,
   readJournalDomainSourceBody

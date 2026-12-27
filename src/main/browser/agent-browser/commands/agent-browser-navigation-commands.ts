@@ -1,16 +1,16 @@
 import { BrowserError } from '../../browser-error'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import type {
   BrowserGotoResult,
   BrowserBackResult,
   BrowserReloadResult,
   BrowserStopResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import {
   EMBEDDED_NAVIGATION_TIMEOUT_MS,
@@ -20,12 +20,12 @@ import {
 } from './agent-browser-navigation-settle'
 import { whenBrowserExtensionsReadyForPage } from '../../extensions/profile-sessions/browser-extension-page-start'
 import { claimBrowserPageFirstLoad } from '../../guest-lifecycle/browser-page-memory'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { navigateWebContentsHistory } from './agent-browser-history-navigation'
-import { browserGuestHasNothingToReload } from '../../../../shared/browser/guest-lifecycle/browser-guest-reloadability'
+import { browserGuestHasNothingToReload } from '#shared/browser/guest-lifecycle/browser-guest-reloadability'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import { requireUnqueuedWebContents } from './agent-browser-unqueued-target'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export class AgentBrowserNavigationCommands {
   constructor(
