@@ -79,6 +79,9 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
     updateAutomation: unstubbed('updateAutomation'),
     updateAutomations: unstubbed('updateAutomations'),
     deleteAutomation: unstubbed('deleteAutomation'),
+    saveBot: unstubbed('saveBot'),
+    removeBot: unstubbed('removeBot'),
+    saveBotOfferDraft: unstubbed('saveBotOfferDraft'),
     ...members,
     getSettings: () => ({
       workspaceDir: '',

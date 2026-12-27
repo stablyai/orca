@@ -3272,7 +3272,7 @@
         "wslDefault": "WSL のデフォルト"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "一時的なVMワークスペースの起動に失敗しました"
+        "wakeEphemeralVmFailed": "VM を復帰できませんでした"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "レシピによって作成されたプロジェクトルートをランタイムに登録できませんでした。",
@@ -22461,6 +22461,7 @@
         "permissionAsk": "承認を求める",
         "permissionAskDescription": "設定で許可されていない編集やコマンドの前に確認します",
         "permissionAskSharedDescription": "まだ許可されていない編集やコマンドの前に確認します",
+        "permissionAskMiniMaxDescription": "プロジェクト内のファイルは確認なしで編集し、それ以外の編集やリスクの高いコマンドの前に確認します",
         "permissionAcceptEdits": "編集を許可",
         "permissionAcceptEditsDescription": "ファイルの編集とファイル操作コマンドを承認し、それ以外は確認します",
         "permissionAcceptEditsAntigravityDescription": "ファイルの編集を承認し、それ以外は確認します",
@@ -22744,6 +22745,7 @@
         "copied": "コピーしました",
         "copy": "メッセージをコピー"
       },
+      "scrollMessageToTop": "このメッセージを一番上までスクロール",
       "loadingEarlier": "読み込み中…",
       "loadEarlier": "以前のメッセージを読み込む",
       "loadEarlierFailed": "以前のメッセージを読み込めませんでした。",
@@ -22957,7 +22959,7 @@
         "changedInChat": "このチャットで変更 · {{when}}",
         "changedAt": "変更 · {{when}}",
         "automaticSwitchMoved": "{{account}} に切り替えました",
-        "automaticSwitchOnwardMoved": "{{from}} にサインインしていません。{{to}} に切り替えました",
+        "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。"
@@ -24185,10 +24187,10 @@
         "signedInNextAccount": "サインインしました。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
         "notSent": "送信されませんでした: {{agent}} にサインインしていません。",
         "notSignedIn": "{{agent}} にサインインしていません。",
-        "notSignedInOnAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。",
-        "notSignedInNextAccount": "{{agent}} に「{{account}}」アカウントでサインインしていません。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
+        "notSignedInOnAccount": "{{account}} はサインアウトしています。",
+        "notSignedInNextAccount": "{{account}} はサインアウトしています。次のメッセージでは「{{nextAccount}}」アカウントを使用します。",
         "notSignedInOnHost": "{{host}} の {{agent}} にサインインしていません。",
-        "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントにはサインインしていません。",
+        "switchedAccountNotSignedIn": "Orca はこのチャットを「{{account}}」アカウントに切り替えましたが、そのアカウントはサインアウトしています。",
         "opensAntigravitySettings": "設定 → AI プロバイダーアカウント → Antigravity を開きます",
         "signIn": "サインイン",
         "signsInClaudeAccount": "この Claude アカウントにサインインします",
@@ -24379,7 +24381,9 @@
         "replyingToYouName": "<name>自分のメッセージ</name>に返信中"
       },
       "notes": {
-        "add": "追加",
+        "saveNote": "メモを保存",
+        "keep": "残す",
+        "discardAll": "メモを破棄しますか？",
         "addNote": "メモを追加",
         "annotate": "注釈",
         "annotateUnavailable": "この画像にはメモを描けません。",
@@ -24388,7 +24392,6 @@
         "captureFailed": "このフレームをキャプチャできませんでした。もう一度ピン留めしてやり直してください。",
         "clear": "クリア",
         "close": "閉じる",
-        "closeEditor": "エディターを閉じる",
         "copied": "PNG としてコピーしました",
         "copy": "画像をコピー",
         "discard": "破棄",
@@ -28500,8 +28503,8 @@
       "notSignedIn": "{{agent}} の使用量が上限に達しました。切り替えるには他のアカウントで再度サインインしてください。",
       "couldNotCheck": "他の {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
       "historyCannotMove": "{{agent}} の使用量が上限に達しましたが、このチャットは別のアカウントで続行できません。別のアカウントを使うには新しいチャットを開始してください。",
-      "onwardMoved": "{{from}} はサインインしていないため、{{to}} に切り替えました。",
-      "onwardStopped": "{{from}} はサインインしておらず、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
+      "onwardMoved": "{{from}} はサインアウトしているため、{{to}} に切り替えました。",
+      "onwardStopped": "{{from}} はサインアウトしており、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
       "staysOnProfile": "このチャットは {{from}} のままになります。新しいチャットは {{to}} を使用します。"
     },
     "automaticSwitch": {

@@ -2,7 +2,8 @@ import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels,
   relistedLiveListing,
-  withoutDefaultModelFlags
+  withoutDefaultModelFlags,
+  withQoderCnChatKeys
 } from './agent-model-catalog-models'
 import {
   configuredCatalogChoice,
@@ -149,7 +150,9 @@ export function agentModelCatalogEntry(
     live,
     configured,
     models: mergedAgentModelCatalogModels(
-      discovered,
+      agent === 'qoder-cn' && discovered && live
+        ? withQoderCnChatKeys(discovered, live)
+        : discovered,
       live,
       configured,
       modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)

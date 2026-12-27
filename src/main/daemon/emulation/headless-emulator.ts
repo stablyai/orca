@@ -337,11 +337,19 @@ export class HeadlessEmulator {
   }
 
   captureExtraSuspendState(): HeadlessEmulatorExtraSuspendState {
-    return readHeadlessExtraSuspendState(this.terminal)
+    const state = readHeadlessExtraSuspendState(this.terminal)
+    // The title and cwd scanner still needs the OSC body when ST splits after ESC.
+    if (this.oscText.scanTail) {
+      state.oscScanTail = this.oscText.scanTail
+    }
+    return state
   }
 
   restoreExtraSuspendState(state: HeadlessEmulatorExtraSuspendState | undefined): void {
     restoreHeadlessExtraSuspendState(this.terminal, state)
+    if (state?.oscScanTail !== undefined) {
+      this.oscText.scanTail = state.oscScanTail
+    }
   }
 
   getCwd(): string | null {

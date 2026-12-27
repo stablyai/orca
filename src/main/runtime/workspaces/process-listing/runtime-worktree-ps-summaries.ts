@@ -194,7 +194,7 @@ type BotLookupRow = Worktree & Partial<Pick<ResolvedWorktree, 'parentWorktreeId'
 
 /** The bot a workspace is under, resolved through the host's single `botOwnerOf` resolver. */
 function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly ResolvedWorktree[]) {
-  const bots = store?.getBots?.() ?? []
+  const bots = store?.getBots() ?? []
   if (bots.length === 0) {
     return (): { bot?: string; botHome?: true } => ({})
   }
@@ -214,7 +214,7 @@ export function botHomeLookup(
   ownInstallationId = knownHostInstallationId(getCanonicalUserDataPath())
 ): (key: WorkspaceKey, worktree: BotLookupRow) => WorkspaceKey | undefined {
   const homeByBotId = new Map(
-    (store?.getBots?.() ?? []).map((b) => [b.id, folderWorkspaceKey(b.folderWorkspaceId)])
+    (store?.getBots() ?? []).map((b) => [b.id, folderWorkspaceKey(b.folderWorkspaceId)])
   )
   const opts = {
     ownInstallationId,
