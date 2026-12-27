@@ -61,6 +61,7 @@ export function CommitArea({
   divergedTwinsNotice,
   createPrIntentNotice,
   isCommitting,
+  isStaging = false,
   isFixingCommitFailureWithAI,
   isFixingPushFailureWithAI,
   isCreatingPr = false,
@@ -101,9 +102,11 @@ export function CommitArea({
       ? isCreatingPr
       : primaryAction.kind === 'commit'
         ? isCommitting
-        : isRemoteOperationActive &&
-          primaryHostsRemoteOperation &&
-          !primaryAction.isWaitingForRemoteOperation
+        : primaryAction.kind === 'stage'
+          ? isStaging
+          : isRemoteOperationActive &&
+            primaryHostsRemoteOperation &&
+            !primaryAction.isWaitingForRemoteOperation
   // Spin the chevron for operations absent from the primary; otherwise no-op Fetch has no immediate feedback.
   const showChevronSpinner =
     (isCommitting || isCreatingPr || isRemoteOperationActive) &&
