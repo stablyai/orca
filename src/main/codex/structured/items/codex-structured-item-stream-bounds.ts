@@ -62,6 +62,14 @@ export function boundStreamItem(item: Record<string, unknown>): Record<string, u
   }
 }
 
+/** A thought's row takes the time its first words are saved, when it can first be shown. */
+export function codexRowStart(
+  { type }: Pick<CodexThreadItem, 'type'>,
+  startedAt: number | undefined
+): { observedAt?: number } {
+  return startedAt === undefined || type === 'reasoning' ? {} : { observedAt: startedAt }
+}
+
 export function codexItemStreamState(
   item: CodexThreadItem,
   identity: AgentJournalItemIdentity,
