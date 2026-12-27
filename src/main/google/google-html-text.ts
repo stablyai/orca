@@ -93,8 +93,11 @@ function readTextRuns(html: string): TextRun[] {
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
     const between = html.slice(last, match.index)
     text += between
-    const lineStart = between.lastIndexOf('\n') + 1
-    midLine = (midLine && lineStart === 0) || /\S/.test(decodeText(between.slice(lineStart)))
+    if (between) {
+      const shown = between.includes('&') ? decodeText(between) : between
+      const lineStart = shown.lastIndexOf('\n') + 1
+      midLine = (midLine && lineStart === 0) || /\S/.test(shown.slice(lineStart))
+    }
     last = markup.lastIndex
     const [, slash, name] = match
     if (!name) {
