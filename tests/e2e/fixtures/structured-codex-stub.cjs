@@ -1,4 +1,4 @@
-// Minimal Codex app-server stub: two made-up models and one short reply per message, without a real CLI.
+// Minimal Codex app-server stub: made-up models and one short reply per message, without a real CLI.
 const fs = require('node:fs')
 const readline = require('node:readline')
 
@@ -12,9 +12,7 @@ if (!args.includes('app-server')) {
 }
 
 const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent']
-const FAST = { id: 'priority', name: 'Fast', description: '' }
-const FLEX = { id: 'flex', name: 'Flex', description: '' }
-const demoModel = (model, levelCount, defaultReasoningEffort, serviceTiers) => ({
+const demoModel = (model, levelCount, defaultReasoningEffort) => ({
   id: model,
   model,
   displayName: model,
@@ -26,11 +24,12 @@ const demoModel = (model, levelCount, defaultReasoningEffort, serviceTiers) => (
     description: ''
   })),
   defaultReasoningEffort,
-  serviceTiers
+  serviceTiers: []
 })
 const models = [
-  demoModel('demo-seven', 7, 'medium', [FAST]),
-  demoModel('demo-six', 6, 'low', [FAST, FLEX])
+  demoModel('demo-seven', 7, 'medium'),
+  demoModel('demo-six', 6, 'low'),
+  demoModel('demo-four', 4, 'medium')
 ]
 
 const write = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`)

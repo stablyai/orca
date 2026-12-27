@@ -10,7 +10,6 @@ const T = { timeout: 30_000 }
 
 export type CodexDemoChat = {
   page: Page
-  slider: Locator
   picker: Locator
   /** Sends a message, waits for its reply, and returns the model and level the agent received. */
   send: () => Promise<{ model: string; effort: string | null }>
@@ -20,7 +19,7 @@ export type CodexDemoChat = {
   showsLevel: (level: string, levelCount: number) => Promise<void>
 }
 
-/** A real chat on the stub agent, whose made-up models have 7 levels with Fast and 6 with a speed list. */
+/** A real chat on the stub agent, whose made-up models have 7, 6 and 4 levels. */
 export const test = base.extend<{ stubDir: string; codexChat: CodexDemoChat }>({
   // oxlint-disable-next-line no-empty-pattern -- Playwright fixture callbacks require object destructuring here.
   stubDir: async ({}, provideFixture) => {
@@ -59,7 +58,6 @@ export const test = base.extend<{ stubDir: string; codexChat: CodexDemoChat }>({
     let sent = 0
     await provideFixture({
       page,
-      slider,
       picker: chat
         .locator('button[aria-haspopup="dialog"]')
         .filter({ has: page.locator('[data-composer-label]') }),
