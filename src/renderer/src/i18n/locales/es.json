@@ -4271,7 +4271,7 @@
         "808b1ca1ba": "No hay archivos modificados.",
         "007423f585": "El contenido del diff no está disponible.",
         "a7eb4f4916": "desde",
-        "21f8dde18a": "Comentario inline",
+        "21f8dde18a": "Comentario en línea",
         "7a7204417f": "Línea",
         "ceb08a733d": "Archivo",
         "85a8170279": "Aún no hay comentarios.",
@@ -4300,8 +4300,8 @@
         "e089f62594": "MR !{{value0}} mergeado",
         "865ea2703e": "MR !{{value0}} reabierto",
         "9b11cd233f": "MR !{{value0}} cerrado",
-        "60c13320c4": "Comentario inline agregado",
-        "ffdd9a78e1": "Las diff refs del MR no están disponibles para comentarios inline.",
+        "60c13320c4": "Comentario en línea agregado",
+        "ffdd9a78e1": "Las referencias de diff del MR no están disponibles para comentarios en línea.",
         "00d0d25825": "Se requieren archivo, línea y comentario.",
         "ceaf7c30c7": "El ID del revisor no está disponible para este usuario de GitLab.",
         "f7cb495a12": "Se reintentó {{value0}}",
@@ -4383,7 +4383,7 @@
         "e2a0267c8c": "Lista de verificación",
         "d6b2f3d35b": "Lista numerada",
         "c82917e06e": "Lista con viñetas",
-        "ad1869bd54": "Código inline",
+        "ad1869bd54": "Código en línea",
         "28fd951b83": "Tachado",
         "5666b4493d": "Cursiva",
         "caa88f50d0": "Negrita",
@@ -12633,7 +12633,7 @@
             "reuse": "reutilizar",
             "replace": "reemplazar",
             "explorer": "explorador",
-            "italic": "itálico",
+            "italic": "cursiva, itálico",
             "browsing": "hojeada",
             "collapseUnchangedDesc": "Muestra los cambios con las líneas que los rodean. Expande las líneas ocultas según necesites. Ver todos los cambios siempre contrae las líneas sin cambios.",
             "collapseUnchangedKw": "colapsar",
@@ -16447,7 +16447,7 @@
             "clearLabel": "Borrar búsqueda"
           },
           "SearchResultItems": {
-            "cc06595a3b": "Copiar ruta de línea",
+            "cc06595a3b": "Copiar ruta con número de línea",
             "3596b9668d": "Copiar ruta"
           },
           "SourceControlEntryContextMenu": {
@@ -18525,7 +18525,7 @@
             "d5bb1cd4ba": "Habilidad Browser Use"
           },
           "EditorAnimatedVisual": {
-            "7a763daf2f": "itálico",
+            "7a763daf2f": "cursiva",
             "8521536429": "negrita ·",
             "8341391520": "para bloques ·",
             "3fe42a1da0": "Tipo",
@@ -19124,7 +19124,7 @@
           "expandSection": "Expandir {{name}}"
         },
         "EditorContent": {
-          "56dba34e1a": "(editar en modo fuente)",
+          "56dba34e1a": "(editar en modo de código fuente)",
           "e4b074749d": "Front matter",
           "9640d1d3db": "Vista previa de la versión modificada de este diff. Cambia al modo de código fuente para inspeccionar los cambios.",
           "78541e254e": "Archivo binario cambiado",
@@ -19146,9 +19146,9 @@
           "84cdc0794b": "Renombrar",
           "1bb1e226ec": "Cambiar el nombre del archivo {{value0}}",
           "5447c4f68f": "Tabla de contenido",
-          "146cb5473c": "La tabla de contenidos está disponible en modo enriquecido o de vista previa.",
+          "146cb5473c": "La tabla de contenido está disponible en modo enriquecido o de vista previa",
           "e836faacfa": "Cambiar a diff lado a lado",
-          "94756f08ba": "Cambiar a diff inline",
+          "94756f08ba": "Cambiar a diff en línea",
           "c98ce191da": "Este diff no tiene ningún archivo del lado modificado para abrir",
           "9b80bbe1de": "Abrir pestaña de archivo",
           "executableAdded": "Bit de ejecución agregado",
@@ -19294,7 +19294,7 @@
           "bbe8369097": "Cerrar tabla de contenido",
           "4680a4b808": "Contraer a H{{value0}}",
           "a5daadd68b": "Expandir todo",
-          "111e66b85d": "Contraer al nivel de título {{value0}}",
+          "111e66b85d": "Contraer al nivel de encabezado {{value0}}",
           "f3de856175": "Expandir todos los niveles de encabezado",
           "0dc7b2f05a": "Contraer por nivel",
           "06357eea60": "Tabla de contenido",
@@ -19339,8 +19339,8 @@
         },
         "MonacoGutterContextMenu": {
           "7b57b1b468": "Copiar URL remota",
-          "2e0b1cdc05": "Copiar ruta relativa a la línea",
-          "4eaa991bde": "Copiar ruta a la línea"
+          "2e0b1cdc05": "Copiar ruta relativa con número de línea",
+          "4eaa991bde": "Copiar ruta con número de línea"
         },
         "NotesSendMenu": {
           "44dc5e60a6": "Enviar notas",
@@ -19413,7 +19413,7 @@
         },
         "RichMarkdownErrorBoundary": {
           "aad0998127": "Reintentar",
-          "4a5de9f2f0": "Cambia al modo fuente o haz clic en «Reintentar» para recargar la vista enriquecida.",
+          "4a5de9f2f0": "Cambia al modo de código fuente o haz clic en «Reintentar» para recargar la vista enriquecida.",
           "dfdf1cacd4": "El editor Markdown enriquecido encontró un error inesperado y se restableció para que el resto de Orca siguiera respondiendo."
         },
         "RichMarkdownLinkBubble": {
@@ -19434,14 +19434,14 @@
         },
         "RichMarkdownSearchBar": {
           "de68b75bde": "Cerrar búsqueda",
-          "f7bcecbe26": "Próximo partido",
-          "32ae8d7d57": "Partido anterior",
+          "f7bcecbe26": "Coincidencia siguiente",
+          "32ae8d7d57": "Coincidencia anterior",
           "158c645829": "Buscar en el editor de Markdown enriquecido",
           "98b89276f3": "Buscar en editor enriquecido",
           "a86958d508": "Sin resultados",
           "e8c147435f": "Ocultar reemplazo",
-          "9cdc38be33": "Mostrar reemplazo",
-          "482b637099": "Distingue mayúsculas y minúsculas",
+          "9cdc38be33": "Mostrar u ocultar reemplazo",
+          "482b637099": "Distinguir mayúsculas y minúsculas",
           "68d090241d": "Coincidir con toda la palabra",
           "fd97c7e585": "Reemplazar",
           "44682b4159": "Reemplazar en el editor de Markdown enriquecido",
@@ -19465,17 +19465,17 @@
           "6d52624712": "Enlace",
           "f6a51cb9af": "Cita",
           "f97031be09": "Lista de verificación",
-          "31630ed66e": "lista numerada",
+          "31630ed66e": "Lista numerada",
           "5d1539e5a9": "lista de viñetas",
-          "0bea19a988": "Huelga",
-          "6b4ccf9493": "Itálico",
-          "4f9e789fe0": "Atrevido",
+          "0bea19a988": "Tachado",
+          "6b4ccf9493": "Cursiva",
+          "4f9e789fe0": "Negrita",
           "cf5817d827": "Título 3",
           "d34a2021c8": "Título 2",
           "abb5100a3d": "Título 1",
           "b462641ed2": "Texto del cuerpo",
           "91a843fb43": "Más bloques",
-          "2cd9e0bbb3": "Encabezamientos",
+          "2cd9e0bbb3": "Encabezados",
           "b05e14620d": "Título 4",
           "6bbf827ef5": "Título 5",
           "d1bbf9a835": "Sección plegable"
@@ -20274,8 +20274,8 @@
         "pane": {
           "BrowserFind": {
             "c9d5f63fdc": "Cerrar",
-            "5c0c02ae76": "Próximo partido",
-            "ca7aebbd7f": "Partido anterior",
+            "5c0c02ae76": "Coincidencia siguiente",
+            "ca7aebbd7f": "Coincidencia anterior",
             "636a69cd66": "Buscar en la página...",
             "7baca7b1b8": "No hay coincidencias",
             "fc63f336aa": "{{value0}} de {{value1}}"
@@ -22297,7 +22297,7 @@
           "bold": "Negrita",
           "italic": "Cursiva",
           "strike": "Tachado",
-          "inlineCode": "Código inline",
+          "inlineCode": "Código en línea",
           "codeBlock": "Bloque de código",
           "quote": "Cita",
           "paragraph": "Párrafo",
@@ -25246,9 +25246,9 @@
         "sendShortcutSearchNewLine": "nueva línea",
         "sendShortcutSearchShortcut": "atajo de teclado",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
-        "inlineVisualsTitle": "Elementos visuales inline",
+        "inlineVisualsTitle": "Elementos visuales en línea",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
-        "inlineVisualsToggleLabel": "Alternar elementos visuales inline",
+        "inlineVisualsToggleLabel": "Activar o desactivar los elementos visuales en línea",
         "behaviorTitle": "Comportamiento",
         "resumeSearchUpdate": "actualizar",
         "resumeSearchRelaunch": "relanzar",
@@ -27760,14 +27760,14 @@
     },
     "markdownPreview": {
       "tooLarge": "El archivo supera el límite de vista previa de {{limit}}. Abre el archivo para ver su código fuente.",
-      "tooLargeInDiff": "El archivo supera el límite de vista previa de {{limit}}. Cambia al modo fuente para ver las diferencias.",
+      "tooLargeInDiff": "El archivo supera el límite de vista previa de {{limit}}. Cambia al modo de código fuente para ver las diferencias.",
       "blockTooLarge": "Este bloque es demasiado grande para renderizarlo. Abre la vista de código fuente para leerlo.",
       "largeNotice": "Vista previa grande. Usa la vista de código fuente para copiar el documento completo. La exportación a PDF no está disponible.",
       "processingFailed": "Este documento supera los límites de la vista previa. Abre la vista de código fuente para leer el archivo completo.",
       "preparing": "Preparando vista previa…",
       "searching": "Buscando…",
       "searchFailed": "La búsqueda no pudo finalizar. Inténtalo de nuevo.",
-      "refreshFailed": "No se pudo actualizar la vista previa. Se muestra la versión anterior; abre la vista de código para ver el contenido actual."
+      "refreshFailed": "No se pudo actualizar la vista previa. Se muestra la versión anterior; abre la vista de código fuente para ver el contenido actual."
     },
     "richMarkdown": {
       "tooLarge": "El archivo supera el límite de edición enriquecida de {{limit}}. Se muestra el modo de código fuente.",
