@@ -50,6 +50,19 @@ function fetchFailureAdvice(failure: RemoteFetchFailure | undefined, remote: str
   }
 }
 
+/** Why a create has no base to start from: this clone lacks the tracking ref and the refresh didn't bring it. */
+export function missingRemoteTrackingBaseError(
+  result: RemoteFetchResult,
+  baseBranch: string,
+  remote: string
+): Error {
+  return new Error(
+    result.ok || result.errorKind === 'missing_remote_ref'
+      ? `Base ref "${baseBranch}" was not found after fetching.`
+      : `Could not refresh base ref "${baseBranch}" from "${remote}". Check your network and try again.`
+  )
+}
+
 /** Why the workspace is on the tracking ref fetched earlier, when a failed refresh left it there. */
 export function staleRemoteTrackingBase(
   result: RemoteFetchResult,

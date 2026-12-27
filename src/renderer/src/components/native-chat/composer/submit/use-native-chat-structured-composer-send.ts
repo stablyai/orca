@@ -181,7 +181,7 @@ export function useNativeChatStructuredComposerSend({
       )
       const stagedInput =
         !hostCommand &&
-        !structuredTransport.attachmentStagingScope &&
+        (!structuredTransport.attachmentStagingScope || structuredTransport.sessionPending) &&
         (hasNativeChatStagedFiles(draftScopeKey) ||
           (structuredTransport.runtimeEnvironmentId !== null &&
             hasRestoredNativeChatDraftPaths(draftScopeKey)))
