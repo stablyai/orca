@@ -26,7 +26,7 @@ Typing median (4a) on both Bun servers: judged on extra jobs, because sessions o
   order of the rule, 2 jobs a server: 96 sessions per arm and server. A block's value is the mean of its 24 medians and
   takes the place of the rule's "session"; ratio, noise and the 10% limits are the rule's own.
   Why 24: single medians varied by 23% (Bun + Bun daemon) and 10% (Bun) in run 52085704120. Then a block varies by about
-  4.7%, and a noise above 10% is unlikely (roughly 1 in 12).
+  4.7%, and a noise above 10% is unlikely (about 1 in 16, simulated).
   The typing medians of the flood sessions are reported beside it. Node keeps the rule's own sessions, which had 0.5% noise.
   A key pressed while the rows were hidden, a key that was not drawn, or a missing session voids the job.
 4b, 4c and 4d use the flood sessions, as before.
