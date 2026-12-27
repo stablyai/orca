@@ -189,6 +189,7 @@ function finishPointerWriteAndStageEnter<TWaiter extends OrchestrationMessageWai
           verifyDeferredPointerInComposer: args.deps.verifyDeferredPointerInComposer,
           armDeliveryRecheck: args.deps.armDeliveryRecheck,
           writePty: args.deps.writePty,
+          readSubmitInput: args.deps.readSubmitInput,
           armSubmitCheck: args.deps.armSubmitCheck,
           reportHeldNotice: args.deps.reportHeldNotice,
           settle: args.settle,
