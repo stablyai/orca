@@ -20,7 +20,7 @@ type SystemSshPortForwardProcess = {
   process: ChildProcess
   /** Chosen here when requested port is 0. */
   localPort: number
-  waitForStartup: (graceMs?: number) => Promise<void>
+  waitForStartup: (listenerTimeoutMs?: number) => Promise<void>
   close: () => Promise<void>
   dispose: () => void
 }
@@ -95,8 +95,8 @@ export function startSystemSshPortForwardProcess(
     return {
       process,
       localPort: boundPort,
-      waitForStartup: (graceMs) =>
-        waitForSystemSshForwardStartup(process, boundPort, undefined, undefined, graceMs),
+      waitForStartup: (listenerTimeoutMs) =>
+        waitForSystemSshForwardStartup(process, boundPort, listenerTimeoutMs),
       close: () => waitForSystemSshForwardStop(process),
       dispose: () => {
         try {
@@ -143,8 +143,7 @@ export function waitForSystemSshForwardStartup(
   process: ChildProcess,
   localPort: number,
   listenerTimeoutMs?: number,
-  signal?: AbortSignal,
-  graceMs = SYSTEM_SSH_FORWARD_STARTUP_GRACE_MS
+  signal?: AbortSignal
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     let stderr = ''
@@ -211,7 +210,7 @@ export function waitForSystemSshForwardStartup(
           )
         )
       )
-    }, listenerTimeoutMs ?? graceMs)
+    }, listenerTimeoutMs ?? SYSTEM_SSH_FORWARD_STARTUP_GRACE_MS)
     signal?.addEventListener('abort', onAbort, { once: true })
     if (signal?.aborted) {
       onAbort()

@@ -9,6 +9,7 @@ import {
   findLiveControlMaster,
   startMuxedLocalForward
 } from '../system-transport/forwarding/system-ssh-muxed-forward'
+import { terminateSystemSsh } from '../system-transport/system-ssh-termination'
 import type {
   ForwardChannelOpenFailure,
   PortForwardStartOptions,
@@ -37,8 +38,8 @@ export function silentSystemSshForwardBuildArgsOptions(
   }
 }
 
-// A login through a jump host can take seconds to be refused; a forward that listens sooner starts sooner.
-const LOGIN_REFUSAL_GRACE_MS = 5_000
+// Only a login that got in listens; a jump host can take longer than this to refuse one that did not.
+const SILENT_LOGIN_LISTEN_TIMEOUT_MS = 5_000
 
 export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   constructor(private readonly buildArgsOptions = systemSshForwardBuildArgsOptions) {}
@@ -55,7 +56,7 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
     conn: SshConnection,
     options: PortForwardStartOptions,
     buildArgsOptions: SystemSshBuildArgsOptions,
-    graceMs?: number
+    listenerTimeoutMs?: number
   ): Promise<StartedPortForward> {
     const forward = await startSystemSshPortForwardProcess(
       conn.getTarget(),
@@ -65,7 +66,13 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
       buildArgsOptions
     )
 
-    await forward.waitForStartup(graceMs)
+    try {
+      await forward.waitForStartup(listenerTimeoutMs)
+    } catch (error) {
+      // It may still be logging in, when a plain SIGTERM orphans a jump host's ssh.
+      terminateSystemSsh(forward.process)
+      throw error
+    }
     // Bound lifetime stderr while retaining its newest failure detail; chatty sshd must not grow memory indefinitely.
     const MAX_STDERR_TAIL_BYTES = 64 * 1024
     let stderr = ''
@@ -126,7 +133,7 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
         conn,
         options,
         silentSystemSshForwardBuildArgsOptions(conn),
-        LOGIN_REFUSAL_GRACE_MS
+        SILENT_LOGIN_LISTEN_TIMEOUT_MS
       )
     } catch {
       // ssh words a refusal differently for each hop; the live login decides, and a busy port fails there too.
