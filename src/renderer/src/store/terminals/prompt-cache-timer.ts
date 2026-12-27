@@ -153,7 +153,8 @@ export function withPromptCacheTimers<
     agentStatusByPaneKey: ReadonlyMap<string, PromptCacheAgentStatus>
     cacheTimerByKey: Record<string, PromptCacheTimerEntry>
   },
-  paneKeys: ReadonlySet<string>
+  paneKeys: ReadonlySet<string>,
+  previousEntries?: ReadonlyMap<string, PromptCacheAgentStatus | undefined>
 ): TPatch | { cacheTimerByKey: Record<string, PromptCacheTimerEntry> } {
   if (paneKeys.size === 0) {
     return patch
@@ -161,7 +162,9 @@ export function withPromptCacheTimers<
   const rows = patch.agentStatusByPaneKey ?? before.agentStatusByPaneKey
   let nextTimers: Record<string, PromptCacheTimerEntry> | null = null
   for (const paneKey of paneKeys) {
-    const previous = before.agentStatusByPaneKey.get(paneKey)
+    const previous = previousEntries
+      ? previousEntries.get(paneKey)
+      : before.agentStatusByPaneKey.get(paneKey)
     const current = rows.get(paneKey)
     const base: Record<string, PromptCacheTimerEntry> =
       nextTimers ?? patch.cacheTimerByKey ?? before.cacheTimerByKey
@@ -191,4 +194,38 @@ export function withPromptCacheTimers<
   return Object.is(patch, before)
     ? { cacheTimerByKey: nextTimers }
     : { ...patch, cacheTimerByKey: nextTimers }
+}
+
+/** Tracks per-key prior rows across a batch whose draft map mutates in place on `.replace()`. */
+export function createPromptCacheTimerBatchTracker(
+  initialStatuses: ReadonlyMap<string, PromptCacheAgentStatus>
+) {
+  const previousEntries = new Map<string, PromptCacheAgentStatus | undefined>()
+  return function reconcileStaged<
+    TPatch extends {
+      agentStatusByPaneKey?: ReadonlyMap<string, PromptCacheAgentStatus>
+      cacheTimerByKey?: Record<string, PromptCacheTimerEntry>
+    }
+  >(
+    patch: TPatch,
+    before: {
+      agentStatusByPaneKey: ReadonlyMap<string, PromptCacheAgentStatus>
+      cacheTimerByKey: Record<string, PromptCacheTimerEntry>
+    },
+    paneKeys: ReadonlySet<string>
+  ): TPatch | { cacheTimerByKey: Record<string, PromptCacheTimerEntry> } {
+    if (paneKeys.size === 0) {
+      return patch
+    }
+    const prevForCall = new Map<string, PromptCacheAgentStatus | undefined>()
+    const nextRows = patch.agentStatusByPaneKey ?? before.agentStatusByPaneKey
+    for (const paneKey of paneKeys) {
+      prevForCall.set(
+        paneKey,
+        previousEntries.has(paneKey) ? previousEntries.get(paneKey) : initialStatuses.get(paneKey)
+      )
+      previousEntries.set(paneKey, nextRows.get(paneKey))
+    }
+    return withPromptCacheTimers(patch, before, paneKeys, prevForCall)
+  }
 }

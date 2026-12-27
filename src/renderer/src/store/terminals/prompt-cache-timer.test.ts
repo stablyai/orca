@@ -468,4 +468,97 @@ describe('prompt cache timer state machine (#42556)', () => {
     expect(seeded).toEqual({ [PANE_KEY]: 20_000 })
     expect(Object.keys(seeded).some((k) => k.endsWith(':seed'))).toBe(false)
   })
+
+  it('reconciles each staged transition inside transactAgentStatuses atomically', () => {
+    const store = useAppStore.getState()
+    const firstDone = makeStatus({
+      state: 'done',
+      mainAgent: { state: 'done', stateStartedAt: 20_000 },
+      stateStartedAt: 20_000,
+      updatedAt: 20_000
+    })
+    store.setAgentStatus(PANE_KEY, firstDone, '✳ Claude Code', {
+      updatedAt: 20_000,
+      stateStartedAt: 20_000
+    })
+    expect(useAppStore.getState().cacheTimerByKey[PANE_KEY]).toBe(20_000)
+
+    let commits = 0
+    const unsub = useAppStore.subscribe(() => {
+      commits += 1
+    })
+    try {
+      store.transactAgentStatuses((tx) => {
+        expect(
+          tx.apply({
+            kind: 'status',
+            paneKey: PANE_KEY,
+            payload: makeStatus({
+              state: 'working',
+              mainAgent: { state: 'working', stateStartedAt: 25_000 },
+              stateStartedAt: 25_000,
+              updatedAt: 25_000
+            }),
+            terminalTitle: '⠋ Claude Code',
+            timing: { updatedAt: 25_000, stateStartedAt: 25_000 }
+          })
+        ).toBe(true)
+        expect(
+          tx.apply({
+            kind: 'status',
+            paneKey: PANE_KEY,
+            payload: makeStatus({
+              state: 'done',
+              mainAgent: { state: 'done', stateStartedAt: 30_000 },
+              stateStartedAt: 30_000,
+              updatedAt: 30_000
+            }),
+            terminalTitle: '✳ Claude Code',
+            timing: { updatedAt: 30_000, stateStartedAt: 30_000 }
+          })
+        ).toBe(true)
+      })
+      expect(commits).toBe(1)
+      expect(useAppStore.getState().cacheTimerByKey[PANE_KEY]).toBe(30_000)
+
+      // Switching away from claude and back to a boundary inside one batch still clears the timer.
+      commits = 0
+      store.transactAgentStatuses((tx) => {
+        expect(
+          tx.apply({
+            kind: 'status',
+            paneKey: PANE_KEY,
+            payload: makeStatus({
+              agentType: 'codex',
+              state: 'working',
+              stateStartedAt: 35_000,
+              updatedAt: 35_000
+            }),
+            terminalTitle: 'Codex',
+            timing: { updatedAt: 35_000, stateStartedAt: 35_000 }
+          })
+        ).toBe(true)
+        expect(
+          tx.apply({
+            kind: 'status',
+            paneKey: PANE_KEY,
+            payload: makeStatus({
+              agentType: 'claude',
+              sessionBoundary: true,
+              prompt: '',
+              state: 'done',
+              stateStartedAt: 36_000,
+              updatedAt: 36_000
+            }),
+            terminalTitle: '✳ Claude Code',
+            timing: { updatedAt: 36_000, stateStartedAt: 36_000 }
+          })
+        ).toBe(true)
+      })
+      expect(commits).toBe(1)
+      expect(PANE_KEY in useAppStore.getState().cacheTimerByKey).toBe(false)
+    } finally {
+      unsub()
+    }
+  })
 })

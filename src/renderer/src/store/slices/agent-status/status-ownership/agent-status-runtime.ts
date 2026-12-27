@@ -1,4 +1,3 @@
-import { createDraftOverlay } from '../../../status-transaction/draft-overlay'
 import {
   recordDraft,
   replaceRecordEntries,
@@ -8,7 +7,10 @@ import type { AgentPaneConversationIdentity } from '../conversation/agent-pane-c
 import { removePaneKeys } from '../pane-authority/agent-status-pane-keyed-records'
 import {
   applyAgentStatusBatchUpdate,
-  buildAgentStatusBatchPatch
+  buildAgentStatusBatchPatch,
+  createAgentStatusBatch,
+  stageAgentStatusUpdate,
+  type AgentStatusBatch
 } from './agent-status-batch-update'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
 import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
@@ -57,7 +59,6 @@ export function createAgentStatusRuntime(
   const pendingChanges: AgentStatusChange[][] = []
   let committing = 0
   let notifying = false
-  let batchedPaneKeys: Set<string> | null = null
   const subscribeAgentStatusChanges = (listener: AgentStatusChangeListener): (() => void) => {
     listeners.add(listener)
     return () => listeners.delete(listener)
@@ -92,7 +93,8 @@ export function createAgentStatusRuntime(
   const commit = (
     patch: AppState | Partial<AppState>,
     before: AppState,
-    paneKeys: ReadonlySet<string>
+    paneKeys: ReadonlySet<string>,
+    timersReconciled = false
   ): void => {
     const changes: AgentStatusChange[] = []
     const rows = patch.agentStatusByPaneKey ?? before.agentStatusByPaneKey
@@ -106,7 +108,7 @@ export function createAgentStatusRuntime(
     committing++
     pendingChanges.push(changes)
     try {
-      storeSet(withPromptCacheTimers(patch, before, paneKeys), false)
+      storeSet(timersReconciled ? patch : withPromptCacheTimers(patch, before, paneKeys), false)
       if (storeGet() !== before) {
         freshness.noteChanges(changes)
       }
@@ -119,14 +121,10 @@ export function createAgentStatusRuntime(
       flushChanges()
     }
   }
-  let batchedAgentStatusState: AppState | null = null
-  let batchedAgentStatusTouchedKeys: Set<keyof AppState> | null = null
+  let batch: AgentStatusBatch | null = null
   // Staged in-place mutations cannot signal changes by identity; count every accepted write.
   let batchedAgentStatusRevision = 0
-  let batchedAgentStatusEffects: (() => void)[] | null = null
-  let batchedGeneratedTabTitleUpdates: GeneratedTabTitleUpdate[] | null = null
-  let batchedAgentStatusFreshnessRequested = false
-  const get = (): AppState => batchedAgentStatusState ?? storeGet()
+  const get = (): AppState => batch?.state ?? storeGet()
 
   let conversationDraft: RecordDraft<AgentPaneConversationIdentity> | null = null
   let conversationBuilt: AppState['agentConversationsByPaneKey'] | null = null
@@ -135,7 +133,7 @@ export function createAgentStatusRuntime(
     key: string,
     value: AgentPaneConversationIdentity
   ): AppState['agentConversationsByPaneKey'] => {
-    if (!batchedAgentStatusState) {
+    if (!batch) {
       return replaceRecordEntries(entries, [[key, value]])
     }
     if (!conversationDraft || entries !== conversationBuilt) {
@@ -154,40 +152,32 @@ export function createAgentStatusRuntime(
   ) => projectAgentPaneConversation(state, entry, writeConversationEntry, ...args)
 
   const set = (update: AgentStatusStateUpdate): void => {
-    const staged = batchedAgentStatusState
-    const before = staged ?? storeGet()
-    const paneKeys = batchedPaneKeys ?? new Set<string>()
+    const active = batch
+    const before = active?.state ?? storeGet()
+    const paneKeys = new Set<string>()
     const nextState = typeof update === 'function' ? update(before, paneKeys) : update
-    if (staged === null) {
+    if (!active) {
       commit(nextState, before, paneKeys)
       return
     }
-    if (Object.is(nextState, staged)) {
+    if (Object.is(nextState, active.state)) {
       return
     }
     batchedAgentStatusRevision += 1
-    const touched = batchedAgentStatusTouchedKeys
-    if (touched) {
-      for (const key in nextState) {
-        if (Object.hasOwn(nextState, key)) {
-          touched.add(key as keyof AppState)
-        }
-      }
-    }
-    Object.assign(staged, nextState)
+    stageAgentStatusUpdate(active, nextState, paneKeys)
   }
 
   const runAfterCommit = (effect: () => void): void => {
-    if (batchedAgentStatusEffects) {
-      batchedAgentStatusEffects.push(effect)
+    if (batch) {
+      batch.effects.push(effect)
       return
     }
     effect()
   }
 
   const applyGeneratedTabTitleUpdate = (update: GeneratedTabTitleUpdate): void => {
-    if (batchedGeneratedTabTitleUpdates) {
-      batchedGeneratedTabTitleUpdates.push(update)
+    if (batch) {
+      batch.titles.push(update)
       return
     }
     if (update.options) {
@@ -198,15 +188,15 @@ export function createAgentStatusRuntime(
   }
 
   const requestFreshness = (acceptedInBatch: boolean): void => {
-    if (batchedAgentStatusState !== null) {
-      batchedAgentStatusFreshnessRequested ||= acceptedInBatch
+    if (batch) {
+      batch.freshness ||= acceptedInBatch
       return
     }
     freshness.scheduleDeferred()
   }
 
   const applyBatchedAgentStatusUpdate = (update: AgentStatusBatchUpdate): boolean => {
-    if (!batchedAgentStatusState) {
+    if (!batch) {
       return false
     }
     const revisionBeforeUpdate = batchedAgentStatusRevision
@@ -223,51 +213,38 @@ export function createAgentStatusRuntime(
   const transactAgentStatuses = <Result>(
     operation: (transaction: AgentStatusBatchTransaction) => Result
   ): Result => {
-    if (batchedAgentStatusState) {
+    if (batch) {
       return operation(batchTransaction)
     }
     const initialState = storeGet()
-    const touchedKeys = new Set<keyof AppState>()
-    const paneKeys = new Set<string>()
-    batchedPaneKeys = paneKeys
     const revisionAtStart = batchedAgentStatusRevision
-    batchedAgentStatusState = createDraftOverlay(initialState, Object.create(null))
-    batchedAgentStatusTouchedKeys = touchedKeys
-    batchedAgentStatusEffects = []
-    batchedGeneratedTabTitleUpdates = []
+    const currentBatch = createAgentStatusBatch(initialState)
+    batch = currentBatch
     const clearBatchState = (): void => {
       conversationDraft = null
       conversationBuilt = null
-      batchedPaneKeys = null
-      batchedAgentStatusState = null
-      batchedAgentStatusTouchedKeys = null
-      batchedAgentStatusEffects = null
-      batchedGeneratedTabTitleUpdates = null
-      batchedAgentStatusFreshnessRequested = false
+      batch = null
     }
     try {
       const result = operation(batchTransaction)
-      const nextState = batchedAgentStatusState
-      const effects = batchedAgentStatusEffects
-      const generatedTabTitleUpdates = batchedGeneratedTabTitleUpdates
-      const freshnessRequested = batchedAgentStatusFreshnessRequested
       const hasStagedWrites = batchedAgentStatusRevision !== revisionAtStart
       conversationDraft?.finish()
       clearBatchState()
       if (hasStagedWrites) {
         commit(
-          buildAgentStatusBatchPatch(initialState, nextState, touchedKeys),
+          buildAgentStatusBatchPatch(initialState, currentBatch.state, currentBatch.touchedKeys),
           initialState,
-          paneKeys
+          currentBatch.paneKeys,
+          true
         )
       }
-      if (generatedTabTitleUpdates.length > 0) {
-        storeGet().setGeneratedTabTitlesFromAgentPrompts(generatedTabTitleUpdates)
+      if (currentBatch.titles.length > 0) {
+        storeGet().setGeneratedTabTitlesFromAgentPrompts(currentBatch.titles)
       }
-      if (freshnessRequested) {
+      if (currentBatch.freshness) {
         freshness.scheduleDeferred()
       }
-      for (const effect of effects) {
+      for (const effect of currentBatch.effects) {
         effect()
       }
       return result

@@ -1,3 +1,4 @@
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
 import { isClaudeAgent } from '../../../../../../shared/agent-status/title/agent-title-identity'
 import { isClaudeIdleEdge } from '@/components/terminal-pane/agent-status/agent-idle-edge'
 import { readLiveRuntimePaneTitle } from '@/store/keyed-subscriptions/live-tab-title-store'
@@ -152,7 +153,7 @@ export function createParkedTerminalSideEffectCallbacks(args: {
       const activeHookStatus = currentState.agentStatusByPaneKey.get(paneKey)
       const hookOwnsActiveLeadTurn =
         activeHookStatus?.agentType === 'claude' &&
-        activeHookStatus.state !== 'done' &&
+        isFreshNonDoneAgentStatus(activeHookStatus) &&
         !isLeadTurnEndedUnderChildWork(activeHookStatus)
       if (
         !hookOwnsActiveLeadTurn &&
