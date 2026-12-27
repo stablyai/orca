@@ -254,15 +254,22 @@ export const antigravityLegacyOrcaAccount = orcaHomeAccount(ANTIGRAVITY_CHAT_HOM
  *  sign-in method, login and installation_id, without its skills, rules or account restore. */
 export function antigravityAgyNamingAccount(
   home: string,
-  chatAppDataDir: string
+  chatAppDataDir: (env: Readonly<Record<string, string>>) => string,
+  chatOrcaHome: string | null
 ): AcpAccountBinding {
   const account = orcaHomeAccount(basename(home), 'naming')
   return {
     ...account,
     resolve: async () => ({ variable: VARIABLE, path: home }),
-    prepare: async (...args) => {
-      const prepared = await account.prepare?.(...args)
-      await shareAntigravityInstallationId(chatAppDataDir, join(home, ANTIGRAVITY_ACP_HOME))
+    prepare: async (env, ...args) => {
+      const prepared = await account.prepare?.(env, ...args)
+      // A home no chat has run in yet would hold no id to share, so every run would mint its own.
+      if (chatOrcaHome) {
+        await hostFolderAccountBinding(VARIABLE, basename(chatOrcaHome), [
+          ANTIGRAVITY_ACP_HOME
+        ]).prepare?.({ [VARIABLE]: chatOrcaHome })
+      }
+      await shareAntigravityInstallationId(chatAppDataDir(env), join(home, ANTIGRAVITY_ACP_HOME))
       return prepared
     }
   }

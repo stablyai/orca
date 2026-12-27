@@ -1,6 +1,6 @@
 import React from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
+import type { BotWindowClaim } from '#shared/window-ownership/window-claims'
 
 const BotShortcutModel = lazyWithRetry(() =>
   import('@/components/bots/BotShortcutModel').then((module) => ({

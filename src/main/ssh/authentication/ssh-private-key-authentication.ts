@@ -6,6 +6,7 @@ const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
+const firstMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 
 // Bounds an `AuthenticationMethods a,b,c` ladder so a host that keeps replying
 // "partial success" cannot keep the client prompting forever.
@@ -77,6 +78,9 @@ export function configurePrivateKeyAuthentication(
     if (hostListsPassword) {
       passwordListedByHost.add(config)
     }
+    if (Array.isArray(authsLeft) && !firstMethodsListedByHost.has(config)) {
+      firstMethodsListedByHost.set(config, authsLeft)
+    }
     if (authsLeft == null) {
       agentSigned = false
       queue = buildAuthQueue(config, keys, onAgentSign)
@@ -133,6 +137,12 @@ export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
 /** True once the host dialled with this config listed password among the methods it accepts. */
 export function didHostListPassword(config: ConnectConfig): boolean {
   return passwordListedByHost.has(config)
+}
+
+/** True once the host dialled with this config answered that it accepts nothing but Kerberos. */
+export function didHostListOnlyGssapi(config: ConnectConfig): boolean {
+  const methods = firstMethodsListedByHost.get(config) ?? []
+  return methods.length > 0 && methods.every((method) => method.startsWith('gssapi-'))
 }
 
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {

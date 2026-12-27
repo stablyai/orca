@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
-import type { BotOpenRequest } from '../../../../shared/window-ownership/bot-open-request'
+import type { BotOpenRequest } from '#shared/window-ownership/bot-open-request'
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn<(host: unknown, method: string, params?: unknown) => Promise<unknown>>()
@@ -25,7 +25,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
 
 import { openBotHomeTab } from '@/lib/bot-home-open'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 
 const HOME_ID = 'bot-home-1'
 const HOME_KEY = `folder:${HOME_ID}`

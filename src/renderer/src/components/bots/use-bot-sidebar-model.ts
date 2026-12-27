@@ -1,8 +1,8 @@
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
-import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import type { BotWindowClaim } from '#shared/window-ownership/window-claims'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import { useBotWindowScopedLists } from './hosts/bot-window-scope'
 import { useBotSidebarList } from './sidebar/use-bot-sidebar-list'
 

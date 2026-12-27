@@ -27,6 +27,7 @@ import {
 import { parseTranscriptLine } from './antigravity-child-transcript-codec'
 import {
   clearSettledStopAllFences,
+  haltSwarmForServerRestart,
   syncAntigravitySwarmMembers,
   type SubagentKillWatch
 } from './antigravity-swarm-kill-reconciliation'
@@ -161,14 +162,22 @@ export async function applyAntigravityParentDirective(
       child.workStartedAt = sentAt
       if (child.state !== 'working') {
         startWorking(ctx, child)
+      } else if (child.turnEnded) {
+        // Held open by its own work: its earlier reply does not answer this message.
+        child.repliedToParent = false
       }
     }
     return
   }
+  const serverRestart = directive.kind === 'server-restart'
+  if (serverRestart && noticeTime === undefined) {
+    await haltSwarmForServerRestart(ctx, directive.endOffset)
+  }
   for (const stopped of ctx.roster.stopWorkingSubagents(
     directive.kind === 'stop-ids' ? directive.ids : undefined,
     directive.kind === 'stop-all' ? directive.endOffset : undefined,
-    noticeTime
+    noticeTime,
+    serverRestart
   )) {
     if (ctx.isDisposed() || ctx.isPaused()) {
       return
