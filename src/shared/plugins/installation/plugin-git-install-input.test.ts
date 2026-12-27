@@ -79,6 +79,17 @@ describe('parsePluginGitInstallInput', () => {
     }
   })
 
+  it('reads the anchor of a GitHub file tab as no version', () => {
+    const refOf = (suffix: string) => {
+      const parsed = parsePluginGitInstallInput(`https://github.com/o/r${suffix}`)
+      return parsed.ok ? parsed.ref : parsed.reason
+    }
+    expect(refOf('?tab=readme-ov-file#readme')).toBe('')
+    expect(refOf('?tab=MIT-1-ov-file#MIT-1-ov-file')).toBe('')
+    expect(refOf('?tab=readme-ov-file#v1.2.0')).toBe('v1.2.0')
+    expect(refOf('#readme')).toBe('readme')
+  })
+
   it('refuses SCP sources the lockfile cannot record', () => {
     for (const source of ['git@my_host:o/r', 'git@host:my repo', 'git@[::1]:o/r']) {
       expect(parsePluginGitInstallInput(source)).toEqual({ ok: false, reason: 'invalid-git-url' })
