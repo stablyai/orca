@@ -1,0 +1,215 @@
+// @vitest-environment happy-dom
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { useAppStore } from '@/store/index'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
+  RUNTIME_PROTOCOL_VERSION
+} from '#shared/remote-runtime/protocol/protocol-version'
+import { QUICK_OPEN_LISTING_MAX_RESULTS } from '#shared/quick-open/quick-open-listing-limits'
+import { QUICK_OPEN_SEARCH_VERSION } from '#shared/quick-open/quick-open-path-search'
+import { useRuntimeFileListForWorktree } from './quick-open-file-list'
+
+const ENV_ID = 'env-quick-open'
+const REPO_ID = 'repo-quick-open'
+const WORKTREE_ID = `${REPO_ID}::/remote/repo`
+const WORKTREE_PATH = '/remote/repo'
+const META = { runtimeId: 'remote-runtime' }
+
+type RpcRequest = { method: string; params?: unknown }
+
+const ok = (result: unknown): unknown => ({ id: 'rpc', ok: true, result, _meta: META })
+
+const initialStoreSnapshot = {
+  repos: useAppStore.getState().repos,
+  worktreesByRepo: useAppStore.getState().worktreesByRepo,
+  settings: useAppStore.getState().settings
+}
+
+function seedRemoteWorktree(): void {
+  useAppStore.setState({
+    repos: [
+      {
+        id: REPO_ID,
+        path: WORKTREE_PATH,
+        displayName: 'repo',
+        badgeColor: '#000000',
+        addedAt: 1,
+        executionHostId: `runtime:${ENV_ID}`
+      }
+    ],
+    worktreesByRepo: {
+      [REPO_ID]: [
+        {
+          id: WORKTREE_ID,
+          repoId: REPO_ID,
+          path: WORKTREE_PATH,
+          head: 'abc123',
+          branch: 'main',
+          isBare: false,
+          isMainWorktree: true,
+          displayName: 'main',
+          comment: '',
+          linkedIssue: null,
+          linkedLinearIssue: null,
+          linkedPR: null,
+          isArchived: false,
+          isUnread: false,
+          isPinned: false,
+          sortOrder: 0,
+          lastActivityAt: 1,
+          runtimeOwnerEnvironmentId: ENV_ID
+        }
+      ]
+    }
+  })
+}
+
+const runtimeCall = vi.fn<(args: RpcRequest) => Promise<unknown>>()
+
+beforeEach(() => {
+  clearRuntimeCompatibilityCache()
+  replaceRuntimeEnvironmentRevisions([])
+  runtimeCall.mockReset()
+  Object.assign(window, {
+    api: {
+      runtimeEnvironments: {
+        call: (args: RpcRequest) => {
+          if (args.method === 'status.get') {
+            return Promise.resolve(
+              ok({
+                runtimeId: 'remote-runtime',
+                runtimeProtocolVersion: RUNTIME_PROTOCOL_VERSION,
+                minCompatibleRuntimeClientVersion: MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION,
+                capabilities: []
+              })
+            )
+          }
+          return runtimeCall(args)
+        },
+        subscribe: (
+          args: RpcRequest,
+          callbacks: {
+            onResponse: (response: unknown) => void
+            onError: (error: { message: string }) => void
+          }
+        ) => {
+          void runtimeCall(args).then(
+            (response) => callbacks.onResponse(response),
+            (error: unknown) =>
+              callbacks.onError({
+                message: error instanceof Error ? error.message : String(error)
+              })
+          )
+          return Promise.resolve({ unsubscribe: () => undefined })
+        },
+        cancelSubscription: vi.fn().mockResolvedValue(undefined)
+      }
+    }
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+  useAppStore.setState(initialStoreSnapshot)
+  Reflect.deleteProperty(window, 'api')
+})
+
+it('filters a complete remote list locally and still asks the host when a list below the file limit is cut by bytes', async () => {
+  vi.useFakeTimers()
+  seedRemoteWorktree()
+
+  // 16,200 paths of 257 JSON bytes each -> 4,163,401 B (< 20,001 files, ~26 KiB below the 4 MiB - 4 KiB RPC budget).
+  const longDir = 'd'.repeat(240)
+  const byteCutFiles = Array.from(
+    { length: 16_200 },
+    (_, index) => `${longDir}/file-${String(index).padStart(5, '0')}.ts`
+  )
+  expect(byteCutFiles.length).toBeLessThan(QUICK_OPEN_LISTING_MAX_RESULTS)
+
+  const missingFile = 'src/missing-past-byte-cap.ts'
+  let listedFiles: string[] = ['src/alpha.ts', 'src/beta.ts']
+  const searchQueries: string[] = []
+  let listCalls = 0
+
+  runtimeCall.mockImplementation(({ method, params }: RpcRequest) => {
+    if (method === 'files.listAll') {
+      listCalls += 1
+      return Promise.resolve(ok(listedFiles))
+    }
+    if (method === 'files.searchPaths') {
+      const rawQuery =
+        typeof params === 'object' && params !== null && 'query' in params ? params.query : ''
+      const query = String(rawQuery ?? '')
+      searchQueries.push(query)
+      return Promise.resolve(
+        ok({
+          worktree: WORKTREE_ID,
+          rootPath: WORKTREE_PATH,
+          files:
+            query === 'missing-past-byte-cap'
+              ? [{ relativePath: missingFile, basename: 'missing-past-byte-cap.ts', kind: 'text' }]
+              : [],
+          totalCount: query === 'missing-past-byte-cap' ? 1 : 0,
+          quickOpenSearchVersion: QUICK_OPEN_SEARCH_VERSION,
+          truncated: false
+        })
+      )
+    }
+    return Promise.reject(new Error(`Unexpected RPC ${method}`))
+  })
+
+  // 1. Complete remote list: typing filters locally with zero host search RPCs.
+  const complete = renderHook(
+    ({ query }) =>
+      useRuntimeFileListForWorktree({
+        enabled: true,
+        worktreeId: WORKTREE_ID,
+        query,
+        whenCapped: 'search-host'
+      }),
+    { initialProps: { query: '' } }
+  )
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(complete.result.current.files).toEqual(['src/alpha.ts', 'src/beta.ts'])
+  expect(complete.result.current.truncated).toBe(false)
+
+  complete.rerender({ query: 'bet' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(250)
+  })
+  expect(complete.result.current.files).toEqual(['src/alpha.ts', 'src/beta.ts'])
+  expect(searchQueries).toEqual([])
+  expect(listCalls).toBe(1)
+  complete.unmount()
+
+  // 2. Byte-cut remote list (< 20,001 files): still searches the host and finds the omitted file.
+  listedFiles = byteCutFiles
+  const byteCut = renderHook(
+    ({ query }) =>
+      useRuntimeFileListForWorktree({
+        enabled: true,
+        worktreeId: WORKTREE_ID,
+        query,
+        whenCapped: 'search-host'
+      }),
+    { initialProps: { query: '' } }
+  )
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(byteCut.result.current.truncated).toBe(true)
+
+  byteCut.rerender({ query: 'missing-past-byte-cap' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(searchQueries).toEqual(['missing-past-byte-cap'])
+  expect(byteCut.result.current.hostSearch?.matches).toEqual([missingFile])
+  expect(byteCut.result.current.hostSearch?.pending).toBe(false)
+})

@@ -2,11 +2,29 @@ import { useEffect, useState } from 'react'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { QUICK_OPEN_RESULT_LIMIT } from '../../../../../shared/quick-open/quick-open-path-search'
 import { splitFileNameFilterTokens } from '../../../../../shared/file-listing/file-name-filter-tokens'
+import { REMOTE_RPC_MAX_CONTENT_BYTES } from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
 import {
   cancelRuntimeFileList,
   searchRuntimeFilePaths
 } from '@/runtime/files/search/runtime-file-search-client'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+
+const REMOTE_LISTING_COMPLETE_BYTE_LIMIT = REMOTE_RPC_MAX_CONTENT_BYTES - 64 * 1024
+const REMOTE_HOST_SEARCH_LIMIT = 32
+
+/** True when a remote `files.listAll` reply is within 64 KiB of the host's byte cap, so paths may have been dropped. */
+export function isRemoteFileListingNearByteLimit(files: readonly string[]): boolean {
+  let bytes = 2
+  for (let i = 0; i < files.length; i += 1) {
+    bytes += getUtf8ByteLength(JSON.stringify(files[i])) + (i === 0 ? 0 : 1)
+    if (bytes >= REMOTE_LISTING_COMPLETE_BYTE_LIMIT) {
+      return true
+    }
+  }
+  return false
+}
 
 /** Last capped local listing; name filters re-list such workspaces on the host. */
 export type CappedLocalListing = {
@@ -54,14 +72,20 @@ const NO_MATCHES: string[] = []
 export function useCappedListingHostSearch({
   query,
   listingKey,
+  worktreeId,
   worktreePath,
+  runtimeEnvironmentId,
+  connectionId,
   includeIgnored,
   followSymlinks,
   excludePaths
 }: {
   query: string
   listingKey: string
+  worktreeId: string | null
   worktreePath: string | null
+  runtimeEnvironmentId: string | null
+  connectionId?: string
   includeIgnored: boolean
   followSymlinks: boolean
   excludePaths: string[]
@@ -79,7 +103,13 @@ export function useCappedListingHostSearch({
     }
     const controller = new AbortController()
     const requestToken = createBrowserUuid()
-    const context = { target: { kind: 'local' as const }, worktreeId: null, worktreePath }
+    const isRemote = runtimeEnvironmentId !== null || connectionId !== undefined
+    const context = {
+      target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
+      worktreeId,
+      worktreePath,
+      connectionId
+    }
     const settle = (result: { files: string[]; truncated: boolean }): void => {
       if (!controller.signal.aborted) {
         setAnswer({ listingKey, query, ...result })
@@ -88,11 +118,13 @@ export function useCappedListingHostSearch({
     const request = debounceRuntimeFileRequest(120, controller.signal, () =>
       searchRuntimeFilePaths(context, {
         query,
-        limit: QUICK_OPEN_RESULT_LIMIT,
+        limit: isRemote ? REMOTE_HOST_SEARCH_LIMIT : QUICK_OPEN_RESULT_LIMIT,
         includeIgnored,
+        ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
         followSymlinks,
         excludePaths,
-        requestToken
+        ...(runtimeEnvironmentId === null ? { requestToken } : {}),
+        signal: controller.signal
       })
     )
     // Why: a failed host scan leaves the capped listing's own results, not an error.
@@ -101,7 +133,17 @@ export function useCappedListingHostSearch({
       controller.abort()
       cancelRuntimeFileList(context, requestToken)
     }
-  }, [query, listingKey, worktreePath, includeIgnored, followSymlinks, excludePaths])
+  }, [
+    query,
+    listingKey,
+    worktreeId,
+    worktreePath,
+    runtimeEnvironmentId,
+    connectionId,
+    includeIgnored,
+    followSymlinks,
+    excludePaths
+  ])
 
   if (!query) {
     return { matches: NO_MATCHES, pending: false }
