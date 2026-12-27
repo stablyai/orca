@@ -1,4 +1,4 @@
-import { isQuietBotResult } from '../../../src/shared/bot-quiet-result'
+import { agentShownMessage } from '../../../src/shared/agent-status/presentation/agent-shown-message'
 import { getAgentRowPrimaryText } from '../../../src/shared/agent-status/presentation/agent-row-primary-text'
 import { formatAgentToolPreviewLine } from '../../../src/shared/agent-status/presentation/agent-tool-preview'
 import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
@@ -35,10 +35,8 @@ type AgentPreviewSource = Pick<RuntimeWorktreeAgentRow, 'prompt'> & {
 }
 
 function lastMessage(agent: AgentPreviewSource): string {
-  const message = agent.lastAssistantMessage
-  return message && !isQuietBotResult(message)
-    ? markdownPreviewLine(withoutNativeChatVisualDirectiveLines(message))
-    : ''
+  const message = agentShownMessage(agent.lastAssistantMessage)
+  return message ? markdownPreviewLine(withoutNativeChatVisualDirectiveLines(message)) : ''
 }
 
 /**

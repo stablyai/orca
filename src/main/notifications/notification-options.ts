@@ -5,7 +5,7 @@ import {
   transformWithPlainSlackMentions
 } from '../../shared/connectors/slack-message-markup'
 import { markdownPlainText } from '../../shared/markdown/markdown-plain-text'
-import { isQuietBotResult, quietBotResultText } from '../../shared/bot-quiet-result'
+import { isExactQuietMarker, quietBotResultText } from '../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   buildAgentFailureNotificationText,
@@ -193,9 +193,10 @@ function buildAgentTaskCompleteRichBody(
   }
   const rawReply = args.agentLastAssistantMessage?.trim()
   if (rawReply) {
-    const reply =
-      args.agentBotSession || isQuietBotResult(rawReply)
-        ? quietBotResultText(rawReply).trim()
+    const reply = args.agentBotSession
+      ? quietBotResultText(rawReply).trim()
+      : isExactQuietMarker(rawReply)
+        ? ''
         : rawReply
     if (!reply) {
       return null

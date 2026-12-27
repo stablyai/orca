@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { isQuietBotResult, quietBotAnswer } from './bot-quiet-result'
 import type { NativeChatMessage } from './native-chat/native-chat-types'
 import { nativeChatUndrawnQuietAnswers } from './native-chat/transcript/turns/native-chat-quiet-turns'
+import { assistantReplyProse } from './agent-session/view/messages/agent-session-conversation-outline'
 
 it('reads a message as only the marker however the model dressed it', () => {
   for (const text of ['NO_REPLY', '\n\nNO_REPLY\n', '**NO_REPLY.**', '`NO_REPLY`!']) {
@@ -182,4 +183,8 @@ it('keeps NO_REPLY inside unclosed code blocks and inline code while streaming',
     quiet: false,
     nothingToReport: false
   })
+})
+
+it('never leaves a real answer that starts with the marker out of a preview', () => {
+  expect(assistantReplyProse([{ type: 'text', text: 'NO_REPLY=false' }])).toBe('NO_REPLY=false')
 })

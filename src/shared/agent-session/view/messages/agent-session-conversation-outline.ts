@@ -11,7 +11,7 @@ import {
   nativeChatRowRendersContent
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { isQuietBotResult } from '../../../bot-quiet-result'
+import { isExactQuietMarker } from '../../../bot-quiet-result'
 import { isNativeChatDirectiveLine } from '../../../native-chat/visuals/native-chat-visual-directive'
 import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
 import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
@@ -99,8 +99,7 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
     return cached
   }
   const { markdown } = deriveNativeChatRowContent(blocks)
-  if (isQuietBotResult(markdown)) {
-    replies.set(blocks, '')
+  if (isExactQuietMarker(markdown)) {
     return ''
   }
   const paragraphs: string[] = []
