@@ -18,6 +18,7 @@ import {
   editorTabShowsFile,
   sameEditorFile
 } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { marksWorkspaceMissing } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import {
   delayedEditorViewIds,
   flushClosingEditorBuffers
@@ -49,10 +50,6 @@ function flushTabsClosedElsewhere(
       closed.map(({ id }) => id)
     )
   }
-}
-
-export function marksWorkspaceMissing(layout: PublishedWorkspaceLayout | undefined): boolean {
-  return Object.values(layout?.editorDrafts ?? {}).some((draft) => draft.workspaceMissing)
 }
 
 /**
