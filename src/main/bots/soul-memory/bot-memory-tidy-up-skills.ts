@@ -4,16 +4,20 @@ import type { BotOwnSkillText } from '../skills/bot-own-skills'
 
 /** As much as the chats get, before the marks: about six skills of a usual length, whole. */
 const MAX_CHARS = 40_000
+const MIN_SHARE = 400
 const CUT = '\n(The rest of this skill is not shown.)'
 
-/** Whole when all fit; else each gets an even share, and those past the smallest share are counted. */
+/** Whole when all fit; else shortest first, each with an even share of the room left, and those past
+ *  the smallest share are counted. */
 export function ownSkillsText(skills: readonly BotOwnSkillText[]): string {
   const texts = skills.map((skill) => `Skill ${skill.name}: ${skill.description}\n${skill.body}`)
   if (texts.join('\n\n').length > MAX_CHARS) {
-    const share = Math.max(400, Math.floor(MAX_CHARS / texts.length))
-    const left = texts.splice(Math.floor(MAX_CHARS / share)).length
+    const left = texts.sort((a, b) => a.length - b.length).splice(MAX_CHARS / MIN_SHARE).length
+    let room = MAX_CHARS
     texts.forEach((text, at) => {
+      const share = Math.floor(room / (texts.length - at))
       texts[at] = text.length > share ? sliceAtCodeUnitLimit(text, share - CUT.length) + CUT : text
+      room -= texts[at].length
     })
     texts.push(...(left > 0 ? [`(${left} more skills are not shown.)`] : []))
   }

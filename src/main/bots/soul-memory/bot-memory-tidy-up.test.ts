@@ -144,7 +144,7 @@ describe("Tidy-up's own skills", () => {
     )
   })
 
-  it('cuts nothing while all skills fit, then shares evenly, then counts the rest', () => {
+  it('cuts nothing while all skills fit, then gives long ones the room short ones leave, then counts the rest', () => {
     const skills = (count: number, length: number) =>
       Array.from({ length: count }, (_, at) => ({
         name: `s${at}`,
@@ -154,13 +154,29 @@ describe("Tidy-up's own skills", () => {
     const [long] = skills(1, 39_000)
     expect(ownSkillsText([long])).toBe(`| Skill s0: About 0\n| Rule 0. ${'x'.repeat(39_000)} end`)
 
+    // Four short ones of 1,000 characters leave 36,000, so each long one gets 18,000 with its heading and notice.
+    const sized = (name: string, length: number) => ({
+      name,
+      description: 'd',
+      body: 'x'.repeat(length - `Skill ${name}: d\n`.length)
+    })
     const shared = ownSkillsText([
-      ...skills(4, 100_000),
-      { ...long, name: 'short', body: 'Whole.' }
+      sized('long-a', 30_000),
+      ...['a', 'b', 'c', 'd'].map((name) => sized(name, 1_000)),
+      sized('long-b', 30_000)
     ])
-    expect(shared.length).toBeLessThan(40_000)
-    expect(shared).toContain('| Skill s3: About 3\n| Rule 3. xxx')
-    expect(shared).toMatch(/\| Skill short: About 0\n\| Whole\.$/)
+    const shown = shared.split(/^\| (?=Skill )/m).slice(1)
+    expect(shown.map((text) => text.slice(6, text.indexOf(':')))).toEqual([
+      'a',
+      'b',
+      'c',
+      'd',
+      'long-a',
+      'long-b'
+    ])
+    expect(shown.map((text) => text.match(/x/g)?.length)).toEqual([
+      989, 989, 989, 989, 17_945, 17_945
+    ])
 
     const crowd = ownSkillsText(skills(500, 1_000))
     expect(crowd.length).toBeLessThan(42_000)
