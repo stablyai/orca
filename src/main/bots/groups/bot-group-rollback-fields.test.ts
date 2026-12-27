@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   botGroupContext,
   botGroupRemoteKey,
@@ -35,23 +35,33 @@ const ATLAS = {
 
 const databases: OrchestrationDb[] = []
 afterEach(() => {
+  vi.useRealTimers()
   for (const database of databases.splice(0)) {
     database.close()
   }
 })
 
-function groupsOn(orchestration: OrchestrationDb, store: BotGroupStore): BotGroupRuntime {
-  const runtime = { getOrchestrationDb: () => orchestration }
+function groupsOn(
+  orchestration: OrchestrationDb,
+  store: BotGroupStore,
+  lastActivityAt = 0
+): BotGroupRuntime {
+  const runtime = {
+    getOrchestrationDb: () => orchestration,
+    parts: { sidebar: { sidebarFacts: null } },
+    updateFolderWorkspace: vi.fn(async () => {}),
+    requireStore: () => ({ getFolderWorkspace: () => ({ lastActivityAt }) })
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: room mail reads only the store, the orchestration database and `changed`.
   return { store, runtime, changed: () => {} } as unknown as BotGroupRuntime
 }
 
 /** A group with Atlas from a paired computer, and a post that asked Atlas a question. */
-function room(question = 'q-1') {
+function room(question = 'q-1', lastActivityAt = 0) {
   const orchestration = new OrchestrationDb(':memory:')
   databases.push(orchestration)
   const { db } = orchestration
-  const groups = groupsOn(orchestration, new BotGroupStore(db))
+  const groups = groupsOn(orchestration, new BotGroupStore(db), lastActivityAt)
   const group: BotGroup = {
     id: 'group-1',
     name: 'Crew',
@@ -101,9 +111,10 @@ function room(question = 'q-1') {
     })
   const unread = () => orchestration.inbox.getUnreadMessages(botGroupRoomMailAddress(group.id))
   const reply = (id: string) => groups.store.message(id)?.remoteAsks?.[0].reply
+  const latest = () => groups.store.listing()[0].latest
   const count = () => db.prepare('SELECT count(*) AS n FROM bot_group_remote_asks').get()?.n
   const posted = ask('post-1', question)
-  return { orchestration, db, groups, group, posted, ask, arrive, unread, reply, count }
+  return { orchestration, db, groups, group, posted, ask, arrive, unread, reply, latest, count }
 }
 
 describe('a rollback to a build that predates these fields', () => {
@@ -143,6 +154,116 @@ describe('a rollback to a build that predates these fields', () => {
 })
 
 describe('a remote answer arriving', () => {
+  it('marks its group unread once for each answer and notice, but not for old mail', () => {
+    const { db, orchestration, groups, group, posted, ask, arrive, reply } = room('q-1', 4e12)
+    const { runtime } = groups
+    const unread = vi.mocked(runtime.updateFolderWorkspace)
+    const raised = () => [unread.mock.calls.length, groups.store.listing()[0].latest?.text]
+
+    arrive('q-1', 'Green on main.')
+    remoteRoomMailArrived(groups, group.id)
+    expect.soft(raised()).toEqual([1, 'Green on main.'])
+
+    // The same mail read again: another arrival, a page read, and a restart.
+    remoteRoomMailArrived(groups, group.id)
+    placeRemoteAnswers(groups, groups.store.roomMessages(group.id, undefined))
+    const reopened = groupsOn(orchestration, new BotGroupStore(orchestration.db))
+    settleStoredRoomMail(Object.assign(reopened, { runtime }))
+    expect.soft(raised()).toEqual([1, 'Green on main.'])
+
+    arrive('q-1', 'Docs are done too.', 'msg_later')
+    remoteRoomMailArrived(groups, group.id)
+    expect.soft(raised()).toEqual([2, 'Docs are done too.'])
+
+    ask('post-2', 'q-2')
+    arrive('q-2', 'Atlas is paused.')
+    db.prepare("UPDATE messages SET payload = NULL WHERE id = 'msg_q-2'").run()
+    remoteRoomMailArrived(groups, group.id)
+    expect.soft(raised()).toEqual([3, 'Docs are done too.'])
+
+    // Answered in its thread after a newer post in the main room.
+    const threaded = { ...ATLAS, requestId: 'q-t', state: 'sent' as const }
+    groups.store.append({ ...posted, id: 'post-t', threadId: 't-1', remoteAsks: [threaded] })
+    const { sequence } = groups.store.append({ ...posted, id: 'post-main', remoteAsks: [] })
+    groups.store.setLatest(group.id, { authorName: null, text: 'Main', at: 3 }, { post: sequence })
+    arrive('q-t', 'Thread is green.')
+    remoteRoomMailArrived(groups, group.id)
+    expect.soft(raised()).toEqual([4, 'Thread is green.'])
+    // The group's activity never moves back to the mail's own time.
+    expect.soft(unread.mock.lastCall?.[1].lastActivityAt).toBe(4e12)
+
+    ask('post-3', 'q-3')
+    arrive('q-3', 'Last month: green.')
+    db.prepare("UPDATE messages SET created_at = '2026-01-02 03:04:05' WHERE id = 'msg_q-3'").run()
+    settleStoredRoomMail(groups)
+    expect.soft(raised()).toEqual([4, 'Thread is green.'])
+    expect.soft(reply('post-3')).toEqual({ kind: 'answer', text: 'Last month: green.' })
+  })
+
+  it('shows an answer in the list only while nothing newer was said there', () => {
+    const { db, groups, group, posted, ask, arrive, latest, reply } = room()
+    const said = (id: string, at: string) =>
+      db.prepare('UPDATE messages SET created_at = ? WHERE id = ?').run(at, id)
+    const threaded = { ...ATLAS, requestId: 'q-t', state: 'sent' as const }
+    groups.store.append({ ...posted, id: 'post-t', threadId: 't-1', remoteAsks: [threaded] })
+    arrive('q-1', 'Older.')
+    said('msg_q-1', '2026-03-02 10:00:00')
+    arrive('q-t', 'Newer.')
+    said('msg_q-t', '2026-03-02 10:00:01')
+    // A thread's page is read before the main room's mail is placed.
+    placeRemoteAnswers(groups, groups.store.roomMessages(group.id, 't-1'))
+    expect(latest()?.text).toBe('Newer.')
+    remoteRoomMailArrived(groups, group.id)
+    expect(reply('post-1')).toBeDefined()
+    expect(latest()?.text).toBe('Newer.')
+
+    // Mail an older version marked read without placing it.
+    ask('post-2', 'q-2')
+    arrive('q-2', 'Read long ago.')
+    db.prepare("UPDATE messages SET read = 1 WHERE id = 'msg_q-2'").run()
+    placeRemoteAnswers(groups, groups.store.roomMessages(group.id, undefined))
+    expect(reply('post-2')).toEqual({ kind: 'answer', text: 'Read long ago.' })
+    expect(latest()?.text).toBe('Newer.')
+
+    // A line saved before this computer's clock was set back blocks nothing.
+    groups.store.setLatest(group.id, { authorName: null, text: 'Ahead', at: 9e12 }, { post: 90 })
+    db.prepare("UPDATE sqlite_sequence SET seq = 100 WHERE name = 'bot_group_messages'").run()
+    ask('post-3', 'q-3')
+    arrive('q-3', 'After the clock change.')
+    remoteRoomMailArrived(groups, group.id)
+    expect(latest()?.text).toBe('After the clock change.')
+  })
+
+  it('counts an answer without words as no news and never shows the quiet marker', () => {
+    const { groups, group, ask, arrive, unread, latest } = room()
+    const raise = vi.mocked(groups.runtime.updateFolderWorkspace)
+    for (const [index, body] of ['', ' \n\t ', 'NO_REPLY'].entries()) {
+      ask(`post-quiet-${index}`, `q-quiet-${index}`)
+      arrive(`q-quiet-${index}`, body)
+      remoteRoomMailArrived(groups, group.id)
+    }
+    expect(unread()).toEqual([])
+    expect(raise).not.toHaveBeenCalled()
+    expect(latest()).toBeUndefined()
+
+    arrive('q-1', 'NO_REPLY\nGreen on main.')
+    remoteRoomMailArrived(groups, group.id)
+    expect(raise).toHaveBeenCalledOnce()
+    expect(latest()?.text).toBe('Green on main.')
+  })
+
+  it('counts a mail time in the future as now', () => {
+    const { db, groups, group, arrive, latest } = room()
+    const raise = vi.mocked(groups.runtime.updateFolderWorkspace)
+    const now = Date.UTC(2026, 2, 2, 10)
+    vi.useFakeTimers({ toFake: ['Date'], now })
+    arrive('q-1', 'Green on main.')
+    db.prepare("UPDATE messages SET created_at = '2026-03-02 20:00:00'").run()
+    remoteRoomMailArrived(groups, group.id)
+    expect(raise.mock.lastCall?.[1].lastActivityAt).toBe(now)
+    expect(latest()?.at).toBe(now)
+  })
+
   it('places the other answers when one post is damaged', () => {
     const { db, groups, group, ask, arrive, unread, reply } = room()
     ask('post-2', 'q-2')
@@ -154,6 +275,19 @@ describe('a remote answer arriving', () => {
     remoteRoomMailArrived(groups, group.id)
     expect(reply('post-2')).toEqual({ kind: 'answer', text: 'Two.' })
     expect(unread()).toEqual([])
+  })
+
+  it('places an answer when the newest post, in another room, is damaged', () => {
+    const { db, groups, group, posted, arrive, unread, reply, latest } = room()
+    groups.store.append({ ...posted, id: 'post-t', threadId: 't-1', remoteAsks: [] })
+    db.prepare(
+      "UPDATE bot_group_messages SET record = json_set(record, '$.turns', 'x') WHERE id = 'post-t'"
+    ).run()
+    arrive('q-1', 'One.')
+    remoteRoomMailArrived(groups, group.id)
+    expect(reply('post-1')).toEqual({ kind: 'answer', text: 'One.' })
+    expect(unread()).toEqual([])
+    expect(latest()?.text).toBe('One.')
   })
 
   it('keeps mail unread when its post could not be written, for the next arrival', () => {

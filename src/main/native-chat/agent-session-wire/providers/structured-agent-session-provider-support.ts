@@ -41,7 +41,12 @@ export function agentDrivesSession(
     agentPinsAccountHome(definition, session.accountHome) &&
     session.providerHandleChain.every(
       ({ handle }) =>
-        handle.transport === definition.handleTransport && handle.agent === definition.agent
+        (handle.transport === definition.handleTransport ||
+          // COMPAT(muse-msp-migration): legacy acp/muse chats share Muse's UUID; revisit 2027-06-30.
+          (definition.agent === 'muse' &&
+            definition.handleTransport === 'muse-msp' &&
+            handle.transport === 'acp')) &&
+        handle.agent === definition.agent
     )
   )
 }

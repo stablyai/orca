@@ -269,7 +269,7 @@ async function publishSnapshot(
     snapshotOutputSeq = recovery.seq
     escapeTail = '' // The recovery image replaced the screen that ended in this tail.
   }
-  streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq)
+  streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq, escapeTail)
   state.buffering = false
   const bufferedOutput = state.pendingOutput.splice(0)
   const queryReplayData = state.pendingQueryOverflowed

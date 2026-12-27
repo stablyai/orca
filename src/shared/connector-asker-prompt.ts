@@ -97,6 +97,10 @@ function personText(
   if (source === 'discord' && DISCORD_USER_ID.test(person.userId)) {
     return name === null ? `<@${person.userId}>` : `${name} (<@${person.userId}>)`
   }
+  // A shown name has no digits in brackets, so only the real id can read as one.
+  if (source === 'telegram' && /^\d+$/.test(person.userId)) {
+    return `${name ?? ''} (${person.userId})`.trim()
+  }
   // A GitHub name is the login.
   return name === null ? 'someone' : source === 'github' ? `@${name}` : name
 }
