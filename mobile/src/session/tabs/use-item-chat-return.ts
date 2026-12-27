@@ -45,7 +45,6 @@ export function useItemChatReturn(
   // The tab switches counted when the newest step's chat last showed, and whether it has gone.
   const seen = useRef({ switches: 0, away: false })
   const step = steps.at(-1)
-  const targetAt = useMemo(() => backTarget(steps, sessionTabs), [sessionTabs, steps])
   const shown = fileChat ?? activeSessionTab
   const onChat = shown
     ? shown.type === 'agent-session' && shown.sessionId === step?.chat.sessionId
@@ -54,6 +53,10 @@ export function useItemChatReturn(
       step?.chat.id === pendingSelectionTabId(pendingSelectionRef.current)
   const moved = tabSwitchSeqRef.current !== seen.current.switches
   const here = step !== undefined && onChat && !(moved && seen.current.away)
+  const targetAt = useMemo(
+    () => (here ? backTarget(steps, sessionTabs) : -1),
+    [here, sessionTabs, steps]
+  )
   const canReturnToItem = here && targetAt !== -1
   if (step && moved && !here) {
     setSteps([])

@@ -272,12 +272,13 @@ it('returns from an opened chat the tab list lacks, holding native Back once it 
 it('drops a chat still opening when Back reopens the item', async () => {
   const client = createFakeRpcClient()
   mount(client)
+  reopened.length = 0
   // The item's chat was already showing, so Back switches no tab.
   openChat('item', 'first')
   await tapChat('third')
   back()
   await answer(client, 'session.tabs.activate')
-  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([['item'], 'first', false])
 })
 
 it('goes back through each round, keeping the last five', () => {
