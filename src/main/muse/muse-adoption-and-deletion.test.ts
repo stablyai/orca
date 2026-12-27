@@ -117,7 +117,7 @@ describe('Muse AI Vault adoption, deletion, and handle replacement', () => {
     await expect(wrongFolderObserver.validate()).rejects.toThrow(/agent_session_identity_required/)
   })
 
-  it('approves whole-directory deletion for a leaf Muse session and refuses date-shard parents and symlinked shards', async () => {
+  it('approves whole-directory deletion for a leaf Muse session and refuses date-shard parents', () => {
     const store = join(root, 'muse', 'sessions')
     const sessionDir = join(store, SHARD, SESSION_ID)
     const transcript = join(sessionDir, 'session.jsonl')
@@ -145,32 +145,38 @@ describe('Muse AI Vault adoption, deletion, and handle replacement', () => {
       agent: 'muse',
       reason: 'no-session-directory'
     })
-
-    // A symlinked date shard (2026/04/14 -> 2027/05) must not allow deleting 2027/05/12.
-    const targetMonth = join(store, '2027', '05')
-    const targetDay = join(targetMonth, '12')
-    await mkdir(targetDay, { recursive: true })
-    await mkdir(join(store, '2026', '04'), { recursive: true })
-    await symlink(targetMonth, join(store, '2026', '04', '14'))
-    let removed = false
-    const symlinkRes = await deleteAiVaultSessionFile(
-      {
-        agent: 'muse',
-        filePath: join(store, '2026', '04', '14', '12', 'session.jsonl'),
-        executionHostId: 'local',
-        rootOptions: { museSessionsDir: store }
-      },
-      async () => {
-        removed = true
-      }
-    )
-    expect(removed).toBe(false)
-    expect(symlinkRes).toEqual({
-      outcome: 'rejected',
-      agent: 'muse',
-      reason: 'no-session-directory'
-    })
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'refuses whole-directory deletion through a symlinked Muse date shard',
+    async () => {
+      const store = join(root, 'muse', 'sessions')
+      // A symlinked date shard (2026/04/14 -> 2027/05) must not allow deleting 2027/05/12.
+      const targetMonth = join(store, '2027', '05')
+      const targetDay = join(targetMonth, '12')
+      await mkdir(targetDay, { recursive: true })
+      await mkdir(join(store, '2026', '04'), { recursive: true })
+      await symlink(targetMonth, join(store, '2026', '04', '14'))
+      let removed = false
+      const symlinkRes = await deleteAiVaultSessionFile(
+        {
+          agent: 'muse',
+          filePath: join(store, '2026', '04', '14', '12', 'session.jsonl'),
+          executionHostId: 'local',
+          rootOptions: { museSessionsDir: store }
+        },
+        async () => {
+          removed = true
+        }
+      )
+      expect(removed).toBe(false)
+      expect(symlinkRes).toEqual({
+        outcome: 'rejected',
+        agent: 'muse',
+        reason: 'no-session-directory'
+      })
+    }
+  )
 
   it('records replaces on restore-failed fallback and rejects mismatched resumed session ids', () => {
     const previous = {
