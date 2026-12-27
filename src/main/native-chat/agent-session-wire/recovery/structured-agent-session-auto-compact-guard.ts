@@ -2,13 +2,16 @@
 
 import type { NativeChatAutoCompactReading } from '#shared/native-chat/settings/native-chat-auto-compact'
 
-/** Loop-guard tuning; see the auto-compact report for the reasoning behind each value. */
+/** Loop-guard tuning. */
 export const AUTO_COMPACT_GUARD = {
-  // After compacting, context must be at most 80% of what it was: a real summary lands far lower.
+  // A real summary lands far below 80% of the old context; missing that bar means fixed
+  // overhead (system prompt, tool definitions) dominates and compacting again won't help.
   minShrinkRatio: 0.8,
-  // Compactions in a row with no reading under the threshold between them.
+  // Only bites when compactions are never measured; three covers a late reading without
+  // paying for many summaries.
   maxConsecutive: 3,
-  // Least time between two automatic compactions of one chat.
+  // Regrowing past the threshold within five minutes takes unusually heavy reads, and a skip
+  // costs only a delay until the next turn.
   cooldownMs: 5 * 60_000
 } as const
 

@@ -2838,7 +2838,7 @@
         "accountSwitchToUnknown": "Finishing this turn on {{from}}. Your next message uses the selected account.",
         "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
         "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
-        "autoCompactPaused": "Auto-compact is paused for this chat: compacting didn't bring the context under its limit. It resumes after you compact by hand, clear the chat or change the auto-compact setting.",
+        "autoCompactPaused": "Auto-compact is paused for this chat: compacting didn't bring the context under its threshold. It resumes after you run /compact, clear the chat, or change the auto-compact setting.",
         "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
         "compaction": "Context compacted",
         "contextCleared": "Context cleared",

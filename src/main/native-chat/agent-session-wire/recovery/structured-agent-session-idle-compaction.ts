@@ -36,7 +36,7 @@ const THRESHOLD_COMPACTION_DELAY_MS = 1_500
 const IDLE_COMPACTION_CALLER = { callerKey: 'trusted-local:idle-compaction' }
 const PAUSED_NOTE_KEY = 'components.native-chat.notices.autoCompactPaused'
 const PAUSED_NOTE_TEXT =
-  "Auto-compact is paused for this chat: compacting didn't bring the context under its limit. It resumes after you compact by hand, clear the chat or change the auto-compact setting."
+  "Auto-compact is paused for this chat: compacting didn't bring the context under its threshold. It resumes after you run /compact, clear the chat, or change the auto-compact setting."
 
 /** The main thread's prompt cache as its last request left it; it lives from `requestedAt`. */
 export type AgentSessionPromptCacheClock = {

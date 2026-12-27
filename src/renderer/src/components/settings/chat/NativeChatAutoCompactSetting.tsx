@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -32,6 +32,7 @@ import {
   useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
+import { SettingsGroupInsetList } from '../section-layout/SettingsGroup'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
@@ -89,7 +90,7 @@ function LimitSelect(props: LimitSelectProps): React.JSX.Element {
       disabled={props.disabled}
       onValueChange={(next) => props.onChange(next === NONE ? null : Number(next))}
     >
-      <SelectTrigger size="sm" className="min-w-24" aria-label={props.ariaLabel}>
+      <SelectTrigger size="sm" className="w-28" aria-label={props.ariaLabel}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
@@ -148,7 +149,6 @@ export function NativeChatAutoCompactSetting({
 }: NativeChatAutoCompactSettingProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const headingId = useId()
   const hostLabel = useSettingsHostLabel(hostScope.target)
   const hostAgentsVersion = useHostStructuredAgentsVersion()
   const environmentId =
@@ -228,9 +228,7 @@ export function NativeChatAutoCompactSetting({
   return (
     <div data-settings-row="" className="space-y-3 py-3">
       <div className="space-y-0.5">
-        <div id={headingId} className="text-sm font-medium">
-          {title}
-        </div>
+        <div className="text-sm font-medium">{title}</div>
         <div className="text-xs text-muted-foreground">
           {setting.state === 'unsupported' || readOnly
             ? getHostSettingUnsupportedNote(hostLabel, t)
@@ -238,10 +236,17 @@ export function NativeChatAutoCompactSetting({
         </div>
       </div>
       <div
-        role="region"
-        aria-labelledby={headingId}
-        className="scrollbar-sleek max-h-64 overflow-y-auto rounded-md border border-border/60 bg-background/40 px-3 divide-y divide-border/50"
+        aria-hidden
+        className="flex justify-end gap-2 px-3 text-xs font-medium text-muted-foreground"
       >
+        <span className="w-28 px-3">
+          {t('components.settings.nativeChat.autoCompactPercentColumn', 'Window %')}
+        </span>
+        <span className="w-28 px-3">
+          {t('components.settings.nativeChat.autoCompactCapColumn', 'Token cap')}
+        </span>
+      </div>
+      <SettingsGroupInsetList rowCount={agents.length} label={title}>
         {agents.map((agentId) => {
           const label = catalogLabels.get(agentId) ?? agentId
           const policy =
@@ -286,7 +291,7 @@ export function NativeChatAutoCompactSetting({
           }
           const rowDisabled = disabled || thresholds === null
           return (
-            <div key={agentId} className="flex items-center justify-between gap-4 py-2">
+            <div key={agentId} className="flex items-center justify-between gap-4 px-3 py-2">
               <div className="flex min-w-0 items-center gap-2.5">
                 {isTuiAgent(agentId) ? <AgentIcon agent={agentId} size={16} /> : null}
                 <span className="truncate text-sm font-medium">{label}</span>
@@ -327,7 +332,7 @@ export function NativeChatAutoCompactSetting({
             </div>
           )
         })}
-      </div>
+      </SettingsGroupInsetList>
     </div>
   )
 }
