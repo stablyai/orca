@@ -2,13 +2,13 @@ import { spawnProcess } from '@orca/process-host'
 import { dirname } from 'node:path'
 import process from 'node:process'
 import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
-import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import {
   desktopAppResourcesPathEnv,
   resolveReadyDesktopBunAotRuntimePath
-} from '../../shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import type { HostedWorker } from './hosted-worker'
@@ -84,10 +84,6 @@ export function recordHostHeapSample(
     host.idleTimer = undefined
     scheduleHostIdleExit(host, onIdle)
   }
-}
-
-export function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }
 
 export function spawnUtilityWorkerHostProcess(

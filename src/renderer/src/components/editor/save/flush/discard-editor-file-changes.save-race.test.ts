@@ -1,6 +1,6 @@
 // Don’t Save must void queued saves, including requests waiting on the remote host before writing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { requestEditorFileSave } from '../../autosave/editor-autosave'
+import { requestEditorFileSave } from '@/lib/editor/autosave/editor-autosave'
 import { attachEditorAutosaveController } from '../../autosave/editor-autosave-controller'
 import {
   discardEditorBuffer,
@@ -8,7 +8,7 @@ import {
 } from './discard-editor-file-changes'
 import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 
-import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
+import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mutation-client'
 import {
   createEditorStore,

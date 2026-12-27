@@ -4,7 +4,7 @@ import { hasFeatureInteraction } from '../../../../../shared/feature-education/i
 import { setForegroundTerminalTabIds } from '@/store/terminals/parking/foreground-terminal-tabs'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useTerminalProviderSnapshotCapability } from '../provider-snapshots/use-terminal-provider-snapshot-capability'
-import { getEffectiveLayoutForWorktree as getEffectiveLayout } from '../workspace-mounting/split-group-mount'
+import { getEffectiveLayoutForWorktree as getEffectiveLayout } from '@/store/terminals/mounting/split-group-mount'
 import { useContextualTour } from '../../contextual-tours/use-contextual-tour'
 import { findFocusedSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import type { TerminalWorkspaceStoreController } from './use-terminal-workspace-store-bindings'

@@ -1,7 +1,7 @@
 import { resolve } from 'node:path'
-import type { PRInfo } from '../../shared/github/pull-requests/pull-request-types'
-import type { PRSnapshotReply } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { Repo } from '../../shared/repository/repo-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { addPRRefreshOutcomeObserver } from '../github/pull-requests/refresh/pr-refresh-coordinator'
 import type { StatsCollector } from './collector'
 

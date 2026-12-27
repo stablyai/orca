@@ -1,5 +1,5 @@
-import type { BotChangeKind } from '../../../../src/shared/bots/bot-change-scope'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group-schema'
+import type { BotChangeKind } from '../../../../src/shared/bots/core/bot-change-scope'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group-schema'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
 import {
   readBotComputerAnswers,

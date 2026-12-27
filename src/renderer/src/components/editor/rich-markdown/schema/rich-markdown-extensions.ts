@@ -47,6 +47,8 @@ import { RichMarkdownListItem } from '../lists/rich-markdown-list-item'
 import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
+import { RichMarkdownUnderline } from './rich-markdown-underline'
+import { RichMarkdownSpaceAfterCode } from './rich-markdown-space-after-code'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
@@ -59,7 +61,9 @@ import {
 
 const RichMarkdownCode = Code.extend({
   // Permit linked code labels while keeping emphasis marks excluded.
-  excludes: 'code bold italic strike underline'
+  excludes: 'code bold italic strike underline',
+  // prepareMarkdownCodeSpans adds the rest of the fence, and Tiptap's own fence would double it.
+  renderMarkdown: (node, helpers) => `\`${helpers.renderChildren(node.content ?? [])}\``
 })
 
 export function createRichMarkdownExtensions({
@@ -68,6 +72,7 @@ export function createRichMarkdownExtensions({
   allowBase64Images = true,
   imageErrorLink = false,
   hidesIndentation = false,
+  maxHighlightedCode = Infinity,
   htmlSuperscriptLinks = false,
   htmlSuperscriptLinkContext
 }: {
@@ -76,6 +81,7 @@ export function createRichMarkdownExtensions({
   allowBase64Images?: boolean
   imageErrorLink?: boolean
   hidesIndentation?: boolean
+  maxHighlightedCode?: number
   htmlSuperscriptLinks?: boolean
   htmlSuperscriptLinkContext?: RichMarkdownHtmlSuperscriptLinkContext
 }): AnyExtension[] {
@@ -93,14 +99,17 @@ export function createRichMarkdownExtensions({
       listKeymap: false,
       heading: false,
       paragraph: false,
-      trailingNode: false
+      trailingNode: false,
+      underline: false
     }),
+    RichMarkdownUnderline,
     RichMarkdownListKeymap,
     RichMarkdownListItem,
     hidesIndentation ? RichMarkdownUnindentedParagraph : RichMarkdownParagraph,
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
+    RichMarkdownSpaceAfterCode,
     RichMarkdownCodeBlockLowlight.extend({
       addNodeView() {
         // This component never reads getPos; earlier typing must not rerender it merely by shifting its position.
@@ -108,9 +117,7 @@ export function createRichMarkdownExtensions({
           update: positionStableNodeViewUpdate
         })
       }
-    }).configure({
-      defaultLanguage: null
-    }),
+    }).configure({ maxHighlightedCode }),
     RichMarkdownLink.configure({
       openOnClick: false,
       autolink: true
@@ -178,19 +185,27 @@ export function createRichMarkdownExtensions({
             releaseImageLease = undefined
             const fp = this.storage.filePath as string
             const runtimeContext = readRichMarkdownImageRuntimeContext(this.storage)
-            const contextVersionAtLoad = getImageContextVersion(this.storage)
             if (src && fp) {
               const access = documentResourceAccess(fp)
-              releaseImageLease = acquireLocalImageSrcLease(
+              const lease = acquireLocalImageSrcLease(
                 src,
                 fp,
                 undefined,
                 runtimeContext,
-                access
+                access,
+                (cachedSrc) => {
+                  // The new load ignores the read that just ended, so show its picture here.
+                  if (cachedSrc && img.src !== cachedSrc) {
+                    img.src = cachedSrc
+                  }
+                  loadImage(currentSrc)
+                }
               )
+              releaseImageLease = lease
               void loadLocalImageSrc(src, fp, undefined, runtimeContext, access).then(
                 (resolved) => {
-                  if (currentSrc !== src || currentContextVersion !== contextVersionAtLoad) {
+                  // Every reload, including one for a new context, takes a new lease.
+                  if (releaseImageLease !== lease || currentSrc !== src) {
                     return
                   }
                   if (resolved) {

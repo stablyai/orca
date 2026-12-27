@@ -69,8 +69,8 @@ vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-cli
 })
 
 import Database from '../../../sqlite/sync-database'
-import { antigravitySessionSlotRoots } from '../../../antigravity/antigravity-session-slot-lookup'
-import { antigravitySessionSlotDir } from '../../../antigravity/antigravity-session-store'
+import { antigravitySessionSlotRoots } from '../../../antigravity/sessions/antigravity-session-slot-lookup'
+import { antigravitySessionSlotDir } from '../../../antigravity/sessions/antigravity-session-store'
 import { closeCachedAntigravitySummaryDb } from './session-scanner-antigravity-summaries-db-cache'
 import { resetSessionParseCacheForTests } from '../../parse-cache/session-parse-cache-store'
 import {

@@ -1,11 +1,11 @@
 import { dirname, join, relative, resolve } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
-import type { BotControllerDependencies } from '../bot-controller'
+import type { BotControllerDependencies } from '../core/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from './bot-home'
 
 /** Resolves `<bots root>/group-<slug>` only when it is a direct child under `botsRoot`. */
@@ -29,12 +29,7 @@ export async function removeBotGroupHomeFolder(
 ): Promise<boolean> {
   const target = resolveBotGroupHomeFolder(deps.botsRoot(), folder)
   const store = target ? (deps.getStore?.() ?? null) : null
-  if (
-    !target ||
-    !store?.getFolderWorkspaces ||
-    !store.getRepos ||
-    (await deps.filesystem.readText(join(target, 'bot.json'))) !== null
-  ) {
+  if (!target || !store || (await deps.filesystem.readText(join(target, 'bot.json'))) !== null) {
     return false
   }
   const isUsed = (p?: string) => (p ? isPathInsideOrEqual(target, p) : false)

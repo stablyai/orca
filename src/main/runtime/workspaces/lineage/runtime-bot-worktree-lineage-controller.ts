@@ -1,3 +1,4 @@
+import type { RuntimeKey } from '../../construction/runtime-key'
 import { structuredWorkerProcessIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -17,7 +18,6 @@ import {
   groupHomeMemberBot
 } from '../../../bots/groups/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   botCreatedLineage,
   resolveBotCaller,
@@ -176,20 +176,17 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
 
   /** A runtime's controller reads session claims as acting sessions, refusing other hosts' ids. */
   static forRuntime(
-    runtime: Parameters<typeof readActingSessionWorkspaceKey>[0],
+    runtime: Parameters<typeof readActingSessionWorkspaceKey>[0] & RuntimeKey,
     deps: LineageDeps
   ): BotWorktreeLineageController {
     return new BotWorktreeLineageController({
       ...deps,
       readBotWorkspacePlace: (id, host) =>
         readHostBotWorkspacePlace(deps.getStore(), id, host, () =>
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
-          loadedBotGroupHomeFolderIds(runtime as unknown as OrcaRuntimeService)
+          loadedBotGroupHomeFolderIds(runtime)
         ),
       getSessionWorkspaceKey: (id) => readActingSessionWorkspaceKey(runtime, id, 'worktree.create'),
-      groupHomeMemberBot: (key, sessionId) =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
-        groupHomeMemberBot(runtime as unknown as OrcaRuntimeService, key, sessionId),
+      groupHomeMemberBot: (key, sessionId) => groupHomeMemberBot(runtime, key, sessionId),
       resolveOriginChatSessionId: (sessionId) =>
         resolveVisibleOriginChatSessionId(sessionId, deps.getDb)
     })

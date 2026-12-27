@@ -7,9 +7,9 @@ import {
   type CombinedDiffViewSuccessionTag
 } from './combined-diff-view-succession'
 
-export type { CombinedDiffViewSuccession, CombinedDiffViewSuccessionTag }
+export type { CombinedDiffViewSuccession }
 
-export type CachedCombinedDiffViewState = {
+type CachedCombinedDiffViewState = {
   entrySignature: string
   gitStatusSignature: string
   sections: DiffSection[]

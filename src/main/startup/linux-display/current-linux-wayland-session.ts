@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { isLinuxWaylandSession } from '../../../shared/app-lifecycle/launch/linux-wayland-session'
+import { isLinuxWaylandSession } from '#shared/app-lifecycle/launch/linux-wayland-session'
 
 export function isCurrentLinuxWaylandSession(): boolean {
   return isLinuxWaylandSession({

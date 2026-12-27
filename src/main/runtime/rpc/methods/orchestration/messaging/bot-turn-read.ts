@@ -1,7 +1,7 @@
 import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/bot-home-of'
-import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
+import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import { readBotConversationActsFor } from '../../../../../bots/access/bot-conversation-acts-for'
 import {
   readBotActingTurn,

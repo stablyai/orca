@@ -1,17 +1,17 @@
 import type { Session } from 'electron'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   firstNonEmptyEnv,
   normalizeNoProxyRules,
   normalizeProxyBypassRules,
   normalizeProxyUrl,
   type NetworkProxySettings
-} from '../../shared/network/network-proxy'
-import { matchesProxyBypassRules } from '../../shared/network/proxy-bypass-rules'
+} from '#shared/network/network-proxy'
+import { matchesProxyBypassRules } from '#shared/network/proxy-bypass-rules'
 import {
   resolveEnvProxyForUrl,
   unbracketHost
-} from '../../shared/network/websocket/env-proxy-websocket-agent'
+} from '#shared/network/websocket/env-proxy-websocket-agent'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import { getMainHttpClient } from '../network/http-client'
 import {

@@ -30,7 +30,8 @@ type WslAccountHistoryDependencies = {
 
 const defaultDependencies: WslAccountHistoryDependencies = {
   runHelper: runWslGuestNodeHelper,
-  requireRunning: (distro) => assertWslUncPathRunning('', distro),
+  // A stop no Orca process saw leaves the 15 s answer standing, and each step would boot the distro.
+  requireRunning: (distro) => assertWslUncPathRunning('', distro, { fresh: true }),
   // Gate notes carry running-list stops and explicit ones (a relay or watcher exit) no list saw yet.
   subscribeStops: (listener) =>
     onWslDistroGateNote((note) => {
@@ -171,8 +172,6 @@ async function clearPendingMarkers(
     }
   }
 }
-
-export const _internals = { clearPendingMarkers }
 
 /**
  * WSL account history passes, one at a time per distro (homes merging into its store at once would

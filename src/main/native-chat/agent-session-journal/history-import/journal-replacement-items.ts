@@ -11,21 +11,6 @@ import {
 
 // Imported history as journal items: the body each decoded message becomes, outside any generation.
 
-export function replacementItems(
-  messages: readonly NativeChatMessage[],
-  identities: readonly ids.AgentJournalItemIdentity[],
-  limits: JournalPayloadLimits
-): JournalReplacementItem[] {
-  const replacement: JournalReplacementItem[] = []
-  for (const [index, message] of messages.entries()) {
-    const identity = identities[index]
-    if (identity) {
-      replacement.push(replacementItem(message, identity, limits))
-    }
-  }
-  return replacement
-}
-
 export function replacementItem(
   message: NativeChatMessage,
   identity: ids.AgentJournalItemIdentity,
