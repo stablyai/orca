@@ -3,16 +3,14 @@ import { readFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { restrictWindowsDirectoryAsync } from '#shared/secure-storage/secure-path-windows-acl'
+import { parse as parseToml, type TomlTable } from 'smol-toml'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
-import { getSystemCodexHomePath } from './codex-home-paths'
 
 // Codex's elevated sandbox runs commands as members of this local group.
 const CODEX_SANDBOX_USERS_GROUP = 'CodexSandboxUsers'
 // Never the home root: the group is machine-wide and the root holds auth.json.
 const SANDBOX_READABLE_ENTRIES = ['generated_images', 'skills', 'plugins'] as const
-export const CODEX_SANDBOX_SECRETS = '.sandbox-secrets'
-const LAUNCH_WAIT_MS = 2_000
+export const LAUNCH_WAIT_MS = 2_000
 const MARKER_POLL_MS = 5_000
 const MARKER_POLL_LIMIT_MS = 30 * 60_000
 
@@ -27,7 +25,7 @@ const markerPolls = new Set<string>()
  */
 export async function grantCodexSandboxReadOnManagedHome(
   codexHome: string,
-  options?: { pollForMarker?: boolean }
+  options?: { pollForMarker?: boolean; whenSetUp?: () => void }
 ): Promise<void> {
   if (process.platform !== 'win32') {
     return
@@ -35,7 +33,7 @@ export async function grantCodexSandboxReadOnManagedHome(
   if (!hasSetupMarker(codexHome)) {
     // Only poll when Codex itself is launching to provision its sandbox users mid-session.
     if (options?.pollForMarker !== false && (await requestsElevatedSandbox(codexHome))) {
-      pollForSetupMarker(codexHome)
+      pollForSetupMarker(codexHome, options?.whenSetUp)
     }
     return
   }
@@ -52,17 +50,18 @@ function hasSetupMarker(codexHome: string): boolean {
 
 export async function requestsElevatedSandbox(codexHome: string): Promise<boolean> {
   try {
-    const config = await readFile(join(codexHome, 'config.toml'), 'utf8')
-    // `[windows] sandbox = "elevated"` or the legacy `elevated_windows_sandbox` feature flag.
-    return /^[^#\n]*(?:\bsandbox\s*=\s*["']elevated["']|\belevated_windows_sandbox\s*=\s*true\b)/m.test(
-      config
-    )
+    const config = parseToml(await readFile(join(codexHome, 'config.toml'), 'utf8'))
+    const { windows, features } = config as Record<string, TomlTable | undefined>
+    // The feature flag is the older spelling.
+    return windows?.sandbox
+      ? windows.sandbox === 'elevated'
+      : features?.elevated_windows_sandbox === true
   } catch {
     return false
   }
 }
 
-function pollForSetupMarker(codexHome: string): void {
+function pollForSetupMarker(codexHome: string, whenSetUp?: () => void): void {
   if (markerPolls.has(codexHome)) {
     return
   }
@@ -70,7 +69,7 @@ function pollForSetupMarker(codexHome: string): void {
   const startedAt = Date.now()
   const timer = setInterval(() => {
     if (hasSetupMarker(codexHome)) {
-      void hideCodexSandboxPasswords(join(getSystemCodexHomePath(), CODEX_SANDBOX_SECRETS))
+      whenSetUp?.()
       void grantEntries(codexHome)
     } else if (Date.now() - startedAt < MARKER_POLL_LIMIT_MS) {
       return
@@ -125,32 +124,6 @@ function grantDir(dir: string): Promise<void> {
 function sandboxGroupAccount(): string {
   // Machine-qualified so a same-named domain group can never match.
   return `${process.env.COMPUTERNAME || hostname()}\\${CODEX_SANDBOX_USERS_GROUP}`
-}
-
-/**
- * Codex sets this rule itself, but a setup run through a link puts it on the link. Until a first
- * setup creates the group, the folder is private to the user instead. False: still readable.
- */
-export async function hideCodexSandboxPasswords(secretsDir: string): Promise<boolean> {
-  const icacls = async (...args: string[]): Promise<string | null> => {
-    const result = await runProcess({
-      program: getSystem32ExePath('icacls.exe'),
-      args: [secretsDir, ...args],
-      timeoutMs: 10_000
-    }).catch(() => null)
-    return result?.code === 0 ? result.stdout.toLowerCase() : null
-  }
-  const rule = `${sandboxGroupAccount()}:(OI)(CI)`
-  const rules = (await icacls()) ?? ''
-  // icacls repeats a rule that is already there.
-  const denied =
-    rules.includes(`${rule}(DENY)(M)`.toLowerCase()) ||
-    (await icacls('/deny', `${rule}M`, '/Q')) !== null
-  if (!denied) {
-    return restrictWindowsDirectoryAsync(secretsDir)
-  }
-  // Codex's own rules alone would not let the user delete the password file.
-  return rules.includes(':(i)') || (await icacls('/inheritance:e', '/Q')) !== null
 }
 
 async function hasSandboxAce(icacls: string, path: string, flags: string): Promise<boolean> {

@@ -5,6 +5,7 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { shareCodexSandboxSetup } from '../../configuration/homes/codex-windows-sandbox-setup-link'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
@@ -77,6 +78,7 @@ export async function prepareCodexPinnedLaunchHome(
   }
   if (!isSystemHome) {
     await deps.getRuntimeHome()?.prepareAccountHistoryForPinnedHome(home)
+    await shareCodexSandboxSetup(home)
     deps.ensureSocketGuard(home)
   }
 }

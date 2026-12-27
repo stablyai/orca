@@ -26,43 +26,52 @@ const { shareCodexSandboxSetup } = await import('./codex-windows-sandbox-setup-l
 const root = mkdtempSync(join(tmpdir(), 'orca-codex-sandbox-setup-'))
 afterEach(() => removeTreeSync(root))
 
-// Passwords an account home shares must not become readable for everyone who can read ~/.codex.
+// Codex's own rule lands on the link, so without Orca's rule sandboxed commands read the passwords.
 it.runIf(process.platform === 'win32')(
-  'links account homes to one setup whose passwords only the user can read',
+  'shares the first setup without letting sandboxed commands read its passwords',
   async () => {
     const security = loadWindowsSecurity()
     if ('error' in security) {
       throw new Error(security.error)
     }
     homedirMock.mockReturnValue(root)
-    const systemHome = join(root, '.codex')
-    mkdirSync(systemHome)
-    const everyone = 'S-1-1-0'
-    await security.addon.grantAccessAsync(systemHome, everyone, 0x1200a9, {
-      inheritable: true,
-      replace: true
-    })
+    // Stands for Codex's sandbox group, which a PC without Codex does not have.
+    const sandboxed = 'S-1-5-32-546'
     const homes = ['first', 'second'].map((name) => join(root, name))
+    const password = (home: string): string => join(home, '.sandbox-secrets', 'sandbox_users.json')
     for (const home of homes) {
-      mkdirSync(join(home, '.sandbox-secrets'), { recursive: true })
+      mkdirSync(home)
       writeFileSync(join(home, 'config.toml'), '[windows]\nsandbox = "elevated"\n')
-      writeFileSync(join(home, '.sandbox-secrets', 'sandbox_users.json'), 'stale')
+      writeFileSync(join(home, '.orca-managed-home'), 'account')
+    }
+    await Promise.all(homes.map((home) => shareCodexSandboxSetup(home)))
+    expect(existsSync(join(root, '.codex'))).toBe(false)
+
+    mkdirSync(join(homes[0], '.sandbox-secrets'))
+    mkdirSync(join(homes[0], '.sandbox'))
+    writeFileSync(join(homes[0], '.sandbox', 'setup_marker.json'), '{}')
+    writeFileSync(password(homes[0]), 'first setup')
+    security.addon.setDaclSddl(
+      join(homes[0], '.sandbox-secrets'),
+      `D:(D;OICI;0x1301bf;;;${sandboxed})`
+    )
+    for (const home of [homes[0], homes[1], homes[0]]) {
+      await shareCodexSandboxSetup(home)
     }
 
-    await Promise.all(homes.map(shareCodexSandboxSetup))
-    writeFileSync(join(homes[0], '.sandbox-secrets', 'sandbox_users.json'), 'current')
-
-    const passwords = join(homes[1], '.sandbox-secrets', 'sandbox_users.json')
-    expect(readFileSync(passwords, 'utf8')).toBe('current')
-    expect(realpathSync(join(homes[1], '.sandbox'))).toBe(
-      realpathSync(join(systemHome, '.sandbox'))
-    )
-    const rules = security.addon.getDaclAces(realpathSync(passwords))?.aces ?? []
-    expect(rules.map((ace) => ace.sid)).toContain(security.userSid)
-    // A PC that already ran Codex's setup has the group, and gets a deny rule instead.
-    const denied = rules.some((ace) => ace.type === ACCESS_DENIED_ACE_TYPE)
-    expect(denied || !rules.some((ace) => ace.sid === everyone)).toBe(true)
-    expect(readdirSync(homes[0]).filter((name) => name.startsWith('.orca-old'))).toEqual([])
-    expect(existsSync(join(homes[0], 'config.toml'))).toBe(true)
+    const shared = password(join(root, '.codex'))
+    expect(homes.map((home) => realpathSync(password(home)))).toEqual([
+      realpathSync(shared),
+      realpathSync(shared)
+    ])
+    expect(readFileSync(shared, 'utf8')).toBe('first setup')
+    const denied = (path: string) =>
+      security.addon.getDaclAces(path)?.aces.filter((ace) => ace.type === ACCESS_DENIED_ACE_TYPE)
+    expect(denied(shared)?.map((ace) => ace.sid)).toEqual([sandboxed])
+    expect(denied(join(root, '.codex', '.sandbox-secrets'))).toHaveLength(1)
+    // An older Orca must refuse these homes, or its removal follows the links.
+    expect(readdirSync(homes[0]).filter((name) => name.startsWith('.orca'))).toEqual([
+      '.orca-managed-home-linked'
+    ])
   }
 )

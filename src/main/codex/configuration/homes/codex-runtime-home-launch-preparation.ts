@@ -215,7 +215,8 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       if (runtimeHomePath !== null && target?.runtime !== 'wsl') {
         await shareCodexSandboxSetup(runtimeHomePath)
         await grantCodexSandboxReadOnManagedHome(runtimeHomePath, {
-          pollForMarker: launchContext?.pollWindowsSandboxMarker !== false
+          pollForMarker: launchContext?.pollWindowsSandboxMarker !== false,
+          whenSetUp: () => void shareCodexSandboxSetup(runtimeHomePath, false)
         })
       }
       if (verification.check) {

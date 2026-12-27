@@ -13,6 +13,7 @@ import type {
   CodexAccountAddTarget,
   ManagedCodexHomeLocation
 } from '../account-management/codex-account-service-types'
+import { whenCodexSandboxSetupPassEnds } from '../../codex/configuration/homes/codex-windows-sandbox-setup-link'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { MERGE_PENDING_SUFFIX, removeDirectoryLink } from '../../filesystem/merged-directory-link'
 import {
@@ -202,6 +203,7 @@ export class CodexManagedHomeLifecycle {
 
     // A pass still linking folders here would put back what this deletes.
     await this.whenHistoryPassEnds(managedHomePath)
+    await whenCodexSandboxSetupPassEnds()
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
         return
