@@ -1,21 +1,25 @@
 import type { PtyModelRestoreNeededEvent } from '../../../../../../shared/terminal/replay/pty-model-restore-marker'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { HiddenRestoreProgress, PaneSessionBase } from '../pane-session-field-groups'
+
+export type HiddenUnhideSnapshotCoverageSession = HiddenRestoreProgress &
+  Pick<ConnectPanePtySession, 'noteHiddenOutputRestoreFloodBackpressure' | 'restoreFlood'>
 
 export function handleUnhideRestoreBackpressure(
-  session: ConnectPanePtySession,
+  session: HiddenUnhideSnapshotCoverageSession,
   event: PtyModelRestoreNeededEvent,
   previousDropEpisode: number | null
 ): void {
   if (
     event.reason !== 'unhide' ||
-    session.hiddenOutputRestoreInFlight === null ||
+    session.hiddenRestore.inFlight === null ||
     // An in-flight restore for another PTY can't cover this marker; the quiet repaint is its only recovery.
-    session.hiddenOutputRestorePtyId !== event.id ||
+    session.hiddenRestore.ptyId !== event.id ||
     typeof event.markerSeq !== 'number' ||
     !Number.isFinite(event.markerSeq)
   ) {
-    if (session.hiddenOutputRestorePtyId === event.id) {
-      session.hiddenOutputRestoreUnhideSeq = null
+    if (session.hiddenRestore.ptyId === event.id) {
+      session.hiddenRestore.dropUnhideCoverage()
     }
     session.noteHiddenOutputRestoreFloodBackpressure()
     return
@@ -24,52 +28,35 @@ export function handleUnhideRestoreBackpressure(
     previousDropEpisode === null ||
     !Number.isFinite(previousDropEpisode) ||
     previousDropEpisode !== event.hiddenDropEpisode ||
-    session.hiddenOutputRestoreFloodRepaintTimer !== null ||
-    session.cancelHiddenOutputRestoreFloodRepaintPark !== null
+    session.restoreFlood.repaintPending
   ) {
     // Leave recovery to the quiet timer when this snapshot cannot retire the episode.
-    session.hiddenOutputRestoreUnhideSeq = null
+    session.hiddenRestore.dropUnhideCoverage()
     session.noteHiddenOutputRestoreFloodBackpressure()
     return
   }
   // A current or successor restore must cover the retained marker before finishing.
-  session.hiddenOutputRestoreUnhideSeq = Math.max(
-    session.hiddenOutputRestoreUnhideSeq ?? 0,
-    event.markerSeq
-  )
+  session.hiddenRestore.requireUnhideCoverage(event.markerSeq)
   // Still backpressure: keep later markers gated, but the covering restore replaces the quiet repaint.
-  session.extendHiddenOutputRestoreFloodSuppression()
+  session.restoreFlood.extend()
 }
 
-export function consumeSnapshotRequirement(
-  session: ConnectPanePtySession,
-  snapshotSeq: number | undefined
-): boolean {
-  const unhideSeq = session.hiddenOutputRestoreUnhideSeq
-  const freshSnapshotNeeded = session.hiddenOutputRestoreFreshSnapshotNeeded
-  const uncoveredUnhide =
-    typeof unhideSeq === 'number' &&
-    (typeof snapshotSeq !== 'number' || !Number.isFinite(snapshotSeq) || snapshotSeq < unhideSeq)
-  session.hiddenOutputRestoreReplayingSnapshot = null
-  session.hiddenOutputRestoreUnhideSeq = uncoveredUnhide ? unhideSeq : null
-  session.hiddenOutputRestoreFreshSnapshotNeeded = false
-  return freshSnapshotNeeded || uncoveredUnhide
-}
+type RepairUnhandledMarkerSession = PaneSessionBase & HiddenUnhideSnapshotCoverageSession
 
 export function repairUnhandledMarker(
-  session: ConnectPanePtySession,
+  session: RepairUnhandledMarkerSession,
   task: Promise<void>,
   ptyId: string
 ): void {
   if (
-    session.hiddenOutputRestoreInFlight === task &&
+    session.hiddenRestore.inFlight === task &&
     !session.disposed &&
     session.transport.getPtyId() === ptyId &&
-    typeof session.hiddenOutputRestoreUnhideSeq === 'number' &&
-    !session.hiddenOutputRestoreNeeded &&
-    !session.hiddenOutputRestoreRetryDeferred
+    session.hiddenRestore.awaitsUnhideCoverage &&
+    !session.hiddenRestore.needed &&
+    !session.hiddenRestore.retryDeferred
   ) {
-    session.hiddenOutputRestoreUnhideSeq = null
+    session.hiddenRestore.dropUnhideCoverage()
     session.noteHiddenOutputRestoreFloodBackpressure()
   }
 }

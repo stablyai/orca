@@ -1,6 +1,7 @@
 import { chmodSync, statSync } from 'node:fs'
 import process from 'node:process'
 import { restrictWindowsPathSync } from '../../../shared/secure-storage/secure-path-windows-acl'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type OrcadInstanceLockCode =
   | 'orcad_data_root_unusable'
@@ -52,7 +53,7 @@ export function assertOrcadDataRootIsPrivate(
   } catch (error) {
     throw new OrcadInstanceLockError(
       'orcad_data_root_unusable',
-      `Cannot stat the orcad data root ${dataRoot}: ${error instanceof Error ? error.message : String(error)}`
+      `Cannot stat the orcad data root ${dataRoot}: ${errorMessage(error)}`
     )
   }
   const uid = process.getuid?.()
@@ -77,7 +78,7 @@ export function assertOrcadDataRootIsPrivate(
   } catch (error) {
     throw new OrcadInstanceLockError(
       'orcad_data_root_unusable',
-      `Cannot stat the orcad data root ${dataRoot}: ${error instanceof Error ? error.message : String(error)}`
+      `Cannot stat the orcad data root ${dataRoot}: ${errorMessage(error)}`
     )
   }
   if ((mode & 0o077) !== 0) {

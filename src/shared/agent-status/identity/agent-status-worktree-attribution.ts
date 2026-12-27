@@ -42,22 +42,20 @@ export function resolveAgentStatusWorktreeId(
   worktreeIdByTabId: Pick<ReadonlyMap<string, string>, 'get'>,
   orchestration = entry.orchestration
 ): string | null {
-  const paneIdentity = parseAgentStatusPaneIdentity(entry.paneKey)
-  // Host-reported workspace ownership survives colliding mirrored tab IDs; a chat's key names its
-  // conversation, which another workspace's tab id can equal, so its own row's workspace wins.
-  if (
-    entry.worktreeId &&
-    (entry.connectionId ||
-      isWebTerminalSurfaceTabId(paneIdentity?.tabId ?? '') ||
-      chatPaneKeySessionId(entry.paneKey) !== null)
-  ) {
+  // Remote and chat rows carry their own workspace even when a local tab has the same ID.
+  if (entry.worktreeId && (entry.connectionId || chatPaneKeySessionId(entry.paneKey) !== null)) {
     return entry.worktreeId
   }
-  const parentIdentity = parseAgentStatusPaneIdentity(orchestration?.parentPaneKey)
+  const tabId = parseAgentStatusPaneIdentity(entry.paneKey)?.tabId ?? ''
+  if (entry.worktreeId && isWebTerminalSurfaceTabId(tabId)) {
+    return entry.worktreeId
+  }
   return (
-    worktreeIdByTabId.get(paneIdentity?.tabId ?? '') ??
+    worktreeIdByTabId.get(tabId) ??
     entry.worktreeId ??
-    worktreeIdByTabId.get(parentIdentity?.tabId ?? '') ??
+    worktreeIdByTabId.get(
+      parseAgentStatusPaneIdentity(orchestration?.parentPaneKey)?.tabId ?? ''
+    ) ??
     null
   )
 }

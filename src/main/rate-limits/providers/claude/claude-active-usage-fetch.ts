@@ -21,7 +21,7 @@ import {
 import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-sign-in-link'
 import { withUsageReadingAccount } from '../usage-reading-account'
-import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
 import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
 import * as A from './claude-usage-admission'
@@ -169,7 +169,7 @@ async function readActiveClaudeRateLimits(
     shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
     grant: options?.includeResetGrants !== false && auth?.runtime !== 'wsl',
     run: async (s, h) => {
-      const value = await fetchClaudeOAuthUsage(tok, s, proxy, h)
+      const value = await fetchClaudeOAuthUsage(tok, s, proxy, h, credentials.planType)
       const ok = value.status === 'ok'
       return s.aborted && !ok ? { kind: 'aborted' } : { kind: 'ok', value, cacheable: ok }
     }

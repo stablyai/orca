@@ -15,7 +15,6 @@ export type SubscriptionEntry = {
   endedStreak: number
   establishedAt: number
   retryTimer: ReturnType<typeof setTimeout> | null
-  startTimer: ReturnType<typeof setTimeout> | null
   unsubscribe: (() => void) | null
 }
 
@@ -31,7 +30,6 @@ export function createWindowVisibilitySubscriptionEntry(): SubscriptionEntry {
     endedStreak: 0,
     establishedAt: 0,
     retryTimer: null,
-    startTimer: null,
     unsubscribe: null
   }
 }
@@ -40,13 +38,6 @@ export function clearSubscriptionEntryRetry(entry: SubscriptionEntry): void {
   if (entry.retryTimer !== null) {
     clearTimeout(entry.retryTimer)
     entry.retryTimer = null
-  }
-}
-
-export function clearSubscriptionEntryStart(entry: SubscriptionEntry): void {
-  if (entry.startTimer !== null) {
-    clearTimeout(entry.startTimer)
-    entry.startTimer = null
   }
 }
 

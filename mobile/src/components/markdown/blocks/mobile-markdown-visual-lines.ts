@@ -4,7 +4,6 @@ import {
   withLegacyNativeChatIdeasAsList
 } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-markdown'
 import type { NativeChatDirectiveBotCard } from '../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
-
 // Private-use delimiters, as the preview normalizer's own code placeholders use.
 const PLACEHOLDER_PREFIX = '\uE000ORCA_VISUAL_'
 const PLACEHOLDER = /^\uE000ORCA_VISUAL_(\d+)\uE000$/

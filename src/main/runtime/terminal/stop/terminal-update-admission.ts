@@ -42,6 +42,8 @@ export async function isDaemonSessionProvenLive(
 export class TerminalUpdateAdmission {
   private closedUntilMs = 0
   private fenceId: string | undefined
+  private pauseChatSends = false
+  private checkBeforeStop: (() => boolean) | undefined
   private heldUntilExit = false
   private closeLeases = 0
   private spawnsInFlight = 0
@@ -53,7 +55,7 @@ export class TerminalUpdateAdmission {
   ) {}
 
   /** Closes admission for `durationMs` (0 reopens); returns when it reopens on its own. */
-  close(durationMs: number, fenceId?: string): number {
+  close(durationMs: number, fenceId?: string, pauseChatSends = false): number {
     // A legacy close or release cannot replace a live fence owned by another operation.
     if (this.fenceId && this.isClosed() && this.fenceId !== fenceId) {
       return 0
@@ -62,12 +64,21 @@ export class TerminalUpdateAdmission {
       return 0
     }
     this.fenceId = durationMs > 0 ? fenceId : undefined
+    this.pauseChatSends = durationMs > 0 && (!!fenceId || pauseChatSends)
+    this.checkBeforeStop = undefined
     this.closedUntilMs = durationMs > 0 ? this.now() + durationMs : 0
     return this.closedUntilMs
   }
 
   ownsFence(id: string, deadline: number): boolean {
-    return this.fenceId === id && this.closedUntilMs === deadline && deadline > this.now()
+    if (this.fenceId !== id || this.closedUntilMs !== deadline || deadline <= this.now()) {
+      return false
+    }
+    try {
+      return this.checkBeforeStop?.() ?? true
+    } catch {
+      return false
+    }
   }
 
   isClosed(): boolean {
@@ -76,7 +87,14 @@ export class TerminalUpdateAdmission {
     }
     // Once admission reopens, a clock adjustment cannot make its old census valid again.
     this.fenceId = undefined
+    this.pauseChatSends = false
+    this.checkBeforeStop = undefined
     return false
+  }
+
+  /** A terminal-only count fences provider starts but need not stop work on an attached agent. */
+  pausesAttachedChatSends(): boolean {
+    return this.heldUntilExit || this.closeLeases > 0 || (this.pauseChatSends && this.isClosed())
   }
 
   /**
@@ -160,12 +178,27 @@ export class TerminalUpdateAdmission {
 
   /** Closes admission, waits for pre-close spawns to settle, then runs `count`. */
   async closeAndCount<T>(
-    mode: { durationMs: number; fenceId?: string } | { lease: true; signal?: AbortSignal },
-    count: () => Promise<T>
+    mode:
+      | { durationMs: number; fenceId?: string; pauseChatSends?: boolean }
+      | { lease: true; signal?: AbortSignal },
+    count: (
+      stillFenced: () => boolean,
+      recheckBeforeStop: (check: () => boolean) => void
+    ) => Promise<T>
   ) {
     const signal = 'lease' in mode ? mode.signal : undefined
     signal?.throwIfAborted()
-    const closedUntil = 'lease' in mode ? 0 : this.close(mode.durationMs, mode.fenceId)
+    const closedUntil =
+      'lease' in mode ? 0 : this.close(mode.durationMs, mode.fenceId, mode.pauseChatSends)
+    const lostFence = () =>
+      'durationMs' in mode &&
+      mode.durationMs > 0 &&
+      (closedUntil <= this.now() ||
+        this.closedUntilMs !== closedUntil ||
+        this.fenceId !== mode.fenceId)
+    if (lostFence()) {
+      return { settled: false as const, closedUntil }
+    }
     const release = 'lease' in mode ? this.acquireCloseLease() : () => {}
     try {
       if (
@@ -176,7 +209,23 @@ export class TerminalUpdateAdmission {
         return { settled: false as const, closedUntil }
       }
       signal?.throwIfAborted()
-      return { settled: true as const, value: await count(), closedUntil, release }
+      if (lostFence()) {
+        return { settled: false as const, closedUntil }
+      }
+      let guard: (() => boolean) | undefined
+      const value = await count(
+        () => 'lease' in mode || (mode.durationMs > 0 && !lostFence()),
+        (check) => {
+          guard = check
+        }
+      )
+      if (lostFence()) {
+        return { settled: false as const, closedUntil }
+      }
+      if ('fenceId' in mode && mode.fenceId && mode.durationMs > 0) {
+        this.checkBeforeStop = guard
+      }
+      return { settled: true as const, value, closedUntil, release }
     } catch (error) {
       release()
       throw error

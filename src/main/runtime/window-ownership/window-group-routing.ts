@@ -1,4 +1,4 @@
-// Layout commands from windows and clients that touch a split workspace: S6 transfers and S7 claim joins.
+// Layout commands from windows and clients that touch a split workspace: transfers across owners and claim joins.
 
 import { joinAnchorGroupClaim } from '../../../shared/window-ownership/window-group-claims'
 import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
@@ -39,7 +39,7 @@ const MOVES_ONE_TAB = new Set<GroupLayoutCommand['type']>([
   'splitGroup'
 ])
 
-/** The group a command makes a new group beside (S7), if any. */
+/** The group a command makes a new group beside, if any. */
 export function splitAnchorOf(command: GroupLayoutCommand): string | undefined {
   if (command.type === 'splitGroup') {
     return command.besideGroupId
@@ -67,8 +67,8 @@ function newGroupIdOf(
 const BUSY: LayoutApplyReply = { ok: false, code: 'group_set_changed' }
 
 /**
- * S6: a command moving tabs across owners runs as a transfer (lock, quiesce the moved tabs, holders
- * re-resolved inside its write). S7: a group it splits beside a claimed group joins that claim.
+ * A command moving tabs across owners runs as a transfer (lock, quiesce the moved tabs, holders
+ * re-resolved inside its write). A group it splits beside a claimed group joins that claim.
  */
 export async function executeSplitWorkspaceCommand(
   ctx: GroupTransferContext,
@@ -77,6 +77,9 @@ export async function executeSplitWorkspaceCommand(
   visibility: LayoutClientVisibility | undefined,
   crossesOwners: boolean
 ): Promise<LayoutApplyReply> {
+  if (crossesOwners && command.type === 'movePaneToTab') {
+    return { ok: false, code: 'window_not_owned' }
+  }
   const { state, ports } = ctx
   if (state.isTransferring(ws)) {
     return BUSY

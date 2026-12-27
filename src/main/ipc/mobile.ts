@@ -3,7 +3,7 @@ import { usesLegacyE2EE } from '../runtime/rpc/server/pairing/device-sighting'
 import { app, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { RuntimeAccessGrant } from '../../shared/remote-runtime/host-catalog/runtime-access-grants'
-import type { MobilePairingConnectionMode } from '../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import { coordinateMobileQrRequests } from './mobile-qr-request'
 import type { RuntimePairingReach } from '../../shared/remote-runtime/pairing/runtime-pairing-reach'
 import {
   isPairedMobileDevice,
@@ -86,27 +86,23 @@ export function registerMobileHandlers(
 
   ipc.handle(
     'mobile:getPairingQR',
-    async (
-      _event,
-      args?: {
-        address?: string
-        connectionMode?: MobilePairingConnectionMode
-        /** Relay only: false advertises no direct address, so the listener stays on loopback. */
-        localPath?: boolean
-        rotate?: boolean
-      }
-    ) => {
+    coordinateMobileQrRequests(async (args, isCurrent) => {
       const offer = await requestMobilePairingOffer(
         rpcServer,
         {
-          address: args?.address,
-          connectionMode: args?.connectionMode,
-          localPath: args?.localPath,
-          rotate: args?.rotate,
+          address: args.address,
+          connectionMode: args.connectionMode,
+          localPath: args.localPath,
+          rotate: args.rotate,
+          rotateFromDeviceId: args.rotateFromDeviceId,
+          isCurrent,
           offerTtlMs: MOBILE_PAIRING_OFFER_TTL_MS
         },
         getDefaultRouteInterfaceNames
       )
+      if (!isCurrent()) {
+        return { available: false as const }
+      }
       if (!offer.available) {
         // Preserve relay mint failures instead of silently presenting a LAN offer under the Relay label.
         return {
@@ -130,7 +126,7 @@ export function registerMobileHandlers(
         connectionMode: offer.connectionMode,
         expiresAt: offer.offerExpiresAt
       }
-    }
+    })
   )
 
   ipc.handle(

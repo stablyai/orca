@@ -116,7 +116,8 @@ function MobileNativeChatPermissionImpl({
   const decline = useMobileNativeChatPermissionDeclineWords(permission, pending, run, onRespond)
   const footerFold = hideCollapseFooter ? undefined : onCollapse
   const twoButton = splitTwoButtonApproval(permission)
-  const stackedStop = twoButton ? undefined : permission.options.find(isApprovalStopOption)
+  const stackedStop =
+    twoButton || newerSubject ? undefined : permission.options.find(isApprovalStopOption)
   const stackedOptions = stackedStop
     ? permission.options.filter((option) => option !== stackedStop)
     : permission.options
@@ -223,7 +224,7 @@ function MobileNativeChatPermissionImpl({
       onPress={() => respond(option, opensUrl)}
     >
       <Text
-        numberOfLines={split ? 2 : undefined}
+        numberOfLines={split ? 3 : undefined}
         style={[
           askStyles.rowTitle,
           styles.optionTitle,

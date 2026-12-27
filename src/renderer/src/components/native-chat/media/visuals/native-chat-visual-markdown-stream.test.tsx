@@ -8,7 +8,7 @@ import { useNativeChatVisualMarkdownExtension } from './native-chat-visual-markd
 import {
   NativeChatVisualOwnerContext,
   type NativeChatVisualOwner
-} from './native-chat-visual-owner'
+} from '../../../../lib/agent-session/tab-identity/native-chat-visual-owner'
 
 const owner: NativeChatVisualOwner = {
   target: { kind: 'local' },

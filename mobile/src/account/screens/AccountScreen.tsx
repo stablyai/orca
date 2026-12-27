@@ -11,6 +11,8 @@ import { AccountDeleteSheet, type AccountDeletionStep } from './AccountDeleteShe
 import { deletionBlocker, deletionCheckFailed, deletionDoubt } from './account-deletion-messages'
 import { useLeaveForHome } from './use-leave-for-home'
 
+type Deletion = AccountDeletionStep & { of: string; started?: boolean }
+
 export function AccountScreen() {
   const t = useMobileTranslation()
   const router = useRouter()
@@ -20,9 +22,11 @@ export function AccountScreen() {
   const account = accountOn(state)?.account
   const [busy, setBusy] = useState<'sign-out' | 'delete' | null>(null)
   const [askingSignOut, setAskingSignOut] = useState(false)
-  const [deletion, setDeletion] = useState<AccountDeletionStep | null>(null)
-  // A deletion signs the phone out before its sheet has said how it went.
-  const email = deletion?.email ?? account?.email
+  const [asked, setDeletion] = useState<Deletion | null>(null)
+  // Only for the account it was asked for. A deletion signs the phone out before its sheet has said how it went.
+  const stays = account ? account.email === asked?.of : asked?.started
+  const deletion = stays ? asked : null
+  const email = account?.email ?? deletion?.of
   useLeaveForHome(!email && state !== 'unknown')
   if (!email) {
     return null
@@ -34,19 +38,21 @@ export function AccountScreen() {
     setBusy(null)
   }
   const askToDelete = async () => {
-    const result = await phoneAccount.previewDeletion().catch(() => null)
-    if (result?.status !== 'ok') {
-      setDeletion({ email, notice: deletionCheckFailed(t) })
-      return
+    const result = await phoneAccount.previewDeletion()
+    if (result.status !== 'ok') {
+      const doubt =
+        result.status === 'failed' && deletionDoubt({ ...result, errorCode: result.error }, t)
+      return setDeletion({ of: email, email, notice: doubt || deletionCheckFailed(t) })
     }
     const { preview } = result
     setDeletion({
+      of: email,
       email: preview.email,
       notice: preview.blocked ? deletionBlocker(preview, t) : undefined
     })
   }
   const startDeletion = async (typed: string) => {
-    setDeletion({ email })
+    setDeletion({ of: email, email, started: true })
     // A call that breaks off may still have reached the service.
     const result = await phoneAccount
       .startDeletion(typed)
@@ -60,8 +66,9 @@ export function AccountScreen() {
     const notice = deletionDoubt(result, t)
     return setDeletion(
       notice
-        ? { email, notice }
+        ? { of: email, email, notice, started: result.status !== 'failed' }
         : {
+            of: email,
             email,
             problem: t(
               'account.delete.failed',

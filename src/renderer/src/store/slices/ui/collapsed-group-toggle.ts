@@ -1,5 +1,6 @@
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { isGroupByCollapseKey } from '../../../../../shared/sidebar-list/hosts/host-section-collapse'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 type FoldChange = { token: symbol; from?: symbol; keys?: readonly string[] }
 const changes = new WeakMap<ReadonlySet<string>, FoldChange>()
@@ -43,7 +44,7 @@ export function changedCollapsedGroupKeys(
   return change?.from === changes.get(previous)?.token ? change?.keys : undefined
 }
 
-export function createGroupPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createGroupPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
     groupBy: 'repo',
     setGroupBy: (groupBy) => {

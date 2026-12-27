@@ -1,39 +1,18 @@
-import type {
-  AgentJournalApprovalItem,
-  AgentJournalRenderItem,
-  AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionResumeMarker } from '../../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { structuredAgentSessionResumableSet } from '../structured-agent-session-restart-resume-set'
 import {
   claudeProviderHandle,
   codexProviderHandle
 } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 
 export const SESSION = 'session-working-1'
-export const THREAD = 'thread-1'
-export const HANDLE_ROOT = `codex:${JSON.stringify(THREAD)}`
+const THREAD = 'thread-1'
+const HANDLE_ROOT = `codex:${JSON.stringify(THREAD)}`
 export const NOW = 1_700_000_000_000
 /** Opaque teardown IDs do not encode ancestry. */
-export const TEARDOWN_PREVIOUS = 'teardown-previous'
-export const TEARDOWN_CURRENT = 'teardown-current'
-
-export function turnItem(
-  turnId: string,
-  state: 'running' | 'completed' | 'interrupted' | 'unverifiable',
-  /** Link submission to its opening turn; absent models older hosts. */
-  userItemId?: string
-): AgentJournalRenderItem {
-  return {
-    itemId: `turn:${turnId}`,
-    revision: 1,
-    body: { kind: 'turn', turnId, state, ...(userItemId === undefined ? {} : { userItemId }) },
-    sequence: 1,
-    observedAt: NOW
-  }
-}
+const TEARDOWN_PREVIOUS = 'teardown-previous'
 
 export function record(overrides: { chain?: AgentSessionRecord['providerHandleChain'] } = {}) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a literal fixture standing in for a durable record; the code under test reads only lease, provider, location and providerHandleChain.
@@ -78,32 +57,7 @@ export function record(overrides: { chain?: AgentSessionRecord['providerHandleCh
   } as unknown as AgentSessionRecord
 }
 
-export function liveLeaseRecord(): AgentSessionRecord {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the base fixture is already record-shaped; only claimStatus is overridden.
-  return {
-    ...record(),
-    lease: { ...record().lease, claimStatus: 'live' }
-  } as AgentSessionRecord
-}
-
-export function pendingApproval(): AgentJournalRenderItem & { body: AgentJournalApprovalItem } {
-  return {
-    itemId: 'approval:1',
-    revision: 1,
-    body: {
-      kind: 'approval',
-      title: 'Run the command?',
-      detail: null,
-      options: [{ id: 'allow', label: 'Allow' }],
-      resolution: { state: 'pending', selectedOptionId: null, resolvedBy: null, resolvedAt: null }
-    },
-    sequence: 2,
-    observedAt: NOW
-  }
-}
-
-export const CLAUDE_PROVIDER_SESSION = 'prov-session-1'
-export const CLAUDE_ROOT = `claude:${JSON.stringify(CLAUDE_PROVIDER_SESSION)}`
+const CLAUDE_PROVIDER_SESSION = 'prov-session-1'
 
 /** Claude close can advance the leaf UUID without changing conversation identity. */
 export function claudeRecord(
@@ -171,22 +125,4 @@ export function childRecord(
     invocation: { invocationId: `spawn-${child.id}`, generation: 1 },
     ...child
   }
-}
-
-export const EPOCH = 'epoch-1'
-
-export function resumableSet(input: {
-  markers: AgentSessionResumeMarker[]
-  items?: AgentJournalRenderItem[]
-  chain?: AgentSessionRecord['providerHandleChain']
-  savedByNewerOrca?: string[]
-}) {
-  return structuredAgentSessionResumableSet({
-    markers: input.markers,
-    getRecord: () => record(input.chain === undefined ? {} : { chain: input.chain }),
-    supportsRecord: () => true,
-    latestPrompt: () => 'fix the auth bug',
-    movedOn: () => false,
-    savedByNewerOrca: (sessionId) => input.savedByNewerOrca?.includes(sessionId) === true
-  })
 }

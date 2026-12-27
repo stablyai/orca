@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import {
@@ -19,8 +18,6 @@ import {
 const PATH_RIPGREP_COMMAND = 'rg'
 
 const resolvedPaths = new Map<BundledRipgrepPlatform, string | null>()
-const contentKeys = new Map<BundledRipgrepPlatform, string | null>()
-
 function isPackagedApp(): boolean {
   return hasAppEnvironment() && getAppEnvironment().isPackaged()
 }
@@ -64,18 +61,6 @@ function realpathOrSelf(path: string): string {
   }
 }
 
-// Hash failure must not break relay deployment; this key only gates upload.
-function hashBinary(binaryPath: string | null): string | null {
-  if (!binaryPath) {
-    return null
-  }
-  try {
-    return createHash('sha256').update(readFileSync(binaryPath)).digest('hex').slice(0, 16)
-  } catch {
-    return null
-  }
-}
-
 /** Absolute path to Orca's own ripgrep for `platform`, or null when this install lacks it. */
 export function resolveBundledRipgrepPath(platform: BundledRipgrepPlatform): string | null {
   if (!resolvedPaths.has(platform)) {
@@ -111,14 +96,6 @@ export function bundledRipgrepWslSpawnOptions(command: string): { wslShellComman
   return {
     wslShellCommand: `"$(d=$(wslpath -u ${quotePosixShell(ripgrepRoot)} 2>/dev/null); case "$(uname -m)" in aarch64|arm64) a=linux-arm64;; *) a=linux-x64;; esac; if [ -n "$d" ]; then printf %s "$d/$a/rg"; else printf /dev/null/orca-ripgrep-unavailable; fi)"`
   }
-}
-
-/** Hash shipped bytes so package changes, rebuilds and signing changes invalidate SSH upload caches. */
-export function bundledRipgrepContentKey(platform: BundledRipgrepPlatform): string | null {
-  if (!contentKeys.has(platform)) {
-    contentKeys.set(platform, hashBinary(resolveBundledRipgrepPath(platform)))
-  }
-  return contentKeys.get(platform) ?? null
 }
 
 // No git/readdir fallback: partial listings would hide damaged installs or security-software blocks.

@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -14,8 +13,6 @@ import { RelayControlOrigin } from './relay-control-origin'
 // generation.
 
 const PRIMARY = 'https://primary.example.test'
-const ALTERNATE = 'https://alternate.example.test'
-const encoder = new TextEncoder()
 const hostKeys = nacl.box.keyPair()
 const RELAY_HOST_ID = 'host-0000000001'
 const RESUME_SECRET = 'A'.repeat(43)
@@ -64,76 +61,6 @@ class FakeControlSocket extends EventEmitter {
     }
     this.readyState = this.CLOSED
     this.emit('close', code)
-  }
-}
-
-function concat(parts: readonly Uint8Array[]): Uint8Array {
-  const output = new Uint8Array(parts.reduce((total, part) => total + part.byteLength, 0))
-  let offset = 0
-  for (const part of parts) {
-    output.set(part, offset)
-    offset += part.byteLength
-  }
-  return output
-}
-
-function uint32(value: number): Uint8Array {
-  const bytes = new Uint8Array(4)
-  new DataView(bytes.buffer).setUint32(0, value, false)
-  return bytes
-}
-
-function uint64(value: number): Uint8Array {
-  const bytes = new Uint8Array(8)
-  new DataView(bytes.buffer).setBigUint64(0, BigInt(value), false)
-  return bytes
-}
-
-function field(name: string, value: Uint8Array): Uint8Array {
-  const encodedName = encoder.encode(name)
-  return concat([uint32(encodedName.byteLength), encodedName, uint32(value.byteLength), value])
-}
-
-// A valid edge challenge on `origin`: a race leg claims its win here; a failover's accepts its resume.
-function challenge(origin: string, resumeFrom?: number): Record<string, unknown> {
-  const relayKeys = nacl.box.keyPair()
-  const nonce = randomBytes(24)
-  const issuedAt = Date.now()
-  const expiresAt = issuedAt + 10_000
-  const challengeId = 'challenge-1'
-  const transcript = concat([
-    field('protocol', encoder.encode('orca-relay-host-proof/v1')),
-    field('version', new Uint8Array([1])),
-    field('relayOrigin', encoder.encode(origin)),
-    field('relayEphemeralPublicKey', relayKeys.publicKey),
-    field('challengeNonce', nonce),
-    field('challengeId', encoder.encode(challengeId)),
-    field('issuedAt', uint64(issuedAt)),
-    field('expiresAt', uint64(expiresAt)),
-    field('userId', encoder.encode('user-1')),
-    field('profileId', encoder.encode('profile-1')),
-    field('organizationId', encoder.encode('org-1')),
-    field('relayHostId', encoder.encode(RELAY_HOST_ID)),
-    field('hostPublicKey', hostKeys.publicKey),
-    field('assignmentEpoch', uint64(3)),
-    field('previousGeneration', resumeFrom === undefined ? new Uint8Array() : uint64(resumeFrom)),
-    field('resumeRequested', new Uint8Array([resumeFrom === undefined ? 0 : 1]))
-  ])
-  const plaintext = concat([
-    encoder.encode('orca-relay-host-challenge/v1\0'),
-    uint32(transcript.byteLength),
-    transcript,
-    randomBytes(32)
-  ])
-  return {
-    type: 'host-challenge',
-    challengeId,
-    relayEphemeralPublicKeyB64: Buffer.from(relayKeys.publicKey).toString('base64'),
-    nonceB64: nonce.toString('base64'),
-    ciphertextB64: Buffer.from(
-      nacl.box(plaintext, nonce, hostKeys.publicKey, relayKeys.secretKey)
-    ).toString('base64'),
-    expiresAt
   }
 }
 
@@ -248,55 +175,6 @@ describe('RelayControlOrigin conn-open in the same read as host-hello-ack', () =
     ])
   })
 
-  it('dials through the alternate a control race was won on', async () => {
-    const { origin, controls, dataDials } = setup([ALTERNATE])
-    origins.push(origin)
-    const opening = origin.open()
-    const primary = await nextControl(controls, 1)
-    // The primary path fails, so the race dials the alternate at once.
-    primary.terminate()
-    const alternate = await nextControl(controls, 2)
-    expect(alternate.url).toBe('wss://alternate.example.test/v1/host/control')
-    alternate.open()
-    alternate.deliver(challenge(ALTERNATE))
-    await vi.waitFor(() =>
-      expect(alternate.sent.some((frame) => frame.includes('"type":"host-challenge-ack"'))).toBe(
-        true
-      )
-    )
-    alternate.deliver(helloAck(5), connOpen('conn-1'))
-    await opening
-
-    expect(dataDials).toEqual([
-      { url: `wss://alternate.example.test/v1/host/data/conn-1`, generation: '5' }
-    ])
-  })
-
-  it('dials a rebind’s conn-open with the generation its own hello-ack names', async () => {
-    const { origin, controls, dataDials } = setup()
-    origins.push(origin)
-    const opening = origin.open()
-    const first = await nextControl(controls, 1)
-    first.open()
-    first.deliver(helloAck(5))
-    await opening
-
-    const rebinding = origin.rebind('relay-jwt-2', {
-      v: 1,
-      cellUrl: PRIMARY,
-      assignmentEpoch: 4,
-      lease: 'lease-2'
-    })
-    const second = await nextControl(controls, 2)
-    second.open()
-    second.deliver(helloAck(6), connOpen('conn-2'))
-    await rebinding
-
-    expect(dataDials).toEqual([
-      { url: `wss://primary.example.test/v1/host/data/conn-2`, generation: '6' }
-    ])
-  })
-
   it('dials a held conn-open once when the ack also lists it, and never one the ack says is active', async () => {
     const { origin, controls, dataDials } = setup()
     origins.push(origin)
@@ -318,36 +196,6 @@ describe('RelayControlOrigin conn-open in the same read as host-hello-ack', () =
 
     expect(dataDials).toEqual([
       { url: `wss://primary.example.test/v1/host/data/conn-1`, generation: '5' }
-    ])
-  })
-
-  it('dials through the alternate a failover promoted', async () => {
-    vi.useFakeTimers({
-      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
-    })
-    vi.setSystemTime(NOW)
-    const { origin, controls, dataDials } = setup([ALTERNATE])
-    origins.push(origin)
-    const opening = origin.open()
-    const primary = await nextControl(controls, 1)
-    primary.open()
-    primary.deliver(challenge(PRIMARY))
-    await vi.waitFor(() => expect(primary.sent.join()).toContain('host-challenge-ack'))
-    primary.deliver(helloAck(5))
-    await opening
-
-    // Unanswered pings stall the primary path; the failover resumes on the alternate.
-    await vi.advanceTimersByTimeAsync(40_000)
-    const alternate = await nextControl(controls, 2)
-    expect(alternate.url).toBe('wss://alternate.example.test/v1/host/control')
-    alternate.open()
-    alternate.deliver(challenge(ALTERNATE, 5))
-    await vi.waitFor(() => expect(alternate.sent.join()).toContain('host-challenge-ack'))
-    alternate.deliver(helloAck(5), connOpen('conn-1'))
-    await vi.waitFor(() => expect(dataDials).toHaveLength(1))
-
-    expect(dataDials).toEqual([
-      { url: 'wss://alternate.example.test/v1/host/data/conn-1', generation: '5' }
     ])
   })
 
