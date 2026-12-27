@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { assert, describe, expect, it } from 'vitest'
 import { blankMarkdown } from '../../markdown/blank-markdown'
 import {
   botGroupAudience,
@@ -60,7 +60,9 @@ it('keeps an image marker in a quoted member name distinct from a chip after a s
   const chip = '[Image](orca-image:map)'
   const post = (draft: string) => {
     const body = botGroupQuotedReplyDraft('bot-alice', draft, group, members)
-    return botGroupPostPrompt(quote + body, ['map'], group, members)
+    const prompt = botGroupPostPrompt(quote + body, ['map'], group, members)
+    assert.isNotNull(prompt)
+    return prompt
   }
   const reply = post(chip)
   const explicit = post(`@Reviewer ${chip}`)
@@ -69,6 +71,16 @@ it('keeps an image marker in a quoted member name distinct from a chip after a s
   expect(() => botGroupPostReach(explicit.text, 1, group, members, reply.expected)).toThrow(
     new BotFailureError('groupMentionAmbiguous')
   )
+  // Bot renames can swap the owner of a name without changing the group's revision.
+  const renamed = members.map((bot, i) => ({ ...bot, name: members[1 - i].name }))
+  expect(() => botGroupPostReach(reply.text, 1, group, renamed, reply.expected)).toThrow(
+    new BotFailureError('groupMentionAmbiguous')
+  )
+})
+
+it('holds an invalid address before stripping a marker could turn it into a valid mention', () => {
+  const room = { ...group, replyMode: { kind: 'all' as const } }
+  expect(botGroupPostPrompt('@Alice[Image #1] hi', ['map'], room, bots)).toBeNull()
 })
 
 it('leaves indented code out of a draft and of its trimmed send', () => {

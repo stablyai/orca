@@ -41,15 +41,18 @@ export function botGroupPostPrompt(
   imageIds: readonly string[],
   group: Room,
   bots: Bots
-): { text: string; expected?: string[] } {
+): { text: string; expected?: string[] } | null {
   const images = imageIds.length
   const audience =
     images > 0 && draft.includes('@') && botGroupDraftAudience(draft, group, bots, true)
+  if (audience === 'invalid') {
+    return null
+  }
   const prompt =
     images > 0 && IMAGE_PROMPT_MARKER.test(draft) ? protectNames(draft, images, group, bots) : draft
   return {
     text: imageReferencesToPromptMarkers(prompt, imageIds),
-    ...(audience && audience !== 'invalid' && audience.addressed ? { expected: audience.ids } : {})
+    ...(audience && { expected: audience.ids })
   }
 }
 

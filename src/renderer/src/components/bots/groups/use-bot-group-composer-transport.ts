@@ -128,6 +128,7 @@ export function useBotGroupComposerTransport(props: {
           messageId,
           followUps,
           text,
+          ...(expected && { expectedAudience: expected }),
           ...(images.length > 0 ? { images } : {})
         }
       )
@@ -238,12 +239,18 @@ export function useBotGroupComposerTransport(props: {
       }
       suppressNextSyntheticErrorRef.current = false
       const images = attachments.map(({ path }) => path)
-      const { text, expected } = botGroupPostPrompt(
+      const prompt = botGroupPostPrompt(
         draft,
         attachments.map(({ id }) => id),
         group,
         bots
       )
+      if (!prompt) {
+        onError(botFailureText(botFailure('groupMentionUnavailable'), t))
+        suppressNextSyntheticErrorRef.current = true
+        return false
+      }
+      const { text, expected } = prompt
       const prepareAttachments = request?.prepareAttachments
       if (!prepareAttachments) {
         const ok = (await post(text, images, expected)) !== null

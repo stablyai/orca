@@ -67,6 +67,11 @@ export const BotGroupSend = lazyZodSchema(() =>
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
     followUps: z.enum(['steer', 'queue']).optional(),
+    /** Check the resolved audience before admitting any files. Never use a client list to route. */
+    expectedAudience: z
+      .array(z.string().min(1))
+      .max(32 + 31)
+      .optional(),
     text: z.string().trim().max(100_000),
     images: z
       .array(z.string().min(1).max(4096))
