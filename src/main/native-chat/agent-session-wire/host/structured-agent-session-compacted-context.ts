@@ -12,6 +12,9 @@ export async function noteStructuredAgentSessionCompacted(
 ): Promise<void> {
   const byAgent = by === 'agent'
   const record = deps.store?.getRecord?.(sessionId)
+  if (record && record.lease.runtimeFence !== fence) {
+    return
+  }
   deps.turnContext?.compacted?.(
     sessionId,
     record?.botContextKeys,

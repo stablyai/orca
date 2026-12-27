@@ -113,7 +113,10 @@ export function decodePersistedAgentSessionRecord<L extends PersistedAgentSessio
     typeof reopenedAt === 'number' && Number.isFinite(reopenedAt) && reopenedAt > 0
   const validKey = isKey(instructionsKey)
   const validOpenedKey = isKey(openedInstructionsKey)
-  const openedHomeKeys = decodeBotContextKeys(rawOpenedKeys)
+  const openedHomeKeys =
+    rawOpenedKeys && isKey(rawOpenedKeys.soul) && isKey(rawOpenedKeys.memory)
+      ? { soul: rawOpenedKeys.soul, memory: rawOpenedKeys.memory }
+      : undefined
   const botContextKeys = decodeBotContextKeys(rawContextKeys)
   const lease = normalizeLegacyHandoffLease(record.lease)
   return {

@@ -1,4 +1,5 @@
 import { isAgentSessionCompactionRow } from '../../../../shared/agent-session/conversation-context/agent-session-compaction'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type {
   JournalStepOutcome,
   JournalWriterStep,
@@ -242,20 +243,23 @@ export function notifyCompactedSteps(
   steps: readonly JournalWriterStep[],
   outcomes: readonly JournalStepOutcome[]
 ): void {
+  if (!bound.onCompacted) {
+    return
+  }
   const by = compactedBySteps(steps, outcomes)
   if (by) {
-    bound.onCompacted?.(by)
+    bound.onCompacted(by)
   }
 }
 
-/** Who committed steps say compacted the chat's context: the running agent, or `history` read back,
- *  where another client may have done it. Null: nobody. */
+/** Imported history can come from another client, so it takes precedence over a live row. */
 export function compactedBySteps(
   steps: readonly JournalWriterStep[],
   outcomes: readonly JournalStepOutcome[]
 ): 'agent' | 'history' | null {
   let by: 'agent' | null = null
-  for (const [i, step] of steps.entries()) {
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]
     const outcome = outcomes[i]
     if (outcome?.kind !== 'committed') {
       continue
@@ -265,12 +269,17 @@ export function compactedBySteps(
       if (step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true) {
         return 'history'
       }
-    } else if (
-      outcome.wrote &&
-      ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
-        (step.kind === 'resolved-item' &&
-          'body' in step.resolution &&
-          isAgentSessionCompactionRow(step.resolution.body)))
+      continue
+    }
+    if (!outcome.wrote || (step.kind !== 'item' && step.kind !== 'resolved-item')) {
+      continue
+    }
+    // Helpers share the journal, not the parent thread's prompt.
+    const item = step.kind === 'item' ? step : step.resolution
+    if (
+      'body' in item &&
+      isAgentSessionCompactionRow(item.body) &&
+      isRootAgentJournalItem(step.options)
     ) {
       by = 'agent'
     }

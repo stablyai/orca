@@ -326,6 +326,11 @@ export function endBotTurnMemory(
       },
       sessionId
     )
-    .then(() => keys && recordBotContextKeys?.(keys))
+    .then(() => {
+      // The memory queue can settle after a compaction cleared the turn's edits.
+      if (keys && compactionGeneration(sessionId) === compactionsAtStart) {
+        recordBotContextKeys?.(keys)
+      }
+    })
     .catch(() => {})
 }

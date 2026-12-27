@@ -24,11 +24,7 @@ const HOME_ID = 'pip-home'
 const sentText = (message: AgentJournalMessageItem): string =>
   message.blocks.map((block) => (block.type === 'text' ? block.text : '')).join('\n')
 
-export async function createBotContextRig(options: {
-  soul: string
-  memory: string
-  compactsWith?: 'launched'
-}) {
+export async function createBotContextRig(options: { soul: string; memory: string }) {
   const bot = {
     id: 'bot-pip',
     name: 'Pip',
@@ -84,10 +80,6 @@ export async function createBotContextRig(options: {
     },
     wrapAdapter: (scripted) => ({
       ...scripted,
-      open: async (input) => ({
-        ...(await scripted.open!(input)),
-        ...(options.compactsWith && { compactsWith: options.compactsWith })
-      }),
       acquire: async (input) => {
         const record = bound?.store.getRecord(SESSION)
         await botSessionInstructions(

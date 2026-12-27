@@ -125,7 +125,7 @@ export type AgentSessionLease = {
 export type AgentSessionBotContextKeys = Partial<
   Record<'soul' | 'memory' | 'recentChats' | 'idleItems' | 'personTurns' | 'readThrough', string>
 >
-export type AgentSessionHomeKeys = Pick<AgentSessionBotContextKeys, 'soul' | 'memory'>
+export type AgentSessionHomeKeys = { soul: string; memory: string }
 export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   schemaVersion: typeof AGENT_SESSION_RECORD_SCHEMA_VERSION
   sessionId: string

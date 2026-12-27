@@ -9,7 +9,8 @@ import {
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionMessagePayload } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
+import { agentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
+import { catchUpCodexThread } from '../../codex/structured/threads/codex-structured-thread-catch-up'
 import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW,
@@ -61,20 +62,20 @@ async function setupWiredBotChat(options?: {
   lists?: Parameters<typeof createBotTurnContext>[6]
   turnEndWaitMs?: number
   beforeTurnEndRead?: (turnId: string) => Promise<void>
-  compactsWith?: 'launched' | 'kept'
+  codex?: { compactsWith?: 'launched' | 'kept' }
 }) {
   const soul = options?.soul ?? SOUL_V1
   let botState: {
     id: string
     name: string
-    agent: 'claude'
+    agent: 'claude' | 'codex'
     folderWorkspaceId: string
     chatSessionId: string
     firstRun?: true
   } = {
     id: BOT_ID,
     name: 'Pip',
-    agent: 'claude',
+    agent: options?.codex ? 'codex' : 'claude',
     folderWorkspaceId: HOME_ID,
     chatSessionId: SESSION,
     ...(options?.firstRun ? { firstRun: true } : {})
@@ -125,7 +126,7 @@ async function setupWiredBotChat(options?: {
         ? { ...record, instructionsEachStart: false }
         : {
             sessionId: SESSION,
-            provider: 'claude',
+            provider: botState.agent,
             location,
             providerHandleChain: [],
             instructionsEachStart: false
@@ -177,7 +178,7 @@ async function setupWiredBotChat(options?: {
     )
 
   rig = await createQueuedMessageTestRig({
-    agent: 'claude',
+    agent: options?.codex ? undefined : 'claude',
     restartable: true,
     linksOnOpen: true,
     idleSweep: { intervalMs: 3_600_000, idleMs: () => 30 * 60_000 },
@@ -195,10 +196,7 @@ async function setupWiredBotChat(options?: {
     },
     wrapAdapter: (scripted) => ({
       ...scripted,
-      open: async (input) => {
-        const opened = await scripted.open!(input)
-        return { ...opened, ...(options?.compactsWith && { compactsWith: options.compactsWith }) }
-      },
+      open: async (input) => ({ ...(await scripted.open!(input)), ...options?.codex }),
       awaitStoppedRequestEnd: async () => options?.onStoppedRequest?.(),
       acquire: async (input) => {
         await launchedOnAcquire()
@@ -315,16 +313,14 @@ async function setupWiredBotChat(options?: {
       await eventually(() => expect(turnEnds).toBeGreaterThanOrEqual(expectedCount))
       await memoryRecord.after(BOT_ID, async () => undefined)
     },
-    emitCompaction: async () => {
-      rig!.providerEvents().appendItem(
-        { provider: 'claude', sessionId: THREAD, uuid: `compact-${++turnSeq}` },
-        claudeCompactionRow({
-          type: 'system',
-          subtype: 'compact_boundary',
-          compact_metadata: { pre_tokens: 180_000, post_tokens: 40_000 }
-        }),
-        { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true }
-      )
+    emitCompaction: async (agentId?: string) => {
+      rig!
+        .providerEvents()
+        .appendItem(
+          { provider: 'orca', clientMessageId: `compact-${++turnSeq}` },
+          agentSessionCompactionRow(180_000, 40_000),
+          { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true, agentId }
+        )
       rig!.providerEvents().publish()
       await rig!.host.flushStreamedEvents(SESSION)
     }
@@ -393,10 +389,10 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   expect(await chat.sendAndComplete(textMsg('Again'))).toBe('Again')
 })
 
-it('sends after a compaction only what the instructions it puts back lack', async () => {
+it('keeps an unchanged Codex profile without losing edits made during compaction', async () => {
   const FACT = '- 2026-11-02 staging deploys from the release branch\n'
-  const options: Parameters<typeof setupWiredBotChat>[0] = { compactsWith: 'launched' }
-  const chat = await setupWiredBotChat(options)
+  const codex: { compactsWith: 'launched' | 'kept' } = { compactsWith: 'launched' }
+  const chat = await setupWiredBotChat({ codex })
   await chat.sendAndComplete(textMsg('Warm up'))
   await chat.settleTurnEnd(1)
   await chat.emitCompaction()
@@ -411,7 +407,7 @@ it('sends after a compaction only what the instructions it puts back lack', asyn
     duringTurn: async (turnId) => {
       await chat.writeMemory(`${MEMORY_V1}${FACT}`)
       rig!.providerEvents().appendItem(
-        { provider: 'claude', sessionId: THREAD, uuid: `${turnId}-memory` },
+        { provider: 'codex', threadId: THREAD, turnId, ordinal: 1 },
         {
           kind: 'tool-call',
           name: 'Write',
@@ -428,6 +424,9 @@ it('sends after a compaction only what the instructions it puts back lack', asyn
   expect(saved).toContain(`Added:\n<<<\n${FACT}>>>`)
   expect(saved).not.toContain('canary')
   await chat.settleTurnEnd(4)
+  await chat.emitCompaction('helper')
+  expect(await chat.sendAndComplete(textMsg('Still here'))).toBe('Still here')
+  await chat.settleTurnEnd(5)
 
   // Forgotten before the chat hears of it: the summary may still state it.
   await chat.forget(FACT)
@@ -435,7 +434,7 @@ it('sends after a compaction only what the instructions it puts back lack', asyn
   expect(await chat.sendAndComplete(textMsg('Forgotten'))).toContain(`Removed:\n<<<\n${FACT}>>>`)
 
   // An agent that outlives Orca puts back the SOUL.md it was started with.
-  options.compactsWith = 'kept'
+  codex.compactsWith = 'kept'
   await chat.writeSoul(SOUL_V2)
   await chat.restartOrca()
   expect(await chat.sendAndComplete(textMsg('After restart'))).toContain(SOUL_V2.trim())
@@ -443,6 +442,30 @@ it('sends after a compaction only what the instructions it puts back lack', asyn
   await chat.emitCompaction()
   expect(await chat.sendAndComplete(textMsg('Compacted again'))).toContain(SOUL_V2.trim())
 })
+
+it.each([undefined, 'launched'] as const)(
+  'restores a profile compacted outside Orca (launch evidence %s)',
+  async (compactsWith) => {
+    const chat = await setupWiredBotChat({ codex: { compactsWith } })
+    await chat.sendAndComplete(textMsg('Initial'))
+    await chat.settleTurnEnd(1)
+    await catchUpCodexThread({
+      sessionId: SESSION,
+      threadId: THREAD,
+      sink: rig!.providerEvents(),
+      connection: { request: async () => ({ data: [], nextCursor: null }) },
+      paginate: false,
+      returnedTurns: [
+        { id: 'outside', status: 'completed', items: [{ type: 'contextCompaction', id: 'cut' }] }
+      ]
+    })
+    const next = await chat.sendAndComplete(textMsg('Continue'))
+    expect(next).toContain('Your name is Pip.')
+    expect(next).toContain(SOUL_V1.trim())
+    expect(next).toContain('canary runs on Tuesdays')
+    expect(await chat.sendAndComplete(textMsg('Next'))).toBe('Next')
+  }
+)
 
 it('does not let an in-flight turn taken receipt overwrite a compaction clear', async () => {
   const chat = await setupWiredBotChat()

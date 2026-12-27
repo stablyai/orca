@@ -8,7 +8,7 @@ const ORCA_CONTEXT_OPENINGS = [
   '[Orca: ',
   '[Orca rules update: ',
   '[Orca sent this ',
-  '[Your MEMORY.md changed ',
+  '[Your MEMORY.md changed outside this chat',
   '[Your memory/ topic files changed outside this chat',
   '[Your SOUL.md was updated;',
   '[The skills from your linked projects',

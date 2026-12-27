@@ -3,7 +3,7 @@ import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/l
 import type { StructuredAgentSessionUnrunContext } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import { UNKNOWN_CONTEXT_KEY as UNKNOWN_KEY } from '../../runtime/agent-session/records/agent-session-instructions-receipt'
 import type { BotTurnNote } from '../items/bot-idle-items-note'
-import { type BotTurnGiven, lastBotMemoryText } from './bot-turn-given'
+import type { BotTurnGiven } from './bot-turn-given'
 import { botListKey, unrunBotLists } from './bot-turn-lists'
 
 export type BotTurnCarried = {
@@ -78,8 +78,7 @@ export function unrunBotTurn(
       ...(sent?.memory ? { memory: null, memoryText: null } : {}),
       lastHad: {
         soul: entry.soul ?? entry.lastHad.soul,
-        memory: entry.memory ?? entry.lastHad.memory,
-        memoryText: lastBotMemoryText(entry)
+        memory: entry.memory ?? entry.lastHad.memory
       },
       ...(sent?.topics && entry.topics
         ? {

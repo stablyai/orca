@@ -85,21 +85,17 @@ export function withOpenedAgentSessionInstructionsKey(
   launched: AgentSessionLaunchedInstructions | null | undefined,
   opened: Pick<AgentSessionProviderHandleLink, 'origin'>
 ): AgentSessionRecord {
-  if (!launched) {
+  if (!launched || launched.compactsWith === 'kept') {
     return record
   }
-  const { openedInstructionsKey, openedHomeKeys: _earlier, ...unopened } = record
-  const putsBack = launched.compactsWith === 'launched'
-  const openedHomeKeys =
-    putsBack && launched.botContextKeys ? { openedHomeKeys: launched.botContextKeys } : {}
+  const { openedInstructionsKey, openedHomeKeys, ...unopened } = record
+  const restored = launched.compactsWith === 'launched' ? launched.botContextKeys : undefined
   if (!launched.rebuilt && opened.origin !== 'created') {
-    if (launched.compactsWith === 'kept') {
-      return record
+    if (restored) {
+      // A cold resume changes the next compaction's prompt, not the replayed messages.
+      return { ...unopened, openedInstructionsKey: launched.key, openedHomeKeys: restored }
     }
-    // A compaction can swap in this launch's prompt (Claude, Codex, Hermes): unproven, neither is certain.
-    return putsBack || openedInstructionsKey === launched.key
-      ? { ...unopened, openedInstructionsKey: launched.key, ...openedHomeKeys }
-      : unopened
+    return !openedHomeKeys && openedInstructionsKey === launched.key ? record : unopened
   }
   const kept = opened.origin === 'created' ? undefined : record.botContextKeys
   const botContextKeys = launched.botContextKeys
@@ -116,7 +112,7 @@ export function withOpenedAgentSessionInstructionsKey(
     ...rest,
     instructionsKey: launched.key,
     openedInstructionsKey: launched.key,
-    ...openedHomeKeys,
+    ...(restored ? { openedHomeKeys: restored } : {}),
     ...(botContextKeys ? { botContextKeys } : {})
   }
 }
@@ -133,18 +129,19 @@ export function withoutAgentSessionInstructionsKey(record: AgentSessionRecord): 
   return rest
 }
 
-/** Compaction keeps the agent's own prompt but may drop or keep an update a message carried, so a
- *  context that was given one is unknown. An agent that puts its prompt back as it compacts (it has
- *  `openedHomeKeys`) keeps none when another client compacts, so that must be `byAgent`. */
+/** A Codex compaction can restore only the prompt of the process that actually ran it. */
 export function withCompactedAgentSessionContext(
   record: AgentSessionRecord,
   fence?: number,
   byAgent = false
 ): AgentSessionRecord {
   const { instructionsKey, openedInstructionsKey, openedHomeKeys, botContextKeys } = record
-  const rulesHeld = instructionsKey === openedInstructionsKey && (byAgent || !openedHomeKeys)
-  const heldKey = instructionsKey && !rulesHeld ? UNKNOWN_CONTEXT_KEY : instructionsKey
   const restored = byAgent ? openedHomeKeys : undefined
+  // Older records and unproven resumes have no evidence that Codex loaded the saved rules.
+  const codex = record.provider === 'codex'
+  const rulesHeld = instructionsKey === openedInstructionsKey && (!codex || restored !== undefined)
+  const unknown = codex && instructionsKey ? UNKNOWN_CONTEXT_KEY : undefined
+  const heldKey = rulesHeld ? instructionsKey : unknown
   const soul = botContextKeys?.soul === restored?.soul ? restored?.soul : undefined
   const memory = botContextKeys?.memory === restored?.memory ? restored?.memory : undefined
   if (
@@ -153,12 +150,12 @@ export function withCompactedAgentSessionContext(
   ) {
     return record
   }
-  const { botContextKeys: _context, ...rest } = record
+  const { instructionsKey: _key, botContextKeys: _context, ...rest } = record
   return {
     ...rest,
     ...(heldKey ? { instructionsKey: heldKey } : {}),
     ...(soul || memory
-      ? { botContextKeys: { ...(soul ? { soul } : {}), ...(memory ? { memory } : {}) } }
+      ? { botContextKeys: { ...(soul && { soul }), ...(memory && { memory }) } }
       : {})
   }
 }
