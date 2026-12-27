@@ -11,6 +11,7 @@ import {
 } from './remote-install-completeness-command'
 import {
   execCommand,
+  isSshExecTimeout,
   isUnconfirmedSshCommandTermination
 } from '../../ssh/remote-exec/remote-exec-command'
 import {
@@ -98,7 +99,8 @@ export async function readCachedOrcadSlotState(
       slotComplete: completeProbeSucceeded(install, onStages)
     }
   } catch (error) {
-    if (isUnconfirmedSshCommandTermination(error)) {
+    // A host that stopped answering would only make the separate probes time out too.
+    if (isSshExecTimeout(error) || isUnconfirmedSshCommandTermination(error)) {
       throw error
     }
     options.signal?.throwIfAborted()
