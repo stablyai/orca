@@ -229,15 +229,10 @@ async function person(
   if (!search) {
     throw new Error(TRIGGER_PEOPLE_UNSUPPORTED)
   }
-  const trimmed = written.trim()
-  if (PERSON_ID[source].test(trimmed)) {
-    return { id: trimmed }
+  if (PERSON_ID[source].test(written)) {
+    return { id: written }
   }
-  const query = trimmed.replace(/^@/, '').trim()
-  // GitHub logins can be all digits, so @12345 stays a login lookup; a Slack or Linear id is never a name.
-  if (source !== 'github' && PERSON_ID[source].test(query)) {
-    return { id: query }
-  }
+  const query = written.replace(/^@/, '').trim()
   const found = await search(source, query)
   if (found === null) {
     throw new Error(`Orca Cloud couldn't look up "${written}" right now. Try again in a moment.`)
