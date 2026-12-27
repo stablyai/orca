@@ -5,6 +5,7 @@ import {
   isProductTypeScriptPath,
   readTrackedSources
 } from '../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../ratchet-baseline/strip-comments.mjs'
 
 // An IPC channel and an RPC method with the same name are one feature with two ways in, which drift apart.
 // 'worktrees:sleep' and 'worktree.sleep' match: case, hyphens and an "s" at the end of the group do not count.
@@ -13,7 +14,7 @@ import {
 
 const PRELOAD = 'src/preload/'
 const METHODS = 'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
-const CHANNEL_CALL = /\b(?:invoke|send)\w*(?:<[^()]*>)?\(\s*'([\w-]+:[\w:-]+)'/g
+const CHANNEL_CALL = /\b(?:invoke|send)\w*(?:<[^()]*>)?\(\s*(['"`])([\w-]+:[\w:-]+)\1/g
 const METHOD_KEY = /^ {2}'([\w-]+\.[\w.-]+)':/gm
 
 const isNamingSource = (file) =>
@@ -34,7 +35,9 @@ function findTwins(sources) {
   }
   const channels = [...sources]
     .filter(([file]) => file !== METHODS)
-    .flatMap(([, text]) => [...text.matchAll(CHANNEL_CALL)].map(([, name]) => name))
+    .flatMap(([file, text]) =>
+      [...stripComments(text, file).matchAll(CHANNEL_CALL)].map(([, , name]) => name)
+    )
   return [...new Set(channels)]
     .filter((channel) => methods.has(twinKey(channel)))
     .map((channel) => `${channel} = ${methods.get(twinKey(channel))}`)
