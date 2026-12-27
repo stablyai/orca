@@ -64,6 +64,7 @@ export function TabBarQuickCommandsMenu({
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const focusBeforeOpenRef = useRef<HTMLElement | null>(null)
   const interactedOutsideRef = useRef(false)
+  const ranCommandRef = useRef(false)
   // Suppress tooltip reopening when closing the menu restores focus to its chevron.
   const suppressMoreCommandsTooltipRef = useRef(false)
 
@@ -83,6 +84,7 @@ export function TabBarQuickCommandsMenu({
         focusBeforeOpenRef.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null
         interactedOutsideRef.current = false
+        ranCommandRef.current = false
         onMenuOpen()
         suppressMoreCommandsTooltipRef.current = false
         setMoreCommandsTooltipOpen(false)
@@ -99,6 +101,7 @@ export function TabBarQuickCommandsMenu({
   useTabBarQuickCommandsShortcut({ isFocused, menuOpen, onOpenChange: handleOpenChange })
   const runAndClose = useCallback(
     (entry: HostedTerminalQuickCommand): void => {
+      ranCommandRef.current = true
       closeMenu()
       onRunCommand(entry)
     },
@@ -214,6 +217,7 @@ export function TabBarQuickCommandsMenu({
               triggerRef={triggerRef}
               focusBeforeOpenRef={focusBeforeOpenRef}
               interactedOutsideRef={interactedOutsideRef}
+              ranCommandRef={ranCommandRef}
               onCloseMenu={closeMenu}
               onRunAndClose={runAndClose}
               onAddCommand={onAddCommand}

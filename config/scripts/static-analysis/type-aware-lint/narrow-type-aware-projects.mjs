@@ -27,6 +27,8 @@ function ambientFiles(root) {
   // Fixed strings first: git takes 10x the CPU to run the pattern over the whole tree.
   const mentions = lines(root, [
     'grep',
+    // Git refuses --untracked where submodule.recurse is on.
+    '--no-recurse-submodules',
     '--untracked',
     '-lF',
     '--no-color',

@@ -180,89 +180,48 @@ it('shows a Claude failure on the account it was tried for', async () => {
 function spentClaude(accountId?: string): ProviderRateLimits {
   return reading('claude', 100, {
     planType: 'max_20x',
-    rateLimitResetCredits: { availableCount: 1, nextExpiresAt: null },
-    claudeResetGrants: {
-      grants: [
-        {
-          id: 'g',
-          kind: 'session',
-          resetsLeft: 1,
-          endsAt: 4_000_000_000_000,
-          clears: ['five_hour']
-        }
-      ],
-      exhausted: ['five_hour']
-    },
     usageMetadata: accountId ? { readingAccount: slot(accountId) } : undefined
   })
 }
 
-it.each([
-  ['a', 1],
-  ['b', 0],
-  [undefined, 1]
-])('offers a Claude reset only for the current account (reading of %s)', async (id, offers) => {
-  const claude = spentClaude(id)
-  await openMenu(
-    <ClaudeSwitcherMenu
-      claude={claude}
-      ownerUsage={pairedHost({ claude: pairedClaude }, { claude })}
-    />
-  )
-  const row = accountRow(id === 'b' ? /other@example/ : /current@example/)
-  expect(within(row).getByRole('img', percent(100))).toBeDefined()
-  expect(within(row).getByText(/^Personal \(Ultra\)\s1 .*reset/)).toBeDefined()
-  await vi.waitFor(() =>
-    expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
-  )
-})
-
-it.each([
-  ['own', 1],
-  ['twin', 0],
-  ['newest', 0]
-])(
-  'shows one login saved three times once, with resets only for its own slot (%s)',
-  async (id, offers) => {
+it.each(['a', 'b', undefined])(
+  'gives a Claude reading to the account it names (%s)',
+  async (id) => {
     const claude = spentClaude(id)
-    const accounts = ['own', 'twin', 'newest'].map((name, index) => ({
-      ...stamp,
-      id: name,
-      updatedAt: index,
-      email: 'team@example.test',
-      organizationUuid: 'org',
-      authMethod: 'subscription-oauth' as const
-    }))
-    const cached = { accountId: 'newest', updatedAt: 1, isFetching: false }
     await openMenu(
       <ClaudeSwitcherMenu
         claude={claude}
-        ownerUsage={pairedHost(
-          { claude: { accounts, activeAccountId: 'own' } },
-          { claude, inactiveClaudeAccounts: [{ ...cached, rateLimits: reading('claude', 12) }] }
-        )}
+        ownerUsage={pairedHost({ claude: pairedClaude }, { claude })}
       />
     )
-    await act(async () => {})
-    expect(within(accountRow(/team@example/)).getByRole('img', percent(100))).toBeDefined()
-    expect(screen.getAllByRole('img', { name: /% used/ })).toHaveLength(1)
-    expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
+    const row = accountRow(id === 'b' ? /other@example/ : /current@example/)
+    expect(within(row).getByRole('img', percent(100))).toBeDefined()
   }
 )
 
-it.each([
-  [undefined, 1],
-  ['b', 0]
-])('keeps an unnamed Claude reset when the host lists no accounts (%s)', async (id, offers) => {
+it.each(['own', 'twin', 'newest'])('shows one login saved three times once (%s)', async (id) => {
   const claude = spentClaude(id)
+  const accounts = ['own', 'twin', 'newest'].map((name, index) => ({
+    ...stamp,
+    id: name,
+    updatedAt: index,
+    email: 'team@example.test',
+    organizationUuid: 'org',
+    authMethod: 'subscription-oauth' as const
+  }))
+  const cached = { accountId: 'newest', updatedAt: 1, isFetching: false }
   await openMenu(
     <ClaudeSwitcherMenu
       claude={claude}
-      ownerUsage={pairedHost({ claude: { accounts: [], activeAccountId: 'a' } }, { claude })}
+      ownerUsage={pairedHost(
+        { claude: { accounts, activeAccountId: 'own' } },
+        { claude, inactiveClaudeAccounts: [{ ...cached, rateLimits: reading('claude', 12) }] }
+      )}
     />
   )
   await act(async () => {})
-  expect(screen.queryAllByRole('menuitem', { name: 'Use reset' })).toHaveLength(offers)
+  expect(within(accountRow(/team@example/)).getByRole('img', percent(100))).toBeDefined()
+  expect(screen.getAllByRole('img', { name: /% used/ })).toHaveLength(1)
 })
 
 it('leaves a Codex reading unnamed when the host lists no accounts', async () => {

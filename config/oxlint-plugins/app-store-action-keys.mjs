@@ -132,7 +132,7 @@ const ACTION_KEY_LIST = [
   'reconnectPersistedTerminals recordAgentProviderSession recordAutomationsPageVisit',
   'recordClientHostedBrowserCloseIntents recordClosedChatTab recordFeatureInteraction',
   'recordPairedTerminalTabCloseIntent recordSshRepoReadoptions recordTaskOpenAct recordTaskRepoPick recordTerminalInput',
-  'recordViewVisit recordWorkspaceDocVisit recordWorktreeVisit redeemClaudeResetGrant',
+  'recordViewVisit recordWorkspaceDocVisit recordWorktreeVisit',
   'refreshAllDetectedAgents refreshAllGitHub refreshClaudeRateLimitsForTarget',
   'refreshClaudeUsage refreshCodexRateLimitsForTarget refreshCodexUsage',
   'refreshCopilotRateLimits refreshCurrentOrcaProfileAuth refreshCursorRateLimits',

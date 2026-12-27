@@ -55,7 +55,6 @@ import {
   useClaudeAccountSignIn,
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
-import { useClaudeResetSlots } from './claude-reset-slots'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
@@ -65,7 +64,6 @@ export function ClaudeSwitcherForOwner({
   iconOnly,
   asSubmenu = false,
   triggerContent,
-  renderTriggerContent,
   chatAction,
   ownerUsage,
   owner
@@ -242,20 +240,6 @@ export function ClaudeSwitcherForOwner({
   const targets = selectedGroup?.targets ?? []
   const activeTarget = targets.find((target) => target.active)
   const live = claude && !chatAction ? findLiveUsage(rosterKnown ? targets : [], claude) : undefined
-  const resetSlots = useClaudeResetSlots({
-    claude,
-    hostEnvironmentId: activeRuntimeEnvironmentId,
-    hostSnapshot: hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
-    hostLabel: providerAccountHostLabel,
-    menuOpen: open,
-    asSubmenu,
-    disabled: Boolean(chatAction),
-    isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
-    needsSignIn: Boolean(live?.target?.needsSignIn),
-    activeAccountId: accountState.activeAccountId,
-    activeAccountLabel: rosterKnown ? activeTarget?.label : undefined,
-    resolveHostAccountLabel: (id) => targets.find((target) => target.id === id)?.label
-  })
 
   const accountControl = providerChatAccountControl(
     'claude',
@@ -323,11 +307,10 @@ export function ClaudeSwitcherForOwner({
     signInId
   }: (typeof rows)[number]): React.JSX.Element => {
     const detail = formatDetailWithPlan(target.detail ?? target.hint, chatAction ? null : reading)
-    const isLive = live?.target?.id === target.id
     return (
       <AccountSwitchRowItem
         label={target.label}
-        detail={[detail, isLive ? resetSlots.panelDetail : null].filter(Boolean).join('\n') || null}
+        detail={detail}
         note={noteFor(target.email, detail, target.note)}
         active={target.active}
         paused={
@@ -377,7 +360,6 @@ export function ClaudeSwitcherForOwner({
             />
           ) : undefined
         }
-        footer={isLive ? resetSlots.panelFooter : undefined}
       >
         {usage ?? (target.active && activeSignIn ? activeSignIn.status : null)}
       </AccountSwitchRowItem>
@@ -389,10 +371,7 @@ export function ClaudeSwitcherForOwner({
       provider={claude}
       iconOnly={iconOnly}
       asSubmenu={asSubmenu}
-      triggerContent={
-        renderTriggerContent ? renderTriggerContent(resetSlots.rowAction) : triggerContent
-      }
-      dialog={resetSlots.dialog}
+      triggerContent={triggerContent}
       trigger={accountControl?.button}
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.3dd7ddfae1',
@@ -415,16 +394,7 @@ export function ClaudeSwitcherForOwner({
     >
       <AccountSwitchSection
         readings={live && [live.target ? null : live.limits, ...rows.map((row) => row.reading)]}
-        unlisted={
-          live &&
-          !live.target && (
-            <UnlistedAccountUsage
-              limits={live.limits}
-              detail={resetSlots.panelDetail}
-              footer={resetSlots.panelFooter}
-            />
-          )
-        }
+        unlisted={live && !live.target && <UnlistedAccountUsage limits={live.limits} />}
         rosterKnown={rosterKnown}
         onlyActiveAccount={
           rows.length === 1 && rows[0].target.active && !(chatAction && hasActiveRuntimeEnvironment)

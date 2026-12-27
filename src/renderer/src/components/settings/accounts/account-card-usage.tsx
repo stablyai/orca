@@ -382,7 +382,6 @@ export function AccountCardUsage({
           resetCreditCount={reset.creditCount}
           isRedeemingReset={reset.isRedeeming}
           resetFailed={reset.failed}
-          tooltip={reset.tooltip}
           onReset={reset.onReset}
           stopRowEvents
         />
