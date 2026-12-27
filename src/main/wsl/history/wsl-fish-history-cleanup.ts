@@ -53,7 +53,8 @@ async function runCleanup(
     loginPath: 'preferred',
     program: 'fish',
     args: ['--command', fishCleanupScript(session)],
-    timeoutMs: 5_000
+    timeoutMs: 5_000,
+    canStart: () => isWslDistroRunning(distro, { startedAfter: performance.now() })
   })
   if (result.code !== 0 || result.timedOut) {
     throw new Error(
