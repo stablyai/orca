@@ -40,19 +40,16 @@ function chat(oldest: number, size: number) {
   return { items, searched, append: () => items.push(row(oldest + items.length)) }
 }
 
+type Shown = { journalItems: readonly AgentJournalRenderItem[]; catchUp: NativeChatCatchUp }
+
 function returnToSavedPosition(
   items: readonly AgentJournalRenderItem[],
   subagent?: { opened: boolean }
 ) {
   const loadEarlier = vi.fn(async () => 'exhausted' as const)
+  const initialProps: Shown = { journalItems: items, catchUp: 'waiting' }
   const view = renderHook(
-    ({
-      journalItems,
-      catchUp
-    }: {
-      journalItems: readonly AgentJournalRenderItem[]
-      catchUp: NativeChatCatchUp
-    }) =>
+    ({ journalItems, catchUp }: Shown) =>
       useNativeChatNavigation({
         request: useNativeChatNavigationRequest([], TRANSCRIPT, true),
         rail: { items: [], onActivate: NOOP },
@@ -78,7 +75,7 @@ function returnToSavedPosition(
         scrollToBottom: NOOP
       }),
     {
-      initialProps: { journalItems: items, catchUp: 'waiting' as NativeChatCatchUp },
+      initialProps,
       wrapper: ({ children }: { children: ReactNode }) =>
         createElement(NativeChatViewTabContext, { value: TAB }, children)
     }
