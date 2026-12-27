@@ -276,7 +276,8 @@ export function liveSenderName(
         sources.generatedTitlesEnabled,
         terminal.paneTitle,
         terminal.providerSessionId,
-        terminal.splitPaneTitle
+        // Under a renamed tab, only a given pane name counts: a program sets its own title.
+        terminal.splitPaneTitle ?? undefined
       )
     : null
   return crewDisplayName(chat?.ownName, terminalName)
