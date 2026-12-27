@@ -53,6 +53,31 @@ it('keeps a style, link or code span that wraps onto the next line', async () =>
   ])
 })
 
+it.each([
+  ['Exclude dist/** and\nbuild/** from lint.', 'Exclude dist/** and build/** from lint.'],
+  ['- Pass **args to the\n  inner **rest call', 'Pass **args to the inner **rest call'],
+  [
+    'Call f(*args) or f(**opts)\nand g(*args) or g(**opts)',
+    'Call f(*args) or f(**opts) and g(*args) or g(**opts)'
+  ],
+  ['Takes **kwargs and\nforwards "**kwargs" on', 'Takes **kwargs and forwards "**kwargs" on'],
+  ['Pass **kwargs and\nset x=**opts', 'Pass **kwargs and set x=**opts'],
+  ['Match src/*.ts and\nfoo.*bar', 'Match src/*.ts and foo.*bar'],
+  ['Pass **kwargs and\nadd 2*3', 'Pass **kwargs and add 2*3']
+])('keeps literal stars on both sides of a wrap: %j', async (markdown, expected) => {
+  const { text, spans } = await markdownToDocText(markdown)
+
+  expect(text).toBe(expected)
+  expect(spans).toEqual([])
+})
+
+it('styles only the closed text when a literal marker is on the line above', async () => {
+  const { text, spans } = await markdownToDocText('Put it in **kwargs and\nset "**Name**" first.')
+
+  expect(text).toBe('Put it in **kwargs and set "Name" first.')
+  expect(spans).toEqual([{ start: 28, end: 32, bold: true }])
+})
+
 it('ends a wrapped list item where the next block starts', async () => {
   const { text, paragraphs } = await markdownToDocText(
     [

@@ -1,7 +1,7 @@
 import {
   OSC7_PREFIX,
-  extractLastOsc7Uri,
   extractOscScanTail,
+  findLastOsc7Report,
   osc7ScanTailMayContinue
 } from '../../../daemon/emulation/osc7-uri-extraction'
 import { createTrailingMarkerPrefixFinder } from '../../../../shared/terminal/output/trailing-marker-prefix'
@@ -59,22 +59,20 @@ export class TerminalCwdTracker {
     } else {
       this.scanTails.delete(ptyId)
     }
-    const uri = extractLastOsc7Uri(input)
     const pty = this.host.getPty(ptyId)
     const pathFlavor = ptyPathFlavor(pty)
     const worktreePath = pty?.worktreeId
       ? splitWorktreeIdForFilesystem(pty.worktreeId)?.worktreePath
       : undefined
-    return uri
-      ? parseFileUriPathParts(uri, {
-          pathFlavor,
-          remotePosixAuthority: !!pty?.connectionId && pathFlavor !== 'win32',
-          wslDistro: pty?.connectionId
-            ? undefined
-            : (this.host.getWslDistro(ptyId) ?? pty?.wslDistro ?? undefined),
-          uncHost: worktreePath ? extractUncShareHost(worktreePath) : undefined
-        })
-      : null
+    const options = {
+      pathFlavor,
+      remotePosixAuthority: !!pty?.connectionId && pathFlavor !== 'win32',
+      wslDistro: pty?.connectionId
+        ? undefined
+        : (this.host.getWslDistro(ptyId) ?? pty?.wslDistro ?? undefined),
+      uncHost: worktreePath ? extractUncShareHost(worktreePath) : undefined
+    }
+    return findLastOsc7Report(input, (uri) => parseFileUriPathParts(uri, options))
   }
 
   recordOutput(ptyId: string, data: string): { cwd: string | null; cwdChanged: boolean } {
