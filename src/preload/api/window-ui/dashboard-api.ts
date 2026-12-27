@@ -23,6 +23,7 @@ export type DashboardApi = {
 }
 
 export type TerminalPreviewApi = {
+  onDeliveryChanged?: (listener: (available: boolean) => void) => () => void
   connect: (
     ptyId: string,
     opts?: { scrollbackRows?: number }
@@ -30,7 +31,7 @@ export type TerminalPreviewApi = {
   input: (ptyId: string, data: string) => Promise<boolean>
   /** Claims the PTY grid; returns the size actually in effect. */
   fit: (ptyId: string, cols: number, rows: number) => Promise<{ cols: number; rows: number } | null>
-  ack: (ptyId: string, bytes: number) => Promise<void>
+  ack: (ptyId: string, bytes: number) => void | Promise<void>
   unsubscribe: (ptyId: string) => Promise<void>
   onData: (callback: (payload: TerminalPreviewDataPayload) => void) => () => void
 }

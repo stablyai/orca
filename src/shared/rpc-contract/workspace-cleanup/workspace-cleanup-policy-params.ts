@@ -11,10 +11,12 @@ const CleanupDays = lazyZodSchema(() =>
   z.number().int().min(WORKSPACE_CLEANUP_POLICY_MIN_DAYS).max(WORKSPACE_CLEANUP_POLICY_MAX_DAYS)
 )
 
-// Whole rule sets only: a client writes back every rule it read.
+// Whole rule sets only: a client writes back every rule it read. `botWorkspaces` stays optional so
+// older paired clients sending the 5-rule shape still succeed without resetting the host's opt-out.
 export const WorkspaceCleanupRulesParam = lazyZodSchema(() =>
   z
     .object({
+      botWorkspaces: z.object({ enabled: z.boolean() }).strict().optional(),
       merged: z.object({ enabled: z.boolean() }).strict(),
       unchanged: z.object({ enabled: z.boolean(), afterDays: CleanupDays }).strict(),
       inactive: z

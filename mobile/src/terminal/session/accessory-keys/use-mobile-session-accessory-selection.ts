@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useRef, useCallback, useEffect, useState } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
@@ -27,36 +28,36 @@ import type { createTerminalLiveAccessoryInput } from '../../live-input/terminal
 import { clearTerminalLiveInputFocusTimer } from '../../live-input/terminal-live-input'
 import { stripTerminalSelectionGutter } from '../../../../../src/shared/terminal/output/terminal-selection-gutter'
 import { useTerminalCopyTrimsGutter } from '../../preferences/terminal-copy-gutter-preference'
-import type { MobileSessionTerminalInputModel } from '../input-controls/use-mobile-session-terminal-input'
 
-export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalInputModel) {
-  const {
-    worktreeId,
-    isFloatingWorkspaceRoute,
-    client,
-    clientRef,
-    connState,
-    connStateRef,
-    activeHandle,
-    activeSessionTabTypeRef,
-    setTerminalKeyboardMetrics,
-    setSelectModeActive,
-    setCanPaste,
-    toastSeqRef,
-    ptyModesRef,
-    initialModesSeenRef,
-    terminalRefs,
-    liveInputFocusTimerRef,
-    sessionTabActionSheetRequestSeqRef,
-    activeHandleRef,
-    clearPendingLiveInputCommit,
-    clearDelayedActionTimers,
-    clearToastHideTimer,
-    showToast,
-    clearTerminalCache,
-    handleAccessoryKey,
-    clearSessionTabActionSheetKeyboardListener
-  } = scope
+export function useMobileSessionAccessorySelection(
+  scope: Pick<
+    MobileSessionGroups,
+    | 'route'
+    | 'connection'
+    | 'tabState'
+    | 'terminalState'
+    | 'connectionRefs'
+    | 'streams'
+    | 'selection'
+    | 'liveInput'
+    | 'deferredActions'
+    | 'feedback'
+    | 'subscriptions'
+    | 'terminalSend'
+  >
+) {
+  const { worktreeId, isFloatingWorkspaceRoute } = scope.route
+  const { client, connState } = scope.connection
+  const { clientRef, connStateRef } = scope.connectionRefs
+  const { activeHandle } = scope.tabState
+  const { activeSessionTabTypeRef, activeHandleRef } = scope.selection
+  const { setTerminalKeyboardMetrics, setSelectModeActive, setCanPaste } = scope.terminalState
+  const { ptyModesRef, initialModesSeenRef, terminalRefs } = scope.streams
+  const { liveInputFocusTimerRef, clearPendingLiveInputCommit } = scope.liveInput
+  const { sessionTabActionSheetRequestSeqRef } = scope.deferredActions
+  const { clearDelayedActionTimers, clearToastHideTimer, showToast } = scope.feedback
+  const { clearTerminalCache } = scope.subscriptions
+  const { handleAccessoryKey, clearSessionTabActionSheetKeyboardListener } = scope.terminalSend
   const clipboard = useClipboardWriter()
   const clipboardContents = useClipboardReader().contents
   const trimsGutterRef = useTerminalCopyTrimsGutter(client, connState)
@@ -132,7 +133,6 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
         return
       }
       // Clear xterm only on real route detach; client churn during mount must not wipe an active subscription.
-      toastSeqRef.current += 1
       clearTerminalCache()
       clearToastHideTimer()
       clearDelayedActionTimers()
@@ -175,7 +175,6 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
         await clipboard.writeText(
           trimsGutterRef.current ? stripTerminalSelectionGutter(text) : text
         )
-        triggerSuccess()
         // Why: Android 13+ shows its own system copy toast; iOS shows none, so only iOS needs our in-app toast.
         if (Platform.OS === 'ios') {
           showToast(translate('common.copied', 'Copied'))
@@ -262,7 +261,14 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
       return null
     }
     const repoId = getRepoIdFromWorktreeId(worktreeId)
-    const repoResponse = await newTabRepoListRead.request(client)
+    const repoResponse = await newTabRepoListRead.request(
+      client,
+      { deferInlineIcons: true },
+      {
+        timeoutMs: 20_000,
+        budgetSpansConnect: true
+      }
+    )
     const repos: MobileRuntimeRepoSummary[] = newTabRepoListRead.interpret(repoResponse)
     return repos.find((repo) => repo.id === repoId)?.connectionId?.trim() || null
   }, [client, isFloatingWorkspaceRoute, worktreeId])
@@ -288,6 +294,3 @@ export function useMobileSessionAccessorySelection(scope: MobileSessionTerminalI
     refreshCanPaste
   }
 }
-
-export type MobileSessionAccessorySelectionModel = MobileSessionTerminalInputModel &
-  ReturnType<typeof useMobileSessionAccessorySelection>

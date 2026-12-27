@@ -76,11 +76,12 @@ export function normalizeClaudeSubagentLifecycleEvent(
         )
       }
       roster = getOrCreateClaudeSubagentRoster(state, paneKey)
+      const now = Date.now()
       upsertWorkingClaudeSubagent(
         roster,
         agentId,
-        { agentType: readString(hookPayload, 'agent_type') },
-        Date.now()
+        { agentType: readString(hookPayload, 'agent_type'), runStartedAt: now },
+        now
       )
     } else {
       if (roster) {
@@ -138,13 +139,18 @@ export function buildClaudeCachedLeadStatusPayload(
     workingChildEvidence?: boolean
     endedChildWork?: boolean
     endedRuntimeChildWork?: boolean
+    leadToolBatchEnded?: boolean
   } = {}
 ): ParsedAgentStatusPayload | null {
   const lead = state.claudeLeadStateByPaneKey.get(paneKey)
   let leadState = lead?.state
   if (!leadState) {
-    if (evidence.workingChildEvidence || evidence.endedRuntimeChildWork) {
-      // Current-runtime child endings wake the parent; only cached lead boundaries can prove pane completion.
+    if (
+      evidence.workingChildEvidence ||
+      evidence.endedRuntimeChildWork ||
+      evidence.leadToolBatchEnded
+    ) {
+      // Current-runtime child endings and lead tool batches prove an open turn; only cached lead boundaries prove completion.
       leadState = 'working'
     } else if (evidence.endedChildWork) {
       // Snapshot child endings prove only that child ended, never lead completion.

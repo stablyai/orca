@@ -12,6 +12,7 @@ import type { AgentLaunchExecution, AgentLaunchLegacyHostExecution } from './age
 import {
   HANDED_TO_TERMINAL,
   launchCommandPrompt,
+  launchDraftText,
   promptReceipt
 } from './agent-launch-prompt-delivery'
 
@@ -39,10 +40,14 @@ export class AgentLaunchStartupAgentNotCreatedError extends Error {
 export function createLaunchPromptInputs(
   execution: AgentLaunchExecution,
   mode: AgentLaunchModeReceipt['mode']
-): { startupPrompt?: string; legacyPrompt?: AgentLaunchPrompt } {
+): { startupPrompt?: string; startupDraft?: string; legacyPrompt?: AgentLaunchPrompt } {
   if (execution.promptPolicy !== 'legacy-host') {
     const startupPrompt = launchCommandPrompt(execution.intent, mode)
-    return startupPrompt ? { startupPrompt } : {}
+    if (startupPrompt) {
+      return { startupPrompt }
+    }
+    const startupDraft = mode === 'terminal' ? launchDraftText(execution.intent) : undefined
+    return startupDraft ? { startupDraft } : {}
   }
   return execution.intent.prompt ? { legacyPrompt: execution.intent.prompt } : {}
 }

@@ -3,6 +3,7 @@ import {
   type PluginMarketplaceEntry
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { catalogImagesFromManifest } from '../../../shared/plugins/images/plugin-manifest-catalog-images'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import {
   catalogImageDigest,
   catalogImageHeader,
@@ -21,11 +22,18 @@ export async function fillMonorepoReleaseImages(
   entry: PluginMarketplaceEntry,
   catalogUrl: string,
   readBlob: CatalogBlobReader,
-  memo?: CatalogBufferMemo
+  memo?: CatalogBufferMemo,
+  remainingBudget?: number
 ): Promise<{ entry: PluginMarketplaceEntry; readBlob: CatalogBlobReader }> {
   const [newest, ...older] = entry.releases ?? []
   const prefix = entry.source.path
-  if (!newest || newest.images || !prefix || !isSameGitRepository(entry.source.url, catalogUrl)) {
+  if (
+    (remainingBudget !== undefined && remainingBudget <= 0) ||
+    !newest ||
+    newest.images ||
+    !prefix ||
+    !isSameGitRepository(entry.source.url, catalogUrl)
+  ) {
     return { entry, readBlob }
   }
   const manifestBytes = await readBlob(`${prefix}/orca-plugin.json`, MANIFEST_MAX_BYTES).catch(
@@ -44,7 +52,8 @@ export async function fillMonorepoReleaseImages(
       return bytes
     },
     sha256: (bytes) => catalogImageDigest(bytes, memo),
-    readHeader: (bytes) => catalogImageHeader(bytes, memo)
+    readHeader: (bytes) => catalogImageHeader(bytes, memo),
+    ...(remainingBudget !== undefined ? { maxTotalBytes: remainingBudget } : {})
   })
   if (!images) {
     return { entry, readBlob }
@@ -52,9 +61,13 @@ export async function fillMonorepoReleaseImages(
   return {
     entry: { ...entry, releases: [{ ...newest, images }, ...older] },
     // Why the size check: a pinned blob larger than `maxBytes` reads as null, as readBlob would.
-    readBlob: async (path, maxBytes) => {
+    readBlob: async (path, maxBytes, expectedSha256) => {
       const bytes = read.get(path)
-      return bytes ? (bytes.byteLength <= maxBytes ? bytes : null) : readBlob(path, maxBytes)
+      return bytes
+        ? bytes.byteLength <= maxBytes
+          ? bytes
+          : null
+        : readBlob(path, maxBytes, expectedSha256)
     }
   }
 }
@@ -66,7 +79,7 @@ function parseManifest(bytes: Buffer, manifests?: WeakMap<Uint8Array, unknown>):
   }
   let manifest: unknown = null
   try {
-    manifest = JSON.parse(bytes.toString('utf8'))
+    manifest = parseJsonWithoutByteOrderMark(bytes.toString('utf8'))
   } catch {
     manifest = null
   }

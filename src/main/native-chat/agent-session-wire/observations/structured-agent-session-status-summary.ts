@@ -1,9 +1,11 @@
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   structuredAgentSessionRuntimeFallbackModel,
-  structuredAgentSessionRuntimePermission
+  structuredAgentSessionRuntimePermission,
+  structuredAgentSessionRuntimeSteering
 } from '../options/structured-agent-session-ran-options'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AccountSwitchHold } from '../recovery/structured-agent-session-switch-verdicts'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
 import {
   normalizeOptionalField,
@@ -33,6 +35,8 @@ export function structuredAgentSessionStatusSummary({
   record,
   state,
   stopping,
+  compacting,
+  replyItemEvents,
   starting,
   usageLimitContinue,
   runningPermissionMode,
@@ -56,6 +60,8 @@ export function structuredAgentSessionStatusSummary({
   usageLimitContinue?: AgentSessionStatusSummary['usageLimitContinue']
   runningPermissionMode?: string
   stopping: boolean
+  compacting?: boolean
+  replyItemEvents?: readonly string[]
   childWork: Pick<AgentSessionStatusSummary, 'children' | 'backgroundTasks'>
   namingFailure: StructuredChatNamingFailure | undefined
   now: () => number
@@ -74,6 +80,7 @@ export function structuredAgentSessionStatusSummary({
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
+  const steering = session.child ? structuredAgentSessionRuntimeSteering(session.child) : undefined
   const launchDirectory = record ? agentSessionPinnedLaunchDirectory(record) : undefined
   return {
     sessionId,
@@ -86,6 +93,9 @@ export function structuredAgentSessionStatusSummary({
           hostExecutionPhase: session.child?.phase ?? 'starting'
         }
       : {}),
+    ...(session.child?.phase === 'starting' && session.child.startingMcpServers?.length
+      ? { startingMcpServers: session.child.startingMcpServers }
+      : {}),
     ...(session.restartResume ? { restartResume: { phase: session.restartResume.phase } } : {}),
     ...projected,
     ...(structuredAgentSessionAwaitsAnswer(openAsyncQuestion, skippedThrough)
@@ -95,11 +105,17 @@ export function structuredAgentSessionStatusSummary({
     runtimePermission: structuredAgentSessionRuntimePermission(session.child ?? undefined),
     // Only a working session is still being stopped; any other status already ended that work.
     ...(stopping && projected.status === 'working' ? { stopping: true as const } : {}),
+    // The host's own live activity: gone with the agent, whatever it last said.
+    ...(compacting && session.child && projected.status === 'working'
+      ? { compacting: true as const }
+      : {}),
+    ...(replyItemEvents?.length ? { replyItemEvents } : {}),
     ...(record?.rewind?.phase === 'prepared' || record?.rewind?.phase === 'provider-succeeded'
       ? { rewindBlockedReason: 'outcome-unknown' as const }
       : {}),
     ...(model ? { model } : {}),
     ...(fallbackModel ? { fallbackModel } : {}),
+    ...(steering ? { steering } : {}),
     ...(isAgentChatPermissionMode(permissionMode) ? { permissionMode } : {}),
     ...(session.child?.permissionMode
       ? {
@@ -111,6 +127,9 @@ export function structuredAgentSessionStatusSummary({
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
+    ...(record?.stagedTargetSelection
+      ? { stagedTargetSelection: record.stagedTargetSelection }
+      : {}),
     ...childWork,
     ...(providerSession ? { providerSession } : {}),
     ...(launchDirectory ? { launchDirectory } : {}),
@@ -190,12 +209,36 @@ export function renamedStructuredStatusSummary(
     conversationNameSource: _source,
     forkedFrom: _forkedFrom,
     sleptAt: _sleptAt,
+    model: prevModel,
+    effort: prevEffort,
+    fastMode: prevFastMode,
+    serviceTier: prevServiceTier,
+    interactionMode: prevInteractionMode,
+    stagedTargetSelection: prevStagedTargetSelection,
     ...rest
   } = previous
-  const summary = {
+  const model = record
+    ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
+    : prevModel
+  const effort = record ? record.options?.effort : prevEffort
+  const fastMode = record ? record.options?.fastMode : prevFastMode
+  const serviceTier = record ? record.options?.serviceTier : prevServiceTier
+  const interactionMode = record
+    ? isAgentSessionInteractionMode(record.options?.interactionMode)
+      ? record.options.interactionMode
+      : undefined
+    : prevInteractionMode
+  const stagedTargetSelection = record ? record.stagedTargetSelection : prevStagedTargetSelection
+  const summary: AgentSessionStatusSummary = {
     ...rest,
     ...structuredSummaryConversationNaming(record, deps.namingFailure?.(sessionId)),
-    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {})
+    ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
+    ...(model ? { model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(fastMode ? { fastMode } : {}),
+    ...(serviceTier ? { serviceTier } : {}),
+    ...(interactionMode ? { interactionMode } : {}),
+    ...(stagedTargetSelection ? { stagedTargetSelection } : {})
   }
   return structuredStatusSummariesEqual(previous, summary) ? null : summary
 }
@@ -215,11 +258,42 @@ export function releasedStructuredStatusSummary(
   const {
     hostExecutionOwned: _hostExecutionOwned,
     hostExecutionPhase: _hostExecutionPhase,
+    startingMcpServers: _startingMcpServers,
     stopping: _stopping,
+    compacting: _compacting,
     restartResume: _restartResume,
+    usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,
     fallbackModel: _fallbackModel,
+    steering: _steering,
     ...retained
   } = previous
   return { ...retained, runtimePermission: null }
+}
+
+export function withoutUsageLimitSwitch(
+  summary: AgentSessionStatusSummary | undefined
+): AgentSessionStatusSummary | undefined {
+  if (!summary?.usageLimitSwitch) {
+    return summary
+  }
+  const { usageLimitSwitch: _usageLimitSwitch, ...rest } = summary
+  return rest
+}
+
+/** A chat held on an automatic switch reads working. Only `summary`, for clients, names the cut,
+ *  and only until the account moves; the sink and observers get `held`, main's row. */
+export function heldStatusSummaries(
+  raw: AgentSessionStatusSummary,
+  switchHeld: boolean,
+  switchHold: AccountSwitchHold,
+  cut: { turnItemId: string } | null
+): { held: AgentSessionStatusSummary; summary: AgentSessionStatusSummary } {
+  if (!switchHeld || raw.status !== 'idle') {
+    return { held: raw, summary: raw }
+  }
+  const held = { ...raw, status: 'working' as const, turnOutcome: undefined }
+  const switching = cut && (switchHold === 'pending' || switchHold === true)
+  const summary = switching ? { ...held, usageLimitSwitch: { turnItemId: cut.turnItemId } } : held
+  return { held, summary }
 }

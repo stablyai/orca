@@ -1,9 +1,4 @@
-import './linear-issue-read'
-import {
-  abandonLinearIssueReads,
-  invalidateLinearIssueReads,
-  type LinearIssueRequest
-} from './linear-issue-read-lifecycle'
+import { invalidateLinearIssueReads, type LinearIssueRequest } from './linear-issue-read-lifecycle'
 import { rowLessSourceTarget } from '@/runtime/hosts/selection/default-creation-host'
 import { taskSourceCacheScopeHostId } from '../../../../../shared/work-items/task-source-context'
 import type { LinearSlice } from './linear-slice-contract'
@@ -19,28 +14,14 @@ import type {
   LinearCollectionResult,
   LinearTeam
 } from '../../../../../shared/linear/workspace-types'
-import { clearLinearMetadataCache } from '../../../lib/work-items/linear/useIssueMetadata'
+import { clearLinearMetadataCache } from '../../../lib/work-items/linear/linear-metadata-stores'
 
 export type InflightLinearIssueRequest = LinearIssueRequest<LinearIssue | null>
 export type InflightLinearListRequest = LinearIssueRequest<LinearIssue[]>
 export type InflightLinearPlainListRequest = LinearIssueRequest<LinearCollectionResult<LinearIssue>>
 
-export type InflightLinearCollectionRequest<T> = {
-  promise: Promise<LinearCollectionResult<T>>
-  generation: number
-  contextKey: string
-  mutationGeneration: number
-}
-
-export type InflightLinearDetailRequest<T> = {
+export type InflightLinearRead<T> = {
   promise: Promise<T>
-  contextKey: string
-  mutationGeneration: number
-}
-
-export type InflightLinearTeamRequest = {
-  promise: Promise<LinearTeam[]>
-  generation: number
   contextKey: string
   mutationGeneration: number
 }
@@ -55,19 +36,22 @@ export const linearRequestState = {
   issueRequests: new Map<string, InflightLinearIssueRequest>(),
   searchRequests: new Map<string, InflightLinearListRequest>(),
   listRequests: new Map<string, InflightLinearPlainListRequest>(),
-  teamRequests: new Map<string, InflightLinearTeamRequest>(),
-  projectRequests: new Map<string, InflightLinearCollectionRequest<LinearProjectSummary>>(),
-  projectDetailRequests: new Map<string, InflightLinearDetailRequest<LinearProjectDetail | null>>(),
-  projectIssueRequests: new Map<string, InflightLinearPlainListRequest>(),
-  customViewRequests: new Map<string, InflightLinearCollectionRequest<LinearCustomViewSummary>>(),
-  customViewDetailRequests: new Map<
+  teamRequests: new Map<string, InflightLinearRead<LinearTeam[]>>(),
+  projectRequests: new Map<
     string,
-    InflightLinearDetailRequest<LinearCustomViewSummary | null>
+    InflightLinearRead<LinearCollectionResult<LinearProjectSummary>>
   >(),
+  projectDetailRequests: new Map<string, InflightLinearRead<LinearProjectDetail | null>>(),
+  projectIssueRequests: new Map<string, InflightLinearPlainListRequest>(),
+  customViewRequests: new Map<
+    string,
+    InflightLinearRead<LinearCollectionResult<LinearCustomViewSummary>>
+  >(),
+  customViewDetailRequests: new Map<string, InflightLinearRead<LinearCustomViewSummary | null>>(),
   customViewIssueRequests: new Map<string, InflightLinearPlainListRequest>(),
   customViewProjectRequests: new Map<
     string,
-    InflightLinearCollectionRequest<LinearProjectSummary>
+    InflightLinearRead<LinearCollectionResult<LinearProjectSummary>>
   >(),
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null initializes this existing mutable slot; widening to its declared request union admits only typed requests or null.
   inflightStatusRequest: null as InflightLinearStatusRequest | null,
@@ -87,11 +71,6 @@ export const inflightCustomViewRequests = linearRequestState.customViewRequests
 export const inflightCustomViewDetailRequests = linearRequestState.customViewDetailRequests
 export const inflightCustomViewIssueRequests = linearRequestState.customViewIssueRequests
 export const inflightCustomViewProjectRequests = linearRequestState.customViewProjectRequests
-
-export function clearLinearRequestMaps(): void {
-  abandonLinearIssueReads()
-  clearLinearMetadataRequests()
-}
 
 function clearLinearMetadataRequests(): void {
   linearRequestState.teamRequests.clear()

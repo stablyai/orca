@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { grantDirAclAsync } from '../../windows/windows-directory-acl'
 import { loadWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 /** #1152: Chromium replaces userData DACL and inherited child ACEs become inherit-only, causing EPERM. Grant explicit root/immediate-child access once per identity; inherited propagation covers descendants (full 28k-file walk measured 62s). Run in the pool; per-write EPERM retries cover startup races. */
 
@@ -68,7 +69,7 @@ async function grantEach(directories: string[]): Promise<string[]> {
       await grantDirAclAsync(directory)
     } catch (error) {
       // Partial grants still help; per-write EPERM retries cover stragglers.
-      failures.push(`${directory}: ${error instanceof Error ? error.message : String(error)}`)
+      failures.push(`${directory}: ${errorMessage(error)}`)
     }
   }
   return failures
@@ -99,7 +100,7 @@ export function ensureWindowsUserDataAclGrant(
       children = childDirectories(userDataPath)
     } catch (error) {
       // Still grant root when the broken DACL prevents listing children.
-      failures.push(`${userDataPath}: ${error instanceof Error ? error.message : String(error)}`)
+      failures.push(`${userDataPath}: ${errorMessage(error)}`)
     }
     failures.push(...(await grantEach([...children, userDataPath])))
     if (failures.length === 0) {

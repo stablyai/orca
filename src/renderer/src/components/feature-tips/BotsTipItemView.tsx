@@ -1,8 +1,8 @@
 import type { JSX, RefObject } from 'react'
 import { ArrowUp, ChevronDown, ChevronLeft, CornerDownRight, Play, Plus } from 'lucide-react'
 import { Trans } from 'react-i18next'
-import { BotItemCommentCard } from '@/components/bots/items/BotItemCommentCard'
-import { BotItemStatusIcon } from '@/components/bots/items/BotItemStatusIcon'
+import { BotItemCommentCard } from '@/components/bots/items/comments/BotItemCommentCard'
+import { BotItemStatusIcon } from '@/components/bots/items/status/BotItemStatusIcon'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cueOn, ITEMS_PAGE } from './bots-tip-timeline'
@@ -46,10 +46,7 @@ export function BotsTipItemView({
         </h2>
         <div className="bt-vsub">
           <span className="bt-vstatus">
-            <BotItemStatusIcon
-              status={time >= p.safariResumed ? 'working' : 'needs_you'}
-              live={time >= p.safariResumed}
-            />
+            <BotItemStatusIcon status={time >= p.safariResumed ? 'working' : 'needs_you'} />
             {time >= p.safariResumed
               ? t('featureTips.botsTeammate.inProgress', 'In progress')
               : t('featureTips.botsTeammate.needsYou', 'Needs you')}
@@ -128,7 +125,7 @@ export function BotsTipItemView({
             <Grow shown={cueOn(time, p.safariResumed)}>
               <div className="bt-act">
                 <span className="bt-act-icon">
-                  <BotItemStatusIcon status="working" live />
+                  <BotItemStatusIcon status="working" />
                 </span>
                 <span>
                   <Strong

@@ -1,5 +1,7 @@
+import { mainSessionFetch } from '../../../network/main-session-fetch'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { parseRetryAfterHeaderMs } from '../../../../shared/network/retry-after-header'
@@ -15,36 +17,46 @@ import {
   RelayRegionCorrectionResponseSchema,
   type RelayRegionCorrectionRequest
 } from '../region-selection/relay-region-correction-protocol'
+import {
+  isAllowedRelayOrigin,
+  isCanonicalHttpsOrigin,
+  relayAlternateCellUrls,
+  relayAuthOrigin
+} from './relay-origin-validation'
 
 const RELAY_HTTP_REQUEST_DEADLINE_MS = 15_000
 const RELAY_RETRY_AFTER_MAX_MS = 5 * 60_000
 
-const RelayTokenResponseSchema = z
-  .object({
-    relayToken: z
-      .string()
-      .min(1)
-      .max(8 * 1024),
-    expiresAt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
-  })
-  .strict()
+const RelayTokenResponseSchema = lazyZodSchema(() =>
+  z
+    .object({
+      relayToken: z
+        .string()
+        .min(1)
+        .max(8 * 1024),
+      expiresAt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER)
+    })
+    .strict()
+)
 
-const AssignmentResponseSchema = z
-  .object({
-    v: z.literal(1),
-    cellUrl: z.string().min(1).max(2048),
-    assignmentEpoch: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    lease: z
-      .string()
-      .min(1)
-      .max(8 * 1024),
-    regionCorrection: RelayRegionCorrectionResponseSchema.optional().catch(undefined),
-    // Validated per entry in relayAlternateCellUrls so a bad entry never rejects the assignment.
-    alternateCellUrls: z.unknown().optional(),
-    // Validated in relayAuthOrigin so a bad value never rejects the assignment.
-    authOrigin: z.unknown().optional()
-  })
-  .strict()
+const AssignmentResponseSchema = lazyZodSchema(() =>
+  z
+    .object({
+      v: z.literal(1),
+      cellUrl: z.string().min(1).max(2048),
+      assignmentEpoch: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+      lease: z
+        .string()
+        .min(1)
+        .max(8 * 1024),
+      regionCorrection: RelayRegionCorrectionResponseSchema.optional().catch(undefined),
+      // Validated per entry in relayAlternateCellUrls so a bad entry never rejects the assignment.
+      alternateCellUrls: z.unknown().optional(),
+      // Validated in relayAuthOrigin so a bad value never rejects the assignment.
+      authOrigin: z.unknown().optional()
+    })
+    .strict()
+)
 
 // Mirror relay-contract RELAY_HOST_CAPABILITY_ORIGIN_ALTERNATES and
 // RELAY_HOST_CAPABILITY_FRONT_DOOR_AUTH. A header, not a body key, so an older director ignores it;
@@ -52,9 +64,6 @@ const AssignmentResponseSchema = z
 export const RELAY_ASSIGN_CAPABILITY_HEADERS = {
   'x-orca-host-capabilities': 'origin-alternates-v1, front-door-auth-v1'
 } as const
-
-// Mirror relay-contract AssignmentResponse.alternateCellUrls: at most two origins.
-const RELAY_MAX_ALTERNATE_CELL_URLS = 2
 
 export type RelayAuthorization = z.infer<typeof RelayTokenResponseSchema>
 export type RelayAssignment = Omit<
@@ -64,9 +73,8 @@ export type RelayAssignment = Omit<
   // Other origins reaching the same host session as cellUrl, in preference order; never cellUrl.
   // RelayControlOrigin resumes the control on these when the cellUrl path stalls (desktop only).
   alternateCellUrls?: string[]
-  // A second origin for relay token renewal (the front door this assignment routes through), which
-  // serves /v1/desktop/auth/refresh and /v1/desktop/auth/relay-token. Only ever cellUrl or one of
-  // alternateCellUrls, so credentials go nowhere the relay JWT does not already go.
+  // A second origin for the relay-token exchange (the front door this assignment routes through).
+  // Only ever cellUrl or one of alternateCellUrls, and always a DNS name under the director host.
   authOrigin?: string
 }
 
@@ -111,60 +119,6 @@ export function deriveRelayHostId(publicKey: Uint8Array): string {
   return createHash('sha256').update(publicKey).digest('base64url').slice(0, 16)
 }
 
-function isAllowedRelayOrigin(value: string): boolean {
-  try {
-    const url = new URL(value)
-    const loopback =
-      url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]'
-    return (
-      url.origin === value && (url.protocol === 'https:' || (url.protocol === 'http:' && loopback))
-    )
-  } catch {
-    return false
-  }
-}
-
-function isCanonicalHttpsOrigin(value: string): boolean {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && url.origin === value
-  } catch {
-    return false
-  }
-}
-
-// Drop entries that are invalid, duplicate, or equal to cellUrl instead of failing the answer.
-function relayAlternateCellUrls(value: unknown, cellUrl: string): string[] | undefined {
-  if (!Array.isArray(value)) {
-    return undefined
-  }
-  const kept: string[] = []
-  for (const entry of value.slice(0, RELAY_MAX_ALTERNATE_CELL_URLS)) {
-    if (
-      typeof entry === 'string' &&
-      entry.length <= 2048 &&
-      entry !== cellUrl &&
-      !kept.includes(entry) &&
-      isCanonicalHttpsOrigin(entry)
-    ) {
-      kept.push(entry)
-    }
-  }
-  return kept.length > 0 ? kept : undefined
-}
-
-// Keep authOrigin only when it is a canonical https origin this assignment already connects to.
-function relayAuthOrigin(
-  value: unknown,
-  cellUrl: string,
-  alternateCellUrls: string[] | undefined
-): string | undefined {
-  if (typeof value !== 'string' || !isCanonicalHttpsOrigin(value)) {
-    return undefined
-  }
-  return value === cellUrl || alternateCellUrls?.includes(value) ? value : undefined
-}
-
 export async function exchangeRelayAuthorization(input: {
   endpoint: string
   accessToken: string
@@ -173,12 +127,14 @@ export async function exchangeRelayAuthorization(input: {
   requestDeadlineMs?: number
 }): Promise<RelayAuthorization> {
   const relayHostId = deriveRelayHostId(input.keypair.publicKey)
-  const response = await (input.fetch ?? globalThis.fetch)(input.endpoint, {
+  const response = await (input.fetch ?? mainSessionFetch)(input.endpoint, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${input.accessToken}`,
       'content-type': 'application/json'
     },
+    // A redirect must not carry the cloud access token to another URL.
+    redirect: 'error',
     signal: AbortSignal.timeout(input.requestDeadlineMs ?? RELAY_HTTP_REQUEST_DEADLINE_MS),
     body: JSON.stringify({ relayHostId, hostPublicKeyB64: input.keypair.publicKeyB64 })
   })
@@ -205,6 +161,9 @@ type RelayAssignmentRequest = {
   requestDeadlineMs?: number
   isCurrent?: () => boolean
   assignRateGate?: RelayAssignRateGate
+  // The front door the host was last handed (its assignment's authOrigin or cellUrl): asked once
+  // when the director never answers, as where the director's hostname is unreachable (China).
+  fallbackOrigin?: string
 }
 
 export async function requestRelayAssignment(
@@ -224,49 +183,85 @@ export async function requestRelayAssignment(
     }
     throw error
   }
-  return await sendRelayAssignment(input, gate, rateKey)
+  return await sendRelayAssignment(input, (retryAfterMs) =>
+    gate.noteRetryAfter(rateKey, retryAfterMs)
+  )
 }
 
 // Compatibility field retries are one logical attempt/slot; rebooking would add 5s per fallback.
 async function sendRelayAssignment(
   input: RelayAssignmentRequest,
-  gate: RelayAssignRateGate,
-  rateKey: string
+  noteRetryAfter: (retryAfterMs: number) => void,
+  targetUrl = input.directorUrl
 ): Promise<RelayAssignment> {
   // Superseded callers cannot assign after booking or between compatibility retries.
   if (input.isCurrent && !input.isCurrent()) {
     throw new RelayAssignAbortedError()
   }
-  const response = await (input.fetch ?? globalThis.fetch)(`${input.directorUrl}/v1/assign`, {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${input.relayToken}`,
-      'content-type': 'application/json',
-      ...RELAY_ASSIGN_CAPABILITY_HEADERS
-    },
-    signal: AbortSignal.timeout(input.requestDeadlineMs ?? RELAY_HTTP_REQUEST_DEADLINE_MS),
-    body: JSON.stringify({
-      v: 1,
-      relayHostId: input.relayHostId,
-      ...(input.regionCorrection ? { regionCorrection: input.regionCorrection } : {}),
-      ...(input.preferredRegion ? { preferredRegion: input.preferredRegion } : {}),
-      ...(input.reconnect ? { reconnect: true } : {})
-    })
-  })
+  let response: Response
+  try {
+    response = await postRelayAssignment(input, targetUrl)
+  } catch (error) {
+    const fallback = input.fallbackOrigin
+    if (!fallback || fallback === targetUrl || !isCanonicalHttpsOrigin(fallback)) {
+      throw error
+    }
+    if (input.isCurrent && !input.isCurrent()) {
+      throw new RelayAssignAbortedError()
+    }
+    // Only an assignment naming the front door itself is used, so a fallback answer can never
+    // send this host, or its token renewal, anywhere it did not just ask. A pause the front door
+    // asks for (429/503 Retry-After) is surfaced and paces the gate; any other refusal keeps the
+    // director's error and paces nothing.
+    let assignment: RelayAssignment
+    try {
+      assignment = await sendRelayAssignment(
+        { ...input, fallbackOrigin: undefined },
+        () => {},
+        fallback
+      )
+    } catch (fallbackError) {
+      if (fallbackError instanceof RelayAssignAbortedError) {
+        throw fallbackError
+      }
+      if (
+        fallbackError instanceof RelayHttpError &&
+        fallbackError.retryAfterMs !== null &&
+        [429, 503].includes(fallbackError.statusCode)
+      ) {
+        noteRetryAfter(fallbackError.retryAfterMs)
+        throw fallbackError
+      }
+      throw error
+    }
+    const { cellUrl, authOrigin, alternateCellUrls } = assignment
+    if (cellUrl !== fallback || (authOrigin ?? fallback) !== fallback || alternateCellUrls) {
+      throw error
+    }
+    return assignment
+  }
   if (!response.ok) {
     const retryAfterMs = relayRetryAfterMs(response.headers.get('retry-after'))
     if (retryAfterMs !== null) {
-      gate.noteRetryAfter(rateKey, retryAfterMs)
+      noteRetryAfter(retryAfterMs)
     }
     await cancelUnreadResponseBody(response)
     if (input.regionCorrection && response.status === 400) {
-      return await sendRelayAssignment({ ...input, regionCorrection: undefined }, gate, rateKey)
+      return await sendRelayAssignment(
+        { ...input, regionCorrection: undefined },
+        noteRetryAfter,
+        targetUrl
+      )
     }
     if (input.preferredRegion && response.status === 400) {
-      return await sendRelayAssignment({ ...input, preferredRegion: undefined }, gate, rateKey)
+      return await sendRelayAssignment(
+        { ...input, preferredRegion: undefined },
+        noteRetryAfter,
+        targetUrl
+      )
     }
     if (input.reconnect && response.status === 400) {
-      return await sendRelayAssignment({ ...input, reconnect: false }, gate, rateKey)
+      return await sendRelayAssignment({ ...input, reconnect: false }, noteRetryAfter, targetUrl)
     }
     throw new RelayHttpError('assignment', response.status, retryAfterMs)
   }
@@ -280,10 +275,34 @@ async function sendRelayAssignment(
     ...assignment
   } = parsed.data
   const alternateCellUrls = relayAlternateCellUrls(rawAlternateCellUrls, assignment.cellUrl)
-  const authOrigin = relayAuthOrigin(rawAuthOrigin, assignment.cellUrl, alternateCellUrls)
+  const authOrigin = relayAuthOrigin(
+    rawAuthOrigin,
+    { cellUrl: assignment.cellUrl, alternateCellUrls },
+    input.directorUrl
+  )
   return {
     ...assignment,
     ...(alternateCellUrls ? { alternateCellUrls } : {}),
     ...(authOrigin ? { authOrigin } : {})
   }
+}
+
+function postRelayAssignment(input: RelayAssignmentRequest, targetUrl: string): Promise<Response> {
+  return (input.fetch ?? mainSessionFetch)(`${targetUrl}/v1/assign`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${input.relayToken}`,
+      'content-type': 'application/json',
+      ...RELAY_ASSIGN_CAPABILITY_HEADERS
+    },
+    redirect: 'error',
+    signal: AbortSignal.timeout(input.requestDeadlineMs ?? RELAY_HTTP_REQUEST_DEADLINE_MS),
+    body: JSON.stringify({
+      v: 1,
+      relayHostId: input.relayHostId,
+      ...(input.regionCorrection ? { regionCorrection: input.regionCorrection } : {}),
+      ...(input.preferredRegion ? { preferredRegion: input.preferredRegion } : {}),
+      ...(input.reconnect ? { reconnect: true } : {})
+    })
+  })
 }

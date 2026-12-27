@@ -1,8 +1,15 @@
 import type { AppState } from '@/store/types'
+import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import { syncRuntimeGraph, setTrailingGraphSyncScheduler } from './graph-publication'
 import { graphState, RUNTIME_GRAPH_SYNC_COALESCE_MS } from './graph-state'
 import { subscribeMountedTerminalTabChanges } from '../hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
-import { measureTerminalGroupGridSizes } from './terminal-group-grid-sizes'
+import { onPaneFitSucceeded } from '@/lib/pane-manager/terminal-fit/pane-fit-webgl-attach-signal'
+import {
+  getCachedTerminalGroupGridSizes,
+  invalidateTerminalGroupGridSizes,
+  shouldRecheckTerminalGroupGridSizesOnPaneFit,
+  trackTerminalGroupGridSizeObserver
+} from './terminal-group-grid-sizes'
 export function setRuntimeGraphStoreStateGetter(getter: (() => AppState) | null): void {
   graphState.getStoreState = getter
 }
@@ -17,7 +24,45 @@ export function setRuntimeGraphSyncEnabled(enabled: boolean): void {
   scheduleRuntimeGraphSync()
 }
 
+let gridSizeRecheckTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearGridSizeRecheck(): void {
+  if (gridSizeRecheckTimer !== null) {
+    clearTimeout(gridSizeRecheckTimer)
+    gridSizeRecheckTimer = null
+  }
+}
+
+function scheduleDeferredGridSizeRecheck(pane: ManagedPane): void {
+  const state = graphState.getStoreState?.()
+  const hasPublishedGrid =
+    graphState.publishedTerminalGroupGridSizesKey !== '' &&
+    graphState.publishedTerminalGroupGridSizesKey !== 'null'
+  if (
+    hasPublishedGrid &&
+    state &&
+    !shouldRecheckTerminalGroupGridSizesOnPaneFit(
+      pane,
+      state.settings?.terminalFontSize ?? 14,
+      state.settings
+    )
+  ) {
+    return
+  }
+  invalidateTerminalGroupGridSizes()
+  if (!graphState.syncEnabled || gridSizeRecheckTimer !== null) {
+    return
+  }
+  gridSizeRecheckTimer = setTimeout(() => {
+    gridSizeRecheckTimer = null
+    if (graphState.syncEnabled) {
+      scheduleRuntimeGraphSyncIfGroupGridSizesChanged()
+    }
+  }, RUNTIME_GRAPH_SYNC_COALESCE_MS)
+}
+
 function clearScheduledRuntimeGraphSync(): void {
+  clearGridSizeRecheck()
   if (graphState.syncTimer !== null) {
     clearTimeout(graphState.syncTimer)
     graphState.syncTimer = null
@@ -34,7 +79,7 @@ export function scheduleRuntimeGraphSync(): void {
     return
   }
   graphState.syncScheduled = true
-  // Collapse separate title/status tasks into one frame-sized graph publication.
+  // Collapse separate title/status tasks into one coalesced graph publication.
   graphState.syncTimer = setTimeout(() => {
     graphState.syncTimer = null
     graphState.syncScheduled = false
@@ -44,11 +89,15 @@ export function scheduleRuntimeGraphSync(): void {
 
 /** Republishes the graph only when the grid a new tab would get in some group changed. */
 export function scheduleRuntimeGraphSyncIfGroupGridSizesChanged(): void {
+  invalidateTerminalGroupGridSizes()
   const state = graphState.getStoreState?.()
   if (!state) {
     return
   }
-  const sizes = measureTerminalGroupGridSizes(state.settings?.terminalFontSize ?? 14)
+  const sizes = getCachedTerminalGroupGridSizes(
+    state.settings?.terminalFontSize ?? 14,
+    state.settings
+  )
   if (JSON.stringify(sizes ?? null) !== graphState.publishedTerminalGroupGridSizesKey) {
     scheduleRuntimeGraphSync()
   }
@@ -56,9 +105,19 @@ export function scheduleRuntimeGraphSyncIfGroupGridSizesChanged(): void {
 
 /** A tab group body resized (window, divider, sidebar): its group's grid may have changed. */
 export function observeTabGroupBodyGridSize(body: HTMLElement): () => void {
+  const insideWorkbench = body.closest('[data-terminal-workbench-container]') !== null
+  trackTerminalGroupGridSizeObserver(1, insideWorkbench)
   const observer = new ResizeObserver(scheduleRuntimeGraphSyncIfGroupGridSizesChanged)
   observer.observe(body)
-  return () => observer.disconnect()
+  let active = true
+  return () => {
+    if (!active) {
+      return
+    }
+    active = false
+    observer.disconnect()
+    trackTerminalGroupGridSizeObserver(-1, insideWorkbench)
+  }
 }
 
 async function runRuntimeGraphSync(): Promise<void> {
@@ -66,6 +125,7 @@ async function runRuntimeGraphSync(): Promise<void> {
     graphState.syncPendingAfterFlight = true
     return
   }
+  clearGridSizeRecheck()
   graphState.syncInFlight = true
   try {
     await syncRuntimeGraph()
@@ -79,4 +139,8 @@ async function runRuntimeGraphSync(): Promise<void> {
 }
 
 setTrailingGraphSyncScheduler(scheduleRuntimeGraphSync)
-subscribeMountedTerminalTabChanges(scheduleRuntimeGraphSync)
+onPaneFitSucceeded(scheduleDeferredGridSizeRecheck)
+subscribeMountedTerminalTabChanges(() => {
+  invalidateTerminalGroupGridSizes()
+  scheduleRuntimeGraphSync()
+})

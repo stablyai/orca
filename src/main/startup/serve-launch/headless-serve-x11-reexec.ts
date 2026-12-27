@@ -3,6 +3,7 @@ import {
   HEADLESS_SERVE_OZONE_PLATFORM_SWITCH,
   hasExplicitOzonePlatform
 } from '../../../shared/app-lifecycle/launch/headless-serve-ozone-platform'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export type HeadlessServeX11ReexecOptions = {
   isServeMode: boolean
@@ -38,9 +39,7 @@ export function reexecHeadlessServeOnX11IfNeeded(options: HeadlessServeX11Reexec
       options.env ?? process.env
     )
   } catch (error) {
-    process.stderr.write(
-      `[serve] Could not restart on X11: ${error instanceof Error ? error.message : String(error)}\n`
-    )
+    process.stderr.write(`[serve] Could not restart on X11: ${errorMessage(error)}\n`)
   }
 }
 

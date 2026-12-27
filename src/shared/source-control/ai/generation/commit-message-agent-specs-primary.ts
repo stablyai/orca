@@ -41,12 +41,23 @@ export function buildPrimaryCommitMessageAgentSpecs({
       binary: 'claude',
       // Claude -p accepts large prompts on stdin when no positional prompt is supplied.
       promptDelivery: 'stdin',
-      buildArgs: ({ model, thinkingLevel, strictMcp, legacyToolPolicy, toolFree, userArgs }) => [
+      buildArgs: ({
+        model,
+        thinkingLevel,
+        strictMcp,
+        legacyToolPolicy,
+        omitSessionPersistence,
+        toolFree,
+        systemPrompt,
+        userArgs
+      }) => [
         '-p',
+        ...(omitSessionPersistence ? [] : ['--no-session-persistence']),
         '--output-format',
         'text',
         '--model',
         model,
+        ...(systemPrompt ? ['--system-prompt-file', '{system-prompt-file}'] : []),
         ...claudeTextGenerationToolArgs({ strictMcp, legacyToolPolicy, toolFree }),
         ...(thinkingLevel ? ['--effort', thinkingLevel] : []),
         ...claudeBackgroundArgs(strictMcp, userArgs)
@@ -64,7 +75,9 @@ export function buildPrimaryCommitMessageAgentSpecs({
         {
           // Use provider/account aliases; Bedrock/Vertex may reject hardcoded version IDs.
           id: 'haiku',
-          label: 'Haiku'
+          label: 'Haiku',
+          // No default level: dictation cleanup starts on Haiku, so only a picked level is sent.
+          thinkingLevels: CLAUDE_THINKING_LEVELS
         },
         {
           id: 'sonnet',

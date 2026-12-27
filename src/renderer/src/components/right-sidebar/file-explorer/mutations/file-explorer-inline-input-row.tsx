@@ -5,7 +5,9 @@ import {
   isImeCompositionKeyDown,
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { TreeNode } from '../tree/file-explorer-types'
+import { useTranslate } from '@/i18n/use-translate'
+import { fileExplorerIndent } from '../tree/file-explorer-indent'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export type InlineInput = {
   parentPath: string
@@ -27,6 +29,7 @@ export function InlineInputRow({
   onSubmit: (value: string) => void
   onCancel: () => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const inputRef = useRef<HTMLInputElement>(null)
   const blurTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const submitted = useRef(false)
@@ -135,7 +138,7 @@ export function InlineInputRow({
   return (
     <div
       className="flex items-center w-full h-[26px] px-2 gap-1"
-      style={{ paddingLeft: `${depth * 16 + 8}px` }}
+      style={{ paddingLeft: fileExplorerIndent(depth) }}
     >
       <span className="size-3 shrink-0" />
       {inlineInput.type === 'folder' ? (
@@ -146,6 +149,13 @@ export function InlineInputRow({
       <input
         key={inlineInputKey}
         ref={setInputRef}
+        aria-label={
+          inlineInput.type === 'rename'
+            ? t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')
+            : inlineInput.type === 'folder'
+              ? t('auto.components.right.sidebar.FileExplorerRow.f61af83316', 'New Folder')
+              : t('auto.components.right.sidebar.FileExplorerRow.37c875d827', 'New File')
+        }
         className="flex-1 min-w-0 bg-transparent text-xs text-foreground outline-none border border-ring rounded-sm px-1"
         defaultValue={inlineInput.type === 'rename' ? inlineInput.existingName : ''}
         onKeyDown={(e) => {

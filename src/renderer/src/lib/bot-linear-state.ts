@@ -6,6 +6,8 @@ import {
 } from '../../../shared/connector-bot-linear-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { botLinearWorkspaces } from '../../../shared/bot-types'
+import { botsExpect } from './bot-catalog-snapshot'
 import { botLinearCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
 import { createConnectorHostState } from './connector-host-state'
@@ -46,6 +48,24 @@ function linkShape(current: BotLinearView): string | null {
 const linear = createConnectorHostState<BotLinearView>({
   loading: { status: 'loading' },
   ask: askLinear,
+  connector: 'linear',
+  // Done once every workspace a bot takes requests in is linked, and Orca is installed in each.
+  setupOf: (view, hostId) => {
+    if (view.status !== 'ready') {
+      return view.status === 'off' ? 'done' : 'unfinished'
+    }
+    const { workspaces } = view.linear
+    const linked = new Set(workspaces.map(({ workspaceId }) => workspaceId))
+    if (
+      workspaces.some(({ installed }) => !installed) ||
+      botsExpect(hostId, (bot) =>
+        botLinearWorkspaces(bot).some(({ workspaceId }) => !linked.has(workspaceId))
+      )
+    ) {
+      return 'unfinished'
+    }
+    return workspaces.length > 0 ? 'done' : 'none'
+  },
   shape: linkShape,
   returnUrl: (view) =>
     view.status === 'ready' ? connectorReturnUrl('linear', view.linear.installUrl) : null
@@ -58,4 +78,3 @@ export const awaitLinearChange = linear.awaitChange
 export const useBotLinearRead = linear.useRead
 export const useBotLinear = linear.useView
 export const useLinearAwait = linear.useAwait
-export const readLinearAwait = linear.readAwait

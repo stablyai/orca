@@ -142,7 +142,15 @@ export class RuntimeWorktreeBaseReconciliation {
         return
       }
       const { stdout: logStdout } = await gitExecFileAsync(
-        ['log', '--format=%s', '-n', '5', `${args.createdBaseSha}..${postFetchSha}`],
+        [
+          'log',
+          '--no-show-signature',
+          '--encoding=UTF-8',
+          '--format=%s',
+          '-n',
+          '5',
+          `${args.createdBaseSha}..${postFetchSha}`
+        ],
         { cwd: args.repoPath }
       )
       emit({

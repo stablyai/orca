@@ -23,13 +23,15 @@ export function AutomationPrecheckFields({
   onDraftChange
 }: AutomationPrecheckFieldsProps): React.JSX.Element {
   const t = useTranslate()
+  const precheckLabel = t(
+    'auto.components.automations.AutomationPrecheckFields.c2a762a180',
+    'Precheck'
+  )
   return (
     <Field
       label={
         <span className="flex items-center justify-between gap-2">
-          <span className={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}>
-            {t('auto.components.automations.AutomationPrecheckFields.c2a762a180', 'Precheck')}
-          </span>
+          <span className={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}>{precheckLabel}</span>
           <span className="flex shrink-0 items-center gap-2">
             <span className={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}>
               {t('auto.components.automations.AutomationPrecheckFields.bb2dfb3629', 'Timeout')}
@@ -76,6 +78,7 @@ export function AutomationPrecheckFields({
       <textarea
         value={draft.precheckCommand}
         disabled={disabled}
+        aria-label={precheckLabel}
         placeholder={t(
           'auto.components.automations.AutomationPrecheckFields.99a577306c',
           "gh pr list --json number -q '.[0].number'"

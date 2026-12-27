@@ -1,16 +1,18 @@
 import * as React from 'react'
 import { cva } from 'class-variance-authority'
-import { CheckIcon, ChevronRightIcon, CircleIcon } from 'lucide-react'
+import { CheckIcon, ChevronRightIcon, CircleIcon, MinusIcon } from 'lucide-react'
 import * as DropdownMenuPrimitive from 'radix-ui/dropdown-menu'
 import { useControllableState } from 'radix-ui/internal'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { ignoreAgentInputWindowBlur } from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
-import { keepFocusWhileMenuCloses } from './menu-item-closing-focus'
+import { keepItemFromStealingFocus } from './menu-item-focus-guard'
 import { useMenuPointerHighlight } from './menu-pointer-highlight'
 import { MENU_SURFACE_CLASS } from './menu-surface'
+import { SECURITY_SURFACE_CLASS } from './security-surface'
 import {
   MENU_ITEM_INDICATOR_CLASS,
   MENU_LABEL_CLASS,
@@ -51,15 +53,13 @@ function DropdownMenu({
         data-slot="dropdown-menu"
         {...props}
         open={open}
-        onOpenChange={setOpen}
+        onOpenChange={ignoreAgentInputWindowBlur(setOpen)}
       />
     </DropdownMenuCloseContext>
   )
 }
 
-function DropdownMenuPortal({
-  ...props
-}: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
+function DropdownMenuPortal(props: React.ComponentProps<typeof DropdownMenuPrimitive.Portal>) {
   return <DropdownMenuPrimitive.Portal data-slot="dropdown-menu-portal" {...props} />
 }
 
@@ -70,12 +70,14 @@ function DropdownMenuTrigger({
 }
 
 function DropdownMenuContent({
+  children,
   className,
   sideOffset = 4,
   portalContainer,
   style,
   density = 'default',
   variant = 'default',
+  surface,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content> & {
   portalContainer?: HTMLElement | null
@@ -83,6 +85,8 @@ function DropdownMenuContent({
   density?: MenuDensity
   /** `picker`: flush content whose own rows run edge to edge. */
   variant?: 'default' | 'picker'
+  /** Keep host-owned colors on a menu portaled out of a security dialog. */
+  surface?: 'security'
   // Radix consumes this at its opening focus scope but omits it from the public Menu props.
   onOpenAutoFocus?: (event: Event) => void
 }) {
@@ -100,7 +104,8 @@ function DropdownMenuContent({
               className={cn(
                 'z-[70] max-h-(--radix-dropdown-menu-content-available-height) min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto scrollbar-sleek',
                 MENU_SURFACE_CLASS,
-                dropdownMenuContentVariants({ variant }),
+                surface === 'security' && SECURITY_SURFACE_CLASS,
+                dropdownMenuContentVariants({ density, variant }),
                 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
                 className
               )}
@@ -113,7 +118,9 @@ function DropdownMenuContent({
               {...pointerHighlight}
               ref={focusScopeRef}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
-            />
+            >
+              {children}
+            </DropdownMenuPrimitive.Content>
           </MenuDensityProvider>
         </OverlayFocusScope>
       </DropdownMenuPrimitive.Portal>
@@ -132,12 +139,15 @@ function DropdownMenuItem({
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Item> & {
   inset?: boolean
   /** `launch`: rows in the shared agent menu; at least 36px tall in either density.
+   *  `combobox`: 32px rows matching the Project combobox menu (e.g. cascaded Add project flyout). `switch`: 30px rows ending in a switch.
    *  `sortable`: compact drag-handle rows that lift while `data-dragging` is set.
    *  `account-row` / `account-row-action`: an account row and its inline action; the row's wrapper draws one fill for both. */
   variant?:
     | 'default'
     | 'destructive'
     | 'launch'
+    | 'combobox'
+    | 'switch'
     | 'sortable'
     | 'create'
     | 'account-row'
@@ -152,13 +162,14 @@ function DropdownMenuItem({
       data-variant={variant}
       className={cn(
         menuItemVariants({ density: rowDensity, menu: 'dropdown' }),
+        'data-[variant=combobox]:h-8 data-[variant=combobox]:px-2.5 data-[variant=combobox]:py-0',
         'data-[variant=create]:rounded-[7px] data-[variant=create]:px-2 data-[variant=create]:py-1.5 data-[variant=create]:text-[12px] data-[variant=create]:leading-5 data-[variant=create]:font-medium',
         'data-[variant=account-row]:min-h-9 data-[variant=account-row]:rounded-[8px] data-[variant=account-row]:focus:bg-transparent data-[variant=account-row]:data-[current=true]:bg-transparent dark:data-[variant=account-row]:focus:bg-transparent',
         'data-[variant=account-row-action]:gap-1 data-[variant=account-row-action]:px-2.5 data-[variant=account-row-action]:text-xs data-[variant=account-row-action]:font-medium data-[variant=account-row-action]:focus:bg-transparent dark:data-[variant=account-row-action]:focus:bg-transparent',
         className
       )}
-      onPointerMove={keepFocusWhileMenuCloses(onPointerMove)}
-      onPointerLeave={keepFocusWhileMenuCloses(onPointerLeave)}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     />
   )
@@ -183,7 +194,11 @@ function DropdownMenuCheckboxItem({
     >
       <span className={MENU_ITEM_INDICATOR_CLASS}>
         <DropdownMenuPrimitive.ItemIndicator>
-          <CheckIcon className="size-3.5" />
+          {checked === 'indeterminate' ? (
+            <MinusIcon className="size-3.5" />
+          ) : (
+            <CheckIcon className="size-3.5" />
+          )}
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -201,9 +216,11 @@ function DropdownMenuRadioItem({
   className,
   children,
   density,
+  indicator = 'dot',
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem> & {
   density?: MenuDensity
+  indicator?: 'dot' | 'check'
 }) {
   const rowDensity = useMenuDensity(density)
   return (
@@ -214,7 +231,11 @@ function DropdownMenuRadioItem({
     >
       <span className={MENU_ITEM_INDICATOR_CLASS}>
         <DropdownMenuPrimitive.ItemIndicator>
-          <CircleIcon className="size-2 fill-current" />
+          {indicator === 'check' ? (
+            <CheckIcon className="size-3.5" />
+          ) : (
+            <CircleIcon className="size-2 fill-current" />
+          )}
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
       {children}
@@ -229,15 +250,19 @@ function DropdownMenuLabel({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Label> & {
   inset?: boolean
-  variant?: 'title'
+  /** `create`: muted caption aligned to the `variant="create"` item rail. */
+  variant?: 'title' | 'create'
 }) {
   return (
     <DropdownMenuPrimitive.Label
       data-slot="dropdown-menu-label"
       data-inset={inset}
+      data-variant={variant}
       className={cn(
         MENU_LABEL_CLASS,
         variant === 'title' && 'pb-0 text-sm text-foreground',
+        variant === 'create' &&
+          'flex min-w-0 items-baseline gap-1 px-2 pt-1 pb-[3px] leading-[15px] font-normal',
         className
       )}
       {...props}
@@ -283,6 +308,8 @@ function DropdownMenuSubTrigger({
   hideChevron,
   variant = 'default',
   density,
+  onPointerMove,
+  onPointerLeave,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubTrigger> & {
   inset?: boolean
@@ -305,6 +332,8 @@ function DropdownMenuSubTrigger({
         }),
         className
       )}
+      onPointerMove={keepItemFromStealingFocus(onPointerMove)}
+      onPointerLeave={keepItemFromStealingFocus(onPointerLeave)}
       {...props}
     >
       {hideChevron ? (
@@ -320,16 +349,20 @@ function DropdownMenuSubTrigger({
 }
 
 const dropdownMenuContentVariants = cva('', {
-  variants: { variant: { default: '', picker: 'p-0' } },
-  defaultVariants: { variant: 'default' }
+  variants: {
+    density: { default: '', compact: '', comfortable: 'p-2' },
+    variant: { default: '', picker: 'p-0' }
+  },
+  defaultVariants: { density: 'default', variant: 'default' }
 })
 
 function DropdownMenuSubContent({
   className,
   portalContainer,
   style,
-  alignOffset = -5,
+  alignOffset,
   scrollable = false,
+  skipOpenAnimation = false,
   variant = 'default',
   density,
   ...props
@@ -338,12 +371,14 @@ function DropdownMenuSubContent({
   /** Defaults to the parent menu's density. */
   density?: MenuDensity
   scrollable?: boolean
+  skipOpenAnimation?: boolean
   variant?: 'default' | 'picker'
 }) {
   const container = usePortalContainer(portalContainer)
   const pointerHighlight = useMenuPointerHighlight(props)
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(pointerHighlight.ref)
   const subDensity = useMenuDensity(density)
+  const resolvedAlignOffset = alignOffset ?? (subDensity === 'comfortable' ? -9 : -5)
   return (
     <PortalContainerContext value={container}>
       <DropdownMenuPrimitive.Portal container={container ?? undefined}>
@@ -353,12 +388,13 @@ function DropdownMenuSubContent({
               data-slot="dropdown-menu-sub-content"
               data-variant={variant}
               // Level the first submenu row with its trigger (border + padding).
-              alignOffset={alignOffset}
+              alignOffset={resolvedAlignOffset}
               className={cn(
                 'z-[70] min-w-[11rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-hidden',
                 MENU_SURFACE_CLASS,
                 'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none data-[state=open]:fade-in-0 data-[state=open]:duration-150 data-[state=open]:zoom-in-[0.98]',
-                dropdownMenuContentVariants({ variant }),
+                skipOpenAnimation && 'data-[state=open]:animate-none',
+                dropdownMenuContentVariants({ density: subDensity, variant }),
                 scrollable &&
                   'max-h-(--radix-dropdown-menu-content-available-height) overflow-x-hidden overflow-y-auto scrollbar-sleek',
                 className

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { statSync } from 'node:fs'
-import { cp, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
@@ -25,12 +25,14 @@ import {
   withStaticWebAccessibleResources
 } from './browser-extension-web-accessible-resources'
 import { getBrowserExtensionInstallStore } from './browser-extension-install-store'
+import { parseBrowserExtensionManifest } from './browser-extension-json'
 import { resolveInsideExtensionDirectory } from './browser-extension-manifest'
 import { getBrowserExtensionWorkerToken } from '../api-runtime/browser-extension-worker-api-host'
 import {
   readBrowserExtensionContentScript,
   readBrowserExtensionWorkerShim
 } from '../api-runtime/browser-extension-worker-shim-source'
+import { copyPath } from '../../../../shared/copy-path'
 
 /**
  * Orca loads every extension from a folder it owns, so it can add its worker's shim loading, API shim
@@ -64,14 +66,6 @@ function unpackedManifestKey(sourceDirectory: string): string {
   return createHash('sha256')
     .update(`orca-unpacked:${resolve(sourceDirectory)}`)
     .digest('base64')
-}
-
-function parseManifest(text: string): Record<string, unknown> {
-  const parsed: unknown = JSON.parse(text.replace(/^﻿/, ''))
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('manifest.json is not an object')
-  }
-  return Object.fromEntries(Object.entries(parsed))
 }
 
 async function writeAtomically(path: string, content: string | Buffer): Promise<void> {
@@ -143,7 +137,7 @@ async function readOriginalManifest(
         )
       : null
   const originalText = backup ?? (await readFile(join(directory, 'manifest.json'), 'utf8'))
-  return { originalText, original: parseManifest(originalText) }
+  return { originalText, original: parseBrowserExtensionManifest(originalText) }
 }
 
 function manifestKey(
@@ -161,7 +155,9 @@ function manifestKey(
 
 /** The id an unpacked folder will load under, read without copying or loading anything. */
 export async function browserExtensionIdForUnpackedFolder(directory: string): Promise<string> {
-  const original = parseManifest(await readFile(join(directory, 'manifest.json'), 'utf8'))
+  const original = parseBrowserExtensionManifest(
+    await readFile(join(directory, 'manifest.json'), 'utf8')
+  )
   return chromeExtensionIdFromKey(manifestKey(original, { source: 'unpacked', path: directory }))
 }
 
@@ -246,7 +242,7 @@ async function prepare(
     : extension.path
   if (unpacked) {
     await rm(directory, { recursive: true, force: true, maxRetries: 3 })
-    await cp(extension.path, directory, {
+    await copyPath(extension.path, directory, {
       recursive: true,
       dereference: true,
       filter: (source) => basename(source) !== '.git'

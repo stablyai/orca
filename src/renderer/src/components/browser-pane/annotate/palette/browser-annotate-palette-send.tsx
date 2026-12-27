@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { preventAgentSendTargetOutsideDismiss } from '../delivery/prevent-agent-send-target-outside-dismiss'
+import { PALETTE_TOOLTIP_OFFSET_PX } from './palette-placement'
 
 /** Annotate's palette actions: the note count, which opens the notes list, and Send with the agent menu. */
 export function BrowserAnnotatePaletteNotes({
@@ -17,7 +18,9 @@ export function BrowserAnnotatePaletteNotes({
   sendOpen,
   onSendOpenChange,
   sendDisabled,
-  sendMenu
+  sendMenu,
+  popupSide = 'top',
+  tooltipOffset = PALETTE_TOOLTIP_OFFSET_PX
 }: {
   count: number
   /** Narrow palette: the count without the word, Send as an icon. */
@@ -30,8 +33,12 @@ export function BrowserAnnotatePaletteNotes({
   sendDisabled: boolean
   /** The existing agent-target menu. */
   sendMenu: React.ReactNode
+  popupSide?: 'top' | 'bottom'
+  tooltipOffset?: number
 }): React.JSX.Element {
   const t = useTranslate()
+  const side = popupSide
+  const menuOffset = tooltipOffset > PALETTE_TOOLTIP_OFFSET_PX ? tooltipOffset - 6 : 4
   const countLabel =
     count === 1
       ? t('browser.annotatePalette.noteCountOne', '1 note')
@@ -71,6 +78,8 @@ export function BrowserAnnotatePaletteNotes({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
+          side={side}
+          sideOffset={menuOffset}
           className="min-w-[180px]"
           onInteractOutside={preventAgentSendTargetOutsideDismiss}
           onPointerDownOutside={preventAgentSendTargetOutsideDismiss}

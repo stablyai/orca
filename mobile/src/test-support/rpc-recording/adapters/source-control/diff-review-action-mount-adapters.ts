@@ -49,7 +49,6 @@ export function diffReviewActionMountAdapters(
         filePath: FILE,
         status: 'modified' as const,
         title: 'app.ts',
-        subtitle: 'src',
         canStage: true,
         canUnstage: false,
         canDiscard: true,
@@ -96,7 +95,7 @@ export function diffReviewActionMountAdapters(
             queue: [item],
             filteredQueue: [item],
             currentIndex: 0,
-            composer: null,
+            sheet: null,
             composerBody: '',
             setScreenState: (update) => {
               screenState = typeof update === 'function' ? update(screenState) : update

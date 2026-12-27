@@ -11,7 +11,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
 const ResultsToSchema = z.union([
-  z.enum(['chat', 'none', 'thread']),
+  z.enum(['chat', 'none', 'thread', 'owner']),
   z.looseObject({ channel: z.string(), label: z.string().optional() }),
   z.looseObject({ linearIssue: z.string(), label: z.string().optional() })
 ])

@@ -3,11 +3,11 @@ import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotLinear } from '@/lib/bot-linear-state'
 import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
-import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
+import { ConnectorSetupDialog, useSetupStepAside } from '../connectors/connector-setup-surface'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { botLinearWorkspaces, type Bot } from '../../../../../shared/bot-types'
-import { useReadOnOpen } from '../connector-connect-parts'
-import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../orca-cloud-sign-in'
+import { useReadOnOpen } from '../connectors/connector-connect-parts'
+import { OrcaCloudSignInGate, orcaCloudSignInReason } from '../connectors/orca-cloud-sign-in'
 import { BotLinearSetupFlow, LINEAR } from './BotLinearSetupFlow'
 
 /** "Add connector → Linear": one browser trip signs in (installing Orca on the way), then the bot is turned on. */
@@ -28,7 +28,7 @@ export function BotLinearSetupDialog({
     botLinearWorkspaces(bot).some((entry) => entry.workspaceId === workspaceId)
   )
   // An "Open Orca" return lands here instead of sending the owner to Settings.
-  useConnectorSetupOpen(open)
+  useConnectorSetupOpen('linear', open)
   const setOpen = (next: boolean): void => {
     // Closing stops listening for a trip still in the browser.
     if (!next) {
@@ -51,6 +51,7 @@ export function BotLinearSetupDialog({
       service="Linear"
       botName={bot.name}
       waiting={waiting}
+      pillAboveWorkspace
     >
       <OrcaCloudSignInGate
         hostId={bot.hostId}

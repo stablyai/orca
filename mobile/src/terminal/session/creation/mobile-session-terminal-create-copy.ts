@@ -3,8 +3,8 @@ import { translate } from '../../../i18n/mobile-i18n'
 export const terminalCreateCopy = {
   forkUnavailable: (agentName: string) =>
     translate(
-      'session.useTerminalCreateActions.forkUnavailable',
-      'Open the {{agentName}} chat on a connected, updated host and try again.',
+      'session.useTerminalCreateActions.forkUnavailableConnected',
+      'Open the {{agentName}} chat on a connected host and try again.',
       { agentName }
     ),
   forkBusy: (agentName: string) =>

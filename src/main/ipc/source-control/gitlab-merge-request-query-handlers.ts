@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GitLabMRInvolvement } from '../../../shared/gitlab/gitlab-types'
@@ -18,12 +18,15 @@ import {
   type GitLabRepoSelectorArgs,
   assertRegisteredRepo,
   hostedReviewOptionArgs,
-  localGitOptionArgs,
+  readGitLabRepoUnlessWslStopped,
   repoConnectionId
 } from './gitlab-repo-access'
 
-export function registerGitLabMergeRequestQueryHandlers(store: Store): void {
-  ipcMain.handle(
+export function registerGitLabMergeRequestQueryHandlers(
+  store: Store,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle(
     'gitlab:mrForBranch',
     async (
       _event,
@@ -40,7 +43,7 @@ export function registerGitLabMergeRequestQueryHandlers(store: Store): void {
     }
   )
 
-  ipcMain.handle('gitlab:mr', async (_event, args: GitLabRepoSelectorArgs & { iid: number }) => {
+  ipc.handle('gitlab:mr', async (_event, args: GitLabRepoSelectorArgs & { iid: number }) => {
     const repo = assertRegisteredRepo(args, store)
     return getMergeRequest(
       repo.path,
@@ -50,7 +53,7 @@ export function registerGitLabMergeRequestQueryHandlers(store: Store): void {
     )
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'gitlab:listMRs',
     async (
       _event,
@@ -63,22 +66,29 @@ export function registerGitLabMergeRequestQueryHandlers(store: Store): void {
         perPage?: number
         query?: string
         involvement?: GitLabMRInvolvement
+        wakeWslDistro?: boolean
       }
     ) => {
       const repo = assertRegisteredRepo(args, store)
       const state = normalizeGitLabMRListState(args.state)
       const page = normalizeGitLabPositiveInteger(args.page, 1, 10_000)
       const perPage = normalizeGitLabPositiveInteger(args.perPage, 20, 100)
-      return listMergeRequests(
-        repo.path,
-        state,
-        page,
-        perPage,
-        repo.issueSourcePreference,
-        normalizeGitLabSearchQuery(args.query),
-        repoConnectionId(repo),
-        localGitOptionArgs(store, repo)[0] ?? {},
-        { involvement: normalizeGitLabMRInvolvement(args.involvement) }
+      return readGitLabRepoUnlessWslStopped(
+        store,
+        repo,
+        (localGitArgs) =>
+          listMergeRequests(
+            repo.path,
+            state,
+            page,
+            perPage,
+            repo.issueSourcePreference,
+            normalizeGitLabSearchQuery(args.query),
+            repoConnectionId(repo),
+            localGitArgs[0] ?? {},
+            { involvement: normalizeGitLabMRInvolvement(args.involvement) }
+          ),
+        args.wakeWslDistro
       )
     }
   )

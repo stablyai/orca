@@ -1,5 +1,6 @@
 import { lstat, mkdir, readdir, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
+import { supportsPosixFileModes } from '../endpoint/publication/daemon-private-file-modes'
 import type { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
 import type { createClaudeChildTreeReaper } from '../../claude/child-process/claude-agent-sdk-exit-proof'
 
@@ -18,11 +19,13 @@ export async function prepareProviderRelayDirectory(
   const directory = join(runtimeDir, 'chat-relay')
   const journal = join(directory, 'provider-processes')
   await mkdir(journal, { recursive: true, mode: 0o700 })
+  // Windows has no mode bits; the app makes this folder owner-only before it relays there.
+  const modes = supportsPosixFileModes()
   for (const path of [directory, journal]) {
     const info = await lstat(path)
     if (
       !info.isDirectory() ||
-      (info.mode & 0o077) !== 0 ||
+      (modes && (info.mode & 0o077) !== 0) ||
       (process.getuid && info.uid !== process.getuid())
     ) {
       throw new Error('Relay directory is not private')
@@ -45,9 +48,17 @@ export async function prepareProviderRelayDirectory(
 /** A spool only its creating daemon can read; once that daemon is proven gone, nobody can. */
 async function removeDeadOwnersSpools(directory: string): Promise<void> {
   const names = await readdir(directory).catch(() => [])
+  // One probe per owner: a surviving daemon may hold many spools.
+  const gone = new Map<number, boolean>()
   for (const name of names) {
-    const owner = RELAY_SPOOL_NAME.exec(name)?.[1]
-    if (owner && Number(owner) !== process.pid && ownerProvenGone(Number(owner))) {
+    const owner = Number(RELAY_SPOOL_NAME.exec(name)?.[1] ?? process.pid)
+    if (owner === process.pid) {
+      continue
+    }
+    if (!gone.has(owner)) {
+      gone.set(owner, ownerProvenGone(owner))
+    }
+    if (gone.get(owner)) {
       await unlink(join(directory, name)).catch(() => {})
     }
   }

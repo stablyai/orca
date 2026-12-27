@@ -1,9 +1,10 @@
+import type { TaskPageGroups } from './task-page-groups'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
-import type { TaskPageRepoSelectionModel } from './use-task-page-repo-selection'
-import { normalizeGitHubTaskPreset } from '../../../../shared/work-items/task-github-search'
+import { resolveGitHubLandingPreset } from '../../../../shared/work-items/task-github-search'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import {
   type TaskProvider,
   resolveVisibleTaskProvider
@@ -17,22 +18,29 @@ import { TASK_SOURCE_CONTEXT_RUNTIME_CAPABILITY } from '../../../../shared/work-
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { PreflightStatus } from '../../../../preload/api/preflight/preflight-api'
 import { getTaskPageRepoSourceContext } from '../../lib/work-items/task-repo-source-context'
-export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
+export function useTaskPageRuntimeHosts(
+  groups: Pick<TaskPageGroups, 'taskPage' | 'repoCatalog' | 'repoScope' | 'listOptions'>
+) {
   const t = useTranslate()
+  const { settings, pageData } = groups.taskPage
   const {
-    settings,
-    pageData,
     repos,
     sshConnectionStates,
     sshTargetLabels,
     runtimeEnvironments,
-    runtimeStatusByEnvironmentId,
-    selectedRepos,
-    defaultTaskSource,
-    visibleTaskProviders
-  } = model
+    runtimeStatusByEnvironmentId
+  } = groups.repoCatalog
+  const { selectedRepos } = groups.repoScope
+  const { defaultTaskSource, visibleTaskProviders } = groups.listOptions
   // Seed preset/query synchronously to avoid a throwaway initial empty-query request.
-  const defaultTaskViewPreset = normalizeGitHubTaskPreset(settings?.defaultTaskViewPreset ?? 'all')
+  const savedGithubPreset = useAppStoreKey(
+    'taskResumeState',
+    (taskResumeState) => taskResumeState?.githubItemsPreset
+  )
+  const defaultTaskViewPreset = resolveGitHubLandingPreset(
+    savedGithubPreset,
+    settings?.defaultTaskViewPreset
+  )
   const initialTaskQuery = getTaskPresetQuery(defaultTaskViewPreset)
   const preferredTaskSource = pageData.taskSource ?? defaultTaskSource
   const [taskSource, setTaskSource] = useState<TaskProvider>(
@@ -43,12 +51,12 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
   const [runtimePreflightStatusByHostId, setRuntimePreflightStatusByHostId] = useState<
     ReadonlyMap<TaskSourceContext['hostId'], RuntimeProviderPreflightStatus>
   >(() => new Map())
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    runtimePreflightMountedRef.current = true
+    return () => {
       runtimePreflightMountedRef.current = false
-    },
-    []
-  )
+    }
+  }, [])
   const taskSourceRepoContexts = useMemo(
     () =>
       taskSource === 'github' || taskSource === 'gitlab'
@@ -109,6 +117,29 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     }
     return [...hostIds].sort()
   }, [hostRegistryById, taskSource, taskSourceRepoContexts])
+  const checkRuntimePreflight = useCallback(
+    async (hostId: TaskSourceContext['hostId'], retry = false): Promise<void> => {
+      const parsed = parseExecutionHostId(hostId)
+      if (parsed?.kind !== 'runtime') {
+        return
+      }
+      // Each runtime owns its gh/glab install and auth state.
+      const status = await callRuntimeRpc<PreflightStatus>(
+        { kind: 'environment', environmentId: parsed.environmentId },
+        'preflight.check',
+        undefined,
+        { timeoutMs: 15_000, background: retry }
+      ).catch(() => null)
+      if (runtimePreflightMountedRef.current && (status || !retry)) {
+        setRuntimePreflightStatusByHostId((current) =>
+          new Map(current).set(hostId, { checked: true, status })
+        )
+      }
+    },
+    []
+  )
+  const retryRuntimePreflight = (hostId: TaskSourceContext['hostId']): Promise<void> =>
+    checkRuntimePreflight(hostId, true)
   useEffect(() => {
     const unrequestedHostIds = runtimeTaskSourceHostIds.filter(
       (hostId) => !runtimePreflightRequestedHostIdsRef.current.has(hostId)
@@ -128,78 +159,24 @@ export function useTaskPageRuntimeHosts(model: TaskPageRepoSelectionModel) {
     })
     for (const hostId of unrequestedHostIds) {
       runtimePreflightRequestedHostIdsRef.current.add(hostId)
-      const parsed = parseExecutionHostId(hostId)
-      if (parsed?.kind !== 'runtime') {
-        continue
-      }
-      // Why: task sources can span multiple runtime hosts; each runtime owns its own gh/glab install and auth state.
-      void callRuntimeRpc<PreflightStatus>(
-        {
-          kind: 'environment',
-          environmentId: parsed.environmentId
-        },
-        'preflight.check',
-        undefined,
-        {
-          timeoutMs: 15_000
-        }
-      )
-        .then((status) => {
-          if (!runtimePreflightMountedRef.current) {
-            return
-          }
-          setRuntimePreflightStatusByHostId((current) => {
-            const next = new Map(current)
-            next.set(hostId, {
-              checked: true,
-              status
-            })
-            return next
-          })
-        })
-        .catch(() => {
-          if (!runtimePreflightMountedRef.current) {
-            return
-          }
-          setRuntimePreflightStatusByHostId((current) => {
-            const next = new Map(current)
-            next.set(hostId, {
-              checked: true,
-              status: null
-            })
-            return next
-          })
-        })
+      void checkRuntimePreflight(hostId)
     }
-  }, [runtimeTaskSourceHostIds])
-  const nextModel = model as typeof model & {
-    defaultTaskViewPreset: typeof defaultTaskViewPreset
-    initialTaskQuery: typeof initialTaskQuery
-    preferredTaskSource: typeof preferredTaskSource
-    taskSource: typeof taskSource
-    setTaskSource: typeof setTaskSource
-    runtimePreflightMountedRef: typeof runtimePreflightMountedRef
-    runtimePreflightRequestedHostIdsRef: typeof runtimePreflightRequestedHostIdsRef
-    runtimePreflightStatusByHostId: typeof runtimePreflightStatusByHostId
-    setRuntimePreflightStatusByHostId: typeof setRuntimePreflightStatusByHostId
-    taskSourceRepoContexts: typeof taskSourceRepoContexts
-    hostRegistryById: typeof hostRegistryById
-    hostLabelById: typeof hostLabelById
-    runtimeTaskSourceHostIds: typeof runtimeTaskSourceHostIds
+  }, [checkRuntimePreflight, runtimeTaskSourceHostIds])
+  return {
+    sourceState: {
+      defaultTaskViewPreset,
+      initialTaskQuery,
+      preferredTaskSource,
+      taskSource,
+      setTaskSource
+    },
+    taskHosts: {
+      runtimePreflightStatusByHostId,
+      taskSourceRepoContexts,
+      hostRegistryById,
+      hostLabelById,
+      runtimeTaskSourceHostIds,
+      retryRuntimePreflight
+    }
   }
-  nextModel.defaultTaskViewPreset = defaultTaskViewPreset
-  nextModel.initialTaskQuery = initialTaskQuery
-  nextModel.preferredTaskSource = preferredTaskSource
-  nextModel.taskSource = taskSource
-  nextModel.setTaskSource = setTaskSource
-  nextModel.runtimePreflightMountedRef = runtimePreflightMountedRef
-  nextModel.runtimePreflightRequestedHostIdsRef = runtimePreflightRequestedHostIdsRef
-  nextModel.runtimePreflightStatusByHostId = runtimePreflightStatusByHostId
-  nextModel.setRuntimePreflightStatusByHostId = setRuntimePreflightStatusByHostId
-  nextModel.taskSourceRepoContexts = taskSourceRepoContexts
-  nextModel.hostRegistryById = hostRegistryById
-  nextModel.hostLabelById = hostLabelById
-  nextModel.runtimeTaskSourceHostIds = runtimeTaskSourceHostIds
-  return nextModel
 }
-export type TaskPageRuntimeHostsModel = ReturnType<typeof useTaskPageRuntimeHosts>

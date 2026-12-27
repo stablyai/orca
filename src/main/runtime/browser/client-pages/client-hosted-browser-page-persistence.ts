@@ -5,7 +5,10 @@ import {
   CLIENT_HOSTED_BROWSER_PAGE_RECORD_VERSION,
   type PersistedClientHostedBrowserPage
 } from '../../../../shared/workspace-session/client-hosted-browser-page-record'
-import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import {
+  RESTORED_BROWSER_CLIENT_HOST_ID,
+  type RuntimeBrowserClientPlacement
+} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   RuntimeBrowserClientPage,
@@ -17,7 +20,7 @@ import type {
 export const RESTORED_CLIENT_HOSTED_BROWSER_PLACEMENT: RuntimeBrowserClientPlacement =
   Object.freeze({
     kind: 'client',
-    browserHostClientId: 'restored-client-host',
+    browserHostClientId: RESTORED_BROWSER_CLIENT_HOST_ID,
     browserHostGeneration: 0,
     pageHostGeneration: 0
   })
@@ -42,16 +45,15 @@ export type ClientHostedBrowserPagePersistenceHost = {
   now?: () => number
 }
 
-/** Persist the registry projection at the shared tab-change seam; unchanged projections write nothing. */
+/** Persist one tab list's pages at the shared tab-change seam; unchanged projections write nothing.
+ *  `worktreeId` is the list (a teammate's own workspace saves theirs); each row keeps its page's
+ *  workspace. */
 export function persistClientHostedBrowserPages(
   host: ClientHostedBrowserPagePersistenceHost,
-  registry: Pick<RuntimeBrowserPageRegistry, 'listPages'>,
+  pages: readonly RuntimeBrowserClientPage[],
   worktreeId: string
 ): boolean {
-  const rows = buildPersistedClientHostedBrowserPages(
-    registry.listPages(worktreeId),
-    host.now?.() ?? Date.now()
-  )
+  const rows = buildPersistedClientHostedBrowserPages(pages, host.now?.() ?? Date.now())
   let session: WorkspaceSessionState | null
   try {
     session = host.getWorkspaceSession(worktreeId)

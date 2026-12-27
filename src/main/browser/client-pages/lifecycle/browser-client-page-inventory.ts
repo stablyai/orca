@@ -7,7 +7,7 @@ import {
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
 } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { BrowserClientPageMetadataParams } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+import { isChromeExtensionSchemeUrl } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
@@ -24,7 +24,9 @@ export function createBrowserClientPageInventory(
   const initialUrl =
     event.command.initialUrl === undefined
       ? undefined
-      : redactKagiSessionToken(event.command.initialUrl)
+      : isChromeExtensionSchemeUrl(event.command.initialUrl)
+        ? 'about:blank'
+        : redactKagiSessionToken(event.command.initialUrl)
   return Object.freeze({
     authorityRuntimeId: event.authorityRuntimeId,
     authorityEpoch: event.authorityEpoch,
@@ -154,27 +156,14 @@ export function prepareBrowserClientPageInventoryForAttach(
   return prepared.success ? prepared.data : undefined
 }
 
-/** Include user navigation so restored pages reopen where the guest was left. */
-export function recordBrowserClientPagePublishedUrl(
-  pages: ReadonlyMap<string, { generation: number; inventory: BrowserClientHostedPageInventory }>,
-  params: unknown
-): void {
-  const metadata = BrowserClientPageMetadataParams.safeParse(params)
-  if (!metadata.success) {
-    return
-  }
-  const page = pages.get(metadata.data.browserPageId)
-  if (!page || page.generation !== metadata.data.pageHostGeneration) {
-    return
-  }
-  page.inventory = updateBrowserClientPageInventoryCurrentUrl(page.inventory, metadata.data.url)
-}
-
+/** Follows user navigation, so a restored page reopens where its guest was left. */
 export function updateBrowserClientPageInventoryCurrentUrl(
   inventory: BrowserClientHostedPageInventory,
   currentUrl: string
 ): BrowserClientHostedPageInventory {
-  currentUrl = redactKagiSessionToken(currentUrl)
+  currentUrl = isChromeExtensionSchemeUrl(currentUrl)
+    ? 'about:blank'
+    : redactKagiSessionToken(currentUrl)
   if (currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH) {
     return Object.freeze(omitBrowserClientPageInventoryUrl(inventory))
   }

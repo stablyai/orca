@@ -1,8 +1,9 @@
-import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
-import { insertNativeChatComposerDraftText } from '../drafts/native-chat-composer-draft-insertion'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
+import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
-import { captureNativeChatEditDraftDestination } from '../drafts/native-chat-composer-draft-memory'
-import { nativeChatPasteUnavailableNotice } from '@/components/native-chat/paste/native-chat-paste-request'
+import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
+import { nativeChatPasteUnavailableNotice } from '@/lib/text-input/paste/native-chat-paste-request'
+import { stripHiddenPromptCharacters } from '../../../../../shared/text/prompt-hidden-characters'
 
 function captureNativeChatPasteDestination(
   scope: string | undefined,
@@ -25,7 +26,12 @@ function captureNativeChatPasteDestination(
       return
     }
     if (destination) {
-      insertNativeChatComposerDraftText(destination.scopeKey, text, { paste: true })
+      // The composer is gone, so nothing is left to show a warning in.
+      insertNativeChatComposerDraftText(
+        destination.scopeKey,
+        stripHiddenPromptCharacters(text).text,
+        { paste: true }
+      )
     } else {
       setNotice(nativeChatPasteUnavailableNotice())
     }

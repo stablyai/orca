@@ -11,23 +11,36 @@ export function worktreesDifferOnlyInSortOrder(
   if (!current || current.length !== next.length) {
     return false
   }
-  return current.every((row, index) => {
+  for (let index = 0; index < current.length; index++) {
+    const row = current[index]
     const incoming = next[index]
-    return (
-      row === incoming ||
-      (row.id === incoming.id &&
-        structuralValuesEqualIgnoringUndefined(
-          { ...row, sortOrder: 0 },
-          { ...incoming, sortOrder: 0 }
-        ))
-    )
-  })
+    if (row === incoming) {
+      continue
+    }
+    if (row.id !== incoming.id) {
+      return false
+    }
+    const equalIgnoringSortOrder =
+      row.sortOrder === incoming.sortOrder
+        ? structuralValuesEqualIgnoringUndefined(row, incoming)
+        : structuralValuesEqualIgnoringUndefined(
+            { ...row, sortOrder: 0 },
+            { ...incoming, sortOrder: 0 }
+          )
+    if (!equalIgnoringSortOrder) {
+      return false
+    }
+  }
+  return true
 }
 
 export function areDetectedWorktreeResultsEqual(
   current: DetectedWorktreeListResult | undefined,
   next: DetectedWorktreeListResult
 ): boolean {
+  if (current === next) {
+    return true
+  }
   return Boolean(
     current &&
     current.repoId === next.repoId &&
@@ -37,6 +50,7 @@ export function areDetectedWorktreeResultsEqual(
     current.failureKind === next.failureKind &&
     current.wslDistroStopped?.distro === next.wslDistroStopped?.distro &&
     current.wslDistroStopped?.state === next.wslDistroStopped?.state &&
+    structuralValuesEqualIgnoringUndefined(current.archivedInOrca, next.archivedInOrca) &&
     catalogRowsEqual(current.worktrees, next.worktrees)
   )
 }
@@ -50,5 +64,8 @@ export function toVisibleWorktree(
     visible: _visible,
     ...base
   } = worktree
-  return { ...base, displayName: base.displayName || resolveWorktreeDisplayName(base) }
+  if (!base.displayName) {
+    base.displayName = resolveWorktreeDisplayName(base)
+  }
+  return base
 }

@@ -14,10 +14,12 @@ import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
-import { colors, radii, spacing, typography } from '../../../../theme/mobile-theme'
-import { themedStyleSheet } from '../../../../theme/themed-styles'
-import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
-import { queuedMessageStyles } from '../queued-messages/mobile-native-chat-queued-message-styles'
+import { radii, spacing } from '../../../../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
+import { queuedMessageStylesSheet } from '../queued-messages/mobile-native-chat-queued-message-styles'
 import type { MobileStructuredThreadGoal } from './use-mobile-structured-thread-goal'
 
 type Translate = ReturnType<typeof useMobileTranslation>
@@ -25,11 +27,11 @@ type Translate = ReturnType<typeof useMobileTranslation>
 function statusText(label: AgentSessionThreadGoalStatusLabel, t: Translate): string {
   switch (label) {
     case 'pursuing':
-      return t('chat.goal.pursuing', 'Pursuing goal')
+      return t('chat.goal.pursuing', 'Goal')
     case 'set':
-      return t('chat.goal.set', 'Goal set')
+      return t('chat.goal.set', 'Goal')
     case 'paused':
-      return t('chat.goal.paused', 'Paused goal')
+      return t('chat.goal.paused', 'Goal paused')
     case 'blocked':
       return t('chat.goal.blocked', 'Goal blocked')
     case 'limited':
@@ -43,7 +45,12 @@ export function MobileNativeChatThreadGoalStrip({
 }: {
   threadGoal: MobileStructuredThreadGoal
 }): React.JSX.Element | null {
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
+  const type = chatMetaType(useNativeChatFontScale())
+  const text = [styles.text, type]
+  const icon = type.fontSize
+  const queuedMessageStyles = useThemedStyles(queuedMessageStylesSheet)
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
   const { pending, run } = useMobilePendingControl<'status' | 'clear'>()
@@ -77,7 +84,7 @@ export function MobileNativeChatThreadGoalStrip({
   const toggle = (): void => setExpanded(!expanded)
   const chevron = (
     <View style={[styles.chevron, expanded && styles.chevronOpen]}>
-      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2} />
+      <ChevronDown size={icon} color={colors.textMuted} strokeWidth={2} />
     </View>
   )
   return (
@@ -88,11 +95,11 @@ export function MobileNativeChatThreadGoalStrip({
       {expanded ? (
         <>
           <View style={styles.openLine}>
-            <View style={styles.openIcon}>
-              <Goal size={14} color={colors.textMuted} strokeWidth={2} />
+            <View style={{ paddingTop: spacing.sm + (type.lineHeight - icon) / 2 }}>
+              <Goal size={icon} color={colors.textMuted} strokeWidth={2} />
             </View>
             <ScrollView style={styles.objectiveScroll} nestedScrollEnabled>
-              <Text style={[styles.text, styles.openText]}>
+              <Text style={[text, styles.openText]}>
                 <Text style={styles.status}>{status}</Text> {goal.objective}
                 <Text style={styles.elapsed}>{` · ${elapsed}${checks ? ` · ${checks}` : ''}`}</Text>
                 {goal.lastCheck
@@ -112,7 +119,7 @@ export function MobileNativeChatThreadGoalStrip({
             </Pressable>
           </View>
           {changes !== null ? (
-            <View style={styles.actions}>
+            <View style={[styles.actions, { paddingLeft: spacing.md + icon + spacing.sm }]}>
               {statusChange !== null ? (
                 <MobilePendingButton
                   label={
@@ -122,14 +129,14 @@ export function MobileNativeChatThreadGoalStrip({
                   }
                   icon={
                     statusChange === 'paused' ? (
-                      <Pause size={13} color={colors.textPrimary} strokeWidth={2} />
+                      <Pause size={icon} color={colors.textPrimary} strokeWidth={2} />
                     ) : (
-                      <Play size={13} color={colors.textPrimary} strokeWidth={2} />
+                      <Play size={icon} color={colors.textPrimary} strokeWidth={2} />
                     )
                   }
                   hitSlop={6}
                   style={styles.action}
-                  labelStyle={styles.actionLabel}
+                  labelStyle={[styles.actionLabel, type]}
                   spinnerColor={colors.textPrimary}
                   pending={pending === 'status'}
                   disabled={changes === 'agent' ? threadGoal.clearLocked : locked}
@@ -142,10 +149,10 @@ export function MobileNativeChatThreadGoalStrip({
               ) : null}
               <MobilePendingButton
                 label={t('chat.goal.clear', 'Clear goal')}
-                icon={<Trash2 size={13} color={colors.statusRed} strokeWidth={2} />}
+                icon={<Trash2 size={icon} color={colors.statusRed} strokeWidth={2} />}
                 hitSlop={6}
                 style={styles.action}
-                labelStyle={[styles.actionLabel, styles.destructive]}
+                labelStyle={[styles.actionLabel, type, styles.destructive]}
                 spinnerColor={colors.statusRed}
                 pending={pending === 'clear'}
                 disabled={threadGoal.clearLocked}
@@ -163,13 +170,11 @@ export function MobileNativeChatThreadGoalStrip({
           style={({ pressed }) => [styles.line, pressed && styles.pressed]}
           onPress={toggle}
         >
-          <Goal size={14} color={colors.textMuted} strokeWidth={2} />
-          <Text style={[styles.text, styles.lineText]} numberOfLines={1} ellipsizeMode="tail">
+          <Goal size={icon} color={colors.textMuted} strokeWidth={2} />
+          <Text style={[text, styles.lineText]} numberOfLines={1} ellipsizeMode="tail">
             <Text style={styles.status}>{status}</Text> {goal.objective}
           </Text>
-          <Text style={[styles.text, styles.elapsed]}>
-            {checks ? `${elapsed} · ${checks}` : elapsed}
-          </Text>
+          <Text style={[text, styles.elapsed]}>{checks ? `${elapsed} · ${checks}` : elapsed}</Text>
           {chevron}
         </Pressable>
       )}
@@ -177,12 +182,10 @@ export function MobileNativeChatThreadGoalStrip({
   )
 }
 
-// Line height of the strip's meta text; the icon aligns with its first line.
-const LINE_HEIGHT = 17
 const LINE_MIN_HEIGHT = 34
 const CHEVRON_SIZE = 32
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   line: {
     minHeight: LINE_MIN_HEIGHT,
     flexDirection: 'row',
@@ -198,17 +201,12 @@ const styles = themedStyleSheet(() => ({
     paddingLeft: spacing.md,
     paddingRight: spacing.xs
   },
-  openIcon: {
-    paddingTop: (LINE_MIN_HEIGHT - 14) / 2
-  },
   objectiveScroll: {
     flex: 1,
     maxHeight: 160
   },
   text: {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    lineHeight: LINE_HEIGHT
+    color: colors.textMuted
   },
   lineText: {
     flex: 1,
@@ -241,7 +239,6 @@ const styles = themedStyleSheet(() => ({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing.sm,
-    paddingLeft: spacing.md + 14 + spacing.sm,
     paddingTop: 2,
     paddingBottom: spacing.sm
   },
@@ -256,13 +253,12 @@ const styles = themedStyleSheet(() => ({
   },
   actionLabel: {
     color: colors.textPrimary,
-    fontSize: typography.metaSize,
     fontWeight: '500'
   },
   destructive: {
     color: colors.statusRed
   },
   pressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   }
 }))

@@ -1,10 +1,7 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import { ptyIncarnationById } from '../provider/ownership-state'
+import { noteTerminalRuntimeReleaseUser } from '../../../node-runtime/managed-runtime-release-users'
+import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
-import {
-  noteWslDistroWoken,
-  noteWslDistrosRunning
-} from '../../../wsl/discovery/wsl-background-distro-gate'
 import {
   agentSessionOwners,
   assertSpawnReplyWasLive,
@@ -24,13 +21,21 @@ import {
   SavedResumeFreshRefusal,
   suppressSavedResumeLaunch,
   type ResumeSpawnRefusal
-} from '../host-env/saved-resume-admission'
-import { failPtySpawnExecute } from './spawn-execute-failure'
+} from '../../../pty/host-env/saved-resume-admission'
+import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
+import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import { attachViewWithoutOwner } from '../pane/attach-only-view'
-import { wslBridgePtyPresence } from '../../../agent-hooks/wsl-relay/wsl-bridge-pty-presence'
-import { isWslTerminalSpawn } from '../host-env/wsl-terminal-spawn'
+import {
+  LocalPtyHostShuttingDownError,
+  LocalPtyProviderChangedError
+} from '../provider/local-startup-promises'
+import { getLocalPtyProvider } from '../../../providers/pty/registry'
+import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
+import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
+import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
+import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
   ctx: PtySpawnOperationState,
@@ -39,6 +44,8 @@ export async function executePtySpawn(
 ): Promise<void> {
   const args = ctx.args
   let awaitingAnotherStart = false
+  // A terminal start proves its distro started only if it began after any stop of it.
+  const spawnStartedAt = performance.now()
   try {
     if (facts.preAllocatedHandle) {
       ctx.deps.trustedTerminalHandleEnv.add(facts.preAllocatedHandle)
@@ -70,10 +77,14 @@ export async function executePtySpawn(
     }
     if (ctx.isDaemonHostSpawn && expectedPtyId) {
       ctx.preparedProvisionalExecutionContext =
-        ctx.deps.runtime?.preparePtyExecutionContext?.(expectedPtyId, ctx.expectedWslDistro, {
-          resetIncarnation: ctx.ownsNewIncarnation && !stablePaneOwnerCandidate,
-          preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
-        }) ?? false
+        ctx.deps.runtime?.parts.ptyHost.ptyExecutionContexts.prepare(
+          expectedPtyId,
+          ctx.expectedWslDistro,
+          {
+            resetIncarnation: ctx.ownsNewIncarnation && !stablePaneOwnerCandidate,
+            preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
+          }
+        ) ?? false
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
       ? (ctx.deps.runtime?.getPtyOutputSequence?.(expectedPtyId) ?? 0)
@@ -94,20 +105,30 @@ export async function executePtySpawn(
       if (args.signal?.aborted) {
         throw new Error('client_disconnected')
       }
+      if (!args.connectionId && isHostStoppingOrShuttingDown()) {
+        throw new LocalPtyHostShuttingDownError()
+      }
+      // Reject and replan if daemon restart began or swapped out any captured local provider while preflight yielded.
+      if (
+        !args.connectionId &&
+        (settledDaemonRestart() || ctx.provider !== getLocalPtyProvider())
+      ) {
+        throw new LocalPtyProviderChangedError()
+      }
+      if (!facts.attachOnlyView && ctx.spawnOptions.attachOnly !== true) {
+        assertNoMoveMetPtyStart(ctx.deps.store, args, ctx.startAdmission)
+        ctx.validateCodexResumeDispatch?.()
+      }
       facts.beforeProviderSpawn?.()
+      ctx.applyTeamRules?.(ctx.spawnOptions)
+      ctx.providerReached = true
     }
     if (args.agentSessionEnsure && !ctx.preAdoptedStablePane) {
       // Claims can outlive this controller; import authoritative owner listings before deciding absence.
       await reconcileAgentSessionOwnerListings()
       const recoveredOwner = agentSessionOwners.find(args.agentSessionEnsure.claim)
       if (recoveredOwner && ctx.pendingRegistrationPtyId !== recoveredOwner.ptyId) {
-        if (ctx.pendingRegistrationPtyId) {
-          ctx.deps.runtime?.cancelPendingPtyRegistration?.(
-            ctx.pendingRegistrationPtyId,
-            undefined,
-            ctx.pendingRegistrationClaim
-          )
-        }
+        cancelRegistration(ctx)
         ctx.pendingRegistrationClaim = ctx.deps.runtime?.beginPtyRegistration?.(
           recoveredOwner.ptyId,
           ptyIncarnationById.get(recoveredOwner.ptyId)
@@ -158,8 +179,9 @@ export async function executePtySpawn(
           throw error
         }
         // The claim has unwound; the refused shell must never become its agent owner.
-        await chooseFresh(error.admission)
         suppressSavedResumeLaunch(args, ctx.spawnOptions)
+        await chooseFresh(error.admission)
+        ctx.validateCodexResumeDispatch = undefined
         facts.suppressRefusedLaunch?.()
         delete args.agentSessionEnsure
         delete ctx.spawnOptions.agentSessionEnsure
@@ -188,6 +210,7 @@ export async function executePtySpawn(
         await chooseFresh()
       }
       validateDispatch()
+      ctx.providerSpawnRequested = true
       ctx.result = facts.attachOnlyView
         ? await attachViewWithoutOwner(ctx.provider, ctx.spawnOptions)
         : await ctx.provider.spawn(ctx.spawnOptions)
@@ -199,6 +222,14 @@ export async function executePtySpawn(
       ctx.result.isReattach = true
       ctx.resumeAdmission = null
       Object.assign(ctx.result, ctx.deps.runtime?.getTerminalLaunchResult?.(ctx.result.id))
+    }
+    // Hosts that record their own shells say so; a daemon kept from an older build doesn't.
+    if (!ctx.result.isReattach && !ctx.result.releaseUsersRecorded) {
+      noteTerminalRuntimeReleaseUser(
+        ctx.spawnOptions.env,
+        [ctx.spawnOptions.shellOverride, ...(ctx.spawnOptions.terminalShellArgs ?? [])],
+        ctx.result.pid
+      )
     }
     ctx.rejectedRegistrationCandidate ??= ctx.result
     if (ctx.pendingRegistrationPtyId !== ctx.result.id) {
@@ -219,7 +250,7 @@ export async function executePtySpawn(
     // Admit registration before mutating sequence/context or publishing durable state.
     if (
       ctx.pendingRegistrationClaim &&
-      !ctx.deps.runtime?.narrowPtyRegistration(
+      !ctx.deps.runtime?.parts.ptyHost.ptyRegistrationClaims.narrow(
         ctx.result.id,
         ctx.pendingRegistrationClaim,
         ctx.result.incarnationId
@@ -231,6 +262,11 @@ export async function executePtySpawn(
     if (ctx.result.providerSequence) {
       const runtimeSequenceBeforeReconcile =
         ctx.deps.runtime?.getPtyOutputSequence?.(ctx.result.id) ?? 0
+      const continuedSnapshotSeq = ctx.deps.runtime?.resolveProviderSnapshotSequence?.(
+        ctx.result.id,
+        ctx.result.providerSequence,
+        sequenceBeforeProviderSpawn
+      )
       // Keyboard flags require the snapshot boundary translated into the renderer sequence domain.
       const translatedSnapshotSeq =
         ctx.deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
@@ -239,27 +275,26 @@ export async function executePtySpawn(
           sequenceBeforeProviderSpawn
         ) ?? null
       ctx.provedSnapshotSeq =
-        runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
-        typeof ctx.result.snapshotKittyKeyboardFlags === 'number'
-          ? (translatedSnapshotSeq ?? undefined)
-          : undefined
+        continuedSnapshotSeq ??
+        (runtimeSequenceBeforeReconcile <= sequenceBeforeProviderSpawn &&
+        typeof ctx.result.snapshotKittyKeyboardFlags === 'number' &&
+        translatedSnapshotSeq !== null
+          ? translatedSnapshotSeq + providerSnapshotLead(ctx.result.providerSequence)
+          : undefined)
     }
     ensureWslHookRelayForReattach(ctx.result)
     const spawnedWslDistro =
       ctx.result.wslDistro === undefined ? ctx.expectedWslDistro : ctx.result.wslDistro
-    if (spawnedWslDistro && !args.connectionId) {
-      // A local WSL terminal is user-initiated, so background work held for this distro may run.
-      noteWslDistroWoken(spawnedWslDistro)
-      noteWslDistrosRunning([spawnedWslDistro])
-      wslBridgePtyPresence.noteLive(ctx.result.id, spawnedWslDistro)
-    } else if (
-      !args.connectionId &&
-      isWslTerminalSpawn(ctx.spawnOptions.shellOverride, ctx.spawnOptions.cwd)
-    ) {
-      // A WSL shell whose distro the spawn didn't report runs in the default distro.
-      wslBridgePtyPresence.noteLive(ctx.result.id, null)
-    }
-    ctx.deps.runtime?.preparePtyExecutionContext?.(ctx.result.id, spawnedWslDistro)
+    noteLocalWslTerminalSpawn({
+      ptyId: ctx.result.id,
+      wslDistro: spawnedWslDistro,
+      reattach: ctx.result.isReattach === true || ctx.spawnOptions.attachOnly === true,
+      spawnStartedAt,
+      connectionId: args.connectionId,
+      shellOverride: ctx.spawnOptions.shellOverride,
+      cwd: ctx.spawnOptions.cwd
+    })
+    ctx.deps.runtime?.parts.ptyHost.ptyExecutionContexts.prepare(ctx.result.id, spawnedWslDistro)
     ctx.spawnTiming?.mark('provider_spawn')
   } catch (err) {
     throw failPtySpawnExecute(ctx, err, {

@@ -3,15 +3,14 @@ import {
   setBrowserGrabMode,
   cancelBrowserGrabMode,
   captureCleanBrowserPage,
-  isCurrentBrowserGrabRequest,
-  disposeGrabModeStateForPage,
-  resetGrabModeState as resetSharedGrabModeState
+  isCurrentBrowserGrabRequest
 } from '../../browser/element-grab/browser-grab-mode-sequencer'
 import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
-import { onDocPreviewGrantRevoked } from '../../browser/document-preview/doc-preview-grant-registry'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
-import { waitForNextTabRegistration } from './browser-tab-registration-wait'
+import { waitForNextTabRegistration } from '../../browser/guest-lifecycle/browser-tab-registration-wait'
+import { isBrowserDomNavDirection } from '../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserSetGrabModeArgs,
   BrowserSetGrabModeResult,
@@ -23,7 +22,9 @@ import type {
   BrowserCaptureSelectionScreenshotArgs,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverArgs,
-  BrowserExtractHoverResult
+  BrowserExtractHoverResult,
+  BrowserNavigateGrabArgs,
+  BrowserNavigateGrabResult
 } from '../../../shared/browser/element-grab/browser-grab-types'
 import {
   GRAB_BUDGET,
@@ -35,35 +36,25 @@ import type {
 } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
 
 const GRAB_REGISTRATION_WAIT_MS = 1_000
-export { disposeGrabModeStateForPage }
-export function resetGrabModeState(): void {
-  disposePreviewGrantSubscription?.()
-  disposePreviewGrantSubscription = null
-  resetSharedGrabModeState()
-}
 
-let disposePreviewGrantSubscription: (() => void) | null = null
+export function registerBrowserGrabHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
+  if (ipc === ipcMain) {
+    for (const channel of [
+      'browser:setGrabMode',
+      'browser:awaitGrabSelection',
+      'browser:cancelGrab',
+      'browser:setGrabLabelAvoidArea',
+      'browser:grabPickedElementPresent',
+      'browser:captureSelectionScreenshot',
+      'browser:extractHoverPayload',
+      'browser:navigateGrabSelection',
+      'browser:captureCleanPage'
+    ]) {
+      ipcMain.removeHandler(channel)
+    }
+  }
 
-function subscribeToPreviewGrantRevocation(): void {
-  disposePreviewGrantSubscription?.()
-  disposePreviewGrantSubscription = onDocPreviewGrantRevoked((grant) => {
-    browserManager.cancelGrabOp(grant.browserPageId, 'evicted')
-    disposeGrabModeStateForPage(grant.browserPageId)
-  })
-}
-
-export function registerBrowserGrabHandlers(): void {
-  subscribeToPreviewGrantRevocation()
-  ipcMain.removeHandler('browser:setGrabMode')
-  ipcMain.removeHandler('browser:awaitGrabSelection')
-  ipcMain.removeHandler('browser:cancelGrab')
-  ipcMain.removeHandler('browser:setGrabLabelAvoidArea')
-  ipcMain.removeHandler('browser:grabPickedElementPresent')
-  ipcMain.removeHandler('browser:captureSelectionScreenshot')
-  ipcMain.removeHandler('browser:extractHoverPayload')
-  ipcMain.removeHandler('browser:captureCleanPage')
-
-  ipcMain.handle(
+  ipc.handle(
     'browser:setGrabMode',
     async (event, args: BrowserSetGrabModeArgs): Promise<BrowserSetGrabModeResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -103,7 +94,7 @@ export function registerBrowserGrabHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:captureCleanPage',
     async (event, args: BrowserCaptureCleanPageArgs): Promise<BrowserCleanPageCapture | null> => {
       if (
@@ -123,7 +114,7 @@ export function registerBrowserGrabHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:awaitGrabSelection',
     async (event, args: BrowserAwaitGrabSelectionArgs): Promise<BrowserGrabResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -143,11 +134,11 @@ export function registerBrowserGrabHandlers(): void {
       ) {
         return { opId: args.opId, kind: 'cancelled', reason: 'navigation' }
       }
-      return browserManager.awaitGrabSelection(args.browserPageId, args.opId, guest)
+      return browserManager.grab.awaitGrabSelection(args.browserPageId, args.opId, guest)
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:setGrabLabelAvoidArea',
     async (event, args: BrowserSetGrabLabelAvoidAreaArgs): Promise<boolean> => {
       if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {
@@ -157,11 +148,11 @@ export function registerBrowserGrabHandlers(): void {
       if (area === undefined) {
         return false
       }
-      return browserManager.setGrabLabelAvoidArea(args.browserPageId, area, event.sender.id)
+      return browserManager.grab.setGrabLabelAvoidArea(args.browserPageId, area, event.sender.id)
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:grabPickedElementPresent',
     async (event, args: BrowserGrabPickedElementPresentArgs): Promise<boolean | null> => {
       if (
@@ -175,7 +166,7 @@ export function registerBrowserGrabHandlers(): void {
       }
       const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
       return guest
-        ? browserManager.isGrabPickedElementPresent(
+        ? browserManager.grab.isGrabPickedElementPresent(
             args.selectionId,
             guest,
             args.interactive === true
@@ -184,7 +175,7 @@ export function registerBrowserGrabHandlers(): void {
     }
   )
 
-  ipcMain.handle('browser:cancelGrab', (event, args: BrowserCancelGrabArgs): boolean => {
+  ipc.handle('browser:cancelGrab', (event, args: BrowserCancelGrabArgs): boolean => {
     if (!isTrustedBrowserRenderer(event.sender)) {
       return false
     }
@@ -196,7 +187,7 @@ export function registerBrowserGrabHandlers(): void {
     )
   })
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:captureSelectionScreenshot',
     async (
       event,
@@ -213,7 +204,7 @@ export function registerBrowserGrabHandlers(): void {
       if (!guest) {
         return { ok: false, reason: 'Guest not ready' }
       }
-      const screenshot = await browserManager.captureSelectionScreenshot(
+      const screenshot = await browserManager.grab.captureSelectionScreenshot(
         args.browserPageId,
         args.rect,
         args.selectionId,
@@ -226,7 +217,7 @@ export function registerBrowserGrabHandlers(): void {
     }
   )
 
-  ipcMain.handle(
+  ipc.handle(
     'browser:extractHoverPayload',
     async (event, args: BrowserExtractHoverArgs): Promise<BrowserExtractHoverResult> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
@@ -236,9 +227,34 @@ export function registerBrowserGrabHandlers(): void {
       if (!guest) {
         return { ok: false, reason: 'Guest not ready' }
       }
-      const payload = await browserManager.extractHoverPayload(args.browserPageId, guest)
+      const payload = await browserManager.grab.extractHoverPayload(args.browserPageId, guest)
       if (!payload) {
         return { ok: false, reason: 'No element hovered' }
+      }
+      return { ok: true, payload }
+    }
+  )
+
+  ipc.handle(
+    'browser:navigateGrabSelection',
+    async (event, args: BrowserNavigateGrabArgs): Promise<BrowserNavigateGrabResult> => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return { ok: false, reason: 'Not authorized' }
+      }
+      if (typeof args?.browserPageId !== 'string' || !isBrowserDomNavDirection(args.direction)) {
+        return { ok: false, reason: 'Invalid navigation direction' }
+      }
+      const guest = browserManager.getAuthorizedGuest(args.browserPageId, event.sender.id)
+      if (!guest) {
+        return { ok: false, reason: 'Guest not ready' }
+      }
+      const payload = await browserManager.grab.navigateGrabSelection(
+        args.browserPageId,
+        args.direction,
+        guest
+      )
+      if (!payload) {
+        return { ok: false, reason: 'No element to navigate' }
       }
       return { ok: true, payload }
     }

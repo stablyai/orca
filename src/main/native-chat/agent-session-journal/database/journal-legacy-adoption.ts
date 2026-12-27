@@ -1,11 +1,19 @@
 import type Database from '../../../sqlite/sync-database'
 import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { insertJournalLegacyClaims, missingJournalLegacyClaims } from './journal-legacy-claims'
+import {
+  insertJournalLegacyClaims,
+  journalLegacyClaimsFingerprint,
+  missingJournalLegacyClaims
+} from './journal-legacy-claims'
 import { runJournalTransaction } from './journal-database'
 import { readMeta, writeMeta } from './journal-legacy-reconcile-marks'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import { AGENT_SESSION_TABS_RECORDED } from '../../../runtime/agent-session/records/agent-session-record-rows'
-import { journalLegacyChatRevision, journalLegacyChatRevisionKey } from './journal-legacy-source'
+import {
+  journalLegacyChatRevision,
+  journalLegacyChatRevisionKey,
+  readJournalLegacyFailure
+} from './journal-legacy-source'
 
 export type Claim = SqliteRow
 
@@ -22,16 +30,59 @@ export function missingBaselines(
     .map((id): [string, string] => [id, journalLegacyChatRevision(source, id) ?? 'null'])
 }
 
-/** A stopped walk keeps the custody the bulk pass took before visiting any chat. */
-export function retainEnumeratedClaims(db: Database.Database, adoption: Adoption): void {
+/**
+ * Keeps a pass's claims before any chat is adopted, so a later tab, catalog or chat failure can't
+ * drop them. A set this file already refused as it stands is left to its chat's own retry. Returns
+ * each chat's claims missing beforehand, those still unretained, and whether all were retained.
+ */
+export function retainReadClaims(
+  db: Database.Database,
+  claims: ReadonlyMap<string, readonly Claim[]>
+): { missing: Map<string, Claim[]>; unretained: Map<string, Claim[]>; retained: boolean } {
+  const missing = new Map<string, Claim[]>()
+  const retainable = new Map<string, Claim[]>()
+  const refused = new Map<string, Claim[]>()
+  for (const [id, list] of claims) {
+    const absent = missingJournalLegacyClaims(db, id, list)
+    missing.set(id, absent)
+    if (absent.length === 0) {
+      continue
+    }
+    const refusal = readJournalLegacyFailure(db, id)?.claims
+    if (refusal !== undefined && refusal === journalLegacyClaimsFingerprint(absent)) {
+      refused.set(id, absent)
+    } else {
+      retainable.set(id, absent)
+    }
+  }
+  const bulkRetained = retainable.size === 0 || retainEnumeratedClaims(db, retainable, false)
+  return {
+    missing,
+    unretained: bulkRetained ? refused : missing,
+    retained: bulkRetained && refused.size === 0
+  }
+}
+
+/** Keeps every claim a pass read, before and after any chat; false reports that retention failed. */
+export function retainEnumeratedClaims(
+  db: Database.Database,
+  claims: ReadonlyMap<string, readonly Claim[]>,
+  checkMissing = true
+): boolean {
   try {
     runJournalTransaction(db, () => {
-      for (const [id, claims] of adoption.claims) {
-        insertJournalLegacyClaims(db, id, missingJournalLegacyClaims(db, id, claims))
+      for (const [id, list] of claims) {
+        insertJournalLegacyClaims(
+          db,
+          id,
+          checkMissing ? missingJournalLegacyClaims(db, id, list) : list
+        )
       }
     })
+    return true
   } catch (error) {
     console.warn('[agent-session-journal] keeping original upload custody failed', error)
+    return false
   }
 }
 
@@ -77,9 +128,9 @@ export type Adoption = {
 export function readAdoption(
   source: Database.Database,
   db: Database.Database,
-  only: readonly string[] | null
+  only: readonly string[] | null,
+  claims: Map<string, Claim[]> = readJournalLegacyClaims(source, only)
 ): Adoption {
-  const claims = readJournalLegacyClaims(source, only)
   const tail = db.prepare('SELECT COALESCE(MAX(position),-1) AS tail FROM agent_session_tabs').get()
   const tabsRecorded = readMeta(db, AGENT_SESSION_TABS_RECORDED) !== undefined
   // Recording the tab index adds one tab per record, so it takes this file's tabs as a set.

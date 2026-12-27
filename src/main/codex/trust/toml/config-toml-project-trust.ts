@@ -1,6 +1,11 @@
 import { realpathSync } from 'node:fs'
+import { parse as parseToml } from 'smol-toml'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import type { CodexProjectTrustLevel } from './config-toml-trust'
-import { normalizeCodexTrustProjectPath } from '../identity/codex-trust-identity'
+import {
+  normalizeCodexTrustProjectPath,
+  normalizeCodexTrustProjectRevocationPath
+} from '../identity/codex-trust-identity'
 import {
   createTomlLineScanState,
   isTomlStructuralLine,
@@ -11,6 +16,7 @@ import {
   findNextTomlTableHeader,
   parseProjectTomlHeaderPath
 } from '../../configuration/toml/config-toml-syntax'
+import { isLoadableToml } from '../../../agent-hooks/installation/configuration/loadable-toml'
 import { findProjectTrustLevelEntries } from './config-toml-project-trust-level'
 import { repairOrcaDuplicateTrustTables } from './config-toml-project-duplicate-repair'
 
@@ -28,7 +34,10 @@ export function upsertProjectTrustContent(
   const eol = existing.includes('\r\n') ? '\r\n' : '\n'
   const trustLine = `trust_level = "${trustLevel}"`
   if (headerLineEnd === null) {
-    return appendProjectTrustBlock(existing, trustedProjectPath, trustLine, eol)
+    const appended = appendProjectTrustBlock(existing, trustedProjectPath, trustLine, eol)
+    // Why: pre-0.24 Codex wrote inline project entries; a table beside an inline or dotted entry
+    // breaks the file and Codex loads nothing. Codex reads that entry, or prompts, on its own.
+    return isLoadableToml(appended) || !isLoadableToml(existing) ? appended : existing
   }
   const nextHeaderOffset = findNextTomlTableHeader(existing.slice(headerLineEnd))
   const blockEnd = nextHeaderOffset === -1 ? existing.length : headerLineEnd + nextHeaderOffset
@@ -47,6 +56,31 @@ export function upsertProjectTrustContent(
 /** Whether any `[projects."<path>"]` table for the path already exists, in any spelling. */
 export function hasProjectTrustEntry(content: string, projectPath: string): boolean {
   return findProjectHeaderLineEnd(content, projectPath) !== null
+}
+
+/** Whether the config marks the path untrusted in any TOML spelling, or cannot be parsed to rule it out. */
+export function refusesProjectTrust(content: string, projectPath: string): boolean {
+  // Without the word or an escape that could spell it, there is no refusal to parse for.
+  if (!/untrusted|\\/.test(content)) {
+    return false
+  }
+  const lookupPath = normalizeCodexTrustProjectRevocationPath(projectPath)
+  try {
+    const { projects } = parseToml(repairOrcaDuplicateTrustTables(content), {
+      integersAsBigInt: 'asNeeded'
+    })
+    return (
+      isPlainRecord(projects) &&
+      Object.entries(projects).some(
+        ([path, project]) =>
+          isPlainRecord(project) &&
+          project.trust_level === 'untrusted' &&
+          normalizeCodexTrustProjectRevocationPath(path) === lookupPath
+      )
+    )
+  } catch {
+    return true
+  }
 }
 
 /**

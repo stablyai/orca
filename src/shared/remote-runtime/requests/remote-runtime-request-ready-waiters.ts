@@ -43,12 +43,15 @@ export function waitForRemoteRuntimeRequestReady(
   })
 }
 
+/** The socket is ready: its waiters go, then `onReady` hears it whatever request opened it. */
 export function resolveRemoteRuntimeRequestReadyWaiters(
-  waiters: RemoteRuntimeRequestReadyWaiter[]
+  waiters: RemoteRuntimeRequestReadyWaiter[],
+  onReady?: () => void
 ): void {
   for (const waiter of waiters.splice(0)) {
     waiter.resolve()
   }
+  onReady?.()
 }
 
 export function rejectRemoteRuntimeRequestReadyWaiters(

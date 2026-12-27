@@ -6,6 +6,8 @@ import {
 } from '../../settings/agents/behavior/agent-awake-copy'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   computerAwakeSettingsForMode,
   normalizeComputerAwakeMode
@@ -16,8 +18,10 @@ export function KeepAwakeCard(props: {
   updateSettings: (updates: Partial<GlobalSettings>) => void
 }): JSX.Element {
   const t = useTranslate()
+  const blocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.keepAwake)
   const { settings, updateSettings } = props
   const enabled =
+    !blocked &&
     normalizeComputerAwakeMode(
       settings.computerAwakeMode,
       settings.keepComputerAwakeWhileAgentsRun
@@ -34,12 +38,18 @@ export function KeepAwakeCard(props: {
             </span>
           </div>
           <p className="text-[13px] leading-snug text-muted-foreground">
-            {getAgentAwakeDescription(undefined, t)}
+            {blocked
+              ? t(
+                  'settings.keepAwake.teamDisabled',
+                  'Keep computer awake is turned off by your team.'
+                )
+              : getAgentAwakeDescription(undefined, t)}
           </p>
         </div>
         <Switch
           aria-label={title}
           checked={enabled}
+          disabled={blocked}
           onCheckedChange={(checked) =>
             updateSettings(computerAwakeSettingsForMode(checked ? 'auto' : 'off'))
           }

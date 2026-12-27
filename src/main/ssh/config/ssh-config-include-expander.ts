@@ -2,6 +2,7 @@ import { existsSync, globSync, readFileSync, realpathSync, statSync } from 'node
 import { homedir, hostname, userInfo } from 'node:os'
 import { posix, win32 } from 'node:path'
 import { compareCodePoints } from '../../../shared/sidebar-list/sorting/text-order'
+import { parseSshConfigDirective, splitOpenSshArguments } from './ssh-config-arguments'
 
 type PathApi = typeof posix | typeof win32
 
@@ -41,9 +42,11 @@ export function expandSshConfigIncludes(configPath: string): string {
 function expandSshConfigFile(
   filePath: string,
   context: IncludeExpansionContext,
-  activeStack: string[]
+  activeStack: string[],
+  enclosingBlock = 'Host *',
+  isCanonical = false
 ): string[] {
-  const canonicalPath = getCanonicalPath(filePath)
+  const canonicalPath = isCanonical ? filePath : getCanonicalPath(filePath)
   if (!canonicalPath || activeStack.includes(canonicalPath)) {
     return []
   }
@@ -55,17 +58,30 @@ function expandSshConfigFile(
 
   const expandedLines: string[] = []
   const nextStack = [...activeStack, canonicalPath]
+  let currentBlock = enclosingBlock
 
   for (const line of rawContent.split(/\r?\n/)) {
-    const includeArgs = parseIncludeDirective(line)
-    if (!includeArgs) {
+    const directive = parseSshConfigDirective(line)
+    if (directive?.key !== 'include') {
+      if (directive?.key === 'host' || directive?.key === 'match') {
+        currentBlock = line
+      }
       expandedLines.push(line)
       continue
     }
 
-    for (const includeArg of includeArgs) {
-      for (const matchedPath of resolveIncludePaths(includeArg, context)) {
-        appendExpandedLines(expandedLines, expandSshConfigFile(matchedPath, context, nextStack))
+    // Why: OpenSSH reads every included file, and the lines after the Include, in the enclosing
+    // Host/Match block (readconf.c restores activep), so no file's options may attach to the
+    // last Host of the file before it.
+    for (const includeArg of splitOpenSshArguments(directive.rawValue)) {
+      const paths = resolveIncludePaths(includeArg, context)
+      const isGlob = Array.isArray(paths)
+      for (const path of isGlob ? paths : [paths]) {
+        const includedLines = expandSshConfigFile(path, context, nextStack, currentBlock, isGlob)
+        if (includedLines.length > 0) {
+          appendExpandedLines(expandedLines, includedLines)
+          expandedLines.push(currentBlock)
+        }
       }
     }
   }
@@ -86,11 +102,18 @@ function readCachedFile(filePath: string, context: IncludeExpansionContext): str
     return cached
   }
 
-  if (!isReadableRegularFile(filePath)) {
-    return null
-  }
-
   try {
+    const stats = statSync(filePath)
+    if (!stats.isFile()) {
+      console.warn(`[ssh] Skipping SSH config include "${filePath}": not a regular file`)
+      return null
+    }
+    if (stats.size > MAX_INCLUDE_FILE_BYTES) {
+      console.warn(
+        `[ssh] Skipping SSH config include "${filePath}": size ${stats.size} exceeds ${MAX_INCLUDE_FILE_BYTES} bytes`
+      )
+      return null
+    }
     const content = readFileSync(filePath, 'utf-8')
     context.cache.set(filePath, content)
     return content
@@ -99,63 +122,8 @@ function readCachedFile(filePath: string, context: IncludeExpansionContext): str
   }
 }
 
-function parseIncludeDirective(line: string): string[] | null {
-  const trimmed = line.trimStart()
-  if (!trimmed || trimmed.startsWith('#')) {
-    return null
-  }
-
-  const match = trimmed.match(/^([^=\s]+)(?:\s*=\s*|\s+)(.*)$/)
-  if (!match || match[1].toLowerCase() !== 'include') {
-    return null
-  }
-
-  const args = splitQuotedArguments(match[2])
-  return args.length > 0 ? args : null
-}
-
-function splitQuotedArguments(input: string): string[] {
-  const args: string[] = []
-  let current = ''
-  let inQuotes = false
-
-  for (let i = 0; i < input.length; i += 1) {
-    const char = input[i]
-
-    if (inQuotes && char === '\\' && input[i + 1] === '"') {
-      current += '"'
-      i += 1
-      continue
-    }
-
-    if (char === '"') {
-      inQuotes = !inQuotes
-      continue
-    }
-
-    if (!inQuotes && char === '#') {
-      break
-    }
-
-    if (!inQuotes && /\s/.test(char)) {
-      if (current) {
-        args.push(current)
-        current = ''
-      }
-      continue
-    }
-
-    current += char
-  }
-
-  if (current) {
-    args.push(current)
-  }
-
-  return args
-}
-
-function resolveIncludePaths(pattern: string, context: IncludeExpansionContext): string[] {
+// A literal still needs resolution. Glob matches are already canonical from deduplication.
+function resolveIncludePaths(pattern: string, context: IncludeExpansionContext): string | string[] {
   const withEnv = expandEnvironmentVariables(pattern)
   if (withEnv === null) {
     return []
@@ -166,16 +134,43 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
     return []
   }
 
+  const { pathApi } = context
   const absolutePattern = resolveIncludePatternPath(withTokens, context)
   if (hasGlobPattern(absolutePattern)) {
     try {
-      // OpenSSH glob(3) orders matches bytewise, not by locale collation.
-      const matches = globSync(absolutePattern).sort(compareCodePoints)
-      if (matches.length > MAX_INCLUDE_GLOB_MATCHES) {
-        console.warn(
-          `[ssh] Include pattern "${absolutePattern}" matched ${matches.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
-        )
-        return matches.slice(0, MAX_INCLUDE_GLOB_MATCHES)
+      const { cwd: start, levels } = toOpenSshGlob(absolutePattern, pathApi)
+      const followSymlinks = levels.length > 1
+      let matches = [start]
+      for (const [depth, level] of levels.entries()) {
+        const isLast = depth === levels.length - 1
+        const end = isLast ? '' : pathApi.sep
+        const found = matches
+          .flatMap((cwd) =>
+            globSync(level, { cwd, followSymlinks }).map((match) => pathApi.resolve(cwd, match))
+          )
+          // OpenSSH glob(3) orders matches bytewise, not by locale collation.
+          .sort((a, b) => compareCodePoints(a + end, b + end))
+        // Later repeats through a link change no host, so they must not multiply work or fill the cap.
+        const seen = new Set<string>()
+        matches = []
+        for (const path of found) {
+          const canonicalPath = getCanonicalPath(path)
+          const key = canonicalPath ?? path
+          if (seen.has(key)) {
+            continue
+          }
+          if (isLast && seen.size === MAX_INCLUDE_GLOB_MATCHES) {
+            console.warn(
+              `[ssh] Include pattern "${absolutePattern}" matched ${found.length} files; processing first ${MAX_INCLUDE_GLOB_MATCHES}`
+            )
+            break
+          }
+          seen.add(key)
+          const match = isLast ? canonicalPath : path
+          if (match !== null) {
+            matches.push(match)
+          }
+        }
       }
       return matches
     } catch {
@@ -183,7 +178,7 @@ function resolveIncludePaths(pattern: string, context: IncludeExpansionContext):
     }
   }
 
-  return existsSync(absolutePattern) ? [absolutePattern] : []
+  return existsSync(absolutePattern) ? absolutePattern : []
 }
 
 function expandEnvironmentVariables(input: string): string | null {
@@ -282,6 +277,27 @@ function resolveIncludePatternPath(input: string, context: IncludeExpansionConte
   return pathApi.normalize(pathApi.join(context.rootDir, input))
 }
 
+// OpenSSH's glob(3) reads a ** segment as *; Node's walks the whole tree on the main thread.
+function toOpenSshGlob(
+  pattern: string,
+  { parse, sep }: PathApi
+): { cwd: string; levels: string[] } {
+  const { root } = parse(pattern)
+  const segments = pattern.slice(root.length).split(sep)
+  // Node expands braces and reads escapes as separators, so rewriting those could match elsewhere.
+  if (!segments.includes('**') || segments.some((segment) => /[{\\]/.test(segment))) {
+    return { cwd: root, levels: [pattern] }
+  }
+  // ssh enters linked folders; Node skips links to an ancestor, so match one level at a time.
+  const firstGlob = segments.findIndex(hasGlobPattern)
+  const levels = segments.slice(firstGlob).map((segment) => (segment === '**' ? '*' : segment))
+  return {
+    cwd: root + segments.slice(0, firstGlob).join(sep),
+    // The trailing dot keeps only folders and links to folders.
+    levels: levels.map((level, i) => (i < levels.length - 1 ? `${level}/.` : level))
+  }
+}
+
 function hasGlobPattern(input: string): boolean {
   return /[*?[]/.test(input)
 }
@@ -291,25 +307,6 @@ function getCanonicalPath(filePath: string): string | null {
     return realpathSync.native(filePath)
   } catch {
     return null
-  }
-}
-
-function isReadableRegularFile(filePath: string): boolean {
-  try {
-    const stats = statSync(filePath)
-    if (!stats.isFile()) {
-      console.warn(`[ssh] Skipping SSH config include "${filePath}": not a regular file`)
-      return false
-    }
-    if (stats.size > MAX_INCLUDE_FILE_BYTES) {
-      console.warn(
-        `[ssh] Skipping SSH config include "${filePath}": size ${stats.size} exceeds ${MAX_INCLUDE_FILE_BYTES} bytes`
-      )
-      return false
-    }
-    return true
-  } catch {
-    return false
   }
 }
 

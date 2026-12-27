@@ -1,6 +1,6 @@
 import type { DnrHostAccess } from '../declarative-net-request/matching/extension-matcher'
 import { browserExtensionActiveTabCovers } from './browser-extension-active-tab'
-import { matchesExtensionMatchPattern } from './browser-extension-match-pattern'
+import { matchesExtensionMatchPattern } from '../../../../shared/browser/extensions/browser-extension-match-pattern'
 import { manifestPermissionSets } from './browser-extension-permission-grants'
 import { getBrowserExtensionProfileStateStore } from '../profile-storage/browser-extension-profile-state-store'
 
@@ -75,6 +75,7 @@ export class DnrExtensionHostAccess {
   private readonly requiredPatterns: string[]
   private compiled: CompiledHostPatterns | null = null
   private compiledAtRevision = -1
+  private compiledRequired: CompiledHostPatterns | null = null
 
   constructor(
     private readonly profileId: string,
@@ -89,18 +90,29 @@ export class DnrExtensionHostAccess {
   }
 
   // Why cached by store revision: the engine asks once per extension for every request.
-  private patternsNow(): CompiledHostPatterns {
+  private patternsNow(perRequest: boolean): CompiledHostPatterns {
     const store = getBrowserExtensionProfileStateStore()
     if (!this.compiled || this.compiledAtRevision !== store.revision) {
-      const granted = store.read(this.profileId, this.extensionId).grantedOrigins
-      this.compiled = compile([...this.requiredPatterns, ...granted])
+      const saved = perRequest
+        ? store.readForRequest(this.profileId, this.extensionId)
+        : store.read(this.profileId, this.extensionId)
+      if (!saved) {
+        return (this.compiledRequired ??= compile(this.requiredPatterns))
+      }
+      this.compiled = compile([...this.requiredPatterns, ...saved.grantedOrigins])
       this.compiledAtRevision = store.revision
     }
     return this.compiled
   }
 
-  access(url: string, initiator: string | null, tabId: number, type?: string): DnrHostAccess {
-    const patterns = this.patternsNow()
+  access(
+    url: string,
+    initiator: string | null,
+    tabId: number,
+    type?: string,
+    perRequest = false
+  ): DnrHostAccess {
+    const patterns = this.patternsNow(perRequest)
     return canExtensionAccessRequest(this.extensionId, { url, initiator, tabId, type }, (target) =>
       allows(patterns, target)
     )

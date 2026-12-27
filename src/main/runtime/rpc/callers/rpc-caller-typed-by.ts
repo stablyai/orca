@@ -3,13 +3,17 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { ConnectorCloud } from '../../../connector-cloud/connector-cloud'
 import type { DeviceSelfRpcContext, RpcContext } from '../core'
 import { isAgentRpcCaller, type RpcCallerIdentity } from './rpc-caller-identity'
+import type { RpcCallerScope } from './rpc-caller-scope'
+import { isOwnersView, viewerDeviceOfView } from '../../../bots/team-share/teammate-view-caller'
 
 /** Where a message was typed, from the transport alone; unknown callers stamp nothing. A paired
  *  device keeps the account it claims as of now (a desktop's from its own connection; a phone's from
  *  the desktop behind it), so a later sign-in never renames a message already sent. `own` is decided
- *  here, against the host's account at send, and only when both sides have one. */
+ *  here, against the host's account at send; with nothing to compare, only a paired device on the
+ *  owner's view of a teammate's workspace is his. */
 export function typedByOf(context: {
   caller?: RpcCallerIdentity | undefined
+  callerScope?: RpcCallerScope | undefined
   clientKind?: RpcContext['clientKind']
   deviceSelf?: Pick<DeviceSelfRpcContext, 'orcaAccount'> | undefined
   runtime: Partial<Pick<OrcaRuntimeService, 'pairedDeviceAccount'>> & {
@@ -17,39 +21,42 @@ export function typedByOf(context: {
   }
 }): AgentJournalTypedBy | undefined {
   const { caller } = context
+  const ownersView = isOwnersView(context.callerScope)
+  const viewer =
+    ownersView && caller?.kind === 'paired-device' ? viewerDeviceOfView(caller.deviceId) : null
+  // Only this computer's own window types as the host, in a teammate's workspace too.
+  if (caller?.kind === 'desktop' || (ownersView && !viewer)) {
+    return { by: 'host' }
+  }
   if (caller?.kind === 'local-cli') {
     return { by: 'agent' }
-  }
-  if (caller?.kind === 'desktop') {
-    return { by: 'host' }
   }
   if (caller?.kind !== 'paired-device') {
     return undefined
   }
   const connectionClaim =
     context.clientKind === 'mobile' ? undefined : (context.deviceSelf?.orcaAccount() ?? null)
-  const claim = context.runtime.pairedDeviceAccount?.(caller.deviceId, connectionClaim)
+  const deviceId = viewer ?? caller.deviceId
+  const claim = context.runtime.pairedDeviceAccount?.(deviceId, connectionClaim)
   // Null when signed out, and in `orca serve`: nothing to compare with, so no message is another's.
   const hostAccountId = claim
     ? (context.runtime.getConnectorCloud?.()?.signedInAccount() ?? null)
     : null
+  const own =
+    claim && hostAccountId ? { own: claim.id === hostAccountId } : viewer ? { own: true } : {}
   // An agent's CLI over a device's pairing is still that device's: whom it acts for reads it.
   if (isAgentRpcCaller(caller)) {
-    return {
-      by: 'agent',
-      deviceId: caller.deviceId,
-      ...(claim && hostAccountId ? { own: claim.id === hostAccountId } : {})
-    }
+    return { by: 'agent', deviceId, ...own }
   }
   if (!claim) {
-    return { by: 'device', deviceId: caller.deviceId }
+    return { by: 'device', deviceId, ...own }
   }
   return {
     by: 'device',
-    deviceId: caller.deviceId,
+    deviceId,
     ...(claim.name ? { account: claim.name } : {}),
     accountId: claim.id,
-    ...(hostAccountId ? { own: claim.id === hostAccountId } : {}),
+    ...own,
     ...(claim.computer ? { computer: claim.computer } : {}),
     ...(claim.phone ? { phone: claim.phone } : {})
   }

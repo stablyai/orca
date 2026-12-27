@@ -40,7 +40,8 @@ export const NotificationPushFilterParams = lazyZodSchema(() =>
     onlyWhenDesktopAway: z.boolean().optional(),
     onlyWhenAgentNeedsInput: z.boolean().optional(),
     sound: z.boolean().optional(),
-    badge: z.boolean().optional()
+    badge: z.boolean().optional(),
+    clearBadgeOnOpen: z.boolean().optional()
   })
 )
 
@@ -69,6 +70,7 @@ export const NotificationReportDesktopPresenceParams = lazyZodSchema(() =>
 )
 
 export const NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS = 64
+export const NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS = 4096
 
 export const NotificationPushCoverageParams = lazyZodSchema(() =>
   z.object({
@@ -76,8 +78,16 @@ export const NotificationPushCoverageParams = lazyZodSchema(() =>
       .array(z.string().min(1).max(MOBILE_PUSH_TOKEN_DIGEST_MAX_CHARS))
       .max(NOTIFICATION_PUSH_COVERAGE_MAX_DIGESTS),
     /** The alert's burst-cooldown subject on the host: its attention key, else its workspace id. */
-    subject: z.string().min(1).max(4096)
+    subject: z.string().min(1).max(NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS),
+    /** The producer's identity on the execution host, when the mirror can reproduce it. */
+    alertId: z.string().min(1).max(NOTIFICATION_PUSH_COVERAGE_MAX_ID_CHARS).optional()
   })
 )
 
-export type NotificationPushCoverageRequest = z.infer<typeof NotificationPushCoverageParams>
+export type PushCoverageRequest = z.infer<typeof NotificationPushCoverageParams>
+
+export type PushCoverageResult = {
+  coveredTokenDigests: string[]
+  /** A late mirror still queues its copy. Only the gateway can confirm the provider accepted it. */
+  receipts?: { tokenDigest: string; receiptId: string }[]
+}

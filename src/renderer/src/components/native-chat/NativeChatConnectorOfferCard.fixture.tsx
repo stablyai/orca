@@ -2,7 +2,7 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fixture'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../shared/bot-types'
-import type { ConnectorOffer } from '../../../../shared/bots/bot-connector-offer'
+import type { ConnectorOffer } from '../../../../shared/bots/connectors/bot-connector-offer'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { NativeChatConnectorOfferCard } from './NativeChatConnectorOfferCard'
 
@@ -87,6 +87,28 @@ export const notNow = defineFixture({
 export const githubConnected = defineFixture({
   width: 640,
   setup: () => stubBots({ ...scout, github: {} }),
+  render: () => <Offers sources={['github']} />
+})
+
+// gh signed out on the bot's computer: still Connected, with one line on what to run there.
+export const githubConnectedGhSignedOut = defineFixture({
+  width: 560,
+  setup: () => {
+    stubBots({ ...scout, github: {} })
+    Reflect.set(window.api, 'botGitHub', {
+      state: async () => ({
+        ok: true,
+        value: {
+          installUrl: 'https://github.com/apps/orca-ide/installations/new',
+          account: { userId: '42', login: 'cos-orca' },
+          installations: [{ installationId: '1', accountLogin: 'stablyai', repositories: null }],
+          defaultBotId: null,
+          gh: 'signed-out'
+        }
+      }),
+      members: notAnswered
+    })
+  },
   render: () => <Offers sources={['github']} />
 })
 

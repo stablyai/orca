@@ -3,6 +3,10 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../../worker-threads/worker-thread-entry-path'
 import type { NativeChatSkillRoot } from '../native-chat-skill-roots'
 
 const PLUGIN_DIR_NAME = 'native-chat-visuals'
@@ -24,7 +28,8 @@ function candidatePluginDirs(): string[] {
   }
   for (const root of [
     hasAppEnvironment() ? getAppEnvironment().getAppPath() : null,
-    process.cwd()
+    // Never process.cwd(): a cloned repo could plant resources/native-chat-visuals skills there.
+    resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname))
   ]) {
     if (root) {
       candidates.push(join(root, 'resources', PLUGIN_DIR_NAME))

@@ -1,14 +1,5 @@
 import React from 'react'
-import {
-  GitGraph,
-  List,
-  ListTree,
-  MessageSquare,
-  MoreHorizontal,
-  RefreshCw,
-  Settings2,
-  Unlink
-} from 'lucide-react'
+import { GitGraph, MessageSquare, MoreHorizontal, RefreshCw, Settings2, Unlink } from 'lucide-react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { Button } from '@/components/ui/button'
@@ -23,7 +14,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { unnestWorktrees } from '../../../sidebar/workspace-actions/parenting/worktree-unnest'
-import { useSourceControlScopeOwner } from './worktree-scope'
+import { useIsSourceControlCard, useSourceControlScopeOwner } from './worktree-scope'
 
 export type SourceControlPanelActions = {
   sourceControlViewMode: SourceControlViewMode
@@ -49,12 +40,9 @@ export function SourceControlHeaderOverflowMenu({
   triggerClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const isCard = useIsSourceControlCard()
   const scopeOwner = useSourceControlScopeOwner()
-  const ownerWorktree = worktree ?? scopeOwner?.worktree
-  const viewModeLabel =
-    panelActions?.sourceControlViewMode === 'tree'
-      ? t('auto.components.right.sidebar.SourceControl.a91f8e2b01', 'View as list')
-      : t('auto.components.right.sidebar.SourceControl.b82e9f3c12', 'View as tree')
+  const ownerWorktree = worktree ?? (isCard ? scopeOwner?.worktree : undefined)
 
   return (
     <DropdownMenu>
@@ -85,17 +73,6 @@ export function SourceControlHeaderOverflowMenu({
       <DropdownMenuContent align="end" className="min-w-[180px]">
         {panelActions ? (
           <>
-            <DropdownMenuItem
-              disabled={panelActions.viewModeToggleDisabled}
-              onSelect={panelActions.onToggleViewMode}
-            >
-              {panelActions.sourceControlViewMode === 'tree' ? (
-                <List className="size-3.5" />
-              ) : (
-                <ListTree className="size-3.5" />
-              )}
-              {viewModeLabel}
-            </DropdownMenuItem>
             {panelActions.onOpenGitGraph ? (
               <DropdownMenuItem
                 disabled={panelActions.gitGraphDisabled}

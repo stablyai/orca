@@ -1,5 +1,5 @@
 import type { Duplex, Readable, Writable } from 'node:stream'
-import type { SshRemoteFileOptions } from '../../ssh/file-transfer/ssh-connection-file-transfers'
+import type { SshRemoteFileOptions } from '../../ssh/file-transfer/ssh-remote-file-options'
 import type { SshExecOptions } from '../../ssh/connection/ssh-exec-options'
 
 type RemoteFileWriteOptions = SshRemoteFileOptions & { signal?: AbortSignal }
@@ -12,6 +12,9 @@ export type RemoteCommandChannel = Duplex & {
 }
 
 export type RemoteInstallTransport = {
+  readonly operationSignal?: AbortSignal
+  /** Local work can be cancelled while owner-checked lock release still needs to run. */
+  readonly cleanupTransport?: RemoteInstallTransport
   exec(command: string, options?: SshExecOptions): Promise<RemoteCommandChannel>
   /** For commands that send no input; WSL can reuse a process. */
   execWithClosedStdin?(command: string, options?: SshExecOptions): Promise<RemoteCommandChannel>
@@ -24,4 +27,25 @@ export type RemoteInstallTransport = {
     remoteDir: string,
     options?: RemoteFileWriteOptions
   ): Promise<void>
+}
+
+/**
+ * The transport will start no command now: a no-boot WSL connect whose distro stopped (its stop
+ * fence), or a cancelled operation. Retrying only spins, so lock waits and probes stop at once.
+ */
+export function isRemoteTransportRefusal(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error.name === 'AbortError' ||
+      ('transportRefused' in error && error.transportRefused === true))
+  )
+}
+
+export function combineInstallSignals(
+  operation?: AbortSignal,
+  signal?: AbortSignal
+): AbortSignal | undefined {
+  return operation && signal && operation !== signal
+    ? AbortSignal.any([operation, signal])
+    : (operation ?? signal)
 }

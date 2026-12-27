@@ -4,7 +4,11 @@ import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import type { ProjectExecutionRuntimeResolution } from '../../../../../../shared/execution-host/project-execution-runtime'
 import { resolveLocalWindowsTerminalShellOverrideForTab } from '../../../../../../shared/shell/launch/local-windows-terminal-runtime'
-import { WINDOWS_GIT_BASH_SHELL } from '../../../../../../shared/shell/launch/windows-terminal-shell'
+import {
+  resolveAvailableWindowsTerminalShell,
+  WINDOWS_GIT_BASH_SHELL
+} from '../../../../../../shared/shell/launch/windows-terminal-shell'
+import { readLocalGitBashAvailability } from '@/runtime/hosts/capabilities/local-git-bash-availability'
 import { getFolderWorkspaceConnectionId } from '@/lib/workspace/ownership/folder-workspace-connection'
 import { getIndexedRepoMap } from '../../../repos/repository-catalog-index'
 import { getIndexedWorktreeMap } from '../../../slices/worktrees/listing/worktree-catalog-index'
@@ -42,12 +46,15 @@ export function resolveCreatedTabShellOverride(
     return undefined
   }
   if (isWindowsRendererRuntime()) {
-    return resolveLocalWindowsTerminalShellOverrideForTab({
+    const resolved = resolveLocalWindowsTerminalShellOverrideForTab({
       explicitShellOverride,
       defaultWindowsShell,
       isWslWorktree,
       projectRuntime
     })
+    return (
+      resolveAvailableWindowsTerminalShell(resolved, readLocalGitBashAvailability()) ?? undefined
+    )
   }
   if (explicitShellOverride !== undefined) {
     return explicitShellOverride

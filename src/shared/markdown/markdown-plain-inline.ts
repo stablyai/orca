@@ -1,0 +1,317 @@
+import {
+  classifyDelimiter,
+  execAt,
+  findDunderEnd,
+  indexCodeSpans,
+  matchAngleToken,
+  resolveDelimiters,
+  type InlineToken
+} from './markdown-plain-delimiters'
+
+// Not all CommonMark punctuation: `\@ \/ \: \, \^` etc. are likelier paths, regex or TeX here.
+const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
+const WHITESPACE = /\s/
+const ASCII_ALNUM = /[A-Za-z0-9]/
+const BARE_URL = /https?:\/\/[^\s<>()[\]]+/iy
+const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
+const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
+const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
+
+// Common fenced code block info tags so flattened single-line summaries drop ` ```ts ` without eating real code.
+const KNOWN_FENCE_LANGUAGES = new Set(
+  'astro bash c cmake console cpp cs csharp css csv dart diff dockerfile elixir env fish go graphql hcl html http ini java javascript js json jsonc jsx kotlin latex log lua make makefile markdown md mermaid nix objc output perl php plaintext powershell prisma proto protobuf ps1 py python r rb regex rs ruby rust scala scss sh shell solidity sql svelte swift terraform tex text toml ts tsx txt typescript vue xml yaml yml zig zsh'.split(
+    ' '
+  )
+)
+
+/** A label holding brackets of its own stores its close bitwise-inverted. */
+const closeIndexOf = (rawClose: number) => (rawClose < 0 ? ~rawClose : rawClose)
+
+type ParenMeta = { close: number; afterSpace: number; angle: boolean }
+type ParenFrame = { open: number; content: boolean; space: number; afterSpace: number }
+function scanRunEnd(text: string, start: number, ch: string): number {
+  let end = start
+  while (end < text.length && text[end] === ch) {
+    end += 1
+  }
+  return end
+}
+
+/** Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs stay verbatim. */
+function literalAt(text: string, index: number, prevCh: string): string {
+  const ch = text[index]
+  const startsWindowsPath =
+    (ch === '\\' && text[index + 1] === '\\' && (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
+    (text[index + 1] === ':' && text[index + 2] === '\\' && !ASCII_ALNUM.test(prevCh))
+  if (startsWindowsPath) {
+    return trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
+  }
+  if ((ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)) {
+    return trimTrailingEmphasisMarks(execAt(BARE_URL, text, index)?.[0] ?? '')
+  }
+  return ''
+}
+
+function codeSpanText(code: string, fenceLength: number): string {
+  if (fenceLength >= 3) {
+    // Flattened multiline fences had `\n``` ` -> trailing space before closer; keep tight inline ` ```go build``` `.
+    return code.endsWith(' ') ? stripFenceLang(code) : code.trim()
+  }
+  return code[0] === ' ' && code.at(-1) === ' ' && /[^ ]/.test(code) ? code.slice(1, -1) : code
+}
+
+/** Whether an unmatched backtick run is text; a lone opening one before a word is a cut-off code mark. */
+function keepsUnclosedBackticks(runLength: number, prevCh: string, next: string): boolean {
+  return (
+    runLength !== 1 || (prevCh !== '' && !/[\s(]/.test(prevCh)) || !next || WHITESPACE.test(next)
+  )
+}
+
+/** Where the link or image whose label opens at `openBracket` ends, or -1 when it is plain text. */
+function linkEndOf(
+  text: string,
+  openBracket: number,
+  rawClose: number,
+  { closeBracket, parenMeta }: ReturnType<typeof precomputeLinks>,
+  lastStopIndex: number,
+  refDefs: ReadonlySet<string> | undefined
+): number {
+  const labelClose = closeIndexOf(rawClose)
+  const nextCh = text[labelClose + 1]
+  if (nextCh === '(') {
+    const meta = parenMeta.get(labelClose + 1)
+    if (meta) {
+      return meta.angle || meta.afterSpace === -1 || `"'(`.includes(text[meta.afterSpace])
+        ? meta.close + 1
+        : -1
+    }
+    const isCutOffUrl =
+      labelClose + 2 > lastStopIndex && TRUNCATED_URL_TAIL.test(text.slice(labelClose + 2))
+    return isCutOffUrl ? text.length : -1
+  }
+  if (!refDefs?.size || nextCh !== '[') {
+    return -1
+  }
+  const refClose = closeBracket.get(labelClose + 1)
+  // `LINK_REF_DEF` keys cannot contain `]`, so only flat brackets (non-negative close) can match.
+  if (refClose === undefined || refClose < 0) {
+    return -1
+  }
+  const reusesLabel = refClose === labelClose + 2
+  if (reusesLabel && rawClose < 0) {
+    return -1
+  }
+  const refText = reusesLabel
+    ? text.slice(openBracket + 1, labelClose)
+    : text.slice(labelClose + 2, refClose)
+  return refDefs.has(refText.trim().toLowerCase()) ? refClose + 1 : -1
+}
+
+/** Skips a mid-line ATX heading mark (`##`..`######`); -1 when the hashes are text. */
+function headingMarkEnd(text: string, index: number): number {
+  const hashEnd = scanRunEnd(text, index, '#')
+  const count = hashEnd - index
+  if (count < 2 || count > 6 || hashEnd >= text.length || !WHITESPACE.test(text[hashEnd])) {
+    return -1
+  }
+  let end = hashEnd + 1
+  while (end < text.length && WHITESPACE.test(text[end])) {
+    end += 1
+  }
+  return end
+}
+
+export function stripInlineMarkdown(source: string, refDefs?: ReadonlySet<string>, depth = 0) {
+  if (!source) {
+    return ''
+  }
+  // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
+  const text = source.includes('\n') ? source.split('\n').join(' ') : source
+  const codeSpans = indexCodeSpans(text)
+  const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
+  const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
+  const { closeBracket } = links
+  let lastStopIndex = closeBracket.size > 0 ? text.lastIndexOf(')') : -1
+  for (let i = text.length - 1; closeBracket.size > 0 && i > lastStopIndex; i -= 1) {
+    if (WHITESPACE.test(text[i])) {
+      lastStopIndex = i
+      break
+    }
+  }
+  const tokens: InlineToken[] = []
+  for (let index = 0; index < text.length;) {
+    const ch = text[index]
+    const prevCh = text[index - 1] ?? ''
+    const literal = literalAt(text, index, prevCh)
+    if (literal) {
+      tokens.push(literal)
+      index += literal.length
+      continue
+    }
+    if (ch === '\\' && index + 1 < text.length && ESCAPABLE_ASCII_PUNCT.has(text[index + 1])) {
+      tokens.push(text[index + 1])
+      index += 2
+      continue
+    }
+    if (ch === '`') {
+      const runEnd = scanRunEnd(text, index, '`')
+      const runLen = runEnd - index
+      const spanEnd = codeSpans.get(index)
+      if (spanEnd !== undefined) {
+        tokens.push(codeSpanText(text.slice(runEnd, spanEnd - runLen), runLen))
+        index = spanEnd
+        continue
+      }
+      if (runLen >= 3) {
+        tokens.push(stripFenceLang(text.slice(runEnd)))
+        break
+      }
+      if (keepsUnclosedBackticks(runLen, prevCh, text[runEnd] ?? '')) {
+        tokens.push(text.slice(index, runEnd))
+      }
+      index = runEnd
+      continue
+    }
+    if ((ch === '!' && text[index + 1] === '[') || ch === '[') {
+      const openBracket = ch === '!' ? index + 1 : index
+      const rawClose = closeBracket.get(openBracket)
+      if (rawClose !== undefined) {
+        const linkEnd = linkEndOf(text, openBracket, rawClose, links, lastStopIndex, refDefs)
+        if (linkEnd !== -1) {
+          const labelClose = closeIndexOf(rawClose)
+          tokens.push(
+            depth < 8
+              ? stripInlineMarkdown(source.slice(openBracket + 1, labelClose), refDefs, depth + 1)
+              : text.slice(openBracket + 1, labelClose)
+          )
+          index = linkEnd
+          continue
+        }
+      }
+    }
+    if (ch === '<') {
+      const angle = matchAngleToken(text, index, lastCommentClose)
+      if (angle) {
+        tokens.push(angle.replacement)
+        index = angle.end
+        continue
+      }
+    }
+    // Flattened summaries turn `\n## Heading` into ` ## Heading`; drop the marks.
+    if (ch === '#' && prevCh && WHITESPACE.test(prevCh)) {
+      const headingEnd = headingMarkEnd(text, index)
+      if (headingEnd !== -1) {
+        index = headingEnd
+        continue
+      }
+    }
+    if (ch === '*' || ch === '_' || ch === '~') {
+      const runEnd = scanRunEnd(text, index, ch)
+      if (ch === '_' && runEnd - index === 2) {
+        const dunderEnd = findDunderEnd(text, index)
+        if (dunderEnd !== -1) {
+          tokens.push(text.slice(index, dunderEnd))
+          index = dunderEnd
+          continue
+        }
+      }
+      tokens.push(classifyDelimiter(text, index, runEnd, ch) ?? text.slice(index, runEnd))
+      index = runEnd
+      continue
+    }
+    tokens.push(ch)
+    index += 1
+  }
+  return resolveDelimiters(tokens)
+}
+
+function trimTrailingEmphasisMarks(value: string): string {
+  let end = value.length
+  while (end > 0 && ',.;:!?\'"]'.includes(value[end - 1])) {
+    end -= 1
+  }
+  const punctStart = end
+  while (end > 0 && '*_~'.includes(value[end - 1])) {
+    end -= 1
+  }
+  return end < punctStart ? value.slice(0, end) : value
+}
+
+function precomputeLinks(
+  text: string,
+  source: string,
+  codeSpans: ReadonlyMap<number, number>,
+  hasRef: boolean
+) {
+  const closeBracket = new Map<number, number>()
+  const parenMeta = new Map<number, ParenMeta>()
+  if (!text.includes('[') || (!text.includes('(') && !hasRef)) {
+    return { closeBracket, parenMeta }
+  }
+  const bracketStack: { open: number; flat: boolean }[] = []
+  const parenStack: ParenFrame[] = []
+  let labelClose = -1
+  for (let index = 0; index < text.length;) {
+    const ch = text[index]
+    const topParen = parenStack.at(-1)
+    if (topParen && ch !== ')' && !WHITESPACE.test(ch)) {
+      topParen.content = true
+      if (topParen.space !== -1 && topParen.afterSpace === -1) {
+        topParen.afterSpace = index
+      }
+    }
+    const spanEnd = ch === '\\' && index + 1 < text.length ? index + 2 : codeSpans.get(index)
+    if (spanEnd !== undefined) {
+      index = spanEnd
+      continue
+    }
+    if (ch === '[') {
+      const parent = bracketStack.at(-1)
+      if (parent) {
+        parent.flat = false
+      }
+      bracketStack.push({ open: index, flat: true })
+    } else if (ch === ']') {
+      const frame = bracketStack.pop()
+      if (frame) {
+        closeBracket.set(frame.open, frame.flat ? index : ~index)
+        labelClose = index
+      }
+    } else if (ch === '(') {
+      if (labelClose === index - 1 && text[index + 1] === '<') {
+        let j = index + 2
+        while (j < text.length && text[j] !== '>' && text[j] !== '<' && source[j] !== '\n') {
+          j += 1
+        }
+        const close = text[j] === '>' ? scanRunEnd(text, j + 1, ' ') : -1
+        if (close !== -1 && text[close] === ')') {
+          parenMeta.set(index, { close, afterSpace: -1, angle: true })
+          index = close + 1
+          continue
+        }
+      }
+      parenStack.push({ open: index, content: false, space: -1, afterSpace: -1 })
+    } else if (ch === ')') {
+      const frame = parenStack.pop()
+      if (frame) {
+        parenMeta.set(frame.open, { close: index, afterSpace: frame.afterSpace, angle: false })
+        const parent = parenStack.at(-1)
+        if (parent && parent.space === -1 && frame.space !== -1) {
+          parent.space = frame.space
+          parent.afterSpace = frame.afterSpace
+        }
+      }
+    } else if (topParen?.content && topParen.space === -1 && WHITESPACE.test(ch)) {
+      topParen.space = index
+    }
+    index += 1
+  }
+  return { closeBracket, parenMeta }
+}
+
+function stripFenceLang(content: string): string {
+  const m = FLATTENED_FENCE_LANG.exec(content)
+  return (
+    m && KNOWN_FENCE_LANGUAGES.has(m[1].toLowerCase()) ? content.slice(m[0].length) : content
+  ).trim()
+}

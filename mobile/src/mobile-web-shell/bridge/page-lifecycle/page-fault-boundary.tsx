@@ -1,7 +1,7 @@
-import { Component, type PropsWithChildren, type ReactNode } from 'react'
+import { Component, type ErrorInfo, type PropsWithChildren, type ReactNode } from 'react'
 
 export type PageFaultBoundaryProps = PropsWithChildren<{
-  onFault: (error: unknown) => void
+  onFault: (error: unknown, componentStack?: string | null) => void
 }>
 
 type PageFaultBoundaryState = { faulted: boolean }
@@ -16,8 +16,8 @@ export class PageFaultBoundary extends Component<PageFaultBoundaryProps, PageFau
   }
 
   // Report after React unmounts the failed tree so the interrupted render need not survive it.
-  override componentDidCatch(error: unknown): void {
-    this.props.onFault(error)
+  override componentDidCatch(error: unknown, info: ErrorInfo): void {
+    this.props.onFault(error, info.componentStack)
   }
 
   override render(): ReactNode {

@@ -1,8 +1,11 @@
 import { ipcRenderer } from 'electron'
-import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecycle/workspace-sleep'
-import type { SleepingMailChange } from '../../../shared/workspace/lifecycle/sleeping-mail-change'
+import { subscribeToIpc } from '../subscribe-to-ipc'
+import type { SleepingAgentWakeRequest } from '#shared/workspace/lifecycle/workspace-sleep'
+import type { SleepingMailChange } from '#shared/workspace/lifecycle/sleeping-mail-change'
 
 export type SleepingMailUiApi = {
+  onOpenMobilePairing?: (callback: (payload: { environmentId?: string }) => void) => () => void
+  consumePendingOpenMobilePairing?: () => Promise<{ environmentId?: string } | null>
   onSleepingMailChanged: (callback: (change: SleepingMailChange) => void) => () => void
   replySleepingAgentWake: (reply: { requestId: string; woke: boolean }) => void
   /** A pane's own edge names its key; a runtime environment's edge names the environment. */
@@ -16,8 +19,7 @@ export const sleepingMailUiApi = {
   onSleepingMailChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, change: SleepingMailChange) =>
       callback(change)
-    ipcRenderer.on('ui:sleepingMailChanged', listener)
-    return () => ipcRenderer.removeListener('ui:sleepingMailChanged', listener)
+    return subscribeToIpc('ui:sleepingMailChanged', listener)
   },
   replySleepingAgentWake: (reply) => ipcRenderer.send('ui:resumeSleepingAgentsReply', reply),
   notifySleepingMailAvailability: (paneKey, environmentId) =>
@@ -26,7 +28,6 @@ export const sleepingMailUiApi = {
   onResumeSleepingAgents: (callback: (data: SleepingAgentWakeRequest) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: SleepingAgentWakeRequest) =>
       callback(data)
-    ipcRenderer.on('ui:resumeSleepingAgents', listener)
-    return () => ipcRenderer.removeListener('ui:resumeSleepingAgents', listener)
+    return subscribeToIpc('ui:resumeSleepingAgents', listener)
   }
 } satisfies SleepingMailUiApi

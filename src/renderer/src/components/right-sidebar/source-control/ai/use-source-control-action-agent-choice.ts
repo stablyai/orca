@@ -52,9 +52,7 @@ export function useSourceControlActionAgentChoice(args: {
           : NO_PROJECT_ROWS,
     [args.worktreeId, args.repoId, args.repo, worktreeDetectionTarget]
   )
-  const observation = useAgentMenuObservation(rows.target, args.open, rows.detectionTarget, {
-    wakeOnOpen: true
-  })
+  const observation = useAgentMenuObservation(rows.target, args.open, rows.detectionTarget)
   const { detectedIds, detectionFailed, needsServerUpdate } = observation.detection
   const detectedAgents = args.terminalOnly
     ? (detectedIds ?? NO_AGENTS)

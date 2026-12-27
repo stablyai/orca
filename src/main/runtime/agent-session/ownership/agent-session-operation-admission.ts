@@ -25,6 +25,7 @@ import {
   type AgentSessionMutationAdmission
 } from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import type { AgentSessionMutationEnvelope } from '../../../../shared/agent-session/agent-session-wire'
+import { AGENT_SESSION_OPERATION_FUTURE_SKEW_MS } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { AgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 
 export type AgentSessionOperationAdmission = {
@@ -66,9 +67,14 @@ export function insertAcceptedAgentSessionOperationInto(
     exists = true
   }
   if (!exists) {
+    const row = pendingAgentSessionOperationRow(args)
     state.operations.set(agentSessionOperationKey(args.callerKey, args.operationId), {
-      ...pendingAgentSessionOperationRow(args),
-      expiresAt: agentSessionOperationExpiry(args.now, args.now),
+      ...row,
+      // Receipt ids skip the future limit: cover every id admission would take, and let none past it pin the row.
+      expiresAt: agentSessionOperationExpiry(
+        Math.min(row.operationTimestamp, args.now + AGENT_SESSION_OPERATION_FUTURE_SKEW_MS),
+        args.now
+      ),
       outcome: args.outcome
     })
   }

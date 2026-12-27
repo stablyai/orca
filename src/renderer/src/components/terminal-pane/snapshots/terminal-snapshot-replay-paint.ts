@@ -4,7 +4,11 @@ import {
   ABORT_TRUNCATED_CONTROL_STRING,
   buildSnapshotReplayPrologue
 } from '../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { splitAtAlternateScreenEntry } from '../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
+import {
+  splitAtAlternateScreenEntry,
+  dropLeadingAlternateScreenEntry
+} from '../../../../../shared/terminal/protocol/escape/terminal-alternate-screen-split'
+import { CURSOR_SHOW_SEQUENCE } from '../../../../../shared/terminal/protocol/escape/terminal-cursor-restore'
 
 /** Shared snapshot paint ordering keeps reattach/hidden restore dimension and buffer-switch rules aligned. */
 
@@ -57,6 +61,11 @@ export function buildSnapshotReplayPreamble(
   return `${ABORT_TRUNCATED_CONTROL_STRING}${buildSnapshotReplayPrologue(args)}`
 }
 
+// Ground DECTCEM at the head of the final payload so ?25h and any serialized trailing ?25l parse in one write without flashing a cursor on hidden-cursor TUIs.
+function withGroundedCursorVisibility(payload: string): string {
+  return `${CURSOR_SHOW_SEQUENCE}${payload}`
+}
+
 /** Folded images with history replace normal history even across live-alt gaps; screen-only images repaint alt without erasing pre-TUI scrollback. */
 export function buildFoldedImageReplayWrites(
   data: string,
@@ -70,12 +79,12 @@ export function buildFoldedImageReplayWrites(
         targetAlternateScreen: true,
         paneOnAlternateScreen: true
       }),
-      payload: split.alternateAnsi
+      payload: withGroundedCursorVisibility(split.alternateAnsi)
     }
   }
   return {
     preamble: buildSnapshotReplayPreamble({ targetAlternateScreen: false, paneOnAlternateScreen }),
-    payload: data
+    payload: withGroundedCursorVisibility(data)
   }
 }
 
@@ -104,20 +113,24 @@ export function buildMainModelSnapshotReplayWrites(
     paneOnAlternateScreen
   })
   if (!snapshot.alternateScreen || snapshot.carriesNormalBuffer) {
-    return [normalPreamble, snapshot.data]
+    return [normalPreamble, withGroundedCursorVisibility(snapshot.data)]
   }
   // Older producers lack a mode/frame boundary; retain composed data so skipping frame cannot discard modes.
-  const altFrame =
-    options.skipAltFrame && snapshot.frameRestoreAnsi !== undefined
-      ? [snapshot.frameRestoreAnsi]
-      : [snapshot.data]
+  // The prologue owns the alt entry; a repeated ?1049h copies the app's Kitty flags into the shell's slot (#25852).
+  const altFrame = withGroundedCursorVisibility(
+    dropLeadingAlternateScreenEntry(
+      options.skipAltFrame && snapshot.frameRestoreAnsi !== undefined
+        ? snapshot.frameRestoreAnsi
+        : snapshot.data
+    )
+  )
   if (snapshot.scrollbackAnsi !== undefined) {
     // Reset each separately serialized buffer before its baseline-diffed payload can inherit gap state (STA-4042).
-    return [normalPreamble, snapshot.scrollbackAnsi, altPrologue(false), ...altFrame]
+    return [normalPreamble, snapshot.scrollbackAnsi, altPrologue(false), altFrame]
   }
   // ?1049h does not clear alt; erase stale cells before painting snapshot blanks.
   return [
     buildSnapshotReplayPreamble({ targetAlternateScreen: true, paneOnAlternateScreen }),
-    ...altFrame
+    altFrame
   ]
 }

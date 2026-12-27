@@ -103,16 +103,28 @@ export function installPluginAutomationOwnershipEnd(
       running = false
     }
   }
-  const stopChanges = service.onChanged(() => void sweep())
+  let disposed = false
+  const stopChanges = service.onChanged(() => {
+    if (!disposed) {
+      void sweep()
+    }
+  })
   const stopRemovals = onPluginRemoved((pluginKey) => {
+    if (disposed) {
+      return
+    }
     removedAt.set(pluginKey, Date.now())
     void sweep()
   })
   void service.whenReady().then(() => {
+    if (disposed) {
+      return
+    }
     ready = true
     void sweep()
   })
   return () => {
+    disposed = true
     stopChanges()
     stopRemovals()
   }

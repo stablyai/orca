@@ -14,11 +14,15 @@ import {
   waitRowState,
   waitRowTime
 } from '../../../../../src/shared/automations/automation-chat-row'
-import { automationWhenText } from '../../../bots/mobile-bot-sheet-copy'
+import { automationWhenText } from '../../../bots/core/mobile-bot-sheet-copy'
+import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { typography } from '../../../theme/mobile-theme'
-import { scaledType, styles as chat } from './messages/mobile-native-chat-message-styles'
+import {
+  scaledType,
+  stylesSheet as chatStylesSheet
+} from './messages/mobile-native-chat-message-styles'
 import { mobileNativeChatRowId } from './viewport/mobile-native-chat-reading-place'
-import { styles } from './mobile-automation-run-row-styles'
+import { stylesSheet } from './mobile-automation-run-row-styles'
 import { MobileAutomationRowFrame } from './MobileAutomationRowFrame'
 import { MobileWebhookSetupCard } from './bot-cards/MobileWebhookSetupCard'
 import { automationHookId } from '../../../../../src/shared/automation-event-triggers'
@@ -26,6 +30,7 @@ import {
   MobileAutomationRunMessage,
   useMobileAutomationRowWording
 } from './MobileNativeChatAutomationRunRow'
+import { useThemedStyles } from '../../../theme/themed-styles'
 
 /** A transcript message's automation row (saved, a wait's ending, a run), or null for any other. */
 export function mobileAutomationRow(
@@ -53,6 +58,9 @@ export function MobileAutomationSavedMessage({
   rowKey?: string
   fontScale: number
 }): React.JSX.Element | null {
+  const styles = useThemedStyles(stylesSheet)
+  const chat = useThemedStyles(chatStylesSheet)
+  const t = useMobileTranslation()
   const automation = message.automationSaved?.automation ?? message.waitEnded?.automation
   const bot = useContext(MobileNativeChatBotIdentityContext)
   const waits = useContext(MobileNativeChatBotWaitsContext)
@@ -69,15 +77,25 @@ export function MobileAutomationSavedMessage({
   }
   const { say } = wording
   const waitState = waitRowState(message, bot?.cancelledWaits, now, waits)
-  const when = automationWhenText(automation, true)
-  const label = waitState
-    ? waitRowLabel(waitState, say)
-    : say(message.automationSaved?.change === 'updated' ? 'updatedAutomation' : 'createdAutomation')
-  const status = waitState
-    ? waitRowStatus(automation, waitState, wording)
-    : automation.enabled
-      ? when
-      : say('paused')
+  const when = automationWhenText(automation, true, t)
+  const by = waitState?.kind === 'waiting' ? waitState.once.by : undefined
+  const preview =
+    by !== undefined
+      ? t('chat.automation.waitingUntil', 'Waiting until {{time}}', {
+          time: wording.formatTime(by)
+        })
+      : waitState
+        ? [waitRowLabel(waitState, say), waitRowStatus(automation, waitState, wording)]
+            .filter(Boolean)
+            .join(' · ')
+        : [
+            message.automationSaved?.change === 'updated'
+              ? t('chat.automation.updated', 'Updated')
+              : t('chat.automation.created', 'Created'),
+            automation.enabled ? when : say('paused')
+          ]
+            .filter(Boolean)
+            .join(' · ')
   const at = waitState ? waitRowTime(waitState, message.timestamp) : message.timestamp
   const meta = scaledType(typography.metaSize, fontScale, 4)
   // A wait keeps its row: its state and deadline matter more than a URL it can also start on.
@@ -95,28 +113,31 @@ export function MobileAutomationSavedMessage({
       <MobileAutomationRowFrame
         testID="automation-row"
         mark={automationRowMark(automation)}
-        lead={label}
         name={automation.name}
-        status={status}
+        preview={preview}
         timestamp={at}
-        disclosureKey={`automation-row:${message.id}`}
         fontScale={fontScale}
-      >
-        {when ? (
-          <>
-            {waitState ? <Text style={[styles.heading, meta]}>{say('waitsFor')}</Text> : null}
-            <Text style={[styles.quoteText, meta]}>{when}</Text>
-          </>
-        ) : null}
-        {waitState?.kind === 'waiting' ? (
-          <>
-            <Text style={[styles.heading, meta]}>{say('thenLine')}</Text>
-            <Text style={[styles.meta, meta]}>
-              {waitRowThen(automation, waitState.once, wording)}
-            </Text>
-          </>
-        ) : null}
-      </MobileAutomationRowFrame>
+        details={
+          when || waitState?.kind === 'waiting' ? (
+            <>
+              {when ? (
+                <>
+                  {waitState ? <Text style={[styles.heading, meta]}>{say('waitsFor')}</Text> : null}
+                  <Text style={[styles.quoteText, meta]}>{when}</Text>
+                </>
+              ) : null}
+              {waitState?.kind === 'waiting' ? (
+                <>
+                  <Text style={[styles.heading, meta]}>{say('thenLine')}</Text>
+                  <Text style={[styles.meta, meta]}>
+                    {waitRowThen(automation, waitState.once, wording)}
+                  </Text>
+                </>
+              ) : null}
+            </>
+          ) : null
+        }
+      />
     </View>
   )
 }

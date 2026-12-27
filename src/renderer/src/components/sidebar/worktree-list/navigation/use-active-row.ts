@@ -4,7 +4,14 @@ import type { ExecutionHostId } from '../../../../../../shared/execution-host/ex
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import type { PinnedWorktreeDisplayPolicy } from '../../../../../../shared/sidebar-list/row-types'
-import { isPinnedWorktreeRow, type WorktreeItemRow } from '../listing/renderable-rows'
+import { renderRowContainsWorktree } from './render-row-lookup'
+import {
+  isPinnedWorktreeRow,
+  isWorkspaceItemRow,
+  workspaceRowIdentity,
+  workspaceRowKey,
+  type WorkspaceItemRow
+} from '../listing/renderable-rows'
 
 // The clicked occurrence owns the primary active surface; other rendered copies stay secondary.
 export function usePrimaryActiveWorktreeRow(args: {
@@ -43,10 +50,9 @@ export function usePrimaryActiveWorktreeRow(args: {
       current.worktreeIdentity === activeIdentity &&
       rows.some(
         (row) =>
-          row.type === 'item' &&
-          composeWorktreeHostIdentity(row.worktree.hostId, row.worktree.id) ===
-            current.worktreeIdentity &&
-          row.rowKey === current.rowKey
+          isWorkspaceItemRow(row) &&
+          workspaceRowIdentity(row) === current.worktreeIdentity &&
+          workspaceRowKey(row) === current.rowKey
       )
     if (current !== null && !stillPrimary) {
       setPrimaryActiveWorktreeRow(null)
@@ -54,35 +60,42 @@ export function usePrimaryActiveWorktreeRow(args: {
   }
 
   const getActiveSurfaceVariant = useCallback(
-    (row: WorktreeItemRow): ActiveSurfaceVariant => {
-      const rowIdentity = composeWorktreeHostIdentity(row.worktree.hostId, row.worktree.id)
+    (row: WorkspaceItemRow): ActiveSurfaceVariant => {
+      const rowIdentity = workspaceRowIdentity(row)
       if (primaryActiveWorktreeRow?.worktreeIdentity === rowIdentity) {
-        return primaryActiveWorktreeRow.rowKey === row.rowKey ? 'primary' : 'secondary'
+        return primaryActiveWorktreeRow.rowKey === workspaceRowKey(row) ? 'primary' : 'secondary'
       }
       if (
         pinnedDisplayPolicy === 'duplicate-in-groups' &&
-        activeWorktreeId === row.worktree.id &&
-        isPinnedWorktreeRow(row)
+        isPinnedWorktreeRow(row) &&
+        renderRowContainsWorktree(row, activeWorktreeId) &&
+        (row.type === 'item' ||
+          rows.some(
+            (other) =>
+              other.type === 'folder-workspace' &&
+              !isPinnedWorktreeRow(other) &&
+              workspaceRowIdentity(other) === rowIdentity
+          ))
       ) {
         return 'secondary'
       }
       return 'primary'
     },
-    [activeWorktreeId, pinnedDisplayPolicy, primaryActiveWorktreeRow]
+    [activeWorktreeId, pinnedDisplayPolicy, primaryActiveWorktreeRow, rows]
   )
 
   const handleImmediateWorktreeRowActivate = useCallback(
     (worktreeId: string, rowKey: string | undefined): void => {
       const row = rowsRef.current.find(
         (candidate) =>
-          candidate.type === 'item' &&
-          candidate.worktree.id === worktreeId &&
-          candidate.rowKey === rowKey
+          isWorkspaceItemRow(candidate) &&
+          workspaceRowKey(candidate) === rowKey &&
+          renderRowContainsWorktree(candidate, worktreeId)
       )
       setPrimaryActiveWorktreeRow(
-        rowKey && row?.type === 'item'
+        rowKey && row && isWorkspaceItemRow(row)
           ? {
-              worktreeIdentity: composeWorktreeHostIdentity(row.worktree.hostId, worktreeId),
+              worktreeIdentity: workspaceRowIdentity(row),
               rowKey
             }
           : null

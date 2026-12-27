@@ -1,6 +1,37 @@
 import type { RefObject } from 'react'
 import { useCallback, useRef } from 'react'
-import { DRAG_EDGE_ZONE_PX, getDragEdgeScrollTarget } from './file-explorer-drag-edge-scroll'
+
+// Widen native drag auto-scroll's thin edge zone so users need not hug the scrollbar.
+const DRAG_EDGE_ZONE_PX = 48
+
+function getDragEdgeScrollTarget({
+  scrollTop,
+  scrollHeight,
+  clientHeight,
+  localY
+}: {
+  scrollTop: number
+  scrollHeight: number
+  clientHeight: number
+  localY: number
+}): number | null {
+  let delta = 0
+  if (localY < DRAG_EDGE_ZONE_PX) {
+    const strength = (DRAG_EDGE_ZONE_PX - localY) / DRAG_EDGE_ZONE_PX
+    delta = -(1.25 + strength * 9)
+  } else if (localY > clientHeight - DRAG_EDGE_ZONE_PX) {
+    const strength = (localY - (clientHeight - DRAG_EDGE_ZONE_PX)) / DRAG_EDGE_ZONE_PX
+    delta = 1.25 + strength * 9
+  }
+
+  if (delta === 0) {
+    return null
+  }
+
+  const maxScroll = Math.max(0, scrollHeight - clientHeight)
+  const nextScrollTop = Math.max(0, Math.min(maxScroll, scrollTop + delta))
+  return nextScrollTop === scrollTop ? null : nextScrollTop
+}
 
 type UseFileExplorerDragEdgeScrollResult = {
   startDragEdgeScroll: (clientY: number) => void
@@ -31,14 +62,12 @@ export function useFileExplorerDragEdgeScroll(
     }
     const rect = viewport.getBoundingClientRect()
     const y = clientY - rect.top
-    const zone = DRAG_EDGE_ZONE_PX
 
     const nextScrollTop = getDragEdgeScrollTarget({
       scrollTop: viewport.scrollTop,
       scrollHeight: viewport.scrollHeight,
       clientHeight: viewport.clientHeight,
-      localY: y,
-      edgeZonePx: zone
+      localY: y
     })
 
     if (nextScrollTop !== null) {

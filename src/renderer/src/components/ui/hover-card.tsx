@@ -5,6 +5,7 @@ import * as HoverCardPrimitive from 'radix-ui/hover-card'
 import { useControllableState } from 'radix-ui/internal'
 import { cva, type VariantProps } from 'class-variance-authority'
 
+import { useInsidePopover } from './popover-layer-context'
 import { usePortalContainer } from './portal-container-context'
 import { cn } from '@/lib/class-names'
 
@@ -98,7 +99,10 @@ const hoverCardContentVariants = cva('', {
         'w-[360px] max-w-[calc(100vw-2rem)] max-h-[28rem] overflow-y-auto p-3 text-xs scrollbar-sleek',
       // A list row's details beside its panel: compact, one short fact per line.
       'row-details':
-        'max-h-(--radix-hover-card-content-available-height) w-64 overflow-y-auto p-2.5 text-xs leading-4 [overflow-wrap:anywhere]'
+        'max-h-(--radix-hover-card-content-available-height) w-64 overflow-y-auto p-2.5 text-xs leading-4 [overflow-wrap:anywhere]',
+      // The same beside the chat's opaque list, whose surface it matches.
+      'chat-row-details':
+        'max-h-(--radix-hover-card-content-available-height) w-64 overflow-y-auto bg-popover p-2.5 text-xs leading-4 [overflow-wrap:anywhere]'
     },
     motion: {
       default:
@@ -118,6 +122,7 @@ function HoverCardContent({
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Content> &
   VariantProps<typeof hoverCardContentVariants>) {
+  const insidePopover = useInsidePopover()
   return (
     <HoverCardPrimitive.Portal
       data-slot="hover-card-portal"
@@ -125,11 +130,14 @@ function HoverCardContent({
     >
       <HoverCardPrimitive.Content
         data-slot="hover-card-content"
+        data-inside-popover={insidePopover ? '' : undefined}
         align={align}
         sideOffset={sideOffset}
         // Match dropdown surface/border/shadow tokens so hover cards remain distinct from the dark canvas.
         className={cn(
-          'z-50 origin-(--radix-hover-card-content-transform-origin) rounded-md border border-black/14 bg-floating-surface text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl outline-hidden dark:border-white/14 dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]',
+          'z-50 origin-(--radix-hover-card-content-transform-origin) rounded-md border border-floating-border bg-floating-surface text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl outline-hidden dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]',
+          // Opened from popover content (z-[60]): stack over it, on the menu layer.
+          insidePopover && 'z-[70]',
           hoverCardContentVariants({ variant, motion }),
           className
         )}

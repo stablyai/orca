@@ -30,7 +30,7 @@ export function SshHostsHeaderSlot(): React.JSX.Element | null {
     <div
       id={SSH_SETTING_ANCHORS.headerActions}
       ref={context.setSlot}
-      className="flex items-center gap-1.5"
+      className="flex flex-wrap items-center gap-1.5"
     />
   ) : null
 }

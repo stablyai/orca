@@ -29,20 +29,28 @@ export function buildWindowsNodeToolchainProbe(nodePath: string): string {
     'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }',
     `Write-Output ${powerShellLiteral(NPM_VERSION_MARKER)}`,
     '& npm --version',
+    // Restricted/AllSigned block npm.ps1: retry via cmd's PATHEXT lookup. Bare npm stays first for hosts with cmd disabled.
+    'if (-not $?) { & cmd.exe /d /c npm --version }',
     'exit $LASTEXITCODE'
   ].join('; ')
 }
 
-export function nodeToolchainVersionsMeetRequirements(versionOutput: string): boolean {
-  const nodeMajor = markedVersion(versionOutput, NODE_VERSION_MARKER)?.major ?? null
-  const npmMajor = markedVersion(versionOutput, NPM_VERSION_MARKER)?.major ?? null
+export function parseNodeToolchainMajor(versionOutput: string): number | null {
   if (versionOutput.includes(NODE_VERSION_MARKER)) {
+    const nodeMajor = markedVersion(versionOutput, NODE_VERSION_MARKER)?.major ?? null
+    const npmMajor = markedVersion(versionOutput, NPM_VERSION_MARKER)?.major ?? null
     return nodeMajor !== null && nodeMajor >= MIN_HOST_NODE_MAJOR && npmMajor !== null
+      ? nodeMajor
+      : null
   }
 
   // Retain compatibility with proxy/test answers that report only Node version.
   const legacyMatch = versionOutput.trim().match(/^v?(\d+)/)
-  return legacyMatch ? Number.parseInt(legacyMatch[1]!, 10) >= MIN_HOST_NODE_MAJOR : false
+  if (!legacyMatch) {
+    return null
+  }
+  const major = Number.parseInt(legacyMatch[1]!, 10)
+  return major >= MIN_HOST_NODE_MAJOR ? major : null
 }
 
 type HostNodeVersion = { major: number; minor: number }

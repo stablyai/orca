@@ -4,6 +4,7 @@ import type { SshExecutionHostId } from '../../../../../../shared/worktree/catal
 import type { DirectSshAuthority } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 
 export type WorktreeFetchOptions = {
+  waitForStartupBatch?: () => Promise<void>
   requireAuthoritative?: boolean
   executionHostId?: ExecutionHostId
   forceLocalOwner?: boolean

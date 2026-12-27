@@ -64,7 +64,7 @@ export function pendingChatAccountOwner(
   return {
     hostId,
     ...(source?.path
-      ? { sourceWorktreeId: getRepoMainWorktreeId({ id: source.id, path: source.path }) }
+      ? { sourceWorktreeId: getRepoMainWorktreeId({ ...source, path: source.path }) }
       : {})
   }
 }

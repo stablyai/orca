@@ -2,14 +2,14 @@
 // only typing under it. The setup reopens once the sign-in ends.
 import type { ComponentProps } from 'react'
 import { View } from 'react-native'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/bot-templates'
+import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
 import { MobileBrowserTabBody } from '../../browser/MobileBrowserTabBody'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { MobileBrowserTab } from '../../session/tabs/mobile-session-tabs'
-import { themedStyleSheet } from '../../theme/themed-styles'
+import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 
 function pageHost(url: string): string | undefined {
   try {
@@ -30,6 +30,7 @@ export function MobileConnectSignInSheet(
     onCancel: () => void
   }
 ) {
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   // The session's toast sits under this sheet's modal, so the page's notices show here.
   const { message, showToast } = useTransientToast()
@@ -69,7 +70,7 @@ export function MobileConnectSignInSheet(
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet(() => ({
   root: { flex: 1 },
   page: { flex: 1, overflow: 'hidden' }
 }))

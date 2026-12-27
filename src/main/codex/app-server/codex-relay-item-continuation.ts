@@ -15,11 +15,16 @@ const TEXT_DELTA_METHODS = new Set([
   'item/reasoning/summaryPartAdded',
   'item/plan/delta'
 ])
+const COMMAND_DELTA_METHOD = 'item/commandExecution/outputDelta'
+
+/** Orca's own line (never Codex's) for the ack floor: an earlier attach cut this item. */
+export const CODEX_RELAY_ITEM_CUT = 'orca/relayItemCut'
 
 type Params = { threadId?: unknown; itemId?: unknown; item?: { id?: unknown; type?: unknown } }
 type Message = { method: string; params: Params }
 
-function textItemLine(line: string): Message | null {
+/** A streamed item's line, and whether it is a command's (whose row a replay continues in place). */
+function streamedItemLine(line: string): { message: Message; command: boolean } | null {
   const { properties } = leadingJsonEnvelope(line.slice(0, ENVELOPE_SCAN_CHARS), {
     stopAtContainer: true,
     maxFields: 8
@@ -27,7 +32,10 @@ function textItemLine(line: string): Message | null {
   const method = properties.find((property) => property.key === 'method')?.value
   if (
     typeof method !== 'string' ||
-    (method !== 'item/started' && method !== 'item/completed' && !TEXT_DELTA_METHODS.has(method))
+    (method !== 'item/started' &&
+      method !== 'item/completed' &&
+      method !== COMMAND_DELTA_METHOD &&
+      !TEXT_DELTA_METHODS.has(method))
   ) {
     return null
   }
@@ -37,16 +45,25 @@ function textItemLine(line: string): Message | null {
     if (typeof params?.threadId !== 'string') {
       return null
     }
-    if (TEXT_DELTA_METHODS.has(method)) {
-      return typeof params.itemId === 'string' ? message : null
+    if (TEXT_DELTA_METHODS.has(method) || method === COMMAND_DELTA_METHOD) {
+      return typeof params.itemId === 'string'
+        ? { message, command: method === COMMAND_DELTA_METHOD }
+        : null
     }
     const item = params.item
-    return typeof item?.id === 'string' && CODEX_TEXT_ITEM_TYPES.has(String(item.type))
-      ? message
+    const type = String(item?.type)
+    return typeof item?.id === 'string' &&
+      (CODEX_TEXT_ITEM_TYPES.has(type) || type === 'commandExecution')
+      ? { message, command: type === 'commandExecution' }
       : null
   } catch {
     return null
   }
+}
+
+function textItemLine(line: string): Message | null {
+  const streamed = streamedItemLine(line)
+  return streamed && !streamed.command ? streamed.message : null
 }
 
 const itemId = ({ params }: Message): string => String(params.itemId ?? params.item?.id)
@@ -63,14 +80,24 @@ export function codexRelayContinuedItemId(id: string): string | null {
 /** Codex keys rows by item id, so a cut item continues under `<tag>:<item id>` in the same thread. */
 export const CODEX_RELAY_ITEM_CONTINUATION: ProviderRelayItemContinuation = {
   item: (line) => {
-    const message = textItemLine(line)
+    const streamed = streamedItemLine(line)
+    const message = streamed?.message
     return message
       ? {
           key: JSON.stringify([message.params.threadId, itemId(message)]),
           start: message.method === 'item/started',
-          end: message.method === 'item/completed'
+          end: message.method === 'item/completed',
+          // A command's row keeps its saved output (seeded at reattach), so the rest goes on it.
+          ...(streamed.command ? { inPlace: true } : {})
         }
       : null
+  },
+  cut: (line) => {
+    const message = streamedItemLine(line)?.message
+    return JSON.stringify({
+      method: CODEX_RELAY_ITEM_CUT,
+      params: { threadId: message?.params.threadId, itemId: message ? itemId(message) : null }
+    })
   },
   rekey: (line, tag) => {
     const message = textItemLine(line)

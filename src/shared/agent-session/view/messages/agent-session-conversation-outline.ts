@@ -11,7 +11,10 @@ import {
   nativeChatRowRendersContent
 } from '../../../native-chat/transcript/row-content/native-chat-row-content'
 import { withoutSentImagePromptMarkers } from '../../../native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { isNativeChatDirectiveLine } from '../../../native-chat/visuals/native-chat-visual-directive'
 import { iterateProcessOutputLines } from '../../../process-observation/process-output-field-scanner'
+import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
+import { stripInlineMarkdown } from '../../../markdown/markdown-plain-inline'
 import { agentJournalSubmissionKey } from '../../journal/agent-session-journal-item-key'
 import { dispatchWasWithdrawn } from '../../requests/structured-agent-session-dispatch-rejection'
 import { projectStructuredAgentSessionMessages } from '../structured-agent-session-message-projection'
@@ -23,6 +26,8 @@ export const AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS = 200
 
 export type AgentSessionConversationOutlineEntry = {
   itemId: string
+  /** Transcript time, absent on older hosts. */
+  timestamp?: number | null
   /** Creation sequence, so a client can tell which entries its loaded window already covers. */
   sequence: number
   /** Collapsed prose capped for preview; empty for images-only messages or when omitted to fit the reply. */
@@ -44,6 +49,19 @@ export type AgentSessionConversationOutline = {
   entries: AgentSessionConversationOutlineEntry[]
   /** Oldest entries left out because the whole list could not fit one reply. */
   omittedEntries: number
+}
+
+/** The rail's one rule for loaded and older rows: only what a person wrote, never an agent's mail,
+ *  Orca's own turn or an automation's run. */
+export function isPersonWrittenNativeChatMessage(
+  message: Pick<NativeChatMessage, 'role' | 'orcaNotice' | 'from' | 'automationRun'>
+): boolean {
+  return (
+    message.role === 'user' &&
+    message.orcaNotice === undefined &&
+    message.from === undefined &&
+    message.automationRun === undefined
+  )
 }
 
 export type NativeChatUserMessagePreview = { text: string; imageCount: number }
@@ -69,41 +87,51 @@ export function nativeChatUserMessagePreview(
 
 const replies = new WeakMap<readonly NativeChatBlock[], string>()
 
-/** An assistant message as preview prose: fenced code, rules and markdown markers
+// Far past the preview cap, so a link's address or a wrapped mark's closer is still read.
+const REPLY_SCAN_MAX_CHARS = 4_000
+
+/** An assistant message as preview prose: fenced code, directive lines, rules and markdown markers
  *  dropped, cut to the preview cap. */
 export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string {
   const cached = replies.get(blocks)
   if (cached !== undefined) {
     return cached
   }
-  const lines: string[] = []
+  const paragraphs: string[] = []
+  let inParagraph = false
   let length = 0
-  let fenced = false
-  // Lazily, stopping at the cap: a reply can be many thousands of lines.
+  const fences = createMarkdownFenceTracker()
+  // Lazily, stopping at the limit: a reply can be many thousands of lines.
   for (const raw of iterateProcessOutputLines(deriveNativeChatRowContent(blocks).markdown)) {
     const line = raw.trim()
-    if (line.startsWith('```')) {
-      fenced = !fenced
+    const continues = inParagraph
+    inParagraph = false
+    if (fences.consume(line) || fences.insideFence) {
       continue
     }
-    if (fenced) {
+    if (isNativeChatDirectiveLine(raw)) {
       continue
     }
-    const plain = line
-      .replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
-      .replace(/\*\*|`/g, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-    if (!/[\p{L}\p{N}]/u.test(plain)) {
+    const text = line.replace(/^(?:[#>]+|[-*+]|\d+[.)])\s+/, '')
+    if (!/[\p{L}\p{N}]/u.test(text)) {
       continue
     }
-    lines.push(plain)
-    length += plain.length + 1
-    if (length > AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS) {
+    // Bold can wrap onto the next line, so a paragraph is cleaned as a whole.
+    paragraphs.push(continues && text === line ? `${paragraphs.pop()}\n${text}` : text)
+    inParagraph = true
+    length += text.length
+    if (length > REPLY_SCAN_MAX_CHARS) {
       break
     }
   }
-  const prose = truncateOutlinePreview(lines.join(' '), AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS)
+  const prose = truncateOutlinePreview(
+    paragraphs
+      .map((text) => stripInlineMarkdown(text.slice(0, REPLY_SCAN_MAX_CHARS)))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+    AGENT_SESSION_OUTLINE_PREVIEW_MAX_CHARS
+  )
   replies.set(blocks, prose)
   return prose
 }
@@ -186,21 +214,17 @@ export function projectAgentSessionConversationOutline(
     if (
       sequence === undefined ||
       stopped.has(message.id) ||
-      message.role !== 'user' ||
-      message.orcaNotice !== undefined ||
-      message.from !== undefined ||
+      !isPersonWrittenNativeChatMessage(message) ||
       !nativeChatRowRendersContent(message.blocks)
     ) {
       continue
     }
-    // An automation's run ticks by its automation's name, as its row reads.
-    const preview = message.automationRun
-      ? { text: message.automationRun.automation.name, imageCount: 0 }
-      : (facts?.userPreview(message) ?? nativeChatUserMessagePreview(message))
+    const preview = facts?.userPreview(message) ?? nativeChatUserMessagePreview(message)
     const turnKey = turnKeys[index]
     const reply = turnKey === undefined ? undefined : replies.get(turnKey)
     entries.push({
       itemId: message.id,
+      timestamp: message.timestamp,
       sequence,
       preview: preview.text,
       imageCount: preview.imageCount,

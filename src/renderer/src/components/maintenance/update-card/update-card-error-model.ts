@@ -86,6 +86,13 @@ export function buildUpdateCardErrorModel(
   }
   // Raw checks below match the host's English; display text translates known codes.
   const message = updaterMessageText(status)
+  // Covers more than a full ban, so show the host's reason and offer no way around it.
+  if (status.messageCode === 'teamUpdatePolicy') {
+    return {
+      title: t('settings.about.status.installBlocked', 'Install blocked'),
+      summary: message
+    }
+  }
   if (status.installBlock && status.retryAction === 'install' && status.retryable !== false) {
     return {
       variant: 'waiting',
@@ -181,6 +188,19 @@ export function buildUpdateCardErrorModel(
       primaryAction: {
         label: t('auto.components.UpdateCard.48565a32bc', 'Retry Download'),
         onClick: onRetryDownload
+      }
+    }
+  }
+  if (status.messageCode === 'releaseNotReady') {
+    return {
+      variant: 'waiting',
+      // appUpdateNotice hides this status, so there is no status-bar entry to minimize to.
+      closeKind: 'dismiss',
+      title: t('updates.releaseNotReady.title', 'No update yet'),
+      summary: message,
+      primaryAction: {
+        label: t('auto.components.UpdateCard.6b0085010d', 'Re-check'),
+        onClick: onRecheck
       }
     }
   }

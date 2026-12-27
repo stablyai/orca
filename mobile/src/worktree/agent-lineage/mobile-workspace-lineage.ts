@@ -1,5 +1,4 @@
 import {
-  buildWorktreeOccurrencePlan,
   getExpandedWorktreeOccurrences,
   type WorktreeOccurrencePlan
 } from '../../../../src/shared/sidebar-list/lineage/worktree-occurrence-plan'
@@ -22,11 +21,12 @@ import {
   type WorktreeHostContextOf
 } from '../row-presentation/worktree-host-context-labels'
 import { getWorktreeRowIdentity } from '../row-presentation/worktree-host-row-identity'
+import { getWorktreeLineageGroupKey } from '../../../../src/shared/sidebar-list/sections/group-keys'
 
 type WorktreeLineageIdentitySource = Pick<Worktree, 'worktreeId' | 'hostId'>
 
 export function getMobileWorkspaceLineageGroupKey(worktree: WorktreeLineageIdentitySource): string {
-  return `workspace-lineage:${encodeURIComponent(getWorktreeRowIdentity(worktree))}`
+  return getWorktreeLineageGroupKey({ id: worktree.worktreeId, hostId: worktree.hostId })
 }
 
 /** The row fields lineage reads; a caller may resolve over a projection of its rows. */
@@ -195,20 +195,4 @@ export function getMobileOccurrenceRows(
       showProjectName: occurrence.showProjectName
     }
   }))
-}
-
-export function applyMobileWorkspaceLineage(
-  worktrees: readonly Worktree[],
-  collapsedGroups: ReadonlySet<string> = new Set()
-): WorkspaceListItem[] {
-  const plan = buildWorktreeOccurrencePlan({
-    rows: worktrees,
-    childrenByParentIdentity: getMobileWorkspaceLineageChildren(worktrees),
-    identityOf: getWorktreeRowIdentity,
-    isPinned: () => false,
-    duplicatePinned: false,
-    sectionsOf: () => [{ key: 'all', items: worktrees }],
-    projectIdOf: (worktree) => worktree.repoId
-  })
-  return getMobileOccurrenceRows(plan, 'all', collapsedGroups)
 }

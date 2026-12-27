@@ -2,15 +2,16 @@
 
 import type { runProcess } from '@orca/process-host'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { MacTccFolderClass } from '../../../shared/telemetry/daemon-adoption-telemetry'
 import type {
   TccAsked,
   TccAuthReason,
   TccAuthValue,
   TccLogAccess,
+  KernelDeny,
   RequirementFailure,
-  TccService,
-  YesNo
+  TccService
 } from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
 import { TCC_AUTH_REASONS } from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
 
@@ -29,7 +30,7 @@ export type TccLogVerdict = {
   authReason: TccAuthReason
   service: TccService
   requirementFailure: RequirementFailure
-  kernelDeny: YesNo
+  kernelDeny: KernelDeny
 }
 
 export type TccLogSubject = {
@@ -49,9 +50,11 @@ type MsgGroup = {
   result: { authValue: string; authReason: string } | null
 }
 
-const LOG_ENTRY_SCHEMA = z.object({
-  eventMessage: z.string()
-})
+const LOG_ENTRY_SCHEMA = lazyZodSchema(() =>
+  z.object({
+    eventMessage: z.string()
+  })
+)
 const MSG_ID_PATTERN = /\bmsgID=(\d+\.\d+)/
 const ANY_PID_PATTERN = /\bpid=\d+/
 const SERVICE_PATTERN = /\bservice=kTCCService(\w+)/
@@ -126,9 +129,9 @@ export function parseTccLogVerdict(
   const namesHelper = (message: string): boolean =>
     pidPattern.test(message) ||
     (!ANY_PID_PATTERN.test(message) && pathNeedles.some((needle) => message.includes(needle)))
-  // Sandbox coalesces repeats as "N duplicate reports for Sandbox: …"; folder denies add "System Policy:".
-  const sandboxDeny = new RegExp(
-    `Sandbox: [^\\n]*?\\(${subject.helperPid}\\) (?:System Policy: )?deny\\(`
+  // Folder denies start "System Policy:"; TCC.db denies are Orca's own Full Disk Access test.
+  const kernelDenyPattern = new RegExp(
+    `(?:Sandbox|System Policy): [^\\n]*?\\(${subject.helperPid}\\) (?:System Policy: )?deny\\((?!.*/com\\.apple\\.TCC/TCC\\.db)`
   )
 
   const records = stdout
@@ -154,7 +157,7 @@ export function parseTccLogVerdict(
   let requirementFailure: RequirementFailure = 'no'
   for (const record of records) {
     const inRelevantGroup = record.msgId !== null && groups.get(record.msgId)?.relevant === true
-    const deny = sandboxDeny.test(record.message)
+    const deny = kernelDenyPattern.test(record.message)
     const helperRecord = inRelevantGroup || namesHelper(record.message)
     const requirement = isIdentityRequirementFailure(record.message, subject)
     if (!helperRecord && !deny && !requirement) {
@@ -194,7 +197,8 @@ export function parseTccLogVerdict(
     authReason: authReasonOf(chosen?.result?.authReason),
     service: serviceName === null ? 'none' : (SERVICE_BY_NAME[serviceName] ?? 'other'),
     requirementFailure,
-    kernelDeny: kernelDeny ? 'yes' : 'no'
+    // macOS does not always store these lines, so a missing one is not proof of no denial.
+    kernelDeny: kernelDeny ? 'yes' : 'not_seen'
   }
 }
 

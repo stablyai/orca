@@ -4,23 +4,51 @@ import type { NativeChatMessage } from '../../../../../../shared/native-chat/nat
 import { nativeChatMessageCopyText } from '../../../../../../shared/native-chat/transcript/messages/native-chat-message-copy-text'
 import {
   agentMessageHeading,
-  agentMessageSavedName
+  agentMessageShownName
 } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
 import { agentMessageRowLead, agentMessageRowFallback } from '../rows/agent-message-row-lead'
 import { nativeChatStoppedBeforeStartLabel } from '../rows/native-chat-stopped-before-start-row'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
+import { nativeChatUsageLimitNoticeBlock } from '../../conversation/slots/native-chat-usage-limit-notice-row'
+import { usageLimitNoticeCopyText } from '../../usage/native-chat-usage-limit-copy-text'
+import { readWholeAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureDetailText } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
 
 /** The copy text of the transcript row drawing `messageId`, or null when no row draws it. */
 export function nativeChatSlotCopyText(
   slots: readonly NativeChatTranscriptSlot[],
   messageId: string
 ): string | null {
-  const slot = slots.find((entry) => entry.kind === 'message' && entry.message.id === messageId)
-  return slot?.kind === 'message' ? nativeChatRowCopyText(slot.message) : null
+  for (const slot of slots) {
+    if (slot.kind !== 'message' || !slot.drawsMessage) {
+      continue
+    }
+    // Item-note clusters and bot-update folds draw each member as its own row.
+    const message = (slot.itemNotes ?? slot.updates ?? [slot.message]).find(
+      (member) => member.id === messageId
+    )
+    if (message) {
+      return nativeChatRowCopyText(message)
+    }
+  }
+  return null
 }
 
 /** What "Copy message" copies for a row drawing `message`. */
 export function nativeChatRowCopyText(message: NativeChatMessage): string {
+  const usageLimit = nativeChatUsageLimitNoticeBlock(message)
+  if (usageLimit) {
+    // The notice row's own words: its sentence, the detail it shows and its provider frame.
+    const detail = agentSessionFailureDetailText(
+      readWholeAgentSessionFailureFact(usageLimit.failure)
+    )?.trim()
+    return usageLimitNoticeCopyText(
+      usageLimit,
+      usageLimit.text,
+      detail && detail !== usageLimit.text.trim() ? detail : undefined,
+      translate
+    )
+  }
   if (!message.from || !(message.role === 'user' || message.agentStart)) {
     return nativeChatMessageCopyText(message, nativeChatStoppedBeforeStartLabel())
   }
@@ -31,7 +59,7 @@ export function nativeChatRowCopyText(message: NativeChatMessage): string {
   }
   // A start joined to its item link copies what its row says: "Started <worker> for <item>".
   const heading = agentMessageHeading(message.from, message)
-  const worker = agentMessageSavedName(message.from.senders[0]) ?? agentMessageRowFallback(heading)
+  const worker = agentMessageShownName(message.from.senders[0]) ?? agentMessageRowFallback(heading)
   const row = [
     agentMessageRowLead(heading),
     worker,

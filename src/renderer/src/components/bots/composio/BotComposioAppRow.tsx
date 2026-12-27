@@ -2,7 +2,7 @@
 // sign-in and anyone who can ask the bot can use the app, so the row has no people of its own.
 import React from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ComposioConnection } from '../../../../../shared/composio/composio-apps'
@@ -10,20 +10,25 @@ import {
   composioAppLine,
   composioAppName
 } from '../../../../../shared/composio/composio-curated-apps'
-import { BotToolLogo } from '../apps/BotToolAppRow'
-import { BotConnectorDetails, BotConnectorRowFrame, type BotConnectorFix } from '../BotConnectorRow'
-import { BotConnectorSection } from '../bot-connector-people'
-import type { BotConnectorTitle } from '../bot-connector-titles'
-import type { ComposioProblem } from '../bot-connector-entries'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { BotToolLogo } from '../apps/BotToolLogo'
+import {
+  BotConnectorDetails,
+  BotConnectorRowFrame,
+  type BotConnectorFix
+} from '../connectors/BotConnectorRow'
+import { BotConnectorSection } from '../connectors/bot-connector-people'
+import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
+import type { ComposioProblem } from '../connectors/bot-connector-entries'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { ComposioAppLogo } from './ComposioAppLogo'
-import { composioSlugLine } from '../../../../../shared/bots/bot-app-lines'
+import { composioSlugLine } from '../../../../../shared/bots/connectors/bot-app-lines'
 import {
   connectComposioApp,
   disconnectComposioApp,
   openBotToolsSettings,
   rereadComposioBot
 } from './composio-client'
+import { ComposioBrowserPicker } from './ComposioBrowserPicker'
 
 /** A Composio problem's line and its one fix: a new key in Tools, or reading the sign-ins again. */
 function useComposioProblemFace(
@@ -118,6 +123,19 @@ export function BotComposioAppRow({
   const run = (action: () => Promise<unknown>): void =>
     void action().catch((error: unknown) => toast.error(botToolErrorMessage(error)))
   const signIn = (): void => run(() => connectComposioApp(bot, connection.app))
+  const signInPicker = (
+    <ComposioBrowserPicker
+      bot={bot}
+      app={connection.app}
+      size="xs"
+      className="relative w-auto"
+      label={
+        working
+          ? t('bots.composio.signInAgainMenu', 'Sign in again')
+          : t('bots.composio.signIn', 'Sign in')
+      }
+    />
+  )
   const disconnect = async (): Promise<void> => {
     const confirmed = await confirm({
       title: t('bots.composio.disconnectTitle', 'Disconnect {{app}}?', { app: name }),
@@ -151,13 +169,8 @@ export function BotComposioAppRow({
             : t('bots.composio.signedOut', 'Signed out · {{via}}', { via })
       }
       status={null}
-      fix={
-        problem
-          ? problemFace.fix
-          : working
-            ? null
-            : { label: t('bots.composio.signIn', 'Sign in'), onClick: signIn }
-      }
+      fix={problem ? problemFace.fix : null}
+      trailing={!problem && !working ? signInPicker : null}
       actions={{
         link: working
           ? { label: t('bots.composio.signInAgainMenu', 'Sign in again'), onClick: signIn }
@@ -183,6 +196,7 @@ export function BotComposioAppRow({
           }
         ]}
       />
+      {!problem && working ? <BotConnectorSection>{signInPicker}</BotConnectorSection> : null}
     </BotConnectorRowFrame>
   )
 }

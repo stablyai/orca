@@ -5,6 +5,7 @@ type Entry<T> = {
   bytes: number
   /** Started before an `expire`, so its answer may predate the change. */
   expired?: boolean
+  retryable?: boolean
   accepts?: () => boolean
 }
 
@@ -19,12 +20,21 @@ export function createHoverPreviewCache<T>({
   maxEntries: number
   budget?: { maxBytes: number; sizeOf: (value: T) => number }
 }): {
+  subscribe: (key: string, listener: () => void) => () => void
   read: (key: string) => T | null
-  load: (key: string, fetch: () => Promise<T | null>, accepts?: () => boolean) => Promise<T | null>
+  load: (
+    key: string,
+    fetch: (expire: () => void) => Promise<T | null>,
+    accepts?: () => boolean
+  ) => Promise<T | null>
   /** The next load asks again, even past one already under way; `read` keeps the old answer. */
   expire: (key: string) => void
 } {
   const entries = new Map<string, Entry<T>>()
+  const listeners = new Map<string, Set<() => void>>()
+  const notify = (key: string): void => {
+    listeners.get(key)?.forEach((listener) => listener())
+  }
   let totalBytes = 0
   const remove = (key: string): void => {
     totalBytes -= entries.get(key)?.bytes ?? 0
@@ -37,9 +47,25 @@ export function createHoverPreviewCache<T>({
         return
       }
       remove(oldest)
+      notify(oldest)
     }
   }
   return {
+    subscribe: (key, listener) => {
+      const subscribers = listeners.get(key) ?? new Set()
+      subscribers.add(listener)
+      listeners.set(key, subscribers)
+      return () => {
+        // A repeat call, or one after the set was replaced, leaves the key's live set alone.
+        if (
+          subscribers.delete(listener) &&
+          subscribers.size === 0 &&
+          listeners.get(key) === subscribers
+        ) {
+          listeners.delete(key)
+        }
+      }
+    },
     read: (key) => entries.get(key)?.value ?? null,
     expire: (key) => {
       const entry = entries.get(key)
@@ -54,6 +80,7 @@ export function createHoverPreviewCache<T>({
       if (
         cached &&
         !cached.expired &&
+        !cached.retryable &&
         (cached.settledAt !== null || cached.accepts?.() !== false) &&
         (cached.settledAt === null || Date.now() - cached.settledAt < freshMs)
       ) {
@@ -79,7 +106,9 @@ export function createHoverPreviewCache<T>({
           entry.settledAt = 0
         }
       }
-      entry.promise = fetch().then(
+      entry.promise = fetch(() => {
+        entry.retryable = true
+      }).then(
         (value) => {
           if (accepts?.() === false) {
             forget()
@@ -87,6 +116,19 @@ export function createHoverPreviewCache<T>({
           }
           if (!value) {
             forget()
+            // A failed image refresh can keep the last title, but cannot extend its lifetime.
+            if (
+              cached?.retryable &&
+              !cached.expired &&
+              !entry.expired &&
+              cached.settledAt !== null &&
+              Date.now() - cached.settledAt < freshMs &&
+              entries.get(key) === entry
+            ) {
+              entry.retryable = true
+              entry.settledAt = cached.settledAt
+              return entry.value ?? null
+            }
           } else if (entries.get(key) === entry) {
             entry.settledAt = Date.now()
             entry.value = value
@@ -97,6 +139,7 @@ export function createHoverPreviewCache<T>({
             entries.delete(key)
             entries.set(key, entry)
             evictOldest(key)
+            notify(key)
           }
           return value
         },

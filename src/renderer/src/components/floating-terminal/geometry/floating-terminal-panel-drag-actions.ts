@@ -1,5 +1,5 @@
 import type { MouseEvent, PointerEvent } from 'react'
-import { isFloatingTerminalDragTarget } from './floating-terminal-panel-drag-target'
+import { getFloatingTerminalDragSurface } from './floating-terminal-panel-drag-target'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
 import type { FloatingTerminalPanelFocusReclaim } from '../focus/use-floating-terminal-panel-focus-reclaim'
 import type { FloatingTerminalPanelMaximize } from './use-floating-terminal-panel-maximize'
@@ -26,7 +26,8 @@ export function createFloatingTerminalPanelDragActions({
   toggleMaximized
 }: FloatingTerminalPanelDragActionsInput) {
   const handleDragStart = (event: PointerEvent<HTMLDivElement>): void => {
-    if (maximized || event.button !== 0 || !isFloatingTerminalDragTarget(event.target)) {
+    const surface = getFloatingTerminalDragSurface(event.target)
+    if (maximized || event.button !== 0 || !surface) {
       return
     }
     focusPanelForShortcuts()
@@ -37,11 +38,16 @@ export function createFloatingTerminalPanelDragActions({
       bounds,
       moved: false
     }
-    event.currentTarget.setPointerCapture(event.pointerId)
+    surface.setPointerCapture(event.pointerId)
   }
   const handleDragMove = (event: PointerEvent<HTMLDivElement>): void => {
     const drag = dragRef.current
     if (!drag || drag.pointerId !== event.pointerId) {
+      return
+    }
+    // A release while the panel was closed never reached this frame; end that drag instead of following the pointer.
+    if (event.buttons === 0) {
+      handleDragEnd(event)
       return
     }
     const dx = event.clientX - drag.startX
@@ -67,7 +73,7 @@ export function createFloatingTerminalPanelDragActions({
     dragRef.current = null
   }
   const handleTitlebarDoubleClick = (event: MouseEvent<HTMLDivElement>): void => {
-    if (event.button !== 0 || !isFloatingTerminalDragTarget(event.target)) {
+    if (event.button !== 0 || !getFloatingTerminalDragSurface(event.target)) {
       return
     }
     event.preventDefault()

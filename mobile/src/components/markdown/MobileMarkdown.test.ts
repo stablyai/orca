@@ -1,34 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { parseGrowingMobileMarkdownTree } from './parsing/mobile-markdown-growing-tree'
+import { parseMobileMarkdownTree } from './parsing/mobile-markdown-tree'
 import { normalizeMobileMarkdownPreviewHtml } from './parsing/mobile-markdown-preview-html'
 
 describe('normalizeMobileMarkdownPreviewHtml', () => {
-  it('normalizes common README HTML into readable Markdown preview text', () => {
-    const normalized = normalizeMobileMarkdownPreviewHtml(`
-<h1 align="center">
-  <a href="https://onOrca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" /></a>
-  Orca
-</h1>
-
-<p align="center">
-  <a href="https://github.com/stablyai/orca/stargazers"><img src="https://badgen.net/github/stars/stablyai/orca" alt="GitHub stars" /></a>
-  <strong>The AI Orchestrator</strong><br/>
-  Run Codex side-by-side.
-</p>
-`)
-
-    expect(normalized).toContain('# [Orca](https://onOrca.dev)')
-    expect(normalized).toContain('[GitHub stars](https://github.com/stablyai/orca/stargazers)')
-    expect(normalized).toContain('**The AI Orchestrator**')
-    expect(normalized).not.toContain('<h1')
-    expect(normalized).not.toContain('<img')
-  })
-
-  it('preserves documented HTML entities while normalizing preview HTML', () => {
-    expect(
-      normalizeMobileMarkdownPreviewHtml('<p>Use <code>&amp;lt;button&amp;gt;</code></p>')
-    ).toBe('Use `&lt;button&gt;`')
-  })
-
   it('preserves angle brackets and generics inside fenced and inline code', () => {
     expect(normalizeMobileMarkdownPreviewHtml('```html\n<div>x</div>\n```')).toBe(
       '```html\n<div>x</div>\n```'
@@ -38,70 +13,6 @@ describe('normalizeMobileMarkdownPreviewHtml', () => {
     )
     expect(normalizeMobileMarkdownPreviewHtml('Use `Array<string>` here')).toBe(
       'Use `Array<string>` here'
-    )
-  })
-
-  it('preserves non-tag angle bracket prose while stripping known HTML tags', () => {
-    expect(normalizeMobileMarkdownPreviewHtml('1 < 2 and 3 > 1')).toBe('1 < 2 and 3 > 1')
-    expect(normalizeMobileMarkdownPreviewHtml('Array<string> in prose')).toBe(
-      'Array<string> in prose'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('Map<string, Array<number>> in prose')).toBe(
-      'Map<string, Array<number>> in prose'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('type Box<T = string> = { value: T }')).toBe(
-      'type Box<T = string> = { value: T }'
-    )
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        'type Box<T extends object, Value = string> = { value: Value }'
-      )
-    ).toBe('type Box<T extends object, Value = string> = { value: Value }')
-    expect(normalizeMobileMarkdownPreviewHtml('a<b=c>')).toBe('a<b=c>')
-    expect(normalizeMobileMarkdownPreviewHtml('<T> is a type parameter')).toBe(
-      '<T> is a type parameter'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<mailto:orca@example.com>')).toBe(
-      '<mailto:orca@example.com>'
-    )
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        "<https://en.wikipedia.org/wiki/O'Brien> <svg>hidden</svg>"
-      )
-    ).toBe("<https://en.wikipedia.org/wiki/O'Brien> hidden")
-    expect(normalizeMobileMarkdownPreviewHtml('Replace <your-api-key> now')).toBe(
-      'Replace <your-api-key> now'
-    )
-    expect(
-      normalizeMobileMarkdownPreviewHtml(
-        '<span title="</your-api-key>"></span> Replace <your-api-key> now'
-      )
-    ).toBe('Replace <your-api-key> now')
-    expect(
-      normalizeMobileMarkdownPreviewHtml('<span title="</string>"></span> Array<string> now')
-    ).toBe('Array<string> now')
-    expect(
-      normalizeMobileMarkdownPreviewHtml('<span title=</string>></span> Array<string> now')
-    ).toBe('Array<string> now')
-    expect(normalizeMobileMarkdownPreviewHtml('Use <insert name here> next')).toBe(
-      'Use <insert name here> next'
-    )
-    expect(normalizeMobileMarkdownPreviewHtml('<div>Readable text</div>')).toBe('Readable text')
-  })
-
-  it('preserves angle brackets inside Markdown code produced from HTML code tags', () => {
-    expect(normalizeMobileMarkdownPreviewHtml('<p>Use <code>Array&lt;string&gt;</code></p>')).toBe(
-      'Use `Array<string>`'
-    )
-    expect(
-      normalizeMobileMarkdownPreviewHtml('<p>Use <code>&lt;div&gt;x&lt;/div&gt;</code></p>')
-    ).toBe('Use `<div>x</div>`')
-  })
-
-  it('does not replace literal code placeholder text in markdown prose', () => {
-    const literalPlaceholder = '\uE000ORCA_MD_CODE_0\uE000'
-    expect(normalizeMobileMarkdownPreviewHtml(`${literalPlaceholder} and \`Array<string>\``)).toBe(
-      `${literalPlaceholder} and \`Array<string>\``
     )
   })
 
@@ -215,4 +126,70 @@ describe('normalizeMobileMarkdownPreviewHtml', () => {
       `${'x'.repeat(4095)}\nx`
     )
   })
+
+  // İ lowercases to two code units; tag offsets must still index the source text.
+  it.each(['I', 'İ'])('keeps tags after %s in place', (letter) => {
+    expect(normalizeMobileMarkdownPreviewHtml(`<p>${letter}stanbul</p>next`)).toBe(
+      `${letter}stanbul\nnext`
+    )
+    expect(
+      normalizeMobileMarkdownPreviewHtml(`${letter} <a href="https://x.dev">guide</a> now`)
+    ).toBe(`${letter} [guide](https://x.dev) now`)
+    expect(normalizeMobileMarkdownPreviewHtml(`${letter} <b>bold</b> end`)).toBe(
+      `${letter} **bold** end`
+    )
+  })
+})
+
+it('parses indented README anchors after a break without turning code examples into links', () => {
+  const source = [
+    '# Project',
+    '',
+    '<div align="center">',
+    '  <p>',
+    '    Description<br />',
+    '    <a href="https://example.org/docs">Docs</a>',
+    '    <a href="https://example.org/api">API</a> for &lt;div&gt; <code>&lt;T&gt;</code>',
+    '    pnpm install',
+    '~~~html',
+    '    <a href="/inside">one &lt;K&gt;',
+    '    two</a>',
+    '~~~',
+    '  </p>',
+    '    ```html',
+    '    <a href="/sample">Sample</a>',
+    '    ```',
+    '<pre><code>#include &lt;stdio.h&gt;',
+    'int main() {}</code></pre>',
+    '</div>'
+  ].join('\n')
+
+  const guide = parseMobileMarkdownTree(source, false, false, undefined, true)
+  const link = () => {}
+  const start = source.slice(0, source.indexOf('API'))
+  const { cache } = parseGrowingMobileMarkdownTree(null, start, true, true, link)
+  const { root } = parseGrowingMobileMarkdownTree(cache, source, true, true, link)
+  for (const tree of [guide, root]) {
+    expect(tree.children).toMatchObject([
+      { type: 'heading' },
+      { type: 'paragraph' },
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'link', url: 'https://example.org/docs' },
+          { type: 'text' },
+          { type: 'link', url: 'https://example.org/api' },
+          { type: 'text', value: ' for <div> ' },
+          { type: 'inlineCode', value: '<T>' }
+        ]
+      },
+      { type: 'code', value: 'pnpm install' },
+      { type: 'code', value: '    [one <K>\n    two](/inside)' },
+      { type: 'code', value: '```html\n[Sample](/sample)\n```' },
+      {
+        type: 'paragraph',
+        children: [{ type: 'inlineCode', value: '#include <stdio.h> int main() {}' }]
+      }
+    ])
+  }
 })

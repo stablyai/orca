@@ -4,7 +4,7 @@ import { getLocalExecutionHostLabel } from '../../../../shared/execution-host/ex
 import { translateLocalExecutionHostLabel } from '../../runtime/hosts/display/execution-host-label'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-/** Which host a provider card or budget belongs to, and how to change it. */
+/** Which host a provider card belongs to, and how to change it. */
 export type ProviderHostScope = {
   label: string
   description: string
@@ -30,20 +30,6 @@ function providerHostScopeLabel(
     : translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
 }
 
-/** Accounts-pane scope while a remote server owns the roster (#8186). */
-export function getRemoteAccountsPaneScope(
-  serverName: string | null,
-  t: Translate = translate
-): ProviderHostScope {
-  return {
-    label: remoteServerScopeLabel(serverName, t),
-    description: t(
-      'auto.components.settings.AccountsPane.remoteScopeLocalAccountsKeptHostPicker',
-      'Accounts managed on this desktop are unchanged. Choose this computer in the Host menu at the top of Settings to view them.'
-    )
-  }
-}
-
 export function getProviderAccountScope(
   target: RuntimeClientTarget,
   serverName: string | null,
@@ -54,35 +40,12 @@ export function getProviderAccountScope(
     description:
       target.kind === 'environment'
         ? t(
-            'auto.components.settings.providerAccountScope.remoteServerCredentialsNewProjects',
-            'Credentials and account checks for this provider are owned by this remote server. To use another host, change Settings > Remote Orca Servers > New projects open on.'
+            'auto.components.settings.providerAccountScope.remoteServerCredentialsDefaultHost',
+            'Credentials and account checks for this provider are owned by this remote server. To use another host, change the default host in Settings > Remote Orca Servers.'
           )
         : t(
-            'auto.components.settings.providerAccountScope.localCredentialsNewProjects',
-            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change Settings > Remote Orca Servers > New projects open on.'
-          )
-  }
-}
-
-export function getProviderRateLimitScope(
-  target: RuntimeClientTarget,
-  serverName: string | null,
-  providerLabel: string,
-  t: Translate = translate
-): ProviderHostScope {
-  return {
-    label: providerHostScopeLabel(target, serverName, t),
-    description:
-      target.kind === 'environment'
-        ? t(
-            'auto.components.settings.providerAccountScope.remoteServerRateLimit',
-            '{{value0}} API budget is fetched from the CLI on this remote server. Choose another host in the Host menu at the top of Settings to see its budget.',
-            { value0: providerLabel }
-          )
-        : t(
-            'auto.components.settings.providerAccountScope.localRateLimit',
-            '{{value0}} API budget is fetched from the CLI on this desktop client. Choose a server in the Host menu at the top of Settings to see its budget.',
-            { value0: providerLabel }
+            'auto.components.settings.providerAccountScope.localCredentialsDefaultHost',
+            'Credentials and account checks for this provider are owned by this desktop client. To use a server, change the default host in Settings > Remote Orca Servers.'
           )
   }
 }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useReducer } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer } from 'react'
+import { recomputeOn } from '../../../../hooks/recompute-on'
 import {
   isTextBlock,
   type NativeChatMessage
@@ -13,6 +14,21 @@ export type MobileNativeChatMessageDetail = {
   load(id: string): Promise<void>
 }
 
+function indexMessages(messages: readonly NativeChatMessage[]) {
+  const byId = new Map<string, NativeChatMessage>()
+  for (const message of messages) {
+    byId.set(message.id, message)
+  }
+  // With duplicate IDs an earlier row can still own a pending read after a new winner arrives.
+  const originals = byId.size === messages.length ? null : new Set(messages)
+  return {
+    raw: (id: string) => byId.get(id),
+    has: (message: NativeChatMessage) => originals?.has(message) ?? byId.get(message.id) === message
+  }
+}
+
+const NO_MESSAGES = indexMessages([])
+
 /** Substitute the original raw row; image, skill and tool preparation then run once as usual. */
 export function useMobileNativeChatMessageDetail(
   messages: NativeChatMessage[],
@@ -21,34 +37,44 @@ export function useMobileNativeChatMessageDetail(
   const client = source?.client,
     sessionId = source?.sessionId
   const cache = useMemo(
-    () => ({
-      live: true,
-      raw: new Set<NativeChatMessage>(),
-      entries: new Map<NativeChatMessage, NativeChatMessage>()
-    }),
+    () =>
+      recomputeOn([client, sessionId], () => ({
+        live: true,
+        has: NO_MESSAGES.has,
+        entries: new Map<NativeChatMessage, NativeChatMessage>()
+      })),
     [client, sessionId]
+  )
+  const enabled = source !== null
+  const { raw, has } = useMemo(
+    () => (enabled ? indexMessages(messages) : NO_MESSAGES),
+    [enabled, messages]
   )
   const [revision, refresh] = useReducer((revision: number) => revision + 1, 0)
   useEffect(() => {
     cache.live = true
     return () => {
       cache.live = false
+      cache.has = NO_MESSAGES.has
       cache.entries.clear()
     }
   }, [cache])
   useEffect(() => {
-    cache.raw = new Set(messages)
-    for (const raw of cache.entries.keys()) {
-      if (!cache.raw.has(raw)) {
-        cache.entries.delete(raw)
+    cache.has = has
+    for (const original of cache.entries.keys()) {
+      if (!has(original)) {
+        cache.entries.delete(original)
       }
     }
-  }, [cache, messages])
-  const byId = useMemo(() => new Map(messages.map((message) => [message.id, message])), [messages])
-  const raw = (id: string): NativeChatMessage | undefined => byId.get(id)
+  }, [cache, has])
   return {
     messages: useMemo(
-      () => messages.map((message) => cache.entries.get(message) ?? message),
+      () =>
+        recomputeOn([revision], () =>
+          cache.entries.size === 0
+            ? messages
+            : messages.map((message) => cache.entries.get(message) ?? message)
+        ),
       [cache, messages, revision]
     ),
     detail:
@@ -77,11 +103,38 @@ export function useMobileNativeChatMessageDetail(
               if (!projected?.blocks.some(isTextBlock)) {
                 throw new Error('Message unavailable')
               }
-              if (cache.live && cache.raw.has(original)) {
+              if (cache.live && cache.has(original)) {
                 cache.entries.set(original, projected)
                 refresh()
               }
             }
           }
   }
+}
+
+export function useMobileNativeChatDetailSource(
+  itemSource: MobileNativeChatVisualSource | null,
+  detail: MobileNativeChatMessageDetail | null
+) {
+  const committedDetail = useMemo(
+    () => recomputeOn([itemSource?.client, itemSource?.sessionId], () => ({ current: detail })),
+    [itemSource?.client, itemSource?.sessionId]
+  )
+  useLayoutEffect(() => {
+    committedDetail.current = detail
+  }, [committedDetail, detail])
+  const load = useCallback(
+    async (id: string) => {
+      if (!committedDetail.current) {
+        throw new Error('Message unavailable')
+      }
+      await committedDetail.current.load(id)
+    },
+    [committedDetail]
+  )
+  return useMemo(
+    () =>
+      itemSource ? { ...itemSource, messageDetail: detail ? { ...detail, load } : null } : null,
+    [itemSource, detail, load]
+  )
 }
