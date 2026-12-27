@@ -363,8 +363,6 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   mergedInto?: string
   /** Presentation only: the earlier rows this one stands for (`mergedInto` it), newest first. */
   mergedEvents?: readonly NativeChatMessage[]
-  /** Presentation only: it merges into a newer row once the turn between them has faded out. */
-  mergesAway?: true
 } & NativeChatBotMessageCardFields
 
 /** Split reasoning and its answer share the provider's row identity. */

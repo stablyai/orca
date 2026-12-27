@@ -9,16 +9,12 @@ import { agentMessageSessionWorker } from '../../../agent-session/view/messages/
 import { rowDrawsNothing } from '../../../bots/items/bot-item-note-runs'
 import { nativeChatTurnBarRows } from '../turns/native-chat-turn-grouping'
 
-type QuietRows = { rows: ReadonlySet<number>; turns: ReadonlySet<string> }
-
 export type NativeChatEventPlanInput = {
   turnKeys: readonly (string | undefined)[]
   /** The chat's own workers, which tell an update's Dispatch; Started rows name theirs. */
   workers: readonly OrchestrationSessionWorker[]
   /** What the surface leaves out: a quiet turn's rows and its bar. */
-  quiet?: QuietRows
-  /** Of those, what still fades out: rows that merge across it stay drawn meanwhile (`mergesAway`). */
-  fading?: QuietRows
+  quiet?: { rows: ReadonlySet<number>; turns: ReadonlySet<string> }
   /** A turn that draws its diff or opened pull requests after its last row. */
   turnEndsDrawing?: (turnKey: string) => boolean
   separatesEvents?: (message: NativeChatMessage) => boolean
@@ -73,7 +69,7 @@ export function mergedRunFailures(message: NativeChatMessage): MergedRunFailure[
 /** Same length and order as `messages`, so per-row facts (`turnKeys`) still line up. */
 export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
   messages: T,
-  { turnKeys, workers, quiet, fading, turnEndsDrawing, separatesEvents }: NativeChatEventPlanInput
+  { turnKeys, workers, quiet, turnEndsDrawing, separatesEvents }: NativeChatEventPlanInput
 ): T | NativeChatMessage[] {
   const bars = nativeChatTurnBarRows(messages, turnKeys)
   const lastRowByTurn = new Map<string, number>()
@@ -83,9 +79,6 @@ export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
     }
   })
   const runs: number[][] = []
-  // The rows a fading turn still parts from the newer row they merge into.
-  const parted = new Set<number>()
-  let crossed = false
   let run: number[] = []
   let subject: string | null = null
   const settle = (): void => {
@@ -94,32 +87,22 @@ export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
     }
     run = []
     subject = null
-    crossed = false
   }
   messages.forEach((message, index) => {
     const turnKey = turnKeys[index]
-    const left = turnKey !== undefined && quiet?.turns.has(turnKey) === true
-    const bar = turnKey === undefined || left ? undefined : bars.get(turnKey)
-    const fadingBar = left && fading?.turns.has(turnKey) ? bars.get(turnKey) : undefined
-    crossed ||= fadingBar?.index === index && fadingBar.above
+    const bar = turnKey === undefined || quiet?.turns.has(turnKey) ? undefined : bars.get(turnKey)
     const barHere = bar?.index === index
     if (barHere && bar.above) {
       settle()
     }
     if (separatesEvents?.(message)) {
       settle()
-    } else if (quiet?.rows.has(index)) {
-      crossed ||= fading?.rows.has(index) === true && !rowDrawsNothing(message)
-    } else if (!rowDrawsNothing(message)) {
+    } else if (!quiet?.rows.has(index) && !rowDrawsNothing(message)) {
       const about = eventSubject(message, workers)
       if (about === null || about !== subject) {
         settle()
       }
       if (about !== null) {
-        if (crossed && run.length > 0) {
-          parted.add(run.at(-1)!)
-        }
-        crossed = false
         run.push(index)
         subject = about
         // A run that went is never drawn inside a later row, which only lists tries that couldn't start.
@@ -128,7 +111,6 @@ export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
         }
       }
     }
-    crossed ||= fadingBar?.index === index && !fadingBar.above
     if (
       (barHere && !bar.above) ||
       (turnKey !== undefined &&
@@ -148,15 +130,8 @@ export function nativeChatEventPlan<T extends readonly NativeChatMessage[]>(
     const survivor = messages[newest]!
     const earlier = indexes.slice(0, -1).map((index) => messages[index]!)
     out[newest] = { ...survivor, mergedEvents: earlier.toReversed() }
-    let from = 0
-    for (const [at, index] of indexes.slice(0, -1).entries()) {
-      if (parted.has(index)) {
-        const stood = at > from ? { mergedEvents: earlier.slice(from, at).toReversed() } : {}
-        out[index] = { ...messages[index]!, ...stood, mergesAway: true }
-        from = at + 1
-      } else {
-        out[index] = { ...messages[index]!, mergedInto: survivor.id }
-      }
+    for (const index of indexes.slice(0, -1)) {
+      out[index] = { ...messages[index]!, mergedInto: survivor.id }
     }
   }
   return out

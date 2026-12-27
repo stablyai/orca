@@ -35,8 +35,6 @@ export type BotChatSlotFields = {
   botUpdateKey?: string
   /** A fold taking the place of its lone first row, which fades out over it. */
   replacesRow?: boolean
-  /** How many rows will join this fold above and below its own once what fades is gone. */
-  makesRoom?: { above: number; below: number }
 }
 
 function failedWorker(
@@ -173,6 +171,13 @@ export function isHiddenBotRequestMail(
   return ids.length > 0 && ids.every((id) => foldedRequestMail?.has(id))
 }
 
+function dispatchOf(
+  message: NativeChatMessage,
+  workers: readonly OrchestrationSessionWorker[]
+): string | undefined {
+  return message.agentStartDispatchId ?? agentMessageSessionWorker(message, workers)?.dispatchId
+}
+
 /** Whether only its fading bar keeps this row from being an update. */
 function fadesToUpdate(
   slot: NativeChatTranscriptSlot,
@@ -223,19 +228,15 @@ export function nativeChatBotChatFolds(
       return
     }
     const kept = run.find(({ slot }) => slot.updates) ?? run[0]
+    // One worker's rows merge into the newest, which is no fold.
+    const aboutOneWorker =
+      new Set(run.map(({ slot }) => dispatchOf(slot.message, workers) ?? slot.message.id)).size ===
+      1
     for (const { at, slot } of run) {
       if (at !== kept?.at) {
         // Without a fold's key, so the fold that takes it in keeps its own.
         result[at] = { ...slot, botUpdateKey: undefined, leaving: 'row' }
-      } else if (slot.updates) {
-        const room = { above: 0, below: 0 }
-        for (const other of run) {
-          if (other.at !== at) {
-            room[other.at < at ? 'above' : 'below'] += other.slot.updates?.length ?? 1
-          }
-        }
-        result[at] = { ...slot, makesRoom: room }
-      } else {
+      } else if (!slot.updates && !aboutOneWorker) {
         const rows = run.map((member) => member.slot)
         result[at] = { ...foldSlot(rows, typography), replacesRow: true }
       }
@@ -265,12 +266,7 @@ export function nativeChatBotChatFolds(
       draw(foldSlot(members, typography), true)
     } else if (members.length === 1) {
       const sole = members[0]!
-      draw(
-        sole.message.mergesAway
-          ? { ...sole, leaving: 'row' }
-          : { ...sole, botUpdateKey: oldestId(sole.message) },
-        true
-      )
+      draw({ ...sole, botUpdateKey: oldestId(sole.message) }, true)
     }
     members = []
   }
@@ -292,10 +288,9 @@ export function nativeChatBotChatFolds(
     }
     flush()
     if (!unfoldBotUpdates && fadesToUpdate(slot, workers, timedAnchors, resolvedAskMessageIds)) {
-      // Mail a request card shows, or a newer row takes in, only stood here for its bar.
-      const goes =
-        slot.message.mergesAway || isHiddenBotRequestMail(slot.message, foldedRequestMail)
-      draw(goes ? { ...slot, leaving: 'row' } : { ...slot, botUpdateKey: slot.message.id }, true)
+      // Mail a request card shows only stood here for its bar.
+      const covered = isHiddenBotRequestMail(slot.message, foldedRequestMail)
+      draw(covered ? { ...slot, leaving: 'row' } : slot, true)
     } else {
       draw(slot, false)
     }
