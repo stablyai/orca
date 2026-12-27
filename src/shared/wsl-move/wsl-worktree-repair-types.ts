@@ -56,15 +56,19 @@ export type WslDriveProjectWorktreeRepairRequest = {
 /** Git 2.31 added `worktree repair`'s backlink inference, which a link from the other side needs. */
 const WORKTREE_REPAIR_MIN = [2, 31] as const
 
-/** The version from `git --version` when it is older than 2.31; null when new enough or unknown. */
-export function gitTooOldForWorktreeRepair(versionOutput: string): string | null {
+export const gitTooOldForWorktreeRepair = (versionOutput: string): string | null =>
+  gitVersionOlderThan(versionOutput, WORKTREE_REPAIR_MIN)
+
+/** The version from `git --version` when it is older than `min`; null when new enough or unknown. */
+export function gitVersionOlderThan(
+  versionOutput: string,
+  min: readonly [major: number, minor: number]
+): string | null {
   const match = /git version (\d+)\.(\d+)(\S*)/.exec(versionOutput)
   if (!match) {
     return null
   }
   const [major, minor] = [Number(match[1]), Number(match[2])]
-  const old =
-    major < WORKTREE_REPAIR_MIN[0] ||
-    (major === WORKTREE_REPAIR_MIN[0] && minor < WORKTREE_REPAIR_MIN[1])
+  const old = major < min[0] || (major === min[0] && minor < min[1])
   return old ? `${match[1]}.${match[2]}${match[3]}` : null
 }

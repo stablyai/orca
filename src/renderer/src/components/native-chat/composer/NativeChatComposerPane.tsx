@@ -115,7 +115,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       : [targetPtyId !== null, targetPtyId === null || !canSend || inputOwnedByCard]
     const attachDisabled =
       disabled ||
-      (structuredTransport?.runtime === 'remote' && structuredTransport.sessionPending === true)
+      (structuredTransport?.runtime === 'remote' &&
+        structuredTransport.sessionPending === true &&
+        !structuredTransport.attachmentStagingScope)
 
     const { picker, orcaCommands, sideChat, sideChatOpening, sideChatSent } =
       useNativeChatComposerCommandPicker({
