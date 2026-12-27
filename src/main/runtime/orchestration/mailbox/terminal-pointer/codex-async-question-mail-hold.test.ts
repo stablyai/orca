@@ -159,7 +159,7 @@ async function codexRestoredAsDone(shown: string) {
     getAgentStatusSnapshotForPane: (paneKey) => (paneKey === PANE_KEY ? [savedRow] : [])
   })
   vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   insertDirectRunMessage(db, createBoundRun(db, 'Codex restored as done').id, 'Worker finished')
   runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
   runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
