@@ -103,12 +103,12 @@ export async function botOwnSkillFolders(home: string): Promise<string[]> {
   return (await ownSkillEntries(home, await realpath(home))).map((skill) => skill.folder)
 }
 
+export type BotOwnSkillText = Pick<ScannedSkill, 'name' | 'description'> & { body: string }
+
 /** What each of skills/'s own skills says, for a run without tools; an unreadable one is left out. */
-export async function botOwnSkillTexts(
-  home: string
-): Promise<{ name: string; description: string; body: string }[]> {
+export async function botOwnSkillTexts(home: string): Promise<BotOwnSkillText[]> {
   const skills = await ownSkillEntries(home, await realpath(home))
-  const texts: { name: string; description: string; body: string }[] = []
+  const texts: BotOwnSkillText[] = []
   for (const { name, description, skillFile } of skills) {
     const text = await readCapped(skillFile)
     // Checked again after the read: a link put there meanwhile could be any file.

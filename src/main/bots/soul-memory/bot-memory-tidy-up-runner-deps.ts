@@ -8,7 +8,6 @@ import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
 import type { BotMemoryRecord } from './bot-memory-record'
 import type { BotSalvageStore } from './bot-memory-salvage-store'
 import type { TidyUpChat, TidyUpMemoryFile } from './bot-memory-tidy-up'
-import type { BotOwnSkillText } from './bot-memory-tidy-up-skills'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
 import type { BotTurnWatch } from '../runs/bot-run-turn-watch'
 import type { UnsettledBotSessions } from '../chats/bot-unsettled-sessions'
@@ -31,8 +30,8 @@ export type BotTidyUpRunnerDeps = {
   salvage?: Pick<BotSalvageStore, 'recordMoved'>
   /** The files in the bot's memory/ folder, the archive among them, as far as the prompt reads. */
   memoryFiles: (folder: string) => Promise<TidyUpMemoryFile[]>
-  /** The bot's own skills, never one a link reaches. */
-  ownSkills: (folder: string) => Promise<BotOwnSkillText[]>
+  /** The text of the bot's own skills, never one a link reaches. */
+  ownSkills: (folder: string) => Promise<string>
   homeFolder: (bot: Bot) => string
   sessions: Pick<BotAutomationSessions, 'startConversation' | 'release'>
   watchTurns: () => Promise<BotTurnWatch>

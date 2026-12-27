@@ -19,6 +19,6 @@ export async function readTidyUpHome(
     ? await reads.read(deps.ownerNames?.().catch(() => []) ?? Promise.resolve([]))
     : []
   // Ops add no lines, so only the whole-file prompt shows skills; a failed read never fails the run.
-  const skills = pilot ? [] : await reads.read(deps.ownSkills(folder).catch(() => []))
+  const skills = pilot ? '' : await reads.read(deps.ownSkills(folder).catch(() => ''))
   return { memory, files, skills, pilot, names }
 }

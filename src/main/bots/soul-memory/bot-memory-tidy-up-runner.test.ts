@@ -66,7 +66,7 @@ function rig(count: number) {
     memory: { change: unused, history: async () => [] },
     fs: files(async () => ''),
     memoryFiles: async () => [],
-    ownSkills: async () => [],
+    ownSkills: async () => '',
     homeFolder: (bot) => `/homes/${bot.id}`,
     sessions: {
       startConversation: async (_bot, input) => {

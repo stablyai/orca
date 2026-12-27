@@ -4,7 +4,6 @@ import { applyBotMemoryChange } from '../../../shared/bot-memory-lines'
 import { memorySnapshot } from './bot-memory-ops'
 import { type TidyUpChat, type TidyUpMemoryFile, tidyUpPrompt } from './bot-memory-tidy-up'
 import { applyTidyUpDraft, applyTidyUpOps } from './bot-memory-tidy-up-apply'
-import type { BotOwnSkillText } from './bot-memory-tidy-up-skills'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { statusMigrationPlan } from './bot-memory-status-migration'
 
@@ -17,7 +16,7 @@ const CHATS_SECTION_MARKER =
 export function tidyUpFormat(input: {
   memory: string
   files: readonly TidyUpMemoryFile[]
-  skills: readonly BotOwnSkillText[]
+  skills: string
   chats: readonly TidyUpChat[]
   today: string
   pilot: boolean
@@ -59,10 +58,11 @@ export async function prepareTidyUpFormat(
   }
 ): Promise<ReturnType<typeof tidyUpFormat>> {
   const { stripChats, ...rest } = input
-  const format = tidyUpFormat(rest)
   if (!stripChats) {
-    return format
+    return tidyUpFormat(rest)
   }
+  rest.skills = await stripChats(rest.skills)
+  const format = tidyUpFormat(rest)
   // Compute the exact chats-section offset with empty chats so neither MEMORY.md nor chat text can spoof it.
   const emptyPrompt = tidyUpFormat({ ...rest, chats: [] }).prompt
   const markerAt = emptyPrompt.lastIndexOf(CHATS_SECTION_MARKER)

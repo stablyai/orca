@@ -17,9 +17,12 @@ import {
   agentSessionAttachmentStoreRoot,
   withoutAgentSessionAttachmentUploads
 } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
-import { withoutExpiredAttachmentReferences } from './bot-chat-attachment-references'
+import {
+  withoutExpiredAttachmentReferences,
+  withoutExpiredAttachmentReferencesInText
+} from './bot-chat-attachment-references'
 import { ownerChatLines, type TidyUpChat } from './bot-memory-tidy-up'
-import { tidyUpFormat } from './bot-memory-tidy-up-format'
+import { prepareTidyUpFormat, tidyUpFormat } from './bot-memory-tidy-up-format'
 
 const { checkHook } = vi.hoisted(
   (): { checkHook: { wrap: null | ((run: () => Promise<boolean>) => Promise<boolean>) } } => ({
@@ -158,7 +161,7 @@ describe('a Tidy-up prompt from chats naming a swept upload', () => {
         tidyUpFormat({
           memory: '# Memory\n',
           files: [],
-          skills: [],
+          skills: '',
           chats: input,
           today: '2026-12-03',
           pilot
@@ -170,6 +173,19 @@ describe('a Tidy-up prompt from chats naming a swept upload', () => {
       expect(prompt).toContain('Remember /x: @"release notes.txt"')
       expect(prompt).toContain(join(root, KEPT, 'logo.png'))
       expect([...claim(prompt).referenced]).toEqual([KEPT])
+
+      const skills = `| Skill notes: Uses @"${join(root, SWEPT, 'style.md')}" and ${join(root, KEPT, 'logo.png')}`
+      const withSkill = await prepareTidyUpFormat({
+        memory: '',
+        files: [],
+        skills: pilot ? '' : skills,
+        chats,
+        today: '2026-12-03',
+        pilot,
+        stripChats: (text) => withoutExpiredAttachmentReferencesInText(root, text)
+      })
+      expect(withSkill.prompt.includes('| Skill notes: Uses @"style.md" and ')).toBe(!pilot)
+      expect([...claim(withSkill.prompt).referenced]).toEqual([KEPT])
     }
   )
 })

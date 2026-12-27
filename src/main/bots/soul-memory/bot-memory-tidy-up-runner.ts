@@ -246,7 +246,7 @@ export class BotTidyUpRunner {
       }
       const activeReads = reads
       const stripChats = this.deps.stripExpiredAttachments
-      // Strip expired upload paths only from the budgeted chats section so MEMORY.md stays verbatim.
+      // Strip expired upload paths only from the budgeted skills and chats so MEMORY.md stays verbatim.
       const format = await prepareTidyUpFormat({
         memory,
         files,
