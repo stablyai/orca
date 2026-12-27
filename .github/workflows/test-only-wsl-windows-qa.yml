@@ -51,6 +51,116 @@ jobs:
           name: git-links-round1
           path: qa-out/r1
           retention-days: 3
+  mainpack:
+    needs: [plan, server]
+    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[mainpack]') && needs.server.result == 'success' }}
+    strategy:
+      matrix:
+        name: [pk-main]
+    name: ${{ matrix.name }}
+    runs-on: windows-2025
+    timeout-minutes: 240
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      ORCA_BACKGROUND_LAUNCH: '1'
+      ORCA_CI_MAIN_SOURCEMAPS: '0'
+      QA_NAME: ${{ matrix.name }}
+      QA_OUT: ${{ github.workspace }}\qa-out
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - run: git config --global checkout.workers 0
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ fromJson(needs.plan.outputs.runs)[0].sha }}
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: test-only/wsl-windows-qa
+          path: qa-harness
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        timeout-minutes: 12
+        run: ./qa-harness/qa/distros.ps1
+      - uses: ./.github/actions/setup-pnpm
+      - id: node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - name: Install
+        shell: bash
+        run: |
+          set -e
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run --if-present build:packages
+      - uses: ./.github/actions/prepare-windows-package-rust
+      - name: Build what goes into the package
+        shell: bash
+        run: |
+          set -e
+          pnpm run build:wsl-guest
+          pnpm run build:cli
+          pnpm run build:native
+          pnpm run build:electron-vite:parallel
+          pnpm run build:web-from-renderer
+          (cd mobile && pnpm install --frozen-lockfile)
+          node config/scripts/build/mobile-web-app/build-mobile-web-app-bundle.mjs
+      - uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.node.outputs.node-version }}
+          persist-native-cache: 'false'
+      - uses: actions/download-artifact@v8
+        with:
+          name: server-${{ fromJson(needs.plan.outputs.runs)[0].name }}
+          path: out/orcad-template
+      - name: Package the unpacked app, unsigned
+        shell: bash
+        env:
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+        run: |
+          pack() { pnpm exec electron-builder --config config/electron-builder.config.cjs --dir --publish never; }
+          if pack; then echo "PACKED with the server files"; else
+            echo "PACKING with one server target failed; packed without it, server files copied in afterwards"
+            mv out/orcad-template "$RUNNER_TEMP/tpl"; rm -rf dist; set -e; pack; cp -r "$RUNNER_TEMP/tpl" dist/win-unpacked/resources/orcad-template
+          fi
+          ls dist/win-unpacked dist/win-unpacked/resources | head -60
+      - name: Round 1
+        id: r1
+        if: ${{ !cancelled() }}
+        timeout-minutes: 60
+        run: ./qa-harness/qa/round.ps1 1
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r1.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.name }}-round1
+          path: qa-out/r1
+          retention-days: 3
+      - name: Round 2
+        id: r2
+        if: ${{ !cancelled() && steps.r1.outputs.stop != 'true' }}
+        timeout-minutes: 60
+        run: ./qa-harness/qa/round.ps1 2
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r2.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.name }}-round2
+          path: qa-out/r2
+          retention-days: 3
+      - name: Round 3
+        id: r3
+        if: ${{ !cancelled() && steps.r2.outputs.stop != 'true' }}
+        timeout-minutes: 60
+        run: ./qa-harness/qa/round.ps1 3
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && steps.r3.outputs.ran == 'true' }}
+        with:
+          name: ${{ matrix.name }}-round3
+          path: qa-out/r3
+          retention-days: 3
   packaged:
     if: contains(github.event.head_commit.message, '[packaged')
     strategy:
