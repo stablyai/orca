@@ -33,6 +33,7 @@ import {
   deliverLarkTopicTurn,
   openOrReuseLarkContainer
 } from './lark-topic-turn'
+import { answerLarkByTyping } from './lark-typed-answer'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
 
@@ -102,6 +103,7 @@ export class LarkBridge {
     this.turnUi.clearAccount()
     this.turns.clear()
     clearLarkTopicState()
+    this.deps.getRouter().promptCards.clear()
     this.ackReactions.forget()
     this.drainer.stop()
   }
@@ -134,11 +136,26 @@ export class LarkBridge {
     asLarkAsker(event, this.deps.getClient(event.appId))
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
-  dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
+  dispatchInbound = (routed: LarkRoutedMessage): Promise<void> =>
+    this.dispatch(routed).catch((error: unknown) => this.failed(routed, error))
+
+  answeredByTyping = (routed: LarkRoutedMessage): Promise<boolean> => {
+    const client = larkClientForInstallation(this.deps, routed.app)
+    if (!client) {
+      return Promise.resolve(false)
+    }
+    return answerLarkByTyping({
+      routed,
+      client,
+      seam: this.deps.seam(),
+      host: this.deps.host(),
+      router: this.deps.getRouter()
+    }).catch((error: unknown) => this.failed(routed, error))
+  }
+
+  private failed(routed: LarkRoutedMessage, error: unknown): Promise<never> {
     const clear = (appId: string, ids: string[]) => this.ackReactions.clear(appId, ids)
-    return this.dispatch(routed).catch((err: unknown) =>
-      reportLarkDispatchFailure(this.deps, clear, routed, err)
-    )
+    return reportLarkDispatchFailure(this.deps, clear, routed, error)
   }
 
   private async dispatch(routed: LarkRoutedMessage): Promise<void> {

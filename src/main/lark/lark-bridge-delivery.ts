@@ -167,7 +167,7 @@ export async function deliverLarkMessage(
   msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   options: LarkSendOptions = {}
-): Promise<{ messageId: string }> {
+): Promise<{ messageId: string; createTime?: string }> {
   const { replyToMessageId, latestMessageId } = target
   if (!replyToMessageId) {
     return client.sendMessage({
@@ -231,7 +231,13 @@ export async function openLarkGroupThread(
     replyInThreadDisabled,
     routed.app.appId,
     routed.event.chatId
-  )
+  ).catch((error: unknown) => {
+    // The message still starts; its saved answer goes out once the quota pause ends.
+    if (!isLarkQuotaExceededError(error)) {
+      throw error
+    }
+    return { messageId: '', threadId: undefined }
+  })
   const threadId = routed.event.threadId ?? res.threadId ?? routed.event.messageId
   const statusMessageId = res.messageId || undefined
   // Patch the initial card immediately when the platform minted a distinct threadId so Stop matches at t=0.
@@ -295,7 +301,7 @@ export async function reportLarkDispatchFailure(
   clearAckReaction: (appId: string, messageIds: string[]) => Promise<void>,
   routed: LarkRoutedMessage,
   error: unknown
-): Promise<void> {
+): Promise<never> {
   const client = larkClientForInstallation(deps, routed.app)
   if (client) {
     const { appId } = routed.app

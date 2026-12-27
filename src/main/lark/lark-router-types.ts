@@ -36,7 +36,11 @@ export type LarkPendingPrompt = {
   promptId: string
   kind: 'approval' | 'question'
   title: string | LarkCardText
+  /** Kept on the card once words typed here answer it: "1, 3" means nothing without the list. */
+  asked?: string
   openMessageId: string
+  /** Lark's own time for the card, in ms. */
+  sentAt?: string
   chatId?: string
   isGroup?: boolean
   /** Its answer reaches the chat as a message. */
@@ -52,6 +56,8 @@ export type LarkRouterDeps = {
   asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
   /** Whether an event that came late is for a message recalled since. */
   isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
+  /** Asked before a message takes anything along: whether it answered a question. */
+  answeredByTyping?: (routed: LarkRoutedMessage) => Promise<boolean>
   /** REST client accessor for live normal-group chat-mode verification on regex matches. */
   getClient?: (appId: string) => LarkChatModeClient | null
   /** Confirms a group chat is a normal group (not a topic group) before firing a regex trigger. */

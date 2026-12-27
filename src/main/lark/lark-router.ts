@@ -170,8 +170,10 @@ export class LarkRouter {
     hasAttachments: boolean
   ): Promise<void> {
     const { onUnaskedMessage } = this.deps
-    // Each app sees other open_ids, so a mention of the bot's other app is told by its name.
-    const names = botLarkApps(bot).map((each) => each.botName)
+    // Each app sees other open_ids, so only a mention of the bot's other app is told by its name.
+    const names = botLarkApps(bot)
+      .filter((each) => each.appId !== app.appId || !app.botOpenId)
+      .map((each) => each.botName)
     if (
       !onUnaskedMessage ||
       (!text && !hasAttachments) ||
@@ -224,7 +226,7 @@ export class LarkRouter {
       live.inbound
     )
     if (!larkStillBound(this.deps, live)) {
-      return decision.kind === 'admit' ? decision.restoreTeammateContext() : undefined
+      return
     }
     if (decision.kind === 'notice') {
       if ((await this.deps.sendNotice(live.app, event, decision.text)) === false) {
@@ -256,11 +258,10 @@ export class LarkRouter {
       return
     }
     if ((await this.deps.isMessageGone?.(event)) || !larkStillBound(this.deps, live)) {
-      decision.restoreTeammateContext()
       return
     }
     try {
-      await this.deps.onAuthorizedMessage({
+      const routed: LarkRoutedMessage = {
         app: live.app,
         bot: live.bot,
         ...(event.writtenFor
@@ -283,9 +284,16 @@ export class LarkRouter {
         ...(thread
           ? { existingThreadId: thread.threadId, existingRootMessageId: thread.rootMessageId }
           : {}),
-        teammateContext: decision.teammateContext,
+        teammateContext: [],
         ...(onQueued ? { onQueued } : {})
-      })
+      }
+      if (!(await this.deps.answeredByTyping?.(routed))) {
+        if (!larkStillBound(this.deps, live)) {
+          return
+        }
+        routed.teammateContext = decision.takeTeammateContext()
+        await this.deps.onAuthorizedMessage(routed)
+      }
     } catch (error) {
       decision.restoreTeammateContext()
       throw error

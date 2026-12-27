@@ -21,6 +21,7 @@ import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { isConsentDesktop } from './agent-cli-consent-desktop'
 import { agentCliConsentOwner } from '../../../host-runtime-capabilities'
+import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import {
   prepareAgentCliConsent,
   readAgentCliConsent
@@ -85,7 +86,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: AgentCliAutoPlanParams,
     handler: async (_params, { runtime }) => {
       const fence = captureAgentCliPolicy()
-      return (await runtime.agentCliAutoUpdate().get()).autoPlan(fence)
+      return (await agentCliAutoUpdate(runtime).get()).autoPlan(fence)
     }
   }),
   defineMethod({
@@ -96,7 +97,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: AgentCliAutoRunParams,
     handler: async (params, { runtime }) => {
       const fence = captureAgentCliPolicy()
-      return (await runtime.agentCliAutoUpdate().get()).autoRun(params, fence)
+      return (await agentCliAutoUpdate(runtime).get()).autoRun(params, fence)
     }
   }),
   defineMethod({
@@ -107,7 +108,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: null,
     handler: async (_params, context) => {
       consentOwner(context)
-      return (await context.runtime.agentCliAutoUpdate().get()).receipts()
+      return (await agentCliAutoUpdate(context.runtime).get()).receipts()
     }
   }),
   defineMethod({
@@ -117,7 +118,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoResultParams,
     handler: async (params, { runtime }) =>
-      (await runtime.agentCliAutoUpdate().get()).autoResult(params.requestId)
+      (await agentCliAutoUpdate(runtime).get()).autoResult(params.requestId)
   }),
   defineMethod({
     name: 'agentCliUpdate.check',
