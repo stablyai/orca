@@ -22,7 +22,6 @@ import { BOT_REQUEST_UNREAD_NOTE } from './bot-request-pending-view'
 import {
   botRequestOriginLabel,
   commandOriginLine,
-  keptAnswersNext,
   type BotRequestCommandOrigin
 } from './bot-request-origin'
 
@@ -247,10 +246,6 @@ export function botRequestSentNext(record: BotRequestRecord, questionLinked = fa
   const bot = record.toBotName
   if (record.purpose === 'status') {
     return `${bot} has this as information; nothing comes back.`
-  }
-  const kept = keptAnswersNext(record)
-  if (kept) {
-    return `${bot} has it in its mail. ${kept} ${BOT_REQUEST_UNREAD_NOTE}`
   }
   if (record.group) {
     return record.purpose === 'question'
