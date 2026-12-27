@@ -122,12 +122,12 @@ describe('worker dock activity verdict', () => {
       return [dock.identities[0], dock.rows[0]].map((row) => [row?.state, row?.paused])
     }
 
-    recordPersistentWorkerPause(db, id, 1)
+    recordPersistentWorkerPause(db, id, 1, 'rest')
     expect(read()).toEqual([
       ['idle', undefined],
       ['idle', undefined]
     ])
-    recordPersistentWorkerPause(db, id, 2)
+    recordPersistentWorkerPause(db, id, 2, 'rest')
     expect(read()).toEqual([
       ['idle', true],
       ['idle', true]

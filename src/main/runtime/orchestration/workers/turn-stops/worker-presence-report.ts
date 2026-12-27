@@ -13,6 +13,7 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import {
   clearPersistentWorkerIdle,
+  isAcceptedPauseRest,
   isDeclaredIdleRest,
   recordPersistentWorkerPause
 } from '../../db/worker-presence/persistent-worker-store'
@@ -125,6 +126,13 @@ export function observeWorker(
   // A rest proves its turn ran, though a missed hook may have hidden the turn's start.
   if (target.kind === 'local' && !isWorkerStartRest(rest.reason)) {
     confirmUnknownWorkerStart(db, dispatchId)
+  }
+  // A restart or rebind can see an accepted pause again under a new fence: it is the same rest.
+  if (
+    rest.reason === 'finished' &&
+    isAcceptedPauseRest(db, dispatchId, observation.legacyStopKey)
+  ) {
+    return false
   }
   const next = nextWorkerPresence(current, {
     presence: awaitsAPerson(rest.reason) ? 'prompt' : 'resting',
@@ -253,7 +261,7 @@ function reconcileWorkerReport(
     // Decided without its pause record, this rest would never be tried again.
     runLifecycleWriteTransaction(db.db, 'accept_worker_pause', () => {
       writeWorkerPresence(db, dispatchId, decided(undefined))
-      recordPersistentWorkerPause(db, dispatchId, row.generation)
+      recordPersistentWorkerPause(db, dispatchId, row.generation, rest.legacyStopKey)
       clearPersistentWorkerIdle(db, dispatchId)
     })
     // The pane already reads done, so an open dock needs telling that the rest is a pause.

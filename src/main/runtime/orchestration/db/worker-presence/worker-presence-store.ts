@@ -53,6 +53,16 @@ CREATE TRIGGER IF NOT EXISTS trg_dispatch_contexts_delete_persistent_worker_paus
 BEGIN
   DELETE FROM persistent_worker_pauses WHERE dispatch_id = OLD.id;
 END;
+-- Which rest that was, so seeing it again under a new process is not news.
+CREATE TABLE IF NOT EXISTS persistent_worker_pause_rests (
+  dispatch_id  TEXT PRIMARY KEY,
+  rest_key     TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS trg_dispatch_contexts_delete_persistent_worker_pause_rest
+  AFTER DELETE ON dispatch_contexts
+BEGIN
+  DELETE FROM persistent_worker_pause_rests WHERE dispatch_id = OLD.id;
+END;
 `
 
 export type WorkerPresence = 'working' | 'resting' | 'prompt' | 'gone'

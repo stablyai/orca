@@ -70,11 +70,28 @@ export function persistentWorkerPausedSql(id: string): string {
     WHERE p.dispatch_id = ${id} AND w.presence = 'resting' AND w.generation = p.generation)`
 }
 
-/** The rest, by presence generation, that was accepted as a pause. */
+/** Whether the worker still rests in the accepted pause `restKey` names. */
+export function isAcceptedPauseRest(
+  db: OrchestrationDb,
+  dispatchId: string,
+  restKey: string
+): boolean {
+  return (
+    db.db
+      .prepare(
+        `SELECT 1 FROM persistent_worker_pause_rests r
+          WHERE r.dispatch_id = ? AND r.rest_key = ? AND ${persistentWorkerPausedSql('r.dispatch_id')}`
+      )
+      .get(dispatchId, restKey) !== undefined
+  )
+}
+
+/** The rest, by presence generation and turn key, that was accepted as a pause. */
 export function recordPersistentWorkerPause(
   db: OrchestrationDb,
   dispatchId: string,
-  generation: number
+  generation: number,
+  restKey: string
 ): void {
   db.db
     .prepare(
@@ -82,4 +99,10 @@ export function recordPersistentWorkerPause(
          ON CONFLICT(dispatch_id) DO UPDATE SET generation = excluded.generation`
     )
     .run(dispatchId, generation)
+  db.db
+    .prepare(
+      `INSERT INTO persistent_worker_pause_rests (dispatch_id, rest_key) VALUES (?, ?)
+         ON CONFLICT(dispatch_id) DO UPDATE SET rest_key = excluded.rest_key`
+    )
+    .run(dispatchId, restKey)
 }
