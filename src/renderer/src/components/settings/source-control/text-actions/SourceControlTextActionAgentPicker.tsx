@@ -132,7 +132,7 @@ const TextActionPicker = memo(
       props.remoteEnvironmentId && props.hostDisabledTuiAgents !== undefined
         ? props.hostDisabledTuiAgents
         : settings?.disabledTuiAgents
-    const legacy = props.remoteEnvironmentId ? undefined : settings?.commitMessageAi
+    const legacy = discoveryCatalog === 'host' ? undefined : settings?.commitMessageAi
     const repoAi = props.repoAi
     const catalogEntries = useMemo(() => {
       const inheritedChoices = { ...source.modelOverridesByOperation }
