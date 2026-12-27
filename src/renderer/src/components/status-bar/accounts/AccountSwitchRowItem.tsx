@@ -12,21 +12,6 @@ const USAGE_LIST_CELLS_CLASS =
 
 const ADDRESS = /^(\S+)(@\S+)$/
 
-/** An address runs onto a second line only at the @. */
-function wrappingName(label: string): React.ReactNode {
-  const parts = ADDRESS.exec(label)
-  return parts ? (
-    <>
-      {parts[1]}
-      {/* Why inline: spoken-name code puts a space around an element whose display it cannot read. */}
-      <wbr className="whitespace-normal" style={{ display: 'inline' }} />
-      {parts[2]}
-    </>
-  ) : (
-    label
-  )
-}
-
 export function AccountSwitchRowItem({
   label,
   detail,
@@ -57,6 +42,8 @@ export function AccountSwitchRowItem({
 }): React.JSX.Element {
   const inSurface = useUsageReadingSurface()
   const inUsageList = useContext(UsageListContext) !== null
+  // An address runs onto a second line only at the @.
+  const address = inUsageList ? ADDRESS.exec(label) : null
   const shownDetail = inUsageList ? note : detail
   const fullName = detail ? `${label}\n${detail}` : label
   const [keyboardFocused, setKeyboardFocused] = useState(false)
@@ -118,12 +105,19 @@ export function AccountSwitchRowItem({
                 inUsageList
                   ? 'line-clamp-2 text-ellipsis wrap-anywhere @max-[440px]:line-clamp-none'
                   : 'truncate',
-                inUsageList &&
-                  ADDRESS.test(label) &&
-                  'whitespace-nowrap @max-[440px]:whitespace-normal'
+                address && 'whitespace-nowrap @max-[440px]:whitespace-normal'
               )}
             >
-              {inUsageList ? wrappingName(label) : label}
+              {address ? (
+                <>
+                  {address[1]}
+                  {/* Why inline: spoken-name code puts a space around an element whose display it cannot read. */}
+                  <wbr className="whitespace-normal" style={{ display: 'inline' }} />
+                  {address[2]}
+                </>
+              ) : (
+                label
+              )}
             </span>
             {shownDetail ? (
               <span

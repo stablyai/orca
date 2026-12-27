@@ -136,26 +136,30 @@ export function UsageLimitLines({
             : formatResetsInCaption(resetsAt, now, intlLocale, t)
         const dimmed = isUsageDimmed(usedPercent, blocker !== undefined, !summary)
         const isFable = fableColumn === true && section.window === limits.fableWeekly
-        return (
+        const line = (
+          <UsageLimitLine
+            key={section.label}
+            label={labels[index]}
+            widest={widest}
+            reading={formatUsageReading(limits, section, display, t, reason)}
+            caption={caption}
+            resetsIn={formatLocalizedResetDuration(resetsAt, now, intlLocale)}
+            place={!inRow ? 'line' : isFable ? 'fable' : 'main'}
+            usedPercent={usedPercent}
+            display={display}
+            dimmed={dimmed}
+            summary={summary}
+          />
+        )
+        return isFable && !limits.weekly ? (
           <Fragment key={section.label}>
-            {isFable && !limits.weekly ? (
-              <span aria-hidden className="col-start-1 self-center justify-self-end">
-                {week}
-              </span>
-            ) : null}
-            <UsageLimitLine
-              label={labels[index]}
-              widest={widest}
-              reading={formatUsageReading(limits, section, display, t, reason)}
-              caption={caption}
-              resetsIn={formatLocalizedResetDuration(resetsAt, now, intlLocale)}
-              place={!inRow ? 'line' : isFable ? 'fable' : 'main'}
-              usedPercent={usedPercent}
-              display={display}
-              dimmed={dimmed}
-              summary={summary}
-            />
+            <span aria-hidden className="col-start-1 self-center justify-self-end">
+              {week}
+            </span>
+            {line}
           </Fragment>
+        ) : (
+          line
         )
       })}
     </div>
