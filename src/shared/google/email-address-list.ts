@@ -143,6 +143,11 @@ export function splitAddresses(header: string | undefined): string[] {
   return entries.map((entry) => entry.trim()).filter((entry) => !scan(entry).blank)
 }
 
+/** Whether a bare address entry has a `:` outside a quoted string. */
+function hasUnquotedColon(text: string): boolean {
+  return text.replace(/"(?:[^"\\]|\\.)*"/g, '').includes(':')
+}
+
 /**
  * One mailbox's real address, lowercased: inside its last `<...>`, else the bare address. Never
  * from the display name, so `"boss@x.com" <eve@x.com>` is eve@x.com.
@@ -154,8 +159,17 @@ export function mailboxAddress(entry: string): string | null {
   }
   // A group name splitAddresses kept (`"a@b": x@y;`) prefixes it; an obsolete route (`<@relay:a@x.com>`) its hops.
   const raw = lastAngle ?? outside.replace(/;\s*$/, '')
-  const address = raw
-    .slice(raw.lastIndexOf(':') + 1)
+  const colon = raw.lastIndexOf(':')
+  const keptName =
+    lastAngle === null &&
+    colon !== -1 &&
+    /^\s*"(?:[^"\\]|\\.)*"\s*$/.test(raw.slice(0, colon))
+  // A colon after a bare address (`a@x.com Team: b@x.com;`, `a@x.com:`) is malformed: reading past
+  // it would drop a mailbox, and keeping it lets the address regex match a trailing colon.
+  if (lastAngle === null && !keptName && hasUnquotedColon(raw)) {
+    return null
+  }
+  const address = (lastAngle !== null || keptName ? raw.slice(colon + 1) : raw)
     .trim()
     .toLowerCase()
   return /^[^\s@]+@[^\s@"]+$/.test(address) ? address : null
