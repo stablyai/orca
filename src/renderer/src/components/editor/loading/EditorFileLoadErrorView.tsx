@@ -64,12 +64,14 @@ function useIsOnHostWithUnmovedProjects(worktreeId: string | undefined): boolean
 
 // Leave close to the tab strip: this view also serves synthetic conflict rows and cannot enforce pin, shared-reference or unsaved-change rules.
 export function EditorFileLoadErrorView({
+  title,
   message,
   code,
   worktreeId,
   onRetry,
   onHostStarted
 }: {
+  title?: string
   message: string
   code?: string
   /** The file's workspace; a stopped or still-connecting WSL host there gets its notice instead of this error. */
@@ -104,7 +106,7 @@ export function EditorFileLoadErrorView({
         <AlertCircle className="mt-0.5 size-4 flex-shrink-0 text-destructive" />
         <div className="min-w-0">
           <div className="font-medium text-foreground">
-            {t('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
+            {title ?? t('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
           </div>
           {isUntilMoved ? (
             <div className="mt-1 [overflow-wrap:anywhere]">{sourceChangedLine(t).text}</div>

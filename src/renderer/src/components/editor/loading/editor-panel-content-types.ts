@@ -24,6 +24,8 @@ export const WORKTREE_HOST_UNRESOLVED_ERROR =
   "The host couldn't find this file's workspace. It may have been removed, or the host may not know about it yet. Retry, or close this tab from the tab strip."
 
 export type ReloadContentOptions = {
+  /** Retry the HEAD comparison without rereading the edit tab's file. */
+  changesDiff?: boolean
   wakeWslDistro?: boolean
   /** Skip a file that is no longer failed, such as one already reloaded when its host answered. */
   onlyIfFailed?: boolean
