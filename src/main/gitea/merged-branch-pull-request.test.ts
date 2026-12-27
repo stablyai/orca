@@ -356,7 +356,11 @@ it('falls back to scanning pages when a recently updated closed unmerged PR prec
   )
   readHead.mockResolvedValue(NEW_HEAD)
 
-  expect(await getGiteaPullRequestForBranchOrThrow('/repo', 'feature')).toMatchObject({
+  expect(
+    await getGiteaPullRequestForBranchOrThrow('/repo', 'feature', null, null, {
+      creationBaseBranch: 'main'
+    })
+  ).toMatchObject({
     number: 31,
     state: 'open'
   })
