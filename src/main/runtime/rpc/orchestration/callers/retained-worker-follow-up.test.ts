@@ -173,15 +173,17 @@ describe('follow-up custody for retained worker chats', () => {
       }
     }
     Object.assign(hostRef.current!, { captureAgentStartDestination: () => null }, surfaces)
-    vi.spyOn(h.runtime, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
-    vi.spyOn(h.runtime, 'validateOrchestrationAgentLauncher').mockReturnValue()
-    vi.spyOn(h.runtime, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
+    vi.spyOn(h.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(worktree)
+    vi.spyOn(h.runtime.parts.workers, 'validateOrchestrationAgentLauncher').mockReturnValue()
+    vi.spyOn(h.runtime.parts.chatHost, 'getStructuredAgentSessionCreateSupport').mockResolvedValue({
       supported: true
     })
-    vi.spyOn(h.runtime, 'publishStructuredAgentSessionTab').mockImplementation(async (input) => {
-      recordCustody()
-      visible.add(input.sessionId)
-    })
+    vi.spyOn(h.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+      async (input) => {
+        recordCustody()
+        visible.add(input.sessionId)
+      }
+    )
     runId = idOf(
       resultOf(
         await h.dispatch(
@@ -252,7 +254,7 @@ describe('follow-up custody for retained worker chats', () => {
   it('stores a competing send on the follow-up that published the tab first', async () => {
     const entered = Promise.withResolvers<void>()
     const workspace = Promise.withResolvers<typeof worktree>()
-    vi.mocked(h.runtime.showManagedTerminalWorkspace)
+    vi.mocked(h.runtime.parts.catalog.showManagedTerminalWorkspace)
       .mockResolvedValueOnce(worktree)
       .mockImplementationOnce(() => {
         entered.resolve()

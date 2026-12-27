@@ -102,11 +102,10 @@ export function holdOpening(
   exits: string[]
 ) {
   if (scenario === 'drag during stop') {
-    const controller = runtime['ptyController']!
+    const controller = runtime.parts.ptyHost.ptyController!
     const stop = controller.stopAndWait!
     const { tabId, leafId } = parsePaneKey(pane.paneKey)!
-    const failed = vi.fn(runtime['observeWorkerTerminalExit'].bind(runtime))
-    runtime['observeWorkerTerminalExit'] = failed
+    const failed = vi.spyOn(runtime.parts.workers, 'failActiveDispatchOnExit')
     let drag: Promise<string | null> | undefined
     controller.stopAndWait = (...args) => {
       drag = runtime.pendingPaneMove(pane.pty.worktreeId, tabId, leafId, pane.pty.ptyId)
@@ -123,7 +122,7 @@ export function holdOpening(
   }
   const opening = Promise.withResolvers<string>()
   const { worktreeId, ptyId } = pane.pty
-  const started = runtime['startPaneWith'](
+  const started = runtime.parts.restoredPanes.startPaneWith(
     { worktreeId, ...parsePaneKey(pane.paneKey)! },
     () => opening.promise,
     (id) => id
@@ -134,7 +133,7 @@ export function holdOpening(
     expect(exits).toEqual([])
     const dispatch = runtime.paneRestartDispatchId(pane.paneKey)
     if (dispatch) {
-      expect(runtime['terminalWorkerRestartResume'].isHeld(dispatch)).toBe(false)
+      expect(runtime.parts.recovery.terminalWorkerRestartResume.isHeld(dispatch)).toBe(false)
     }
     await started
   }
@@ -168,16 +167,16 @@ export function restartMover(
       lock.exec('BEGIN EXCLUSIVE')
       db.onClose(() => lock.close())
     }
-    runtime['_orchestrationDb'] = null
-    runtime['orchestrationDatabase']['startedServices'] = false
+    runtime.parts.orchestration.orchestrationDatabase.current = null
+    runtime.parts.orchestration.orchestrationDatabase['startedServices'] = false
     db.onClose(() => {
-      const opened = runtime['_orchestrationDb']
+      const opened = runtime.parts.orchestration.orchestrationDatabase.current
       if (opened && opened !== db) {
-        void runtime['orchestrationDatabase']['checkpoints']?.stop()
+        void runtime.parts.orchestration.orchestrationDatabase['checkpoints']?.stop()
         opened.close()
       }
     })
-    runtime['orchestrationDbPath'] = vi.fn(() => file)
+    runtime.parts.orchestration.orchestrationDbPath = vi.fn(() => file)
   }
   const mover = new AutomaticPaneMover({
     paneRestartDispatchId: (key) => runtime.paneRestartDispatchId(key),
@@ -207,10 +206,13 @@ export function expectRestartDatabase(
     expect(heldBeforeExit).toBe(expected === 'continued' && !scenario.startsWith('opens '))
   }
   if (scenario === 'cold empty' || scenario === 'no file' || scenario === 'locked file') {
-    expect(runtime['orchestrationDbPath']).not.toHaveBeenCalled()
-    expect(runtime['_orchestrationDb']).toBeNull()
+    expect(runtime.parts.orchestration.orchestrationDbPath).not.toHaveBeenCalled()
+    expect(runtime.parts.orchestration.orchestrationDatabase.current).toBeNull()
   } else if (expected === 'continued') {
-    const assignment = runtime['_orchestrationDb']?.dispatches.getDispatchContextById(dispatchId)
+    const assignment =
+      runtime.parts.orchestration.orchestrationDatabase.current?.dispatches.getDispatchContextById(
+        dispatchId
+      )
     const afterExit = scenario === 'opens after stop' || scenario === 'opens at spawn'
     expect(assignment?.status).toBe('dispatched')
     expect(assignment?.process_incarnation).toBe(

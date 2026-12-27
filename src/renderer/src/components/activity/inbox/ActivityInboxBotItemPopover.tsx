@@ -39,9 +39,9 @@ import {
 
 // Toasts and the dictation pill render outside the React tree, and item rows handle their own toggle/switch on click.
 // Nested menus/dialogs/pickers inside BotItemView are React descendants, so Radix DismissableLayer keeps them open.
-// Under Unreads, closing on pointerdown can end windowing and remount the pressed row before its click.
+// Closing on pointerdown can drop an answered row or end windowing, moving the pressed row before its click.
 const KEEP_OPEN_OUTSIDE_SELECTOR =
-  '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls], [data-activity-inbox-scroll="unread"] [data-activity-inbox-key]'
+  '[data-sonner-toaster], [data-dictation-pill], [data-activity-inbox-item-row], [data-activity-inbox-item-row-controls], [data-activity-inbox-scroll] [data-activity-inbox-key]'
 
 const NESTED_HOVER_CARD_SELECTOR = '[data-slot="hover-card-content"][data-inside-popover]'
 

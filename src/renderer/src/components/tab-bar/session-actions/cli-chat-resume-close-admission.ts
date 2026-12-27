@@ -23,8 +23,8 @@ import {
   isWorkerTaskOpenRefusal,
   siblingPaneHasUnsettledWorkerDispatch,
   workerTaskOpenToastMessage
-} from './cli-chat-resume-worker-guard'
-import { agentSessionWriteFailureText } from '../../native-chat/messages/notices/agent-session-write-notice-text'
+} from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
+import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { agentSessionRefusalFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { cliChatResumeClosingPaneKeys } from './cli-chat-resume-close-terminal'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'

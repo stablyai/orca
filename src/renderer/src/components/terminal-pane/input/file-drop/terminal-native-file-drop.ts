@@ -5,6 +5,7 @@ import { stageClientFilesForAgent } from '@/runtime/files/imports/agent-file-sta
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { hasControlByte } from '../../../../../../shared/shell/launch/startup-command-submission'
+import type { TerminalTargetShell } from '../../../../../../shared/shell/launch/shell-path-quoting'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../../../shared/file-access/wsl-paths'
 import { layoutContainsLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
@@ -17,10 +18,7 @@ import {
   type captureTerminalDropTarget,
   getCurrentTerminalDropTransport
 } from './terminal-drop-target'
-import {
-  getTerminalTargetShellForWorktreePath,
-  resolveTerminalDropTargetShell
-} from './terminal-drop-shell'
+import { resolveTerminalDropTargetShell } from './terminal-drop-shell'
 import { writeTerminalDropPathsToCapturedTarget } from './terminal-drop-path-writer'
 import { showTerminalDropWriteFailure } from './terminal-drop-write-failure'
 import type { captureTerminalDropTransportOwner } from './terminal-drop-transport-owner'
@@ -49,6 +47,15 @@ export async function deliverNativeTerminalFileDrop(
     worktreePath,
     localWslDrop
   } = args
+  const targetShell = resolveTerminalDropTargetShell({
+    runtimeEnvironmentId: owner?.runtimeEnvironmentId,
+    worktreePath,
+    connectionId: owner?.connectionId,
+    worktreeId,
+    tabId,
+    leafId: pane.leafId,
+    transport: dropTarget.transport
+  })
   if (owner?.runtimeEnvironmentId) {
     await uploadRuntimeDropPaths({
       dataPaths,
@@ -61,7 +68,8 @@ export async function deliverNativeTerminalFileDrop(
       worktreeId,
       worktreePath,
       ...owner,
-      runtimeEnvironmentId: owner.runtimeEnvironmentId
+      runtimeEnvironmentId: owner.runtimeEnvironmentId,
+      targetShell
     })
     return
   }
@@ -76,11 +84,6 @@ export async function deliverNativeTerminalFileDrop(
     )
     return
   }
-  const targetShell = resolveTerminalDropTargetShell({
-    activeRuntimeEnvironmentId: null,
-    worktreePath,
-    connectionId
-  })
   const isRemote = connectionId !== null
 
   if (!isRemote) {
@@ -134,9 +137,9 @@ async function uploadRuntimeDropPaths(
   args: NativeDropFlowArgs & {
     runtimeEnvironmentId: string
     worktreeId: string
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
-  const targetShell = getTerminalTargetShellForWorktreePath(args.worktreePath)
   const pending = toast.loading(
     translate(
       'auto.components.terminal.pane.terminal.drop.handler.uploadingFiles',
@@ -161,8 +164,7 @@ async function uploadRuntimeDropPaths(
     await pasteResolvedDropPaths({
       ...args,
       paths: staged.map(({ hostPath }) => hostPath),
-      uploaded: true,
-      targetShell
+      uploaded: true
     })
     reportTerminalDropUploadSkipsAndFailures(skipped, failed)
   } catch (err) {
@@ -175,7 +177,7 @@ async function uploadRuntimeDropPaths(
 async function pasteLocalDropPaths(
   args: NativeDropFlowArgs & {
     localWslDrop: LocalWslDropTarget | null
-    targetShell: 'posix' | 'windows'
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
   // Local WSL shells need distro-aware POSIX paths despite their Windows host.
@@ -214,7 +216,7 @@ async function pasteLocalDropPaths(
 async function uploadRemoteDropPaths(
   args: NativeDropFlowArgs & {
     connectionId: string
-    targetShell: 'posix' | 'windows'
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
   const pending = toast.loading(
@@ -260,7 +262,7 @@ async function pasteResolvedDropPaths(
     paths: string[]
     uploaded?: boolean
     previewPaths?: readonly string[]
-    targetShell: 'posix' | 'windows'
+    targetShell: TerminalTargetShell
   }
 ): Promise<void> {
   args.assertCurrent?.()

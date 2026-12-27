@@ -724,11 +724,29 @@
           }
         ]
       }
+    },
+    {
+      "files": ["src/shared/concurrency/**/*.ts"],
+      "excludeFiles": ["**/*.test.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["*", "!./*"],
+                "message": "Desktop, renderer and phone code share these helpers, so import only sibling files in this folder."
+              }
+            ]
+          }
+        ]
+      }
     }
   ],
   "ignorePatterns": [
     "src/main/acp/generated/acp-protocol.generated.ts",
     "src/shared/rpc-contract/rpc-params-catalog.generated.ts",
+    "src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts",
     "src/cli/skills/bundled-skill-guides.ts",
     "resources/plugins/declarative/*.mjs",
     "**/node_modules",

@@ -2018,6 +2018,25 @@ describe('InputHandler', () => {
       assert.equal(inputHandler.curAttrData.isUnderlineColorPalette(), false);
       assert.equal(inputHandler.curAttrData.isUnderlineColorDefault(), false);
     });
+    // Orca: a pending color costs no cell storage, yet applies whichever way its underline comes on.
+    it('keeps the color until an underline needs it', async () => {
+      const line = bufferService.buffer!.lines.get(0)!;
+      const styled = (x: number): (number | undefined)[] => {
+        const ext = extendedAttributes(line, x);
+        return [ext?.underlineStyle, ext?.underlineColor];
+      };
+      const red = Attributes.CM_P256 | 196;
+      await inputHandler.parseP('\x1b[58;5;196ma\x1b[4mb\x1b[24mc\x1b[4:3md\x1b[59me');
+      assert.equal(extendedAttributes(line, 0), undefined);
+      assert.deepEqual(styled(1), [UnderlineStyle.SINGLE, red]);
+      assert.equal(extendedAttributes(line, 2), undefined);
+      assert.deepEqual(styled(3), [UnderlineStyle.CURLY, red]);
+      assert.deepEqual(styled(4), [UnderlineStyle.CURLY, 0]);
+
+      await inputHandler.parseP('\r\x1b[0;58;5;196m\x1b7\x1b[0;4:2m\x1b8a\x1b[4mb');
+      assert.equal(extendedAttributes(line, 0), undefined);
+      assert.deepEqual(styled(1), [UnderlineStyle.SINGLE, red]);
+    });
     it('P256/RGB persistence', async () => {
       const cell = new CellData();
       await inputHandler.parseP('\x1b[4m');
@@ -2035,18 +2054,25 @@ describe('InputHandler', () => {
       assert.equal(cell.isUnderlineColorPalette(), true);
       assert.equal(cell.isUnderlineColorDefault(), false);
 
-      // Orca: the color outlives its underline, so SGR 58 also works when it comes before SGR 4.
       await inputHandler.parseP('\x1b[4:0m');
-      assert.equal(inputHandler.curAttrData.isUnderline(), 0);
-      assert.equal(inputHandler.curAttrData.getUnderlineColor(), 123);
-      assert.equal(inputHandler.curAttrData.getUnderlineColorMode(), Attributes.CM_P256);
+      assert.equal(inputHandler.curAttrData.getUnderlineColor(), inputHandler.curAttrData.getFgColor());
+      assert.equal(inputHandler.curAttrData.getUnderlineColorMode(), inputHandler.curAttrData.getFgColorMode());
+      assert.equal(inputHandler.curAttrData.isUnderlineColorRGB(), inputHandler.curAttrData.isFgRGB());
+      assert.equal(inputHandler.curAttrData.isUnderlineColorPalette(), inputHandler.curAttrData.isFgPalette());
+      assert.equal(inputHandler.curAttrData.isUnderlineColorDefault(), inputHandler.curAttrData.isFgDefault());
       await inputHandler.parseP('a');
       bufferService.buffer!.lines.get(0)!.loadCell(1, cell);
       assert.equal(cell.getUnderlineColor(), 123);
       assert.equal(cell.getUnderlineColorMode(), Attributes.CM_P256);
+      assert.equal(cell.isUnderlineColorRGB(), false);
+      assert.equal(cell.isUnderlineColorPalette(), true);
+      assert.equal(cell.isUnderlineColorDefault(), false);
       bufferService.buffer!.lines.get(0)!.loadCell(2, cell);
-      assert.equal(cell.isUnderline(), 0);
-      assert.equal(cell.getUnderlineColor(), 123);
+      assert.equal(cell.getUnderlineColor(), inputHandler.curAttrData.getFgColor());
+      assert.equal(cell.getUnderlineColorMode(), inputHandler.curAttrData.getFgColorMode());
+      assert.equal(cell.isUnderlineColorRGB(), inputHandler.curAttrData.isFgRGB());
+      assert.equal(cell.isUnderlineColorPalette(), inputHandler.curAttrData.isFgPalette());
+      assert.equal(cell.isUnderlineColorDefault(), inputHandler.curAttrData.isFgDefault());
 
       await inputHandler.parseP('\x1b[4m');
       await inputHandler.parseP('\x1b[58;2::1:2:3m');
@@ -2075,6 +2101,8 @@ describe('InputHandler', () => {
         extendedAttributes(bufferService.buffer!.lines.get(0)!, 0),
         extendedAttributes(bufferService.buffer!.lines.get(0)!, 1)
       );
+      // should not have written eAttr for pos 2 in the buffer
+      assert.equal(extendedAttributes(bufferService.buffer!.lines.get(0)!, 2), undefined);
       // eAttrs in buffer pos 1 and pos 3 must be different objs
       assert.notEqual(
         extendedAttributes(bufferService.buffer!.lines.get(0)!, 1),

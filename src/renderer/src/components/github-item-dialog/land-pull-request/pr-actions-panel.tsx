@@ -4,7 +4,7 @@ import { CircleDot, GitPullRequest, GitPullRequestClosed, LoaderCircle } from 'l
 import { toast } from 'sonner'
 import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { Button } from '@/components/ui/button'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -23,6 +23,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   getPullRequestMergeConfirmationTitle,
   getPullRequestMergeMethodLabel,
+  getPullRequestQueuedMessage,
   getPullRequestStateConfirmationTitle
 } from '@/components/github/pull-request-confirmation-copy'
 import { assertTaskPageGitHubDialogStateAuthority } from '@/components/task-page/github/mutations/task-page-github-dialog-state-authority'
@@ -229,15 +230,17 @@ export function PRActionsPanel({
         )
         return
       }
-      // Why: merge is confirmed here; hold 'merged' against search-lagged refetches.
-      assertTaskPageGitHubDialogStateAuthority({
-        repoId: item.repoId,
-        itemId: item.id,
-        state: 'merged',
-        sourceContext,
-        ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
-      })
-      applyStatePatch('merged')
+      if (!result.queued) {
+        // Why: merge is confirmed here; hold 'merged' against search-lagged refetches.
+        assertTaskPageGitHubDialogStateAuthority({
+          repoId: item.repoId,
+          itemId: item.id,
+          state: 'merged',
+          sourceContext,
+          ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug
+        })
+        applyStatePatch('merged')
+      }
       if (mergeTarget.kind === 'environment') {
         notifyWorkItemDetailsMutation(
           {
@@ -251,7 +254,11 @@ export function PRActionsPanel({
         )
       }
       useAppStore.getState().recordFeatureInteraction('github-tasks')
-      announce(t('auto.components.GitHubItemDialog.dbe5e2448e', 'Pull request merged'))
+      if (result.queued) {
+        toast.success(getPullRequestQueuedMessage())
+      } else {
+        announce(t('auto.components.GitHubItemDialog.dbe5e2448e', 'Pull request merged'))
+      }
     } catch (err) {
       toast.error(
         readIpcErrorDetail(err) ??

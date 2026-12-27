@@ -134,7 +134,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       ownerBotId && ownerHostId ? botRefKey({ hostId: ownerHostId, id: ownerBotId }) : undefined
     )
   }
-  useBotItemOpenRequest(group, openItem)
+  useBotItemOpenRequest(group, (uid, ownerBotId) => openItem(uid, ownerBotId))
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)

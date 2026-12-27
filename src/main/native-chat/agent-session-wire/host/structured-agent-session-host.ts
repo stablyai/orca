@@ -28,7 +28,10 @@ import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/str
 import { assessUpdateChats } from '../termination/structured-agent-session-update'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
+import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
+
 export class StructuredAgentSessionHost {
+  moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
     client: () => this.clientDelivery,
@@ -37,8 +40,7 @@ export class StructuredAgentSessionHost {
     workChanged: (id) => this.runtimeState.refreshActivity(id),
     deps: () => this.deps,
     now: () => this.now(),
-    observeRows: () =>
-      this.rewindCheckpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
+    observeRows: () => this.checkpoints.wrapObserveCommittedRows(this.deps.observeCommittedRows)
   })
   private readonly queued = wireQueuedMessages(this.sessions, () => this.mutationContext())
   // Journal publication renews idle activity.
@@ -69,7 +71,7 @@ export class StructuredAgentSessionHost {
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
   readonly eventRecovery: EventRecovery
   private readonly background: Background
-  private readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
+  private readonly checkpoints = createCheckpoints(() => this.collaborators())
   readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
@@ -77,7 +79,7 @@ export class StructuredAgentSessionHost {
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
-    deps.rewindCheckpoints = this.rewindCheckpoints
+    deps.rewindCheckpoints = this.checkpoints
     this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.background = new Background(
       deps,
@@ -104,12 +106,11 @@ export class StructuredAgentSessionHost {
       serialize: (sessionId, task) => this.serialize(sessionId, task),
       // Quit drains tracked starts before eviction so their children are stopped.
       trackStart: (start) => this.tasks.trackAttach(start),
-      startProviderChild: (id, submission) =>
-        claimAgent(this.attachContext(), id, submission.clientMessageId),
+      startProviderChild: (id, send) => claimAgent(this.attachContext(), id, send.clientMessageId),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       clientDelivery: this.clientDelivery,
-      captureTurnBaseline: this.rewindCheckpoints.captureTurnBaseline
+      captureTurnBaseline: this.checkpoints.captureTurnBaseline
     })
     this.startup = createStartupRecovery(deps, this.runtimeState.reconcileLeases, this.runtimeState)
     this.eventRecovery = new EventRecovery({
@@ -235,7 +236,7 @@ export class StructuredAgentSessionHost {
   stopDelivery = () => {
     this.clientDelivery.stopDelivery()
     ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
-    ;[this.usageLimitContinue, this.idleCompaction].forEach((background) => background.dispose())
+    ;[this.usageLimitContinue, this.idleCompaction, this.checkpoints].forEach((d) => d.dispose())
   }
 
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
@@ -259,6 +260,7 @@ export class StructuredAgentSessionHost {
     })
 
   send = this.conversationCommands.send
+  closeLostSend = this.conversationCommands.closeLostSend
 
   queuedMessageSend = this.queued.queuedMessageSend
   queuedMessagesSendAll = this.queued.queuedMessagesSendAll
@@ -282,8 +284,8 @@ export class StructuredAgentSessionHost {
   readOptions = this.mutations.readOptions
 
   rewind = this.mutations.rewind
-  checkRewindCheckpoint = this.rewindCheckpoints.checkRewindCheckpoint
-  deleteSessionCheckpoints = this.rewindCheckpoints.deleteSessionCheckpoints
+  checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
+  deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
 
   conversationCommand = this.conversationCommands.run
   readCommands = this.reads.readCommands

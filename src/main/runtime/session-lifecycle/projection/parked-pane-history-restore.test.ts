@@ -177,7 +177,7 @@ describe('parked terminal history restoration through the terminal host', () => 
       return { id, repoId: ws.repoId, path: ws.path, connectionId: ws.connectionId ?? null }
     }
 
-    Object.assign(runtime, {
+    Object.assign(runtime.parts.catalog, {
       resolveWorkspaceSelector: async (selector: string) => lookup(selector),
       resolveTerminalWorkspaceLaunchScope: async (selector: string) => {
         const ws = lookup(selector)
@@ -188,9 +188,10 @@ describe('parked terminal history restoration through the terminal host', () => 
         }
       },
       getResolvedWorktreeMap: async () =>
-        new Map(Object.keys(workspaces).map((id) => [id, lookup(id)])),
-      refreshPtyWorktreeRecordsFromController: async () => new Set(daemonSeededBySessionId.keys())
+        new Map(Object.keys(workspaces).map((id) => [id, lookup(id)]))
     })
+    runtime.parts.registry.refreshPtyWorktreeRecordsFromController = async () =>
+      new Set(daemonSeededBySessionId.keys())
 
     runtime.setPtyController({
       spawn: async (args) => {

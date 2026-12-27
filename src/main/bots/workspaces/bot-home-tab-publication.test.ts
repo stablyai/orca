@@ -71,7 +71,7 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
       setChatSession: vi.fn()
     }
   })
-  runtime.getOrchestrationDb = () => mail
+  runtime.parts.orchestration.getOrchestrationDb = () => mail
   const revision = {}
   const hostFields = {
     deps: {
@@ -104,7 +104,7 @@ function makeWindowlessHeadlessRig(workspaceSession?: Partial<WorkspaceSessionSt
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: structured session host stub modeling persisted visibility after restart.
   const host = hostFields as unknown as StructuredAgentSessionHost
   setStructuredAgentSessionHost(host)
-  runtime.ensureStructuredAgentSessionHost = vi.fn(async () => {})
+  runtime.parts.chatHost.ensureStructuredAgentSessionHost = vi.fn(async () => {})
   return { bot, mail, runtime }
 }
 

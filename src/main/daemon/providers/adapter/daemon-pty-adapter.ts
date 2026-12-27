@@ -167,6 +167,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
     this.parts.inspection.confirmForegroundProcess(id)
   confirmShellForeground = (id: string): Promise<boolean> =>
     this.parts.inspection.confirmShellForeground(id)
+  confirmMouseTrackingStale = (id: string): Promise<boolean> =>
+    this.parts.inspection.confirmMouseTrackingStale(id)
 
   // Which terminals there are
   hasPty = (id: string): boolean => this.parts.sessions.active.has(id)

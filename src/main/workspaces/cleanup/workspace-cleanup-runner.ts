@@ -277,13 +277,13 @@ export class WorkspaceCleanupRunner {
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
       const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
         removeWorkspacesForCleanup({
-          runtime: this.deps.runtime,
-          store: this.deps.store,
+          ...this.deps,
           globalRules: () => this.globalRules(),
           removals,
           now: () => Date.now(),
           readAutomationIndex: passAutomationIndex.read,
           expectedBranches: only?.expectedBranches,
+          unattended: !only && trigger !== 'run-now' && trigger !== 'cli',
           signal: this.abort.signal
         })
       )

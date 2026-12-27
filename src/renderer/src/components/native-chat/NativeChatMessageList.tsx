@@ -407,6 +407,7 @@ export function NativeChatMessageList({
             turnKeys={turnRows.turnKeys}
             inline={scope.inSheet}
           />
+          {scope.footer}
         </div>
       </NativeChatPullRequestChangeContext.Provider>
     </NativeChatBotHomeScope>

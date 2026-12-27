@@ -4,7 +4,7 @@ import {
   editorBufferIdOfView,
   type EditorBufferViewIndex
 } from '@/store/slices/editor/buffers/editor-buffer-views'
-import { canAutoSaveOpenFile } from './editor-autosave'
+import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 
 export type AutosaveSubscriberInputs = {
   openFiles: AppState['openFiles']

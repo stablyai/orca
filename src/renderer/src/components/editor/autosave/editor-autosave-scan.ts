@@ -6,9 +6,9 @@ import type {
   EditorSaveTrigger
 } from '../save/queue/editor-save-disk-precondition'
 import type { AutoSaveHolds } from './editor-autosave-holds'
-import { normalizeAutoSaveDelayMs } from './editor-autosave'
+import { normalizeAutoSaveDelayMs } from '@/lib/editor/autosave/editor-autosave'
 import { editorAutoSaveDueRecords } from './editor-autosave-due-records'
-import { releaseNonUtf8PausesWithoutDirtyTab } from './editor-non-utf8-autosave-pause'
+import { releaseNonUtf8PausesWithoutDirtyTab } from '@/lib/editor/autosave/editor-non-utf8-autosave-pause'
 
 export function clearScheduledEditorAutoSave(
   timers: Map<string, number>,

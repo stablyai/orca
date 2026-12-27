@@ -104,6 +104,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.ps',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: WorktreePsParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
@@ -159,6 +160,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.list',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: WorktreeListParams,
     handler: async (params, context) => {
       const pendingAtScan = snapshotPendingWorktreeRemovals()
@@ -177,6 +179,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.listRetiredNames',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeDetectedListParams,
     handler: async (params, { runtime }) => runtime.listRetiredWorktreeNames(params.repo)
   }),
@@ -184,6 +187,7 @@ export const WORKTREE_CATALOG_METHODS = [
     name: 'worktree.detectedList',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: { class: 'filtered', hostWindow: 'none' } },
     params: WorktreeDetectedListParams,
     handler: async (params, context) => {
       const removalReceipt = params.removalReceiptId

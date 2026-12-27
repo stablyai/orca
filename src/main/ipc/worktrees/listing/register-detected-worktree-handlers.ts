@@ -20,7 +20,10 @@ import {
   listDetectedWorktreesForCapturedRepo
 } from './detected-provider-listing'
 import { listHostQualifiedDetectedWorktrees } from './host-qualified-worktree-listing'
-import { findExactRepoOwner, isCapturedRepoCurrent } from './worktree-host-ownership'
+import {
+  findExactRepoOwner,
+  isCapturedRepoCurrent
+} from '../../../workspaces/catalog/worktree-host-ownership'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { withAbsenceReasons } from '../../../workspaces/removal/listing-absence-reasons'
 import { dropWorkspacesTheListingInvalidates } from '../../../persistence/restoring-sessions/invalid-workspace-layout-purge'

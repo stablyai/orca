@@ -33,6 +33,7 @@ it('still moves the Windows-drive workspaces of the other projects when it leave
   })
   const deps = {
     userDataPath,
+    checkDistro: async () => 'present',
     connectHost: async () => ({
       environmentId: 'wsl:Ubuntu',
       name: 'Ubuntu',

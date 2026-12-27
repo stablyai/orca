@@ -23,7 +23,7 @@ import {
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
 } from '../execution/source-control-generation-limits'
 import { runCodexProcessWithHomeLock } from '../execution/source-control-local-generation'
-import { managedGenerationBinary } from '../execution/managed-generation-binary'
+import { resolveGenerationBinary } from '../execution/managed-generation-binary'
 import {
   agentHostFailure,
   formatAgentCliFailureMessage
@@ -54,8 +54,10 @@ type DiscoverModelsLocalInput = {
   options: CommitMessageModelDiscoveryLocalOptions
   backslash: CommandTemplateBackslash
   spawnAgent: SpawnSourceControlAgent
-  /** Actual spawned command when it differs from the plan; missing binaries return a typed failure. */
-  binary?: string
+}
+
+function cliNotFoundError(spec: AgentModelProbeSpec): string {
+  return `${spec.modelDiscovery?.binary ?? spec.binary} not found on PATH. Install ${spec.label} to discover models.`
 }
 
 export async function discoverModelsLocal(
@@ -74,22 +76,20 @@ export async function discoverModelsLocal(
     return { success: false, error: planned.error }
   }
   // Chats and text tasks run Orca's copy of an agent the user hasn't installed (#53831); listing its models must too.
-  const managed = input.agentCommandOverride?.trim()
-    ? null
-    : await managedGenerationBinary(
-        input.agentId,
-        planned.plan,
-        {
-          kind: 'local',
-          cwd: input.options.cwd ?? '',
-          env: input.env,
-          wslDistro: input.options.wslDistro
-        },
-        // Discovery spawns with useCwdForNative: false and its host cache shares native results
-        // across workspaces; resolution must not depend on the workspace either.
-        false
-      )
-  const probe = managed === null ? input : { ...input, binary: managed }
+  const resolved = await resolveGenerationBinary({
+    agentId: input.agentId,
+    agentCommandOverride: input.agentCommandOverride,
+    plan: planned.plan,
+    target: {
+      kind: 'local',
+      cwd: input.options.cwd ?? '',
+      env: input.env,
+      wslDistro: input.options.wslDistro
+    },
+    // Discovery spawns with useCwdForNative: false and its host cache shares native results
+    // across workspaces; resolution must not depend on the workspace either.
+    useCwdForNative: false
+  })
   const env = mergeCommandEnvironment(
     input.env,
     planned.plan.env,
@@ -103,6 +103,9 @@ export async function discoverModelsLocal(
   ) {
     return { success: false, error: 'Claude models are listed again after its sign-in renews.' }
   }
+  if (resolved === null) {
+    return { success: false, unavailable: { reason: 'cliMissing' }, error: cliNotFoundError(spec) }
+  }
   const attempt = await runClaudeBackgroundAttempts({
     agentId: input.agentId,
     run: (strictMcp): ReturnType<typeof discoverModelsOnce> => {
@@ -110,7 +113,7 @@ export async function discoverModelsLocal(
         ? planned
         : planModelDiscovery(spec, input.agentCommandOverride, input.backslash, strictMcp)
       return rebuilt.ok
-        ? discoverModelsOnce(probe, spec, rebuilt.plan, env)
+        ? discoverModelsOnce(input, spec, { ...rebuilt.plan, binary: resolved }, env)
         : Promise.resolve({ result: { success: false as const, error: rebuilt.error } })
     },
     failedExit: (outcome) => (outcome.result.success ? undefined : outcome.failedExit)
@@ -126,7 +129,7 @@ async function discoverModelsOnce(
 ): Promise<{ result: DiscoverCommitMessageModelsResult; failedExit?: ClaudeBackgroundFailedExit }> {
   let failedExit: ClaudeBackgroundFailedExit | undefined
 
-  const binary = input.binary ?? plan.binary
+  const { binary } = plan
   const couldNotStart = `${spec.label} model discovery could not be started. Check the agent CLI configuration and try again.`
   const startFailure = (error: unknown): DiscoverCommitMessageModelsResult => ({
     success: false,
@@ -240,7 +243,7 @@ async function discoverModelsOnce(
             : {}),
           error:
             (error as NodeJS.ErrnoException).code === 'ENOENT'
-              ? `${spec.modelDiscovery?.binary ?? spec.binary} not found on PATH. Install ${spec.label} to discover models.`
+              ? cliNotFoundError(spec)
               : `${spec.label} model discovery failed to start. Check the agent CLI configuration and try again.`
         })
       }

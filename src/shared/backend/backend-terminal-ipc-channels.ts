@@ -9,6 +9,7 @@ export const BACKEND_TERMINAL_INVOKE_CHANNELS = [
   'pty:getForegroundProcess',
   'pty:inspectProcess',
   'pty:confirmForegroundProcess',
+  'pty:confirmMouseTrackingStale',
   'pty:getCwd',
   'pty:getSize',
   'pty:declarePendingPaneSerializer',

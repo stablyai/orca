@@ -20,10 +20,13 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type {
   GitConflictOperation,
+  GitStatusResult,
+  GitUpstreamStatus,
   RebaseStopToken
 } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlActionError } from '../sync/action-error'
 import type { CreatePrIntentNotice } from '../commit/commit-area-types'
+import type { SentCommit } from '../commit/sent-commit'
 import {
   createPrIntentCurrentTargetConflictsWithToken,
   type CreatePrIntentCurrentTarget,
@@ -78,6 +81,8 @@ export type WorktreeOperationRecord = {
   draft: string
   createReviewDraft: CreateReviewDraft | null
   commitError: string | null
+  // The last commit sent from here; status shows when a failed one was finished elsewhere.
+  sentCommit: SentCommit | null
   isCommitting: boolean
   isAbortingOperation: boolean
   // Also holds isAbortingOperation so every conflict-operation gate covers Continue.
@@ -98,6 +103,10 @@ export type WorktreeOperationRecord = {
   createPrIntentNotice: CreatePrIntentNotice | null
   createPrIntentTarget: CreatePrIntentCurrentTarget
   observedConflictOperation: GitConflictOperation
+  // This copy's own last answers; the store's status slots may hold a same-id twin's.
+  observedStatus: Pick<GitStatusResult, 'branch' | 'head' | 'entries'> | null
+  // Restarts when a remote action fails, as the failed command itself may have moved the counts.
+  observedUpstream: { branch: string | null; status: GitUpstreamStatus } | null
 }
 
 export type WorktreeOperationStore = StoreApi<WorktreeOperationRecord>
@@ -128,6 +137,7 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     draft: loadSessionCommitDrafts()[draftKey] ?? '',
     createReviewDraft: null,
     commitError: null,
+    sentCommit: null,
     isCommitting: false,
     isAbortingOperation: false,
     isContinuingRebase: false,
@@ -143,7 +153,9 @@ function createRecord(draftKey: string): WorktreeOperationRecord {
     createPrIntentRun: null,
     createPrIntentNotice: null,
     createPrIntentTarget: {},
-    observedConflictOperation: 'unknown'
+    observedConflictOperation: 'unknown',
+    observedStatus: null,
+    observedUpstream: null
   }
 }
 
@@ -210,6 +222,14 @@ function subscribeRetirement(): void {
       }
     }
   })
+}
+
+/** The copy's record if a panel made one; an answer with no known host belongs to no record. */
+export function findWorktreeOperationStore(
+  worktreeId: string,
+  hostId: ExecutionHostId | null
+): WorktreeOperationStore | undefined {
+  return hostId ? entries.get(`${hostId}::${worktreeId}`)?.store : undefined
 }
 
 /** One store per host/worktree/instance; a reused id with a new instance never inherits state. */

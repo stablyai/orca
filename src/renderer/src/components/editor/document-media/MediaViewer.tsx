@@ -16,7 +16,7 @@ import {
   mediaPlaybackStateCache,
   mediaVolumePreference,
   setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import { readVideoTabNotes, saveVideoTabNotes } from './video-tab-notes'
 
 const VideoNotesViewer = lazy(async () => ({

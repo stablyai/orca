@@ -101,7 +101,7 @@ describe("a Run whose coordinator's terminal ended", () => {
 
     beforeEach(() => {
       vi.useFakeTimers()
-      vi.spyOn(runtime, 'getAgentProviderSessionRows').mockReturnValue([
+      vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([
         {
           paneKey: PANE,
           connectionId: null,

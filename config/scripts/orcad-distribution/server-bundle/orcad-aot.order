@@ -226,7 +226,7 @@ M 85 src/main/orcad/main.ts
 F 85 1 b0 - 1:1
 M 86 src/main/memory/host-malloc-tunables.ts
 F 86 0 b0 - 1:1
-M 87 src/main/ipc/pty/host-env/host-process-token.ts
+M 87 src/main/pty/host-env/host-process-token.ts
 F 87 0 b0 - 1:1
 M 88 src/shared/agent-session/identity/orca-session-address-prefix.ts
 F 88 0 b0 - 1:1
@@ -1980,17 +1980,17 @@ M 885 src/main/filesystem/watcher-process/parcel-watcher-process-failure.ts
 F 885 0 b0 - 1:1
 M 886 src/shared/file-watch/runtime-file-watch-limits.ts
 F 886 0 b0 - 1:1
-M 887 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-host-subscriptions.ts
+M 887 src/main/filesystem/watcher-process/supervision/parcel-watcher-host-subscriptions.ts
 F 887 0 b0 - 1:1
-M 888 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-termination.ts
+M 888 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-termination.ts
 F 888 0 b0 - 1:1
-M 889 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-cancellation-tracker.ts
+M 889 src/main/filesystem/watcher-process/supervision/parcel-watcher-cancellation-tracker.ts
 F 889 0 b0 - 1:1
-M 890 src/main/ipc/filesystem/watcher-process/parcel-watcher-entry-path.ts
+M 890 src/main/filesystem/watcher-process/parcel-watcher-entry-path.ts
 F 890 0 b0 - 1:1
-M 891 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
+M 891 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-slot.ts
 F 891 0 b0 - 1:1
-M 892 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry.ts
+M 892 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-registry.ts
 F 892 0 b0 - 1:1
 M 893 src/main/telemetry/client.ts
 F 893 9 b0 - 1:1
@@ -2152,7 +2152,7 @@ F 964 0 b0 - 1:1
 M 965 src/main/telemetry/signing-provider.ts
 F 965 0 b0 - 1:1
 F 893 0 b0 - 1:1
-M 966 src/main/ipc/filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery.ts
+M 966 src/main/filesystem/watcher-process/child-lifecycle/rust-sidecar-discovery.ts
 F 966 0 b0 - 1:1
 F 966 4 b0 - 33:1
 F 99 3 b0 - 37:1
@@ -2167,25 +2167,25 @@ F 288 3 b0 - 123:1
 F 13 64 e0 - 472:19
 F 13 64 b0 - 472:19
 F 13 64 o0 - 472:19
-M 967 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
+M 967 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-child-launch.ts
 F 967 0 b0 - 1:1
-M 968 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-capacity-wait.ts
+M 968 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-capacity-wait.ts
 F 968 0 b0 - 1:1
 M 969 src/main/filesystem/watcher-process/parcel-watcher-crash-fuse.ts
 F 969 0 b0 - 1:1
-M 970 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-delivery-health.ts
+M 970 src/main/filesystem/watcher-process/event-delivery/parcel-watcher-delivery-health.ts
 F 970 0 b0 - 1:1
 M 971 src/shared/file-watch/filesystem-watch-event-buffer.ts
 F 971 0 b0 - 1:1
 M 972 src/main/ipc/filesystem/watchers/filesystem-watcher-event-batch.ts
 F 972 0 b0 - 1:1
-M 973 src/main/ipc/filesystem/watcher-process/event-delivery/parcel-watcher-event-delivery.ts
+M 973 src/main/filesystem/watcher-process/event-delivery/parcel-watcher-event-delivery.ts
 F 973 0 b0 - 1:1
 M 974 src/main/filesystem/watcher-process/watcher-event-root-path-rewrite.ts
 F 974 0 b0 - 1:1
-M 975 src/main/ipc/filesystem/watcher-process/child-lifecycle/parcel-watcher-owned-children.ts
+M 975 src/main/filesystem/watcher-process/child-lifecycle/parcel-watcher-owned-children.ts
 F 975 0 b0 - 1:1
-M 976 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
+M 976 src/main/filesystem/watcher-process/supervision/parcel-watcher-process-supervisor.ts
 F 976 0 b0 - 1:1
 M 977 src/main/orcad/runtime-launch/orcad-compile-cache.ts
 F 977 0 b0 - 1:1
@@ -2211,7 +2211,7 @@ F 85 0 b0 - 1:1
 F 983 1 b0 - 34:1
 F 87 2 b0 - 20:1
 F 85 11 b0 - 56:42
-M 987 src/main/ipc/pty/host-env/host-process-bootstrap.ts
+M 987 src/main/pty/host-env/host-process-bootstrap.ts
 F 987 0 b0 - 36:1
 F 87 1 b0 - 14:1
 F 987 1 o1 - 25:1
@@ -3799,9 +3799,9 @@ M 1748 src/main/wsl/host-lifecycle/wsl-host-gate.ts
 F 1748 0 b0 - 1:1
 M 1749 src/main/persistence/loading-store/worktree-metadata/worktree-meta-structure-index.ts
 F 1749 0 b0 - 1:1
-M 1750 src/main/ipc/worktrees/removal/registered-worktree-root-probes.ts
+M 1750 src/main/workspaces/authorized-roots/registered-worktree-root-probes.ts
 F 1750 0 b0 - 1:1
-M 1751 src/main/ipc/worktrees/removal/registered-worktree-roots-cache.ts
+M 1751 src/main/workspaces/authorized-roots/registered-worktree-roots-cache.ts
 F 1751 0 b0 - 1:1
 M 1752 src/main/persistence/restoring-sessions/session-worktree-ownership-index.ts
 F 1752 0 b0 - 1:1
@@ -4426,9 +4426,9 @@ M 2036 src/main/git/refs/resolution/packed-refs-parser.ts
 F 2036 0 b0 - 1:1
 M 2037 src/main/runtime/workspaces/catalog/repo-worktree-admin-fingerprint.ts
 F 2037 0 b0 - 1:1
-M 2038 src/main/ipc/worktrees/listing/worktree-catalog-observation-hygiene.ts
+M 2038 src/main/workspaces/catalog/worktree-catalog-observation-hygiene.ts
 F 2038 0 b0 - 1:1
-M 2039 src/main/ipc/worktrees/listing/detected-worktree-scan-cache.ts
+M 2039 src/main/workspaces/catalog/detected-worktree-scan-cache.ts
 F 2039 0 b0 - 1:1
 M 2040 src/main/ipc/workspace-cleanup/workspace-cleanup-worktree-listing.ts
 F 2040 0 b0 - 1:1

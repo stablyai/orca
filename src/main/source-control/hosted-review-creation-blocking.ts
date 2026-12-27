@@ -13,7 +13,9 @@ function blockedCreateResultForReason(
 ): CreateHostedReviewResult | null {
   const copy = reviewCopy(provider)
   const baseLabel = submittedBase?.trim() ? `"${submittedBase.trim()}" ` : ''
-  const blockedCreateResultByReason = {
+  const blockedCreateResultByReason: Partial<
+    Record<NonNullable<HostedReviewCreationBlockedReason>, CreateHostedReviewResult>
+  > = {
     auth_required: {
       ok: false,
       code: 'auth_required',
@@ -75,9 +77,7 @@ function blockedCreateResultForReason(
       reason: 'base_not_on_remote',
       ...(submittedBase?.trim() ? { base: submittedBase.trim() } : {})
     }
-  } satisfies Partial<
-    Record<NonNullable<HostedReviewCreationBlockedReason>, CreateHostedReviewResult>
-  >
+  }
   return blockedCreateResultByReason[reason] ?? null
 }
 

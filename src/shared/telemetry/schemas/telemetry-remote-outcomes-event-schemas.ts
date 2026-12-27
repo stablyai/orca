@@ -55,7 +55,16 @@ const RENDERER_KEYS = [
   'upload_held',
   'upload_retry_held',
   ...UPLOAD_FAILS.map((k) => `upload_initial_${k}` as const),
-  ...UPLOAD_FAILS.map((k) => `upload_retry_${k}` as const)
+  ...UPLOAD_FAILS.map((k) => `upload_retry_${k}` as const),
+  'bot_item_show_ok',
+  'bot_item_show_timeout',
+  'bot_item_show_busy',
+  'bot_item_show_unavailable',
+  'bot_item_show_reply_too_large',
+  'bot_item_show_disconnected',
+  'bot_item_show_not_found',
+  'bot_item_show_forbidden',
+  'bot_item_show_rpc_error'
 ] as const
 
 const SOURCES = ['ssh_managed', 'supervised_orcad', 'interactive', 'unknown'] as const

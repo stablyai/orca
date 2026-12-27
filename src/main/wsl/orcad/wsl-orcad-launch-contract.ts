@@ -39,7 +39,7 @@ export type WslOrcadLaunch =
   | ({
       outcome: 'deferred'
       distro: string
-      /** The incumbent could not start because the slot guard refused it; the deferral follows from that. */
+      /** The slot guard refused to start the new server or the incumbent; the deferral follows from that. */
       launchBlocked?: OrcadLaunchBlockedError
     } & WslHostDeferredUpdate)
 

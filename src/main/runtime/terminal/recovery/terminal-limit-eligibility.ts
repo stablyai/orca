@@ -88,10 +88,19 @@ export function limitProjector(
   usage: LimitUsage | null | undefined,
   now: number
 ) {
+  type Obs = ReturnType<LimitUsage['cachedAccountUsage']>
   const observed = new Map<
     'claude' | 'codex',
-    ReturnType<LimitUsage['cachedAccountUsage']> | undefined
+    { service: LimitUsage; revision: number; observations: Obs }
   >()
+  const readObserved = (lane: 'claude' | 'codex') => {
+    if (usage && !observed.has(lane)) {
+      const revision = usage.cachedUsageRevision()
+      const observations = usage.cachedAccountUsage(lane, true)
+      observed.set(lane, { service: usage, revision, observations })
+    }
+    return observed.get(lane)
+  }
   let agy: ReturnType<LimitUsage['cachedAntigravityAccounts']> | undefined
   return (scope: LimitScope, adapter: AutomaticSwitchAdapter) => {
     const provider = scopeProvider(scope)
@@ -114,15 +123,10 @@ export function limitProjector(
     }
     const paused = readPausedAccountIds(settings, provider)
     const demand = demandEval.deriveAccountQuotaDemand({ provider, group: scope })
-    const readObserved = (lane: 'claude' | 'codex') => {
-      if (!observed.has(lane)) {
-        observed.set(lane, usage?.cachedAccountUsage(lane, true))
-      }
-      return observed.get(lane)
-    }
+    const indexed = provider === 'antigravity' ? undefined : readObserved(provider)
     const cdIdx = codec.indexProviderCooldowns(
       provider,
-      effectiveProviderCooldowns(settings, provider, readObserved, now)
+      effectiveProviderCooldowns(settings, provider, usage, now, indexed)
     )
     const cooldown = (id: string | null) => {
       const p = [codec.hostCooldownPayer(provider, id)]
@@ -136,7 +140,7 @@ export function limitProjector(
     if (provider !== 'antigravity') {
       const lane = provider
       const model = scope === 'fable' ? 'fableWeekly' : undefined
-      const readings = readObserved(lane)
+      const readings = indexed?.observations
       const selected = hostSelectionId(lane, settings)
       const system = latestAccountReading(readings, null)
       const target = (id: string | null) => {

@@ -29,8 +29,9 @@ export type RestartWorkerStopReportDeps = {
   reportRestingPane: (paneKey: string) => Promise<void>
   /** A start whose turn was never seen begin, or that the restart cut, reported once. */
   reportUnconfirmedStart: (dispatchId: string) => Promise<void>
-  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone. */
-  armBackgroundWait?: (dispatchId: string) => void
+  /** Re-arms the notice of a recorded background wait from its turn end; others are left alone.
+   *  Returns the report of a wait whose agent may be gone, for the Dispatch's own visit. */
+  armBackgroundWait?: (dispatchId: string) => (() => Promise<void>) | undefined
   /** No timer outlives a restart: a held chat worker's stall deadline is armed again. */
   armUsageLimitStall?: (dispatchId: string) => void
   /** The open Dispatches could not be listed for that: they are listed and armed again later. */
@@ -270,10 +271,11 @@ export async function reportWorkerStopsAcrossRestart(
     if (pendingGone) {
       recordUndecidedGoneWorker(db, dispatchId)
     }
-    deps.armBackgroundWait?.(dispatchId)
+    const reportLostWait = deps.armBackgroundWait?.(dispatchId)
     const session = db.dispatches.getDispatchContextById(dispatchId)?.assignee_orca_session_id
     if (!session || (awaitingDecision && !awaitingDecision.has(session))) {
-      visit(dispatchId, () => {
+      visit(dispatchId, async () => {
+        await reportLostWait?.()
         let sent = false
         try {
           sent = reconsiderWorkerRest(db, dispatchId, deps.reportDeps)

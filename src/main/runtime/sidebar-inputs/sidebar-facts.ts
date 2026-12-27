@@ -170,8 +170,6 @@ export class SidebarFacts {
     this.workspaceActivity.facts.revision.onChange(() => this.sidebarTemporal.noteActivityChange())
     store?.onUIChanged?.(() => this.sidebarTemporal.noteViewChange())
     this.deps.terminalRunFacts.onInput((ptyId, now) => this.terminalUse.noteTerminalUse(ptyId, now))
-    // Before any store attaches, so its rows reach the stamps as seeds; titles flow without one.
-    this.sortStamps.attachAgentTransitions(agentTransitions)
     // Only the sidebar's stamps pay for byte scanning; hookless titles then reach all detector readers.
     this.deps.onClientEvent(
       (event) => {

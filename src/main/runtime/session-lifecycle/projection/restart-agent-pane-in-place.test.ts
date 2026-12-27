@@ -167,8 +167,9 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
     const succeeds = outcome !== 'failed'
     const { runtime } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
     if (outcome === 'sleep' || outcome === 'slept') {
-      const create = runtime['createRuntimeOwnedMobileSessionTerminal'].bind(runtime)
-      runtime['createRuntimeOwnedMobileSessionTerminal'] = async (...args) => {
+      const { mobileTerminals } = runtime.parts
+      const create = mobileTerminals.createRuntimeOwnedMobileSessionTerminal.bind(mobileTerminals)
+      mobileTerminals.createRuntimeOwnedMobileSessionTerminal = async (...args) => {
         const result = await create(...args)
         runtime.markPtyStopRequested('replacement')
         if (outcome === 'slept') {
@@ -240,7 +241,7 @@ it.each(['bound', 'failed', 'sleep', 'slept'])(
 
 it('does not stop a new process registered on the same terminal during checks', async () => {
   const { runtime, stopped } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
-  const record = runtime['ptysById'].get(RUNNING)!
+  const record = runtime.parts.records.ptysById.get(RUNNING)!
   const result = await runtime.restartAgentPaneInPlace(
     RUNNING,
     { agent: 'claude', providerSession },

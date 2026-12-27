@@ -2,7 +2,7 @@
 # This is a RATCHET: counts may only go DOWN. A viewed teammate workspace lives in these maps
 # under a person key; walk them through ownWorkspaceEntries/Values/Keys instead.
 # Prune after a fix: pnpm check:whole-workspace-map-walk-ratchet --prune
-3 src/renderer/src/components/activity/events/activity-event-builder-context.ts
+2 src/renderer/src/components/activity/events/activity-event-builder-context.ts
 1 src/renderer/src/components/activity/events/activity-tab-projection.ts
 1 src/renderer/src/components/browser-pane/host-guest/retention/browser-guest-paint-retention.ts
 1 src/renderer/src/components/editor/combined-diff/remember-view/combined-diff-view-tab-scope.ts
@@ -14,8 +14,9 @@
 1 src/renderer/src/components/settings/repository/runtime/repository-runtime-session-summary.ts
 2 src/renderer/src/components/settings/terminal/session-management/ManageSessionsSection.tsx
 1 src/renderer/src/components/sidebar/workspace-card/activity/use-worktree-activity-status.ts
-1 src/renderer/src/components/sidebar/workspace-card/activity/worktree-agent-orchestration-index.ts
-1 src/renderer/src/components/sidebar/workspace-card/activity/worktree-agent-row-selectors.ts
+1 src/renderer/src/runtime/agent-orchestration/worktree-agent-orchestration-index.ts
+1 src/renderer/src/lib/workspace/activity/activity-tab-hosts.ts
+1 src/renderer/src/lib/workspace/activity/worktree-agent-row-selectors.ts
 2 src/renderer/src/components/status-bar/accounts/codex-restart-status-summary.ts
 5 src/renderer/src/components/status-bar/resources/pty/resource-pty-view-model.ts
 1 src/renderer/src/components/status-bar/resources/session-actions/resource-session-navigation.ts
@@ -26,23 +27,23 @@
 1 src/renderer/src/components/terminal-pane/context-menu/open-terminal-beside-tab.ts
 1 src/renderer/src/components/terminal-pane/host-state/terminal-pane-claude-target.ts
 1 src/renderer/src/components/terminal-pane/layout/ownership/use-terminal-pane-layout-bindings.ts
-1 src/renderer/src/components/terminal-pane/links/handles/terminal-handle-links.ts
+1 src/renderer/src/lib/terminal/handles/focus-terminal-handle.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/lifecycle/active-pane-pty-binding.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/reattach/reattach-result-handler.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/spawn/disposed-spawn-retention.ts
 1 src/renderer/src/components/terminal-pane/pty-connection/terminal-tab-id.ts
 1 src/renderer/src/components/terminal-pane/worker-lifetime/bound-worker-link.ts
-3 src/renderer/src/components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory.ts
+3 src/renderer/src/store/terminals/pty/terminal-provider-snapshot-pty-inventory.ts
 2 src/renderer/src/components/terminal/tab-lifecycle/close-local-terminal-tab-state.ts
 2 src/renderer/src/components/terminal/tab-lifecycle/terminal-close-target.ts
 1 src/renderer/src/components/worktree-jump/tabs/use-worktree-jump-palette-recent-tabs.ts
 1 src/renderer/src/components/wsl-move/WslMoveOrchestratorStatusLine.tsx
 1 src/renderer/src/components/wsl-move/wsl-move-scope-rows.ts
 1 src/renderer/src/components/wsl-move/wsl-move-slept-pane-bindings.ts
-1 src/renderer/src/hooks/ipc-events/browser/browser-automation-bootstrap-lease.ts
-1 src/renderer/src/hooks/ipc-events/browser/browser-request-handlers.ts
-1 src/renderer/src/hooks/ipc-events/browser/browser-tab-split-placement.ts
-2 src/renderer/src/hooks/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
+1 src/renderer/src/app-shell/ipc-events/browser/browser-automation-bootstrap-lease.ts
+1 src/renderer/src/app-shell/ipc-events/browser/browser-request-handlers.ts
+1 src/renderer/src/app-shell/ipc-events/browser/browser-tab-split-placement.ts
+2 src/renderer/src/app-shell/ipc-events/terminal/terminal-ui-routing-ipc-bridge.ts
 1 src/renderer/src/lib/agent-session/accounts/claude/claude-pane-inventory.ts
 1 src/renderer/src/lib/agent-session/accounts/codex/codex-stale-pane-sweep.ts
 2 src/renderer/src/lib/agent-session/history/session-names/terminal-session-name-sync.ts
@@ -88,7 +89,7 @@
 2 src/renderer/src/store/slices/editor/closing/recently-closed-editor-tabs.ts
 1 src/renderer/src/store/slices/editor/git/open-conflict-review.ts
 1 src/renderer/src/store/slices/editor/hydration/hydrate-editor-session.ts
-1 src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts
+1 src/renderer/src/store/slices/editor/hydration/restored-session-files.ts
 2 src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts
 1 src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
 1 src/renderer/src/store/slices/editor/tabs/editor-tab-close-through-layout-owner.ts

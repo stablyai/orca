@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { PastedCodeForm } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
 import { AntigravityVerificationCallout } from '../../../provider-accounts/AntigravityVerificationCallout'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
-import { useOnLaterChange } from './use-on-later-change'
+import { useOnLaterChange } from '@/runtime/provider-accounts/sign-in/use-on-later-change'
 import { AccountSignInRow } from '../sign-in/AccountSignInRow'
 
 export function AntigravityAccountSignIn({

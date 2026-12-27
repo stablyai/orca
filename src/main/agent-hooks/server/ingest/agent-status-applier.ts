@@ -7,7 +7,6 @@ import {
 import { previewHookPresence } from '#shared/agent-hook-listener/presence/agent-hook-presence-transition'
 import { reconcileCodexStatusEvent } from '#shared/agent-hook-listener/providers/codex/codex-session-start'
 import { resolveCancelVerdictLatch } from '#shared/agent-hook-listener/state/agent-hook-cancel-verdict-latch'
-import type { AgentStatusObservationOrigin } from '#shared/agent-status/contracts/agent-status-observation'
 import {
   resolveAgentStatusIdentity,
   shouldSuppressInheritedTerminalStatus
@@ -26,6 +25,7 @@ import { resolvedHookAgentType, resumedAcceptedTurn } from '../panes/pane-agent-
 import type { PaneAgents } from '../panes/pane-agents'
 import type { TerminalPaneHost } from '../panes/terminal-pane-host'
 import type { ProgramStatusFacetStore } from '../program-status/facet-store'
+import type { HeldClaudeStops } from '../program-status/held-claude-stops'
 import { keepProgramBlock } from '../program-status/hook-precedence'
 import type { CliWriterExecutions } from '../rows/cli-writer-executions'
 import type { ConnectionWatermarks } from '../rows/connection-watermarks'
@@ -40,21 +40,9 @@ import type { InterruptInference } from '../turns/interrupt-inference'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
 import { isForeignTurnHook } from './foreign-turn-hook'
 import { type IncomingAgentHookEvent, withoutIngestOnlyFields } from './incoming-hook-event'
+import type { StatusApplication } from './status-application'
 
 type Row = EnrichedAgentHookEventPayload
-
-export type StatusApplication = {
-  /** Runs once the pane's status takes the event. */
-  onAccepted?: () => void
-  origin?: AgentStatusObservationOrigin
-  observedAt?: number
-  /** The row this change replaces for subscribers, when it isn't the pane's current one. */
-  mutationBefore?: Row
-  newRun?: boolean
-  retireBinding?: boolean
-  /** The pane's row is an ended agent's: it is `mutationBefore`, and the new row is not built on it. */
-  replacesEndedAgent?: boolean
-}
 
 /** Orca's own word on a row, not its agent's. */
 type Restatement = {
@@ -75,6 +63,7 @@ export class AgentStatusApplier {
       promptSent: Pick<PromptSentTelemetry, 'trackAccepted'>
       cliWriters: Pick<CliWriterExecutions, 'derive'>
       facets: Pick<ProgramStatusFacetStore, 'get' | 'claimPrompt'>
+      heldStops: Pick<HeldClaudeStops, 'follow'>
       agents: Pick<PaneAgents, 'keepsStoppedRow'>
       terminals: Pick<TerminalPaneHost, 'isStopping'>
       exits: Pick<AgentExits, 'of' | 'forget'>
@@ -124,6 +113,7 @@ export class AgentStatusApplier {
   ): Row | undefined {
     const { onAccepted, origin = 'hook', observedAt, mutationBefore } = application
     const { newRun = false, retireBinding = false, replacesEndedAgent = false } = application
+    const { landHeldStop } = application
     const recordedRow = replacesEndedAgent ? undefined : this.parts.rows.get(incoming.paneKey)
     const sender = incoming.agentPresence?.process
     const rootContext = previewHookPresence(
@@ -273,6 +263,14 @@ export class AgentStatusApplier {
       keepCancelledTurn(this.parts.rows.state, previous, attachedPayload)
       this.parts.commits.commit(rowBefore, previous)
       return previous
+    }
+    const heldStop = this.parts.heldStops.follow(previous, latch.event, incoming, landHeldStop)
+    if (heldStop === 'held') {
+      onAccepted?.()
+      return previous
+    }
+    if (heldStop === 'landed') {
+      return this.applyEvent(incoming, application, restatement)
     }
     const { effectivePayload, rowOrigin } = keepProgramBlock(
       previous,

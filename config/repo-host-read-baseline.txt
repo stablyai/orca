@@ -12,11 +12,11 @@
 2 src/main/ipc/workspace-cleanup/workspace-cleanup-candidate.ts
 1 src/main/workspaces/catalog/authoritative-local-worktree-metadata-pruning.ts
 1 src/main/ipc/worktrees/listing/register-host-catalog-handlers.ts
-1 src/main/ipc/worktrees/local-worktree-runtime-options.ts
+1 src/main/workspaces/execution-host/local-worktree-runtime-options.ts
 2 src/main/workspaces/removal/local-worktree-removal-admission.ts
 2 src/main/ipc/worktrees/removal/register-worktree-forget-handlers.ts
 1 src/main/ipc/worktrees/removal/register-worktree-removal-handlers.ts
-1 src/main/ipc/worktrees/removal/registered-worktree-root-owner.ts
+1 src/main/workspaces/authorized-roots/registered-worktree-root-owner.ts
 1 src/main/workspaces/removal/repo-host-ownership.ts
 2 src/main/orca-profiles/project-transfer/profile-project-transfer-payload.ts
 1 src/main/orca-profiles/project-transfer/profile-project-worktree-identity.ts

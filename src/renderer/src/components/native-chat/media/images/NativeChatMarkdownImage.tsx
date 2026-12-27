@@ -193,7 +193,9 @@ function NativeChatMarkdownImagePreview({
   const previewSrc = loadedSrc ?? (localImageStatus === 'loading' ? decodedSrc : undefined)
   const imageSrc = external || attachment ? src : previewSrc
   const candidateSrc = imageSrc === failedSrc ? undefined : imageSrc
-  const { src: displaySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc, true)
+  const { src: readySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc, true)
+  // A changed file keeps its last picture until the new one is inspected.
+  const displaySrc = readySrc ?? (candidateSrc && !blocked ? decodedSrc : undefined)
   if (decoded && (!decodedSrc || decodedSrc !== displaySrc)) {
     setDecoded(undefined)
   }

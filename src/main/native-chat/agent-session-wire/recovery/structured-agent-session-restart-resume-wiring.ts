@@ -1,3 +1,4 @@
+import type { HostAccountOptions } from '../operations/structured-agent-session-send-preparation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionMutationEnvelope,
@@ -17,12 +18,13 @@ export type StructuredAgentSessionRestartResumeSurfaces = {
   revealSession: (
     sessionId: string
   ) => Promise<{ readable: boolean; openRefusal?: AgentSessionWireRefusal }>
-  send: (input: {
-    envelope: AgentSessionMutationEnvelope
-    body: AgentJournalMessageItem
-    restartAccount?: RestartAccountCheck
-    beforeRun?: () => void | Promise<void>
-  }) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
+  send: (
+    input: HostAccountOptions & {
+      envelope: AgentSessionMutationEnvelope
+      body: AgentJournalMessageItem
+      beforeRun?: () => void | Promise<void>
+    }
+  ) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
   awaitSendSettlement: (
     sessionId: string,
     clientMessageId: string,
@@ -54,12 +56,7 @@ type RestartResumeHostBindings = {
   revealSession: StructuredAgentSessionRestartResumeSurfaces['revealSession']
   send: (
     caller: { callerKey: string },
-    params: {
-      envelope: AgentSessionMutationEnvelope
-      body: AgentJournalMessageItem
-      restartAccount?: RestartAccountCheck
-      beforeRun?: () => void | Promise<void>
-    }
+    params: Parameters<StructuredAgentSessionRestartResumeSurfaces['send']>[0]
   ) => Promise<AgentSessionMutationResult<AgentSessionSendResult>>
   waitForSendSettlement: (
     sessionId: string,
@@ -70,7 +67,8 @@ type RestartResumeHostBindings = {
 
 export function structuredAgentSessionRestartResumeSurfaces(
   host: RestartResumeHostBindings,
-  now: () => number
+  now: () => number,
+  signal?: AbortSignal
 ): Omit<StructuredAgentSessionRestartResumeSurfaces, 'readChildWork' | 'childWorkOpen'> {
   return {
     revealSession: host.revealSession,
@@ -86,6 +84,7 @@ export function structuredAgentSessionRestartResumeSurfaces(
     awaitSendHandedOver: (sessionId, clientMessageId) =>
       host.waitForSendSettlement(sessionId, clientMessageId, {
         until: 'handed-over',
+        ...(signal ? { signal } : {}),
         budgetMs: STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
       }),
     // Bounded: a provider that never takes the send must not hold the restart action open.
@@ -105,12 +104,21 @@ export function structuredAgentSessionHostRestartResumeSurfaces(
     StructuredAgentSessionRestartResumeSurfaces,
     'readChildWork' | 'childWorkOpen'
   > & { publishStatusAndSettlement: (sessionId: string) => void },
-  now: () => number
+  now: () => number,
+  signal?: AbortSignal
 ): StructuredAgentSessionRestartResumeSurfaces {
   return {
-    ...structuredAgentSessionRestartResumeSurfaces(host, now),
+    ...structuredAgentSessionRestartResumeSurfaces(host, now, signal),
     readChildWork: clientDelivery.readChildWork,
     childWorkOpen: clientDelivery.childWorkOpen,
     publishStatus: clientDelivery.publishStatusAndSettlement
   }
+}
+
+export type ContinuationOptions = {
+  move?: HostAccountOptions
+  deferRefusedNote?: () => boolean
+  restartAccount?: RestartAccountCheck
+  answerWaitMs?: number
+  boundSettlement?: <T>(task: () => Promise<T>) => Promise<T>
 }

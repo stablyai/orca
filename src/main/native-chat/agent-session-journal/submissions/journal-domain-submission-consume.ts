@@ -47,6 +47,8 @@ type JournalDomainQueueSelection = {
    *  a person's queued non-command follow-ups and turn-sharing automation runs in order;
    *  `'hold'` keeps later mail behind them. */
   queueBoundary?: 'drain' | 'hold'
+  /** Whether the running turn takes this card on its settings; one it can't take holds no mail. */
+  cardJoinsTurn?: (card: QueuedMessageRow) => boolean
   /** Switching is released: the chat's agent, and whether it owes work, asked only once a card
    *  picked for another agent comes up. While it owes work that card waits unclaimed, and only
    *  other agents' cards, which that work may need, go past it. */
@@ -192,7 +194,8 @@ export function nextJournalDomainQueueCard(
         !pastQueueBarrier &&
         !pastHeldCard &&
         !pastUnavailableMail &&
-        !pick
+        !pick &&
+        selection.cardJoinsTurn?.(card) !== false
       const joinsByBoundary = boundaryEligible && selection.queueBoundary === 'drain'
       const joins =
         card.deliveryMode === 'steer' ||

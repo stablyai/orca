@@ -11,6 +11,7 @@ import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/li
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { retireChatRuns } from '../../runtime/orchestration/db/runs/retired-coordinator-runs'
 import { findLinkForSession } from '../../external-conversations/external-conversation-links'
+import { claimReplacedChatItemUploads } from '../items/bot-item-attachment-claims'
 import {
   carryOpenBotRequests,
   deliverCarriedRequests
@@ -34,6 +35,8 @@ export async function handOverReplacedBotChatRuns(
   if (!replacedSessionId || replacedSessionId === nextSessionId) {
     return
   }
+  // Before the handover's notice can start the next chat's first turn.
+  await claimReplacedChatItemUploads(runtime.botItems, bot.id, replacedSessionId, nextSessionId)
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
   const carried = isBotHandoverSuppressed(bot.id)

@@ -3,6 +3,7 @@
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { LEAVE_THREAD_UNCONFIRMED } from '../../shared/connectors/connector-leave-thread-copy'
 
@@ -32,7 +33,7 @@ export async function leaveThread({
     )
     .catch((error: unknown) => {
       // The host may have left after the wait ran out; its line in the thread says so if it did.
-      if (error instanceof RuntimeClientError && error.code === 'runtime_timeout') {
+      if (isReplyLost(error)) {
         throw new RuntimeClientError('leave_unconfirmed', LEAVE_THREAD_UNCONFIRMED)
       }
       throw error

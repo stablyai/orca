@@ -6,7 +6,7 @@ import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { STATE_INDICATOR_TOOLTIP_DELAY_MS } from '@/components/agent/status/StateIndicatorTooltip'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
-import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+import { selectIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import { useTranslate } from '@/i18n/use-translate'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import {

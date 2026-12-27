@@ -16,6 +16,7 @@ import {
   collectReadStatesAndFinished,
   finishedDispatchIds,
   partitionChangedHits,
+  reportLength,
   type KeptWorkerEntry as Kept
 } from './bot-items-linked-worker-admission'
 import {
@@ -96,7 +97,8 @@ export class LinkedWorkerStates {
    *  one batch. Left out when unreadable; null when its records are gone. */
   async readStates(
     unique: readonly string[],
-    includeReports = true
+    includeReports = true,
+    includeReportBody = true
   ): Promise<{
     states: Map<string, LinkedWorkerState | null>
     keep: () => void
@@ -158,9 +160,11 @@ export class LinkedWorkerStates {
       }
     }
     const vals = includeReports ? [...workers.values()] : []
+    const needsReport = (kept: Kept) =>
+      kept.report === undefined || (includeReportBody && kept.bodyOmitted)
     const reportDispatchIds = includeReports
       ? [
-          ...used.flatMap(([, k]) => (k.report === undefined ? [k.worker.dispatchId] : [])),
+          ...used.flatMap(([, kept]) => (needsReport(kept) ? [kept.worker.dispatchId] : [])),
           ...vals.flatMap((w) => (w?.host === 'local' ? [w.dispatchId] : []))
         ]
       : []
@@ -170,6 +174,28 @@ export class LinkedWorkerStates {
       reportDispatchIds,
       ids
     )
+    if (reports.size > 0) {
+      for (const [ref, kept] of used) {
+        if (!needsReport(kept) || this.kept.get(ref) !== kept) {
+          continue
+        }
+        const report = reports.get(kept.worker.dispatchId)
+        if (report === undefined) {
+          continue
+        }
+        const remaining = KEPT_REPORT_MAX_CHARS - this.keptChars + kept.chars
+        const omitBody =
+          report?.body != null && (!includeReportBody || reportLength(report) > remaining)
+        const candidate = omitBody ? { subject: report.subject, body: null } : report
+        const chars = reportLength(candidate)
+        if (chars <= remaining) {
+          this.keptChars += chars - kept.chars
+          kept.report = candidate
+          kept.bodyOmitted = omitBody
+          kept.chars = chars
+        }
+      }
+    }
     const { states, finished } = collectReadStatesAndFinished({
       used,
       workers,
@@ -178,7 +204,8 @@ export class LinkedWorkerStates {
       lineageOf,
       keptChars: this.keptChars,
       maxReportChars: KEPT_REPORT_MAX_CHARS,
-      includeReports
+      includeReports,
+      includeReportBody
     })
     return {
       states,

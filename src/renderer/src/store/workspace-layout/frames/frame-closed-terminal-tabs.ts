@@ -1,3 +1,4 @@
+import { retireClaimedSleepRecord } from '@/lib/agent-session/resume/sleep-record-retirement'
 import { recordTabWasClosed } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'
@@ -24,6 +25,8 @@ function frameClosedTerminalTabsPatch(
         continue
       }
       candidates.add(tabId)
+      // A phone, the CLI or another window closed it, so this window's closeTab never ran.
+      retireClaimedSleepRecord(close.reason, state.automaticAgentResumeClaimsByTabId?.[tabId])
       const next = { ...close, worktreeId: layout.worktreeId }
       if (!sameJson(closed.get(tabId), next)) {
         closed.set(tabId, next)

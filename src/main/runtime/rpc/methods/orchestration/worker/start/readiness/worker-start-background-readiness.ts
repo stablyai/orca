@@ -19,9 +19,10 @@ import {
   waitForWorkerAgentReady
 } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import type { WorkerSetupReceipt } from '../placement/worker-placement-topology'
-import type { SetupEndWatch } from './worker-setup-end-watch'
+import { awaitSetupHandOff, type SetupEndWatch } from './worker-setup-end-watch'
 import { watchStructuredSetup, type StructuredSetupWait } from './structured-setup-background-wait'
 import { registerWorkerStartWait } from './worker-start-waits'
+import { nextOutput, stillBlocked } from './worker-start-blocked-screen'
 import { TUI_IDLE_QUIESCENCE_MS } from '../../../../../../terminal/wait/terminal-idle-policy'
 import { WORKER_AWAITING_AGENT_STAGE } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 
@@ -114,7 +115,7 @@ export function awaitWorkerAgentInBackground(start: AwaitingWorkerStart): {
     throw error
   }
   registerWorkerStartWait(start.dispatchId, (signal) =>
-    watch(start, signal, clock).catch((error: unknown) => {
+    watch(start, signal, clock, setupEnd).catch((error: unknown) => {
       console.warn('[orchestration] waiting for a worker agent failed', start.dispatchId, error)
     })
   )
@@ -129,7 +130,12 @@ function isAwaitingAgent(db: OrchestrationDb, dispatchId: string): boolean {
   return worker?.state === 'starting' && worker.stage === WORKER_AWAITING_AGENT_STAGE
 }
 
-async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: ReadyClock) {
+async function watch(
+  start: AwaitingWorkerStart,
+  signal: AbortSignal,
+  clock: ReadyClock,
+  setupEnd: SetupEndWatch | null
+) {
   const { runtime, db, dispatchId, terminalHandle } = start
   const awaiting = () => isAwaitingAgent(db, dispatchId) && !signal.aborted
   if (start.waitForStructuredSetup) {
@@ -144,6 +150,22 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
       : failNeverReady(start))
   }
   try {
+    if (setupEnd) {
+      try {
+        await awaitSetupHandOff(
+          runtime,
+          terminalHandle,
+          start.readiness,
+          setupEnd,
+          AbortSignal.any([signal, clock.expired])
+        )
+      } catch (error) {
+        if (awaiting()) {
+          await start.fail(error, 'agent_readiness')
+        }
+        return
+      }
+    }
     let blocked = start.blockedReason
     if (blocked) {
       await reportBlockedWorkerStart(
@@ -175,7 +197,7 @@ async function watch(start: AwaitingWorkerStart, signal: AbortSignal, clock: Rea
             ptyId(),
             AbortSignal.any([signal, checked.signal, clock.expired, quiet.signal])
           )
-          const gone = !(await stillBlocked(start))
+          const gone = !(await stillBlocked(runtime, terminalHandle))
           if (gone) {
             checked.abort()
           }
@@ -309,35 +331,4 @@ async function failNeverReady(start: AwaitingWorkerStart): Promise<void> {
   reportNeverReadyWorkerStart(db, failed, screen, (handle, type) =>
     runtime.notifyMessageArrived(handle, type)
   )
-}
-
-/** Whether the pane still shows a screen only a person can answer: one tail read, no waiter kept. */
-async function stillBlocked({ runtime, terminalHandle }: AwaitingWorkerStart): Promise<boolean> {
-  const probe = await runtime
-    .waitForTerminal(terminalHandle, { condition: 'tui-idle', launchReadiness: true, timeoutMs: 1 })
-    .catch(() => null)
-  return probe?.satisfied === false && probe.blockedReason !== undefined
-}
-
-/** Resolves on the pane's next output, its exit or an abort, whichever is first. */
-function nextOutput(
-  runtime: Pick<OrcaRuntimeService, 'subscribeToTerminalData' | 'waitForTerminal'>,
-  handle: string,
-  ptyId: string | null,
-  signal: AbortSignal
-): Promise<void> {
-  const stop = new AbortController()
-  return new Promise<void>((resolve) => {
-    if (signal.aborted) {
-      resolve()
-      return
-    }
-    const unsubscribe = ptyId ? runtime.subscribeToTerminalData(ptyId, () => resolve()) : () => {}
-    signal.addEventListener('abort', () => resolve(), { once: true, signal: stop.signal })
-    runtime.waitForTerminal(handle, { condition: 'exit', signal: stop.signal }).then(
-      () => resolve(),
-      () => resolve()
-    )
-    stop.signal.addEventListener('abort', () => unsubscribe())
-  }).finally(() => stop.abort())
 }

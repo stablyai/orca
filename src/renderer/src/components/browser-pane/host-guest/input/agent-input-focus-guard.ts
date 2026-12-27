@@ -1,4 +1,4 @@
-import { webviewRegistry } from '../webview-registry'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { findBrowserClientPageWebview } from '../client-pages/browser-client-page-renderer-installation'
 
 // Main brackets agent guest input; restore the user’s element afterward because guest/CDP focus would otherwise retain their keyboard.

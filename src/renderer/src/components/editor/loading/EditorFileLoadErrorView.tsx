@@ -10,6 +10,9 @@ import {
   WORKTREE_OWNER_NOT_READY_ERROR,
   WORKTREE_OWNER_UNREACHABLE_ERROR
 } from './editor-panel-content-types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { wslBridgeOfflineRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { useErrorBesideWslBridgeOfflineStrip } from '../../wsl-move/wsl-bridge-offline-strip-shown'
 import { useWslHostReadOutage } from '../../wsl-host-stopped/use-stopped-wsl-host'
 import { WslHostStoppedNotice } from '../../wsl-host-stopped/WslHostStoppedNotice'
 
@@ -63,6 +66,10 @@ export function EditorFileLoadErrorView({
 }): React.JSX.Element {
   const t = useTranslate()
   const wslHostOutage = useWslHostReadOutage(worktreeId)
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
+  // An offline project's file can't be read here at all; its workspace's strip says what to do.
+  const offlineRefusal = bridgeOffline && wslBridgeOfflineRefusal(message) !== null
+  const shownMessage = useErrorBesideWslBridgeOfflineStrip(worktreeId, message)
   if (wslHostOutage) {
     return (
       <div className="flex h-full items-center justify-center bg-editor-surface p-6 text-sm">
@@ -84,13 +91,17 @@ export function EditorFileLoadErrorView({
           <div className="font-medium text-foreground">
             {t('auto.components.editor.EditorContent.39f018b052', 'Unable to load file')}
           </div>
-          <div className="mt-1 [overflow-wrap:anywhere]">
-            {formatFileLoadErrorMessage(localizeFileLoadError(message, code, t))}
-          </div>
-          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
-            <RefreshCw className="size-3.5" />
-            {t('auto.components.editor.EditorContent.2a512bb46a', 'Retry')}
-          </Button>
+          {shownMessage !== null ? (
+            <div className="mt-1 [overflow-wrap:anywhere]">
+              {formatFileLoadErrorMessage(localizeFileLoadError(shownMessage, code, t))}
+            </div>
+          ) : null}
+          {offlineRefusal ? null : (
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
+              <RefreshCw className="size-3.5" />
+              {t('auto.components.editor.EditorContent.2a512bb46a', 'Retry')}
+            </Button>
+          )}
         </div>
       </div>
     </div>

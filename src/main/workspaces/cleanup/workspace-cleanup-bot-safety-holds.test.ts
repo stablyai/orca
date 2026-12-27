@@ -36,7 +36,10 @@ import {
   resolvePublishedUsageLimitState
 } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
-import { createBotUsageLimitHoldChecker } from './workspace-cleanup-bot-usage-limit'
+import {
+  createBotUsageLimitHoldChecker,
+  type BotUsageLimitHoldHost
+} from './workspace-cleanup-bot-usage-limit'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 
@@ -598,7 +601,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => new Error('journal refused'),
-      hasPersistedChatDb: async () => false
+      hasPersistedChats: async () => false
     })
     expect(
       await refusedChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
@@ -608,7 +611,7 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => null,
-      hasPersistedChatDb: async () => true
+      hasPersistedChats: async () => true
     })
     expect(
       await unbootedDbChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
@@ -618,11 +621,44 @@ describe('bot worktree auto-cleanup mandatory safety invariants', () => {
       store,
       getHost: () => null,
       getHostRefusal: () => null,
-      hasPersistedChatDb: async () => false
+      hasPersistedChats: async () => false
     })
     expect(
       await cleanNoDbChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
     ).toBe('none')
+
+    // A chat host that starts, or is refused, while the database is read must hold the workspace.
+    const startedHost: BotUsageLimitHoldHost = {
+      deps: {
+        store: {
+          getRecord: () => null,
+          listVisibleSessionIds: () => [],
+          listBackgroundSessionIds: () => [],
+          isSessionTabVisible: () => true,
+          isSessionInBackground: () => false,
+          listWorkspaceSessions: () => ({ sessionIds: ['waiting-chat'], hasUnreadable: false })
+        }
+      },
+      usageLimitContinue: { readCleanupUsageLimitWait: async () => 'waiting' }
+    }
+    for (const startup of [
+      { host: startedHost, refusal: null },
+      { host: null, refusal: new Error('journal refused') }
+    ]) {
+      let probed = false
+      const racedChecker = createBotUsageLimitHoldChecker({
+        store,
+        getHost: () => (probed ? startup.host : null),
+        getHostRefusal: () => (probed ? startup.refusal : null),
+        hasPersistedChats: async () => {
+          probed = true
+          return false
+        }
+      })
+      expect(
+        await racedChecker.checkWorkspace({ worktreeId: 'repo-1::/tmp/w', path: '/tmp/w', repo })
+      ).toBe('unverified')
+    }
 
     // Cancelled cut must short-circuit isEligible() completely (0 calls).
     const isEligibleSpy = vi.fn(() => true)

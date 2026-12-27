@@ -38,7 +38,8 @@ function isErrorCode(error: unknown, ...codes: string[]): boolean {
   )
 }
 
-async function resolveWritePath(configPath: string): Promise<string> {
+/** A linked file's target, so replacing it keeps the link; a broken link throws. */
+export async function resolveLinkedWritePath(configPath: string): Promise<string> {
   const linkInfo = await lstat(configPath).catch((error: unknown) => {
     if (isErrorCode(error, 'ENOENT')) {
       return null
@@ -53,7 +54,7 @@ export async function withHooksJsonPathLock<T>(
   configPath: string,
   run: () => Promise<T>
 ): Promise<T> {
-  const resolved = await resolveWritePath(configPath).catch(() => configPath)
+  const resolved = await resolveLinkedWritePath(configPath).catch(() => configPath)
   const lockKey = fileIdentityKey(resolved)
   const held = heldPathLocks.getStore()
   if (held?.has(lockKey)) {
@@ -151,7 +152,7 @@ async function writeHooksJsonAtomically(
 ): Promise<void> {
   let writePath: string
   try {
-    writePath = await resolveWritePath(configPath)
+    writePath = await resolveLinkedWritePath(configPath)
   } catch (error) {
     if (options?.expectedRaw !== undefined && isErrorCode(error, 'ENOENT')) {
       throw new ConcurrentFileEditError(configPath)
@@ -178,7 +179,7 @@ async function writeHooksJsonAtomically(
     if (options?.expectedRaw === undefined) {
       return
     }
-    const currentPath = await resolveWritePath(configPath).catch(() => null)
+    const currentPath = await resolveLinkedWritePath(configPath).catch(() => null)
     const currentRaw =
       currentPath === writePath
         ? await readFile(writePath, 'utf8').catch((error: unknown) =>

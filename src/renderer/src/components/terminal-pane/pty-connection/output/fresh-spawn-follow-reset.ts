@@ -1,4 +1,7 @@
-import { replayIntoTerminal, replayIntoTerminalAsync } from '../../snapshots/replay-guard'
+import {
+  replayIntoTerminal,
+  replayIntoTerminalAsync
+} from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { terminalOutputPrefersRenderRefresh } from '@/lib/pane-manager/terminal-rendering/terminal-complex-script'
 import {
   buildPostReplayLiveAgentReattachReset,

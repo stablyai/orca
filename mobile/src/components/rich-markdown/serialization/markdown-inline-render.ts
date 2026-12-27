@@ -20,6 +20,7 @@ import {
   type SearchCursor
 } from './markdown-inline-scanners'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
+import { spelledAngleHtml } from './markdown-spelled-angles'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
 
 /** Holds a workspace image's markdown path; the page resolves it, so the host loads `src` instead. */
@@ -100,7 +101,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     if (text.length > LARGE_INPUT_THRESHOLD) {
       CLEAR_REGEXP_INPUT.test('')
     }
-    return escapeHtml(text)
+    return spelledAngleHtml(text)
   }
 
   let codeSpans: MarkdownCodeSpanScanner | undefined
@@ -124,14 +125,14 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
     if (index <= lastIndex) {
       return
     }
-    appendChunk(escapeHtml(text.slice(lastIndex, index)))
+    appendChunk(spelledAngleHtml(text.slice(lastIndex, index)))
     lastWasBreak = false
   }
 
   const emitBracket = (start: number, res: [number, number, boolean], build: () => string) => {
     flushPlainUpTo(start)
     const nextPos = res[1] + 1
-    appendChunk(res[2] ? build() : escapeHtml(text.slice(start, nextPos)))
+    appendChunk(res[2] ? build() : spelledAngleHtml(text.slice(start, nextPos)))
     lastWasBreak = false
     pattern.lastIndex = lastIndex = nextPos
   }
@@ -241,7 +242,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
               isSpaceAt(text, pattern.lastIndex, false, false)))
         ) {
           const tag = token.length === 2 ? 'strong' : 'em'
-          output += `<${tag}>${escapeHtml(inner)}</${tag}>`
+          output += `<${tag}>${spelledAngleHtml(inner)}</${tag}>`
           lastWasBreak = false
           lastIndex = pattern.lastIndex
           continue

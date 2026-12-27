@@ -130,14 +130,35 @@ function isCopilotToolHookDuringBlock(
   )
 }
 
+/** A Copilot subagent's Stop is not the pane's while the program reports its own turn still open. */
+function isCopilotSubagentStopDuringTurn(
+  previous: EnrichedAgentHookEventPayload,
+  { payload, hookEventName, toolAgentId }: AgentHookEventPayload,
+  facet: ProgramStatusFacet | undefined
+): boolean {
+  const { agentType, state } = previous.payload
+  return (
+    toolAgentId !== undefined &&
+    hookEventName === 'Stop' &&
+    payload.agentType === 'copilot' &&
+    agentType === 'copilot' &&
+    (facet?.state === 'working'
+      ? state === 'working'
+      : facet?.state === 'blocked' && (state === 'blocked' || state === 'waiting'))
+  )
+}
+
 /** Claude's dialog report can land before its SessionStart hook, and nothing repeats it for 10 minutes.
  *  A late process answer restates the row with its own payload, which says nothing about the block. */
 export function programBlockKeptByHook(
   previous: EnrichedAgentHookEventPayload,
-  payload: ParsedAgentStatusPayload,
-  facet: ProgramStatusFacet | undefined,
-  hookEventName?: string
+  event: AgentHookEventPayload,
+  facet: ProgramStatusFacet | undefined
 ): ParsedAgentStatusPayload | undefined {
+  const { payload, hookEventName } = event
+  if (isCopilotSubagentStopDuringTurn(previous, event, facet)) {
+    return previous.payload
+  }
   if (
     facet?.state === 'blocked' &&
     isCopilotToolHookDuringBlock(previous, payload, hookEventName)
@@ -274,7 +295,7 @@ export function keepProgramBlock(
 ): { effectivePayload: AgentHookEventPayload; rowOrigin: AgentStatusObservationOrigin } {
   const payload =
     origin === 'hook' && previous && sameAgentStatusTerminalOwner(previous, event)
-      ? programBlockKeptByHook(previous, event.payload, facet, event.hookEventName)
+      ? programBlockKeptByHook(previous, event, facet)
       : undefined
   return payload
     ? { effectivePayload: { ...event, hookEventName: undefined, payload }, rowOrigin: 'osc' }

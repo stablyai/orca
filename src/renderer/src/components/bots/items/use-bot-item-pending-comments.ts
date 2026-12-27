@@ -29,8 +29,8 @@ import {
   captureNativeChatStagedInput,
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths
-} from '../../native-chat/drafts/native-chat-draft-attachment-staging'
-import { readNativeChatDraftCache } from '../../native-chat/drafts/native-chat-draft-views'
+} from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
+import { readNativeChatDraftCache } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { botItemClearDeliveredAnswers, botItemHeldAnswersScope } from './bot-item-held-answers'
 import { botItemClearDeliveredLineDrafts, botItemOtherDraftsScope } from './bot-item-other-drafts'
 import {

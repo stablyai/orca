@@ -271,7 +271,7 @@ async function admitBotRequestMail(
       return blockedReceipt(admission)
     }
     const { message } = admission
-    room?.groups.noteMailed(groupScope?.operationId, target.id)
+    room?.groups.noteMailed(groupScope, target.id, message.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,

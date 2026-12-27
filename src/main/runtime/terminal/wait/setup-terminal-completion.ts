@@ -6,6 +6,8 @@ export type SetupTerminalCompletionHost = {
   /** The token each setup command prints when it ends; a completed wait consumes it. */
   readonly completionTokens: Pick<Map<string, string>, 'get' | 'delete'>
   readRecentOutput(ptyId: string): string | undefined
+  /** The code the host recorded, even when it cannot vouch for it. */
+  readRecordedExitCode(ptyId: string): number | null
   subscribeToTerminalData(ptyId: string, listener: (data: string) => void): () => void
   waitForTerminal(
     handle: string,
@@ -96,7 +98,8 @@ export class SetupTerminalCompletion {
           })
           .then((wait) => {
             if (wait.satisfied && wait.condition === 'exit' && wait.status === 'exited') {
-              finish(wait.exitCode)
+              // Why recorded: a wait hides an unproven code, and that alone must not fail Setup.
+              finish(this.host.readRecordedExitCode(ptyId))
             }
           })
           .catch(fail)

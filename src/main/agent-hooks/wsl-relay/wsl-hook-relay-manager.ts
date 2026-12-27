@@ -197,6 +197,7 @@ export class WslHookRelayManager {
       version: bundle.version,
       io: this.deps,
       isDisposed: () => this.disposed || this.states.get(key) !== state,
+      isBlocked: async () => Boolean(await this.deps.blockedForExec(distro, { fresh: true })),
       onChild: (child) => {
         state.child = child
       },

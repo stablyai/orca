@@ -40,6 +40,16 @@ export function reportWslWorktreeRepair(
     )
     return false
   }
+  if (result.outcome === 'records-unreadable') {
+    toast.error(
+      t(
+        'wslMove.repair.recordsUnreadable',
+        'Orca could not read this repository’s worktree records at {{path}}. Check that the folder is reachable, then choose Repair again.',
+        { path: result.path }
+      )
+    )
+    return false
+  }
   if (result.outcome === 'failed') {
     console.warn('[wsl-worktree-repair] failed:', result.detail)
     reportWslWorktreeRepairThrew(t)

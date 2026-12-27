@@ -6,7 +6,7 @@ import type { TerminalCreateOptions } from './terminal-create-options'
 import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { ownerSurfacing } from './terminal-presentation'
-import type { OrcaRuntimeWithTerminalCreation } from './terminal-creation-runtime'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 // Without a window, the missing piece the caller can supply is the workspace, so name that.
@@ -16,7 +16,7 @@ const NO_WORKSPACE_OR_WINDOW_MESSAGE =
 // Workspace-less creates target the window's current view, so only it can perform them.
 export async function createDesktopTerminal(
   runtime: Pick<
-    OrcaRuntimeWithTerminalCreation,
+    OrcaRuntimeService,
     | 'graphAuthority'
     | 'resolveTerminalWorkspaceLaunchScope'
     | 'checkFreshTerminalStart'

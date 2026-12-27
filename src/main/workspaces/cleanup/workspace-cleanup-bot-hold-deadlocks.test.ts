@@ -1,8 +1,18 @@
-import { rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pruneAutomationRuns } from '../../../shared/automations/history/automation-run-retention'
 import type { Repo } from '../../../shared/repository/repo-types'
+import { openJournalDatabase } from '../../native-chat/agent-session-journal/database/journal-database'
+import { openJournalDomainDatabase } from '../../native-chat/agent-session-journal/database/journal-domain-database'
+import type Database from '../../sqlite/sync-database'
 import { publishSyntheticExit } from '../../ipc/pty/runtime/kill'
+import type * as OrcaJournalWorker from '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker'
+import {
+  disposeRealOrcaJournalWorker,
+  realOrcaJournalWorker
+} from '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker.test-fixture'
 import { Store } from '../../persistence/loading-store/store'
 import { PtyExitProof } from '../../pty/process-retirement/pty-exit-proof'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -14,6 +24,12 @@ import {
   evaluateBotWorkspaceEvidence
 } from './workspace-cleanup-bot-holds'
 import { readBotOrchestrationSnapshot } from './workspace-cleanup-bot-orchestration'
+import { checkPersistedChatsExist } from './workspace-cleanup-bot-usage-limit'
+
+vi.mock(
+  '../../ai-vault/scanners/orca-journal/session-scanner-orca-journal-worker',
+  async (importOriginal) => realOrcaJournalWorker(await importOriginal<typeof OrcaJournalWorker>())
+)
 
 const NOW = 1_800_000_000_000
 const OLD = NOW - 10 * 24 * 60 * 60 * 1000
@@ -35,11 +51,72 @@ const mkSum = (worktreeId: string, branch: string) =>
   }) as never
 
 afterEach(() => {
+  disposeRealOrcaJournalWorker()
   dbs.splice(0).forEach((db) => db.close())
   dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 })
 
 describe('bot workspace cleanup hold deadlocks', () => {
+  it('holds for a chat database that has chats or cannot be read, not for one without chats', async () => {
+    const stateDirectory = () => {
+      const dir = mkdtempSync(join(tmpdir(), 'orca-ul-'))
+      dirs.push(dir)
+      return dir
+    }
+    const seed = ({ db }: { db: Database.Database }, chat: boolean) => {
+      if (chat) {
+        db.exec(`INSERT INTO agent_session_records VALUES ('chat-1', '{}')`)
+      }
+      db.close()
+    }
+    const seedCurrent = (dir: string, chat: boolean) =>
+      seed(openJournalDomainDatabase(join(dir, 'agent-session-domain.db')), chat)
+    const seedLegacy = (dir: string, chat: boolean) =>
+      seed(openJournalDatabase(join(dir, 'agent-session-journal.db')), chat)
+
+    const absent = stateDirectory()
+    expect(await checkPersistedChatsExist(absent)).toBe(false)
+
+    const empty = stateDirectory()
+    seedCurrent(empty, false)
+    seedLegacy(empty, false)
+    expect(await checkPersistedChatsExist(empty)).toBe(false)
+
+    const zeroBytes = stateDirectory()
+    writeFileSync(join(zeroBytes, 'agent-session-domain.db'), '')
+    expect(await checkPersistedChatsExist(zeroBytes)).toBe(false)
+
+    const withChat = stateDirectory()
+    seedCurrent(withChat, true)
+    expect(await checkPersistedChatsExist(withChat)).toBe(true)
+
+    const legacyChat = stateDirectory()
+    seedCurrent(legacyChat, false)
+    seedLegacy(legacyChat, true)
+    expect(await checkPersistedChatsExist(legacyChat)).toBe(true)
+
+    // A released v3 journal: saved history, but none of the record tables that conversion adds.
+    const unconverted = stateDirectory()
+    const v3 = openJournalDatabase(join(unconverted, 'agent-session-journal.db')).db
+    v3.exec(`DROP TABLE agent_session_records; DROP TABLE agent_session_tabs;
+      INSERT INTO journal_sessions VALUES ('chat-1', 'w1', 'e1'); PRAGMA user_version = 3`)
+    v3.close()
+    expect(await checkPersistedChatsExist(unconverted)).toBe(true)
+
+    await expect(checkPersistedChatsExist(join(absent, '\0bad'))).rejects.toMatchObject({
+      code: 'ERR_INVALID_ARG_VALUE'
+    })
+
+    const corrupt = stateDirectory()
+    writeFileSync(join(corrupt, 'agent-session-domain.db'), 'not a database'.repeat(512))
+    await expect(checkPersistedChatsExist(corrupt)).rejects.toThrow('file is not a database')
+
+    const corruptLegacy = stateDirectory()
+    seedCurrent(corruptLegacy, false)
+    writeFileSync(join(corruptLegacy, 'agent-session-journal.db'), 'not a database'.repeat(512))
+    await expect(checkPersistedChatsExist(corruptLegacy)).rejects.toThrow('file is not a database')
+  })
+
   it('bounds reused-PTY run pruning, unblocks pruned/deleted runs on ok storage, and fails closed on corrupt/malformed storage', () => {
     const run = (id: string, status: string, t: number, p?: string) =>
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: retention/holds read these fields only.

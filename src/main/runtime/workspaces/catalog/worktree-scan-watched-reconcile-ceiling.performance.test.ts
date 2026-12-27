@@ -31,7 +31,7 @@ const {
 vi.mock('../../../workspaces/catalog/repo-worktrees', () => ({
   listRepoWorktreesForDetectedScan
 }))
-vi.mock('../../../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
+vi.mock('../../../filesystem/watcher-process/parcel-watcher-process', () => ({
   subscribeViaWatcherProcess
 }))
 vi.mock('../../../ipc/worktrees/git/worktree-git-common-network-volume', () => ({
@@ -41,7 +41,7 @@ vi.mock('../../../ipc/worktrees/git/worktree-git-common-network-volume', () => (
 import {
   invalidateDetectedWorktreeScanCache,
   listDetectedGitWorktrees
-} from '../../../ipc/worktrees/listing/detected-worktree-scan-cache'
+} from '../../../workspaces/catalog/detected-worktree-scan-cache'
 import { setWorktreeCatalogRouteResolver } from '../../../workspaces/catalog/repo-worktree-catalog-route'
 import { setWorktreeAdminWatchCoveragePredicate } from './worktree-scan-admin-budget'
 

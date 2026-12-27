@@ -14,12 +14,18 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
+import { StructuredAgentAccountHomes } from '../../../../runtime/session-tabs/chat/structured-session-account-home'
+import { partialRuntimeStore } from '../../../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 
 let rig: QueuedMessageTestRig | undefined
-afterEach(async () => rig?.dispose())
+afterEach(async () => {
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
+  await rig?.dispose()
+})
 
 const home = (path: string) => ({ variable: 'CLAUDE_CONFIG_DIR', path })
 const settledTask = () =>
@@ -115,8 +121,8 @@ async function idleClaudeChat(autoContinueClock?: () => number, hasOpenDispatch?
         )
       await current.host.flushStreamedEvents(SESSION)
     },
-    /** A send after the stop, on the fence it left, as a chat view or a bot's dispatch reads it. */
-    sendAfterStop: async () => {
+    /** A send on the chat's current fence, as a chat view or a bot's dispatch reads it. */
+    sendOnCurrentFence: async () => {
       const fence = current.store.getConversation(SESSION)!.currentFence
       const { id, result } = current.send('and then?', undefined, { fence })
       expect(await result).toMatchObject({ ok: true })
@@ -138,8 +144,37 @@ it('stops an idle chat agent on the outgoing account at the switch, then resumes
   expect(chat.child()).toBeNull()
 
   const starts = chat.rig.starts.mock.calls.length
-  await chat.sendAfterStop()
+  await chat.sendOnCurrentFence()
   expect(chat.rig.starts.mock.calls.length).toBe(starts + 1)
+  expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
+  expect(chat.conversation()).toEqual(conversation)
+})
+
+it("resumes an existing chat on the account a WSL host's desktop pushed, at its next send", async () => {
+  const chat = await idleClaudeChat()
+  const conversation = chat.conversation()
+  const homes = new StructuredAgentAccountHomes({
+    getAccounts: () => ({
+      prepareHostAgentLaunch: async () => {},
+      getClaudeConfigDirectory: () => null
+    }),
+    requireStore: () => partialRuntimeStore({ getSettings: () => ({}) }),
+    resolveWorktreePath: async () => '/workspace',
+    launchEnv: () => ({
+      ORCA_CLAUDE_PROFILE_POINTER: '~/.local/share/orca/pointer',
+      CLAUDE_CONFIG_DIR: '/homes/b'
+    }),
+    getCodexLaunchPreparer: () => null,
+    getCodexLaunchHomeReader: () => null
+  })
+  chat.rig.host.deps.launchAccountHome = (record, purpose) =>
+    homes.resolveForRecord(record, purpose)
+  vi.stubEnv('ORCA_WSL_ORCAD_HOST', '1')
+  vi.stubEnv('WSL_DISTRO_NAME', 'Ubuntu')
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+
+  chat.select('/homes/b')
+  await chat.sendOnCurrentFence()
   expect(chat.child()?.accountHome).toEqual(home('/homes/b'))
   expect(chat.conversation()).toEqual(conversation)
 })

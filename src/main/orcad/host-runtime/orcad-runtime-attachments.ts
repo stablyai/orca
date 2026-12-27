@@ -46,9 +46,6 @@ export async function attachOrcadRuntimeServices(args: {
   const { firstWorkRenameDeps } =
     await import('../../agent-hooks/first-work/first-work-rename-runtime')
   registerCleanup(installFirstWorkRenameHookSubscription(firstWorkRenameDeps(store, runtime)))
-  const { installAgentTurnWorktreeActivity } =
-    await import('../../agent-hooks/runtime/agent-turn-worktree-activity')
-  registerCleanup(installAgentTurnWorktreeActivity())
 
   args.attachAccounts()
   // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).

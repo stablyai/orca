@@ -12,7 +12,7 @@ import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentWorkspaceExecutionHostId } from '../../../agent-hooks/observations/restored-status-dead-terminal-sweep'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
-import { sendRestartContinuePrompt } from '../../construction/orca-runtime-terminal-worker-restart-resume'
+import { sendRestartContinuePrompt } from '../../orchestration/workers/restart-resume/restart-continue-prompt'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { findPaneSleepingRecord } from '../../session-lifecycle/projection/pane-sleeping-record'
 import { storedPaneBindingIn } from '../../session-lifecycle/projection/stored-pane-binding'

@@ -25,7 +25,7 @@ import { SESSION_ID, seedReadyWorker } from './worker-in-place-replacement.test-
 type MoveFixture = {
   agent: 'claude' | 'codex'
   runtime: MailboxNotificationHarness['runtime']
-  store: NonNullable<MailboxNotificationHarness['runtime']['store']>
+  store: NonNullable<MailboxNotificationHarness['runtime']['parts']['host']['store']>
   pane: AutomaticSwitchTerminalPane & { session: { key: 'session_id'; id: string } }
   busy: boolean
   id: string | null
@@ -46,22 +46,23 @@ export async function setupMove(
     size: { cols: 100, rows: 30 },
     foregroundProcess: agent
   })
-  const store = runtime['store']!
+  const store = runtime.parts.host.store!
   withDurableRuntimeStore(Object.assign(store, { flushOrThrow: () => {} }))
   const busy = initial === 'working' || initial === 'needs-you'
   const id = ['ordinary', 'failed create'].includes(scenario)
     ? null
     : seedReadyWorker(db, { agent, presence: busy ? 'working' : 'resting' })
   if (!id) {
-    runtime['_orchestrationDb'] = null
-    runtime['orchestrationDbPath'] = () => join(temporaryDirectories[0], 'absent.db')
+    runtime.parts.orchestration.orchestrationDatabase.current = null
+    runtime.parts.orchestration.orchestrationDbPath = () =>
+      join(temporaryDirectories[0], 'absent.db')
   }
   if (scenario === 'unholdable') {
     db.db.prepare('UPDATE worker_terminal_resources SET resume_session = NULL').run()
   }
   const pane = {
     agent,
-    pty: runtime['ptysById'].get(PTY_ID)!,
+    pty: runtime.parts.records.ptysById.get(PTY_ID)!,
     paneKey: PANE_KEY,
     session: { key: 'session_id', id: SESSION_ID }
   } as const
@@ -103,7 +104,7 @@ export async function setupMove(
     hostAccount: () => 'b',
     paneStillMoves: () => true
   }
-  const controller = runtime['ptyController']!
+  const controller = runtime.parts.ptyHost.ptyController!
   const commands: (string | undefined)[] = []
   controller.spawn = async (opts) => {
     commands.push(opts.command)

@@ -34,9 +34,9 @@ const CLOSE_ISSUE_MUTATION = `mutation($issueId: ID!, $stateReason: IssueClosedS
   }
 }`
 
-/** gh before 2.88 has no --duplicate-of; `setClosedIssueReason` runs the mutation that flag would. */
-function isMissingDuplicateOfFlag(error: unknown): boolean {
-  return /unknown flag:\s*--duplicate-of(?!\S)/.test(extractExecError(error).stderr)
+/** gh before 2.16 has no --reason and before 2.88 no --duplicate-of; `setClosedIssueReason` runs the mutation they would. */
+function isMissingCloseReasonFlag(error: unknown): boolean {
+  return /unknown flag:\s*--(?:reason|duplicate-of)(?!\S)/.test(extractExecError(error).stderr)
 }
 
 // The same closeIssue mutation gh runs for an open issue; on a closed one it updates the reason in place.
@@ -115,7 +115,7 @@ export async function closeGitHubIssue(
   const wrote = await ghExecFileAsync(closeArgs, ghOptions).then(
     ({ stderr }) => !/\) is already closed\s*$/m.test(stderr),
     (err: unknown) => {
-      if (reason === 'duplicate' && isMissingDuplicateOfFlag(err)) {
+      if (reason && isMissingCloseReasonFlag(err)) {
         return false
       }
       throw err

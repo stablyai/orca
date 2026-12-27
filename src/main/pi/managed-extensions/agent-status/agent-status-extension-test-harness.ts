@@ -10,6 +10,7 @@ export type HookContext = {
   hasUI?: boolean
   ui?: {
     setEditorText?: (text: string) => void
+    getEditorText?: () => string
     notify?: (message: string, level: string) => void
     setStatus?: (key: string, text: string | undefined) => void
     onTerminalInput?: (handler: (data: string) => { consume?: boolean } | undefined) => () => void
@@ -36,10 +37,7 @@ type FakeCurlChild = {
   kill: ReturnType<typeof vi.fn>
   emit: (event: string, ...args: unknown[]) => boolean
   on: ReturnType<typeof vi.fn>
-  stdin: {
-    on: ReturnType<typeof vi.fn>
-    end: ReturnType<typeof vi.fn>
-  }
+  stdin: { on: ReturnType<typeof vi.fn>; end: ReturnType<typeof vi.fn> }
 }
 
 export type AgentStatusExtensionHarness = {

@@ -39,7 +39,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
             "    post('session_start', isOmpRuntime() ? ompUnwrittenSessionFields(lifecycleState) : {})"
           ),
           ...piOnly(
-            ...statusOnly('    replyFinishedAt = undefined'),
+            ...statusOnly('    clearReplyFinish()'),
             '    restoreParkedSubagents()',
             // session_start reports idle; restore busy status while children still own the run.
             ...statusOnly("    if (lifecycleState.waiting) post('agent_start')")
@@ -194,7 +194,7 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
     '    lifecycleState.runGeneration += 1',
     // Turn start proves no input-holding modal remains; recover missing dialog-close events.
     ...(kind === 'pi'
-      ? ['    piUiPromptDepth = 0', '    piTurnInFlight = true', '    replyFinishedAt = undefined']
+      ? ['    piUiPromptDepth = 0', '    piTurnInFlight = true', '    clearReplyFinish()']
       : []),
     "    post('agent_start')",
     '  })',

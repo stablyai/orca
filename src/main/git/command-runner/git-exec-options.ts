@@ -29,6 +29,8 @@ export type GitExecOptions = {
   beforeStart?: () => Promise<boolean>
   wslDistro?: string
   wslCheckpointIdentity?: boolean
+  /** Writes only a private index and objects, so it must not hold up other actions in the checkout. */
+  privateIndexOnly?: boolean
   /** Runs the host's Git even in a WSL-runtime project (local-git-runtime-route.ts); say why. */
   hostGit?: true
   preferWslDirectGit?: boolean
@@ -86,6 +88,8 @@ export type GitStreamOptions = {
   /** Overrides only the default read deadline in tests. */
   timeoutMsForTest?: number
   admissionTier?: GitAdmissionTier
+  /** Settle only once the child has exited, also after a cancel or an early stop. */
+  terminationBarrier?: boolean
   /** Return true to kill the child and resolve with stoppedEarly=true. */
   onStdout: (chunk: string) => boolean | void
 }

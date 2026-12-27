@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { clearBrowserAddressBarEditSession } from '@/components/browser-pane/assemble-chrome/address-bar/browser-address-bar-edit-session'
+import { clearBrowserAddressBarEditSession } from '@/lib/browser/navigation/browser-address-bar-edit-session'
 import { clearBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { clearRemoteBrowserPendingInitialOpen } from '@/lib/browser/navigation/remote-browser-initial-open'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'

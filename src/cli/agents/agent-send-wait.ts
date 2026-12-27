@@ -1,6 +1,7 @@
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { isReplyLost } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
@@ -68,11 +69,7 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
 }
 
 // The send may have been admitted before these; any other failure is the host's own answer.
-const SEND_OUTCOME_UNKNOWN_CODES = new Set([
-  'runtime_timeout',
-  'runtime_unavailable',
-  'operation_unknown'
-])
+const SEND_OUTCOME_UNKNOWN_CODES = new Set(['runtime_unavailable', 'operation_unknown'])
 
 // The host answers just after its own deadline; the client waits that much longer.
 const AGENT_WAIT_CLIENT_GRACE_MS = 10_000
@@ -112,7 +109,7 @@ function agentSendError(error: unknown, client: RuntimeClient): unknown {
       ? data.orchestrationRequestId
       : undefined
   // The reply was lost or unknown: only a replay of this request can say what happened.
-  return requestId && SEND_OUTCOME_UNKNOWN_CODES.has(error.code)
+  return requestId && (SEND_OUTCOME_UNKNOWN_CODES.has(error.code) || isReplyLost(error))
     ? new RuntimeClientError(
         error.code,
         `${error.message.replace(/ Orchestration mutation request ID: \S+$/, '')} The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this send and never sends twice.`,

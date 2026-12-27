@@ -96,7 +96,7 @@ describe('mail to a room member from outside the room', () => {
   ])('is refused from %s, storing nothing', async (_, from, refusal) => {
     await expect(toSeat(from)).rejects.toThrow(refusal)
     expect(requests()).toEqual([])
-    expect(mail.runtime.notifyMessageArrived).not.toHaveBeenCalled()
+    expect(mail.runtime.parts.mail.notifyMessageArrived).not.toHaveBeenCalled()
   })
 
   it("is refused from a teammate's chat of the same shared bot", async () => {

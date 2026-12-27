@@ -17,7 +17,7 @@ vi.mock('electron', () => {
 vi.mock('../window/app-window-routing', () => {
   throw new Error('Backend file read handlers loaded desktop window routing')
 })
-vi.mock('../ipc/filesystem/watcher-process/parcel-watcher-process', () => ({
+vi.mock('../filesystem/watcher-process/parcel-watcher-process', () => ({
   disposeWatcherProcessAndWait: async () => {}
 }))
 vi.mock('../wsl/discovery/wsl-distro-registration-check', () => ({

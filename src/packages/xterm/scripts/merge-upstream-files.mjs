@@ -44,11 +44,18 @@ async function mergeText(ours, base, theirs) {
   return { text: result.stdout, conflicts: result.code }
 }
 
+/** Vendored files that differ from the upstream commit they came from. */
+export function listOrcaChanges({ ours, base, paths }) {
+  const files = new Set(paths.flatMap((p) => [...listFiles(base, p), ...listFiles(ours, p)]))
+  return [...files].sort().filter((file) => !same(read(ours, file), read(base, file)))
+}
+
 /**
  * Three-way merge of upstream's `base` to `theirs` into `ours`, file by file. Edits on one side
  * only are taken as they are; both-sided edits are merged, leaving markers where they overlap.
+ * With `write: false` it only reports what would happen.
  */
-export async function mergeUpstreamFiles({ ours, base, theirs, paths }) {
+export async function mergeUpstreamFiles({ ours, base, theirs, paths, write = true }) {
   const report = { updated: [], merged: [], added: [], removed: [], conflicts: [] }
   const files = new Set(paths.flatMap((p) => [...listFiles(base, p), ...listFiles(theirs, p)]))
   for (const file of [...files].sort()) {
@@ -59,7 +66,9 @@ export async function mergeUpstreamFiles({ ours, base, theirs, paths }) {
     const target = join(ours, file)
     if (after === null) {
       if (same(mine, before)) {
-        rmSync(target, { force: true })
+        if (write) {
+          rmSync(target, { force: true })
+        }
         report.removed.push(file)
       } else {
         report.conflicts.push(`${file}: upstream deleted it, Orca changed it`)
@@ -75,13 +84,17 @@ export async function mergeUpstreamFiles({ ours, base, theirs, paths }) {
       continue
     }
     if (mine === null || same(mine, before)) {
-      mkdirSync(dirname(target), { recursive: true })
-      writeFileSync(target, after)
+      if (write) {
+        mkdirSync(dirname(target), { recursive: true })
+        writeFileSync(target, after)
+      }
       report[mine === null ? 'added' : 'updated'].push(file)
       continue
     }
     const { text, conflicts } = await mergeText(target, join(base, file), join(theirs, file))
-    writeFileSync(target, text)
+    if (write) {
+      writeFileSync(target, text)
+    }
     report.merged.push(file)
     if (conflicts > 0) {
       report.conflicts.push(`${file}: ${conflicts} overlapping edits`)

@@ -4,8 +4,8 @@ import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
 import { copyCsvSelection, pasteCsvSelection } from './csv-cell-clipboard'
 import type { CsvCellSelection } from '../../grid/csv-cell-selection'
 import type { CsvCellEditSession } from '../../grid/csv-grid-interaction'
-import type { CsvCellEdit, CsvTextDocument } from '../../document/csv-text-document'
-import { CsvPreviewError } from '../../csv-preview-error'
+import type { CsvCellEdit, CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import { CsvPreviewError } from '@/lib/editor/csv/csv-preview-error'
 
 /** Plain-HTTP paired web lacks navigator.clipboard.readText; reading returns '' and would clear cells. */
 export function canReadCsvClipboardProgrammatically(): boolean {

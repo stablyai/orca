@@ -13,8 +13,8 @@ import type {
   FileExplorerOperationOwner,
   FileExplorerTreeRefreshOptions,
   FileExplorerTreeRefreshOutcome
-} from '../tree/file-explorer-types'
-import type { FileExplorerTreeOwner } from '../tree/file-explorer-worktree-snapshots'
+} from '@/lib/files/explorer/file-explorer-types'
+import type { FileExplorerTreeOwner } from '@/lib/files/explorer/file-explorer-worktree-snapshots'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useShallow } from '@/store/shallow'

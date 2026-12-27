@@ -1,3 +1,4 @@
+import { holdPRRefreshForRemoteClient } from '../../../../github/pull-requests/refresh/pr-refresh-ease'
 import {
   getRegisteredSshState,
   listRegisteredSshTargets
@@ -122,6 +123,8 @@ export const CLIENT_EVENT_METHODS = [
           },
           { consumesTerminalSideEffects: clientKind !== 'mobile', tabLists }
         )
+        // In-process callers have no connection.
+        const releasePRRefresh = connectionId ? holdPRRefreshForRemoteClient() : undefined
         // The server asks only the owner's computers to host a page no one placed.
         const unregisterHostVolunteer =
           params.browserHostRequests === true &&
@@ -163,6 +166,7 @@ export const CLIENT_EVENT_METHODS = [
           () => {
             subscribed = false
             unsubscribe()
+            releasePRRefresh?.()
             unregisterHostVolunteer?.()
             unregisterCardRenderer?.()
             unsubscribeTelemetry?.()

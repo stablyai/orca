@@ -28,7 +28,7 @@ import {
 } from '../../../shared/bot-runtime-capabilities'
 import { sendRemoteRuntimeRequestOnSocket } from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { RuntimeClientError, RuntimeNeverConnectedError } from './types'
+import { RuntimeClientError, RuntimeConnectionLostError, RuntimeNeverConnectedError } from './types'
 import {
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
   RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY,
@@ -137,9 +137,13 @@ export async function sendWebSocketRequestWithStatusPreflight<TResult>(
 }
 
 function cliError(error: unknown): unknown {
-  return error instanceof RemoteRuntimeClientError
-    ? new RuntimeClientError(error.code, error.message, error.data)
-    : error
+  if (!(error instanceof RemoteRuntimeClientError)) {
+    return error
+  }
+  // Nothing but the handshake is sent before the runtime stage.
+  const lost = error.code === 'remote_runtime_unavailable' && error.pairingStage === 'runtime'
+  const CliError = lost ? RuntimeConnectionLostError : RuntimeClientError
+  return new CliError(error.code, error.message, error.data)
 }
 
 // Only the request's own dial: a staged reply is read on later sockets, after the request ran.

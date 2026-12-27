@@ -27,7 +27,7 @@ beforeEach(() => {
     typeof OrcaRuntimeService
   >[0]
   const runtime = new OrcaRuntimeService(store)
-  Object.assign(runtime, { imessageHost: host })
+  Object.assign(runtime.parts.bots, { imessageHost: host })
   dispatcher = new RpcDispatcher({ runtime, methods: ALL_RPC_METHODS })
 })
 

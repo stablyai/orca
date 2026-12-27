@@ -174,6 +174,7 @@ export interface IRenderDebouncer extends IDisposable {
 
 export interface IRenderDebouncerWithCallback extends IRenderDebouncer {
   addRefreshCallback(callback: FrameRequestCallback): number;
+  flush(): void;
 }
 
 export interface IBufferElementProvider {

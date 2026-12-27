@@ -34,6 +34,8 @@ type CachedHydration = {
 
 let cached: CachedHydration | null = null
 let probeQueue = Promise.resolve()
+let probesStarted = 0
+let newestSuccess: { start: number; result: HydrationResult } | null = null
 // Snapshot before main-body seeding: nvm may prefer seeded node over its default alias. Capture Windows Path casing too, including Git Bash nvm layouts.
 const LAUNCH_PATH_KEY =
   process.platform === 'win32' && process.env.Path !== undefined ? 'Path' : 'PATH'
@@ -50,6 +52,7 @@ const windowsPathOwnership = new WindowsShellPathOwnership()
 /** @internal - tests need a clean hydration cache between cases. */
 export function _resetHydrateShellPathCache(): void {
   cached = null
+  newestSuccess = null
   probeQueue = Promise.resolve()
   launchPathOverride = null
   configuredWindowsShell = 'powershell.exe'
@@ -241,6 +244,7 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
   }
   const spawner = options.spawner ?? spawnShellAndReadPath
   const fallbackShell = options.shellOverride === undefined ? configuredWindowsFallbackShell : null
+  const start = ++probesStarted
   const probe = probeQueue.then(async () => {
     if (platform === 'win32') {
       windowsPathOwnership.restore(process.env)
@@ -275,6 +279,13 @@ export function hydrateShellPath(options: HydrateOptions = {}): Promise<Hydratio
         cached = null
       }
       return hydrateShellPath()
+    }
+    // A late passive retry must not put its older PATH ahead of a newer successful read.
+    if (newestSuccess && newestSuccess.start > start) {
+      return newestSuccess.result
+    }
+    if (result.ok) {
+      newestSuccess = { start, result }
     }
     return result
   })

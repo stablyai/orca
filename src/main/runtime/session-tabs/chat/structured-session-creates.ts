@@ -21,7 +21,7 @@ import {
   requireRegisteredStructuredAgent,
   structuredAgentRuntimeMetadata
 } from '../../agent-session/installation/structured-agent-runtime-metadata'
-import type { RuntimeStructuredAgentHost } from '../../agent-session/installation/runtime-structured-agent-host'
+import type { StructuredChatHost } from './structured-chat-host-contract'
 import {
   structuredAgentCreateSupportAt,
   type StructuredAgentCreateSupportOptions
@@ -49,7 +49,7 @@ export type StructuredSessionCreatesHost = {
   readonly accounts: {
     readonly homes: StructuredAgentAccountHomes
     prepareLaunch(agent: StructuredAgentId): Promise<unknown>
-    launchEnv: RuntimeStructuredAgentHost['structuredAgentLaunchEnv']
+    launchEnv: StructuredChatHost['structuredAgentLaunchEnv']
   }
   readonly cliWriterGuard: StructuredSessionCliWriterGuard
   readonly cliSources: {

@@ -1,4 +1,4 @@
-import type { RuntimeReplacedPaneStop } from '../lifecycle/replaced-pane-stop'
+import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
@@ -47,8 +47,8 @@ export type RuntimeLayoutApplyRun = Pick<
 
 /** Main's records that follow a committed command. */
 export type WindowLayoutCommandFollowUps = {
-  isPaneReplacing?: RuntimeReplacedPaneStop['isPaneReplacing']
-  pendingPaneMove?: RuntimeReplacedPaneStop['pendingPaneMove']
+  isPaneReplacing?: PaneRestarts['isPaneReplacing']
+  pendingPaneMove?: PaneRestarts['pendingPaneMove']
   /** Agent status and orchestration records follow a pane moved to another tab. */
   onPaneMoved?: (move: TerminalLeafMoveRequest) => void
   /** Every pane close main applies is the user's; effects name the terminal it ended. */

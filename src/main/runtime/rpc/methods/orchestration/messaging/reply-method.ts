@@ -22,8 +22,10 @@ import {
   replayMutationNudge
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
+import { botRequestRecord } from './bot-request-record'
+import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
-import { resolveCheckedReplyRecipient } from './reply-follow-up'
+import { assertReplyDeliverable, resolveCheckedReplyRecipient } from './reply-follow-up'
 import { replyAccess } from './reply-access'
 import { replyToRemoteRunHome } from '../../../../orchestration/legacy-remote/reply-remote'
 import { replyOverPeerMail } from './peer-mail-reply'
@@ -202,6 +204,11 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       sessionCallerOf(orchestrationCaller)?.sessionId,
       params.body
     )
+    const inGroup = botRequestRecord(db, original.thread_id ?? original.id)?.group !== undefined
+    const bindGroupMail = answerTurn
+      ? (messageId: string) =>
+          runtimeBotGroups(runtime).store.bindPeerMail(messageId, answerTurn.operationId)
+      : await prepareGroupMailBinding(runtime, inGroup ? orchestrationCaller : undefined)
     const senderDispatchId = db.dispatchLookup.getActiveDispatchForIdentity(
       replyFrom,
       runtime.getTerminalPaneKey(replyFrom) ?? undefined
@@ -211,6 +218,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
     const reply = runLifecycleWriteTransaction(db.db, 'reply_with_answer', () => {
       refuseLegacyAttachedRecipient(runtime, db, recipient.to, 'No reply was sent.')
+      assertReplyDeliverable(runtime, db, recipient.to)
       refuseNewlyLegacyAttachedSender(runtime, db, original, terminalRecipient)
       const stored = db.messages.insertMessage({
         from: replyFrom,
@@ -224,6 +232,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         // Refuses a group room's second answer, before the original is marked read.
         payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })
+      bindGroupMail(stored.id)
       db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })

@@ -151,7 +151,7 @@ export type StructuredAgentRuntimeMetadata = StructuredAgentCliConversations & {
   ) => Promise<AgentSessionAccountHome>
   /** Whether a start of an existing chat launches under the account `resolveAccountHome` picks now
    *  rather than the one its record pins; absent keeps the record's. */
-  launchFollowsSelection?: () => boolean
+  launchFollowsSelection?: (launchEnv: Record<string, string>) => boolean | Promise<boolean>
   /** A chat with no conversation yet follows the selection: its launch, model list and sign-in
    *  verdict use the account `resolveAccountHome` picks now. */
   followsSelectionBeforeFirstTurn?: true

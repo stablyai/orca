@@ -33,8 +33,8 @@ vi.mock('../../../git/worktrees/catalog/worktree-list-reader', async (importOrig
 })
 
 import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
-import { listDetectedGitWorktrees } from './detected-worktree-scan-cache'
-import { registerDetectedWorktreeScanInvalidation } from './register-detected-worktree-scan-invalidation'
+import { listDetectedGitWorktrees } from '../../../workspaces/catalog/detected-worktree-scan-cache'
+import { registerDetectedWorktreeScanInvalidation } from '../../../workspaces/catalog/register-detected-worktree-scan-invalidation'
 import {
   extendOrcaWorktreeSettle,
   runOrcaWorktreeMutation
@@ -52,7 +52,7 @@ import {
   projectPendingWorktreeRemovals,
   snapshotPendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-listing'
-import { removeRegisteredLocalWorktree } from '../removal/remove-registered-local-worktree'
+import { removeRegisteredLocalWorktree } from '../../../workspaces/removal/execution/remove-registered-local-worktree'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { WorkspaceChangeNotices } from '../../../runtime/workspaces/catalog/workspace-change-notices'
 import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/worktree-change-invalidators'

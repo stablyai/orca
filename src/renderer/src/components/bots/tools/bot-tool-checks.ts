@@ -7,7 +7,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
 import type { BotOwnTool, BotToolProblem, BotTools } from '../../../../../shared/bot-tools'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { subscribe, toolsRevision } from './bot-tools-revision'
+import { subscribe, toolsRevision } from '@/lib/bots/settings/bot-tools-revision'
 import {
   currentProblems,
   finishedToolList,

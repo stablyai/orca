@@ -5,6 +5,7 @@ import {
   createRendererParityTerminal,
   writeToTerminal
 } from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+import { isTerminalOnAlternateScreen } from '@/lib/pane-manager/terminal-output/terminal-output-screen'
 import { buildMainModelSnapshotReplayWrites } from './terminal-snapshot-replay-paint'
 
 async function replayInto(
@@ -136,6 +137,41 @@ describe('real TUI shapes survive a replay', () => {
         const replies: string[] = []
         pane.onData((reply) => replies.push(reply))
         await writeToTerminal(pane, '\x1b[?u')
+        expect(replies).toEqual(['\x1b[?0u'])
+        expect(row(pane, 0)).toBe('$ app')
+      } finally {
+        model.terminal.dispose()
+        pane.dispose()
+      }
+    }
+  )
+
+  // xterm parses later, so its parsed buffer misses a switch that is still queued (#25852).
+  it.each([
+    ['app still open', '', '\x1b[<u\x1b[?1049l'],
+    ['app exit missed', '\x1b[<u\x1b[?1049l', '']
+  ])(
+    'returns to a clean shell when the app entry is unparsed: %s',
+    async (_name, missedOutput, laterOutput) => {
+      const model = createRendererParityTerminal({ cols: 20, rows: 4 })
+      const { terminal: pane } = createRendererParityTerminal({ cols: 20, rows: 4 })
+      try {
+        const entry = '\x1b[?1049h\x1b[>25uframe'
+        await writeToTerminal(model.terminal, `$ app\r\n${entry}${missedOutput}`)
+        await writeToTerminal(pane, '$ app\r\n')
+
+        pane.write(entry)
+        for (const write of buildMainModelSnapshotReplayWrites(
+          buildParityMainBufferSnapshot(model, 1),
+          { paneOnAlternateScreen: isTerminalOnAlternateScreen(pane) }
+        )) {
+          pane.write(write)
+        }
+        const replies: string[] = []
+        pane.onData((reply) => replies.push(reply))
+        await writeToTerminal(pane, `${laterOutput}\x1b[?u`)
+
+        expect(pane.buffer.active.type).toBe('normal')
         expect(replies).toEqual(['\x1b[?0u'])
         expect(row(pane, 0)).toBe('$ app')
       } finally {

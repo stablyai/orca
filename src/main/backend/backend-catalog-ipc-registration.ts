@@ -5,7 +5,7 @@ import {
 } from '../../shared/execution-host/execution-host'
 import { registerWorktreeIpc } from '../ipc/worktrees'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
-import { createWorktreeRemovalRegistry } from '../ipc/worktrees/worktree-ipc-context'
+import { createWorktreeRemovalRegistry } from '../workspaces/removal/execution/worktree-removal-coordinator'
 import { registerSparseCheckoutCacheInvalidation } from '../ipc/worktrees/listing/register-sparse-checkout-cache-invalidation'
 import { setWorktreeCatalogRemoteClientNotifier } from '../ipc/worktrees/listing/watched-worktree-catalog-notification'
 import { setWslStoppedWorktreeRescanNotifier } from '../ipc/worktrees/listing/wsl-stopped-worktree-listing'

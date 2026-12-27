@@ -38,6 +38,8 @@ type AgentSpinnerProps = {
   workingMode?: AgentWorkingMode
   paused?: boolean
   visibilityKey?: string
+  /** Turns the working ring with every other `inStep` ring. */
+  inStep?: boolean
 }
 
 /** `status` null is a state not known yet (rows from the phone's store): the slot keeps its width, empty. */
@@ -73,7 +75,8 @@ function AgentStatusGlyph({
   sleeping = false,
   workingMode,
   paused,
-  visibilityKey
+  visibilityKey,
+  inStep
 }: AgentSpinnerProps & { status: AgentSpinnerStatus }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -118,7 +121,12 @@ function AgentStatusGlyph({
   if (status === 'working') {
     return (
       <View style={styles.wrapper}>
-        <WorkingRing size={STATUS_SLOT_SIZE} paused={paused} visibilityKey={visibilityKey} />
+        <WorkingRing
+          size={STATUS_SLOT_SIZE}
+          paused={paused}
+          visibilityKey={visibilityKey}
+          inStep={inStep}
+        />
       </View>
     )
   }

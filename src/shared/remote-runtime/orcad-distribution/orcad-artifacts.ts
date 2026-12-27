@@ -188,6 +188,23 @@ export const ORCAD_RIPGREP_LICENSE_ARTIFACTS = [
   'ripgrep/licenses/UNLICENSE'
 ] as const
 
+/** `orca plugin types|test|check` read these from the CLI's app root, at their checkout paths. */
+export const ORCAD_PLUGIN_AUTHORING_ARTIFACTS = [
+  'declarative/orca.d.ts',
+  'declarative/orca-components.d.ts',
+  'declarative/orca-components-layout.d.ts',
+  'declarative/orca-components-data.d.ts',
+  'declarative/orca-runtime.mjs',
+  'declarative/orca-testing.mjs',
+  'declarative/orca-test-hooks.mjs',
+  'declarative/orca-test-register.mjs',
+  'types/orca-host.d.ts',
+  'types/orca-frame.d.ts',
+  'types/orca-worker.d.ts',
+  'types/orca-services.d.ts',
+  'types/orca-testing.d.ts'
+].map((file) => `resources/plugins/${file}`)
+
 /** The skill plugin native-chat agents load by path; mirrors resources/native-chat-visuals. */
 export const ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS = [
   'native-chat-visuals/.claude-plugin/plugin.json',
@@ -314,6 +331,7 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
   ...ORCAD_NODE_PTY_JS_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_RIPGREP_LICENSE_ARTIFACTS.map((filename) => ({ filename })),
   ...ORCAD_NATIVE_CHAT_VISUALS_ARTIFACTS.map((filename) => ({ filename })),
+  ...ORCAD_PLUGIN_AUTHORING_ARTIFACTS.map((filename) => ({ filename })),
   // Missing page suppresses mobileWeb.bundle.v1, leaving paired phones without a page.
   { filename: ORCAD_MOBILE_WEB_MANIFEST }
 ]
@@ -322,23 +340,6 @@ export const ORCAD_ARTIFACTS: readonly OrcadArtifact[] = [
 export const ORCAD_VERSION_FILENAME = '.version'
 export const ORCAD_TEMPLATE_MANIFEST_FILENAME = 'orcad-template.json'
 export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
-
-const PACKAGED_COMMON_ALLOWED_PREFIXES = [
-  'app.asar.unpacked/out/mobile-web/',
-  'app.asar.unpacked/out/cli/',
-  'node_modules/'
-] as const
-
-/** Validates a Resources/-relative path used by schemaVersion 5 `packagedCommonPaths`. */
-export function isSafeOrcadPackagedCommonPath(value: unknown): value is string {
-  if (typeof value !== 'string' || !value || /[\\\0:]/.test(value)) {
-    return false
-  }
-  return (
-    PACKAGED_COMMON_ALLOWED_PREFIXES.some((prefix) => value.startsWith(prefix)) &&
-    value.split('/').every((s) => s !== '' && !/[. ]$/.test(s))
-  )
-}
 
 /** Written last by the installer; its absence means a torn install. */
 export const ORCAD_INSTALL_COMPLETE_FILENAME = '.install-complete'

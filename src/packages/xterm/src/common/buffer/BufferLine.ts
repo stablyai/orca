@@ -8,6 +8,8 @@ import { AttributeData } from './AttributeData';
 import { CellData } from './CellData';
 import { Attributes, BgFlags, CHAR_DATA_ATTR_INDEX, CHAR_DATA_CHAR_INDEX, CHAR_DATA_WIDTH_INDEX, Content, NULL_CELL_CHAR, NULL_CELL_CODE, NULL_CELL_WIDTH, WHITESPACE_CELL_CHAR } from './Constants';
 import { stringFromCodePoint } from '../input/TextDecoder';
+import { isFastPathOn } from '../fast/FastPath';
+import { fillCells, isWideRun, lastUsedCell, movePlainCells, packUniform, readCellCodes, readStyledCells, sameStyleEnd } from '../fast/LineCells';
 
 // Buffer memory layout:
 //
@@ -71,6 +73,15 @@ function compactText(codes: number[]): string {
   return text;
 }
 
+/** The last cells released by compacting, for the next new row. */
+let spareLineData: Uint32Array | undefined;
+
+/** Orca: give its memory back now; the garbage collector can take a minute. Older browsers lack `transfer`. */
+export function freeSpareLineData(): void {
+  (spareLineData?.buffer as { transfer?: (length: number) => void } | undefined)?.transfer?.(0);
+  spareLineData = undefined;
+}
+
 // Compact rows share immutable style data. Editing unpacks into private storage.
 const splitIndices: (Uint8Array | undefined)[] = [];
 const splitPalettes: (Uint32Array | undefined)[] = [];
@@ -116,19 +127,19 @@ function getSplitPalette(): Uint32Array {
  * memory allocs / GC pressure can be greatly reduced by reusing the CellData object.
  */
 export class BufferLine implements IBufferLine {
-  protected _data: Uint32Array;
+  public _data: Uint32Array;
   /** Single-width scrollback cells, one UTF-16 code unit each (zero for empty). */
-  protected _compactChars: string | null = null;
+  public _compactChars: string | null = null;
   /** Per-cell palette index when a compacted line has >1 distinct (fg, bg) pair; null when uniform. */
   protected _compactAttrIdx: Uint8Array | null = null;
   /** Flat [fg0, bg0, fg1, bg1, ...] palette for multi-attribute compacted lines. */
   protected _compactPalette: Uint32Array | null = null;
-  protected _compactFg = 0;
-  protected _compactBg = 0;
+  public _compactFg = 0;
+  public _compactBg = 0;
   /** Sparse cache; lazily allocated and only read when `IS_COMBINED_MASK` is set in `_data`. */
-  protected _combined: {[index: number]: string} = EMPTY_COMBINED;
+  public _combined: {[index: number]: string} = EMPTY_COMBINED;
   /** Sparse cache; lazily allocated and only read when `HAS_EXTENDED` is set in `_data`. */
-  protected _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = EMPTY_EXTENDED;
+  public _extendedAttrs: {[index: number]: IExtendedAttrs | undefined} = EMPTY_EXTENDED;
   public length: number;
 
   // INTERNAL - if modifying, use Buffer.setWrapped.
@@ -140,8 +151,8 @@ export class BufferLine implements IBufferLine {
   }
 
   /** line text cache */
-  protected _cacheValid = false;
-  protected _cache: string = '';
+  public _cacheValid = false;
+  public _cache: string = '';
   protected _cacheTrimmed = false;
 
   constructor(
@@ -153,7 +164,7 @@ export class BufferLine implements IBufferLine {
     this._data = cols === 0 ? EMPTY_LINE_DATA : new Uint32Array(cols * Constants.CELL_INDICIES);
     if (cols > 0) {
       const cell = fillCellData ?? CellData.fromCharData([0, NULL_CELL_CHAR, NULL_CELL_WIDTH, NULL_CELL_CODE]);
-      for (let i = 0; i < cols; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, 0, cols, cell) : 0; i < cols; ++i) {
         this.setCell(i, cell);
       }
     }
@@ -185,7 +196,7 @@ export class BufferLine implements IBufferLine {
       return;
     }
     const storedCols = Math.min(this.length, (this._data.length / Constants.CELL_INDICIES) | 0);
-    let lastUsed = storedCols - 1;
+    let lastUsed = __HEADLESS_FAST_PATH__ ? lastUsedCell(this._data, storedCols) : storedCols - 1;
     while (lastUsed >= 0) {
       const idx = lastUsed * Constants.CELL_INDICIES;
       if (
@@ -198,6 +209,9 @@ export class BufferLine implements IBufferLine {
       lastUsed--;
     }
     const usedCols = lastUsed + 1;
+    if (__HEADLESS_FAST_PATH__ && packUniform(this, usedCols)) {
+      return;
+    }
     if (usedCols === 0) {
       this._data = EMPTY_LINE_DATA;
       this._combined = EMPTY_COMBINED;
@@ -248,6 +262,10 @@ export class BufferLine implements IBufferLine {
           lastFg = fg;
           lastBg = bg;
         }
+        if (__HEADLESS_FAST_PATH__ && isFastPathOn) {
+          i = sameStyleEnd(this._data, i | 0, usedCols | 0) - 1;
+          needsU16 = needsU16 || isWideRun();
+        }
       }
       const charsBytes = needsU16 ? usedCols * 2 : usedCols;
       const attrBytes = paletteCount > 1 ? usedCols + paletteCount * 8 : 0;
@@ -255,7 +273,7 @@ export class BufferLine implements IBufferLine {
         const chars = new Array<number>(usedCols);
         const singleSplit = split > 0 && usedCols <= 256;
         if (paletteCount === 1 || singleSplit) {
-          for (let i = 0; i < usedCols; i++) {
+          for (let i = __HEADLESS_FAST_PATH__ ? readCellCodes(this._data, chars) : 0; i < usedCols; i++) {
             chars[i] = this._data[i * Constants.CELL_INDICIES + Cell.CONTENT] & 0xFFFF;
           }
           this._compactAttrIdx = singleSplit ? getSplitIndices(usedCols, split) : null;
@@ -268,7 +286,7 @@ export class BufferLine implements IBufferLine {
           let curPal = 0;
           let curFg = palette[0];
           let curBg = palette[1];
-          for (let i = 0; i < usedCols; i++) {
+          for (let i = __HEADLESS_FAST_PATH__ ? readStyledCells(this._data, chars, palette, attrIdx) : 0; i < usedCols; i++) {
             const idx = i * Constants.CELL_INDICIES;
             chars[i] = this._data[idx + Cell.CONTENT] & 0xFFFF;
             const fg = this._data[idx + Cell.FG];
@@ -292,15 +310,23 @@ export class BufferLine implements IBufferLine {
           this._compactBg = 0;
         }
         this._compactChars = compactText(chars);
-        this._data = EMPTY_LINE_DATA;
-        this._combined = EMPTY_COMBINED;
-        this._extendedAttrs = EMPTY_EXTENDED;
+        this._releaseCells();
       } else if (usedCols * Constants.CELL_INDICIES < this._data.length && usedCols * 4 <= this.length * 3) {
         this._data = this._data.slice(0, usedCols * Constants.CELL_INDICIES);
       }
     }
     this._cache = '';
     this._cacheValid = false;
+  }
+
+  /** Drop the cells after packing them, keeping one array for the next new row. */
+  public _releaseCells(): void {
+    if (this._data.byteLength === this._data.buffer.byteLength) {
+      spareLineData = this._data;
+    }
+    this._data = EMPTY_LINE_DATA;
+    this._combined = EMPTY_COMBINED;
+    this._extendedAttrs = EMPTY_EXTENDED;
   }
 
   private _getCompactFg(index: number): number {
@@ -312,7 +338,14 @@ export class BufferLine implements IBufferLine {
   }
 
   /** Expand a compacted scrollback line back to `this.length` cells before mutating it. */
-  private _ensureUnpacked(): void {
+  public _ensureUnpacked(): void {
+    // Runs for every cell write, so keep it inlinable. Packed lines hold no cells, so this covers them too.
+    if (this._data.length < this.length * Constants.CELL_INDICIES) {
+      this._unpack();
+    }
+  }
+
+  private _unpack(): void {
     const target = this.length * Constants.CELL_INDICIES;
     if (this._compactChars !== null) {
       const data = new Uint32Array(target);
@@ -347,9 +380,6 @@ export class BufferLine implements IBufferLine {
       this._compactPalette = null;
       this._compactFg = 0;
       this._compactBg = 0;
-      return;
-    }
-    if (this._data.length >= target) {
       return;
     }
     const data = new Uint32Array(target);
@@ -648,6 +678,44 @@ export class BufferLine implements IBufferLine {
     this._data[$idx + Cell.BG] = attrs.bg;
   }
 
+  /** Orca: write a character of one or two columns, without extended attributes. */
+  public setPlainCell(index: number, codePoint: number, width: number, fg: number, bg: number): void {
+    this._ensureUnpacked();
+    this._cacheValid = false;
+    const cells = this._data;
+    const $idx = index * Constants.CELL_INDICIES;
+    cells[$idx + Cell.CONTENT] = codePoint | (width << Content.WIDTH_SHIFT);
+    cells[$idx + Cell.FG] = fg;
+    cells[$idx + Cell.BG] = bg;
+    if (width === 2) {
+      cells[$idx + Constants.CELL_INDICIES + Cell.CONTENT] = 0;
+      cells[$idx + Constants.CELL_INDICIES + Cell.FG] = fg;
+      cells[$idx + Constants.CELL_INDICIES + Cell.BG] = bg;
+    }
+  }
+
+  /**
+   * Orca: write a run of printable ASCII from `data[start]`, stopping at `end` or at any other character.
+   * Only for styles without extended attributes. Returns the number of cells written.
+   */
+  public setAsciiRun(index: number, data: Uint32Array, start: number, end: number, fg: number, bg: number): number {
+    this._ensureUnpacked();
+    this._cacheValid = false;
+    const cells = this._data;
+    let $idx = index * Constants.CELL_INDICIES;
+    let i = start;
+    for (; i < end; i++, $idx += Constants.CELL_INDICIES) {
+      const code = data[i];
+      if (code < 0x20 || code > 0x7E) {
+        break;
+      }
+      cells[$idx + Cell.CONTENT] = code | DEFAULT_EMPTY_CONTENT;
+      cells[$idx + Cell.FG] = fg;
+      cells[$idx + Cell.BG] = bg;
+    }
+    return i - start;
+  }
+
   /**
    * Add a codepoint to a cell from input handler.
    * During input stage combining chars with a width of 0 follow and stack
@@ -698,14 +766,14 @@ export class BufferLine implements IBufferLine {
     }
 
     if (n < this.length - pos) {
-      for (let i = this.length - pos - n - 1; i >= 0; --i) {
+      for (let i = __HEADLESS_FAST_PATH__ && movePlainCells(this, pos + n, pos, this.length - pos - n, EMPTY_COMBINED, EMPTY_EXTENDED) ? -1 : this.length - pos - n - 1; i >= 0; --i) {
         this.setCell(pos + n + i, this.loadCell(pos + i, $workCell));
       }
-      for (let i = 0; i < n; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, pos, pos + n, fillCellData) - pos : 0; i < n; ++i) {
         this.setCell(pos + i, fillCellData);
       }
     } else {
-      for (let i = pos; i < this.length; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, pos, this.length, fillCellData) : pos; i < this.length; ++i) {
         this.setCell(i, fillCellData);
       }
     }
@@ -720,14 +788,14 @@ export class BufferLine implements IBufferLine {
     this._cacheValid = false;
     pos %= this.length;
     if (n < this.length - pos) {
-      for (let i = 0; i < this.length - pos - n; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ && movePlainCells(this, pos, pos + n, this.length - pos - n, EMPTY_COMBINED, EMPTY_EXTENDED) ? this.length : 0; i < this.length - pos - n; ++i) {
         this.setCell(pos + i, this.loadCell(pos + n + i, $workCell));
       }
-      for (let i = this.length - n; i < this.length; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, this.length - n, this.length, fillCellData) : this.length - n; i < this.length; ++i) {
         this.setCell(i, fillCellData);
       }
     } else {
-      for (let i = pos; i < this.length; ++i) {
+      for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, pos, this.length, fillCellData) : pos; i < this.length; ++i) {
         this.setCell(i, fillCellData);
       }
     }
@@ -771,6 +839,9 @@ export class BufferLine implements IBufferLine {
       this.setCellFromCodepoint(end, 0, 1, fillCellData);
     }
 
+    if (__HEADLESS_FAST_PATH__) {
+      start = fillCells(this, start, Math.min(end, this.length), fillCellData);
+    }
     while (start < end  && start < this.length) {
       this.setCell(start++, fillCellData);
     }
@@ -803,6 +874,10 @@ export class BufferLine implements IBufferLine {
         // Widening a compacted scrollback line with default empty cells needs no allocation.
         this.length = cols;
         return false;
+      }
+      // A packed line of length 0 has no missing cells, so _ensureUnpacked() would skip it.
+      if (this._compactChars !== null) {
+        this._unpack();
       }
       this._ensureUnpacked();
       if (this._data.buffer.byteLength >= uint32Cells * 4) {
@@ -921,22 +996,9 @@ export class BufferLine implements IBufferLine {
       return;
     }
     this._ensureUnpacked();
-    for (let i = 0; i < this.length; ++i) {
+    for (let i = __HEADLESS_FAST_PATH__ ? fillCells(this, 0, this.length, fillCellData) : 0; i < this.length; ++i) {
       this.setCell(i, fillCellData);
     }
-  }
-
-  public resetForScroll(blank: BufferLine, outgoing: BufferLine | undefined): void {
-    if (outgoing && outgoing !== this) {
-      const cells = outgoing._data;
-      outgoing.compact();
-      // Only transfer a released, full-size allocation. copyFrom overwrites every cell.
-      if (outgoing._data === EMPTY_LINE_DATA && cells.length === blank._data.length &&
-          cells.byteLength === cells.buffer.byteLength) {
-        this._data = cells;
-      }
-    }
-    this.copyFrom(blank, true);
   }
 
   /** alter to a full copy of line  */
@@ -962,7 +1024,15 @@ export class BufferLine implements IBufferLine {
     this._compactFg = 0;
     this._compactBg = 0;
     if (this._data.length !== line._data.length) {
-      this._data = line._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(line._data);
+      if (line._data.length === 0) {
+        this._data = EMPTY_LINE_DATA;
+      } else if (spareLineData?.length === line._data.length) {
+        this._data = spareLineData;
+        spareLineData = undefined;
+        this._data.set(line._data);
+      } else {
+        this._data = new Uint32Array(line._data);
+      }
     } else if (this._data.length > 0) {
       // use high speed copy if lengths are equal
       this._data.set(line._data);

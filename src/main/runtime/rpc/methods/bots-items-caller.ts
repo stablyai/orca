@@ -61,6 +61,18 @@ export function itemsAccess(
   })
 }
 
+/** The chat session the host verified behind a call; null for a Look around or Tidy-up run. */
+export function attendedChatOf(
+  context: Pick<RpcContext, 'runtime' | 'orchestrationCaller'>
+): string | null {
+  const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId
+  if (!sessionId) {
+    return null
+  }
+  const record = readAgentSessionRecordStore()?.getRecord(sessionId) ?? { sessionId }
+  return isBotBackgroundRun(context.runtime.lookAround, record) ? null : sessionId
+}
+
 const ONLY_BOT_CHATS =
   "Only a bot writes items, from one of its own chats. Run this from the bot's chat; your owner changes items in Orca."
 const BACKGROUND_READ_ONLY =

@@ -79,12 +79,20 @@ describe('orchestration.check audience isolation on bound external conversations
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal in-memory link store stub for unit test.
       store: store as never,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: passthrough receipts stub for unit test.
-      receipts: { run: async (_k, _id, _op, _a, fn) => fn() } as never,
+      receipts: {
+        run: async (
+          _k: unknown,
+          _id: unknown,
+          _op: unknown,
+          _a: unknown,
+          fn: () => Promise<unknown>
+        ) => fn()
+      } as never,
       readHookRow: () => null,
       onAgentPaneChange: () => () => {},
       onWorkspaceRemoved: () => () => {}
     })
-    vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seam)
+    vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(seam)
 
     const fakeHost = {
       deps: {

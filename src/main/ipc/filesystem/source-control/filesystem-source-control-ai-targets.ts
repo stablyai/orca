@@ -15,8 +15,8 @@ import {
   listRepoWorktreeGraph
 } from '../../../workspaces/catalog/repo-worktrees'
 import { resolveAuthorizedPath } from '../access/filesystem-auth'
-import { comparableLocalPath } from '../../worktrees/paths/comparable-local-path'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
+import { comparableLocalPath } from '../../../filesystem/comparable-local-path'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { splitWorktreeId } from '../../../../shared/worktree/id'
 
 function getCandidateLocalWorktreePaths(

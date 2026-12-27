@@ -90,7 +90,12 @@ it('claims an item answer for the chat it actually mails and replays the same an
   )
   const eventId = botItemEventId(items.get(uid)!.questionEvent!)
   const attachments = new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(dir), {
-    hasSession: (sessionId) => chats.has(sessionId)
+    hasSession: (sessionId) => chats.has(sessionId),
+    claimedUploads: async (sessionId) =>
+      journal.db
+        .prepare('SELECT upload_id FROM agent_session_attachment_claims WHERE session_id = ?')
+        .all(sessionId)
+        .map((row) => String(row.upload_id))
   })
   let replaceDuringClaim = false
   const retired = Promise.withResolvers<void>()

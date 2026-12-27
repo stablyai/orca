@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { openBotConnectorsTab } from '../panel/bot-settings-open'
+import { openBotConnectorsTab } from '@/lib/bots/settings/bot-settings-open'
 import type { BotConnector } from './bot-connectors'
 import type { Bot } from '../../../../../shared/bot-types'
 

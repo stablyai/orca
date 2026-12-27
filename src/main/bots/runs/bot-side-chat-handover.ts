@@ -211,7 +211,7 @@ export async function handOverBotChatToHome(
       if (tgt === undefined) {
         const homeOf = resolveHomeOf()
         const mod = await import('../chats/bot-mail-chat')
-        const ensured = await mod.botHomeMailSession(rt, bot, homeOf).catch(() => null)
+        const ensured = await mod.botHomeTakingItems(rt, bot, homeOf, chatId, chatIds, totalItems)
         // Fall back to saved Home id so transient Home-open errors never strand SQLite custody.
         target = toOrcaId(ensured) ?? (isRep ? null : toOrcaId(botHome(bot, homeOf)))
         db ??= rt.getExistingOrchestrationDb?.() ?? null

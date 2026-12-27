@@ -12,6 +12,7 @@ import {
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { readAllWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+import { mayWorktreeWorkStartDistro } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { listRegisteredWorktreeGraph } from '../../../workspaces/catalog/worktree-catalog-scan-availability'
 import { presence } from '../../../workspaces/cleanup/chat-history/folder-presence'
 import type { ProjectRuntimeResolutionStore } from '../../../workspaces/execution-host/local-project-runtime-resolution'
@@ -62,7 +63,7 @@ async function proveRemoved(store: RemovedWorktreeStore, worktreeId: string): Pr
     return false
   }
   const gitOptions = getLocalProjectWorktreeGitOptions(store, owner.repo)
-  if (gitOptions.wslDistro) {
+  if (gitOptions.wslDistro || (await mayWorktreeWorkStartDistro(owner.repo.path))) {
     return false
   }
   const registered = await listRegisteredWorktreeGraph(

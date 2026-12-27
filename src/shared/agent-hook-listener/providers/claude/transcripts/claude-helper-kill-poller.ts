@@ -193,10 +193,9 @@ export class ClaudeHelperKillPoller {
       return
     }
     const current = () => this.current(entry) !== undefined
-    if (!this.state.claudeSubagentRosterByPaneKey.get(entry.paneKey)?.size) {
-      // Only shells the last Stop listed are awaited, so older history needs no parse.
-      await skipClaudeTranscriptHistory(entry.parent)
-    }
+    const awaitsAgents = Boolean(this.state.claudeSubagentRosterByPaneKey.get(entry.paneKey)?.size)
+    // Kills and stops count only after observation began, so older history needs no parse.
+    await skipClaudeTranscriptHistory(entry.parent, awaitsAgents)
     const parent = await this.readChunk(entry.parent, undefined, {
       current,
       reset: () => {

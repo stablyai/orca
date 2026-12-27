@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
+import { subscribeViaWatcherProcess } from '../../../filesystem/watcher-process/parcel-watcher-process'
 import { isWatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type { WorktreeBaseWatchTarget } from '../creation/worktree-base-directory-event-filter'
 import type {

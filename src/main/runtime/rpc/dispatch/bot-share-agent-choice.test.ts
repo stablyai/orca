@@ -28,16 +28,18 @@ beforeEach(() => {
     makeTestBot({ id: 'bot-shared', agent: 'claude' })
   ])
   vi.spyOn(runtime.bots, 'assertEnabled').mockImplementation(() => {})
-  vi.spyOn(runtime, 'requireStore').mockReturnValue(
+  vi.spyOn(runtime.parts.host, 'requireStore').mockReturnValue(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the agent menu reads only the disabled agents.
     {
       getSettings: () => ({ disabledTuiAgents: ['grok'] })
     } as never
   )
-  vi.spyOn(runtime, 'subscribeStructuredAgentAvailability').mockImplementation((read) => {
-    read(['claude', 'codex', 'grok'].map((agent) => ({ agent, state: 'available' as const })))
-    return () => {}
-  })
+  vi.spyOn(runtime.parts.chats, 'subscribeStructuredAgentAvailability').mockImplementation(
+    (read) => {
+      read(['claude', 'codex', 'grok'].map((agent) => ({ agent, state: 'available' as const })))
+      return () => {}
+    }
+  )
   dispatcher = new RpcDispatcher({
     runtime,
     methods: [

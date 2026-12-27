@@ -127,7 +127,7 @@ async function launchOverTransport(
     ...(options.templateDir ? { templateDir: options.templateDir } : {})
   })
   const appVersion = getAppEnvironment().getVersion()
-  const candidateVersion = readLocalFullVersion(localOrcadDir)
+  const candidateVersion = await readLocalFullVersion(localOrcadDir)
   ownBuildVersion = candidateVersion
   const failureHost = { kind: 'wsl', id: target.id } as const
   const intent = options.intent ?? 'connect'
@@ -228,7 +228,7 @@ async function launchOverTransport(
       await pruneSupersededOrcadCandidates(slot, context.serverTarget, deployed.fullVersion)
       return { ...(await readyLaunch(serving)), deferredUpdate }
     }
-    const launchBlocked = incumbent?.launchBlocked
+    const launchBlocked = deployed.launchBlocked ?? incumbent?.launchBlocked
     return {
       outcome: 'deferred',
       distro: name,

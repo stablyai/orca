@@ -70,11 +70,12 @@ export function replaceWhenStalled<T extends { readonly stalled: boolean; isRead
     current ??= create()
     if (current.stalled) {
       replacement ??= create()
-      // Until it answers, callers would launch on the main thread, which the same folder could block.
-      if (replacement.isReady()) {
-        current = replacement
-        replacement = null
-      }
+    }
+    // Until it answers, callers would launch on the main thread, which the same folder could block.
+    // Once the stalled helper is gone, the old host would start a second one.
+    if (replacement && (!current.stalled || replacement.isReady())) {
+      current = replacement
+      replacement = null
     }
     return current
   }

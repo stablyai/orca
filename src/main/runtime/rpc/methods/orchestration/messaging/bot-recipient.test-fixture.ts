@@ -162,7 +162,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   ]
   vi.spyOn(runtime.bots, 'list').mockImplementation(() => bots)
   vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
   vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
   const seam = {
     replyTarget: () => ({
@@ -174,10 +174,12 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot path reads only replyTarget and conversationTurn from the seam.
   const seamStub = seam as unknown as ReturnType<OrcaRuntimeService['getExternalConversationSeam']>
-  vi.spyOn(runtime, 'getExternalConversationSeam').mockReturnValue(seamStub)
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.bots, 'getExternalConversationSeam').mockReturnValue(seamStub)
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   // A `--chat new` chat's tab, shown in the bot's home.
-  const publishTab = vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
+  const publishTab = vi
+    .spyOn(runtime.parts.chats, 'publishStructuredAgentSessionTab')
+    .mockResolvedValue()
   startBotSession.mockClear()
   closeBotSession.mockClear()
   setUserConversationName.mockClear()

@@ -9,6 +9,7 @@ import { normalizeNodePtySpawnError } from '../provider/liveness'
 import { restoreProvisionalPtySize, type PtySpawnSizeSeed } from './spawn-size-seed'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
+import { PtyStartMetMoveError } from '../../../pty/host-env/spawn-cwd'
 
 type PtySpawnExecuteState = {
   deps: { runtime?: OrcaRuntimeService }
@@ -72,7 +73,9 @@ export function failPtySpawnExecute(
     : ctx.isClaudeLaunch
       ? ('claude-code' as const)
       : null
-  if (agentKind && !lane.joinedAnotherStart && !(err instanceof LocalPtyProviderChangedError)) {
+  const startsAgain =
+    err instanceof LocalPtyProviderChangedError || err instanceof PtyStartMetMoveError
+  if (agentKind && !lane.joinedAnotherStart && !startsAgain) {
     track('agent_error', {
       agent_kind: agentKind,
       error_class: classifyError(spawnError).error_class,

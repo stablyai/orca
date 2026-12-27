@@ -29,7 +29,7 @@ async function dormantAgentPane(ptyId: string, scrollback?: string) {
     getWorktreeMeta: () => undefined,
     getAllWorktreeMeta: () => ({})
   })
-  Object.assign(runtime, {
+  Object.assign(runtime.parts.catalog, {
     resolveWorkspaceSelector: async () => worktree,
     getResolvedWorktreeMap: async () => new Map([[WORKTREE_ID, worktree]])
   })

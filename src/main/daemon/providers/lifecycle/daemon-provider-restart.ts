@@ -76,7 +76,7 @@ async function runRestartDaemon(
   const currentOnly = routing.getCurrentDaemonAdapter(currentAdapter)
   // Refresh a disconnected adapter for the next confirmation, never for an already approved stop.
   if (!targeted && !options.confirmedDaemon && !currentOnly.getDaemonIdentity()) {
-    await currentOnly.establishLifecycleLease().catch(() => {})
+    await restartTeardown.connectRestartTarget(currentSpawner, currentAdapter, isRestartCanceled)
     assertActive()
   }
   const connected = currentOnly.getDaemonIdentity()

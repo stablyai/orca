@@ -81,7 +81,8 @@ export class WebRuntimeConnectionTransport {
         this.sendEncrypted({
           id: `web-heartbeat-${this.nextId()}`,
           deviceToken: pairedRuntimeConnectionToken(this.connection),
-          method: 'status.get'
+          method: 'status.get',
+          params: { probe: true }
         }),
       handleDeadSocket: (socket) => this.handleSocketClosed(socket)
     })

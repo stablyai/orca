@@ -261,7 +261,13 @@ jobs:
         if: matrix.os == 'macos-15-intel' && !github.event.repository.private
         background: true
         shell: bash
-        run: git sparse-checkout set --no-cone --stdin <<< "$ORCA_INTEL_SERVER_PATHS"
+        run: |
+          # This downloads the missing files, so a dropped connection fails it.
+          for attempt in 1 2 3; do
+            git sparse-checkout set --no-cone --stdin <<< "$ORCA_INTEL_SERVER_PATHS" && exit 0
+            sleep $((attempt * 5))
+          done
+          exit 1
       # The launcher needs only Rust, Node built-ins and checked-in files.
       - uses: ./.github/actions/prepare-windows-cli-launcher
         id: windows-cli

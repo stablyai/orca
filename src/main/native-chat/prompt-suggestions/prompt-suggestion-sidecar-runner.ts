@@ -5,6 +5,7 @@ import { planAgentBinary } from '../../../shared/agent-launch/startup/agent-comm
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
+import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
 import { getCommitMessageAgentSpec } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 import type { PromptSuggestionPredictorConfig } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import {
@@ -21,6 +22,8 @@ import {
   spawnSourceControlAgent
 } from '../../text-generation/execution/source-control-agent-launch'
 import { cancelLocalGeneration } from '../../text-generation/execution/source-control-generation-lanes'
+import type { AcpHostBackendSettings } from '../../acp/launch/acp-launch-contract'
+import { selectAcpHostAccountHome } from '../../acp/launch/acp-launch-command'
 import { acpLaunchSpecFor } from '../../acp/launch/acp-launch-registry'
 import type { StructuredAgentSessionAdapter } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -54,12 +57,8 @@ export type SidecarPromptSuggestionRunInput = {
   conversationStateXml: string
   lastUserPrompt: string
   predictor?: PromptSuggestionPredictorConfig
-  settings: Partial<
-    Pick<
-      GlobalSettings,
-      'disabledTuiAgents' | 'agentCmdOverrides' | 'sourceControlAi' | 'commitMessageAi'
-    >
-  >
+  settings: AcpHostBackendSettings &
+    Partial<Pick<GlobalSettings, 'disabledTuiAgents' | 'sourceControlAi' | 'commitMessageAi'>>
   generateNativeText?: StructuredAgentSessionAdapter['generateText']
   agentEnvResolvers?: CommitMessageAgentEnvironmentResolvers
   logger?: StructuredAgentSessionLogger
@@ -127,6 +126,37 @@ export async function runSidecarPromptSuggestion(
   return null
 }
 
+async function resolveNativeSidecarAccountHome(
+  agentId: 'antigravity' | 'grok',
+  input: SidecarPromptSuggestionRunInput
+) {
+  if (input.record.provider === agentId) {
+    return input.record.accountHome
+  }
+  const spec = input.stateDirectory ? acpLaunchSpecFor(agentId) : null
+  if (!spec || !input.stateDirectory) {
+    return null
+  }
+  if (!spec.hostBackend) {
+    return spec.account.resolve({ launchEnv: process.env, stateDirectory: input.stateDirectory })
+  }
+  const env = overlayEnvironmentVariables(
+    process.env,
+    input.settings.agentDefaultEnv?.[agentId],
+    process.platform
+  )
+  const hostEnv = Object.fromEntries(
+    Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
+  const host = await selectAcpHostAccountHome(
+    spec,
+    hostEnv,
+    input.stateDirectory,
+    input.settings
+  ).catch(() => null)
+  return host ?? spec.account.resolve({ launchEnv: hostEnv, stateDirectory: input.stateDirectory })
+}
+
 async function runSingleCandidate(
   candidate: CandidatePredictor,
   fullPrompt: string,
@@ -137,15 +167,7 @@ async function runSingleCandidate(
     Boolean(input.signal?.aborted) || input.shouldExecute?.() === false
 
   if ((agentId === 'antigravity' || agentId === 'grok') && input.generateNativeText) {
-    const accountResolve =
-      input.record.provider === agentId
-        ? Promise.resolve(input.record.accountHome)
-        : input.stateDirectory
-          ? (acpLaunchSpecFor(agentId)?.account.resolve({
-              launchEnv: process.env,
-              stateDirectory: input.stateDirectory
-            }) ?? Promise.resolve(null))
-          : Promise.resolve(null)
+    const accountResolve = resolveNativeSidecarAccountHome(agentId, input)
     const predictorHome = await (
       input.signal ? waitForPromiseWithSignal(accountResolve, input.signal) : accountResolve
     ).catch(() => null)

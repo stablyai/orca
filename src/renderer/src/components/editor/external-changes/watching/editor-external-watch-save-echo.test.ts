@@ -4,15 +4,15 @@ import {
   getOpenFilesForExternalFileChange,
   ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
   type EditorPathMutationTarget
-} from '@/components/editor/autosave/editor-autosave'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+} from '@/lib/editor/autosave/editor-autosave'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { recordSelfWrite } from '../editor-self-write-registry'
+import { recordSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import { buildEditorExternalWatchEventHandler } from './editor-external-watch-event-reconciliation'
 
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
-  readRuntimeFileContent: vi.fn()
+  readEditorRuntimeFileContent: vi.fn()
 }))
 vi.mock('@/runtime/hosts/platform/worktree-host-folds-unicode-spellings', () => ({
   lazyWorktreeHostIgnoresLetterCase: () => () => true
@@ -64,7 +64,7 @@ async function reloadedTabs(
   diskContents: string[]
 ): Promise<string[]> {
   reloads = []
-  vi.mocked(readRuntimeFileContent).mockClear()
+  vi.mocked(readEditorRuntimeFileContent).mockClear()
   useAppStore.setState({ openFiles })
   recordSelfWrite(saved.filePath, 'saved')
   const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(() => ({
@@ -74,7 +74,7 @@ async function reloadedTabs(
     runtimeEnvironmentId: null
   }))
   for (const content of diskContents) {
-    vi.mocked(readRuntimeFileContent).mockResolvedValue({ content, isBinary: false })
+    vi.mocked(readEditorRuntimeFileContent).mockResolvedValue({ content, isBinary: false })
     handleFsChanged({
       worktreePath: '/repo',
       events: [{ kind: 'update', absolutePath: edit.filePath }]

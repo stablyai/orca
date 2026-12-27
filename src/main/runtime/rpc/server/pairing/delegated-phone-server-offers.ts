@@ -10,8 +10,11 @@ import type {
   PairedDesktopMobileOfferResult,
   PairedDesktopRevokeMobileResult
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import { classifyRemotePairingHostname } from '../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { isPairingWildcardHostname } from '../../../../../shared/network/pairing-url'
 import type { MobilePairingOffer, PairingOfferUnavailable } from '../runtime-rpc-pairing-types'
 import { isPairedMobileDevice, type DeviceEntry } from './device-entry'
+import { resolveAdvertisedPairingHostname } from './network/pairing-endpoint'
 import {
   getDefaultPairingAddress,
   pinnedListenerAddress,
@@ -37,7 +40,7 @@ export type ChainedOfferServer = Pick<
   | 'getBoundWebSocketHost'
   | 'getDeviceRegistry'
   | 'discardPendingMobilePairingDevice'
->
+> & { pairingAddress: string | null }
 
 export async function createDelegatedPhoneServerOffer(
   server: ChainedOfferServer,
@@ -81,6 +84,7 @@ export async function createPairedDesktopMobileOffer(
     {
       connectionMode: params.connectionMode,
       rotate: params.rotate,
+      pairingAddress: server.pairingAddress,
       name: `Mobile ${new Date().toLocaleDateString()}`,
       fallbackToLocalOnRelayFailure: false,
       noLanGuidance: DESKTOP_NO_LAN_ROUTE_GUIDANCE,
@@ -97,12 +101,24 @@ export async function createPairedDesktopMobileOffer(
   return offered
 }
 
+// `orca serve --pairing-address 127.0.0.1` suits a tunnel on the client's machine, never a phone.
+function phoneDialableAddress(address: string | null | undefined): string | null {
+  const hostname = resolveAdvertisedPairingHostname(address)
+  return address &&
+    hostname !== null &&
+    !isPairingWildcardHostname(hostname) &&
+    classifyRemotePairingHostname(hostname) !== 'loopback'
+    ? address
+    : null
+}
+
 async function createChainedMobileOffer(
   server: ChainedOfferServer,
   caller: DeviceEntry,
   options: {
     connectionMode: 'automatic' | 'local-only'
     rotate?: boolean
+    pairingAddress?: string | null
     name: string
     fallbackToLocalOnRelayFailure: boolean
     noLanGuidance: string
@@ -114,7 +130,8 @@ async function createChainedMobileOffer(
   const bound = server.getBoundWebSocketHost()
   const address =
     bound !== null && pinnedListenerAddress(bound) !== null
-      ? await getDefaultPairingAddress(bound, lookup)
+      ? (phoneDialableAddress(options.pairingAddress) ??
+        (await getDefaultPairingAddress(bound, lookup)))
       : null
   const offer = {
     address,

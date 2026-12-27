@@ -1,7 +1,7 @@
 import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
 import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { StickyHideEntry } from './task-page-github-work-item-registry-types'
+import type { StickyHideEntry } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 
 function includesLogin(users: readonly GitHubAssignableUser[] | undefined, login: string): boolean {
   const target = login.toLowerCase()

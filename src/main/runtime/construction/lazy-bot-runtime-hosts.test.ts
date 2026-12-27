@@ -148,7 +148,7 @@ it('preserves a reserved turn if recovery loses its database during native admis
   )
   const { deliverTurn } = await import('../../bots/groups/bot-group-delivery')
   const host = Promise.withResolvers<void>()
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
   let current = true
   const recovering = deliverTurn(groups, post, turn, undefined, () => current)
   current = false
@@ -184,7 +184,7 @@ it('keeps accepted owner turns pending when shutdown interrupts host installatio
     members: bots.map(({ id }) => ({ botId: id, sessionId: `bot-group-member-${id}` }))
   })
   const host = Promise.withResolvers<void>()
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockReturnValue(host.promise)
   await groups.send({ groupId: room.id, messageId: 'owner', revision: 1, text: 'Check' })
   expect(groups.deliveries.size).toBe(2)
   quit.markHostQuitPending()

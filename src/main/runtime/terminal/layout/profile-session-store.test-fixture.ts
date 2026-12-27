@@ -51,7 +51,7 @@ function announceWrite(store: SessionStore, hostId: string | undefined): void {
 }
 
 export function storeOf(runtime: OrcaRuntimeService): SessionStore | null {
-  return runtime['store'] ?? null
+  return runtime.parts.host.store ?? null
 }
 
 /** Supply missing profile session APIs, track host partitions, and retain state for fixture cleanup. */

@@ -27,7 +27,7 @@ function resolveImport(sourceRoot, importer, specifier) {
   return found
 }
 
-/** Every source file reachable from `entry`, so unused modules stay out of the patch. */
+/** Every source file reachable from `entry`, so unused modules stay out. */
 export function collectTypedSource(sourceRoot, entry) {
   const files = new Set()
   const pending = [entry]
@@ -78,7 +78,8 @@ export function writeTypedSource(sourceRoot, outputDir, { packageName, implement
     writeFileSync(target, text)
   }
   for (const file of collectTypedSource(sourceRoot, implementation)) {
-    write(file, rewriteApiImports(readFileSync(path.join(sourceRoot, file), 'utf8'), file))
+    const text = readFileSync(path.join(sourceRoot, file), 'utf8')
+    write(file, rewriteApiImports(text.replaceAll('__HEADLESS_FAST_PATH__', 'true'), file))
   }
   for (const [name, file] of Object.entries(API_FILES)) {
     const declaration = readFileSync(path.join(sourceRoot, typings[name]), 'utf8')

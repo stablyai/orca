@@ -230,7 +230,7 @@ describe('WindowOwnershipService project-window invariants', () => {
       })
     })
     const runtime = new OrcaRuntimeService(store)
-    vi.spyOn(runtime, 'readStoreInstallationId').mockResolvedValue('desktop')
+    vi.spyOn(runtime.parts.host, 'readStoreInstallationId').mockResolvedValue('desktop')
     const { windowOwnership } = runtime
     windowOwnership.setPorts({ windows: makeHarness([]).windows })
     const relay = new PairedServerRelay({

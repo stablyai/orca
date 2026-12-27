@@ -4,7 +4,7 @@ import { Terminal } from '@xterm/headless'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { deliverPulledPtyModelRestoreMarkers } from '../../pty-transport/delivery/pty-model-restore-channel'
 import { TerminalStreamPosition } from '../../pty-transport/delivery/terminal-stream-position'
-import { replayIntoTerminal } from '../../snapshots/replay-guard'
+import { replayIntoTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
 import { bindModelRestoreNeededSubscription } from '../output/model-restore-needed-subscription'
 import {
   bindHiddenOutputRestoreDemand,

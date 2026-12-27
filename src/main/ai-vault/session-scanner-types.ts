@@ -36,6 +36,8 @@ export type AiVaultScanOptions = {
   includeAntigravityIdeSessions?: boolean
   /** Keep sessions archived in Claude, which a list otherwise leaves out. */
   includeArchived?: boolean
+  /** Also read chats archived in Codex, which search finds and a list leaves out. */
+  includeArchivedCodex?: boolean
   copilotSessionsDir?: string
   cursorProjectsDir?: string
   /** Cursor Desktop's workspaceStorage; defaults to the platform location on macOS, Windows, and Linux. */
@@ -75,6 +77,8 @@ export type AiVaultScanOptions = {
   orcaJournalDbPath?: string
   /** Folder workspace id -> directory path for journal records without a pinned launchDirectory. */
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  /** Task folder workspace id -> taskFolderRoot for journal records without a pinned launchDirectory. */
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   limit?: number
   unlimited?: boolean
   limitPerAgent?: number
@@ -127,6 +131,7 @@ export type SessionFileCandidate = {
   codexHome: string | null
   antigravityHistoryPath?: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
 }
 
 // Pass-local wrapper; only its original physical candidates may reach parsers or IPC.

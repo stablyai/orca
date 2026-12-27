@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
-import { showClosedUnsavedFilesToast } from '@/components/editor/model-lifetime/retention/closed-unsaved-files-toast'
+import { showClosedUnsavedFilesToast } from '@/lib/editor/unsaved-files/closed-unsaved-files-toast'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'

@@ -23,7 +23,7 @@ import { invalidateGitStatusReads } from '../../../git/source-control/git-read-c
 import {
   notifyWorktreeGitStatusMetadataChanged,
   notifyWorktreesChanged
-} from '../worktree-change-notifications'
+} from '../../../workspaces/catalog/worktree-change-notifications'
 import {
   notifyGitStatusChangedForRemoteClients,
   notifyWatchedWorktreeCatalogChanged,

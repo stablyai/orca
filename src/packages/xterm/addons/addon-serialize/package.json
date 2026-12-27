@@ -7,6 +7,6 @@
   "module": "lib/addon-serialize.mjs",
   "types": "typings/addon-serialize.d.ts",
   "peerDependencies": {
-    "@xterm/xterm": "^6.1.0-beta.340"
+    "@xterm/xterm": "workspace:*"
   }
 }

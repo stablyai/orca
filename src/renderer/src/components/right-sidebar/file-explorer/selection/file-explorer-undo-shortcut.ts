@@ -8,7 +8,7 @@ import {
   fileExplorerHasUndo,
   redoFileExplorer,
   undoFileExplorer
-} from '../mutations/fileExplorerUndoRedo'
+} from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   awaitUndoAfterFileOperation,
   isFirstPressAfterFileOperation

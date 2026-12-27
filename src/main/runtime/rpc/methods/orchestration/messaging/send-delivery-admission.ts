@@ -13,6 +13,7 @@ import {
   type PermanentlyUnreadableMailboxHold
 } from '../../../../orchestration/mailbox/delivery-hold/mailbox-delivery-hold'
 import { assertDispatchMailboxDeliverable, type SendRecipientWarning } from './recipient-routing'
+import { unreadDispatchRefusal } from './unread-dispatch-refusal'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
 import { followThroughWorkerReport, settledDispatchId } from './settled-worker-follow-through'
 
@@ -73,6 +74,14 @@ export function filterReadableGroupRecipients<T extends { to: string; runId?: st
       return false
     }
     seen.add(key)
+    const dispatch = r.to.startsWith('dispatch:')
+      ? ctx.db.dispatches.getDispatchContextById(r.to.slice(9))
+      : undefined
+    const unread = dispatch ? unreadDispatchRefusal(ctx.db, dispatch) : null
+    if (unread) {
+      ctx.warnings.push({ code: 'recipient_unreachable', recipient: r.to, message: unread })
+      return false
+    }
     const h = ctx.runtime.hasMessageWaiterFor?.(r.to, ctx.messageType ?? 'status')
       ? null
       : readUnreadableHold(ctx.runtime, ctx.db, r.to)

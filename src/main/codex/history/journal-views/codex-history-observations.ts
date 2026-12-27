@@ -224,14 +224,16 @@ export function createCodexHistoryObservations(input: {
         if (!validTurn && chosen.saved && !previous && !historyItemFinality(observed)) {
           continue
         }
-        const anchorOnly: CodexThreadItem = {
+        const constrain = (item: CodexThreadItem) =>
+          native ? item : constrainSavedHistoryItem(chosen.saved, item, turnId, input.sessionId)
+        const invocation = constrain({
           ...historyInvocationFields(observed),
           type: observed.type,
           id: observed.id
-        }
+        })
         const invocationValid =
-          (!previous || compatibleHistoryInvocation(previous.item, observed)) &&
-          (native || constrainSavedHistoryItem(chosen.saved, anchorOnly, turnId) !== null)
+          invocation !== null &&
+          (!previous || compatibleHistoryInvocation(previous.item, invocation))
         if (!invocationValid) {
           refusedInvocations.add(parsed.id)
           continue
@@ -249,9 +251,7 @@ export function createCodexHistoryObservations(input: {
         if (capped) {
           observed = await capped
         }
-        const constrained = native
-          ? observed
-          : constrainSavedHistoryItem(chosen.saved, observed, turnId)
+        const constrained = constrain(observed)
         const accepted = constrained && reconcileHistoryItem(previous, constrained, terminal)
         if (!accepted) {
           continue

@@ -47,6 +47,7 @@ export type WorkspaceCleanupGitEvidence = {
   /** Live branch ref from `git status` (`''` when detached); absent when Git was not read. */
   branch?: string
   missingCheckout?: boolean
+  stoppedWslDistro?: string
   incompleteLinkRead?: boolean
   blockers: WorkspaceCleanupBlocker[]
   blockersByRepo?: Record<string, WorkspaceCleanupBlocker[]>

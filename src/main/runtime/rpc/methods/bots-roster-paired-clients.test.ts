@@ -40,7 +40,7 @@ describe("bots.roster's paired computers", () => {
     })
     vi.spyOn(runtime.bots, 'list').mockReturnValue([sharedAgent, otherAgent])
     vi.spyOn(runtime.bots, 'roster').mockResolvedValue([])
-    vi.spyOn(runtime, 'listOrchestrationWorkerServers').mockResolvedValue([])
+    vi.spyOn(runtime.parts.orchestration, 'listOrchestrationWorkerServers').mockResolvedValue([])
     const workspaces = new Map([
       [sharedAgent.chatSessionId, folderWorkspaceKey(sharedAgent.folderWorkspaceId)],
       [otherAgent.chatSessionId, folderWorkspaceKey(otherAgent.folderWorkspaceId)]

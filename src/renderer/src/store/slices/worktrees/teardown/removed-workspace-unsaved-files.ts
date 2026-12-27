@@ -33,6 +33,8 @@ export type ClosedUnsavedFile = {
   content: string
   /** Where it reopens; the active workspace when absent. */
   workspace?: { worktreeId: string; executionHostId: ExecutionHostId }
+  /** The gone project or workspace the text is from, for the new file's name. */
+  recoveredFrom?: string
   /** As main or this window may keep it for when its workspace returns. */
   draft?: PersistedOpenFile
 }
@@ -194,7 +196,7 @@ function showPendingNotice(): void {
     filePaths: closed.map((file) => file.filePath)
   })
   // Why lazy: keeps toast and editor-open code out of the store's import graph.
-  void import('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast')
+  void import('@/lib/editor/unsaved-files/closed-unsaved-files-toast')
     .then((module) =>
       module.showClosedUnsavedFilesToast(closed, label, token, notice.tooLargeToKeep.size)
     )

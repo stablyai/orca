@@ -6,6 +6,10 @@ import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { everyColumnOf } from '../row-column-lists'
 
+/** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
+export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
+  `msg_question_notice_${dispatchId}`
+
 const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
   'message_id',
   'run_id',
@@ -244,6 +248,15 @@ export class QuestionStore extends OrchestrationStore {
 
   closeQuestionsForDispatch(dispatchId: string): string[] {
     return this.notifyCrewAfter('closeQuestionsForDispatch', dispatchId, () => {
+      // Unread automatic notices belong to the ended task; ordinary coordinator mail can start a follow-up.
+      const { inbox } = this.orchestration
+      const notices = inbox.getUnreadMessagesByIdPrefix(peerQuestionNoticeIdPrefix(dispatchId))
+      if (notices.length > 0) {
+        inbox.markAsReadAndDelivered(
+          notices.map(({ id }) => id),
+          { kind: 'orca' }
+        )
+      }
       // Every settlement passes here, so transfer helper mail to the Run here too.
       handHelperMailToRun(this.orchestration, dispatchId)
       const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)

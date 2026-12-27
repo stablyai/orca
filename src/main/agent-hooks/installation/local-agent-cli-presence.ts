@@ -33,7 +33,7 @@ import {
 export type LocalCliPresenceState = 'found' | 'missing' | 'unknown'
 type LocalCliPresence =
   | { state: 'found'; executablePath: string }
-  | { state: Exclude<LocalCliPresenceState, 'found'> }
+  | { state: Exclude<LocalCliPresenceState, 'found'>; executablePath?: undefined }
 export type LocalCliPresenceByAgent<K extends string = AgentHookTarget> = Partial<
   Record<K, LocalCliPresence>
 >

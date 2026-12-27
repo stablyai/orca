@@ -7,6 +7,12 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
 import { WorkerBackgroundWaits } from './worker-background-waits'
+import { RestartWorkerStopReporter } from './restart-worker-stop-reporter'
+import { StructuredAgentSessionLaunchContinuationOnce } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createRestTestRig } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-rest-test-rig.test-fixture'
+import { agentSessionRecordFixture } from '../../../../native-chat/testing/agent-session-record-test-fixture'
+import { agentSessionConversationView } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { SELF_WAKE_FALLBACK_MS } from './chat-worker-background-wake'
 import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
 import { observeWorker } from './worker-presence-report'
@@ -91,9 +97,13 @@ describe('a worker waiting on its own background task', () => {
   })
 
   // One Orca process: a restart is a new one over the same database.
-  function startOrca(incarnation = 'incarnation_1'): WorkerBackgroundWaits {
+  function startOrca(
+    incarnation = 'incarnation_1',
+    retryGoneReport?: (id: string, retry: () => Promise<boolean>) => void
+  ): WorkerBackgroundWaits {
     return new WorkerBackgroundWaits({
       getDb: () => db,
+      retryGoneReport,
       isWaitingForMail: () => false,
       notify: () => {},
       backgroundStopRequestedSince: (sessionId, since) => stopRequestedSince(sessionId, since),
@@ -304,6 +314,185 @@ describe('a worker waiting on its own background task', () => {
 
       advanceTo(TURN_END + SELF_WAKE_FALLBACK_MS + 5_000)
       expect(workerMail()).toEqual([])
+    })
+
+    function recordUnseededWait(): WorkerBackgroundWaits {
+      row = { ...chatRow('working', 'pi'), turnStartedAt: TURN_END - MINUTE }
+      startOrca().observe({
+        kind: 'observed',
+        paneKey: CHAT_PANE,
+        workspace: null,
+        phase: 'working',
+        at: 0
+      })
+      row = null
+      return startOrca('incarnation_after_restart')
+    }
+
+    it('reports a lost background wait once, only after the host confirms the agent is gone', async () => {
+      const restarted = recordUnseededWait()
+      const verdict = Promise.withResolvers<'exited'>()
+      const armed = restarted.arm(db, chatDispatch, () => verdict.promise)?.()
+      expect(escalations()).toEqual([])
+      verdict.resolve('exited')
+      await armed
+      expect(escalations()).toHaveLength(1)
+      expect(escalations()[0].body).toContain('exited (process ended)')
+      expect(workerMail()).toEqual([])
+      await startOrca('another_restart').arm(db, chatDispatch, async () => 'exited')?.()
+      expect(escalations()).toHaveLength(1)
+    })
+
+    it('keeps the lost wait report for retry if its first mail write rolls back', async () => {
+      recordUnseededWait()
+      const retries: (() => Promise<boolean>)[] = []
+      const restarted = startOrca('restart', (_, retry) => retries.push(retry))
+      db.db.exec(`CREATE TEMP TRIGGER fail_report BEFORE INSERT ON messages
+        BEGIN SELECT RAISE(ROLLBACK, 'transient report failure'); END`)
+      await restarted.arm(db, chatDispatch, async () => 'exited')?.()
+      expect(escalations()).toEqual([])
+      expect(readWorkerPresence(db, chatDispatch)?.presence).toBe('gone')
+      expect(retries).toHaveLength(1)
+      db.db.exec('DROP TRIGGER fail_report')
+      await retries[0]()
+      await retries[0]()
+      expect(escalations()).toHaveLength(1)
+      expect(readWorkerPresence(db, chatDispatch)?.report).toBeNull()
+    })
+
+    it.each([
+      'exited',
+      'successor offered',
+      'cleared',
+      'resuming',
+      'offered',
+      'live',
+      'unverifiable'
+    ] as const)('checks direct death evidence after reattachment: %s', async (state) => {
+      const rig = await createRestTestRig()
+      const record = agentSessionRecordFixture({ sessionId: SESSION, provider: 'codex' })
+      record.lastRunPlacement = { kind: 'direct', fence: 1 }
+      vi.spyOn(rig.store, 'getRecord').mockImplementation(() => record)
+      vi.spyOn(rig.store, 'getConversation').mockImplementation(() =>
+        agentSessionConversationView(record)
+      )
+      setStructuredAgentSessionHost(rig.host)
+      try {
+        const restarted = recordUnseededWait()
+        const launch = new StructuredAgentSessionLaunchContinuationOnce()
+        const goneCut = Promise.withResolvers<ReadonlySet<string>>()
+        vi.spyOn(launch, 'done', 'get').mockResolvedValue({
+          continued: new Set(),
+          cutByLastRun: new Set(),
+          automatic: false,
+          goneCut: goneCut.promise
+        })
+        const restart = () =>
+          new RestartWorkerStopReporter({
+            launch,
+            getDb: () => db,
+            reportDeps: { getDb: () => db, isWaitingForMail: () => false, notify: () => {} },
+            messageWaiters: { onWaitEnded: () => () => {} },
+            getRestartResume: () => ({
+              settleStartup: () => {},
+              isResumingThisStart: () => state === 'resuming'
+            }),
+            getTurnStops: () => ({
+              backgroundWaits: restarted,
+              reportRestingPane: async () => {}
+            }),
+            reportUnconfirmedStart: async () => {},
+            notifyOffersChanged: () => {}
+          }).reportOnce()
+        const successor = '33333333-3333-4333-8333-333333333333'
+        vi.spyOn(rig.store, 'latestClearedFrom').mockImplementation((id) =>
+          id === successor ? SESSION : null
+        )
+        const offers = vi.spyOn(rig.host.restartResume, 'offeredCuts').mockResolvedValue(new Map())
+        const first = restart()
+        goneCut.resolve(new Set())
+        await first
+        expect(escalations()).toEqual([])
+        record.lease.deathEvidence = {
+          kind: 'pid-absent',
+          detail: 'gone',
+          observedAt: TURN_END,
+          ownerFence: 1
+        }
+        if (state === 'cleared') {
+          record.conversationCommand = {
+            command: 'clear',
+            state: 'completed',
+            phase: 'committed',
+            replacementSessionId: successor,
+            operationId: 'clear',
+            callerKey: 'caller'
+          }
+        }
+        if (state === 'live') {
+          vi.spyOn(rig.host, 'agentRunning').mockReturnValue(true)
+        }
+        if (state === 'unverifiable') {
+          record.lease.deathEvidence = null
+        }
+        if (state === 'offered') {
+          offers.mockResolvedValue(new Map([[SESSION, { cause: 'crash', turnId: 'turn' }]]))
+        }
+        if (state === 'successor offered') {
+          offers
+            .mockResolvedValueOnce(new Map())
+            .mockResolvedValue(new Map([[successor, { cause: 'crash', turnId: 'turn' }]]))
+        }
+        await restart()
+        await restart()
+        expect(escalations()).toHaveLength(state === 'exited' ? 1 : 0)
+        expect(workerMail()).toEqual([])
+        if (state !== 'exited') {
+          expect(readWorkerPresence(db, chatDispatch)?.report).not.toBeNull()
+        }
+      } finally {
+        setStructuredAgentSessionHost(null)
+        await rig.dispose()
+      }
+    })
+
+    it('reports a proven exit although the worker sent a status in the waiting turn', async () => {
+      const restarted = recordUnseededWait()
+      db.messages.insertMessage({
+        from: `dispatch:${chatDispatch}`,
+        to: `run:${runId}`,
+        type: 'status',
+        subject: 'Watching CI',
+        runId
+      })
+      await restarted.arm(db, chatDispatch, async () => 'exited')?.()
+      expect(escalations()).toHaveLength(1)
+      await startOrca('another_restart').arm(db, chatDispatch, async () => 'exited')?.()
+      expect(escalations()).toHaveLength(1)
+    })
+
+    it('settles the wait of a closed Dispatch without asking for its agent', async () => {
+      const restarted = recordUnseededWait()
+      db.dispatchCompletion.failDispatch(chatDispatch, 'stopped')
+      expect(readWorkerPresence(db, chatDispatch)?.report).not.toBeNull()
+      const liveness = vi.fn(async () => 'exited' as const)
+      await restarted.arm(db, chatDispatch, liveness)?.()
+      expect(liveness).not.toHaveBeenCalled()
+      expect(readWorkerPresence(db, chatDispatch)?.report).toBeNull()
+      expect([...escalations(), ...workerMail()]).toEqual([])
+    })
+
+    it('does not report a wait superseded by a new turn while the host is answering', async () => {
+      const restarted = recordUnseededWait()
+      const verdict = Promise.withResolvers<'exited'>()
+      const armed = restarted.arm(db, chatDispatch, () => verdict.promise)?.()
+      row = {
+        ...chatRow('working', 'pi'),
+        mainAgent: { state: 'working', stateStartedAt: TURN_END + 1 }
+      }
+      verdict.resolve('exited')
+      await armed
+      expect(escalations()).toEqual([])
     })
 
     it('does not wake a worker explicitly asked to stop via fallback timer or restart recovery', () => {

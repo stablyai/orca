@@ -29,6 +29,26 @@ describe('Move to a replaced distro’s host, through the real plan and registry
     expect(stateOf(orchestrator, 'Ubuntu')?.kind).toBe('done')
   })
 
+  it('moves nothing however often Retry comes, also while the registry is unreadable', async () => {
+    seedWslMoveCutover(rig.userDataPath, movedUnderOldGuid('m0', ['repo-1']))
+    const { ports, orchestrator } = start({
+      host: nothingHeld,
+      rows: [rowOf('repo-1'), rowOf('repo-2')]
+    })
+    const retry = async () => {
+      await orchestrator.userAction('Ubuntu', 'retry')
+      await orchestrator.whenIdle()
+    }
+    await retry()
+    await retry()
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({ kind: 'distro-replaced' })
+    ports.checkMovedDistro = async () => 'unknown'
+    await retry()
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'distro-replaced' })
+    expect(chain()).toEqual(['m0'])
+    expect(ports.start).not.toHaveBeenCalled()
+  })
+
   it('re-takes what the host lacks under the new GUID, with its automations back on', async () => {
     seedWslMoveCutover(
       rig.userDataPath,
@@ -44,6 +64,10 @@ describe('Move to a replaced distro’s host, through the real plan and registry
     expect(planned()).toMatchObject({ outcome: 'ready', plan: { repoIds: ['repo-1'] } })
     expect(ports.start).toHaveBeenCalledTimes(1)
     expect(orchestrator.list()[0]?.answer).toBeNull()
+    // A late second click finds no offer any more.
+    await orchestrator.userAction('Ubuntu', 'move-to-new-host')
+    await orchestrator.whenIdle()
+    expect(ports.preview).toHaveBeenCalledTimes(1)
   })
 
   it('keeps projects the host holds fenced: no duplicate rows on a partly restored host', async () => {

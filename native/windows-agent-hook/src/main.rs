@@ -37,6 +37,14 @@ const HELD_OPEN_STDIN_LIMITS: Limits = Limits {
     total: Duration::from_millis(3000),
     max_bytes: REQUEST_BYTE_LIMIT,
 };
+// Claude kills the hook at 10 s (#37852). Only `total` cuts a read short: a lost Stop leaves the
+// pane working. No byte cap, because an early exit fails Claude's write of a large payload.
+const CLAUDE_STDIN_LIMITS: Limits = Limits {
+    first_byte: Duration::from_secs(6),
+    idle: Duration::from_secs(6),
+    total: Duration::from_secs(6),
+    max_bytes: usize::MAX,
+};
 
 // Tells a calling script this build owned stdin; older builds exit 0 for a command they don't
 // know, so the script falls back to its own reader. Matches windows-native-hook-executable.ts.
@@ -51,8 +59,8 @@ struct Agent {
     exit_vars: &'static [&'static str],
     /// Same veto when the env var holds exactly this value.
     exit_values: &'static [(&'static str, &'static str)],
-    /// Some when the caller may hold stdin open after writing one JSON value.
-    stdin_limits: Option<&'static Limits>,
+    /// The caller may hold stdin open after writing one JSON value.
+    stdin_limits: &'static Limits,
     /// The env var naming the event, posted as `hook_event_name`.
     event_var: Option<&'static str>,
     /// Seen only by the calling script; agent hosts that run the exe directly get 0.
@@ -75,13 +83,21 @@ fn agent(name: &str) -> Option<Agent> {
     match name {
         "claude" => Some(Agent {
             source: "claude",
-            // Background sessions inherit pane env (#9236); Grok/Devin replay Claude hooks.
+            // Background sessions inherit pane env (#9236, #41084); Grok/Devin replay Claude hooks.
             // Exit before draining: callers may hold stdin open indefinitely (#24907).
-            exit_vars: &["CLAUDE_JOB_DIR", "GROK_HOOK_EVENT", "DEVIN_PROJECT_DIR"],
+            exit_vars: &[
+                "CLAUDE_JOB_DIR",
+                "CODEBUDDY_JOB_DIR",
+                "GROK_HOOK_EVENT",
+                "DEVIN_PROJECT_DIR",
+            ],
             // A VS Code extension session can inherit the launching Orca pane's hook credentials.
-            exit_values: &[("CLAUDE_CODE_ENTRYPOINT", "claude-vscode")],
+            exit_values: &[
+                ("CLAUDE_CODE_ENTRYPOINT", "claude-vscode"),
+                ("CODEBUDDY_SESSION_KIND", "bg"),
+            ],
             reply: CLAUDE_REPLY,
-            stdin_limits: None,
+            stdin_limits: &CLAUDE_STDIN_LIMITS,
             event_var: None,
             exit_code: 0,
             // Native installs run claude.exe; npm and bun installs run Claude Code's package script.
@@ -97,7 +113,7 @@ fn agent(name: &str) -> Option<Agent> {
             reply: b"",
             exit_vars: &[],
             exit_values: &[],
-            stdin_limits: Some(&HELD_OPEN_STDIN_LIMITS),
+            stdin_limits: &HELD_OPEN_STDIN_LIMITS,
             event_var: Some("ORCA_ANTIGRAVITY_EVENT"),
             exit_code: HANDLED_EXIT_CODE,
             images: AgentImages {
@@ -157,18 +173,15 @@ fn run(agent: &Agent) {
     {
         return;
     }
-    let payload = match agent.stdin_limits {
-        Some(limits) => match read_json_payload(limits).map(|payload| payload.bytes) {
-            // Events without stdin still report their status.
-            Some(payload) if payload.iter().all(u8::is_ascii_whitespace) => b"{}".to_vec(),
-            Some(payload) => payload,
-            None => return,
-        },
-        None => {
-            let mut payload = Vec::new();
-            let _ = io::stdin().lock().read_to_end(&mut payload);
-            payload
+    // Without an event var only the payload names the event, so a cut-off one reports nothing.
+    let has_event_var = agent.event_var.is_some();
+    let payload = match read_json_payload(agent.stdin_limits) {
+        // Events without stdin still report their status.
+        Some(payload) if has_event_var && payload.bytes.iter().all(u8::is_ascii_whitespace) => {
+            b"{}".to_vec()
         }
+        Some(payload) if has_event_var || payload.complete => payload.bytes,
+        _ => return,
     };
     let mut form = vec![
         ("paneKey", pane_key),

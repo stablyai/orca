@@ -40,6 +40,8 @@ import {
 } from './daemon-aot-runtime-relocation'
 import { TERMINAL_SPAWN_ADMISSION_ARG } from '../admission/terminal-spawn-admission-mode'
 import { FD_CLOSING_EXEC_ARGS } from './daemon-fd-closing-exec'
+import { appImageEphemeralRootOf } from '../../../shared/desktop-distribution/appimage/appimage-ephemeral-root'
+import { runningAppImageGenerationEnv } from '../../cli/appimage/appimage-running-generation'
 
 export { resolveAotDaemonExecutablePath }
 export { DAEMON_CHILD_STARTUP_TIMEOUT_MS } from './daemon-startup-timeout'
@@ -140,22 +142,33 @@ export async function resolveAotDaemonRustPtyHostBin(
   return (await resolveRustPtyHostBinary()) ?? undefined
 }
 
-function resolveEffectiveDesktopAotDaemonRuntime(
-  options: Pick<
-    DaemonChildSpawnOptions,
-    | 'forkEntryPath'
-    | 'relocatedExecPath'
-    | 'relocatedAotRuntimePath'
-    | 'appImage'
-    | 'extractedGeneration'
-    | 'disableDesktopBunAot'
-  >
-): string | null {
+type DaemonAotRuntimeOptions = Pick<
+  DaemonChildSpawnOptions,
+  | 'forkEntryPath'
+  | 'relocatedExecPath'
+  | 'relocatedAotRuntimePath'
+  | 'appImage'
+  | 'extractedGeneration'
+  | 'disableDesktopBunAot'
+  | 'nodePartnerExecPath'
+  | 'rustPtyHostBin'
+>
+
+function resolveEffectiveDesktopAotDaemonRuntime(options: DaemonAotRuntimeOptions): string | null {
   if (
     options.disableDesktopBunAot ||
     isBunCompiledExecutable() ||
     options.appImage ||
     options.extractedGeneration
+  ) {
+    return null
+  }
+  // Bun cannot load node-pty, so without a durable host an AppImage's terminals need Node.
+  if (
+    process.platform === 'linux' &&
+    !options.rustPtyHostBin &&
+    resolveOrcaInternalChildName(options.forkEntryPath) === 'daemon-entry' &&
+    appImageEphemeralRootOf(process.execPath) !== null
   ) {
     return null
   }
@@ -173,18 +186,7 @@ function resolveEffectiveDesktopAotDaemonRuntime(
   return desktopAotRuntime
 }
 
-export function usesBunAotForDaemonChild(
-  options: Pick<
-    DaemonChildSpawnOptions,
-    | 'forkEntryPath'
-    | 'relocatedExecPath'
-    | 'relocatedAotRuntimePath'
-    | 'appImage'
-    | 'extractedGeneration'
-    | 'disableDesktopBunAot'
-    | 'nodePartnerExecPath'
-  >
-): boolean {
+export function usesBunAotForDaemonChild(options: DaemonAotRuntimeOptions): boolean {
   const desktopAotRuntime = resolveEffectiveDesktopAotDaemonRuntime(options)
   return (
     (isBunAotExecutable() || desktopAotRuntime !== null) &&
@@ -240,6 +242,9 @@ export function spawnDaemonChildProcess(
     ...hostMallocTunablesDaemonEnv(),
     // The detached daemon lacks AppEnvironment; rcfiles must stay outside swept temporary directories.
     ORCA_USER_DATA_PATH: userDataPath,
+    ...(!extractedGeneration && resolveOrcaInternalChildName(forkEntryPath) === 'daemon-entry'
+      ? runningAppImageGenerationEnv()
+      : {}),
     ...(desktopAotRuntime !== null && options.rustPtyHostBin && !process.env.ORCA_TERMINAL_HOST_BIN
       ? { ORCA_TERMINAL_HOST_BIN: options.rustPtyHostBin }
       : {}),

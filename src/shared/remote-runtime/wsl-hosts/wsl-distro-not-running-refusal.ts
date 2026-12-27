@@ -1,6 +1,8 @@
 // A background read refused so it would not boot a stopped WSL distro. The text is the contract:
 // it reaches the renderer through IPC and remote clients as a plain `runtime_error` message.
 
+import { wslSetVersion2Command } from './wsl-host-failure-copy'
+
 /** `retryStartsIt`: false where the surface's Retry is itself background and can't start it. */
 export function wslDistroStoppedMessage(distro: string, retryStartsIt = true): string {
   return retryStartsIt
@@ -34,7 +36,7 @@ export function wslBridgeOfflineMessage(
   }
   return drive
     ? `${WSL_BRIDGE_OFFLINE_CODE} '${distro}' ${DRIVE_MARK}: Windows-drive projects opened through this WSL distro are offline. Open them at their Windows drive path, or remove them from Orca.`
-    : `${WSL_BRIDGE_OFFLINE_CODE} '${distro}': projects in this WSL distro opened from Windows are offline. Move them to the ${distro} host, or remove them from Orca.`
+    : `${WSL_BRIDGE_OFFLINE_CODE} '${distro}': projects in this WSL distro opened from Windows are offline. Move them to the ${distro} host, or remove them from Orca. If ${distro} uses WSL 1, convert it first: ${wslSetVersion2Command(distro)}`
 }
 
 const escapeMark = (mark: string): string => mark.replace(/[()]/g, '\\$&')
@@ -95,14 +97,17 @@ export function wslNotRunningRefusalDistro(error: unknown): string | null {
   return (match?.[1] ?? match?.[2])?.toLowerCase() ?? null
 }
 
-/** Only the stopped refusal: WSL said the distro is not running, rather than not answering. */
+/** The distro (as spelled) of a stopped refusal: WSL said it is not running, rather than not answering. */
+export function wslStoppedRefusalDistro(error: unknown): string | undefined {
+  return NOT_RUNNING_REFUSAL.exec(messageOf(error))?.[1]
+}
+
 export function isWslDistroStoppedRefusal(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-  return NOT_RUNNING_REFUSAL.exec(message)?.[1] !== undefined
+  return wslStoppedRefusalDistro(error) !== undefined
 }
 
 /** A stopped refusal reworded for a surface whose Retry can't start the distro; null for any other error. */
 export function wslStoppedRefusalWithoutRetry(error: unknown): string | null {
-  const distro = NOT_RUNNING_REFUSAL.exec(messageOf(error))?.[1]
+  const distro = wslStoppedRefusalDistro(error)
   return distro === undefined ? null : wslDistroStoppedMessage(distro, false)
 }
