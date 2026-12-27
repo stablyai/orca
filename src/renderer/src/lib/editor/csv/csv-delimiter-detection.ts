@@ -41,7 +41,10 @@ export function detectCsvDelimiter(
   if (tabs === commas) {
     existingDelimiter = pickCommaOrTab(text, firstRecord, commas, tabs, truncated).delimiter
   }
-  const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated)
+  const existingRecords = sampleCsvDelimiterCounts(text, existingDelimiter, truncated, {
+    // Else quoting `Tea;"1,50"` could not stop its comma from counting as a column.
+    semicolonOpensField: existingDelimiter === ','
+  })
   const existingConsistent = hasConsistentCsvColumns(existingRecords)
   if (semicolons > existingCount) {
     // Header punctuation should not replace an otherwise consistent comma/tab table.
@@ -121,7 +124,10 @@ function sampleCsvDelimiterCounts(
   text: string,
   delimiter: string,
   truncated: boolean,
-  { ignoreDecimalCommas = false }: { ignoreDecimalCommas?: boolean } = {}
+  {
+    ignoreDecimalCommas = false,
+    semicolonOpensField = false
+  }: { ignoreDecimalCommas?: boolean; semicolonOpensField?: boolean } = {}
 ): CsvSniffRecord[] {
   const scanLength = Math.min(text.length, CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS)
   const records: CsvSniffRecord[] = []
@@ -178,7 +184,7 @@ function sampleCsvDelimiterCounts(
       delimiters += 1
       fieldIsEmpty = true
     } else {
-      fieldIsEmpty = false
+      fieldIsEmpty = semicolonOpensField && ch === ';'
     }
     if (ch === ';') {
       semicolons += 1
