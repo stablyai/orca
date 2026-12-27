@@ -1,9 +1,10 @@
 // Runs inside a self-signed Orca.app stand-in and drives the real launcher; see run-launchd-daemon-proof.mjs.
 import { getLastMacDaemonForkReason } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-fork-reason'
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getMacDaemonBundleRoot } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle'
+import { retireUnusedMacDaemonCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-bundle-retirement'
 import { claimReadyMacDaemonJitCopy } from '../../../../src/main/daemon/executable-host/macos/macos-daemon-jit-copy'
 import { START_TIME_TOLERANCE_MS } from '../../../../src/main/daemon/endpoint/identity/daemon-process-start-time'
 import { spawnProvider } from './launchd-daemon-session'
@@ -14,6 +15,7 @@ import { recordPrivacy } from './launchd-privacy-proof'
 import {
   check,
   codeIdentity,
+  isAlive,
   memoryMb,
   run,
   runtimeOf,
@@ -207,6 +209,48 @@ async function measureColdLaunch(runtime: Runtime): Promise<void> {
   )
 }
 
+/** Scratch: does macOS register a daemon copy that crashed, and does retiring that copy unregister it? */
+async function recordCrashRegistration(): Promise<void> {
+  const registered = (): string[] =>
+    run('/bin/sh', [
+      '-c',
+      '/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -dump Bundle | grep "^path: .*/Orca Agents.app" || true'
+    ])
+      .split('\n')
+      .filter(Boolean)
+  for (const round of [1, 2, 3]) {
+    for (const runtime of ['node', 'bun-jit'] as const) {
+      for (const signal of ['SIGTERM', 'SIGKILL', 'SIGSEGV'] as const) {
+        freshProfile(`registration-${runtime}-${signal.toLowerCase()}`)
+        await prepareCopy(runtime)
+        selectRuntime(runtime)
+        const before = registered().length
+        const { session } = await launch()
+        await proveIdentity(session, runtime)
+        const { pid } = session
+        const running = registered().length
+        process.kill(pid, signal)
+        session.release()
+        for (let i = 0; i < 100 && isAlive(pid); i++) {
+          await delay(100)
+        }
+        await delay(8000)
+        const ended = registered().length
+        const root = getMacDaemonBundleRoot(profile.userData)
+        const copies = readdirSync(root).filter((name) => name.startsWith('terminal-host-'))
+        for (const name of copies) {
+          await retireUnusedMacDaemonCopy(join(root, name))
+        }
+        const left = readdirSync(root).filter((name) => name.startsWith('terminal-host-')).length
+        const retired = registered().length
+        console.log(
+          `[registration] ${JSON.stringify({ round, runtime, signal, alive: isAlive(pid), before, running, ended, copies: copies.length, left, retired })}`
+        )
+      }
+    }
+  }
+}
+
 async function main(): Promise<void> {
   if (phase === 'privacy-node') {
     await recordPrivacy('node')
@@ -220,6 +264,8 @@ async function main(): Promise<void> {
     await proveOneStrike('hangs')
   } else if (phase === 'strike-planted') {
     await proveOneStrike('planted')
+  } else if (phase === 'crash-registration') {
+    await recordCrashRegistration()
   } else if (phase === 'cold-node') {
     await measureColdLaunch('node')
   } else if (phase === 'cold-bun-jit') {
