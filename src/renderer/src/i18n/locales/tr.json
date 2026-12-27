@@ -173,7 +173,11 @@
         "distroListUnavailable": "Windows, yüklü WSL dağıtımlarının listesini Orca’ya vermedi. Biraz sonra yeniden deneyin.",
         "wsl1": "{{distro}}, Orca'nın artık desteklemediği WSL 1'i kullanıyor. Windows terminalinde şu komutla WSL 2'ye dönüştürün: {{command}}",
         "notRegistered": "{{distro}} yüklü bir WSL dağıtımı değil. Yüklü dağıtımları görmek için Windows terminalinde {{command}} komutunu çalıştırın veya dağıtımı yeniden yükleyip tekrar deneyin.",
-        "sshManaged": "{{distro}} içinde zaten “{{server}}” için Orca sunucusu çalışıyor ve bu bilgisayar ona SSH üzerinden bağlanıyor. Önce bu sunucuyu kaldırın; WSL ana makinesine taşıma henüz desteklenmiyor."
+        "sshManaged": "{{distro}} içinde zaten “{{server}}” için Orca sunucusu çalışıyor ve bu bilgisayar ona SSH üzerinden bağlanıyor. Önce bu sunucuyu kaldırın; WSL ana makinesine taşıma henüz desteklenmiyor.",
+        "nodeDownload": "Orca, {{distro}} ana makinesi için Node.js indiremedi. Ağınızı veya proxy'nizi kontrol edin ya da bir Node.js indirme yansısı ayarlayın.",
+        "nodeDownloadMirrorTried": "Orca, {{distro}} ana makinesi için Node.js indiremedi; Node.js indirme yansınızdan da indiremedi. Ağınızı veya proxy'nizi ve yansı ayarını kontrol edin.",
+        "diskFull": "{{distro}} içinde Orca sunucusu için yeterli boş disk alanı yok. {{distro}} içinde yer açıp yeniden deneyin.",
+        "nodeDownloadNoMirror": "Orca, {{distro}} ana makinesi için Node.js indiremedi. Ağınızı veya proxy'nizi kontrol edip yeniden deneyin."
       },
       "statusDetails": {
         "runningListUnavailable": "Windows, dağıtımın çalışıp çalışmadığını bildirmedi.",
@@ -191,6 +195,8 @@
         "installLockWaitGivesUp_one": "Bu dağıtımdaki başka bir Orca kurulumunun bitmesi bekleniyor. Bitmezse Orca yaklaşık {{count}} dakika içinde beklemeyi bırakır.",
         "installLockWaitGivesUp_other": "Bu dağıtımdaki başka bir Orca kurulumunun bitmesi bekleniyor. Bitmezse Orca yaklaşık {{count}} dakika içinde beklemeyi bırakır.",
         "installLockWaitHolderGone": "Bu dağıtımdaki diğer Orca kurulumu durdu. Orca birkaç saniye içinde devralır.",
+        "downloadingNode": "Orca sunucusunun ihtiyaç duyduğu Node.js indiriliyor. Yavaş bir bağlantıda bu birkaç dakika sürebilir.",
+        "downloadingNodeSized": "Orca sunucusunun ihtiyaç duyduğu Node.js ({{mb}} MB) indiriliyor. Yavaş bir bağlantıda bu birkaç dakika sürebilir.",
         "setAsideServerRunning": "{{distro}} içinde bir Orca sunucusu hâlâ çalışıyor (işlem {{pid}}). Orca’yı {{distro}} ile bağlantılı olduğu diğer her yerde kapatın. Sunucu çalışmaya devam ederse {{distro}} içinde `kill {{pid}}` ile durdurun. Bu, açık terminallerini ve ajanlarını da sonlandırır. Ardından yeniden deneyin.",
         "setAsidePortHere": "{{distro}} içindeki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
         "setAsidePortOtherDistro": "Başka bir WSL dağıtımındaki bir program {{port}} numaralı bağlantı noktasını kullanıyor. Programı kapatıp yeniden deneyin.",
@@ -459,6 +465,7 @@
       "explanationUpdated": "Orca, cihaza bağlı Google çerezlerini atlar. Oturum açma sorunlarında etkin profildeki Google çerezlerini temizleyip yeniden oturum açın. Diğer sitelerde oturumunuz açık kalır."
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca, sunucunun bu adresi açtığını doğrulayamadı.",
       "connectionNotSecure": "Bağlantı güvenli değil",
       "cantReachHost": "{{value0}} adresine ulaşılamıyor",
       "cantLoadPage": "Bu sayfa yüklenemiyor",
@@ -524,6 +531,8 @@
       "details": "Ayrıntılar",
       "noBrowserTitle": "Bu sekme burada açılamıyor",
       "noBrowserBody": "Bu sunucuda tarayıcı yok.",
+      "connectionLostTitle": "Bu sayfayla bağlantı kesildi",
+      "connectionLostBody": "Sunucu yeniden bağlandığında tekrar deneyin.",
       "download": {
         "started": "{{filename}} indiriliyor…",
         "completed": "{{filename}} indirildi",
@@ -10624,7 +10633,6 @@
         "useDaemonActions": {
           "01af244097": "İptal",
           "1bbea41a77": "Tüm terminal oturumları sonlandırılsın mı?",
-          "01d6b7c64e": "Açık terminaller ve ajanlar yeniden başlatılacak. Uzak ana makinelerdeki terminaller etkilenmez.",
           "922548bc66": "Terminal hizmeti yeniden başlatılsın mı?",
           "0e9da1b98e": "Daemon yeniden başlatıldı.",
           "71a8d342b0": "Eksik terminal sekmeleri: {{value0}}/{{value1}}. Başarısız kapatma denemeleri: {{value2}}. Kabul edilen kesin PTY kapatma istekleri: {{value3}}; başarısız: {{value4}}.",
@@ -32048,6 +32056,7 @@
         "retry": "Tekrar dene",
         "chooseAnother": "Başka bir bilgisayar seç",
         "title": "{{distro}} ana makine olarak kuruluyor",
+        "subtitleDownloading": "Windows dosyalarınıza ve diğer dağıtımlara dokunulmaz.",
         "subtitle": "İlk seferde yaklaşık bir dakika sürer. Windows dosyalarınıza ve diğer dağıtımlara dokunulmaz.",
         "cancel": "İptal",
         "failedGeneric": "Orca'nın sunucusu dağıtımda başlamadı. Neyin engellediğini Ayrıntılar bölümünde görebilirsiniz.",
