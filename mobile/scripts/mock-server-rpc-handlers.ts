@@ -9,7 +9,10 @@ import {
 } from '../../src/shared/terminal/quick-commands/terminal-quick-commands'
 import type { TerminalQuickCommand } from '../../src/shared/terminal/quick-commands/terminal-quick-command-types'
 import { handleMockFilePreviewRequest } from './mock-server-file-preview-data'
-import { handleMockForkedChatsRequest } from './mock-server-forked-chats-scenario'
+import {
+  handleMockForkedChatsRequest,
+  resetMockForkedChatsState
+} from './mock-server-forked-chats-scenario'
 import { handleMockGitRequest, resetMockGitState } from './mock-server-git-state'
 import { handleMockHostMetadataRequest } from './mock-server-host-metadata-rpc'
 import { handleMockAccountRequest, resetMockAccountSubscriptions } from './mock-server-account-rpc'
@@ -66,6 +69,7 @@ export function resetMockHostState(): void {
   resetMockAccountSubscriptions()
   resetMockAccountState()
   resetMockNativeChatState()
+  resetMockForkedChatsState()
 }
 
 export type RpcRequest = {
