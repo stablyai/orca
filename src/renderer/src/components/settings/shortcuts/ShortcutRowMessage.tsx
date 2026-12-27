@@ -23,6 +23,10 @@ export function ShortcutRowMessage({
     'Press a shortcut, or double-tap a modifier (e.g. {{value0}}). Esc cancels.',
     { value0: doubleTapHint }
   )
+  const sequenceRecordingHint = t(
+    'settings.shortcuts.recordingSequenceExtraHint',
+    'Press another key to chain a sequence, Enter to save, or Backspace to undo.'
+  )
   // A rejected chord keeps the recorder listening, so pair the error with a retry hint.
   const recordingHint = isRecording
     ? error
@@ -30,7 +34,7 @@ export function ShortcutRowMessage({
           'auto.components.settings.ShortcutCommandBlock.retryAfterError',
           'Press another shortcut, or Esc to cancel.'
         )
-      : recordingMessage
+      : `${recordingMessage} ${sequenceRecordingHint}`
     : ''
   const warningMessage = !error && !isRecording ? warnings.join(' ') : ''
 

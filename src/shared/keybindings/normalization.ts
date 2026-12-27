@@ -1,35 +1,52 @@
 import type {
   KeybindingActionId,
   KeybindingValidationResult,
-  NormalizeKeybindingOptions
+  NormalizeKeybindingOptions,
+  ParsedKeybinding
 } from './types'
 import { DEFINITIONS_BY_ID, DIGIT_INDEX_KEY_PATTERN, isDigitIndexActionId } from './definitions'
 import {
   accentedLetterKeyToken,
   canonicalizeParsedKeybinding,
+  canonicalizeParsedKeybindingSequence,
   endsWithPlusKey,
   isSafeBareKey,
-  parseKeybinding
+  parseKeybinding,
+  parseKeybindingSequence
 } from './parser'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
-export function normalizeKeybindingWithOptions(
-  binding: string,
-  options: NormalizeKeybindingOptions = {}
+export const MAX_KEYBINDING_SEQUENCE_LENGTH = 6
+
+function validateSingleChord(
+  parsed: ParsedKeybinding,
+  options: NormalizeKeybindingOptions,
+  isSequenceContinuation: boolean
 ): KeybindingValidationResult {
-  const parsed = parseKeybinding(binding)
-  if (!parsed) {
-    return keybindingValidationFailure('invalidFormat')
-  }
   if (parsed.mod && (parsed.meta || parsed.control)) {
     return keybindingValidationFailure('mixedModifiers')
   }
   if (parsed.doubleTapModifier) {
-    return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
+    return isSequenceContinuation
+      ? keybindingValidationFailure('invalidFormat')
+      : { ok: true, value: canonicalizeParsedKeybinding(parsed) }
   }
   // Such chords type text (macOS Option, AltGr), so matching never fires them.
   if (parsed.alt && (parsed.mod || parsed.control) && accentedLetterKeyToken(parsed.key)) {
     return keybindingValidationFailure('invalidFormat')
+  }
+  if (isSequenceContinuation) {
+    if (
+      parsed.key === 'Escape' &&
+      !parsed.mod &&
+      !parsed.meta &&
+      !parsed.control &&
+      !parsed.alt &&
+      !parsed.shift
+    ) {
+      return keybindingValidationFailure('sequenceEscapeReserved')
+    }
+    return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
   }
   const isShiftInsert = parsed.shift && parsed.key === 'Insert'
   const isBareAllowed = options.allowBareKeybindings === true && isSafeBareKey(parsed)
@@ -52,6 +69,30 @@ export function normalizeKeybindingWithOptions(
     return keybindingValidationFailure('modifierRequired')
   }
   return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
+}
+
+export function normalizeKeybindingWithOptions(
+  binding: string,
+  options: NormalizeKeybindingOptions = {}
+): KeybindingValidationResult {
+  const sequence = parseKeybindingSequence(binding)
+  if (!sequence || sequence.length === 0) {
+    return keybindingValidationFailure('invalidFormat')
+  }
+  if (sequence.length > MAX_KEYBINDING_SEQUENCE_LENGTH) {
+    return keybindingValidationFailure('sequenceTooLong')
+  }
+  for (let index = 0; index < sequence.length; index++) {
+    const chord = sequence[index]!
+    if (sequence.length > 1 && chord.doubleTapModifier) {
+      return keybindingValidationFailure('invalidFormat')
+    }
+    const result = validateSingleChord(chord, options, index > 0)
+    if (!result.ok) {
+      return result
+    }
+  }
+  return { ok: true, value: canonicalizeParsedKeybindingSequence(sequence) }
 }
 
 export function normalizeKeybinding(binding: string): KeybindingValidationResult {

@@ -8,6 +8,15 @@ import {
   findPluginCommandForKeybinding,
   globalShortcutTargetYields
 } from '@/lib/plugins/commands/plugin-command-keybindings'
+import { KeybindingSequenceMatcher } from '#shared/keybindings/sequence-matcher'
+import {
+  registerSequenceActionRunner,
+  setPendingKeybindingSequence
+} from '@/lib/keyboard/keybinding-sequence-state'
+import {
+  createGlobalSequenceActionRunner,
+  createGlobalSequenceKeyDownHandler
+} from './global-sequence-dispatch'
 import { shouldMinimizeFloatingWorkspacePanelOnCloseShortcut } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { selectedExplorerFolderIncludeGlob } from '@/components/right-sidebar/file-explorer/content-search/file-search-include-pattern'
@@ -94,6 +103,7 @@ export function useGlobalKeybindings(args: {
 
   useEffect(() => {
     const doubleTapReader = createKeyboardDoubleTapReader()
+    const sequenceMatcher = new KeybindingSequenceMatcher()
     const canSkipPlainKeystroke = createBareOrShiftOnlyKeybindingMatcher(shortcutPlatform)
     const notifyTerminalCapture = (
       actionId: KeybindingActionId,
@@ -131,6 +141,16 @@ export function useGlobalKeybindings(args: {
         ).get(actionId) ?? (() => false)
       )()
     )
+
+    const unregisterGlobalSequenceRunner = registerSequenceActionRunner(
+      'global',
+      createGlobalSequenceActionRunner(readShortcutState)
+    )
+    const onSequenceKeyDown = createGlobalSequenceKeyDownHandler({
+      sequenceMatcher,
+      shortcutPlatform,
+      readShortcutState
+    })
 
     const dispatchShortcutInput = (input: ShortcutDispatchInput): void => {
       const state = readShortcutState()
@@ -304,17 +324,28 @@ export function useGlobalKeybindings(args: {
       dispatchShortcutInput(shortcutDispatchInputFromKeyDown(e))
     }
 
-    // Blur must disarm an unfinished gesture.
-    const onBlur = (): void => doubleTapReader.reset()
+    // Blur must disarm an unfinished gesture or pending key sequence.
+    const onBlur = (): void => {
+      doubleTapReader.reset()
+      if (sequenceMatcher.reset()) {
+        setPendingKeybindingSequence(null)
+      }
+    }
 
     if (routeSecondaryWindowShortcut) {
       addAppKeyListener('keydown', onSecondaryWindowKeyDown, { first: true })
     }
+    addAppKeyListener('keydown', onSequenceKeyDown, { first: true })
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', doubleTapReader.readKeyUp)
     window.addEventListener('blur', onBlur)
     return () => {
       unregisterAppCommandDispatcher()
+      unregisterGlobalSequenceRunner()
+      if (sequenceMatcher.reset()) {
+        setPendingKeybindingSequence(null)
+      }
+      removeAppKeyListener('keydown', onSequenceKeyDown)
       removeAppKeyListener('keydown', onSecondaryWindowKeyDown)
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', doubleTapReader.readKeyUp)

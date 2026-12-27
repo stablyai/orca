@@ -4,6 +4,8 @@ import { createBareOrShiftOnlyKeybindingMatcher } from '@/hooks/app-commands/glo
 import { handleTerminalWorkspaceKeyDown } from './terminal-workspace-keydown'
 import type { TerminalActivationController } from '../tab-lifecycle/use-terminal-activation-actions'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { registerSequenceActionRunner } from '@/lib/keyboard/keybinding-sequence-state'
+import { createWorkspaceTabSequenceRunner } from './terminal-workspace-sequence-runner'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
@@ -55,7 +57,17 @@ export function useTerminalKeyboardShortcuts(controller: TerminalActivationContr
       }
     }
     addAppKeyListener('keydown', onKeyDown)
-    return () => removeAppKeyListener('keydown', onKeyDown)
+    const unregisterTabSequenceRunner = registerSequenceActionRunner(
+      'workspace-tabs',
+      createWorkspaceTabSequenceRunner({
+        controller,
+        isWorkspaceVisible: () => isWorkspaceViewShown(useAppStore.getState())
+      })
+    )
+    return () => {
+      unregisterTabSequenceRunner()
+      removeAppKeyListener('keydown', onKeyDown)
+    }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- preserve the original listener refresh contract across extraction.
   }, [
     activeWorktreeId,

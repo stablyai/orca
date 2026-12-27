@@ -1,4 +1,9 @@
-import type { KeybindingInput, ModifierToken, ParsedKeybinding } from './types'
+import type {
+  KeybindingInput,
+  ModifierToken,
+  ParsedKeybinding,
+  ParsedKeybindingSequence
+} from './types'
 
 export function hasModifier(
   input: KeybindingInput,
@@ -199,17 +204,82 @@ export function parseDoubleTapKeybinding(rawParts: string[]): ParsedKeybinding |
 // Definitions/user overrides form a small live set; cap retention for arbitrary caller-fed strings.
 const PARSE_CACHE_LIMIT = 512
 const parseCache = new Map<string, ParsedKeybinding | null>()
+const sequenceParseCache = new Map<string, ParsedKeybindingSequence | null>()
+
+function endsWithModifierSegment(chord: string): boolean {
+  const lastPlus = chord.lastIndexOf('+')
+  const segment = (lastPlus === -1 ? chord : chord.slice(lastPlus + 1)).trim()
+  return segment.length > 0 && parseModifierToken(segment) !== null
+}
+
+/**
+ * Splits a binding string into chord tokens while preserving lenient spaces around `+`
+ * inside a single chord (e.g. `Ctrl + Shift + +`, `Mod+ ,`).
+ */
+export function splitKeybindingSequence(binding: string): string[] {
+  const words = binding.trim().split(/\s+/).filter(Boolean)
+  if (words.length <= 1) {
+    return words
+  }
+  const chords: string[] = []
+  for (const word of words) {
+    const previous = chords.at(-1)
+    const joinWithPrevious =
+      previous !== undefined &&
+      ((previous.endsWith('+') && !endsWithPlusKey(previous)) ||
+        (word.startsWith('+') && (previous.endsWith('+') || endsWithModifierSegment(previous))))
+    if (joinWithPrevious) {
+      chords[chords.length - 1] = `${previous}${word}`
+    } else {
+      chords.push(word)
+    }
+  }
+  return chords
+}
+
+export function parseKeybindingSequence(binding: string): ParsedKeybindingSequence | null {
+  if (sequenceParseCache.has(binding)) {
+    return sequenceParseCache.get(binding) ?? null
+  }
+  const parts = splitKeybindingSequence(binding)
+  let parsedSequence: ParsedKeybindingSequence | null = null
+  if (parts.length > 0) {
+    const chords: ParsedKeybinding[] = []
+    let valid = true
+    for (const part of parts) {
+      const parsed = parseKeybindingUncached(part)
+      if (!parsed || (parts.length > 1 && parsed.doubleTapModifier)) {
+        valid = false
+        break
+      }
+      chords.push(Object.freeze(parsed))
+    }
+    if (valid) {
+      parsedSequence = Object.freeze(chords)
+    }
+  }
+  if (sequenceParseCache.size >= PARSE_CACHE_LIMIT) {
+    sequenceParseCache.clear()
+  }
+  sequenceParseCache.set(binding, parsedSequence)
+  return parsedSequence
+}
+
+export function isKeybindingSequence(binding: string): boolean {
+  return (parseKeybindingSequence(binding)?.length ?? 0) > 1
+}
 
 export function parseKeybinding(binding: string): ParsedKeybinding | null {
   if (parseCache.has(binding)) {
     return parseCache.get(binding) ?? null
   }
-  const parsed = parseKeybindingUncached(binding)
+  const sequence = parseKeybindingSequence(binding)
+  const parsed = sequence && sequence.length === 1 ? sequence[0] : null
   if (parseCache.size >= PARSE_CACHE_LIMIT) {
     parseCache.clear()
   }
   // Freeze shared entries against caller mutation; callers copy before edits.
-  parseCache.set(binding, parsed ? Object.freeze(parsed) : null)
+  parseCache.set(binding, parsed)
   return parsed
 }
 
@@ -279,6 +349,10 @@ export function canonicalizeParsedKeybinding(parsed: ParsedKeybinding): string {
   }
   parts.push(parsed.key)
   return parts.join('+')
+}
+
+export function canonicalizeParsedKeybindingSequence(sequence: ParsedKeybindingSequence): string {
+  return sequence.map(canonicalizeParsedKeybinding).join(' ')
 }
 
 export function isSafeBareKey(parsed: ParsedKeybinding): boolean {

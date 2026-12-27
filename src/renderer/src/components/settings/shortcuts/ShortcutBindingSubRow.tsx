@@ -17,6 +17,7 @@ type ShortcutBindingSubRowProps = {
   onStartRecording: (actionId: KeybindingActionId, index: number) => void
   onCancelRecording: () => void
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
+  onCaptureSequence?: (actionId: KeybindingActionId, binding: string) => void
   onClearError: (actionId: KeybindingActionId) => void
   onRemove: (actionId: KeybindingActionId, index: number) => void
 }
@@ -35,6 +36,7 @@ export function ShortcutBindingSubRow({
   onStartRecording,
   onCancelRecording,
   onCapture,
+  onCaptureSequence,
   onClearError,
   onRemove
 }: ShortcutBindingSubRowProps): React.JSX.Element {
@@ -68,6 +70,7 @@ export function ShortcutBindingSubRow({
           onStartRecording={onStartRecording}
           onCancelRecording={onCancelRecording}
           onCapture={onCapture}
+          onCaptureSequence={onCaptureSequence}
           onClearError={onClearError}
         />
       </div>

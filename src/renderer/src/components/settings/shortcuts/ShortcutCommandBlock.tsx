@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useId, useRef } from 'react'
 import { isDigitIndexActionId } from '../../../../../shared/keybindings/definitions'
-import { formatKeybinding } from '../../../../../shared/keybindings/formatting'
+import {
+  formatKeybinding,
+  formatKeybindingChords
+} from '../../../../../shared/keybindings/formatting'
 import { isDoubleTapBinding } from '../../../../../shared/keybindings/normalization'
 import type {
   KeybindingActionId,
@@ -37,6 +40,7 @@ type ShortcutCommandBlockProps = {
   onAppendBinding: (actionId: KeybindingActionId) => void
   onCancelRecording: () => void
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
+  onCaptureSequence?: (actionId: KeybindingActionId, binding: string) => void
   onClearError: (actionId: KeybindingActionId) => void
   onRemoveBindingAt: (actionId: KeybindingActionId, index: number) => void
   onResetAction: (actionId: KeybindingActionId, button: HTMLButtonElement) => void
@@ -60,6 +64,7 @@ export function ShortcutCommandBlock({
   onAppendBinding,
   onCancelRecording,
   onCapture,
+  onCaptureSequence,
   onClearError,
   onRemoveBindingAt,
   onResetAction,
@@ -143,6 +148,7 @@ export function ShortcutCommandBlock({
       onStartRecording={onStartRecordingAt}
       onCancelRecording={onCancelRecording}
       onCapture={onCapture}
+      onCaptureSequence={onCaptureSequence}
       onClearError={onClearError}
     />
   )
@@ -232,6 +238,7 @@ export function ShortcutCommandBlock({
                   <ShortcutKeyCombo
                     key={binding}
                     keys={formatKeybinding(binding, platform)}
+                    chords={formatKeybindingChords(binding, platform)}
                     doubleTap={isDoubleTapBinding(binding)}
                     className="@max-[416px]/shortcut-row:flex-wrap @max-[416px]/shortcut-row:justify-end"
                   />
@@ -269,6 +276,7 @@ export function ShortcutCommandBlock({
                 onStartRecording={onStartRecordingAt}
                 onCancelRecording={onCancelRecording}
                 onCapture={onCapture}
+                onCaptureSequence={onCaptureSequence}
                 onClearError={onClearError}
                 onRemove={onRemoveBindingAt}
               />
@@ -291,6 +299,7 @@ export function ShortcutCommandBlock({
           onStartRecording={onStartRecordingAt}
           onCancelRecording={onCancelRecording}
           onCapture={onCapture}
+          onCaptureSequence={onCaptureSequence}
           onClearError={onClearError}
           onRemove={onRemoveBindingAt}
         />

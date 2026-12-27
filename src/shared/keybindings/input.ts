@@ -96,3 +96,47 @@ export function keybindingFromInputForAction(
   }
   return canonicalizeDigitIndexBinding(result.value)
 }
+
+/** Captures a follow-up chord inside a multi-key sequence (bare and Shift-only keys are allowed). */
+export function keybindingContinuationFromInput(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): KeybindingValidationResult {
+  if (input.doubleTapModifier) {
+    return keybindingValidationFailure('invalidFormat')
+  }
+  const key = keyTokenFromInput(input, platform)
+  if (!key) {
+    return keybindingValidationFailure('modifierOnly')
+  }
+  const isMac = getKeybindingPlatform(platform) === 'darwin'
+  const parts: string[] = []
+  const meta = hasModifier(input, 'meta')
+  const control = hasModifier(input, 'control')
+  if (meta && control) {
+    parts.push('Cmd', 'Ctrl')
+  } else if (isMac ? meta : control) {
+    parts.push('Mod')
+  } else if (meta) {
+    parts.push('Cmd')
+  } else if (control) {
+    parts.push('Ctrl')
+  }
+  if (hasModifier(input, 'alt')) {
+    parts.push('Alt')
+  }
+  if (hasModifier(input, 'shift')) {
+    parts.push('Shift')
+  }
+  parts.push(key)
+  // Validate as a continuation chord (step 2 after a dummy prefix) so bare keys and Esc reservation match file normalization.
+  const validated = normalizeKeybindingWithOptions(`Mod+K ${parts.join('+')}`)
+  if (!validated.ok) {
+    return validated
+  }
+  const spaceIndex = validated.value.indexOf(' ')
+  return {
+    ok: true,
+    value: spaceIndex === -1 ? validated.value : validated.value.slice(spaceIndex + 1)
+  }
+}

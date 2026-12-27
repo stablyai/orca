@@ -11,6 +11,7 @@ import {
   MODIFIER_TOKEN_NAMES,
   normalizeKeyToken,
   parseKeybinding,
+  parseKeybindingSequence,
   parseModifierToken
 } from './parser'
 
@@ -62,17 +63,42 @@ export function buildKeybindingSearchMatcher(
   platform: NodeJS.Platform
 ): (actionId: KeybindingActionId, bindings: readonly string[]) => boolean {
   const query = spellQueryForParser(rawQuery, platform)
+  const sequenceQuery = parseKeybindingSequence(query)
+  if (sequenceQuery && sequenceQuery.length > 1) {
+    const queryIdentities = sequenceQuery.map((chord) =>
+      keybindingConflictIdentityForParsed(chord, platform)
+    )
+    const queryPrefix = queryIdentities.join(' ')
+    return (_actionId, bindings) =>
+      bindings.some((binding) => {
+        const parsed = parseKeybindingSequence(binding)
+        if (!parsed || parsed.length < sequenceQuery.length) {
+          return false
+        }
+        const candidatePrefix = parsed
+          .slice(0, sequenceQuery.length)
+          .map((chord) => keybindingConflictIdentityForParsed(chord, platform))
+          .join(' ')
+        return candidatePrefix === queryPrefix
+      })
+  }
   const chord = parseKeybinding(query)
   if (chord) {
     // A key name alone (ArrowLeft) should find the same modified shortcuts as its glyph (←).
     if (!query.includes('+')) {
       return (_actionId, bindings) =>
-        bindings.some((binding) => parseKeybinding(binding)?.key === chord.key)
+        bindings.some((binding) =>
+          (parseKeybindingSequence(binding) ?? []).some((step) => step.key === chord.key)
+        )
     }
     const identity = keybindingConflictIdentityForParsed(chord, platform)
     return (actionId, bindings) =>
-      bindings.some((binding) =>
-        keybindingConflictIdentities(actionId, binding, platform).includes(identity)
+      bindings.some(
+        (binding) =>
+          keybindingConflictIdentities(actionId, binding, platform).includes(identity) ||
+          (parseKeybindingSequence(binding) ?? []).some(
+            (step) => keybindingConflictIdentityForParsed(step, platform) === identity
+          )
       )
   }
   if (query.trim().toLowerCase() === 'doubletap') {

@@ -5,7 +5,8 @@ import type {
   KeybindingDefinition,
   KeybindingOverrides,
   ModifierToken,
-  KeybindingScope
+  KeybindingScope,
+  ParsedKeybinding
 } from './types'
 import {
   KEYBINDING_DEFINITIONS,
@@ -13,8 +14,13 @@ import {
   isDigitIndexActionId,
   isKeybindingActionId
 } from './definitions'
-import { parseKeybinding } from './parser'
-import { getKeybindingConflictIdentity, keybindingConflictIdentities } from './matching-key'
+import { parseKeybindingSequence } from './parser'
+import {
+  conflictIdentitiesOverlap,
+  getKeybindingConflictIdentity,
+  keybindingConflictIdentities,
+  keybindingSequenceConflictIdentities
+} from './matching-key'
 import {
   getEffectiveKeybindingsForAction,
   getEffectiveKeybindingsForDefinition,
@@ -47,11 +53,7 @@ function formatModifierGlyph(modifier: ModifierToken, platform: NodeJS.Platform)
   }
 }
 
-export function formatKeybinding(binding: string, platform: NodeJS.Platform): string[] {
-  const parsed = parseKeybinding(binding)
-  if (!parsed) {
-    return [binding]
-  }
+function formatParsedChord(parsed: ParsedKeybinding, platform: NodeJS.Platform): string[] {
   const isMac = platform === 'darwin'
   if (parsed.doubleTapModifier) {
     const glyph = formatModifierGlyph(parsed.doubleTapModifier, platform)
@@ -77,6 +79,23 @@ export function formatKeybinding(binding: string, platform: NodeJS.Platform): st
   return parts
 }
 
+export function formatKeybindingChords(binding: string, platform: NodeJS.Platform): string[][] {
+  const sequence = parseKeybindingSequence(binding)
+  if (!sequence || sequence.length === 0) {
+    return [[binding]]
+  }
+  return sequence.map((chord) => formatParsedChord(chord, platform))
+}
+
+export function formatKeybinding(binding: string, platform: NodeJS.Platform): string[] {
+  const chords = formatKeybindingChords(binding, platform)
+  if (chords.length === 1) {
+    return chords[0]!
+  }
+  const chordSeparator = platform === 'darwin' ? '' : '+'
+  return chords.map((chord) => chord.join(chordSeparator))
+}
+
 export function formatKeybindingList(
   bindings: readonly string[],
   platform: NodeJS.Platform
@@ -86,8 +105,13 @@ export function formatKeybindingList(
   }
   return bindings
     .map((binding) => {
+      const chords = formatKeybindingChords(binding, platform)
+      if (chords.length > 1) {
+        const chordSeparator = platform === 'darwin' ? '' : '+'
+        return chords.map((chord) => chord.join(chordSeparator)).join(' ')
+      }
       const separator = isDoubleTapBinding(binding) ? ' ' : platform === 'darwin' ? '' : '+'
-      return formatKeybinding(binding, platform).join(separator)
+      return chords[0]!.join(separator)
     })
     .join(', ')
 }
@@ -120,7 +144,9 @@ export function findKeybindingActionsForBinding(
       allowedScopes.has(definition.scope) &&
       !ignoredActionIds.includes(definition.id) &&
       getEffectiveKeybindingsForAction(definition.id, platform, overrides).some((candidate) =>
-        keybindingConflictIdentities(definition.id, candidate, platform).includes(identity)
+        keybindingConflictIdentities(definition.id, candidate, platform).some((candidateIdentity) =>
+          conflictIdentitiesOverlap(candidateIdentity, identity)
+        )
       )
   ).map((definition) => definition.id)
 }
@@ -178,6 +204,8 @@ export function findKeybindingConflictsForDefinitions(
 ): KeybindingConflict[] {
   const byId = new Map(definitions.map((definition) => [definition.id, definition]))
   const owners = new Map<string, { binding: string; actionIds: Set<KeybindingActionId> }>()
+  // Track strict prefixes of sequences so a chord/sub-sequence cannot also be a complete binding in the same group.
+  const sequencePrefixOwners = new Map<string, Set<KeybindingActionId>>()
   const ignoredActionIds = new Set(options.ignoredActionIds ?? [])
   const customizedActions = new Set(
     Object.keys(overrides ?? {}).filter(
@@ -204,6 +232,13 @@ export function findKeybindingConflictsForDefinitions(
       const groups = options.includeMainProcessInterception
         ? keybindingMainProcessConflictGroups(definition, scopes)
         : new Set(keybindingConflictGroups(definition))
+      const sequenceIdentities = keybindingSequenceConflictIdentities(binding, platform)
+      const strictPrefixes: string[] = []
+      if (sequenceIdentities && sequenceIdentities.length > 1) {
+        for (let len = 1; len < sequenceIdentities.length; len++) {
+          strictPrefixes.push(sequenceIdentities.slice(0, len).join(' '))
+        }
+      }
       for (const group of groups) {
         for (const identity of keybindingConflictIdentities(definition.id, binding, platform)) {
           const conflictKey = `${group}\u0000${identity}`
@@ -217,7 +252,24 @@ export function findKeybindingConflictsForDefinitions(
           current.actionIds.add(definition.id)
           owners.set(conflictKey, current)
         }
+        for (const prefix of strictPrefixes) {
+          const prefixKey = `${group}\u0000${prefix}`
+          const set = sequencePrefixOwners.get(prefixKey) ?? new Set()
+          set.add(definition.id)
+          sequencePrefixOwners.set(prefixKey, set)
+        }
       }
+    }
+  }
+
+  // Merge strict prefix conflicts into the matching complete-binding owner entry.
+  for (const [prefixKey, sequenceActionIds] of sequencePrefixOwners) {
+    const completeOwner = owners.get(prefixKey)
+    if (!completeOwner) {
+      continue
+    }
+    for (const actionId of sequenceActionIds) {
+      completeOwner.actionIds.add(actionId)
     }
   }
 

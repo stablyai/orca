@@ -226,6 +226,20 @@ export function useKeybindingActionEditor() {
     return (await saveBindings(actionId, next)) && mountedRef.current
   }
 
+  /** Saves a recorded single-chord or multi-key sequence binding string into `bindingIndex`. */
+  const captureBindingString = async (
+    actionId: KeybindingActionId,
+    bindingString: string,
+    bindingIndex: number | null
+  ): Promise<boolean> => {
+    const current = effectiveBindingsForAction(actionId)
+    const next =
+      bindingIndex === null || bindingIndex >= current.length
+        ? appendBinding(current, bindingString)
+        : replaceBindingAt(current, bindingIndex, bindingString)
+    return (await saveBindings(actionId, next)) && mountedRef.current
+  }
+
   const clearError = (actionId: KeybindingActionId): void => {
     setErrors((prev) => ({ ...prev, [actionId]: undefined }))
   }
@@ -243,6 +257,7 @@ export function useKeybindingActionEditor() {
     mountedRef,
     effectiveBindingsForAction,
     saveBindings,
-    captureBinding
+    captureBinding,
+    captureBindingString
   }
 }

@@ -49,7 +49,8 @@ export function ShortcutsPane(): React.JSX.Element {
     mountedRef,
     effectiveBindingsForAction,
     saveBindings,
-    captureBinding: captureBindingAt
+    captureBinding: captureBindingAt,
+    captureBindingString: captureBindingStringAt
   } = useKeybindingActionEditor()
   const [managedBrowserCreationEnabled, mobileEmulatorCreationEnabled] =
     useAppStoreWithHostStatuses((state, statuses) => {
@@ -121,6 +122,16 @@ export function ShortcutsPane(): React.JSX.Element {
     input: KeybindingInput
   ): Promise<void> => {
     if (await captureBindingAt(actionId, input, recordingBindingIndex)) {
+      setRecordingActionId(null)
+      setRecordingBindingIndex(null)
+    }
+  }
+
+  const captureSequence = async (
+    actionId: KeybindingActionId,
+    bindingString: string
+  ): Promise<void> => {
+    if (await captureBindingStringAt(actionId, bindingString, recordingBindingIndex)) {
       setRecordingActionId(null)
       setRecordingBindingIndex(null)
     }
@@ -252,6 +263,9 @@ export function ShortcutsPane(): React.JSX.Element {
               setRecordingBindingIndex(null)
             }}
             onCapture={(actionId, input) => void captureBinding(actionId, input)}
+            onCaptureSequence={(actionId, bindingString) =>
+              void captureSequence(actionId, bindingString)
+            }
             onClearError={clearError}
             onRemoveBindingAt={(actionId, index) => {
               // Adjust pending capture after removal shifts slots, or clear it if its row was removed.
