@@ -314,7 +314,7 @@ function AccountLimit({
       )}
       title={blockedReason ?? undefined}
     >
-      <span className="min-w-0 text-muted-foreground [overflow-wrap:anywhere]">{period}</span>
+      <span className="min-w-11 text-muted-foreground wrap-break-word">{period}</span>
       {stale ? (
         <span className="col-span-2 text-right text-status-warning-foreground">
           {t('resourceManager.stale', 'Stale')}
