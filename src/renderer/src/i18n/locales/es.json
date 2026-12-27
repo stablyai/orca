@@ -2606,20 +2606,20 @@
       "ariaActiveCount_many": "Filtro: {{count}} activos."
     },
     "linearIssue": {
-      "createLabel": "Crear árbol de trabajo a partir de un problema Linear __{{value0}} __: {{value1}}",
-      "pendingLabel": "Crear árbol de trabajo a partir de la emisión Linear {{value0}}",
-      "loadingLabel": "Cargando problema Linear {{value0}}",
-      "createHint": "Crear árbol de trabajo a partir de un problema Linear",
-      "loadingHint": "Cargando problema Linear..."
+      "createLabel": "Crear worktree a partir del issue de Linear {{value0}}: {{value1}}",
+      "pendingLabel": "Crear worktree a partir del issue de Linear {{value0}}",
+      "loadingLabel": "Cargando issue de Linear {{value0}}",
+      "createHint": "Crear worktree a partir de un issue de Linear",
+      "loadingHint": "Cargando issue de Linear…"
     },
     "renderCapOverflow": "{{value0}} más",
     "seeMore": "Ver más",
     "taskUrl": {
       "loadingHint": "Cargando {{value0}}…",
-      "createHint": "Crear árbol de trabajo a partir de {{value0}}",
+      "createHint": "Crear worktree a partir de {{value0}}",
       "createGithub": "Crear worktree a partir de {{kindLabel}} {{repo}}#{{number}}",
       "createGitlab": "Crear worktree a partir de {{kindLabel}} {{project}}{{identifier}}",
-      "createJira": "Crear worktree a partir del problema de Jira {{issueKey}}",
+      "createJira": "Crear worktree a partir del issue de Jira {{issueKey}}",
       "githubPr": "pull request de GitHub",
       "gitlabMr": "merge request de GitLab"
     },
@@ -2842,11 +2842,11 @@
             "worktree": {
               "meta": {
                 "persist": {
-                  "877e3638d8": "Actualizar el tiempo de ejecución remoto para cambiar el problema vinculado de este espacio de trabajo",
-                  "4367540861": "Actualizar el tiempo de ejecución remoto para vincular problemas Lineares",
+                  "877e3638d8": "Actualiza el entorno de ejecución remoto para cambiar el issue vinculado de este espacio de trabajo",
+                  "4367540861": "Actualiza el entorno de ejecución remoto para vincular issues de Linear",
                   "github": {
                     "pr": {
-                      "suppression": "Actualizar el tiempo de ejecución remoto para desvincular las solicitudes de extracción de GitHub"
+                      "suppression": "Actualiza el entorno de ejecución remoto para desvincular los pull requests de GitHub"
                     }
                   },
                   "dismissRenameError": "Actualiza el runtime remoto para descartar los errores de nombre automático"
@@ -3365,7 +3365,7 @@
             "attachPr": "Adjuntar el enlace de revisión",
             "triageFollowups": "Clasificar y crear seguimientos",
             "readTicketSummary": "Obtén todo el contexto de la incidencia de Linear vinculada antes de empezar a trabajar.",
-            "readTicketPrompt": "Usa {{value0}} para leer la incidencia de Linear vinculada a este árbol de trabajo y resume el objetivo y los criterios de aceptación antes de empezar.",
+            "readTicketPrompt": "Usa {{value0}} para leer la incidencia de Linear vinculada a este worktree y resume el objetivo y los criterios de aceptación antes de empezar.",
             "postUpdateSummary": "Publica un comentario de progreso o un resumen de finalización en la incidencia de Linear.",
             "postUpdatePrompt": "Usa {{value0}} para publicar una actualización de finalización en la incidencia de Linear vinculada, con los cambios realizados y cómo se verificaron.",
             "moveStateSummary": "Avanza el estado del flujo de trabajo de Linear a medida que progresa el trabajo.",
@@ -3500,7 +3500,7 @@
         "remoteIdentityPending": "Orca todavía está comprobando el remoto de Git de este repositorio. Inténtalo de nuevo en unos momentos."
       },
       "worktreeJumpNavigation": {
-        "filteredNotice": "Este árbol de trabajo está oculto por los filtros de la barra lateral. El espacio de trabajo se abrió, pero no se muestra en Spaces."
+        "filteredNotice": "Este worktree está oculto por los filtros de la barra lateral. El espacio de trabajo se abrió, pero no se muestra en «Espacios de trabajo»."
       },
       "file": {
         "preview": {
@@ -3889,11 +3889,11 @@
         "2f6637fe6c": "La pestaña del navegador {{value0}} está fijada",
         "a8d2bf8e9e": "No hay ninguna pestaña activa del navegador para cerrar",
         "f000b2ff76": "No hay ningún worktree activo",
-        "7a64b31991": "La creación de terminales locales no está disponible mientras haya un host remoto activo",
+        "7a64b31991": "No se pueden crear terminales locales mientras haya un host remoto activo",
         "ef223fbb6b": "Un dispositivo intentó conectarse pero no está emparejado",
         "11992d0337": "Si este era tu teléfono u otro cliente de Orca, vuelve a emparejarlo desde Ajustes → Móvil.",
         "6573cfe955": "Open Mobile Settings",
-        "unresolvedTerminalWorktreeOwner": "La creación de terminal no está disponible porque no se pudo resolver el propietario del árbol de trabajo",
+        "unresolvedTerminalWorktreeOwner": "No se puede crear la terminal porque no se pudo identificar al propietario del worktree",
         "unsent_notes_close_canceled": "La pestaña del navegador {{value0}} tiene notas sin enviar y el usuario la mantuvo abierta"
       },
       "useSettingsNavigationMetadata": {
@@ -9307,7 +9307,7 @@
           "a4c2d8f1b0": "¿Ocultar worktrees externos?",
           "6e91b3c4d2": "Los worktrees externos ya no se mostrarán en la barra lateral ni en esta lista para {{value0}}, incluidos los que se creen más adelante.",
           "1f8a5d9e73": "Puedes volver a activarlo más tarde desde los ajustes del proyecto.",
-          "8c0b2e7a41": "Ajustes de árboles de trabajo",
+          "8c0b2e7a41": "Ajustes de worktrees",
           "5d1c9f0a82": "Cancelar",
           "3b7e4a1c96": "Ocultar worktrees externos"
         },
@@ -9477,7 +9477,7 @@
           "jumpToTop": "Saltar hacia arriba"
         },
         "RepoScanUnavailableIndicator": {
-          "title": "Error en el análisis del árbol de trabajo para {{value0}}",
+          "title": "No se pudieron escanear los worktrees de {{value0}}",
           "retry": "Reintentar escaneo",
           "wslStoppedTitle": "La distribución WSL {{value0}} está detenida",
           "wslUnverifiableTitle": "No se pudo confirmar que la distribución WSL {{value0}} esté en ejecución",
@@ -9589,7 +9589,7 @@
           "issueUnavailable": "Detalles del issue no disponibles",
           "linearIssueUnavailable": "Detalles del issue de Linear no disponibles",
           "loadingIssue": "Cargando issue...",
-          "loadingLinearIssue": "Cargando issue de Linear..."
+          "loadingLinearIssue": "Cargando issue de Linear…"
         },
         "useWorktreeCardWorkspaceActions": {
           "markRead": "Marcar como leído",
@@ -14622,7 +14622,7 @@
           "notesTitle": "Conviene saberlo",
           "notesIntro": "Recordatorios rápidos después de conectar Linear e instalar la habilidad.",
           "noteLinkedTitle": "Comienza desde una incidencia de Linear",
-          "noteLinkedBody": "Las acciones de incidencias funcionan mejor en un espacio de trabajo creado desde Tareas, para mantener la incidencia vinculada como contexto.",
+          "noteLinkedBody": "Las acciones de incidencias funcionan mejor en un worktree creado desde Tareas, para mantener la incidencia vinculada como contexto.",
           "noteSlashTitle": "Menciona /orca-linear",
           "noteSlashBody": "En el chat, usa /orca-linear (o pide la acción en lenguaje natural) para que el agente cargue la habilidad durante ese turno.",
           "noteKeysTitle": "Las claves siguen al entorno de ejecución",
@@ -18120,7 +18120,7 @@
             "jiraMode": "Jira",
             "jiraSelectBindFailed": "No se pudo vincular esta incidencia de Jira. Selecciona el sitio correspondiente o vuelve a conectar Jira e inténtalo de nuevo.",
             "emoji": "Emoji",
-            "loadingLinearIssue": "Cargando problema Linear...",
+            "loadingLinearIssue": "Cargando issue de Linear…",
             "linearLoginUnreadableTitle": "Vuelve a conectar Linear",
             "linearLoginUnreadableBody": "No se puede leer el inicio de sesión guardado de Linear. Vuelve a conectarlo en Ajustes.",
             "keepRepo": "Mantener {{name}}",
@@ -18698,7 +18698,7 @@
                       "workOnTwoTasks": "Trabaja en dos tareas a la vez",
                       "agentSkillsName": "Da a los agentes las skills de Orca",
                       "agentSkillsDescription": "Instala las skills que los agentes usan para manejar el navegador de Orca, controlar tu computadora y coordinar trabajo de varios pasos.",
-                      "62bac8f43c": "Trabaja en 2 árboles de trabajo a la vez. Cada uno está aislado (incluso en el mismo proyecto). Perfecto para trabajar en 2 funciones a la vez.",
+                      "62bac8f43c": "Trabaja en 2 worktrees a la vez. Cada uno está aislado (incluso en el mismo proyecto). Perfecto para trabajar en 2 funciones a la vez.",
                       "908898c3ee": "Usa el navegador de Orca",
                       "43781563c3": "Explora tu aplicación web sin salir de Orca. Captura cualquier elemento y envía su código fuente y estilos exactos a un agente con un clic.",
                       "29aa2c2077": "Activar notificaciones",
@@ -18708,7 +18708,7 @@
                       "ad342dd4c6": "Conectar integraciones",
                       "06fe30fdb0": "Inicia un agente desde una tarea con un clic y mantén el estado del PR a la vista.",
                       "eddc532e58": "Automatiza la configuración del espacio de trabajo",
-                      "56049b74c2": "Ejecuta comandos de instalación y configuración automáticamente para que cada nuevo árbol de trabajo esté listo para los agentes.",
+                      "56049b74c2": "Ejecuta comandos de instalación y configuración automáticamente para que cada nuevo worktree esté listo para los agentes.",
                       "2cf795433b": "Inicia trabajo en varios repositorios",
                       "42525ba8a4": "Trae tus repositorios clave a Orca para iniciar trabajo de agentes sin buscar carpetas."
                     }
@@ -22265,7 +22265,7 @@
       },
       "errors": {
         "hostChangedInFlight": "El host cambió mientras {{method}} estaba en curso; actualiza para ver si se ejecutó.",
-        "linearFilterUpdateRequired": "Este entorno de ejecución remoto debe actualizarse para filtrar problemas de Linear.",
+        "linearFilterUpdateRequired": "Este entorno de ejecución remoto debe actualizarse para filtrar issues de Linear.",
         "quickOpenUpdateRequired": "La búsqueda de Apertura rápida requiere un host de Orca emparejado más reciente. Actualiza el host remoto y vuelve a conectar.",
         "remoteDownloadUpdateRequired": "La descarga de archivos remotos requiere un servidor de Orca más reciente. Actualiza el servidor headless e inténtalo de nuevo."
       },
@@ -24970,7 +24970,7 @@
           "progress": "Escaneando espacios de trabajo ({{value0}}/{{value1}})",
           "singleError": "No se pudo comprobar {{value0}}: {{value1}}. Puede que falten espacios de trabajo. Actualiza para reintentar.",
           "fallbackRepository": "un repositorio",
-          "gitListFailed": "Git no pudo listar los árboles de trabajo",
+          "gitListFailed": "Git no pudo listar los worktrees",
           "sharedReasonWithMore_one": "No se pudo comprobar {{count}} repositorio ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "sharedReasonWithMore_other": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
           "sharedReasonWithMore_many": "No se pudieron comprobar {{count}} repositorios ({{names}}, +{{moreCount}} más): {{reason}}. Puede que falten algunos espacios de trabajo. Actualiza para volver a intentarlo.",
@@ -26123,7 +26123,7 @@
         "capabilities": {
           "startWorkspaceFromIssue": "Inicia un espacio de trabajo desde cualquier incidencia o pull request de GitHub, rellenado con su título y contexto",
           "browseIssues": "Explora incidencias y pull requests de GitHub en la vista Tareas sin salir de Orca",
-          "reviewStatus": "Consulta el estado de la incidencia, la revisión y las verificaciones de CI en cada árbol de trabajo",
+          "reviewStatus": "Consulta el estado de la incidencia, la revisión y las verificaciones de CI en cada worktree",
           "managePullRequests": "Lee, comenta y fusiona pull requests sin salir de Orca"
         }
       },
@@ -29885,7 +29885,7 @@
       "failed": "No se pudo buscar en {{value0}}."
     },
     "branchChoice": {
-      "title": "Rama para este árbol de trabajo",
+      "title": "Rama para este worktree",
       "existing": "Rama existente",
       "existingHint": "Los nuevos commits se añaden a esta rama.",
       "new": "Nueva rama",
