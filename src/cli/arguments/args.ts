@@ -13,9 +13,7 @@ import {
 export type ParsedArgs = {
   commandPath: string[]
   flags: Map<string, string | boolean>
-  literalStart?: number
   positionalFlagConflicts?: string[]
-  invalidHelpOperand?: boolean
 }
 
 const GLOBAL_FLAGS = CLI_GLOBAL_FLAGS
@@ -72,10 +70,6 @@ function isBooleanFlag(flag: string, spec: CommandSpec | undefined): boolean {
   )
 }
 
-function isMcpExec(path: readonly string[]): boolean {
-  return path[0] === 'mcp' && path[1] === 'exec'
-}
-
 export function parseArgs(
   argv: string[],
   commandPaths?: readonly string[][],
@@ -84,16 +78,14 @@ export function parseArgs(
   const commandPath: string[] = []
   const flagEntries: [string, string | boolean][] = []
   const commandIndex = findCliCommandIndex(argv, commandPaths ?? [])
-  let literalStart: number | undefined
 
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
     if (token === '--') {
-      literalStart = commandPath.length
       commandPath.push(...argv.slice(i + 1))
       break
     }
-    if ((token === '-h' || token === '--h') && !isMcpExec(commandPath)) {
+    if (token === '-h' || token === '--h') {
       flagEntries.push(['help', true])
       continue
     }
@@ -149,7 +141,7 @@ export function parseArgs(
       flags.delete(name)
     }
   }
-  return { commandPath, flags, ...(literalStart === undefined ? {} : { literalStart }) }
+  return { commandPath, flags }
 }
 
 export function resolveHelpPath(parsed: ParsedArgs): string[] | null {
@@ -220,14 +212,6 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
       }
       const flags = new Map(parsed.flags)
       const values = parsed.commandPath.slice(base.length)
-      const [positional] = positionalArgs
-      const invalidHelpOperand =
-        !isMcpExec(spec.path) &&
-        positionalArgs.length === 1 &&
-        (positional === 'id' || positional.endsWith('-id')) &&
-        (parsed.literalStart === undefined || base.length < parsed.literalStart) &&
-        values.length === 1 &&
-        values[0] === 'help'
       // Record ambiguity here; validation reports it through the CLI error formatter.
       const providedPositionals = values.map(
         (_, index) => positionalArgs[Math.min(index, positionalArgs.length - 1)]
@@ -239,7 +223,7 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
           setFlagValue(flags, name, value, new Set(spec.repeatableFlags ?? []))
         }
       })
-      return { commandPath: spec.path, flags, positionalFlagConflicts, invalidHelpOperand }
+      return { commandPath: spec.path, flags, positionalFlagConflicts }
     }
   }
   return parsed
@@ -273,10 +257,6 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
       `Unknown command: ${path}`,
       unknownCommandData(specs, parsed.commandPath)
     )
-  }
-
-  if (parsed.invalidHelpOperand) {
-    throw new RuntimeClientError('invalid_argument', `Usage: ${spec.usage}`)
   }
 
   if (parsed.positionalFlagConflicts && parsed.positionalFlagConflicts.length > 0) {

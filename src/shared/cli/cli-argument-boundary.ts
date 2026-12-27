@@ -92,7 +92,7 @@ export function isCliSwitchValueOn(value: string): boolean {
 }
 
 function flagCanTakeNextToken(token: string): boolean {
-  return !token.includes('=') && !CLI_BOOLEAN_FLAGS.has(token.slice(2))
+  return token !== '--' && !token.includes('=') && !CLI_BOOLEAN_FLAGS.has(token.slice(2))
 }
 
 /** The words the CLI reads as the command path, as its parser does: a flag that isn't boolean takes
