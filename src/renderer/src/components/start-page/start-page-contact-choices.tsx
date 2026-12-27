@@ -64,6 +64,10 @@ export function useStartPageContactChoices({
         return {
           id: contact.key,
           label: contact.name,
+          searchDetail:
+            contact.kind === 'group'
+              ? t('agentPicker.contactGroup', 'Bot group')
+              : t('agentPicker.contactBot', 'Bot'),
           icon: <ContactPicture contact={contact} />,
           checked: contact.key === pickedKey,
           leading: listed,

@@ -30990,7 +30990,13 @@
     "agents": "Agents",
     "openIn": "Open in",
     "surfaceChat": "Chat",
-    "surfaceTerminal": "Terminal"
+    "surfaceTerminal": "Terminal",
+    "inTerminal": "in terminal",
+    "nothingMatches": "Nothing matches “{{query}}”",
+    "terminalNotInstalled": "{{agent}}’s terminal version isn’t installed",
+    "opensInTerminal": "Opens in a terminal",
+    "contactGroup": "Bot group",
+    "contactBot": "Bot"
   },
   "automations": {
     "externalManagers": {

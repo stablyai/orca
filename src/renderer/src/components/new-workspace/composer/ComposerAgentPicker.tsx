@@ -3,7 +3,10 @@ import { Settings, Terminal } from 'lucide-react'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { listedAgentIds } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { agentPickerEntriesFromRows } from '#shared/agent-launch/picker/agent-launch-picker'
-import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
+import {
+  AGENT_SETTINGS_CHOICE,
+  type AgentPickerChoice
+} from '@/components/agent/agent-picker-search-rows'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useTranslate } from '@/i18n/use-translate'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
@@ -111,7 +114,7 @@ export function ComposerAgentPicker({
           ? [
               ...contacts,
               {
-                id: 'agent-settings',
+                id: AGENT_SETTINGS_CHOICE,
                 label: t('auto.components.tab.bar.QuickLaunchButton.348a04c1ad', 'Agent settings…'),
                 icon: <Settings className="size-4" />,
                 onSelect: openSettings

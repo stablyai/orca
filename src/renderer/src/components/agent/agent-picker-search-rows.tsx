@@ -20,6 +20,9 @@ import type { MatchRange } from '../../../../shared/palette-match/normalized-tex
 import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentMenuRowTooOld } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 
+/** The choice the model list shows as a button beside its search. */
+export const AGENT_SETTINGS_CHOICE = 'agent-settings'
+
 /** A choice that is not an agent, such as "Blank Terminal" or "Use default agent". */
 export type AgentPickerChoice = {
   id: string
@@ -33,6 +36,8 @@ export type AgentPickerChoice = {
   checked?: boolean
   /** First in a form's dropdown, over the agent rail, rather than under the card. */
   leading?: boolean
+  /** What it is, which search matches and shows beside it. */
+  searchDetail?: string
   /** Too many to list: only a search shows it. */
   searchOnly?: boolean
   onSelect: () => void

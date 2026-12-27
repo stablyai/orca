@@ -248,9 +248,9 @@ export const AgentLaunchPicker = memo(
       entry?.rows[0]?.executionHostId,
       draft?.choices.model
     )
-    const summary = useMemo(() => {
+    const summaryParts = useMemo(() => {
       if (!entry || !summaryKey) {
-        return ''
+        return []
       }
       const [, parsed]: [unknown, AgentPickerDraft] = JSON.parse(summaryKey)
       return agentLaunchSetupSummary(
@@ -259,7 +259,7 @@ export const AgentLaunchPicker = memo(
         pickedModel,
         defaultModelLabel,
         listsOnlyWhileOpen
-      ).join(' · ')
+      )
     }, [entry, summaryKey, pickedModel, defaultModelLabel, listsOnlyWhileOpen])
     const surface =
       entry && !setupDisabled && !selectAgentOnTab && !entry.textGeneration
@@ -281,11 +281,27 @@ export const AgentLaunchPicker = memo(
             ? `${entry?.label ?? getAgentLabel(agent)} ${t('agentPicker.chatTag', '(Chat)')}`
             : (entry?.label ?? getAgentLabel(agent))
       : (emptyLabel ?? selectLabel)
-    const shownLabel = triggerLabel ?? agentLabel
+    // The pill leads with the model, as a chat's does, and says when it opens a terminal instead.
+    const terminalPill =
+      inline === 'chip' && agent && triggerLabel === undefined && surface === 'terminal'
+    const [pillModel, ...pillOptions] = draft?.choices.model
+      ? summaryParts
+      : [undefined, ...summaryParts]
+    const shownLabel =
+      triggerLabel ??
+      (terminalPill ? (pillModel ?? entry?.label ?? getAgentLabel(agent)) : agentLabel)
+    const inTerminal = t('agentPicker.inTerminal', 'in terminal')
+    const shownDetail = triggerLabel
+      ? triggerDetail
+      : terminalPill
+        ? [...pillOptions, inTerminal].join(' ')
+        : agent
+          ? summaryParts.join(' · ')
+          : undefined
     const triggerName =
       shownLabel === selectLabel
         ? selectLabel
-        : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : ''}`
+        : `${selectLabel}, ${shownLabel}${surfaceAside ? `, ${agentSurfaceName(surfaceAside, t)}` : terminalPill ? `, ${inTerminal}` : ''}`
     const close = useCallback(() => setOpen(false), [setOpen])
     useEffect(() => AgentLaunchPickerPopupBody.preload(), [])
     // Why: with no entries the setup dropdown has nothing to search and renders blank.
@@ -324,7 +340,7 @@ export const AgentLaunchPicker = memo(
               (agent ? <AgentVariantIcon agent={agent} size={inline === 'chip' ? 12 : 14} /> : null)
             }
             label={shownLabel}
-            detail={triggerLabel ? triggerDetail : agent ? summary : undefined}
+            detail={shownDetail}
             muted={Boolean(triggerIcon)}
             surface={surfaceAside}
             isDefault={defaultChoice !== null && defaultAgent === defaultChoice}
@@ -350,13 +366,19 @@ export const AgentLaunchPicker = memo(
             style={
               tabbed && placement
                 ? {
-                    maxHeight: `min(${inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
+                    maxHeight: `min(${isSwitcher ? '28rem' : inline ? '25.5rem' : `${placement.maxHeight}px`}, var(--radix-dropdown-menu-content-available-height, ${placement.maxHeight}px))`
                   }
                 : undefined
             }
             surface={isSwitcher && tabbed ? 'translucent' : undefined}
             variant={tabbed ? 'picker' : 'default'}
             onKeyDown={zeroReady ? undefined : onLoadingKeyDown}
+            // The model list's first Escape clears its search.
+            onEscapeKeyDown={(event) => {
+              if (isSwitcher && tabbed && searchInput.current?.value) {
+                event.preventDefault()
+              }
+            }}
             onOpenAutoFocus={(event) => {
               popupFocusReady.current = true
               if (searchInput.current) {
@@ -366,7 +388,7 @@ export const AgentLaunchPicker = memo(
             }}
             className={
               isSwitcher && tabbed
-                ? 'flex w-[min(26rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
+                ? 'flex w-[min(20rem,var(--radix-dropdown-menu-content-available-width))] flex-col overflow-hidden'
                 : tabbed
                   ? // Why 34rem: rail, models and the docked effort column side by side; narrow windows cap it.
                     `w-(--radix-dropdown-menu-trigger-width) max-w-(--radix-dropdown-menu-content-available-width) min-w-[min(34rem,var(--radix-dropdown-menu-content-available-width))] flex flex-col ${inline ? '' : 'overflow-hidden'}`
