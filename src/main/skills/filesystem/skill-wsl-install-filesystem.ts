@@ -1,6 +1,6 @@
 import { join, posix } from 'node:path'
-import type { SkillPackageManifestV1 } from '../../../shared/skills/packages/skill-package-manifest'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import type { SkillPackageManifestV1 } from '#shared/skills/packages/skill-package-manifest'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   SKILL_PACKAGE_OBSERVATION_LIMITS,
   observeSkillPackage,
@@ -18,7 +18,8 @@ import {
   WSL_INSPECT_PATHS_SCRIPT,
   WSL_LIST_ENTRIES_SCRIPT
 } from './skill-wsl-enumeration-protocol'
-import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
+import { WSL_FOLDER_HASHES_SCRIPT, wslFolderDigests } from './skill-folder-digest'
+import { SKILL_INSTALL_PROVIDERS } from '#shared/skills/installation/skill-install-providers'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 
@@ -187,6 +188,20 @@ export class WslSkillInstallFilesystem implements SkillInstallFilesystem {
         ENUMERATION_MAX_BUFFER_BYTES
       ),
       paths
+    )
+  }
+
+  async folderDigests(directories: readonly string[]): Promise<Map<string, string>> {
+    const guestPaths = directories.map((directory) => this.requireReadable(directory))
+    const [, files = '', hashes = ''] = (
+      await this.runOutput(WSL_FOLDER_HASHES_SCRIPT, guestPaths, ENUMERATION_MAX_BUFFER_BYTES)
+    ).split('\0')
+    const digests = wslFolderDigests(guestPaths, files, hashes)
+    return new Map(
+      directories.flatMap((directory, index) => {
+        const digest = digests.get(guestPaths[index])
+        return digest ? [[directory, digest] as const] : []
+      })
     )
   }
 

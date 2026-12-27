@@ -99,7 +99,7 @@ export function createTerminalQueryControls(
     {
       snapshots: tabs.mobileSessionTabsByWorktree,
       getProjectionHost: () => tabs.getMobileSessionProjectionHost(),
-      readHostSession: () => host.store?.getWorkspaceSession?.(),
+      readHostSession: () => host.store?.getWorkspaceSession(),
       resolveWorkspace: (selector) => catalog.resolveWorkspaceSelector(selector),
       isGraphReady: () => window.graphStatus === 'ready',
       assertGraphReady: () => window.graphAuthority.assertReady(),

@@ -1,25 +1,25 @@
 import { lstat, readlink, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   readGitAdminFile,
   resolveGitCommonDirectory
-} from '../../../../shared/git/metadata/git-common-directory'
+} from '#shared/git/metadata/git-common-directory'
 import {
   resolveGitMetadataPath,
   resolveGitPathValue,
   type GitMetadataPathOptions
-} from '../../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
-import { listLinkedWorktreePaths } from '../../../../shared/git/worktrees/git-worktree-admin'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
+import { listLinkedWorktreePaths } from '#shared/git/worktrees/git-worktree-admin'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   openLocalRegularFile,
   readLocalFileBounded
@@ -34,8 +34,8 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
 import { parseExactWorktreeIdSelector } from './runtime-worktree-selection'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '#shared/errors/errno-code'
 
 // A miss answers an interactive lookup, so a hung drive may delay it only briefly.
 const CHECKOUT_OWNER_READ_BUDGET_MS = 500

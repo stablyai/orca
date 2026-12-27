@@ -1,6 +1,6 @@
 // Guards #30861's floating-tab poll bug (first #9343): polling the floating workspace must not read the repo list or the PTY inventory.
 import { expect, it, vi } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { setupLayoutOwnerRuntime } from '../layout/orca-runtime-layout-owner-start-fixture'
 import { LazyRuntimeRepositoryForkBackfill } from '../../construction/lazy-runtime-host-controllers'
 

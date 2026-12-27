@@ -6,7 +6,7 @@ import {
   forceTerminateProcessTree,
   type forceTerminateProcessTree as ForceTerminate
 } from '@orca/process-host/process-tree-termination'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createLocalOrcadHostTransport } from './orcad-local-host-transport'
 

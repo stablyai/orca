@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { resolveWorktreeIncludePaths } from './worktree-include-file'
-import { withoutLinkedWorktrees } from './worktree-include-patterns'
+import { searchScope, withoutLinkedWorktrees } from './worktree-include-patterns'
 
 let repo: string
 
@@ -47,6 +47,85 @@ beforeEach(() => {
 
 afterEach(() => {
   rmSync(repo, { recursive: true, force: true, maxRetries: 5 })
+})
+
+it('bounds wildcard-only directory scope to the pattern depth', () => {
+  expect(
+    searchScope(
+      [
+        { path: 'generated-a', isDirectory: true },
+        { path: 'cache/nested', isDirectory: true }
+      ],
+      ['*/keep.txt'],
+      24_000
+    )
+  ).toEqual([
+    '--',
+    '.',
+    ':(exclude,glob)**/node_modules/**',
+    ':(exclude,glob)generated-a/*/**',
+    ':(exclude,glob)cache/nested/**'
+  ])
+
+  expect(
+    searchScope(
+      [
+        { path: 'target', isDirectory: true },
+        { path: 'other/bar', isDirectory: true },
+        { path: 'foo/bar', isDirectory: true },
+        { path: 'foo/bar/deep', isDirectory: true }
+      ],
+      ['foo/*/keep.txt'],
+      24_000
+    )
+  ).toEqual([
+    '--',
+    '.',
+    ':(exclude,glob)**/node_modules/**',
+    ':(exclude,glob)target/**',
+    ':(exclude,glob)other/bar/**',
+    ':(exclude,glob)foo/bar/deep/**'
+  ])
+
+  expect(
+    searchScope(
+      [
+        { path: 'root-dir', isDirectory: true },
+        { path: 'root-dir/nested', isDirectory: true }
+      ],
+      ['*/*.txt'],
+      24_000
+    )
+  ).toEqual([
+    '--',
+    '.',
+    ':(exclude,glob)**/node_modules/**',
+    ':(exclude,glob)root-dir/*/**',
+    ':(exclude,glob)root-dir/nested/**'
+  ])
+})
+
+it('includes ignored files matched by a wildcard-only parent directory', async () => {
+  write('.gitignore', '.envrc\n*.log\ngenerated-src/\nnode_modules/\n.agent/\ngenerated-*/\n')
+  write('generated-a/keep.txt')
+  write('generated-a/vendored/deep/keep.txt')
+
+  expect(await resolveLines('*/keep.txt')).toEqual(['generated-a/keep.txt'])
+  // Another pattern must not copy files from deeper than the wildcard parent reaches.
+  expect(await resolveLines('keep*.txt', '*/keep.txt')).toEqual(['generated-a/keep.txt'])
+  expect(await resolveLines('keep*.txt', '*/config/**')).toEqual([])
+})
+
+it('searches an ignored folder named with literal brackets without opening unrelated folders', async () => {
+  write('.gitignore', '\\[slug\\]/\n\\[id\\]/\n')
+  write('svc-a/[slug]/post.json')
+  write('svc-a/[id]/other.json')
+
+  expect(await resolveLines('**/\\[slug\\]/*.json', '**/*.json')).toEqual([
+    'svc-a/[slug]/post.json'
+  ])
+  expect(await resolveLines('**/[[]slug[]]/*.json')).toEqual(['svc-a/[slug]/post.json'])
+  expect(await resolveLines('**/\\[slug\\]\\/*.json')).toEqual(['svc-a/[slug]/post.json'])
 })
 
 it('copies exactly the ignored paths the patterns name', async () => {
@@ -109,6 +188,17 @@ it('never copies a folder that holds another worktree', async () => {
   symlinkSync(join(repo, 'node_modules'), join(repo, 'dangling.log'), 'junction')
   expect(await resolveLines('.agent/settings.json', '.agent*')).toEqual(['.agent/settings.json'])
   expect(await resolveLines('*.log')).toEqual(['dangling.log', 'debug.log', 'keep-out.log'])
+})
+
+it('copies a literal folder without the worktrees inside it', async () => {
+  git('worktree', 'add', '-q', join(repo, '.agent/worktrees/one'), '-b', 'one')
+  write('.agent/worktrees/notes.txt')
+  expect(await resolveLines('.envrc', '.agent/')).toEqual([
+    '.agent/settings.json',
+    '.agent/worktrees/notes.txt',
+    '.envrc'
+  ])
+  expect(await resolveLines('.agent/worktrees/one')).toEqual([])
 })
 
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {

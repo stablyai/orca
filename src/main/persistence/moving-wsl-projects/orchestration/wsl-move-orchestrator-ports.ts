@@ -5,6 +5,7 @@ import type {
   WslMoveRequest,
   WslMoveResult
 } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveInitiator } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveNewHostRelease } from '../cutover-recovery/wsl-move-new-host-release'
 import type {
@@ -29,7 +30,14 @@ export type WslMoveOrchestratorLoad =
 /** `droppingLostHold`: the answer may drop a `stateLost` hold, so only proven-local drives count. */
 export type WslMoveInUseCheck = { droppingLostHold?: boolean }
 
-export type WslMoveHostReadiness = 'ready' | 'not-running' | 'unverifiable' | 'failed'
+export type WslMoveHostReadiness =
+  | 'ready'
+  | 'not-running'
+  | 'unverifiable'
+  // Left alone (removed, declined, kept disconnected): nothing went wrong.
+  | 'failed'
+  // `setupError`: adding or connecting it was tried and may work later; the error's own text.
+  | { failed: WslHostFailureReason; setupError?: string }
 
 /**
  * `away`: Orca's own move may start. Otherwise why not: recent input with the window shown,
@@ -50,6 +58,7 @@ export type WslMoveOrchestratorEvent =
   | { kind: 'notice-shown' }
   | { kind: 'notice-seen' }
   | { kind: 'host-unverified' }
+  | { kind: 'host-failed'; reason: WslHostFailureReason }
   | { kind: 'backoff-over-a-day' }
 
 /** A move's result, and whether it paused the user's terminals (only that spends an attempt). */
