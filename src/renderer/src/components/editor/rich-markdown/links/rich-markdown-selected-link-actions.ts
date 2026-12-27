@@ -26,7 +26,7 @@ export function createEditableMarkdownLinkBubble(
   }
 }
 
-// The link mark is not inclusive, so isActive('link') is false for a caret at a link's edge.
+// A caret at a link's edge types outside the link, so isActive('link') is false there.
 export function getRichMarkdownSelectedLinkAttributes(editor: Editor): Attrs | undefined {
   if (editor.isActive('link')) {
     return editor.getAttributes('link')

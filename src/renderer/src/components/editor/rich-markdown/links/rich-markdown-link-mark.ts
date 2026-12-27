@@ -14,6 +14,7 @@ import {
 } from '../../../../../../shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'
+import { createRichMarkdownLinkEdgePlugin } from './rich-markdown-link-edge'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -105,6 +106,7 @@ export const RichMarkdownLink = Link.extend({
     const { defaultProtocol } = this.options
     return [
       ...(this.parent?.() ?? []).map(skipAutolinkAfterBulkPaste),
+      createRichMarkdownLinkEdgePlugin(type),
       new Plugin({
         key: new PluginKey('richMarkdownLinkSelectionOnPaste'),
         props: {
