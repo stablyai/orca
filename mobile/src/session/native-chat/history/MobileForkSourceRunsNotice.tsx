@@ -1,12 +1,13 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useContext, useState } from 'react'
 import * as z from 'zod'
 import { Copy } from 'lucide-react-native'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
-import { useRouteShown } from '../../../navigation/route-shown'
+import { RouteBackActiveContext } from '../../../navigation/route-shown'
 import { useLastShownData } from '../../../query/use-last-shown-data'
+import { SettingsNote } from '../../../settings/settings-screen-frame'
 import { spacing } from '../../../theme/mobile-theme'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -59,6 +60,7 @@ function MobileForkSourceRunsNotice({
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const clipboard = useClipboardWriter()
+  const [copyFailedFor, setCopyFailedFor] = useState<MobileForkSourceRuns | null>(null)
   // Kept through the sheet's close.
   const shown = useLastShownData(source, null)
   if (!shown) {
@@ -67,9 +69,13 @@ function MobileForkSourceRunsNotice({
   const { runIds } = shown
   const commandFor = (runId: string) => `${shown.cliCommand} orchestration run-use --id ${runId}`
   const copyCommand = (runId: string) => {
+    setCopyFailedFor(null)
     void clipboard.writeText(commandFor(runId)).then(
-      () => showToast(t('common.copied', 'Copied')),
-      () => showToast(t('host.updates.commandNotCopied', 'Couldn’t copy the command'))
+      () => {
+        onClose()
+        showToast(t('common.copied', 'Copied'))
+      },
+      () => setCopyFailedFor(shown)
     )
   }
   return (
@@ -85,20 +91,24 @@ function MobileForkSourceRunsNotice({
         }
       )}
       details={
-        <ListGroup separatorInset={LIST_LEADING_INSET} style={copyRowsStyle}>
-          {runIds.map((runId) => (
-            <ListRow
-              key={runId}
-              title={t('chat.toolSheet.copyCommand', 'Copy command')}
-              subtitle={runId}
-              leading={<Copy size={16} color={colors.textSecondary} />}
-              onPress={() => {
-                copyCommand(runId)
-                onClose()
-              }}
-            />
-          ))}
-        </ListGroup>
+        <>
+          <ListGroup separatorInset={LIST_LEADING_INSET} style={copyRowsStyle}>
+            {runIds.map((runId) => (
+              <ListRow
+                key={runId}
+                title={t('chat.toolSheet.copyCommand', 'Copy command')}
+                subtitle={runId}
+                leading={<Copy size={16} color={colors.textSecondary} />}
+                onPress={() => copyCommand(runId)}
+              />
+            ))}
+          </ListGroup>
+          {copyFailedFor === shown ? (
+            <SettingsNote error>
+              {t('host.updates.commandNotCopied', 'Couldn’t copy the command')}
+            </SettingsNote>
+          ) : null}
+        </>
       }
       confirmLabel={t('common.close', 'Close')}
       cancelLabel={null}
@@ -115,7 +125,8 @@ export function useMobileForkSourceRunsNotice(
   askSourceRuns: (client: RpcClient, sourceSessionId: string, forkSessionId: string) => void
   sheet: React.JSX.Element
 } {
-  const routeShown = useRouteShown()
+  // A covered screen stays mounted, and stays shown while the next one slides in.
+  const routeOnTop = useContext(RouteBackActiveContext)
   const [runsByFork, setRunsByFork] = useState<Record<string, MobileForkSourceRuns | undefined>>({})
   const setRuns = useCallback(
     (forkSessionId: string, runs: MobileForkSourceRuns | undefined) =>
@@ -133,7 +144,7 @@ export function useMobileForkSourceRunsNotice(
     askSourceRuns,
     sheet: (
       <MobileForkSourceRunsNotice
-        source={routeShown && activeSessionId ? runsByFork[activeSessionId] : undefined}
+        source={routeOnTop && activeSessionId ? runsByFork[activeSessionId] : undefined}
         onClose={() => activeSessionId && setRuns(activeSessionId, undefined)}
         showToast={showToast}
       />
