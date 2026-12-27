@@ -13662,7 +13662,7 @@
             "action": {
               "recipe": {
                 "options": {
-                  "commitMessage": "Genera el mensaje de commit a partir de cambios staged.",
+                  "commitMessage": "Genera el mensaje de commit a partir de cambios preparados.",
                   "pullRequest": "Genera el título y la descripción de la review alojada.",
                   "branchName": "Renombra ramas creadas por Orca a partir de la tarea inicial del agente.",
                   "fixCommitFailure": "Inicia un agente cuando falla un hook de commit o un git commit.",
@@ -16526,7 +16526,7 @@
             "e131cd7128": "El control de código fuente solo está disponible para repositorios Git",
             "c07b236287": "Selecciona un espacio de trabajo para ver los cambios",
             "discardStagedFailed": "No se pudieron descartar los cambios preparados",
-            "8a5ba6a988": "No se pudo cargar la diferencia de commit",
+            "8a5ba6a988": "No se pudo cargar el diff del commit",
             "fe5bd1a610": "Creando {{value0}}...",
             "812cb992ee": "Abrir en {{value0}}",
             "eef5446523": "{{value0}} #{{value1}} ya está abierto",
@@ -16637,8 +16637,8 @@
             "b8c2e1a904": "{{value0}} → {{value1}}",
             "a4e93c21d7": "Rama actual: {{value0}}",
             "createPrIntentGenerateDetailsFailed": "No se pudieron generar los detalles de revisión. Reintentar Crear PR.",
-            "entryStageFailed": "No se pudo preparar \"{{value0}}\"",
-            "entryUnstageFailed": "No se pudo eliminar la etapa \"{{value0}}\"",
+            "entryStageFailed": "No se pudo agregar \"{{value0}}\" al stage",
+            "entryUnstageFailed": "No se pudo quitar \"{{value0}}\" del stage",
             "entryDiscardFailed": "No se pudo descartar \"{{value0}}\"",
             "entryDeleteFailed": "No se pudo eliminar \"{{value0}}\"",
             "entryFailedInWorkspace": "{{value0}} en {{value1}}",
@@ -16654,9 +16654,9 @@
             "discardFailed_other": "No se pudieron descartar {{count}} archivos",
             "discardFailed_many": "No se pudieron descartar {{count}} archivos",
             "discardFailedWithSample": "{{error}} (por ejemplo, {{paths}})",
-            "discardStagedKeptWorktree_one": "Se quitó {{count}} archivo del área de preparación sin cambiar su copia de trabajo",
-            "discardStagedKeptWorktree_many": "Se quitaron {{count}} archivos del área de preparación sin cambiar sus copias de trabajo",
-            "discardStagedKeptWorktree_other": "Se quitaron {{count}} archivos del área de preparación sin cambiar sus copias de trabajo",
+            "discardStagedKeptWorktree_one": "Se quitó {{count}} archivo del stage sin cambiar su copia de trabajo",
+            "discardStagedKeptWorktree_many": "Se quitaron {{count}} archivos del stage sin cambiar sus copias de trabajo",
+            "discardStagedKeptWorktree_other": "Se quitaron {{count}} archivos del stage sin cambiar sus copias de trabajo",
             "compareBaseCommitsAhead_one": "{{count}} commit por delante de {{ref}}",
             "compareBaseCommitsAhead_other": "{{count}} commits por delante de {{ref}}",
             "compareBaseCommitsAhead_many": "{{count}} commits por delante de {{ref}}",
@@ -17172,8 +17172,8 @@
               },
               "discard": {
                 "confirmation": {
-                  "2ae5a785b3": "¿Descartar todos los cambios unstaged?",
-                  "5ddd8cac7f": "¿Descartar todos los cambios staged?",
+                  "2ae5a785b3": "¿Descartar todos los cambios no preparados?",
+                  "5ddd8cac7f": "¿Descartar todos los cambios preparados?",
                   "d4df3a61df": "¿Descartar cambios en \"{{value0}}\"?",
                   "5c0bdbc4cb": "¿Restaurar \"{{value0}}\"?",
                   "d97bf697c9": "Esto eliminará permanentemente este archivo. Esto no se puede deshacer."
@@ -17199,9 +17199,9 @@
                   "titleCheckOutBranchToPush": "Haz checkout de una rama antes de hacer push de commits",
                   "titleLinkedReviewTargetUnavailable": "El destino de la rama de review vinculada no está disponible",
                   "titlePublishBranchFirstToPush": "Publica la rama primero para hacer push de commits",
-                  "titleCommitAndForcePush": "Hacer commit de los cambios staged y force push con lease",
-                  "titleCommitAndTryPush": "Hacer commit de los cambios staged e intentar hacer push",
-                  "titleCommitAndPush": "Hacer commit de los cambios staged y push",
+                  "titleCommitAndForcePush": "Hacer commit de los cambios preparados y force push con lease",
+                  "titleCommitAndTryPush": "Hacer commit de los cambios preparados e intentar hacer push",
+                  "titleCommitAndPush": "Hacer commit de los cambios preparados y push",
                   "commitForcePush": "Commit y Force Push",
                   "commitPush": "Commit y push",
                   "titleAbortRebaseInProgress": "Abortar el rebase en curso",
@@ -17328,11 +17328,11 @@
                   "7b4d02e6b8": "Publicar rama",
                   "3d5dccef0b": "No hay nada para hacer commit. El PR ya tiene merge.",
                   "41d4bcf157": "Comprobando el estado del PR…",
-                  "fa3bd4f40c": "Haz stage de al menos un archivo para crear un commit",
-                  "5a477d80cb": "Hacer stage de todos los cambios",
-                  "18a0fca877": "Hacer stage de todo",
+                  "fa3bd4f40c": "Agrega al menos un archivo al stage para hacer commit",
+                  "5a477d80cb": "Agregar todos los cambios al stage",
+                  "18a0fca877": "Agregar todo al stage",
                   "f01f16d77f": "Ingresa un mensaje de commit para hacer commit",
-                  "ab41fb926b": "Hacer commit de los cambios staged",
+                  "ab41fb926b": "Hacer commit de los cambios preparados",
                   "a6457b46a7": "Resuelve los conflictos antes de hacer commit",
                   "484f45c439": "{{value0}} en progreso…",
                   "6f7a8b9c0d": "Operación remota en curso…",
@@ -17407,7 +17407,7 @@
                 "area": {
                   "cc5739bd1d": "Generando mensaje de commit…",
                   "4cbd0cd9d2": "Commit en curso…",
-                  "e7876a2bde": "Prepara al menos un archivo para generar un mensaje.",
+                  "e7876a2bde": "Agrega al menos un archivo al stage para generar un mensaje.",
                   "0904be2505": "Borra el mensaje para regenerarlo.",
                   "1ea9ba37aa": "Elige un agente en Ajustes -> Git y revisión -> Valores predeterminados de Source Control AI."
                 },
@@ -17430,7 +17430,7 @@
                 },
                 "bulk": {
                   "actions": {
-                    "2f67630884": "Falló la etapa de etapa/des etapa masiva"
+                    "2f67630884": "Error al agregar cambios al stage o quitarlos de él"
                   }
                 }
               }
@@ -29123,8 +29123,8 @@
     "variables": {
       "basePrompt": "El prompt integrado de Orca para esta acción, incluido el contexto que Orca puede recopilar de forma segura.",
       "branch": "El nombre de la rama actual del control de versiones.",
-      "stagedFiles": "Una lista de archivos en staging, separados por saltos de línea, para generar el mensaje de commit.",
-      "stagedPatch": "El parche de Git en staging usado para generar el mensaje de commit.",
+      "stagedFiles": "Una lista de archivos preparados, separados por saltos de línea, para generar el mensaje de commit.",
+      "stagedPatch": "El parche de Git de los cambios preparados que se usa para generar el mensaje de commit.",
       "baseBranch": "La rama de destino seleccionada al crear el PR.",
       "currentTitle": "El título del PR introducido en el editor antes de iniciar la generación.",
       "currentBody": "La descripción del PR introducida en el editor antes de iniciar la generación.",
@@ -29137,8 +29137,8 @@
     },
     "textGeneration": {
       "errors": {
-        "promptTooLargeForWindows": "El prompt de {{label}} es demasiado grande para la línea de comandos de Windows. Prepara menos cambios y vuelve a intentarlo.",
-        "promptTooLargeForArgument": "El prompt de {{label}} es demasiado grande para pasarlo como un único argumento de línea de comandos. Prepara menos cambios y vuelve a intentarlo.",
+        "promptTooLargeForWindows": "El prompt de {{label}} es demasiado grande para la línea de comandos de Windows. Deja menos cambios en el stage y vuelve a intentarlo.",
+        "promptTooLargeForArgument": "El prompt de {{label}} es demasiado grande para pasarlo como un único argumento de línea de comandos. Deja menos cambios en el stage y vuelve a intentarlo.",
         "agentCouldNotStart": "No se pudo iniciar {{label}}. Revisa el comando del agente en Ajustes y vuelve a intentarlo.",
         "agentFailedToStart": "No se pudo iniciar {{label}}. Revisa el comando del agente en Ajustes y vuelve a intentarlo.",
         "agentBinaryNotFound": "No se encontró {{binary}} en PATH. Instala {{label}} para usar mensajes de commit con IA.",
