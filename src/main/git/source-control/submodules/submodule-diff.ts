@@ -1,3 +1,4 @@
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import {
   type GitRuntimeOptions,
@@ -17,6 +18,7 @@ import {
   UnreadableGitBlobError,
   type GitDiffReadOptions
 } from '../diffs/git-blob-read'
+import { workingTreeReadFailure } from '../diffs/working-tree-read-failure'
 import { readWorktreeFile } from '../diffs/worktree-file-read'
 import { resolveSubmoduleWorktreePath } from './submodule-paths'
 import {
@@ -33,10 +35,10 @@ export async function buildSubmodulePointerDiff(
   compareAgainstHead: boolean,
   options: GitDiffReadOptions & { oldPath?: string }
 ): Promise<GitDiffResult> {
-  const index = await readDiffEntry(worktreePath, undefined, submodulePath, options, 'preview')
-  const unmerged = index?.type === 'unmerged'
+  const readIndex = () => readDiffEntry(worktreePath, undefined, submodulePath, options, 'preview')
+  const index = staged || !compareAgainstHead ? await readIndex() : undefined
   const headPath = staged ? (options.oldPath ?? submodulePath) : submodulePath
-  const fromHead = staged || compareAgainstHead || unmerged
+  const fromHead = staged || compareAgainstHead || index?.type === 'unmerged'
   const head = fromHead
     ? await readDiffEntry(worktreePath, 'HEAD', headPath, options, 'preview')
     : undefined
@@ -59,17 +61,19 @@ export async function buildSubmodulePointerDiff(
     return blob
   }
 
+  // A HEAD comparison only needs the index if the checkout is unpopulated.
+  const readFallbackPointer = async (): Promise<string> => {
+    const entry = compareAgainstHead ? await readIndex() : index
+    const pointer = entry?.type === 'unmerged' ? head : entry
+    return pointer?.type === 'commit' ? pointer.oid : ''
+  }
   const left = await readSide(fromHead ? 'HEAD' : 'index')
-  // Only a conflict can use HEAD in place of a missing stage-zero gitlink.
-  const pointer = unmerged ? head : index
   const right = staged
     ? await readSide('index')
-    : await readSubmoduleWorkingSide(
-        worktreePath,
-        submodulePath,
-        options,
-        pointer?.type === 'commit' ? pointer.oid : ''
-      )
+    : await readSubmoduleWorkingSide(worktreePath, submodulePath, options, {
+        compareAgainstHead,
+        readFallbackPointer
+      })
   return buildReadableBlobDiffResult(
     left,
     right,
@@ -152,19 +156,25 @@ async function readSubmoduleWorkingSide(
   submoduleWorktreePath: string,
   innerPath: string,
   options: GitDiffReadOptions,
-  rootOid?: string
+  root?: { compareAgainstHead: boolean; readFallbackPointer: () => Promise<string> }
 ): Promise<GitBlobReadResult> {
-  const isRoot = rootOid !== undefined
   const working = await readWorktreeFile(submoduleWorktreePath, innerPath, {
     ...options,
-    validateWorktreePath: isRoot
+    validateWorktreePath: !!root
+  }).catch((error: unknown) => {
+    // The editor supplies the modified text. Invalid paths must still fail.
+    if (!root?.compareAgainstHead || errnoCodeOrUnknown(error) === 'unknown') {
+      throw error
+    }
+    return workingTreeReadFailure(error)
   })
   if (!working.isDirectory) {
     return working
   }
-  const indexOid =
-    rootOid ?? (await readGitlinkOidFromIndexStrict(submoduleWorktreePath, innerPath, options))
-  if (!indexOid && !isRoot) {
+  const indexOid = root
+    ? ''
+    : await readGitlinkOidFromIndexStrict(submoduleWorktreePath, innerPath, options)
+  if (!root && !indexOid) {
     return working
   }
   const nestedPath = resolveSubmoduleWorktreePath(submoduleWorktreePath, innerPath)
@@ -173,16 +183,17 @@ async function readSubmoduleWorkingSide(
     workingOid = await readWorkingSubmoduleHeadAtRoot(nestedPath, options)
   } catch (error) {
     // A checkout without a commit yet has no pointer to show.
-    if (isRoot && (await hasUnbornHead(nestedPath, options))) {
+    if (root && (await hasUnbornHead(nestedPath, options))) {
       return working
     }
     throw error
   }
-  if (!workingOid && !indexOid) {
+  const oid = workingOid || (root ? await root.readFallbackPointer() : indexOid)
+  if (!oid) {
     return working
   }
   return {
-    content: subprojectCommitText(workingOid || indexOid),
+    content: subprojectCommitText(oid),
     isBinary: false,
     exists: true
   }
