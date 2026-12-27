@@ -5,6 +5,9 @@ import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -13,12 +16,18 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DEFAULT_THREAD_ROW_DISPLAY,
+  normalizeThreadGroupBy,
+  type ThreadGroupBy,
   type ThreadRowDisplay
-} from '../../../../../shared/settings/thread-row-display'
+} from '#shared/settings/thread-row-display'
 
 export function useThreadDisplay() {
   const preferences = useAppStoreKey('settings', (settings) => settings?.threadRowDisplay)
   return { ...DEFAULT_THREAD_ROW_DISPLAY, ...preferences }
+}
+
+export function useThreadGroupBy(): ThreadGroupBy {
+  return useAppStoreKey('settings', (settings) => normalizeThreadGroupBy(settings?.threadGroupBy))
 }
 
 /** One checkmark row per part that `display` names; the menu stays open while choosing. */
@@ -55,7 +64,13 @@ export function RowDisplayItems({
 export function ThreadDisplayMenu() {
   const t = useTranslate()
   const display = useThreadDisplay()
+  const groupBy = useThreadGroupBy()
   const label = t('threads.display', 'Thread display')
+  const groupOptions = [
+    ['none', t('threads.groupByNone', 'None')],
+    ['project', t('threads.groupByProject', 'Project')],
+    ['workspace', t('threads.groupByWorkspace', 'Workspace')]
+  ] as const satisfies readonly (readonly [ThreadGroupBy, string])[]
   return (
     <DropdownMenu>
       <Tooltip>
@@ -76,6 +91,26 @@ export function ThreadDisplayMenu() {
             void appStoreActions.updateSettings({ threadRowDisplay: { ...display, ...patch } })
           }
         />
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel>{t('threads.groupBy', 'Group by')}</DropdownMenuLabel>
+        <DropdownMenuRadioGroup
+          value={groupBy}
+          onValueChange={(value) =>
+            void appStoreActions.updateSettings({
+              threadGroupBy: normalizeThreadGroupBy(value)
+            })
+          }
+        >
+          {groupOptions.map(([value, name]) => (
+            <DropdownMenuRadioItem
+              key={value}
+              value={value}
+              onSelect={(event) => event.preventDefault()}
+            >
+              {name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   )

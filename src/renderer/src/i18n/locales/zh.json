@@ -36733,7 +36733,12 @@
     "projectName": "项目名称",
     "agentIcon": "智能体图标",
     "timestamp": "最后活动时间",
-    "status": "状态指示器"
+    "status": "状态指示器",
+    "groupBy": "分组方式",
+    "groupByNone": "不分组",
+    "groupByProject": "按项目",
+    "groupByWorkspace": "按工作区",
+    "unknownWorkspace": "其他"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL 发行版“{{distro}}”未运行。",

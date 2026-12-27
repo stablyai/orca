@@ -1,5 +1,5 @@
 import { memo, type ReactNode } from 'react'
-import { Check, RotateCcw, ChevronRight } from 'lucide-react'
+import { Check, ChevronRight, Folder, House, RotateCcw } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoMark } from '@/components/repo/RepoMark'
@@ -16,6 +16,7 @@ import {
   threadAgentStateLabel
 } from '../../activity/threads/activity-thread-presentation'
 import type { SidebarThread as AgentPaneThread } from './thread-history'
+import type { ThreadGroupDescriptor } from './thread-groups'
 import type { AgentListStatus as ActivityThreadStatusId } from '../../../../../shared/agent-status/presentation/agent-list-status'
 
 export function ThreadDoneButton({
@@ -223,6 +224,50 @@ export const ThreadCard = memo(function ThreadCard({
     </div>
   )
 })
+
+export function ThreadGroupHeader({
+  group,
+  count,
+  collapsed,
+  first = false,
+  onToggle
+}: {
+  group: ThreadGroupDescriptor
+  count: number
+  collapsed: boolean
+  first?: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div className={cn(!first && 'pt-1.5')}>
+      <button
+        type="button"
+        data-thread-group-header=""
+        aria-expanded={!collapsed}
+        onClick={onToggle}
+        className="hover:bg-worktree-sidebar-accent flex h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
+      >
+        {group.kind === 'home' ? (
+          <House aria-hidden className="size-3.5 shrink-0" />
+        ) : group.repo ? (
+          <RepoMark repo={group.repo} />
+        ) : (
+          <Folder aria-hidden className="size-3.5 shrink-0" />
+        )}
+        <span className="flex min-w-0 flex-1 items-baseline gap-1 text-left">
+          <span className="truncate">{group.label}</span>
+          {group.sublabel && (
+            <span className="truncate text-2xs font-normal text-muted-foreground/70">
+              {group.sublabel}
+            </span>
+          )}
+        </span>
+        <span className="shrink-0 text-2xs font-normal tabular-nums">{count}</span>
+        <ChevronRight className={cn('size-3.5 shrink-0', !collapsed && 'rotate-90')} />
+      </button>
+    </div>
+  )
+}
 
 export function DoneHeader({
   expanded,

@@ -1,3 +1,5 @@
+import { folderWorkspaceRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import { ThreadMenu } from './ThreadMenu'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { THREADS } from '../../activity/sidebar/activity-inbox-v1-data-fixture'
@@ -12,7 +14,12 @@ const home = {
   ...first,
   paneKey: 'home',
   repo: null,
-  worktree: { ...first.worktree, displayName: 'Home' },
+  worktree: {
+    ...first.worktree,
+    id: 'folder:home-fixture',
+    repoId: folderWorkspaceRepoId(`${THREAD_HOME_GROUP_PREFIX}fixture`),
+    displayName: 'Home'
+  },
   paneTitle: 'New thread',
   latestEvent: null,
   currentAgentState: null,
@@ -21,6 +28,20 @@ const home = {
   responsePreview: '',
   unread: false,
   latestTimestamp: Date.now()
+}
+
+const standaloneFolder = {
+  ...first,
+  paneKey: 'standalone-folder',
+  repo: null,
+  worktree: {
+    ...first.worktree,
+    id: 'folder:notes-fixture',
+    repoId: folderWorkspaceRepoId('notes-group'),
+    displayName: 'Notes'
+  },
+  paneTitle: 'Summarize design notes',
+  latestTimestamp: first.latestTimestamp - 1000
 }
 
 const completed = Array.from({ length: 128 }, (_, index) => ({
@@ -147,6 +168,51 @@ export const destinations = defineFixture({
   render: () => (
     <div className="flex h-80 justify-end bg-worktree-sidebar p-2">
       <SamplePicker />
+    </div>
+  )
+})
+
+export const displayMenu = defineFixture({
+  width: 340,
+  interact: (frame) => {
+    const trigger = frame.querySelector<HTMLElement>('button[aria-label="Thread display"]')
+    trigger?.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerType: 'mouse' })
+    )
+  },
+  render: () => (
+    <div className="flex h-90 bg-worktree-sidebar p-2">
+      <ThreadDisplayMenu />
+    </div>
+  )
+})
+
+export const groupedByProject = defineFixture({
+  width: 280,
+  render: () => (
+    <div className="flex h-90 flex-col bg-worktree-sidebar pb-2">
+      <SidebarSectionHeader title="Threads" sectionId="threads" actions={<ThreadDisplayMenu />} />
+      <ThreadList
+        threads={[home, standaloneFolder, first, ...rest]}
+        doneThreads={completed.slice(0, 4)}
+        groupBy="project"
+        renderRow={sampleRow}
+      />
+    </div>
+  )
+})
+
+export const groupedByWorkspace = defineFixture({
+  width: 280,
+  render: () => (
+    <div className="flex h-90 flex-col bg-worktree-sidebar pb-2">
+      <SidebarSectionHeader title="Threads" sectionId="threads" actions={<ThreadDisplayMenu />} />
+      <ThreadList
+        threads={[home, standaloneFolder, first, ...rest]}
+        doneThreads={completed.slice(0, 4)}
+        groupBy="workspace"
+        renderRow={sampleRow}
+      />
     </div>
   )
 })

@@ -36757,7 +36757,12 @@
     "projectName": "Project name",
     "agentIcon": "Agent icon",
     "timestamp": "Last activity time",
-    "status": "Status indicator"
+    "status": "Status indicator",
+    "groupBy": "Group by",
+    "groupByNone": "None",
+    "groupByProject": "Project",
+    "groupByWorkspace": "Workspace",
+    "unknownWorkspace": "Other"
   },
   "repoBaseRefPicker": {
     "wslDistroStopped": "WSL distro '{{distro}}' is not running.",

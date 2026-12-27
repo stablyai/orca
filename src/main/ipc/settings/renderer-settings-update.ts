@@ -3,6 +3,7 @@ import {
   NEW_TAB_MENU_LAYOUT_SETTING,
   normalizeNewTabMenuLayout
 } from '../../../shared/new-tab-menu/new-tab-menu-layout'
+import { normalizeThreadGroupBy } from '#shared/settings/thread-row-display'
 import { SETTINGS_WINDOW_MUST_SEND_AS_BOOLEAN } from '../../runtime/client/settings/client-readable-settings'
 
 type LegacyTerminalScrollbackSettingsUpdate = Partial<GlobalSettings> & {
@@ -50,6 +51,9 @@ export function sanitizeRendererSettingsUpdate(
     if (key in sanitizedArgs) {
       sanitizedArgs[key] = normalizeNewTabMenuLayout(sanitizedArgs[key])
     }
+  }
+  if ('threadGroupBy' in sanitizedArgs) {
+    sanitizedArgs.threadGroupBy = normalizeThreadGroupBy(sanitizedArgs.threadGroupBy)
   }
   return sanitizedArgs
 }
