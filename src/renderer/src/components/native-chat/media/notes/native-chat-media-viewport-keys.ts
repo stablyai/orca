@@ -117,15 +117,15 @@ export function handleNativeChatMediaViewportKey(
 
 /** Whether Escape would finish now: nothing below closes first. */
 export function nativeChatEscapeFinishes(
-  { confirmClear, status, pending, editing, locked }: NativeChatNotesEditor,
+  { status, pending, editing, locked }: NativeChatNotesEditor,
   listOpen: boolean
 ): boolean {
-  const asking = confirmClear || (status?.kind === 'error' && status.asking)
+  const asking = status?.kind === 'error' && status.asking
   // While notes are being added, Escape waits.
   return !asking && !pending && !editing && !listOpen && !locked
 }
 
-/** Dialog-level Escape unwind: a question (Clear's, Discard's) → open note (its words are kept) →
+/** Dialog-level Escape unwind: Discard's question → open note (its words are kept) →
  *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
   event: KeyboardEvent,
@@ -139,8 +139,6 @@ export function handleNativeChatMediaEscape(
   }: {
     editor: Pick<
       NativeChatNotesEditor,
-      | 'confirmClear'
-      | 'setConfirmClear'
       | 'status'
       | 'setStatus'
       | 'pending'
@@ -156,9 +154,7 @@ export function handleNativeChatMediaEscape(
   }
 ): void {
   event.preventDefault()
-  if (editor.confirmClear) {
-    editor.setConfirmClear(false)
-  } else if (editor.status?.kind === 'error' && editor.status.asking) {
+  if (editor.status?.kind === 'error' && editor.status.asking) {
     editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {
     editor.keepDraft()
