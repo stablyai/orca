@@ -10,7 +10,7 @@ import {
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
 } from '../../../../../shared/git/remotes/git-remote-error'
-import { pushHookFailureSummary } from '../../../../../shared/git/remotes/git-push-hook-failure'
+import { pushHookFailureSummary } from '#shared/git/remotes/git-push-hook-failure'
 import {
   type PullLikeOperation,
   type PushLikeOperation,

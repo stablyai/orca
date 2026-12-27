@@ -3,7 +3,7 @@ import {
   hasExpandedPushFailureDetails,
   sanitizePushFailureDetails
 } from '../../../../../../shared/source-control/recovery/source-control-push-failure'
-import { pushHookFailureSummary } from '../../../../../../shared/git/remotes/git-push-hook-failure'
+import { pushHookFailureSummary } from '#shared/git/remotes/git-push-hook-failure'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { SourceControlActionError } from './action-error'
 

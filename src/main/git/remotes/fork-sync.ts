@@ -1,4 +1,4 @@
-import { pushHookFailureSummary } from '../../../shared/git/remotes/git-push-hook-failure'
+import { pushHookFailureSummary } from '#shared/git/remotes/git-push-hook-failure'
 import { normalizeGitErrorMessage } from '../../../shared/git/remotes/git-remote-error'
 import {
   syncForkDefaultBranch,

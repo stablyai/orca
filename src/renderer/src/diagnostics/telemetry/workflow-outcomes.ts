@@ -1,6 +1,6 @@
 import * as re from '@/lib/source-control/remote/source-control-remote-error'
 import * as gitErr from '../../../../shared/git/remotes/git-remote-error'
-import { pushHookFailureSummary } from '../../../../shared/git/remotes/git-push-hook-failure'
+import { pushHookFailureSummary } from '#shared/git/remotes/git-push-hook-failure'
 import { isWslDistroNotRunningRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import * as rpcErr from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
 import * as rm from '../../../../shared/worktree/removal/removal'

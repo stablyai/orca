@@ -1,5 +1,5 @@
-import { pushHookFailureSummary } from '../../../../shared/git/remotes/git-push-hook-failure'
-import { normalizeGitErrorMessage } from '../../../../shared/git/remotes/git-remote-error'
+import { pushHookFailureSummary } from '#shared/git/remotes/git-push-hook-failure'
+import { normalizeGitErrorMessage } from '#shared/git/remotes/git-remote-error'
 import { runTaskFolderGit } from './task-folder-git'
 
 /** Runs `git push`; when the pre-push hook stops it, the error carries the hook's own output. */
