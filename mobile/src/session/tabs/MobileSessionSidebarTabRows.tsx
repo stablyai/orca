@@ -130,7 +130,11 @@ function SplitRow({
         state={badgeState}
         mark={<Columns2 size={SIDEBAR_MARK_SIZE - 2} color={iconColor} strokeWidth={2} />}
       />
-      <SidebarRowText title={splitTitle} unread={entry.unread} />
+      <SidebarRowText
+        title={splitTitle}
+        unread={entry.unread}
+        allowPathTitle={panes.length === 1}
+      />
     </SidebarRow>
   )
 }
