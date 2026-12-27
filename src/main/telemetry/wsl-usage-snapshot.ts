@@ -1,5 +1,8 @@
 // Count distro identities locally; only buckets/booleans reach the telemetry payload.
-import type { WslBridgeHoldReason } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
+import type {
+  WslBridgeHoldReason,
+  WslBridgeStaysOnReason
+} from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type {
   WslHostsMovedProjects,
@@ -70,6 +73,7 @@ export type WslUsageSnapshotInput = {
   windowsDriveReposWithWslWorktrees: number
   wslHostsGateOpen: boolean
   wslHostsGateState?: WslHostsGateState
+  wslHostsSettingOn?: boolean
   /** The cached remote policy applied at launch; absent when the internal gate left it unread. */
   wslHostsPolicy?: WslHostsPolicyState | null
   /** What an applied block asks for moved projects; absent when nothing blocks. */
@@ -78,6 +82,7 @@ export type WslUsageSnapshotInput = {
   moveRecords?: readonly WslMoveOrchestratorRecord[] | null
   autoMoveState?: WslMoveAutoMoveState
   bridgeOfflineState?: WslBridgeOfflineState
+  bridgeStaysOnReason?: WslBridgeStaysOnReason | null
   bridgeHoldReasons?: WslBridgeHoldReason[]
   moveState?: WslUsageMoveState
   /** Distros per legacy Codex auth drain outcome this run; null before any drain ran. */
@@ -200,13 +205,17 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     project_distros_used: bucketWslUsageCount(projectDistros.size),
     wsl_hosts_gate_open: input.wslHostsGateOpen,
     ...(input.wslHostsGateState ? { wsl_hosts_gate_state: input.wslHostsGateState } : {}),
+    ...(input.wslHostsSettingOn === undefined
+      ? {}
+      : { wsl_hosts_setting_on: input.wslHostsSettingOn }),
     ...(input.wslHostsPolicy ? { wsl_hosts_policy: input.wslHostsPolicy } : {}),
     ...(input.wslHostsMovedProjects
       ? { wsl_hosts_moved_projects: input.wslHostsMovedProjects }
       : {}),
     ...(input.autoMoveState ? { wsl_move_auto_move: input.autoMoveState } : {}),
     ...(input.bridgeOfflineState ? { wsl_bridge_offline: input.bridgeOfflineState } : {}),
-    ...(input.bridgeOfflineState === 'setup_hold' && input.bridgeHoldReasons?.length
+    ...(input.bridgeStaysOnReason ? { wsl_bridge_stays_on_reason: input.bridgeStaysOnReason } : {}),
+    ...(input.bridgeHoldReasons?.length
       ? { wsl_bridge_hold_reasons: input.bridgeHoldReasons }
       : {}),
     ...countWslBridgeProjects(

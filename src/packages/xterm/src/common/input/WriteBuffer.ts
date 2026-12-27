@@ -70,12 +70,20 @@ class BrowserWriteTimer {
   }
 }
 
+// Orca: notification failures still owe the caller a parser-completion callback.
+export class WriteNotificationError {
+  constructor(public readonly error: unknown) {}
+}
+
+type WriteCallback = (() => void) & { onWriteFailure?: (error: unknown) => void };
+
 export class WriteBuffer extends Disposable {
   private _writeBuffer: (string | Uint8Array)[] = [];
-  private _callbacks: ((() => void) | undefined)[] = [];
+  private _callbacks: (WriteCallback | undefined)[] = [];
+  public reportWriteError?: (error: unknown, kind: 'discard' | 'notification') => void;
   private _pendingData = 0;
   private _bufferOffset = 0;
-  private _isSyncWriting = false;
+  private _blockSyncDrain = false;
   private _syncCalls = 0;
   private _didUserInput = false;
   // Set while the chunk at _bufferOffset waits on an async parser handler.
@@ -92,10 +100,7 @@ export class WriteBuffer extends Disposable {
   constructor(private _action: (data: string | Uint8Array, promiseResult?: boolean) => void | Promise<boolean>) {
     super();
     this._register(toDisposable(() => {
-      this._writeBuffer.length = 0;
-      this._callbacks.length = 0;
-      this._pendingData = 0;
-      this._bufferOffset = 0;
+      this._resetQueue();
     }));
   }
 
@@ -112,51 +117,108 @@ export class WriteBuffer extends Disposable {
    * The async write loop resumes from there once it settles.
    */
   public flushSyncAttempt(): void {
-    if (this._store.isDisposed) {
-      return;
-    }
-    // exit early if another sync write loop is active
-    if (this._isSyncWriting) {
-      return;
-    }
-    if (this._isAwaitingAsyncHandler) {
-      return;
-    }
-    this._isSyncWriting = true;
-    const startTime = performance.now();
+    this._drainSync(true);
+  }
 
-    // _innerWrite leaves parsed chunks before _bufferOffset when it yields.
+  private _drainSync(notify: boolean): void {
+    if (this._store.isDisposed || this._blockSyncDrain || this._isAwaitingAsyncHandler) {
+      return;
+    }
+    const startTime = notify ? performance.now() : 0;
     let didProcess = false;
-    let isPaused = false;
     while (this._bufferOffset < this._writeBuffer.length) {
-      const data = this._writeBuffer[this._bufferOffset];
-      const result = this._action(data);
-      if (result) {
-        // Keep a scheduled _innerWrite from feeding the paused parser.
-        this._innerWriteTimer.cancel();
-        this._resumeAfterAsyncHandler(result, startTime);
-        isPaused = true;
+      if (!this._processChunk(startTime, true)) {
         break;
       }
       didProcess = true;
-      const cb = this._callbacks[this._bufferOffset++];
-      this._pendingData -= data.length;
-      if (cb) cb();
     }
-
-    if (!isPaused) {
-      // Reset buffer state
-      this._innerWriteTimer.cancel();
-      this._pendingData = 0;
-      this._bufferOffset = 0x7FFFFFFF;
-      this._writeBuffer.length = 0;
-      this._callbacks.length = 0;
+    if (!this._isAwaitingAsyncHandler) {
+      if (notify) this._innerWriteTimer.cancel();
+      this._resetQueue();
     }
-
-    this._isSyncWriting = false;
-    if (didProcess) {
+    if (notify && didProcess) {
       this._onWriteParsed.fire();
     }
+  }
+
+  // Orca: parser events may resize the terminal while this chunk still owns the decode buffer.
+  private _processChunk(startTime: number, sync: boolean, promiseResult?: boolean): boolean {
+    const data = this._writeBuffer[this._bufferOffset];
+    this._blockSyncDrain = true;
+    let parsed = false;
+    try {
+      const result = this._action(data, promiseResult);
+      if (result) {
+        /**
+         * If we get a promise as return value, we re-schedule the continuation
+         * as thenable on the promise and exit right away.
+         *
+         * The exit here means, that we block input processing at the current active chunk,
+         * the exact execution position within the chunk is preserved by the saved
+         * stack content in InputHandler and EscapeSequenceParser.
+         *
+         * Resuming happens automatically from that saved stack state.
+         * Also the resolved promise value is passed along the callstack to
+         * `EscapeSequenceParser.parse` to correctly resume the stopped handler loop.
+         *
+         * Exceptions on async handlers will be logged to console async, but do not interrupt
+         * the input processing (continues with next handler at the current input position).
+         */
+        this._resumeAfterAsyncHandler(result, startTime || performance.now());
+        return false;
+      }
+      // Retire the chunk before its callback can synchronously flush the remaining queue.
+      const cb = this._callbacks[this._bufferOffset++];
+      this._pendingData -= data.length;
+      parsed = true;
+      this._blockSyncDrain = sync;
+      if (cb) cb();
+      return true;
+    } catch (error) {
+      // A failing handler may already have applied part of this chunk. Never replay it.
+      if (!parsed) {
+        const callback = this._callbacks[this._bufferOffset++];
+        this._pendingData -= data.length;
+        const notification = error instanceof WriteNotificationError ? error : undefined;
+        try {
+          if (notification) {
+            this._blockSyncDrain = sync;
+            callback?.();
+            if (this.reportWriteError) {
+              this.reportWriteError(notification.error, 'notification');
+              return true;
+            }
+          } else {
+            try {
+              this.reportWriteError?.(error, 'discard');
+            } finally {
+              callback?.onWriteFailure?.(error);
+            }
+          }
+        } catch {
+          // The original failure takes precedence over cleanup.
+        }
+        if (notification) error = notification.error;
+      }
+      if (!this._isAwaitingAsyncHandler) {
+        if (this._bufferOffset < this._writeBuffer.length) {
+          this._scheduleInnerWrite();
+        } else {
+          this._resetQueue();
+        }
+      }
+      throw error;
+    } finally {
+      this._blockSyncDrain = false;
+    }
+  }
+
+  private _resetQueue(): void {
+    this._pendingData = 0;
+    this._bufferOffset = 0;
+    this._syncCalls = 0;
+    this._writeBuffer.length = 0;
+    this._callbacks.length = 0;
   }
 
   /**
@@ -169,7 +231,7 @@ export class WriteBuffer extends Disposable {
     // stop writeSync recursions with maxSubsequentCalls argument
     // This is dangerous to use as it will lose the current data chunk
     // and return immediately.
-    if (maxSubsequentCalls !== undefined && this._syncCalls > maxSubsequentCalls) {
+    if (maxSubsequentCalls !== undefined && this._blockSyncDrain && this._syncCalls > maxSubsequentCalls) {
       // comment next line if a whole loop block should only contain x `writeSync` calls
       // (total flat vs. deep nested limit)
       this._syncCalls = 0;
@@ -180,35 +242,14 @@ export class WriteBuffer extends Disposable {
     this._writeBuffer.push(data);
     this._callbacks.push(undefined);
 
-    // increase recursion counter
-    this._syncCalls++;
-    // exit early if another writeSync loop is active
-    if (this._isSyncWriting) {
-      return;
+    if (!this._isAwaitingAsyncHandler) {
+      // A recursive chain can span yields. Only an independent caller starts a new chain.
+      this._syncCalls = this._blockSyncDrain ? this._syncCalls + 1 : 1;
+      this._drainSync(false);
     }
-    this._isSyncWriting = true;
-
-    // force sync processing on pending data chunks to avoid in-band data scrambling
-    // does the same as innerWrite but without event loop
-    // we have to do it here as single loop steps to not corrupt loop subject
-    // by another writeSync call triggered from _action
-    let chunk: string | Uint8Array | undefined;
-    while (chunk = this._writeBuffer.shift()) {
-      this._action(chunk);
-      const cb = this._callbacks.shift();
-      if (cb) cb();
-    }
-    // reset to avoid reprocessing of chunks with scheduled innerWrite call
-    // stopping scheduled innerWrite by offset > length condition
-    this._pendingData = 0;
-    this._bufferOffset = 0x7FFFFFFF;
-
-    // allow another writeSync to loop
-    this._isSyncWriting = false;
-    this._syncCalls = 0;
   }
 
-  public write(data: string | Uint8Array, callback?: () => void): void {
+  public write(data: string | Uint8Array, callback?: WriteCallback): void {
     if (this._store.isDisposed) {
       return;
     }
@@ -282,38 +323,9 @@ export class WriteBuffer extends Disposable {
     this._isAwaitingAsyncHandler = false;
     const startTime = lastTime || performance.now();
     while (this._writeBuffer.length > this._bufferOffset) {
-      const data = this._writeBuffer[this._bufferOffset];
-      const result = this._action(data, promiseResult);
-      if (result) {
-        /**
-         * If we get a promise as return value, we re-schedule the continuation
-         * as thenable on the promise and exit right away.
-         *
-         * The exit here means, that we block input processing at the current active chunk,
-         * the exact execution position within the chunk is preserved by the saved
-         * stack content in InputHandler and EscapeSequenceParser.
-         *
-         * Resuming happens automatically from that saved stack state.
-         * Also the resolved promise value is passed along the callstack to
-         * `EscapeSequenceParser.parse` to correctly resume the stopped handler loop.
-         *
-         * Exceptions on async handlers will be logged to console async, but do not interrupt
-         * the input processing (continues with next handler at the current input position).
-         */
-        this._resumeAfterAsyncHandler(result, startTime);
+      if (!this._processChunk(startTime, false, promiseResult) || this._isAwaitingAsyncHandler) {
         return;
       }
-
-      // Retire the chunk before its callback can synchronously flush the remaining queue.
-      const cb = this._callbacks[this._bufferOffset];
-      this._bufferOffset++;
-      this._pendingData -= data.length;
-      if (cb) cb();
-      // A flush in the callback may have paused the parser.
-      if (this._isAwaitingAsyncHandler) {
-        return;
-      }
-
       if (performance.now() - startTime >= Constants.WRITE_TIMEOUT_MS) {
         break;
       }
@@ -328,10 +340,7 @@ export class WriteBuffer extends Disposable {
       }
       this._scheduleInnerWrite();
     } else {
-      this._writeBuffer.length = 0;
-      this._callbacks.length = 0;
-      this._pendingData = 0;
-      this._bufferOffset = 0;
+      this._resetQueue();
     }
     this._onWriteParsed.fire();
   }
@@ -340,6 +349,8 @@ export class WriteBuffer extends Disposable {
    * Resumes the chunk at `_bufferOffset` once its async handler's `result` settles.
    */
   private _resumeAfterAsyncHandler(result: Promise<boolean>, startTime: number): void {
+    // A callback may have scheduled another drain. Only the promise can resume this chunk.
+    this._innerWriteTimer.cancel();
     this._isAwaitingAsyncHandler = true;
 
     /**

@@ -7385,7 +7385,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Programación no válida",
-              "ba20c92073": "Programación personalizada",
               "a95afb7483": "Cada hora en el minuto {{minute}}",
               "280ccd2701": "Todos los días a las {{time}}",
               "3f1422adc1": "Días laborables a las {{time}}",
@@ -9866,6 +9865,7 @@
     "whoCanAsk": {
       "cap": "El máximo aquí es de {{count}} personas.",
       "addPeople": "Añadir personas",
+      "ownerOnly": "Solo el propietario puede preguntar",
       "addFailed": "No se pudo añadir a {{names}}.",
       "fullBot": "No se añadió a nadie: con {{names}} se superarían las {{count}} personas que puede tener un bot.",
       "fullWorkspace": "No se añadió a nadie: con {{names}} se superarían las {{count}} personas que puede tener este espacio de trabajo.",
@@ -10286,7 +10286,9 @@
         "pushesOnHost": "{{name}} hace push del código desde {{host}} con su inicio de sesión de git."
       },
       "connection": {
+        "removeLastNote": "Ya nadie podrá hacerle peticiones en GitHub y se vaciará su lista de personas de GitHub. Solo el propietario puede volver a añadir GitHub.",
         "removeNote": "Ya nadie puede preguntarle en GitHub, y se borran sus personas de GitHub. La app de Orca sigue instalada.",
+        "removeOrgNote": "Quienes estén en {{org}} ya no podrán hacerle peticiones en GitHub y se vaciará su lista de personas de GitHub allí. La app de Orca sigue instalada allí.",
         "removeConfirm": "Quitar",
         "finishSetup": "Terminar la configuración",
         "refresh": "Actualizar",

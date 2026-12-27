@@ -66,6 +66,7 @@ function rig(count: number) {
     memory: { change: unused, history: async () => [] },
     fs: files(async () => ''),
     memoryFiles: async () => [],
+    ownSkills: async () => '',
     homeFolder: (bot) => `/homes/${bot.id}`,
     sessions: {
       startConversation: async (_bot, input) => {
@@ -166,6 +167,14 @@ it('does not start a waited Tidy now when an owner chat began while it read its 
   await settle()
   expect(reads).toBe(2)
   expect(tidyUpState(states.get('bot-2') ?? {}).runs).toEqual([])
+})
+
+it('still runs when the skills folder cannot be read', async () => {
+  const { ends, deps } = rig(1)
+  deps.ownSkills = unused
+  await new BotTidyUpRunner(deps).tick()
+  await settle()
+  expect(ends.size).toBe(1)
 })
 
 const VALID_DRAFT_REPLY = 'BEGIN MEMORY.md\n- 2026-11-29 remember this\nEND MEMORY.md'

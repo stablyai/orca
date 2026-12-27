@@ -13,6 +13,28 @@ import type {
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
+import {
+  BOT_TELEGRAM_LINK_LIMIT,
+  BOT_TELEGRAM_NOT_CONNECTED,
+  BOT_TELEGRAM_OFF,
+  BOT_TELEGRAM_TOKEN_IN_USE,
+  BOT_TELEGRAM_TOKEN_REJECTED,
+  type ConnectorTelegramState
+} from '#shared/connector-bot-telegram-contract'
+import {
+  BOT_LARK_OFF,
+  LARK_CONNECT_ERRORS,
+  type ConnectorLarkAppStatus,
+  type ConnectorLarkState
+} from '#shared/connector-bot-lark-contract'
+import {
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
+  LOCAL_CONNECTOR_HOST_START_FAILED
+} from '#shared/connectors/local-connector-host-contract'
+import {
+  BOT_TEAMS_ERRORS,
+  type ConnectorBotTeamsCompany
+} from '#shared/connector-bot-teams-contract'
 import type {
   GoogleAccountView,
   GoogleStatusView
@@ -142,6 +164,116 @@ export function botShareDiscordState(
         : {}),
       connectedAt: guild.connectedAt
     }))
+  }
+}
+
+/** Its owner there by name, as Slack's installer is; never Telegram's or Orca's error words. */
+export function botShareTelegramState(
+  state: ConnectorTelegramState,
+  sharedBotId: string
+): ConnectorTelegramState {
+  return {
+    bots: state.bots
+      .filter((bot) => bot.botId === sharedBotId)
+      .map((bot) => ({
+        telegramBotId: bot.telegramBotId,
+        botId: bot.botId,
+        botUsername: bot.botUsername,
+        botName: bot.botName,
+        ownerTelegramUserId: bot.ownerTelegramUserId,
+        ownerName: bot.ownerName,
+        ownerUsername: bot.ownerUsername,
+        canReadAllGroupMessages: bot.canReadAllGroupMessages,
+        canJoinGroups: bot.canJoinGroups,
+        hasTopicsEnabled: bot.hasTopicsEnabled,
+        pollState: bot.pollState
+      }))
+  }
+}
+
+/** With the pairing code: a teammate may finish a setup as the owner does. */
+const larkApp = (app: ConnectorLarkAppStatus): ConnectorLarkAppStatus => ({
+  appId: app.appId,
+  region: app.region,
+  botId: app.botId,
+  botName: app.botName,
+  botOpenId: app.botOpenId,
+  tenantName: app.tenantName,
+  ownerOpenId: app.ownerOpenId,
+  ownerName: app.ownerName,
+  groupMsgStatus: app.groupMsgStatus,
+  appEnabled: app.appEnabled,
+  canSendReplies: app.canSendReplies,
+  overQuota: app.overQuota,
+  wsState: app.wsState,
+  wsFailureReason: app.wsFailureReason,
+  // Orca's own words, naming the malformed setting; any other detail is the SDK's.
+  wsFailureDetail: app.wsFailureReason === 'config_error' ? app.wsFailureDetail : undefined,
+  pairingCode: app.pairingCode,
+  lastInboundMessageAt: app.lastInboundMessageAt
+})
+
+export function botShareLarkState(
+  state: ConnectorLarkState,
+  sharedBotId: string
+): ConnectorLarkState {
+  return { apps: state.apps.filter((app) => app.botId === sharedBotId).map(larkApp) }
+}
+
+const ERROR_CODES: ReadonlySet<string> = new Set([
+  ...Object.values(LARK_CONNECT_ERRORS),
+  BOT_LARK_OFF,
+  BOT_TELEGRAM_OFF,
+  BOT_TELEGRAM_LINK_LIMIT,
+  BOT_TELEGRAM_NOT_CONNECTED,
+  BOT_TELEGRAM_TOKEN_IN_USE,
+  BOT_TELEGRAM_TOKEN_REJECTED,
+  LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
+  LOCAL_CONNECTOR_HOST_START_FAILED,
+  ...BOT_TEAMS_ERRORS,
+  'app_already_linked',
+  'app_id_mismatch',
+  'app_not_found',
+  'bot_not_found',
+  'denied',
+  'invalid_credentials',
+  'invalid_token',
+  'pairing_expired',
+  'region_mismatch',
+  'signed_out'
+])
+
+/** Only a code Orca knows passes; other words are the host's, a service's or the SDK's own. */
+const errorCode = (error: string): string => (ERROR_CODES.has(error) ? error : 'connect_failed')
+
+/** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
+export function botShareLocalConnectorAnswer<T>(
+  answer: { ok: true; value: T } | { ok: false; error: string }
+): { ok: true; value: T } | { ok: false; error: string } {
+  if (!answer.ok) {
+    return { ok: false, error: errorCode(answer.error) }
+  }
+  if (typeof answer.value !== 'object' || answer.value === null) {
+    return answer
+  }
+  const value: T & { app?: ConnectorLarkAppStatus; error?: string; message?: string } = {
+    ...answer.value
+  }
+  delete value.message
+  if (value.app) {
+    value.app = larkApp(value.app)
+  }
+  if (value.error !== undefined) {
+    value.error = errorCode(value.error)
+  }
+  return { ok: true, value }
+}
+
+export type TeamsState = { companies: ConnectorBotTeamsCompany[] }
+
+export function botShareTeamsState(state: TeamsState): TeamsState {
+  return {
+    companies: state.companies.map(({ companyId, state, since }) => ({ companyId, state, since }))
   }
 }
 
