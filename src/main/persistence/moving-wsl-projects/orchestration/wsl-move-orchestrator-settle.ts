@@ -24,6 +24,7 @@ import {
   turnOnDroppedWslMoveRetake,
   withWslMoveOwnWaitDropped
 } from './wsl-move-orchestrator-retake'
+import { withWslMoveFailedTry, wslHostNotAtFault } from './wsl-move-orchestrator-failing'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { withWslMoveOrchestratorState, wslMoveIsWaiting } from './wsl-move-orchestrator-transitions'
 import {
@@ -136,6 +137,13 @@ async function settleInDoubtMove(
     if (isHostSetupError(readiness) && retried && !changedUnder(record)) {
       const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
       commit(waits, refused)
+    } else if (
+      isHostSetupError(readiness) &&
+      state.kind === 'waiting-for-host' &&
+      !changedUnder(record)
+    ) {
+      commit(withWslMoveFailedTry(record, wslHostNotAtFault(readiness.failed), ports.now()))
+      return null
     }
     if (readiness !== 'ready' || changedUnder(record)) {
       return null

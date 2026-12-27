@@ -1,7 +1,9 @@
 /** What one preview or move result asks of the orchestrator's state machine. */
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import {
+  WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
   WSL_MOVE_FINISH_PENDING_DETAIL,
+  WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
   WSL_MOVE_THREW_AFTER_PAUSE,
   type WslMovePreview,
   type WslMoveRefusalCode,
@@ -15,6 +17,8 @@ import {
   type WslMoveOrchestratorParkReason,
   type WslMoveOrchestratorState
 } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+
+import { wslHostNotAtFault } from './wsl-move-orchestrator-failing'
 
 /** An in-flight refusal whose earlier move could not be checked is a failed attempt after all. */
 const IN_FLIGHT_UNVERIFIABLE = 'wsl_move_already_in_flight_unverifiable'
@@ -36,7 +40,15 @@ export type WslMoveOutcome =
   | { next: 'stay' }
   | { next: 'deferred'; blockers: Blockers }
   /** `undone`: the refusal proves the pause was undone, so a first failure may retry soon. */
-  | { next: 'transient'; reason: string; error?: string; detail?: string; undone?: true }
+  /** `excused`: the distro was stopped, or the user's own doing or open work was in the way. */
+  | {
+      next: 'transient'
+      reason: string
+      error?: string
+      detail?: string
+      undone?: true
+      excused?: true
+    }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
   | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
@@ -47,6 +59,11 @@ type WslMoveOutcomeSkipped = { skipped?: WslMoveNoticeSkipped[]; skippedMore?: n
 
 const refusalDetail = (preview: WslMovePreview | WslMoveResult): { detail?: string } =>
   'detail' in preview && preview.detail ? { detail: preview.detail } : {}
+
+const waitsForUnsavedText = (preview: WslMovePreview | WslMoveResult): boolean =>
+  'detail' in preview &&
+  (preview.detail === WSL_MOVE_TEXT_NOT_KEPT_DETAIL ||
+    preview.detail === WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL)
 
 function refusalOutcome(
   code: WslMoveRefusalCode,
@@ -94,13 +111,22 @@ function refusalOutcome(
         next: 'transient',
         reason: code,
         ...refusalDetail(preview),
+        ...('hostFailure' in preview && wslHostNotAtFault(preview.hostFailure)
+          ? { excused: true as const }
+          : {}),
         // Truncated: a connect error can carry a long remote detail, cut between code points.
         ...('message' in preview && preview.message
           ? { error: sliceAtCodeUnitLimit(preview.message, 2_000) }
           : {})
       }
     case 'wsl_move_scope_changed':
-      return { next: 'transient', reason: code, undone: true, ...refusalDetail(preview) }
+      return {
+        next: 'transient',
+        reason: code,
+        undone: true,
+        ...refusalDetail(preview),
+        ...(waitsForUnsavedText(preview) ? { excused: true as const } : {})
+      }
     case 'wsl_move_distro_replaced':
       return { next: 'distro-replaced' }
     case 'wsl_move_distro_unverified':

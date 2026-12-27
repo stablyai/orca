@@ -218,6 +218,18 @@ it('stays online for a move Orca stopped trying, until one finishes', async () =
 })
 
 it.each<WslMoveOrchestratorState>([
+  { kind: 'parked', reason: 'path-conflict' },
+  { kind: 'parked', reason: 'stuck' },
+  // An older build's record, which counted only its backoff.
+  { kind: 'backoff', nextAttemptAt: NOW, reason: 'broken', retries: 4 }
+])('comes back online for a move in %j', async (state) => {
+  projects = [REPO]
+  await launch()
+  holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData)).save(moveIn(state))
+  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
+})
+
+it.each<WslMoveOrchestratorState>([
   { kind: 'parked', reason: 'declined' },
   { kind: 'parked', reason: 'not-now', until: NOW + DAY },
   { kind: 'backoff', nextAttemptAt: NOW, reason: 'wsl_move_host_update_required', retries: 1 }

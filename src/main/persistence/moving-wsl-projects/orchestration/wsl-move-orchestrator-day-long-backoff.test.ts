@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
+import { wslMoveKeepsFailing } from './wsl-move-orchestrator-failing'
 import { fakePorts, type Fake } from './wsl-move-orchestrator.test-support'
 
 const MIN = 60_000
@@ -74,5 +76,23 @@ describe('a move whose preview keeps failing', () => {
     ports.clock.now = 60 * MIN
     await orchestrator.trigger('Ubuntu', 'timer')
     expect(causes()).toEqual([expect.objectContaining({ outcome: 'reset', detail: 'broken' })])
+  })
+
+  // Without it an offline project stays unusable: this backoff never parks.
+  it.each<[string, WslHostFailureReason, boolean]>([
+    ['counts as failing for good, across restarts of the backoff', 'node_download', true],
+    ['never does while the distro is stopped', 'distro_stopped', false]
+  ])('%s', async (_name, reason, failsForGood) => {
+    vi.mocked(ports.prepareHost).mockResolvedValue({ failed: reason, setupError: 'broken' })
+    vi.mocked(ports.isHostReady).mockReturnValue(false)
+    const keepsFailing = () => orchestrator.list().some(wslMoveKeepsFailing)
+    for (const wait of [0, 5 * MIN, 30 * MIN]) {
+      await ports.advance(wait)
+      await orchestrator.trigger('Ubuntu', 'project-opened')
+    }
+    expect(keepsFailing()).toBe(false)
+    await ports.advance(120 * MIN)
+    await orchestrator.trigger('Ubuntu', 'project-opened')
+    expect(keepsFailing()).toBe(failsForGood)
   })
 })

@@ -45,12 +45,16 @@ const NEVER_HOLDS: ReadonlySet<WslHostFailureReason> = new Set([
   'update_waiting'
 ])
 
-/** The host is up, but Orca stopped trying the move. */
+/** Why Orca's own move of a distro doesn't get through. */
 export type WslMoveStoppedReason =
   | 'manifest_too_large'
   | 'host_update_required'
   | 'export_incomplete'
   | 'attempts_exhausted'
+  | 'path_conflict'
+  | 'stuck'
+  /** Never parks, but its waits reached their longest step. */
+  | 'keeps_failing'
 
 /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
 type WslHostSetupFailure = { at: number; reason: WslHostFailureReason | WslMoveStoppedReason }

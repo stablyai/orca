@@ -275,5 +275,8 @@ export const WSL_MOVE_THREW_AFTER_PAUSE = 'threw-after-pause'
 /** The `detail` of an earlier move committed on the host whose desktop half waits for a restart. */
 export const WSL_MOVE_FINISH_PENDING_DETAIL = 'finish-pending'
 
+/** The `detail` of a `wsl_move_scope_changed` for the user's text that no save keeps. */
+export const WSL_MOVE_TEXT_NOT_KEPT_DETAIL = 'unsaved-text-not-kept'
+
 /** The `detail` of a refusal because an earlier move waits for unsaved text, named in `reasons`. */
 export const WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL = 'earlier-move-waits-for-text'
