@@ -1,7 +1,19 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ExternalLink, FolderPlus, GitBranchPlus, Star, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  ExternalLink,
+  FolderPlus,
+  GitBranchPlus,
+  Star,
+  Undo2,
+  X
+} from 'lucide-react'
 import { cn } from '../../../lib/class-names'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  requestReopenClosedTab,
+  workspaceLeftForWelcome
+} from '@/components/terminal/tab-lifecycle/reopen-closed-workspace-tab'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import {
@@ -239,13 +251,28 @@ export default function Landing(): React.JSX.Element {
   const createWorktreeShortcut = useShortcutKeyDetails('workspace.create')
   const previousWorktreeShortcut = useShortcutKeyDetails('worktree.navigateUp')
   const nextWorktreeShortcut = useShortcutKeyDetails('worktree.navigateDown')
+  const reopenTabShortcut = useShortcutKeyDetails('tab.reopenClosed')
+  const reopenTabLabel = t('keybindings.title.tabReopenClosed', 'Reopen closed tab')
+  const canReopenTab = useAppStoreFields(
+    ['worktreeNavHistory', 'worktreeNavHistoryIndex', 'recentlyClosedTabKindsByWorktree'],
+    (s) => {
+      const worktreeId = workspaceLeftForWelcome(s)
+      return Boolean(worktreeId && s.recentlyClosedTabKindsByWorktree[worktreeId]?.length)
+    }
+  )
   const shortcuts = useMemo<LandingShortcutItem[]>(() => {
     return [
+      ...(canReopenTab
+        ? [{ id: 'reopen-tab', shortcut: reopenTabShortcut, action: reopenTabLabel }]
+        : []),
       { id: 'create', shortcut: createWorktreeShortcut, action: createActionLabel },
       { id: 'up', shortcut: previousWorktreeShortcut, action: moveUpLabel },
       { id: 'down', shortcut: nextWorktreeShortcut, action: moveDownLabel }
     ]
   }, [
+    canReopenTab,
+    reopenTabLabel,
+    reopenTabShortcut,
     createActionLabel,
     moveUpLabel,
     moveDownLabel,
@@ -296,6 +323,16 @@ export default function Landing(): React.JSX.Element {
               <GitBranchPlus className="size-3.5" />
               {createActionLabel}
             </button>
+
+            {canReopenTab && (
+              <button
+                className={LANDING_ACTION_BUTTON_CLASS}
+                onClick={() => requestReopenClosedTab(null)}
+              >
+                <Undo2 className="size-3.5" />
+                {reopenTabLabel}
+              </button>
+            )}
           </div>
 
           <LandingShortcutList shortcuts={shortcuts} />

@@ -20,6 +20,7 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import { ReopenClosedTabMenuItem } from '../pane-actions/ReopenClosedTabMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
 
@@ -154,6 +155,7 @@ export function EditorFileTabContextMenu({
         {t('auto.components.tab.bar.EditorFileTabContextMenu.ba1369dd24', 'Close All Editor Tabs')}
         {closeAllShortcut ? <ContextMenuShortcut>{closeAllShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
+      <ReopenClosedTabMenuItem worktreeId={file.worktreeId} />
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       {isVirtualEditorFile(file) ? null : <ContextMenuSeparator />}
       {canShowMarkdownPreview ? (

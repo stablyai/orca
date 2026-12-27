@@ -8,6 +8,7 @@ import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
+import { ReopenClosedTabMenuItem } from '../pane-actions/ReopenClosedTabMenuItem'
 import { resolveBrowserTabReferencePageId } from '../pane-actions/tab-reference'
 import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayoutMenuSection'
 import { BrowserTabOpenExternallyItem } from './browser-tab-open-externally-item'
@@ -108,6 +109,7 @@ export function BrowserTabContextMenu({
         <CopyX className="size-3.5" />
         {t('components.tab.bar.BrowserTab.closeOthers', 'Close others')}
       </ContextMenuItem>
+      <ReopenClosedTabMenuItem worktreeId={tab.worktreeId} />
     </ContextMenuContent>
   )
 }

@@ -1,4 +1,4 @@
-import { reopenClosedWorkspaceTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
+import { requestReopenClosedTab } from '../tab-lifecycle/reopen-closed-workspace-tab'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId, PhysicalModifierToken } from '#shared/keybindings/types'
@@ -10,10 +10,7 @@ import {
 } from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { floatingTerminalCreateActions } from '@/components/floating-terminal/workspace/use-floating-terminal-create-actions'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
-import {
-  ensureClientCreationActionAllowed,
-  showClientCreationActionError
-} from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
+import { ensureClientCreationActionAllowed } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getKeybindingContext } from '../workbench/terminal-workspace-model'
 import { isAgentTerminalPreviewTarget } from '../../dashboard/terminal-preview/agent-terminal-preview-target'
@@ -114,13 +111,9 @@ export function handleTerminalWorkspaceKeyDown(
   if (!event.repeat && matchTabShortcut('tab.reopenClosed')) {
     event.preventDefault()
     notifyTerminalCapture('tab.reopenClosed')
-    try {
-      reopenClosedWorkspaceTab(
-        floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId
-      )
-    } catch (error) {
-      showClientCreationActionError(error)
-    }
+    requestReopenClosedTab(
+      floatingWorkspaceFocused ? FLOATING_TERMINAL_WORKTREE_ID : activeWorktreeId
+    )
     return
   }
   if (!activeWorktreeId) {

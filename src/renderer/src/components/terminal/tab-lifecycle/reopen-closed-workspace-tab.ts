@@ -4,6 +4,8 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { runtimeEnvironmentIdForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { afterPendingWorkspaceAsks } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
+import { showClientCreationActionError } from '@/lib/workspace/creation/surface-policy/client-creation-action-error'
+import type { AppState } from '@/store/types'
 import type { ClosedChatTabSnapshot } from '@/store/slices/tabs/recently-closed-chat-tabs'
 
 /** A close or host that never answers must not leave the shortcut dead. */
@@ -13,12 +15,25 @@ const REOPEN_TURN_LIMIT_MS = 30_000
 /** Set while a press waits on a host. A newer chat open cancels an older one, so presses take turns. */
 let reopening: Promise<void> | undefined
 
+/** Closing the last tab lands on welcome without discarding the workspace navigation entry. */
+export function workspaceLeftForWelcome(
+  state: Pick<AppState, 'worktreeNavHistory' | 'worktreeNavHistoryIndex'>
+): string | null {
+  const previous = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
+  return typeof previous === 'string' && !isViewEntry(previous) ? previous : null
+}
+
+export function requestReopenClosedTab(activeWorktreeId: string | null): void {
+  try {
+    reopenClosedWorkspaceTab(activeWorktreeId)
+  } catch (error) {
+    showClientCreationActionError(error)
+  }
+}
+
 export function reopenClosedWorkspaceTab(activeWorktreeId: string | null): void {
   const state = useAppStore.getState()
-  // Closing the last tab lands on welcome without discarding the workspace navigation entry.
-  const previous = state.worktreeNavHistory[state.worktreeNavHistoryIndex]
-  const worktreeId =
-    activeWorktreeId ?? (typeof previous === 'string' && !isViewEntry(previous) ? previous : null)
+  const worktreeId = activeWorktreeId ?? workspaceLeftForWelcome(state)
   if (!worktreeId) {
     return
   }
