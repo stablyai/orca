@@ -66,7 +66,7 @@
       "hostNotFound": "Host no encontrado",
       "invalidSnapshot": "Instantánea de cuentas del host no válida",
       "loadingAccounts": "Cargando cuentas…",
-      "manageAccountsHint": "Añade cuentas o vuelve a autenticarlas desde Ajustes → Cuentas en el escritorio.",
+      "manageAccountsHint": "Añade cuentas o vuelve a autenticarlas desde Ajustes → Cuentas de proveedores de IA en el escritorio.",
       "mcpWindow": "MCP",
       "otherAgents": "Otros agentes",
       "refreshAccounts": "Actualizar cuentas",
@@ -3357,7 +3357,7 @@
       "scheduled": "Programadas",
       "showFor": "Mostrar automatizaciones de",
       "toggleFailed": "No se pudo actualizar {{name}}",
-      "pairComputer": "Empareja un escritorio para ver y ejecutar automatizaciones.",
+      "pairComputer": "Empareja un equipo para ver y ejecutar automatizaciones.",
       "needsNewerOrca": "Las automatizaciones necesitan una versión más reciente.",
       "loading": "Cargando automatizaciones…"
     },
@@ -3365,7 +3365,7 @@
       "openTasksOn": "Abrir tareas en"
     },
     "listHeader": {
-      "computersHeading": "Escritorios"
+      "computersHeading": "Equipos"
     },
     "screen": {
       "pairingCheckFailed": "No se pudo comprobar el emparejamiento",
@@ -3373,7 +3373,7 @@
       "removeComputerFailed": "No se pudo eliminar el host",
       "removeComputerTitle": "Eliminar host",
       "removeComputerMessage": "¿Eliminar \"{{name}}\"? Puedes volver a emparejarlo más tarde.",
-      "sameNetworkOnly": "Solo se conecta en la misma red Wi-Fi o por Tailscale. Para conectarte desde cualquier lugar, inicia sesión en tu escritorio y vuelve a emparejar"
+      "sameNetworkOnly": "Solo se conecta en la misma red Wi-Fi o por Tailscale. Para conectarte desde cualquier lugar, inicia sesión en Orca en tu equipo y vuelve a emparejar."
     },
     "bottomBar": {
       "newWorkspace": "Nuevo espacio de trabajo"
@@ -3396,7 +3396,7 @@
       "usage": "Uso",
       "agents": "Agentes",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}, elegir otro escritorio",
+      "chooseComputer": "{{desktop}}, elegir otro equipo",
       "more": "Más",
       "activity": "Actividad",
       "sessions": "Sesiones"
@@ -3409,9 +3409,9 @@
       "showUsageFor": "Mostrar uso de",
       "updatedAgo": "Actualizado hace {{time}}",
       "updatedJustNow": "Actualizado ahora mismo",
-      "pairComputer": "Empareja un escritorio para ver el uso de las cuentas de agentes.",
-      "addAccountsOnComputer": "Añade cuentas desde Ajustes → Cuentas en el escritorio.",
-      "openComputerAccountsHint": "Abre las cuentas de este escritorio"
+      "pairComputer": "Empareja un equipo para ver el uso de las cuentas de agentes.",
+      "addAccountsOnComputer": "En tu equipo, añade cuentas en Orca desde Ajustes → Cuentas de proveedores de IA.",
+      "openComputerAccountsHint": "Abre las cuentas de este equipo"
     },
     "bots": {
       "noBotsTitle": "Aún no hay bots",
@@ -3763,7 +3763,7 @@
       "localLinux": "Linux local",
       "localMac": "Mac local",
       "localWindows": "Windows local",
-      "projectOrder": "Orden del proyecto",
+      "projectOrder": "Orden de proyectos",
       "projects": "Proyectos",
       "show": "Mostrar",
       "showProperties": "Mostrar propiedades",
