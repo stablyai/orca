@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withoutBlockedFullAccessWords } from '../../../../shared/agent-launch/permissions/agent-full-access-args'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
 import type { AgentSessionAcquisition } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
@@ -240,7 +241,11 @@ export async function acquireClaudeSession(
       throw childEnded ?? error
     })
     if (input.targetAccount || (launch.pinnedAccount && !keptClaudeAgentRelay(connection))) {
-      await verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs)
+      // Claude's answer has no limit of its own: Stop and the start's ceiling end the wait.
+      await waitForPromiseWithSignal(
+        verifyClaudeTargetAuth(connection, initProof, deps.requestTimeoutMs),
+        input.signal
+      )
     }
     acquisitions.assertCurrent(sessionId, attempt)
     if (connection.closed) {

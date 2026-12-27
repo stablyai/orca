@@ -222,6 +222,9 @@ it('starts a pinned chat only on its own sign-in, and still reattaches its kept 
   const settingsFile = join(accounts.homeB.path, 'settings.json')
   const { targetAccount: _target, ...request } = input
   const spawned = vi.fn()
+  const closed = vi.fn(async () => true)
+  const initialized = vi.fn(async () => ({ account: { tokenSource: 'claude.ai' }, models: [] }))
+  const stop = new AbortController()
   /** Starts the chat; `effective` is what Claude reports once it has read the project's settings. */
   const start = async (
     effective: Record<string, unknown> = {},
@@ -243,8 +246,8 @@ it('starts a pinned chat only on its own sign-in, and still reattaches its kept 
           spawned: Promise.resolve(),
           closed: false,
           exitVerdict: { root: 'exited', tree: 'exited' },
-          close: async () => true,
-          initializationResult: async () => ({ account: { tokenSource: 'claude.ai' }, models: [] }),
+          close: closed,
+          initializationResult: initialized,
           getSettings: async () => ({ effective }),
           ...(kept ? { kept } : {})
         } as unknown as Awaited<
@@ -256,7 +259,7 @@ it('starts a pinned chat only on its own sign-in, and still reattaches its kept 
         >
       }
     })
-    return adapter.acquire({ ...request, fence: 1 })
+    return adapter.acquire({ ...request, fence: 1, signal: stop.signal })
   }
   const refused = { reason: 'managedAccountEnvOverride' }
   try {
@@ -278,6 +281,15 @@ it('starts a pinned chat only on its own sign-in, and still reattaches its kept 
     await expect(start(project)).rejects.toMatchObject(refused)
     const kept = { releaseOutput: () => {}, taskIds: [], workCarried: true, launchOutgrown: null }
     await expect(start(project, kept)).resolves.toBeDefined()
+    // Claude started but never answers: the start's ceiling, or Stop, still ends it.
+    closed.mockClear()
+    initialized.mockClear()
+    initialized.mockReturnValueOnce(new Promise(() => {}))
+    const silent = start()
+    await eventually(() => expect(initialized).toHaveBeenCalled())
+    stop.abort(new Error('ceiling'))
+    await expect(silent).rejects.toThrow('ceiling')
+    expect(closed).toHaveBeenCalled()
     installClaudeAccountPins(undefined)
     await expect(start(project)).resolves.toBeDefined()
   } finally {
