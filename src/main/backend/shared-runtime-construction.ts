@@ -181,7 +181,7 @@ export function attachSharedRuntimeHostPorts(
   options.desktopHost?.attachBrowserHost?.(runtime)
   if (options.desktopHost?.systemAppearance) {
     const { prefersDark, onUpdated } = options.desktopHost.systemAppearance
-    runtime.followSystemAppearance(prefersDark, (changed) => {
+    runtime.parts.tabs.followSystemAppearance(prefersDark, (changed) => {
       onUpdated(changed)
     })
   }

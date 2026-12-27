@@ -79,7 +79,7 @@ export const BROWSER_CLIENT_HOST_METHODS = [
           fileChannelProtocolVersion: params.fileChannelProtocolVersion,
           teammate: callerScope?.kind === 'bot-share'
         },
-        () => runtime.hostedPageLists.pagesReconciled(pairedDeviceId)
+        () => runtime.parts.tabs.hostedPageLists.pagesReconciled(pairedDeviceId)
       )
       let releaseCommandDelivery = (): void => {}
       let resolveDisconnected = (): void => {}

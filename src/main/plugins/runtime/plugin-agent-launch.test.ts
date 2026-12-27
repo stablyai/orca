@@ -35,9 +35,9 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       }
       return { id: workspaceId, path: '/fixture-worktree', connectionId: null }
     },
-    callerTabLists: { holderOf: async () => undefined },
     bots: { list: () => [] },
     parts: {
+      tabs: { callerTabLists: { holderOf: async () => undefined } },
       chats: { teammateChatList: () => undefined },
       layout: {
         answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
