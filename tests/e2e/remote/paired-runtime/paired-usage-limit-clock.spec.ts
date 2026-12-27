@@ -150,20 +150,14 @@ for (const [offset, input] of [
           return log.pairedSample!
         })
       const timeout = { timeout: 30_000 }
-      await expect
-        .poll(
-          () =>
-            page.evaluate(
-              (id) =>
-                window
-                  .__store!.getState()
-                  .allWorktrees()
-                  .some((w) => w.id === id),
-              worktreeId
-            ),
-          timeout
-        )
-        .toBe(true)
+      await page.waitForFunction(
+        (id) => {
+          const state = window.__store!.getState()
+          return state.allWorktrees().some((w) => w.id === id)
+        },
+        worktreeId,
+        timeout
+      )
       await page.evaluate(
         async (args) => {
           const state = window.__store!.getState()
@@ -208,7 +202,7 @@ for (const [offset, input] of [
       console.log('Paired sample before reset', hostNow, receivedAt)
       expect(Math.abs(hostNow - receivedAt - offset)).toBeLessThan(5000)
       const method = 'agentSession.queuedMessageSend'
-      const fields = { messageId: await card.getAttribute('data-queued-message-id') }
+      const fields = { messageId: (await card.getAttribute('data-queued-message-id'))! }
       const envelope = {
         sessionId,
         clientOperationId: crypto.randomUUID(),
