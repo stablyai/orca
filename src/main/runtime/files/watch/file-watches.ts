@@ -3,12 +3,14 @@ import {
   registerRuntimeFileWatcherRelease
 } from './file-watcher-leases'
 import {
+  guardRuntimeRead,
   requireLocalRuntimeFileRoute,
   requireRuntimeReadFileProvider,
   runtimeFileSshTargetId,
   resolveFileExplorerPath
 } from '../file-target'
 import type { RuntimeFileCommandHost } from '../file-command-host'
+import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -23,6 +25,11 @@ import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-cha
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
 import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
+import {
+  WslDistroStoppedError,
+  WslDistroUnverifiableError
+} from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { deferUntilWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { WindowsRuntimeWatchPool } from './windows-runtime-watch-pool'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
 import {
@@ -31,6 +38,21 @@ import {
 } from './file-watcher-host'
 import { createRootPathRewriter } from '../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
+
+/** Until it runs for another reason; starts nothing. */
+async function waitForDistro(distro: string, signal?: AbortSignal): Promise<void> {
+  let cancel: (() => void) | undefined
+  try {
+    await waitForPromiseWithSignal(
+      new Promise<void>((ready) => {
+        cancel = deferUntilWslDistroRunning(distro, `runtime-file-watch:${randomUUID()}`, ready)
+      }),
+      signal
+    )
+  } finally {
+    cancel?.()
+  }
+}
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
@@ -72,7 +94,9 @@ export class RuntimeFileWatches {
       const finishInstall = beginWatcherInstall(target.path, sshTargetId)
       try {
         requireLocalRuntimeFileRoute(target)
-        const rootPath = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+        const rootPath = await guardRuntimeRead(target.path, () =>
+          resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+        )
         const rootStats = await stat(rootPath)
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')
@@ -117,6 +141,14 @@ export class RuntimeFileWatches {
         try {
           return await open()
         } catch (error) {
+          if (
+            error instanceof WslDistroStoppedError ||
+            error instanceof WslDistroUnverifiableError
+          ) {
+            recovering = true
+            await waitForDistro(error.distro, signal)
+            continue
+          }
           if (sshTargetId || isWslUncPath(target.path) || !isUnavailablePathError(error)) {
             throw error
           }

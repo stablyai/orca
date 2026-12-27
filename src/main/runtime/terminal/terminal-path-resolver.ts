@@ -10,7 +10,11 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { resolveTerminalAbsolutePath } from './terminal-file-path'
 import { canonicalPathForArtifactComparison } from './artifacts/artifact-integrity'
-import { requireRuntimeFileProvider, runtimeFileRouteForTarget } from '../files/file-target'
+import {
+  guardRuntimeLinkedRead,
+  requireRuntimeReadFileProvider,
+  runtimeFileRouteForTarget
+} from '../files/file-target'
 import { isSafeMobileRelativePath } from '../files/mobile-file-kind'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { NOT_A_REGULAR_FILE_MESSAGE } from '../../filesystem/local-file-io/local-regular-file-read'
@@ -180,7 +184,7 @@ export class RuntimeTerminalPathResolver {
       ) {
         const isDirectory =
           (
-            await requireRuntimeFileProvider(knownWorkspaceTarget ?? target, this.host).stat(
+            await requireRuntimeReadFileProvider(knownWorkspaceTarget ?? target, this.host).stat(
               absolutePath
             )
           ).type === 'directory'
@@ -223,8 +227,10 @@ export class RuntimeTerminalPathResolver {
         throw new Error(SSH_OUTSIDE_WORKSPACE_UNSUPPORTED_MESSAGE)
       }
       if (existenceOnly) {
-        const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
-        const stats = await stat(canonicalPath)
+        const { canonicalPath, stats } = await guardRuntimeLinkedRead(absolutePath, async () => {
+          const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
+          return { canonicalPath, stats: await stat(canonicalPath) }
+        })
         if (!stats.isDirectory() && !stats.isFile()) {
           throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
         }

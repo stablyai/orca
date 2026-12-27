@@ -18,6 +18,8 @@ import type {
   LocalFilesystemProvider,
   LocalFilesystemProviderOptions
 } from '../../providers/filesystem/local-provider'
+import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { assertPassiveReadEntersNoStoppedDistro } from '../../wsl/filesystem/wsl-passive-link-read'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 
 export type ResolvedRuntimeFileWorktree = Worktree & { git: GitWorktreeInfo }
@@ -83,6 +85,19 @@ export type RuntimeReadFileProvider = Pick<
   'readDir' | 'stat' | 'pathsExist'
 >
 
+/** Clients also read on reconnects and restores, and can't say which was a click: none starts a distro. */
+export function guardRuntimeRead<T>(path: string, read: () => Promise<T>): Promise<T> {
+  return guardWslUncPathAccess(path, read, { retryStartsIt: false })
+}
+
+/** guardRuntimeRead for a read without path authorization, which would check the path's links. */
+export function guardRuntimeLinkedRead<T>(path: string, read: () => Promise<T>): Promise<T> {
+  return guardRuntimeRead(path, async () => {
+    await assertPassiveReadEntersNoStoppedDistro(path)
+    return read()
+  })
+}
+
 export function requireRuntimeReadFileProvider(
   target: { executionHostId: ExecutionHostId },
   host: RuntimeLocalFileHost,
@@ -101,8 +116,9 @@ export function requireRuntimeReadFileProvider(
         : resolveRuntimeAuthorizedPath
   })
   return {
-    readDir: provider.readDir,
-    stat: provider.stat,
+    readDir: (path, readOptions) =>
+      guardRuntimeRead(path, () => provider.readDir(path, readOptions)),
+    stat: (path) => guardRuntimeRead(path, () => provider.stat(path)),
     ...(provider.pathsExist ? { pathsExist: provider.pathsExist } : {})
   }
 }

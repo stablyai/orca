@@ -1,6 +1,10 @@
-import { constants } from 'node:fs/promises'
+import { constants, type FileHandle } from 'node:fs/promises'
 import { basename } from 'node:path'
-import { RuntimeTerminalFileGrants, type RuntimeTerminalFileGrantHost } from './file-grants'
+import {
+  RuntimeTerminalFileGrants,
+  type RuntimeTerminalFileGrantHost,
+  type TerminalFileGrant
+} from './file-grants'
 import type {
   RuntimeFilePreviewResult,
   RuntimeFileReadChunkResult,
@@ -19,9 +23,16 @@ import {
   readLocalTerminalArtifactRangeFromHandle
 } from './local-artifact-read'
 import { statLocalTerminalArtifact } from './artifact-stat'
+import { guardRuntimeLinkedRead } from '../../files/file-target'
 import { assertPreviewWithinTransportBudget } from '../../files/file-preview-budget'
 import { isMobileBinaryPath } from '../../files/mobile-file-kind'
 import { writeTerminalArtifactFile } from './artifact-write'
+
+function openGrantToRead(grant: TerminalFileGrant): Promise<FileHandle> {
+  return guardRuntimeLinkedRead(grant.absolutePath, () =>
+    openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+  )
+}
 
 export class RuntimeTerminalArtifacts {
   private readonly grants: RuntimeTerminalFileGrants
@@ -36,9 +47,11 @@ export class RuntimeTerminalArtifacts {
     clientId?: string
   }): Promise<RuntimeTerminalPathResolution> {
     // Why: the grant binds the canonical path so later reads cannot be redirected through a symlink.
-    const canonicalPath = await canonicalPathForArtifactComparison(args.absolutePath)
-    const { stats, contentDigest, contentBlocks, binary } =
-      await statLocalTerminalArtifact(canonicalPath)
+    const { canonicalPath, stats, contentDigest, contentBlocks, binary } =
+      await guardRuntimeLinkedRead(args.absolutePath, async () => {
+        const canonicalPath = await canonicalPathForArtifactComparison(args.absolutePath)
+        return { canonicalPath, ...(await statLocalTerminalArtifact(canonicalPath)) }
+      })
     const isDirectory = stats.isDirectory()
     const grant = isDirectory
       ? null
@@ -88,7 +101,7 @@ export class RuntimeTerminalArtifacts {
       throw new Error('binary_file')
     }
     let content: string
-    const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+    const handle = await openGrantToRead(grant)
     try {
       content = await readLocalTerminalArtifactFileFromHandle(handle, grant)
     } finally {
@@ -119,7 +132,7 @@ export class RuntimeTerminalArtifacts {
       absolutePath,
       clientId
     )
-    const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+    const handle = await openGrantToRead(grant)
     try {
       const preview = await readLocalTerminalArtifactPreviewFromHandle(
         handle,
@@ -147,7 +160,7 @@ export class RuntimeTerminalArtifacts {
       absolutePath,
       clientId
     )
-    const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+    const handle = await openGrantToRead(grant)
     try {
       const chunk = await readLocalTerminalArtifactRangeFromHandle(handle, grant, offset, length)
       this.grants.refreshTerminalFileGrant(grant)
@@ -170,7 +183,7 @@ export class RuntimeTerminalArtifacts {
       absolutePath,
       clientId
     )
-    const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
+    const handle = await openGrantToRead(grant)
     try {
       const stats = await handle.stat()
       if (!stats.isFile()) {

@@ -4,6 +4,7 @@ import path from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { FloatingTerminalCwdRequest } from '../../../shared/ui-chrome/ui-chrome-types'
+import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-path-blocked-distro'
 import type { Store } from '../../persistence/loading-store/store'
 import { resolveFloatingWorkspacePath } from '../../persistence/restoring-sessions/floating-workspace-normalization'
 
@@ -128,7 +129,10 @@ export async function resolveFloatingTerminalCwd(
   }
 
   const cwd = resolveFloatingWorkspaceInput(configuredPath)
-  const canonicalCwd = await canonicalizeAccessibleDirectory(cwd)
+  // Restores ask too: a stopped distro's folder is taken as saved, and what uses it checks the distro.
+  const canonicalCwd = (await blockedWslDistroForPath(cwd))
+    ? cwd
+    : await canonicalizeAccessibleDirectory(cwd)
   if (!canonicalCwd) {
     return ensureDefaultFloatingWorkspacePath()
   }

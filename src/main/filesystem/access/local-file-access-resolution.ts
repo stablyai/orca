@@ -23,6 +23,7 @@ import {
   windowsFsPath
 } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { resolveProjectFolderLinkPath } from './project-folder-link-path'
+import { assertPassiveReadEntersNoStoppedDistro } from '../../wsl/filesystem/wsl-passive-link-read'
 
 const USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE =
   'Access denied: a file opened by name needs an absolute path.'
@@ -285,6 +286,7 @@ export async function resolveLocalRequestPath(
     () => undefined
   )
   if (insideRoots === undefined) {
+    await assertPassiveReadEntersNoStoppedDistro(resolve(targetPath))
     return kindRule(targetPath)
   }
   if (automaticLoad && isRefusedAutomaticLoadPath(insideRoots)) {
