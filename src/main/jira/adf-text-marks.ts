@@ -200,13 +200,22 @@ export function adfDateText(node: unknown): string | null {
   return date.toISOString().split('T')[0]
 }
 
+const isSuperscript = (node: Record<string, unknown>): boolean =>
+  adfChildren(node.marks)
+    .map(adfRecord)
+    .some((mark) => mark.type === 'subsup' && adfRecord(mark.attrs).type === 'sup')
+
 export function adfInlineNodes(
   value: unknown,
   renderMedia: MediaRenderer,
   inTable = false
 ): PhrasingContent[] {
   const result: PhrasingContent[] = []
+  let raised = false
   for (const node of joinedTextRuns(adfChildren(value))) {
+    const wasRaised: boolean = raised
+    // A lone raised space gets no mark, so the text after it still needs one.
+    raised = isSuperscript(node) && (wasRaised || adfString(node.text).trim() !== '')
     if (typeof node.text === 'string') {
       const marks = adfChildren(node.marks).map(adfRecord)
       const types = new Set(marks.map((mark) => mark.type))
@@ -232,6 +241,15 @@ export function adfInlineNodes(
         : url
           ? [{ type: 'text', value: node.text }]
           : proseNodes(node.text)
+      // Markdown has no superscript, and 10^6 must not read as 106. Added after links are found.
+      if (raised && !wasRaised) {
+        const [first] = content
+        if (first && (first.type === 'text' || first.type === 'inlineCode')) {
+          first.value = first.value.replace(/\S|$/, '^$&')
+        } else {
+          content.unshift({ type: 'text', value: '^' })
+        }
+      }
       appendWrapped(result, wrappers, content)
     } else if (node.type === 'hardBreak') {
       result.push(inTable ? { type: 'html', value: '<br>' } : { type: 'break' })
