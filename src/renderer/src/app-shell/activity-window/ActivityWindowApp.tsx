@@ -26,7 +26,7 @@ import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 
-import { receiveActivityWindowMirror } from './activity-window-mirror'
+import { receiveActivityWindowMirror } from '@/components/activity/window/activity-window-mirror'
 
 type TitlebarStyle = React.CSSProperties & Record<`--window-controls-${string}`, string>
 

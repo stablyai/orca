@@ -61,7 +61,7 @@ registerBrowserClientPageGuestMessageHandler(handleGuestWindowCloseMessage)
 const browserClientPageRenderer = installBrowserClientPageRenderer()
 import.meta.hot?.dispose(() => browserClientPageRenderer?.dispose())
 
-const ActivityWindowApp = lazy(() => import('./components/activity/window/ActivityWindowApp'))
+const ActivityWindowApp = lazy(() => import('./app-shell/activity-window/ActivityWindowApp'))
 
 function recoverMissingRendererRoot(): HTMLElement {
   recordRendererCrashBreadcrumb('renderer_root_missing')
