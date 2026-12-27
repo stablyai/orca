@@ -1,0 +1,124 @@
+# SCRATCH, never merged: builds the servers and terminal hosts of lab/cause/RULE.md and tries the harness. Measures nothing.
+name: scratch host cause prepare
+on:
+  push:
+    branches: [nwparker/scratch-host-cause-prepare]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-host-cause-prepare
+  cancel-in-progress: true
+env:
+  {
+    ORCA_BACKGROUND_LAUNCH: '1',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    ORCAD_OMIT_AGENT_BROWSER: '0'
+  }
+jobs:
+  build:
+    strategy:
+      matrix:
+        arch: [arm64, x64]
+        which: [new, old]
+        include:
+          - { which: new, commit: 7ed1b2694ea2fe39ace251d944b7123b4dc4fe5d }
+          - { which: old, commit: 9bb20dbc2fe23b847fd29f55540165a12ea22a71 }
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    env:
+      {
+        TARGET: 'linux-${{ matrix.arch }}-glibc',
+        WHICH: '${{ matrix.which }}',
+        COMMIT: '${{ matrix.commit }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: '${{ matrix.commit }}' }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the native helpers (same steps as the publish workflow)
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          [ "$(git rev-parse HEAD)" = "$COMMIT" ]; git diff --exit-code HEAD
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab/cause }
+      - name: Build and pack
+        run: |
+          set -euo pipefail
+          L=$RUNNER_TEMP/lab; mkdir -p "$L/x" "$L/hosts"; export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          pack() { # pack <name> <runtime>
+            rm -rf out/orca-server; pnpm build:orcad-template --targets "$TARGET"
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$2"
+            mkdir -p "$L/x/$1"; tar xzf out/orca-server/*.tar.gz -C "$L/x/$1" --strip-components=1
+          }
+          if [ $WHICH = new ]; then ORCA_ORCAD_STANDALONE_BUN=1 pack bun standalone-bun; [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]; fi
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+          pack node node
+          D=$L/slots/$WHICH; mkdir -p "$D"; nv=$(cat "$L/x/node/orcad/.version"); bv=none
+          mv "$L/x/node/orcad" "$D/orcad-$nv"; mv "$L/x/node/runtimes" "$D/runtimes"
+          if [ $WHICH = new ]; then
+            bv=$(cat "$L/x/bun/orcad/.version"); mv "$L/x/bun/orcad" "$D/orcad-$bv"; test -x "$D/orcad-$bv/orcad"
+            mkdir -p lab; cp -r lab-src/lab/cause lab/cause
+            node_modules/.bin/esbuild lab/cause/client-entry.ts --bundle --platform=node --format=cjs --outfile="$L/client.cjs" --log-level=error
+            cp lab/cause/{perf,raw}.mjs "$L/"; node lab/cause/agent-text.mjs "$L"
+            bash lab-src/lab/cause/hosts.sh "$L/hosts"
+            echo "packed host $(sha256sum < "$D/orcad-$nv/bin/orca-terminal-host" | cut -c1-12)"
+          else mkdir -p "$L/hosts/old"; cp "$D/orcad-$nv/bin/orca-terminal-host" "$L/hosts/old/"; echo "old: program $(sha256sum < "$L/hosts/old/orca-terminal-host" | cut -c1-12)"; fi
+          echo "{\"schemaVersion\":1,\"pairs\":[{\"bun\":\"$bv\",\"node\":\"$nv\",\"bunRuntime\":\"1.5.0\"}],\"crashes\":[],\"failed\":null}" > "$D/orcad-runtime-fallback.json"
+          rm -rf "$L/x"; tar -C "$L" --zstd -cf ~/part.tar.zst .
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'part-${{ matrix.which }}-${{ matrix.arch }}',
+            path: ~/part.tar.zst,
+            compression-level: 0,
+            retention-days: 14
+          }
+  shakedown:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab/cause, path: src }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { pattern: 'part-*-${{ matrix.arch }}', path: ~/dl }
+      - name: Put the lab together
+        run: |
+          set -euo pipefail
+          mkdir -p ~/lab; for w in new old; do tar -C ~/lab --zstd -xf ~/dl/part-$w-${{ matrix.arch }}/part.tar.zst; done
+          cd ~/lab; sha256sum hosts/*/orca-terminal-host; find . -type f ! -name programs.sha256 -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > programs.sha256; sha256sum programs.sha256
+          cmp perf.mjs "$GITHUB_WORKSPACE/src/lab/cause/perf.mjs"; cmp raw.mjs "$GITHUB_WORKSPACE/src/lab/cause/raw.mjs"
+          tar -C ~ --zstd -cf ~/lab.tar.zst lab
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'lab-${{ matrix.arch }}',
+            path: ~/lab.tar.zst,
+            compression-level: 0,
+            retention-days: 14
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          { name: 'programs-${{ matrix.arch }}', path: ~/lab/programs.sha256, retention-days: 14 }
+      - name: Shakedown
+        run: |
+          J=$GITHUB_WORKSPACE/src/lab/cause/judge.py; python3 -I "$J" --self-test
+          sudo sync; cd ~/lab; free -m | sed -n 2p; timeout 1500 taskset -c 3 node perf.mjs 1 shakedown.jsonl && code=0 || code=$?; free -m | sed -n 2p
+          python3 -I "$J" --shape shakedown.jsonl 1 && shape=0 || shape=$?
+          # Its timings are never printed or kept.
+          rm -f shakedown.jsonl; [ $code = 0 ] && [ $shape = 0 ]
