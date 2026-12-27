@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  beginOrcaAccountAvatarSignOut,
   beginOrcaAccountAvatarWrite,
+  clearOrcaAccountAvatarSignOut,
   commitOrcaAccountAvatarWrite,
-  invalidateOrcaAccountAvatarWrites,
+  completeOrcaAccountAvatarSignOut,
   restoreDefaultOrcaAccountAvatar
 } from '@/store/slices/orca-profiles/orca-account-avatar-storage'
 
@@ -31,9 +33,28 @@ describe('Orca account avatar storage races', () => {
   it('rejects writes pending across sign-out and another window restoring the default', async () => {
     localStorage.setItem(KEY, ORIGINAL)
     const pendingAtSignOut = await beginOrcaAccountAvatarWrite(KEY)
-    await invalidateOrcaAccountAvatarWrites(KEY)
+    const signOut = await beginOrcaAccountAvatarSignOut(KEY)
     await expect(commitOrcaAccountAvatarWrite(pendingAtSignOut, REPLACEMENT)).resolves.toBe(false)
     expect(readAvatar()).toBe(ORIGINAL)
+
+    const startedAfterSignOut = await beginOrcaAccountAvatarWrite(KEY)
+    await expect(commitOrcaAccountAvatarWrite(startedAfterSignOut, REPLACEMENT)).resolves.toBe(
+      false
+    )
+    expect(readAvatar()).toBe(ORIGINAL)
+
+    await completeOrcaAccountAvatarSignOut(signOut, false)
+    const retryAfterFailedSignOut = await beginOrcaAccountAvatarWrite(KEY)
+    await expect(commitOrcaAccountAvatarWrite(retryAfterFailedSignOut, REPLACEMENT)).resolves.toBe(
+      true
+    )
+    expect(readAvatar()).toBe(REPLACEMENT)
+
+    const successfulSignOut = await beginOrcaAccountAvatarSignOut(KEY)
+    await completeOrcaAccountAvatarSignOut(successfulSignOut, true)
+    const whileSignedOut = await beginOrcaAccountAvatarWrite(KEY)
+    await expect(commitOrcaAccountAvatarWrite(whileSignedOut, REPLACEMENT)).resolves.toBe(false)
+    await clearOrcaAccountAvatarSignOut(KEY)
 
     const pendingAtReset = await beginOrcaAccountAvatarWrite(KEY)
     await restoreDefaultOrcaAccountAvatar(KEY)
