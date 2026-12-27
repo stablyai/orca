@@ -115,7 +115,8 @@ describe('a Lark message that waits to start', () => {
       start: (_: unknown, ...args: never[]) => Reflect.apply(seam.start, seam, [host, ...args]),
       send: (_: unknown, ...args: never[]) => Reflect.apply(seam.send, seam, [host, ...args]),
       cancel: (_: unknown, ...args: never[]) => Reflect.apply(seam.cancel, seam, [host, ...args]),
-      linkedChat: seam.linkedChat
+      linkedChat: seam.linkedChat,
+      receipts: seam.receipts
     })
     const ask = (id: string, senderOpenId = 'ou_owner_ada') =>
       h.push(APP_SCOUT, {
