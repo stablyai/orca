@@ -45,7 +45,7 @@ export type SortableTabProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
-  /** False for another person's live Home, which its host keeps. */
+  /** False for a live Home, anyone's: the agent's mail and connectors land there. */
   canDeleteChat?: boolean
   /** A native chat whose generated name failed, unless the user named the tab. */
   namingFailure?: StructuredChatTabNamingFailure | null
