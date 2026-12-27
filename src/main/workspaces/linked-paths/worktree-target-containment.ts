@@ -1,6 +1,6 @@
 import { lstat, mkdir, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { hasErrorCode, isFileMissing } from '../../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 import { isDescendantOrEqualAsync } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   realpathAcrossWslDriveMount,

@@ -1,7 +1,7 @@
 import { constants as fsConstants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { hasErrorCode } from '../../../../shared/errors/errno-code'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
 import { formatWorktreeIncludeCopyWarning } from '../../../workspaces/linked-paths/worktree-include-copy-budget'
