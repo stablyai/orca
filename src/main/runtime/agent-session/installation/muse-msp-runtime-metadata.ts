@@ -5,17 +5,17 @@ import {
   resumeInvocationFromOptions,
   titleSearchResumeAsTargetless,
   type StructuredAgentResumeInvocation
-} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
-import { supportsSupervisedProviderChildLocation } from '../provider-process/supervised-provider-child-location'
-import type { StructuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import { lazyModelCatalogProbe } from '../runtime/agent-session/model-catalog/lazy-model-catalog-probe'
+} from '../../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { supportsSupervisedProviderChildLocation } from '../../../provider-process/supervised-provider-child-location'
 import {
   MUSE_MSP_BASE_ENV,
   MUSE_MSP_MINIMUM_VERSIONS,
   resolveMuseAccountDir,
   resolveMuseMspCommandAsync
-} from './msp/msp-launch'
-import { MUSE_MSP_AGENT } from './muse-msp-agent-definition'
+} from '../../../muse/msp/msp-launch'
+import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
+import { lazyModelCatalogProbe } from '../model-catalog/lazy-model-catalog-probe'
+import type { StructuredAgentRuntimeMetadata } from './structured-agent-runtime-registration-types'
 
 // `muse resume` accepts a UUID or session name; `muse exec --session-id` resumes headlessly.
 export function parseMuseResumeArgs(
@@ -41,7 +41,7 @@ export const MUSE_MSP_RUNTIME_METADATA: StructuredAgentRuntimeMetadata = {
     listingNamesConfiguredModel: true,
     probe: lazyModelCatalogProbe(
       async () =>
-        (await import('./msp/msp-model-catalog')).createMuseMspModelCatalogProbe({
+        (await import('../../../muse/msp/msp-model-catalog')).createMuseMspModelCatalogProbe({
           resolveEnvironment: () => context.environment.resolveAgentEnvironment('muse'),
           resolveSavedEnvironment: () => context.environment.resolveAgentEnvironment('muse', true),
           refreshEnvironmentAfterMiss: context.environment.refreshAfterMissingProgram,

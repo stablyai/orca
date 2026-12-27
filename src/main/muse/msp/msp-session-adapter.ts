@@ -15,7 +15,6 @@ import type { StructuredAgentCommandSettings } from '../../native-chat/agent-lau
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import { supportsSupervisedProviderChildLocation } from '../../provider-process/supervised-provider-child-location'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
-import type { StructuredAgentLaunchResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { StdioMspConnection, type MspConnection } from './msp-connection'
 import { changeMuseMspThreadGoal } from './msp-goals'
 import {
@@ -31,7 +30,13 @@ const GENERATE_TEXT_TIMEOUT_MS = 45_000
 const FORK_TIMEOUT_MS = 30_000
 
 export type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
-  resolveLaunch: StructuredAgentLaunchResolver<MuseMspResolvedLaunch>
+  resolveLaunch: (input: {
+    identity: StructuredAgentSessionAcquireInput['identity']
+    spawnToken: string
+    permissionMode?: StructuredAgentSessionAcquireInput['permissionMode']
+    accountFence?: StructuredAgentSessionAcquireInput['accountFence']
+    targetAccount?: StructuredAgentSessionAcquireInput['targetAccount']
+  }) => Promise<MuseMspResolvedLaunch>
   resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>

@@ -392,7 +392,7 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       await waitUntil(() => h.adapter.liveTurnId(IDENTITY.sessionId) === null)
 
       // Compaction.
-      const compactStartedAt = Date.now()
+      const compactStartedAt = 1_700_000_000_000
       const compactIdentity: AgentJournalItemIdentity = {
         provider: 'legacy',
         agent: 'muse',

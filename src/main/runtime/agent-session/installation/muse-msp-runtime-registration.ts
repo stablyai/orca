@@ -1,19 +1,19 @@
 // Runtime registration wiring MuseMspSessionAdapter into Orca's structured-agent host.
 
+import { MuseMspAtRestCommandCatalog } from '../../../muse/msp/msp-model-catalog'
+import { museMspLaunchPart } from '../../../muse/msp/msp-launch'
+import { MuseMspSessionAdapter } from '../../../muse/msp/msp-session-adapter'
+import { MUSE_MSP_AGENT } from '../../../muse/muse-msp-agent-definition'
+import {
+  composeStructuredLaunch,
+  structuredAgentLaunchSources
+} from '../launch/structured-agent-launch-composition'
+import { MUSE_MSP_RUNTIME_METADATA } from './muse-msp-runtime-metadata'
 import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter,
   StructuredAgentRuntimeRegistration
-} from '../runtime/agent-session/installation/structured-agent-runtime-registration-types'
-import {
-  composeStructuredLaunch,
-  structuredAgentLaunchSources
-} from '../runtime/agent-session/launch/structured-agent-launch-composition'
-import { MuseMspAtRestCommandCatalog } from './msp/msp-model-catalog'
-import { museMspLaunchPart } from './msp/msp-launch'
-import { MuseMspSessionAdapter } from './msp/msp-session-adapter'
-import { MUSE_MSP_AGENT } from './muse-msp-agent-definition'
-import { MUSE_MSP_RUNTIME_METADATA } from './muse-msp-runtime-metadata'
+} from './structured-agent-runtime-registration-types'
 
 function createMuseMspAdapter(
   context: StructuredAgentAdapterContext

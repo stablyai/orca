@@ -25,7 +25,7 @@ import { followsDesktopClaudeSelection } from '../../../claude/structured/launch
 import { supportsClaudeStructuredLocation } from '../../../claude/structured/launch/claude-structured-location-support'
 import { supportsAcpStructuredLocation } from '../../../acp/session/acp-structured-location-support'
 import { PI_RPC_RUNTIME_METADATA } from '../../../pi/rpc-runtime-metadata'
-import { MUSE_MSP_RUNTIME_METADATA } from '../../../muse/muse-msp-runtime-metadata'
+import { MUSE_MSP_RUNTIME_METADATA } from './muse-msp-runtime-metadata'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   resolveStructuredClaudeAccountHomePath,

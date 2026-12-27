@@ -23,7 +23,8 @@ import {
 } from '../../agent-launch/preflight/agent-cli-version-probe'
 import {
   nativeChatVisualsSection,
-  withNativeChatVisualsEnv
+  withNativeChatVisualsEnv,
+  type PrepareNativeChatVisuals
 } from '../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { linkedSkillsSection } from '../../native-chat/native-chat-skill-roots'
 import { withSessionMcpToolsEnv, type SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
@@ -31,9 +32,10 @@ import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
 } from '../../pty/environment/windows-app-path'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { isWindowsProcessStartTimeAvailable } from '../../windows/windows-process-table'
-import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type { AgentSessionProviderHandleLink } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { LinkedSkills } from '../../native-chat/native-chat-skill-roots'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { MspApprovalMode, MspSessionConfig, MspSessionMcpServerConfig } from './msp-protocol'
 
@@ -256,10 +258,30 @@ export type MuseMspLaunchPartDeps = {
   probeVersion?: AgentCliVersionReader
 }
 
-export function museMspLaunchPart(
-  deps: MuseMspLaunchPartDeps = {}
-): StructuredAgentLaunchPartResolver<MuseMspResolvedLaunch> {
-  return async (basis) => {
+export type MuseMspLaunchBasis = {
+  record: AgentSessionRecord
+  launchDirectory(): Promise<string>
+  environment(): Promise<Record<string, string>>
+  commandSettings(): StructuredAgentCommandSettings
+  refreshAfterMissingProgram?: (askedAt: number) => Promise<void>
+  permissionMode?: AgentChatPermissionChoice
+  visuals(): Promise<Awaited<ReturnType<PrepareNativeChatVisuals>>>
+  linkedSkills(): Promise<LinkedSkills>
+  instructions(linkedSkills: string | null): Promise<string | null>
+  toolServers(relays: boolean): Promise<SessionMcpTools>
+  readOnly: unknown
+  toolFree: boolean
+}
+
+export function museMspLaunchPart(deps: MuseMspLaunchPartDeps = {}) {
+  return async (
+    basis: MuseMspLaunchBasis
+  ): Promise<{
+    env: Record<string, string>
+    inheritedEnvToDelete: string[]
+    commandEnv?: Record<string, string>
+    launch: Omit<MuseMspResolvedLaunch, 'cwd' | 'env' | 'envToDelete'>
+  }> => {
     const { record } = basis
     if (process.platform === 'win32' && !isWindowsProcessStartTimeAvailable()) {
       throw new Error('Muse structured sessions require Windows process creation-time proof')
