@@ -28,7 +28,7 @@ import {
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { botGroupRoomPaneKey } from '../../../../shared/bots/chats/bot-notification-pane-keys'
-import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/groups/bot-group'
 import {
   buildNotificationOptions,
   notificationNeedsSlackReplyCheck
@@ -98,7 +98,7 @@ export function readStructuredAttentionWorkspaceLabels(
   const folderScope = parseWorkspaceKey(scope.workspaceId)
   if (folderScope?.type === 'folder') {
     const folder = store
-      .getFolderWorkspaces?.()
+      .getFolderWorkspaces()
       .find((item) => item.id === folderScope.folderWorkspaceId)
     return folder ? { worktreeLabel: folder.name } : {}
   }

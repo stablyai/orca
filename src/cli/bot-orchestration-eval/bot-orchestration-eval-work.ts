@@ -2,11 +2,11 @@
 // state, reading workers and workspaces from that state. The `orca` stand-in records starts and
 // answers `bot work`; the thread runner reads the turn note.
 import { join } from 'node:path'
-import { BotWorkRecord, type BotTurnAddress } from '../../main/bots/bot-work-record'
-import { BotWorkStore } from '../../main/bots/bot-work-store'
-import { inProcessBotWork } from '../../main/bots/bot-work-ops'
+import { BotWorkRecord, type BotTurnAddress } from '../../main/bots/work/bot-work-record'
+import { BotWorkStore } from '../../main/bots/work/bot-work-store'
+import { inProcessBotWork } from '../../main/bots/work/bot-work-ops'
 import type { BotWorkListResult } from '../../shared/bots/work/bot-work-list'
-import type { BotWorkWorker } from '../../main/bots/bot-work-types'
+import type { BotWorkWorker } from '../../main/bots/work/bot-work-types'
 import type { OrchestrationSessionWorkerState } from '../../shared/orchestration-session-workers'
 import type { EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
 import type { StandInWorker } from './bot-orchestration-eval-workers'

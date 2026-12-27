@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { toast } from 'sonner'
 import { mergePRCommentIntoList } from '@/store/github/comments/pr-comment-cache'
@@ -10,10 +11,6 @@ import {
   canPostPRReviewThreadReply,
   resolvePRReviewReplyThreadId
 } from './pr-comments-ai-launch-ack'
-import type { ChecksPanelControllerState } from '../panel/use-checks-panel-controller-state'
-import type { ChecksPanelCommentResolutionState } from './use-checks-panel-comment-resolution'
-import type { ChecksPanelComposerState } from '../review-actions/use-checks-panel-composer-state'
-import type { ChecksPanelContextState } from '../review-state/use-checks-panel-context-state'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { isMutablePRConversationComment } from '../../../../../../shared/github/comments/pr-comment-mutability'
 import type {
@@ -24,40 +21,27 @@ import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { gitHubSlugApiForWorkspace } from '@/runtime/repository-github/github-slug-owner-api'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
-type ChecksPanelCommentMutationsInput = Pick<
-  ChecksPanelControllerState,
-  | 'activeWorktree'
-  | 'addPRConversationComment'
-  | 'addPRReviewCommentReply'
-  | 'branch'
-  | 'commentsRef'
-  | 'confirm'
-  | 'repo'
-  | 'setComments'
-  | 'setPRCommentReaction'
-> &
-  Pick<ChecksPanelCommentResolutionState, 'commentsDisabledReason'> &
-  Pick<ChecksPanelComposerState, 'isCurrentAsyncResult'> &
-  Pick<ChecksPanelContextState, 'pr' | 'prCacheKey' | 'prNumber'>
-
-export function useChecksPanelCommentMutations(model: ChecksPanelCommentMutationsInput) {
-  const {
-    activeWorktree,
-    addPRConversationComment,
-    addPRReviewCommentReply,
-    branch,
-    commentsDisabledReason,
-    commentsRef,
-    confirm,
-    isCurrentAsyncResult,
-    pr,
-    prCacheKey,
-    prNumber,
-    repo,
-    setComments,
-    setPRCommentReaction
-  } = model
+export function useChecksPanelCommentMutations({
+  workspace,
+  panel,
+  commentsRead,
+  review,
+  activeRead,
+  commentResolution
+}: Pick<
+  ChecksPanelGroups,
+  'workspace' | 'panel' | 'commentsRead' | 'review' | 'activeRead' | 'commentResolution'
+>) {
+  const { activeWorktree, branch, repo } = workspace
+  const { confirm } = panel
+  const { commentsRef, setComments } = commentsRead
+  const { addPRConversationComment, addPRReviewCommentReply, setPRCommentReaction } =
+    appStoreActions
+  const { pr, prCacheKey, prNumber } = review
+  const { isCurrentAsyncResult } = activeRead
+  const { commentsDisabledReason } = commentResolution
   const handleAddPRComment = useCallback(
     async (body: string) => {
       if (!repo || !prNumber || !pr?.prRepo) {

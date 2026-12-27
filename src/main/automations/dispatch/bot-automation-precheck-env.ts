@@ -1,7 +1,7 @@
 import type { AutomationBotTarget } from '../../../shared/automations/automation-definition'
 import { ORCA_AGENT_SESSION_ID_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { Bot } from '../../../shared/bot-types'
-import { botHome, type BotHomeOf } from '../../../shared/bots/bot-home-of'
+import { botHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
-import { localBotHomeFilesystem } from '../bot-home'
+import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { BotSlackIcons } from './bot-slack-icon-store'
 import { type BotSlackIconShown, BotSlackIconShownRecords } from './bot-slack-icon-shown'
 

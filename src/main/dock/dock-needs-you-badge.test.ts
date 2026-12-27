@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bots/bot-items-input'
-import { BotItemsStore } from '../bots/bot-items-store'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { BotItemBotActor, BotItemOwnerActor } from '../bots/items/bot-items-input'
+import { BotItemsStore } from '../bots/items/bot-items-store'
 import { DockNeedsYouBadge, type DockNeedsYouChange } from './dock-needs-you-badge'
 import {
   UnreadDockBadgeCoordinator,

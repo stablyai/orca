@@ -2,7 +2,7 @@ import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import type { Context } from 'hono'
 import { RelayAssignmentRowBusyError } from '../assignment/assignment-locks.js'
 import { ReservePaceError } from '../assignment/reserve-placement/reserve-assignment.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import type { AssignmentAdmissionLane } from '../observability/relay-observability.js'
 import { logAssignmentRejection } from './assignment-rejection-log.js'
 import {
@@ -30,7 +30,9 @@ export function rejectFailedAssignment(
   const { lane, hinted, relayHostId, targetRegion } = ask
   if (error instanceof ReservePaceError) {
     operations.recordRegionSelection?.({ targetRegion, fallback: false })
-    operations.recordAssignmentUnavailable?.(error.drained ? 'reserve-paced-drained' : 'reserve-paced')
+    operations.recordAssignmentUnavailable?.(
+      error.drained ? 'reserve-paced-drained' : 'reserve-paced'
+    )
     context.header('Retry-After', String(error.retryAfterSeconds))
     return context.json({ error: 'assignment_temporarily_unavailable' }, 503)
   }

@@ -11,7 +11,10 @@ import {
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getWorkspaceJiraIssueKey } from '../../../../../../shared/jira/jira-review-title'
 import { useCallback } from 'react'
-import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
+import {
+  resolveWorktreeGitCopyNow,
+  useWorktreeGitCopyHostId
+} from '@/lib/workspace/ownership/worktree-git-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   cancelRuntimeGeneratePullRequestFields,
@@ -66,11 +69,14 @@ export function useSourceControlPullRequestGeneration({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
+  // A folder section names its host; only the active panel needs the selected copy.
+  const selectedHostId = useWorktreeGitCopyHostId(scope ? null : activeWorktreeId)
   const activePullRequestGenerationKey = getPullRequestGenerationRecordKey({
     worktreeId: activeWorktreeId,
     worktreePath,
     repoId: activeRepo?.id,
-    branch: branchName
+    branch: branchName,
+    ownerHostId: scope?.executionHostId ?? selectedHostId
   })
   // Select only this owner's record so another worktree's generation cannot re-render this panel.
   const activePullRequestGenerationRecordCandidate = useSourceControlState((s) =>

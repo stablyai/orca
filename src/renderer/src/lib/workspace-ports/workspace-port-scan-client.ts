@@ -165,7 +165,8 @@ function isMethodNotFound(error: unknown): boolean {
 
 /** Ask the owning endpoint for this execution host; older servers scan only themselves and would falsely report server ports for SSH workspaces. */
 export async function scanWorkspacePortsOnExecutionHost(
-  host: HostScopedPortHost
+  host: HostScopedPortHost,
+  options: { background?: boolean } = {}
 ): Promise<WorkspacePortHostScanResult> {
   const { target } = host.route
   if (
@@ -183,7 +184,7 @@ export async function scanWorkspacePortsOnExecutionHost(
       host.route,
       'workspacePorts.scanHost',
       { worktree: toRuntimeWorktreeSelector(host.worktreeId) },
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
+      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: options.background }
     )
   } catch (error) {
     if (isMethodNotFound(error)) {

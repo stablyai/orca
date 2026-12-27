@@ -229,7 +229,12 @@ function resolveMemoizedStatus(
     const ownedFlags = createAgentPaneActivityFlags()
     const now = Date.now()
     for (const { entry, state } of agents ?? []) {
-      if (state === entry.state && !entry.restoredUnconfirmed && isAgentStatusFresh(entry, now)) {
+      if (
+        state === entry.state &&
+        !entry.restoredUnconfirmed &&
+        !entry.paneSleep &&
+        isAgentStatusFresh(entry, now)
+      ) {
         applyAgentPaneActivityFlags(ownedFlags, entry)
       }
     }

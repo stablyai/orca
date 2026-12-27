@@ -1,4 +1,10 @@
-import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import {
+  isProvenProcessExit,
+  resolveUnreportedExitCause,
+  UNVERIFIED_PROCESS_EXIT_CODE,
+  type TerminalExitCause
+} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import type { DaemonPtyCheckpointScheduler } from '../checkpointing/daemon-pty-checkpoint-scheduler'
@@ -17,7 +23,7 @@ import type { DaemonPtyProducers } from './daemon-pty-producers'
 import type { DaemonPtySessions } from './daemon-pty-sessions'
 
 type SessionExitsParts = {
-  historyManager: Pick<HistoryManager, 'closeSession'> | null
+  historyManager: Pick<HistoryManager, 'closeSession' | 'suspendSession'> | null
   sessions: DaemonPtySessions
   scheduler: Pick<DaemonPtyCheckpointScheduler, 'forget' | 'reset'>
   coldRestores: Pick<DaemonPtyColdRestores, 'dropPayload' | 'dropUnlessAsleep'>
@@ -26,6 +32,17 @@ type SessionExitsParts = {
   recovery: Pick<DaemonPtyDaemonRecovery, 'clearSessionAwaitingRecovery' | 'reset'>
   events: Pick<DaemonPtyEventSubscriptions, 'eachExitListener'>
   readRunningWslDistros: ReadRunningWslDistros | undefined
+  /** Undefined where the host cannot be asked whether it is going down. */
+  readHostStopping: (() => Promise<boolean>) | undefined
+}
+
+function isUnrequestedExit({ code, cause }: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
+  return isProvenProcessExit(code) && cause?.kind !== 'operator_close'
+}
+
+function isCleanExit({ code, cause }: Omit<DaemonPtyRouterExitEvent, 'id'>): boolean {
+  const reported = cause ?? resolveUnreportedExitCause(code)
+  return reported.kind === 'exited' && reported.exitCode === 0
 }
 
 /** Settles sessions that ended on their own: state first, then everyone listening. */
@@ -49,7 +66,10 @@ export class DaemonPtySessionExits {
     this.parts.producers.forget(sessionId)
     this.parts.coldRestores.dropUnlessAsleep(sessionId)
     this.parts.scheduler.forget(sessionId)
-    if (this.parts.historyManager && closeHistory) {
+    if (!closeHistory) {
+      // Without its writer, neither a late close nor dispose can mark the history ended.
+      this.parts.historyManager?.suspendSession(sessionId)
+    } else if (this.parts.historyManager) {
       void this.parts.historyManager
         .closeSession(sessionId, exitCode)
         .catch((error) => console.warn('[history] closeSession failed:', sessionId, error))
@@ -79,6 +99,51 @@ export class DaemonPtySessionExits {
     )
   }
 
+  /** A host going down is host loss, not the shell exiting: the pane keeps its tab and history. */
+  finishObservedExit(sessionId: string, exit: Omit<DaemonPtyRouterExitEvent, 'id'>): void {
+    const finish = (hostStopping: boolean): void => {
+      if (!hostStopping) {
+        this.finishExit(sessionId, exit)
+        return
+      }
+      console.info(`[pty] keeping the pane of ${sessionId}: its host is going down`)
+      this.finishExit(sessionId, {
+        code: UNVERIFIED_PROCESS_EXIT_CODE,
+        incarnationId: exit.incarnationId,
+        hostLost: true,
+        hostStopping: true
+      })
+    }
+    if (!isUnrequestedExit(exit)) {
+      finish(false)
+      return
+    }
+    // A clean exit is nearly always the user's own, so it closes at once instead of asking systemd.
+    if (isHostShuttingDown() || isCleanExit(exit) || !this.parts.readHostStopping) {
+      finish(isHostShuttingDown())
+      return
+    }
+    const claimExit = this.holdExit(sessionId, exit)
+    void this.parts.readHostStopping().then((stopping) => {
+      if (claimExit()) {
+        // systemd may tell this server to stop before it answers.
+        finish(stopping || isHostShuttingDown())
+      }
+    })
+  }
+
+  /** Holds an exit while its host is checked; the claim fails once a respawn or another end took over. */
+  private holdExit(sessionId: string, exit: Omit<DaemonPtyRouterExitEvent, 'id'>): () => boolean {
+    this.parts.sessions.undecidedExits.set(sessionId, exit)
+    return () => {
+      const held = this.parts.sessions.undecidedExits.get(sessionId) === exit
+      if (held) {
+        this.parts.sessions.undecidedExits.delete(sessionId)
+      }
+      return held
+    }
+  }
+
   /** A bridge pane whose distro went away is host loss: it keeps its tab and restorable history. */
   async finishWslBridgeExit(
     sessionId: string,
@@ -86,6 +151,7 @@ export class DaemonPtySessionExits {
     wslDistro: string,
     exitAt: number
   ): Promise<void> {
+    const claimExit = this.holdExit(sessionId, exit)
     const verdict = await classifyWslPaneExit(
       wslDistro,
       exitAt,
@@ -103,9 +169,7 @@ export class DaemonPtySessionExits {
       },
       { verdict, code: exit.code, probeMs }
     )
-    // A spawn that replaced this incarnation meanwhile owns the session now.
-    const current = this.parts.sessions.incarnations.get(sessionId)
-    if (current !== undefined && current !== exit.incarnationId) {
+    if (!claimExit()) {
       return
     }
     if (verdict !== 'lost' && verdict !== 'rebooted') {
@@ -123,6 +187,7 @@ export class DaemonPtySessionExits {
     const exits = ids.map((id) => {
       const incarnationId = this.parts.sessions.incarnations.get(id)
       this.parts.sessions.hostLost.add(id)
+      this.parts.sessions.undecidedExits.delete(id)
       this.clearExitedSessionState(id, -1, incarnationId, { closeHistory: false })
       return createPtyExitPayload(id, { code: -1, incarnationId, hostLost: true })
     })
@@ -162,6 +227,7 @@ export class DaemonPtySessionExits {
         ...exit
       })
       this.parts.sessions.incarnations.delete(id)
+      this.parts.sessions.undecidedExits.delete(id)
       // Restart teardown clears activeSessionIds up front, so isolate each listener to notify remaining panes.
       this.parts.events.eachExitListener((listener) => {
         if (!exit.replacedByRestart) {

@@ -1,7 +1,6 @@
 // Window-only: generate avatar options with a local image-capable agent. Desktop only, so no
 // paired client or runtime RPC reaches this; the picked image saves through the normal upload.
-import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
+import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-group'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
@@ -38,7 +37,7 @@ const SIGNED_OUT_REFRESH_MIN_MS = 2_000
 
 export function registerAvatarGenerationHandlers(
   agentEnvironment: () => CommitMessageAgentEnvironmentResolvers | undefined,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar
 ): void {
   const runs = new Map<string, AbortController>()
   let cached: {
@@ -85,12 +84,6 @@ export function registerAvatarGenerationHandlers(
     return cached.value
   }
 
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('avatarGeneration:capability')
-    ipcMain.removeHandler('avatarGeneration:antigravitySignIn')
-    ipcMain.removeHandler('avatarGeneration:generate')
-    ipcMain.removeHandler('avatarGeneration:cancel')
-  }
   ipc.handle('avatarGeneration:capability', () =>
     capability(true).catch((error: unknown) => {
       console.error('[avatar-generation] Capability probe failed:', error)

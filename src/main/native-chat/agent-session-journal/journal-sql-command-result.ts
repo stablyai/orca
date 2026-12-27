@@ -21,6 +21,7 @@ import {
   readJournalDomainWaitingCardCount
 } from './queued-messages/journal-domain-queue-revision'
 
+const contextChanges = new Set(['context-clear', 'context-rewind', 'epoch-replace', 'rewind-cut'])
 export function finishJournalSqlCommand(
   db: Database.Database,
   stateDirectory: string,
@@ -35,6 +36,15 @@ export function finishJournalSqlCommand(
   invalidatedItemIds: string[] = []
 ): JournalWriterCommit {
   const physicalEpoch = coordinates.at(-1)?.epoch ?? command.target.epoch
+  if (coordinates.length && contextChanges.has(command.operation.kind)) {
+    // A rewind keeps its physical epoch. The last helper in each chain is its primary spawn.
+    const scope = [command.target.sessionId, physicalEpoch]
+    db.prepare(`DELETE FROM journal_settlements WHERE session_id=? AND epoch=? AND settlement_id GLOB 'codex-helper-ancestry:*'
+      AND (?='context-clear' OR json_extract(substr(settlement_id,instr(settlement_id,'[')),'$[#-1]') NOT IN (
+        SELECT coalesce(json_extract(child.value,'$.id'),'') FROM journal_items j INDEXED BY journal_items_kind,
+        json_each(j.payload_json,'$.body.codexSpawnedHelpers') child WHERE j.hidden=0 AND j.root=1 AND j.kind='turn'
+        AND j.session_id=? AND j.epoch=?))`).run(...scope, command.operation.kind, ...scope)
+  }
   const cursor =
     result.publicCursor ??
     (result.cursor.epoch !== physicalEpoch

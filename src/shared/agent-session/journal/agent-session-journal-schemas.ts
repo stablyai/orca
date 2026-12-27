@@ -13,7 +13,7 @@ import { AgentSessionContextUsageSchema } from '../conversation-context/agent-se
 import { AgentJournalThreadGoalStateSchema } from './agent-session-journal-thread-goal-schema'
 import { AgentSessionFailureFactSchema } from '../failures/agent-session-failure-fact-schema'
 import { knownTags, openDiscriminatedUnion } from './agent-session-journal-open-union'
-import { SubagentEntry } from './agent-session-journal-subagent-schema'
+import { CodexSpawn, SubagentEntry } from './agent-session-journal-subagent-schema'
 import * as StatusRowSchemas from './agent-session-status-row-schemas'
 import {
   AgentJournalApprovalMatchedAskRuleSchema as ApprovalMatchedAskRule,
@@ -58,6 +58,7 @@ const Block = openDiscriminatedUnion(
     z.object({
       type: z.literal('tool-result'),
       output: z.string(),
+      incompletePrEvidence: z.literal(true).optional(),
       isError: z.boolean().optional()
     }),
     z.object({
@@ -174,6 +175,8 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     // Open like `state`: an ending a newer build writes reads as the `state` beside it.
     endedAs: z.string().min(1).optional(),
     output: BoundedPayload.optional(),
+    incompletePrEvidence: z.literal(true).optional(),
+    verifiedPushEdges: z.literal(true).optional(),
     mcpApp: JournalMcpApp.optional(),
     editPatch: EditPatch.optional()
   }),
@@ -242,9 +245,12 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     kind: z.literal('turn'),
     ...TurnLifecycleFields,
     steered: z.literal(true).optional(),
+    endInferred: z.literal(true).optional(),
     contextUsage: AgentSessionContextUsageSchema.optional(),
     providerTurnId: z.string().min(1).optional(),
-    originTurnItemId: z.string().min(1).optional()
+    codexSpawnedHelpers: z.array(CodexSpawn).optional(),
+    originTurnItemId: z.string().min(1).optional(),
+    answeredTurnItemIds: z.array(z.string().min(1)).optional()
   }),
   ...BOT_JOURNAL_ITEM_BODIES
 ])

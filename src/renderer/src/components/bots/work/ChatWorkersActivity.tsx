@@ -9,7 +9,7 @@ import {
   type OrchestrationSessionWorker
 } from '../../../../../shared/orchestration-session-workers'
 import { ActivitySection, workersHeading } from './ActivitySection'
-import { WorkerActivityRow } from '../WorkerActivityRow'
+import { WorkerActivityRow } from './WorkerActivityRow'
 
 /** The focused chat's workers: open ones (counted only while working), then those that ended; all under "Workers" once none is open. */
 export function ChatWorkersActivity(): React.JSX.Element | null {

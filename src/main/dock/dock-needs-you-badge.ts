@@ -1,4 +1,4 @@
-import type { BotNeedsYouCounts } from '../../shared/bots/bot-change-scope'
+import type { BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
 
 // setTimeout's longest delay. A snooze past that waits again from the next wake.
 const MAX_TIMER_MS = 2 ** 31 - 1

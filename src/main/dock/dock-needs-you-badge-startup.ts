@@ -1,5 +1,5 @@
-import type { RuntimeClientEvent } from '../../shared/remote-runtime/session-graph/runtime-client-events'
-import { mainProcessState as state } from '../startup/main-process-state'
+import type { BotNeedsYouCounts } from '#shared/bots/core/bot-change-scope'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import { DockNeedsYouBadge, type DockNeedsYouChange } from './dock-needs-you-badge'
 import { setDockNeedsYouBadgeStop } from './dock-needs-you-badge-handle'
 import {
@@ -20,16 +20,39 @@ function supportsDockBadge(): boolean {
   return process.platform === 'darwin' || process.platform === 'linux'
 }
 
+type DockNeedsYouBadgeRuntime = {
+  readonly botItems: {
+    needsYouCounts: (now: number) => Promise<BotNeedsYouCounts | null>
+  }
+  readonly bots: {
+    list: () => readonly { id: string }[]
+  }
+  onClientEvent: (
+    listener: (event: RuntimeClientEvent) => void,
+    options?: { consumesTerminalSideEffects?: boolean }
+  ) => () => void
+  onBotsWritten: (listener: () => void) => () => void
+}
+
+type DockNeedsYouBadgeSettings = {
+  getSettings: () => { readonly notifications?: { readonly dockUnreadBadge?: boolean } }
+  onSettingsChanged: (listener: (updates: { notifications?: unknown }) => void) => () => void
+}
+
+type StartDockNeedsYouBadgeDeps = {
+  readonly runtime: DockNeedsYouBadgeRuntime | null
+  readonly settings: DockNeedsYouBadgeSettings | null
+}
+
 /**
  * Counts non-snoozed Needs you items into the Dock badge while notifications.dockUnreadBadge is on.
  * Desktop only: serve has no Dock icon, and Windows has no badge to write.
  */
-export function startDockNeedsYouBadge(): void {
+export function startDockNeedsYouBadge(deps: StartDockNeedsYouBadgeDeps): void {
   if (badge || !supportsDockBadge()) {
     return
   }
-  const runtime = state.core.runtime
-  const settings = state.nativeSettings
+  const { runtime, settings } = deps
   if (!runtime || !settings) {
     return
   }

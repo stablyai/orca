@@ -45,7 +45,7 @@ describe('moving a pane to a new tab', () => {
   it('moves the leaf and its binding in one write and re-keys pane-keyed records', async () => {
     const store = openStore(newDataFile())
     await seedSplitSource(store)
-    store.setWorkspaceSession({
+    store.parts.sessionSnapshots.setWorkspaceSession({
       ...store.getWorkspaceSession(),
       sleepingAgentSessionsByPaneKey: { [FROM]: sleeping(FROM, SOURCE) }
     })
@@ -56,7 +56,7 @@ describe('moving a pane to a new tab', () => {
     })
 
     await expect(
-      store.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
+      store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
     ).resolves.toEqual({ status: 'moved', ptyId: 'pty-agent' })
 
     const session = store.getWorkspaceSession()
@@ -95,16 +95,23 @@ describe('moving an SSH pane held by both partitions', () => {
     const hostId = toSshExecutionHostId('ssh-1')
     await seedSplitSource(store, hostId)
     const relay = { worktreeId: WT, leafId: MOVED, ptyId: 'pty-agent', incarnationId: 'inc-1' }
-    await store.persistPtyBinding({ ...relay, tabId: SOURCE, origin: 'relay_reattach' })
-    await store.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
+    await store.parts.ptyBindings.persistPtyBinding({
+      ...relay,
+      tabId: SOURCE,
+      origin: 'relay_reattach'
+    })
+    await store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
     expect(
-      await store.persistPtyBinding({ ...relay, tabId: TARGET, origin: 'reattach' }, hostId)
+      await store.parts.ptyBindings.persistPtyBinding(
+        { ...relay, tabId: TARGET, origin: 'reattach' },
+        hostId
+      )
     ).toBe(true)
     store.flush()
 
     const restarted = openStore(dataFile)
     expect(
-      await restarted.persistPtyBinding({
+      await restarted.parts.ptyBindings.persistPtyBinding({
         ...relay,
         tabId: TARGET,
         origin: 'relay_reattach',
@@ -131,8 +138,8 @@ describe('STA-9259 move sequence', () => {
     await seedSplitSource(store)
     const preMoveRendererSnapshot = structuredClone(store.getWorkspaceSession())
 
-    await store.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
-    const reattached = await store.persistPtyBinding({
+    await store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...moveRequest, ptyId: 'pty-agent' })
+    const reattached = await store.parts.ptyBindings.persistPtyBinding({
       worktreeId: WT,
       tabId: TARGET,
       leafId: MOVED,
@@ -143,7 +150,7 @@ describe('STA-9259 move sequence', () => {
     })
     expect(reattached).toBe(true)
     // A pre-move renderer snapshot must not resurrect source membership.
-    store.setWorkspaceSession(preMoveRendererSnapshot)
+    store.parts.sessionSnapshots.setWorkspaceSession(preMoveRendererSnapshot)
     expect(ownersOf(store.getWorkspaceSession(), 'pty-agent')).toEqual([TO])
     expect(tabsHoldingLeaf(store.getWorkspaceSession(), MOVED)).toEqual([TARGET])
 

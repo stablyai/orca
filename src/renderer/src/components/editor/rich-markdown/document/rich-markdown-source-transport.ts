@@ -15,6 +15,15 @@ const TRANSPORT_BODY_PATTERN =
   /^ORCA_RICH_MD:[a-f0-9]{32}:(?:literal|inline-html|block-html|document-link|html-superscript-link):/
 const LEGACY_PREFIXES = ['ORCA_RAW_HTML_INLINE:', 'ORCA_RAW_HTML_BLOCK:', 'ORCA_DOC_LINK:'] as const
 
+// encodeURIComponent keeps `_`, `*` and `~`, so emphasis opened before an envelope could close
+// inside it. decodeURIComponent reads both spellings.
+function encodeEnvelopeBody(value: string): string {
+  return encodeURIComponent(value)
+    .replaceAll('_', '%5F')
+    .replaceAll('*', '%2A')
+    .replaceAll('~', '%7E')
+}
+
 export function skipInlineTransportStartScan(): number {
   // Marked already stops text at `[`, so inline envelopes need no suffix scan.
   return -1
@@ -40,12 +49,15 @@ export function isReservedRichMarkdownTransportBody(value: string): boolean {
 export type RichMarkdownEditorCodec = {
   transport: RichMarkdownSourceTransport
   marked: typeof marked
+  /** Set per loaded document; its re-parses must reuse it, or the source merge sees another document. */
+  allowTagsInDetailsCode: boolean
 }
 
 export function createRichMarkdownEditorCodec(key = createCodecKey()): RichMarkdownEditorCodec {
   return {
     transport: createRichMarkdownSourceTransport(key),
-    marked: createTiptapMarkedFacade()
+    marked: createTiptapMarkedFacade(),
+    allowTagsInDetailsCode: true
   }
 }
 
@@ -60,7 +72,7 @@ export function createRichMarkdownSourceTransport(key: string): RichMarkdownSour
     key,
     authoredPrefix,
     startFor,
-    create: (kind, value) => `${startFor(kind)}${encodeURIComponent(value)}${TRANSPORT_SUFFIX}`,
+    create: (kind, value) => `${startFor(kind)}${encodeEnvelopeBody(value)}${TRANSPORT_SUFFIX}`,
     match: (source, kind) => {
       const prefix = startFor(kind)
       if (!source.startsWith(prefix)) {

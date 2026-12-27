@@ -11,19 +11,22 @@ export function refuseCloseOfHeldTerminal(
   db: OrchestrationDb,
   dispatchId: string
 ): WorkerStopReceipt | null {
-  const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
   const kept = isUserKeptWorkerTerminalOwner(db, dispatchId)
   if (resource?.ownership_state === 'owned' && !kept) {
     return null
   }
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker && worker.state !== 'stopping') {
     return settledByExitReceipt(dispatchId, worker, 'none')
   }
   const held = kept ? 'retained' : (resource?.ownership_state ?? 'unproven')
   return unknownReceipt(
     dispatchId,
-    db.markWorkerStopUnknown(dispatchId, `The worker terminal is ${held}; no terminal was closed.`),
+    db.workerStops.markWorkerStopUnknown(
+      dispatchId,
+      `The worker terminal is ${held}; no terminal was closed.`
+    ),
     'none'
   )
 }
@@ -44,7 +47,7 @@ export function settleStopAfterClose(
   dispatchId: string,
   closed: { close: RuntimeTerminalClose } | { error: string }
 ): WorkerStopReceipt | null {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   // A concurrent process exit already proves and settles stop; do not re-settle or report uncertainty.
   if (worker?.state === 'stopped') {
     return null
@@ -56,7 +59,7 @@ export function settleStopAfterClose(
   if ('error' in closed) {
     return unknownReceipt(
       dispatchId,
-      db.markWorkerStopUnknown(dispatchId, closed.error),
+      db.workerStops.markWorkerStopUnknown(dispatchId, closed.error),
       processAction
     )
   }
@@ -64,11 +67,11 @@ export function settleStopAfterClose(
     // Tab retirement alone does not prove the agent stopped.
     return unknownReceipt(
       dispatchId,
-      db.markWorkerStopUnknown(dispatchId, describeUnconfirmedAgentStop(closed.close)),
+      db.workerStops.markWorkerStopUnknown(dispatchId, describeUnconfirmedAgentStop(closed.close)),
       processAction
     )
   }
-  const settled = db.settleWorkerStop(dispatchId, {
+  const settled = db.workerStops.settleWorkerStop(dispatchId, {
     error: describeUnconfirmedAgentStop(closed.close),
     processExited: true
   })
@@ -88,12 +91,12 @@ export function federatedUnprovenStopReceipt(
   const processKilled =
     typeof close === 'object' && close !== null && 'ptyKilled' in close && close.ptyKilled === true
   if (remote.state === 'stop_unknown' && processKilled) {
-    const worker = db.reconcileFederatedWorkerStop(dispatchId, { reason })
+    const worker = db.workerStops.reconcileFederatedWorkerStop(dispatchId, { reason })
     return settledByExitReceipt(dispatchId, worker, remote.processAction)
   }
   return unknownReceipt(
     dispatchId,
-    db.markWorkerStopUnknown(dispatchId, reason),
+    db.workerStops.markWorkerStopUnknown(dispatchId, reason),
     remote.processAction
   )
 }

@@ -1,3 +1,4 @@
+import { snapshotCodexViewedImage } from '../items/codex-viewed-image-snapshot'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import type { CodexAppServerConnectionHandlers } from '../../app-server/codex-app-server-connection-types'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
@@ -50,6 +51,11 @@ export function codexAcquisitionNotificationHandler(input: {
         input.acquisition.appliedSettings.observe(settings)
       }
     }
+    const preparation =
+      // A replayed view happened earlier, so its file may hold another picture by now.
+      observedAt === undefined || replayedAtReceipt
+        ? null
+        : snapshotCodexViewedImage(input.sessionId, method, params, observedAt)
     input.deliver(
       input.acquisition,
       input.sessionId,
@@ -60,7 +66,8 @@ export function codexAcquisitionNotificationHandler(input: {
           params,
           observedAt,
           dispatchSequenceAtReceipt,
-          replayedAtReceipt
+          replayedAtReceipt,
+          preparation
         ),
       Buffer.byteLength(JSON.stringify(params ?? null), 'utf8')
     )

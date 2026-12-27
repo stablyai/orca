@@ -236,6 +236,18 @@ export function isMergedImplicitPR(
   return typeof linkedPRNumber !== 'number' && mapPRState(data.state, data.isDraft) === 'merged'
 }
 
+/** With a repository unread, the remembered PR may still be open there. */
+export function isSettledPROtherThanRemembered(
+  data: PullRequestLookupData,
+  rememberedPRNumber?: number | null
+): boolean {
+  return (
+    typeof rememberedPRNumber === 'number' &&
+    data.number !== rememberedPRNumber &&
+    mapPRState(data.state) !== 'open'
+  )
+}
+
 export function shouldHideMergedImplicitPR(
   data: PullRequestLookupData | null,
   linkedPRNumber: number | null | undefined,

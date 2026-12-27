@@ -95,7 +95,7 @@ beforeEach(() => {
   mocks.prepareCheckout
     .mockReset()
     .mockImplementation(async (repo, path, _base, reason, _options, _barrier, operation) => {
-      operation?.setDiscard((options) => mocks.discard(repo, path, options, reason, null))
+      operation?.setDiscard((options: unknown) => mocks.discard(repo, path, options, reason, null))
     })
   mocks.refreshTip.mockReset().mockResolvedValue(undefined)
   mocks.finalize.mockReset().mockResolvedValue({})

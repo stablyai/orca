@@ -1,5 +1,6 @@
 import { isWindowsAbsolutePathLike } from '../../file-access/cross-platform-path'
 import {
+  fileLinkFragmentIndex,
   isBareFileLinkLocation,
   parseFileLinkLocation,
   type LineHashLocation
@@ -63,7 +64,7 @@ export function parseNativeChatLineFragment(hash: string): LineHashLocation | nu
 }
 
 function stripQueryAndHash(value: string): { pathText: string; hash: string } {
-  const hashIndex = value.indexOf('#')
+  const hashIndex = fileLinkFragmentIndex(value)
   const queryIndex = value.indexOf('?')
   const suffixIndex =
     hashIndex === -1 ? queryIndex : queryIndex === -1 ? hashIndex : Math.min(hashIndex, queryIndex)
@@ -139,13 +140,14 @@ export function routeNativeChatHref(href: string | null | undefined): NativeChat
     return toFileRoute(pathText, url.hash.slice(1))
   }
   const { pathText, hash } = stripQueryAndHash(trimmed)
+  const decodedPathText = decodeURIComponentOrOriginal(pathText)
   if (
     SCHEME_PATTERN.test(pathText) &&
-    !isWindowsAbsolutePathLike(pathText) &&
+    // markdown-it writes `C:\a.png` as `C:%5Ca.png`.
+    !isWindowsAbsolutePathLike(decodedPathText) &&
     !isBareFileLinkLocation(pathText)
   ) {
     return { kind: 'none' }
   }
-  const decodedPathText = decodeURIComponentOrOriginal(pathText)
   return decodedPathText ? toFileRoute(decodedPathText, hash) : { kind: 'none' }
 }

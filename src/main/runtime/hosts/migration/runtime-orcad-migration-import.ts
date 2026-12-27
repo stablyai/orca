@@ -14,6 +14,10 @@ import type {
   OrcadMigrationBlobChunkResult,
   OrcadMigrationBlobDescriptor
 } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+import type {
+  OrcadStayedTabsRequest,
+  OrcadStayedTabsImportResult
+} from '../../../../shared/orcad-migration/orcad-stayed-tabs-import'
 import {
   abortStagedOrcadMigrationCatalogByReferenceDurably,
   abortStagedOrcadMigrationCatalogDurably,
@@ -21,22 +25,17 @@ import {
   getOrcadMigrationCatalogState,
   stageOrcadMigrationCatalogDurably
 } from './orcad-migration-catalog-import'
-import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeStore, RuntimeStoreParts } from '../../construction/runtime-store-contract'
 
-type MigrationStoreKey =
-  | 'stageOrcadMigrationCatalog'
-  | 'commitStagedOrcadMigrationCatalog'
-  | 'stageOrcadMigrationSnapshotChunk'
-  | 'stageOrcadMigrationBlobChunk'
-  | 'abortStagedOrcadMigrationCatalog'
-  | 'abortStagedOrcadMigrationCatalogByReference'
-  | 'getOrcadMigrationCatalogState'
-  | 'flushPendingOrThrowAsync'
+type MigrationImport = NonNullable<RuntimeStoreParts['orcadCatalogImports']>
 
 export type RuntimeOrcadMigrationImportHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   catalogCommitted(): void
+  /** Throws for a workspace this host does not list. */
+  resolveWorkspace(worktreeId: string): Promise<{ id: string }>
+  tabsImported(worktreeId: string): void
   hasLiveShells(worktreeId: string): boolean
   canListProcesses(): boolean
   refreshTerminalInventory(): Promise<unknown>
@@ -54,7 +53,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogState> {
     return stageOrcadMigrationCatalogDurably({
-      store: this.requireMigrationStore('stageOrcadMigrationCatalog', 'flushPendingOrThrowAsync'),
+      store: this.requireMigrationStore('stageOrcadMigrationCatalog'),
       manifest,
       signal: options.signal
     })
@@ -68,10 +67,7 @@ export class RuntimeOrcadMigrationImport {
     } = {}
   ): Promise<OrcadMigrationCatalogState> {
     return commitStagedOrcadMigrationCatalogDurably({
-      store: this.requireMigrationStore(
-        'commitStagedOrcadMigrationCatalog',
-        'flushPendingOrThrowAsync'
-      ),
+      store: this.requireMigrationStore('commitStagedOrcadMigrationCatalog'),
       manifest,
       signal: options.signal,
       expectedBlobs: options.expectedBlobs,
@@ -86,15 +82,36 @@ export class RuntimeOrcadMigrationImport {
     request: OrcadMigrationSnapshotChunkRequest
   ): OrcadMigrationSnapshotChunkResult {
     // SAFETY: The virtual Store may differ from the checked Store; preserve its native failure.
-    return this.requireMigrationStore('stageOrcadMigrationSnapshotChunk')
+    return this.requireMigrationStore('stageOrcadMigrationSnapshotChunk').parts.orcadCatalogImports!
       .stageOrcadMigrationSnapshotChunk!(request)
   }
 
   stageBlobChunk(request: OrcadMigrationBlobChunkRequest): OrcadMigrationBlobChunkResult {
     // SAFETY: The virtual Store may differ from the checked Store; preserve its native failure.
-    return this.requireMigrationStore('stageOrcadMigrationBlobChunk').stageOrcadMigrationBlobChunk!(
-      request
-    )
+    return this.requireMigrationStore('stageOrcadMigrationBlobChunk').parts.orcadCatalogImports!
+      .stageOrcadMigrationBlobChunk!(request)
+  }
+
+  async importStayedTabs(
+    request: OrcadStayedTabsRequest,
+    options: { signal?: AbortSignal } = {}
+  ): Promise<OrcadStayedTabsImportResult> {
+    await this.host.resolveWorkspace(request.worktreeId)
+    const store = this.host.requireStore()
+    const stayedTabs = store.parts.orcadStayedTabs
+    if (!stayedTabs?.importStayedTabs) {
+      throw new Error('runtime_unavailable')
+    }
+    const result = stayedTabs.importStayedTabs(request)
+    if (result.state === 'imported') {
+      this.host.tabsImported(request.worktreeId)
+    }
+    // A repeat too: it may follow an import whose flush failed.
+    await store.flushPendingOrThrowAsync({
+      signal: options.signal,
+      drainToStableGeneration: false
+    })
+    return result
   }
 
   async abortCatalog(
@@ -102,10 +119,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogAbortResult> {
     return abortStagedOrcadMigrationCatalogDurably({
-      store: this.requireMigrationStore(
-        'abortStagedOrcadMigrationCatalog',
-        'flushPendingOrThrowAsync'
-      ),
+      store: this.requireMigrationStore('abortStagedOrcadMigrationCatalog'),
       manifest,
       signal: options.signal
     })
@@ -116,10 +130,7 @@ export class RuntimeOrcadMigrationImport {
     options: { signal?: AbortSignal } = {}
   ): Promise<OrcadMigrationCatalogReferenceAbortResult> {
     return abortStagedOrcadMigrationCatalogByReferenceDurably({
-      store: this.requireMigrationStore(
-        'abortStagedOrcadMigrationCatalogByReference',
-        'flushPendingOrThrowAsync'
-      ),
+      store: this.requireMigrationStore('abortStagedOrcadMigrationCatalogByReference'),
       reference,
       signal: options.signal
     })
@@ -138,8 +149,8 @@ export class RuntimeOrcadMigrationImport {
     const store = this.host.getStore()
     // Every daemon start calls this; no pending blobs must cost no inventory.
     if (
-      !store?.installPendingOrcadMigrationReceivedBlobs ||
-      !store.hasPendingOrcadMigrationShellHistory?.()
+      !store?.parts.orcadBlobInstalls?.installPendingOrcadMigrationReceivedBlobs ||
+      !store.parts.orcadBlobInstalls?.hasPendingOrcadMigrationShellHistory?.()
     ) {
       return
     }
@@ -148,7 +159,7 @@ export class RuntimeOrcadMigrationImport {
       console.warn('[orcad-migration] shell history waits: the terminal inventory did not answer')
       return
     }
-    store.installPendingOrcadMigrationReceivedBlobs({
+    store.parts.orcadBlobInstalls.installPendingOrcadMigrationReceivedBlobs({
       worktreeHasLiveShells: this.worktreeHasLiveShells
     })
   }
@@ -156,18 +167,19 @@ export class RuntimeOrcadMigrationImport {
   /** A worktree's last shell may just have ended, freeing its history to be installed. */
   installDeferredShellHistory(worktreeId: string): void {
     try {
-      this.host.getStore()?.installDeferredOrcadMigrationShellHistory?.(worktreeId, {
-        worktreeHasLiveShells: this.worktreeHasLiveShells
-      })
+      this.host
+        .getStore()
+        ?.parts.orcadBlobInstalls?.installDeferredOrcadMigrationShellHistory?.(worktreeId, {
+          worktreeHasLiveShells: this.worktreeHasLiveShells
+        })
     } catch (error) {
       console.error('[orcad-migration] installing deferred shell history failed:', error)
     }
   }
 
   // Check the captured Store, not a potentially different virtual return.
-  private requireMigrationStore(...methods: MigrationStoreKey[]): RuntimeStore {
-    const store = this.host.getStore()
-    if (!store || methods.some((method) => typeof store[method] !== 'function')) {
+  private requireMigrationStore(method: keyof MigrationImport): RuntimeStore {
+    if (typeof this.host.getStore()?.parts.orcadCatalogImports?.[method] !== 'function') {
       throw new Error('runtime_unavailable')
     }
     return this.host.requireStore()

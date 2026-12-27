@@ -8,8 +8,8 @@ import { translate } from '@/i18n/i18n'
 import {
   terminalUrlHovers,
   type TerminalUrlHandlers
-} from '../../components/terminal-pane/links/http/terminal-url-hover'
-import { createWrappedTerminalHttpLinkProvider } from '../../components/terminal-pane/links/http/wrapped-terminal-http-link-provider'
+} from '@/lib/pane-manager/terminal-links/terminal-url-hover'
+import { createWrappedTerminalHttpLinkProvider } from '@/lib/pane-manager/terminal-links/wrapped-terminal-http-link-provider'
 import { TERMINAL_HTTP_URL_REGEX } from '../../../../shared/terminal/links/terminal-http-url-extraction'
 import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { DragReorderCallbacks, DragReorderState } from './pane-layout/pane-drag-reorder'

@@ -5,7 +5,7 @@ import {
   type BotChatTreeChat,
   type BotChatTreeRead,
   type BotChatTreeWorker
-} from '../../../../src/shared/bots/bot-chat-tree'
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatTreeCursor,
   mergeShownFinished

@@ -12,8 +12,10 @@ import { journalSubmissionSelected } from '../submissions/journal-submission-sel
 import { journalPendingSubmissionResolutions } from '../submissions/journal-pending-submission-recovery'
 import {
   isUnansweredHandedOverSubmission,
+  STOP_WITHDRAWAL,
   unsentSendKeptAsCard
 } from '../queued-messages/journal-unsent-send-hold'
+import { readJournalDomainUserStopInForce } from '../queued-messages/journal-domain-queue-reads'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from '../projection/journal-dispatch-doubt-reasons'
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import {
@@ -185,13 +187,17 @@ function holdUnsent(
     .get(target.sessionId, target.epoch)
   let position = Math.min(0, Number(first?.position ?? 0)) - batch.length
   const returned = hold.cause === 'chatClosed' ? hold.returned : undefined
-  const rejection =
+  const held =
     returned ??
     agentSessionFailureWords(agentSessionFailureFact(hold.cause), {
       surface: 'rejection'
     })
+  // A send the person stopped before Orca quit stays stopped: no card brings it back.
+  const stop = hold.cause === 'hostRestarted' ? readJournalDomainUserStopInForce(db, target) : null
   const failures: unknown[] = []
-  for (const { submission } of batch) {
+  for (const { submission, attemptSequence } of batch) {
+    const stopped = stop !== null && stop.sequence > attemptSequence
+    const rejection = stopped ? STOP_WITHDRAWAL : held
     const restoreUnsentEvents = checkpointJournalRequestEvents(db)
     db.exec('SAVEPOINT journal_unsent_send')
     try {
@@ -218,6 +224,9 @@ function holdUnsent(
             },
             rawBody
           )
+      if (stopped) {
+        body = null
+      }
       const step = journalDomainInputCommit(result.cursor, undefined)
       const existingCard =
         body !== null && journalDomainQueueRow(db, target, submission.clientMessageId)

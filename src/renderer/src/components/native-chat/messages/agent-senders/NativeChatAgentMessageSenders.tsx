@@ -11,7 +11,7 @@ import {
   isBotItemMailSource,
   type BotItemOwner
 } from '../../../../../../shared/bots/items/bot-item-owner'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import {
   NATIVE_CHAT_INLINE_CHIP,
   NATIVE_CHAT_INLINE_NAME,
@@ -25,7 +25,7 @@ import type {
 import {
   unnamedSenderLabel,
   useAgentMessageSenderName
-} from './native-chat-agent-message-sender-label'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { useAgentMessageSenderOpens } from './native-chat-agent-message-sender-view'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
