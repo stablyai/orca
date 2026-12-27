@@ -6,6 +6,7 @@ import {
   refreshNativeChatPickerUses
 } from '@/components/native-chat/composer/pickers/native-chat-picker-uses-client'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   DEFAULT_NATIVE_CHAT_PICKER_MOST_USED,
@@ -19,12 +20,10 @@ import { NumberField, SettingsRow, SettingsSwitchRow } from '../form-controls/Se
 
 export function ChatPickerMostUsedSetting({
   settings,
-  updateSettings,
   title,
   description
 }: {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
   title: string
   description: string
 }): React.JSX.Element {
@@ -44,6 +43,18 @@ export function ChatPickerMostUsedSetting({
       closed = true
     }
   }, [enabled])
+
+  // A paired browser's change needs the computer's answer.
+  const save = async (updates: Partial<GlobalSettings>): Promise<void> => {
+    try {
+      await appStoreActions.updateSettingsOrThrow(updates)
+    } catch (error) {
+      toast.error(
+        t('components.settings.nativeChat.mostUsedSaveFailed', "Couldn't save this setting"),
+        { description: errorMessage(error) }
+      )
+    }
+  }
 
   const clear = async (): Promise<void> => {
     setClearing(true)
@@ -67,7 +78,7 @@ export function ChatPickerMostUsedSetting({
         description={description}
         checked={enabled}
         ariaLabel={title}
-        onChange={() => updateSettings({ nativeChatPickerMostUsed: !enabled })}
+        onChange={() => void save({ nativeChatPickerMostUsed: !enabled })}
       />
       {enabled || hasCounts ? (
         <div className="ml-2 border-l border-border/60 pl-4">
@@ -83,7 +94,7 @@ export function ChatPickerMostUsedSetting({
               min={MIN_NATIVE_CHAT_PICKER_MOST_USED}
               max={MAX_NATIVE_CHAT_PICKER_MOST_USED}
               integer
-              onChange={(count) => updateSettings({ nativeChatPickerMostUsedCount: count })}
+              onChange={(count) => void save({ nativeChatPickerMostUsedCount: count })}
             />
           ) : null}
           <SettingsRow
