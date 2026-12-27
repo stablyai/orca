@@ -30713,6 +30713,7 @@
     }
   },
   "runtime": {
+    "writeUnconfirmed": "Non confirmé. Vérifiez si l’opération a abouti avant de réessayer.",
     "health": {
       "local": "Local",
       "available": "Connecté",

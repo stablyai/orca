@@ -18,6 +18,7 @@ import { agentSessionStartRefusalParts } from '../../../../../shared/agent-sessi
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { RuntimeWriteUnconfirmedError } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { useAppStore } from '@/store'
 import { GoogleAccountsNeedHostUpdate } from '../google/set-bot-google'
 import type { AgentSessionRefusalReference } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
@@ -124,7 +125,10 @@ export function botErrorMessage(error: unknown): string {
   if (coded) {
     return coded
   }
-  if (error instanceof GoogleAccountsNeedHostUpdate) {
+  if (
+    error instanceof GoogleAccountsNeedHostUpdate ||
+    error instanceof RuntimeWriteUnconfirmedError
+  ) {
     return error.message
   }
   // Runtime errors carry the controller's code as their message.

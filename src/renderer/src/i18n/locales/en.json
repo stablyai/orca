@@ -30635,6 +30635,7 @@
     "reviewSiblings": "The project’s other repositories reopen at their Windows paths too: {{paths}}."
   },
   "runtime": {
+    "writeUnconfirmed": "Not confirmed. Check whether it went through before trying again.",
     "health": {
       "mixed": "Mixed",
       "local": "Local",

@@ -29919,6 +29919,7 @@
     }
   },
   "runtime": {
+    "writeUnconfirmed": "Onaylanmadı. Yeniden denemeden önce işlemin tamamlanıp tamamlanmadığını kontrol edin.",
     "compat": {
       "clientTooOld": "Bu Orca istemcisi seçilen sunucu için çok eski. Bu bilgisayardaki Orca'yı güncelleyin. İstemci protokolü: {{clientProtocol}}; sunucunun gerektirdiği istemci protokolü: {{requiredProtocol}}.",
       "compatible": "Çalışma zamanı istemcisi ve sunucusu uyumlu.",

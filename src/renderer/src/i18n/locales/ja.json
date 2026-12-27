@@ -30138,6 +30138,7 @@
     }
   },
   "runtime": {
+    "writeUnconfirmed": "確認できませんでした。もう一度試す前に、完了しているか確認してください。",
     "health": {
       "local": "ローカル",
       "available": "接続済み",
