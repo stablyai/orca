@@ -29,6 +29,7 @@ export function createBrowserNetworkTunnelMethods(
       name: 'network.browserTunnel',
       permission: 'host-admin',
       share: 'not-shared',
+      callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
       params: BrowserNetworkTunnelAttachParams,
       handler: async (
         params,

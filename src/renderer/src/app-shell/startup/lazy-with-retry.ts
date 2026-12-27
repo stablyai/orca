@@ -27,6 +27,7 @@ import {
 } from './lazy-chunk-recovery-reload'
 import { waitForWebServer } from './wait-for-web-server'
 import { errorMessage } from '../../../../shared/errors/error-message'
+import { sleep } from '#shared/timers/sleep'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
 
@@ -72,8 +73,6 @@ let reloadRequestsThisDocument = 0
 // Settles once the in-flight request has unwound its guard and budget; a landed reload never settles it.
 let inFlightReload: Promise<LazyChunkRecoveryAttemptOutcome> | null = null
 
-const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
 /** Recovery is spent, so name the failure in the one way the boundary can contain. */
 function containedChunkFailure(
   lastError: unknown,
@@ -105,15 +104,13 @@ export async function loadChunkWithRetry<T>(
       lastError = error
       if (attempt < retries) {
         // Exponential backoff absorbs transient fetch hiccups (HTTP / relay / SSH).
-        await wait(baseDelayMs * 2 ** attempt)
+        await sleep(baseDelayMs * 2 ** attempt)
         if (options.retryWhileNeeded && canRecover?.() === false) {
           break
         }
       }
     }
   }
-
-  const failureMessage = errorMessage(lastError)
 
   if (canRecover?.() === false) {
     const bundleReplaced = await isBundleReplacedForFailureContainment(lastError)
@@ -122,9 +119,19 @@ export async function loadChunkWithRetry<T>(
   }
 
   // While the server is down, a reload would replace the page with the browser's error page.
-  if (await waitForWebServer()) {
+  const server = await waitForWebServer()
+  if (server === 'returned') {
     return loadChunkWithRetry(factory, options)
   }
+  if (server === 'slow') {
+    // Once only: a server that is always slow must still reach the reload.
+    try {
+      return await factory()
+    } catch (error) {
+      lastError = error
+    }
+  }
+  const failureMessage = errorMessage(lastError)
   const reloadGuardState = readChunkReloadGuardState()
 
   if (

@@ -1,8 +1,8 @@
 import type { WebContents } from 'electron'
 import { access } from 'node:fs/promises'
 import type * as BrowserHubModule from './browser-hub'
-import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { getOrcaProfileBrowserDefaultPartition } from '../../../shared/orca-profiles/orca-profiles'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
+import { getOrcaProfileBrowserDefaultPartition } from '#shared/orca-profiles/orca-profiles'
 import { hasPersistedBrowserExtensionFiles } from '../extensions/browser-extension-support'
 import type { SavedBrowserTabsSource } from '../extensions/tabs-and-windows/browser-extension-discarded-tabs'
 

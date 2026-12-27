@@ -163,6 +163,9 @@ function reasonParts(
       // Name the ended agent and unsent answer, then give the next step.
       return [{ failure: { kind: words.fact }, surface: 'answer', context }]
     }
+    if (write === 'command' && words.fact === 'usageLimitReached') {
+      return [{ failure: { kind: words.fact }, surface: 'rejection', context }]
+    }
     if (write === 'option' && words.fact === 'autoPermissionUnavailable') {
       const refusalContext = agentSessionRefusalAgentContext(failure, context)
       return [{ failure: { kind: words.fact }, surface: 'rejection', context: refusalContext }]
@@ -177,6 +180,9 @@ function reasonParts(
               failure.code === 'agent_session_operation_invalid' &&
               failure.details?.account
                 ? { account: failure.details.account }
+                : {}),
+              ...(failure.code === 'agent_session_operation_invalid' && failure.details?.wslOffline
+                ? { wslOffline: failure.details.wslOffline }
                 : {})
             },
             surface: 'rejection',

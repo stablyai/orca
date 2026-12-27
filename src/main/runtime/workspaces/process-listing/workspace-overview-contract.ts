@@ -4,6 +4,7 @@ import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { AgentMail } from '../../orchestration/mailbox/agent-mail-contract'
 import type { Late } from '../../parts/late'
+import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../../terminal/lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
@@ -14,6 +15,7 @@ import type { WorkspaceLookups } from '../catalog/workspace-lookups-contract'
 export type WorkspaceOverview = object
 
 export type WorkspaceOverviewDeps = {
+  input: TerminalInput
   window: RuntimeWindow
   host: RuntimeHost
   records: TerminalRecords
@@ -26,6 +28,3 @@ export type WorkspaceOverviewDeps = {
 
   registry: Late<PtyRegistry, 'refreshPtyWorktreeRecordsFromController'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const WORKSPACE_OVERVIEW_API = ['getWorktreePs'] as const

@@ -301,6 +301,9 @@ export function stepMobileNativeChatWindow(
           )
         }
       })
+      if (resting && rowHeights.fallbackCount > 0) {
+        rowHeights.estimate = null
+      }
       nextLast = candidate
     }
   }

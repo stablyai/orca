@@ -5,7 +5,7 @@ import process from 'node:process'
 import { runProcessSync } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 import { nodeModeEnv } from '../../../shared/runtime/install-sibling-require'
-import { usesNodePtySpawnHelper } from './node-pty-spawn-helper'
+import { usesNodePtySpawnHelper } from '../../pty/node-pty-spawn-helper'
 import type { RuntimeTerminalUnavailableReason } from '../../../shared/remote-runtime/protocol/runtime-capability-degradation'
 import {
   buildToolchainProbeCommand,
