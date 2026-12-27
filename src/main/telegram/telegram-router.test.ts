@@ -188,4 +188,51 @@ describe('TelegramRouter', () => {
     expect(await quotedFrom(nora, -700)).toEqual([{ ...quoted, name: 'Nora' }])
     expect(await quotedFrom(otherBot, -700)).toEqual([{ ...quoted, name: 'Pip', noAccess: true }])
   })
+
+  it('hears another bot only when it is listed and names this one, at most 6 times until a person speaks', async () => {
+    const scoutId = SCOUT_CRED.telegramBotId
+    const { router, stateStore, nowRef } = createRouter([
+      makeBot('bot-scout', 'Scout', [
+        { id: '700007', name: 'Pip', kind: 'app', source: 'telegram', workspaceId: scoutId }
+      ])
+    ])
+    const date = Math.floor(nowRef.value / 1000)
+    const chat = { id: -1001, type: 'supergroup' as const, title: 'Launch' }
+    const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
+    const pip = { id: 700007, is_bot: true, first_name: 'Pip' }
+    const scout = { id: Number(scoutId), is_bot: true, first_name: 'Scout' }
+    const name = `@${SCOUT_CRED.botUsername}`
+    let id = 100
+    const say = (from: TelegramMessage['from'], text: string, extra = {}) => {
+      const at = text.indexOf('@')
+      const named = { entities: [{ type: 'mention', offset: at, length: name.length }] }
+      const message = { message_id: ++id, chat, from, date, text, ...(at === -1 ? {} : named) }
+      return router.routeUpdate(SCOUT_CRED, { update_id: id, message: { ...message, ...extra } })
+    }
+    // An anonymous admin comes as one bot account that every group shares.
+    await say({ id: 1087968824, is_bot: true, first_name: 'Group' }, `${name} hi`, {
+      sender_chat: chat
+    })
+    expect(stateStore.listPeople(scoutId)).toEqual([])
+
+    const first = await say(pip, `${name} check the build`)
+    expect(first).toMatchObject({ kind: 'message', role: 'member', senderId: '700007' })
+    expect(stateStore.listPeople(scoutId)).toMatchObject([{ userId: '700007', app: true }])
+    // What the assistant posts in that conversation, which the other bot replies to.
+    await stateStore.addMessageToThread(scoutId, `telegram:${scoutId}:-1001:chain:102`, 90)
+    const underAnswer = { reply_to_message: { message_id: 90, chat, from: scout, date } }
+    expect((await say(pip, 'Working on it.', underAnswer)).kind).toBe('ignore')
+    const again = []
+    for (let i = 0; i < 8; i += 1) {
+      again.push((await say(pip, `${name} and now?`, underAnswer)).kind)
+    }
+    expect(again.filter((kind) => kind === 'message')).toHaveLength(5)
+    expect((await say(maya, 'go on', underAnswer)).kind).toBe('message')
+    expect((await say(pip, `${name} and now?`, underAnswer)).kind).toBe('message')
+
+    expect((await say({ ...pip, id: 700008 }, `${name} hi`)).kind).toBe('ignore')
+    expect((await say(pip, `${name} hi`, { chat: { id: 700007, type: 'private' } })).kind).toBe(
+      'ignore'
+    )
+  })
 })

@@ -1,7 +1,7 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { localSenderRole } from '../local-connectors/sender-role'
-import type { Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -22,7 +22,7 @@ import {
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { telegramTextWithLinks } from './telegram-linked-text'
-import { hasTelegramAttachments } from './telegram-media'
+import { hasTelegramAttachments, senderMentionsTelegramBot } from './telegram-media'
 import {
   claimTelegramMessage,
   claimTelegramUpdate,
@@ -119,15 +119,29 @@ export class TelegramRouter {
       return IGNORE
     }
     const author = { id: String(from.id), name: displayNameOf(from), fromBot: from.is_bot }
-    if (
-      this.admission.isIgnoredSender(author, botId) ||
-      !(await claimTelegramMessage(this.deps.stateStore, botId, msg, now))
-    ) {
+    const { id: userId, name, fromBot } = author
+    const isGroup = msg.chat.type === 'group' || msg.chat.type === 'supergroup'
+    const ownIds = [botId, ...botTelegramBots(bot).map((each) => each.telegramBotId)]
+    // An anonymous admin (sender_chat) also arrives as a bot: one account shared by every group.
+    if (fromBot && (!isGroup || msg.sender_chat || ownIds.includes(userId))) {
       return IGNORE
     }
-    const { id: userId, name } = author
-    const person = { userId, name, username: from.username, seenInDm: msg.chat.type === 'private' }
+    if (!(await claimTelegramMessage(this.deps.stateStore, botId, msg, now))) {
+      return IGNORE
+    }
+    const person = {
+      userId,
+      name,
+      username: from.username,
+      ...(fromBot ? { app: true as const } : {}),
+      seenInDm: msg.chat.type === 'private'
+    }
     await this.deps.stateStore.recordPerson(botId, person, now)
+    // A reply to this bot isn't enough from another one: assistants answer each other with replies.
+    const namedInGroup = isGroup && senderMentionsTelegramBot(msg, botRef)
+    if (this.admission.isIgnoredSender(author, { botSenderId: botId, namedInGroup })) {
+      return IGNORE
+    }
     const rawText = (msg.text ?? msg.caption ?? '').trim()
     const text = telegramTextWithLinks(msg)
     const ageSec = Math.floor(now / 1000) - msg.date
@@ -194,7 +208,7 @@ export class TelegramRouter {
       return (await this.deps.answeredByTyping?.(routed)) ? IGNORE : routed
     }
 
-    if (msg.chat.type !== 'group' && msg.chat.type !== 'supergroup') {
+    if (!isGroup) {
       return IGNORE
     }
     await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
@@ -228,15 +242,17 @@ export class TelegramRouter {
         text: text || null,
         hasContent: Boolean(rawText || hasMedia),
         mentioned: isBotAddressed(msg, botId, botRef.botUsername),
-        addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername)
+        addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
+        conversationId: g.externalId
       },
       now
     )
     const hear = () =>
       this.deps.recentContext.pushMessage(botId, topicId, msg, author, bound?.rootMessageId)
     if (decision.kind !== 'admit') {
-      // A paused bot keeps nothing, so no paused message reaches a later request's context.
-      if (!bot.paused) {
+      // A paused bot keeps nothing, so no paused message reaches a later request's context. Nor is a
+      // refused bot's kept: a group on Who can ask lets its people ask, not the bots in it.
+      if (!bot.paused && !fromBot) {
         hear()
       }
       if (decision.kind === 'notice') {

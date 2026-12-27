@@ -67,7 +67,6 @@ export type AdmissionDecision =
 
 const IGNORED: AdmissionDecision = { kind: 'ignore' }
 const MUTED_IGNORED: AdmissionDecision = { kind: 'ignore', muted: true }
-const SENDER_PROBE_BOT: ChatBot = { name: '', paused: false, members: [] }
 
 export const localConnectorContextItem = (
   line: LocalConnectorContextLine,
@@ -121,18 +120,13 @@ export class LocalConnectorAdmission {
     return decision
   }
 
+  /** Whether a message goes no further: our own, or another bot's that doesn't name this one in a group. */
   isIgnoredSender(
     author: Pick<ChatAuthor, 'id' | 'fromBot'>,
-    botSenderId?: string | null
+    msg: { botSenderId?: string | null; namedInGroup: boolean }
   ): boolean {
     return (
-      this.evaluate(SENDER_PROBE_BOT, author.id, {
-        accountId: '',
-        botSenderId,
-        place: { kind: 'dm', chatId: '' },
-        author,
-        text: null
-      }).kind === 'ignore'
+      !author.id || author.id === msg.botSenderId || Boolean(author.fromBot && !msg.namedInGroup)
     )
   }
 
