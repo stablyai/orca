@@ -1,0 +1,33 @@
+// STA-36949: where a WSL pane with a drive folder really opens. The commands in pane-cd.json are the app's own, from main and from the PR.
+import { spawnSync } from 'node:child_process'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+const out = process.env.QA_OUT
+mkdirSync(out, { recursive: true })
+const log = (s) => { console.log(s); appendFileSync(join(out, 'log.txt'), s + '\n') }
+const cmds = JSON.parse(readFileSync(new URL('./pane-cd.json', import.meta.url), 'utf8'))
+const wsl = (args) => { const t = performance.now(), r = spawnSync('wsl.exe', args, { encoding: 'utf8', timeout: 60000, windowsHide: true }); return { ms: Math.round(performance.now() - t), code: r.status, out: (r.stdout ?? '').replaceAll('\0', '').trim(), err: (r.stderr ?? '').replaceAll('\0', '').trim() } }
+const root = (d, s) => { const r = wsl(['-d', d, '-u', 'root', '--exec', 'sh', '-c', s]); log(`  setup ${d}: exit ${r.code} ${r.out} ${r.err}`) }
+const stop = (d) => wsl(['--terminate', d])
+const open = (name, d, cwds = ['C:\\qacd\\proj']) => {
+  for (const cwd of cwds) for (const kind of ['main', 'fixed']) {
+    const r = wsl(['-d', d, '--exec', 'sh', '-c', `${cmds[cwd][kind]} && printf '%s | %s' "$PWD" "$(cat who 2>/dev/null)"`])
+    log(`RESULT ${name} | ${cwd} | ${kind}: ${r.out} | exit ${r.code} | ${r.ms} ms | ${r.err}`)
+  }
+}
+for (const f of ['proj', 'real', 'other', "sp ace\\it's"]) { mkdirSync(`C:\\qacd\\${f}`, { recursive: true }); writeFileSync(`C:\\qacd\\${f}\\who`, `drive ${f}`) }
+log(spawnSync('cmd.exe', ['/c', 'mklink /J C:\\qacd\\link C:\\qacd\\real'], { encoding: 'utf8' }).stdout)
+const all = Object.keys(cmds), D = 'qarun', M = 'qastop'
+log(wsl(['-d', D, '--exec', 'sh', '-c', 'uname -r; grep /mnt/c /proc/self/mountinfo; ls -l /bin/sh; wslpath -u "C:\\\\"']).out)
+open('plain', D, all); open('plain again', D, all)
+root(D, 'mount -t tmpfs none /mnt/c/qacd && mkdir /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who'); open('tmpfs over a parent', D); root(D, 'umount /mnt/c/qacd')
+root(D, 'mkdir -p /srv/x && echo unrelated > /srv/x/who && mount --bind /srv/x /mnt/c/qacd/proj'); open('Linux folder bound over it', D); root(D, 'umount /mnt/c/qacd/proj')
+root(D, 'mount --bind /mnt/c/qacd/other /mnt/c/qacd/proj'); open('another drive folder bound over it', D); root(D, 'umount /mnt/c/qacd/proj')
+root(D, 'mount -t tmpfs none /mnt/c && mkdir -p /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who'); open('tmpfs over the whole drive', D); root(D, 'umount /mnt/c'); open('plain after', D)
+root(D, 'umount -l /mnt/c && mkdir -p /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who; wslpath -u "C:\\\\"'); open('drive not mounted, own folder', D)
+root(M, 'printf "\\n[automount]\\nroot = /\\n" >> /etc/wsl.conf'); stop(M)
+root(M, 'mkdir -p /mnt/c/qacd/proj && echo unrelated > /mnt/c/qacd/proj/who; grep C: /proc/self/mountinfo'); open('drives at /c, own /mnt/c', M, all)
+root(M, 'mount -t tmpfs none /c/qacd'); open('drives at /c, covered, own /mnt/c', M)
+log(JSON.stringify(wsl(['--import', 'qaone', `${process.env.RUNNER_TEMP}\\wsl\\qaone`, `${process.env.RUNNER_TEMP}\\wsl\\u.wsl`, '--version', '1'])))
+log(wsl(['-d', 'qaone', '--exec', 'sh', '-c', 'uname -r; grep /mnt/c /proc/self/mountinfo; cat /proc/self/fdinfo/0']).out)
+open('WSL 1', 'qaone', all)

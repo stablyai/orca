@@ -51,6 +51,23 @@ jobs:
           name: git-links-round1
           path: qa-out/r1
           retention-days: 3
+  panecd:
+    if: contains(github.event.head_commit.message, '[pane-cd]')
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      QA_OUT: ${{ github.workspace }}\qa-out\r1
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Runner facts and WSL2 distros
+        run: ./qa/distros.ps1
+      - name: Where a WSL pane opens
+        run: node qa/pane-cd.mjs
   mainpack:
     needs: [plan, server]
     if: ${{ !cancelled() && contains(github.event.head_commit.message, '[mainpack]') && needs.server.result == 'success' }}
