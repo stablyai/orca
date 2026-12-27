@@ -77,7 +77,8 @@ export async function selectedTabsHaveRunningWork(
         const startedAt = Date.now()
         const timeoutMs = deadline - startedAt
         const answer = timeoutMs > 0 ? await checkTab(worktreeId, id, timeoutMs) : { running: true }
-        if (answer.running) {
+        // A send whose reply was lost may still reach the host after this answer, so keep the last watch's verdict.
+        if (answer.running || idleAnswers.get(id)?.startedWork?.() === true) {
           idleAnswers.delete(id)
           runningIds.add(id)
           return
