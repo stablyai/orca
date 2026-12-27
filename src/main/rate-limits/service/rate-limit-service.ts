@@ -207,14 +207,6 @@ export class RateLimitService {
     return this.parts.codexReset.consume(...args)
   }
 
-  setSelectedHostClaudeAccountIdResolver(resolver: () => string | null): void {
-    this.parts.claudeReset.selectedAccountId = resolver
-  }
-
-  useClaudeResetGrant(...args: Args<Parts['claudeReset'], 'use'>) {
-    return this.parts.claudeReset.use(...args)
-  }
-
   usageReading(provider: 'claude' | 'codex'): ProviderRateLimits | null {
     return this.parts.accountRequests.reading(provider)
   }

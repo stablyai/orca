@@ -7709,40 +7709,9 @@
             "useResetTooltip_other": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
             "rateLimitResetsUnsupportedAntigravity_one": "{{count}} sıfırlama hakkı kullanılabilir · Antigravity'de talep edin",
             "rateLimitResetsUnsupportedAntigravity_other": "{{count}} sıfırlama hakkı kullanılabilir · Antigravity'de talep edin",
-            "resetClaudeLimitTitle": "Claude sınırı sıfırlansın mı?",
-            "claudeUseSingleKindTooltip": "{{count}} {{kind}} içinden 1 tanesini kullanır",
-            "claudeResetKindSessionTitle": "5 saatlik sıfırlama",
-            "claudeResetKindWeeklyTitle": "Haftalık sıfırlama",
-            "claudeResetKindFableTitle": "Fable sıfırlaması",
-            "claudeResetKindFullTitle": "Tam sıfırlama",
-            "claudeResetKindSession_one": "5 saatlik sıfırlama",
-            "claudeResetKindSession_other": "5 saatlik sıfırlama",
-            "claudeResetKindWeekly_one": "haftalık sıfırlama",
-            "claudeResetKindWeekly_other": "haftalık sıfırlama",
-            "claudeResetKindFable_one": "Fable sıfırlaması",
-            "claudeResetKindFable_other": "Fable sıfırlaması",
-            "claudeResetKindFull_one": "tam sıfırlama",
-            "claudeResetKindFull_other": "tam sıfırlama",
-            "claudeResetEffectSession": "5 saatlik limitini hemen yeniler",
-            "claudeResetEffectWeekly": "haftalık limitini hemen yeniler",
-            "claudeResetEffectFable": "Fable'ın kullandıklarını haftalık limitine geri ekler",
-            "claudeResetEffectFull": "5 saatlik ve haftalık limitini hemen yeniler",
-            "claudeResetOptionLeft": "{{count}} kaldı",
-            "claudeResetOptionLeftUntil": "{{count}} kaldı · {{date}} tarihine kadar kullanın",
-            "claudeConfirmHostReset": "Bu işlem, {{host}} üzerindeki {{account}} için bir {{kind}} kullanır ve {{effect}}.",
-            "claudeConfirmHostResetCount": "Bu işlem, {{host}} üzerindeki {{account}} için {{count}} {{kind}} arasından birini kullanır ve {{effect}}.",
-            "claudeConfirmAccountReset": "Bu işlem, {{account}} için bir {{kind}} kullanır ve {{effect}}.",
-            "claudeConfirmAccountResetCount": "Bu işlem, {{account}} için {{count}} {{kind}} arasından birini kullanır ve {{effect}}.",
-            "claudeConfirmActiveReset": "Bu işlem, etkin hesap için bir {{kind}} kullanır ve {{effect}}.",
-            "claudeConfirmActiveResetCount": "Bu işlem, etkin hesap için {{count}} {{kind}} arasından birini kullanır ve {{effect}}.",
             "resetMinuteSuffix": "dk",
             "resetHourSuffix": "sa",
             "resetDaySuffix": "g",
-            "claudeRetryResetTooltip": "Sıfırlama tamamlanmadı. Yeniden denemek ikinci bir sıfırlama hakkı kullanmaz",
-            "claudeUseMultiKindTooltip_one": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
-            "claudeUseMultiKindTooltip_other": "{{count}} sıfırlama hakkından 1 tanesini kullanır",
-            "claudeLimitResetsAvailable_one": "{{count}} sıfırlama hakkı kullanılabilir",
-            "claudeLimitResetsAvailable_other": "{{count}} sıfırlama hakkı kullanılabilir",
             "mistralVibeUsageMenu": "Mistral Vibe Kullanımı"
           },
           "StatusBarUsageEmptyCta": {
@@ -9069,6 +9038,7 @@
           "incomplete": "Yükleme tamamlanmadı."
         },
         "managedRemoval": {
+          "hostOwns": "Bu beceriyi artık {{distro}} ana makinesi yönetiyor. Oradan kaldırın.",
           "removed": "{{removed}} kaldırıldı.",
           "removedPreserved_other": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu.",
           "removedPreserved_one": "{{removed}} kaldırıldı · değiştirilmiş {{count}} beceri korundu."
@@ -28050,6 +28020,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "Orca’yı yeniden başlat",
+    "restartDetail": "Tekrar denemenize rağmen sorun devam ederse Orca’yı yeniden başlatın. Bu işlem tüm Orca pencerelerini kapatır.",
+    "restartFailed": "Orca yeniden başlatılamadı. Tekrar deneyin veya Orca’yı kapatıp yeniden açın.",
     "reload": "Yeniden yükle",
     "copyCommands": "Komutları Kopyala",
     "quit": "Çık",
@@ -28287,7 +28260,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Orca, Windows'ta paylaşılan geçmişle Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya seçili hesapla yeni bir Codex bölmesi açın.",
+      "sharedWindowsHistory": "Orca, seçili hesapla Codex'i güvenli şekilde yeniden başlatamıyor. “Yeniden Başlat” seçeneğini tekrar deneyin veya yeni bir Codex bölmesi açın.",
       "title": "Codex hesabı değiştirildi",
       "keepOld": "Koru",
       "cancel": "İptal",
@@ -31283,7 +31256,9 @@
       "listDevicesFailed": "Emülatör cihazları listelenemedi.",
       "noDevices": "Emülatör cihazı bulunamadı. Xcode'da bir iOS Simulator veya Android Studio'da bir Android Virtual Device ekleyin.",
       "startFailed": "Emülatör başlatılamadı. Xcode (iOS) veya Android Studio (Android) kurulumunun tamamlandığından emin olun, ardından başka bir cihaz deneyin.",
-      "shutdownFailed": "Emülatör kapatılamadı. Yeniden deneyin veya emülatör yöneticinizden durdurun."
+      "shutdownFailed": "Emülatör kapatılamadı. Yeniden deneyin veya emülatör yöneticinizden durdurun.",
+      "retry": "Yeniden dene",
+      "loading": "Yükleniyor…"
     },
     "settings": {
       "availabilityCheckFailed": "Emülatörün kullanılabilirliği kontrol edilemedi."
@@ -31301,9 +31276,7 @@
       "missing": "Kayıtlı cihaz artık bu bilgisayarda değil. Başka bir cihaz seçin.",
       "unavailable": "Kayıtlı cihazın çalışma zamanı kullanılamıyor. Başka bir cihaz seçin veya çalışma zamanını yükleyin.",
       "askPrompt": "Açılacak bir cihaz seçin.",
-      "firstUse": "İlk cihazınızı seçin. Orca bu bilgisayarda başarılı seçimleri hatırlar.",
-      "missingOnServer": "Kayıtlı cihaz artık {{host}} üzerinde değil. Başka bir cihaz seçin.",
-      "firstUseOnServer": "İlk cihazınızı seçin. Orca {{host}} üzerinde seçip başarıyla bağlandığınız cihazları hatırlar."
+      "missingOnServer": "Kayıtlı cihaz artık {{host}} üzerinde değil. Başka bir cihaz seçin."
     },
     "menu": {
       "chooseDevice": "Emülatör cihazı seç…"

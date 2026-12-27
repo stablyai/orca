@@ -1,9 +1,5 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  CLAUDE_RESET_GRANT_ID_REGEX,
-  CLAUDE_RESET_REQUEST_ID_REGEX
-} from '../../agent-usage/rate-limits/claude-reset-grants'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
@@ -114,8 +110,8 @@ export const UseClaudeResetGrantParams = lazyZodSchema(() =>
   z
     .object({
       accountId: z.string().min(1).max(512).nullable(),
-      grantId: z.string().regex(CLAUDE_RESET_GRANT_ID_REGEX, 'Invalid grantId'),
-      requestId: z.string().regex(CLAUDE_RESET_REQUEST_ID_REGEX, 'Invalid requestId')
+      grantId: z.string().regex(/^[a-z0-9_-]{1,40}$/, 'Invalid grantId'),
+      requestId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'Invalid requestId')
     })
     .strict()
 )
