@@ -11,13 +11,19 @@ import {
 import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
 import { openBotChatTab, type BotChatTabScope } from '../bot-chat-tab-open'
 import { useMobileStructuredSessionOpening } from '../use-mobile-structured-session-opening'
+import { useMobileSessionContentCreateActions } from '../use-mobile-session-content-create-actions'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
+import { runAcceptedMobileSessionTabsEffects } from './mobile-session-tabs-accepted-effects'
 import { MobileSessionTabsStreamHealth } from './mobile-session-tabs-stream-health'
 import type { PendingSessionSelection } from './pending-session-selection'
 import { settlePendingSelection } from './pending-session-tab-application'
 import { useItemChatReturn } from './use-item-chat-return'
 import { useMobileSessionTabSwitching } from './use-mobile-session-tab-switching'
 
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage } = await import('../../test-support/in-memory-async-storage')
+  return { default: createInMemoryAsyncStorage() }
+})
 // Only its notice and pushes are stood in for; the opener itself runs.
 vi.mock('../../host-update-notice/HostUpdateNotice', () => ({
   useHostUpdateToast: () => ({ message: '', action: null })
@@ -36,6 +42,7 @@ const chat = (id: string, sessionId = id): MobileSessionTab => ({
 })
 const TABS = [chat('first'), chat('second'), chat('third')]
 
+type ChatFile = { fileId: string; chatId: string }
 type Screen = ReturnType<typeof useItemChatReturn> & {
   active: string | null
   seq: { current: number }
@@ -46,9 +53,16 @@ type Screen = ReturnType<typeof useItemChatReturn> & {
   /** The tab a list from the host leaves showing. */
   list: (tabId: string | null) => void
   setTabs: (tabs: MobileSessionTab[]) => void
-  setFileChat: (tabId: string | null) => void
+  /** The file showing, and the chat it was opened from. */
+  chatFile: ChatFile | null
+  setChatFile: (chatFile: ChatFile | null) => void
   health: MobileSessionTabsStreamHealth<SessionTabsResult, MobileSessionTab>
   openNativeSession: ReturnType<typeof useMobileStructuredSessionOpening>
+  /** `tappedLink` false is a connector's sign-in, which opens the same way. */
+  openUrl: (url: string, tappedLink: boolean) => void
+  /** A tab list from the computer. */
+  receiveTabs: (tabs: MobileSessionTab[]) => void
+  pick: (tab: MobileSessionTab) => void
 }
 
 let renderer: ReactTestRenderer | undefined
@@ -58,7 +72,11 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
   const Session = (): null => {
     const [tabs, setTabs] = useState<MobileSessionTab[]>(TABS)
     const [active, setActive] = useState<string | null>('first')
-    const [fileChat, setFileChat] = useState<string | null>(null)
+    const [chatFile, setChatFile] = useState<ChatFile | null>(null)
+    // As the session screen does once another tab shows.
+    if (chatFile && chatFile.fileId !== active) {
+      setChatFile(null)
+    }
     const activeRef = useRef(active)
     const tabsRef = useRef(tabs)
     useEffect(() => {
@@ -105,13 +123,18 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
       selectedSessionTabIdRef: selected,
       tabSwitchSeqRef: seq
     })
+    const [refs] = useState(() => ({
+      pendingBrowserFocusPageIdRef: { current: null },
+      switchSessionTabRef: { current: null },
+      handleCreateBrowserRef: { current: null },
+      linkTabRef: { current: { pageId: null, onShow: null } }
+    }))
     const selection = mountFixture<Scope['selection']>({
+      ...refs,
       activeSessionTab: tabs.find((tab) => tab.id === active) ?? null,
       activeHandleRef: { current: null },
-      pendingBrowserFocusPageIdRef: { current: null },
       activeSessionTabTypeRef: { current: null },
-      pendingSelectionRef: pending,
-      switchSessionTabRef: { current: null }
+      pendingSelectionRef: pending
     })
     const tabSwitching = useMobileSessionTabSwitching(
       mountFixture<Scope>({
@@ -140,9 +163,25 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
         tabSwitching
       })
     )
+    useMobileSessionContentCreateActions(
+      mountFixture<Parameters<typeof useMobileSessionContentCreateActions>[0]>({
+        route: { hostId: 'host', worktreeId: 'w1' },
+        connection: { client },
+        tabState,
+        selection,
+        creation: { setCreatingBrowser: () => {}, setCreateError: () => {} },
+        hostFeatures: { browserScreencastSupportedRef: { current: true } },
+        feedback: { showToast: () => {}, scheduleDelayedAction: () => {} },
+        tabReconciliation: {
+          fetchSessionTabs: () => Promise.resolve(),
+          fetchPendingBrowserSessionTabs: () => Promise.resolve()
+        }
+      })
+    )
     const back = useItemChatReturn(
       { tabState, selection, tabSwitching },
-      tabs.find((tab) => tab.id === fileChat) ?? null
+      (chatFile?.fileId === active && tabs.find((tab) => tab.id === chatFile.chatId)) || null,
+      setChatFile
     )
     screen = {
       ...back,
@@ -157,9 +196,32 @@ function mount(client: FakeRpcClient = createFakeRpcClient()): void {
       },
       list: setActive,
       setTabs,
-      setFileChat,
+      chatFile,
+      setChatFile,
       health,
-      openNativeSession
+      openNativeSession,
+      openUrl: (url, tappedLink) =>
+        void selection.handleCreateBrowserRef.current?.(url, undefined, tappedLink),
+      receiveTabs: (next) => {
+        setTabs(next)
+        tabsRef.current = next
+        // As the session screen does at once when the tab showing is gone.
+        if (!next.some((tab) => tab.id === activeRef.current)) {
+          activeRef.current = next[0]?.id ?? null
+          setActive(activeRef.current)
+        }
+        runAcceptedMobileSessionTabsEffects<MobileSessionTab>({
+          effectiveTabs: next,
+          source: 'stream',
+          getPendingBrowserPageId: () => selection.pendingBrowserFocusPageIdRef.current,
+          clearPendingBrowserPageId: () => {
+            selection.pendingBrowserFocusPageIdRef.current = null
+          },
+          activateBrowserTab: (tab) => selection.switchSessionTabRef.current?.(tab),
+          markActiveMarkdownStale: () => {}
+        })
+      },
+      pick: tabSwitching.switchSessionTab
     }
     return null
   }
@@ -207,6 +269,142 @@ async function answer(client: FakeRpcClient, method: string, result: unknown = {
     await new Promise((resolve) => setImmediate(resolve))
   })
 }
+
+/** Opens a url and returns the browser tab the computer makes for it. */
+async function openUrl(
+  client: FakeRpcClient,
+  { tappedLink = true, named }: { tappedLink?: boolean; named?: string } = {}
+): Promise<Extract<MobileSessionTab, { type: 'browser' }>> {
+  await act(async () => {
+    screen.openUrl('https://example.com/pull/1', tappedLink)
+    await new Promise((resolve) => setImmediate(resolve))
+  })
+  const request = client.requests.at(-1)!
+  expect(request.method).toBe('browser.tabCreate')
+  const params = request.args[1]
+  const page = params && typeof params === 'object' && 'page' in params ? String(params.page) : ''
+  return mountFixture<Extract<MobileSessionTab, { type: 'browser' }>>({
+    type: 'browser',
+    id: 'link',
+    title: 'Pull request',
+    browserPageId: named ?? page,
+    isActive: false
+  })
+}
+
+it('returns from a tapped link to the tab it was in, whichever way its tab arrives', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  // In a tab list, before the create answers.
+  const link = await openUrl(client)
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+  act(() => screen.receiveTabs([...TABS, link]))
+  expect([screen.active, screen.holdsBack]).toEqual(['link', true])
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+
+  // Already listed when the create answers, by an older computer that names the page itself.
+  const other = createFakeRpcClient()
+  act(() => renderer?.unmount())
+  mount(other)
+  const named = await openUrl(other, { named: 'named-by-computer' })
+  act(() => screen.receiveTabs([...TABS, named]))
+  expect(screen.active).toBe('first')
+  await answer(other, 'browser.tabCreate', { browserPageId: 'named-by-computer' })
+  expect([screen.active, screen.holdsBack]).toEqual(['link', true])
+})
+
+it('goes back through a link, an item and a chat, skipping a tab closed before the link', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  reopened.length = 0
+  await tapChat('second')
+  await answer(client, 'session.tabs.activate')
+  openChat('item', 'third')
+  const link = await openUrl(client)
+  act(() => screen.receiveTabs([...TABS, link]))
+  back()
+  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([[], 'third', true])
+  back()
+  expect([reopened, screen.active, screen.canReturnToItem]).toEqual([['item'], 'second', true])
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+
+  // Tapped in the second chat, which then closes.
+  act(() => renderer?.unmount())
+  const other = createFakeRpcClient()
+  mount(other)
+  await tapChat('second')
+  await answer(other, 'session.tabs.activate')
+  const later = await openUrl(other)
+  act(() => screen.receiveTabs([...TABS, later]))
+  act(() => screen.setTabs([TABS[0]!, TABS[2]!, later]))
+  expect([screen.active, screen.holdsBack]).toEqual(['link', true])
+  back()
+  expect([screen.active, screen.canReturnToItem]).toEqual(['first', false])
+})
+
+it('saves no way back when the tab a link was tapped in is gone as the link shows', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  act(() => screen.show('second'))
+  const link = await openUrl(client)
+  // One list both drops that tab and brings the link's.
+  act(() => screen.receiveTabs([TABS[0]!, TABS[2]!, link]))
+  expect([screen.active, screen.canReturnToItem]).toEqual(['link', false])
+  // Listed again, it is no way back: none was saved.
+  act(() => screen.setTabs([...TABS, link]))
+  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([false, false])
+})
+
+it('ends the way back once another page takes over the link tab, not as its own page moves', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  const link = await openUrl(client)
+  act(() => screen.receiveTabs([...TABS, link]))
+  act(() => screen.setTabs([...TABS, { ...link, url: 'https://example.com/pull/2' }]))
+  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([true, true])
+  act(() => screen.setTabs([...TABS, { ...link, browserPageId: 'other-page' }]))
+  expect([screen.active, screen.canReturnToItem, screen.holdsBack]).toEqual(['link', false, false])
+})
+
+it('returns from a link in a file with the way back to its chat, and to the item behind that', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  openChat('item', 'second')
+  act(() => {
+    screen.setChatFile({ fileId: 'third', chatId: 'second' })
+    screen.show('third')
+  })
+  const link = await openUrl(client)
+  act(() => screen.receiveTabs([...TABS, link]))
+  expect([screen.active, screen.chatFile, screen.holdsBack]).toEqual(['link', null, true])
+  back()
+  expect([screen.active, screen.chatFile, screen.canReturnToItem]).toEqual([
+    'third',
+    { fileId: 'third', chatId: 'second' },
+    true
+  ])
+})
+
+it('saves no way back once the owner moves on, or for a sign-in opened the same way', async () => {
+  const client = createFakeRpcClient()
+  mount(client)
+  const late = await openUrl(client)
+  act(() => screen.pick(TABS[1]!))
+  act(() => screen.receiveTabs([...TABS, late]))
+  expect(screen.active).toBe('second')
+  // Picked by hand later, it is a tab like any other.
+  act(() => screen.pick(late))
+  expect([screen.active, screen.canReturnToItem]).toEqual(['link', false])
+
+  act(() => renderer?.unmount())
+  const other = createFakeRpcClient()
+  mount(other)
+  const signIn = await openUrl(other, { tappedLink: false })
+  act(() => screen.receiveTabs([...TABS, signIn]))
+  expect([screen.active, screen.holdsBack]).toEqual(['link', false])
+})
 
 it('returns to the chat another was opened from, only while that chat is there', async () => {
   const client = createFakeRpcClient()
@@ -369,12 +567,12 @@ it('forgets the item once another tab shows or its chat is gone, but not under a
   mount()
   openChat('item', 'second')
   act(() => {
-    screen.setFileChat('second')
+    screen.setChatFile({ fileId: 'third', chatId: 'second' })
     screen.show('third')
   })
   expect(screen.canReturnToItem).toBe(true)
   act(() => {
-    screen.setFileChat(null)
+    screen.setChatFile(null)
     screen.show('second')
   })
   expect(screen.canReturnToItem).toBe(true)
