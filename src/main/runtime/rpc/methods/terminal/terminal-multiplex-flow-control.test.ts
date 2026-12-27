@@ -420,3 +420,28 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
   expect(replies).toEqual([])
 })
+
+it('repaints the end of a flood dropped while a requested image was given up', async () => {
+  const { state, runtime, events, open, receive } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { screens } = runtime.parts
+  const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
+  const floods = [numberedLines(0, 3_000), `${numberedLines(3_000, 6_000)}THE END`]
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async (...args) => {
+    const image = await serialize(...args)
+    const flood = floods.shift()
+    if (flood) {
+      runtime.parts.ingestion.onPtyData(stream.ptyId, flood, Date.now())
+    }
+    return image
+  })
+
+  await state.sendRequestedSnapshot(stream, { requestId: 7 })
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: 0 })
+
+  // The program is silent from here on, so no later output can carry the repaint.
+  await vi.waitFor(() =>
+    expect(events.some((event) => Array.isArray(event) && event[1].includes('THE END'))).toBe(true)
+  )
+})
