@@ -42,6 +42,15 @@ export function reportWslWorktreeRepair(
     )
     return false
   }
+  if (result.outcome === 'other-host') {
+    toast.error(t('wslMove.repair.blockedTitle', 'Repair changed nothing'), {
+      description: t(
+        'wslMove.repair.otherHost',
+        'Repair works only for projects on this computer. This project is linked to another host.'
+      )
+    })
+    return false
+  }
   if (result.outcome === 'records-unreadable') {
     toast.error(
       t(
