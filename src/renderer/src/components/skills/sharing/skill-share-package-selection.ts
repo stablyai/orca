@@ -1,4 +1,5 @@
 import type { ManagedSkillInstall } from '../../../../../shared/skills/installation/skill-install-contract'
+import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
 
 function skillScope(skill: DiscoveredSkill): ManagedSkillInstall['scope'] | null {
@@ -7,11 +8,21 @@ function skillScope(skill: DiscoveredSkill): ManagedSkillInstall['scope'] | null
 
 export function matchingManagedSkillShareInstall(
   skills: readonly DiscoveredSkill[],
-  installs: ManagedSkillInstall[]
+  listed: ManagedSkillInstall[]
 ): ManagedSkillInstall | null {
   if (skills.length === 0) {
     return null
   }
+  // An install in a stopped distro may be gone, so it counts only for skills from that distro.
+  const installs = listed.filter(
+    ({ unchecked }) =>
+      !unchecked ||
+      skills.every(
+        (skill) =>
+          parseWslUncPath(skill.directoryPath)?.distro.toLowerCase() ===
+          unchecked.distro.toLowerCase()
+      )
+  )
   if (skills.length === 1) {
     const scope = skillScope(skills[0])
     const matches = installs.filter(

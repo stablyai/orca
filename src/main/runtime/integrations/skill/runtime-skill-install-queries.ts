@@ -1,6 +1,7 @@
 import { dirname, join } from 'node:path'
 import { detectInstalledAgentsWithShellPathHydration } from '../../../preflight/installed-agent-detection'
 import { listManagedSkillInstalls } from '../../../skills/transaction-state/skill-install-provenance'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-path-blocked-distro'
 import { WslSkillInstallFilesystem } from '../../../skills/filesystem/skill-wsl-install-filesystem'
 import { nativeSkillInstallFilesystem } from '../../../skills/filesystem/skill-install-filesystem'
 import {
@@ -68,6 +69,13 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
     // Overlap independent receipt walk and workspace resolution; fleet resolution may require an SSH scan round trip.
     const [installs, worktrees] = await Promise.all([
       listManagedSkillInstalls(join(this.userDataPath(), 'skill-installs'), {
+        // Listing is no user start: reading a stopped distro's files would boot it.
+        uncheckedReceipt: async (receipt) => {
+          const blocked = await blockedWslDistroForPath(receipt.canonicalPath, receipt.wslDistro)
+          return blocked
+            ? { distro: blocked.distro, stopped: blocked.state === 'stopped' }
+            : undefined
+        },
         observeReceipt: async (receipt) =>
           receipt.wslDistro
             ? new WslSkillInstallFilesystem(receipt.wslDistro, [
