@@ -23559,7 +23559,7 @@
         "contextCleared": "Context cleared",
         "compaction": "Context compacted",
         "idleCompaction": "Context compacted while idle",
-        "autoCompactPaused": "Auto-compact is paused for this chat: compacting didn't bring the context under its threshold. It resumes after you run /compact, clear the chat, or change the auto-compact setting.",
+        "autoCompactPaused": "Auto-compact is paused for this chat: compacting didn't shrink the context enough, or ran too many times in a row. It resumes after you run /compact, clear the chat, or change the auto-compact setting.",
         "details": "Details",
         "plan": "Plan",
         "historyRepaired": "Part of this chat's history couldn't be loaded.",

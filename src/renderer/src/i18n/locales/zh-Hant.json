@@ -23595,7 +23595,7 @@
         "compactionTokensBefore": "原 {{before}} 個 token",
         "compactionTokensAfter": "現 {{after}} 個 token",
         "idleCompaction": "閒置時已壓縮上下文",
-        "autoCompactPaused": "已暫停此聊天的自動壓縮：壓縮後上下文仍未降到閾值以下。執行 /compact 手動壓縮、清空聊天或修改自動壓縮設定後會恢復。",
+        "autoCompactPaused": "已暫停此聊天的自動壓縮：壓縮效果不足，或已連續壓縮太多次。執行 /compact 手動壓縮、清空聊天或修改自動壓縮設定後會恢復。",
         "harnessSwitched": "已從 {{from}} 切換為 {{to}}",
         "changedFromCli": "已從命令列變更 · {{when}}",
         "changedInChat": "已在此聊天中變更 · {{when}}",

@@ -22943,7 +22943,7 @@
         "compactionTokensBefore": "{{before}} 토큰에서",
         "compactionTokensAfter": "현재 {{after}} 토큰",
         "idleCompaction": "유휴 중 컨텍스트 압축됨",
-        "autoCompactPaused": "이 채팅의 자동 압축을 일시 중지했습니다. 압축해도 컨텍스트가 임계값 아래로 내려가지 않았습니다. /compact를 실행하거나 채팅을 지우거나 자동 압축 설정을 바꾸면 다시 시작됩니다.",
+        "autoCompactPaused": "이 채팅의 자동 압축을 일시 중지했습니다. 압축 효과가 충분하지 않았거나 연속으로 너무 여러 번 압축했습니다. /compact를 실행하거나 채팅을 지우거나 자동 압축 설정을 바꾸면 다시 시작됩니다.",
         "harnessSwitched": "{{from}}에서 {{to}}(으)로 전환됨",
         "changedFromCli": "명령줄에서 변경됨 · {{when}}",
         "changedInChat": "이 채팅에서 변경됨 · {{when}}",

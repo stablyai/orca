@@ -314,6 +314,8 @@ export type StructuredAgentSessionHostDeps = {
    *  Settings default. Absent: Ask. */
   configuredPermissionMode?: ConfiguredPermissionModeReader
   onChildEnded?: (sessionId: string) => Promise<void>
+  /** A compaction row was committed for this chat; set by the host itself. Must not throw. */
+  onContextCompacted?: (sessionId: string) => void
   /** Every committed journal batch, after request-failure observation; must not throw. */
   observeCommittedRows?: (
     sessionId: string,

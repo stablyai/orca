@@ -24465,7 +24465,7 @@
         "compactionTokensBefore": "de {{before}} tokens",
         "compactionTokensAfter": "agora {{after}} tokens",
         "idleCompaction": "Contexto compactado enquanto ocioso",
-        "autoCompactPaused": "A compactação automática está pausada neste chat: compactar não deixou o contexto abaixo do limite configurado. Ela volta quando você executa /compact, limpa o chat ou altera a configuração.",
+        "autoCompactPaused": "A compactação automática está pausada neste chat: compactar não reduziu o contexto o suficiente, ou aconteceu vezes demais seguidas. Ela volta quando você executa /compact, limpa o chat ou altera a configuração.",
         "harnessSwitched": "Mudou de {{from}} para {{to}}",
         "changedFromCli": "Alterado pela linha de comando · {{when}}",
         "changedInChat": "Alterado neste chat · {{when}}",

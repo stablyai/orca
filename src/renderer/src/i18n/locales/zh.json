@@ -22869,7 +22869,7 @@
         "compactionTokensBefore": "原 {{before}} 个 token",
         "compactionTokensAfter": "现 {{after}} 个 token",
         "idleCompaction": "空闲时已压缩上下文",
-        "autoCompactPaused": "已暂停此聊天的自动压缩：压缩后上下文仍未降到阈值以下。运行 /compact 手动压缩、清空聊天或修改自动压缩设置后会恢复。",
+        "autoCompactPaused": "已暂停此聊天的自动压缩：压缩效果不足，或已连续压缩太多次。运行 /compact 手动压缩、清空聊天或修改自动压缩设置后会恢复。",
         "automaticSwitchMoved": "已切换至 {{account}}",
         "automaticSwitchOnwardMoved": "{{from}} 未登录。已切换至 {{to}}",
         "permissionNextMessage": "{{mode}} 将从你的下一条消息开始生效。停止当前回复即可立即应用。",

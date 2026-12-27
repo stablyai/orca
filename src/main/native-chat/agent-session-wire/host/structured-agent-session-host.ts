@@ -82,6 +82,7 @@ export class StructuredAgentSessionHost {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
     deps.rewindCheckpoints = this.checkpoints
+    deps.onContextCompacted = (sessionId) => this.idleCompaction.compacted(sessionId)
     this.clientDelivery.watchAtRestCommands(deps.adapter)
     this.background = new Background(
       deps,
@@ -257,11 +258,7 @@ export class StructuredAgentSessionHost {
     return this.checkpoints.deleteSessionCheckpoints(sessionId)
   }
 
-  conversationCommand: CommandController['run'] = async (caller, params) => {
-    const result = await this.conversationCommands.run(caller, params)
-    this.idleCompaction.commandSettled(params, result)
-    return result
-  }
+  conversationCommand = this.conversationCommands.run
 
   handoffStatus = (sessionId: string) => this.background.handoffStatus(sessionId)
 

@@ -23557,7 +23557,7 @@
         "compactionTokensBefore": "von {{before}} Tokens",
         "compactionTokensAfter": "jetzt {{after}} Tokens",
         "idleCompaction": "Kontext im Leerlauf komprimiert",
-        "autoCompactPaused": "Automatisches Komprimieren ist für diesen Chat pausiert: Das Komprimieren hat den Kontext nicht unter den Schwellenwert gebracht. Es geht weiter, wenn du /compact ausführst, den Chat leerst oder die Einstellung änderst.",
+        "autoCompactPaused": "Automatisches Komprimieren ist für diesen Chat pausiert: Das Komprimieren hat den Kontext nicht genug verkleinert oder lief zu oft hintereinander. Es geht weiter, wenn du /compact ausführst, den Chat leerst oder die Einstellung änderst.",
         "harnessSwitched": "Von {{from}} zu {{to}} gewechselt",
         "changedFromCli": "Über die Befehlszeile geändert · {{when}}",
         "changedInChat": "In diesem Chat geändert · {{when}}",

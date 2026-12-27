@@ -23471,7 +23471,7 @@
         "compactionTokensBefore": "{{before}} tokendan",
         "compactionTokensAfter": "şimdi {{after}} token",
         "idleCompaction": "Bağlam boştayken sıkıştırıldı",
-        "autoCompactPaused": "Bu sohbet için otomatik sıkıştırma duraklatıldı: sıkıştırma bağlamı eşiğin altına indirmedi. /compact çalıştırdığınızda, sohbeti temizlediğinizde veya ayarı değiştirdiğinizde yeniden başlar.",
+        "autoCompactPaused": "Bu sohbet için otomatik sıkıştırma duraklatıldı: sıkıştırma bağlamı yeterince küçültmedi veya art arda çok fazla kez çalıştı. /compact çalıştırdığınızda, sohbeti temizlediğinizde veya ayarı değiştirdiğinizde yeniden başlar.",
         "harnessSwitched": "{{from}} ajanından {{to}} ajanına geçildi",
         "changedFromCli": "Komut satırından değiştirildi · {{when}}",
         "changedInChat": "Bu sohbette değiştirildi · {{when}}",
