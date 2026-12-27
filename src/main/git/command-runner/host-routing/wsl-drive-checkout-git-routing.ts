@@ -17,6 +17,7 @@ export function pendingWslDriveCheckoutGitRouting(
     wslDistro?: string
     signal?: AbortSignal
     admissionTier?: GitAdmissionTier
+    observeQueueWait?: (ms: number) => void
   }
 ): Promise<void> | null {
   // Every Git entry point settles routing first: an offline bridge project refuses before any wsl.exe probe.

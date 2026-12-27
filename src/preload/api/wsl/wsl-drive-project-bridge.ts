@@ -49,7 +49,7 @@ export type WslDriveProjectApi = {
    */
   mappedDrives: (
     letters: readonly string[],
-    options?: { knownOnly?: boolean }
+    options?: { knownOnly?: boolean; forReadLimit?: boolean }
   ) => Promise<{ letter: string; share: string | null }[]>
   /** Drops these repo ids from the queued "runs on Windows" notices, and only these. */
   ackRetiredNotices: (repoIds: readonly string[]) => Promise<void>
