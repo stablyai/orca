@@ -1,8 +1,8 @@
 // Grok 1.0.77 reports its /goal state as `goal_updated` session notifications (recorded traffic).
 
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { AgentJournalThreadGoalStatus } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentJournalThreadGoalStatus } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AcpThreadGoalReport } from './acp-dialect'
 
 const tokenCount = lazyZodSchema(() => z.number().int().nonnegative())

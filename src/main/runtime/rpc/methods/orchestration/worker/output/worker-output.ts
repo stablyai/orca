@@ -1,8 +1,9 @@
 import type {
+  ExactWorkerProviderSession,
   OrchestrationWorkerReadFallbackReason,
   OrchestrationWorkerReadResult,
   OrchestrationWorkerReadSource
-} from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
+} from '#shared/orchestration/workers/orchestration-worker-output'
 import type { RuntimeTerminalState } from '../../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
@@ -80,16 +81,7 @@ export async function readExactWorkerOutput(args: {
     }
     return fallbackOrThrow(args, transcript.reason, transcript.warnings)
   }
-  const sourceIdentity = createWorkerOutputSourceIdentity([
-    'transcript',
-    session.processIncarnation,
-    session.agent,
-    session.providerSession.key,
-    session.providerSession.id,
-    session.connectionId ?? 'local',
-    transcript.filePath,
-    transcript.sourceFingerprint
-  ])
+  const sourceIdentity = liveWorkerTranscriptIdentity(session, transcript)
   if (cursor?.source === 'transcript' && cursor.sourceIdentity !== sourceIdentity) {
     throw sourceChanged()
   }
@@ -120,6 +112,25 @@ export async function readExactWorkerOutput(args: {
       ...(args.terminalLiveness ? { liveness: args.terminalLiveness } : {})
     }
   })
+}
+
+export function liveWorkerTranscriptIdentity(
+  session: Pick<
+    ExactWorkerProviderSession,
+    'processIncarnation' | 'agent' | 'providerSession' | 'connectionId'
+  >,
+  transcript: WorkerTranscriptReadSuccess
+): string {
+  return createWorkerOutputSourceIdentity([
+    'transcript',
+    session.processIncarnation,
+    session.agent,
+    session.providerSession.key,
+    session.providerSession.id,
+    session.connectionId ?? 'local',
+    transcript.filePath,
+    transcript.sourceFingerprint
+  ])
 }
 
 /** A transcript page in the shape worker-read serves, with a cursor pinned to its source. */

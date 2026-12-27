@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '../../../shared/agent-accounts/antigravity/antigravity-launch-messages'
+import { ANTIGRAVITY_NATIVE_ACCOUNT_CHANGED } from '#shared/agent-accounts/antigravity/antigravity-launch-messages'
 import {
   resolveCredentialEmail,
   type AntigravityNativeCredential

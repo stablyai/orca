@@ -1,6 +1,6 @@
 // Bounded roster of active Antigravity child sessions with retired transcript cursors for wakeups.
 
-import type { NativeChatSubagentState } from '../../../shared/native-chat/native-chat-types'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import {
   emptyFileTail,
   isSafeAntigravityConversationId,

@@ -14,11 +14,21 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
+import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
+import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
+import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
+import { RemoteInstallOutOfSpaceError } from '../../managed-server/install/remote-install-out-of-space'
 import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
+const NODE_DOWNLOAD_REFUSAL = {
+  unset: 'nodeDownload',
+  tried: 'nodeDownloadMirrorTried',
+  unsupported: 'nodeDownloadNoMirror'
+} as const
+
 type AddConnector = Pick<WslHostConnector, 'connect' | 'disconnect' | 'releaseHolder'>
 
 export async function abandonWslHostAdd(connector: AddConnector, distro: string): Promise<void> {
@@ -46,6 +56,7 @@ export async function connectForWslHostAdd(
         message: text,
         errorCode: code,
         errorParams: params,
+        failureReason: 'leftover_server',
         leftoverServerFiles: true
       }
     }
@@ -63,10 +74,26 @@ export async function connectForWslHostAdd(
     if (error instanceof WslDistroNotRegisteredError) {
       return wslHostAddRefusal('unsupported-distro', 'notRegistered', { distro: error.distro })
     }
+    const mirror = nodeDownloadBlockedMirror(error)
+    if (mirror) {
+      return {
+        ...wslHostAddRefusal('failed', NODE_DOWNLOAD_REFUSAL[mirror], { distro }),
+        failureReason: 'node_download',
+        failureDetail: errorMessage(error)
+      }
+    }
+    if (sshFailureChain(error).some((node) => node instanceof RemoteInstallOutOfSpaceError)) {
+      return {
+        ...wslHostAddRefusal('failed', 'diskFull', { distro }),
+        failureReason: 'disk',
+        failureDetail: errorMessage(error)
+      }
+    }
     return {
       ok: false,
       kind: connectFailureKind(error),
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
+      failureReason: wslHostFailureReason(error),
       ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }

@@ -1,5 +1,5 @@
 import type { createAgentSessionDeltaCoalescer } from '../../../native-chat/agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
-import type { AgentJournalBoundedPayload } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalBoundedPayload } from '#shared/agent-session/journal/agent-session-journal-types'
 import { MAX_CODEX_ITEM_STREAM_STATES } from './codex-structured-item-stream-bounds'
 import type { CodexItemStreamDeps } from './codex-structured-item-stream-contracts'
 
