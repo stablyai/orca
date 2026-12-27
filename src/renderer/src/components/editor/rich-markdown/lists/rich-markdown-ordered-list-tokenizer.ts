@@ -23,6 +23,8 @@ type ItemSegment = { lineIndex: number; lines: string[]; nested: OrderedItem[] }
 type OrderedItem = {
   indent: number
   number: number
+  markerContentColumn: number
+  /** Lowered when the item sits left of its parent's content, so its own blocks still reach it. */
   contentColumn: number
   segments: ItemSegment[]
   /** Text the next line may lazily continue; empty after a blank line, fence or nested list. */
@@ -125,10 +127,13 @@ function collectOrderedItems(lines: string[]): OrderedItem[] {
         parent.lastText = ''
       }
       const marker = prefix.trimEnd()
+      const markerContentColumn = getItemContentIndent(marker, prefix.slice(marker.length))
+      const shortfall = Math.max((parent?.markerContentColumn ?? 0) - indent, 0)
       const item: OrderedItem = {
         indent: match.indent,
         number,
-        contentColumn: getItemContentIndent(marker, prefix.slice(marker.length)),
+        markerContentColumn,
+        contentColumn: Math.max(markerContentColumn - shortfall, indent + 1),
         // A fence on the marker line is block content at its own column.
         segments: [
           {

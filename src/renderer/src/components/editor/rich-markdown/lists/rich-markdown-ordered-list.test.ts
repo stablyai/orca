@@ -129,6 +129,29 @@ describe('blocks inside ordered list items', () => {
       ]
     ],
     [
+      'blocks of nested items indented two spaces per level',
+      '1. a\n  1. b\n    1. c\n      - d\n    2. e\n  2. f\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}${item}${item}paragraph: c`,
+        `${item}${item}${item}bulletList>listItem>paragraph: d`,
+        `${item}${item}${item}paragraph: e`,
+        `${item}${item}paragraph: f`,
+        `${item}paragraph: g`
+      ]
+    ],
+    [
+      'a bullet beside a nested item under a wide marker',
+      '100. a\n  1. b\n  - c\n101. d',
+      [
+        `${item}paragraph: a`,
+        `${item}${item}paragraph: b`,
+        `${item}bulletList>listItem>paragraph: c`,
+        `${item}paragraph: d`
+      ]
+    ],
+    [
       'ordered steps inside a nested task item',
       '1. a\n   - [ ] b\n     1. c\n     2. d\n   - [ ] e\n2. f',
       [
