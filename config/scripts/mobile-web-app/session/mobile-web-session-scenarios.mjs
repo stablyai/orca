@@ -257,8 +257,9 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
         await ctx.settle()
       }
       const expectAnswered = (expected, when) => {
-        if (answered.join() !== expected.join()) {
-          throw new Error(`${when}: expected [${expected}], the computer answered [${answered}]`)
+        const got = answered.join()
+        if (got !== expected) {
+          throw new Error(`${when}: expected "${expected}", the computer answered "${got}"`)
         }
       }
 
@@ -287,7 +288,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       })
       await ctx.settle()
       await row.waitFor()
-      expectAnswered([], 'after Cancel and an offline press')
+      expectAnswered('', 'after Cancel and an offline press')
 
       await openConfirm()
       const listed = once(calls, 'worktree.rm').then(() => once(calls, 'worktree.ps'))
@@ -298,7 +299,7 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       await visible(page.getByText('narwhal-2', { exact: true }))
         .first()
         .waitFor()
-      expectAnswered(['repo.hooks', 'worktree.rm'], 'after the retry')
+      expectAnswered('repo.hooks,worktree.rm', 'after the retry')
     }
   },
   {
