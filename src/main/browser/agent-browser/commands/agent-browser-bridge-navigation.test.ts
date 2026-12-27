@@ -191,8 +191,6 @@ describe('AgentBrowserBridge', () => {
     ])
   })
 
-  // Electron resolves loadURL on the old page's beforeunload replaceState while the request is open.
-
   it('ignores subframe and aborted did-fail-load during reload and waits for main-frame load completion', async () => {
     const { EventEmitter } = await import('node:events')
     const emitter = new EventEmitter()
