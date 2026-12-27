@@ -28425,11 +28425,9 @@
       "systemDefaultIsSaved": "시스템 기본값은 {{value0}}(으)로 로그인되어 있으며, 이는 저장된 계정이기도 합니다. 이전 Orca 버전에서 해당 로그인을 시스템 기본값에 복사했을 수 있습니다. 본인의 로그인이 아니라면 시스템 기본값을 선택하고 claude /login을 실행하세요.",
       "systemDefaultIsSavedDismiss": "닫기",
       "signInRequired": "이 계정을 사용하려면 다시 로그인하세요",
-      "signInAgain": "다시 로그인",
       "usageSignInLabel": "다시 로그인",
       "usageSignInMessage": "이 계정에 다시 로그인해야 합니다.",
       "signIn": "로그인",
-      "moreSignInOptions": "추가 로그인 옵션",
       "copySignInLink": "대신 로그인 링크 복사",
       "signInLinkCopyFailed": "링크를 복사할 수 없습니다.",
       "switchSessions": {
@@ -28555,7 +28553,8 @@
       "handle": "{{account}} 순서 바꾸기",
       "moveDown": "아래로 이동",
       "moveUp": "위로 이동",
-      "saveFailed": "계정 순서를 저장할 수 없습니다"
+      "saveFailed": "계정 순서를 저장할 수 없습니다",
+      "drag": "드래그하여 우선순위 설정"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}}의 사용량이 모두 소진되었습니다. 저장된 {{agent}} 계정이 하나뿐이므로 전환할 계정이 없습니다.",
@@ -28577,10 +28576,11 @@
       "codexSystemDefaultNote": "자동 전환은 Orca에 저장된 계정으로만 이루어집니다."
     },
     "pause": {
-      "pause": "자동 전환에서 계정 일시 중지",
-      "resume": "자동 전환에서 계정 재개",
       "badge": "일시 중지됨",
-      "badgeTooltip": "자동 전환 대상에서 일시 제외됨"
+      "badgeTooltip": "자동 전환 대상에서 일시 제외됨",
+      "pauseSwitching": "자동 전환에서 일시 중지",
+      "resumeSwitching": "자동 전환 재개",
+      "inUse": "사용 중, 자동 전환에서 일시 중지됨"
     },
     "rowMenu": {
       "moreActions": "추가 작업",

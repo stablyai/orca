@@ -28416,11 +28416,9 @@
       "systemDefaultIsSaved": "システムのデフォルトは {{value0}} としてサインインしており、これは保存済みのアカウントでもあります。以前のバージョンの Orca が、そのログイン情報をシステムのデフォルトにコピーした可能性があります。自分のログインでない場合は、システムのデフォルトを選択して claude /login を実行してください。",
       "systemDefaultIsSavedDismiss": "閉じる",
       "signInRequired": "このアカウントを使用するにはもう一度サインインしてください",
-      "signInAgain": "もう一度サインイン",
       "usageSignInLabel": "もう一度サインイン",
       "usageSignInMessage": "このアカウントは再度サインインが必要です。",
       "signIn": "サインイン",
-      "moreSignInOptions": "その他のサインインオプション",
       "copySignInLink": "代わりにサインインリンクをコピー",
       "signInLinkCopyFailed": "リンクをコピーできませんでした。",
       "switchSessions": {
@@ -28545,7 +28543,8 @@
       "handle": "{{account}} の順序を変更",
       "moveDown": "下へ移動",
       "moveUp": "上へ移動",
-      "saveFailed": "アカウントの順序を保存できませんでした"
+      "saveFailed": "アカウントの順序を保存できませんでした",
+      "drag": "ドラッグして優先順位を設定"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
@@ -28567,10 +28566,11 @@
       "codexSystemDefaultNote": "自動切り替えの対象は Orca に保存されたアカウントのみです。"
     },
     "pause": {
-      "pause": "このアカウントを自動切り替えの対象から一時的に除外",
-      "resume": "このアカウントを自動切り替えの対象に戻す",
       "badge": "一時停止中",
-      "badgeTooltip": "自動切り替えの対象外（一時停止中）"
+      "badgeTooltip": "自動切り替えの対象外（一時停止中）",
+      "pauseSwitching": "自動切り替えから一時停止",
+      "resumeSwitching": "自動切り替えを再開",
+      "inUse": "使用中（自動切り替えは一時停止）"
     },
     "rowMenu": {
       "moreActions": "その他の操作",

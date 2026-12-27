@@ -28683,11 +28683,9 @@
       "systemDefaultIsSaved": "系統預設已登入為 {{value0}}，它同時也是一個已儲存的帳戶。較早版本的 Orca 可能已將那個登入資訊複製到那裡。如果它不是你自己的登入資訊，請選擇系統預設並執行 claude /login。",
       "systemDefaultIsSavedDismiss": "關閉",
       "signInRequired": "請重新登入以使用此帳戶",
-      "signInAgain": "重新登入",
       "usageSignInLabel": "重新登入",
       "usageSignInMessage": "此帳戶需要你重新登入。",
       "signIn": "登入",
-      "moreSignInOptions": "更多登入選項",
       "copySignInLink": "改為複製登入連結",
       "signInLinkCopyFailed": "無法複製連結。",
       "switchSessions": {
@@ -28823,7 +28821,8 @@
       "handle": "調整 {{account}} 的順序",
       "moveDown": "向下移動",
       "moveUp": "向上移動",
-      "saveFailed": "無法儲存帳戶順序"
+      "saveFailed": "無法儲存帳戶順序",
+      "drag": "拖曳以設定優先順序"
     },
     "automaticSwitch": {
       "saveFailed": "無法儲存自動切換帳戶設定",
@@ -28845,10 +28844,11 @@
       "staysOnProfile": "此對話會繼續使用 {{from}}。新對話將使用 {{to}}。"
     },
     "pause": {
-      "pause": "自動切換時略過此帳戶",
-      "resume": "允許自動切換至此帳戶",
       "badge": "已暫停",
-      "badgeTooltip": "自動切換時會略過此帳戶"
+      "badgeTooltip": "自動切換時會略過此帳戶",
+      "pauseSwitching": "暫停參與自動切換",
+      "resumeSwitching": "恢復自動切換",
+      "inUse": "使用中，已暫停參與自動切換"
     },
     "rowMenu": {
       "moreActions": "更多操作",

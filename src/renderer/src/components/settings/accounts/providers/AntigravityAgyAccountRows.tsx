@@ -288,7 +288,9 @@ export function AntigravityAgyAccountRows({
           reorder && {
             move: reorder,
             saving: busy || signIn?.signingIn,
-            label: (account) => getOptionalEmailAccountPrimaryLabel(account, savedAccountFallback)
+            label: (account) => getOptionalEmailAccountPrimaryLabel(account, savedAccountFallback),
+            paused: ({ id }) =>
+              id !== state?.activeAccountId && pause?.isPaused('antigravity', id) === true
           }
         }
         getSearchText={(account) => agyAccountSearchText(account, savedAccountFallback)}

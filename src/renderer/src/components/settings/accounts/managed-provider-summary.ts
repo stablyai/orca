@@ -38,6 +38,8 @@ export function managedProviderSummary(
     : current && 'needsSignIn' in current && current.needsSignIn
   return {
     loaded,
+    /** The one saved account in use; none while several lanes use different ones. */
+    accountId: selected.length > 1 ? undefined : current?.id,
     count: loaded ? rows.length : undefined,
     current:
       selected.length > 1

@@ -28436,11 +28436,9 @@
       "systemDefaultIsSaved": "系统默认已登录为 {{value0}}，它同时也是一个已保存的账户，较早版本的 Orca 可能已将那个登录信息复制到那里，如果它不是你自己的登录信息，请选择系统默认并运行 claude /login",
       "systemDefaultIsSavedDismiss": "关闭",
       "signInRequired": "请重新登录以使用此账户",
-      "signInAgain": "重新登录",
       "usageSignInLabel": "重新登录",
       "usageSignInMessage": "此账户需要你重新登录",
       "signIn": "登录",
-      "moreSignInOptions": "更多登录选项",
       "copySignInLink": "改为复制登录链接",
       "signInLinkCopyFailed": "无法复制链接",
       "switchSessions": {
@@ -28577,13 +28575,15 @@
       "handle": "调整 {{account}} 的顺序",
       "moveDown": "向下移动",
       "moveUp": "向上移动",
-      "saveFailed": "无法保存账户顺序"
+      "saveFailed": "无法保存账户顺序",
+      "drag": "拖动以设置优先级"
     },
     "pause": {
-      "pause": "暂停将此账户用于自动切换",
-      "resume": "恢复将此账户用于自动切换",
       "badge": "已暂停",
-      "badgeTooltip": "已暂停，不参与自动切换"
+      "badgeTooltip": "已暂停，不参与自动切换",
+      "pauseSwitching": "暂停参与自动切换",
+      "resumeSwitching": "恢复自动切换",
+      "inUse": "使用中，已暂停参与自动切换"
     },
     "lastSignedInTooltip": "上次登录：{{value0}}",
     "search": {

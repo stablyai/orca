@@ -1,5 +1,5 @@
 import { type ComponentProps, useRef, useState } from 'react'
-import { Link, LogIn, MoreHorizontal, RotateCw, Pause, Pencil, Play, Trash2 } from 'lucide-react'
+import { Link, LogIn, MoreHorizontal, RotateCw, Pencil, RedoDot, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
@@ -165,10 +165,10 @@ export function AccountRowMoreMenu({
         ) : null}
         {pause ? (
           <DropdownMenuItem disabled={pause.disabled} onSelect={pause.onToggle}>
-            {pause.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />}
+            <RedoDot className="size-3.5" />
             {pause.paused
-              ? t('accounts.pause.resume', 'Resume account for auto switching')
-              : t('accounts.pause.pause', 'Pause account from auto switching')}
+              ? t('accounts.pause.resumeSwitching', 'Resume automatic switching')
+              : t('accounts.pause.pauseSwitching', 'Pause from automatic switching')}
           </DropdownMenuItem>
         ) : null}
         {(reapply || rename || signInAgain || copySignInLink || pause) && remove ? (

@@ -28679,11 +28679,9 @@
       "systemDefaultIsSaved": "Sistem varsayılanında, kayıtlı hesaplarınız arasında da bulunan {{value0}} ile oturum açılmış. Önceki bir Orca sürümü bu oturumu oraya kopyalamış olabilir. Bu sizin hesabınız değilse Sistem varsayılanı seçeneğini seçip claude /login komutunu çalıştırın.",
       "systemDefaultIsSavedDismiss": "Kapat",
       "signInRequired": "Bu hesabı kullanmak için yeniden oturum açın",
-      "signInAgain": "Yeniden oturum aç",
       "usageSignInLabel": "Yeniden oturum aç",
       "usageSignInMessage": "Bu hesapta yeniden oturum açmanız gerekiyor.",
       "signIn": "Oturum aç",
-      "moreSignInOptions": "Diğer oturum açma seçenekleri",
       "copySignInLink": "Bunun yerine oturum açma bağlantısını kopyala",
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
@@ -28819,7 +28817,8 @@
       "handle": "{{account}} hesabının sırasını değiştir",
       "moveDown": "Aşağı taşı",
       "moveUp": "Yukarı taşı",
-      "saveFailed": "Hesap sırası kaydedilemedi"
+      "saveFailed": "Hesap sırası kaydedilemedi",
+      "drag": "Önceliği ayarlamak için sürükleyin"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
@@ -28841,10 +28840,11 @@
       "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır."
     },
     "pause": {
-      "pause": "Hesabı otomatik geçişten duraklat",
-      "resume": "Hesabı otomatik geçiş için sürdür",
       "badge": "Duraklatıldı",
-      "badgeTooltip": "Otomatik geçişin dışında bırakıldı"
+      "badgeTooltip": "Otomatik geçişin dışında bırakıldı",
+      "pauseSwitching": "Otomatik geçişte duraklat",
+      "resumeSwitching": "Otomatik geçişi sürdür",
+      "inUse": "Kullanımda, otomatik geçişte duraklatıldı"
     },
     "rowMenu": {
       "moreActions": "Diğer işlemler",

@@ -311,7 +311,6 @@ export function AccountCardUsage({
   provider,
   reading,
   isRefreshing,
-  paused = false,
   onRefresh,
   refreshDisabled = false,
   unreadAccountId,
@@ -321,7 +320,6 @@ export function AccountCardUsage({
   provider: 'claude' | 'codex' | 'antigravity'
   reading: ProviderRateLimits | null
   isRefreshing: boolean
-  paused?: boolean
   onRefresh?: () => void
   refreshDisabled?: boolean
   /** Local Claude account whose missing reading shows as reading or unavailable. */
@@ -411,13 +409,7 @@ export function AccountCardUsage({
           }}
         />
       ) : null}
-      {paused ? (
-        <span className="flex min-w-0 max-w-full items-center opacity-60 @max-[340px]/providers:w-full">
-          {summary}
-        </span>
-      ) : (
-        summary
-      )}
+      {summary}
     </>
   )
 }

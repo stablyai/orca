@@ -28957,11 +28957,9 @@
       "systemDefaultIsSaved": "Système par défaut est connecté en tant que {{value0}}, qui est aussi un compte enregistré. Une version antérieure d'Orca a peut-être copié cette connexion à cet endroit. S'il ne s'agit pas de votre propre connexion, sélectionnez Système par défaut et exécutez claude /login.",
       "systemDefaultIsSavedDismiss": "Ignorer",
       "signInRequired": "Reconnectez-vous pour utiliser ce compte",
-      "signInAgain": "Se reconnecter",
       "usageSignInLabel": "Se reconnecter",
       "usageSignInMessage": "Ce compte nécessite une nouvelle connexion.",
       "signIn": "Se connecter",
-      "moreSignInOptions": "Plus d'options de connexion",
       "copySignInLink": "Copier plutôt le lien de connexion",
       "signInLinkCopyFailed": "Impossible de copier le lien.",
       "switchSessions": {
@@ -29089,7 +29087,8 @@
       "handle": "Réorganiser {{account}}",
       "moveDown": "Descendre",
       "moveUp": "Monter",
-      "saveFailed": "Impossible d’enregistrer l’ordre des comptes"
+      "saveFailed": "Impossible d’enregistrer l’ordre des comptes",
+      "drag": "Faites glisser pour définir la priorité"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} n’a plus de quota. Vous n’avez qu’un seul compte {{agent}} enregistré, il n’y a donc aucun autre compte vers lequel basculer.",
@@ -29111,10 +29110,11 @@
       "codexSystemDefaultNote": "Le changement automatique ne bascule que vers les comptes enregistrés dans Orca."
     },
     "pause": {
-      "pause": "Mettre le compte en pause pour le basculement automatique",
-      "resume": "Réactiver le compte pour le basculement automatique",
       "badge": "En pause",
-      "badgeTooltip": "En pause pour le basculement automatique"
+      "badgeTooltip": "En pause pour le basculement automatique",
+      "pauseSwitching": "Exclure du changement automatique",
+      "resumeSwitching": "Reprendre le changement automatique",
+      "inUse": "Utilisé, exclu du changement automatique"
     },
     "rowMenu": {
       "moreActions": "Plus d’actions",

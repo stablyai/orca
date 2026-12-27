@@ -28683,11 +28683,9 @@
       "systemDefaultIsSaved": "Der Systemstandard ist als {{value0}} angemeldet; dieses Konto ist auch gespeichert. Eine frühere Orca-Version hat diese Anmeldung möglicherweise dorthin kopiert. Falls dies nicht die eigene Anmeldung ist, „Systemstandard“ auswählen und claude /login ausführen.",
       "systemDefaultIsSavedDismiss": "Ausblenden",
       "signInRequired": "Erneute Anmeldung erforderlich, um dieses Konto zu verwenden",
-      "signInAgain": "Erneut anmelden",
       "usageSignInLabel": "Erneut anmelden",
       "usageSignInMessage": "Für dieses Konto ist eine erneute Anmeldung erforderlich.",
       "signIn": "Anmelden",
-      "moreSignInOptions": "Weitere Anmeldeoptionen",
       "copySignInLink": "Stattdessen Anmeldelink kopieren",
       "signInLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
       "switchSessions": {
@@ -28823,7 +28821,8 @@
       "handle": "{{account}} neu anordnen",
       "moveDown": "Nach unten verschieben",
       "moveUp": "Nach oben verschieben",
-      "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden"
+      "saveFailed": "Die Kontoreihenfolge konnte nicht gespeichert werden",
+      "drag": "Ziehen, um die Priorität festzulegen"
     },
     "automaticSwitchReason": {
       "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Du hast nur ein {{agent}}-Konto gespeichert, daher gibt es keines zum Wechseln.",
@@ -28845,10 +28844,11 @@
       "codexSystemDefaultNote": "Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel."
     },
     "pause": {
-      "pause": "Konto für den automatischen Wechsel pausieren",
-      "resume": "Konto wieder in den automatischen Wechsel einbeziehen",
       "badge": "Pausiert",
-      "badgeTooltip": "Für den automatischen Wechsel pausiert"
+      "badgeTooltip": "Für den automatischen Wechsel pausiert",
+      "pauseSwitching": "Vom automatischen Wechsel pausieren",
+      "resumeSwitching": "Automatischen Wechsel fortsetzen",
+      "inUse": "In Verwendung, vom automatischen Wechsel pausiert"
     },
     "rowMenu": {
       "moreActions": "Weitere Aktionen",

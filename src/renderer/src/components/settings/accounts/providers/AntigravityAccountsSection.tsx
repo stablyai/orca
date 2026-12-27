@@ -324,12 +324,7 @@ export function AntigravityAccountsSection({
       }
     >
       {chatsHere && showSetup ? (
-        <AntigravityChatAuthMethodRow
-          owner={owner}
-          auth={chatAuth}
-          // Saved accounts show order handles only when there are several to reorder.
-          indent={Boolean(reorder) && (count ?? 0) > 1 && !query}
-        />
+        <AntigravityChatAuthMethodRow owner={owner} auth={chatAuth} />
       ) : null}
       <AntigravityAgyAccountRows
         state={state}
