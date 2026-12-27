@@ -1,4 +1,4 @@
-import { isClaudeIdleEdge } from '@/components/terminal-pane/agent-status/agent-idle-edge'
+import { startsTitlePromptCacheCountdown } from '@/components/terminal-pane/agent-status/agent-idle-edge'
 import type { AgentIdleEdgeMeta } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
 import type { NotificationWorkspaceOwner } from '../../../../../../shared/notifications/notification-source'
 import { useAppStore } from '@/store/index'
@@ -141,7 +141,7 @@ export function createParkedTerminalSideEffectCallbacks(args: {
       const currentState = useAppStore.getState()
       // Why: null settings means "not hydrated yet"; a spurious timestamp is harmless while a dropped one loses the timer.
       if (
-        isClaudeIdleEdge(title, currentState.agentStatusByPaneKey.get(paneKey)) &&
+        startsTitlePromptCacheCountdown(title, currentState.agentStatusByPaneKey.get(paneKey)) &&
         (currentState.settings === null || currentState.settings.promptCacheTimerEnabled)
       ) {
         currentState.setCacheTimerStartedAt(paneKey, Date.now())
