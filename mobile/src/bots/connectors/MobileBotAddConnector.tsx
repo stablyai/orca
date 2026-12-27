@@ -11,7 +11,7 @@ import {
 } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
-import { Plus, SlidersHorizontal, Webhook } from 'lucide-react-native'
+import { Plus, ListFilter, Webhook } from 'lucide-react-native'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
@@ -204,7 +204,7 @@ export function MobileBotAddConnector(props: {
         inSheet
         onCoveredHeightChange={setBarHeight}
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel: filterLabel
             ? t('bots.apps.filterActive', 'Filter, {{filter}}', { filter: filterLabel })
             : t('bots.apps.filter', 'Filter'),

@@ -182,7 +182,7 @@ export const CLIENT_EVENT_METHODS = [
 
         // Listen before snapshotting to close the subscribe race and replay sleep state missed during disconnect.
         for (const event of runtime.getTerminalSleepClientEventSnapshot?.() ?? []) {
-          if (runtime.clientEventHeard(event, tabLists)) {
+          if (runtime.parts.events.clientEventHeard(event, tabLists)) {
             deliver(event)
           }
         }

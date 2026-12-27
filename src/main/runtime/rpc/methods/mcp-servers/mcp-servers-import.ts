@@ -145,7 +145,7 @@ export async function importAgentMcpServer(
       throw error
     }
     // It's in Orca's list now even though an agent file kept its copy: every client re-reads.
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
     throw error instanceof AgentMcpConfigEditError ? new Error(editFailure(error)) : error
   }
 }

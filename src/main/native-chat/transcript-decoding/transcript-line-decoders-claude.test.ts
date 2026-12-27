@@ -58,3 +58,42 @@ describe('decodeClaudeTranscriptLine leading system reminders', () => {
     expect(decodedText(reminder)).toEqual([{ type: 'text', text: reminder }])
   })
 })
+
+describe('Claude narration', () => {
+  const NARRATION = 'CAQSFgoRCBIYAjgBQgluYXJyYXRpb24SAQA='
+  const THINKING = 'CAQSFQoQCBIYAjgBQgh0aGlua2luZxIBAA=='
+  const decoded = (...signatures: string[]) =>
+    decodeClaudeTranscriptLine(
+      JSON.stringify({
+        type: 'assistant',
+        uuid: 'row',
+        message: {
+          role: 'assistant',
+          content: signatures.map((signature) => ({
+            type: 'thinking',
+            thinking: 'Text',
+            signature
+          }))
+        }
+      }),
+      'fallback'
+    )
+  const plain = { type: 'text', text: 'Text' }
+
+  it('marks a record signed as narration and leaves it a reasoning row', () => {
+    expect(decoded(NARRATION)).toMatchObject({
+      role: 'reasoning',
+      blocks: [{ ...plain, presentation: 'narration' }]
+    })
+  })
+
+  it.each([
+    ['a private thought', [THINKING], [plain]],
+    ['a signature that only contains the word', ['bmFycmF0aW9u'], [plain]],
+    ['a truncated signature', [NARRATION.slice(0, 16)], [plain]],
+    ['a record that mixes in a private thought', [NARRATION, THINKING], [plain, plain]]
+  ])('never marks %s', (_name, signatures, blocks) => {
+    expect(decoded(...signatures)).toMatchObject({ role: 'reasoning' })
+    expect(decoded(...signatures)?.blocks).toEqual(blocks)
+  })
+})

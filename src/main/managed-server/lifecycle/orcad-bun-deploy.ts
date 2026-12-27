@@ -62,6 +62,8 @@ export async function deployOrcadForHost(input: DeployInput): Promise<RuntimeDep
   if (!state || !mayMoveOrcadToBun(state, { bun, bunRuntime: bunVersion })) {
     return node()
   }
+  // Pairing below uploads and takes the fence, so later deploys check the host again.
+  input = { ...input, preRead: undefined }
   const nodeVersion = await slotVersion(input.localOrcadDir)
   const { active } = await readOrcadActivationRecord(input)
   if (active !== bun || !orcadRuntimePairOf(state, bun)) {

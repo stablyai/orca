@@ -14,7 +14,10 @@ import { isWorkspaceReleasingInThisWindow } from '@/runtime/window-ownership/rel
 import { workspaceIdentityForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
-import { editorTabShowsFile } from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import {
+  editorTabShowsFile,
+  sameEditorFile
+} from '../../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import {
   delayedEditorViewIds,
   flushClosingEditorBuffers
@@ -94,6 +97,21 @@ function tabEntityIds(state: AppState, keys: readonly string[]): Set<string> {
   )
 }
 
+/** Another file can hold equal text, so the text alone does not tell. */
+function isTextShownAfter(before: AppState, patch: Partial<AppState>, file: OpenFile): boolean {
+  const text = before.editorDrafts[file.id]
+  return (
+    text !== undefined &&
+    (patch.openFiles ?? []).some(
+      (shown) =>
+        patch.editorDrafts?.[shown.id] === text &&
+        sameEditorFile(shown, file) &&
+        getExecutionHostIdForWorktree(before, shown.worktreeId) ===
+          getExecutionHostIdForWorktree(before, file.worktreeId)
+    )
+  )
+}
+
 export function createRemovedWorkspaces(store: { getState: () => AppState }) {
   const removed = new Set<string>()
   let taken: string[] = []
@@ -140,8 +158,11 @@ export function createRemovedWorkspaces(store: { getState: () => AppState }) {
       const closed = tabEntityIds(before, gone)
       patch.openFiles.forEach((file) => closed.delete(file.id))
       // A renamed workspace shows them again under its new key.
-      const shownTexts = new Set(Object.values(patch.editorDrafts ?? {}))
-      closed.forEach((id) => shownTexts.has(before.editorDrafts[id]) && closed.delete(id))
+      for (const file of before.openFiles) {
+        if (closed.has(file.id) && isTextShownAfter(before, patch, file)) {
+          closed.delete(file.id)
+        }
+      }
       const editorBufferKeepRequest = noticeRemovedUnsavedFiles(before, closed)
       return editorBufferKeepRequest ? { editorBufferKeepRequest } : {}
     },
