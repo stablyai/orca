@@ -140,6 +140,35 @@ type RefreshSlot = { tail: Promise<unknown>; queued: QueuedRefresh | null; pendi
 
 const refreshSlots = new Map<string, RefreshSlot>()
 
+/**
+ * Whether the shared Refresh may still go ahead: someone still waits, the host still allows jj
+ * writes, and Orca still has the workspace each caller selected. Null means it may.
+ */
+async function refreshRefusal(
+  queued: QueuedRefresh,
+  abandoned: () => boolean
+): Promise<JjRefreshResult | null> {
+  const writesDisabled = (): boolean => !queued.mayWrite.every((mayWrite) => mayWrite())
+  if (abandoned()) {
+    throw createAbortError()
+  }
+  if (writesDisabled()) {
+    return { kind: 'writes-disabled' }
+  }
+  const selected = await waitForPromiseWithSignal(
+    Promise.all(queued.stillSelected.map((stillSelected) => stillSelected())),
+    queued.budget
+  )
+  if (abandoned()) {
+    throw createAbortError()
+  }
+  if (!selected.every(Boolean)) {
+    return { kind: 'target-changed' }
+  }
+  // Asked again after the await: the host may have turned jj writes off meanwhile.
+  return writesDisabled() ? { kind: 'writes-disabled' } : null
+}
+
 async function runRefresh(
   checkoutPath: string,
   options: JjRefreshOptions,
@@ -150,8 +179,10 @@ async function runRefresh(
   // A refresh nobody is still waiting for must not write.
   const abandoned = (): boolean =>
     signal.aborted || queued.callers.every((caller) => caller?.aborted === true)
-  if (abandoned()) {
-    throw createAbortError()
+  // Checked before jj runs at all: even classifying can rebuild jj's index.
+  const refusedEarly = await refreshRefusal(queued, abandoned)
+  if (refusedEarly) {
+    return refusedEarly
   }
   // Raced with the deadline so a stuck filesystem cannot hold this checkout's refreshes forever.
   const classification = await waitForPromiseWithSignal(
@@ -163,7 +194,6 @@ async function runRefresh(
     }),
     signal
   )
-  // Last point before the write: everyone who asked has gone, or time ran out.
   if (abandoned()) {
     throw createAbortError()
   }
@@ -171,19 +201,10 @@ async function runRefresh(
     return unverifiedState(classification)
   }
   const { workspaceName } = classification
-  const selected = await waitForPromiseWithSignal(
-    Promise.all(queued.stillSelected.map((stillSelected) => stillSelected())),
-    signal
-  )
-  if (abandoned()) {
-    throw createAbortError()
-  }
-  if (!selected.every(Boolean)) {
-    return { kind: 'target-changed' }
-  }
-  // Asked again at the last moment: the host may have turned jj writes off while this waited.
-  if (!queued.mayWrite.every((mayWrite) => mayWrite())) {
-    return { kind: 'writes-disabled' }
+  // Last point before the write, since classifying took time.
+  const refused = await refreshRefusal(queued, abandoned)
+  if (refused) {
+    return refused
   }
   let refreshWarning: string | undefined
   try {

@@ -369,20 +369,53 @@ describe.skipIf(!hasSupportedJj())('jj workspace reads with real jj', () => {
     expect(snapshotOptions).toEqual([expect.objectContaining({ ownedPosixGroup: true })])
   })
 
-  it('writes nothing once Orca no longer has the workspace a caller selected', async () => {
-    writeFileSync(join(repo, 'unselected.txt'), 'unselected\n')
-    const operationsBefore = operationCount(repo)
+  it('runs no jj at all when a Refresh is refused before classification', async () => {
+    const calls: string[][] = []
+    const counting: JjExecFile = (args, options) => {
+      calls.push(args)
+      return jjExecFileAsync(args, options)
+    }
 
     await expect(
-      refreshJjWorkspace(repo, { ...refreshRequest, stillSelected: async () => false })
+      refreshJjWorkspace(repo, { ...refreshRequest, exec: counting, mayWrite: () => false })
+    ).resolves.toEqual({ kind: 'writes-disabled' })
+    await expect(
+      refreshJjWorkspace(repo, {
+        ...refreshRequest,
+        exec: counting,
+        stillSelected: async () => false
+      })
     ).resolves.toEqual({ kind: 'target-changed' })
-    expect(operationCount(repo)).toBe(operationsBefore)
+    expect(calls).toEqual([])
 
-    // Nothing is held after the refusal, so asking again for a selected workspace records the file.
+    // Nothing is held after the refusal, so asking again for a selected workspace records files.
     await expect(
       refreshJjWorkspace(repo, { ...refreshRequest, stillSelected: async () => true })
     ).resolves.toMatchObject({ kind: 'jj', read: { status: 'ok' } })
-    expect(operationCount(repo)).toBeGreaterThan(operationsBefore)
+  })
+
+  it('does not snapshot when jj writes are turned off while the workspace is classified', async () => {
+    writeFileSync(join(repo, 'late.txt'), 'late\n')
+    let writesAllowed = true
+    const snapshots: string[][] = []
+    const turnsOffDuringClassification: JjExecFile = (args, options) => {
+      if (args.includes('workspace')) {
+        writesAllowed = false
+      }
+      if (args.includes('snapshot')) {
+        snapshots.push(args)
+      }
+      return jjExecFileAsync(args, options)
+    }
+
+    await expect(
+      refreshJjWorkspace(repo, {
+        ...request,
+        exec: turnsOffDuringClassification,
+        mayWrite: () => writesAllowed
+      })
+    ).resolves.toEqual({ kind: 'writes-disabled' })
+    expect(snapshots).toEqual([])
   })
 
   it('starts the next refresh only after a timed-out snapshot process has exited', async () => {
