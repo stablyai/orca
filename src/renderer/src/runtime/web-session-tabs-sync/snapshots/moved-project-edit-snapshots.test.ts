@@ -20,7 +20,10 @@ import { applyWebSessionTabsSnapshot } from './snapshot-api'
 const PATH = '/worktree/a.txt'
 const FILE_ID = buildOwnedEditorFileId(PATH, WT, ENV)
 
-beforeEach(resetWebSessionTabsSyncTestState)
+beforeEach(() => {
+  resetWebSessionTabsSyncTestState()
+  useAppStore.setState(useAppStore.getInitialState(), true)
+})
 
 it('shows moved unsaved text when a starting host lists its tab again', () => {
   const tab: RuntimeMobileSessionTabsResult['tabs'][number] = {
@@ -116,4 +119,71 @@ it.each([
     { id: fileId, isDirty: true, mirroredFromRuntimeSession: undefined }
   ])
   expect(state.editorDrafts[fileId]).toBe('typed')
+})
+
+it.each([
+  { layout: 'the client groups', preserveLocalLayout: true },
+  { layout: 'the host groups', preserveLocalLayout: false }
+])('keeps typed text when the host shows another file in its tab ($layout)', (options) => {
+  const hostTab = (name: string): RuntimeMobileSessionTabsResult['tabs'][number] => ({
+    type: 'file',
+    id: 'host-tab',
+    title: name,
+    filePath: `/worktree/${name}`,
+    relativePath: name,
+    language: 'plaintext',
+    mode: 'edit',
+    isDirty: false,
+    isActive: true
+  })
+  let snapshotVersion = 0
+  const receive = (tabs: RuntimeMobileSessionTabsResult['tabs']): void => {
+    snapshotVersion += 1
+    const snapshot = makeSnapshot(tabs, {
+      snapshotVersion,
+      activeTabType: 'file',
+      tabGroups: [
+        { id: 'host-group-1', activeTabId: 'host-tab', tabOrder: tabs.map((tab) => tab.id) }
+      ]
+    })
+    useAppStore.setState((state) =>
+      applyWebSessionTabsSnapshot(state, snapshot, ENV, undefined, options)
+    )
+  }
+  const shownFiles = () => {
+    const state = useAppStore.getState()
+    const tabs = state.unifiedTabsByWorktree[WT] ?? []
+    const groups = state.groupsByWorktree[WT] ?? []
+    const fileOf = (tabId: string | null) => tabs.find((tab) => tab.id === tabId)?.entityId
+    return {
+      tabCount: tabs.length,
+      placed: groups.flatMap((group) => group.tabOrder.map(fileOf)),
+      groupActive: fileOf(
+        groups.find((group) => group.id === state.activeGroupIdByWorktree[WT])?.activeTabId ?? null
+      ),
+      active: state.activeFileIdByWorktree[WT]
+    }
+  }
+
+  receive([hostTab('a.txt')])
+  useAppStore.getState().setEditorDraft(FILE_ID, 'typed')
+  useAppStore.getState().markFileDirty(FILE_ID, true)
+  receive([hostTab('b.txt')])
+  const otherFileId = buildOwnedEditorFileId('/worktree/b.txt', WT, ENV)
+  expect(shownFiles()).toEqual({
+    tabCount: 2,
+    placed: [FILE_ID, otherFileId],
+    groupActive: FILE_ID,
+    active: FILE_ID
+  })
+
+  receive([])
+  expect(shownFiles()).toEqual({
+    tabCount: 1,
+    placed: [FILE_ID],
+    groupActive: FILE_ID,
+    active: FILE_ID
+  })
+  expect(useAppStore.getState().openFiles).toMatchObject([{ id: FILE_ID, isDirty: true }])
+  expect(useAppStore.getState().editorDrafts[FILE_ID]).toBe('typed')
 })

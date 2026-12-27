@@ -1,3 +1,4 @@
+import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { browserInitializationReceiptStale } from '../tab-projection/browser-initialization-presentation'
 import { buildWebSessionExistingTabIndex } from '../placement/web-session-existing-tab-index'
 import { resolveWebSessionVisibleTabId } from '../navigation/web-session-focus-intent'
@@ -239,7 +240,28 @@ export function prepareWebSessionTabsSnapshotBrowser(
     return sameOpenFiles(state.openFiles, next) ? state.openFiles : next
   })()
   advanceWebSessionOpenFilesIndex(batchContext, nextOpenFiles, worktreeId)
-  const retainedUnifiedTabs = currentUnifiedTabs.filter((tab) => {
+  // A host rename keeps its tab id for the new path; unsaved text of the old path moves to its own id.
+  const displacedEditorTabIds = new Map<string, string>()
+  for (const tab of currentUnifiedTabs) {
+    if (
+      (tab.contentType === 'editor' || tab.contentType === 'diff') &&
+      mirroredEditorHostTabIds.has(tab.id) &&
+      !mirroredEditorFileIds.has(tab.entityId) &&
+      worktreeOpenFiles.some(
+        (file) => file.id === tab.entityId && holdsUnsavedEdit(file, state.editorDrafts)
+      )
+    ) {
+      displacedEditorTabIds.set(tab.id, createNonSecureContextUuid())
+    }
+  }
+  const rekeyedUnifiedTabs =
+    displacedEditorTabIds.size === 0
+      ? currentUnifiedTabs
+      : currentUnifiedTabs.map((tab) => {
+          const id = displacedEditorTabIds.get(tab.id)
+          return id ? { ...tab, id } : tab
+        })
+  const retainedUnifiedTabs = rekeyedUnifiedTabs.filter((tab) => {
     if (tab.contentType === 'agent-session') {
       if (
         !claimedAgentSessionIds.has(tab.entityId) &&
@@ -289,8 +311,12 @@ export function prepareWebSessionTabsSnapshotBrowser(
     directlyOpenedWithIncomingGroup,
     framePublishesDirectChat,
     hostGroupIdByTabId,
-    currentUnifiedTabs,
-    existingTabIndex,
+    currentUnifiedTabs: rekeyedUnifiedTabs,
+    displacedEditorTabIds,
+    existingTabIndex:
+      displacedEditorTabIds.size === 0
+        ? existingTabIndex
+        : buildWebSessionExistingTabIndex({ unifiedTabs: rekeyedUnifiedTabs }),
     readyBrowserTabs,
     nextRemoteBrowserPageIds,
     mirroredBrowserTabs,
