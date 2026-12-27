@@ -55,7 +55,7 @@ jobs:
       - name: Drive the app
         run: |
           set -euo pipefail
-          app=$(dpkg -L orca-ide | grep -E '/orca-ide$' | grep opt | head -1); test -x "$app"
+          app=/opt/Orca/orca-ide; test -x "$app"
           cd lab/ui; DISPLAY=:99 LABHOME="$HOME/lab" OUT="$HOME/out" REL="$HOME/rel" APPBIN="$app" node drive.mjs
       - name: Collect logs
         if: always()
