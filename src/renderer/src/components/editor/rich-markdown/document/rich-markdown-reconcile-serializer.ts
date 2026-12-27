@@ -13,6 +13,7 @@ import {
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 
 export type RichMarkdownReconcileSerializerContext = {
+  allowTagsInDetailsCode: boolean
   htmlSuperscriptLinkContext: RichMarkdownHtmlSuperscriptLinkContext
   imageResolverContext: RichMarkdownImageResolverContext
 }
@@ -20,10 +21,14 @@ export type RichMarkdownReconcileSerializerContext = {
 /** Match live extensions, normalization and link/image context in the safety reparse; mismatches would unnecessarily canonicalize source. Return null on failure. */
 export function serializeRichMarkdownForReconcile(
   content: string,
-  { htmlSuperscriptLinkContext, imageResolverContext }: RichMarkdownReconcileSerializerContext
+  {
+    allowTagsInDetailsCode,
+    htmlSuperscriptLinkContext,
+    imageResolverContext
+  }: RichMarkdownReconcileSerializerContext
 ): string | null {
   try {
-    const codec = createRichMarkdownEditorCodec()
+    const codec = { ...createRichMarkdownEditorCodec(), allowTagsInDetailsCode }
     // Snapshot live link-classification context without subscribing the throwaway editor to it.
     const { version: _version, ...snapshot } = htmlSuperscriptLinkContext.getSnapshot()
     const context = createRichMarkdownHtmlSuperscriptLinkContext(snapshot)

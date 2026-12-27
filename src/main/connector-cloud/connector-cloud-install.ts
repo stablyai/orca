@@ -44,8 +44,14 @@ const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
 
 export type ConnectorCloudStore = ConnectorPlacesStore &
   ExternalConversationLinkStore &
-  Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged' | 'flushPendingOrThrowAsync'> &
-  Required<Pick<RuntimeStore, 'listAutomations' | 'listAutomationRuns'>>
+  Pick<
+    RuntimeStore,
+    | 'getSettings'
+    | 'onSettingsChanged'
+    | 'flushPendingOrThrowAsync'
+    | 'listAutomations'
+    | 'listAutomationRuns'
+  >
 
 export type ConnectorCloudHost = {
   runtime: OrcaRuntimeService

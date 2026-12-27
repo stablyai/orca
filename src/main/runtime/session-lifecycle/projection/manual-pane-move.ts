@@ -277,7 +277,7 @@ async function probe(input: Probe): Promise<Refusal | ManualPaneMove> {
           if (prompt !== 'started' && worker.dispatchId) {
             try {
               worker.assertPrompt()
-              runtime.reportMoveContinuation(worker.dispatchId, submitted)
+              runtime.parts.usageLimits.reportMoveContinuation(worker.dispatchId, submitted)
             } catch {
               return { ...moved, prompt, reason: 'worker_not_bound' }
             }

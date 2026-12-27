@@ -13,6 +13,7 @@ import type { JournalWriterEffect, JournalWriterEffectResult } from './journal-w
 import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journal-sql-maintenance'
 import type { JournalSqlStoredRecords } from './chat-reads/journal-sql-database-read'
 import { loadJournalRolloutConfig } from './store/journal-rollout-flag'
+import { restoreJournalSqlFailure } from './journal-sql-failure'
 import * as ownerHolds from './sql-writer/journal-sql-owner-holds'
 import * as ownerWorker from './sql-writer/journal-sql-owner-worker'
 
@@ -173,8 +174,7 @@ export class JournalSqlOwner {
 
   private spawnWorker(): ownerWorker.JournalSqlWorkerHandle {
     this.workerReadySettled = false
-    const tracked = (worker: Worker) =>
-      this.activeWorker?.worker === worker || this.idle.isStoppingWorker(worker)
+    const tracked = (worker: Worker) => this.activeWorker?.worker === worker
     this.activeWorker = ownerWorker.spawnJournalSqlWorker({
       workerPath: this.workerPath,
       filename: this.filename,
@@ -185,20 +185,54 @@ export class JournalSqlOwner {
       initialized: this.hasOpened,
       onMessage: (worker, ready, response) =>
         tracked(worker) && this.receive(worker, ready, response),
-      onError: (worker, error) => tracked(worker) && this.fault(error),
+      onError: (worker, error) =>
+        tracked(worker) && !this.releaseFailedReopen(worker, error) && this.fault(error),
       onExit: (worker, code) => this.handleWorkerExit(worker, code)
     })
     return this.activeWorker
   }
 
+  private takeFailedReopenHandle(worker: Worker): ownerWorker.JournalSqlWorkerHandle | undefined {
+    if (
+      !this.hasOpened ||
+      this.workerReadySettled ||
+      this.closing ||
+      this.failure ||
+      this.activeWorker?.worker !== worker
+    ) {
+      return undefined
+    }
+    const handle = this.activeWorker
+    this.activeWorker = undefined
+    return handle
+  }
+
+  private releaseFailedReopen(worker: Worker, error: Error): boolean {
+    const handle = this.takeFailedReopenHandle(worker)
+    if (!handle) {
+      return false
+    }
+    this.idle.releaseFailedReopen(handle, error)
+    return true
+  }
+
   private handleWorkerExit(worker: Worker, code: number): void {
-    const wasIdleStop = this.idle.consumeStoppingWorker(worker)
+    const wasStopping = this.idle.consumeStoppingWorker(worker)
+    const failedReopen = this.takeFailedReopenHandle(worker)
+    if (failedReopen) {
+      failedReopen.ready.reject(ownerWorker.journalWriterExitedError(code))
+      this.writeVolume?.flush()
+      return
+    }
     const exitedHandle = this.activeWorker?.worker === worker ? this.activeWorker : undefined
     if (exitedHandle) {
       this.activeWorker = undefined
       this.workerReadySettled = false
     }
-    if (wasIdleStop && !this.closing && this.pending.size === 0 && code === 0) {
+    if (
+      wasStopping &&
+      (!exitedHandle || (!this.closing && this.pending.size === 0 && code === 0))
+    ) {
       this.writeVolume?.flush()
       return
     }
@@ -307,8 +341,14 @@ export class JournalSqlOwner {
       this.idle.schedule()
       return
     }
-    if (this.hasOpened && this.idle.releaseFailedReopen(response)) {
-      return
+    if (response.type === 'failed' && !this.workerReadySettled) {
+      const cause = restoreJournalSqlFailure(response.error)
+      if (
+        !ownerWorker.isPermanentJournalOpenFailure(cause) &&
+        this.releaseFailedReopen(worker, cause)
+      ) {
+        return
+      }
     }
     ownerWorker.settleJournalSqlResponse(response, this.pending, {
       stalls: this.stalls,
