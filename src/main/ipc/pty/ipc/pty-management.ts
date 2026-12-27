@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { DegradedDaemonPtyProvider } from '../../../daemon/providers/routing/degraded-daemon-pty-provider'
 import type { DaemonPtyAdapter } from '../../../daemon/providers/adapter/daemon-pty-adapter'
 import {
@@ -25,10 +24,8 @@ import {
   refreshDaemonFolderAccessProbe,
   type DaemonFolderAccessMismatchNotice
 } from '../../../daemon/permissions/daemon-folder-access-mismatch'
-import {
-  resetFolderAccessForDaemon,
-  type DaemonFolderAccessResetResult
-} from '../../../daemon/permissions/daemon-folder-access-reset'
+import type { DaemonFolderAccessResetResult } from '../../../daemon/permissions/daemon-folder-access-reset'
+import type { IpcHandleRegistrar } from '../../lazy-ipc-group'
 import type { MacDaemonTccAttributionHealth } from '../../../daemon/permissions/daemon-tcc-attribution'
 import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { sameEndpointIdentity } from '../../../daemon/endpoint/identity/daemon-endpoint-incarnation'
@@ -40,11 +37,11 @@ import {
   listSessionsOfEveryAdapter,
   POLL_INTERVAL_MS,
   POLL_WINDOW_MS,
-  sleep,
   stopConfirmedOlderHostSessions,
   stopDaemonSessions,
   type ConfirmedDaemonSession
 } from './daemon-session-stop'
+import { sleep } from '#shared/timers/sleep'
 
 function getDaemonAdapters(): DaemonPtyAdapter[] {
   const provider = getDaemonProvider()
@@ -126,22 +123,16 @@ export async function confirmNoDaemonSessionsRemain(): Promise<boolean> {
   return false
 }
 
-export function registerDaemonManagementHandlers(
-  ipc: Pick<typeof ipcMain, 'handle'> = ipcMain
-): void {
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('pty:management:listSessions')
-    ipcMain.removeHandler('pty:management:killAll')
-    ipcMain.removeHandler('pty:management:killOne')
-    ipcMain.removeHandler('pty:management:killOlderHostSessions')
-    ipcMain.removeHandler('pty:management:restart')
-    ipcMain.removeHandler('pty:management:macTccAttribution')
-    ipcMain.removeHandler('pty:management:resetFolderAccess')
-    ipcMain.removeHandler('pty:management:severedDaemon')
-    ipcMain.removeHandler('pty:management:restartSeveredDaemon')
-    ipcMain.removeHandler('pty:management:asyncIoHealth')
-  }
+export type DaemonManagementHandlerOptions = {
+  resetFolderAccess?: (
+    identity: DaemonEndpointIdentity | null
+  ) => Promise<DaemonFolderAccessResetResult>
+}
 
+export function registerDaemonManagementHandlers(
+  ipc: IpcHandleRegistrar,
+  options: DaemonManagementHandlerOptions = {}
+): void {
   ipc.handle('pty:management:asyncIoHealth', async (): Promise<DaemonAsyncIoStatus> => {
     const provider = getDaemonProvider()
     if (!provider) {
@@ -194,16 +185,19 @@ export function registerDaemonManagementHandlers(
   )
 
   // Clearing TCC state and prompting require an explicit user action; keep them out of polling.
-  ipc.handle(
-    'pty:management:resetFolderAccess',
-    async (): Promise<DaemonFolderAccessResetResult> => {
-      try {
-        return await resetFolderAccessForDaemon(readCurrentDaemonIdentity())
-      } catch {
-        return { outcome: 'unsupported' }
+  if (options.resetFolderAccess) {
+    const resetFolderAccess = options.resetFolderAccess
+    ipc.handle(
+      'pty:management:resetFolderAccess',
+      async (): Promise<DaemonFolderAccessResetResult> => {
+        try {
+          return await resetFolderAccess(readCurrentDaemonIdentity())
+        } catch {
+          return { outcome: 'unsupported' }
+        }
       }
-    }
-  )
+    )
+  }
 
   ipc.handle(
     'pty:management:listSessions',

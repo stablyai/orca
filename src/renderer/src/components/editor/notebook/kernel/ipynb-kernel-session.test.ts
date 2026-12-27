@@ -6,32 +6,55 @@ import type {
   KernelStartResult
 } from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
 import { BACKEND_CONNECTION_CHANGED } from '../../../../../../shared/backend/backend-service-constants'
+import type { AppState } from '@/store/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import {
+  beginEditorPathMove,
+  settleEditorPathMove
+} from '@/lib/editor/file-operations/editor-path-move-inflight'
+import { handOffRenamedNotebookKernels } from '@/lib/editor/notebook/ipynb-kernel-rename'
 import { interruptKernel, runCells, selectEnvironment, trustNotebook } from './ipynb-kernel-session'
-import { getSession, setEnvironment } from '@/lib/editor/notebook/ipynb-kernel-store'
+import {
+  getSession,
+  notebookBinding,
+  setEnvironment
+} from '@/lib/editor/notebook/ipynb-kernel-store'
 
-const { startKernel, execute, frameHandlers, disconnectHandlers, ipcListeners, peerPorts } =
-  vi.hoisted(() => {
-    const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
-    const disconnectHandlers: (() => void)[] = []
-    const ipcListeners = new Map<string, Set<(...args: unknown[]) => void>>()
-    const peerPorts: MessagePort[] = []
-    const api = {
-      startKernel: vi.fn(),
-      execute: vi.fn(),
-      interrupt: vi.fn(),
-      createVenv: vi.fn(),
-      onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
-        frameHandlers.push(handler)
-        return () => {}
-      },
-      onBackendDisconnected: (handler: () => void) => {
-        disconnectHandlers.push(handler)
-        return () => {}
-      }
+const {
+  startKernel,
+  listPythonEnvironments,
+  execute,
+  shutdownKernel,
+  frameHandlers,
+  disconnectHandlers,
+  ipcListeners,
+  peerPorts,
+  storeListeners
+} = vi.hoisted(() => {
+  const storeListeners: ((state: AppState, previous: AppState) => void)[] = []
+  const frameHandlers: ((event: KernelFrameEvent) => void)[] = []
+  const disconnectHandlers: (() => void)[] = []
+  const ipcListeners = new Map<string, Set<(...args: unknown[]) => void>>()
+  const peerPorts: MessagePort[] = []
+  const api = {
+    startKernel: vi.fn(),
+    listPythonEnvironments: vi.fn(),
+    execute: vi.fn(),
+    interrupt: vi.fn(),
+    createVenv: vi.fn(),
+    shutdownKernel: vi.fn(),
+    onKernelFrame: (handler: (event: KernelFrameEvent) => void) => {
+      frameHandlers.push(handler)
+      return () => {}
+    },
+    onBackendDisconnected: (handler: () => void) => {
+      disconnectHandlers.push(handler)
+      return () => {}
     }
-    Object.assign(window, { api: { notebook: api } })
-    return { ...api, frameHandlers, disconnectHandlers, ipcListeners, peerPorts }
-  })
+  }
+  Object.assign(window, { api: { notebook: api } })
+  return { ...api, frameHandlers, disconnectHandlers, ipcListeners, peerPorts, storeListeners }
+})
 
 vi.mock('electron', () => ({
   ipcRenderer: {
@@ -58,8 +81,22 @@ vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
     return { port: port2, incarnation: 'same-backend' }
   }
 }))
-vi.mock('@/store/index', () => ({ useAppStore: { subscribe: () => () => {} } }))
+vi.mock('@/store/index', () => ({
+  useAppStore: {
+    getState: () => ({}),
+    subscribe: (listener: (state: AppState, previous: AppState) => void) => {
+      storeListeners.push(listener)
+      return () => {}
+    }
+  }
+}))
+vi.mock('./ipynb-execution-host', () => ({
+  resolveNotebookExecutionHost: (_state: unknown, worktreeId: string) =>
+    worktreeId === 'ssh-project' ? 'remote' : 'local'
+}))
 vi.mock('sonner', () => ({ toast: { error: vi.fn() } }))
+
+const kernelIdOf = (filePath: string): string => notebookBinding(filePath)?.kernelId ?? ''
 
 afterEach(() => {
   vi.useRealTimers()
@@ -88,7 +125,7 @@ it('ignores the reply of a kernel start superseded by a newer interpreter pick',
   newerReply({ status: 'ready' })
 
   await vi.waitFor(() => expect(getSession(filePath).status).toBe('ready'))
-  expect(execute).toHaveBeenCalledWith({ filePath, code: 'value = 1' })
+  expect(execute).toHaveBeenCalledWith({ kernelId: kernelIdOf(filePath), code: 'value = 1' })
 })
 
 it('does not let an earlier interrupt deadline mark a rerun of the same cell as stalled', async () => {
@@ -97,7 +134,10 @@ it('does not let an earlier interrupt deadline mark a rerun of the same cell as 
   const cell = { key: 'cell', code: 'import time; time.sleep(60)' }
   const finish = (): void =>
     frameHandlers.forEach((handler) =>
-      handler({ filePath, frame: { type: 'done', status: 'error', execution_count: 1 } })
+      handler({
+        kernelId: kernelIdOf(filePath),
+        frame: { type: 'done', status: 'error', execution_count: 1 }
+      })
     )
   startKernel.mockResolvedValue({ status: 'ready' })
   trustNotebook(filePath)
@@ -134,7 +174,10 @@ it('does not run cells interrupted while the kernel was starting', async () => {
   await started
 
   expect(getSession(filePath).status).toBe('ready')
-  expect(execute).not.toHaveBeenCalledWith({ filePath, code: 'delete_rows()' })
+  expect(execute).not.toHaveBeenCalledWith({
+    kernelId: kernelIdOf(filePath),
+    code: 'delete_rows()'
+  })
 })
 
 it('runs a cell with its latest code when it is run again while waiting or executing', async () => {
@@ -147,7 +190,10 @@ it('runs a cell with its latest code when it is run again while waiting or execu
     )
   const finish = (): void =>
     frameHandlers.forEach((handler) =>
-      handler({ filePath, frame: { type: 'done', status: 'ok', execution_count: 1 } })
+      handler({
+        kernelId: kernelIdOf(filePath),
+        frame: { type: 'done', status: 'ok', execution_count: 1 }
+      })
     )
   startKernel.mockResolvedValue({ status: 'ready' })
   execute.mockClear()
@@ -163,7 +209,9 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   }
 
   expect(execute.mock.calls).toEqual(
-    ['load()', 'rate = 0.5', 'rate = 0.7', 'report()'].map((code) => [{ filePath, code }])
+    ['load()', 'rate = 0.5', 'rate = 0.7', 'report()'].map((code) => [
+      { kernelId: kernelIdOf(filePath), code }
+    ])
   )
 })
 
@@ -202,7 +250,7 @@ it('keeps a live notebook running when only the direct port closes, and stops it
     await vi.waitFor(() => expect(portConnected).toBe(false))
     frameHandlers.forEach((handler) =>
       handler({
-        filePath,
+        kernelId: kernelIdOf(filePath),
         frame: { type: 'stream', content: { name: 'stdout', text: 'still alive' } }
       })
     )
@@ -231,4 +279,136 @@ it('keeps a live notebook running when only the direct port closes, and stops it
     offDisconnect?.()
     offPort()
   }
+})
+
+const tab = (path: string): OpenFile => ({
+  id: path,
+  filePath: path,
+  relativePath: path.slice('/project/'.length),
+  worktreeId: 'project',
+  mode: 'edit',
+  language: 'notebook',
+  isDirty: false
+})
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the kernel session reads only openFiles.
+const showing = (...paths: string[]): AppState => ({ openFiles: paths.map(tab) }) as AppState
+
+function renameOpenNotebook(from: string, to: string): void {
+  const before = showing(from)
+  handOffRenamedNotebookKernels(before, [
+    {
+      oldFileId: from,
+      oldFilePath: from,
+      newFileId: to,
+      newFilePath: to,
+      newRelativePath: to.slice('/project/'.length),
+      newLanguage: 'notebook'
+    }
+  ])
+  storeListeners.forEach((listener) => listener(showing(to), before))
+}
+
+it('keeps queued cells and live output with a renamed notebook when the old name is reused', async () => {
+  const from = '/project/rename-running.ipynb'
+  const to = '/project/results.ipynb'
+  startKernel.mockResolvedValue({ status: 'ready' })
+  trustNotebook(from)
+  setEnvironment(from, { path: '/envs/a/bin/python', name: 'a' })
+  await runCells(
+    from,
+    [
+      { key: 'first', code: 'value = 42' },
+      { key: 'second', code: 'print(value)' }
+    ],
+    null
+  )
+  const kernelId = kernelIdOf(from)
+
+  renameOpenNotebook(from, to)
+  trustNotebook(from)
+  const emit = (frame: KernelFrameEvent['frame']): void =>
+    frameHandlers.forEach((handler) => handler({ kernelId, frame }))
+  emit({ type: 'done', status: 'ok', execution_count: 1 })
+  emit({ type: 'stream', content: { name: 'stdout', text: '42\n' } })
+
+  expect(execute).toHaveBeenLastCalledWith({ kernelId, code: 'print(value)' })
+  expect(getSession(to).runs.second.outputs).toEqual([
+    { output_type: 'stream', name: 'stdout', text: '42\n' }
+  ])
+  expect(getSession(from).runs).toEqual({})
+  expect(shutdownKernel).not.toHaveBeenCalledWith({ kernelId })
+
+  storeListeners.forEach((listener) => listener(showing(from), showing(to, from)))
+  expect(shutdownKernel).toHaveBeenCalledWith({ kernelId })
+  expect(shutdownKernel).not.toHaveBeenCalledWith({ kernelId: kernelIdOf(from) })
+})
+
+it('keeps the kernel when a Windows rename spells the same folder with other separators', () => {
+  const from = 'C:/project/nb/a.ipynb'
+  const to = 'C:\\project\\nb\\b.ipynb'
+  trustNotebook(from)
+  const kernelId = kernelIdOf(from)
+
+  renameOpenNotebook(from, to)
+
+  expect(kernelIdOf(to)).toBe(kernelId)
+})
+
+it('starts a kernel at the new path when Run lands while the file is being renamed', async () => {
+  const from = '/project/moving.ipynb'
+  const to = '/project/moved.ipynb'
+  startKernel.mockReset().mockResolvedValue({ status: 'ready' })
+  trustNotebook(from)
+  setEnvironment(from, { path: '/envs/a/bin/python', name: 'a' })
+  beginEditorPathMove({
+    operationId: 'move',
+    worktreeId: 'project',
+    runtimeEnvironmentId: null,
+    sourcePaths: [from]
+  })
+  const starting = runCells(from, [{ key: 'cell', code: 'print(42)' }], null)
+  renameOpenNotebook(from, to)
+  settleEditorPathMove('move')
+  await starting
+
+  expect(startKernel.mock.calls).toEqual([
+    [{ kernelId: kernelIdOf(to), filePath: to, python: '/envs/a/bin/python' }]
+  ])
+  expect(getSession(to).status).toBe('ready')
+})
+
+it('does not hold a local kernel start for a rename of the same path on another host', async () => {
+  const filePath = '/project/both-hosts.ipynb'
+  startKernel.mockReset().mockResolvedValue({ status: 'ready' })
+  trustNotebook(filePath)
+  setEnvironment(filePath, { path: '/envs/a/bin/python', name: 'a' })
+  beginEditorPathMove({
+    operationId: 'ssh-move',
+    worktreeId: 'ssh-project',
+    runtimeEnvironmentId: null,
+    sourcePaths: [filePath]
+  })
+
+  void runCells(filePath, [], null)
+  await vi.waitFor(() => expect(getSession(filePath).status).toBe('ready'))
+  settleEditorPathMove('ssh-move')
+})
+
+it('runs no workspace Python for a start replaced while the file is being renamed', async () => {
+  const filePath = '/project/replaced.ipynb'
+  startKernel.mockReset().mockResolvedValue({ status: 'ready' })
+  listPythonEnvironments.mockResolvedValue({ workspace: [], path: [] })
+  trustNotebook(filePath)
+  beginEditorPathMove({
+    operationId: 'move',
+    worktreeId: 'project',
+    runtimeEnvironmentId: null,
+    sourcePaths: [filePath]
+  })
+  const replaced = runCells(filePath, [], null)
+  selectEnvironment(filePath, { path: '/envs/b/bin/python', name: 'b' })
+  settleEditorPathMove('move')
+  await replaced
+
+  expect(listPythonEnvironments).not.toHaveBeenCalled()
 })

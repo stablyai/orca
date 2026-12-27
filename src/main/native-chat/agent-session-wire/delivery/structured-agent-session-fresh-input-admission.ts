@@ -24,19 +24,19 @@ import { unchangedStructuredAgentSessionChild } from '../termination/structured-
 export async function accountSwitchRefreshDue(
   deps: Pick<StructuredAgentSessionDeliveryLoopDeps, 'childOnOtherAccount' | 'retainedWork'>,
   sessionId: string,
-  continuingId: string,
+  next: AgentJournalSubmission,
   signal?: AbortSignal
 ): Promise<boolean> {
   if (signal?.aborted || !deps.childOnOtherAccount) {
     return false
   }
   try {
-    const other = await waitForPromiseWithSignal(deps.childOnOtherAccount(sessionId), signal)
+    const other = await waitForPromiseWithSignal(deps.childOnOtherAccount(sessionId, next), signal)
     if (!other || signal?.aborted) {
       return false
     }
     const retained = deps.retainedWork
-      ? await waitForPromiseWithSignal(deps.retainedWork(sessionId, continuingId), signal)
+      ? await waitForPromiseWithSignal(deps.retainedWork(sessionId, next.clientMessageId), signal)
       : false
     return retained !== true
   } catch (error) {
@@ -76,7 +76,7 @@ export function createFreshInputAdmission(
         return { kind: 'acquire' as const, reason: 'tools' as const }
       }
       const retained = await deps.retainedWork?.(sessionId, next.clientMessageId)
-      if (retained !== true && (await deps.childOnOtherAccount?.(sessionId))) {
+      if (retained !== true && (await deps.childOnOtherAccount?.(sessionId, next))) {
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
       await validate(signal)
@@ -158,7 +158,7 @@ export async function tryReplaceContinuationChild(input: {
     input.sessionId,
     input.session,
     input.binding,
-    input.next.clientMessageId,
+    input.next,
     input.reason,
     input.signal
   )
@@ -234,10 +234,11 @@ export async function stopInputContinuationChild(
   sessionId: string,
   session: ContinuationStopSession,
   binding: NonNullable<ContinuationStopSession['child']>,
-  continuingId: string,
+  next: AgentJournalSubmission,
   reason: StructuredAgentSessionAcquireReason,
   signal?: AbortSignal
 ): Promise<'stopped' | 'vetoed'> {
+  const continuingId = next.clientMessageId
   let onlyIf: (() => boolean) | undefined
   if (reason === 'tools') {
     const unchanged = unchangedStructuredAgentSessionChild(session, binding)
@@ -262,8 +263,8 @@ export async function stopInputContinuationChild(
     onlyIf = () => unchanged() && !owesNow()
   }
   await (deps.stopPermissionTransitionChild
-    ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`, onlyIf)
-    : deps.retireOutgrownChild(sessionId, continuingId))
+    ? deps.stopPermissionTransitionChild(sessionId, `input-${reason}`, next, onlyIf)
+    : deps.retireOutgrownChild(sessionId, continuingId, next))
   signal?.throwIfAborted()
   const owns = deps.sessions.get(sessionId) === session
   if (onlyIf && owns && session.child === binding && !binding.close) {

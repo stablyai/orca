@@ -1,4 +1,4 @@
-import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs } from './spawn-types'
 import type { PtySpawnOutcome } from './spawn-outcome'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import type { RuntimePtySpawnState, RuntimePtySpawnArgs } from '../runtime/spawn-state'
@@ -66,6 +66,8 @@ export type PtySpawnOperationState = Pick<
   validateCodexResumeDispatch?: () => void
   /** Holds the session a moved Claude conversation continues in until this start settles. */
   movedResumeClaim?: AgentSessionResumeClaim
+  /** Dispatch passed its last check: from here a failed start may have run something. */
+  providerReached?: true
   /** The provider may have started a process even when this start then fails. */
   providerSpawnRequested?: true
   /** Shared cold deferred daemon startup promise so beginPtySpawn doesn't serialize before prepare. */

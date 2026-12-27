@@ -257,6 +257,8 @@ export type SshConnectionState = {
   hostNodeRuntime?: boolean
   /** Which server this host runs; optional so older clients simply ignore it. */
   managedServer?: SshManagedServerStatus
+  /** The environment of that server while this computer still holds projects of the host no move took. */
+  unmovedProjectsServerId?: string
 }
 
 export const SSH_MANAGED_SERVER_PHASES = [
@@ -273,6 +275,7 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
   'deferred',
   'failed',
   'rolled-back',
+  'start-failed',
   'no-template',
   'migrating',
   'check-failed'

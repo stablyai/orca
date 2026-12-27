@@ -226,7 +226,7 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
         }),
         childWorkOpen: () => childWorkOpen,
         readChildWork: () => undefined,
-        stopPermissionTransitionChild: async (_id, _evictedBy, onlyIf) => {
+        stopPermissionTransitionChild: async (_id, _evictedBy, _next, onlyIf) => {
           childWorkOpen = true
           stopped = !onlyIf || onlyIf()
         },
@@ -235,7 +235,7 @@ describe('retireOutgrownStructuredAgentSessionChild', () => {
       's1',
       session,
       binding,
-      'msg-1',
+      { ...MAIL_NOTICE_SUBMISSION, clientMessageId: 'msg-1' },
       'tools'
     )
     expect(result).toBe('vetoed')

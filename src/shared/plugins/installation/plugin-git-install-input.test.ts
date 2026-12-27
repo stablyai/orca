@@ -55,4 +55,36 @@ describe('parsePluginGitInstallInput', () => {
       parsePluginGitInstallInput('https://gitlab.com/g/sub/src/branch/p/-/graphs/main')
     ).toEqual({ ok: true, url: 'https://gitlab.com/g/sub/src/branch/p', ref: '' })
   })
+
+  it('reads encoded slashes in a page ref but not in the repository path', () => {
+    for (const page of [
+      'https://github.com/o/r/tree/feature%2Fdemo',
+      'https://gitlab.com/o/r/-/tree/feature%2fdemo'
+    ]) {
+      expect(parsePluginGitInstallInput(page)).toEqual({
+        ok: true,
+        url: page.startsWith('https://github')
+          ? 'https://github.com/o/r'
+          : 'https://gitlab.com/o/r',
+        ref: 'feature/demo'
+      })
+    }
+    for (const spoof of [
+      'https://github.com/o%2Fr',
+      'https://github.com/o/r%2Ftree/main',
+      'https://github.com/o/r/tree/x%2F..%2Fy',
+      'https://github.com/o/r/tree/x%5Cy'
+    ]) {
+      expect(parsePluginGitInstallInput(spoof)).toEqual({ ok: false, reason: 'invalid-git-url' })
+    }
+  })
+
+  it('refuses SCP sources the lockfile cannot record', () => {
+    for (const source of ['git@my_host:o/r', 'git@host:my repo', 'git@[::1]:o/r']) {
+      expect(parsePluginGitInstallInput(source)).toEqual({ ok: false, reason: 'invalid-git-url' })
+    }
+    for (const url of ['git@my-host:o/r', 'ssh://git@my_host/o/r', 'ssh://git@[::1]/o/r']) {
+      expect(parsePluginGitInstallInput(url)).toEqual({ ok: true, url, ref: '' })
+    }
+  })
 })

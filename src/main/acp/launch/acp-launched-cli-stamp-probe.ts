@@ -1,9 +1,6 @@
 import { homedir } from 'node:os'
 import { isAbsolute, resolve } from 'node:path'
-import {
-  abortSignalReason,
-  throwIfSignalAborted
-} from '../../../shared/concurrency/abort-signal-reason'
+import { abortSignalReason, throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { agentExecutableStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import type { StructuredAgentSessionLogger } from '../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'

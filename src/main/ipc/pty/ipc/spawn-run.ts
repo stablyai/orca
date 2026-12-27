@@ -3,7 +3,7 @@ import { requireAcceptedSpawn } from '../spawn/spawn-outcome'
 import { runPtySpawn, normalizePtySpawnSessionId } from '../spawn/spawn-operation'
 import { checkPtyIpcLaunchPane, resolveEarlyPaneKey } from './spawn-begin'
 import { stopReplacedPaneOwner } from '../pane/pane-owner-replacement'
-import { keepsAbsentBindingForSwap } from './spawn-absent-binding-swap'
+import { keepsAbsentBindingForSwap } from '../spawn/spawn-absent-binding-swap'
 import { planPaneAgentLaunch } from './spawn-agent-launch'
 import { applyAgentLaunchPluginHook } from '../spawn/spawn-agent-launch-plugin-hook'
 import { endPaneAgentLaunch } from './spawn-agent-launch-end'
@@ -15,7 +15,7 @@ import { attachOnlyViewOf } from '../pane/attach-only-view'
 import { commitPtyIpcSpawn } from './spawn-commit'
 import { createPtyIpcSpawnState } from './spawn-state'
 import { triggerPtySpawnPushTargetMaterialization } from './spawn-push-target-materialization'
-import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from './spawn-types'
+import type { PtySpawnIpcArgs, PtySpawnIpcDeps } from '../spawn/spawn-types'
 import { refuseClosedPaneSpawn } from './closed-pane-spawn-refusal'
 import { resolveStablePaneOwner } from '../pane/stable-owner'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
@@ -167,7 +167,7 @@ export async function runPtyIpcSpawn(
     onError: (error) => endPaneAgentLaunch(ctx, { error }),
     releasePreparation: () => {
       if (ctx.agentTeamsLeaderHandle) {
-        deps.runtime?.claudeTeamLeads?.releaseLeader(ctx.agentTeamsLeaderHandle)
+        deps.runtime?.parts.crew.claudeTeamLeads.releaseLeader(ctx.agentTeamsLeaderHandle)
         ctx.agentTeamsLeaderHandle = null
       }
     },

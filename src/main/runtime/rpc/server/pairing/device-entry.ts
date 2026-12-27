@@ -133,6 +133,17 @@ export function isSupersededMobileTokenRow(
   )
 }
 
+// Several clients can sign in with one pairing code; a saved key or an exchanged token has one holder.
+export function isHeldByOneClient(device: DeviceEntry): boolean {
+  if (device.parentDeviceId !== undefined || device.ephemeral === true) {
+    return false
+  }
+  return (
+    device.credentialKind === 'device-key' ||
+    (device.ticket !== true && device.callerFingerprint !== undefined)
+  )
+}
+
 // Only unscanned token rows are rotatable pairing offers; keyed rows never are.
 export function isPendingTokenRow(device: DeviceEntry): boolean {
   return (

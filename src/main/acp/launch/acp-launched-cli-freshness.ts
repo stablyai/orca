@@ -1,5 +1,5 @@
 import { BoundedMap } from '#shared/collections/bounded-map'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { agentExecutableStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   neverThrowingStructuredAgentSessionLogger,

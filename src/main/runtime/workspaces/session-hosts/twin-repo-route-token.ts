@@ -85,7 +85,7 @@ export function diffTwinRouteListingTokens(
 }
 
 type TwinRepoTokenStore = {
-  getRepos?: () => readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
+  getRepos: () => readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]
   onStateWritten?: (listener: (domains?: readonly string[]) => void) => (() => void) | undefined
 }
 
@@ -123,14 +123,14 @@ function computeTwinRepoSet(repos: readonly Pick<Repo, 'id'>[]): {
     : { twins, twinKey: [...twins].sort().join('\u0000') }
 }
 
-function readTwinRepoSet(
-  store: TwinRepoTokenStore
-): { twins: ReadonlySet<string>; twinKey: string } | null {
+function readTwinRepoSet(store: TwinRepoTokenStore): {
+  twins: ReadonlySet<string>
+  twinKey: string
+} {
   let entry = twinRepoSetByStore.get(store)
   if (!entry) {
     if (typeof store.onStateWritten !== 'function') {
-      const repos = store.getRepos?.()
-      return repos ? computeTwinRepoSet(repos) : null
+      return computeTwinRepoSet(store.getRepos())
     }
     const created: CachedTwinRepoSet = {
       twins: EMPTY_TWIN_REPOS,
@@ -147,11 +147,7 @@ function readTwinRepoSet(
     entry = created
   }
   if (entry.dirty) {
-    const repos = store.getRepos?.()
-    if (!repos) {
-      return null
-    }
-    const next = computeTwinRepoSet(repos)
+    const next = computeTwinRepoSet(store.getRepos())
     entry.twins = next.twins
     entry.twinKey = next.twinKey
     entry.dirty = false
@@ -159,15 +155,12 @@ function readTwinRepoSet(
     (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') &&
     isMainLayoutCacheOracleEnabled()
   ) {
-    const freshRepos = store.getRepos?.()
-    if (freshRepos) {
-      const fresh = computeTwinRepoSet(freshRepos)
-      if (fresh.twinKey !== entry.twinKey) {
-        failMainLayoutCacheOracle('twinRepoRouteListingToken.twins', `cached=${entry.twinKey}`, [
-          `cached=${entry.twinKey}`,
-          `fresh=${fresh.twinKey}`
-        ])
-      }
+    const fresh = computeTwinRepoSet(store.getRepos())
+    if (fresh.twinKey !== entry.twinKey) {
+      failMainLayoutCacheOracle('twinRepoRouteListingToken.twins', `cached=${entry.twinKey}`, [
+        `cached=${entry.twinKey}`,
+        `fresh=${fresh.twinKey}`
+      ])
     }
   }
   return entry
@@ -184,11 +177,7 @@ export function twinRepoRouteListingToken(
   if (!store) {
     return cachedWorktrees
   }
-  const twinState = readTwinRepoSet(store)
-  if (!twinState) {
-    return cachedWorktrees
-  }
-  const { twins, twinKey } = twinState
+  const { twins, twinKey } = readTwinRepoSet(store)
   if (twins.size === 0) {
     return NO_TWIN_LISTINGS_ROUTE_TOKEN
   }

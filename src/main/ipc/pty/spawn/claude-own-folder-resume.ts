@@ -20,7 +20,7 @@ import {
 } from '../../../claude-accounts/profiles/claude-profile-paths'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { nameLocalTypedLineShell } from '../../../runtime/terminal/launch/agent-launch-typed-line-shell'
-import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 
 type OwnFolderResumeInput = Pick<PtySpawnLaunchOptionsInput, 'shellOverride' | 'getSettings'> & {

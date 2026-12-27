@@ -51,7 +51,8 @@ export class TerminalCreation {
     }
     const launcherSpawnArgs = admitPairedCreateColors(
       opts.terminalColorQueryReplies,
-      opts.terminalViewAttributes
+      opts.terminalViewAttributes,
+      opts.colorDevice
     )
     const presentation = resolveTerminalPresentation(opts)
     // Why: this process starts every terminal it can place, so a slow window only delays showing

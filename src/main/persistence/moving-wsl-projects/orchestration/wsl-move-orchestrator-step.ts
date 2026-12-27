@@ -5,6 +5,7 @@
  */
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
   WslMoveRefusal,
@@ -43,7 +44,7 @@ import { readWslMoveFinishedMove } from './wsl-move-orchestrator-finished-move'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { endsWithNothingToMove, settleUnfinishedWslMove } from './wsl-move-orchestrator-settle'
 import type { WslMoveNewHostOffer } from './wsl-move-orchestrator-queued-wakes'
-import { releaseOldMovesForNewHost } from './wsl-move-orchestrator-new-host'
+import { releaseOldMovesForNewHost, settledOnNewHost } from './wsl-move-orchestrator-new-host'
 import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
 
@@ -95,12 +96,14 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
  * Why Orca's own step stopped short, to check again soon: the user was at the computer (`away`
  * names how present), its re-check could not tell whether the distro runs (`unverified`), or the
  * distro is stopped (`notRunning`): nothing reports a start from outside Orca.
+ * `hostFailed`: the host could not be set up or connected; reported, not re-checked.
  * `held`: a timer step that learned nothing (no host up), which leaves any re-check as it was.
  */
 export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
   | { notRunning: true }
+  | { hostFailed: WslHostFailureReason }
   | { held: true }
   | undefined
 
@@ -304,7 +307,9 @@ export async function runWslMoveOrchestratorStep(
   if (back) {
     return back
   }
-  const previewed = apply(record, preview)
+  const applied = apply(record, preview)
+  const previewed =
+    context.newHost === 'taken' ? settledOnNewHost(applied, finished, now()) : applied
   // The answer goes only once a move really starts; mayStart allowed it only for the user's ask.
   record = commit(
     previewed.state.kind === 'moving' ? { ...previewed, answer: null } : previewed,

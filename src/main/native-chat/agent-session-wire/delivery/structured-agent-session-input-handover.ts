@@ -58,7 +58,7 @@ export async function beginStructuredAgentSessionInputHandover(
   const isCurrent = () => isBound() && !binding.close
   const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
   const accountDue = (signal?: AbortSignal) =>
-    accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
+    accountSwitchRefreshDue(deps, sessionId, next, signal)
   const validate = (signal?: AbortSignal) =>
     assertStructuredAgentSessionInputReady({
       deps,

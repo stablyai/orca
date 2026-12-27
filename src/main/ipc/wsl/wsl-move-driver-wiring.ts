@@ -15,6 +15,7 @@ import { HistoryReader } from '../../daemon/history/restoration/history-reader'
 import type { Store } from '../../persistence/loading-store/store'
 import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
 import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { wslMovedChatSource } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { setWslMoveSavedTextKeeper } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-rewrite-step'
 import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
@@ -58,6 +59,7 @@ import { checkWslMoveDistroNow } from './wsl-move-distro-identity'
 import { registerWslMoveHandlers } from './wsl-move-handlers'
 import { registerWslMoveKeptEditsHandler } from './wsl-move-kept-edits-handler'
 import { wslMoveMappedDrivePorts } from './wsl-move-mapped-drive-ports'
+import { readWslFoldersPresent } from './wsl-move-new-host-folders'
 import { registerWslMoveWorktreeRepairHandler } from './wsl-move-worktree-repair-handler'
 import { registerWslMoveStayingHandOver } from './wsl-move-staying-hand-over-wiring'
 import { registerWslMoveOrchestrator } from './wsl-move-orchestrator-wiring'
@@ -92,7 +94,7 @@ const unsavedEditsKeeper =
   (cutover: WslMoveCutover): void =>
     keepWslMoveUnsavedEdits(
       store,
-      runtime.remoteServerLayouts.partitions.overlay,
+      runtime.parts.layout.remoteServerLayouts.partitions.overlay,
       userDataPath,
       cutover
     )
@@ -132,6 +134,9 @@ export function registerWslMoveWiring(
   registerWslMoveOrchestrator(store, moveDeps, phoneHold)
 }
 
+/** The sleeps moves made, by workspace, never one the user made; kept across runs, since a refused move leaves workspaces asleep. */
+const sleepsByMoves = new Map<string, number>()
+
 export function createWslMoveDriverDeps(
   store: Store,
   runtime: OrcaRuntimeService,
@@ -139,12 +144,12 @@ export function createWslMoveDriverDeps(
   /** 'pause-only': no exit check follows, as in the drive-path conversion. */
   use: 'move' | 'pause-only'
 ): WslMoveDriverDeps {
+  const { wslMoveTerminals } = runtime.parts.hostMoves
   const userDataPath = app.getPath('userData')
   ensureWslMoveStartupRegisteredInMain(userDataPath, store)
   const facts: WslMoveGateFactSources = {
-    listTerminals: (workspaceIds) => runtime.wslMoveTerminals.list(workspaceIds),
-    paneKeyForPty: (ptyId) =>
-      ptyPaneKey.get(ptyId) ?? runtime.wslMoveTerminals.paneKeyForPty(ptyId),
+    listTerminals: (workspaceIds) => wslMoveTerminals.list(workspaceIds),
+    paneKeyForPty: (ptyId) => ptyPaneKey.get(ptyId) ?? wslMoveTerminals.paneKeyForPty(ptyId),
     inspect: async (ptyId) => {
       const provider = tryGetProviderForPty(ptyId)
       if (!provider) {
@@ -210,8 +215,9 @@ export function createWslMoveDriverDeps(
       ]
     }),
     ...wslMoveMappedDrivePorts(store),
+    foldersPresent: readWslFoldersPresent,
     gateInputs: (scope) => collectWslMoveGateInputs(facts, scope),
-    refreshTerminals: () => runtime.wslMoveTerminals.refresh(),
+    refreshTerminals: () => wslMoveTerminals.refresh(),
     listPanes: (scope) => listWslMovePanes(facts, scope),
     settleTerminalStarts: (workspaceIds, distro) =>
       holdForTerminalStarts(workspaceIds, distro, hostConnect === 'automatic'),
@@ -223,6 +229,10 @@ export function createWslMoveDriverDeps(
       holdsUnsavedText(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), file),
     quiesce: {
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
+        const sleepOf = (id: string) => wslMoveTerminals.sleepGeneration(id)
+        const notByUser = workspaceIds.filter((id) =>
+          [undefined, sleepsByMoves.get(id)].includes(sleepOf(id))
+        )
         for (const id of workspaceIds) {
           pausedByThisRun.add(id)
         }
@@ -231,7 +241,14 @@ export function createWslMoveDriverDeps(
           (worktreeId) => windowsDrawingWorkspace(runtime, worktreeId),
           runtime,
           workspaceIds
-        )
+        ).finally(() => {
+          for (const id of notByUser) {
+            const generation = sleepOf(id)
+            if (generation !== undefined) {
+              sleepsByMoves.set(id, generation)
+            }
+          }
+        })
         const slept = await wslMoveSleepFailures(outcomes, {
           store,
           pausedIds,
@@ -239,8 +256,8 @@ export function createWslMoveDriverDeps(
           exitCheckFollows: use === 'move',
           distroRunningState: (distro) =>
             readWslDistroRunningState(distro, { startedAfter: performance.now() }),
-          refreshTerminals: () => runtime.wslMoveTerminals.refreshAfterSleep(),
-          hasLiveTerminal: (worktreeId) => runtime.wslMoveTerminals.list([worktreeId]).length > 0
+          refreshTerminals: () => wslMoveTerminals.refreshAfterSleep(),
+          hasLiveTerminal: (worktreeId) => wslMoveTerminals.list([worktreeId]).length > 0
         })
         if (slept.failedWorktreeIds.length > 0) {
           console.warn(
@@ -251,7 +268,7 @@ export function createWslMoveDriverDeps(
         return slept
       },
       livePtyIds: (workspaceIds) =>
-        runtime.wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
+        wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
       terminalName,
       captureRestoreHints: (panes, distro, mappedDrives) =>
         captureWslMoveRestoreHints(
@@ -286,6 +303,13 @@ export function createWslMoveDriverDeps(
     // The pass reloads the window it held at commit (wsl-move-window-write-hold.ts).
     finishOnDesktop: async () => {
       await runGatedWslMoveDesktopRewritePass({ userDataPath })
+      for (const [id, generation] of sleepsByMoves) {
+        // An earlier run may have paused a workspace whose move this one finishes.
+        if (pausedByThisRun.has(id) || wslMovedChatSource(id) !== null) {
+          wslMoveTerminals.forgetSleep(id, generation)
+          sleepsByMoves.delete(id)
+        }
+      }
       // A step the host could not take yet (automations back on) retries in this run too.
       scheduleWslMoveRewriteRetry(userDataPath)
     },
