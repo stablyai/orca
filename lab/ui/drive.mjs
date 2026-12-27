@@ -711,30 +711,45 @@ await step('browser: an agent command in the host terminal opens a page', async 
     { ok: false }
   )
 })
-await step("browser: the host's own Chromium while the app is closed", async (n) => {
-  await quit()
-  await sleep(4000)
-  const cli = (c) => hx('h1', `cd ~/demo && ~/.orca/cli/bin/orca browser ${c} 2>&1`, { ok: false })
-  n.before = +hx('h1', 'pgrep -c chromium || true', { ok: false })
-  n.created = cli(
-    'tab create --worktree path:/home/tester/demo --url http://127.0.0.1:8123/ --json'
+await step("browser: a page drawn by the host's own Chromium (Server, streamed)", async (n) => {
+  await ui.openSettings(/^Browser/)
+  const o = p()
+    .getByRole('radio', { name: 'Server (streamed)' })
+    .or(p().getByRole('button', { name: 'Server (streamed)' }))
+    .first()
+  await o.scrollIntoViewIfNeeded()
+  await o.click()
+  await until(
+    'saved',
+    async () => (await api('window.api.settings.get()')).browserClientHostedRemoteEnabled === false
   )
-    .replace(/\s+/g, ' ')
-    .slice(0, 400)
-  const page = /"browserPageId": ?"([^"]+)"/.exec(n.created)?.[1]
-  n.snapshot = cli(`snapshot --worktree path:/home/tester/demo${page ? ` --page ${page}` : ''}`)
-    .replace(/\n/g, ' | ')
-    .slice(0, 300)
-  n.after = +hx('h1', 'pgrep -c chromium || true', { ok: false })
-  policy(policies)
-  await start()
-  await until('the host answers', () => rpc(ui.id('h1'), 'status.get', {}, 5000), 90000, 1000)
+  await ui.clear()
   await row(G)
-  must(/Hello from h1/.test(n.snapshot), 'no page from the host browser')
-  await p().locator('[data-active]:visible').filter({ hasText: 'Lab page' }).last().click()
-  await p().locator('[data-testid="remote-browser-pane"]:visible').waitFor({ timeout: 30000 })
-  await p().locator('[data-testid="remote-browser-frame"]:visible').waitFor({ timeout: 30000 })
-  await sleep(2000)
+  await p().keyboard.press('Control+Shift+B')
+  const a = p()
+    .getByRole('textbox', { name: /Search or enter URL|address/i })
+    .or(p().getByPlaceholder('Search or enter URL'))
+    .locator('visible=true')
+    .first()
+  await a.fill('http://127.0.0.1:8123/')
+  await a.press('Enter')
+  await sleep(6000)
+  n.streamed = await p().locator('[data-testid="remote-browser-pane"]:visible').count()
+  n.hostPages = hx(
+    'h1',
+    'for u in $(ss -Hltnp | grep -o "127.0.0.1:[0-9]*.*chromium" | grep -o "^[0-9.:]*"); do curl -s -m 3 http://$u/json | grep -o "\"url\": \"http[^\"]*\""; done',
+    { user: 'root', ok: false }
+  )
+  await shot('streamed')
+  await ui.openSettings(/^Browser/)
+  const back = p()
+    .getByRole('radio', { name: 'This device' })
+    .or(p().getByRole('button', { name: 'This device' }))
+    .first()
+  await back.scrollIntoViewIfNeeded()
+  await back.click()
+  await ui.clear()
+  must(n.streamed > 0, 'not drawn by the host')
 })
 const chat = () => p().locator('[data-native-chat-root="true"]:visible').first()
 const say = async (t) => {
@@ -1005,7 +1020,18 @@ await step('stop and remove the server from the host', async (n) => {
   n.procs = names('h1')
   n.listening = listening('h1')
   n.files = slots('h1')
-  n.bunDir = hx('h1', 'find ~/.bun | head -20; du -sh ~/.bun', { ok: false })
+  n.bunDir = hx(
+    'h1',
+    'du -sh ~/.bun; ls -la --time-sort=yes ~/.bun/install/cache/@t@ 2>/dev/null | wc -l; for f in ~/.bun/install/cache/@t@/*; do stat -c "%y %s" $f | cut -c1-19,36-; grep -aoE "(//|from|require\\() ?[\\"a-zA-Z@./_-]{12,70}" $f | head -3; done',
+    { ok: false }
+  ).slice(0, 4000)
+  n.bunCacheTry = hx(
+    'h1',
+    `cd /tmp && node_=$(ls -d ~/.orca-remote/orcad-*/orcad 2>/dev/null | head -1); [ -z "$node_" ] && exit 0
+    (for i in $(seq 1 4000); do echo "globalThis.a$i = 'made up line number $i'"; done; echo "console.log('ran')") > big.js
+    for v in "" "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0"; do rm -rf /tmp/hh; mkdir /tmp/hh; echo "[$v] $(env HOME=/tmp/hh $v $node_ --orca-internal-child run-script /tmp/big.js 2>&1 | tail -1) files: $(find /tmp/hh -type f | wc -l)"; done`,
+    { ok: false }
+  )
   n.home = hx('h1', 'ls -A ~ ; du -sm ~/.orca ~/.orca-remote 2>/dev/null', { ok: false }).replace(
     /\n/g,
     ' '
