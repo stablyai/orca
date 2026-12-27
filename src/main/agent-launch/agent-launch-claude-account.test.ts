@@ -67,6 +67,14 @@ it('refuses --account before creating a worktree where no chat can start', async
   await expect(resolveUnlaunchedIntent(inFolder, runtime, null)).rejects.toThrow(
     CLAUDE_LAUNCH_ACCOUNT_TERMINAL_REFUSAL
   )
+  // The worktree's own root, spelled out, is where every chat starts: only the missing router refuses it.
+  const chat = { ...inFolder, surface: 'chat' as const }
+  await expect(resolveUnlaunchedIntent(chat, runtime, null)).rejects.toThrow(
+    CLAUDE_LAUNCH_ACCOUNT_TERMINAL_REFUSAL
+  )
+  await expect(resolveUnlaunchedIntent({ ...chat, cwd: '.' }, runtime, null)).rejects.toThrow(
+    'does not manage Claude accounts'
+  )
   // Without an account the launch still falls back to a terminal once its worktree exists.
   expect((await resolveUnlaunchedIntent(launch, runtime, null)).decidedMode.mode).toBe('structured')
 })

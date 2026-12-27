@@ -10,6 +10,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
 import { assertTerminalLaunchAdmissible } from '../../../../agent-launch/agent-launch-surface-factories'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { requestsCwdOutsideWorkspaceRoot } from '#shared/shell/launch/terminal-startup-cwd'
 import { resolveAgentLaunchModeOnHost } from '../../../../agent-launch/agent-launch-mode'
 import { assertTuiAgentLaunchEnabled } from '../../../../agent-launch/disabled-agent-launch-refusal'
 import { worktreeCreateRepoSelector } from '../workspaces/worktree-create-args'
@@ -93,6 +94,9 @@ async function validateReusedTerminal(
   }
 }
 
+/** Stands in for a worktree not created yet: `.` is its root wherever it lands. */
+const UNCREATED_WORKTREE_PATH = '/uncreated-worktree'
+
 /** `--account` never runs in a terminal, so a repo whose host can't start chats says so before the
  *  worktree exists. An unreadable repo keeps the preflight: the create reports what is wrong with it. */
 async function modeBeforeAccountWorktree(
@@ -108,7 +112,7 @@ async function modeBeforeAccountWorktree(
   const mode = await resolveAgentLaunchModeOnHost(runtime, preflight, place, agent, undefined, {
     phase: 'before-effects',
     agent,
-    cwd
+    ...(requestsCwdOutsideWorkspaceRoot(UNCREATED_WORKTREE_PATH, cwd) ? { cwd } : {})
   })
   return mode.reason === 'structured_support_unknown' ? preflight : mode
 }
