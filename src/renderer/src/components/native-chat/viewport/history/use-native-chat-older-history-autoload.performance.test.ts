@@ -293,9 +293,10 @@ describe('older history on return to a chat', () => {
     { kind: 'subagent', agentId: 'agent' }
   ] as const satisfies readonly NativeChatHistoryJumpTarget[]
   const jumpOnReturn = async (target: NativeChatHistoryJumpTarget) => {
-    const { owner, leave } = await keptChat(261, 300)
+    // With the older page, more rows than a chat keeps unless its history is held.
+    const { owner, leave } = await keptChat(201, 1_200)
     leave()
-    const answerOlderReads = holdOlderReads(340)
+    const answerOlderReads = holdOlderReads(1_205)
     const { result } = showTranscript(owner)
     owner.activate(EFFECTS)
     const settled = vi.fn()
@@ -310,13 +311,13 @@ describe('older history on return to a chat', () => {
       const { owner, answerOlderReads, settled } = await jumpOnReturn(target)
       expect(host.history).not.toHaveBeenCalled()
 
-      stream().deliver(missedRows(301, 340))
+      stream().deliver(missedRows(1_201, 1_205))
       await settle(100)
       answerOlderReads()
       await settle(0)
       expect(settled).toHaveBeenLastCalledWith('landed')
       act(() => owner.trimHistory())
-      expect(oldestRow(owner)).toBe(61)
+      expect(oldestRow(owner)).toBe(1)
     }
   )
 
