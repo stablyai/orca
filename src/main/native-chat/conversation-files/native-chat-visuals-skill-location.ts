@@ -3,16 +3,17 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import {
+  currentWorkerEntryLayout,
+  resolveDevCheckoutRoot
+} from '../../worker-threads/worker-thread-entry-path'
+import type { NativeChatSkillRoot } from '../native-chat-skill-roots'
 
 const PLUGIN_DIR_NAME = 'native-chat-visuals'
 export const NATIVE_CHAT_VISUALS_SKILL_NAME = 'orca-chat-visuals'
 
-export type NativeChatVisualsSkillLocation = {
-  /** Contains .claude-plugin/plugin.json and skills/<name>/SKILL.md. */
-  pluginDir: string
-  /** Codex expects the plugin’s skills directory as its root. */
-  skillsRoot: string
-}
+/** Its pluginDir contains .claude-plugin/plugin.json and skills/<name>/SKILL.md. */
+export type NativeChatVisualsSkillLocation = NativeChatSkillRoot
 
 function candidatePluginDirs(): string[] {
   const candidates: string[] = []
@@ -27,7 +28,8 @@ function candidatePluginDirs(): string[] {
   }
   for (const root of [
     hasAppEnvironment() ? getAppEnvironment().getAppPath() : null,
-    process.cwd()
+    // Never process.cwd(): a cloned repo could plant resources/native-chat-visuals skills there.
+    resolveDevCheckoutRoot(currentWorkerEntryLayout(__dirname))
   ]) {
     if (root) {
       candidates.push(join(root, 'resources', PLUGIN_DIR_NAME))
@@ -64,8 +66,4 @@ export async function resolveNativeChatVisualsSkillLocation(
     }
   }
   return null
-}
-
-export function resetNativeChatVisualsSkillLocationForTests(): void {
-  found = null
 }

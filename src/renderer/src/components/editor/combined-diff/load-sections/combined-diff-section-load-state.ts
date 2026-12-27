@@ -12,6 +12,11 @@ export function shouldRequestCombinedDiffSectionLoad(
   return Boolean(section && section.diffResult === null && !section.error && !isLoading)
 }
 
+/** Typed text with no copy on disk, or a refused save the user has not settled; a reload would drop either. */
+export function hasUnsavedEdit(section: DiffSection | undefined): boolean {
+  return Boolean(section?.dirty || section?.saveConflict)
+}
+
 type ReloadedDiffSectionContent = Pick<
   DiffSection,
   'diffResult' | 'error' | 'largeDiffRenderLimit' | 'originalContent' | 'modifiedContent'
@@ -53,6 +58,9 @@ export function isUnchangedDiffSectionReload(
   if (current.diffResult?.kind !== 'text' || next.diffResult?.kind !== 'text') {
     return false
   }
+  if (current.diffResult.modifiedIsSymlink !== next.diffResult.modifiedIsSymlink) {
+    return false
+  }
   const currentLimit = current.largeDiffRenderLimit
   const nextLimit = next.largeDiffRenderLimit
   if ((currentLimit?.limited ?? false) !== (nextLimit?.limited ?? false)) {
@@ -71,6 +79,7 @@ export function isUnchangedDiffSectionReload(
   }
   return (
     current.originalContent === next.originalContent &&
-    current.modifiedContent === next.modifiedContent
+    current.modifiedContent === next.modifiedContent &&
+    current.diffResult.modifiedUtf8DiskSignature === next.diffResult.modifiedUtf8DiskSignature
   )
 }

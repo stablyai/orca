@@ -8,6 +8,8 @@ import {
 const MAX_SETTLED_TURNS = 256
 /** Evicted turn ordinals fall back to first-run attribution. */
 const MAX_TURN_ORDINALS_PER_CHILD = 64
+// Codex's resolve_reasoning_effort maps Persistent to the Responses API alias "disabled" on spawn.
+const CODEX_AMBIGUOUS_SPAWN_EFFORT = 'disabled'
 
 export type CodexChildExecution = {
   turnId: string
@@ -23,6 +25,7 @@ export type CodexExecutionChild = {
   spawnerThreadId: string | null
   model: string | null
   effort: string | null
+  unresolvedEffort: string | null
   execution: CodexChildExecution | null
   turnOrdinals: Map<string, number>
   turnCount: number
@@ -48,7 +51,17 @@ export class CodexSubagentExecutions {
     // Keep the original spawner across duplicate announcement frames.
     child.spawnerThreadId ??= spawnerThreadId ?? null
     child.model ??= launch?.model ?? null
-    child.effort ??= launch?.effort ?? null
+    const launchEffort = launch?.effort ?? null
+    if (launchEffort !== null) {
+      if (launchEffort === CODEX_AMBIGUOUS_SPAWN_EFFORT) {
+        if (child.effort === null && child.unresolvedEffort === null) {
+          child.unresolvedEffort = launchEffort
+        }
+      } else {
+        child.effort ??= launchEffort
+        child.unresolvedEffort = null
+      }
+    }
     child.registered = true
     // Retain one overflow unit so the journal can append its per-row truncation marker.
     child.label ??=
@@ -189,6 +202,21 @@ export class CodexSubagentExecutions {
     )
   }
 
+  /** Settles a withheld ambiguous spawn effort from the child thread's configured settings. */
+  settleEffort(agentThreadId: string, configuredEffort: string | null): boolean {
+    const child = this.children.get(agentThreadId)
+    if (!child || child.unresolvedEffort === null) {
+      return false
+    }
+    const fallback = child.unresolvedEffort
+    child.unresolvedEffort = null
+    if (child.effort !== null) {
+      return false
+    }
+    child.effort = configuredEffort ?? fallback
+    return true
+  }
+
   takeChangedThreads(): string[] {
     const threads = [...this.changed]
     this.changed.clear()
@@ -220,6 +248,7 @@ export class CodexSubagentExecutions {
       label: null,
       model: null,
       effort: null,
+      unresolvedEffort: null,
       spawnerThreadId: null,
       execution: null,
       turnOrdinals: new Map(),

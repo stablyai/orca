@@ -6,6 +6,7 @@ import { StringDecoder } from 'node:string_decoder'
 import { FlexAssembler, arrayRule, objectRule } from 'stream-json/core/utils/flex-assembler.js'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { createJsonTokenReader } from '../../../shared/json-stream/json-token-reader'
+import { ownRetainedString } from '../../../shared/text/own-retained-string'
 
 /** Fold one root array while retaining only the root fields the agent parser uses. */
 export async function readStreamedSessionDocument<T>(args: {
@@ -117,13 +118,34 @@ export async function readStreamedSessionDocument<T>(args: {
       ) {
         record[token.value] = Object.create(null)
       }
-      assembler.consume(token)
+      // Cached metadata must not pin the decoded chunk that also held discarded messages.
+      assembler.consume(
+        token.name === 'stringValue' && !inFoldedArray
+          ? { ...token, value: ownRetainedString(token.value) }
+          : token
+      )
     },
     64 * 1024,
     () => {
       const key = assembler.isArray ? assembler.arrayIndex + 1 : assembler.key
-      return key !== null && retain([...assembler.path, key])
-    }
+      if (key === null) {
+        return false
+      }
+      const path = assembler.path
+      const root = path.length > 0 ? path[0] : key
+      if (typeof root !== 'string') {
+        return false
+      }
+      if (root !== args.arrayKey && fields.has(root)) {
+        return true
+      }
+      if (inFoldedArray && root === args.arrayKey && path.length >= 1) {
+        return true
+      }
+      const child = path.length === 1 ? key : path.length > 1 ? path[1] : undefined
+      return typeof child === 'string' && objectFields.get(root)?.has(child) === true
+    },
+    Infinity
   )
   const decoder = new StringDecoder('utf8')
   try {

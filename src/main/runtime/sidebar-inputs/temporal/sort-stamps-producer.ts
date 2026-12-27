@@ -52,9 +52,15 @@ export type SortStampsSources = {
     options: { consumesTerminalSideEffects: true }
   ) => () => void
   /** Whether a client is looking at the workspace, or at the pane's tab. */
-  isViewing: (worktreeId: string, paneKey: string | null) => boolean
+  isViewing: (
+    worktreeId: string,
+    paneKey: string | null,
+    hostId?: ExecutionHostId | null
+  ) => boolean
   /** A record's stamps or unread flag changed; clients re-list it. */
   onStampsWritten: (worktreeId: string) => void
+  /** Skips bells from panes outside the owner's host lists (e.g. teammate terminal workers). */
+  isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
   now: () => number
 }
 
@@ -77,15 +83,20 @@ export class SortStampsProducer {
     )
   }
 
-  /** Follows the detector's panes; subscribe before the detector attaches to its store. */
+  /** Follows the host lists' panes; subscribe before the detector attaches to its store. */
   attachAgentTransitions(transitions: AgentTransitionDetector): () => void {
-    return transitions.subscribe((change) => this.applyPaneChange(change))
+    return transitions.subscribeHostLists((change) => this.applyPaneChange(change))
   }
 
   /** A terminal started by something other than a person opening it. */
   noteTerminalStarted(worktreeId: string, hostId: ExecutionHostId | undefined): void {
     const sshHostId = parseExecutionHostId(hostId)?.kind === 'ssh' ? (hostId ?? null) : null
     this.stamp({ worktreeId, sshHostId }, { kind: 'terminal-started' })
+  }
+
+  /** News outside any pane, as a member's reply in a group room: stamped and raised as a bell is. */
+  noteWorkspaceNews(worktreeId: string, at = this.sources.now()): void {
+    this.stamp({ worktreeId, sshHostId: null }, { kind: 'bell' }, at)
   }
 
   /** A record write may have moved an unread flag; a Done beside a Working pane re-tiers on it. */
@@ -160,7 +171,10 @@ export class SortStampsProducer {
 
   private noteTerminalSideEffects(batch: TerminalSideEffectBatch): void {
     const { worktreeId, paneKey } = batch
-    if (!worktreeId) {
+    if (
+      !worktreeId ||
+      (paneKey && this.sources.isHostListPane && !this.sources.isHostListPane(paneKey, worktreeId))
+    ) {
       return
     }
     const workspace = agentPaneWorkspace(worktreeId, batch.connectionId)
@@ -239,7 +253,7 @@ export class SortStampsProducer {
     // Filters never gate this shared dot (clients' Filters differ); banners, sounds and pushes mute per surface.
     const raised =
       isUnreadNews(event) &&
-      !this.sources.isViewing(workspace.worktreeId, paneKey) &&
+      !this.sources.isViewing(workspace.worktreeId, paneKey, workspace.sshHostId) &&
       writeUnreadFlag(this.sources.store(), workspace, true)
     // After the raise: whether Done outranks Working depends on the flag this event leaves.
     const isUnread = readWorkspaceRecord(this.sources.store(), workspace)?.isUnread === true

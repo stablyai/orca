@@ -45,11 +45,7 @@ export type TccDenialCaptureStart = {
   /** Taken at the denial, before any await, so later reads and wakes cannot leak in. */
   context: Pick<
     EventProps<'daemon_pty_cwd_denial_capture'>,
-    | 'good_reads_bucket'
-    | 'since_good_read_bucket'
-    | 'since_resume_bucket'
-    | 'since_unlock_bucket'
-    | 'since_user_active_bucket'
+    'good_reads_bucket' | 'since_good_read_bucket' | 'since_resume_bucket' | 'since_unlock_bucket'
   >
 }
 
@@ -128,8 +124,7 @@ export async function prepareTccDenialCapture(
     good_reads_bucket: bucketGoodReadCount(reads?.count ?? 0),
     since_good_read_bucket: bucketElapsed(reads ? denialAtMs - reads.lastAtMs : null),
     since_resume_bucket: bucketElapsed(msSinceWakeSignal('resume', denialAtMs)),
-    since_unlock_bucket: bucketElapsed(msSinceWakeSignal('unlock-screen', denialAtMs)),
-    since_user_active_bucket: bucketElapsed(msSinceWakeSignal('user-did-become-active', denialAtMs))
+    since_unlock_bucket: bucketElapsed(msSinceWakeSignal('unlock-screen', denialAtMs))
   }
   const folderState = await readFolderState(
     join(homedir(), CLASS_ROOT_NAME[cwdClass]),
@@ -193,7 +188,7 @@ export async function runTccDenialCapture(start: TccDenialCaptureStart): Promise
       identity.spawnerExecPath ??
       null
     requireTelemetryConsent()
-    const [log, signatures, fullDiskAccess] = await Promise.all([
+    const [log, signatures] = await Promise.all([
       readTccLogVerdict(
         denialAtMs,
         {
@@ -204,9 +199,10 @@ export async function runTccDenialCapture(start: TccDenialCaptureStart): Promise
         },
         runProcessWithTelemetryConsent
       ),
-      checkHelperSignatures(identity.pid, helperPath, runProcessWithTelemetryConsent),
-      readFullDiskAccess()
+      checkHelperSignatures(identity.pid, helperPath, runProcessWithTelemetryConsent)
     ])
+    // After the log read: this makes the helper test access, which macOS logs against it.
+    const fullDiskAccess = await readFullDiskAccess()
     requireTelemetryConsent()
     const origin = helperOriginOf(identity)
     const props: EventProps<'daemon_pty_cwd_denial_capture'> = {
@@ -240,9 +236,4 @@ export async function runTccDenialCapture(start: TccDenialCaptureStart): Promise
     }
     // Diagnostics are best-effort; a failed capture must not reach terminal creation.
   }
-}
-
-export function resetTccDenialCaptureForTests(): void {
-  goodReads.clear()
-  claimedKeys.clear()
 }

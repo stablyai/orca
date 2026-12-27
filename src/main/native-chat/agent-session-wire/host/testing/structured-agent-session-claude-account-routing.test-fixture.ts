@@ -9,7 +9,7 @@ import {
 import { installClaudeProfileRouter } from '../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeProfileMarkerPath } from '../../../../claude-accounts/profiles/claude-profile-paths'
 import { CLAUDE_STRUCTURED_AGENT } from '../../../../claude/structured/claude-structured-agent-definition'
-import { claudeInitializationAuthError } from '../../../../claude/structured/claude-structured-init-proof'
+import { claudeInitializationAuthError } from '../../../../claude/structured/startup/claude-structured-init-proof'
 import type { AgentSessionRecordStore } from '../../../../runtime/agent-session/records/agent-session-record-store'
 import { resolveStructuredClaudeAccountHomePath } from '../../../../runtime/agent-session/environment/structured-agent-account-home'
 import { createClaudeStructuredLaunchResolver } from '../../../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
@@ -57,6 +57,9 @@ export function createClaudeAccountRouting() {
   ) => {
     const installed = new ClaudeProfileRouter({
       getSettings: () => settings,
+      saveAccounts: (claudeManagedAccounts) => {
+        settings.claudeManagedAccounts = claudeManagedAccounts
+      },
       dataRoot: root,
       userHome: join(root, 'personal'),
       env: {},
@@ -114,6 +117,14 @@ export function createClaudeAccountRouting() {
       select: (account: 'a' | 'b' | null) => {
         settings.activeClaudeManagedAccountId = account
       },
+      /** Replaces the saved account, as any write to it does, without its learned user. */
+      forgetUser: (account: 'a' | 'b') => {
+        settings.claudeManagedAccounts = settings.claudeManagedAccounts.map((saved) =>
+          saved.id === account ? { ...saved, claudeUser: undefined } : saved
+        )
+      },
+      savedAccount: (account: 'a' | 'b') =>
+        settings.claudeManagedAccounts.find((saved) => saved.id === account),
       accounts: () => settings.claudeManagedAccounts.map((account) => account.id),
       removeAccount: (account: 'a' | 'b') => {
         settings.claudeManagedAccounts = settings.claudeManagedAccounts.filter(

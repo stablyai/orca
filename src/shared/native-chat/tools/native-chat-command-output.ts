@@ -8,6 +8,18 @@ import { parseNativeChatCommandEnvelope } from '../transcript/messages/native-ch
 import { isTextBlock, type NativeChatMessage } from '../native-chat-types'
 
 const LOCAL_COMMAND_STDOUT = /^\s*<local-command-stdout>([\s\S]*?)<\/local-command-stdout>\s*$/
+const LOCAL_COMMAND_OUTPUT = /^\s*<local-command-(stdout|stderr)>[\s\S]*<\/local-command-\1>\s*$/
+
+/** A turn that only carries what a local command printed, which belongs to that command's row. */
+export function isLocalCommandOutputText(text: string): boolean {
+  return LOCAL_COMMAND_OUTPUT.test(text)
+}
+
+/** The words a local command printed, without terminal styling; null when unwrapped or blank. */
+export function localCommandStdoutText(text: string): string | null {
+  const stdout = LOCAL_COMMAND_STDOUT.exec(text)?.[1]
+  return stdout === undefined ? null : stripAnsiEscapeSequences(stdout).trim() || null
+}
 
 const commandNames = new WeakMap<NativeChatMessage, string | null>()
 
@@ -65,18 +77,14 @@ export function surfaceNativeChatCommandOutputs(
     if (message.parentId === undefined) {
       return message
     }
-    const stdout = LOCAL_COMMAND_STDOUT.exec(userText(message) ?? '')?.[1]
-    if (stdout === undefined) {
+    const text = localCommandStdoutText(userText(message) ?? '')
+    if (text === null) {
       return message
     }
     rowsById ??= new Map(messages.map((row) => [row.id, row]))
     const parent = rowsById.get(message.parentId)
     const command = parent ? nativeChatCommandName(parent) : null
     if (command === null || !transcriptReplies.has(command)) {
-      return message
-    }
-    const text = stripAnsiEscapeSequences(stdout).trim()
-    if (!text) {
       return message
     }
     changed = true

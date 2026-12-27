@@ -1,3 +1,5 @@
+import { translateMain } from '../../../../i18n/main-i18n'
+
 // Loopback HTTP is a secure context, commonly used by local OAuth callbacks.
 function isLoopbackHost(hostname: string): boolean {
   return (
@@ -23,6 +25,6 @@ export function describePopupOrigin(rawUrl: string): { label: string; insecure: 
     }
     return { label: parsed.protocol, insecure: false }
   } catch {
-    return { label: 'unknown', insecure: true }
+    return { label: translateMain('browser.popup.unknownOrigin', 'unknown'), insecure: true }
   }
 }

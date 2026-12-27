@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import ProjectBoardCard from './ProjectBoardCard'
+import type { VisibleProjectTable } from '../view/project-row-filtering'
 import { ProjectItemsEmptyState } from '../view/ProjectViewStates'
 import { chipStyle, singleSelectChipColors } from '../cells/project-cell-chip-colors'
 import {
@@ -15,15 +16,14 @@ import {
 } from '../../../../../shared/github/projects/project-group-sort'
 import type {
   GitHubProjectFieldMutationValue,
-  GitHubProjectRow,
-  GitHubProjectTable
+  GitHubProjectRow
 } from '../../../../../shared/github/projects/project-types'
 
 const COLUMN_WIDTH_PX = 272
 const CARD_DRAG_MIME = 'application/x-orca-project-row'
 
 type Props = {
-  table: GitHubProjectTable
+  table: VisibleProjectTable
   onOpenDialog?: (row: GitHubProjectRow) => void
   onEditField?: (
     row: GitHubProjectRow,
@@ -126,7 +126,7 @@ export default function ProjectBoard({
   }
 
   if (table.rows.length === 0) {
-    return <ProjectItemsEmptyState filter={table.selectedView.filter} />
+    return <ProjectItemsEmptyState table={table} />
   }
 
   return (

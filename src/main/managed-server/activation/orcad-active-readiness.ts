@@ -1,3 +1,4 @@
+import { endOrcadLaunchBlockStreaksOn } from './orcad-launch-blocked'
 import { evaluateOrcadActivation, type OrcadActivationExpectation } from './orcad-activation-gate'
 import {
   orcadLivenessProbeCommand,
@@ -21,6 +22,8 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 
+export const ORCAD_ACTIVE_PROBE_SECTION_END = '__ORCA_ACTIVE_PROBE_END__'
+
 type OrcadReadinessFailureVerdict = 'exited' | 'unverifiable' | 'rejected'
 
 export class OrcadActiveReadinessError extends Error {
@@ -35,7 +38,12 @@ export class OrcadActiveReadinessError extends Error {
 
 /** A launched orcad that did not publish acceptable readiness; inspection failures stay the base error. */
 export class OrcadLaunchReadinessError extends OrcadActiveReadinessError {
-  constructor(verdict: OrcadReadinessFailureVerdict, message: string) {
+  constructor(
+    verdict: OrcadReadinessFailureVerdict,
+    message: string,
+    /** A setup deferral code, when the host proved why the launch failed. */
+    readonly code?: string
+  ) {
     super(verdict, message)
     this.name = 'OrcadLaunchReadinessError'
   }
@@ -83,53 +91,64 @@ function orcadDaemonCoverageRefusal(readiness: ServeReadiness): string | null {
   )
 }
 
-export const ORCAD_ACTIVE_PROBE_SECTION_END = '__ORCA_ACTIVE_PROBE_END__'
-
-/** Liveness, then readiness, in one POSIX command; each section ends on its own marker line. */
+/** POSIX: liveness then readiness in one exec; each earlier section ends with a marker on its own line. */
 export function orcadActiveProbeCommand(
   host: RemoteHostPlatform,
-  remoteInstallDir: string
+  remoteInstallDir: string,
+  ...further: string[]
 ): string {
   return [
     orcadLivenessProbeCommand(host, remoteInstallDir),
-    `printf '\\n%s\\n' ${ORCAD_ACTIVE_PROBE_SECTION_END}`,
-    readOrcadReadinessNowCommand(host, remoteInstallDir)
-  ].join('\n')
+    readOrcadReadinessNowCommand(host, remoteInstallDir),
+    ...further
+  ].join(`\nprintf '\\n%s\\n' ${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
+}
+
+/** An answer cut short (or of any other shape) proves nothing about the process. */
+export function orcadActiveProbeSections(
+  output: string,
+  count: number,
+  fullVersion: string
+): string[] {
+  const sections = output.split(`\n${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
+  if (sections.length !== count) {
+    throw new OrcadActiveReadinessError(
+      'unverifiable',
+      `orcad ${fullVersion} process state is unverifiable.`
+    )
+  }
+  return sections
 }
 
 export async function probeActiveOrcadReadiness(
   target: OrcadRemoteExecTarget & { remoteInstallDir: string },
   expectation: OrcadActivationExpectation
 ): Promise<ServeReadiness> {
-  if (isWindowsRemoteHost(target.host)) {
+  const { host, remoteInstallDir } = target
+  let readinessOutput: string
+  if (isWindowsRemoteHost(host)) {
     // Each Windows probe is its own powershell.exe command line.
     assertActiveOrcadLive(
-      await execOrcadRemote(
-        target,
-        orcadLivenessProbeCommand(target.host, target.remoteInstallDir)
-      ),
+      await execOrcadRemote(target, orcadLivenessProbeCommand(host, remoteInstallDir)),
       expectation
     )
-    return activeOrcadReadinessFromOutput(
-      target.host,
-      await execOrcadRemote(
-        target,
-        readOrcadReadinessNowCommand(target.host, target.remoteInstallDir)
-      ),
-      expectation
+    readinessOutput = await execOrcadRemote(
+      target,
+      readOrcadReadinessNowCommand(host, remoteInstallDir)
     )
-  }
-  const sections = (
-    await execOrcadRemote(target, orcadActiveProbeCommand(target.host, target.remoteInstallDir))
-  ).split(`\n${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
-  if (sections.length !== 2) {
-    throw new OrcadActiveReadinessError(
-      'unverifiable',
-      `orcad ${expectation.fullVersion} process state is unverifiable.`
+  } else {
+    const [liveness = '', readiness = ''] = orcadActiveProbeSections(
+      await execOrcadRemote(target, orcadActiveProbeCommand(host, remoteInstallDir)),
+      2,
+      expectation.fullVersion
     )
+    assertActiveOrcadLive(liveness, expectation)
+    readinessOutput = readiness
   }
-  assertActiveOrcadLive(sections[0] ?? '', expectation)
-  return activeOrcadReadinessFromOutput(target.host, sections[1] ?? '', expectation)
+  const readiness = activeOrcadReadinessFromOutput(host, readinessOutput, expectation)
+  // The active slot is live and ready: an earlier run of launch refusals on this host is over.
+  endOrcadLaunchBlockStreaksOn(target.conn)
+  return readiness
 }
 
 /** Throws unless the liveness probe's answer proves the active slot's process is running. */

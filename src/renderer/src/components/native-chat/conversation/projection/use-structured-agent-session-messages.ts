@@ -4,7 +4,7 @@ import type {
   AgentJournalSubmission
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionOptimisticMessage } from '../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { createDesktopStructuredAgentSessionMessageProjection } from './structured-agent-session-message-projection'
+import { createDesktopStructuredAgentSessionMessageProjection } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 
 export function useStructuredAgentSessionMessages(
   items: readonly AgentJournalRenderItem[],

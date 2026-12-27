@@ -1,3 +1,5 @@
+import type { RuntimeWorktreeAgentRow } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import { listedAgentVerdict } from '../../agents/agent-list-rows'
 import type { AgentDotState } from './agent-row-display'
 
 // Mirrors desktop worktree-card-idle-child-agents: a lone idle child costs the same row as its group.
@@ -34,23 +36,38 @@ export function collapsedChildrenSignalState(
   return SIGNAL_STATE_ORDER.find((state) => children.some((child) => child.dotState === state))
 }
 
+/** Every collapsed level (summary, child toggle, idle group) rings when an agent it hides is unread on the desktop. */
+export function hidesUnreadAgent(hidden: readonly RuntimeWorktreeAgentRow[]): boolean {
+  return hidden.some((row) => listedAgentVerdict(row)?.unread === true)
+}
+
 // Lists remount as the workspace list scrolls; keep disclosures for the session, bounded like desktop's cache.
 const MAX_REMEMBERED_DISCLOSURES = 512
-const openDisclosureKeys = new Set<string>()
+const disclosureChoices = new Map<string, boolean>()
+
+export function getDisclosureChoice(key: string): boolean | undefined {
+  return disclosureChoices.get(key)
+}
 
 export function isDisclosureOpen(key: string): boolean {
-  return openDisclosureKeys.has(key)
+  return getDisclosureChoice(key) === true
 }
 
 export function toggleDisclosure(key: string): void {
-  if (openDisclosureKeys.delete(key)) {
+  if (isDisclosureOpen(key)) {
+    disclosureChoices.delete(key)
     return
   }
-  openDisclosureKeys.add(key)
-  if (openDisclosureKeys.size > MAX_REMEMBERED_DISCLOSURES) {
-    const oldest = openDisclosureKeys.values().next().value
+  setDisclosureChoice(key, true)
+}
+
+export function setDisclosureChoice(key: string, open: boolean): void {
+  disclosureChoices.delete(key)
+  disclosureChoices.set(key, open)
+  if (disclosureChoices.size > MAX_REMEMBERED_DISCLOSURES) {
+    const oldest = disclosureChoices.keys().next().value
     if (oldest !== undefined) {
-      openDisclosureKeys.delete(oldest)
+      disclosureChoices.delete(oldest)
     }
   }
 }

@@ -37,9 +37,15 @@ declare module 'mdast' {
     children: PhrasingContent[]
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
+  interface Mention extends Literal {
+    /** A Slack message's `@Name` or `#channel`, drawn as a mention. */
+    type: 'mention'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface PhrasingContentMap {
     inlineMath: InlineMath
     htmlSpan: HtmlSpan
+    mention: Mention
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface RootContentMap {
@@ -47,6 +53,7 @@ declare module 'mdast' {
     htmlSpan: HtmlSpan
     inlineMath: InlineMath
     math: Math
+    mention: Mention
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface BlockContentMap {
@@ -57,10 +64,19 @@ declare module 'mdast' {
   interface BlockquoteData {
     /** A GitHub alert (`> [!NOTE]`): drawn with its kind's colour, icon and title. */
     callout?: GitHubCalloutKind
+    /** Replaces the kind's own title (Note, Tip, ...). */
+    calloutTitle?: string
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ImageData {
     /** An HTML `<img width>`: the width GitHub draws it at. */
     width?: number
+    /** A document's HTML image inside `align="center"` or `<center>`. */
+    centered?: boolean
+  }
+  // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
+  interface ListItemData {
+    /** A chat list item's typed number, shown as written. */
+    value?: number
   }
 }

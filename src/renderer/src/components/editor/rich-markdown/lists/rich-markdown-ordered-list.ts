@@ -1,9 +1,10 @@
-import type { MarkdownTokenizer } from '@tiptap/core'
-import { OrderedList, ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
+import type { JSONContent } from '@tiptap/core'
+import { OrderedList } from '@tiptap/extension-list'
+import { Plugin } from '@tiptap/pm/state'
+import { ORDERED_LIST_MARKER_PATTERN } from './rich-markdown-ordered-list-lines'
+import { tokenizeRichMarkdownOrderedList } from './rich-markdown-ordered-list-tokenizer'
 
-const orderedListStart = new RegExp(`^\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)]\\s`)
-
-const baseTokenizer = OrderedList.config.markdownTokenizer as MarkdownTokenizer
+const NUMBERED_LINE = new RegExp(`^\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)]\\s`)
 
 export const RichMarkdownOrderedList = OrderedList.extend({
   addAttributes() {
@@ -11,14 +12,55 @@ export const RichMarkdownOrderedList = OrderedList.extend({
     const { type: _letteredType, ...attributes } = this.parent?.() ?? {}
     return attributes
   },
-  markdownTokenizer: {
-    ...baseTokenizer,
-    tokenize(src, tokens, lexer) {
-      // Why: the base tokenizer scans the full remaining source before rejecting a non-list.
-      if (!orderedListStart.test(src)) {
-        return undefined
-      }
-      return baseTokenizer.tokenize(src, tokens, lexer)
+  parseMarkdown: (token, helpers) => {
+    if (token.type !== 'list' || !token.ordered) {
+      return []
     }
+    const content = (token.items ?? []).map((item): JSONContent => {
+      if (item.type !== 'list_item') {
+        return helpers.parseChildren([item])[0]
+      }
+      const children = (item.tokens ?? []).flatMap((child): JSONContent[] => {
+        const parsed = helpers.parseChildren([child])
+        return child.type === 'text' && child.tokens
+          ? [{ type: 'paragraph', content: parsed }]
+          : parsed
+      })
+      // The schema opens an item with a paragraph, so a block on the marker line follows an empty one.
+      if (children.length > 0 && children[0].type !== 'paragraph') {
+        children.unshift({ type: 'paragraph', content: [] })
+      }
+      return { type: 'listItem', content: children }
+    })
+    // Zero is a valid start; Marked's empty string is not.
+    const start = token.start === 0 ? 0 : token.start || 1
+    return { type: 'orderedList', ...(start === 1 ? {} : { attrs: { start } }), content }
+  },
+  markdownTokenizer: {
+    name: 'orderedList',
+    level: 'block',
+    start: () => -1,
+    tokenize: (src, _tokens, lexer) => tokenizeRichMarkdownOrderedList(src, lexer)
+  },
+  addProseMirrorPlugins() {
+    return (this.parent?.() ?? []).map((plugin) => {
+      const { handlePaste } = plugin.props
+      if (!handlePaste) {
+        return plugin
+      }
+      return new Plugin({
+        ...plugin.spec,
+        props: {
+          ...plugin.spec.props,
+          // Why: upstream also turns pasted "a." and "iv." lines into a list, which would save as "1."
+          handlePaste(view, event, slice) {
+            const lines = event.clipboardData?.getData('text/plain').split('\n') ?? []
+            return lines.every((line) => !line.trim() || NUMBERED_LINE.test(line))
+              ? handlePaste.call(plugin, view, event, slice)
+              : false
+          }
+        }
+      })
+    })
   }
 })

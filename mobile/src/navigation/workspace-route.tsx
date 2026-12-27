@@ -1,7 +1,12 @@
-import { useContext, type ReactNode } from 'react'
+import { useContext, useMemo, type ReactNode } from 'react'
 import { useLocalSearchParams } from 'expo-router'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { firstParam, readWorkspaceRouteExecutionHost } from './route-param-reader'
+import {
+  firstParam,
+  readWorkspaceRouteExecutionHost,
+  workspaceExecutionHostsMatch
+} from './route-param-reader'
+import { WorkspacePeerContext } from './workspace-peer-route'
 import { WorkspaceExecutionHostContext } from './workspace-execution-host'
 import {
   HostStatusGatesContext,
@@ -13,19 +18,19 @@ import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-se
 import { useWorkspaceServer } from '../worktree/execution-hosts/workspace-server'
 
 const NO_CAPABILITIES: readonly string[] = []
-const UNREACHABLE_SERVER_MESSAGE =
-  "Your phone can't reach this workspace's server through this desktop."
 
 // Route calls, pushes and feature gates through executionHost; absent means the paired desktop. Unreachable servers get an explicit refusal after desktop status settles.
 export function WorkspaceRoute({ children }: { children: ReactNode }) {
   const params = useLocalSearchParams<{
     hostId?: string | string[]
     executionHost?: string | string[]
+    expectedPeerFingerprint?: string | string[]
   }>()
   return (
     <WorkspaceExecutionScope
       hostId={firstParam(params.hostId)}
       executionHost={readWorkspaceRouteExecutionHost(params.executionHost)}
+      expectedPeerFingerprint={firstParam(params.expectedPeerFingerprint) || undefined}
     >
       {children}
     </WorkspaceExecutionScope>
@@ -36,12 +41,21 @@ export function WorkspaceRoute({ children }: { children: ReactNode }) {
 export function WorkspaceExecutionScope({
   hostId,
   executionHost,
+  expectedPeerFingerprint: requestedPeer,
   children
 }: {
   hostId: string
   executionHost: ExecutionHostId | undefined
+  expectedPeerFingerprint?: string
   children: ReactNode
 }) {
+  const inherited = useContext(WorkspacePeerContext)
+  const expectedPeerFingerprint =
+    requestedPeer ??
+    (inherited?.hostId === hostId &&
+    workspaceExecutionHostsMatch(inherited.executionHost, executionHost)
+      ? inherited.expectedPeerFingerprint
+      : undefined)
   const { client, state } = useHostClient(hostId)
   const outerServer = useContext(WorkspaceServerContext)
   const contextGates = useOptionalHostProtocolGates()
@@ -52,15 +66,26 @@ export function WorkspaceExecutionScope({
     connState: state,
     desktopCapabilities: desktopGates?.hostCapabilities ?? NO_CAPABILITIES,
     desktopGates,
-    executionHost
+    executionHost,
+    expectedPeerFingerprint
   })
-  // Settled desktop status cannot become reachable by keeping this spinner open.
-  if (state === 'connected' && desktopGates && !desktopGates.statusPending && routeHost === null) {
-    return <PageRouteUnavailableScreen hostId={hostId} message={UNREACHABLE_SERVER_MESSAGE} />
+  const peer = useMemo(
+    () => ({ hostId, executionHost, expectedPeerFingerprint }),
+    [hostId, executionHost, expectedPeerFingerprint]
+  )
+  // A known connection can precede this scope's client acquisition by one render.
+  if (
+    client &&
+    state === 'connected' &&
+    desktopGates &&
+    !desktopGates.statusPending &&
+    routeHost === null
+  ) {
+    return <PageRouteUnavailableScreen hostId={hostId} reason="unreachable-server" />
   }
   const screens = (
     <WorkspaceExecutionHostContext.Provider value={executionHost}>
-      {children}
+      <WorkspacePeerContext.Provider value={peer}>{children}</WorkspacePeerContext.Provider>
     </WorkspaceExecutionHostContext.Provider>
   )
   if (server) {

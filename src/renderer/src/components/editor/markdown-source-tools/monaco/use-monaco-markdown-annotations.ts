@@ -1,3 +1,5 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import {
   useDiffCommentView,
   useOwnedDiffCommentTarget
@@ -17,10 +19,11 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
+  getMarkdownReviewHighlightedText,
   type MarkdownReviewNote
 } from '@/lib/editor/markdown/review-notes/markdown-review-notes'
 import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDecorator'
@@ -32,6 +35,7 @@ import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from './monaco-markdown-selection-annotation'
+import { appStoreActions } from '@/store/actions'
 
 export type MarkdownCommentPopoverState = Omit<
   MonacoMarkdownSelectionAnnotationTarget,
@@ -79,17 +83,19 @@ export function useMonacoMarkdownAnnotations(params: {
     worktreeId,
     noteSource
   )
-  const addDiffComment = useAppStore((s) => s.addDiffComment)
-  const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const updateDiffComment = useAppStore((s) => s.updateDiffComment)
-  const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
-  const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
+  const addDiffComment = appStoreActions.addDiffComment
+  const deleteDiffComment = appStoreActions.deleteDiffComment
+  const updateDiffComment = appStoreActions.updateDiffComment
+  const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
+  const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
 
-  const markdownComments = useMemo(
-    () =>
-      (allDiffComments ?? []).filter((c) => c.filePath === relativePath && isMarkdownComment(c)),
-    [allDiffComments, relativePath]
-  )
+  const markdownComments = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      relativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId ?? null)
+    )
+    return (allDiffComments ?? []).filter((c) => isMarkdownComment(c) && matchesPath(c.filePath))
+  }, [allDiffComments, relativePath, worktreeId])
 
   const [commentPopover, setCommentPopover, commentPopoverOwnerRef] =
     useOwnedDiffCommentTarget<MarkdownCommentPopoverState>(worktreeId, noteSource)
@@ -137,7 +143,10 @@ export function useMonacoMarkdownAnnotations(params: {
         top,
         left: mountedEditor
           ? (getDiffCommentPopoverLeft(mountedEditor, editorContainerRef.current) ?? undefined)
-          : undefined
+          : undefined,
+        // Snapshot at open so edits above the composer or later can't re-point the note's excerpt.
+        selectedText:
+          getMarkdownReviewHighlightedText(content, { lineNumber, startLine }) || undefined
       })
     },
     onDeleteComment: (id) => {

@@ -5,14 +5,16 @@ import { useRouteRelaysCapability } from '../../../worktree/execution-hosts/work
 import { mobileStructuredSessionStatusFeed } from './mobile-structured-session-status-feed'
 import { callAgentSession } from './mobile-structured-agent-session-rpc'
 import type { MobileStructuredAgentSessionArgs } from './mobile-structured-agent-session-contract'
+import type { AgentSessionAwaitedQuestion } from '../../../../../src/shared/agent-session/agent-session-wire'
+import { subscribeToNothing } from '../../../../../src/shared/collections/subscribe-to-nothing'
 
 export type MobileStructuredAsyncQuestionSkip = {
   skippedThrough: string | undefined
+  /** The open question the host waits on, for a phone that has not loaded its row. */
+  awaiting: AgentSessionAwaitedQuestion | undefined
   /** Absent where a paired desktop relays the route without passing Skip on. */
   save?: (itemId: string) => Promise<unknown>
 }
-
-const noSubscription = (): (() => void) => () => {}
 
 /** Where the chat's async questions come from, and the Skip its host saved for every device
  *  (read from the status feed; null on an older host, which leaves Skip to this screen). */
@@ -37,7 +39,7 @@ export function useMobileStructuredAsyncQuestions(
       ? mobileStructuredSessionStatusFeed(client)
       : null
   const subscribe = useCallback(
-    (listener: () => void) => (feed ? feed.subscribe(listener) : noSubscription()),
+    (listener: () => void) => (feed ? feed.subscribe(listener) : subscribeToNothing()),
     [feed]
   )
   const read = useCallback(
@@ -48,6 +50,11 @@ export function useMobileStructuredAsyncQuestions(
     [feed, sessionId]
   )
   const skippedThrough = useSyncExternalStore(subscribe, read, read)
+  const readAwaiting = useCallback(
+    () => (feed && sessionId ? feed.getSnapshot().get(sessionId)?.awaitsQuestion : undefined),
+    [feed, sessionId]
+  )
+  const awaiting = useSyncExternalStore(subscribe, readAwaiting, readAwaiting)
   const save = useCallback(
     (itemId: string) =>
       client && sessionId
@@ -57,8 +64,8 @@ export function useMobileStructuredAsyncQuestions(
   )
   const relayed = useRouteRelaysCapability(AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY)
   const asyncQuestionSkip = useMemo(
-    () => (feed ? { skippedThrough, ...(relayed ? { save } : {}) } : null),
-    [feed, skippedThrough, relayed, save]
+    () => (feed ? { skippedThrough, awaiting, ...(relayed ? { save } : {}) } : null),
+    [feed, skippedThrough, awaiting, relayed, save]
   )
   return {
     asyncQuestionSourceScope: asyncQuestionSourceScope({

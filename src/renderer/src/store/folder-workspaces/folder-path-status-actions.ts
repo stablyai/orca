@@ -1,8 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
-import type { FolderWorkspacePathStatus } from '../../../../shared/folder-workspaces/folder-workspace-path-status'
-import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
 import {
   getFolderWorkspaceStatusRequestSnapshot,
@@ -12,10 +8,11 @@ import {
   getFolderWorkspacePathStatusScopeKey,
   getPathStatusOwnerCachePrefix
 } from './folder-workspace-routing'
+import { readFolderWorkspacePathStatus } from './folder-workspace-path-status-read'
 
 export function createFolderPathStatusActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   RepoSlice,
   | 'getFolderWorkspacePathStatusCacheKey'
@@ -46,18 +43,7 @@ export function createFolderPathStatusActions(
         return freshCachedStatus
       }
       try {
-        const target = runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId)
-        const status =
-          target.kind === 'local'
-            ? await window.api.folderWorkspaces.getPathStatus(request)
-            : (
-                await callRuntimeRpc<{ status: FolderWorkspacePathStatus }>(
-                  target,
-                  'folderWorkspace.getPathStatus',
-                  request,
-                  { timeoutMs: 15_000 }
-                )
-              ).status
+        const status = await readFolderWorkspacePathStatus(request, options.runtimeEnvironmentId)
         set((state) => ({
           folderWorkspacePathStatuses:
             requestSnapshot !== null &&

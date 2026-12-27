@@ -1,18 +1,13 @@
 import { parse as parseDomain } from 'tldts'
-import {
-  PUBLIC_SUFFIX_OPTIONS,
-  normalizeCookieDomain,
-  normalizeCookieImportDomain
-} from './cookie-domain'
+import { isListedSuffix } from '../../../../shared/browser/cookies/cookie-import-sites'
+import { PUBLIC_SUFFIX_OPTIONS, normalizeCookieDomain } from './cookie-domain'
 
 function domainSuffixes(domain: string): string[] {
   const labels = domain.split('.')
   return labels.map((_, index) => labels.slice(index).join('.'))
 }
 
-function importDomainAncestors(domain: string): string[] {
-  const parsed = parseDomain(domain, PUBLIC_SUFFIX_OPTIONS)
-  const boundary = parsed.hostname === null ? domain : (parsed.domain ?? domain)
+function importDomainAncestors(domain: string, boundary: string): string[] {
   const ancestors: string[] = []
   for (const suffix of domainSuffixes(domain)) {
     ancestors.push(suffix)
@@ -41,7 +36,15 @@ export function importedDomainScope(domains: readonly string[]): ImportedDomainS
       continue
     }
     seen.add(candidate)
-    const normalized = normalizeCookieImportDomain(candidate)
+    const parsed = parseDomain(candidate, PUBLIC_SUFFIX_OPTIONS)
+    const normalized =
+      parsed.hostname === null
+        ? candidate.startsWith('[') && candidate.endsWith(']')
+          ? candidate
+          : null
+        : parsed.domain === null && isListedSuffix(parsed)
+          ? null
+          : candidate
     if (!normalized || exact.has(normalized)) {
       continue
     }
@@ -49,7 +52,8 @@ export function importedDomainScope(domains: readonly string[]): ImportedDomainS
     if (normalized.includes('.')) {
       descendantRoots.add(normalized)
     }
-    for (const suffix of importDomainAncestors(normalized)) {
+    const boundary = parsed.hostname === null ? normalized : (parsed.domain ?? normalized)
+    for (const suffix of importDomainAncestors(normalized, boundary)) {
       ancestors.add(suffix)
     }
   }

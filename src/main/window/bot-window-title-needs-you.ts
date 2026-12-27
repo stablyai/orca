@@ -1,0 +1,167 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import {
+  MAIN_WINDOW_KEY,
+  claimedBotHomesOf,
+  workspaceIdentityOf
+} from '../../shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { WindowTitleStatusCoordinator } from './window-title-status'
+
+const BOT_NEEDS_YOU_PREFIX = 'bot-needs-you/'
+
+export type BotWindowTitleNeedsYouRuntime = Pick<
+  OrcaRuntimeService,
+  'onBotsWritten' | 'onClientEvent'
+> & {
+  readonly bots: {
+    enabled(): boolean
+    list(): readonly { readonly id: string; readonly folderWorkspaceId: string }[]
+  }
+  readonly botItems: Pick<OrcaRuntimeService['botItems'], 'needsYouCounts'>
+  readonly windowOwnership: Pick<
+    OrcaRuntimeService['windowOwnership'],
+    'claimsSnapshot' | 'ownerOf' | 'hasSecondaryClaims'
+  >
+}
+
+/** Keep popped-out bot window OS titles synced with bot renames and Needs-you attention counts.
+ * Never sets a bot Needs-you glyph on the main window. */
+export function installBotWindowTitleNeedsYouSync(
+  runtime: BotWindowTitleNeedsYouRuntime,
+  coordinator: Pick<
+    WindowTitleStatusCoordinator,
+    'recordPaneStatus' | 'clearPaneStatus' | 'invalidateBaseTitles'
+  >
+): { syncOnOwnershipChanged(): void; dispose(): void } {
+  let disposed = false
+  let seeded = false
+  let lastCounts: Readonly<Record<string, number>> | null = null
+  const trackedKeys = new Set<string>()
+
+  const claimedHomes = () => claimedBotHomesOf(runtime.windowOwnership.claimsSnapshot().claims)
+
+  const clearAll = (): void => {
+    for (const key of trackedKeys) {
+      coordinator.clearPaneStatus(key)
+    }
+    trackedKeys.clear()
+  }
+
+  const syncCounts = (counts: Readonly<Record<string, number>>): void => {
+    lastCounts = counts
+    const homes = claimedHomes()
+    if (!runtime.bots.enabled() || homes.size === 0) {
+      clearAll()
+      return
+    }
+    const activeKeys = new Set<string>()
+    for (const bot of runtime.bots.list()) {
+      const home = workspaceIdentityOf(
+        LOCAL_EXECUTION_HOST_ID,
+        folderWorkspaceKey(bot.folderWorkspaceId)
+      )
+      if (!homes.has(home) || runtime.windowOwnership.ownerOf(home) === MAIN_WINDOW_KEY) {
+        continue
+      }
+      const key = `${BOT_NEEDS_YOU_PREFIX}${bot.id}`
+      if ((counts[bot.id] ?? 0) > 0) {
+        activeKeys.add(key)
+        trackedKeys.add(key)
+        coordinator.recordPaneStatus(key, home, 'attention')
+      }
+    }
+    for (const staleKey of trackedKeys) {
+      if (!activeKeys.has(staleKey)) {
+        trackedKeys.delete(staleKey)
+        coordinator.clearPaneStatus(staleKey)
+      }
+    }
+  }
+
+  const seedOnce = (): void => {
+    if (
+      seeded ||
+      claimedHomes().size === 0 ||
+      !runtime.bots.enabled() ||
+      runtime.bots.list().length === 0
+    ) {
+      return
+    }
+    seeded = true
+    void runtime.botItems
+      .needsYouCounts(Date.now())
+      .then((result) => {
+        if (!disposed && result) {
+          syncCounts(result.counts)
+        }
+      })
+      .catch(() => {})
+  }
+
+  const syncOnOwnershipChanged = (): void => {
+    const homes = claimedHomes()
+    if (!runtime.bots.enabled() || homes.size === 0) {
+      clearAll()
+      return
+    }
+    if (lastCounts !== null) {
+      syncCounts(lastCounts)
+    }
+    seedOnce()
+  }
+
+  seedOnce()
+
+  const unsubscribeBotsWritten = runtime.onBotsWritten(() => {
+    const liveBotKeys = new Set(
+      runtime.bots.list().map((bot) => `${BOT_NEEDS_YOU_PREFIX}${bot.id}`)
+    )
+    for (const staleKey of trackedKeys) {
+      if (!liveBotKeys.has(staleKey)) {
+        trackedKeys.delete(staleKey)
+        coordinator.clearPaneStatus(staleKey)
+      }
+    }
+    if (runtime.windowOwnership.hasSecondaryClaims()) {
+      coordinator.invalidateBaseTitles()
+    }
+  })
+
+  const unsubscribeClientEvents = runtime.onClientEvent(
+    (event) => {
+      if (event.type === 'botsChanged' && event.needsYou) {
+        syncCounts(event.needsYou.counts)
+      } else if (
+        event.type === 'settingsChanged' &&
+        event.keys.includes('botsEnabled') &&
+        !runtime.bots.enabled()
+      ) {
+        clearAll()
+      }
+    },
+    { consumesTerminalSideEffects: false }
+  )
+
+  const unsubscribeTeamPolicy = onTeamFeatureBlockChanged(
+    ORCA_CLOUD_TEAM_POLICY_FLAGS.bots,
+    (blocked) => {
+      if (blocked) {
+        clearAll()
+      }
+    }
+  )
+
+  return {
+    syncOnOwnershipChanged,
+    dispose: () => {
+      disposed = true
+      unsubscribeBotsWritten()
+      unsubscribeClientEvents()
+      unsubscribeTeamPolicy()
+      clearAll()
+    }
+  }
+}

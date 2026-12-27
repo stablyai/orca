@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { triggerError, triggerSuccess } from '../../../platform/haptics/haptics'
+import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { launchAgentWithPrompt, promptedLaunchNotice } from './pr-ai-triage-launch'
 import type { LaunchedAgentOpens } from '../../../session/agent-launch/launched-agent-opener'
@@ -27,6 +27,8 @@ export type PrAiTriageLaunchNotice = {
   undeliveredPrompt: string | null
   /** The pane the launched agent runs in, for the notice's link to it. */
   opens: LaunchedAgentOpens | null
+  /** Nothing started: the computer's Orca is too old to start an agent from a phone. */
+  hostUpdate?: boolean
 }
 
 type StoredLaunchNotice = PrAiTriageLaunchNotice | { kind: 'waitingForDesktop' | 'launchFailed' }
@@ -88,6 +90,7 @@ export function useMobilePrAiTriage(input: Input) {
       inFlightRef.current = true
       setBusyKey(key)
       setNotice(key, NO_LAUNCH_NOTICE)
+      triggerSelection()
       try {
         const prompt = await buildPrompt()
         const result = await launchAgentWithPrompt({
@@ -98,14 +101,13 @@ export function useMobilePrAiTriage(input: Input) {
           ...TRIAGE_LAUNCH[key]
         })
         const notice = promptedLaunchNotice(result, workspaceLabel)
-        if (notice.succeeded) {
-          triggerSuccess()
-        } else {
+        if (!notice.succeeded) {
           triggerError()
         }
         setNotice(key, {
           success: notice.success,
           error: notice.error,
+          hostUpdate: notice.hostUpdate,
           warning: notice.warning,
           undeliveredPrompt: notice.undeliveredPrompt,
           opens: notice.opens
@@ -139,7 +141,7 @@ export function useMobilePrAiTriage(input: Input) {
         ...NO_LAUNCH_NOTICE,
         error:
           notice.kind === 'waitingForDesktop'
-            ? t('session.usePrAiTriage.waitingForDesktop', 'Waiting for desktop…')
+            ? t('common.waitingForHost', 'Waiting for host…')
             : t('session.usePrAiTriage.launchFailed', 'Failed to launch agent')
       }
     },

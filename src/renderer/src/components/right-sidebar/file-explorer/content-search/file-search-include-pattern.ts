@@ -10,17 +10,18 @@ function escapeSearchGlobLiteralSegment(segment: string): string {
   return escaped
 }
 
-/** Append /** because bare folder globs are literal paths in ripgrep/git grep and do not recurse. */
-export function folderRelativePathToIncludeGlob(relativePath: string): string {
-  const normalized = normalizeRelativePath(relativePath).replace(/\/+$/, '')
+/** Append /** so 'Find in folder' stays anchored to this one folder, not every same-named folder at any depth. */
+export function folderRelativePathToIncludeGlob(relativePath: string, rootPath: string): string {
+  const normalized = normalizeRelativePath(relativePath, rootPath).replace(/\/+$/, '')
   if (!normalized) {
     return ''
   }
   const escaped = normalized.split('/').map(escapeSearchGlobLiteralSegment).join('/')
-  return `${escaped}/**`
+  // Escape leading whitespace so pattern-list trimming keeps it; ripgrep drops non-ASCII [ ] classes.
+  return `${escaped.replace(/^\s/, '\\$&')}/**`
 }
 
-export function selectedExplorerFolderRelativePath(activeElement: Element | null): string | null {
+export function selectedExplorerFolderIncludeGlob(activeElement: Element | null): string | null {
   const explorerShell = activeElement?.closest('[data-orca-explorer-shell]')
-  return explorerShell?.getAttribute('data-selected-folder-relative-path') ?? null
+  return explorerShell?.getAttribute('data-selected-folder-include-glob') ?? null
 }

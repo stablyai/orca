@@ -1,6 +1,6 @@
 import type { BrowserClientAutomationMethod } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
 import type { AgentBrowserBridge } from '../../agent-browser/agent-browser-bridge'
-import type { BrowserGuestRegistration } from '../../guest-lifecycle/manager/registration/browser-manager-registration'
+import type { BrowserGuestRegistration } from '../../guest-lifecycle/manager/registration/browser-page-registration'
 import type { BrowserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { BrowserClientPageCommandError } from './browser-client-page-command-failure'
 import type { BrowserRoutePageGuestIdentity } from '../../routing/guest-authority/browser-route-page-authority'
@@ -26,13 +26,16 @@ type AutomationRuntimeDependencies = {
     'getGuestWebContentsId' | 'registerGuest' | 'unregisterGuest'
   >
   getAgentBrowserBridge(): Pick<AgentBrowserBridge, 'onTabClosed'> | null
-  executeRpc(
-    method: BrowserClientAutomationMethod,
-    params: Record<string, unknown>,
-    agent: boolean,
-    signal: AbortSignal
-  ): Promise<unknown>
+  executeRpc: BrowserClientPageAutomationRpc
 }
+
+export type BrowserClientPageAutomationRpc = (
+  method: BrowserClientAutomationMethod,
+  params: Record<string, unknown>,
+  agent: boolean,
+  signal: AbortSignal,
+  beforeInvoke?: () => void
+) => Promise<unknown>
 
 type AutomationRegistration = {
   pageHostGeneration: number
@@ -54,8 +57,20 @@ export class BrowserClientPageAutomationRuntime {
       input.method,
       { ...params, page: input.browserPageId },
       input.agent,
-      signal
+      signal,
+      () => this.assertRegistrationCurrent(input)
     )
+  }
+
+  private assertRegistrationCurrent(input: AutomationPageInput): void {
+    const current = this.registrations.get(input.browserPageId)
+    if (
+      !current ||
+      current.pageHostGeneration !== input.pageHostGeneration ||
+      current.webContentsId !== input.registration.webContentsId
+    ) {
+      throw new BrowserClientPageCommandError('browser_client_page_automation_registration_stale')
+    }
   }
 
   async retire(input: AutomationPageRetirement): Promise<void> {

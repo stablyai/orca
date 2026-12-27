@@ -1,3 +1,5 @@
+import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import type { BrowserLoadError } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserGuestMetadata } from '../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
 import { readGuestNavigationState } from './browser-guest-navigation-state'
@@ -8,9 +10,38 @@ const projections = new WeakMap<
   Electron.WebContents,
   {
     read: () => BrowserGuestMetadata | null
+    peek: () => BrowserGuestMetadata | null
     publish: () => void
   }
 >()
+const observers = new Set<(browserPageId: string) => void>()
+const sessionHolds = new WeakSet<Electron.WebContents>()
+
+export function setBrowserGuestSessionHold(guest: Electron.WebContents, held: boolean): void {
+  if (held) {
+    sessionHolds.add(guest)
+  } else {
+    sessionHolds.delete(guest)
+  }
+  publishBrowserGuestMetadata(guest)
+}
+
+/** Every page whose guest details change, whichever window shows it, if any does. */
+export function observeBrowserGuestMetadata(observer: (browserPageId: string) => void): () => void {
+  observers.add(observer)
+  return () => observers.delete(observer)
+}
+
+export function notifyBrowserGuestMetadataObservers(browserPageId: string): void {
+  for (const observer of observers) {
+    observer(browserPageId)
+  }
+}
+
+/** The last observed details, without announcing a new revision to the window. */
+export function peekBrowserGuestMetadata(guest: Electron.WebContents): BrowserGuestMetadata | null {
+  return projections.get(guest)?.peek() ?? null
+}
 
 export function readBrowserGuestMetadata(guest: Electron.WebContents): BrowserGuestMetadata | null {
   return projections.get(guest)?.read() ?? null
@@ -37,8 +68,10 @@ export function installBrowserGuestMetadata({
 }): () => void {
   let revision = 0
   let navigationRevision = 0
-  let committedUrl = isChromiumInternalErrorUrl(guest.getURL()) ? '' : guest.getURL()
-  let title = committedUrl ? guest.getTitle() : ''
+  let committedUrl = isChromiumInternalErrorUrl(guest.getURL())
+    ? ''
+    : redactKagiSessionToken(guest.getURL())
+  let title = committedUrl ? redactKagiSessionToken(guest.getTitle()) : ''
   let loading = guest.isLoadingMainFrame() || isBrowserPageFirstLoadHeld(guest)
   let previous: BrowserGuestMetadata | null = null
   const read = (kind: BrowserGuestMetadata['kind'] = 'snapshot'): BrowserGuestMetadata | null => {
@@ -55,9 +88,9 @@ export function installBrowserGuestMetadata({
       kind,
       url: committedUrl,
       title,
-      loading,
+      loading: loading || sessionHolds.has(guest),
       errorPage,
-      loadError: readLoadError(),
+      loadError: redactBrowserMetadata({ loadError: readLoadError() }).loadError,
       hasCertificateFailure: hasCertificateFailure(),
       ...readGuestNavigationState(guest)
     }
@@ -90,14 +123,15 @@ export function installBrowserGuestMetadata({
     next.revision = ++revision
     previous = next
     send(next)
+    notifyBrowserGuestMetadataObservers(next.browserPageId)
     return next
   }
   const onNavigate = (_event: Electron.Event, url: string): void => {
     if (isChromiumInternalErrorUrl(url)) {
       return
     }
-    committedUrl = url
-    title = guest.getTitle()
+    committedUrl = redactKagiSessionToken(url)
+    title = redactKagiSessionToken(guest.getTitle())
     navigationRevision++
     publish('navigation')
   }
@@ -105,8 +139,8 @@ export function installBrowserGuestMetadata({
     if (!isMainFrame || isChromiumInternalErrorUrl(url)) {
       return
     }
-    committedUrl = url
-    title = guest.getTitle()
+    committedUrl = redactKagiSessionToken(url)
+    title = redactKagiSessionToken(guest.getTitle())
     navigationRevision++
     publish('in-page')
   }
@@ -114,7 +148,7 @@ export function installBrowserGuestMetadata({
     if (isChromiumInternalErrorUrl(guest.getURL())) {
       return
     }
-    title = nextTitle
+    title = redactKagiSessionToken(nextTitle)
     publish('title')
   }
   const onStart = (
@@ -128,6 +162,11 @@ export function installBrowserGuestMetadata({
     }
     loading = true
     publish('start')
+    // Loading was already announced, before the guest had named where it is going.
+    const browserPageId = resolveOwner()
+    if (browserPageId) {
+      notifyBrowserGuestMetadataObservers(browserPageId)
+    }
   }
   const onStartLoading = (): void => {
     if (guest.isLoadingMainFrame() && !isChromiumInternalErrorUrl(guest.getURL())) {
@@ -167,6 +206,7 @@ export function installBrowserGuestMetadata({
       loading = guest.isLoadingMainFrame() || isBrowserPageFirstLoadHeld(guest)
       return publish()
     },
+    peek: () => read(),
     publish: () => {
       publish()
     }

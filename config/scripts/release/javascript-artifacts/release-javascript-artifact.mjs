@@ -24,8 +24,9 @@ const REQUIRED_FILES = [
   'preload/index.js',
   'renderer/index.html',
   'renderer/.vite/manifest.json',
+  // Release builds project only the manifest; packaged apps serve the web client from renderer/.
   'renderer/.orca-web-client-files.json',
-  'web/web-index.html',
+  'renderer/web-index.html',
   'mobile-web/manifest.json',
   'package.json'
 ]

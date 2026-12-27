@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { writeSecureFile } from '../../../shared/secure-storage/secure-file'
 import type { PluginThemeRegistration } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
@@ -10,6 +11,7 @@ import type {
   PluginHostParams,
   PluginHostResult
 } from '../../../shared/plugins/workers/plugin-host-api'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { DiscoveredPlugin, ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import { getPluginsDataDir, isInvalidDiscoveredPlugin } from '../discovery/plugin-discovery'
 import type { PluginService } from '../plugin-service'
@@ -28,12 +30,16 @@ export type PluginAppearanceSettingsStore = {
   updateSettings(updates: Partial<GlobalSettings>): void
 }
 
-const colors = z.strictObject({ app: z.string().max(16384), terminal: z.string().max(16384) })
-const snapshot = z.strictObject({
-  schemaVersion: z.literal(1),
-  dark: colors.optional(),
-  light: colors.optional()
-})
+const colors = lazyZodSchema(() =>
+  z.strictObject({ app: z.string().max(16384), terminal: z.string().max(16384) })
+)
+const snapshot = lazyZodSchema(() =>
+  z.strictObject({
+    schemaVersion: z.literal(1),
+    dark: colors.optional(),
+    light: colors.optional()
+  })
+)
 type Snapshot = z.infer<typeof snapshot>
 type OwnerState = { snapshot: Snapshot; themes: PreparedPluginAppearance[] }
 
@@ -195,7 +201,7 @@ export class PluginAppearanceService {
           this.prepare(plugin, snapshot.parse(JSON.parse(readFileSync(file, 'utf8'))))
         )
       } catch (error) {
-        this.options.warn(plugin.pluginKey, error instanceof Error ? error.message : String(error))
+        this.options.warn(plugin.pluginKey, errorMessage(error))
       }
     }
     for (const key of this.owners.keys()) {

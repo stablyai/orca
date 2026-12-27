@@ -12,7 +12,7 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (importOriginal) => (
 }))
 
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
-import { pinnedNodeRuntimeAsset } from '../../../shared/node-runtime/node-runtime-pin'
+import { pinnedNodeRuntimeAsset } from '#shared/node-runtime/node-runtime-pin'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { readCachedOrcadSlotState } from './orcad-remote-install-cached-probe'
@@ -44,7 +44,7 @@ describe.skipIf(process.platform === 'win32')('the cached slot probe', () => {
   it('hashes an SSH host runtime even when a recorded signature matches it', async () => {
     const slotDir = join(root, 'orcad-0.1.0+aaaaaaaaaaaa')
     for (const filename of [
-      ...ORCAD_INSTALL_MODEL.requiredArtifacts(host),
+      ...ORCAD_INSTALL_MODEL.requiredArtifacts(host, target),
       ORCAD_INSTALL_MODEL.installCompleteFilename
     ]) {
       mkdirSync(join(slotDir, filename, '..'), { recursive: true })

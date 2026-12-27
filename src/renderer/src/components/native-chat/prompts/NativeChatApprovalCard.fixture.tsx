@@ -1,5 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatApprovalCard } from './NativeChatApprovalCard'
+import { NativeChatMessageList } from '../NativeChatMessageList'
+import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
+import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
 
 export const fileChanges = defineFixture({
   width: 720,
@@ -24,7 +27,9 @@ export const fileChanges = defineFixture({
 })
 
 const expandDetails = (frame: HTMLElement): void => {
-  frame.querySelector<HTMLButtonElement>('[data-slot="collapsible-trigger"]')?.click()
+  frame
+    .querySelector<HTMLButtonElement>('[data-native-chat-approval-actions] [aria-expanded]')
+    ?.click()
 }
 
 export const fileChangesExpanded = defineFixture({ ...fileChanges, interact: expandDetails })
@@ -53,4 +58,160 @@ export const narrowFileChanges = defineFixture({
 export const narrowFileChangesExpanded = defineFixture({
   ...narrowFileChanges,
   interact: expandDetails
+})
+
+const CHAT_START = Date.parse('2026-11-11T20:09:00.000Z')
+const reply = (id: string, role: NativeChatMessage['role'], minute: number, text: string) =>
+  ({
+    id,
+    role,
+    source: 'transcript',
+    timestamp: CHAT_START + minute * 60_000,
+    blocks: [{ type: 'text', text }]
+  }) satisfies NativeChatMessage
+const transcript: NativeChatLiveSession = {
+  messages: [
+    reply('ask', 'user', 0, 'Rebuild the dialog titles from the spec file.'),
+    reply('answer', 'assistant', 1, 'Reading the spec, then I will run the script.')
+  ],
+  agent: 'claude',
+  sessionId: 'fixture',
+  status: 'ready',
+  readPhase: 'ready',
+  hasMore: false,
+  loadingEarlier: false,
+  olderHistoryGeneration: 0,
+  loadEarlier: async () => 'applied'
+}
+const longCommand = `cd ~/orca/workspaces/orca/github-install-dialog-long-branch-name && python3 scripts/dialog_title.py --spec dialog.json --out build/titles.json --verbose`
+
+// The chat as the pane lays it out: rows, a quiet tool prompt, a full terminal prompt, the composer.
+function inChat(): React.JSX.Element {
+  return (
+    <div className="native-chat-appearance flex flex-col bg-chat-pane pb-3">
+      <NativeChatMessageList session={transcript} isWorking={false} expandSignal={false} />
+      <NativeChatApprovalCard
+        placement="stacked"
+        approval={{
+          title: 'Allow Bash?',
+          detail: longCommand,
+          options: [
+            { label: 'Allow', send: 'allow' },
+            { label: 'Deny', send: 'deny' }
+          ]
+        }}
+        onChoose={() => {}}
+        onCancel={() => {}}
+      />
+      <NativeChatApprovalCard
+        parsedFromTerminal
+        approval={{
+          title:
+            'Do you trust the files in ~/orca/workspaces/orca/github-install-dialog-long-branch-name?',
+          description: 'Claude Code may read, write and run files in this folder.',
+          options: [
+            { label: 'Yes, proceed', send: '1' },
+            { label: 'No, exit', send: '2' }
+          ]
+        }}
+        onChoose={() => {}}
+      />
+      <div className="px-3 pt-2 sm:px-4">
+        <div className="mx-auto h-20 w-full max-w-(--chat-content-max-width) rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+          Ask anything, @ to mention files, / for commands
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export const inChatWide = defineFixture({ width: 720, render: inChat })
+
+export const inChatNarrow = defineFixture({ width: 360, render: inChat })
+
+const bashApproval = {
+  title: 'Allow Bash?',
+  toolName: 'Bash',
+  description: 'Remove notes.txt',
+  detail: '{"command":"rm notes.txt"}',
+  options: [
+    { label: 'Allow', send: 'allow' },
+    { label: 'Allow for this session', send: 'allowForSession' },
+    { label: 'Deny', send: 'deny', declines: true as const }
+  ]
+}
+
+const planApproval = {
+  title: 'Review proposed plan',
+  subject: {
+    kind: 'plan' as const,
+    text: '## Plan\n\n1. Add a `greeting.txt` with "hello".\n2. Print it with `cat`.'
+  },
+  options: [
+    { label: 'Approve plan', send: 'allow' },
+    { label: 'Keep planning', send: 'deny', declines: true as const }
+  ]
+}
+
+const replyWords = (value: string, plan = false) => ({
+  optionId: 'deny',
+  value,
+  disabled: false,
+  onChange: () => {},
+  onSend: () => {},
+  sendLabel: plan ? 'Send and keep planning' : 'Deny and send',
+  placeholder: plan ? 'Or tell Claude what to change…' : 'Or tell Claude what to do instead…'
+})
+
+/** The reply line in a tool approval's footer, empty and with words typed. */
+export const replyField = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={bashApproval}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={replyWords('')}
+    />
+  )
+})
+
+export const replyTyped = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={bashApproval}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={replyWords('keep the file, just print its size')}
+    />
+  )
+})
+
+export const replyNarrow = defineFixture({ ...replyField, width: 360 })
+
+export const replyNarrowTyped = defineFixture({ ...replyTyped, width: 360 })
+
+export const planReply = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={planApproval}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={replyWords('', true)}
+    />
+  )
+})
+
+export const planReplyTyped = defineFixture({
+  width: 720,
+  render: () => (
+    <NativeChatApprovalCard
+      approval={planApproval}
+      onChoose={() => {}}
+      onCancel={() => {}}
+      declineWords={replyWords('make the new line say "goodbye"', true)}
+    />
+  )
 })

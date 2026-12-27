@@ -14,13 +14,13 @@ export async function stopLegacyRelayBridgedShellsForTab(
   tabId: string,
   plan: TerminalTabRetirementPlan
 ): Promise<void> {
-  const api = window.api?.legacyRelayBridge
+  const api = typeof window === 'undefined' ? undefined : window.api?.legacyRelayBridge
   if (!api) {
     return
   }
   // Loaded lazily: the module subscribes to main's pane list on import.
   const { legacyRelayBridgedPanesListed, legacyRelayBridgedPtyIdsForClosingTab } =
-    await import('@/components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-panes')
+    await import('@/store/terminals/pty/legacy-relay-bridge-panes')
   await legacyRelayBridgedPanesListed()
   // Why: a pane moved to another tab keeps its shell, and main's lease list can lag the move.
   const keep = new Set(plan.sharedPtyIds)

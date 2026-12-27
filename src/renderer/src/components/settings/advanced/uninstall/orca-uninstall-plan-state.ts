@@ -1,33 +1,15 @@
+import { getOrcaUninstallStepStates } from '../../../../../../shared/uninstall/orca-uninstall-steps'
 import {
   ORCA_UNINSTALL_STEPS,
   type OrcaUninstallAgentEntry,
   type OrcaUninstallEntryState,
   type OrcaUninstallHostEntry,
   type OrcaUninstallPlan,
-  type OrcaUninstallRunStepArgs,
-  type OrcaUninstallStep
+  type OrcaUninstallRunStepArgs
 } from '../../../../../../shared/uninstall/orca-uninstall-types'
 
 export function isOrcaUninstallProblem(state: OrcaUninstallEntryState): boolean {
   return state === 'error' || state === 'needs-user'
-}
-
-export function getOrcaUninstallStepStates(
-  plan: OrcaUninstallPlan,
-  step: OrcaUninstallStep
-): OrcaUninstallEntryState[] {
-  switch (step) {
-    case 'agent-hooks':
-      return plan.agents.map((entry) => entry.state)
-    case 'cli-command':
-      return plan.cliCommand ? [plan.cliCommand.state] : []
-    case 'background-service':
-      return plan.backgroundService ? [plan.backgroundService.state] : []
-    case 'hook-scripts':
-      return plan.hookScripts ? [plan.hookScripts.state] : []
-    case 'ssh-hosts':
-      return plan.hosts.map((entry) => entry.state)
-  }
 }
 
 export function countOrcaUninstallProblems(plan: OrcaUninstallPlan): number {
@@ -44,16 +26,6 @@ export function countOrcaUninstallPendingKept(plan: OrcaUninstallPlan): number {
   return ORCA_UNINSTALL_STEPS.flatMap((step) => getOrcaUninstallStepStates(plan, step)).filter(
     (state) => state === 'kept-shared'
   ).length
-}
-
-/** The scripts stay while any agent still runs them; once a retry clears the last agent they can go. */
-export function shouldRemoveHookScriptsAfterAgentRetry(plan: OrcaUninstallPlan): boolean {
-  return (
-    plan.otherOrcaBuildName === null &&
-    plan.hookScripts !== null &&
-    plan.hookScripts.state !== 'removed' &&
-    plan.agents.every((entry) => entry.state === 'removed' || entry.state === 'kept-shared')
-  )
 }
 
 // An entry the step ran on but the returned plan no longer lists is gone from disk.
@@ -94,7 +66,14 @@ export function mergeOrcaUninstallStepResult(
 ): OrcaUninstallPlan {
   switch (step) {
     case 'agent-hooks':
-      return { ...previous, agents: mergeById(previous.agents, next.agents, agentId, only) }
+      return {
+        ...previous,
+        agents: mergeById(previous.agents, next.agents, agentId, only),
+        hookScripts:
+          previous.hookScripts?.state === 'removed' || next.hookScripts?.state === 'kept-shared'
+            ? previous.hookScripts
+            : mergeSimple(previous.hookScripts, next.hookScripts)
+      }
     case 'cli-command':
       return { ...previous, cliCommand: mergeSimple(previous.cliCommand, next.cliCommand) }
     case 'background-service':
@@ -106,65 +85,10 @@ export function mergeOrcaUninstallStepResult(
       return { ...previous, hookScripts: mergeSimple(previous.hookScripts, next.hookScripts) }
     case 'ssh-hosts':
       return { ...previous, hosts: mergeById(previous.hosts, next.hosts, hostId, only) }
+    case 'terminal-daemon':
+      return {
+        ...previous,
+        terminalDaemon: mergeSimple(previous.terminalDaemon, next.terminalDaemon)
+      }
   }
-}
-
-export function markOrcaUninstallStepFailed(
-  plan: OrcaUninstallPlan,
-  { step, only }: OrcaUninstallRunStepArgs,
-  detail: string
-): OrcaUninstallPlan {
-  const fail = <T extends { state: OrcaUninstallEntryState; detail: string | null }>(
-    entry: T
-  ): T => ({ ...entry, state: 'error', detail })
-  const failListed = <T extends { state: OrcaUninstallEntryState; detail: string | null }>(
-    entries: T[],
-    idOf: (entry: T) => string
-  ): T[] => entries.map((entry) => (only && !only.includes(idOf(entry)) ? entry : fail(entry)))
-  switch (step) {
-    case 'agent-hooks':
-      return { ...plan, agents: failListed(plan.agents, agentId) }
-    case 'cli-command':
-      return { ...plan, cliCommand: plan.cliCommand && fail(plan.cliCommand) }
-    case 'background-service':
-      return { ...plan, backgroundService: plan.backgroundService && fail(plan.backgroundService) }
-    case 'hook-scripts':
-      return { ...plan, hookScripts: plan.hookScripts && fail(plan.hookScripts) }
-    case 'ssh-hosts':
-      return { ...plan, hosts: failListed(plan.hosts, hostId) }
-  }
-}
-
-/** Runs one step and folds its result into the plan; a thrown step marks its own rows as errors. */
-async function runOrcaUninstallStep(
-  plan: OrcaUninstallPlan,
-  args: OrcaUninstallRunStepArgs,
-  runStep: (args: OrcaUninstallRunStepArgs) => Promise<OrcaUninstallPlan>,
-  failureDetail: string
-): Promise<OrcaUninstallPlan> {
-  try {
-    return mergeOrcaUninstallStepResult(plan, await runStep(args), args)
-  } catch (error) {
-    console.error(`[uninstall] step ${args.step} failed:`, error)
-    return markOrcaUninstallStepFailed(plan, args, failureDetail)
-  }
-}
-
-/** Runs every step the plan has entries for, in order; one failed step doesn't stop the rest. */
-export async function runOrcaUninstallSteps(
-  initial: OrcaUninstallPlan,
-  runStep: (args: OrcaUninstallRunStepArgs) => Promise<OrcaUninstallPlan>,
-  failureDetail: string,
-  onProgress: (plan: OrcaUninstallPlan, runningStep: OrcaUninstallStep | null) => void
-): Promise<OrcaUninstallPlan> {
-  let plan = initial
-  for (const step of ORCA_UNINSTALL_STEPS) {
-    if (getOrcaUninstallStepStates(plan, step).length === 0) {
-      continue
-    }
-    onProgress(plan, step)
-    plan = await runOrcaUninstallStep(plan, { step }, runStep, failureDetail)
-  }
-  onProgress(plan, null)
-  return plan
 }

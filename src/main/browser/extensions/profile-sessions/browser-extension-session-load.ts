@@ -42,11 +42,10 @@ export async function loadBrowserExtensionIntoSession(
     return known
   }
   const store = getBrowserExtensionInstallStore()
-  const generation = store.removalGenerations().get(extension.id) ?? 0
-  if (
-    getBrowserExtensionProfileStateStore().read(profileId, extension.id).removalGeneration !==
-    generation
-  ) {
+  const generation = store.removalGeneration(extension.id)
+  const saved = getBrowserExtensionProfileStateStore().read(profileId, extension.id)
+  // Why only when known: an unread generation must not delete a current install's data.
+  if (saved && saved.removalGeneration !== generation) {
     await removeReinstalledBrowserExtensionData(sess, profileId, extension.id)
   }
   throwIfBrowserExtensionLoadCancelled(load)

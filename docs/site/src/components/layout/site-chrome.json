@@ -1,0 +1,71 @@
+{
+  "brand": {
+    "name": "Orca",
+    "siteOrigin": "https://orca.dev"
+  },
+  "header": {
+    "nav": [
+      { "label": "Bots", "path": "/bots", "responsiveClass": "hidden md:inline-flex" },
+      { "label": "Docs", "path": "/docs", "responsiveClass": "hidden sm:inline-flex" },
+      { "label": "Changelog", "path": "/changelog", "responsiveClass": "hidden sm:inline-flex" },
+      { "label": "Enterprise", "path": "/enterprise", "responsiveClass": "hidden lg:inline-flex" }
+    ],
+    "social": {
+      "discord": "https://discord.gg/fzjDKHxv8Q",
+      "x": "https://x.com/orca_build",
+      "github": "https://github.com/stablyai/orca"
+    }
+  },
+  "footer": {
+    "tagline": "The agent development environment. Free and open source for macOS, Windows, and Linux.",
+    "copyrightOwner": "Lovecast Inc. d/b/a Stably AI",
+    "subline": "Backed by Y Combinator. Built in San Francisco.",
+    "columns": [
+      {
+        "title": "Product",
+        "links": [
+          { "label": "Download", "path": "/download" },
+          { "label": "Changelog", "path": "/changelog" },
+          { "label": "Plugins", "path": "/plugins" },
+          { "label": "Enterprise", "path": "/enterprise" },
+          { "label": "Docs", "path": "/docs" }
+        ]
+      },
+      {
+        "title": "Community",
+        "links": [
+          { "label": "GitHub", "href": "https://github.com/stablyai/orca", "external": true },
+          { "label": "Discord", "href": "https://discord.gg/fzjDKHxv8Q", "external": true },
+          { "label": "X", "href": "https://x.com/orca_build", "external": true }
+        ]
+      },
+      {
+        "title": "Company",
+        "links": [
+          { "label": "Stably", "href": "https://stably.ai", "external": true },
+          { "label": "Privacy", "path": "/privacy" },
+          { "label": "Terms", "path": "/terms" }
+        ]
+      }
+    ],
+    "pixelKelp": {
+      "enabled": true,
+      "pixelSize": 4,
+      "stalks": [
+        { "frac": 0.025, "height": 0.62, "phase": 0.3, "shade": 0 },
+        { "frac": 0.045, "height": 0.8, "phase": 1.4, "shade": 1 },
+        { "frac": 0.07, "height": 0.48, "phase": 2.6, "shade": 2 },
+        { "frac": 0.105, "height": 0.34, "phase": 0.9, "shade": 0 },
+        { "frac": 0.885, "height": 0.36, "phase": 2.1, "shade": 0 },
+        { "frac": 0.92, "height": 0.56, "phase": 0.5, "shade": 2 },
+        { "frac": 0.95, "height": 0.82, "phase": 1.9, "shade": 1 },
+        { "frac": 0.975, "height": 0.58, "phase": 3.1, "shade": 0 }
+      ],
+      "palettes": [
+        ["#0c332b", "#145245"],
+        ["#104037", "#1c6b5a"],
+        ["#0e3b30", "#18614e"]
+      ]
+    }
+  }
+}

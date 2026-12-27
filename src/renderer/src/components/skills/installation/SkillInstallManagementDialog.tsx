@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog } from '@/components/ui/dialog'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   ManagedSkillInstall,
   SkillInstallResult
@@ -29,9 +30,7 @@ export function SkillInstallManagementDialog({
 }): React.JSX.Element {
   const t = useTranslate()
   const copy = skillInstallManagementCopy(t)
-  const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
-  const sshConnectionStates = useAppStore((state) => state.sshConnectionStates)
-  const sshTargetLabels = useAppStore((state) => state.sshTargetLabels)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const [environmentId, setEnvironmentId] = useState('local')
   const [installs, setInstalls] = useState<ManagedSkillInstall[]>([])
   const [selectedKey, setSelectedKey] = useState('')
@@ -43,7 +42,7 @@ export function SkillInstallManagementDialog({
   const [bundleResult, setBundleResult] = useState<SkillBundleInstallResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const installProgress = useSkillInstallProgress()
+  const installProgress = useSkillInstallProgress(open)
   const loadGeneration = useRef(0)
   const detailGeneration = useRef(0)
 
@@ -185,9 +184,7 @@ export function SkillInstallManagementDialog({
           packageId: selected.packageId,
           versionId,
           operationId,
-          ...(environmentId === 'local' || environmentId.startsWith('ssh:')
-            ? {}
-            : { environmentId }),
+          ...(environmentId === 'local' ? {} : { environmentId }),
           selectedSkillIds: selectedSkills.map((skill) => skill.id),
           ...(selectedInstall.providers ? { providers: selectedInstall.providers } : {}),
           destination: selected.destination,
@@ -224,7 +221,7 @@ export function SkillInstallManagementDialog({
         packageId: selected.packageId,
         versionId,
         operationId,
-        ...(environmentId === 'local' || environmentId.startsWith('ssh:') ? {} : { environmentId }),
+        ...(environmentId === 'local' ? {} : { environmentId }),
         destination: selected.destination,
         ...(selectedInstall.providers ? { providers: selectedInstall.providers } : {}),
         ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' } : {})
@@ -267,7 +264,7 @@ export function SkillInstallManagementDialog({
     }
     const cancelled = await window.api.skills.cancelInstall({
       operationId: installProgress.activeOperationId,
-      ...(environmentId === 'local' || environmentId.startsWith('ssh:') ? {} : { environmentId })
+      ...(environmentId === 'local' ? {} : { environmentId })
     })
     if (!cancelled.cancelled) {
       setError(
@@ -295,9 +292,7 @@ export function SkillInstallManagementDialog({
       const operations = await Promise.all(
         targets.map((install) =>
           window.api.skills.removeInstall({
-            ...(environmentId === 'local' || environmentId.startsWith('ssh:')
-              ? {}
-              : { environmentId }),
+            ...(environmentId === 'local' ? {} : { environmentId }),
             name: install.name,
             destination: install.destination,
             ...(discardLocal ? { conflictResolution: 'replace-and-discard-local' as const } : {})
@@ -328,14 +323,30 @@ export function SkillInstallManagementDialog({
     }
   }
 
-  const close = (): void => {
-    loadGeneration.current += 1
+  const resetSelection = (): void => {
     detailGeneration.current += 1
     setSelectedKey('')
     setDetails(null)
+    setVersionId('')
+    setConfirmRemove(false)
     setError(null)
     setNotice(null)
     setResult(null)
+    setBundleResult(null)
+  }
+
+  const changeEnvironment = (nextEnvironmentId: string): void => {
+    if (nextEnvironmentId === environmentId) {
+      return
+    }
+    resetSelection()
+    setInstalls([])
+    setEnvironmentId(nextEnvironmentId)
+  }
+
+  const close = (): void => {
+    loadGeneration.current += 1
+    resetSelection()
     onOpenChange(false)
   }
 
@@ -357,12 +368,10 @@ export function SkillInstallManagementDialog({
         result={result}
         runtimeEnvironments={runtimeEnvironments}
         selectedKey={selectedKey}
-        sshConnectionStates={sshConnectionStates}
-        sshTargetLabels={sshTargetLabels}
         versionId={versionId}
         onCancelInstall={() => void cancelInstall()}
         onClose={close}
-        onEnvironmentChange={setEnvironmentId}
+        onEnvironmentChange={changeEnvironment}
         onInstall={(discardLocal) => void installVersion(discardLocal)}
         onOpenChange={(group, next) => (next ? void selectInstall(group) : collapse())}
         onRemove={(discardLocal) => void remove(discardLocal)}

@@ -1,4 +1,4 @@
-import { closeStructuredAgentSessionChild } from '../../../../../../agent-session/structured-agent-session-close'
+import { closeStructuredAgentSessionChild } from '../../../../../../agent-session/lifecycle/structured-agent-session-close'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import {
@@ -21,6 +21,7 @@ export async function tearDownFailedWorkerStart(args: {
       args.error.code === 'dispatch_preamble_undelivered'
     ) {
       const stopped = await closeStructuredAgentSessionChild(structuredSession.identity.sessionId, {
+        evictedBy: 'worker-start-failed',
         runtime,
         surface: null
       })

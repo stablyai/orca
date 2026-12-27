@@ -28,6 +28,8 @@ export type TerminalSideEffectFact =
   | { kind: '2031-subscribe' }
   /** Gated views miss withdrawal bytes; retire their registry entry before a later theme flip. */
   | { kind: '2031-unsubscribe' }
+  /** The foreground may have changed with no output (an agent exited or appeared, or runtime input landed); the pane re-reads it. */
+  | { kind: 'foreground-changed'; input?: true }
 
 export type TerminalSideEffectBatch = {
   ptyId: string
@@ -35,7 +37,7 @@ export type TerminalSideEffectBatch = {
   seq: number
   /** Chunk facts contain agent status, titles and bell; Command Code scrape facts follow without affecting title/bell ordering. */
   facts: TerminalSideEffectFact[]
-  /** True for (re)attach snapshots. Replay batches restore title state only —
+  /** True for (re)attach snapshots. Replay batches restore title and mode-2031 state only —
    *  attention facts (bell, agent transitions) never replay. */
   replay?: boolean
   /** Main resolves attribution from runtime leaf/PTY bindings; absent until a binding is known. */

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, normalize, parse, resolve, win32 } from 'node:path'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { normalizeAgentSessionsDir } from '../../discovery/agent-session-directories'
 import { normalizedOmpProfile } from '../../../../shared/agent-launch/startup/omp-profile'
 
@@ -32,24 +33,26 @@ export function resolveOmpSessionsDir(
   const home = options.homeDir ?? homedir()
   const platform = options.platform ?? process.platform
   // Orca's legacy override accepts a sessions root, agent root, or .omp root.
-  if (env.OMP_CODING_AGENT_DIR?.trim()) {
-    return safeRoot(normalizeAgentSessionsDir(env.OMP_CODING_AGENT_DIR, '.omp'))
+  const ompCodingAgentDir = readEnvironmentVariable(env, 'OMP_CODING_AGENT_DIR', platform)
+  if (ompCodingAgentDir?.trim()) {
+    return safeRoot(normalizeAgentSessionsDir(ompCodingAgentDir, '.omp', home))
   }
-  const profile = normalizedOmpProfile(
-    env.OMP_PROFILE !== undefined ? env.OMP_PROFILE : env.PI_PROFILE
-  )
+  const ompProfile = readEnvironmentVariable(env, 'OMP_PROFILE', platform)
+  const piProfile = readEnvironmentVariable(env, 'PI_PROFILE', platform)
+  const profile = normalizedOmpProfile(ompProfile !== undefined ? ompProfile : piProfile)
   if (profile === null) {
     return ''
   }
-  const baseConfig = join(home, env.PI_CONFIG_DIR || '.omp')
+  const piConfigDir = readEnvironmentVariable(env, 'PI_CONFIG_DIR', platform)
+  const baseConfig = join(home, piConfigDir || '.omp')
   const configRoot = profile ? join(baseConfig, 'profiles', profile) : baseConfig
   const defaultAgent = join(configRoot, 'agent')
-  const inheritedProfile = normalizedOmpProfile(env.PI_PROFILE)
+  const inheritedProfile = normalizedOmpProfile(piProfile)
   const inheritedAgent = inheritedProfile
     ? join(baseConfig, 'profiles', inheritedProfile, 'agent')
     : undefined
-  const override =
-    !profile && env.PI_CODING_AGENT_DIR !== inheritedAgent ? env.PI_CODING_AGENT_DIR : undefined
+  const piCodingAgentDir = readEnvironmentVariable(env, 'PI_CODING_AGENT_DIR', platform)
+  const override = !profile && piCodingAgentDir !== inheritedAgent ? piCodingAgentDir : undefined
   const agentDir = override ? resolve(override) : defaultAgent
   if (!safeRoot(agentDir)) {
     return ''
@@ -80,10 +83,11 @@ export function ompProfileSessionsDirs(
   const home = options.homeDir ?? homedir()
   const platform = options.platform ?? process.platform
   // The legacy override pins one location; enumeration would widen it.
-  if (env.OMP_CODING_AGENT_DIR?.trim()) {
+  if (readEnvironmentVariable(env, 'OMP_CODING_AGENT_DIR', platform)?.trim()) {
     return []
   }
-  const profilesDir = join(home, env.PI_CONFIG_DIR || '.omp', 'profiles')
+  const piConfigDir = readEnvironmentVariable(env, 'PI_CONFIG_DIR', platform)
+  const profilesDir = join(home, piConfigDir || '.omp', 'profiles')
   const xdgProfilesDir =
     (platform === 'linux' || platform === 'darwin') && env.XDG_DATA_HOME
       ? join(env.XDG_DATA_HOME, 'omp', 'profiles')

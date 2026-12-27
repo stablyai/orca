@@ -1,11 +1,14 @@
-// One exec asks both pre-lock install questions: "is the pinned runtime cached?" and "is this slot complete?".
+// One exec asks both "is the pinned runtime cached?" and "is this slot complete?".
 import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import {
   REMOTE_NODE_RUNTIME_MISSING,
   REMOTE_NODE_RUNTIME_READY
 } from './orcad-remote-node-runtime-report'
-import { probeRemoteInstallCompleteCommand } from './remote-install-completeness-command'
+import {
+  completeProbeSucceeded,
+  probeRemoteInstallCompleteCommand
+} from './remote-install-completeness-command'
 import {
   execCommand,
   isUnconfirmedSshCommandTermination
@@ -20,18 +23,18 @@ import {
   remoteNodeRuntimeDir
 } from './orcad-remote-node-runtime'
 import { recordedRemoteNodeRuntimeProbeCommand } from './orcad-remote-node-runtime-recorded-probe'
+import { relayGcClaimPath } from './remote-install-gc-claim'
 import { ORCAD_INSTALL_MODEL } from './remote-install-model'
 
 const SECTION_END = '__ORCA_CACHED_SLOT_PROBE_END__'
-
-export type CachedOrcadSlotState = { runtimeReady: boolean; slotComplete: boolean }
 
 /** `recordedRuntime` is the WSL opt-in that trusts a recorded stat signature; otherwise it hashes. */
 export function cachedOrcadSlotProbeCommand(
   host: RemoteHostPlatform,
   remoteDir: string,
   target: NodeRuntimeTarget,
-  recordedRuntime: boolean
+  recordedRuntime: boolean,
+  checkStages = false
 ): string {
   const runtimeDir = remoteNodeRuntimeDir(host, remoteDir, target)
   const runtimeProbe = recordedRuntime
@@ -40,17 +43,21 @@ export function cachedOrcadSlotProbeCommand(
   return [
     runtimeProbe(host, runtimeDir, target),
     `printf '\\n%s\\n' ${SECTION_END}`,
-    probeRemoteInstallCompleteCommand(host, remoteDir, [
-      ...ORCAD_INSTALL_MODEL.requiredArtifacts(host),
-      ORCAD_INSTALL_MODEL.installCompleteFilename
-    ])
+    probeRemoteInstallCompleteCommand(
+      host,
+      remoteDir,
+      [
+        ...ORCAD_INSTALL_MODEL.requiredArtifacts(host, target),
+        ORCAD_INSTALL_MODEL.installCompleteFilename
+      ],
+      checkStages,
+      // A held cleanup claim means GC may be deleting the slot: never report it reusable.
+      relayGcClaimPath(remoteDir)
+    )
   ].join('; ')
 }
 
-/**
- * The same two answers the separate probes give, or null (Windows, a failed exec, or an answer of
- * another shape), when the caller runs the separate probes as before.
- */
+/** Null when the host did not answer both (Windows never does); the separate probes then run. */
 export async function readCachedOrcadSlotState(
   options: {
     conn: OrcadHostTransport
@@ -59,8 +66,9 @@ export async function readCachedOrcadSlotState(
     recordedNodeRuntimeProbe?: boolean
     signal?: AbortSignal
   },
-  remoteDir: string
-): Promise<CachedOrcadSlotState | null> {
+  remoteDir: string,
+  onStages?: () => void
+): Promise<{ runtimeReady: boolean; slotComplete: boolean } | null> {
   if (isWindowsRemoteHost(options.host)) {
     return null
   }
@@ -71,21 +79,24 @@ export async function readCachedOrcadSlotState(
         options.host,
         remoteDir,
         options.target,
-        options.recordedNodeRuntimeProbe === true
+        options.recordedNodeRuntimeProbe === true,
+        Boolean(onStages)
       ),
       { signal: options.signal, timeoutMs: NODE_RUNTIME_PROMOTE_TIMEOUT_MS, wrapCommand: true }
     )
-    const [runtime, install, ...rest] = output
-      .split(`\n${SECTION_END}\n`)
-      .map((part) => part.trim())
+    const [runtimeOutput, install, ...rest] = output.split(`\n${SECTION_END}\n`)
+    const runtime = runtimeOutput?.trim()
     if (
-      rest.length !== 0 ||
-      (runtime !== REMOTE_NODE_RUNTIME_READY && runtime !== REMOTE_NODE_RUNTIME_MISSING) ||
-      (install !== 'OK' && install !== 'MISSING')
+      install === undefined ||
+      rest.length > 0 ||
+      (runtime !== REMOTE_NODE_RUNTIME_READY && runtime !== REMOTE_NODE_RUNTIME_MISSING)
     ) {
       return null
     }
-    return { runtimeReady: runtime === REMOTE_NODE_RUNTIME_READY, slotComplete: install === 'OK' }
+    return {
+      runtimeReady: runtime === REMOTE_NODE_RUNTIME_READY,
+      slotComplete: completeProbeSucceeded(install, onStages)
+    }
   } catch (error) {
     if (isUnconfirmedSshCommandTermination(error)) {
       throw error

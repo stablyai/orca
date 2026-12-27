@@ -1,17 +1,16 @@
-import { cachedBrowserGuestMetadata } from '../metadata/browser-guest-metadata-cache'
+import { cachedBrowserGuestMetadata } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
 } from '../../../../../../shared/browser/navigation/browser-url'
 import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import '../../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import { translate } from '@/i18n/i18n'
-import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../recovery/browser-page-guest-recovery'
-import { releaseBrowserPageMount } from '../retention/browser-page-mount-admission'
-import { webviewRegistry } from '../webview-registry'
-import { rememberLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
+import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
+import { releaseBrowserPageMount } from '@/store/slices/browser/pages/browser-page-mount-admission'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
+import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { resolveBrowserWebviewLoadFailure } from '../../navigate/browser-webview-load-failure'
 import { resolveActiveBrowserLoadFailure } from '../../navigate/browser-load-failure-for-url'
 import {

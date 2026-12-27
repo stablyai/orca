@@ -1,0 +1,23 @@
+diff --git a/lib/protocol/crypto.js b/lib/protocol/crypto.js
+--- a/lib/protocol/crypto.js
++++ b/lib/protocol/crypto.js
+@@ -7,7 +7,8 @@
+ 'use strict';
+ 
+ const {
+-  createCipheriv, createDecipheriv, createHmac, randomFillSync, timingSafeEqual
++  createCipheriv, createDecipheriv, createHmac, getCiphers, randomFillSync,
++  timingSafeEqual
+ } = require('crypto');
+ 
+ const { readUInt32BE, writeUInt32BE } = require('./utils.js');
+@@ -1580,6 +1581,9 @@
+   init: (() => {
+     // eslint-disable-next-line no-async-promise-executor
+     return new Promise(async (resolve, reject) => {
++      // Orca patch: skip 16 MiB of WASM where chacha20 cannot be negotiated (Electron, Bun).
++      if (!getCiphers().includes('chacha20'))
++        return resolve();
+       try {
+         POLY1305_WASM_MODULE = await require('./crypto/poly1305.js')();
+         POLY1305_RESULT_MALLOC = POLY1305_WASM_MODULE._malloc(16);

@@ -13,3 +13,20 @@ export function shouldQuitWhenAllWindowsClosed(options: {
   }
   return options.platform !== 'darwin'
 }
+
+export function closingWindowQuitsApp(options: {
+  platform: NodeJS.Platform
+  isServeMode: boolean
+  hasOpenedMainWindow: boolean
+  otherOpenWindowCount: number
+}): boolean {
+  return (
+    options.otherOpenWindowCount === 0 &&
+    shouldQuitWhenAllWindowsClosed({
+      platform: options.platform,
+      isQuitting: false,
+      isServeMode: options.isServeMode,
+      hasOpenedMainWindow: options.hasOpenedMainWindow
+    })
+  )
+}

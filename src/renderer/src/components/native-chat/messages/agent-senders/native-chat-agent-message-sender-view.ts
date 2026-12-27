@@ -1,11 +1,10 @@
 import { useCallback, useMemo } from 'react'
 import {
   useAgentMessageSenderSource,
-  useAgentMessageSenderSources,
   useLeasedSenderSelector,
   useStableSenderTarget
-} from './native-chat-agent-message-sender-source'
-import type { AgentMessageSenderTarget } from './native-chat-agent-message-sender-target'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-source'
+import type { AgentMessageSenderTarget } from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
 import type { AppState } from '@/store/types'
 import type { AgentMessageSender } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -13,30 +12,9 @@ import {
   agentMessageSenderCandidateLocation,
   agentMessageSenderOpens,
   resolveAgentMessageSenderTarget
-} from './native-chat-agent-message-sender-target'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-target'
+import { agentMessageActivitySender } from '../../../../../../shared/orchestration/mailbox/agent-sender-resolution'
 import { agentMessageSavedKind } from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
-
-/** A terminal may outlive its sender; only a saved actor reference selects current activity. */
-function activitySender(
-  sender: AgentMessageSender | undefined,
-  dispatchId?: string
-): AgentMessageSender | undefined {
-  if (!sender) {
-    return
-  }
-  const session = sender.party.orcaSessionId ?? parseOrcaSessionAddress(sender.party.address)
-  const address = session
-    ? `orca_session_id:${session}`
-    : dispatchId
-      ? `dispatch:${dispatchId}`
-      : sender.party.address.startsWith('dispatch:')
-        ? sender.party.address
-        : undefined
-  return address
-    ? { ...sender, party: { address, orcaSessionId: session, terminalHandle: null } }
-    : undefined
-}
 
 function viewLocation(target: AgentMessageSenderTarget | undefined, activity = true) {
   if (target?.kind === 'legacy') {
@@ -84,7 +62,10 @@ function useSenderLocation(
         : undefined,
     [identity, chatWorktreeId, stableTarget, dispatchId]
   )
-  const activity = useMemo(() => activitySender(identity, dispatchId), [identity, dispatchId])
+  const activity = useMemo(
+    () => agentMessageActivitySender(identity, dispatchId),
+    [identity, dispatchId]
+  )
   const locate = useCallback(
     (state: AppState) => {
       const resolved = activity
@@ -162,37 +143,4 @@ export function useAgentMessageSenderOpens(
     [resolve, identity]
   )
   return useLeasedSenderSelector(leaseLocate, opens)
-}
-
-export type AgentMessageSenderInput = {
-  sender: AgentMessageSender | undefined
-  worktreeId: string | null
-}
-
-/** List form of the card avatar's view: one subscription for every sender in `inputs`. */
-export function useAgentMessageSenderViews(
-  inputs: readonly AgentMessageSenderInput[],
-  target?: RuntimeClientTarget
-) {
-  const stable = useStableSenderTarget(target)
-  const lookups = useMemo(() => {
-    return inputs.map(({ sender, worktreeId }) => ({
-      locate: (state: AppState) => {
-        const resolved = sender
-          ? resolveAgentMessageSenderTarget(state, sender, worktreeId, stable, undefined)
-          : undefined
-        if (resolved?.kind === 'legacy') {
-          return resolved.location
-        }
-        const located = resolved?.kind === 'located' ? resolved.location : undefined
-        return located && { ...located, agentType: located.tab?.agentSessionAgent }
-      },
-      leaseLocate: (state: AppState) =>
-        sender
-          ? agentMessageSenderCandidateLocation(state, sender, worktreeId, stable, undefined)
-          : undefined,
-      savedAgent: agentMessageSavedKind(sender)
-    }))
-  }, [inputs, stable])
-  return useAgentMessageSenderSources(lookups)
 }

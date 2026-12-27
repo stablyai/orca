@@ -6,10 +6,16 @@ import type {
   WorktreeLineage,
   WorktreeLineageWarning
 } from '../../../../shared/worktree/lineage-types'
+import type {
+  OrchestrationWorkspaceProvenance,
+  WorkspaceBotOwner
+} from '../../../../shared/worktree/types'
 import { crossStoreCreateLineage } from './runtime-worktree-lineage-recording'
 import type { CrossStoreLineageResolution } from './runtime-worktree-lineage-recording'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import type { RuntimeManagedWorktreeCreateArgs } from '../creation/runtime-managed-worktree-create-types'
+
+import { workerCreatedLineage } from './runtime-worker-created-lineage'
 import { RuntimeLineageError, explicitParentError } from './runtime-lineage-error'
 
 export type WorktreeLineageInput = NonNullable<RuntimeManagedWorktreeCreateArgs['lineage']>
@@ -28,7 +34,7 @@ export type ResolvedWorkspaceParent =
       instanceId: string | null
     }
 
-export type WorktreeLineageResolution =
+export type WorktreeLineageResolution = (
   | {
       kind: 'lineage'
       parent: ResolvedWorkspaceParent
@@ -41,6 +47,10 @@ export type WorktreeLineageResolution =
     }
   | CrossStoreLineageResolution
   | { kind: 'none'; warnings: WorktreeLineageWarning[] }
+) & {
+  botOwner?: WorkspaceBotOwner
+  orchestrationProvenance?: OrchestrationWorkspaceProvenance
+}
 
 export type WorktreeLineageCandidate = {
   source: 'env-workspace' | 'cwd-context' | 'terminal-context' | 'orchestration-context'
@@ -90,7 +100,7 @@ export async function resolveRuntimeWorktreeCreateLineage(
     try {
       const parent = await deps.resolveParent(input.parentWorkspace)
       const manuallySelected = input.parentWorkspaceOrigin === 'manual'
-      return {
+      return workerCreatedLineage(input, {
         kind: 'lineage',
         parent,
         origin: manuallySelected ? 'manual' : 'cli',
@@ -100,19 +110,19 @@ export async function resolveRuntimeWorktreeCreateLineage(
               confidence: 'explicit'
             }
           : { source: 'explicit-cli-flag', confidence: 'explicit' }
-      }
+      })
     } catch (error) {
       throw explicitParentError(error)
     }
   }
   if (input.parentWorktree) {
     try {
-      return {
+      return workerCreatedLineage(input, {
         kind: 'lineage',
         parent: await deps.resolveWorktreeParent(input.parentWorktree),
         origin: 'cli',
         capture: { source: 'explicit-cli-flag', confidence: 'explicit' }
-      }
+      })
     } catch (error) {
       throw explicitParentError(error)
     }
@@ -250,6 +260,17 @@ export async function resolveRuntimeWorktreeCreateLineage(
       ? { createdByTerminalHandle: input.callerTerminalHandle }
       : {})
   }
+}
+
+export function withLineageProvenance<
+  T extends {
+    botOwner?: WorkspaceBotOwner
+    orchestrationProvenance?: OrchestrationWorkspaceProvenance
+  }
+>(args: T, res?: WorktreeLineageResolution): T {
+  const botOwner = args.botOwner ?? res?.botOwner
+  const orchestrationProvenance = args.orchestrationProvenance ?? res?.orchestrationProvenance
+  return botOwner || orchestrationProvenance ? { ...args, botOwner, orchestrationProvenance } : args
 }
 
 /** Match update/hydrate/projection host boundaries (#12757): reject explicit cross-host parents before create, warn/drop inferred ones; unknown hosts stay permissive. */

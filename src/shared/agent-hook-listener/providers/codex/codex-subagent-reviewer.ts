@@ -1,6 +1,11 @@
-import { extname, isAbsolute } from 'node:path'
-
-import { readJsonlCursor, type JsonRecord } from './codex-rollout-jsonl-cursor'
+import type { SkippedLineRecovery } from './codex-rollout-skipped-line-recovery'
+import { readJsonlCursor } from './codex-rollout-jsonl-cursor'
+import type { JsonRecord } from './codex-rollout-jsonl-format'
+import {
+  markReviewerEvidenceDeferred,
+  rolloutCursorReadDeferred
+} from './codex-rollout-prefetch-scope'
+import { normalizedTranscriptPath } from './codex-rollout-paths'
 import { isCodexStatusTranscriptLine } from './codex-status-transcript-line'
 import type { CodexSubagentTranscriptState } from './codex-subagent-transcript'
 
@@ -8,13 +13,6 @@ const REVIEWER_CURSOR_MAX_PATHS = 64
 
 /** Codex's `approvals_reviewer`: `user` is a human, `auto_review` is Codex's own review agent. */
 export type CodexApprovalsReviewer = 'user' | 'auto_review'
-
-function normalizedTranscriptPath(transcriptPath: string | undefined): string | undefined {
-  const normalizedPath = transcriptPath?.trim()
-  return normalizedPath && isAbsolute(normalizedPath) && extname(normalizedPath) === '.jsonl'
-    ? normalizedPath
-    : undefined
-}
 
 function record(value: unknown): JsonRecord | undefined {
   return typeof value === 'object' && value !== null ? (value as JsonRecord) : undefined
@@ -40,6 +38,12 @@ export function readApprovalsReviewer(records: JsonRecord[]): CodexApprovalsRevi
     }
   }
   return reviewer
+}
+
+/** Keeps a capped rollout read from losing the reviewer set further back than it reads (#70374). */
+export const SKIPPED_REVIEWER_RECOVERY: SkippedLineRecovery = {
+  marker: '"approvals_reviewer"',
+  accepts: (value) => readApprovalsReviewer([value]) !== undefined
 }
 
 /** Whether the transcript's own review agent resolves this permission request. */
@@ -78,6 +82,10 @@ export function reconcileCodexSubagentReviewer(
     }
     cursor = { filePath: normalizedPath, offset: 0, carry: '' }
     state.reviewerCursorsByPath.set(normalizedPath, cursor)
+  }
+  if (rolloutCursorReadDeferred(cursor)) {
+    markReviewerEvidenceDeferred()
+    return
   }
   const records = readJsonlCursor(cursor, isCodexStatusTranscriptLine)
   if (records === undefined) {

@@ -229,3 +229,17 @@ export function attributeClaudeBackgroundTaskRow(id: string, row: ClaudeBackgrou
     }
   }
 }
+
+export function claudeMonitorRowOwnedBySelection(
+  row: ClaudeBackgroundTaskRow | undefined,
+  selected: { invocation: ClaudeTaskInvocation; current: boolean } | undefined
+): boolean {
+  if (!selected?.current || !row) {
+    return false
+  }
+  return row.invocation !== undefined
+    ? row.invocation === selected.invocation
+    : row.toolUseId === undefined ||
+        selected.invocation.toolUseId === undefined ||
+        row.toolUseId === selected.invocation.toolUseId
+}

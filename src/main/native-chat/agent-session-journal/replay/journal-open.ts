@@ -7,6 +7,7 @@ import { agentJournalSubmissionKey } from '../../../../shared/agent-session/jour
 import { restoreRetainedJournalInputs } from './journal-retained-inputs'
 import { readJournalLegacyCards } from '../queued-messages/journal-queue-import'
 import { journalInputOrder } from '../input-order/journal-input-order'
+import { getJournalInputOrder } from '../input-order/journal-input-order-registry'
 import { journalOutcomeSource } from '../outcomes/journal-outcome-format'
 import { readJournalOutcomes } from '../outcomes/journal-outcome-table'
 import {
@@ -40,14 +41,6 @@ export type JournalLoad = {
   newer: { sequence: number } | null
   /** Newer content outranks adjacent damage. */
   damage: JournalDamage | null
-}
-
-export function replayJournal(db: Database.Database, sessionId: string): JournalLoad | null {
-  const epoch = readJournalSessionEpoch(db, sessionId)
-  if (epoch === null) {
-    return null
-  }
-  return foldJournalFromState(db, createJournalReducerState(sessionId, epoch))
 }
 
 /** The read is synchronous, like main's replay: it blocks once for one chat's saved records (its
@@ -123,6 +116,7 @@ export function restoreJournal(
       // Admission evidence cannot resurrect common keys retired by the frozen decoder or tail.
       state.inputs = observations.state.inputs
       state.inputs.candidates.clear()
+      getJournalInputOrder(state)?.echoClaims.readmit(state)
       acceptedPrefix = memoryJournalMap(observations.state.submissions)
     }
     restoreRetainedJournalInputs(db, state, source, prefixRevisions, acceptedPrefix)
@@ -247,4 +241,4 @@ export function startJournalRowFold(
   return { add: input.untilDamage ? (entry) => add(entry) && damage === null : add, finish }
 }
 
-import { memoryJournalMap } from '../journal-memory-collections'
+import { memoryJournalMap } from '../in-memory/journal-memory-collections'

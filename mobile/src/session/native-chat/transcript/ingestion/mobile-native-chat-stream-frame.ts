@@ -3,6 +3,7 @@ import {
   replaceList
 } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
 import { translate } from '../../../../i18n/mobile-i18n'
+import { hostCopyMessageText } from '../../host-copy-text'
 import type { NativeChatMerger } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-merge'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { NativeChatTranscriptFrame } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-transcript-frames'
@@ -68,10 +69,11 @@ export function applyMobileNativeChatStreamFrame(args: {
   if (frame.type === 'error') {
     return {
       kind: 'error',
-      error:
+      error: hostCopyMessageText(
         frame.message ??
-        frame.error ??
-        translate('chat.streamFrame.streamFailed', 'Transcript stream failed')
+          frame.error ??
+          translate('chat.streamFrame.streamFailed', 'Transcript stream failed')
+      )
     }
   }
   // The subscription owns its token, so an unsolicited end means its feed died.
@@ -85,7 +87,7 @@ export function applyMobileNativeChatStreamFrame(args: {
     return { kind: 'ignored' }
   }
   if (frame.error) {
-    return { kind: 'error', error: frame.error }
+    return { kind: 'error', error: hostCopyMessageText(frame.error) }
   }
   if (!Array.isArray(frame.messages)) {
     return { kind: 'ignored' }

@@ -1,4 +1,4 @@
-const { existsSync, readFileSync, realpathSync } = require('node:fs')
+const { existsSync, readdirSync, readFileSync, realpathSync } = require('node:fs')
 const { builtinModules, createRequire, isBuiltin } = require('node:module')
 const { dirname, isAbsolute, join, relative, resolve, sep } = require('node:path')
 const { spawnSync } = require('node:child_process')
@@ -21,7 +21,8 @@ function runtimeImportSpecifiers(source, file) {
   )
   const specifiers = []
 
-  function visit(node) {
+  // Minified bundles can contain expressions deeper than the JavaScript call stack.
+  ts.forEachChildRecursively(sourceFile, (node) => {
     if (ts.isCallExpression(node) && node.arguments.length > 0) {
       const [argument] = node.arguments
       const expression = node.expression
@@ -37,10 +38,7 @@ function runtimeImportSpecifiers(source, file) {
         specifiers.push(argument.text)
       }
     }
-    ts.forEachChild(node, visit)
-  }
-
-  visit(sourceFile)
+  })
   return specifiers
 }
 
@@ -149,7 +147,14 @@ function collectRuntimeClosure(outDir, artifactRoot = dirname(outDir)) {
   if (!existsSync(entry)) {
     throw new Error(`[verify-skills-cli-runtime] missing entry ${entry}`)
   }
-  const pending = [entry]
+  // Plain-Node CLI processes spawn these by path beside their client, so no require reaches them (#44748).
+  const sharedDir = join(outDir, 'shared')
+  const workerEntries = existsSync(sharedDir)
+    ? readdirSync(sharedDir, { recursive: true })
+        .filter((file) => file.endsWith('-worker-entry.js'))
+        .map((file) => join(sharedDir, file))
+    : []
+  const pending = [entry, ...workerEntries]
   const visited = new Set()
 
   while (pending.length > 0) {
@@ -214,12 +219,15 @@ function verifySkillsCliRuntime(outDir, artifactRoot = dirname(outDir), options 
   }
   const list = parseJson('skills list', runCli(absoluteOutDir, ['skills', 'list', '--json']))
   const topicNames = new Set(list.topics?.map((topic) => topic.name))
-  for (const topic of ['orca-cli', 'orca-computer-use']) {
+  for (const [topic, heading] of [
+    ['orca-cli', '# Orca CLI'],
+    ['orca-computer-use', '# Orca Computer Use']
+  ]) {
     if (!topicNames.has(topic)) {
       throw new Error(`[verify-skills-cli-runtime] skills list omitted ${topic}`)
     }
     const guide = runCli(absoluteOutDir, ['skills', 'get', topic])
-    if (!guide.includes(`name: ${topic}`)) {
+    if (!guide.includes(heading)) {
       throw new Error(`[verify-skills-cli-runtime] skills get ${topic} returned the wrong guide`)
     }
   }
@@ -261,4 +269,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { collectRuntimeClosure, runCli, verifySkillsCliRuntime }
+module.exports = { collectRuntimeClosure, runCli, runtimeImportSpecifiers, verifySkillsCliRuntime }

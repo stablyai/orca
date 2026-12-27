@@ -1,3 +1,5 @@
+import { sourceRefsForTarget } from '../../../../shared/git/branches/git-branch-cleanup-fetch'
+
 // Narrow fork fetches to known branch prefixes instead of importing every branch.
 // A trailing * permits zero-match fetches after deletion; prefix-sharing sibling branches may also match.
 export type GitExecFn = (
@@ -33,7 +35,7 @@ export async function getRemoteFetchRefspecs(
   }
 }
 
-function refspecSource(refspec: string): string {
+export function refspecSource(refspec: string): string {
   return refspec.replace(/^\+/, '').split(':')[0]!
 }
 
@@ -96,6 +98,44 @@ export async function ensureRemoteTracksBranchNarrowly(
   await execGit(['config', `remote.${remoteName}.tagOpt`, '--no-tags'], repoPath)
 }
 
+function fetchRulesTrackBranch(
+  refspecs: readonly string[],
+  remoteName: string,
+  branchName: string
+): boolean {
+  return sourceRefsForTarget(refspecs, `refs/remotes/${remoteName}/${branchName}`).includes(
+    `refs/heads/${branchName}`
+  )
+}
+
+/** True when the user's own `^` refspec keeps this branch out of every configured fetch. */
+export async function forkFetchExcludesBranch(
+  execGit: GitExecFn,
+  repoPath: string,
+  remoteName: string,
+  branchName: string
+): Promise<boolean> {
+  const existing = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
+  const desired = buildNarrowForkFetchRefspec(remoteName, branchName)
+  return !fetchRulesTrackBranch([...existing, desired], remoteName, branchName)
+}
+
+export async function ensureRemoteAlsoTracksBranch(
+  execGit: GitExecFn,
+  repoPath: string,
+  remoteName: string,
+  branchName: string
+): Promise<void> {
+  const desired = buildNarrowForkFetchRefspec(remoteName, branchName)
+  const existing = await getRemoteFetchRefspecs(execGit, repoPath, remoteName)
+  if (
+    !fetchRulesTrackBranch(existing, remoteName, branchName) &&
+    fetchRulesTrackBranch([...existing, desired], remoteName, branchName)
+  ) {
+    await execGit(['config', '--add', `remote.${remoteName}.fetch`, desired], repoPath)
+  }
+}
+
 /** Clear fetch refspecs for an unpinned fork remote without disabling pushes; callers must verify provenance. */
 export async function clearForkRemoteFetchRefspec(
   execGit: GitExecFn,
@@ -116,13 +156,14 @@ export async function pruneUntrackedForkRemoteRefs(
   const { stdout } = await execGit(['for-each-ref', '--format=%(refname)', prefix], repoPath).catch(
     () => ({ stdout: '' })
   )
+  const keptPrefixes = [...keepBranches]
   const deleted: string[] = []
   for (const refname of stdout
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)) {
     const branch = refname.slice(prefix.length)
-    const kept = branch === 'HEAD' || [...keepBranches].some((keep) => branch.startsWith(keep))
+    const kept = branch === 'HEAD' || keptPrefixes.some((keep) => branch.startsWith(keep))
     if (kept) {
       continue
     }

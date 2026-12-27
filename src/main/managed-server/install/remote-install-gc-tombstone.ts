@@ -11,6 +11,7 @@ import {
   joinRemotePath,
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 const DEFAULT_REMOTE_HOST = getRemoteHostPlatform('linux-x64')
 
@@ -31,9 +32,7 @@ export async function cleanupRemoteInstallGcTombstones(
       if (isUnconfirmedSshCommandTermination(err)) {
         throw err
       }
-      console.warn(
-        `[${model.id}] GC failed to remove tombstone ${tombstone}: ${err instanceof Error ? err.message : String(err)}`
-      )
+      console.warn(`[${model.id}] GC failed to remove tombstone ${tombstone}: ${errorMessage(err)}`)
     })
   }
 }

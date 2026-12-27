@@ -1,30 +1,31 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Sparkles, Square } from 'lucide-react'
-import { LoadingSpinner } from '@/components/LoadingSpinner'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 
 export function TaskPageJiraIssueTitleField({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    'newJiraIssue' | 'newJiraIssueTarget' | 'jiraIssueActions' | 'jiraSummary'
+  >
 }): React.JSX.Element {
   const t = useTranslate()
+  const { newJiraIssueTitle, newJiraIssueBody, newJiraIssueSubmitting } = groups.newJiraIssue
+  const { newJiraIssueTargetProject } = groups.newJiraIssueTarget
+  const { handleCreateNewJiraIssue } = groups.jiraIssueActions
   const {
-    newJiraIssueTitle,
     handleNewJiraIssueTitleChange,
-    newJiraIssueTargetProject,
-    newJiraIssueBody,
-    newJiraIssueSubmitting,
     newJiraIssueSummaryGenerating,
     newJiraIssueSummaryAvailable,
     newJiraIssueSummaryError,
     handleGenerateNewJiraIssueSummary,
-    handleCancelNewJiraIssueSummaryGeneration,
-    handleCreateNewJiraIssue
-  } = model
+    handleCancelNewJiraIssueSummaryGeneration
+  } = groups.jiraSummary
   const generateDisabled =
     !newJiraIssueBody.trim() || !newJiraIssueTargetProject?.siteId || newJiraIssueSubmitting
   return (

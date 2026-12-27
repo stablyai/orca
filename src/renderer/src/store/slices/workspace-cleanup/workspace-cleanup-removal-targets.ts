@@ -18,8 +18,10 @@ import { getWorktreeOperationOwnerHostIds } from '@/lib/workspace/ownership/work
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceCleanupFailure } from './workspace-cleanup-removal'
 import {
+  getWorkspaceCleanupBlockedFailure,
   getWorkspaceCleanupGitUnavailableFailure,
   getWorkspaceCleanupMissingFailure,
+  getWorkspaceCleanupPreflightFailure,
   getWorkspaceCleanupRepoScanFailure,
   hasValidWorkspaceCleanupUnverifiedConsent,
   hasWorkspaceCleanupRiskEscalated
@@ -71,6 +73,7 @@ function ambiguousHostFailure(
     failure: {
       worktreeId,
       displayName,
+      reasonCode: 'host-owner-unclear',
       message: translate(
         'auto.store.slices.workspace.cleanup.hostUnresolved',
         'Orca cannot tell which host owns this workspace. Refresh projects and review it again.'
@@ -166,10 +169,12 @@ export async function preflightWorkspaceCleanupCandidates(
   const identitiesByWorktreeId = new Map<string, Set<string>>()
   const scanErrors: WorkspaceCleanupScanError[] = []
   const worktreeIds = targets.map((target) => target.worktreeId)
+  const catalogPassId =
+    worktreeIds.length >= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT ? createBrowserUuid() : undefined
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const chunk = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     const scan = await scanWorkspaceCleanupHosts(
-      { worktreeIds: [...chunk], scanId: createBrowserUuid(), refreshActivity: true },
+      { worktreeIds: chunk, scanId: createBrowserUuid(), catalogPassId, refreshActivity: true },
       getState()
     )
     const enriched = await enrich(scan.candidates, getState())
@@ -253,21 +258,15 @@ export function evaluateWorkspaceCleanupPreflight(
   if (!candidate) {
     return { ok: false, failure: getWorkspaceCleanupMissingFailure(target) }
   }
-  const failure = (message: string): WorkspaceCleanupPreflightResult => ({
+  const failure = (
+    message: string,
+    reasonCode?: WorkspaceCleanupFailure['reasonCode']
+  ): WorkspaceCleanupPreflightResult => ({
     ok: false,
-    failure: {
-      worktreeId: target.worktreeId,
-      ...(target.executionHostId ? { executionHostId: target.executionHostId } : {}),
-      displayName: candidate.displayName,
-      message
-    }
+    failure: getWorkspaceCleanupPreflightFailure(target, candidate, message, reasonCode)
   })
   if (!canQueueWorkspaceCleanupCandidate(candidate)) {
-    return failure(
-      candidate.blockers.length
-        ? candidate.blockers.join(', ')
-        : 'Workspace needs another look before removal.'
-    )
+    return { ok: false, failure: getWorkspaceCleanupBlockedFailure(target, candidate) }
   }
   const candidateIdentity = getWorkspaceCleanupCandidateIdentity(candidate)
   if (
@@ -287,19 +286,19 @@ export function evaluateWorkspaceCleanupPreflight(
       translate(
         'auto.store.slices.workspace.cleanup.forceNeedsApproval',
         'Review and confirm this workspace before force deleting it.'
-      )
+      ),
+      'force-needs-approval'
     )
   }
   const approvedCandidate = target.approvedCandidate
-  if (approvedCandidate) {
-    if (hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
-      return failure(
-        translate(
-          'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
-          'Workspace changed after confirmation. Refresh to review it before removing.'
-        )
-      )
-    }
+  if (approvedCandidate && hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
+    return failure(
+      translate(
+        'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
+        'Workspace changed after confirmation. Refresh to review it before removing.'
+      ),
+      'changed-since-confirmation'
+    )
   }
   const sameIdSurvivingHostId = [...(identitiesByWorktreeId.get(target.worktreeId) ?? [])]
     .filter((identity) => identity !== candidateIdentity)

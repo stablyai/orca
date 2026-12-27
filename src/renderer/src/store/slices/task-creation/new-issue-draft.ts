@@ -9,6 +9,8 @@ export type NewIssueDraft = {
   labels: string[]
   assignees: GitHubAssignableUser[]
   repoId: string | null
+  /** Labels/assignees belong to this source; null when unknown. */
+  issueSource: 'upstream' | 'origin' | null
 }
 
 export type NewIssueDraftSlice = {
@@ -20,7 +22,7 @@ export type NewIssueDraftSlice = {
 
 // Create fresh labels/assignees arrays; shared empty defaults alias future drafts after mutation.
 function createEmptyNewIssueDraft(): NewIssueDraft {
-  return { title: '', body: '', labels: [], assignees: [], repoId: null }
+  return { title: '', body: '', labels: [], assignees: [], repoId: null, issueSource: null }
 }
 
 export const createNewIssueDraftSlice: StateCreator<AppState, [], [], NewIssueDraftSlice> = (

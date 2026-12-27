@@ -26,18 +26,17 @@ import {
 import { resolveQualifiedIndexedRepoOwnerForHost } from './repo-owner-index'
 import {
   hostAuthorityFromOperationRoute,
-  SELF_LOCAL_AUTHORITY,
   type HostAuthority
 } from '../../../../../shared/execution-host/host-authority'
 import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
 import {
-  getFloatingWorkspaceOperationRoute,
   resolveWorktreeOperationRouteResultForHost,
   resolveWorktreeOperationRouteResult,
   type WorktreeOperationRoute,
   type WorktreeOperationRouteResolution,
   type WorktreeOperationRouteState
 } from './worktree-operation-route'
+import { getFixedWorkspaceOperationRoute } from './fixed-workspace-operation-route'
 import {
   getExplicitRuntimeEnvironmentIdForFolderWorkspace,
   getNestedSshTargetIdForFolderWorkspace
@@ -103,8 +102,11 @@ export function resolveOwner(
   state: WorktreeOperationRouteState,
   ref: WorkspaceOwnerRef
 ): ExecutionHostOwnerMatch<HostAuthority> {
-  if (getFloatingWorkspaceOperationRoute(ref.workspaceId)) {
-    return { kind: 'resolved', owner: SELF_LOCAL_AUTHORITY }
+  // The floating workspace and a moved project's old one are this app's; a viewed teammate's, its view environment's.
+  const fixed = getFixedWorkspaceOperationRoute(ref.workspaceId, state)
+  const fixedOwner = fixed && hostAuthorityFromOperationRoute(fixed)
+  if (fixedOwner && fixedOwner !== 'contradictory') {
+    return { kind: 'resolved', owner: fixedOwner }
   }
   const hostId = namedHostForOwnerRef(state, ref)
   const scope = parseWorkspaceKey(ref.workspaceId)
@@ -259,6 +261,15 @@ export function runtimeEnvironmentIdForWorkspaceOwner(
       }
     }
   }
+}
+
+/** False when a paired server runs the workspace, or when no owner is proven. */
+export function clientRunsWorkspace(
+  state: WorktreeOperationRouteState,
+  workspaceId: string
+): boolean {
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId })
+  return owner.kind === 'resolved' && owner.environmentId === null
 }
 
 /** Resolve paired server, or null for local/direct SSH/twins, preserving main’s reader path. refusalAction logs ambiguous skipped writes once. */

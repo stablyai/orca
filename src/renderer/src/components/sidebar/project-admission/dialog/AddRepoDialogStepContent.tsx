@@ -42,10 +42,12 @@ type AddRepoDialogStepContentProps = {
   remoteError: string | null
   isAddingRemote: boolean
   nestedScan: NestedRepoScanResult | null
+  nestedIsSsh?: boolean
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
   createName: string
   createParent: string
+  createKind: 'git' | 'folder'
   createError: string | null
   isCreating: boolean
   hostSelector?: ReactNode
@@ -76,10 +78,11 @@ type AddRepoDialogStepContentProps = {
   onClone: () => void
   onNestedGroupNameChange: (name: string) => void
   onNestedSelectedPathsChange: Dispatch<SetStateAction<Set<string>>>
-  onImportNestedRepos: (mode: 'group' | 'separate') => void
+  onImportNestedRepos: (mode: 'project' | 'group' | 'separate') => void
   onOpenNestedRootFolder: () => void
   onCreateNameChange: (name: string) => void
   onCreateParentChange: (parent: string) => void
+  onCreateKindChange: (kind: 'git' | 'folder') => void
   onPickCreateParent: () => void
   onCreate: () => void
 }
@@ -110,10 +113,12 @@ export function AddRepoDialogStepContent({
   remoteError,
   isAddingRemote,
   nestedScan,
+  nestedIsSsh,
   nestedSelectedPaths,
   nestedGroupName,
   createName,
   createParent,
+  createKind,
   createError,
   isCreating,
   hostSelector,
@@ -147,6 +152,7 @@ export function AddRepoDialogStepContent({
   onOpenNestedRootFolder,
   onCreateNameChange,
   onCreateParentChange,
+  onCreateKindChange,
   onPickCreateParent,
   onCreate
 }: AddRepoDialogStepContentProps): React.JSX.Element | null {
@@ -245,6 +251,7 @@ export function AddRepoDialogStepContent({
         selectedPaths={nestedSelectedPaths}
         isAdding={isAdding}
         scanInProgress={nestedScanInProgress}
+        isSsh={nestedIsSsh}
         onGroupNameChange={onNestedGroupNameChange}
         onSelectedPathsChange={onNestedSelectedPathsChange}
         onImport={onImportNestedRepos}
@@ -259,6 +266,7 @@ export function AddRepoDialogStepContent({
       <CreateStep
         createName={createName}
         createParent={createParent}
+        createKind={createKind}
         createError={createError}
         isCreating={isCreating}
         defaultParent={createDefaultParent}
@@ -269,6 +277,7 @@ export function AddRepoDialogStepContent({
         runtimeEnvironmentId={activeRuntimeEnvironmentId}
         onNameChange={onCreateNameChange}
         onParentChange={onCreateParentChange}
+        onKindChange={onCreateKindChange}
         onPickParent={onPickCreateParent}
         onCreate={onCreate}
         submitDisabled={actionsDisabled}

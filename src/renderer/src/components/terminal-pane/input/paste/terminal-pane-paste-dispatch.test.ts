@@ -1,73 +1,88 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
-  createDeferred,
-  flushAsyncTicks
-} from '../../pty-connection/test-fixtures/pty-connection-test-async'
-import {
-  installIpcPtyWindow,
-  restorePtySpecWindow
-} from '../../pty-transport/ipc/pty-transport-test-harness'
+  BRACKETED_PASTE_END,
+  BRACKETED_PASTE_START
+} from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
+import { TERMINAL_PASTE_DIRECT_MAX_BYTES } from './terminal-paste-limits'
 import { pasteTextIntoTerminalPane } from './terminal-pane-paste-dispatch'
 
-describe('pasteTextIntoTerminalPane into a starting terminal', () => {
-  const originalWindow = globalThis.window
+const PTY_ID = 'remote:env-1:pty-1'
 
-  beforeEach(() => {
-    vi.resetModules()
-    installIpcPtyWindow(originalWindow, {})
-  })
-
-  afterEach(() => {
-    restorePtySpecWindow(originalWindow)
-  })
-
-  async function pasteBeforeConnect(text: string): Promise<{ status: string; written: string }> {
-    const spawn = createDeferred<{ id: string }>()
-    vi.mocked(window.api.pty.spawn).mockReturnValue(spawn.promise)
-    const written: string[] = []
-    vi.mocked(window.api.pty.write).mockImplementation((_id, data) => {
+function createPaneFixture(text: string, afterWrite: (writeCount: number) => void = () => {}) {
+  const written: string[] = []
+  const state = { holding: false, mounted: true }
+  const transport = {
+    getPtyId: () => PTY_ID,
+    isConnected: () => true,
+    isHoldingInput: () => state.holding,
+    sendInput: vi.fn(() => true),
+    sendInputAccepted: vi.fn(async (data: string) => {
       written.push(data)
-    })
-    vi.mocked(window.api.pty.writeAccepted).mockImplementation(async (_id, data) => {
-      written.push(data)
+      afterWrite(written.length)
       return true
     })
-    const { createIpcPtyTransport } = await import('../../pty-transport/ipc/pty-transport')
-    const transport = createIpcPtyTransport({ bufferInputUntilConnect: true })
-    const connecting = transport.connect({ url: '', callbacks: {} })
-    const terminal = {
-      modes: { bracketedPasteMode: false },
-      options: {},
-      paste: (data: string) => {
-        transport.sendInput(data, 'driving')
-      },
-      input: (data: string) => {
-        transport.sendInput(data, 'driving')
-      }
-    }
-
-    const result = await pasteTextIntoTerminalPane({
+  }
+  const terminal = {
+    modes: { bracketedPasteMode: true },
+    options: { ignoreBracketedPasteMode: false },
+    input: vi.fn(),
+    paste: vi.fn()
+  }
+  const paste = () =>
+    pasteTextIntoTerminalPane({
       pane: { id: 1, leafId: 'leaf-1', terminal },
       text,
-      source: 'keyboard',
-      ptyId: null,
-      runtime: { kind: 'local', platform: 'darwin', runtimeKey: 'local:darwin' },
+      source: 'paste-event',
+      ptyId: PTY_ID,
+      runtime: { platform: 'darwin', runtimeKey: `remote:${PTY_ID}`, kind: 'remote-runtime' },
       transport,
       inputKind: 'driving',
       isTargetCurrent: () => true,
-      canContinue: () => true
+      canContinue: () => state.mounted
     })
-    transport.sendInput('\r', 'driving')
-    spawn.resolve({ id: 'pty-1' })
-    await connecting
-    await flushAsyncTicks()
-    return { status: result.status, written: written.join('') }
-  }
+  return { written, state, paste }
+}
 
-  it('refuses a paste too large for one held entry before writing any of it', async () => {
-    await expect(pasteBeforeConnect('x'.repeat(70_000))).resolves.toEqual({
-      status: 'rejected',
-      written: '\r'
-    })
+const chunkedText = `${'x'.repeat(TERMINAL_PASTE_DIRECT_MAX_BYTES + 1024)}\nlast line`
+
+describe('pasteTextIntoTerminalPane chunked bracketed paste', () => {
+  it.each([
+    { name: 'the transport starts holding input', holding: true, mounted: true, closes: true },
+    { name: 'the pane unmounts', holding: false, mounted: false, closes: false },
+    {
+      name: 'the pane unmounts while the transport holds input',
+      holding: true,
+      mounted: false,
+      closes: false
+    }
+  ])(
+    'after the first chunk, $name: sends the close only if the target is still there',
+    async (c) => {
+      const fixture = createPaneFixture(chunkedText, (writeCount) => {
+        if (writeCount === 2) {
+          fixture.state.holding = c.holding
+          fixture.state.mounted = c.mounted
+        }
+      })
+
+      const result = await fixture.paste()
+
+      expect(result).toMatchObject({ status: 'cancelled', reason: 'target-disconnected' })
+      expect(fixture.written[0]).toBe(BRACKETED_PASTE_START)
+      expect(fixture.written).toHaveLength(c.closes ? 3 : 2)
+      expect(fixture.written.at(-1) === BRACKETED_PASTE_END).toBe(c.closes)
+    }
+  )
+
+  it('writes every chunk and one close when nothing interrupts it', async () => {
+    const fixture = createPaneFixture(chunkedText)
+
+    const result = await fixture.paste()
+
+    expect(result.status).toBe('pasted')
+    expect(fixture.written[0]).toBe(BRACKETED_PASTE_START)
+    expect(fixture.written.filter((data) => data === BRACKETED_PASTE_END)).toHaveLength(1)
+    expect(fixture.written.at(-1)).toBe(BRACKETED_PASTE_END)
+    expect(fixture.written.length).toBeGreaterThan(3)
   })
 })

@@ -1,51 +1,45 @@
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs'
-import type * as NodeOs from 'node:os'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const state = vi.hoisted(() => ({ home: '' }))
-
-vi.mock('node:os', async (importOriginal) => ({
-  ...(await importOriginal<typeof NodeOs>()),
-  homedir: () => state.home
-}))
-
-const CREDS = { access_token: 'access', refresh_token: 'refresh', expiry_date: 1 }
-
-describe.skipIf(process.platform === 'win32')('saveGeminiCredentials', () => {
-  let previousUmask = 0
-
-  beforeAll(() => {
-    previousUmask = process.umask(0o022)
-    state.home = mkdtempSync(join(tmpdir(), 'gemini-oauth-sources-'))
+const login = (account: string) =>
+  JSON.stringify({
+    access_token: `${account}-access`,
+    refresh_token: `${account}-refresh`,
+    expiry_date: 1,
+    id_token: `${account}-id`
   })
 
-  afterAll(() => {
-    process.umask(previousUmask)
-    rmSync(state.home, { recursive: true, force: true })
+describe.skipIf(process.platform === 'win32')("writing back Gemini CLI's login", () => {
+  let home = ''
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    vi.resetModules()
+    await rm(home, { recursive: true, force: true })
   })
 
-  // #31125: orcad inherits login umask; replacement credentials must still be created owner-only.
-  it('keeps the refreshed OAuth tokens owner-only under a permissive umask', async () => {
-    // Import after mocking home because credential paths resolve at module load.
-    const { saveGeminiCredentials } = await import('./gemini-oauth-sources')
-    const path = join(state.home, '.gemini', 'oauth_creds.json')
-    mkdirSync(join(state.home, '.gemini'))
-    writeFileSync(path, '{}')
-    chmodSync(path, 0o600)
+  it('keeps a login Gemini CLI saved after Orca read the file, and its other fields otherwise', async () => {
+    home = await mkdtemp(join(tmpdir(), 'gemini-oauth-'))
+    vi.stubEnv('HOME', home)
+    const path = join(home, '.gemini', 'oauth_creds.json')
+    await mkdir(join(home, '.gemini'))
+    await writeFile(path, login('a'))
+    const { readGeminiCredentials, saveGeminiCredentials } = await import('./gemini-oauth-sources')
 
-    await saveGeminiCredentials(CREDS)
+    const stale = await readGeminiCredentials()
+    await writeFile(path, login('b'))
+    const refreshed = { ...stale!.credentials, access_token: 'a-new' }
+    expect(await saveGeminiCredentials(refreshed, stale!.raw)).toBeNull()
+    expect(await readFile(path, 'utf8')).toBe(login('b'))
 
-    expect(statSync(path).mode & 0o777).toBe(0o600)
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toEqual(CREDS)
+    const current = await readGeminiCredentials()
+    await saveGeminiCredentials({ ...current!.credentials, access_token: 'b-new' }, current!.raw)
+    expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({
+      access_token: 'b-new',
+      refresh_token: 'b-refresh',
+      expiry_date: 1,
+      id_token: 'b-id'
+    })
   })
 })

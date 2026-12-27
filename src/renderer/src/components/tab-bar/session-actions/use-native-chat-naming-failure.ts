@@ -7,11 +7,12 @@ import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/statu
 import { STRUCTURED_AGENT_SESSION_REGENERATE_NAME_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { nativeChatNamingErrorText } from './native-chat-naming-failure-copy'
 import { recomputeOn } from '@/lib/recompute-on'
-
-const noSubscription = () => () => {}
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type NativeChatNamingFailureControls = {
   message: string
+  /** The host that named the chat; null when its owner is unknown. */
+  executionHostId: string | null
   /** Known before the card opens: the host check starts when the failure arrives. */
   canRegenerate: boolean
   regenerating: boolean
@@ -45,7 +46,7 @@ export function useNativeChatNamingFailure(
   useEffect(() => feed?.activate(), [feed])
   const subscribe = useCallback(
     (listener: () => void) =>
-      feed && sessionId ? feed.subscribeSession(sessionId, listener) : noSubscription(),
+      feed && sessionId ? feed.subscribeSession(sessionId, listener) : subscribeToNothing(),
     [feed, sessionId]
   )
   const regenerating = useSyncExternalStore(
@@ -75,6 +76,7 @@ export function useNativeChatNamingFailure(
   }
   return {
     message: nativeChatNamingErrorText(failure.error),
+    executionHostId,
     canRegenerate: support === 'supported',
     regenerating: regenerating === true,
     regenerate,

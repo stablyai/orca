@@ -6,8 +6,9 @@ import {
   type OrcadActivationRecord
 } from './orcad-activation-record'
 import { isSnapshotCaptureCommand } from './testing/orcad-snapshot-capture-command'
+import { ORCAD_LAUNCH_SPAWNED_MARKER } from '../install/orcad-remote-pid-marker'
 import { sshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
-import { answerActiveProbe } from './testing/orcad-active-probe-answer'
+import { ORCAD_ACTIVE_PROBE_SECTION_END } from './orcad-active-readiness'
 
 export const OLD = '0.1.0+aa01'
 export const NEW = '0.2.0+bb01'
@@ -128,7 +129,11 @@ export class FakeOrcadHost {
 
   exec(command: string): string {
     this.commands.push(command)
-    return answerActiveProbe(command, (part) => this.execInner(part)) ?? this.execInner(command)
+    // A folded probe answers section by section, each followed by its marker line, as a shell does.
+    return command
+      .split(`\nprintf '\\n%s\\n' ${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
+      .map((section) => this.execInner(section))
+      .join(`\n\n${ORCAD_ACTIVE_PROBE_SECTION_END}\n`)
   }
 
   private execInner(command: string): string {
@@ -188,7 +193,7 @@ export class FakeOrcadHost {
     if (command.includes('__ORCAD_BUILD_HASH__')) {
       return `__ORCAD_BUILD_HASH__ ${BUILD_HASH}\n`
     }
-    if (command.includes('orca-runtime.json')) {
+    if (command.includes('orca-runtime.json') && !command.includes('nohup')) {
       return this.alive.size > 0 ? 'LIVE orcad.lock 1' : 'CLEAR'
     }
     if (command.includes('echo LIVE;') && version) {
@@ -213,7 +218,7 @@ export class FakeOrcadHost {
             this.data += MIGRATION
           }
         }
-        return '9999'
+        return `${ORCAD_LAUNCH_SPAWNED_MARKER}\n9999`
       })
     }
     if (isReadinessRead(command) && version) {

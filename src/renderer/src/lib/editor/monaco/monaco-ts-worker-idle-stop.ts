@@ -3,8 +3,13 @@ export const TS_WORKER_IDLE_STOP_MS = 60_000
 
 const TS_LANGUAGE_IDS = new Set(['typescript', 'javascript'])
 
-type Model = { getLanguageId(): string }
-type ModelEvent<Event> = (listener: (event: Event) => void) => { dispose(): void }
+type Disposable = { dispose(): void }
+type Model = {
+  getLanguageId(): string
+  isAttachedToEditor(): boolean
+  onDidChangeAttached(listener: () => void): Disposable
+}
+type ModelEvent<Event> = (listener: (event: Event) => void) => Disposable
 type LanguageDefaults<Options> = {
   getCompilerOptions(): Options
   setCompilerOptions(options: Options): void
@@ -13,6 +18,7 @@ type LanguageDefaults<Options> = {
 export type MonacoTsWorkerHost<Options> = {
   editor: {
     getModels(): readonly Model[]
+    onDidCreateModel: ModelEvent<Model>
     onWillDisposeModel: ModelEvent<Model>
     onDidChangeModelLanguage: ModelEvent<{ model: Model; oldLanguage: string }>
   }
@@ -27,17 +33,28 @@ export function installMonacoTsWorkerIdleStop<Options>(
   delayMs = TS_WORKER_IDLE_STOP_MS
 ): () => void {
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
+  const attachedListeners = new Map<Model, Disposable>()
 
-  const schedule = (languageId: string): void => {
+  const clearTimer = (languageId: string): void => {
     const timer = timers.get(languageId)
     if (timer !== undefined) {
       clearTimeout(timer)
+      timers.delete(languageId)
     }
+  }
+
+  const schedule = (languageId: string): void => {
+    clearTimer(languageId)
     timers.set(
       languageId,
       setTimeout(() => {
         timers.delete(languageId)
-        if (monaco.editor.getModels().some((model) => model.getLanguageId() === languageId)) {
+        // Parked editors keep their ITextModel (keepCurrentModel) for undo history, so only attached models need a live worker.
+        if (
+          monaco.editor
+            .getModels()
+            .some((model) => model.getLanguageId() === languageId && model.isAttachedToEditor())
+        ) {
           return
         }
         const defaults =
@@ -50,16 +67,55 @@ export function installMonacoTsWorkerIdleStop<Options>(
     )
   }
 
+  const watchModel = (model: Model): void => {
+    if (attachedListeners.has(model)) {
+      return
+    }
+    attachedListeners.set(
+      model,
+      model.onDidChangeAttached(() => {
+        const languageId = model.getLanguageId()
+        if (!TS_LANGUAGE_IDS.has(languageId)) {
+          return
+        }
+        if (model.isAttachedToEditor()) {
+          clearTimer(languageId)
+        } else {
+          schedule(languageId)
+        }
+      })
+    )
+  }
+
+  const unwatchModel = (model: Model): void => {
+    const listener = attachedListeners.get(model)
+    if (!listener) {
+      return
+    }
+    attachedListeners.delete(model)
+    listener.dispose()
+  }
+
+  for (const model of monaco.editor.getModels()) {
+    watchModel(model)
+  }
+
   const subscriptions = [
+    monaco.editor.onDidCreateModel(watchModel),
     monaco.editor.onWillDisposeModel((model) => {
+      unwatchModel(model)
       const languageId = model.getLanguageId()
       if (TS_LANGUAGE_IDS.has(languageId)) {
         schedule(languageId)
       }
     }),
     monaco.editor.onDidChangeModelLanguage(({ model, oldLanguage }) => {
-      if (TS_LANGUAGE_IDS.has(oldLanguage) && oldLanguage !== model.getLanguageId()) {
+      const nextLanguage = model.getLanguageId()
+      if (TS_LANGUAGE_IDS.has(oldLanguage) && oldLanguage !== nextLanguage) {
         schedule(oldLanguage)
+      }
+      if (TS_LANGUAGE_IDS.has(nextLanguage) && model.isAttachedToEditor()) {
+        clearTimer(nextLanguage)
       }
     })
   ]
@@ -68,6 +124,10 @@ export function installMonacoTsWorkerIdleStop<Options>(
       clearTimeout(timer)
     }
     timers.clear()
+    for (const listener of attachedListeners.values()) {
+      listener.dispose()
+    }
+    attachedListeners.clear()
     for (const subscription of subscriptions) {
       subscription.dispose()
     }

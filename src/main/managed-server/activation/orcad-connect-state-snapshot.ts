@@ -18,7 +18,7 @@ import {
 } from './orcad-activation-transaction'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { probeInstallLockExistsCommand } from '../install/remote-install-lock-commands'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import {
   isWindowsRemoteHost,

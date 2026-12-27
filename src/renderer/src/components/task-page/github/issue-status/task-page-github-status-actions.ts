@@ -3,6 +3,10 @@ import type {
   GitHubIssueCloseReason,
   GitHubIssueUpdate
 } from '../../../../../../shared/work-items/issue-mutation-types'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '../../../../../../shared/quick-open/quick-open-path-search'
 
 export type TaskPageGitHubCloseAction =
   | { stateReason: Exclude<GitHubIssueCloseReason, 'duplicate'> }
@@ -22,6 +26,11 @@ export type TaskPageGitHubDuplicateValidationError = Extract<
 
 type TranslateDuplicateError = (key: string, fallback: string) => string
 
+/** Issues are written as `#123`, so a pasted or typed reference drops its leading hash. */
+function withoutIssueHash(value: string): string {
+  return value.trim().replace(/^#/, '')
+}
+
 export function buildTaskPageGitHubCloseUpdate(
   action: TaskPageGitHubCloseAction
 ): GitHubIssueUpdate {
@@ -36,7 +45,7 @@ export function validateTaskPageGitHubDuplicateTarget(
   value: string,
   currentIssueNumber: number
 ): TaskPageGitHubDuplicateValidation {
-  const trimmed = value.trim()
+  const trimmed = withoutIssueHash(value)
   if (!trimmed) {
     return { ok: false, reason: 'missing' }
   }
@@ -86,17 +95,18 @@ export function getTaskPageGitHubDuplicateCandidates(
   currentIssueNumber: number,
   query: string
 ): GitHubWorkItem[] {
-  const normalizedQuery = query.trim().toLowerCase()
+  const trimmed = withoutIssueHash(query)
+  const searchQuery = trimmed ? toComposedSearchQuery(trimmed) : null
   return items.filter((candidate) => {
     if (candidate.type !== 'issue' || candidate.number === currentIssueNumber) {
       return false
     }
-    if (!normalizedQuery) {
+    if (!searchQuery) {
       return true
     }
     return (
-      candidate.title.toLowerCase().includes(normalizedQuery) ||
-      String(candidate.number).includes(normalizedQuery)
+      includesComposedSearchText(candidate.title.toLowerCase(), searchQuery) ||
+      String(candidate.number).includes(searchQuery.lower)
     )
   })
 }

@@ -4,6 +4,8 @@ import { terminalFontPxForScale } from '../../preferences/terminal-text-scales'
 import type { TerminalDocumentScope } from '../document-scope'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { applyFitScale } from './fit-scale'
+import { resizeTerminal } from './resize-terminal'
+import { resetDocumentPredictiveEcho } from '../engine/predictive-echo'
 import { fitDimensionsFromCell } from '../../viewport/terminal-grid-fit'
 import {
   DEFAULT_TERMINAL_FONT_STYLE,
@@ -38,6 +40,7 @@ export function applyTextScale(scope: TerminalDocumentScope, scale: number) {
     return
   }
   scope.term.options.fontSize = px
+  resetDocumentPredictiveEcho(scope)
   // Fence by generation; scope.term can already refer to a replacement engine.
   const gen = scope.terminalGeneration
   scheduleDocumentFrame(scope, function () {
@@ -62,7 +65,7 @@ export function applyTextScale(scope: TerminalDocumentScope, scale: number) {
         applyFitScale(scope, 'text-scale')
         return
       }
-      scope.term.resize(fit.cols, fit.rows)
+      resizeTerminal(scope, fit.cols, fit.rows)
     }
     applyFitScale(scope, 'text-scale')
   })
@@ -89,11 +92,15 @@ export function terminalFontOptions(scope: TerminalDocumentScope) {
 }
 
 // A native WebView has no asset server, so its host sends the picked bundled face as CSS.
-function installFontFaceCss(css: unknown) {
+function installFontFaceCss(font: TerminalFontStyle['font'], css: unknown) {
   if (typeof css !== 'string' || css === '' || typeof document === 'undefined') {
     return
   }
+  if (document.head.querySelector(`style[data-orca-terminal-font="${font}"]`)) {
+    return
+  }
   const style = document.createElement('style')
+  style.setAttribute('data-orca-terminal-font', font)
   style.textContent = css
   document.head.appendChild(style)
 }
@@ -130,6 +137,7 @@ function commitTerminalFont(scope: TerminalDocumentScope, family: string) {
   options.fontWeight = next.fontWeight
   options.fontWeightBold = next.fontWeightBold
   options.lineHeight = next.lineHeight
+  resetDocumentPredictiveEcho(scope)
   applyFitScale(scope, 'font-style')
 }
 
@@ -144,7 +152,8 @@ export function applyTerminalFontStyle(
     return
   }
   scope.terminalFontStyle = style
-  installFontFaceCss(fontFaceCss)
+  scope.terminalFontLoad = null
+  installFontFaceCss(style.font, fontFaceCss)
   const family = terminalFontFamilyCss(style.font, isIOSWebView())
   const face = terminalFontFace(style.font)
   if (!face || fontFaceLoaded(face)) {
@@ -155,8 +164,11 @@ export function applyTerminalFontStyle(
   commitTerminalFont(scope, scope.terminalFontFamily)
   const settle = () => {
     if (scope.terminalFontStyle === style) {
+      scope.terminalFontLoad = null
       commitTerminalFont(scope, family)
     }
   }
-  document.fonts.load(`16px "${face}"`, FONT_FACE_PROBE_TEXT).then(settle, settle)
+  scope.terminalFontLoad = document.fonts
+    .load(`16px "${face}"`, FONT_FACE_PROBE_TEXT)
+    .then(settle, settle)
 }

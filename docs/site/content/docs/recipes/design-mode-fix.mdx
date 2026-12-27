@@ -1,19 +1,26 @@
 ---
 title: Fix a UI bug with Design Mode
+description: Step-by-step recipe to annotate a broken UI element in Orca's built-in browser, send structured feedback to your agent, and verify the hot-reloaded fix.
 ---
 
-Design Mode collapses the "that button looks wrong" → "fixed commit" loop to under a minute.
+Annotate a broken UI element in Orca's built-in browser, send its selector and optional DOM/CSS details to an agent in your workspace, and verify the hot-reloaded fix without leaving Orca.
 
 ## Steps
 
-1. Open the worktree's browser pane. Navigate to the page with the bug.
-1. Toggle [Design Mode](/docs/browser/design-mode) on.
-1. Click the broken element. It lands in the agent chat as a rich attachment.
-1. Type what you want fixed: "this padding is too tight, increase to match the cards above."
-1. The agent edits the source. Hot reload refreshes the browser.
-1. Click the element again to verify — if still wrong, repeat.
-1. When it's right, commit.
+1. Open the worktree's browser pane and navigate to the page with the UI bug.
+1. Click **Annotate** in the browser toolbar to enter [Design Mode](/docs/browser/design-mode).
+1. Click the broken element and add a note describing what should change — for example: _"This padding is too tight; increase it to match the cards above."_ (Paste an image into the note or use **Draw on screenshot** if you also want visual markup.)
+1. Open **Send** in the annotation tray or banner. By default, Orca sends the page URL, element label, selector, source file (when available), text snippet, and your note. Check **Include page details** in the **Send** menu if you also want full HTML, DOM path, and computed CSS styles included.
+1. Pick the target agent (chat or terminal) or start a new agent from the **Send** menu.
+1. Confirm delivery — sent annotations clear from the page once Orca delivers the prompt.
+1. Let the agent edit the source and wait for your dev server to hot-reload the browser pane.
+1. Inspect the updated element to verify, press `Esc` or click **Done** to exit Design Mode, then [commit and push](/docs/review/commit-push).
 
 ## Why it's fast
 
-No screenshot, no DOM hunting, no selector copying. The agent gets the HTML, computed CSS, and a cropped image of the exact element you pointed at — the same context a human reviewer would want.
+No manual DOM hunting or selector copying. Your agent gets the exact selector, source file (when dev source maps are available), and—with **Include page details** checked—the element's HTML snippet, DOM path, and computed CSS in one structured prompt.
+
+## Next steps
+
+- [Design Mode](/docs/browser/design-mode) — batch multiple page annotations, grab elements, or draw on screenshots.
+- [Per-worktree browser](/docs/browser/overview) — viewport emulation, devtools, and isolated browser profiles.

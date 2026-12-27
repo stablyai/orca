@@ -9,13 +9,13 @@ import {
   connectInFlight,
   credentialRequestedForTarget,
   testingTargets
-} from './ssh-connect-attempt-registry'
-import { connectionManager, getCurrentMainWindow } from './ssh-ipc-context'
+} from '../../ssh/connection/ssh-connect-attempt-registry'
+import { connectionManager } from '../../ssh/application/ssh-application-context'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import { recordSshSignInRequirement } from './ssh-sign-in-requirement'
-import { restoreManagedHostPortForwards } from './ssh-managed-port-forward-restore'
+import { restoreManagedHostPortForwards } from '../../ssh/port-forwarding/ssh-managed-port-forward-restore'
 import { requestCredential } from './ssh-passphrase'
-import { broadcastSshState } from './ssh-renderer-broadcast'
+import { broadcastSshState } from '../../ssh/application/ssh-renderer-broadcast'
 
 export function handleSshConnectionStateChange(targetId: string, state: SshConnectionState): void {
   if (state.status === 'connected') {
@@ -30,7 +30,7 @@ export function handleSshConnectionStateChange(targetId: string, state: SshConne
     (connectInFlight.has(targetId) || isSshHostCensusInFlight(targetId))
   ) {
     // Raw transport connected is premature while the host server decision is still pending.
-    broadcastSshState(getCurrentMainWindow, targetId, {
+    broadcastSshState(targetId, {
       targetId,
       status: 'connecting',
       error: state.error,
@@ -38,7 +38,7 @@ export function handleSshConnectionStateChange(targetId: string, state: SshConne
     })
     return
   }
-  broadcastSshState(getCurrentMainWindow, targetId, state)
+  broadcastSshState(targetId, state)
   // An explicit connect restores through its own publish; this covers a transport that recovered.
   if (state.status === 'connected') {
     void restoreManagedHostPortForwards(targetId)
@@ -47,13 +47,13 @@ export function handleSshConnectionStateChange(targetId: string, state: SshConne
 
 export function createSshConnectionCallbacks(): SshConnectionCallbacks {
   return {
-    onCredentialRequest: (targetId, kind, detail, echo, signal) => {
+    onCredentialRequest: (targetId, kind, detail, echo, signal, abandoned) => {
       // After Cancel, only explicit connects may prompt again.
       if (isSshCredentialDeclined(targetId, signal)) {
         return Promise.resolve(null)
       }
       credentialRequestedForTarget.add(targetId)
-      return requestCredential(getCurrentMainWindow, targetId, kind, detail, echo, signal)
+      return requestCredential(targetId, kind, detail, echo, signal, abandoned)
     },
     onStateChange: handleSshConnectionStateChange
   }

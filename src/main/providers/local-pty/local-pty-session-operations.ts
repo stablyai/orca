@@ -1,3 +1,5 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import { resizeNativePty } from '../../pty/resize-native-pty'
 import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import type * as pty from 'node-pty'
@@ -6,7 +8,7 @@ import { readPtyForegroundGroup } from '../../pty/process-retirement/pty-master-
 import { signalPosixPtyForegroundGroup } from '../../pty/process-retirement/posix-pty-foreground-group'
 import { ptyShellProcessId } from '../../windows/windows-pty-job'
 import { isWslAvailableAsync } from '../../wsl/discovery/wsl-availability'
-import { resolveGitBashPath } from '../../pty/shell-startup/git-bash'
+import { resolveGitBashPathAsync } from '../../pty/shell-startup/git-bash'
 import { resolveProcessCwd } from '../working-directory/process-cwd'
 import {
   dataListeners,
@@ -39,8 +41,11 @@ export function writeLocalPty(id: string, data: string): boolean {
   return true
 }
 
-export function resizeLocalPty(id: string, cols: number, rows: number): void {
-  ptyProcesses.get(id)?.resize(cols, rows)
+export function resizeLocalPty(id: string, cols: number, rows: number, cell?: PtyCellSize): void {
+  const proc = ptyProcesses.get(id)
+  if (proc) {
+    resizeNativePty(proc, cols, rows, cell)
+  }
 }
 
 // Pausing master reads blocks flooding children on kernel writes instead of growing main-process buffers.
@@ -124,8 +129,14 @@ export function closeLocalPtyStartupQueryAuthority(id: string): number {
   return startupIngressByPty.get(id)?.closeQueryAuthority() ?? 0
 }
 
-export async function listLocalPtyProcesses(): Promise<PtyProcessInfo[]> {
-  return Array.from(ptyProcesses.entries()).map(([id, proc]) => ({
+export async function listLocalPtyProcesses(ptyIds?: readonly string[]): Promise<PtyProcessInfo[]> {
+  const entries = ptyIds
+    ? ptyIds.flatMap((id) => {
+        const proc = ptyProcesses.get(id)
+        return proc ? [[id, proc] as const] : []
+      })
+    : Array.from(ptyProcesses.entries())
+  return entries.map(([id, proc]) => ({
     id,
     ...(ptyIncarnations.get(id) ? { incarnationId: ptyIncarnations.get(id) } : {}),
     ...(proc.pid > 0 ? { rootProcessId: proc.pid } : {}),
@@ -153,7 +164,7 @@ export async function getLocalPtyProfiles(): Promise<{ name: string; path: strin
       { name: 'PowerShell', path: 'powershell.exe' },
       { name: 'Command Prompt', path: 'cmd.exe' }
     ]
-    const gitBashPath = resolveGitBashPath()
+    const gitBashPath = await resolveGitBashPathAsync()
     if (gitBashPath) {
       profiles.push({ name: 'Git Bash', path: gitBashPath })
     }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { AppState } from '../../../store/types'
 import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
@@ -7,6 +7,12 @@ import {
   parseExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { mergeSnapshotAndSessions } from './workspace-attribution/merge-snapshot-and-sessions'
+import { teammateResourceRows } from './workspace-attribution/resource-teammate-rows'
+import { createResourceMergeCache } from './workspace-attribution/resource-chat-row-groups'
+import {
+  resolveResourceFolderWorkspace,
+  resolveResourceWorkspaceHost
+} from './workspace-attribution/resource-workspace-host'
 import type { RuntimeHostResourceSample } from './workspace-attribution/resource-usage-merge-types'
 import type { PtyListedSession as DaemonSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
 
@@ -20,23 +26,28 @@ import {
 } from './popover/resource-manager-terminal-copy'
 import {
   getCommitPressureToneClass,
-  getResourceCommitMetricCopy,
   getResourceMemoryMetricCopy
 } from './popover/resource-memory-metric-copy'
-import { formatMemory } from './popover/resource-usage-metrics'
+import { formatMemoryCompact } from './popover/resource-memory-format'
+import {
+  readAgentPaneKeys,
+  sharedAgentProcessUsage,
+  splitSnapshotByOwner
+} from './popover/resource-owner-split'
 import {
   findAmbiguousWorktreeIds,
   findDuplicateIds
 } from '../../../lib/workspace/ownership/unified-tab-host-ownership'
 import { useTranslate } from '../../../i18n/use-translate'
+import { getResourceSessionsErrorState } from './resource-sessions-error-state'
 
 export function useResourceUsageDerivedModel({
   open,
+  orphansActive = open,
   resourceSnapshot,
-  runtimeHostResources,
+  serverHostId,
   sessions,
   resourceSessionBindings,
-  runtimePaneTitlesByTabId,
   repos,
   allWorktrees,
   projectGroups,
@@ -44,16 +55,17 @@ export function useResourceUsageDerivedModel({
   workspaceSessionReady,
   sessionCount,
   sessionsError,
+  sessionsRereading,
   memorySnapshotError,
   snapshot,
   spaceScanReady
 }: {
   open: boolean
+  orphansActive?: boolean
   resourceSnapshot: MemorySnapshot | null
-  runtimeHostResources: readonly RuntimeHostResourceSample[]
+  serverHostId: RuntimeHostResourceSample['hostId'] | null
   sessions: readonly DaemonSession[]
   resourceSessionBindings: ResourceSessionBindingInputs
-  runtimePaneTitlesByTabId: AppState['runtimePaneTitlesByTabId']
   repos: AppState['repos']
   allWorktrees: Worktree[]
   projectGroups: AppState['projectGroups']
@@ -61,6 +73,8 @@ export function useResourceUsageDerivedModel({
   workspaceSessionReady: boolean
   sessionCount: number | null
   sessionsError: boolean
+  /** The terminal list is being read again because it was outdated; it can't back an end action. */
+  sessionsRereading: boolean
   memorySnapshotError: string | null
   snapshot: MemorySnapshot | null
   spaceScanReady: boolean
@@ -111,34 +125,44 @@ export function useResourceUsageDerivedModel({
   // Keep duplicate workspace IDs in the catalog; gate host attribution where the resource identity is ambiguous.
   const ambiguousWorktreeIds = useMemo(() => findAmbiguousWorktreeIds(allWorktrees), [allWorktrees])
 
+  const runtimeHostResources = useMemo<RuntimeHostResourceSample[]>(
+    () =>
+      serverHostId && resourceSnapshot
+        ? [{ hostId: serverHostId, worktrees: resourceSnapshot.worktrees }]
+        : [],
+    [serverHostId, resourceSnapshot]
+  )
+  // A fresh cache per open, so a closed panel holds no rows.
+  const mergeCache = useMemo(() => (open ? createResourceMergeCache() : undefined), [open])
   // Why: skip the merge when closed; the always-mounted segment recomputing on every keystroke-driven store mutation made the app laggy.
   const unifiedRepos = useMemo(
     () =>
       open
         ? mergeSnapshotAndSessions(
-            resourceSnapshot,
+            serverHostId ? null : resourceSnapshot,
             sessions,
             {
               // Share all binding inputs with bulk selection so deferred SSH sessions also require single-row kill confirmation.
               ...resourceSessionBindings,
-              runtimePaneTitlesByTabId,
               repoDisplayNameById,
               repoConnectionIdById,
               repoRuntimeHostIdById,
               runtimeHostResources,
-              browserTabsByWorktree,
+              ...(serverHostId ? {} : { browserTabsByWorktree }),
               worktreeById,
               ambiguousWorktreeIds
             },
-            t
+            t,
+            mergeCache
           )
         : [],
     [
+      mergeCache,
       open,
       resourceSnapshot,
+      serverHostId,
       sessions,
       resourceSessionBindings,
-      runtimePaneTitlesByTabId,
       repoDisplayNameById,
       repoConnectionIdById,
       repoRuntimeHostIdById,
@@ -150,60 +174,113 @@ export function useResourceUsageDerivedModel({
     ]
   )
 
+  const teammates = resourceSnapshot?.teammates
+  const teammateRows = useMemo(
+    () => (open && teammates ? teammateResourceRows(teammates, t) : null),
+    [open, teammates, t]
+  )
+
+  // Why: open-only and keyed to the 2 s snapshot and daemon inventory; agent status is read here
+  // rather than subscribed because it churns many times a second.
+  const ownerSplit = useMemo(
+    () =>
+      open && resourceSnapshot
+        ? splitSnapshotByOwner(resourceSnapshot, sessions, readAgentPaneKeys(serverHostId !== null))
+        : null,
+    [open, resourceSnapshot, sessions, serverHostId]
+  )
+
+  // Once per shown sample or host placement change; title and binding churn never rewalk it.
+  const sharedAgentUsage = useMemo(() => {
+    if (!open || !resourceSnapshot) {
+      return null
+    }
+    const hostCtx = {
+      worktreeById,
+      ambiguousWorktreeIds,
+      repoConnectionIdById,
+      repoRuntimeHostIdById
+    }
+    // The merge leaves out local samples for workspaces a paired machine hosts, chats included; those stay shared.
+    return sharedAgentProcessUsage(resourceSnapshot, (worktree) => {
+      if (serverHostId) {
+        return true
+      }
+      const repoId =
+        resolveResourceFolderWorkspace(hostCtx, worktree.worktreeId)?.repoId ?? worktree.repoId
+      return !resolveResourceWorkspaceHost(hostCtx, worktree.worktreeId, repoId).runtimeHostId
+    })
+  }, [
+    open,
+    resourceSnapshot,
+    serverHostId,
+    worktreeById,
+    ambiguousWorktreeIds,
+    repoConnectionIdById,
+    repoRuntimeHostIdById
+  ])
+
   // Why: orphan detection needs daemon inventory; keep it open-only so the closed badge never triggers a background global session scan.
   const orphanCount = useMemo(() => {
-    if (!open || !workspaceSessionReady) {
+    if (!orphansActive || !workspaceSessionReady || sessionsRereading || serverHostId) {
       return 0
     }
     return countUnboundDaemonSessions(sessions, resourceSessionBindings)
-  }, [open, sessions, resourceSessionBindings, workspaceSessionReady])
+  }, [
+    orphansActive,
+    sessions,
+    resourceSessionBindings,
+    workspaceSessionReady,
+    sessionsRereading,
+    serverHostId
+  ])
 
-  // Share daemon inventory for open and closed counts; wake hints are bindings, not a live session count.
-  const triggerSessionCount = sessionCount
+  const liveServerCount =
+    serverHostId && resourceSnapshot
+      ? resourceSnapshot.worktrees.reduce((sum, wt) => sum + wt.sessions.length, 0) +
+        (resourceSnapshot.unattributedTerminalCount ?? 0)
+      : null
+  const [lastServerCount, setLastServerCount] = useState({ hostId: '', count: 0 })
+  if (
+    serverHostId &&
+    liveServerCount !== null &&
+    (lastServerCount.hostId !== serverHostId || lastServerCount.count !== liveServerCount)
+  ) {
+    setLastServerCount({ hostId: serverHostId, count: liveServerCount })
+  }
+  const triggerSessionCount = serverHostId
+    ? (liveServerCount ?? (lastServerCount.hostId === serverHostId ? lastServerCount.count : null))
+    : sessionCount
 
   const memoryMetricCopy = getResourceMemoryMetricCopy(
     resourceSnapshot?.processMemoryMetric ?? 'rss',
     t
   )
+  const { totalPrivateMemory, commitToneClass } = useMemo(() => {
+    const privateMemory = resourceSnapshot?.totalPrivateMemory
+    return {
+      totalPrivateMemory: privateMemory,
+      commitToneClass: getCommitPressureToneClass({
+        privateMemory,
+        hostTotalMemory: resourceSnapshot?.host.totalMemory ?? 0
+      })
+    }
+  }, [resourceSnapshot])
   // Missing commit support on Unix/older hosts means unknown, not zero committed bytes.
-  const commitMetricCopy = resourceSnapshot?.processCommitMetric
-    ? getResourceCommitMetricCopy(t)
-    : null
-  const { totalMemory, totalCpu, memBadgeLabel, totalPrivateMemory, commitToneClass } =
-    useMemo(() => {
-      const memory = resourceSnapshot?.totalMemory ?? 0
-      const cpu = resourceSnapshot?.totalCpu ?? 0
-      const privateMemory = resourceSnapshot?.totalPrivateMemory
-      return {
-        totalMemory: memory,
-        totalCpu: cpu,
-        memBadgeLabel: resourceSnapshot ? formatMemory(memory) : '—',
-        totalPrivateMemory: privateMemory,
-        commitToneClass: getCommitPressureToneClass({
-          privateMemory,
-          hostTotalMemory: resourceSnapshot?.host.totalMemory ?? 0
-        })
-      }
-    }, [resourceSnapshot])
   const commitBadgeLabel =
-    commitMetricCopy && totalPrivateMemory !== undefined ? formatMemory(totalPrivateMemory) : null
+    resourceSnapshot?.processCommitMetric && totalPrivateMemory !== undefined
+      ? formatMemoryCompact(totalPrivateMemory)
+      : null
 
-  // Why: memorySnapshotError null means "succeeded" OR "never fetched"; a sessions failure before any snapshot still counts as daemon-unreachable.
-  const daemonUnreachable = sessionsError && (memorySnapshotError !== null || snapshot === null)
-  // Why: sessions IPC can fail while snapshot IPC works; flag it so the empty session list isn't mistaken for healthy.
-  const sessionsOnlyError = sessionsError && memorySnapshotError === null
+  const sessionsErrorState = getResourceSessionsErrorState({
+    sessionsError,
+    memorySnapshotError,
+    snapshot
+  })
+  const daemonUnreachable = !serverHostId && sessionsErrorState.daemonUnreachable
+  const sessionsOnlyError = !serverHostId && sessionsErrorState.sessionsOnlyError
   const resourceManagerTooltipLines = getResourceManagerTooltipLines(
     {
-      memoryLabel: resourceSnapshot
-        ? [
-            `${memBadgeLabel} · ${memoryMetricCopy.summaryLabel}`,
-            commitBadgeLabel && commitMetricCopy
-              ? `${commitBadgeLabel} ${commitMetricCopy.summaryLabel}`
-              : null
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : memBadgeLabel,
       sessionCount: triggerSessionCount,
       spaceScanReady
     },
@@ -219,13 +296,14 @@ export function useResourceUsageDerivedModel({
 
   return {
     unifiedRepos,
+    teammateRows,
+    ownerSplit,
+    agentsUnknown:
+      serverHostId !== null && resourceSnapshot !== null && !resourceSnapshot.agentProcesses,
+    sharedAgentUsage,
     orphanCount,
     triggerSessionCount,
     memoryMetricCopy,
-    commitMetricCopy,
-    totalMemory,
-    totalCpu,
-    memBadgeLabel,
     commitToneClass,
     commitBadgeLabel,
     daemonUnreachable,

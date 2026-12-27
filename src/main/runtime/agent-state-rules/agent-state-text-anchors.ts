@@ -10,7 +10,12 @@ import type {
 } from './agent-state-rules-schema'
 import { findAntigravityComposerIndex } from './antigravity-text-composer'
 
-export type BlockedTextSignal = { reason: RuntimeTerminalWaitBlockedReason; index: number }
+export type BlockedTextSignal = {
+  reason: RuntimeTerminalWaitBlockedReason
+  index: number
+  /** The dialog is only ever drawn on the alternate screen, so leaving that screen ends it. */
+  alternateScreenOnly?: true
+}
 
 type TextAnchorHit = { answer: Anchor['answer']; index: number }
 

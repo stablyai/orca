@@ -1,6 +1,5 @@
 // Seal legacy integration credentials after key loading; gh/glab own their tokens separately.
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SecretStore } from '../../../shared/secure-storage/secret-store'
 import { classifyUnenvelopedCredential } from '../../../shared/secure-storage/secret-at-rest-protection'
@@ -8,6 +7,7 @@ import {
   hardenExistingSecureFile,
   writeSecureFile
 } from '../../../shared/secure-storage/secure-file'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import {
   getWorkspaceTokenDir,
@@ -23,8 +23,11 @@ import {
 } from '../../zcode/zcode-plan-api-key-store'
 import { COOKIE_ENVELOPE_PREFIX, getMiniMaxCookiePath } from '../../minimax/minimax-cookie-store'
 import { miniMaxApiKeyEnvelopeFile } from '../../minimax/minimax-api-key-store'
+import { deepSeekApiKeyEnvelopeFile } from '../../deepseek/deepseek-api-key-store'
 import { openCodeGoApiKeyEnvelopeFile } from '../../opencode/accounts/opencode-go-api-key-store'
+import { composioKeyEnvelopeFile } from '../../composio/composio-key-store'
 import { openAiCompatibleSpeechProviderEnvelopeFile } from '../../speech/openai-compatible-speech-provider-store'
+import { orcaUserDir } from '../../credentials/orca-user-directory'
 
 type PlaintextCredentialTarget = {
   path: string
@@ -47,7 +50,7 @@ function encFilesIn(dir: string): string[] {
 
 /** Keep credentials outside disposable ORCA_USER_DATA roots. */
 export function orcadCredentialRoot(): string {
-  return join(homedir(), '.orca')
+  return orcaUserDir()
 }
 
 function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
@@ -60,12 +63,14 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
     { path: getMiniMaxCookiePath(), envelopePrefix: COOKIE_ENVELOPE_PREFIX, raw: true },
     { path: getZcodePlanApiKeyPath(), envelopePrefix: API_KEY_ENVELOPE_PREFIX },
     miniMaxApiKeyEnvelopeFile(),
+    deepSeekApiKeyEnvelopeFile(),
     openCodeGoApiKeyEnvelopeFile(),
+    composioKeyEnvelopeFile(),
     openAiCompatibleSpeechProviderEnvelopeFile()
   ]
 }
 
-function sealTarget(store: SecretStore, target: PlaintextCredentialTarget): boolean {
+async function sealTarget(store: SecretStore, target: PlaintextCredentialTarget): Promise<boolean> {
   const original = readFileSync(target.path)
   // Restrict permissions even when sealing fails.
   hardenExistingSecureFile(target.path)
@@ -101,7 +106,7 @@ function sealTarget(store: SecretStore, target: PlaintextCredentialTarget): bool
     throw new Error('sealed value did not read back')
   }
   // Preserve concurrent desktop saves to the shared credential directory.
-  const published = writeCredentialFileAtomic(target.path, sealed, unchanged)
+  const published = await writeCredentialFileAtomic(target.path, sealed, unchanged)
   if (published) {
     hardenExistingSecureFile(target.path)
   }
@@ -109,27 +114,23 @@ function sealTarget(store: SecretStore, target: PlaintextCredentialTarget): bool
 }
 
 /** Never log credential contents or replace bytes when sealing fails. */
-export function migratePlaintextCredentials(
+export async function migratePlaintextCredentials(
   store: SecretStore,
   targets: readonly PlaintextCredentialTarget[] = listPlaintextCredentialTargets(),
   log: (message: string) => void = (message) => console.warn(message)
-): PlaintextCredentialMigrationResult {
+): Promise<PlaintextCredentialMigrationResult> {
   const result: PlaintextCredentialMigrationResult = { sealed: 0, failed: 0 }
   for (const target of targets) {
     if (!existsSync(target.path)) {
       continue
     }
     try {
-      if (sealTarget(store, target)) {
+      if (await sealTarget(store, target)) {
         result.sealed += 1
       }
     } catch (error) {
       result.failed += 1
-      log(
-        `[secrets] could not seal ${target.path}; left unchanged: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      )
+      log(`[secrets] could not seal ${target.path}; left unchanged: ${errorMessage(error)}`)
     }
   }
   if (result.sealed > 0) {

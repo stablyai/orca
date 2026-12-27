@@ -25,7 +25,12 @@ export const POST_PUSH_DELAY_MS = 2_500
 
 type PRBranchLookupCandidate = Pick<
   GitHubPRRefreshCandidate,
-  'localGitOptions' | 'linkedPRNumber' | 'fallbackPRNumber' | 'fallbackPRSource' | 'currentHeadOid'
+  | 'localGitOptions'
+  | 'linkedPRNumber'
+  | 'linkedPRUrl'
+  | 'fallbackPRNumber'
+  | 'fallbackPRSource'
+  | 'currentHeadOid'
 >
 
 export function hostedReviewOptionArgs(
@@ -47,17 +52,16 @@ export function hostedReviewOptionArgs(
   if (shouldAcceptMergedFallbackPR(candidate)) {
     options.acceptMergedFallbackPR = true
   }
+  if (candidate.linkedPRUrl) {
+    options.linkedPRUrl = candidate.linkedPRUrl
+  }
   if (reason === 'watch') {
     options.includeDerivedData = false
     options.checkPageLimit = PR_CHECK_PAGE_LIMIT
     // A watch knows its PR's repository; probing another remote by number could read another PR.
     const pr = requestOptions.watchPRKey ? parsePRKey(requestOptions.watchPRKey) : null
     if (pr) {
-      options.exactRepository = {
-        owner: pr.owner,
-        repo: pr.repo,
-        ...(pr.host === 'github.com' ? {} : { host: pr.host })
-      }
+      options.exactRepository = { owner: pr.owner, repo: pr.repo, host: pr.host }
     }
   }
   if (typeof candidate.currentHeadOid === 'string' && candidate.currentHeadOid.trim().length > 0) {
@@ -94,7 +98,9 @@ export function refreshKey(candidate: PRBranchReadRequest): string {
     ? 'remote'
     : `runtime:${candidate.localGitOptions?.wslDistro ? `wsl:${candidate.localGitOptions.wslDistro}` : 'host'}`
   if (typeof candidate.linkedPRNumber === 'number') {
-    return `${connectionScope}::${runtimeScope}::${candidate.repoPath}::pr::${candidate.linkedPRNumber}`
+    // The same number names different PRs in a fork and its parent.
+    const url = candidate.linkedPRUrl ? `::${candidate.linkedPRUrl}` : ''
+    return `${connectionScope}::${runtimeScope}::${candidate.repoPath}::pr::${candidate.linkedPRNumber}${url}`
   }
   return `${connectionScope}::${runtimeScope}::${candidate.repoPath}::branch::${candidate.branch}`
 }
@@ -152,15 +158,6 @@ export function freshRetryAt(candidate: GitHubPRRefreshCandidate): number | null
     : candidate.cachedFetchedAt + refreshIntervalForCandidate(candidate)
 }
 
-/** When a visible row's automatic follow-up is due under the current cadence: its validated
- *  interval after its data, now when it has none yet, or null when there is no timer for it (Off,
- *  or data even Default does not poll). Creation, retiming and the check before a start all use it. */
-export function automaticDueAt(candidate: GitHubPRRefreshCandidate): number | null {
-  return Number.isFinite(refreshIntervalForCandidate(candidate))
-    ? (freshRetryAt(candidate) ?? Date.now())
-    : null
-}
-
 /** How old data may be when a foreground return reads it again: its Default interval (the
  *  validated quiet one where that applies), or the settled age for data Default runs no timer for.
  *  The same age decides whether a return earns a read and whether a cached answer satisfies it. */
@@ -199,6 +196,7 @@ export function aliasFromCandidate(candidate: GitHubPRRefreshCandidate): GitHubP
     connectionId: candidate.connectionId ?? null,
     currentHeadOid: candidate.currentHeadOid ?? null,
     linkedPRNumber: candidate.linkedPRNumber ?? null,
+    ...(candidate.linkedPRUrl ? { linkedPRUrl: candidate.linkedPRUrl } : {}),
     fallbackPRNumber:
       candidate.linkedPRNumber == null ? (candidate.fallbackPRNumber ?? null) : null,
     fallbackPRSource: candidate.linkedPRNumber == null ? (candidate.fallbackPRSource ?? null) : null
@@ -324,6 +322,7 @@ export function sameAliasRequestIdentity(
     left.connectionId === right.connectionId &&
     left.executionHostId === right.executionHostId &&
     left.linkedPRNumber === right.linkedPRNumber &&
+    left.linkedPRUrl === right.linkedPRUrl &&
     left.fallbackPRNumber === right.fallbackPRNumber &&
     left.fallbackPRSource === right.fallbackPRSource &&
     left.currentHeadOid === right.currentHeadOid

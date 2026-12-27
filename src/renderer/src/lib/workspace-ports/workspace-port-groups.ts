@@ -1,30 +1,58 @@
-import { compareDisplayName } from '../workspace/display/worktree-display-name-order'
+import { hostAuthorityFromOperationRoute } from '../../../../shared/execution-host/host-authority'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Worktree } from '../../../../shared/worktree/types'
+import {
+  getRuntimeTargetHostId,
+  hostRouteForAuthority
+} from '@/runtime/rpc/targets/runtime-client-target'
+import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { workspacePortHostForScanKey } from './workspace-port-host-availability'
+import { compareDisplayName } from '../../../../shared/worktree/display-name-order'
 import type {
   WorkspacePort,
   WorkspacePortScanResult
 } from '../../../../shared/workspace/ports/workspace-ports'
 
-export type WorkspacePortGroup = {
-  worktreeId: string
-  repoId: string
-  displayName: string
-  ports: WorkspacePort[]
+type OwnedPort = Extract<WorkspacePort, { kind: 'workspace' }>
+
+type PortSource = {
+  key: string
+  scanKey: string
+  runtimeTarget: RuntimeClientTarget
 }
 
-const portsByWorktreeCache = new WeakMap<WorkspacePortScanResult, Map<string, WorkspacePort[]>>()
-const workspaceGroupsCache = new WeakMap<WorkspacePortScanResult, WorkspacePortGroup[]>()
-const externalPortsCache = new WeakMap<WorkspacePortScanResult, WorkspacePort[]>()
-const EMPTY_PORTS_BY_WORKTREE = new Map<string, WorkspacePort[]>()
-const EMPTY_WORKSPACE_PORT_GROUPS: WorkspacePortGroup[] = []
-const EMPTY_EXTERNAL_PORTS: WorkspacePort[] = []
+export type WorkspacePortGroup = PortSource & {
+  worktreeId: string
+  displayName: string
+  ports: OwnedPort[]
+}
+
+const portsByWorktreeCache = new WeakMap<WorkspacePortScanResult, Map<string, OwnedPort[]>>()
+const EMPTY_PORTS_BY_WORKTREE = new Map<string, OwnedPort[]>()
 
 function comparePorts(a: WorkspacePort, b: WorkspacePort): number {
   return a.port - b.port || (a.processName ?? '').localeCompare(b.processName ?? '')
 }
 
+/** Only a row on the scanned endpoint itself can own one of its listeners. */
+export function workspacePortTargetForWorktree(
+  worktree: Pick<Worktree, 'hostId' | 'runtimeOwnerEnvironmentId'>,
+  repo: Pick<Repo, 'executionHostId' | 'connectionId'> | undefined
+): RuntimeClientTarget | null {
+  const authority = hostAuthorityFromOperationRoute({
+    executionHostId: worktree.hostId ?? (repo ? getRepoExecutionHostId(repo) : null),
+    runtimeEnvironmentId: worktree.runtimeOwnerEnvironmentId ?? null
+  })
+  return authority && authority !== 'contradictory' && authority.at === 'local'
+    ? hostRouteForAuthority(authority).target
+    : null
+}
+
 export function getWorkspacePortsByWorktreeId(
   scan: WorkspacePortScanResult | null | undefined
-): Map<string, WorkspacePort[]> {
+): Map<string, OwnedPort[]> {
   if (!scan) {
     return EMPTY_PORTS_BY_WORKTREE
   }
@@ -32,7 +60,7 @@ export function getWorkspacePortsByWorktreeId(
   if (cached) {
     return cached
   }
-  const grouped = new Map<string, WorkspacePort[]>()
+  const grouped = new Map<string, OwnedPort[]>()
   for (const port of scan.ports) {
     if (port.kind !== 'workspace') {
       continue
@@ -52,54 +80,46 @@ export function getWorkspacePortsByWorktreeId(
 }
 
 export function getWorkspacePortGroups(
-  scan: WorkspacePortScanResult | null | undefined
+  scansByKey: Record<string, WorkspacePortScanResult>
 ): WorkspacePortGroup[] {
-  if (!scan) {
-    return EMPTY_WORKSPACE_PORT_GROUPS
-  }
-  const cached = workspaceGroupsCache.get(scan)
-  if (cached) {
-    return cached
-  }
-  const groupsByWorktreeId = new Map<string, WorkspacePortGroup>()
-  for (const port of scan.ports) {
-    if (port.kind !== 'workspace') {
+  const groups: WorkspacePortGroup[] = []
+  for (const [scanKey, scan] of Object.entries(scansByKey)) {
+    const runtimeTarget = workspacePortHostForScanKey(scanKey)
+    if (runtimeTarget.kind === 'unknown') {
       continue
     }
-    const current = groupsByWorktreeId.get(port.owner.worktreeId)
-    if (current) {
-      current.ports.push(port)
-    } else {
-      groupsByWorktreeId.set(port.owner.worktreeId, {
-        worktreeId: port.owner.worktreeId,
-        repoId: port.owner.repoId,
-        displayName: port.owner.displayName ?? '',
-        ports: [port]
+    const hostId = getRuntimeTargetHostId(runtimeTarget)
+    for (const [worktreeId, ports] of getWorkspacePortsByWorktreeId(scan)) {
+      groups.push({
+        key: composeWorktreeHostIdentity(hostId, worktreeId),
+        scanKey,
+        runtimeTarget,
+        worktreeId,
+        displayName: ports[0].owner.displayName,
+        ports
       })
     }
   }
-  const groups = [...groupsByWorktreeId.values()]
-    .map((group) => ({ ...group, ports: [...group.ports].sort(comparePorts) }))
-    .sort(
-      (a, b) =>
-        compareDisplayName(a.displayName, b.displayName) ||
-        (a.ports[0]?.port ?? 0) - (b.ports[0]?.port ?? 0)
-    )
-  workspaceGroupsCache.set(scan, groups)
-  return groups
+  return groups.sort(
+    (a, b) =>
+      compareDisplayName(a.displayName, b.displayName) ||
+      a.ports[0].port - b.ports[0].port ||
+      a.key.localeCompare(b.key)
+  )
 }
 
 export function getExternalWorkspacePorts(
-  scan: WorkspacePortScanResult | null | undefined
-): WorkspacePort[] {
-  if (!scan) {
-    return EMPTY_EXTERNAL_PORTS
-  }
-  const cached = externalPortsCache.get(scan)
-  if (cached) {
-    return cached
-  }
-  const ports = scan.ports.filter((port) => port.kind !== 'workspace').sort(comparePorts)
-  externalPortsCache.set(scan, ports)
-  return ports
+  scansByKey: Record<string, WorkspacePortScanResult>
+): (PortSource & { port: WorkspacePort })[] {
+  return Object.entries(scansByKey)
+    .flatMap(([scanKey, scan]) => {
+      const runtimeTarget = workspacePortHostForScanKey(scanKey)
+      if (runtimeTarget.kind === 'unknown') {
+        return []
+      }
+      return scan.ports
+        .filter((port) => port.kind !== 'workspace')
+        .map((port) => ({ key: `${scanKey}:${port.id}`, scanKey, port, runtimeTarget }))
+    })
+    .sort((a, b) => comparePorts(a.port, b.port))
 }
