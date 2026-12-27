@@ -11,6 +11,7 @@ import type { WorkspaceSessionState } from '../../../../shared/workspace-session
 import { coldRestorePayloadFromInfo } from '../../../daemon/history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { getHistorySessionDirName } from '../../../daemon/history/storage/history-paths'
+import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 import { adoptStablePane } from '../../../ipc/pty/pane/adopt-stable'
 import { seedHeadlessTerminalFromSpawnResult } from '../../../ipc/pty/pane/terminal-spawn-restore'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -165,6 +166,7 @@ describe('parked terminal history restoration through the terminal host', () => 
     const runtime = new OrcaRuntimeService(store)
     const spawnedCalls: { sessionId?: string; tabId?: string; leafId?: string }[] = []
     const daemonSeededBySessionId = new Map<string, string>()
+    const killedIds = new Set<string>()
     let minted = 0
     let remainingFailures = options.failSpawnOnce ? 1 : 0
 
@@ -200,6 +202,9 @@ describe('parked terminal history restoration through the terminal host', () => 
           tabId: args.tabId,
           leafId: args.leafId
         })
+        if (args.sessionId && killedIds.has(args.sessionId)) {
+          throw new TerminalKilledError(args.sessionId)
+        }
         if (remainingFailures > 0) {
           remainingFailures -= 1
           throw new Error('simulated_crash_before_bind')
@@ -236,7 +241,12 @@ describe('parked terminal history restoration through the terminal host', () => 
         return result
       },
       write: () => true,
-      kill: () => true,
+      // As in the daemon, the killed id is refused from now on; its history folder goes later.
+      kill: (ptyId) => {
+        killedIds.add(ptyId)
+        daemonSeededBySessionId.delete(ptyId)
+        return true
+      },
       getForegroundProcess: async () => null
     })
 
@@ -548,6 +558,51 @@ describe('parked terminal history restoration through the terminal host', () => 
     )
     expect(readFileSync(join(dirFor(tabs[2], leaves[2]), '.unreadable-recovery'), 'utf8')).toBe(
       'protected'
+    )
+  })
+
+  it('restarts a moved pane under a new id on every later start, and still restores its unstarted sibling', async () => {
+    const tabId = 'tab-restarted'
+    const { wt, store, runtime } = seedSingleWorktree('repo-restarted', (w) => ({
+      ...getDefaultWorkspaceSession(),
+      tabsByWorktree: { [w]: [makeTerminalTab(tabId, w)] },
+      terminalLayoutsByTabId: { [tabId]: makeSplitLayout(LEAF_1, LEAF_2) },
+      localOnlyScrollbackByTabId: {
+        [tabId]: { [LEAF_1]: make260Lines('restarted'), [LEAF_2]: make260Lines('sibling') }
+      }
+    }))
+    const start = (leafId: string) =>
+      runtime.parts.restoredPanes.ensureRestoredPaneStarted({ worktreeId: wt, tabId, leafId })
+    const restart = async () => {
+      const reply = await runtime.parts.layout.applyLayoutCommand({
+        type: 'restartPane',
+        workspace: wt,
+        tabId,
+        paneKey: makePaneKey(tabId, LEAF_1)
+      })
+      expect(reply.ok).toBe(true)
+      return start(LEAF_1)
+    }
+    const movedId = movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_1))
+    expect((await start(LEAF_1))?.id).toBe(movedId)
+
+    // The layout can still name a saved screen, which would reinstall the killed terminal's folder.
+    const layouts = store.getWorkspaceSession().terminalLayoutsByTabId
+    layouts[tabId] = {
+      ...layouts[tabId]!,
+      scrollbackRefsByLeafId: { [LEAF_1]: writeRef(tabId, LEAF_1, 'saved-screen') }
+    }
+    const firstRestart = await restart()
+    expect(isMovedPaneHistorySessionId(firstRestart?.id ?? movedId)).toBe(false)
+
+    // The next save drops that ref; the killed terminal's folder can still be there.
+    store.parts.sessionSnapshots.setWorkspaceSession(store.getWorkspaceSession())
+    const secondRestart = await restart()
+    expect(isMovedPaneHistorySessionId(secondRestart?.id ?? movedId)).toBe(false)
+    expect(secondRestart?.id).not.toBe(firstRestart?.id)
+
+    expect((await start(LEAF_2))?.id).toBe(
+      movedPaneHistorySessionId(wt, makePaneKey(tabId, LEAF_2))
     )
   })
 })
