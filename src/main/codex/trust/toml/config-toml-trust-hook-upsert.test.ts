@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { lstatSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { escapeRegex } from '../../../../shared/text/regex-escaping'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { upsertHookTrustEntries, type CodexTrustEntry } from './config-toml-trust'
 import type * as TomlAtomicWrite from '../../configuration/toml/config-toml-atomic-write'
 import { escapeTomlBasicString as escapeTomlString } from '../../configuration/toml/config-toml-syntax'

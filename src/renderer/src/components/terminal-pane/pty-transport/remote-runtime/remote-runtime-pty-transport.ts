@@ -1,31 +1,10 @@
 import { forgetHostSleptTerminal, isHostSleptTerminal } from './attachment/host-slept-terminals'
 import type { TerminalOutputCadence } from '../../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/placement/web-session-terminal-placement'
-import { pairedAgentLaunchInputs } from '@/lib/agent-session/launch/routing/paired-agent-launch-inputs'
-import {
-  agentSessionCreateCapabilities,
-  agentSessionCreateRequest,
-  createAgentSessionTrustWorktreeOptions
-} from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-request'
-import { beginAgentStartupDeliveryAttempt } from '@/lib/agent-session/launch/startup/agent-startup-delayed-delivery'
-import {
-  planHostedAgentPrompt,
-  hostedAgentPromptHostFacts,
-  hostedAgentPromptDelivery,
-  hostedAgentPromptRequest
-} from '@/lib/agent-session/launch/prompt/launch-agent-startup-prompt-plan'
-import { deliverCreatedWebRuntimeAgentSessionPrompt } from '@/runtime/hosted-terminals/creation/web-runtime-created-agent-prompt-delivery'
+import { createAgentSessionTrustWorktreeOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-request'
 import { parseTerminalAttachmentLaunchResult } from '../../../../../../shared/terminal/pty/lifecycle/terminal-attachment-launch-result'
-import { REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE } from './remote-runtime-pty-shell'
 import { terminalLaunchFacts } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { readTerminalSpawnDeferral } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { remoteRestoreCapabilityParams } from '../../../../runtime/hosted-terminals/restoration/remote-restore-spawn-intent'
-import { createAgentSessionTerminalOptions } from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-terminal-options'
-import {
-  agentProviderSessionForHostEnsure,
-  restoreSourcePaneOptions
-} from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-ensure-provider-session'
 import { createRemoteRuntimeDisconnectedInputGrace } from './input/remote-runtime-disconnected-input-grace'
 import {
   createRemoteRuntimeRecoveryInputHold,
@@ -39,18 +18,12 @@ import {
 import type { AcceptedInputOptions } from '../input/pty-preconnect-input-buffer'
 import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
 import { isSshSignInPendingTerminalError } from '../../errors/terminal-ssh-sign-in-error'
-import { terminalCreateThemeParams } from '../../appearance/terminal-view-attributes-publisher'
 /* eslint-disable max-lines -- Why: remote PTY transport keeps lifecycle, JSON fallback, and binary stream wiring together so reconnect/destroy ordering stays testable as one behavior surface. */
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   isRuntimeRpcQueueOverloadError,
   toRemoteRuntimeClientErrorLike
 } from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
-import type {
-  RuntimeCreateAgentSessionResult,
-  RuntimeEnsureAgentSessionResult
-} from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { TabActivationIntent } from '../../../../../../shared/workspace-layout/tab-groups/tab-activation-intent'
 import { hostActivationResumeHintParams } from './attachment/host-activation-resume-hint'
 import { BoundTerminal } from './attachment/bound-terminal'
@@ -72,6 +45,11 @@ import {
 } from './attachment/remote-terminal-errors'
 import { ShownErrors } from './attachment/shown-errors'
 import { StreamLink } from './attachment/stream-link'
+import { handOffToHostTab, isShownElsewhere } from './creation/created-session'
+import { deliverFirstPrompt } from './creation/first-prompt'
+import { TerminalCreation } from './creation/terminal-creation'
+import { PaneHostCalls } from './host/pane-host-calls'
+import { UserWake } from './host/user-wake'
 import { UnconfirmedSends } from './input/unconfirmed-sends'
 import { ShutdownOutput } from './output/shutdown-output'
 import { snapshotReplayOptions } from './output/snapshot-replay-options'
@@ -81,18 +59,12 @@ import {
   type HostHandleReplacementPolicy
 } from './recovery/host-handle-replacement'
 import { SameHandleFlaps } from './recovery/same-handle-flaps'
-import type {
-  RuntimeMobileSessionTabsResult,
-  RuntimeStatus
-} from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeTerminalCreate } from '../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeMobileSessionTabsResult } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   RuntimeTerminalResolvePane,
   RuntimeTerminalShow
 } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeTerminalSend } from '../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-import { TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY } from '../../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
-import { agentResumeHostAuthorityCapability } from '../../../../runtime/hosted-terminals/creation/agent-launch/agent-resume-host-authority-capability'
 import {
   isTerminalInputTooLargeWithDeferredMeasurement,
   iterateTerminalInputChunks
@@ -108,8 +80,7 @@ import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
 import {
   isPairingRefusedError,
-  RuntimeRpcCallError,
-  unwrapRuntimeRpcResult
+  RuntimeRpcCallError
 } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   getRemoteRuntimePtyEnvironmentId,
@@ -117,8 +88,6 @@ import {
 } from '../../../../runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { runtimeTerminalErrorMessage } from '../../../../runtime/hosted-terminals/streams/runtime-terminal-error-message'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
-import { relistRelayedWslHostAfterWake } from '../../../../runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import {
   getRemoteRuntimeTerminalMultiplexer,
   prewarmRemoteRuntimeTerminalMultiplexer
@@ -136,26 +105,16 @@ import {
 } from './attachment/remote-terminal-host-rebind-after-exit'
 import type { RemoteRuntimeMultiplexedTerminal } from '../../../../runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
 import type { RemoteRuntimeSnapshotOutcome } from '../../../../runtime/hosted-terminals/snapshots/remote-terminal-snapshot-contracts'
-import {
-  toRuntimeTerminalWorktreeSelector,
-  toRuntimeWorktreeSelector
-} from '../../../../runtime/rpc/targets/runtime-worktree-selector'
+import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
 import {
   createRemoteRuntimePtyTextBatcher,
   createRemoteRuntimeViewportBatcher
 } from './output/remote-runtime-pty-batching'
 import { RemoteRuntimePtyRecoveryState } from './recovery/remote-runtime-pty-recovery-state'
-import {
-  REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS,
-  REMOTE_RUNTIME_RECOVERY_DELAYS_MS
-} from './recovery/remote-runtime-pty-recovery-limits'
+import { REMOTE_RUNTIME_RECOVERY_DELAYS_MS } from './recovery/remote-runtime-pty-recovery-limits'
 import { registerRemoteRuntimePtyControlReadyReviver } from './recovery/remote-runtime-pty-control-ready-revivers'
 import type { RemoteRuntimePtyRecoveryPhase } from './recovery/remote-runtime-pty-recovery-state'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  createAgentSessionCreateOperation,
-  withAgentSessionCreateOperationId
-} from '@/runtime/hosted-terminals/creation/agent-launch/agent-session-create-operation'
 import {
   replaceFitOverridePtyId,
   setFitOverride
@@ -163,24 +122,16 @@ import {
 import { replaceDriverPtyId, setDriverForPty } from '@/lib/pane-manager/mobile-driver-state'
 import {
   isWebTerminalSurfaceTabId,
-  toHostSessionTabId,
-  toWebTerminalSurfaceTabId
+  toHostSessionTabId
 } from '../../../../../../shared/workspace-layout/terminal-surface-id'
 import { listRemoteRuntimeSessionTabsAfterCurrentInFlight } from '@/runtime/web-session-tabs-sync/inventory/remote-runtime-session-tabs-inflight'
 import { subscribeAcceptedWebSessionTerminalHandle } from '@/runtime/web-session-tabs-sync/terminal-handles/web-session-terminal-handle-events'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
-import { runRemoteAgentSessionLaunch } from '@/runtime/hosted-terminals/creation/agent-launch/remote-agent-session-launch'
-import { useAppStore } from '@/store/index'
-import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { recordWebAgentSessionHandoff } from '@/runtime/hosted-terminals/creation/agent-launch/web-agent-session-handoff'
-import { refreshWebRuntimeSessionTabsSnapshot } from '@/runtime/web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import {
   bufferPtyShutdownData,
   bufferPtyShutdownReplayData
 } from '../shutdown/pty-shutdown-data-suspension'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { captureRemotePanePairing } from './remote-runtime-pane-pairing'
-import { refreshRuntimeEnvironmentsAfterPairingChange } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 
 const REMOTE_TERMINAL_INPUT_FLUSH_MS = 8
 const REMOTE_TERMINAL_VIEWPORT_FLUSH_MS = 33
@@ -189,20 +140,11 @@ const REMOTE_RUNTIME_MAX_PENDING_QUERY_REPLIES = 64
 const HOST_SESSION_ATTACH_POLL_MS = 150
 const HOST_SESSION_POLL_MAX_MS = 1_000
 const HOST_SESSION_ATTACH_TIMEOUT_MS = 15_000
-const TERMINAL_CREATE_RETRY_DELAYS_MS = [250, 500, 1000, 2000, 4000, 8000, 15_000, 30_000] as const
-
-/** What a call says of who asked, for a relayed WSL host; empty for any other host. */
-type RelayedCallTags = { wake?: true; personAsked?: true; background?: true }
 
 type PersistedHostPaneResolution =
   | { kind: 'resolved'; terminal: RuntimeTerminalResolvePane }
   | { kind: 'absent' }
   | { kind: 'unavailable' }
-
-type RemoteAgentSessionLaunchResult =
-  | RuntimeEnsureAgentSessionResult
-  | RuntimeCreateAgentSessionResult
-  | { terminal: RuntimeTerminalCreate; disposition?: undefined }
 
 function inputSegments(text: string): RemoteRuntimeInputSegment[] {
   return Array.from(iterateTerminalInputChunks(text), (chunk) => ({
@@ -218,27 +160,10 @@ export function createRemoteRuntimePtyTransport(
 ): PtyTransport {
   const trustOptions = createAgentSessionTrustWorktreeOptions(opts.trustWorktreeId)
   const {
-    command,
-    startupCommandDelivery,
-    env,
-    envToDelete,
-    launchConfig,
-    resumeProviderSession,
-    resumeOrigin,
-    resumeSourcePaneKey,
-    launchToken,
-    launchAgent,
-    terminalColorQueryReplies,
-    terminalKittyKeyboardProtocol,
-    agentPrompt,
-    agentPromptDelivery,
-    agentArgsOverride,
-    agentLaunchPreferences,
     worktreeId,
     executionHostId,
     tabId,
     leafId,
-    activate,
     onPtyExit,
     onPtySpawn,
     onPtyRebind,
@@ -295,27 +220,6 @@ export function createRemoteRuntimePtyTransport(
     onTypingDiscardedAtReplacement: reportTypingLostToReplacement
   })
   let isFirstConnect = true
-  // A reveal or key on a pane whose terminal is gone is the user's wake; recovery alone never wakes a slept one.
-  let userWakeRequested = false
-  let userAskedReconnect = false
-  // A new open over a recovering pane may be the user's or the pane's own, so it claims neither.
-  let reopened = false
-  let resubscribeWokeForUse = false
-  // The user asked and waits for an answer: a refusal ends the attempt rather than retry for minutes.
-  let wakeStopsWhenRefused = false
-  // Why the user's last try failed, or the pairing was refused; shown once the pane stops retrying.
-  let stopReason: string | null = null
-  // The terminal the user's wake started from, when the host slept it: only its successor gets held keys.
-  let sleptWakeHandle: string | null = null
-  // Why: a wake is spent once a terminal binds or recovery settles; a leftover one would wake the next sleep.
-  const clearUserWake = (): void => {
-    userWakeRequested = false
-    userAskedReconnect = false
-    reopened = false
-    wakeStopsWhenRefused = false
-    resubscribeWokeForUse = false
-    sleptWakeHandle = null
-  }
   // The attach or wake connect whose pre-bind typing settles the moment it binds, before held keys release.
   let bindExpectation: { expectation: RestoredInputExpectation; wake: boolean } | null = null
   let heldInputRelease: {
@@ -379,11 +283,11 @@ export function createRemoteRuntimePtyTransport(
     const leftLatchForRetry = previousRecoveryPhase === 'disconnected' && recovery.isActive
     previousRecoveryPhase = recovery.currentPhase
     if (leftLatchForRetry || recovery.currentPhase === 'idle') {
-      stopReason = null
+      hostCalls.clearFailure()
     }
     // Why: a wake belongs to the attempt it started; a failed or parked one must not wake a later reconnect.
     if (recovery.currentPhase !== 'recovering' || recovery.awaitingExternalTrigger) {
-      clearUserWake()
+      userWake.spend()
     }
     if (recovery.currentPhase === 'disposed') {
       clearPublishedHandleWait()
@@ -430,6 +334,8 @@ export function createRemoteRuntimePtyTransport(
     }
     emitRecoveryState()
   })
+  const userWake = new UserWake(runtimeEnvironmentId, tabId, bound, recovery)
+  const hostCalls = new PaneHostCalls(runtimeEnvironmentId, pairing, userWake, recovery)
   let lastRecoveryStateKey = ''
   let recoveryCause: PtyRecoveryCause | null = null
   let pendingViewportClaim = false
@@ -437,15 +343,6 @@ export function createRemoteRuntimePtyTransport(
   let recoveryDeferredViewport: 'claim' | 'resize' | null = null
   let pendingClaimInput: RemoteRuntimeInputSegment[] = []
   let pendingClaimQueryReplyCount = 0
-  let terminalCreateRetryWait: {
-    timer: ReturnType<typeof setTimeout>
-    resolve: (continueRetrying: boolean) => void
-  } | null = null
-  // Why: after an unknown result, every later attempt must reconcile first so older runtimes cannot duplicate the PTY.
-  let terminalCreateNeedsReconciliation = false
-  // Why: once a structured outcome is ambiguous, only its stable host operation may be replayed.
-  let agentSessionRequiresHostAuthorityReplay = false
-  let terminalCreateUnknownOutcomeError: unknown = null
   let resolvePaneUnavailable = false
   let recoveringPaneHandle: string | null = null
   let hostExitProbeHandle: string | null = null
@@ -520,14 +417,19 @@ export function createRemoteRuntimePtyTransport(
   }
   // Why: tab/leaf ids are shared by paired viewers; the instance suffix keeps one viewer's refresh off peer records.
   const clientId = `desktop:${tabId ?? 'tab'}:${leafId ?? 'leaf'}:${createBrowserUuid()}`
-  let replayLaunch: ((epoch: number) => Promise<RemoteAgentSessionLaunchResult | null>) | undefined
   let savedOriginOptions: Promise<{ resumeOrigin?: 'saved' }> | undefined
-  const terminalCreateMutationId = createBrowserUuid()
-  // Replay one stable host operation after lost responses so reconnect cannot launch a second agent.
-  const agentCreateOperation = createAgentSessionCreateOperation()
-  const agentTerminalOptions = createAgentSessionTerminalOptions(
-    terminalKittyKeyboardProtocol,
-    terminalColorQueryReplies
+  const creation = new TerminalCreation(
+    runtimeEnvironmentId,
+    opts,
+    bound,
+    executionHost,
+    recovery,
+    hostCalls,
+    () => {
+      setAwaitingSshSignIn(false)
+      // A repeated create changes no recovery phase, so the user's wake ends here with its attempt.
+      userWake.spend()
+    }
   )
   const outputProcessor = createPtyOutputProcessor({
     onTitleChange,
@@ -567,7 +469,7 @@ export function createRemoteRuntimePtyTransport(
       ...(recoveryCause && recovery.currentPhase !== 'idle' ? { cause: recoveryCause } : {}),
       ...(recovery.awaitingExternalTrigger ? { waiting: true as const } : {}),
       ...(noPtyParkActive() ? { waitReason: 'no-pty' as const } : {}),
-      ...(stopReason && phase === 'disconnected' ? { failure: stopReason } : {}),
+      ...(hostCalls.failure && phase === 'disconnected' ? { failure: hostCalls.failure } : {}),
       ...(ownership
         ? { reason: 'ownership' as const }
         : awaitingSignIn
@@ -606,24 +508,6 @@ export function createRemoteRuntimePtyTransport(
     }
   }
 
-  function hostSnapshotOwnsLaunch(
-    result: RemoteAgentSessionLaunchResult,
-    environmentId: string
-  ): boolean {
-    if (result.disposition !== undefined || result.terminal.isReattach === true) {
-      // Structured launches are host-owned; provisional teardown cannot close their canonical terminal during reconciliation.
-      return true
-    }
-    const scopedPtyId = toRemoteRuntimePtyId(result.terminal.handle, environmentId)
-    return (useAppStore.getState().tabsByWorktree[worktreeId ?? ''] ?? []).some(
-      (tab) =>
-        tab.ptyId === scopedPtyId ||
-        (result.terminal.tabId !== undefined &&
-          isWebTerminalSurfaceTabId(tab.id) &&
-          toHostSessionTabId(tab.id) === result.terminal.tabId)
-    )
-  }
-
   function findReadyHostSessionHandle(
     snapshot: RuntimeMobileSessionTabsResult,
     hostTabId: string
@@ -645,12 +529,14 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<boolean> {
     const rebindWatch = startHostRebindWatch({ surfaceRetired: true })
     const [exited, stillRetired] = await Promise.all([
-      callRuntimeForRecovery<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
-        terminal: retired.retiredHandle
-      }).then(
-        ({ terminal }) => (hostRecordsTerminalExit(terminal) ? terminal : undefined),
-        () => undefined
-      ),
+      hostCalls
+        .callForRecovery<{ terminal?: RuntimeTerminalShow }>('terminal.show', {
+          terminal: retired.retiredHandle
+        })
+        .then(
+          ({ terminal }) => (hostRecordsTerminalExit(terminal) ? terminal : undefined),
+          () => undefined
+        ),
       hostPaneStillHoldsExitedTerminal(retired.retiredHandle, retired).catch(() => false)
     ])
     if (!stillRetired || !isCurrent() || bound.ended) {
@@ -676,7 +562,7 @@ export function createRemoteRuntimePtyTransport(
     worktree: string,
     intent: TabActivationIntent,
     timeoutMs?: number,
-    call = callRuntime
+    call = hostCalls.call
   ): Promise<RuntimeMobileSessionTabsResult> {
     const hintParams = hostActivationResumeHintParams(intent, opts.resumeHintForUserOpen)
     return call<RuntimeMobileSessionTabsResult>(
@@ -746,7 +632,7 @@ export function createRemoteRuntimePtyTransport(
                   environmentId: currentRuntimeEnvironmentId,
                   worktreeId,
                   load: async () => ({
-                    snapshot: await callRuntime<RuntimeMobileSessionTabsResult>(
+                    snapshot: await hostCalls.call<RuntimeMobileSessionTabsResult>(
                       'session.tabs.list',
                       {
                         worktree
@@ -899,8 +785,8 @@ export function createRemoteRuntimePtyTransport(
         return finishBoundedWait()
       }
       const request = nextRequest
-      if (request === 'activate' && userWakeRequested) {
-        resubscribeWokeForUse = true
+      if (request === 'activate') {
+        userWake.noteActivation()
       }
       try {
         // Why: a joined pre-publication inventory cannot prove this leaf is gone (#20923).
@@ -911,7 +797,7 @@ export function createRemoteRuntimePtyTransport(
                   environmentId: currentRuntimeEnvironmentId,
                   worktreeId,
                   load: async () => ({
-                    snapshot: await callRuntimeForRecovery<RuntimeMobileSessionTabsResult>(
+                    snapshot: await hostCalls.callForRecovery<RuntimeMobileSessionTabsResult>(
                       'session.tabs.list',
                       {
                         worktree
@@ -925,9 +811,9 @@ export function createRemoteRuntimePtyTransport(
               await activateHostSessionSurface(
                 hostTabId,
                 worktree,
-                userWakeRequested ? 'user' : 'automatic',
+                userWake.isRequested ? 'user' : 'automatic',
                 requestRemainingMs,
-                callRuntimeForRecovery
+                hostCalls.callForRecovery
               )
         lastRequestError = null
         const nextHandle = findReadyHostSessionHandle(listed, hostTabId)
@@ -1020,7 +906,7 @@ export function createRemoteRuntimePtyTransport(
       return
     }
     // Ambiguous creates require explicit reconciliation-gated retry; automatic replay could repeatedly probe an incapable runtime.
-    if (terminalCreateNeedsReconciliation || agentSessionRequiresHostAuthorityReplay) {
+    if (creation.mustReconcile) {
       recovery.markDisconnected()
       return
     }
@@ -1051,13 +937,9 @@ export function createRemoteRuntimePtyTransport(
       return null
     }
     try {
-      const resolved = await callRuntimeForEnvironment<{ terminal: RuntimeTerminalResolvePane }>(
-        currentRuntimeEnvironmentId,
+      const resolved = await hostCalls.callOptional<{ terminal: RuntimeTerminalResolvePane }>(
         'terminal.resolvePane',
-        { paneKey: `${hostTabId}:${leafId}`, worktreeId },
-        undefined,
-        undefined,
-        true
+        { paneKey: `${hostTabId}:${leafId}`, worktreeId }
       )
       // Why: wire data; an answer without a pane must read as unresolved, not throw past this catch.
       return resolved.terminal ?? null
@@ -1117,7 +999,7 @@ export function createRemoteRuntimePtyTransport(
       }
       if (recovery.currentPhase === 'disconnected') {
         // Why: a bounded wait still in flight at the cutoff stays revivable; a settled single-shot retry wait does not.
-        if (waitOutcome.boundedWaitEnded || stopReason) {
+        if (waitOutcome.boundedWaitEnded || hostCalls.failure) {
           recovery.parkRetryAfterDeadline(replayAttach)
         }
       } else {
@@ -1171,7 +1053,7 @@ export function createRemoteRuntimePtyTransport(
       recoveryInputHold.retarget(paneHandle, { handle: hostHandle, incarnationId: null })
     }
 
-    clearUserWake()
+    userWake.spend()
 
     bound.bind(hostHandle)
     shutdownOutput.register(bound.ptyId)
@@ -1204,272 +1086,8 @@ export function createRemoteRuntimePtyTransport(
     } satisfies PtyConnectResult
   }
 
-  // Why relayed only: this computer's own WSL hosts wake just for calls tagged `wake`, and a background call can't wait on one.
-  function onRelayedHost(): boolean {
-    return parseRelayedWslHostEnvironmentId(currentRuntimeEnvironmentId) !== null
-  }
-
-  // Only the user wakes a host; only their Reconnect may also reconnect one that went down, as Connect does.
-  function relayedCallTags(automatic: boolean): RelayedCallTags {
-    if (!onRelayedHost()) {
-      return {}
-    }
-    if (userAskedReconnect) {
-      return { wake: true, personAsked: true }
-    }
-    if (userWakeRequested) {
-      return { wake: true }
-    }
-    return automatic && !reopened ? { background: true } : {}
-  }
-
-  // A host still starting (a timeout) keeps its retries; one that refused the user would only be refused again.
-  function noteUserWakeFailure(error: unknown, recoveryEpoch: number): void {
-    if (
-      !(error instanceof RuntimeRpcCallError) ||
-      !isRecoverableRemoteRuntimeConnectionError(error) ||
-      !recovery.isCurrent(recoveryEpoch)
-    ) {
-      return
-    }
-    stopReason = error.message
-    if (wakeStopsWhenRefused && error.code === 'remote_runtime_unavailable') {
-      recovery.markDisconnected()
-    }
-  }
-
-  async function callRuntimeForEnvironment<TResult>(
-    environmentId: string,
-    method: string,
-    params?: unknown,
-    timeoutMs = 15_000,
-    // The first open is the user's; once it fails, every repeat is the pane's own until they ask again.
-    tags = relayedCallTags(recovery.currentPhase !== 'idle'),
-    // Its refusal must not end an attempt the host's other answers let go on.
-    optionalRead = false
-  ): Promise<TResult> {
-    const recoveryEpoch = recovery.currentEpoch
-    const response = await window.api.runtimeEnvironments.call({
-      selector: environmentId,
-      method,
-      params,
-      timeoutMs,
-      ...tags,
-      expectedEnvironmentPairingRevision: pairing.requireCurrentRevision()
-    })
-    pairing.requireCurrentRevision()
-    try {
-      const result = unwrapRuntimeRpcResult(response as RuntimeRpcResponse<TResult>)
-      if (tags.wake) {
-        void relistRelayedWslHostAfterWake(environmentId)
-      }
-      return result
-    } catch (error) {
-      if (isPairingRefusedError(error)) {
-        stopReason = error.message
-      } else if (tags.wake && !optionalRead) {
-        noteUserWakeFailure(error, recoveryEpoch)
-      }
-      // Why await: the caller's retry must read the new revision, not race the catalog re-read.
-      await refreshRuntimeEnvironmentsAfterPairingChange(error)
-      throw error
-    }
-  }
-
-  async function callRuntime<TResult>(
-    method: string,
-    params?: unknown,
-    timeoutMs = 15_000
-  ): Promise<TResult> {
-    return callRuntimeForEnvironment(currentRuntimeEnvironmentId, method, params, timeoutMs)
-  }
-
-  // Recovery on its own must not start a WSL host Orca stopped idle; only the user's gesture may.
-  async function callRuntimeForRecovery<TResult>(
-    method: string,
-    params?: unknown,
-    timeoutMs?: number
-  ): Promise<TResult> {
-    return callRuntimeForEnvironment(
-      currentRuntimeEnvironmentId,
-      method,
-      params,
-      timeoutMs,
-      relayedCallTags(true)
-    )
-  }
-
-  function cancelTerminalCreateRetryWait(): void {
-    const waiting = terminalCreateRetryWait
-    terminalCreateRetryWait = null
-    if (waiting) {
-      clearTimeout(waiting.timer)
-      waiting.resolve(false)
-    }
-  }
-
-  function waitForTerminalCreateRetry(delayMs: number): Promise<boolean> {
-    if (bound.destroyed) {
-      return Promise.resolve(false)
-    }
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => {
-        if (terminalCreateRetryWait?.timer === timer) {
-          terminalCreateRetryWait = null
-        }
-        resolve(!bound.destroyed)
-      }, delayMs)
-      timer.unref?.()
-      terminalCreateRetryWait = { timer, resolve }
-    })
-  }
-
-  function terminalCreateRecoveryCutoffReached(): boolean {
-    return recovery.currentPhase === 'disconnected'
-  }
-
-  async function createWithUnknownOutcomeRecovery(
-    kind: 'terminal' | 'agent-session',
-    invoke: (
-      timeoutMs: number,
-      reconcileExisting: boolean
-    ) => Promise<RemoteAgentSessionLaunchResult>,
-    environmentId: string,
-    expectedLifecycleEpoch: number
-  ): Promise<RemoteAgentSessionLaunchResult | null> {
-    let retryAttempt = 0
-    // Ordinary create needs proven v2 replay support before retrying unknown outcomes; structured operations already carry that proof.
-    let idempotencySupported = kind === 'agent-session'
-    let reconcileExisting =
-      kind === 'agent-session'
-        ? agentSessionRequiresHostAuthorityReplay
-        : terminalCreateNeedsReconciliation
-    // Share recovery’s full deadline so create reconciliation cannot abandon while UI remains recovering without work.
-    let recoveryDeadlineAt: number | null = recovery.isActive
-      ? Date.now() + REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS
-      : null
-    let lastError: unknown =
-      terminalCreateUnknownOutcomeError ?? new Error('Remote terminal creation was cancelled.')
-    while (
-      !bound.destroyed &&
-      openings.isCurrent(expectedLifecycleEpoch) &&
-      !terminalCreateRecoveryCutoffReached()
-    ) {
-      if (recoveryDeadlineAt !== null && recoveryDeadlineAt - Date.now() <= 0) {
-        break
-      }
-      while (
-        reconcileExisting &&
-        !idempotencySupported &&
-        !bound.destroyed &&
-        openings.isCurrent(expectedLifecycleEpoch) &&
-        !terminalCreateRecoveryCutoffReached()
-      ) {
-        let status: RuntimeStatus
-        try {
-          const statusRemainingMs =
-            recoveryDeadlineAt === null ? 5_000 : recoveryDeadlineAt - Date.now()
-          if (statusRemainingMs <= 0) {
-            break
-          }
-          status = await callRuntimeForEnvironment<RuntimeStatus>(
-            environmentId,
-            'status.get',
-            undefined,
-            Math.min(5_000, statusRemainingMs)
-          )
-        } catch (statusError) {
-          const statusClientError = toRemoteRuntimeClientErrorLike(statusError)
-          if (!isRecoverableRemoteRuntimeConnectionError(statusClientError)) {
-            throw statusError
-          }
-          // Why first: a newer open owns the recovery and the user's wake by now.
-          if (bound.destroyed || !openings.isCurrent(expectedLifecycleEpoch)) {
-            break
-          }
-          setAwaitingSshSignIn(false)
-          clearUserWake()
-          const startsRecovery = recoveryDeadlineAt === null
-          recoveryDeadlineAt ??= Date.now() + REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS
-          if (startsRecovery && !recovery.isActive) {
-            recovery.begin()
-          }
-          const statusDelayMs =
-            TERMINAL_CREATE_RETRY_DELAYS_MS[
-              Math.min(retryAttempt, TERMINAL_CREATE_RETRY_DELAYS_MS.length - 1)
-            ]
-          retryAttempt += 1
-          const remainingMs = recoveryDeadlineAt - Date.now()
-          if (
-            remainingMs <= 0 ||
-            terminalCreateRecoveryCutoffReached() ||
-            !(await waitForTerminalCreateRetry(Math.min(statusDelayMs, remainingMs)))
-          ) {
-            break
-          }
-          continue
-        }
-        if (!status.capabilities?.includes(TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)) {
-          throw lastError
-        }
-        idempotencySupported = true
-      }
-      if (
-        bound.destroyed ||
-        !openings.isCurrent(expectedLifecycleEpoch) ||
-        (recoveryDeadlineAt !== null && recoveryDeadlineAt - Date.now() <= 0)
-      ) {
-        break
-      }
-      const createRemainingMs = recoveryDeadlineAt === null ? null : recoveryDeadlineAt - Date.now()
-      if (createRemainingMs !== null && createRemainingMs <= 0) {
-        break
-      }
-      try {
-        return await invoke(Math.min(15_000, createRemainingMs ?? 15_000), reconcileExisting)
-      } catch (error) {
-        lastError = error
-        const clientError = toRemoteRuntimeClientErrorLike(error)
-        if (!isRecoverableRemoteRuntimeConnectionError(clientError)) {
-          throw error
-        }
-        if (kind === 'agent-session') {
-          agentSessionRequiresHostAuthorityReplay = true
-        } else {
-          terminalCreateNeedsReconciliation = true
-        }
-        terminalCreateUnknownOutcomeError ??= error
-        reconcileExisting = true
-        if (bound.destroyed || !openings.isCurrent(expectedLifecycleEpoch)) {
-          break
-        }
-        setAwaitingSshSignIn(false)
-        // This loop repeats without a phase change, so the user's wake ends here with its attempt.
-        clearUserWake()
-        const startsRecovery = recoveryDeadlineAt === null
-        recoveryDeadlineAt ??= Date.now() + REMOTE_RUNTIME_AUTO_RECOVERY_TIMEOUT_MS
-        if (startsRecovery && !recovery.isActive) {
-          recovery.begin()
-        }
-        const remainingMs = recoveryDeadlineAt - Date.now()
-        if (remainingMs <= 0 || terminalCreateRecoveryCutoffReached()) {
-          break
-        }
-        const delayMs =
-          TERMINAL_CREATE_RETRY_DELAYS_MS[
-            Math.min(retryAttempt, TERMINAL_CREATE_RETRY_DELAYS_MS.length - 1)
-          ]
-        retryAttempt += 1
-        if (!(await waitForTerminalCreateRetry(Math.min(delayMs, remainingMs)))) {
-          break
-        }
-      }
-    }
-    return null
-  }
-
   async function resolvePersistedHostPane(
-    call = callRuntime
+    call = hostCalls.call
   ): Promise<PersistedHostPaneResolution> {
     if (!tabId || !leafId || !worktreeId) {
       return { kind: 'unavailable' }
@@ -1654,7 +1272,7 @@ export function createRemoteRuntimePtyTransport(
       bound.goOffline()
       bound.resumeOpening()
       try {
-        const resolution = await resolvePersistedHostPane(callRuntimeForRecovery)
+        const resolution = await resolvePersistedHostPane(hostCalls.callForRecovery)
         if (!current()) {
           return
         }
@@ -1699,11 +1317,12 @@ export function createRemoteRuntimePtyTransport(
     clearPendingViewportClaim()
     streamLink.close()
     const hostTabId = isWebTerminalSurfaceTabId(tabId) ? toHostSessionTabId(tabId) : tabId
-    void callRuntime<{ terminal: RuntimeTerminalResolvePane }>('terminal.recoverPane', {
-      paneKey: `${hostTabId}:${leafId}`,
-      worktreeId,
-      expectedTerminal: expiredHandle
-    })
+    void hostCalls
+      .call<{ terminal: RuntimeTerminalResolvePane }>('terminal.recoverPane', {
+        paneKey: `${hostTabId}:${leafId}`,
+        worktreeId,
+        expectedTerminal: expiredHandle
+      })
       .then(async ({ terminal }) => {
         if (bound.destroyed || bound.handle !== expiredHandle || !openings.owns(opening)) {
           return
@@ -1765,27 +1384,6 @@ export function createRemoteRuntimePtyTransport(
           recoveringPaneHandle = null
         }
       })
-  }
-
-  async function closeRemoteTerminal(
-    handleOverride?: string,
-    environmentId = currentRuntimeEnvironmentId
-  ): Promise<void> {
-    const targetHandle = handleOverride ?? bound.handle
-    if (!targetHandle) {
-      return
-    }
-    try {
-      await callRuntimeForEnvironment(
-        environmentId,
-        'terminal.close',
-        { terminal: targetHandle },
-        undefined,
-        {}
-      )
-    } catch {
-      // Best-effort parity with local disconnect/kill.
-    }
   }
 
   function recoveryBlocksIo(): boolean {
@@ -1934,39 +1532,6 @@ export function createRemoteRuntimePtyTransport(
   // Why: the pane's own gate, re-read now; startup work (an agent resume) must not run behind typed keys.
   function keepsTypingThroughWake(): boolean {
     return opts.bufferInputUntilConnect === true && opts.releasePreconnectInput?.() !== false
-  }
-
-  function requestUserWake(from: 'key' | 'reveal' | 'reconnect'): void {
-    if (
-      bound.destroyed ||
-      bound.ended ||
-      recovery.currentPhase === 'idle' ||
-      !isWebTerminalSurfaceTabId(tabId ?? '')
-    ) {
-      return
-    }
-    userAskedReconnect ||= from === 'reconnect'
-    // Why not a key: stopping at each refusal would flap the banner while the user types.
-    wakeStopsWhenRefused ||=
-      userAskedReconnect || (from === 'reveal' && recovery.currentPhase === 'disconnected')
-    // Why the edge only: one wake per gesture; a retry per key would cancel backoff and flap the banner.
-    if (userWakeRequested) {
-      return
-    }
-    userWakeRequested = true
-    if (bound.handle && isHostSleptTerminal(currentRuntimeEnvironmentId, bound.handle)) {
-      sleptWakeHandle = bound.handle
-    }
-    if (!recovery.retryNow()) {
-      dropUserWakeWithoutAttempt()
-    }
-  }
-
-  // Why: with no attempt running or due to carry it, a wake would linger until some reconnect much later.
-  function dropUserWakeWithoutAttempt(): void {
-    if (!recovery.isActive || recovery.awaitingExternalTrigger) {
-      clearUserWake()
-    }
   }
 
   function settleBindExpectation(boundHandle: string, keysFollowWake = false): void {
@@ -2152,7 +1717,7 @@ export function createRemoteRuntimePtyTransport(
         // Why: acknowledged sends order behind pending debounce text but must not collapse large paste back into one remote RPC.
         const result = await unconfirmedSends.trackTyping(
           targetHandle,
-          callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
+          hostCalls.call<{ send: RuntimeTerminalSend }>('terminal.send', {
             terminal: targetHandle,
             text: chunk,
             client: { id: clientId, type: 'desktop' },
@@ -2231,7 +1796,7 @@ export function createRemoteRuntimePtyTransport(
       return true
     }
     unconfirmedSends.beginFallback()
-    const request = callRuntime<{ send: RuntimeTerminalSend }>('terminal.send', {
+    const request = hostCalls.call<{ send: RuntimeTerminalSend }>('terminal.send', {
       terminal: targetHandle,
       text,
       client: { id: clientId, type: 'desktop' },
@@ -2342,12 +1907,14 @@ export function createRemoteRuntimePtyTransport(
     if (claim) {
       pendingViewportClaim = true
     }
-    void callRuntime('terminal.updateViewport', {
-      terminal: targetHandle,
-      client: { id: clientId, type: 'desktop' },
-      viewport: { cols, rows },
-      ...(claim ? { claim: true } : {})
-    }).catch(() => {})
+    void hostCalls
+      .call('terminal.updateViewport', {
+        terminal: targetHandle,
+        client: { id: clientId, type: 'desktop' },
+        viewport: { cols, rows },
+        ...(claim ? { claim: true } : {})
+      })
+      .catch(() => {})
   }
 
   // The host answers a claim with a fit-override event; until then a repeat of the same grid is a no-op.
@@ -2434,7 +2001,7 @@ export function createRemoteRuntimePtyTransport(
       stillAsks() && sameWhenBothKnown(bound.incarnationId, exited.incarnationId)
     let rebindWatch = startHostRebindWatch()
     void (async () => {
-      const { terminal } = await callRuntimeForRecovery<{ terminal?: RuntimeTerminalShow }>(
+      const { terminal } = await hostCalls.callForRecovery<{ terminal?: RuntimeTerminalShow }>(
         'terminal.show',
         {
           terminal: targetHandle
@@ -2533,7 +2100,7 @@ export function createRemoteRuntimePtyTransport(
           environmentId: currentRuntimeEnvironmentId,
           worktreeId,
           load: async () => ({
-            snapshot: await callRuntimeForRecovery<RuntimeMobileSessionTabsResult>(
+            snapshot: await hostCalls.callForRecovery<RuntimeMobileSessionTabsResult>(
               'session.tabs.list',
               {
                 worktree: toRuntimeWorktreeSelector(worktreeId)
@@ -2547,7 +2114,7 @@ export function createRemoteRuntimePtyTransport(
           return false
         }
       }
-      const resolved = await callRuntimeForRecovery<{ terminal?: RuntimeTerminalResolvePane }>(
+      const resolved = await hostCalls.callForRecovery<{ terminal?: RuntimeTerminalResolvePane }>(
         'terminal.resolvePane',
         { paneKey: `${paneTabId}:${leafId}`, worktreeId }
       )
@@ -2571,7 +2138,7 @@ export function createRemoteRuntimePtyTransport(
     nextIncarnationId: string | null = null,
     replacedPtyId: string | null = bound.ptyId,
     // A handle published while the user's wake is in flight is the woken successor, however it arrives.
-    wokeForUse = resubscribeWokeForUse
+    wokeForUse = userWake.hasActivated
   ): void {
     clearPublishedHandleWait()
     const nextPtyId = toRemoteRuntimePtyId(nextHandle, currentRuntimeEnvironmentId)
@@ -2585,7 +2152,7 @@ export function createRemoteRuntimePtyTransport(
       changed &&
       wokeForUse &&
       bound.handle &&
-      bound.handle === sleptWakeHandle &&
+      userWake.startedFrom(bound.handle) &&
       keepsTypingThroughWake()
     ) {
       heldInputRelease = null
@@ -2599,7 +2166,7 @@ export function createRemoteRuntimePtyTransport(
       opts.onTerminalReplaced?.()
     }
 
-    clearUserWake()
+    userWake.spend()
 
     shutdownOutput.unregister(replacedPtyId)
     bound.bind(nextHandle)
@@ -2866,15 +2433,15 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<void> {
     if (tabId && isWebTerminalSurfaceTabId(tabId)) {
       const hostTabId = toHostSessionTabId(tabId)
-      resubscribeWokeForUse = false
+      userWake.forgetActivation()
       let nextHandle = await waitForResubscribeHostSessionHandle(
         hostTabId,
         previousHandle,
         replacementPolicy,
         recoveryEpoch
       )
-      const wokeForUse = resubscribeWokeForUse
-      resubscribeWokeForUse = false
+      const wokeForUse = userWake.hasActivated
+      userWake.forgetActivation()
       if (bound.destroyed || !bound.connected || bound.handle !== previousHandle) {
         return
       }
@@ -2935,7 +2502,7 @@ export function createRemoteRuntimePtyTransport(
         rebindRemoteTerminalHandle(nextHandle, null, bound.ptyId, wokeForUse)
       }
 
-      clearUserWake()
+      userWake.spend()
 
       clearPublishedHandleWait()
       await subscribeToHandle(
@@ -2944,7 +2511,7 @@ export function createRemoteRuntimePtyTransport(
       )
       return
     } else if (tabId && leafId && worktreeId) {
-      const resolution = await resolvePersistedHostPane(callRuntimeForRecovery)
+      const resolution = await resolvePersistedHostPane(hostCalls.callForRecovery)
       const resolved = resolution.kind === 'resolved' ? resolution.terminal : null
       if (
         bound.destroyed ||
@@ -3441,7 +3008,7 @@ export function createRemoteRuntimePtyTransport(
   function attachPane(options: Parameters<PtyTransport['attach']>[0], replay: boolean): void {
     const attachLifecycleEpoch = openings.beginAttach()
     const generation = openings.attachNumber
-    cancelTerminalCreateRetryWait()
+    creation.cancelWait()
     if (!replay) {
       recovery.cancel()
     }
@@ -3604,7 +3171,7 @@ export function createRemoteRuntimePtyTransport(
   ): Promise<PtyConnectResult | undefined> {
     if (!replay) {
       settleSignInConnectWait()
-      reopened ||= recovery.currentPhase !== 'idle'
+      userWake.noteReopened()
     }
     // Why: a brand-new pane shows no old screen, so its typing belongs to the terminal it creates.
     const newTerminal =
@@ -3658,7 +3225,7 @@ export function createRemoteRuntimePtyTransport(
   async function connectPane(
     options: Parameters<PtyTransport['connect']>[0]
   ): Promise<PtyConnectResult | undefined> {
-    cancelTerminalCreateRetryWait()
+    creation.cancelWait()
     if (recovery.hasOwnerRefresh) {
       recovery.cancel()
     }
@@ -3685,9 +3252,9 @@ export function createRemoteRuntimePtyTransport(
         )
       }
 
-      if (recovery.currentPhase !== 'idle' && onRelayedHost()) {
+      if (recovery.currentPhase !== 'idle' && hostCalls.isRelayed) {
         // Why: the launch's own capability probes are untagged, so prove the host is up before any runs.
-        await callRuntime('status.get', undefined, 5_000)
+        await hostCalls.call('status.get', undefined, 5_000)
         if (bound.destroyed || !openings.isCurrent(connectLifecycleEpoch)) {
           return
         }
@@ -3711,16 +3278,9 @@ export function createRemoteRuntimePtyTransport(
         }
       }
 
-      const commandToSend = options.command ?? command
-      const startupCommandDeliveryToSend = options.startupCommandDelivery ?? startupCommandDelivery
-      const envToSend = options.env ?? env
-      const envToDeleteToSend = options.envToDelete ?? envToDelete
-      const launchConfigToSend = options.launchConfig ?? launchConfig
-      const resumeProviderSessionToSend = options.resumeProviderSession ?? resumeProviderSession
-      const launchTokenToSend = options.launchToken ?? launchToken
-      const launchAgentToSend = options.launchAgent ?? launchAgent
-      const restoreSpawnIntent = resumeProviderSessionToSend ? options.resumeSpawnIntent : undefined
-      const wantsSavedOrigin = (options.resumeOrigin ?? resumeOrigin) === 'saved'
+      const asked = creation.asked(options)
+      const restoreSpawnIntent = asked.resumeProviderSession ? options.resumeSpawnIntent : undefined
+      const wantsSavedOrigin = asked.resumeOrigin === 'saved'
       const probeSavedOrigin = wantsSavedOrigin && !savedOriginOptions
       // Why only for a restore: an extra await would reorder every plain create against destroy.
       const resolvedRestoreCaps =
@@ -3737,224 +3297,22 @@ export function createRemoteRuntimePtyTransport(
       if (restoreSpawnIntent && (bound.destroyed || !openings.isCurrent(connectLifecycleEpoch))) {
         return
       }
-      const spawnIntentParams = resolvedRestoreCaps?.spawnIntentParams ?? {}
       const originOptions = probeSavedOrigin
         ? resolvedRestoreCaps!.originOptions
         : wantsSavedOrigin
           ? await savedOriginOptions!
           : {}
-      const sectionTrustOptions = opts.trustWorktreeId
-        ? await trustOptions(createEnvironmentId)
-        : {}
-      const legacyCreateParams = {
-        ...sectionTrustOptions,
-        worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
-        clientMutationId: terminalCreateMutationId,
-        ...(commandToSend !== undefined ? { command: commandToSend } : {}),
-        ...(startupCommandDeliveryToSend !== undefined
-          ? { startupCommandDelivery: startupCommandDeliveryToSend }
-          : {}),
-        ...(envToSend !== undefined ? { env: envToSend } : {}),
-        ...(envToDeleteToSend !== undefined ? { envToDelete: envToDeleteToSend } : {}),
-        ...(launchConfigToSend !== undefined ? { launchConfig: launchConfigToSend } : {}),
-        ...(resumeProviderSessionToSend !== undefined
-          ? { resumeProviderSession: resumeProviderSessionToSend }
-          : {}),
-        ...originOptions,
-        ...(launchTokenToSend !== undefined ? { launchToken: launchTokenToSend } : {}),
-        ...(launchAgentToSend !== undefined ? { launchAgent: launchAgentToSend } : {}),
-        ...(REMOTE_RUNTIME_PTY_HONOURS_TAB_SHELL_OVERRIDE && opts.shellOverride
-          ? { shell: opts.shellOverride }
-          : {}),
-        ...spawnIntentParams,
-        ...terminalCreateThemeParams(terminalColorQueryReplies),
-        ...(terminalKittyKeyboardProtocol === true ? { terminalKittyKeyboardProtocol: true } : {}),
-        tabId,
-        leafId,
-        focus: false,
-        // Why: transport backs an already-mounted pane; activation is local state, not permission for remote UI reveal.
-        presentation: 'background' as const,
-        ...(activate === true ? { activate: true } : {})
-      }
-      const freshLaunch = !resumeProviderSessionToSend ? opts.freshAgentLaunch : undefined
-      const promptStatus = freshLaunch
-        ? lastVerifiedRuntimeStatus(readRuntimeHostStatusEntry(createEnvironmentId))
-        : null
-      const promptPlatform = executionHost.platform ?? promptStatus?.hostPlatform
-      let promptPlan =
-        freshLaunch && launchAgentToSend
-          ? planHostedAgentPrompt(
-              launchAgentToSend,
-              freshLaunch.prompt,
-              freshLaunch.promptDelivery,
-              {
-                ...hostedAgentPromptHostFacts(promptPlatform, promptStatus?.terminalWindowsShell),
-                submitFollowup: true
-              }
-            )
-          : undefined
-      const legacyCreate = async (epoch = connectLifecycleEpoch) => {
-        const fallback = freshLaunch?.legacy?.()
-        const plan = fallback?.startupPlan
-        if (plan && freshLaunch?.recovery) {
-          Object.assign(legacyCreateParams, {
-            command: plan.launchCommand,
-            env: plan.env,
-            launchConfig: plan.launchConfig,
-            startupCommandDelivery: plan.startupCommandDelivery
-          })
-        }
-        const result = await createWithUnknownOutcomeRecovery(
-          'terminal',
-          (timeoutMs, reconcileExisting) =>
-            callRuntimeForEnvironment<{ terminal: RuntimeTerminalCreate }>(
-              createEnvironmentId,
-              'terminal.create',
-              {
-                ...legacyCreateParams,
-                ...(reconcileExisting ? { reconcileExisting: true } : {})
-              },
-              timeoutMs
-            ),
-          createEnvironmentId,
-          epoch
-        )
-        if (fallback) {
-          promptPlan = fallback
-        }
-        return result
-      }
-      const hostAuthorityCreate = async (epoch = connectLifecycleEpoch) => {
-        const terminalOptions = await agentTerminalOptions(createEnvironmentId)
-        const freshInputs =
-          freshLaunch && launchAgentToSend
-            ? await pairedAgentLaunchInputs({
-                ...freshLaunch,
-                ...(await agentSessionCreateCapabilities(createEnvironmentId)),
-                environmentId: createEnvironmentId,
-                agent: launchAgentToSend
-              })
-            : undefined
-        const prepared = freshInputs && 'preparedAgentCommand' in freshInputs
-        if (prepared && freshLaunch?.recovery) {
-          return legacyCreate(epoch)
-        }
-        // Older hosts keep their existing pane request when these inputs require preparation.
-        const composed = freshInputs && !prepared ? freshInputs : undefined
-        const promptRequest =
-          composed && promptPlan && freshLaunch
-            ? hostedAgentPromptRequest(promptPlan, freshLaunch.prompt, freshLaunch.promptDelivery)
-            : {
-                ...(agentPrompt ? { prompt: agentPrompt } : {}),
-                ...(agentPromptDelivery ? { promptDelivery: agentPromptDelivery } : {})
-              }
-
-        const ensureProviderSession = resumeProviderSessionToSend
-          ? await agentProviderSessionForHostEnsure(
-              createEnvironmentId,
-              resumeProviderSessionToSend
-            )
-          : undefined
-        const sourcePaneOptions =
-          ensureProviderSession && originOptions.resumeOrigin && resumeSourcePaneKey
-            ? await restoreSourcePaneOptions(createEnvironmentId, resumeSourcePaneKey)
-            : {}
-        const result = await createWithUnknownOutcomeRecovery(
-          'agent-session',
-          (timeoutMs) =>
-            ensureProviderSession
-              ? callRuntimeForEnvironment<RuntimeEnsureAgentSessionResult>(
-                  createEnvironmentId,
-                  'terminal.ensureAgentSession',
-                  {
-                    kind: 'explicit',
-                    ...terminalOptions,
-                    ...originOptions,
-                    ...sourcePaneOptions,
-                    worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
-                    agent: launchAgentToSend!,
-                    providerSession: ensureProviderSession,
-                    ...(launchConfigToSend?.ompResumeFilePath
-                      ? { ompResumeFilePath: launchConfigToSend.ompResumeFilePath }
-                      : {}),
-                    ...(agentArgsOverride !== undefined ? { agentArgs: agentArgsOverride } : {}),
-                    ...(agentLaunchPreferences
-                      ? { launchPreferences: agentLaunchPreferences }
-                      : {}),
-                    placement: { tabId, leafId },
-                    presentation: 'background',
-                    ...spawnIntentParams
-                  },
-                  timeoutMs
-                )
-              : callRuntimeForEnvironment<RuntimeCreateAgentSessionResult>(
-                  createEnvironmentId,
-                  'terminal.createAgentSession',
-                  withAgentSessionCreateOperationId(
-                    {
-                      ...terminalOptions,
-                      ...sectionTrustOptions,
-                      ...(opts.trustWorktreeId && opts.cwd ? { startupCwd: opts.cwd } : {}),
-                      worktree: toRuntimeTerminalWorktreeSelector(worktreeId),
-                      agent: launchAgentToSend!,
-                      ...(composed
-                        ? {
-                            ...agentSessionCreateRequest({
-                              worktreeId,
-                              agent: launchAgentToSend!,
-                              ...composed,
-                              ...promptRequest
-                            })
-                          }
-                        : promptRequest),
-                      ...(!composed && agentArgsOverride !== undefined
-                        ? { agentArgs: agentArgsOverride }
-                        : {}),
-                      ...(!composed && agentLaunchPreferences
-                        ? { launchPreferences: agentLaunchPreferences }
-                        : {}),
-                      placement: { tabId, leafId },
-                      presentation: 'background'
-                    },
-                    agentCreateOperation.clientOperationId
-                  ),
-                  timeoutMs
-                ),
-          createEnvironmentId,
-          epoch
-        )
-        if (prepared && freshLaunch && !promptRequest.prompt) {
-          promptPlan = {
-            startupPlan: null,
-            pasteDraftAfterLaunch: freshLaunch.prompt || null,
-            submitPastedPrompt: freshLaunch.promptDelivery !== 'draft'
-          }
-        }
-        return result
-      }
-      const resumeHostAuthorityCapability = resumeProviderSessionToSend
-        ? agentResumeHostAuthorityCapability(launchAgentToSend)
-        : undefined
-      const created = replayLaunch
-        ? await replayLaunch(connectLifecycleEpoch)
-        : launchAgentToSend
-          ? agentSessionRequiresHostAuthorityReplay
-            ? await hostAuthorityCreate()
-            : await runRemoteAgentSessionLaunch<RemoteAgentSessionLaunchResult | null>({
-                environmentId: createEnvironmentId,
-                hostAuthority: () => {
-                  replayLaunch = hostAuthorityCreate
-                  return hostAuthorityCreate()
-                },
-                ...(resumeHostAuthorityCapability
-                  ? { hostAuthorityCapability: resumeHostAuthorityCapability }
-                  : {}),
-                legacy: () => {
-                  replayLaunch = legacyCreate
-                  return legacyCreate()
-                }
-              })
-          : await (replayLaunch = legacyCreate)()
+      const launch = creation.prepare(
+        asked,
+        {
+          spawnIntentParams: resolvedRestoreCaps?.spawnIntentParams ?? {},
+          originOptions,
+          trustOptions: opts.trustWorktreeId ? await trustOptions(createEnvironmentId) : {}
+        },
+        worktreeId
+      )
+      const isCurrent = (): boolean => openings.isCurrent(connectLifecycleEpoch)
+      const created = await creation.start(launch, isCurrent)
       if (!created || !pairing.isCurrent()) {
         if (!bound.destroyed && openings.isCurrent(connectLifecycleEpoch)) {
           bound.stopOpening()
@@ -3964,85 +3322,27 @@ export function createRemoteRuntimePtyTransport(
       }
       const createdTerminal = created.terminal
       adoptExecutionMetadata(createdTerminal)
-      if (created.disposition !== undefined && tabId && createdTerminal.tabId) {
-        recordWebAgentSessionHandoff({
+      handOffToHostTab(created, createEnvironmentId, worktreeId, tabId)
+      // Known bug: if this open replayed the first open's create, the prompt still follows this open's plan.
+      const { firstPrompt } = launch
+      if (firstPrompt) {
+        deliverFirstPrompt(firstPrompt, created, {
           environmentId: createEnvironmentId,
           worktreeId,
-          provisionalTabId: tabId,
-          hostTabId: createdTerminal.tabId,
-          hostTerminalHandle: createdTerminal.handle
-        })
-        // Snapshot parity must not delay attachment to a terminal the host already created.
-        void refreshWebRuntimeSessionTabsSnapshot(createEnvironmentId, worktreeId, {
-          expectedEnvironmentPairingRevision: getRuntimeEnvironmentRevision(createEnvironmentId),
-          acceptCurrentSnapshot: true,
-          confirmAgentSessionHandoff: {
-            provisionalTabId: tabId,
-            hostTabId: createdTerminal.tabId,
-            hostTerminalHandle: createdTerminal.handle
-          }
+          tabId,
+          stillShows: () =>
+            !bound.destroyed &&
+            bound.connected &&
+            isCurrent() &&
+            bound.handle === createdTerminal.handle
         })
       }
-      if (freshLaunch && promptPlan && launchAgentToSend) {
-        const deliveryTabId =
-          created.disposition !== undefined && createdTerminal.tabId
-            ? toWebTerminalSurfaceTabId(webTerminalPlacementParentTabId(createdTerminal.tabId))
-            : tabId
-        const deliveryAccepted =
-          !launchTokenToSend ||
-          !deliveryTabId ||
-          beginAgentStartupDeliveryAttempt({
-            worktreeId,
-            tabId: deliveryTabId,
-            launchToken: launchTokenToSend
-          })
-        if (deliveryAccepted) {
-          void deliverCreatedWebRuntimeAgentSessionPrompt(
-            { outcome: { status: 'created' }, hostTabId: createdTerminal.tabId },
-            {
-              agent: launchAgentToSend,
-              rendererTabId: deliveryTabId,
-              ...hostedAgentPromptDelivery(
-                promptPlan,
-                freshLaunch.prompt,
-                freshLaunch.promptDelivery
-              ),
-              launchPty: Promise.resolve(
-                toRemoteRuntimePtyId(createdTerminal.handle, createEnvironmentId)
-              ),
-              beforePaste: () =>
-                !bound.destroyed &&
-                bound.connected &&
-                openings.isCurrent(connectLifecycleEpoch) &&
-                bound.handle === createdTerminal.handle
-            }
-          )
-            .catch(() => false)
-            .then(async (promptDelivered) => {
-              const { completeWebHostAgentLaunch } =
-                await import('@/lib/agent-session/launch/new-tab/web-host-agent-launch-completion')
-              completeWebHostAgentLaunch({
-                agent: launchAgentToSend,
-                worktreeId,
-                activate: false,
-                prompt: freshLaunch.prompt,
-                submitFollowup: true,
-                hostTabId: createdTerminal.tabId,
-                outcome: { status: 'created' },
-                promptDelivered,
-                legacyPreparationCancelled: false,
-                failureMessage: ''
-              })
-            })
-        }
-      }
-      if (bound.destroyed || !openings.isCurrent(connectLifecycleEpoch)) {
+      if (bound.destroyed || !isCurrent()) {
         if (
-          !hostSnapshotOwnsLaunch(created, createEnvironmentId) &&
-          (createdTerminal.handle !== bound.handle ||
-            createEnvironmentId !== currentRuntimeEnvironmentId)
+          !isShownElsewhere(created, createEnvironmentId, worktreeId) &&
+          createdTerminal.handle !== bound.handle
         ) {
-          await closeRemoteTerminal(createdTerminal.handle, createEnvironmentId)
+          await hostCalls.closeTerminal(createdTerminal.handle)
         }
         return
       }
@@ -4097,7 +3397,7 @@ export function createRemoteRuntimePtyTransport(
           stopConnectOnPairingRefusal()
         } else if (deferral) {
           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
-          replayLaunch = undefined
+          creation.forgetReplay()
           recovery.cancel()
           emitRecoveryState()
           openings.callbacks.onSpawnDeferred?.(deferral)
@@ -4145,11 +3445,11 @@ export function createRemoteRuntimePtyTransport(
       settleSignInConnectWait()
       bindExpectation = null
 
-      clearUserWake()
+      userWake.spend()
 
       openings.leave()
       discardPendingInput()
-      cancelTerminalCreateRetryWait()
+      creation.cancelWait()
       recovery.cancel()
       handleReplacement.reset()
       sameHandleFlaps.reset()
@@ -4185,11 +3485,11 @@ export function createRemoteRuntimePtyTransport(
       settleSignInConnectWait()
       bindExpectation = null
 
-      clearUserWake()
+      userWake.spend()
 
       openings.leave()
       discardPendingInput()
-      cancelTerminalCreateRetryWait()
+      creation.cancelWait()
       recovery.cancel()
       handleReplacement.reset()
       sameHandleFlaps.reset()
@@ -4213,7 +3513,7 @@ export function createRemoteRuntimePtyTransport(
     // Why: the kind only gates the local hold; terminal.send gets no kind, so the host classifies desktop bytes itself.
     sendInput(data, inputKind): boolean {
       if (inputKind === 'driving') {
-        requestUserWake('key')
+        userWake.ask('key')
       }
       if (releaseThenShouldHold(inputKind)) {
         if (!data) {
@@ -4235,7 +3535,7 @@ export function createRemoteRuntimePtyTransport(
 
     sendInputAccepted(data, inputKind, options) {
       if (inputKind === 'driving') {
-        requestUserWake('key')
+        userWake.ask('key')
       }
       if (releaseThenShouldHold(inputKind) && data) {
         if (inputBatcher.hasPendingValidation()) {
@@ -4356,7 +3656,7 @@ export function createRemoteRuntimePtyTransport(
       shownErrors.dismissAll()
     },
 
-    wakeForUse: (askedToReconnect) => requestUserWake(askedToReconnect ? 'reconnect' : 'reveal'),
+    wakeForUse: (askedToReconnect) => userWake.ask(askedToReconnect ? 'reconnect' : 'reveal'),
 
     reopenAfterHostReturned() {
       // Why only an idle pane: one already retrying or connected owns its own path back.
@@ -4367,12 +3667,13 @@ export function createRemoteRuntimePtyTransport(
     },
 
     retryRecovery(askedByUser) {
-      userAskedReconnect ||= askedByUser === true
-      wakeStopsWhenRefused ||= userAskedReconnect
+      if (askedByUser === true) {
+        userWake.noteReconnect()
+      }
       if (recovery.hasOwnerRefresh || shownErrors.has(ownerChanged)) {
         const started = recovery.retryNow()
         if (!started) {
-          dropUserWakeWithoutAttempt()
+          userWake.spendWithoutAttempt()
         }
         return started
       }
@@ -4396,7 +3697,7 @@ export function createRemoteRuntimePtyTransport(
         !bound.ended &&
         !bound.connected &&
         !bound.handle &&
-        (terminalCreateNeedsReconciliation || agentSessionRequiresHostAuthorityReplay) &&
+        creation.mustReconcile &&
         openings.lastConnect &&
         recovery.currentPhase === 'disconnected'
       ) {
@@ -4420,7 +3721,7 @@ export function createRemoteRuntimePtyTransport(
         !bound.handle ||
         recovery.currentPhase !== 'disconnected'
       ) {
-        dropUserWakeWithoutAttempt()
+        userWake.spendWithoutAttempt()
         return false
       }
       const recoveryEpoch = recovery.begin()

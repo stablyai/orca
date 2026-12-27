@@ -1,5 +1,5 @@
 import type * as pty from 'node-pty'
-import { PhysicalExitTracker } from '../../../shared/process-observation/physical-exit-tracker'
+import { PhysicalExitTracker } from '#shared/process-observation/physical-exit-tracker'
 import { killWithDescendantSweep } from '../../pty/process-retirement/pty-descendant-termination'
 import { excludeCodexManagedDaemons } from '../../pty/process-retirement/pty-shell-job-preservation'
 import { terminateShutdownDescendants } from '../../daemon/sessions/terminal-descendant-shutdown'

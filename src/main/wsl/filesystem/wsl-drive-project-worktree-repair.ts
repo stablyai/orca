@@ -6,14 +6,14 @@
  * named worktree's `.git` file and its `worktrees/<id>/gitdir`; it never deletes.
  */
 import { join, win32 } from 'node:path'
-import { toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
-import type { Project } from '../../../shared/project/project-types'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
+import type { Project } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   gitTooOldForWorktreeRepair,
   type WslWorktreeRepairBlockedRecord,
   type WslWorktreeRepairResult
-} from '../../../shared/wsl-move/wsl-worktree-repair-types'
+} from '#shared/wsl-move/wsl-worktree-repair-types'
 import {
   checkWorktreeFolder,
   type WorktreeFolderCheck
@@ -29,7 +29,7 @@ import type { DistroFolderAnswer } from './wsl-drive-unc-mounts'
 
 export type WslDriveProjectRepairDeps = Pick<WslDriveProjectDeps, 'runWindowsGit'> & {
   getProjects: () => readonly Pick<Project, 'id' | 'sourceRepoIds'>[]
-  getRepos: () => readonly Pick<Repo, 'id' | 'path'>[]
+  getRepos: () => readonly Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId'>[]
   /** Each record under `<commonDir>/worktrees`: its folder (`entry`) and its `gitdir` link. */
   readWorktreeRecords?: (commonDir: string) => Promise<{ entry: string; link: string }[]>
   /** Whether a worktree folder is there, and the `gitdir:` link in its `.git` file. */

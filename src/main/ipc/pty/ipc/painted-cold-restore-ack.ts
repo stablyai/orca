@@ -1,7 +1,7 @@
 import type {
   PaintedRestoreAck,
   PaintedRestorePane
-} from '../../../../shared/terminal/replay/painted-restore-ack'
+} from '#shared/terminal/replay/painted-restore-ack'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 
 function isPane(value: unknown): value is PaintedRestorePane {

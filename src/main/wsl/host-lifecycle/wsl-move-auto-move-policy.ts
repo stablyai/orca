@@ -92,6 +92,15 @@ export function wslMoveAutoMovesBucket(bucket: number | null): boolean {
   )
 }
 
+/** Whether a policy downloaded this run, not the launch, is what leaves this install out. */
+export function wslMoveAutoMoveNarrowedPast(bucket: number | null): boolean {
+  return (
+    liveCap !== null &&
+    wslMoveAutoMovesBridgeProjects(atLaunch, bucket) &&
+    !wslMoveAutoMovesBridgeProjects(liveCap, bucket)
+  )
+}
+
 /** The percent this run allows after any live narrowing: 0 is off (or unconfirmed), 100 everyone. */
 export function wslMoveAutoMoveEffectivePercent(): number {
   return confirmed ? Math.min(percentOf(atLaunch), liveCap ?? 100) : 0
