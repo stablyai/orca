@@ -18,6 +18,8 @@ export type BotSkillProjectView = {
 export type BotOwnSkillsView = {
   /** What Open folder shows: skills/, or for an older bot with none there, the agent folder its skills are in. */
   skillsDir: string
+  /** `skillsDir` isn't there yet: the bot's first chat makes it. */
+  skillsDirMissing?: true
   /** One per real folder (`folder` tells two skills of one name apart), with each agent folder that
    *  loads it: empty when something else holds both of its names, absent (unknown) from an earlier
    *  development build. */

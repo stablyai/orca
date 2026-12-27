@@ -726,7 +726,9 @@
       "harnessSwitched": "Passé de {{from}} à {{to}}",
       "changedFromCli": "Modifié depuis la ligne de commande · {{when}}",
       "changedInChat": "Modifié dans ce chat · {{when}}",
-      "changedAt": "Modifié · {{when}}"
+      "changedAt": "Modifié · {{when}}",
+      "botOfflineSkillsInWsl": "Skills non chargées depuis des projets WSL hors ligne : {{projects}}. Pour les utiliser, copiez leurs dossiers de skills dans les skills propres à {{bot}} dans ses paramètres sur l’ordinateur.",
+      "botOfflineSkillsOnDrive": "Skills non chargées depuis des projets hors ligne sur un lecteur Windows : {{projects}}. Consultez chaque projet dans la barre latérale sur l’ordinateur pour savoir comment l’ouvrir, puis démarrez un nouveau chat."
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -10286,7 +10288,9 @@
         "pushesOnHost": "{{name}} pousse du code depuis {{host}} avec son identifiant git."
       },
       "connection": {
+        "removeLastNote": "Plus personne ne pourra solliciter le bot sur GitHub et ses accès GitHub seront retirés. Seul le propriétaire peut rétablir GitHub.",
         "removeNote": "Les personnes ne peuvent plus lui demander sur GitHub, et sa liste de personnes GitHub est vidée. L’app Orca reste installée.",
+        "removeOrgNote": "Les personnes de {{org}} ne pourront plus solliciter le bot sur GitHub et ses accès GitHub y seront retirés. L’app Orca y reste installée.",
         "removeConfirm": "Retirer",
         "finishSetup": "Terminer la configuration",
         "refresh": "Actualiser",
@@ -10758,6 +10762,9 @@
     "antigravityMultipleSignInRequests": "Antigravity a lancé plus d’une demande de connexion Google.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d’une stratégie d’organisation non valide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
+    "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
+    "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",
     "gitAmInProgress": "Terminez ou abandonnez le git am en cours avant de commiter.",
     "noMergeInProgress": "Aucune fusion n’est en cours.",
     "googleSignInNetwork": "Orca n’a pas pu joindre Google depuis cet ordinateur. Vérifiez votre VPN, votre proxy ou l’inspection HTTPS, puis réessayez.",

@@ -6558,41 +6558,10 @@
             "rateLimitResetsUnsupportedAntigravity_other": "可重置 {{count}} 次 · 在 Antigravity 中领取",
             "rateLimitResetsUnsupportedWsl_one": "可重置 {{count}} 次 · 暂不支持 WSL",
             "rateLimitResetsAvailable_one": "可重置 {{count}} 次",
-            "resetClaudeLimitTitle": "重置 Claude 限额？",
-            "claudeUseSingleKindTooltip": "使用 {{count}} 次{{kind}}中的 1 次",
-            "claudeResetKindSessionTitle": "5 小时重置",
-            "claudeResetKindWeeklyTitle": "每周重置",
-            "claudeResetKindFableTitle": "Fable 重置",
-            "claudeResetKindFullTitle": "完全重置",
-            "claudeResetKindSession_one": "5 小时重置",
-            "claudeResetKindSession_other": "5 小时重置",
-            "claudeResetKindWeekly_one": "每周重置",
-            "claudeResetKindWeekly_other": "每周重置",
-            "claudeResetKindFable_one": "Fable 重置",
-            "claudeResetKindFable_other": "Fable 重置",
-            "claudeResetKindFull_one": "完全重置",
-            "claudeResetKindFull_other": "完全重置",
-            "claudeResetEffectSession": "立即恢复其 5 小时限额",
-            "claudeResetEffectWeekly": "立即恢复其每周限额",
-            "claudeResetEffectFable": "将 Fable 已消耗的额度退还至每周限额",
-            "claudeResetEffectFull": "立即恢复其 5 小时和每周限额",
-            "claudeResetOptionLeft": "剩余 {{count}} 次",
-            "claudeResetOptionLeftUntil": "剩余 {{count}} 次 · 有效期至 {{date}}",
-            "claudeConfirmHostReset": "这将为 {{host}} 上的 {{account}} 消耗 1 次{{kind}}，并{{effect}}。",
-            "claudeConfirmHostResetCount": "这将为 {{host}} 上的 {{account}} 消耗 {{count}} 次{{kind}}中的 1 次，并{{effect}}。",
-            "claudeConfirmAccountReset": "这将为 {{account}} 消耗 1 次{{kind}}，并{{effect}}。",
-            "claudeConfirmAccountResetCount": "这将为 {{account}} 消耗 {{count}} 次{{kind}}中的 1 次，并{{effect}}。",
-            "claudeConfirmActiveReset": "这将为当前账户消耗 1 次{{kind}}，并{{effect}}。",
-            "claudeConfirmActiveResetCount": "这将为当前账户消耗 {{count}} 次{{kind}}中的 1 次，并{{effect}}。",
             "staleCodexSessions_one": "{{count}} 个 Codex 会话仍在使用旧账户。",
             "resetMinuteSuffix": "分钟",
             "resetHourSuffix": "小时",
             "resetDaySuffix": "天",
-            "claudeRetryResetTooltip": "重置未完成，重试不会再消耗一次重置",
-            "claudeUseMultiKindTooltip_one": "使用 {{count}} 次重置中的 1 次",
-            "claudeUseMultiKindTooltip_other": "使用 {{count}} 次重置中的 1 次",
-            "claudeLimitResetsAvailable_one": "可重置 {{count}} 次",
-            "claudeLimitResetsAvailable_other": "可重置 {{count}} 次",
             "mistralVibeUsageMenu": "Mistral Vibe 用量"
           },
           "StatusBarUsageEmptyCta": {
@@ -7882,6 +7851,7 @@
           "incomplete": "安装未完成"
         },
         "managedRemoval": {
+          "hostOwns": "此技能现由 {{distro}} 主机管理。请在该主机上移除。",
           "removed": "已移除 {{removed}} 个",
           "removedPreserved_other": "已移除 {{removed}} 个 · 已保留 {{count}} 个已修改的技能",
           "removedPreserved_one": "已移除 {{removed}} 个 · 保留了 {{count}} 个已修改的技能。"
@@ -22431,6 +22401,7 @@
         "uploadTooLarge": "{{name}} 太大（上限 {{limit}}）",
         "uploadMissing": "找不到 {{name}}",
         "uploadUnreadable": "无法读取 {{name}}",
+        "uploadWslOffline": "无法附加 {{name}}：Orca 不再从 Windows 打开它在 {{distro}} 中的项目。请先将文件复制到 Windows 文件夹。",
         "uploadOldHost": "{{host}} 无法接收文件。请更新该主机上的 Orca。",
         "uploadMoreNotAttached": "另有 {{count}} 个文件未附加",
         "botCount_one": "{{count}} 个 bot",
@@ -23103,6 +23074,7 @@
         "unresolved": "无法在此工作区中解析 {{value0}}",
         "folderUnavailable": "这台计算机无法打开文件夹 {{value0}}",
         "orcaBrowserFailed": "无法在 Orca 浏览器中打开 {{value0}}",
+        "movedProjectFile": "无法在此处打开 {{file}}：{{project}} 已移至 {{distro}}。请从那里的项目中打开该文件。",
         "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那里找不到它。"
       },
       "contextUsage": {
@@ -27992,6 +27964,9 @@
     }
   },
   "rendererRecovery": {
+    "restart": "重启 Orca",
+    "restartDetail": "如果重试后仍未解决问题，请重启 Orca。重启会关闭所有 Orca 窗口。",
+    "restartFailed": "Orca 无法重启。请重试，或退出 Orca 后重新打开。",
     "reload": "重新加载",
     "copyCommands": "复制命令",
     "quit": "退出",
@@ -28699,7 +28674,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "在 Windows 上共享聊天记录时，Orca 无法安全地重启 Codex。请再次尝试“重启”，或使用所选账号打开新的 Codex 窗格。",
+      "sharedWindowsHistory": "Orca 无法使用所选账号安全地重启 Codex。请再次尝试“重启”，或打开新的 Codex 窗格。",
       "title": "已切换 Codex 账户",
       "keepOld": "保留旧账户",
       "cancel": "取消",
@@ -31280,7 +31255,9 @@
       "listDevicesFailed": "无法列出模拟器设备",
       "noDevices": "未找到模拟器设备。请在 Xcode 中添加 iOS 模拟器，或在 Android Studio 中添加 Android 虚拟设备",
       "startFailed": "无法启动模拟器。请确保已配置好 Xcode（iOS）或 Android Studio（Android），然后尝试其他设备",
-      "shutdownFailed": "无法关闭模拟器。请重试，或通过模拟器管理器停止它"
+      "shutdownFailed": "无法关闭模拟器。请重试，或通过模拟器管理器停止它",
+      "retry": "重试",
+      "loading": "加载中…"
     },
     "settings": {
       "availabilityCheckFailed": "无法检查模拟器可用性"
@@ -31298,9 +31275,7 @@
       "missing": "保存的设备已不在此计算机上。请选择其他设备",
       "unavailable": "保存的设备运行时不可用。请选择其他设备或安装其运行时",
       "askPrompt": "选择要打开的设备",
-      "firstUse": "选择第一台设备。Orca 会记住在此计算机上成功选择的设备",
-      "missingOnServer": "已保存的设备已不在 {{host}} 上，请选择其他设备",
-      "firstUseOnServer": "首次使用时，请选择一台设备。Orca 会记住你在 {{host}} 上成功连接的设备"
+      "missingOnServer": "已保存的设备已不在 {{host}} 上，请选择其他设备"
     },
     "menu": {
       "chooseDevice": "选择模拟器设备…"
@@ -34171,7 +34146,9 @@
         "description": "{{repos}} · 已以 @{{login}} 身份登录",
         "unlinked": "使用 GitHub 登录以关联你的 GitHub 账户",
         "notInstalled": "已以 @{{login}} 身份登录。请在允许它工作的仓库上安装 Orca 应用",
+        "removeLastNote": "大家将无法再在 GitHub 上向它提问，它的 GitHub 人员名单也会被清空。只有所有者能重新添加 GitHub。",
         "removeNote": "大家将无法再在 GitHub 上向它提问，它的 GitHub 人员名单也会被清空。Orca 应用不会被卸载",
+        "removeOrgNote": "{{org}} 中的人将无法再在 GitHub 上向它提问，它在该处的 GitHub 人员名单也会被清空。Orca 应用不会从该处卸载。",
         "removeConfirm": "移除",
         "finishSetup": "完成设置",
         "orgDescription": "{{repos}} · 已以 @{{login}} 身份登录",
@@ -35203,6 +35180,7 @@
         "installedBy": "由 {{name}} 安装",
         "yourDefaultHere": "你在此服务器的默认对象：{{name}}",
         "removeSharedNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。你的账户仍与 {{server}} 保持连接；如果没有其他电脑使用此连接，可前往“设置 › Discord”断开连接。",
+        "removeTeammateNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。",
         "removeLastNote": "{{server}} 中的用户将无法再向 {{name}} 提问，此处为其设置的 Discord 用户和身份组也会被清除。Orca 会断开 {{server}} 与你的账户的连接；如果仍有其他 Orca 账户在使用该服务器，Orca 会留在服务器中。",
         "removeConfirm": "移除",
         "disconnectRetryHint": "{{error}} 你可以前往“设置 › Discord”重试断开与 {{server}} 的连接。",
