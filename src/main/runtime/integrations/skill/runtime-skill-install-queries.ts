@@ -69,9 +69,10 @@ export class RuntimeSkillInstallQueries extends RuntimeSkillInstallCommands {
     // Overlap independent receipt walk and workspace resolution; fleet resolution may require an SSH scan round trip.
     const [installs, worktrees] = await Promise.all([
       listManagedSkillInstalls(join(this.userDataPath(), 'skill-installs'), {
-        // Listing is no user start: reading a stopped distro's files would boot it.
+        // Listing is no user start: reading a stopped distro's files would boot it. By path alone,
+        // since a skill on a Windows drive is read without its project's distro.
         uncheckedReceipt: async (receipt) => {
-          const blocked = await blockedWslDistroForPath(receipt.canonicalPath, receipt.wslDistro)
+          const blocked = await blockedWslDistroForPath(receipt.canonicalPath)
           return blocked
             ? { distro: blocked.distro, stopped: blocked.state === 'stopped' }
             : undefined
