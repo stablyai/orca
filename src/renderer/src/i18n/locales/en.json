@@ -33165,7 +33165,10 @@
     "download": {
       "progress": {
         "title": "Downloading {{name}}…",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "elapsed": "{{duration}} elapsed",
+        "noData": "No data for {{duration}}",
+        "remaining": "~{{duration}} remaining"
       }
     }
   },
