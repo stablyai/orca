@@ -32,6 +32,20 @@ it('reads what a terminal printed last after it ended, and only newer lines from
   })
 })
 
+it('keeps output without a final newline when zsh draws its next prompt', async () => {
+  const mark = `\x1b[1m\x1b[7m%\x1b[27m\x1b[1m\x1b[0m${' '.repeat(79)}\r \r`
+  const prompt = `${mark}\r\x1b[0m\x1b[J% \x1b[K`
+  const { runtime, handle } = await terminalThatPrinted(`{"id":7}${prompt}`)
+  runtime.parts.ingestion.onPtyData('pty-1', `echo done\r\r\ndone\r\n${prompt}`, 2)
+
+  expect((await runtime.parts.queries.readTerminal(handle)).tail).toEqual([
+    '{"id":7}',
+    '% echo done',
+    'done',
+    '%'
+  ])
+})
+
 it('says when an ended terminal no longer has the lines a cursor asks for', async () => {
   const lines = Array.from({ length: 300 }, (_, index) => `line ${index}\r\n`)
   const { runtime, handle } = await terminalThatPrinted(lines.join(''))

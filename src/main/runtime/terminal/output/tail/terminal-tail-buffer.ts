@@ -8,6 +8,7 @@ import {
 } from './terminal-line-ring'
 import {
   applyTerminalLineControls,
+  breakZshUnfinishedLines,
   consumeTerminalTailCompleteSegments,
   isDefaultTailCursor,
   retainPartialLineBlanks,
@@ -67,6 +68,19 @@ export function appendNormalizedToTailBuffer(
     boundedPreviousPartialLine.length > 0
       ? `${boundedPreviousPartialLine}${normalizedChunk}`
       : normalizedChunk
+  if (!previousRedrawCursor || previousRedrawCursor.column === boundedPreviousPartialLine.length) {
+    const brokenChunk = breakZshUnfinishedLines(combinedChunk)
+    if (brokenChunk !== combinedChunk) {
+      return appendNormalizedToTailBuffer(
+        targetLines,
+        '',
+        brokenChunk,
+        null,
+        normalizedHasVerticalControl,
+        owner
+      )
+    }
+  }
   const hasVerticalControl =
     normalizedHasVerticalControl ?? containsTerminalVerticalLineControl(combinedChunk)
   if (previousRedrawCursor || hasVerticalControl) {

@@ -149,6 +149,20 @@ function isTrailingEraseToLineEnd(value: string, escIndex: number): boolean {
   return false
 }
 
+// zsh marks output without a final newline with `%` (`#` for root), then pads until it wraps to a new row.
+const ZSH_UNFINISHED_LINE_MARK = /[%#] {9,}\r \r/g
+
+/** Turns zsh's mark into the line break it makes on screen, so the prompt does not overwrite the output. */
+export function breakZshUnfinishedLines(text: string): string {
+  if (!text.includes(' \r \r')) {
+    return text
+  }
+  return text.replace(ZSH_UNFINISHED_LINE_MARK, (mark, offset: number) => {
+    const line = text.slice(text.lastIndexOf('\n', offset) + 1, offset)
+    return applyTerminalLineControls(line).cursorColumn > 0 ? '\n' : mark
+  })
+}
+
 export function applyTerminalLineControls(line: string): {
   text: string
   cursorColumn: number

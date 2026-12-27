@@ -194,6 +194,11 @@ export function normalizeTerminalChunk(
         parts.push(combined.slice(textStart, index))
       }
       carriageReturnPending = true
+      // zsh's unfinished-line mark ends in `\r \r`; the tail recognizes it only whole.
+      if (index === textStart + 1 && parts?.at(-1) === ' ' && parts.at(-2) === '\r') {
+        parts.push('\r')
+        carriageReturnPending = false
+      }
       textStart = index + 1
       continue
     }
