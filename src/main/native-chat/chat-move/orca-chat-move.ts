@@ -112,15 +112,13 @@ export async function moveOrcaChat(
       return refused('not-loaded')
     }
   }
-  const wasOpen = sessionIds.some((id) => host.hasSession(id) || host.tabs.isSessionTabVisible(id))
+  // The caller reopens the selected session's tab, so a sibling still loaded doesn't hide its close.
+  const selectedOpen = (): boolean =>
+    host.hasSession(sessionId) || host.tabs.isSessionTabVisible(sessionId)
+  const wasOpen = selectedOpen()
   // A refusal after the stop says so, so the caller can put the chat's tab back.
   const refusedAfterStop = (reason: OrcaChatMoveRefusal): OrcaChatMoveResult =>
-    refused(
-      reason,
-      wasOpen && !sessionIds.some((id) => host.hasSession(id) || host.tabs.isSessionTabVisible(id))
-        ? true
-        : undefined
-    )
+    refused(reason, wasOpen && !selectedOpen() ? true : undefined)
   for (let attempt = 0; attempt < (closeOpen ? STOP_ATTEMPTS : 1); attempt++) {
     if (closeOpen) {
       const stopped = await stopIdleChat(runtime, host, chat.records)
