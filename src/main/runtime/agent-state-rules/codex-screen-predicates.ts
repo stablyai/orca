@@ -9,8 +9,10 @@ const CODEX_HEADER_LINES = 6
 const CODEX_COMPOSER_PROMPT_RE = /^[\u203A\u00BB] /
 // Sent prompts, menu choices and shell mode start like the composer, so only the lowest such row is live.
 const CODEX_PROMPT_ROW_RE = /^(?:\s*[\u203A\u00BB]|!(?:\s|$))/
-// Codex indents everything it draws below its composer; answers, pagers and input views start in column 0.
+// Below its composer Codex draws only its border and indented rows; answers, pagers and input views start in column 0.
 const CODEX_COLUMN_ZERO_TEXT_RE = /^\S/
+// 0.174 and later rule off the composer when the terminal reports no background color.
+const CODEX_COMPOSER_BORDER_RE = /^\u2500+\s*$/
 const LOWERCASE_PLACEHOLDERS = new Set(
   Array.from(CODEX_STOCK_PLACEHOLDERS, (placeholder) => placeholder.toLowerCase())
 )
@@ -58,7 +60,7 @@ export function findCodexReadyComposerRow(screen: string): number | null {
   if (
     composer === -1 ||
     !isEmptyComposerRow(lines[composer]) ||
-    lines.slice(composer + 1).some((line) => CODEX_COLUMN_ZERO_TEXT_RE.test(line)) ||
+    rowsBelowComposer(lines, composer).some((line) => CODEX_COLUMN_ZERO_TEXT_RE.test(line)) ||
     hasBusyStatusRowAbove(lines, composer)
   ) {
     return null
@@ -72,9 +74,21 @@ function isEmptyComposerRow(row: string): boolean {
   return CODEX_COMPOSER_PROMPT_RE.test(row) && LOWERCASE_PLACEHOLDERS.has(row.slice(2).trimEnd())
 }
 
+function isComposerBorder(row: string | undefined): boolean {
+  return row !== undefined && CODEX_COMPOSER_BORDER_RE.test(row)
+}
+
+function rowsBelowComposer(lines: readonly string[], composer: number): readonly string[] {
+  return lines.slice(composer + (isComposerBorder(lines[composer + 1]) ? 2 : 1))
+}
+
+function rowsAboveComposer(lines: readonly string[], composer: number): readonly string[] {
+  return lines.slice(0, isComposerBorder(lines[composer - 1]) ? composer - 1 : composer)
+}
+
 // Earlier answers can quote the busy marker; inspect only the adjacent status row.
 function hasBusyStatusRowAbove(lines: readonly string[], composer: number): boolean {
-  const above = lines.slice(0, composer).filter((line) => line.trim() !== '')
+  const above = rowsAboveComposer(lines, composer).filter((line) => line.trim() !== '')
   const row = above.at(-1)?.trimStart().startsWith(CODEX_STATUS_TIP_PREFIX)
     ? above.at(-2)
     : above.at(-1)

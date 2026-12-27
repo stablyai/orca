@@ -124,6 +124,13 @@ const CODEX_OLD_EMPTY_COMPOSER = CODEX_EMPTY_COMPOSER.replace(
   'Ask Codex to do anything',
   'Explain this codebase'
 )
+// 0.180 paints these borders when the terminal reports no background color.
+const CODEX_BORDER = '─'.repeat(120)
+const CODEX_BORDERED_EMPTY_COMPOSER = `${CODEX_HEADER}${CODEX_BORDER}\r\n› Ask Codex to do anything\r\n${CODEX_BORDER}\r\n  GPT-6.1-Sol medium · ~/scratch\x1b[5;3H`
+const CODEX_BORDERED_BUSY_COMPOSER = CODEX_BORDERED_EMPTY_COMPOSER.replace(
+  CODEX_HEADER,
+  `${CODEX_HEADER}• Working (3s • esc to interrupt)\r\n\r\n`
+).replace('[5;', '[7;')
 const CODEX_DRAFT_UNDER_SENT_PLACEHOLDER = `${CODEX_HEADER}› Explain this codebase\r\n\r\n› do not deploy unless${CODEX_FOOTER.replace('5;', '6;')}23H`
 const CODEX_PLAN_MENU = `${CODEX_HEADER}  Implement this plan?
 
@@ -199,7 +206,8 @@ it.each([
   { shown: 'unsent draft at Ultra effort', screen: CODEX_ULTRA_DRAFT },
   { shown: 'draft under a sent stock prompt', screen: CODEX_DRAFT_UNDER_SENT_PLACEHOLDER },
   { shown: 'transcript view', screen: CODEX_TRANSCRIPT_VIEW },
-  { shown: 'text entry under a sent stock prompt', screen: CODEX_TEXT_ENTRY_VIEW }
+  { shown: 'text entry under a sent stock prompt', screen: CODEX_TEXT_ENTRY_VIEW },
+  { shown: 'bordered composer of a running turn', screen: CODEX_BORDERED_BUSY_COMPOSER }
 ])(
   'types no mail into the $shown of a Codex restored as done, and delivers at its empty composer',
   async ({ screen }) => {
@@ -222,6 +230,7 @@ it.each([
 it.each([
   { shown: 'its empty composer at Ultra effort', screen: CODEX_ULTRA_EMPTY_COMPOSER },
   { shown: 'an empty composer with an older placeholder', screen: CODEX_OLD_EMPTY_COMPOSER },
+  { shown: 'an empty composer between borders', screen: CODEX_BORDERED_EMPTY_COMPOSER },
   { shown: 'no screen until it repaints', screen: null, repainted: CODEX_EMPTY_COMPOSER }
 ])('delivers to a Codex restored as done that shows $shown', async ({ screen, repainted }) => {
   const { db, write, message } = await codexReattached('done', screen, repainted)
