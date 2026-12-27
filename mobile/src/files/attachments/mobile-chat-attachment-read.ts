@@ -119,7 +119,7 @@ async function attachmentRuntime(
     throw new Error('Connection changed. Retry to reopen the attachment.')
   }
   if (!reply.ok) {
-    throw new AttachmentContentError(READ_REFUSED)
+    throw new Error(READ_REFUSED)
   }
   const host = hostStatusProbe.interpret(reply)
   if (
