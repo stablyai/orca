@@ -44,6 +44,7 @@ export function mergeClaudeSyncedCopies(
             ...newest,
             providers: [...new Set(copies.flatMap((copy) => copy.providers))],
             rootPaths: [...new Set(copies.flatMap((copy) => copy.rootPaths ?? [copy.rootPath]))],
+            skillFolders: copies.flatMap((copy) => copy.skillFolders ?? []),
             copies: copies.map(({ id, directoryPath, skillFilePath, updatedAt }) => ({
               id,
               directoryPath,

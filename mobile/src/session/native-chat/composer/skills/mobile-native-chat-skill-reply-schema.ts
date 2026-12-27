@@ -20,7 +20,8 @@ const compactSkillRowSchema = z.looseObject({
   pluginName: salvagedOptional('pluginName', z.string()),
   rootIndex: salvagedOptional('rootIndex', z.number().int().nonnegative()),
   skillFilePath: z.string(),
-  directoryPath: salvagedOptional('directoryPath', z.string())
+  directoryPath: salvagedOptional('directoryPath', z.string()),
+  invocationName: salvagedOptional('invocationName', z.string())
 })
 
 const legacySkillRowSchema = z.looseObject({
@@ -33,6 +34,10 @@ const legacySkillRowSchema = z.looseObject({
   pluginName: salvagedOptional('pluginName', z.string()),
   rootPath: z.string(),
   rootPaths: z.array(z.string()).optional(),
+  skillFolders: salvagedOptional(
+    'skillFolders',
+    z.array(z.looseObject({ rootPath: z.string(), name: z.string() }))
+  ),
   directoryPath: z.string(),
   skillFilePath: z.string(),
   installed: z.boolean(),
