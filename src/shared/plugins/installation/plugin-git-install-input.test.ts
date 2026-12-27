@@ -87,7 +87,8 @@ describe('parsePluginGitInstallInput', () => {
     expect(refOf('?tab=readme-ov-file#readme')).toBe('')
     expect(refOf('?tab=MIT-1-ov-file#MIT-1-ov-file')).toBe('')
     expect(refOf('?tab=readme-ov-file#v1.2.0')).toBe('v1.2.0')
-    expect(refOf('#readme')).toBe('readme')
+    // What the CLI passes for `--ref`, which must never be dropped.
+    expect(refOf('#release-ov-file')).toBe('release-ov-file')
   })
 
   it('refuses SCP sources the lockfile cannot record', () => {

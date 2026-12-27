@@ -84,12 +84,13 @@ export function parsePluginGitInstallInput(input: string): PluginGitInstallInput
   return { ok: true, url: parsed.url, ref }
 }
 
-/** GitHub's own anchors for a repository page's file tabs (README, license), which name no version. */
+const GITHUB_FILE_TAB =
+  /^https:\/\/(?:www\.)?github\.com\/[^?]*\?(?:.*&)?tab=([\w.-]+-ov-file)(?:&|$)/i
+
+/** The anchor GitHub adds with a file tab, `?tab=readme-ov-file#readme`, which names no version. */
 function isGitHubFileTabAnchor(pageUrl: string, fragment: string): boolean {
-  return (
-    fragment.endsWith('-ov-file') ||
-    (fragment === 'readme' && /[?&]tab=readme-ov-file(?:&|$)/.test(pageUrl))
-  )
+  const tab = GITHUB_FILE_TAB.exec(pageUrl)?.[1]
+  return tab !== undefined && (fragment === tab || `${fragment}-ov-file` === tab)
 }
 
 function parseUrlInput(
