@@ -12,6 +12,7 @@ const WriteSchema = z.object({
 /**
  * A tab that stores cells as Sheets documents: RAW is kept as sent, typed numbers lose their spelling,
  * `'` keeps text, null is skipped. Plain text cells keep all they get, the undocumented worst case for `'`.
+ * An append inserts its rows right after the first table, above everything below the first blank row.
  */
 function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
   const typed = (cell: Cell, stored = ''): string => {
@@ -55,8 +56,12 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
         }
       }
       const raw = new URL(write.url).searchParams.get('valueInputOption') === 'RAW'
-      const updatedRange = `People!A${rows.length + 1}`
-      rows.push(
+      const blank = rows.findIndex((row) => row.length === 0)
+      const end = blank === -1 ? rows.length : blank
+      const updatedRange = `People!A${end + 1}`
+      rows.splice(
+        end,
+        0,
         ...(values ?? []).map((row) => row.map((cell) => (raw ? String(cell) : typed(cell))))
       )
       return parsed(read({ updates: { updatedRange } }))
@@ -71,10 +76,7 @@ it.each(['007', '1234567890123456789', 1234567890123456, '1.10', '+15551234567',
   'updates one row on every run for the number-like key %s instead of adding duplicates',
   async (key) => {
     for (const plainText of [false, true]) {
-      const rows = [
-        ['ID', 'Hours'],
-        ['old', '0']
-      ]
+      const rows = [['ID', 'Hours'], ['old', '0'], [], ['below', '0']]
       const api = sheetApi(rows, plainText)
       for (const hours of [1, 2, 3]) {
         await upsertSheet(api, {
@@ -83,16 +85,20 @@ it.each(['007', '1234567890123456789', 1234567890123456, '1.10', '+15551234567',
           values: [
             ['7', hours],
             [key, hours],
-            ['old', hours]
+            ['old', hours],
+            ['below', hours]
           ]
         })
+        const stored = String(hours)
+        expect(rows).toEqual([
+          ['ID', 'Hours'],
+          ['old', stored],
+          ['7', stored],
+          [String(key), stored],
+          [],
+          ['below', stored]
+        ])
       }
-      expect(rows).toEqual([
-        ['ID', 'Hours'],
-        ['old', '3'],
-        ['7', '3'],
-        [String(key), '3']
-      ])
     }
   }
 )

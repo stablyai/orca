@@ -224,6 +224,21 @@ async function appendRows(
   return answer.updates?.updatedRange
 }
 
+type RangeUpdate = { range: string; values: Cell[][] }
+
+async function updateRanges(api: GoogleApi, sheet: Spreadsheet, data: RangeUpdate[]) {
+  await api.send(
+    'sheets',
+    {
+      method: 'POST',
+      url: `${SHEETS}/${encodeURIComponent(sheet.spreadsheetId)}/values:batchUpdate`,
+      json: { valueInputOption: 'USER_ENTERED', data }
+    },
+    parseGoogleJson(z.object({}).passthrough())
+  )
+  return data.map((update) => update.range)
+}
+
 export async function appendSheet(api: GoogleApi, args: ValuesWrite): Promise<SheetsWriteView> {
   const sheet = await getSpreadsheet(api, args.ref)
   const values = cellsForInput(args.values, args.formulas === true)
@@ -269,7 +284,7 @@ export async function upsertSheet(
     }
     existing.set(key, i)
   }
-  const updates: { range: string; values: Cell[][] }[] = []
+  const updates: RangeUpdate[] = []
   const additions: Cell[][] = []
   const newKeyRows: Cell[][] = []
   let keepsKeyText = false
@@ -288,37 +303,28 @@ export async function upsertSheet(
       values: cellsForInput([row.with(keyIndex, null)], formulas)
     })
   }
-  const done = `Updated ${updates.length}, added ${additions.length}`
-  const newRows = cellsForInput(additions, formulas)
-  if (keepsKeyText) {
-    // RAW keeps the keys as text in every column format; an apostrophe could show in a Plain text one.
-    const added = await appendRows(api, sheet, tab, newKeyRows, 'RAW')
-    if (!added) {
-      throw new GoogleToolError('Google answered in a shape Orca does not understand.')
-    }
-    const { row, column } = splitA1(added)
-    updates.push({
-      range: `${quotedTab(tab)}!${columnLetters(column)}${row}`,
-      values: newRows
-    })
-  }
   const ranges: string[] = []
+  // Matched rows go first: an append can insert above rows that sit below a blank one.
   if (updates.length > 0) {
-    await api.send(
-      'sheets',
-      {
-        method: 'POST',
-        url: `${SHEETS}/${encodeURIComponent(sheet.spreadsheetId)}/values:batchUpdate`,
-        json: { valueInputOption: 'USER_ENTERED', data: updates }
-      },
-      parseGoogleJson(z.object({}).passthrough())
-    )
-    ranges.push(...updates.map((update) => update.range))
+    ranges.push(...(await updateRanges(api, sheet, updates)))
   }
-  if (newRows.length > 0 && !keepsKeyText) {
-    ranges.push((await appendRows(api, sheet, tab, newRows)) ?? quotedTab(tab))
+  if (additions.length > 0) {
+    const newRows = cellsForInput(additions, formulas)
+    // RAW keeps the keys as text in every column format; an apostrophe could show in a Plain text one.
+    const added = keepsKeyText
+      ? await appendRows(api, sheet, tab, newKeyRows, 'RAW')
+      : await appendRows(api, sheet, tab, newRows)
+    if (keepsKeyText) {
+      if (!added) {
+        throw new GoogleToolError('Google answered in a shape Orca does not understand.')
+      }
+      const { row, column } = splitA1(added)
+      const range = `${quotedTab(tab)}!${columnLetters(column)}${row}`
+      await updateRanges(api, sheet, [{ range, values: newRows }])
+    }
+    ranges.push(added ?? quotedTab(tab))
   }
-  return written(api, sheet, done, ranges)
+  return written(api, sheet, `Updated ${updates.length}, added ${additions.length}`, ranges)
 }
 
 const sameRow = (row: Cell[], header: string[]) =>
