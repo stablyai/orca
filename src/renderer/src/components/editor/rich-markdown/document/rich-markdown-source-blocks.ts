@@ -14,7 +14,7 @@ type SourceDocument = { source: string; leading: string; blocks: SourceBlock[] }
 type SourceContext = {
   codec: RichMarkdownEditorCodec
   htmlSuperscriptLinks: boolean
-  serialize: (document: ProseMirrorNode) => string
+  serialize: (document: ProseMirrorNode, forCopy?: boolean) => string
   baseline?: SourceDocument
 }
 

@@ -4,7 +4,11 @@ import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { reopensAsShown } from '../schema/rich-markdown-paragraph'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
-import { contentWithoutUrlEscapes, unescapeBareUrls } from './rich-markdown-bare-urls'
+import {
+  contentWithoutUrlEscapes,
+  unescapeBareUrls,
+  writeAutolinksBare
+} from './rich-markdown-bare-urls'
 import { prepareMarkdownCodeSpans } from './rich-markdown-code-spans'
 
 const MAX_LITERAL_BLOCK_CODE_UNITS = 50_000
@@ -25,6 +29,9 @@ function withoutOptionalEscapes(markdown: string): string {
   )
 }
 
+// A backslash needs no escape before a character that Markdown cannot escape.
+const REDUNDANT_BACKSLASH_ESCAPE = /\\\\(?=[^\n!-/:-@[-`{-~])/g
+
 const OPTIONAL_UNESCAPES = [
   withoutOptionalEscapes,
   ...['~', '`', '*'].map(
@@ -37,7 +44,7 @@ export function preserveLiteralMarkdownSource(
   editor: Editor,
   codec: RichMarkdownEditorCodec,
   htmlSuperscriptLinks: boolean
-): (document: ProseMirrorNode) => string {
+): (document: ProseMirrorNode, forCopy?: boolean) => string {
   const manager = editor.markdown!
   const render = manager.renderNodeToMarkdown.bind(manager)
   const cache = new WeakMap<ProseMirrorNode, { markdown: string; result: string }>()
@@ -57,11 +64,14 @@ export function preserveLiteralMarkdownSource(
   }
 
   let literalUrls = false
+  let copying = false
   // Depends on @tiptap/markdown's private per-text-node encoder; recheck on upgrade.
   const encode: (text: string, node: JSONContent, parent?: JSONContent) => string =
     manager['encodeTextForMarkdown'].bind(manager)
   manager['encodeTextForMarkdown'] = (text: string, node: JSONContent, parent?: JSONContent) => {
-    const encoded = encode(text, node, parent)
+    const markdown = encode(text, node, parent)
+    const encoded =
+      copying && markdown !== text ? markdown.replace(REDUNDANT_BACKSLASH_ESCAPE, '\\') : markdown
     return literalUrls ? unescapeBareUrls(encoded, node, parent) : encoded
   }
 
@@ -122,8 +132,11 @@ export function preserveLiteralMarkdownSource(
     return result
   }
 
-  const serialize = (document: ProseMirrorNode): string => {
+  const serializeDocument = (document: ProseMirrorNode): string => {
     const json = document.toJSON()
+    if (copying) {
+      writeAutolinksBare(json)
+    }
     prepareMarkdownCodeSpans(json)
     const markdown = manager.serialize(json)
     if (!/\\[_[\]~`*]/.test(markdown)) {
@@ -141,6 +154,14 @@ export function preserveLiteralMarkdownSource(
       return manager.serialize(json)
     } finally {
       blocks = undefined
+    }
+  }
+  const serialize = (document: ProseMirrorNode, forCopy = false): string => {
+    copying = forCopy
+    try {
+      return serializeDocument(document)
+    } finally {
+      copying = false
     }
   }
   editor.getMarkdown = () => serialize(getRichMarkdownSerializationDocument(editor))

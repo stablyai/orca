@@ -61,8 +61,14 @@ it.each([
   ['later numbered items', '5. a1\n6. a2\n7. a3', 'a2', 'a3', '6. a2\n7. a3'],
   ['tasks', '- [ ] a1\n- [x] a2\n- [ ] a3', 'a1', 'a2', '- [ ] a1\n- [x] a2'],
   ['nested items', '- a1\n  - b1\n  - b2\n- a2', 'b1', 'b2', '- b1\n- b2'],
-  ['nested to outer items', '- a1\n  - b1\n  - b2\n- a2', 'b1', 'a2', '- \n  - b1\n  - b2\n- a2']
-])('copies %s as Markdown source', (_name, content, first, last, expected) => {
+  ['nested to outer items', '- a1\n  - b1\n  - b2\n- a2', 'b1', 'a2', '- \n  - b1\n  - b2\n- a2'],
+  ['a bare URL', 'See https://a.b/c_d?x=1&y=2 for "https://a.b/e".', 'See', '".'],
+  ['a URL before CJK prose', '**看** https://a.b/c_d。然后', '看', '然后'],
+  ['an email address', '**Mail** user@host.com now', 'Mail', 'now'],
+  ['a path beside code', 'Log C:\\Users\\my_dir\\x.log `C:\\\\a` end', 'Log', 'end'],
+  ['a link glued to text', '[https://a.b/c](https://a.b/c)def x', 'https', 'x'],
+  ['a link shown as code', '[`https://a.b/c`](https://a.b/c) x', 'https', 'x']
+])('copies %s as Markdown source', (_name, content, first, last, expected = content) => {
   openEditor(content)
   editor.commands.setTextSelection({ from: positionOf(first), to: positionOf(last) + last.length })
   expect(copiedText()).toBe(expected)

@@ -1,6 +1,7 @@
 import type { JSONContent } from '@tiptap/core'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
+import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
+import { isGfmAutolinkText } from '../links/rich-markdown-link-mark'
 
 // A bare url up to an unmatched parenthesis or trailing punctuation, and the underscores right after it. GitHub links
 // `www.` only in lowercase and after a space, `*`, `_`, `~` or `(`.
@@ -43,6 +44,37 @@ export function unescapeBareUrls(encoded: string, node: JSONContent, parent?: JS
       })
     )
     .join('')
+}
+
+function textBeside(node: JSONContent | undefined): string {
+  // Any other inline node may touch the url.
+  return node?.type === 'hardBreak' ? '\n' : (node?.text ?? (node ? '-' : ''))
+}
+
+/** Drops a link mark where the bare text links to the same target. */
+export function writeAutolinksBare(node: JSONContent): void {
+  node.content?.forEach((child, index, siblings) => {
+    writeAutolinksBare(child)
+    const { text, marks } = child
+    const attrs = marks?.find(({ type }) => type === 'link')?.attrs
+    if (
+      !attrs ||
+      attrs.title ||
+      !text ||
+      !['', 'http://', 'mailto:'].some((prefix) => attrs.href === prefix + text) ||
+      !isGfmAutolinkText(text) ||
+      marks?.some(({ type }) => type === 'code') ||
+      /[\w.+-]$/.test(textBeside(siblings[index - 1]))
+    ) {
+      return
+    }
+    const line = text + textBeside(siblings[index + 1]) + textBeside(siblings[index + 2])
+    const end = findProseUrlEnd(line)
+    const run = end === -1 ? line : line.slice(0, end)
+    if (run.startsWith(text) && /^[)"'.,;:!?]*$/.test(run.slice(text.length))) {
+      child.marks = marks?.filter(({ type }) => type !== 'link')
+    }
+  })
 }
 
 /** What a block says, apart from what an escape in a bare url adds: its backslash, and a different link around it. */

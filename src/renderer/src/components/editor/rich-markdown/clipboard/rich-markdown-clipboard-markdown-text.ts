@@ -47,7 +47,10 @@ export function getRichMarkdownSliceSource(
   } else {
     source = closeOpenStart(source, sourceDepth, slice.openStart, $from)
   }
-  const text = context.serialize(topNodeType.create(null, source)).replace(/^\n+/, '').trimEnd()
+  const text = context
+    .serialize(topNodeType.create(null, source), true)
+    .replace(/^\n+/, '')
+    .trimEnd()
   rememberRichMarkdownCopy(
     text,
     slice.content.textBetween(0, slice.content.size, '\n\n', (node) =>
