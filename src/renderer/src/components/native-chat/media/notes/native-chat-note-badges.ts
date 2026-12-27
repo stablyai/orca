@@ -17,8 +17,8 @@ const ROUNDS = 60
 
 /** Places every number so none covers another: a pin's above right of its tip, a box's on its
  *  corner, and those that would touch pushed apart. The same for the viewer and the picture the
- *  agent gets, where `unit` scales the numbers. None goes further than `overhang` past the picture's edge: about
- *  as far as one at the very edge does by itself, so it stays in the window. */
+ *  agent gets, where `unit` scales the numbers. None goes further than `overhang` past the edge of
+ *  the picture: about as far as one at the very edge does by itself, so it stays in the window. */
 export function layOutNativeChatNoteBadges(
   notes: readonly Pick<NativeChatMediaNote, 'id' | 'number' | 'mark'>[],
   size: { width: number; height: number },
@@ -42,8 +42,10 @@ export function layOutNativeChatNoteBadges(
   const homes = badges.map(({ x, y }) => ({ x, y }))
   for (let round = 0, touching = true; touching && round < ROUNDS; round += 1) {
     touching = false
-    badges.forEach((a, index) => {
-      for (const [ahead, b] of badges.slice(index + 1).entries()) {
+    for (let index = 0; index < badges.length; index += 1) {
+      const a = badges[index]!
+      for (let next = index + 1; next < badges.length; next += 1) {
+        const b = badges[next]!
         const roomX = (a.width + b.width) / 2 + 2 * unit
         const roomY = (NATIVE_CHAT_NOTE_BADGE_HEIGHT + 2) * unit
         const dx = (b.x - a.x) / roomX
@@ -52,7 +54,7 @@ export function layOutNativeChatNoteBadges(
         if (distance < 0.99) {
           touching = true
           // Numbers on one very spot have no direction of their own: each pair takes another.
-          const angle = distance < 0.01 ? index + ahead * 2.4 : Math.atan2(dy, dx)
+          const angle = distance < 0.01 ? index + (next - index - 1) * 2.4 : Math.atan2(dy, dx)
           const push = (1 - distance) / 2
           a.x -= Math.cos(angle) * push * roomX
           a.y -= Math.sin(angle) * push * roomY
@@ -62,7 +64,7 @@ export function layOutNativeChatNoteBadges(
           keepInside(b)
         }
       }
-    })
+    }
   }
   return badges.map((badge, index) => {
     const home = homes[index]!
