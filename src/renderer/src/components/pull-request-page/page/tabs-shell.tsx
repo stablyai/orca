@@ -17,7 +17,7 @@ import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
 } from '../../../../../shared/github/work-items/work-item-types'
-import { pullRequestFileTotal } from '../../../../../shared/github/pull-requests/pull-request-file-total'
+import { pullRequestFileTotal } from '#shared/github/pull-requests/pull-request-file-total'
 import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'

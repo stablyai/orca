@@ -1,6 +1,6 @@
 import { GITHUB_BODY_MEDIA_TYPE, githubBodyImageUrls } from '../../attachments/body-image-urls'
 import type { GitHubPRFile } from '../../../../shared/github/pull-requests/pull-request-types'
-import { MAX_LISTED_PR_FILES } from '../../../../shared/github/pull-requests/pull-request-file-total'
+import { MAX_LISTED_PR_FILES } from '#shared/github/pull-requests/pull-request-file-total'
 import type { PRFileViewedStatesResult } from './pull-request-detail-context'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {

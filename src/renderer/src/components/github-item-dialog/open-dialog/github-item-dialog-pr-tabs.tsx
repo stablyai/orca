@@ -13,7 +13,7 @@ import { canUseGitHubRepoContext } from '@/lib/work-items/github/github-source-r
 import { useTranslate } from '@/i18n/use-translate'
 import type { PRComment } from '../../../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import { pullRequestFileTotal } from '../../../../../shared/github/pull-requests/pull-request-file-total'
+import { pullRequestFileTotal } from '#shared/github/pull-requests/pull-request-file-total'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
