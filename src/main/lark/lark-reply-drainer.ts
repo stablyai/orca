@@ -13,7 +13,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
-import { larkReplyAccount } from './lark-message-text'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkOutboxRetry } from './lark-outbox-retry'
 import { larkRequests, notePagedAnswers } from './lark-own-answers'
 import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
@@ -223,6 +223,12 @@ export class LarkReplyDrainer {
         claimed,
         requests: larkRequests(row, deliveryIds)
       })
+      const containerId = parseLarkConversationExternalId(externalId)?.containerId
+      const thread = stateStore.findThread(appId, { threadId: containerId })
+      // The group refuses topics, so plain replies under the question carry the chat on.
+      if (thread?.unopened && this.deps.replyInThreadDisabled.has(`${appId}:${thread.chatId}`)) {
+        stateStore.upsertThread({ ...thread, unopened: undefined })
+      }
       return markdown !== null
     } finally {
       claimed?.release()
