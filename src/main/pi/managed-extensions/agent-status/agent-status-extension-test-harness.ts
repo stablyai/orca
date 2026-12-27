@@ -97,6 +97,8 @@ function transpileExtensionSource(source: string): string {
   return output
 }
 
+type HookAnswer = { ok: boolean; headers?: Headers }
+
 export function createAgentStatusExtensionHarness(args: {
   kind: 'pi' | 'omp' | 'prime-agent'
   extensionSources?: string[]
@@ -109,14 +111,32 @@ export function createAgentStatusExtensionHarness(args: {
   readFileSync?: (path: string, encoding: string) => string
   statSync?: (path: string) => { mtimeMs: number; size: number; ino: number }
   curlExitCode?: number | null
-  fetchImpl?: (...params: Parameters<typeof fetch>) => Promise<unknown>
+  fetchImpl?: (...params: Parameters<typeof fetch>) => Promise<HookAnswer>
   seedEventBus?: (bus: EventEmitter) => void
   // OMP hands extensions its package exports as `pi.pi`.
   ompModule?: unknown
   // Pi versions before 0.84 shared one event bus across registrations.
   sharedEventBus?: boolean
 }): AgentStatusExtensionHarness {
-  const fetchMock = vi.fn(args.fetchImpl ?? (async () => ({ ok: true })))
+  const fetchMock = vi.fn(args.fetchImpl ?? (async (): Promise<HookAnswer> => ({ ok: true })))
+  // The extension posts over a plain socket; each post is read and answered here as a fetch call.
+  const connectMock = (port: number, hostname: string) => {
+    const socket = new EventEmitter()
+    const write = (request: string): void => {
+      const [head = '', body = ''] = request.split('\r\n\r\n')
+      const [requestLine = '', ...headerLines] = head.split('\r\n')
+      const [method, pathname] = requestLine.split(' ')
+      const headers = Object.fromEntries(headerLines.map((line) => line.split(': ')))
+      void fetchMock(`http://${hostname}:${port}${pathname}`, { method, headers, body }).then(
+        ({ ok, headers: answered }) => {
+          const lines = [...(answered ?? [])].map(([name, value]) => `${name}: ${value}\r\n`)
+          socket.emit('data', Buffer.from(`HTTP/1.1 ${ok ? 200 : 500}\r\n${lines.join('')}\r\n`))
+        },
+        (error) => socket.emit('error', error)
+      )
+    }
+    return Object.assign(socket, { write, destroy: () => {} })
+  }
 
   const spawnedChildren: FakeCurlChild[] = []
   const spawnMock = vi.fn(() => {
@@ -174,6 +194,9 @@ export function createAgentStatusExtensionHarness(args: {
     if (specifier === 'child_process') {
       return { spawn: spawnMock }
     }
+    if (specifier === 'node:net') {
+      return { connect: connectMock }
+    }
     throw new Error(`unexpected require(${specifier})`)
   })
 
@@ -202,7 +225,6 @@ export function createAgentStatusExtensionHarness(args: {
     exports: module.exports,
     require: requireMock,
     process: processMock,
-    fetch: fetchMock,
     console: { warn: vi.fn(), error: vi.fn(), log: vi.fn() },
     Promise,
     Buffer,

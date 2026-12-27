@@ -112,7 +112,8 @@ export async function removeRegisteredLocalWorktree(
       worktree: registeredWorktree,
       deleteBranch,
       localOptions: localWorktreeGitOptions,
-      acquireWatcherRemoval: (path) => context.runtime.acquireFileWatcherRemoval(path),
+      acquireWatcherRemoval: (path) =>
+        context.runtime.parts.commands.acquireFileWatcherRemoval(path),
       teardown: () =>
         stopPtysForDestructiveWorktreeRemoval(context.runtime, args.worktreeId, {
           allowUnverifiedStop: args.allowUnverifiedPtyStop
@@ -126,7 +127,7 @@ export async function removeRegisteredLocalWorktree(
       removedMeta?.pushTarget
     )
     await purgeRemoved(true)
-    context.runtime.publishWorktreeRemovalChange(repoId)
+    context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId)
     return { ...result, ...archiveHookOutcome }
   }
   const { refreshed: refreshedRegisteredWorktree, guard, removeLinkedPaths } = prepared
@@ -137,7 +138,7 @@ export async function removeRegisteredLocalWorktree(
   )
   const prepare = async (): Promise<RemoveWorktreeResult> => {
     const removalGate = await withWorktreeRemoveStageSpan('watcher_gate', 'local', async () =>
-      context.runtime.acquireFileWatcherRemoval(canonicalWorktreePath)
+      context.runtime.parts.commands.acquireFileWatcherRemoval(canonicalWorktreePath)
     )
     let accepted = false
     try {
@@ -208,7 +209,8 @@ export async function removeRegisteredLocalWorktree(
             localWorktreeGitOptions,
             registeredWorktree: refreshedRegisteredWorktree,
             deleteBranch,
-            closeWatcher: (path) => context.runtime.closeFileWatchersForRemoval(path),
+            closeWatcher: (path) =>
+              context.runtime.parts.commands.closeFileWatchersForRemoval(path),
             signal: checkoutDeleteSignal,
             onTrashed,
             ...guard.markerOptions
@@ -225,7 +227,7 @@ export async function removeRegisteredLocalWorktree(
               repo.path,
               canonicalWorktreePath,
               localWorktreeGitOptions,
-              (path) => context.runtime.closeFileWatchersForRemoval(path),
+              (path) => context.runtime.parts.commands.closeFileWatchersForRemoval(path),
               checkoutDeleteSignal,
               guard.markerOptions,
               onTrashed
@@ -269,7 +271,7 @@ export async function removeRegisteredLocalWorktree(
       })
     if (!background) {
       const { result } = await finish()
-      context.runtime.publishWorktreeRemovalChange(repoId)
+      context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId)
       return { ...result, ...archiveHookOutcome }
     }
     // After acceptance, deletion must survive request cancellation; other views observe the host's removing marker.
@@ -295,7 +297,7 @@ export async function removeRegisteredLocalWorktree(
         }
         return { ...result, ...archiveHookOutcome }
       },
-      publish: () => context.runtime.publishWorktreeRemovalChange(repoId),
+      publish: () => context.runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId),
       admissionFailed: () => removalGate.finish(false)
     })
     await backgroundRemoval.waitForWorktreeRemovalAcceptance(args.worktreeId)

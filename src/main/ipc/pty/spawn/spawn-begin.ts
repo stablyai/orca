@@ -1,6 +1,6 @@
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { PtySpawnOperationState } from './spawn-operation-state'
-import type { AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneResult } from './spawn-types'
 import {
   resolveEarlyPaneKey,
   resolveEarlyPaneSpawnReservationKey
@@ -75,7 +75,7 @@ export async function beginPtySpawn(
     paneKey &&
     args.sessionId
   ) {
-    const replacement = ctx.deps.runtime?.pendingPaneReplacement?.(
+    const replacement = ctx.deps.runtime?.parts.restarts.pendingPaneReplacement(
       args.worktreeId,
       paneKey,
       args.sessionId

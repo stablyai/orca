@@ -16,7 +16,7 @@ import {
   noteWslMoveStayedWorkspace,
   registerWslMoveStayedWorkspacesHandler
 } from './wsl-move-stayed-workspaces-handler'
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 const HOST_CALL_TIMEOUT_MS = 15_000
 
@@ -91,7 +91,7 @@ export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntim
   const following = followStayingWorkspaces({
     handOver: (listing) =>
       handOverStayingWorkspaces(
-        { ...ports, overlay: runtime.remoteServerLayouts.partitions.overlay },
+        { ...ports, overlay: runtime.parts.layout.remoteServerLayouts.partitions.overlay },
         listing
       ),
     askHost: async (environmentId, repoId) =>

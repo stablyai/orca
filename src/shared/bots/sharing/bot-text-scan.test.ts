@@ -41,6 +41,24 @@ describe('secret lines left out of bot text', () => {
     expect(text).toMatch(/Timezone is Eastern\.$/)
   })
 
+  it('reads acronym-prefixed names as words, and leaves plural acronyms whole', () => {
+    const secrets = [
+      'JWTToken: a',
+      'DBPassword=b',
+      'HTTPCookie=c',
+      'DBPin: d',
+      'APIKey: e',
+      'My APIkey is e',
+      'PINs: 12',
+      'PASSWORDs: f'
+    ]
+    const prose = ['Key APIs: billing', 'Two CLIs: gh and jq', 'HTMLParser: v2']
+    expect(redactBotText([...secrets, ...prose].join('\n'))).toEqual({
+      text: [...secrets.map(() => BOT_TEXT_LEFT_OUT), ...prose].join('\n'),
+      leftOut: 8
+    })
+  })
+
   it('leaves out a key block whole, to the end when it never ends', () => {
     const block = [
       'Before.',
@@ -92,6 +110,8 @@ describe('flags on bot text', () => {
       ['secret', 2]
     ])
     expect(kindsOn('MCP at https://mcp.example.com/mcp?api%5fkey=abcd')).toEqual([['secret', 2]])
+    expect(kindsOn('MCP at https://mcp.example.com/mcp?JWTToken=abc123')).toEqual([['secret', 2]])
+    expect(kindsOn('MCP at https://mcp.example.com/mcp?APIkey=abc123')).toEqual([['secret', 2]])
   })
 
   // Joined at run time, so no secret scanner takes this file for a leak.
@@ -226,6 +246,10 @@ describe('flags on bot text', () => {
     }
     expect(kindsOn('curl https://api.example.com/items -d "hello@example.com"')).toEqual([])
     expect(kindsOn('curl https://api.example.com/items -F name=release')).toEqual([])
+  })
+
+  it('treats an @-prefixed curl --data-raw body as literal text', () => {
+    expect(scanBotText('curl --data-raw @notes.txt https://example.com')).toEqual([])
   })
 
   it('flags control, bidi and zero-width characters, not tabs or a CRLF', () => {

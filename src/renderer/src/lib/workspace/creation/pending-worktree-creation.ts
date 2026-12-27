@@ -64,6 +64,7 @@ export type WorktreeCreationRequest = {
     recipeId: string
     projectId: string
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
+    approvedRecipeHash?: string
   }
   // Capture local/runtime progress routing at submit so focus changes cannot alter Retry behavior.
   worktreeCreateProgressMode?: WorktreeCreationProgressMode
@@ -353,12 +354,11 @@ export function getCreationProgressLabel(
     )
   }
   if (entry.phase === 'provisioning-vm') {
-    if (entry.environmentCheck?.status === 'failed') {
-      return t('auto.lib.pendingWorktreeCreation.vmChecksFailed', 'Environment checks failed')
-    }
-    return entry.environmentCheck
-      ? t('auto.lib.pendingWorktreeCreation.checkingVmEnvironment', 'Checking VM environment…')
-      : t('auto.lib.pendingWorktreeCreation.provisioningVm', 'Provisioning VM…')
+    return entry.environmentCheck?.status === 'failed'
+      ? t('auto.lib.pendingWorktreeCreation.vmChecksFailed', 'Environment checks failed')
+      : entry.environmentCheck
+        ? t('auto.lib.pendingWorktreeCreation.checkingVmEnvironment', 'Checking VM environment…')
+        : t('auto.lib.pendingWorktreeCreation.provisioningVm', 'Provisioning VM…')
   }
   if (entry.indeterminate) {
     return t('auto.lib.pendingWorktreeCreation.settingUpWorkspace', 'Setting up your workspace…')

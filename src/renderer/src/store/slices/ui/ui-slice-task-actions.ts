@@ -87,7 +87,7 @@ export function createUiTaskActions(set: AppStoreSet, get: AppStoreGet): Partial
     newWorkspaceDraft: null,
     openTaskPage: (requested = {}, options = {}) => {
       if (!isMainWindow()) {
-        routeAppViewToMainWindow({ view: 'tasks' })
+        routeAppViewToMainWindow({ view: 'tasks', taskTarget: requested })
         return
       }
       // Every open of a GitHub item is the user's act, even of the item already shown.

@@ -11,10 +11,10 @@ import { appendRequests } from './google-docs-markdown'
 import { createDocReplacementPreview } from './google-docs-replacement-preview'
 import { commentsInBudget, openComments } from './google-docs-comments'
 import {
+  bodyCommentTexts,
   documentTexts,
   DocumentSchema,
   findQuote,
-  quoteWithBreaks,
   renderDocument,
   VERTICAL_TAB,
   type GoogleDocument
@@ -225,8 +225,7 @@ export async function replaceInDoc(
     }
     const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
     const { count, found } = await preview.find(pair.old)
-    const withBreaks = quoteWithBreaks(pair.old)
-    const breaks = withBreaks !== pair.old && (await preview.find(withBreaks)).count > 0
+    const breaks = await preview.spansBreak(pair.old)
     if (breaks && (count === 0 || !args.all)) {
       problems.push(spansBreak)
     } else if (count === 0) {
@@ -289,8 +288,7 @@ export async function commentOnDoc(
     )
     return written(api, doc, 'Commented on the doc')
   }
-  const texts = documentTexts(doc).filter((text) => text.body)
-  const found = findQuote(texts, args.on)
+  const found = findQuote(bodyCommentTexts(doc), args.on)
   const [only] = found
   if (!only || found.length > 1) {
     throw new GoogleToolError(

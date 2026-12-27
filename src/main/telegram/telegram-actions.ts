@@ -9,6 +9,7 @@ import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { handleTelegramRead } from './telegram-action-read-download'
+import { telegramHearingNote, telegramTriggerRef } from './telegram-message-triggers'
 import { telegramConnectorOn } from './telegram-switch'
 import {
   formatTelegramChatRef,
@@ -236,6 +237,8 @@ function resolveTarget(
 
 export const telegramChatActions: LocalChatActions = {
   source: 'telegram',
+  triggerRef: telegramTriggerRef,
+  hearingNote: telegramHearingNote,
   async places(bot) {
     return botTelegramBots(bot).map((tb) => ({
       source: 'telegram',

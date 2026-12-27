@@ -2,6 +2,7 @@
 
 import { AGENT_SESSION_RESTART_CONTINUATION_MESSAGE } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { noteQuestionEdge } from '../../db/messages/question-edges'
 import { isWorkerRestartResumeOpen } from '../../db/worker-dispatch/worker-restart-resume'
 import type { TerminalWorkerRestartResumeDeps } from './restart-resume-holds'
 
@@ -41,6 +42,10 @@ export async function continueResumedWorker(
     if (!sent) {
       throw new Error('restart_resume_continue_not_taken')
     }
+    if (sent === 'unobserved') {
+      // No turn may follow whose end would decide a question held for this worker.
+      noteQuestionEdge({ kind: 'dispatch', id: worker.dispatchId })
+    }
   } catch (error) {
     console.warn('[orchestration] continuing a resumed terminal worker failed', {
       dispatchId: worker.dispatchId,
@@ -48,6 +53,7 @@ export async function continueResumedWorker(
     })
     // Its agent is alive in the rebound terminal: the coordinator hears it rests, and mail continues it.
     await deps.reportResting(worker.paneKey).catch(() => undefined)
+    noteQuestionEdge({ kind: 'dispatch', id: worker.dispatchId })
   }
 }
 

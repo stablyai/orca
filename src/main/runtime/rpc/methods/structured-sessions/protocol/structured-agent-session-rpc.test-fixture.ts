@@ -151,11 +151,6 @@ export function dispatcher(
 ): RpcDispatcher {
   reset(runtimeCalls)
   Object.assign(runtimeCalls, {
-    // Switch-on layout-write methods answer through the runtime; no frames here.
-    answerLayoutWrite: vi.fn(async (request: () => Promise<object>) => ({
-      ...(await request()),
-      frameSeq: 0
-    })),
     getStructuredAgentSessionCreateSupport: vi.fn(async () => ({ supported: true })),
     structuredAgentSessionLaunchSeedOptions: vi.fn(() => undefined),
     openAgentSessionRecordStore: vi.fn(async () => ({})),
@@ -185,7 +180,6 @@ export function dispatcher(
     removeCapturedStructuredSessionSavedTabs: vi.fn(),
     chatTabPerson: vi.fn(() => 'owner' as const),
     chatTabPeople: vi.fn(() => ['owner' as const]),
-    closeChatTabs: vi.fn(async () => ({ hostList: true })),
     publishStructuredAgentSessionTab: vi.fn<OrcaRuntimeService['publishStructuredAgentSessionTab']>(
       async (input) => input.capture?.({ tableId: null, presentation: { raw: null, saved: [] } })
     )
@@ -201,6 +195,16 @@ export function dispatcher(
     cleanupSubscription: vi.fn(),
     cleanupSubscriptionsByPrefix: vi.fn(),
     bots: { list: () => [] },
+    parts: {
+      // Switch-on layout-write methods answer through the layout part; no frames here.
+      layout: {
+        answerLayoutWrite: async (request: () => Promise<object>) => ({
+          ...(await request()),
+          frameSeq: 0
+        })
+      },
+      tabClose: { closeChatTabs: async () => ({ hostList: true }) }
+    },
     ...runtimeCalls,
     ...runtimeOverrides
   }
