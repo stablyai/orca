@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'

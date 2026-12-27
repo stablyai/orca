@@ -1,6 +1,6 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { isAntigravityComposerRule } from '../../../../shared/terminal/input/antigravity-composer'
+import { isAntigravityComposerRule } from '#shared/terminal/input/antigravity-composer'
 
 const ANTIGRAVITY_CARET_RE = /^>(?:\s|$)/
 const ANTIGRAVITY_CARET_TEXT_RE = /^>\s+\S/

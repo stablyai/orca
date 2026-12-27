@@ -25,12 +25,15 @@ export function listDistroWorktreeMoveNotices(
             kind: 'not-given-back',
             migrationId,
             distro,
-            worktrees: worktrees.map(({ oldPath, targetPath, branch, hasNewFolder }) => ({
-              path: oldPath,
-              targetPath,
-              branch,
-              hasNewFolder: hasNewFolder === true
-            }))
+            worktrees: worktrees.map(
+              ({ oldPath, targetPath, branch, hasNewFolder, branchIsBack }) => ({
+                path: oldPath,
+                targetPath,
+                branch,
+                hasNewFolder: hasNewFolder === true,
+                ...(branchIsBack && { branchIsBack })
+              })
+            )
           }
         : {
             kind: 'moved',

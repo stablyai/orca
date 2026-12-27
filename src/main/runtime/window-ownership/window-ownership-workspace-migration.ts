@@ -4,7 +4,7 @@ import {
   remappedItemHolders,
   remapWindowPayload,
   type WindowItemRemap
-} from '../../../shared/window-ownership/window-claim-workspace-migration'
+} from '#shared/window-ownership/window-claim-workspace-migration'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
   claimItemIdentity,
@@ -13,11 +13,11 @@ import {
   type ClaimItemIdentity,
   type WindowClaims,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { EMPTY_VIEW, type WindowOwnershipState } from './window-ownership-state'
 

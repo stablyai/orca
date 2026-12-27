@@ -8,7 +8,7 @@ import type {
   OrcadManagedRollbackResult,
   OrcadManagedRuntimeStatus,
   OrcadManagedStopResult
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 
 export type ManagedServerActions = {
   /** `terminalCensus: false` reports terminals as uncounted instead of asking the server. */
