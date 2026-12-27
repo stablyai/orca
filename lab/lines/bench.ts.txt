@@ -1,0 +1,50 @@
+import { Session } from './src/main/daemon/sessions/session'
+const [mode, kind] = process.argv.slice(-2)
+const E = '\x1b'
+const line: Record<string, (i: number) => string> = {
+  seq: (i) => `${1000000 + i}\r\n`,
+  logs: (i) => `${E}[3${(i % 6) + 1}m${i % 9 ? 'PASS' : 'WARN'}${E}[0m src/main/task-${i % 200}.ts ${E}[36m${(i % 200) * 7}${E}[0m ms\r\n`,
+  marks: (i) => `${i} caf e\u0301 ${E}]8;;https://example.org/${i % 50}\x07docs${E}]8;;\x07 done\r\n`
+}
+const rows = mode === 'mem' ? 6000 : 440000
+let text = ''
+for (let i = 0; i < rows; i++) text += line[kind](i)
+const chunks: string[] = []
+for (let i = 0; i < text.length; i += 1000) chunks.push(text.slice(i, i + 1000))
+const g = globalThis as any
+const all: unknown[] = []
+let seen = 0
+const make = () => {
+  let cb: (s: string) => void = () => {}
+  const sub: any = { pid: 99999999, write() {}, resize() {}, kill() {}, forceKill() {}, signal() {}, onData(f: any) { cb = f }, onExit() {}, pause() {}, resume() {}, dispose() {}, getForegroundProcess: () => null }
+  const s: any = new Session({ sessionId: `s${all.length}`, cols: 120, rows: 40, scrollback: 5000, subprocess: sub, shellReadySupported: false } as any)
+  all.push(s)
+  if (mode === 'cpu') s.attachClient?.({ onData: (d: string) => { seen += d.length }, onExit() {} })
+  return (d: string) => cb(d)
+}
+const used = () => {
+  for (let i = 0; i < 4; i++) g.Bun ? g.Bun.gc(true) : g.gc()
+  const m = process.memoryUsage()
+  return [m.rss, m.heapUsed + m.external]
+}
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+void (async () => {
+  if (mode === 'mem') {
+    const fill = async () => { const feed = make(); for (const c of chunks) feed(c); await wait(0) }
+    await fill()
+    const a = used()
+    for (let i = 0; i < 200; i++) await fill()
+    await wait(200)
+    const b = used()
+    console.log(JSON.stringify({ rss: (b[0] - a[0]) / 1048576, heap: (b[1] - a[1]) / 1048576, count: all.length - 1 }))
+  } else {
+    const feed = make()
+    const pass = async () => { let k = 0; for (const c of chunks) { feed(c); if (++k % 64 === 0) await new Promise((r) => setImmediate(r)) } }
+    for (let i = 0; i < 5; i++) await pass()
+    const c0 = process.cpuUsage()
+    for (let i = 0; i < 6; i++) await pass()
+    const c = process.cpuUsage(c0)
+    console.log(JSON.stringify({ ms: (c.user + c.system) / 1000 / ((6 * text.length) / 1e6), ok: seen > 10 * text.length }))
+  }
+  process.exit(0)
+})()

@@ -1,0 +1,98 @@
+# SCRATCH, never merged: packs the Linux servers of #87558 and its base and tries the harness. Keeps no times.
+name: scratch lines server
+on:
+  push:
+    branches: [nwparker/scratch-lines-server]
+permissions:
+  contents: read
+concurrency: { group: scratch-lines-server, cancel-in-progress: true }
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ORCAD_OMIT_AGENT_BROWSER: '0'
+  BASE: d8f38ced90fac2c55af6ff963c508f3089d3099d
+  F: src/packages/xterm/src/common/buffer/BufferLine.ts
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    env: { TARGET: 'linux-${{ matrix.arch }}-glibc' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, ref: 2a3ab06584a7c3d5d7bb7ca779993651b80b8591 }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Native helpers (same steps as the publish workflow), built once for both
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          git diff --exit-code HEAD
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, path: lab-src, sparse-checkout: lab }
+      - name: Build and pack both servers
+        run: |
+          set -euo pipefail
+          L=$RUNNER_TEMP/lab; mkdir -p "$L" ~/js; export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          git fetch -q --depth=1 origin "$BASE"; [ "$(git diff --name-only "$BASE" HEAD)" = "$F" ]
+          pack() { # pack <name> <runtime>
+            rm -rf out/orca-server; pnpm build:orcad-template --targets "$TARGET"
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$2"
+            mkdir -p "$L/x/$1"; tar xzf out/orca-server/*.tar.gz -C "$L/x/$1" --strip-components=1
+          }
+          for K in base fix; do
+            if [ $K = base ]; then git show "$BASE:$F" > "$F"; else git checkout -q HEAD -- "$F"; fi
+            D=$L/slots/$K; mkdir -p "$D"
+            ORCA_ORCAD_STANDALONE_BUN=1 pack bun standalone-bun; [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+            bun build config/scripts/orcad-distribution/server-bundle/orcad-bun-entry.ts --target=bun --conditions=orca-source --define __ORCA_BUN_AOT__=true --packages=bundle --external node-pty --external electron --external '@parcel/watcher' --external cpu-features --external fsevents --outfile ~/js/bun-$K.js > /dev/null || echo 'plain bundle failed'
+            pack node node
+            nv=$(cat "$L/x/node/orcad/.version"); bv=$(cat "$L/x/bun/orcad/.version")
+            mv "$L/x/node/orcad" "$D/orcad-$nv"; mv "$L/x/node/runtimes" "$D/runtimes"; mv "$L/x/bun/orcad" "$D/orcad-$bv"; test -x "$D/orcad-$bv/orcad"; rm -rf "$L/x"
+            echo "{\"schemaVersion\":1,\"pairs\":[{\"bun\":\"$bv\",\"node\":\"$nv\",\"bunRuntime\":\"1.5.0\"}],\"crashes\":[],\"failed\":null}" > "$D/orcad-runtime-fallback.json"
+            ln -s "$D/orcad-$nv" ~/js/node-$K; ln -s "$D/orcad-$bv" ~/js/slot-bun-$K
+          done
+          git diff --exit-code HEAD
+          mkdir -p lab; cp -r lab-src/lab/cause lab/cause
+          node_modules/.bin/esbuild lab/cause/client-entry.ts --bundle --platform=node --format=cjs --outfile="$L/client.cjs" --log-level=error
+          node lab/cause/agent-text.mjs "$L"; cp lab-src/lab/lines/{server.mjs,judge.py} "$L/"
+          tar -C "$RUNNER_TEMP" --zstd -cf ~/lab.tar.zst lab
+      - uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'server-${{ matrix.arch }}',
+            path: ~/lab.tar.zst,
+            compression-level: 0,
+            retention-days: 14
+          }
+      - name: Which built files set both fields when a line is created
+        run: |
+          node lab-src/lab/lines/built.mjs ~/js
+          cd ~/js; sha256sum slot-bun-*/orcad */bin/orca-terminal-host node-*/daemon-entry.js slot-bun-*/daemon-entry.js; ! cmp -s slot-bun-base/orcad slot-bun-fix/orcad
+          for d in node slot-bun; do cmp $d-base/bin/orca-terminal-host $d-fix/bin/orca-terminal-host; done
+      - name: Trial round
+        timeout-minutes: 25
+        run: |
+          mkdir ~/try; tar -C ~/try --zstd -xf ~/lab.tar.zst; cd ~/try/lab; free -m | sed -n 2p
+          export ARMS=nBase,nSame,nFix,bBase,bSame,bFix ROWS=output50,typingFlood,memory
+          timeout 1400 taskset -c 3 node server.mjs 1 trial.jsonl && code=0 || code=$?
+          python3 -I judge.py --server-shape 1 1 trial.jsonl && shape=0 || shape=$?
+          # Only the memory of the two identical builds is printed, to size the run; nothing else is printed or kept.
+          grep '"op":"memory"' trial.jsonl | grep -v Fix || true
+          rm -f trial.jsonl; [ $code = 0 ] && [ $shape = 0 ]
+      - name: Desktop app
+        if: ${{ always() && matrix.arch == 'x64' }}
+        run: |
+          set -euo pipefail
+          pnpm build:packages; node config/scripts/development/launch/run-electron-vite-targets-in-parallel.mjs --targets=main,renderer
+          node lab-src/lab/lines/built.mjs --one out/renderer out/main
