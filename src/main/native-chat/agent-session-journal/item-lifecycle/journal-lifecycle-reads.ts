@@ -19,6 +19,7 @@ export type JournalOutgrownChildRead = {
 export type JournalOutgrownChild = {
   signedOut: boolean
   usageLimited: boolean
+  limitedTurn?: { turnItemId: string; resetsAt?: number }
   newestTurnCompletedAt: number | undefined
   nextMessage: AgentJournalMessageItem | null
 }

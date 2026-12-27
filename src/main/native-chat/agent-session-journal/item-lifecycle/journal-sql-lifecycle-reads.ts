@@ -127,17 +127,17 @@ export function readJournalDomainLifecycle(
       : newestTurnItem
   // A live process that hit a usage limit keeps its in-memory login; replacing it on the next
   // send lets it pick up a fresh external login (e.g. `agy` in a terminal).
-  const usageLimited = Boolean(
+  const limit =
     limitedTurnItem &&
     readAgentJournalTurnOutcome(readAgentJournalTurn(limitedTurnItem.body)) === 'failure' &&
     db
-      .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_stop_turn
+      .prepare(`SELECT json_extract(payload_json,'$.body.failure.usageLimit.resetsAt') AS resets_at
+        FROM journal_items INDEXED BY journal_items_stop_turn
         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
           AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
           AND json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
         LIMIT 1`)
       .get(...prefix, limitedTurnItem.itemId, launchFence, fence)
-  )
   const next =
     nextClientMessageId === undefined
       ? undefined
@@ -153,7 +153,14 @@ export function readJournalDomainLifecycle(
     kind: 'outgrown-child',
     child: {
       signedOut,
-      usageLimited,
+      usageLimited: !!limit,
+      ...(limit &&
+        limitedTurnItem && {
+          limitedTurn: {
+            turnItemId: limitedTurnItem.itemId,
+            ...(typeof limit.resets_at === 'number' && { resetsAt: limit.resets_at })
+          }
+        }),
       newestTurnCompletedAt: newestTurn?.completedAt,
       nextMessage: body?.kind === 'message' ? body : null
     }

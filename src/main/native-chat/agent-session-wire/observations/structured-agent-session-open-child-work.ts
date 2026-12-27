@@ -26,6 +26,8 @@ type SessionWork = {
   closed: Map<string, ChildLifetime>
 }
 
+export type ChildWorkFilter = 'non-agent' | 'blocks-limit-switch' | 'commands'
+
 export class StructuredAgentSessionOpenChildWork {
   private readonly sessions = new Map<string, SessionWork>()
 
@@ -92,16 +94,21 @@ export class StructuredAgentSessionOpenChildWork {
     this.sessions.delete(sessionId)
   }
 
-  hasOpen(sessionId: string, filter?: 'non-agent'): boolean {
+  hasOpen(sessionId: string, filter?: ChildWorkFilter): boolean {
     const open = this.sessions.get(sessionId)?.open
     if (!open || open.size === 0) {
       return false
     }
-    if (filter !== 'non-agent') {
+    if (!filter) {
       return true
     }
     for (const child of open.values()) {
-      if (!isAgentChildWorkKind(child.kind)) {
+      const command = child.kind === 'command' || child.kind === 'monitor'
+      if (
+        filter === 'commands'
+          ? command
+          : !isAgentChildWorkKind(child.kind) && !(filter === 'blocks-limit-switch' && command)
+      ) {
         return true
       }
     }

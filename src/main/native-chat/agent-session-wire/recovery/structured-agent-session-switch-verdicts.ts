@@ -109,11 +109,14 @@ export function createAccountSwitchVerdicts(
     return true
   }
 
-  const confirmContinued = (id: string, cut: NonNullable<CutRef>) => {
+  const confirmContinued = (id: string, cut: NonNullable<CutRef>, live = false) => {
     const key = cutKeyOf(id, cut)
     const existing = entries.get(key)
     if (existing && existing.verdict !== 'moved') {
-      continued.emit(key, 'turn_started')
+      // A live agent is replaced after admission. Its last stop check knows which commands ran.
+      if (!live) {
+        continued.emit(key, 'turn_started')
+      }
       record(key, existing.sessionId, existing.turnItemId, 'moved')
     }
   }
@@ -126,7 +129,7 @@ export function createAccountSwitchVerdicts(
     const released = new Set<string>()
     for (const key of keys) {
       const entry = key === keepKey ? undefined : entries.get(key)
-      if (entry) {
+      if (entry && entry.verdict !== 'moved') {
         continued.emit(key, result)
       }
       if (entry && entry.verdict === undefined && entry.switched) {
@@ -263,7 +266,7 @@ export function createAccountSwitchVerdicts(
       if (!shown.has(sessionId)) {
         for (const key of keys) {
           const entry = entries.get(key)
-          continued.emit(key, 'not_continued')
+          continued.emit(key, entry?.verdict === 'moved' ? 'turn_started' : 'not_continued')
           if (entry && entry.verdict === undefined) {
             resolveWaiters(entry, 'stays')
           }
@@ -307,6 +310,12 @@ export function createAccountSwitchVerdicts(
       isMoved(id, cut) || entryFor(id, cut)?.switchedAbandoned === true,
     tracking: (id: string, cut: NonNullable<CutRef>) => continued.has(cutKeyOf(id, cut)),
     confirmContinued,
+    replacedAtLimit: (id: string, turnId: string, commandsRunning: boolean) => {
+      const key = byTurn.get(turnKey(id, turnId))
+      if (key !== undefined) {
+        continued.emit(key, 'turn_started', commandsRunning)
+      }
+    },
     releaseSwitched,
     failSwitched,
     releaseSwitchedExcept,

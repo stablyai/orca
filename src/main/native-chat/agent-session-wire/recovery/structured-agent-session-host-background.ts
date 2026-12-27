@@ -115,7 +115,7 @@ export function start(
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
     onReadSuccess: () => conversationDelivery.pendingGoneRunRepairs?.promoteOnReaderSuccess(),
     serialize: context.serialize,
-    agentHasOpenWork: async (id, fence) => {
+    agentHasOpenWork: async (id, fence, quota) => {
       const child = context.sessions.get(id)?.child
       if (
         !child ||
@@ -125,8 +125,7 @@ export function start(
         return false
       }
       const work = retainedStructuredAgentSessionWork(context, id)
-      // Only non-agent background work holds auto-continue when moving away from a spent account.
-      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)()
+      const openNonAgent = () => (work.nonAgentChildWorkOpen ?? work.childWorkOpen)(quota)
       return structuredAgentSessionChildHasOpenWork(
         { ...work, childWorkOpen: openNonAgent },
         await work.currentWork()

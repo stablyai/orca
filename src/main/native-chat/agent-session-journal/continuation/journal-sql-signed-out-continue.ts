@@ -9,6 +9,7 @@ import { commandTurnsByBody } from '../../../../shared/agent-session/requests/st
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostContinueRejectionCause,
+  hostUsageLimitContinueTag,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut,
@@ -100,10 +101,7 @@ function failedContinueOpener(
     fence = state.itemFence(item.itemId) ?? input.fence
   }
   classified ??= { cause: 'signed-out' }
-  const tag =
-    input.origin === 'host'
-      ? /^\d{13}-([0-9a-f]{16})[0-9a-f]{16}$/.exec(input.clientMessageId)?.[1]
-      : undefined
+  const tag = hostUsageLimitContinueTag(input)
   return tag &&
     at !== undefined &&
     (classified.cause === 'signed-out' || input.usageLimitContinuation?.resetFromSwitch === true)

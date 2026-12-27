@@ -86,6 +86,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     | 'publishGenerationEnded'
     | 'subscribers'
   >
+  replacedAtLimit: (id: string, turnId: string, running: boolean) => void
   captureTurnBaseline?: StructuredAgentSessionDeliveryLoopDeps['captureTurnBaseline']
 }) {
   const { deps, sessions, runtimeState } = input
@@ -109,6 +110,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,
+    replacedAtLimit: input.replacedAtLimit,
     stopOutgrownAgent: (id, onlyIf, onEvicted) =>
       input.stopAgent(id, {
         cause: 'evict',

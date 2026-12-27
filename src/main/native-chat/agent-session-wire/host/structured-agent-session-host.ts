@@ -113,6 +113,8 @@ export class StructuredAgentSessionHost {
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       reattachKept: (...args) => this.mutations.reattachKept(...args),
       clientDelivery: this.clientDelivery,
+      replacedAtLimit: (id, turnId, running) =>
+        this.usageLimitContinue.replacedAtLimit(id, turnId, running),
       captureTurnBaseline: this.checkpoints.captureTurnBaseline
     })
     this.startup = createStartupRecovery(deps, this.runtimeState.reconcileLeases, this.runtimeState)

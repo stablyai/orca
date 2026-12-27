@@ -21,6 +21,10 @@ import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import {
+  hostUsageLimitContinueTag,
+  usageLimitContinueTag
+} from './structured-agent-session-usage-limit-chain'
 import { childHasResetLaunchOptions } from '../options/structured-agent-session-launch-reset'
 
 type OutgrownChildReading = Pick<
@@ -142,11 +146,13 @@ export async function retireOutgrownStructuredAgentSessionChild(
     /** Read records only for child endings the lead has not answered. */
     work: StructuredAgentSessionChildWorkReads & {
       childWork: () => readonly AgentChildWorkView[] | undefined
+      commandsRunning?: () => boolean
     }
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     keepChild?: boolean
+    replacedAtLimit?: (id: string, turnId: string, running: boolean) => void
     accountReplaced?: (override?: 'spent') => void
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
@@ -263,13 +269,19 @@ export async function retireOutgrownStructuredAgentSessionChild(
       deps.launchAccountKey,
       deps.launchAuthSwitched
     ))
-  const canDropNonAgentChildWork = switchedSpentAccount && isPersonSend(deps.next)
+  const next = deps.next
+  const continuation = next?.usageLimitContinuation ?? facts.limitedTurn
+  const limitContinue =
+    reason === 'usage-limit' &&
+    continuation !== undefined &&
+    hostUsageLimitContinueTag(next) === usageLimitContinueTag(continuation)
   const unchanged = unchangedStructuredAgentSessionChild(session, child)
   const work = await deps.work.currentWork()
   const childWorkBlocks = () =>
     !switchedSpentAccount
       ? deps.work.childWorkOpen()
-      : !canDropNonAgentChildWork && (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)()
+      : !isPersonSend(next) &&
+        (deps.work.nonAgentChildWorkOpen ?? deps.work.childWorkOpen)(limitContinue)
   const owes = () =>
     structuredAgentSessionChildHasOpenWork(
       { ...deps.work, childWorkOpen: childWorkBlocks },
@@ -282,13 +294,25 @@ export async function retireOutgrownStructuredAgentSessionChild(
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
+  let commandsRunning = false
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(
     sessionId,
     deps,
-    () => unchanged() && !owes(),
+    () => {
+      if (!unchanged() || owes()) {
+        return false
+      }
+      commandsRunning = limitContinue && deps.work.commandsRunning?.() === true
+      return true
+    },
     reason === 'account' || switchedSpentAccount
-      ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
+      ? () => {
+          if (limitContinue && facts.limitedTurn) {
+            deps.replacedAtLimit?.(sessionId, facts.limitedTurn.turnItemId, commandsRunning)
+          }
+          deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
+        }
       : undefined
   )
   return session.child === child ? 'deferred' : 'retired'

@@ -170,6 +170,7 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
         .enum(['person_or_newer_work', 'continue_failed', 'foreground_unknown', 'foreground_other'])
         .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
+      commands_running: z.boolean().optional(),
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()
     })
     .strict()

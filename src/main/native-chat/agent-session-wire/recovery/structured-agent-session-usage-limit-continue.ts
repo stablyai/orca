@@ -282,6 +282,9 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.eligible
     )
 
+  replacedAtLimit = (id: string, turnId: string, commandsRunning: boolean) =>
+    this.deps.accountSwitch?.replacedAtLimit(id, turnId, commandsRunning)
+
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
     this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false
 

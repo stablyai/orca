@@ -30,7 +30,7 @@ type RetirementDeps = Parameters<typeof retireOutgrownStructuredAgentSessionChil
 
 export function retainedStructuredAgentSessionWork(
   source: {
-    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter'>
+    deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'adapter' | 'usageLimitAutoContinue'>
     sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   } & Pick<StructuredAgentSessionClientDelivery, 'readChildWork' | 'childWorkOpen'>,
   id: string,
@@ -43,8 +43,17 @@ export function retainedStructuredAgentSessionWork(
         kind: 'child-work'
       }),
     childWork: () => source.readChildWork(id),
+    commandsRunning: () => source.childWorkOpen(id, 'commands'),
     childWorkOpen: () => source.childWorkOpen(id),
-    nonAgentChildWorkOpen: () => source.childWorkOpen(id, 'non-agent'),
+    nonAgentChildWorkOpen: (atLimit) => {
+      if (atLimit && deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.()) {
+        const provider = deps.store.getRecord(id)?.provider
+        if (provider === 'claude' || provider === 'codex' || provider === 'antigravity') {
+          return source.childWorkOpen(id, 'blocks-limit-switch')
+        }
+      }
+      return source.childWorkOpen(id, 'non-agent')
+    },
     // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>
       deps.adapter.holdsDispatch?.(id) === true ||
@@ -141,6 +150,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
+  replacedAtLimit: (id: string, turnId: string, running: boolean) => void
   stopOutgrownAgent: RetirementDeps['stopAgent']
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
@@ -160,6 +170,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
     let retired = false
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
+      replacedAtLimit: input.replacedAtLimit,
       keepChild: keepChild ?? policy?.keepChild,
       ...account,
       launchAuthRetired: () => {
