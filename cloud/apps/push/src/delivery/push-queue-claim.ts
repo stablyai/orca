@@ -107,10 +107,12 @@ export class PushQueueClaims {
       return null
     }
     const lease = randomUUID()
-    // renew() takes no registration lock, so a late one can revive the lease this claim saw lapse.
+    // renew() takes no registration lock, so a late one can revive the lease this claim saw lapse. Nor
+    // does the previous revision's finish, which can have sent or postponed the row since it was read.
     const [leased] = await tx.query(
-      'UPDATE push_delivery_batches SET lease_token = ?, lease_until = ?, attempts = attempts + 1 WHERE batch_id = ? AND lease_until <= ?',
-      [lease, now + DELIVERY_LEASE_MS, row.batch_id, now]
+      `UPDATE push_delivery_batches SET lease_token = ?, lease_until = ?, attempts = attempts + 1
+      WHERE batch_id = ? AND lease_until <= ? AND state = 'pending' AND due_at <= ?`,
+      [lease, now + DELIVERY_LEASE_MS, row.batch_id, now, now]
     )
     if (Number(leased?.changes ?? 0) === 0) {
       return null

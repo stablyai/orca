@@ -188,6 +188,53 @@ it.skipIf(!durablePushTestDatabaseUrl)(
   }
 )
 
+// The previous revision saves without the registration lock, so it can do so in the middle of a claim.
+async function savedMidClaim(
+  save: (
+    previous: ReturnType<typeof previousRevision>,
+    id: string,
+    lease: string
+  ) => Promise<unknown>
+) {
+  const f = await fixture()
+  await f.store.accept('host', 'phone', notification(1))
+  const slow = (await f.store.claim())!
+  f.advance(DELIVERY_LEASE_MS)
+  const paused = pauseAfter(f.db)
+  const claim = new DurablePushStore(paused.wrapped, f.clock).claim()
+  await paused.atCandidate
+  await save(previousRevision(f.db, f.clock), slow.id, slow.lease)
+  paused.release()
+  return { ...f, claimed: await claim }
+}
+
+it.skipIf(!durablePushTestDatabaseUrl)(
+  'does not send again an alert the previous revision saves as sent mid-claim',
+  async () => {
+    const { db, claimed } = await savedMidClaim((previous, id, lease) =>
+      previous.finishForReceipt(id, lease)
+    )
+    expect(claimed).toBeNull()
+    expect(await db.query('SELECT state, lease_token FROM push_delivery_batches')).toEqual([
+      { state: 'sent', lease_token: null }
+    ])
+  }
+)
+
+it.skipIf(!durablePushTestDatabaseUrl)(
+  'does not send early a retry the previous revision postpones mid-claim',
+  async () => {
+    const { store, advance, claimed } = await savedMidClaim((previous, id, lease) =>
+      previous.postpone(id, lease, 5000)
+    )
+    expect(claimed).toBeNull()
+    advance(4999)
+    expect(await store.claim()).toBeNull()
+    advance(SWEEP_INTERVAL_MS)
+    expect((await store.claim())?.attempts).toBe(2)
+  }
+)
+
 it.skipIf(!durablePushTestDatabaseUrl)(
   'reads few blocks per claim while an old transaction keeps finished rows from being cleaned up',
   async () => {

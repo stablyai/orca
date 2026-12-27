@@ -107,6 +107,12 @@ export function previousRevision(db: PushDatabase, clock: () => number) {
         `UPDATE push_delivery_batches SET state = 'sent', payload_json = '"recipient-hash"', lease_until = 0, lease_token = NULL
         WHERE batch_id = ? AND lease_token = ? AND state = 'pending'`,
         [id, lease]
+      ),
+    postpone: (id: string, lease: string, delayMs: number) =>
+      db.query(
+        `UPDATE push_delivery_batches SET due_at = ?, lease_until = 0, lease_token = NULL
+        WHERE batch_id = ? AND lease_token = ? AND state = 'pending'`,
+        [clock() + delayMs, id, lease]
       )
   }
 }
