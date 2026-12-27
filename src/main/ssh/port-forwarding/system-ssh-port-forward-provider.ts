@@ -1,5 +1,6 @@
 import { StringDecoder } from 'node:string_decoder'
 import { errorMessage } from '#shared/errors/error-message'
+import { isAuthError } from '../connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnection } from '../connection/ssh-connection'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import {
@@ -54,7 +55,8 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
   protected async startOwnLogin(
     conn: SshConnection,
     options: PortForwardStartOptions,
-    buildArgsOptions: SystemSshBuildArgsOptions
+    buildArgsOptions: SystemSshBuildArgsOptions,
+    onLateRefusal = options.onUnexpectedClose
   ): Promise<StartedPortForward> {
     const forward = await startSystemSshPortForwardProcess(
       conn.getTarget(),
@@ -64,7 +66,6 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
       buildArgsOptions
     )
 
-    await forward.waitForStartup()
     // Bound lifetime stderr while retaining its newest failure detail; chatty sshd must not grow memory indefinitely.
     const MAX_STDERR_TAIL_BYTES = 64 * 1024
     let stderr = ''
@@ -76,13 +77,16 @@ export class SystemSshPortForwardProvider implements SshPortForwardProvider {
       }
     }
     forward.process.stderr?.on('data', onStderr)
+    await forward.waitForStartup()
 
     const entry = forwardEntry(options, forward.localPort)
 
     forward.process.once('exit', (code) => {
       forward.process.stderr?.off('data', onStderr)
       stderr += stderrDecoder.end()
-      options.onUnexpectedClose?.(entry, {
+      // A jump host's refusal is not the last line, so read all of it.
+      const report = isAuthError(new Error(stderr)) ? onLateRefusal : options.onUnexpectedClose
+      report?.(entry, {
         kind: 'unexpected-exit',
         detail: systemSshForwardError(code, stderr, forward.localPort).message
       })
@@ -125,7 +129,7 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
       entry: StartedPortForward['entry'],
       reason: PortForwardCloseReason
     ): Promise<void> => {
-      // Hours may have passed, so the master found at the start may be gone or replaced.
+      // The master found at the start may be gone or replaced by now.
       const liveMaster = await findCommandMaster(conn)
       if (closed) {
         return
@@ -150,25 +154,23 @@ export class SharedLoginPortForwardProvider extends SystemSshPortForwardProvider
     try {
       current = await this.startOwnLogin(
         conn,
-        {
-          ...options,
-          onUnexpectedClose: (entry, reason) => {
-            if (closed) {
-              return
-            }
-            replacing = replaceLogin(entry, reason)
-              .catch((error: unknown) =>
-                options.onUnexpectedClose?.(entry, {
-                  kind: 'unexpected-exit',
-                  detail: errorMessage(error)
-                })
-              )
-              .finally(() => {
-                replacing = undefined
-              })
+        options,
+        silentSystemSshForwardBuildArgsOptions(conn),
+        (entry, reason) => {
+          if (closed) {
+            return
           }
-        },
-        silentSystemSshForwardBuildArgsOptions(conn)
+          replacing = replaceLogin(entry, reason)
+            .catch((error: unknown) =>
+              options.onUnexpectedClose?.(entry, {
+                kind: 'unexpected-exit',
+                detail: errorMessage(error)
+              })
+            )
+            .finally(() => {
+              replacing = undefined
+            })
+        }
       )
     } catch {
       // ssh words a refusal differently for each hop; the live login decides, and a busy port fails there too.

@@ -18,8 +18,9 @@ case " $* " in
     if [ -p "$0.join" ]; then echo asked > "$0.join"; read -r _ < "$0.join"; fi ;;
   *" -O "*) ;;
   *)
+    if [ -f "$0.accepted" ]; then echo 'Timeout, server dev not responding.' >&2
+    else echo 'dev@jump: Permission denied (keyboard-interactive).' >&2; fi
     if [ -p "$0.login" ]; then read -r _ < "$0.login"; fi
-    echo 'dev@jump: Permission denied (keyboard-interactive).' >&2
     echo 'Connection closed by UNKNOWN port 65535' >&2
     exit 255 ;;
 esac
@@ -92,6 +93,21 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
       `-F /dev/null -S /tmp/user%%master -O cancel ${spec} -- orca-control-master-cancel`
     ])
     expect(onUnexpectedClose).not.toHaveBeenCalled()
+  })
+
+  it('reports an accepted login that ends, since a master on the same dead link would drop the forward unreported', async () => {
+    const login = `${sshPath}.login`
+    execFileSync('mkfifo', [login])
+    writeFileSync(`${sshPath}.accepted`, '')
+    const closed = Promise.withResolvers<string>()
+    await new SharedLoginPortForwardProvider().start(connection(), {
+      ...request,
+      onUnexpectedClose: (_, reason) => closed.resolve(reason.kind)
+    })
+    await writeFile(login, 'drop\n')
+
+    expect(await closed.promise).toBe('unexpected-exit')
+    expect(masterRequests().filter((line) => line.includes('-O forward'))).toEqual([])
   })
 
   it('never cancels a forward the master may hold for the user on a busy port', async () => {
