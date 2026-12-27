@@ -35520,7 +35520,10 @@
         "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.",
         "cantSendReplies": "Can’t send replies",
         "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
-        "openPermissions": "Open {{service}} permissions"
+        "openPermissions": "Open {{service}} permissions",
+        "planLimitReached": "{{service}} plan limit reached",
+        "planLimitDetail": "Your company’s {{service}} plan has no app usage left this month.",
+        "openAdmin": "Open {{service}} admin"
       }
     },
     "toolOauth": {
