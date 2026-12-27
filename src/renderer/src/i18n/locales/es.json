@@ -8925,7 +8925,7 @@
           "pathLaunchFailed": "No se pudo abrir la ruta en el editor.",
           "pathLaunchFailedDetail": "Comprueba el comando del editor configurado en esta máquina.",
           "wsl": "WSL",
-          "remoteEditorHint": "Sólo VS Code, Cursor y Zed pueden abrir carpetas en un host SSH.",
+          "remoteEditorHint": "Solo VS Code, Cursor y Zed pueden abrir carpetas en un host SSH.",
           "remoteRuntimeEditorHint": "Las aplicaciones de este equipo solo pueden abrir los archivos del servidor cuando Orca se conecta a él por SSH."
         },
         "WorktreeTitleInlineRename": {
@@ -8964,12 +8964,12 @@
           "otherPath": "Fuera de las fuentes listadas",
           "invalidPath": "Introduce una ruta absoluta para este host.",
           "duplicatePath": "Esta ubicación ya está en la lista.",
-          "limit": "Elimina una ubicación personalizada antes de añadir otra.",
+          "limit": "Quita una ubicación personalizada antes de añadir otra.",
           "sources": "Fuentes",
           "sourcesDescription": "Las fuentes mostradas incluyen los worktrees actuales y futuros en la barra lateral.",
           "found": "Encontrados: {{value0}}",
-          "remove": "Eliminar {{value0}}",
-          "removeLocation": "Eliminar ubicación personalizada",
+          "remove": "Quitar {{value0}}",
+          "removeLocation": "Quitar ubicación personalizada",
           "addLocation": "Añadir ubicación",
           "worktreeRoot": "Raíz de worktrees",
           "add": "Añadir",
@@ -9085,7 +9085,7 @@
           "skippedBatchFoldersDescription": "Agrega las carpetas omitidas de forma individual para revisarlas o confirmarlas."
         },
         "useAddRepoNestedImportFlow": {
-          "680cac2c82": "{{value0}} falló",
+          "680cac2c82": "{{value0}} con error",
           "cbfbc7a797": "Algunos repositorios no se pudieron importar",
           "1b33c5f090": "No se importaron repositorios"
         },
@@ -9274,11 +9274,11 @@
           "current": "Actual",
           "searchPlaceholder": "Buscar worktrees...",
           "empty": "No hay worktrees elegibles que coincidan.",
-          "setParentForName": "Establecer el espacio de trabajo superior de <name>{{name}}</name>"
+          "setParentForName": "Establecer el worktree padre de <name>{{name}}</name>"
         },
         "WorktreeCardStatusSlot": {
           "branchIdentity": "Rama",
-          "sleeping": "Durmiendo",
+          "sleeping": "En reposo",
           "markAsRead": "Marcar como leído",
           "markAsUnread": "Marcar como no leído"
         },
@@ -9320,12 +9320,12 @@
           "sshPortInvalid": "El puerto debe estar entre 1 y 65535.",
           "sshSaved": "Se agregó el host SSH.",
           "sshSaveFailed": "No se pudo agregar el host SSH.",
-          "serverSaved": "Se agregó servidor remoto.",
+          "serverSaved": "Se agregó el servidor remoto.",
           "serverAlreadyPaired": "Este servidor ya está emparejado como {{value0}}; se actualizó su conexión.",
           "serverSaveFailed": "No se pudo agregar el servidor remoto.",
           "serverTitle": "Agregar servidor remoto",
           "sshTitle": "Agregar host SSH",
-          "serverDescription": "Emparejar con Orca en otro equipo de la misma red.",
+          "serverDescription": "Empareja con Orca en otro equipo de la misma red.",
           "serverRunsAsYou": "Este dispositivo podrá ejecutar comandos como tú en este servidor.",
           "sshDescription": "Agrega una máquina persistente donde puedas iniciar sesión por SSH.",
           "serverSshTitle": "Añadir host SSH a {{server}}",
@@ -9348,7 +9348,7 @@
           "pairingCodePlaceholder": "orca://pair?code=...",
           "sshImportAlreadySynced": "~/.ssh/config ya está sincronizado.",
           "sshImportFailed": "No se pudo importar la configuración SSH.",
-          "advanced": "Advanced",
+          "advanced": "Avanzado",
           "linkDestination": "Destino del enlace",
           "sshTunnel": "Estoy usando un túnel SSH",
           "sshTunnelHelp": "De lo contrario, este enlace apunta a este dispositivo y no puede identificar el otro equipo.",
@@ -9357,7 +9357,7 @@
           "sshConfigPickerLoadFailed": "No se pudo leer ~/.ssh/config.",
           "sshConfigPickerResolveFailed": "No se pudo resolver ese host de configuración SSH.",
           "sshConfigPickerRestartRequired": "Reinicia Orca para terminar de aplicar la actualización del selector de configuración SSH.",
-          "sshConfigPickerFilled": "Llenado desde {{value0}}. Revisar y guardar.",
+          "sshConfigPickerFilled": "Datos cargados desde {{value0}}. Revisa y guarda.",
           "sshConfigPickerTitle": "Elegir en ~/.ssh/config",
           "sshConfigPickerImportDescription": "Elige un host para completar el formulario, o agrega todos los hosts nuevos a la lista de hosts de Orca.",
           "sshConfigPickerFilter": "Filtrar hosts…",
@@ -9378,7 +9378,7 @@
           "sshConfigPickerAddAllEmpty": "Agregar todo a Orca",
           "identityFileFromConfigHint": "Se dejó vacío a propósito: Orca usa todas las claves que ~/.ssh/config indica para {{value0}}. Escribe una ruta para usar solo esa clave.",
           "sshConfigPickerRetry": "Probar de nuevo",
-          "sshConfigPickerResolving": "Lectura…",
+          "sshConfigPickerResolving": "Leyendo…",
           "pairingHelpShareComputer": "Créalo en Ajustes → Servidores remotos de Orca → Compartir este equipo en el otro equipo.",
           "sshImportSynced_one": "Se añadió {{count}} host a Orca.",
           "sshImportSynced_other": "Se añadieron {{count}} hosts a Orca.",
@@ -9395,13 +9395,13 @@
           "expand": "Ampliar imagen"
         },
         "WorktreeDeveloperMenu": {
-          "developer": "Developer",
-          "parkTerminal": "Park terminal"
+          "developer": "Desarrollo",
+          "parkTerminal": "Suspender terminal"
         },
         "SidebarFeedbackImageAttachments": {
           "preparing": "Preparando archivos adjuntos…",
-          "attachImages": "Attach",
-          "removeImage": "Remove {{fileName}}",
+          "attachImages": "Adjuntar",
+          "removeImage": "Quitar {{fileName}}",
           "screenshotsHint": "Adjunta hasta {{count}} capturas de pantalla, {{maxSize}} en total"
         },
         "WorkspaceKanbanSearchField": {
@@ -9433,7 +9433,7 @@
           "removedName": "Se eliminó el host SSH {{value0}}",
           "connectedTooltip": "Proyecto en host SSH",
           "connectedName": "Proyecto en host SSH {{value0}}",
-          "connectingName": "Conexión al host SSH {{value0}}",
+          "connectingName": "Conectando al host SSH {{value0}}",
           "authFailedName": "Volver a conectar el host SSH {{value0}}: falló la autenticación",
           "retryName": "Reintentar la conexión SSH a {{value0}}",
           "connectName": "Conectarse al host SSH {{value0}}",
@@ -9449,7 +9449,7 @@
                 "cea24c2b7d_many": "{{count}} espacios de trabajo eliminados",
                 "e61d78054f": "Eliminando ramas locales: {{value0}}",
                 "1e1a5f6763": "Ramas locales eliminadas: {{value0}}",
-                "43d9395605": "{{value0}} eliminado, {{value1}} no eliminado",
+                "43d9395605": "Eliminadas: {{value0}}, no eliminadas: {{value1}}",
                 "cea24c2b7d": "{{count}} espacios de trabajo eliminados",
                 "0e0379f24a_one": "{{count}} rama conservada",
                 "0e0379f24a_other": "{{count}} ramas conservadas",
@@ -18296,8 +18296,8 @@
             "8fd998acd3": "Atrás"
           },
           "WorktreeListSlide": {
-            "357a519567": "Activo",
-            "79a24ff530": "Fijado",
+            "357a519567": "Activos",
+            "79a24ff530": "Fijados",
             "22971156df": "Repositorio",
             "17f9e0d226": "Reciente",
             "0e3e809a4b": "Filtrar",
@@ -20859,7 +20859,7 @@
           "succeeded": "Correcta",
           "neverRan": "Nunca se ejecutó",
           "clear": "Limpiar filtros",
-          "removeFilter": "Eliminar filtro de {{value0}}"
+          "removeFilter": "Quitar filtro de {{value0}}"
         },
         "createDestination": {
           "label": "Host",
@@ -21516,7 +21516,7 @@
         }
       },
       "linear-issue-attribute-filter-dropdowns": {
-        "removeFilter": "Eliminar filtro de {{value0}}",
+        "removeFilter": "Quitar filtro de {{value0}}",
         "teamRequired": "Selecciona un equipo para cargar el estado, asignatarios y etiquetas de este espacio de trabajo.",
         "allWorkspacesTitle": "Selecciona un espacio de trabajo",
         "allWorkspacesBody": "Los filtros de estado, asignatario y etiquetas usan IDs de un solo espacio de trabajo de Linear. Elige un espacio de trabajo para filtrar por esos atributos.",
@@ -21594,7 +21594,7 @@
       },
       "terminalPane": {
         "useManualTerminalWorktreeParking": {
-          "cannotPark": "No se pueden dejar estas terminales en espera de forma segura."
+          "cannotPark": "No se pueden suspender estas terminales de forma segura."
         }
       },
       "pr-check-counts": {
@@ -26698,7 +26698,7 @@
     "escClose": "Cerrar",
     "settingsTooltip": "Configuración del tablero",
     "filters": {
-      "remove": "Eliminar filtro {{label}}",
+      "remove": "Quitar filtro {{label}}",
       "active": "Filtros",
       "clear": "Limpiar",
       "review": {
@@ -33197,10 +33197,10 @@
       "manualSortSwitchDescription": "Con el orden «Manual», los bots se quedan donde los sueltas.",
       "hidePaused": "Ocultar bots en pausa",
       "workerDisplay": "Visualización de trabajadores",
-      "hideSleepingWorkers": "Ocultar trabajadores inactivos",
+      "hideSleepingWorkers": "Ocultar trabajadores en reposo",
       "hideSleepingWorkersAria": "Ocultar los espacios de trabajo de trabajadores de un bot que no tienen nada en ejecución",
       "hideShared": "Ocultar agentes compartidos",
-      "hideSleepingBots": "Ocultar bots inactivos",
+      "hideSleepingBots": "Ocultar bots en reposo",
       "hideSleepingBotsAria": "Ocultar los bots que no tienen nada en ejecución, nada esperándote ni nada sin leer",
       "noneMatch": "Ningún bot coincide con estos filtros.",
       "hidePoppedOut": "Ocultar bots en ventanas aparte"
