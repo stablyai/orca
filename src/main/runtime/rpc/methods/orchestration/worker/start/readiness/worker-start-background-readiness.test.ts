@@ -49,14 +49,18 @@ function promptPane(cleared: () => boolean) {
       repaint = listener
       return () => {}
     },
-    waitForTerminal: (_handle: string, options: { condition: string }) =>
-      options.condition === 'exit'
-        ? new Promise(() => {})
-        : Promise.resolve(
-            cleared()
-              ? { satisfied: true }
-              : { satisfied: false, blockedReason: 'codex-trust-workspace' }
-          ),
+    parts: {
+      input: {
+        waitForTerminal: (_handle: string, options: { condition: string }) =>
+          options.condition === 'exit'
+            ? new Promise(() => {})
+            : Promise.resolve(
+                cleared()
+                  ? { satisfied: true }
+                  : { satisfied: false, blockedReason: 'codex-trust-workspace' }
+              )
+      }
+    },
     notifyMessageArrived: () => {}
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the wait reads only the terminal methods faked above.

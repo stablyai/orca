@@ -10,9 +10,10 @@ const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
 const TAG_HREF_RE = /href="https:\/\/github\.com\/stablyai\/orca\/releases\/tag\/([^"]+)"/
 const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
 // Why: the feed is ~3 MB uncompressed and GitHub can take seconds to render it, so a total 5 s
-// deadline failed slow links mid-body (#55015). Only a body stall fails fast; retries and the
-// slow first byte all share the cap, which bounds the update check.
-const FEED_TOTAL_TIMEOUT_MS = 15_000
+// deadline failed slow links mid-body (#55015). Waiting for headers and retries share one budget;
+// an arriving body only fails on a stall or the total cap, which leaves the 45 s check time to finish.
+const FEED_HEADERS_BUDGET_MS = 15_000
+const FEED_TOTAL_TIMEOUT_MS = 30_000
 const FEED_MAX_ATTEMPTS = 3
 let inFlightFeedFetch: Promise<DatedReleaseTag[] | null> | null = null
 
@@ -38,29 +39,33 @@ export async function fetchReleaseFeedTags(
 
 async function loadReleaseFeedTags(): Promise<DatedReleaseTag[] | null> {
   const deadline = AbortSignal.timeout(FEED_TOTAL_TIMEOUT_MS)
+  const headersDueAt = performance.now() + FEED_HEADERS_BUDGET_MS
   for (let attempt = 1; ; attempt++) {
     try {
-      return await fetchReleaseFeedOnce(deadline)
+      return await fetchReleaseFeedOnce(headersDueAt - performance.now(), deadline)
     } catch {
-      // Stalls, resets, TLS errors and 5xx retry below while the shared deadline allows.
+      // Stalls, resets, TLS errors and 5xx retry below while the headers budget allows.
     }
-    if (attempt === FEED_MAX_ATTEMPTS || deadline.aborted) {
+    const backoffMs = 500 * attempt
+    if (attempt === FEED_MAX_ATTEMPTS || performance.now() + backoffMs >= headersDueAt) {
       return null
     }
-    const backoff = new Promise<void>((resolve) => setTimeout(resolve, 500 * attempt))
-    await raceWithAbort(backoff, deadline)
+    await new Promise<void>((resolve) => setTimeout(resolve, backoffMs))
   }
 }
 
-async function fetchReleaseFeedOnce(deadline: AbortSignal): Promise<DatedReleaseTag[] | null> {
+async function fetchReleaseFeedOnce(
+  headersBudgetMs: number,
+  deadline: AbortSignal
+): Promise<DatedReleaseTag[] | null> {
   const stalled = new AbortController()
   let stallTimer: ReturnType<typeof setTimeout> | undefined
-  const armStallTimer = (): void => {
+  const armStallTimer = (ms: number): void => {
     clearTimeout(stallTimer)
-    stallTimer = setTimeout(() => stalled.abort(), FETCH_TIMEOUT_MS)
+    stallTimer = setTimeout(() => stalled.abort(), ms)
   }
   try {
-    // Headers wait on the total deadline only; the stall timer starts with the body.
+    armStallTimer(headersBudgetMs)
     const res = await getMainHttpClient().fetch(ATOM_FEED_URL, {
       signal: AbortSignal.any([stalled.signal, deadline])
     })
@@ -75,7 +80,7 @@ async function fetchReleaseFeedOnce(deadline: AbortSignal): Promise<DatedRelease
     const reader = res.body.getReader()
     const chunks: Uint8Array[] = []
     for (;;) {
-      armStallTimer()
+      armStallTimer(FETCH_TIMEOUT_MS)
       const { done, value } = await reader.read()
       if (done) {
         break

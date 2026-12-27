@@ -24,7 +24,6 @@
 1 src/renderer/src/components/agent-cli-update/use-agent-cli-update-groups.ts:wildcard
 1 src/renderer/src/components/agent-cli-update/use-local-agent-cli-update-check.ts:wildcard
 1 src/renderer/src/components/agent/AgentInstallOffers.tsx:wildcard
-1 src/renderer/src/components/agent/AgentLaunchPromptComposer.tsx:wildcard
 3 src/renderer/src/components/agent/AgentSettingsDialog.tsx:wildcard
 1 src/renderer/src/lib/agent-session/launch/routing/agent-menu-launch-facts.ts:wildcard
 3 src/renderer/src/components/agent/launch-menu/agent-menu-shortcut-labels.ts:wildcard

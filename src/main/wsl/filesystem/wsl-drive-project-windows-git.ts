@@ -5,10 +5,7 @@
  * repo's worktrees.
  */
 import { win32 } from 'node:path'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
 import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
 import type { Project } from '../../../shared/project/project-types'
 import {
@@ -25,6 +22,7 @@ import {
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { convertedWslAuthoredWorktreePaths } from './wsl-drive-converted-worktree-links'
 import type {
+  WslDriveProjectBlocker,
   WslDriveProjectConversionResult,
   WslDriveProjectPreview,
   WslDriveProjectTarget
@@ -40,6 +38,8 @@ export type WslDriveProjectDeps = {
   runWindowsGit: WindowsGitRunner
   /** The `gitdir` link of each linked worktree under `<commonDir>/worktrees`. */
   readWorktreeLinks: (commonDir: string) => Promise<string[]>
+  /** The same with each worktree's record folder (`entry`). */
+  readWorktreeRecords?: (commonDir: string) => Promise<{ entry: string; link: string }[]>
   /** Whether a drive-letter path's drive was last known mapped to a distro share; never reads it. */
   driveMapsIntoWsl?: (path: string) => boolean
 }
@@ -67,6 +67,9 @@ export async function previewWslDriveProjectWindowsGit(
     (target === 'windows-git' && runtime.runtime.git === 'windows-host')
   ) {
     preview.blockers.push({ kind: 'not-wsl-runtime' })
+    if (target === 'windows') {
+      preview.blockers.push(...(await linksLeftFromWsl(deps, project)))
+    }
     return preview
   } else {
     preview.distro = runtime.runtime.distro
@@ -78,11 +81,11 @@ export async function previewWslDriveProjectWindowsGit(
       (repo) =>
         project.sourceRepoIds.includes(repo.id) &&
         !isFolderRepo(repo) &&
-        (target === 'windows-git' || getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+        (target === 'windows-git' || isRepoOnCatalogHost(repo))
     )
   for (const repo of repos) {
     if (
-      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+      !isRepoOnCatalogHost(repo) ||
       !isWindowsDrivePath(repo.path) ||
       deps.driveMapsIntoWsl?.(repo.path) === true
     ) {
@@ -173,16 +176,7 @@ export async function alignWslDriveProjectLineEndings(
   if (!project) {
     throw new Error('wsl_drive_project_missing')
   }
-  const repos = deps
-    .getRepos()
-    .filter(
-      (repo) =>
-        project.sourceRepoIds.includes(repo.id) &&
-        !isFolderRepo(repo) &&
-        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-        isWindowsDrivePath(repo.path) &&
-        deps.driveMapsIntoWsl?.(repo.path) !== true
-    )
+  const repos = localWindowsDriveRepos(deps, project)
   const previews: WslDriveProjectPreview['repos'] = []
   for (const repo of repos) {
     previews.push(await readRepoLineEndings(deps.runWindowsGit, repo))
@@ -216,7 +210,39 @@ async function alignRepoLineEndings(
 }
 
 function isAlreadyWindows(preview: WslDriveProjectPreview): boolean {
-  return preview.blockers.length === 1 && preview.blockers[0]?.kind === 'not-wsl-runtime'
+  return preview.blockers[0]?.kind === 'not-wsl-runtime'
+}
+
+/** Worktrees WSL Git linked in a project that has left WSL since. Best effort: they block nothing. */
+async function linksLeftFromWsl(
+  deps: WslDriveProjectDeps,
+  project: Project
+): Promise<WslDriveProjectBlocker[]> {
+  const found: WslDriveProjectBlocker[] = []
+  for (const repo of localWindowsDriveRepos(deps, project)) {
+    try {
+      const paths = await convertedWslAuthoredWorktreePaths(deps, repo.path)
+      if (paths.length > 0) {
+        found.push({ kind: 'wsl-authored-worktrees', repoId: repo.id, paths })
+      }
+    } catch (error) {
+      console.warn('[wsl-drive-project] Could not read the worktree links:', repo.id, error)
+    }
+  }
+  return found
+}
+
+function localWindowsDriveRepos(deps: WslDriveProjectDeps, project: Project): Repo[] {
+  return deps
+    .getRepos()
+    .filter(
+      (repo) =>
+        project.sourceRepoIds.includes(repo.id) &&
+        !isFolderRepo(repo) &&
+        isRepoOnCatalogHost(repo) &&
+        isWindowsDrivePath(repo.path) &&
+        deps.driveMapsIntoWsl?.(repo.path) !== true
+    )
 }
 
 function isWindowsDrivePath(path: string): boolean {

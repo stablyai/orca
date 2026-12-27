@@ -1,6 +1,8 @@
+import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { RuntimeTerminalSend } from '#shared/terminal/runtime/runtime-terminal-send-contract'
 import { writeRefused } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 import { LazyRuntimeTerminalWriter } from '../../construction/lazy-runtime-terminal-io'
+import { readAgentSubmitInput } from './agent-submit-input'
 import { resolvePtyWriteHostPlatform } from './pty-write-host-platform'
 import type { RuntimeTerminalWriteOptions } from './runtime-terminal-writer'
 import { createTerminalWriteGuards } from './terminal-input-admission'
@@ -26,7 +28,8 @@ export class TerminalTextSends {
       (ptyId, data, inputKind) =>
         ptyHost.ptyController?.writeWithSettlement?.(ptyId, data, inputKind) ??
         writeRefused('provider_cannot_settle'),
-      (ptyId) => agents.claimIdleShellPromptForPty(ptyId)
+      (ptyId) => agents.claimIdleShellPromptForPty(ptyId),
+      (ptyId) => readAgentSubmitInput(deps, ptyId)
     ])
   }
 
@@ -63,6 +66,7 @@ export class TerminalTextSends {
     if (!(await this.launchComposerAdmitsSubmit(ptyId, action, options))) {
       return { handle, accepted: false, bytesWritten: 0 }
     }
+    let bytesWritten = Buffer.byteLength(payload, 'utf8')
     // A send that stopped partway reports the bytes the provider already took, not zero.
     let written = 0
     const writeSettlement = await this.terminalWriter.writeAction(
@@ -71,7 +75,11 @@ export class TerminalTextSends {
       payload,
       this.withInputGuards(
         {
-          ...(options.finishOnceTyping ? { ...options, signal: undefined } : options),
+          ...options,
+          ...(options.finishOnceTyping ? { signal: undefined } : {}),
+          onEnterInput: (input) => {
+            bytesWritten += Buffer.byteLength(input, 'utf8') - AGENT_PROMPT_SUBMIT.length
+          },
           afterWrite: async (id, data) => {
             written += Buffer.byteLength(data, 'utf8')
             await options.afterWrite?.(id, data)
@@ -85,7 +93,7 @@ export class TerminalTextSends {
       handle,
       accepted,
       ...(writeSettlement ? { writeSettlement } : {}),
-      bytesWritten: accepted ? Buffer.byteLength(payload, 'utf8') : written
+      bytesWritten: accepted ? bytesWritten : written
     }
   }
 
@@ -128,9 +136,18 @@ export class TerminalTextSends {
     payload: string
   ): RuntimeTerminalWriteOptions {
     const { records, ptyHost, views } = this.deps
+    const { inputSource = 'programmatic', afterWrite } = options
     return createTerminalWriteGuards(
       views,
-      options,
+      inputSource === 'programmatic'
+        ? {
+            ...options,
+            afterWrite: (ptyId, data) => {
+              records.terminalRunFacts.noteProgramInput(ptyId)
+              return afterWrite?.(ptyId, data)
+            }
+          }
+        : options,
       (ptyId) => ptyHost.ptyController?.prepareInput?.(ptyId),
       (ptyId) => records.ptyGenerations.of(ptyId),
       payload
