@@ -21,12 +21,14 @@ const ADMIN_KEY = 'k'.repeat(40)
 const ADMIN_ISSUER = 'https://director.test.invalid'
 const ERASE_KEY = randomBytes(36).toString('base64url')
 const ERASE_ISSUER = 'https://erasure.test.invalid'
+const LOOKUP_KEY = randomBytes(36).toString('base64url')
+const LOOKUP_ISSUER = 'https://lookup.test.invalid'
 
 beforeAll(() => {
   stubObjectGlobals()
 })
 
-type Signed = { op: string; body: string; key?: string; issuer?: string; jti?: string }
+type Signed = { op: string; body: string; key?: string; issuer?: string; jti?: string | null }
 
 async function sign({
   op,
@@ -40,7 +42,7 @@ async function sign({
     purpose: 'edge-admin',
     op,
     bodySha256: createHash('sha256').update(body).digest('base64url'),
-    jti
+    ...(jti === null ? {} : { jti })
   })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(issuer)
@@ -54,7 +56,9 @@ function edge() {
   const env: Record<string, unknown> = {
     ...baseEnv('{"keys":[]}'),
     ERASE_SIGNING_KEY: ERASE_KEY,
-    ERASE_ISSUER
+    ERASE_ISSUER,
+    LOOKUP_SIGNING_KEY: LOOKUP_KEY,
+    LOOKUP_ISSUER
   }
   const hosts = hostNamespace((ctx) => new HostRelay(ctx, env))
   const users = hostNamespace((ctx) => new UserHosts(ctx, env))
@@ -139,6 +143,40 @@ describe('erasure index admin ops', () => {
         )
       ).status
     ).toBe(401)
+  })
+
+  it('the lookup key signs list-hosts with a jti, and no other op', async () => {
+    const e = edge()
+    await e.call('index-host', { userId: 'user-1', relayHostId: HOST })
+    const lookup = { key: LOOKUP_KEY, issuer: LOOKUP_ISSUER }
+    const user = { userId: 'user-1' }
+    const listed = (over: Partial<Signed> = {}) =>
+      sign({ op: 'list-hosts', body: JSON.stringify(user), ...lookup, ...over })
+    expect(await e.call('list-hosts', user, await listed())).toMatchObject({
+      status: 200,
+      body: { relayHostIds: [HOST] }
+    })
+    expect((await e.call('list-hosts', user, await listed({ jti: null }))).status).toBe(401)
+    expect((await e.call('list-hosts', user, await listed({ issuer: ERASE_ISSUER }))).status).toBe(
+      401
+    )
+    // Well-formed for each op, so only the key can be what refuses it.
+    const host = { relayHostId: HOST }
+    const bodies: Record<string, object> = {
+      assign: { ...user, ...host, cellId: 'edge', assignmentEpoch: 1, devices: [] },
+      export: host,
+      erase: { ...user, ...host },
+      drain: host,
+      verify: { ...host, kind: 'resume', tokenHash: 'a'.repeat(43) },
+      inspect: { ...user, ...host },
+      'index-host': { ...user, relayHostId: OTHER },
+      'erase-user-index': user
+    }
+    for (const [op, body] of Object.entries(bodies)) {
+      const token = await sign({ op, body: JSON.stringify(body), ...lookup })
+      expect([op, (await e.call(op, body, token)).status]).toEqual([op, 401])
+    }
+    expect((await e.call('list-hosts', user)).body).toMatchObject({ relayHostIds: [HOST] })
   })
 
   it('a token is single use: a replay is 409 replay and changes nothing', async () => {
