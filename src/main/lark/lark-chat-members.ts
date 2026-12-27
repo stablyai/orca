@@ -131,12 +131,14 @@ export function larkChatHasMember(
   }
   const look = async (): Promise<boolean> => {
     let page: Page | undefined
+    let last: string | undefined
     do {
+      last = page?.pageToken
       page = await listLarkChatMemberPage(client, chatId, page?.pageToken)
       if (page.items.some((member) => member.openId === openId)) {
         return true
       }
-    } while (page.hasMore && page.pageToken)
+    } while (page.hasMore && page.pageToken && page.pageToken !== last)
     return false
   }
   const entry: Membership = { at: Date.now(), there: look() }

@@ -103,6 +103,7 @@ export class LarkHostService {
         return this.bridge.dispatchInbound(routed)
       },
       onUnaskedMessage: (heard) => this.startMessageRuns(heard),
+      hasChat: this.hasChat,
       sendNotice: (app, event, text) =>
         replyLarkText(this.clients.get(app.appId), event.messageId, text),
       sendNote: (app, event, text) =>
@@ -160,9 +161,12 @@ export class LarkHostService {
     }
   }
 
+  private hasChat = (externalId: string): boolean =>
+    Boolean(this.deps.seam()?.linkedChat({ source: 'lark', externalId }))
+
   private async startMessageRuns(heard: LarkUnaskedMessage): Promise<void> {
     const client = this.clients.get(heard.app.appId)
-    const { messageTriggers: triggers, seam, now = Date.now } = this.deps
+    const { messageTriggers: triggers, now = Date.now } = this.deps
     if (client && triggers) {
       await startLarkMessageRuns(
         {
@@ -172,7 +176,7 @@ export class LarkHostService {
           stateStore: this.stateStore,
           placeName: (externalId, id) =>
             this.placeNames.resolve(externalId, { kind: 'channel', id }),
-          hasChat: (externalId) => Boolean(seam()?.linkedChat({ source: 'lark', externalId }))
+          hasChat: this.hasChat
         },
         heard
       )

@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationEventTrigger, AutomationRunEvent } from '#shared/automation-event-triggers'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import { connectorTriggers } from '../connector-cloud/connector-triggers'
-import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
+import { installLocalThreadMute } from '../local-connectors/admission'
+import {
+  matchesHeardMessage,
+  type LocalMessageTriggers
+} from '../local-connectors/message-triggers'
 import { DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES } from '../runtime/client/desktop-renderer-runtime-capabilities'
 import { automationForClient } from '../runtime/rpc/automation-rules-for-client'
 import {
@@ -14,8 +18,10 @@ import {
   type TopicHarnessTracker
 } from './__tests__/lark-topic-test-harness'
 import { clearLarkChatMembers } from './lark-chat-members'
+import { larkTriggerRef } from './lark-message-triggers'
 
 const GROUP = `lark:${APP_SCOUT}:oc_topic_grp`
+const person = (openId: string, app = APP_SCOUT) => `lark:${app}:user:${openId}`
 const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
 afterEach(async () => {
   await cleanupTopicHarness(tracker)
@@ -38,7 +44,8 @@ const automation = (
 
 async function setUp(
   automations: ReturnType<typeof automation>[],
-  options: Parameters<typeof createTopicHarness>[1] = {}
+  options: Parameters<typeof createTopicHarness>[1] = {},
+  launch: () => Promise<boolean> = async () => true
 ) {
   const ran: Ran[] = []
   const harness = await createTopicHarness(tracker, {
@@ -50,9 +57,13 @@ async function setUp(
         // As the runner does: what the gate opens is there before the run starts.
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this gate reads neither.
         gate?.created({} as Parameters<EventStartGate['created']>[0])
+        if ((await launch()) && event.conversation) {
+          harness.fake.linked.add(event.conversation.externalId)
+        }
       }
     }
   })
+  const handling = vi.spyOn(harness.service.router, 'handleMessage')
   let sent = 0
   const say = async (
     text: string,
@@ -78,12 +89,13 @@ async function setUp(
     })
     return id
   }
-  /** Every message before this one is handled: a last one that always starts a run. */
+  /** Every message before a last one, which always starts a run, is handled. */
   const settled = async () => {
     const last = await say('last one')
     await vi.waitFor(() =>
       expect(ran.some(({ event }) => event.messageRef?.endsWith(last))).toBe(true)
     )
+    await Promise.all(handling.mock.results.map(({ value }) => value))
     return ran.filter(({ event }) => !event.messageRef?.endsWith(last))
   }
   return { ...harness, ran, say, settled }
@@ -156,12 +168,47 @@ describe('Feishu/Lark messages that start automations', () => {
     expect(alone.ran[0]).toMatchObject({ automationId: 'triage', event: { text: 'me' } })
   })
 
+  it('starts none on a message recalled before it came, or in a thread the bot left', async () => {
+    const sentAt = String(Date.now() - 2 * 3_600_000)
+    const { say, settled, stateStore } = await setUp(
+      [automation('triage'), automation('thread', { subject: `${GROUP}:om_root` })],
+      { messagesById: { om_gone: [{ message_id: 'om_gone', deleted: true }] } }
+    )
+    await say('oops', { message_id: 'om_gone', create_time: sentAt })
+    stateStore.upsertThread({
+      appId: APP_SCOUT,
+      threadId: 'om_root',
+      rootMessageId: 'om_root',
+      chatId: 'oc_topic_grp',
+      botId: 'bot-scout'
+    })
+    installLocalThreadMute('lark', { isMuted: () => true, unmute: async () => {} })
+    await say('hm', { root_id: 'om_root', parent_id: 'om_root' })
+    const runs = await settled()
+    installLocalThreadMute('lark', null)
+    expect(runs).toEqual([])
+  })
+
+  it.each([
+    ['joins its chat', true, 1],
+    ['asks nobody once the run fails to start', false, 0]
+  ])('a reply while the run starts %s', async (_, starts, turns) => {
+    const launched = Promise.withResolvers<boolean>()
+    const { say, settled, fake } = await setUp([automation('triage')], {}, () => launched.promise)
+    const id = await say('login is broken')
+    const reply = { root_id: id, parent_id: id, thread_id: 'omt_new' }
+    await say('and the logs?', reply, { id: 'ou_owner_ada' })
+    launched.resolve(starts)
+    expect(await settled()).toHaveLength(1)
+    expect(fake.turns).toHaveLength(turns)
+  })
+
   it("keeps to a rule's group, words, people and thread", async () => {
     const { say, settled } = await setUp([
       automation('words', { textContains: 'Deploy' }),
       automation('elsewhere', { in: [`lark:${APP_SCOUT}:oc_other`] }),
-      automation('from-sam', { from: ['ou_member_sam'] }),
-      automation('not-lin', { exceptFrom: ['ou_teammate_lin'] }),
+      automation('from-sam', { from: [person('ou_member_sam')] }),
+      automation('not-lin', { exceptFrom: [person('ou_teammate_lin')] }),
       automation('thread', { subject: `${GROUP}:om_root` }),
       automation('any')
     ])
@@ -213,6 +260,31 @@ describe('Feishu/Lark messages that start automations', () => {
     await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
     expect(fake.turns[0]).toMatchObject({ externalId: conversation.externalId })
   })
+})
+
+it("keeps people as one app's, and takes no thread for one", async () => {
+  const { service, bots } = await setUp([])
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
+  const runtime = { larkHost: service } as unknown as Parameters<typeof larkTriggerRef>[0]
+  const find = (written: string) => larkTriggerRef(runtime, bots[0]!, 'person', written)
+  expect((await find('ou_teammate_lin')).value).toBe(person('ou_teammate_lin'))
+  await expect(find(`${GROUP}:omt_1`)).rejects.toThrow('take people')
+  const lin = { source: 'lark', isReply: false, threadRefs: [], placeRefs: [], text: 'hi' } as const
+  const exceptFrom = [person('ou_teammate_lin')]
+  const rule: Rule = { id: 'on-a', source: 'lark', event: 'message', exceptFrom }
+  const heardIn = (app: string) =>
+    matchesHeardMessage(rule, {
+      ...lin,
+      authorId: 'ou_x',
+      key: '',
+      threadRef: '',
+      messageRef: '',
+      externalId: '',
+      occurredAt: 1,
+      authorRef: person('ou_x', app),
+      peopleRefs: person('', app)
+    })
+  expect([heardIn(APP_SCOUT), heardIn('cli_other')]).toEqual([true, false])
 })
 
 describe('where these rules are read', () => {

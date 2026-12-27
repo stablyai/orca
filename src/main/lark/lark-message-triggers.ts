@@ -11,6 +11,7 @@ import {
   formatLarkChatRef,
   formatLarkMessageRef,
   formatLarkThreadRef,
+  formatLarkUserRef,
   formatLarkWorkspaceRef,
   mapLarkActionError,
   parseLarkRef,
@@ -21,6 +22,7 @@ import { larkChatHasMember } from './lark-chat-members'
 import type { LarkAppCredential } from './lark-credential-store'
 import { larkNamesAt } from './lark-mentions'
 import { findLarkGroupThread, larkConversationExternalId } from './lark-message-text'
+import { isLateLarkMessageGone } from './lark-recalled-message'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
@@ -75,6 +77,8 @@ export async function startLarkMessageRuns(
       ),
       isReply: Boolean(rootId || event.parentId),
       authorId: senderOpenId,
+      authorRef: formatLarkUserRef(appId, senderOpenId),
+      peopleRefs: formatLarkUserRef(appId, ''),
       key: `${chatId}:${messageId}`,
       threadRef,
       messageRef: formatLarkMessageRef(appId, chatId, messageId, event.threadId),
@@ -86,6 +90,7 @@ export async function startLarkMessageRuns(
       ownerIsInGroup: async () =>
         ownerOpenId !== undefined &&
         (ownerOpenId === senderOpenId || (await larkChatHasMember(client, chatId, ownerOpenId))),
+      isGone: () => isLateLarkMessageGone(client, event, deps.now()),
       names: async () => {
         const [people, place] = await Promise.all([
           larkNamesAt(client, { chatId }),
@@ -103,6 +108,7 @@ export async function startLarkMessageRuns(
           latestMessageId: messageId,
           chatId,
           botId: bot.id,
+          ...(stateStore.findThread(appId, { threadId }) ? {} : { openedByRun: true as const }),
           now: deps.now()
         })
     }
@@ -111,15 +117,17 @@ export async function startLarkMessageRuns(
 
 const OPEN_ID = /^ou_\w+$/
 
-/** A group, thread or person of a rule, by name or ref, as its ref or open_id. */
+/** A group, thread or person of a rule, by name or ref, as its ref. */
 export async function larkTriggerRef(
   runtime: LocalChatActionRuntime,
   bot: Bot,
   role: LocalTriggerRole,
   written: string
 ): Promise<LocalTriggerRef> {
-  if (role === 'person' && OPEN_ID.test(written)) {
-    return { value: written }
+  const [app, ...otherApps] = botLarkApps(bot)
+  // An open_id is a person in one app, so with several it can't say whose it is.
+  if (role === 'person' && OPEN_ID.test(written) && app && otherApps.length === 0) {
+    return { value: formatLarkUserRef(app.appId, written) }
   }
   const host = await resolveLarkHost(runtime)
   if (!host) {
@@ -136,7 +144,7 @@ export async function larkTriggerRef(
   }
   if (role === 'person' && dest.kind === 'user') {
     return {
-      value: dest.openId,
+      value: formatLarkUserRef(dest.appId, dest.openId),
       name: parseLarkRef(written) ? undefined : written.replace(/^@/, '').trim()
     }
   }
@@ -149,7 +157,10 @@ export async function larkTriggerRef(
       : dest.kind === 'message'
         ? (dest.threadId ?? dest.messageId)
         : undefined
-  if ('chatId' in dest && (role === 'place' ? dest.kind === 'chat' : threadId)) {
+  if (
+    'chatId' in dest &&
+    (role === 'place' ? dest.kind === 'chat' : role === 'subject' && threadId)
+  ) {
     const chat = await client.getChat(dest.chatId).catch((error: unknown) => {
       const refused = mapLarkActionError(error, { verb: 'read', label: `"${written}"` })
       throw new Error(stripNothingSent(refused.message))

@@ -52,6 +52,8 @@ export type LarkRouterDeps = {
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
   /** A person's group message that asked the bot nothing; automations may start on it. */
   onUnaskedMessage?: (heard: LarkUnaskedMessage) => Promise<void>
+  /** Whether a chat on this host answers the conversation. */
+  hasChat?: (externalId: string) => boolean
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,

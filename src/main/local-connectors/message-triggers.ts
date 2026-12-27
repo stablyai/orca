@@ -7,7 +7,11 @@ import type {
   AutomationRunEvent,
   LocalChatEventSource
 } from '#shared/automation-event-triggers'
-import { isLocalChatTrigger } from '#shared/automation-event-triggers'
+import {
+  isLocalChatTrigger,
+  MAX_AUTOMATION_EVENT_TEXT_LENGTH
+} from '#shared/automation-event-triggers'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Bot } from '#shared/bot-types'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 
@@ -24,6 +28,9 @@ export type HeardGroupMessage = {
   threadRefs: readonly string[]
   isReply: boolean
   authorId: string
+  /** The author as rules name people, and how all it can name start: another app names them anew. */
+  authorRef: string
+  peopleRefs: string
   /** The same whichever of the bot's apps heard it, so each automation runs once for it. */
   key: string
   threadRef: string
@@ -37,6 +44,8 @@ export type HeardGroupMessage = {
 /** Asked only once a rule matches. */
 export type HeardMessageLookups = {
   ownerIsInGroup: () => Promise<boolean>
+  /** Whether it was recalled since, where the app may send it late. */
+  isGone?: () => Promise<boolean>
   names: () => Promise<{ actor?: string; place?: string }>
   /** Whether a chat already answers the message's thread. */
   threadHasChat: () => boolean
@@ -52,8 +61,11 @@ export function matchesHeardMessage(
     rule.source === heard.source &&
     (rule.subject ? heard.threadRefs.includes(rule.subject) : !heard.isReply) &&
     (!rule.in?.length || rule.in.some((place) => heard.placeRefs.includes(place))) &&
-    (!rule.from?.length || rule.from.includes(heard.authorId)) &&
-    !rule.exceptFrom?.includes(heard.authorId) &&
+    (!rule.from?.length || rule.from.includes(heard.authorRef)) &&
+    // Someone named in another of the bot's apps can't be told here, so that app hears for the rule.
+    !rule.exceptFrom?.some(
+      (person) => person === heard.authorRef || !person.startsWith(heard.peopleRefs)
+    ) &&
     (!rule.textContains || heard.text.toLowerCase().includes(rule.textContains.toLowerCase()))
   )
 }
@@ -67,17 +79,20 @@ export async function startHeardMessageRuns(
   if (bot.paused) {
     return
   }
+  const text = sliceAtCodeUnitLimit(heard.text, MAX_AUTOMATION_EVENT_TEXT_LENGTH)
   const matched = automations().flatMap(({ id, enabled, bot: target, on }) => {
     const rule =
       enabled && target?.botId === bot.id
-        ? on?.filter(isLocalChatTrigger).find((each) => matchesHeardMessage(each, heard))
+        ? on
+            ?.filter(isLocalChatTrigger)
+            .find((each) => matchesHeardMessage(each, { ...heard, text }))
         : undefined
     return rule ? [{ id, rule, inThread: target?.resultsTo === 'thread' }] : []
   })
-  if (matched.length === 0 || !(await lookups.ownerIsInGroup())) {
+  if (matched.length === 0 || !(await lookups.ownerIsInGroup()) || (await lookups.isGone?.())) {
     return
   }
-  const { source, key, threadRef, messageRef, occurredAt, text, authorId } = heard
+  const { source, key, threadRef, messageRef, occurredAt, authorId } = heard
   const names = await lookups.names()
   const conversation = { source, externalId: heard.externalId }
   // One at a time: the first to answer in the thread owns it, and the next joins its chat.

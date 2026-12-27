@@ -35,12 +35,12 @@ export async function withLocalTriggerRefs(
     const kept = savedRules.find(
       (each) =>
         each.source === rule.source &&
-        [
-          each.subject,
-          ...(each.in ?? []),
-          ...(each.from ?? []),
-          ...(each.exceptFrom ?? [])
-        ].includes(value)
+        (role === 'place'
+          ? each.in
+          : role === 'subject'
+            ? [each.subject]
+            : [...(each.from ?? []), ...(each.exceptFrom ?? [])]
+        )?.includes(value)
     )
     const find = getLocalChatActions(rule.source)?.triggerRef
     if (kept) {
@@ -59,7 +59,7 @@ export async function withLocalTriggerRefs(
       const names: Record<string, string | undefined> = { ...rule.names }
       const each = async (role: LocalTriggerRole, values: readonly string[] | undefined) => {
         const found = await Promise.all((values ?? []).map((value) => lookUp(rule, role, value)))
-        found.forEach(({ value, name }) => (names[value] = name))
+        found.forEach(({ value, name }) => (names[value] = name ?? names[value]))
         return [...new Set(found.map(({ value }) => value))].sort()
       }
       const [places, [subject], from, exceptFrom] = await Promise.all([

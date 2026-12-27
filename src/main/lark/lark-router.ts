@@ -16,10 +16,10 @@ import {
   parseLarkConversationExternalId
 } from './lark-message-text'
 import { findLarkPersonName } from './lark-identity-lookup'
-import { larkUnaskedThreadId } from './lark-message-triggers'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import { larkConnectionNow, larkRoleNow } from './lark-role-now'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouterDeps } from './lark-router-types'
+import type { LarkThreadRecord } from './lark-state-store'
 import { runSerializedByKey } from './lark-topic-turn'
 import type {
   LarkCardActionEvent,
@@ -39,6 +39,8 @@ export class LarkRouter {
   private readonly now: () => number
   private readonly admission: LocalConnectorAdmission
   private readonly topicQueues = new Map<string, Promise<void>>()
+  /** Group messages that mention no one of ours, while they are handled: one may start a run. */
+  private readonly starting = new Map<string, Promise<void>>()
   private readonly pairingCodes: LarkPairingCodeBook
   readonly promptCards = new ConnectorPromptCards<LarkPendingPrompt>(
     (card) => `${card.appId}:${card.openMessageId}`
@@ -114,7 +116,17 @@ export class LarkRouter {
         await this.routeAdmitted(app, asked, author, text, true, onQueued)
       }
     }
-    await this.inTopicOrder(event, run)
+    if (event.rootId || mentionsApp(app, event)) {
+      // A reply waits for the run its message may be starting, so it reaches that run's chat.
+      await this.inTopicOrder(event, async (onQueued) => {
+        await this.starting.get(`${app.appId}:${event.rootId}`)
+        await run(onQueued)
+      })
+      return
+    }
+    await runSerializedByKey(this.starting, `${app.appId}:${event.messageId}`, () =>
+      this.inTopicOrder(event, run)
+    )
   }
 
   private inTopicOrder(
@@ -133,6 +145,10 @@ export class LarkRouter {
       : run()
   }
 
+  /** A run that failed to start leaves its thread to people. */
+  private isOpen = ({ appId, threadId, openedByRun }: LarkThreadRecord): boolean =>
+    !openedByRun || this.deps.hasChat?.(larkConversationExternalId(appId, threadId)) === true
+
   roleNow = (routed: LarkRoutedMessage) => larkRoleNow(this.deps, routed)
 
   /** Only people's messages come here: handleMessage drops another bot's untagged one. */
@@ -143,19 +159,11 @@ export class LarkRouter {
     text: string | null,
     hasAttachments: boolean
   ): Promise<void> {
-    const { onUnaskedMessage, stateStore } = this.deps
+    const { onUnaskedMessage } = this.deps
     if (!onUnaskedMessage || (!text && !hasAttachments)) {
       return
     }
-    const start = () => onUnaskedMessage({ app, bot, event, text: text ?? '' })
-    // Replies to a new message wait for its run, so they reach the chat that answers it.
-    await (event.threadId || findLarkGroupThread(stateStore, event)
-      ? start()
-      : runSerializedByKey(
-          this.topicQueues,
-          `${app.appId}:${larkUnaskedThreadId(stateStore, event)}`,
-          start
-        ))
+    await onUnaskedMessage({ app, bot, event, text: text ?? '' })
   }
 
   private async routeAdmitted(
@@ -173,7 +181,8 @@ export class LarkRouter {
     }
     const { app, bot } = now
     const mentionedBot = mentionsApp(app, event)
-    const thread = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
+    const tracked = isGroup ? findLarkGroupThread(this.deps.stateStore, event) : null
+    const thread = tracked && this.isOpen(tracked) ? tracked : null
     const attachments =
       text === null ? listLarkMessageAttachments(event.msgType, event.content) : []
     const muteThreadId = isGroup ? (thread?.threadId ?? event.threadId ?? event.rootId) : undefined
@@ -208,7 +217,7 @@ export class LarkRouter {
       return
     }
     if (decision.kind !== 'admit') {
-      if (decision.kind === 'ignore' && isGroup && !mentionedBot) {
+      if (decision.kind === 'ignore' && !decision.muted && isGroup && !mentionedBot) {
         await this.passOnUnasked(app, bot, event, text, attachments.length > 0)
       }
       return
