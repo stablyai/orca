@@ -24,6 +24,7 @@ import {
 import { useBotSearchViewport } from './use-bot-search-viewport'
 import { setBotSidebarSearchHasQuery } from './reveal-bot-sidebar-row'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
+import { canPin, useBotPins } from './ordering/bot-pins'
 import type { BotSidebarSearchState } from './use-bot-sidebar-search'
 
 // Debounce what a screen reader hears, not the filtering, so typing isn't read out letter by letter.
@@ -195,14 +196,16 @@ function BotSidebarSearchPanel({
     'botSidebarView',
     (botSidebarView) => botSidebarView.hidePausedBots
   )
-  const otherFilters = useAppStoreFields(
-    ['botSidebarView', 'botsVisibleHostIds'],
-    (s) =>
-      s.botsVisibleHostIds !== null ||
-      s.botSidebarView.hideSleepingBots ||
-      s.botSidebarView.hidePoppedOutBots ||
-      s.botSidebarView.hideSharedBots
-  )
+  const pinnedOnly = useBotPins(canPin()).pinnedOnly
+  const otherFilters =
+    useAppStoreFields(
+      ['botSidebarView', 'botsVisibleHostIds'],
+      (s) =>
+        s.botsVisibleHostIds !== null ||
+        s.botSidebarView.hideSleepingBots ||
+        s.botSidebarView.hidePoppedOutBots ||
+        s.botSidebarView.hideSharedBots
+    ) || pinnedOnly
   const readRowPurpose = useBotPurposeReader()
   const hasQuery = query.trim() !== ''
   const rosterPurposes = useKnownBotPurposes()

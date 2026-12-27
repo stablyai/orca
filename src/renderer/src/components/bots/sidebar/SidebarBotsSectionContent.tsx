@@ -280,7 +280,10 @@ export function SidebarBotsSectionContent({
               {collapsed ? null : (
                 <>
                   {hasEntries && !arranged.length && (
-                    <BotSidebarFilterHint focusRef={search.buttonRef} />
+                    <BotSidebarFilterHint
+                      focusRef={search.buttonRef}
+                      pinnedOnlyEmpty={list.pinnedOnly && !list.hasPinnedEntries}
+                    />
                   )}
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={creation.openNew} />

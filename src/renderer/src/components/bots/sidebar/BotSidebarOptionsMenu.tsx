@@ -1,5 +1,5 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import { FunnelX, GitBranch, Moon, Pause, Pin, SquareArrowOutUpRight, Users } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   DropdownMenuItem,
@@ -38,6 +38,7 @@ import {
   type BotSidebarSortBy
 } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
 import { BOT_SORT_LABELS } from './ordering/bot-manual-sort-switch'
+import { canPin, setBotPinsOnly, useBotPins } from './ordering/bot-pins'
 import { appStoreActions } from '@/store/actions'
 
 const SORT_DESCRIPTIONS: Partial<Record<BotSidebarSortBy, (t: Translate) => string>> = {
@@ -96,12 +97,16 @@ export function BotSidebarOptionsMenu({
     (botsVisibleHostIds) => botsVisibleHostIds !== null
   )
   const showHidePoppedOut = canHidePoppedOut()
+  const showPinnedOnly = canPin()
+  const pinnedOnly = useBotPins(showPinnedOnly).pinnedOnly
   const activeFilterCount =
     countActiveBotSidebarFilters({
       ...view,
       hideSharedBots: sharingOffered && view.hideSharedBots,
       hidePoppedOutBots: showHidePoppedOut && view.hidePoppedOutBots
-    }) + Number(hostFiltered)
+    }) +
+    Number(hostFiltered) +
+    Number(showPinnedOnly && pinnedOnly)
   // Only while team sharing is offered and something is shared with this account (or on to undo).
   const showHideShared = sharingOffered && (anyShared || view.hideSharedBots)
   const title = t('bots.options.title', 'Bot options')
@@ -149,6 +154,14 @@ export function BotSidebarOptionsMenu({
       </DropdownMenuSub>
       <DropdownMenuSeparator />
       <SectionHeading section="filters" />
+      {showPinnedOnly ? (
+        <FilterToggleRow
+          icon={<Pin className="size-3.5" />}
+          label={t('bots.options.pinnedOnly', 'Pinned only')}
+          checked={pinnedOnly}
+          onChange={setBotPinsOnly}
+        />
+      ) : null}
       <FilterToggleRow
         icon={<Moon className="size-3.5" />}
         label={t('bots.options.hideSleepingBots', 'Hide sleeping bots')}
@@ -205,6 +218,9 @@ export function BotSidebarOptionsMenu({
               })
               if (hostFiltered) {
                 appStoreActions.setBotsVisibleHostIds(null)
+              }
+              if (showPinnedOnly && pinnedOnly) {
+                setBotPinsOnly(false)
               }
             }}
           >

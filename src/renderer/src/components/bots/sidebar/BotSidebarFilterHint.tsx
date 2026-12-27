@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
+import { canPin, readBotPins, setBotPinsOnly } from './ordering/bot-pins'
 
 type SearchHint = {
   empty: boolean
@@ -14,16 +15,22 @@ type SearchHint = {
 /** A filtered-out list, an empty search, or matching paused bots below the visible results. */
 export function BotSidebarFilterHint({
   focusRef,
+  pinnedOnlyEmpty = false,
   search
 }: {
   focusRef: React.RefObject<HTMLInputElement | HTMLButtonElement | null>
+  /** True when Pinned only is enabled with zero pinned bots in the sidebar. */
+  pinnedOnlyEmpty?: boolean
   search?: SearchHint
 }): React.JSX.Element {
   const t = useTranslate()
   const paused = search && search.pausedMatches > 0
-  const clearFilters = !search || search.hasOtherFilters
+  const showAllPinnedOnly = !search && pinnedOnlyEmpty
+  const clearFilters = !showAllPinnedOnly && (!search || search.hasOtherFilters)
   const recover = (event: React.MouseEvent<HTMLButtonElement>): void => {
-    if (!search || search.hasOtherFilters) {
+    if (showAllPinnedOnly) {
+      setBotPinsOnly(false)
+    } else if (!search || search.hasOtherFilters) {
       // Leave the sort order and worker visibility alone.
       appStoreActions.setBotSidebarView({
         hidePausedBots: false,
@@ -32,6 +39,9 @@ export function BotSidebarFilterHint({
         hideSharedBots: false
       })
       appStoreActions.setBotsVisibleHostIds(null)
+      if (canPin() && readBotPins().pinnedOnly) {
+        setBotPinsOnly(false)
+      }
     } else if (paused) {
       appStoreActions.setBotSidebarView({ hidePausedBots: false })
     } else {
@@ -44,6 +54,7 @@ export function BotSidebarFilterHint({
   }
   return (
     <div
+      data-bot-filter-hint=""
       className={cn(
         'flex shrink-0 gap-x-2 gap-y-1 py-1 text-xs text-muted-foreground',
         !search
@@ -54,14 +65,16 @@ export function BotSidebarFilterHint({
       )}
     >
       <span className="min-w-0 break-words">
-        {!search
-          ? t('bots.options.noneMatch', 'No bots match these filters.')
-          : paused
-            ? t('bots.search.pausedMatches', '{{count}} paused matches', {
-                count: search.pausedMatches,
-                defaultValue_one: '{{count}} paused match'
-              })
-            : t('bots.search.noMatches', 'No matches')}
+        {showAllPinnedOnly
+          ? t('bots.options.noPinned', 'No pinned bots.')
+          : !search
+            ? t('bots.options.noneMatch', 'No bots match these filters.')
+            : paused
+              ? t('bots.search.pausedMatches', '{{count}} paused matches', {
+                  count: search.pausedMatches,
+                  defaultValue_one: '{{count}} paused match'
+                })
+              : t('bots.search.noMatches', 'No matches')}
       </span>
       <Button
         type="button"
@@ -70,11 +83,13 @@ export function BotSidebarFilterHint({
         className="max-w-full whitespace-normal"
         onClick={recover}
       >
-        {clearFilters
-          ? t('bots.items.filter.clearAll', 'Clear filters')
-          : paused
-            ? t('bots.search.showPaused', 'Show paused bots')
-            : t('bots.search.clear', 'Clear search')}
+        {showAllPinnedOnly
+          ? t('bots.options.showAll', 'Show all bots')
+          : clearFilters
+            ? t('bots.items.filter.clearAll', 'Clear filters')
+            : paused
+              ? t('bots.search.showPaused', 'Show paused bots')
+              : t('bots.search.clear', 'Clear search')}
       </Button>
     </div>
   )

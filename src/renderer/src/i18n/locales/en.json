@@ -34236,6 +34236,9 @@
       "workerDisplay": "Worker display",
       "hideSleepingWorkers": "Hide sleeping workers",
       "hideSleepingWorkersAria": "Hide a bot's worker workspaces that have nothing running",
+      "pinnedOnly": "Pinned only",
+      "noPinned": "No pinned bots.",
+      "showAll": "Show all bots",
       "noneMatch": "No bots match these filters."
     },
     "share": {

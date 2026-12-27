@@ -27,10 +27,13 @@ import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
 import { selectBotsListed, selectProjectsListed } from './sidebar-section-visibility'
 import { getHostKeyedBotSidebarEntries } from '@/components/bots/hosts/bot-sidebar-entry-keys'
 import {
+  canPin,
   hydrateBotPins,
+  isBotEntryPinned,
   readBotPins,
   useBotPins
 } from '@/components/bots/sidebar/ordering/bot-pins'
+import { readBotFolders } from '@/components/bots/folders/bot-folder-storage'
 import { askSet } from '@/lib/bot-catalog-attention'
 import { getKnownSidebarWorktreeById } from '@/components/sidebar/worktree-list/navigation/folder-reveal'
 import type { Bot } from '../../../../shared/bot-types'
@@ -191,11 +194,14 @@ function ownerInputs(
   const hideShared = state.botSidebarView?.hideSharedBots === true
   const hidePoppedOut = state.botSidebarView?.hidePoppedOutBots === true && canHidePoppedOut()
   const visibleHostIds = state.botsVisibleHostIds ?? null
+  const pinnedOnly = canPin() && pins.pinnedOnly
+  const pinnedFolders = pinnedOnly ? readBotFolders() : []
   return {
     botsEnabled,
     hideBotCreatedWorkspaces,
     owners: entries,
     isHidden: (entry) =>
+      (pinnedOnly && !isBotEntryPinned(entry.entryKey, pins, pinnedFolders)) ||
       (hidePausedBots && entry.paused && !askSet(pins.keys).has(entry.entryKey)) ||
       (hideShared && entry.kind === 'bot' && isSharedBotHost(entry.hostId)) ||
       (hidePoppedOut &&
