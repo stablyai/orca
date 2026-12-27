@@ -20,6 +20,7 @@ export function NativeChatAwaitingInputRow({
   pending,
   disclosureKey,
   listsQuestions = true,
+  renderAnswers,
   headline
 }: {
   /** Null when the payload named no question; the label carries the row alone. */
@@ -30,6 +31,8 @@ export function NativeChatAwaitingInputRow({
   disclosureKey?: string
   /** False when the caller already shows each question of a grouped prompt in full. */
   listsQuestions?: boolean
+  /** A resolved card pairs each question with its answer and discloses the choices in place. */
+  renderAnswers?: (expanded: boolean) => React.ReactNode
   /** The collapsed line's words when they differ from the question (an item's Markdown question in
    *  plain words); opening the row still shows the question in full. */
   headline?: string
@@ -44,7 +47,7 @@ export function NativeChatAwaitingInputRow({
   )
   const question = subject?.kind === 'question' ? subject.text : null
   const questions = subject?.kind === 'questions' && listsQuestions ? subject.questions : null
-  const toggles = questions !== null || question !== null
+  const toggles = questions !== null || question !== null || renderAnswers !== undefined
   // With nothing to name, the label must read as a whole phrase, not end on a colon.
   const label = !pending
     ? t('components.native-chat.ask.asked', NATIVE_CHAT_ASK_ROW_COPY.asked)
@@ -119,6 +122,7 @@ export function NativeChatAwaitingInputRow({
           ))}
         </ol>
       ) : null}
+      {renderAnswers?.(open)}
     </div>
   )
 }

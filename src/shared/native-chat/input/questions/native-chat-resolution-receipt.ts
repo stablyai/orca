@@ -1,6 +1,7 @@
 import type {
   AgentJournalApprovalItem,
   AgentJournalQuestionItem,
+  AgentJournalPromptOption,
   AgentJournalResolution
 } from '../../../agent-session/journal/agent-session-journal-types'
 import {
@@ -53,11 +54,17 @@ export type NativeChatReceiptAnswer = {
   question: string | null
   answer: string | null
   attachments?: string[]
+  choices?: {
+    options: readonly AgentJournalPromptOption[]
+    selectedIds: readonly string[]
+    skipped: boolean
+  }
 }
 
 export function nativeChatReceiptAnswers(
   body: NativeChatResolvedPrompt,
-  say: NativeChatApprovalJournalSay = sayNativeChatApprovalEnglish
+  say: NativeChatApprovalJournalSay = sayNativeChatApprovalEnglish,
+  expanded = false
 ): NativeChatReceiptAnswer[] {
   if (body.resolution.state !== 'resolved') {
     return []
@@ -70,8 +77,9 @@ export function nativeChatReceiptAnswers(
       (selected ? legacyAgentSessionQuestionAnswers(body, selected) : null)
     return agentSessionPromptQuestions(body).flatMap((question) => {
       const answer = answers?.find((entry) => entry.questionId === question.id)
-      // A question skipped in a partly answered set was never answered, so the receipt omits it.
-      if (answer && !isAgentSessionQuestionAnswered(question, answer)) {
+      // Keep skipped steps out of the summary, but show their alternatives on review.
+      const skipped = !!answer && !isAgentSessionQuestionAnswered(question, answer)
+      if (skipped && !expanded) {
         return []
       }
       const labels = answer?.optionIds.map((id) => {
@@ -92,6 +100,11 @@ export function nativeChatReceiptAnswers(
             : answer?.other !== undefined || attachments.length > 0
               ? ''
               : null,
+        ...(expanded
+          ? {
+              choices: { options: question.options, selectedIds: answer?.optionIds ?? [], skipped }
+            }
+          : {}),
         ...(attachments.length > 0 ? { attachments } : {})
       }
     })
