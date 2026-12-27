@@ -21,6 +21,11 @@ function csvNumber(cell: string): { value: number; unit: string } | null {
     : null
 }
 
+/** `1.250,50` as `1,250.50`. */
+function swapCsvSeparators(cell: string): string {
+  return cell.replace(/[.,]/g, (mark) => (mark === ',' ? '.' : ','))
+}
+
 /** A numeric cell without rounding: `digits` shifted `scale` places right of the point. */
 function exactAmount(cell: string): { digits: bigint; scale: number } {
   const [, whole = '', part = '', exponent = '0'] =
@@ -51,10 +56,16 @@ function compareNumericColumn(
   delimiter?: string
 ): ((a: number, b: number) => number) | null {
   const units = new Set<string>()
-  const values = rows.map((row, index) => {
-    const cell = index === 0 ? '' : (row[column] ?? '').trim()
-    // Files separated by semicolons write decimals with a comma.
-    const number = delimiter === ';' && cell.includes(',') ? null : csvNumber(cell)
+  const written = rows.map((row, index) => (index === 0 ? '' : (row[column] ?? '').trim()))
+  // One cell that is a number only with a decimal comma (`1,25`) settles how the column is written.
+  const decimalComma = written.some(
+    (cell) => cell.includes(',') && !csvNumber(cell) && csvNumber(swapCsvSeparators(cell))
+  )
+  const cells = decimalComma ? written.map(swapCsvSeparators) : written
+  const values = cells.map((cell) => {
+    // In a file separated by semicolons, `1,500` alone could be 1500 or 1.5.
+    const ambiguous = delimiter === ';' && !decimalComma && cell.includes(',')
+    const number = ambiguous ? null : csvNumber(cell)
     if (number?.unit) {
       units.add(number.unit)
     }
@@ -80,7 +91,7 @@ function compareNumericColumn(
         return left < right ? -1 : 1
       }
       // Long amounts can share a double.
-      return compareExactly(rows[a]![column]!, rows[b]![column]!)
+      return compareExactly(cells[a]!, cells[b]!)
     }
     return ranks[a]! - ranks[b]!
   }
