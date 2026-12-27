@@ -1,1 +1,1 @@
-{"modes":["node-ab","bun-ab","bun-daemon-ab"],"app":52066654027,"bunOld":52038881193,"bunNew":52066654024}
+{"modes":["bun-ab"],"parts":[1,2,3,4,5,6],"trace":true,"app":52066654027,"bunOld":52038881193,"bunNew":52066654024}

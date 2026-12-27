@@ -10,17 +10,17 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-slim
-    outputs: { modes: '${{ steps.m.outputs.modes }}' }
+    outputs: { modes: '${{ steps.m.outputs.modes }}', parts: '${{ steps.m.outputs.parts }}' }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
-        run: echo "modes=$(jq -c .modes lab/paired.json)" >> "$GITHUB_OUTPUT"
+        run: jq -r '"modes=\(.modes|tojson)", "parts=\(.parts|tojson)"' lab/paired.json >> "$GITHUB_OUTPUT"
   paired:
     needs: plan
     strategy:
       fail-fast: false
-      matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}', part: [1, 2] }
+      matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}', part: '${{ fromJSON(needs.plan.outputs.parts) }}' }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', PART: '${{ matrix.part }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
@@ -56,8 +56,9 @@ jobs:
           old=/opt/Orca; new="$HOME/newapp/opt/Orca"; test -x "$old/orca-ide"; test -x "$new/orca-ide"
           # The builds must really differ, in the app and in the Node server it installs.
           { for d in "$old" "$new"; do echo "$d app $(grep -rl coveredThroughSeq "$d/resources/app.asar.unpacked/out/renderer" | wc -l) server $(cat "$d"/resources/orcad-template/*.js "$d"/resources/orcad-template/targets/linux-x64-glibc/*.js 2>/dev/null | grep -o 'ackPendingOutputOverflowed *= *\(true\|!0\)' | wc -l)"; done; sha256sum "$HOME"/rel-*/* 2>/dev/null || true; } | tee "$HOME/out/builds.txt"
+          [ "$(jq -r .trace lab/paired.json)" = true ] && git apply -v lab/trace.patch
           cd lab/ui
-          order="old new new old"; [ "$PART" = 2 ] && order="new old old new"; i=0
+          order="old new new old"; [ $((PART % 2)) = 0 ] && order="new old old new"; i=0
           for arm in $order; do
             i=$((i+1)); L="$HOME/lab-$i"; mkdir -p "$L/run" "$HOME/out/$i-$arm"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
             [ $arm = old ] && app=$old || app=$new

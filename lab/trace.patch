@@ -1,0 +1,92 @@
+diff --git i/lab/ui/drive.mjs w/lab/ui/drive.mjs
+index 538ad1fb06c..347d12d012b 100644
+--- i/lab/ui/drive.mjs
++++ w/lab/ui/drive.mjs
+@@ -1,5 +1,5 @@
+ /* oxlint-disable eslint/curly, eslint/no-unused-vars, eslint/max-lines, eslint/no-useless-escape, unicorn/prefer-array-find -- throwaway lab driver, never merged */
+-import { inApp, inServer, meter, trace } from './inside.mjs'
++import { inApp, inServer, meter, tailTrace, trace } from './inside.mjs'
+ import fs from 'node:fs'
+ import {
+   MODE,
+@@ -728,6 +728,7 @@ if (MODE.endsWith('-ab')) {
+     n.bad = []
+     n.meters = []
+     must((await meter(p())) === 'measuring', 'no meter')
++    must((await tailTrace(p())) === 'traced', 'no trace')
+     const cpu = () => {
+       const pid = hostState('h1').serverPid
+       return hx('h1', `awk '{print ($14+$15)*10}' /proc/${pid}/stat`)
+@@ -768,14 +769,23 @@ if (MODE.endsWith('-ab')) {
+           finishedOnHost: hx('h1', `test -e /tmp/${id} && echo yes || echo no`),
+           tail: (await ui.screen()).trim().split('\n').slice(-4)
+         }
++        // Every 50 ms: when does the screen become right, and what made it so?
++        b.t0 = await p().evaluate(() => performance.now())
++        b.healedMs = null
++        for (const until = Date.now() + 5000; Date.now() < until; ) {
++          if (b.healedMs === null && !judge(await ui.screen(), id))
++            b.healedMs = Math.round((await p().evaluate(() => performance.now())) - b.t0)
++          await sleep(50)
++        }
++        b.trace = await p().evaluate(() => globalThis.__tail)
+         await shot(`bad-${i}`)
+-        await sleep(5000)
+         b.later = judge(await ui.screen(), id)
+         n.bad.push(b)
+-        log('BAD', b)
++        log('BAD', { ...b, trace: b.trace.length })
+         fs.writeFileSync(`${OUT}/bad.json`, JSON.stringify(n.bad, null, 1))
+         await ui.newTerminal()
+         must((await meter(p())) === 'measuring', 'no meter')
++    must((await tailTrace(p())) === 'traced', 'no trace')
+       }
+     }
+     n.serverCpuMs = +cpu() - cpuBefore
+diff --git i/lab/ui/inside.mjs w/lab/ui/inside.mjs
+index 91652519a10..ce9fd3909e9 100644
+--- i/lab/ui/inside.mjs
++++ w/lab/ui/inside.mjs
+@@ -244,6 +244,24 @@ export function inServer(container) {
+   )
+ }
+ 
++const TAILTRACE = `function () {
++  const s = this, t = s.pane.terminal
++  const log = (globalThis.__tail = [])
++  const end = (d) => String(d).slice(-60)
++  const add = (...a) => { log.push([Math.round(performance.now()), ...a]); if (log.length > 600) log.splice(0, 300) }
++  const wrap = (o, k, f, after) => { const was = o?.[k]; if (typeof was !== 'function') { add('no', k); return } o[k] = function (...a) { f?.(...a); const r = was.apply(this, a); after?.(r, ...a); return r } }
++  const m = (x) => x && { seq: x.seq, raw: x.rawLength, dropped: x.droppedOutput, covered: x.coveredThroughSeq, bg: x.background }
++  wrap(s, 'replayDataCallback', (d, x) => add('image arrives', x?.snapshotSeq ?? null, d.length, end(d)))
++  wrap(s, 'applyMainBufferSnapshot', (x) => add('our repaint answered', x.seq ?? null, end(x.data)), (r) => Promise.resolve(r).then((v) => add('our repaint done', v ?? null)))
++  wrap(s, 'dataCallback', (d, x) => add(s.reattachDeferral.active ? 'live, held' : 'live', m(x), d.length, end(d)))
++  wrap(s, 'reconcileChunkAgainstRestoredSnapshot', null, (r, d, x) => { if (r.action !== 'write' || String(d).includes('done-')) add('checked', r.action, m(x)) })
++  for (const k of ['markHiddenOutputRestoreAfterGap', 'markHiddenOutputRestoreNeeded', 'noteHiddenOutputRestoreFloodBackpressure', 'queueHiddenOutputRestoreChunk', 'drainPendingLiveChunksAfterSnapshot', 'abandonHiddenOutputRestore']) wrap(s, k, (...a) => add(k, a.map((v) => (typeof v === 'string' ? end(v) : typeof v === 'object' ? m(v) : v))))
++  wrap(t, 'write', (d) => add('write', d.length, end(d)))
++  return 'traced'
++}`
++/** Records what reaches the visible terminal and what is written to it. */
++export const tailTrace = (page) => meter(page, TAILTRACE)
++
+ const METER = `function () {
+   const s = this, t = s.pane.terminal, rows = t.element.querySelector('.xterm-rows')
+   const m = (globalThis.__meter = { on: false })
+@@ -273,7 +291,7 @@ const METER = `function () {
+   return 'measuring'
+ }`
+ /** Counts painted images and still periods in the visible terminal. */
+-export async function meter(page) {
++export async function meter(page, code = METER) {
+   const c = await page.context().newCDPSession(page)
+   const send = (m, a) => c.send(m, a)
+   try {
+@@ -283,7 +301,7 @@ export async function meter(page) {
+     ).result.filter((x) => /^\d+$/.test(x.name))
+     const got = await follow(send, list.at(-1).value.objectId)
+     if (!got.session) throw new Error('no session to measure')
+-    const r = await call(send, got.session, METER)
++    const r = await call(send, got.session, code)
+     if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails).slice(0, 400))
+     return r.result.value
+   } finally {
