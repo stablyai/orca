@@ -7,7 +7,12 @@ const CASES: [line: string, url: string][] = [
     'https://en.wikipedia.org/wiki/Rust_(programming_language)'
   ],
   ['see https://example.com/Foo_(bar).', 'https://example.com/Foo_(bar)'],
+  ['see https://example.com/Foo_(bar_(baz)).', 'https://example.com/Foo_(bar_(baz))'],
   ['https://example.com/a_(b)_c?q=(d)#e', 'https://example.com/a_(b)_c?q=(d)#e'],
+  [
+    'https://example.com/a_(b_(c)_d)_e?q=(f_(g))#h',
+    'https://example.com/a_(b_(c)_d)_e?q=(f_(g))#h'
+  ],
   ['http://[::1]:3000/a_(b)', 'http://[::1]:3000/a_(b)'],
   ['[a](https://example.com/Foo_(bar))', 'https://example.com/Foo_(bar)'],
   ['https://example.com(note)', 'https://example.com'],

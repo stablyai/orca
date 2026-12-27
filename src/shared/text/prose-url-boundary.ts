@@ -22,7 +22,10 @@ export const IPV6_HTTP_HOST_SOURCE = String.raw`(?:(?:${NOT_PROSE_URL_TERMINATOR
 // Why no `](`: in `[https://a.com/x](https://a.com/y)` it starts a markdown link target, not a path `(...)`.
 const PROSE_HTTP_URL_CHAR_SOURCE = String.raw`(?:(?!\]\()${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}])`
 const PROSE_HTTP_URL_LAST_CHAR_SOURCE = String.raw`${NOT_PROSE_URL_TERMINATOR}[^\s"'*:;,.!?{}|\\^~\[\]\x60()<>${ARABIC_SENTENCE_MARKS}]`
-const PROSE_HTTP_URL_PARENS_SOURCE = String.raw`\(${PROSE_HTTP_URL_CHAR_SOURCE}*\)`
+// Why bounded nesting (3 levels): WebKit before Safari 16.4 has no recursive regexes, while url paths/queries can nest `(...)`.
+const PROSE_HTTP_URL_PARENS_LEAF_SOURCE = String.raw`\(${PROSE_HTTP_URL_CHAR_SOURCE}*\)`
+const PROSE_HTTP_URL_PARENS_INNER_SOURCE = String.raw`\((?:${PROSE_HTTP_URL_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_LEAF_SOURCE})*\)`
+const PROSE_HTTP_URL_PARENS_SOURCE = String.raw`\((?:${PROSE_HTTP_URL_CHAR_SOURCE}|${PROSE_HTTP_URL_PARENS_INNER_SOURCE})*\)`
 // A host never holds `,http://`: in `http://a:3000,http://b:5173` it starts the next url of a list.
 const PROSE_HTTP_URL_HOST_CHAR_SOURCE = String.raw`(?:(?![,;]https?:\/\/)${NOT_PROSE_URL_TERMINATOR}[^${HTTP_URL_EXCLUDED_CHARS}!\/?#])`
 
