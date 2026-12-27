@@ -59,7 +59,7 @@ export function ChatBehaviorSetting({
   // Only force-on locally; older remote hosts may still treat switching and auto-continue separately.
   const automaticSwitchingOn =
     hostScope.target.kind === 'local' && settings.automaticAccountSwitching === true
-  const entries = getChatBehaviorEntriesByKey()
+  const entries = getChatBehaviorEntriesByKey(t)
   const rows = [
     ...(settings.nativeChatPermissionMode !== undefined
       ? [getChatPermissionSearchEntry(typedPermissions)]
