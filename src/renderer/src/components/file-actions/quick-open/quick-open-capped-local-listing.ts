@@ -4,6 +4,8 @@ import { QUICK_OPEN_RESULT_LIMIT } from '../../../../../shared/quick-open/quick-
 import { splitFileNameFilterTokens } from '../../../../../shared/file-listing/file-name-filter-tokens'
 import { REMOTE_RPC_MAX_CONTENT_BYTES } from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { getUtf8ByteLength } from '#shared/text/utf8-byte-limits'
+import { errorMessage } from '#shared/errors/error-message'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
 import {
   cancelRuntimeFileList,
@@ -64,8 +66,8 @@ export type CappedListingHostSearch = {
   pending: boolean
   /** Undefined until this query's answer arrives. */
   truncated?: boolean
-  /** True when this query's host search failed. */
-  failed?: boolean
+  /** Undefined until this query's answer arrives; null on success, message on failure. */
+  error?: string | null
 }
 
 const NO_MATCHES: string[] = []
@@ -97,7 +99,7 @@ export function useCappedListingHostSearch({
     listingKey: '',
     files: NO_MATCHES,
     truncated: false,
-    failed: false
+    error: ''
   })
   const [search, setSearch] = useState({ id: 1, listingKey, query })
   if (search.listingKey !== listingKey || search.query !== query) {
@@ -117,7 +119,7 @@ export function useCappedListingHostSearch({
       worktreePath,
       connectionId
     }
-    const settle = (result: { files: string[]; truncated: boolean; failed: boolean }): void => {
+    const settle = (result: { files: string[]; truncated: boolean; error: string }): void => {
       if (!controller.signal.aborted) {
         setAnswer({ searchId: search.id, listingKey, ...result })
       }
@@ -134,10 +136,15 @@ export function useCappedListingHostSearch({
         signal: controller.signal
       })
     )
-    // Why: a failed host scan leaves the capped listing's own results, not an error.
+    // Why: a failed host scan leaves the capped listing's own results, or surfaces the error when empty.
     void request.then(
-      (result) => settle({ ...result, failed: false }),
-      () => settle({ files: NO_MATCHES, truncated: true, failed: true })
+      (result) => settle({ ...result, error: '' }),
+      (error: unknown) =>
+        settle({
+          files: NO_MATCHES,
+          truncated: true,
+          error: readIpcErrorDetail(error) ?? errorMessage(error)
+        })
     )
     return () => {
       controller.abort()
@@ -165,6 +172,6 @@ export function useCappedListingHostSearch({
     // The previous query's matches still exist, so they stay rankable until this query's arrive.
     matches: sameListing ? answer.files : NO_MATCHES,
     pending: !settled,
-    ...(settled ? { truncated: answer.truncated, failed: answer.failed } : {})
+    ...(settled ? { truncated: answer.truncated, error: answer.error || null } : {})
   }
 }

@@ -118,7 +118,7 @@ afterEach(() => {
   Reflect.deleteProperty(window, 'api')
 })
 
-it('filters a complete remote list locally, still asks the host when cut by bytes or failed, and keeps the error if both fail', async () => {
+it('filters a complete remote list locally, still asks the host when cut, empty, or failed, and surfaces host search errors without a loaded fallback', async () => {
   vi.useFakeTimers()
   seedRemoteWorktree()
 
@@ -221,6 +221,17 @@ it('filters a complete remote list locally, still asks the host when cut by byte
   expect(searchQueries).toEqual(['missing-past-byte-cap'])
   expect(byteCut.result.current.hostSearch?.matches).toEqual([missingFile])
   expect(byteCut.result.current.hostSearch?.pending).toBe(false)
+
+  // Cut list with entries keeps its own listing and truncation notice when host search fails.
+  searchError = new Error('search timed out')
+  byteCut.rerender({ query: 'file-00001' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(byteCut.result.current.loadError).toBeNull()
+  expect(byteCut.result.current.files).toEqual(byteCutFiles)
+  expect(byteCut.result.current.truncated).toBe(true)
+  searchError = null
   byteCut.unmount()
 
   // 3. Failed remote list: shows the list error with nothing typed, but typed text still finds files via host search.
@@ -254,7 +265,7 @@ it('filters a complete remote list locally, still asks the host when cut by byte
   expect(failedList.result.current.loadError).toBe('rg list timed out')
   failedList.unmount()
 
-  // 4. Both list and host search fail: keep surfacing the list error.
+  // 4. Both list and host search fail: newer search error wins while typed, list error returns when cleared.
   searchError = new Error('search timed out')
   searchQueries.length = 0
   const bothFail = renderHook(
@@ -275,17 +286,18 @@ it('filters a complete remote list locally, still asks the host when cut by byte
     await vi.advanceTimersByTimeAsync(200)
   })
   expect(searchQueries).toEqual(['bet'])
-  expect(bothFail.result.current.loadError).toBe('rg list timed out')
+  expect(bothFail.result.current.loadError).toBe('search timed out')
   expect(bothFail.result.current.hostSearch?.matches).toEqual([])
   expect(bothFail.result.current.hostSearch?.pending).toBe(false)
   expect(bothFail.result.current.truncated).toBe(false)
 
   // Clearing and retyping the same query starts a fresh pending search without the old failure.
   bothFail.rerender({ query: '' })
+  expect(bothFail.result.current.loadError).toBe('rg list timed out')
   searchError = null
   bothFail.rerender({ query: 'bet' })
   expect(bothFail.result.current.hostSearch?.pending).toBe(true)
-  expect(bothFail.result.current.hostSearch?.failed).toBeUndefined()
+  expect(bothFail.result.current.hostSearch?.error).toBeUndefined()
   expect(bothFail.result.current.loadError).toBeNull()
 
   await act(async () => {
@@ -293,7 +305,60 @@ it('filters a complete remote list locally, still asks the host when cut by byte
   })
   expect(searchQueries).toEqual(['bet', 'bet'])
   expect(bothFail.result.current.hostSearch?.pending).toBe(false)
-  expect(bothFail.result.current.hostSearch?.failed).toBe(false)
+  expect(bothFail.result.current.hostSearch?.error).toBeNull()
   expect(bothFail.result.current.hostSearch?.matches).toEqual(['src/beta.ts'])
   expect(bothFail.result.current.loadError).toBeNull()
+  bothFail.unmount()
+
+  // 5. Empty remote list (e.g. SSH project) + failing host search shows the search error and clears it on new text, empty field, or good search.
+  listedFiles = []
+  searchError = new Error('ssh search failed')
+  searchQueries.length = 0
+  const emptyList = renderHook(
+    ({ query }) =>
+      useRuntimeFileListForWorktree({
+        enabled: true,
+        worktreeId: WORKTREE_ID,
+        query,
+        whenCapped: 'search-host'
+      }),
+    { initialProps: { query: '' } }
+  )
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(emptyList.result.current.files).toEqual([])
+  expect(emptyList.result.current.loadError).toBeNull()
+
+  emptyList.rerender({ query: 'bet' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(searchQueries).toEqual(['bet'])
+  expect(emptyList.result.current.loadError).toBe('ssh search failed')
+  expect(emptyList.result.current.truncated).toBe(false)
+
+  // Typing different text clears the old search error while the new search runs.
+  emptyList.rerender({ query: 'alp' })
+  expect(emptyList.result.current.hostSearch?.pending).toBe(true)
+  expect(emptyList.result.current.loadError).toBeNull()
+
+  // Settling as failed again, then clearing the field removes the error.
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(emptyList.result.current.loadError).toBe('ssh search failed')
+  emptyList.rerender({ query: '' })
+  expect(emptyList.result.current.loadError).toBeNull()
+  expect(emptyList.result.current.truncated).toBe(false)
+
+  // Next good search clears the error and returns host matches.
+  searchError = null
+  emptyList.rerender({ query: 'bet' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(200)
+  })
+  expect(emptyList.result.current.loadError).toBeNull()
+  expect(emptyList.result.current.hostSearch?.matches).toEqual(['src/beta.ts'])
+  expect(emptyList.result.current.truncated).toBe(false)
 })
