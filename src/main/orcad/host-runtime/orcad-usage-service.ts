@@ -60,9 +60,12 @@ export function installOrcadUsageService(
   // Registered before RPC and automations start, so it stops after both (cleanups run in reverse).
   registerCleanup(async () => {
     abort.abort(new Error('Usage service is stopping.'))
-    await (await service?.catch(() => null))?.stop()
-    worktrees.dispose()
-    await worktrees.flush()
+    try {
+      await (await service?.catch(() => null))?.stop()
+    } finally {
+      worktrees.dispose()
+      await worktrees.flush()
+    }
   })
   provideHostUsageAnalytics(
     async (call) => (await start()).invoke(call.method, call.params, false),
