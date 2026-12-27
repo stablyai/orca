@@ -4,7 +4,6 @@
 // closed, a terminal agent's phase, and the database opening. No timers: each edge decides with
 // fresh facts, one decision per taker at a time.
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { getQuestionTaker } from '../../db/messages/mail-taker'
 import { listenForQuestionEdges, type QuestionEdge } from '../../db/messages/question-edges'
 import {
   awaitingQuestions,
@@ -204,10 +203,7 @@ export class QuestionReconciler {
         return
       case 'dispatch':
         this.changed(`dispatch:${edge.id}`)
-        return this.requestAwaiting(() => {
-          const left = edge.leftQuestion ? getQuestionTaker(this.db, edge.leftQuestion) : null
-          return [...takersLinkedTo(this.db, edge.id), ...(left ? [left] : [])]
-        })
+        return this.requestAwaiting(() => takersLinkedTo(this.db, edge.id, edge.leftQuestion))
       case 'rebound':
         return this.workerRebound(`terminal:${edge.from}`, `terminal:${edge.to}`)
       case 'settled':

@@ -71,8 +71,12 @@ function keepsNamedQuestion(db: OrchestrationDb, dispatchId: string): boolean {
   }
   return db.botRequests.getBotRequest(question)
     ? db.botRequestOutcomes.getBotRequestOutcome(question) === null
-    : db.questions.getQuestionRaw(question)?.status === 'pending' ||
-        getRemoteOwnedQuestion(db, question)?.ended === null
+    : db.db
+        .prepare(
+          `SELECT 1 FROM question_threads WHERE message_id = ?1 AND status = 'pending'
+           UNION ALL SELECT 1 FROM remote_owned_questions WHERE message_id = ?1 AND ended IS NULL`
+        )
+        .get(question) !== undefined
 }
 
 function followUpReminderDispatchId(
@@ -274,7 +278,10 @@ function findOpenQuestion(
   const takers = own.map(() => '?').join(',')
   const newest = db.db
     .prepare(
-      `SELECT id FROM messages WHERE id IN (
+      `SELECT id, from_handle, COALESCE(
+         (SELECT dispatch_id FROM question_threads WHERE message_id = messages.id),
+         (SELECT dispatch_id FROM remote_owned_questions WHERE message_id = messages.id)
+       ) AS worker FROM messages WHERE id IN (
          SELECT message_id FROM bot_requests WHERE awaiting = 1 AND taken_by IN (${takers})
          UNION SELECT message_id FROM question_threads WHERE awaiting = 1 AND taken_by IN (${takers})
          UNION SELECT message_id FROM remote_owned_questions
@@ -282,18 +289,11 @@ function findOpenQuestion(
        ) ORDER BY sequence DESC LIMIT 2`
     )
     .all(...own, ...own, ...own)
-  const id = newest[0]?.id
+  const { id, from_handle: from, worker } = newest[0] ?? {}
   if (typeof id !== 'string') {
     return undefined
   }
   const record = botRequestRecord(db, id)
-  const worker = record
-    ? undefined
-    : (db.questions.getQuestionRaw(id)?.dispatch_id ?? getRemoteOwnedQuestion(db, id)?.dispatch_id)
-  // Only the sender column: the row's body and payload can be large.
-  const from = record
-    ? db.db.prepare('SELECT from_handle FROM messages WHERE id = ?').get(id)?.from_handle
-    : undefined
   const asker = record
     ? botRequestSenderName(record, typeof from === 'string' ? from : '')
     : worker
