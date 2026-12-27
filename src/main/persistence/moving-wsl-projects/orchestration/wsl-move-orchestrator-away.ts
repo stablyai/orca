@@ -19,13 +19,17 @@ const REPORT_EVERY_MS = 24 * 60 * 60_000
 const REPORT_SLOTS = [
   'user',
   'host-unverified',
+  'host-failed',
   'relayed-phone',
   'relayed-phone-unreadable'
 ] as const
 
 /** Phone waits have their own slots: a wait for the user the same day must not hide them. */
 function reportSlot(
-  end: Exclude<WslMoveOrchestratorStepEnd, { held: true } | { notRunning: true } | undefined>
+  end: Exclude<
+    WslMoveOrchestratorStepEnd,
+    { held: true } | { notRunning: true } | { hostFailed: unknown } | undefined
+  >
 ): (typeof REPORT_SLOTS)[number] {
   if (!('away' in end)) {
     return 'host-unverified'
@@ -72,6 +76,11 @@ export class WslMoveOrchestratorAwayWaits {
       this.unverified.set(key, unverified + 1)
     }
     if (!end || disposed) {
+      return
+    }
+    if ('hostFailed' in end) {
+      const event = { kind: 'host-failed' as const, reason: end.hostFailed }
+      this.reportDaily(key, record, 'host-failed', event)
       return
     }
     const delay =
@@ -175,6 +184,9 @@ export function hostNotReady(
 ): WslMoveOrchestratorStepEnd {
   if (own && readiness === 'not-running') {
     return { notRunning: true }
+  }
+  if (typeof readiness === 'object') {
+    return { hostFailed: readiness.failed }
   }
   return awayRecheck && readiness === 'unverifiable' ? { unverified: true } : undefined
 }

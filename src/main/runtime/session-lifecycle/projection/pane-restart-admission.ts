@@ -1,3 +1,4 @@
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
@@ -12,10 +13,17 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 import { paneStartKey } from '../../terminal/recovery/restored-pane-start'
 import type { PtyPane, PtyPaneSource } from '../../terminal/surface/pty-pane-query'
 import type { RuntimeTerminalViewSubscribers } from '../../terminal/view/runtime-terminal-view-subscribers'
+import type { AgentPaneRestartResult } from './restart-agent-pane-types'
 import type { AgentSessionResumeClaims } from './agent-session-resume-claims'
 import type { PaneRestartCommands } from './pane-restart-commands'
 import type { ProviderSessionHolders } from './provider-session-holders'
 import { indexedPaneBinding } from './stored-pane-binding'
+
+type CodexRestart = {
+  fallback?: Promise<LayoutApplyReply>
+  pty: RuntimePtyWorktreeRecord
+  result: Promise<AgentPaneRestartResult | null>
+}
 
 export type PaneRestartAdmissionHost = {
   readonly terminals: {
@@ -37,8 +45,19 @@ export type PaneRestartAdmissionHost = {
 
 /** Whether a pane's agent may be restarted in place, and why not. */
 export class PaneRestartAdmission {
-  /** Panes a restart is under way in, by `paneStartKey`. */
-  readonly restarting = new Set<string>()
+  /** Only local Codex restarts accept a joining Restart press. */
+  readonly restarting = new Map<string, CodexRestart | null>()
+
+  reserve<T extends AgentPaneRestartResult | null>(
+    key: string,
+    pty: RuntimePtyWorktreeRecord | null,
+    run: () => Promise<T>
+  ): Promise<T> {
+    const pending = Promise.withResolvers<T>()
+    this.restarting.set(key, pty ? { pty, result: pending.promise } : null)
+    pending.resolve(run().finally(() => this.restarting.delete(key)))
+    return pending.promise
+  }
 
   constructor(private readonly host: PaneRestartAdmissionHost) {}
 

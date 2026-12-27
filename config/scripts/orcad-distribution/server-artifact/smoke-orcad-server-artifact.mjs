@@ -14,10 +14,11 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  rmSync
+  rmSync,
+  statSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join, resolve } from 'node:path'
+import { basename, isAbsolute, join, resolve } from 'node:path'
 
 const argv = process.argv.slice(2)
 const archiveArg = argv[argv.indexOf('--archive') + 1]
@@ -26,7 +27,13 @@ if (!argv.includes('--archive') || !archiveArg) {
 }
 const archive = resolve(archiveArg)
 /** A Chromium for the server to drive, which it can do only with the bundled driver. */
-const browser = argv.includes('--browser') ? resolve(argv[argv.indexOf('--browser') + 1]) : null
+const browser = argv.includes('--browser') ? argv[argv.indexOf('--browser') + 1] : null
+if (
+  browser !== null &&
+  !(browser && isAbsolute(browser) && statSync(browser, { throwIfNoEntry: false })?.isFile())
+) {
+  fail(`--browser needs the full path of a browser program, not ${JSON.stringify(browser ?? '')}`)
+}
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'orca-server-smoke-')))
 const install = join(work, 'install')
 const projectRoot = join(work, 'project')

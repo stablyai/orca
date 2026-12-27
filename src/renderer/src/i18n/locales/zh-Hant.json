@@ -1076,7 +1076,9 @@
       "waitingTitle": "{{project}} 中未儲存的文字正在等待 {{host}}",
       "opensWhenBack": "{{host}} 恢復後會自動開啟。",
       "openHere": "在這裡開啟",
-      "openHereFailed": "部分檔案無法在此開啟。文字仍會保留。"
+      "openHereFailed": "部分檔案無法在此開啟。文字仍會保留。",
+      "keptTitle": "{{workspace}} 目前未列出",
+      "keptUntilListed": "{{files}} 中未儲存的文字已保留，重新列出後會恢復。"
     },
     "richMarkdown": {
       "tooLarge": "檔案大小超過 {{limit}} 的 Markdown 視覺化編輯上限，將改以原始碼模式顯示。",
@@ -16045,6 +16047,7 @@
           "unsavedEditsAfterRestart": "重新啟動 Orca 後，已移動專案中未儲存的變更就會顯示。",
           "launchSessionEnded": "啟動此主機上 Orca 伺服器的 SSH 工作階段已結束，因此這臺 Mac 上的終端機可能已無法存取區域網路。請重新啟動 Orca 伺服器以恢復存取。",
           "behindRolledBack": "正在執行的 Orca 伺服器版本比此應用程式舊；上次更新已回復舊版。請使用「更新伺服器」再試一次。",
+          "behindStartFailed": "正在執行的 Orca 伺服器版本比此應用程式舊；新版本兩次啟動失敗。請使用「更新伺服器」再試一次。",
           "behindNoTemplate": "正在執行的 Orca 伺服器版本無法由此應用程式更新；此建置版本未提供適用於此主機的伺服器。",
           "behindMigrating": "正在執行 Orca 伺服器，將在專案遷移完成後更新。",
           "behindCheckFailed": "正在執行 Orca 伺服器，但 Orca 無法檢查其版本是否比此應用程式舊。",
@@ -23712,7 +23715,7 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "xhigh": "極高",
+          "xhigh": "Extra high",
           "max": "Max",
           "ultra": "極致",
           "persistent": "持續",
@@ -23753,7 +23756,7 @@
         "optionValueShort": {
           "minimal": "最小",
           "medium": "Med",
-          "xhigh": "極高"
+          "xhigh": "XHigh"
         },
         "imageUnavailable": "無法預覽",
         "agents": "代理程式",
@@ -27757,7 +27760,7 @@
       "medium": "Medium",
       "minimal": "最小",
       "off": "關閉",
-      "xhigh": "極高"
+      "xhigh": "Extra High"
     },
     "variables": {
       "assistantMessage": "代理程式的初次回應，僅在 Orca 可取得時提供。",
@@ -33968,7 +33971,6 @@
       "whoAnswers": "預設由誰回覆",
       "peerAsked": "{{from}} 向 {{to}} 提問",
       "peerTold": "{{from}} 告知了 {{to}}",
-      "peerFollowedUp": "{{bot}} 接續處理",
       "peerReadItems": "{{bot}} 已讀取其項目的更新",
       "handoffsPaused": "已在 {{count}} 次移交後暫停。回覆即可繼續。",
       "peerReplyRead": "{{reader}} 已讀取 {{peer}} 的回覆",
