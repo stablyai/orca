@@ -1,4 +1,5 @@
 import { fingerprintString } from '#shared/text/string-fingerprint'
+import { windowsDriveSeparatorKey } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
@@ -91,7 +92,10 @@ async function copyTexts(copied: Map<string, string>): Promise<void> {
   }
 }
 
-const fileKey = (draft: PersistedOpenFile): string => `${draft.worktreeId}\0${draft.filePath}`
+// A start can respell a workspace id from `C:\…` to `C:/…`, which must not copy its texts again.
+const copyKey = (worktreeId: string, filePath: string): string =>
+  `${windowsDriveSeparatorKey(worktreeId)}\0${filePath}`
+const fileKey = (draft: PersistedOpenFile): string => copyKey(draft.worktreeId, draft.filePath)
 const textKey = (draft: PersistedOpenFile): string =>
   fingerprintString(draft.dirtyDraftContent ?? '')
 
@@ -118,10 +122,15 @@ function readCopied(): [string, string][] {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]')
     return Array.isArray(stored)
-      ? stored.filter(
-          (entry): entry is [string, string] =>
-            Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string'
-        )
+      ? stored
+          .filter(
+            (entry): entry is [string, string] =>
+              Array.isArray(entry) && typeof entry[0] === 'string' && typeof entry[1] === 'string'
+          )
+          .map(([key, text]) => {
+            const [worktreeId, filePath = ''] = key.split('\0')
+            return [copyKey(worktreeId, filePath), text]
+          })
       : []
   } catch {
     return []
