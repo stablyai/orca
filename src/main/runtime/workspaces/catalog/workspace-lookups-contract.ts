@@ -16,6 +16,7 @@ import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-ho
 import type { RuntimeCommands } from '../../construction/runtime-commands-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type { Late } from '../../parts/late'
@@ -166,6 +167,7 @@ export type WorkspaceLookupsDeps = {
   orchestration: RuntimeOrchestration
   records: TerminalRecords
 
+  events: Late<RuntimeEvents, 'notifyWorktreesChanged'>
   sessions: Late<SavedSessions, 'findSessionHostId' | 'getOwnWorkspaceSessionForWorktree'>
   tabs: Late<SessionTabLists, 'mobileSessionTabsByWorktree'>
   commands: Late<RuntimeCommands, 'runtimeFileTargets' | 'workspaceFileTargets'>

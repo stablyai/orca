@@ -12,6 +12,7 @@ import {
   resetRendererInputStallSampling,
   startRendererInputStallSampling
 } from './renderer-input-stall-sampling'
+import { isFiniteNumber } from '#shared/validation/finite-number'
 
 const BYTES_PER_KILOBYTE = 1024
 // Why: one detailed breadcrumb per threshold names what grew before an OOM.
@@ -180,8 +181,7 @@ function recordRendererMemoryHighwater(
   const used = memory.usedJSHeapSize
   const limit = memory.jsHeapSizeLimit
   // Reject NaN before comparisons or it spuriously crosses both one-shot thresholds.
-  const ratio =
-    isFiniteHeapBytes(used) && isFiniteHeapBytes(limit) && limit > 0 ? used / limit : null
+  const ratio = isFiniteNumber(used) && isFiniteNumber(limit) && limit > 0 ? used / limit : null
   const privateMB =
     footprint === null ? null : (toMegabytes(footprint.privateKB * BYTES_PER_KILOBYTE) ?? null)
   let crossedThreshold = false
@@ -244,10 +244,6 @@ function recordRendererMemoryHighwater(
       })
     }
   }
-}
-
-function isFiniteHeapBytes(value: number | undefined): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function getPerformanceMemory(): BrowserPerformanceMemory | undefined {

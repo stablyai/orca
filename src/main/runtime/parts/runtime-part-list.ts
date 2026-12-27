@@ -1,3 +1,4 @@
+import type { MainSurfacesPart } from '../terminal/surface/main-surfaces-part'
 import type { RuntimeWindowPart } from '../window-ownership/runtime-window-part'
 import type { RuntimeHostPart } from '../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../orchestration/runtime-orchestration-part'
@@ -51,6 +52,8 @@ import type { WindowGraphPart } from '../session-graph/window-graph-part'
 /** Every part of the runtime, in the order they are built. */
 export type RuntimeParts = {
   // ground
+  /** The terminal panes main publishes from the saved layouts, with or without a window. */
+  readonly mainSurfaces: MainSurfacesPart
   /** Which window is in charge, what it shows, and how to notify it. */
   readonly window: RuntimeWindowPart
   /** The store, the inputs, and what identifies this runtime. */

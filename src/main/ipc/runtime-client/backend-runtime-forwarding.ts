@@ -33,7 +33,7 @@ export type BackendRuntimeControlClient = {
 export type BackendRuntimeForwarder = {
   register(): void
   onCatalogConnectionChanged(connected: boolean): boolean
-  handleRuntimeControl(method: string, params: unknown): Promise<unknown>
+  handleRuntimeControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown>
   noteAiVaultScanProgress(scanKey: string, active: boolean): void
   clearActiveAiVaultScanProgress(): void
   advancePRRefreshSequenceEpoch(): void
@@ -204,11 +204,15 @@ export function createBackendRuntimeForwarder(
       })
     },
 
-    async handleRuntimeControl(method: string, params: unknown): Promise<unknown> {
+    async handleRuntimeControl(
+      method: string,
+      params: unknown,
+      signal?: AbortSignal
+    ): Promise<unknown> {
       if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
         if (parsed.op !== 'send') {
-          return handleDesktopHostAction(parsed, onJiraGrants)
+          return handleDesktopHostAction(parsed, onJiraGrants, signal)
         }
         routeBackendHostSend(parsed, {
           broadcastToWindows,

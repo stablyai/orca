@@ -1,4 +1,5 @@
 import { assertJsonTextStructureWithinLimits } from '../../json-stream/json-text-structure-limit'
+import { isFiniteNumber } from '../../validation/finite-number'
 
 const BROWSER_SCREENCAST_KIND = 0x62
 const BROWSER_SCREENCAST_VERSION = 1
@@ -101,10 +102,6 @@ function decodeJson(bytes: Uint8Array): unknown {
   } catch {
     return null
   }
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value)
 }
 
 function decodeFrameMetadata(bytes: Uint8Array): BrowserScreencastFrameMetadata | null {

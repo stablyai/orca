@@ -30,8 +30,8 @@ export function retryFailedLocalWorktreeRemoval(
     interruptedLocalWorktreeRemovalJob(record, {
       discardSubmoduleWork: args.force === true && args.allowUnverifiedPtyStop === true,
       store,
-      acquireWatcherRemoval: (path) => runtime.acquireFileWatcherRemoval(path),
-      closeWatchers: (path) => runtime.closeFileWatchersForRemoval(path),
+      acquireWatcherRemoval: (path) => runtime.parts.commands.acquireFileWatcherRemoval(path),
+      closeWatchers: (path) => runtime.parts.commands.closeFileWatchersForRemoval(path),
       stopPtys: () =>
         stopPtysForDestructiveWorktreeRemoval(runtime, record.worktreeId, {
           allowUnverifiedStop: args.allowUnverifiedPtyStop
@@ -73,7 +73,7 @@ export function retryFailedLocalWorktreeRemoval(
           ...identity
         })
       },
-      publish: (repoId) => runtime.publishWorktreeRemovalChange(repoId)
+      publish: (repoId) => runtime.parts.workspaceRemoval.publishWorktreeRemovalChange(repoId)
     })
   return retryFailedWorktreeRemoval(args.worktreeId, removalHostId, jobFor, args.force)
 }

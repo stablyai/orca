@@ -96,24 +96,17 @@ function PendingUserBubbleContent({
   const sessionId = useContext(NativeChatMarkdownImageOwnerContext)?.sessionId
   const stagedScope = sessionId ? structuredAgentSessionDraftScopeKey(sessionId) : null
   return markdown ? (
-    <>
-      <NativeChatImageAttachments
-        blocks={prose}
-        runtimeContext={runtimeContext}
-        stagedScope={stagedScope}
-        enablePreview={runtimeContext !== undefined}
-      />
-      {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
-      <NativeChatUserMessageBody
-        messageId={messageId}
-        markdown={shownMarkdown}
-        drawnMarkdown={drawn}
-        structuredAttachments={structuredAttachments}
-        runtimeContext={runtimeContext}
-        stagedScope={stagedScope}
-        onRefolded={onRefolded}
-      />
-    </>
+    <NativeChatUserMessageBody
+      messageId={messageId}
+      markdown={shownMarkdown}
+      drawnMarkdown={drawn}
+      structuredAttachments={structuredAttachments}
+      runtimeContext={runtimeContext}
+      stagedScope={stagedScope}
+      onRefolded={onRefolded}
+      prose={prose}
+      replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+    />
   ) : (
     <NativeChatImageAttachments
       blocks={prose}
@@ -231,22 +224,16 @@ export function NativeChatUserMessageRow({
               onRefolded={onRefolded}
             />
           ) : markdown ? (
-            <>
-              <NativeChatImageAttachments
-                blocks={prose}
-                runtimeContext={runtimeContext}
-                enablePreview={runtimeContext !== undefined}
-              />
-              {replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
-              <NativeChatUserMessageBody
-                messageId={message.id}
-                markdown={shownMarkdown}
-                drawnMarkdown={drawn}
-                structuredAttachments={structuredAttachments}
-                runtimeContext={runtimeContext}
-                onRefolded={onRefolded}
-              />
-            </>
+            <NativeChatUserMessageBody
+              messageId={message.id}
+              markdown={shownMarkdown}
+              drawnMarkdown={drawn}
+              structuredAttachments={structuredAttachments}
+              runtimeContext={runtimeContext}
+              onRefolded={onRefolded}
+              prose={prose}
+              replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+            />
           ) : (
             <NativeChatImageAttachments
               blocks={prose}

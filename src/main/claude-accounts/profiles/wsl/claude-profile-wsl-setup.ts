@@ -16,7 +16,9 @@ export async function runWslClaudeProfileSetup(
     helperLabel: 'Claude account',
     helperArgs: [home, distro, accountId],
     requireRunning,
-    timeoutMs: 120_000
+    timeoutMs: 120_000,
+    // Exit 2 refuses the account's folder before any change.
+    task: { name: 'claude-profile', answered: (code) => code === 0 || code === 2 }
   })
   if (report) {
     console.warn('[claude-profile] WSL account setup was incomplete:', report)

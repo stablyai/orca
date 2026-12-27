@@ -13,6 +13,7 @@ import { WorkerExitSettlement } from './lifecycle/worker-exit-settlement'
 import { WorkerTerminalProviderSession } from './transcripts/worker-terminal-provider-session'
 import { settleRestartCutStart } from './turn-stops/awaiting-worker-start-report'
 import { ChatWorkerModelWait } from './turn-stops/chat-worker-model-wait'
+import { RedirectedMailWaits } from './turn-stops/redirected-mail-waits'
 import { TerminalWorkerTurnStops } from './turn-stops/terminal-worker-turn-stops'
 import { UnconfirmedWorkerStartReporter } from './turn-stops/unconfirmed-worker-start-reporter'
 import { coordinatorMailboxDeps } from './turn-stops/worker-coordinator-mailbox-deps'
@@ -33,7 +34,7 @@ export function createAgentWorkersControls(
     agentExits: new WorkerAgentExits(deps, exits),
     exitConfirmation: new AgentExitConfirmation(deps),
     exitProof: new WorkerTerminalProcessExitProof({
-      getOrchestrationDb: () => deps.orchestration.getOrchestrationDbIfAvailable(),
+      getOrchestrationDb: () => deps.orchestration.openedDb,
       getController: () => deps.ptyHost.ptyController
     }),
     launchers: createLaunchers(deps),
@@ -53,6 +54,7 @@ export function createAgentWorkersControls(
 }
 
 function createReportDeps({
+  host,
   orchestration,
   input,
   mail
@@ -60,6 +62,7 @@ function createReportDeps({
   const reportDeps: WorkerTurnStopReportDeps = {
     getDb: () => orchestration.openedDb,
     isWaitingForMail: (mailbox) => input.messageWaiters.has(mailbox),
+    redirectedMailWaits: new RedirectedMailWaits(host.service, () => input.messageWaiters),
     notify: (...report) => mail.orchestrationMailboxNotifications.notifyWorkerReport(...report),
     retryGoneReport: (dispatchId, retry) =>
       mail.mailPointerRepointScheduler.retryGoneReport(dispatchId, retry),

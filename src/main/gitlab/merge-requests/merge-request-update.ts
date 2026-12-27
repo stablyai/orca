@@ -55,7 +55,7 @@ export async function updateMR(
           readinessApplied = await tryMarkMRReady(
             [
               'api',
-              ...glabHostnameArgs(projectRef, connectionId),
+              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
               'graphql',
               '-i',
               '-f',
@@ -67,7 +67,11 @@ export async function updateMR(
         }
         if (updates.readyForReview && !readinessApplied) {
           const response = await glabExecFileAsync(
-            ['api', ...glabHostnameArgs(projectRef, connectionId), endpoint],
+            [
+              'api',
+              ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
+              endpoint
+            ],
             glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
           )
           const currentTitle = (JSON.parse(response.stdout) as { title?: unknown }).title
@@ -104,7 +108,7 @@ export async function updateMR(
         await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'PUT',
             endpoint,
