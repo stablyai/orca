@@ -11,9 +11,18 @@ import {
 import { isDeliveredNativeChatUserMessage } from '../../native-chat/input/questions/native-chat-ask-answer'
 import { projectStructuredAgentSessionMessages } from './structured-agent-session-message-projection'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
-import type { AgentSessionAwaitedQuestion } from '../agent-session-wire'
 import { normalizeOptionalMultilineField } from '../../agent-status/contracts/agent-status-field-normalization'
 import { AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
+
+/** An open async question: its row, which Skip names, and its text bounded like a status preview. */
+export type AgentSessionAwaitedQuestion = {
+  itemId: string
+  text: string
+  /** Set when the row asks one single-pick question with options (connectors show buttons). */
+  singlePick?: true
+  header?: string
+  options?: { label: string; description?: string }[]
+}
 
 /** Rows the question rule reads: command entries never reach the agent, so they answer nothing. */
 export function isStructuredAgentSessionAsyncQuestionRow(item: AgentJournalRenderItem): boolean {
@@ -38,9 +47,25 @@ export function newestOpenStructuredAgentSessionAsyncQuestion(
   }
   // Kept whole and multiline, bounded like the assistant's own prose, so a card can show it as asked.
   const text = open.questions.map((question) => question.question).join('\n\n')
+  const [only] = open.questions
+  const singlePick =
+    open.questions.length === 1 &&
+    only !== undefined &&
+    !only.multiSelect &&
+    only.options.length > 0
   return {
     itemId: open.sourceRowId,
-    text: normalizeOptionalMultilineField(text, AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH) ?? ''
+    text: normalizeOptionalMultilineField(text, AGENT_STATUS_ASSISTANT_MESSAGE_MAX_LENGTH) ?? '',
+    ...(singlePick
+      ? {
+          singlePick: true as const,
+          ...(only.header ? { header: only.header } : {}),
+          options: only.options.map(({ label, description }) => ({
+            label,
+            ...(description ? { description } : {})
+          }))
+        }
+      : {})
   }
 }
 

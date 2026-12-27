@@ -3,7 +3,7 @@ import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-s
 import { getGitHubRuntimeRepoId } from '@/lib/work-items/github/github-source-runtime-context'
 import { callGitHubTargetOperation } from '@/lib/work-items/github/github-work-item-target-request'
 import { useGitHubOperationOwner } from './useGitHubOperationScope'
-import { useGitHubWorkItemTarget } from '@/components/github-item-dialog/load-item-details/github-work-item-target-context'
+import { useGitHubWorkItemTarget } from './github-work-item-target-context'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
@@ -21,6 +21,13 @@ type GitHubMetadataOptions = {
   /** The repo owner's transport; absent reads through this app. */
   target?: RuntimeClientTarget | null
   ownerRepo?: GitHubOwnerRepo | null
+  /** Mounted by a click (a popover, New issue): may start a stopped WSL distro. */
+  wakeWslDistro?: boolean
+}
+
+// A waking read has its own entry: a passive refusal's failure memory or in-flight read can't answer it.
+function metadataRequestKey(cacheKey: string | null, wakeWslDistro: boolean | undefined) {
+  return cacheKey && wakeWslDistro ? `${cacheKey}\0wake` : cacheKey
 }
 
 export type RepoLabelsMetadataState = MetadataListState<string> & {
@@ -57,12 +64,14 @@ export function useRepoLabels(
   const repositoryKey = ownerRepo
     ? `${repoSelector}::${githubRepoIdentityKey(ownerRepo)}::${bound?.sourceContext ? getTaskSourceCacheScope(bound.sourceContext) : ''}::${operationScope}`
     : `${repoSelector}::${operationScope}`
-  const cacheKey =
+  const cacheKey = metadataRequestKey(
     repoPath || repoId
       ? runtimeEnvironmentId
         ? `runtime:${runtimeEnvironmentId}:${repositoryKey}`
         : repositoryKey
-      : null
+      : null,
+    options?.wakeWslDistro
+  )
 
   const result = useMetadataListRequest<GitHubLabelEntry>({
     cacheKey,
@@ -82,7 +91,8 @@ export function useRepoLabels(
             repoId: repoId ?? undefined,
             ...(bound?.sourceContext ? { sourceContext: bound.sourceContext } : {}),
             ...exact,
-            includeColors: true
+            includeColors: true,
+            ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
           })
       })
       return toGitHubLabelEntries(items)
@@ -121,12 +131,14 @@ export function useRepoAssignees(
   const repositoryKey = ownerRepo
     ? `${repoSelector}::${githubRepoIdentityKey(ownerRepo)}::${bound?.sourceContext ? getTaskSourceCacheScope(bound.sourceContext) : ''}::${operationScope}`
     : `${repoSelector}::${operationScope}`
-  const cacheKey =
+  const cacheKey = metadataRequestKey(
     repoPath || repoId
       ? runtimeEnvironmentId
         ? `runtime:${runtimeEnvironmentId}:${repositoryKey}`
         : repositoryKey
-      : null
+      : null,
+    options?.wakeWslDistro
+  )
 
   const result = useMetadataListRequest({
     cacheKey,
@@ -145,7 +157,8 @@ export function useRepoAssignees(
             repoPath: repoPath ?? '',
             repoId: repoId ?? undefined,
             ...(bound?.sourceContext ? { sourceContext: bound.sourceContext } : {}),
-            ...exact
+            ...exact,
+            ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
           })
       })
     }

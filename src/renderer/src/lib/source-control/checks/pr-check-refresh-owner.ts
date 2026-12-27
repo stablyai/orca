@@ -33,7 +33,9 @@ export async function readPRCheckRefreshOwner(args: {
       number: args.item.number,
       type: 'pr',
       accepts: current,
-      checkContract: contract
+      checkContract: contract,
+      // Only a Refresh or rerun click reads this, so it may start a stopped WSL distro.
+      wakeWslDistro: true
     })
     return { current, owner: owner ?? undefined, rpcOptions: contract.rpcOptions }
   } catch (error) {

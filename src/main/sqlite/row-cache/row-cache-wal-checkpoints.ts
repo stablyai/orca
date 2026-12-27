@@ -1,4 +1,5 @@
 import { unrefTimer } from '../../../shared/timers/unref-timer'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import { LazyWorkerThreadHost } from '../../worker-threads/lazy-worker-thread-host'
 import type { WorkerThreadFactory } from '../../worker-threads/worker-thread-transport'
@@ -115,7 +116,7 @@ export class RowCacheWalCheckpoints {
           isIdle: () => this.inFlight.size === 0,
           onUnavailable: (error) =>
             console.warn(
-              `[row-cache] checkpoint worker unavailable; commits checkpoint on main. ${error instanceof Error ? error.message : String(error)}`
+              `[row-cache] checkpoint worker unavailable; commits checkpoint on main. ${errorMessage(error)}`
             )
         })
       : null

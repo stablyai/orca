@@ -224,6 +224,13 @@ export function featureIdentity(
   return `${value.id}\0${value.recipeId}\0${value.createdAt}`
 }
 
+export function parseEphemeralVmRuntimeFeatureStoreJson(
+  text: string
+): EphemeralVmRuntimeFeatureEntry[] {
+  return parseFeatureRecords(EphemeralVmRuntimeFeatureStoreSchema.parse(JSON.parse(text)).records)
+    .features
+}
+
 function parseFeatureRecords(records: unknown[]): EphemeralVmRuntimeFeatureStoreSnapshot {
   const features: EphemeralVmRuntimeFeatureEntry[] = []
   const retainedRecords: unknown[] = []

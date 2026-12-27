@@ -13,7 +13,10 @@ import {
   loadWslMovedChatRecord,
   WSL_MOVED_CHAT_RECORD_FILE
 } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record'
-import { loadWslMoveFence } from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import {
+  loadWslMoveFence,
+  WslMoveProjectFencedError
+} from '../moving-wsl-projects/quiescence/wsl-move-scope-guard'
 import { rememberWslMovedChatRecord } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { emptyTerminalSessionProfile } from '../terminal-topology/testing/terminal-topology-profile-fixture'
 import { ProjectGroupPersistenceOperations } from '../tracking-repos/project-group-operations'
@@ -63,19 +66,6 @@ function removeFolder(folderPath: string): Removal {
     hydrateRepo: (repo) => repo
   })
   expect(operations.removeFolderWorkspace('folder-1')).toBe(true)
-  return { state, lineageRemoved }
-}
-
-function deleteFolderGroup(folderPath: string): Removal {
-  const state = folderState(folderPath)
-  const lineageRemoved: string[] = []
-  const operations = new ProjectGroupPersistenceOperations({
-    state,
-    scheduleSave: () => {},
-    removeWorkspaceLineageForRemovedFolder: (id) => lineageRemoved.push(id),
-    pruneMobileClientTabSelections: () => {}
-  })
-  expect(operations.deleteProjectGroup('group-1')).toBe(true)
   return { state, lineageRemoved }
 }
 
@@ -141,25 +131,13 @@ it("removing a moved folder's row keeps its chats while the journal is unreadabl
   expectKept(removeFolder(WSL_PATH))
 })
 
-it("deleting a moved folder's group keeps its chats while the journal is unreadable", async () => {
-  await seedMovedFolderWithUnreadableJournal()
-
-  expectKept(deleteFolderGroup(WSL_PATH))
-})
-
 it("keeps a WSL folder's chats while neither the record nor the journal is readable", async () => {
   await loadRecordAndJournal('{', 'unreadable')
 
   expectKept(removeFolder(WSL_PATH))
 })
 
-it('keeps a WSL folder missing from a readable record while the journal is unreadable', async () => {
-  await loadRecordAndJournal(READABLE_RECORD, 'unreadable')
-
-  expectKept(deleteFolderGroup(WSL_PATH))
-})
-
-it("deleting a mid-move folder's group keeps its chats and lineage", async () => {
+it("refuses to delete a mid-move folder's group, leaving its row and chats", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'orca-mid-move-folder-'))
   cleanups.push(() => {
     loadWslMoveFence(mkdtempSync(join(dir, 'empty-')))
@@ -167,17 +145,75 @@ it("deleting a mid-move folder's group keeps its chats and lineage", async () =>
   })
   seedWslMoveCutover(
     dir,
-    wslMoveCutoverFixture('move-1', 'quiesced', {}, { folderWorkspaceIds: ['folder-1'] })
+    wslMoveCutoverFixture('move-1', 'source-fenced', {}, { folderWorkspaceIds: ['folder-1'] })
   )
   loadWslMoveFence(dir)
+  const state = folderState(WSL_PATH)
+  const operations = new ProjectGroupPersistenceOperations({
+    state,
+    scheduleSave: () => {},
+    removeWorkspaceLineageForRemovedFolder: () => {},
+    pruneMobileClientTabSelections: () => {}
+  })
 
-  expectKept(deleteFolderGroup(WSL_PATH))
+  expect(() => operations.deleteProjectGroup('group-1')).toThrow(WslMoveProjectFencedError)
+  expect(state.projectGroups).toHaveLength(1)
+  expect(state.folderWorkspaces).toHaveLength(1)
+  expect(state.workspaceSession.unifiedTabs?.[KEY]).toHaveLength(1)
 })
 
-it('cleans a never-moved WSL folder when only the record is unreadable', async () => {
-  await loadRecordAndJournal('{', 'readable')
+it("deleting a moved project folder's group keeps its chats under its folder key", async () => {
+  const seeded = await seedRecordedWslMove({
+    kind: 'folder',
+    id: 'folder-1',
+    displayName: 'notes',
+    path: WSL_PATH,
+    distro: WSL_MOVER_DISTRO
+  })
+  cleanups.push(seeded.cleanup)
+  const base = folderState(WSL_PATH)
+  const state: PersistedState = {
+    ...base,
+    repos: [
+      {
+        id: 'anchor',
+        path: '/home/dev/anchor',
+        displayName: 'anchor',
+        badgeColor: '#000',
+        addedAt: 0
+      }
+    ],
+    projectHostSetups: [
+      {
+        id: 'setup-1',
+        projectId: 'project-1',
+        repoId: 'anchor',
+        hostId: 'local',
+        path: '/home/dev/anchor',
+        displayName: 'anchor',
+        setupState: 'ready',
+        setupMethod: 'legacy-repo',
+        createdAt: 0,
+        updatedAt: 0
+      }
+    ],
+    folderWorkspaces: base.folderWorkspaces?.map((folder) => ({
+      ...folder,
+      projectId: 'project-1'
+    }))
+  }
+  const operations = new ProjectGroupPersistenceOperations({
+    state,
+    scheduleSave: () => {},
+    removeWorkspaceLineageForRemovedFolder: () => {},
+    pruneMobileClientTabSelections: () => {}
+  })
 
-  expectCleaned(removeFolder(WSL_PATH))
+  const metaBefore = Object.keys(state.worktreeMeta)
+
+  expect(operations.deleteProjectGroup('group-1')).toBe(true)
+  expect(state.workspaceSession.unifiedTabs?.[KEY]).toHaveLength(1)
+  expect(Object.keys(state.worktreeMeta)).toEqual(metaBefore)
 })
 
 describe.each([

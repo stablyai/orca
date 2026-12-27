@@ -70,7 +70,8 @@ function resolveInPlugin(from: string, reference: string): string | null {
  * rescans the rest of the page at every `<script`, and a body may hold `<script` in strings.
  */
 function htmlScripts(html: string): HtmlScripts {
-  const lower = html.toLowerCase()
+  // Why ASCII only: toLowerCase turns İ into two code units, and these offsets also index `html`.
+  const lower = html.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
   const sources: string[] = []
   let inlineCode = false
   let at = lower.indexOf('<script')

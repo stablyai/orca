@@ -112,7 +112,6 @@ type RichMarkdownEditorSurfaceProps = {
     handleLinkSave: (href: string) => void
     handleLinkRemove: () => void
     handleLinkEditCancel: () => void
-    handleLinkCopy: () => void
     onBubblePointerEnter: React.PointerEventHandler<HTMLDivElement>
     onBubblePointerLeave: React.PointerEventHandler<HTMLDivElement>
     setIsEditingLink: (editing: boolean) => void
@@ -233,7 +232,8 @@ export function RichMarkdownEditorSurface({
           <div
             ref={scrollContainerCallbackRef}
             // Image layout must not anchor-scroll over the restored tab position.
-            className="relative h-full overflow-auto scrollbar-editor [overflow-anchor:none]"
+            // A zero translation reduces KaTeX hit testing without forcing a compositor layer.
+            className="relative h-full overflow-auto scrollbar-editor has-[.katex]:translate-0 [overflow-anchor:none]"
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
               if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor)) {
@@ -244,7 +244,7 @@ export function RichMarkdownEditorSurface({
               editor?.commands.focus('start')
             }}
           >
-            <EditorContent editor={editor} />
+            <EditorContent className="h-full" editor={editor} />
             <RichMarkdownTableControls editor={editor} scrollContainerRef={scrollContainerRef} />
             {reviewRailVisible && notePositions.length > 0 ? (
               <RichMarkdownReviewNoteLayer
@@ -298,7 +298,6 @@ export function RichMarkdownEditorSurface({
             onRemove={linkBubbleActions.handleLinkRemove}
             onEditStart={() => linkBubbleActions.setIsEditingLink(true)}
             onEditCancel={linkBubbleActions.handleLinkEditCancel}
-            onCopy={linkBubbleActions.handleLinkCopy}
             onPointerEnter={linkBubbleActions.onBubblePointerEnter}
             onPointerLeave={linkBubbleActions.onBubblePointerLeave}
             ownerId={linkBubbleOwnerId}

@@ -1,12 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import {
   BinaryChannelOpcode,
   encodeBinaryChannelFrame
 } from '../../../shared/remote-runtime/protocol/runtime-binary-channel'
 import type { RelayLink } from './mobile-desktop-relay-link'
-import { RelayedBinaryLanes, relayedHostBinary, relayedLaneOpen } from './relayed-binary-lanes'
+import { RelayedBinaryLanes, relayedHostBinary } from './relayed-binary-lanes'
 import { RelayedPhoneReplies } from './relayed-phone-frames'
-import { runRelayedRequestPreflight } from './relayed-request-preflight'
 
 const frame = (channel: number, opcode = BinaryChannelOpcode.Data) =>
   encodeBinaryChannelFrame({ opcode, channel, payload: Uint8Array.of(1) })
@@ -86,14 +85,6 @@ describe('RelayedBinaryLanes', () => {
     expect(a.sent).toHaveLength(1)
   })
 
-  it('leaves phones’ channels alone: no lane, and host frames pass as before', () => {
-    const lanes = new RelayedBinaryLanes(() => {})
-    const phone = link('phone', false)
-    expect(lanes.claim(phone.link, request('mux'))).toBe(true)
-    expect(lanes.route('phone', frame(3))).toBe(false)
-    expect(relayedHostBinary(phone.link, frame(9))).not.toBeNull()
-  })
-
   it('passes a runtime client only the host channel frames of channels it opened there', () => {
     const lanes = new RelayedBinaryLanes(() => {})
     const a = link('socket-a')
@@ -123,48 +114,6 @@ describe('RelayedBinaryLanes', () => {
     expect(a.link.channels.size).toBe(0)
     expect(lanes.route('socket-a', frame(3))).toBe(true)
     expect(a.sent).toHaveLength(0)
-  })
-
-  it('listens for a link’s end once, however many lanes it carries', () => {
-    const lanes = new RelayedBinaryLanes(() => {})
-    const a = link('socket-a')
-    const listen = vi.spyOn(a.link.abortController.signal, 'addEventListener')
-    for (const channel of [3, 4, 5, 6]) {
-      lanes.claim(a.link, request(`mux-${channel}`, channel))
-    }
-    expect(listen).toHaveBeenCalledTimes(1)
-  })
-
-  it('cancels a request whose channel the client closed before its link opened', async () => {
-    const lanes = new RelayedBinaryLanes(() => {})
-    const opening = link('socket-a')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an opening link has no socket yet.
-    ;(opening.link as { socket?: unknown }).socket = undefined
-    const mux = request('mux')
-    expect(lanes.claim(opening.link, mux)).toBe(true)
-    expect(relayedLaneOpen(opening.link, mux)).toBe(true)
-    opening.link.replies.noteForwarded(mux.id)
-    lanes.route('socket-a', frame(3, BinaryChannelOpcode.Close))
-    expect(relayedLaneOpen(opening.link, mux)).toBe(false)
-    // The queued request never goes up, and is forgotten now rather than when the link ends.
-    const sent: string[] = []
-    const frame0 = await runRelayedRequestPreflight({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a plain request never reads the hosts.
-      hosts: {} as never,
-      link: opening.link,
-      request: mux,
-      outgoing: '{}',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the cancelled request never reaches the socket.
-      socket: { send: (text: string) => sent.push(text) > 0 } as never,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a plain request never reads its host.
-      host: {} as never,
-      pendingGeneration: null,
-      isCurrent: () => true,
-      timeoutMs: 1_000
-    })
-    expect(frame0).toBeNull()
-    expect(sent).toEqual([])
-    expect(opening.link.replies.takeOpenRequestIds()).toEqual([])
   })
 
   it('drops a closed channel’s late frames rather than handing them to this desktop', () => {

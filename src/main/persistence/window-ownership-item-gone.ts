@@ -26,8 +26,17 @@ export function notifyOwnershipItemGone(event: ItemGoneEvent): void {
   }
 }
 
-export function notifyWorkspaceOwnershipGone(hostId: ExecutionHostId, workspaceKey: string): void {
-  notifyOwnershipItemGone({ kind: 'workspace', hostId, workspaceKey })
+export function notifyWorkspaceOwnershipGone(
+  hostId: ExecutionHostId,
+  workspaceKey: string,
+  instanceId?: string
+): void {
+  notifyOwnershipItemGone({
+    kind: 'workspace',
+    hostId,
+    workspaceKey,
+    ...(instanceId !== undefined ? { instanceId } : {})
+  })
 }
 
 export function notifyBotOwnershipGone(hostId: ExecutionHostId, homeWorkspaceKey: string): void {

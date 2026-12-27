@@ -10,7 +10,6 @@ import {
   RichMarkdownLinkBubble,
   type LinkBubbleState
 } from '../../rich-markdown/links/RichMarkdownLinkBubble'
-import { copyRichMarkdownLink } from '../../rich-markdown/links/rich-markdown-link-clipboard'
 import {
   measureHoveredLinkBubblePosition,
   useMarkdownLinkHoverBubble
@@ -144,7 +143,8 @@ export function MarkdownPreviewSurface({
           overflowAnchor: largePreview ? 'none' : undefined
         }}
         // Why: blocks get annotation controls exactly when review tools show and a comment owner exists.
-        className={`markdown-preview h-full min-h-0 overflow-auto scrollbar-editor ${isDark ? 'markdown-dark' : 'markdown-light'}${canShowReviewTools && foundation.commentOwner ? ' has-markdown-review-rail' : ''}`}
+        // A zero translation reduces KaTeX hit testing without forcing a compositor layer.
+        className={`markdown-preview h-full min-h-0 overflow-auto scrollbar-editor has-[.katex]:translate-0 ${isDark ? 'markdown-dark' : 'markdown-light'}${canShowReviewTools && foundation.commentOwner ? ' has-markdown-review-rail' : ''}`}
       >
         {isSearchOpen ? (
           <MarkdownPreviewSearchBar
@@ -221,6 +221,7 @@ export function MarkdownPreviewSurface({
                   activeMatchIndex={foundation.activeMatchIndex}
                   searchInstance={foundation.searchInstanceRef.current}
                   scrollCacheKey={scrollCacheKey}
+                  scrollMarks={foundation.scrollMarks}
                   activeAnnotationBlockKey={foundation.activeAnnotationBlockKey}
                 />
               ) : documentState.status === 'error' ? (
@@ -255,7 +256,6 @@ export function MarkdownPreviewSurface({
           onRemove={() => {}}
           onEditStart={() => {}}
           onEditCancel={() => {}}
-          onCopy={() => void copyRichMarkdownLink(linkBubble.href)}
           onPointerEnter={onBubblePointerEnter}
           onPointerLeave={onBubblePointerLeave}
           portalToDocument

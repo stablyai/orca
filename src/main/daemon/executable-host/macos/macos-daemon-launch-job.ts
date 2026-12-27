@@ -1,7 +1,12 @@
+import { dirname, join } from 'node:path'
+import {
+  ORCA_APP_RESOURCES_PATH_ENV,
+  ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV
+} from '../../../../shared/runtime/desktop-bun-aot-runtime'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
+import { MAC_BUN_DAEMON_MEMORY_ENV } from '../../launch/daemon-aot-runtime-relocation'
 import {
   buildDaemonScriptArgs,
-  DAEMON_V8_FLAGS,
   type DaemonChildSpawnOptions
 } from '../../launch/daemon-launched-child-spawn'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
@@ -30,17 +35,25 @@ export function buildMacDaemonLaunchJob(
     ORCA_USER_DATA_PATH: options.userDataPath,
     ORCA_PROVIDER_HOST: '1'
   }
-  // Plain Node does not use Electron’s Node-mode switch or inherited IPC descriptors.
+  // Neither runtime uses Electron’s Node-mode switch or inherited IPC descriptors.
   delete env.ELECTRON_RUN_AS_NODE
   delete env.NODE_CHANNEL_FD
   delete env.NODE_CHANNEL_SERIALIZATION_MODE
   delete env.NODE_UNIQUE_ID
+  if (bundle.runtime === 'bun-jit') {
+    // The copy, never the installed app: an update replaces that while this daemon still runs.
+    const resources = join(dirname(bundle.execPath), '..', 'Resources')
+    env[ORCA_APP_RESOURCES_PATH_ENV] = resources
+    env.ORCA_TERMINAL_HOST_BIN = join(dirname(bundle.execPath), 'orca-terminal-host')
+    Object.assign(env, MAC_BUN_DAEMON_MEMORY_ENV)
+    delete env.BUN_BE_BUN
+    delete env[ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV]
+  }
   return {
     Label: label,
     ProgramArguments: [
       bundle.execPath,
-      ...DAEMON_V8_FLAGS,
-      bundle.entryPath,
+      ...bundle.entryArgs,
       ...buildDaemonScriptArgs(options, bundle.execPath)
     ],
     EnvironmentVariables: env,

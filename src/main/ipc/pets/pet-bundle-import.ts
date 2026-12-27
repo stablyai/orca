@@ -5,6 +5,7 @@ import {
   PET_BUNDLE_DEFAULT_LABEL,
   PetImportError
 } from '../../../shared/pets/pet-import-failure-copy'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { dialog } from 'electron'
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
@@ -63,7 +64,7 @@ export async function importPetBundle(
     if (Buffer.byteLength(raw, 'utf8') > MAX_MANIFEST_BYTES) {
       throw new Error('pet.json exceeded the manifest size limit.')
     }
-    manifest = applyCodexPetDefaults(PetManifestSchema.parse(JSON.parse(raw)))
+    manifest = applyCodexPetDefaults(PetManifestSchema.parse(parseJsonWithoutByteOrderMark(raw)))
   } catch (error) {
     throw new PetImportError(
       'manifestParseFailed',

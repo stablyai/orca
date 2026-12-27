@@ -1,3 +1,5 @@
+import { stripInlineMarkdown } from './markdown/markdown-plain-inline'
+
 const MARKER_DRESSING = /^[`*_]*/
 const MAX_GLUED_OPEN = 8
 // Non-dressing glued tails hold at most 16 Unicode code points (up to 32 UTF-16 code units).
@@ -125,6 +127,16 @@ function insideInlineCode(line: string, limit: number, streamingLine: boolean): 
     pos = line.indexOf('`', matchedCloseEnd)
   }
   return false
+}
+
+/** Whether cutting the marker would take the closer of emphasis opened before it. */
+function closesEarlierEmphasis(line: string, tokenStart: number, tail: string): boolean {
+  const prefix = line.slice(0, tokenStart)
+  return (
+    /[*_]/.test(tail) &&
+    /[*_]/.test(prefix) &&
+    !stripInlineMarkdown(line).startsWith(stripInlineMarkdown(prefix))
+  )
 }
 
 /** Reject glued trailing markers that close an earlier delimiter or leave unbalanced dressing. */
@@ -285,7 +297,13 @@ export function trailingInlineMarkerCut(
     if (wsStart >= 0 && isSentencePunct(line[wsStart])) {
       const spacedToken = line.slice(tokenStart)
       const lead = MARKER_DRESSING.exec(spacedToken)![0].length
-      if (spacedToken[lead] === marker[0] && matchesMarker(spacedToken)) {
+      if (
+        spacedToken[lead] === marker[0] &&
+        matchesMarker(spacedToken) &&
+        !closesEarlierEmphasis(line, tokenStart, spacedToken.slice(lead + marker.length)) &&
+        !insideInlineCode(line, wsStart, streamingLine) &&
+        !isCodeLine?.()
+      ) {
         return wsStart + 1
       }
     }

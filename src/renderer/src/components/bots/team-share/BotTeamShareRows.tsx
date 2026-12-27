@@ -12,7 +12,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { BotOwnerAvatar } from '../bot-connector-people'
+import { BotOwnerAvatar } from '../connectors/bot-connector-people'
 import {
   teamSharePersonName,
   teamSharePersonWaiting,

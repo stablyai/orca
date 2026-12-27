@@ -18,10 +18,11 @@ export type WslMoveRetainedMark = {
   marker: OrcadRetainedMarker | null
 }
 
-/** Mutates the rows in place; returns how many changed so the caller saves only when needed. */
+/** Mutates the rows in place, saving through `save` on change; returns how many changed. */
 export function applyWslMoveRetainedMarks(
   state: Pick<PersistedState, 'repos' | 'folderWorkspaces'>,
-  marks: readonly WslMoveRetainedMark[]
+  marks: readonly WslMoveRetainedMark[],
+  save: (domains: ['repos', 'folderWorkspaces']) => void
 ): number {
   let changed = 0
   for (const mark of marks) {
@@ -38,6 +39,9 @@ export function applyWslMoveRetainedMarks(
       delete row.orcadRetained
     }
     changed++
+  }
+  if (changed > 0) {
+    save(['repos', 'folderWorkspaces'])
   }
   return changed
 }

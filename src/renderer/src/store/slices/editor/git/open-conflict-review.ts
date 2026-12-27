@@ -1,6 +1,5 @@
 import { editorPlacementIntent } from '../tabs/editor-placement-intent'
 import { buildEditorActiveResult } from '../tabs/editor-open-target-group'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '../types/open-file'
@@ -9,10 +8,11 @@ import { toOpenConflictMetadata } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import { resolveEditorFileIdForOwner } from '../file-ids/editor-file-ids'
 import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createOpenConflictReview(
-  set: EditorSet,
-  get: EditorGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<EditorSlice, 'openConflictReviewFile' | 'openConflictReview'> {
   return {
     openConflictReviewFile: (reviewFileId, worktreeId, worktreePath, entry, language) => {

@@ -123,6 +123,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
   // Orca knows no skill folders of theirs; their sessions report what they load as commands.
   kilo: null,
   'mimo-code': null,
+  'minimax-code': null,
   // OMP expands `/skill:<name>` from its own roots, `.agents/skills`, and project folders of
   // Claude, Codex, and OpenCode; once a session reports commands, that list stays authoritative.
   omp: {
@@ -155,6 +156,7 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
+  muse: null,
   // DSH's ACP has no slash protocol, but its own pre-step expands a `/name` from the message text.
   dsh: {
     skillPrefix: '/',
@@ -256,16 +258,4 @@ export function getTextDrivenNativeChatCommands(
   return names.size === 0
     ? []
     : getVerifiedNativeChatCommands(agent).filter((command) => names.has(command.name))
-}
-
-/** Claim catalog commands by default so /clear never becomes literal model input; profiles unclaim only commands the agent handles as text. */
-export function getHostClaimedNativeChatCommands(
-  agent: AgentType
-): readonly SlashCommandSuggestion[] {
-  const profile = getNativeChatAgentProfile(agent)
-  if (profile?.expandsSlashCommandsFromText) {
-    return []
-  }
-  const passedThrough = new Set(profile?.textDrivenCommands ?? [])
-  return getVerifiedNativeChatCommands(agent).filter((command) => !passedThrough.has(command.name))
 }

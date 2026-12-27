@@ -12,6 +12,7 @@ import type { PluginService } from '../plugin-service'
 import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
 import { verifyDeclarativePluginContent } from '../artifacts/plugin-declarative-content-integrity'
 import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
+import { isPluginErrored } from './plugin-activation-policy'
 
 // Desktop and headless writes share qualified-key consent; capability or worker-tier expansion requires reapproval.
 
@@ -140,10 +141,7 @@ export async function applyPluginEnablement(input: {
     throw new Error('This plugin is required by your team.')
   }
   if (enabled && required && pluginService.activationState(plugin) === 'approved') {
-    if (
-      pluginService.workerState(pluginKey).state === 'errored' ||
-      pluginService.activationError(pluginKey)
-    ) {
+    if (isPluginErrored(pluginService, pluginKey)) {
       await pluginService.deactivatePlugin(pluginKey)
       await pluginService.reconcileActivationState()
     }

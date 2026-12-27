@@ -4,13 +4,13 @@ import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
 import type { CloneJob } from './add-project-flow-types'
 import {
-  admissionErrorMessage,
   cancelHostProjectClone,
   cloneHostProject,
   type CancelHostProjectCloneOutcome,
   type CloneTarget
 } from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
+import { errorMessage } from '../../../src/shared/errors/error-message'
 
 type CancellableCloneTarget = {
   host: ProjectAdmissionHost
@@ -103,7 +103,7 @@ export function useProjectClone<Tag>(
         setCloneJob({
           status: 'failed',
           name,
-          error: admissionErrorMessage(error),
+          error: errorMessage(error),
           retry: { host: cloneHost, target }
         })
       }

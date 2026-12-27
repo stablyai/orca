@@ -1,13 +1,13 @@
 import { createContext, useContext } from 'react'
 import type { AppState } from '@/store/types'
-import type { DashboardAgentRow } from '@/components/dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TabReference } from '@/components/tab-bar/pane-actions/tab-reference'
 import type { NativeChatTabSession } from '@/components/tab-bar/session-actions/tab-session-history-switch'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 
-/** The agent row a workspace card's menu opened on. */
+/** The agent row a workspace card's menu opened on; the row reports it while its contextmenu bubbles. */
 export type AgentRowMenuTarget = {
   event: Event
   element: HTMLElement
@@ -37,8 +37,7 @@ export function useAgentRowMenuTrigger(
         open()
       }
     },
-    // Report in the same capture pass that opens the menu, before Radix focuses its first item.
-    onContextMenuCapture: (event) =>
+    onContextMenu: (event) =>
       report({ event: event.nativeEvent, element: event.currentTarget, agent, open })
   }
 }

@@ -4,7 +4,6 @@ import type {
   WslMovedProject,
   WslMovedProjectKind
 } from '../../../../shared/wsl-move/wsl-moved-project'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import {
@@ -17,17 +16,18 @@ import {
   rememberWslMovedChatRecord
 } from './wsl-moved-chat-record-lookup'
 import { stringifyJsonWithinByteLimit } from '../../../../shared/json-stream/node-bounded-json-stringify'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const WSL_MOVED_CHAT_RECORD_FILE = 'wsl-moved-chat-projects.json'
 const RECORD_VERSION = 1
 const MAX_RECORD_BYTES = 512 * 1024
 
-function recordPath(userDataPath: string): string {
+export function wslMovedChatRecordPath(userDataPath: string): string {
   return join(userDataPath, WSL_MOVED_CHAT_RECORD_FILE)
 }
 
 function parseProject(value: unknown): WslMovedProject | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const { kind, id, displayName, path, distro } = value
@@ -45,49 +45,70 @@ function parseProject(value: unknown): WslMovedProject | null {
   return { kind, id, displayName, path, distro }
 }
 
+/** Why a record could not be read; only `damaged` (not JSON, or not a record at all) is repairable. */
+export type WslMovedChatRecordFailure = 'io' | 'damaged' | 'version' | 'entry'
+
+export type WslMovedChatRecordRead =
+  | { projects: WslMovedProject[]; absent?: true }
+  | { failure: WslMovedChatRecordFailure; error: unknown; raw?: string }
+
+/** Reads without touching the lookup; a missing file is an empty record. */
+export async function readWslMovedChatRecordFile(
+  userDataPath: string
+): Promise<WslMovedChatRecordRead> {
+  let raw: string
+  try {
+    const read = await readNodeFileWithinLimit(
+      wslMovedChatRecordPath(userDataPath),
+      MAX_RECORD_BYTES,
+      {
+        regularFileOnly: true
+      }
+    )
+    raw = read.buffer.toString('utf8')
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? { projects: [], absent: true } : { failure: 'io', error }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch (error) {
+    return { failure: 'damaged', error, raw }
+  }
+  // Never rewrite a newer record, whatever its shape.
+  if (
+    isPlainRecord(parsed) &&
+    typeof parsed.version === 'number' &&
+    parsed.version !== RECORD_VERSION
+  ) {
+    return { failure: 'version', error: new Error(`unsupported version ${String(parsed.version)}`) }
+  }
+  if (!isPlainRecord(parsed) || !Array.isArray(parsed.projects)) {
+    return { failure: 'damaged', error: new Error('unexpected shape'), raw }
+  }
+  const projects: WslMovedProject[] = []
+  for (const entry of parsed.projects) {
+    const project = parseProject(entry)
+    if (!project) {
+      return { failure: 'entry', error: new Error('unparseable entry') }
+    }
+    projects.push(project)
+  }
+  return { projects }
+}
+
 /** The recorded projects; [] when none were recorded, null when the file cannot be read. */
 export async function readWslMovedChatRecord(
   userDataPath: string
 ): Promise<WslMovedProject[] | null> {
-  let raw: string
-  try {
-    const read = await readNodeFileWithinLimit(recordPath(userDataPath), MAX_RECORD_BYTES, {
-      regularFileOnly: true
-    })
-    raw = read.buffer.toString('utf8')
-  } catch (error) {
-    if (isDefinitiveAbsence(error)) {
-      rememberWslMovedChatRecord([])
-      return []
-    }
-    console.warn('[wsl-move] Could not read the moved chats record:', error)
-    markWslMovedChatRecordUnreadable()
-    return null
+  const read = await readWslMovedChatRecordFile(userDataPath)
+  if ('projects' in read) {
+    rememberWslMovedChatRecord(read.projects)
+    return read.projects
   }
-  try {
-    const parsed: unknown = JSON.parse(raw)
-    if (!isRecord(parsed) || !Array.isArray(parsed.projects)) {
-      throw new Error('unexpected shape')
-    }
-    // Never rewrite a newer or unparseable record: the rewrite would erase it.
-    if (parsed.version !== RECORD_VERSION) {
-      throw new Error(`unsupported version ${String(parsed.version)}`)
-    }
-    const projects: WslMovedProject[] = []
-    for (const entry of parsed.projects) {
-      const project = parseProject(entry)
-      if (!project) {
-        throw new Error('unparseable entry')
-      }
-      projects.push(project)
-    }
-    rememberWslMovedChatRecord(projects)
-    return projects
-  } catch (error) {
-    console.warn('[wsl-move] The moved chats record is unreadable:', error)
-    markWslMovedChatRecordUnreadable()
-    return null
-  }
+  console.warn(`[wsl-move] The moved chats record is unreadable (${read.failure}):`, read.error)
+  markWslMovedChatRecordUnreadable()
+  return null
 }
 
 const sweptTemps = new Set<string>()
@@ -101,7 +122,7 @@ export async function writeWslMovedChatRecord(
     { version: RECORD_VERSION, projects },
     MAX_RECORD_BYTES
   )
-  const path = recordPath(userDataPath)
+  const path = wslMovedChatRecordPath(userDataPath)
   if (!sweptTemps.has(path)) {
     sweptTemps.add(path)
     // A crashed write's temp; the age spares another instance still writing.
@@ -118,25 +139,6 @@ export async function loadWslMovedChatRecord(userDataPath: string): Promise<void
 
 export function wslMovedRecordKey(project: { kind: WslMovedProjectKind; id: string }): string {
   return `${project.kind}:${project.id}`
-}
-
-export function sameWslMovedProjects(
-  left: readonly WslMovedProject[],
-  right: readonly WslMovedProject[]
-): boolean {
-  return (
-    left.length === right.length &&
-    left.every((project, index) => {
-      const other = right[index]
-      return (
-        project.kind === other.kind &&
-        project.id === other.id &&
-        project.displayName === other.displayName &&
-        project.path === other.path &&
-        project.distro === other.distro
-      )
-    })
-  )
 }
 
 export type WslMovedChatRecordInputs = {

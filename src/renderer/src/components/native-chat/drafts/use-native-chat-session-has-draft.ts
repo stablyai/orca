@@ -1,15 +1,15 @@
 import { useCallback } from 'react'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { structuredAgentSessionDraftScopeKey } from './native-chat-draft-scope'
-import { subscribeToNativeChatComposerDraft } from './native-chat-composer-draft-store'
+import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
+import { subscribeToNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   nativeChatComposerHasUserContent,
   subscribeToNativeChatPendingAttachments
-} from '../attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 
 /** Map an agent row pane key to its composer draft scope, or null when drafts do not apply or cannot be safely attributed. */
 function nativeChatSessionDraftScopeKey(

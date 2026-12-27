@@ -8,23 +8,23 @@ import {
   AppStateViewContext,
   createPausedAppStateView
 } from '@/store/retained-views/app-state-view'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
   addNativeChatPendingAttachment,
   clearNativeChatPendingAttachments,
   dropNativeChatPendingAttachmentsWhere
-} from '../attachments/chips/native-chat-pending-attachment-cache'
-import { hydrateNativeChatComposerDrafts } from './native-chat-composer-draft-load'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
   createMemoryNativeChatComposerDraftStorage,
   setNativeChatComposerDraftStorageForTests
-} from './native-chat-composer-draft-storage'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   clearNativeChatComposerDraftIfUnchanged,
   updateNativeChatComposerDraft
-} from './native-chat-composer-draft-store'
-import { clearNativeChatComposerDraftsForTests } from './native-chat-draft-reset'
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { useNativeChatSessionHasDraft } from './use-native-chat-session-has-draft'
 
 const SESSION_A = '11111111-1111-4111-8111-111111111111'

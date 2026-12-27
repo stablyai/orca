@@ -38,7 +38,12 @@ it.each<[source: string, math: string[]]>([
   [
     String.raw`max KKT $4.3 \times 10^{-8}$ mol/L, genuine ~$180/t upside`,
     [String.raw`4.3 \times 10^{-8}`]
-  ]
+  ],
+  [
+    'Ví dụ: đơn 100$, khách trả toàn bộ bằng thẻ, không dùng credit. Admin tạo credit memo hoàn 100$.',
+    []
+  ],
+  [String.raw`3$\pi$, 4$\pi$`, [String.raw`\pi`, String.raw`\pi`]]
 ])('%j', (source, math) => {
   expect(openAndSave(source)).toEqual({ math, saved: source })
 })

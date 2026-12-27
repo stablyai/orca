@@ -98,7 +98,7 @@ async function resolveWorkerImport(
       throw error
     }
     const target = new URL(specifier, context.parentURL)
-    const found = pluginModuleCandidatePaths(target.pathname.replace(/\/$/, ''))
+    const found = pluginModuleCandidatePaths(target.pathname)
       .map((candidate) => Object.assign(new URL(target.href), { pathname: candidate }))
       .find((url) => pluginRelativePath(url.href) !== null && isFile(fileURLToPath(url)))
     if (!found) {
