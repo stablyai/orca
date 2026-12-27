@@ -1,3 +1,4 @@
+import { workerReviewTabId } from '#shared/window-ownership/window-ownership-agent-launch'
 import { ipcMain, type IpcMainEvent } from 'electron'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
@@ -7,7 +8,6 @@ import {
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
   parseOwnershipAgentLaunchAck,
   parseOwnershipAgentLaunchRequest,
-  type OwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult,
   type OwnershipReleaseRequest
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -24,12 +24,6 @@ import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-route
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
-
-function isWorkerReview({ payload }: OwnershipAgentLaunchRequest): boolean {
-  return (
-    payload.kind === 'foreground' && payload.action === 'view-worker' && payload.review === true
-  )
-}
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
@@ -49,6 +43,7 @@ type FollowUpRelease = {
 export type DesktopWindowOwnershipIpcCore = Pick<
   DesktopWindowOwnershipCore,
   | 'ownerOf'
+  | 'ownerOfTab'
   | 'isWindowClosing'
   | 'waitForOwnershipSettled'
   | 'waitUntilWindowReady'
@@ -71,7 +66,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
   const pendingReleases = new Map<string, PendingRelease>()
   const followUpReleases = new Map<string, FollowUpRelease>()
   const launchRouter = createWorkspaceAgentLaunchRouter({
-    ownerOf: (ws) => core.ownerOf(ws),
+    ownerOf: (ws, tabId) => (tabId ? core.ownerOfTab(ws, tabId) : core.ownerOf(ws)),
     isWindowClosing: (windowKey) => core.isWindowClosing(windowKey),
     waitForOwnershipSettled: () => core.waitForOwnershipSettled(),
     resolveWindow: (windowKey) => {
@@ -85,7 +80,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
         webContentsId: entry.webContentsId,
         isDestroyed: () => win.isDestroyed() || contents.isDestroyed(),
         send: (channel, request) => {
-          if (request.payload.kind === 'foreground' && !isWorkerReview(request)) {
+          if (request.payload.kind === 'foreground' && !workerReviewTabId(request)) {
             safelyRevealWindow(win)
           }
           contents.send(channel, request)
@@ -264,7 +259,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       }
       const result = await launchRouter.dispatch(parsed)
       // A pending folder review can be dismissed while its owner is still loading.
-      if (result.ok && !result.alreadyHandled && isWorkerReview(parsed)) {
+      if (result.ok && !result.alreadyHandled && workerReviewTabId(parsed)) {
         const owner = appWindowByKey(result.windowKey)
         if (owner) {
           safelyRevealWindow(owner.window)

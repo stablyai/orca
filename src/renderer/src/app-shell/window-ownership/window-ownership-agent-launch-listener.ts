@@ -1,3 +1,5 @@
+import { workerReviewTabId } from '#shared/window-ownership/window-ownership-agent-launch'
+import { trySelectRevealedTab } from './window-ownership-tab-reveal'
 import { receiveReviewOpen } from '@/lib/workspace/ownership/review-bot-open'
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
 import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
@@ -10,6 +12,7 @@ import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-
 import { launchWorkItemDirectFromCrossWindowPayload } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
 import { launchCreatedWorktreeFromCrossWindowPayload } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import {
+  isTabOwnedByThisWindow,
   isWorkspaceOwnedByThisWindow,
   setWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -34,7 +37,7 @@ export type OwnerLaunchExecutionOutcome = {
 const MAX_HANDLED_LAUNCH_REQUESTS = 512
 
 export type WindowOwnershipAgentLaunchHandlerDeps = {
-  readonly isWorkspaceOwned: (workspace: WindowWorkspaceRef) => boolean
+  readonly isWorkspaceOwned: (workspace: WindowWorkspaceRef, tabId?: string) => boolean
   readonly isWorkspaceReleasing: (identity: WorkspaceIdentity) => boolean
   readonly refreshOwnershipSnapshot: () => Promise<void>
   readonly ensureWorkspaceLoaded: (request: OwnershipAgentLaunchRequest) => Promise<boolean>
@@ -70,15 +73,32 @@ async function executeOwnerWindowAgentLaunch(
         }
         const target = { kind: 'local' } as const
         const open = () => activateAiVaultStructuredSession(session, undefined, target)
-        if (payload.review) {
-          const ok = await receiveReviewOpen(request.requestId, (signal) =>
-            activateAiVaultStructuredSession(
+        const tabId = workerReviewTabId(request)
+        if (tabId) {
+          let showFailure = false
+          const outcome = await receiveReviewOpen(request.requestId, async (signal) => {
+            if (!isTabOwnedByThisWindow(worktreeId, tabId, hostId)) {
+              return false
+            }
+            if (!isWorkspaceOwnedByThisWindow(worktreeId, hostId)) {
+              // Never schedule a deferred tab selection after the review has ended.
+              return trySelectRevealedTab(worktreeId, tabId)
+            }
+            showFailure = true
+            return activateAiVaultStructuredSession(
               session,
-              { deps: sessionOpenDeps(signal), retry: open },
+              {
+                deps: sessionOpenDeps(signal),
+                retry: open,
+                onSuperseded: () => {
+                  showFailure = false
+                }
+              },
               target
             )
-          )
-          return { ok }
+          })
+          // The sender hears whether the chat opened. Main also reveals a live owner's error card.
+          return { ok: outcome === 'opened' || (outcome === 'failed' && showFailure) }
         }
         void open()
         return { ok: true }
@@ -163,9 +183,11 @@ export function createWindowOwnershipAgentLaunchHandler(
         return
       }
 
-      if (!deps.isWorkspaceOwned(workspace)) {
+      const tabId = workerReviewTabId(request)
+      const ownsTarget = () => deps.isWorkspaceOwned(workspace, tabId)
+      if (!ownsTarget()) {
         await deps.refreshOwnershipSnapshot()
-        if (deps.isWorkspaceReleasing(identity) || !deps.isWorkspaceOwned(workspace)) {
+        if (deps.isWorkspaceReleasing(identity) || !ownsTarget()) {
           deps.reply({ requestId, ok: false, code: 'not_owner' })
           return
         }
@@ -174,7 +196,7 @@ export function createWindowOwnershipAgentLaunchHandler(
       inFlightRequestIds.add(requestId)
       try {
         const loaded = await deps.ensureWorkspaceLoaded(request)
-        if (deps.isWorkspaceReleasing(identity) || !deps.isWorkspaceOwned(workspace)) {
+        if (deps.isWorkspaceReleasing(identity) || !ownsTarget()) {
           deps.reply({ requestId, ok: false, code: 'not_owner' })
           return
         }
@@ -232,8 +254,10 @@ export function createOwnerWindowAgentLaunchHandler(
   ownership: OwnerWindowLaunchBridge
 ): ReturnType<typeof createWindowOwnershipAgentLaunchHandler> {
   return createWindowOwnershipAgentLaunchHandler({
-    isWorkspaceOwned: (workspace) =>
-      isWorkspaceOwnedByThisWindow(workspace.workspaceKey, workspace.hostId),
+    isWorkspaceOwned: (workspace, tabId) =>
+      tabId
+        ? isTabOwnedByThisWindow(workspace.workspaceKey, tabId, workspace.hostId)
+        : isWorkspaceOwnedByThisWindow(workspace.workspaceKey, workspace.hostId),
     isWorkspaceReleasing: (identity) => isWorkspaceReleasingInThisWindow(identity),
     refreshOwnershipSnapshot: async () => {
       try {
@@ -256,7 +280,7 @@ export function createOwnerWindowAgentLaunchHandler(
         if (useAppStore.getState().startupWorktreeRefreshCompleted) {
           return false
         }
-        // Layout delivery can start before the catalog arrives. Stop before the router's 15s timeout.
+        // Layout delivery can start before the catalog arrives. Leave time for the launch itself.
         return new Promise<boolean>((resolve) => {
           const finish = () => {
             clearTimeout(timeout)

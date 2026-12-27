@@ -1,4 +1,8 @@
 import {
+  REVIEW_OPEN_TIMEOUT_MS,
+  workerReviewTabId
+} from '#shared/window-ownership/window-ownership-agent-launch'
+import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
@@ -25,7 +29,7 @@ export type WorkspaceAgentLaunchTargetWindow = {
 }
 
 export type WorkspaceAgentLaunchRouterDeps = {
-  readonly ownerOf: (ws: WorkspaceIdentity) => string
+  readonly ownerOf: (ws: WorkspaceIdentity, tabId?: string) => string
   readonly isWindowClosing: (windowKey: string) => boolean
   readonly waitForOwnershipSettled: () => Promise<void>
   readonly resolveWindow: (windowKey: string) => WorkspaceAgentLaunchTargetWindow | null
@@ -110,7 +114,9 @@ export function createWorkspaceAgentLaunchRouter(
         resolve(outcome)
       }
       const unsubscribeGone = target.onceGone(() => settle({ kind: 'gone' }))
-      const timer = setTimeout(() => settle({ kind: 'timeout' }), deliveryTimeoutMs)
+      // Reviews await the chat open after the normal workspace load and delivery.
+      const budget = deliveryTimeoutMs + (workerReviewTabId(request) ? REVIEW_OPEN_TIMEOUT_MS : 0)
+      const timer = setTimeout(() => settle({ kind: 'timeout' }), budget)
       timer.unref?.()
       pendingAcks.set(request.requestId, { webContentsId: target.webContentsId, settle })
       try {
@@ -131,6 +137,8 @@ export function createWorkspaceAgentLaunchRouter(
     request: OwnershipAgentLaunchRequest
   ): Promise<OwnershipAgentLaunchResult> => {
     const ws = workspaceIdentityOf(request.workspace.hostId, request.workspace.workspaceKey)
+    const tabId = workerReviewTabId(request)
+    const owner = () => deps.ownerOf(ws, tabId)
     let lastCode: OwnershipAgentLaunchFailureCode = 'owner_unavailable'
     let lastWindowKey: string | undefined
     let lastMessage: string | undefined
@@ -140,7 +148,7 @@ export function createWorkspaceAgentLaunchRouter(
         return { ok: false, code: 'owner_unavailable' }
       }
       await deps.waitForOwnershipSettled()
-      const ownerKey = deps.ownerOf(ws)
+      const ownerKey = owner()
       lastWindowKey = ownerKey
 
       if (deps.isWindowClosing(ownerKey)) {
@@ -165,7 +173,7 @@ export function createWorkspaceAgentLaunchRouter(
       if (!target || target.isDestroyed()) {
         lastCode = 'owner_unavailable'
         await settleOwnershipAfterCloseOrMove()
-        if (deps.ownerOf(ws) !== ownerKey) {
+        if (owner() !== ownerKey) {
           continue
         }
         return { ok: false, code: 'owner_unavailable', windowKey: ownerKey }
@@ -176,14 +184,14 @@ export function createWorkspaceAgentLaunchRouter(
         const gone = target.isDestroyed()
         lastCode = gone ? 'window_closed' : 'timeout'
         await settleOwnershipAfterCloseOrMove()
-        if (deps.ownerOf(ws) !== ownerKey || deps.isWindowClosing(ownerKey)) {
+        if (owner() !== ownerKey || deps.isWindowClosing(ownerKey)) {
           continue
         }
         return { ok: false, code: lastCode, windowKey: ownerKey }
       }
 
       // Re-check ownership right before sending in case a claim/close committed while waiting for readiness.
-      const currentOwner = deps.ownerOf(ws)
+      const currentOwner = owner()
       if (currentOwner !== ownerKey || deps.isWindowClosing(ownerKey)) {
         lastCode = deps.isWindowClosing(ownerKey) ? 'window_closed' : 'not_owner'
         continue
@@ -192,7 +200,7 @@ export function createWorkspaceAgentLaunchRouter(
       if (!liveTarget || liveTarget.isDestroyed()) {
         lastCode = 'window_closed'
         await settleOwnershipAfterCloseOrMove()
-        if (deps.ownerOf(ws) !== ownerKey) {
+        if (owner() !== ownerKey) {
           continue
         }
         return { ok: false, code: 'window_closed', windowKey: ownerKey }
@@ -231,7 +239,7 @@ export function createWorkspaceAgentLaunchRouter(
       // Target window closed or crashed before acknowledging: re-route if ownership moved to a new owner.
       lastCode = 'window_closed'
       await settleOwnershipAfterCloseOrMove()
-      if (deps.ownerOf(ws) !== ownerKey) {
+      if (owner() !== ownerKey) {
         continue
       }
       return { ok: false, code: 'window_closed', windowKey: ownerKey }

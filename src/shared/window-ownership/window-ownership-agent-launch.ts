@@ -1,3 +1,4 @@
+import { structuredAgentSessionHostTabId } from '../agent-session/view/structured-agent-session-host-tab-id'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { AgentLaunchInputViews } from '../agent-launch/choices/agent-launch-choices'
 import type { AgentStartupPlan } from '../agent-launch/startup/tui-agent-startup'
@@ -131,6 +132,15 @@ export type OwnershipAgentLaunchRequest = {
   readonly requestId: string
   readonly workspace: WindowWorkspaceRef
   readonly payload: OwnershipAgentLaunchPayload
+}
+
+export const REVIEW_OPEN_TIMEOUT_MS = 30_000
+
+/** The reviewed chat can live in a tab window even while its workspace stays in the main window. */
+export function workerReviewTabId({ payload }: OwnershipAgentLaunchRequest): string | undefined {
+  return payload.kind === 'foreground' && payload.action === 'view-worker' && payload.review
+    ? structuredAgentSessionHostTabId(payload.sessionId)
+    : undefined
 }
 
 export type OwnershipAgentLaunchFailureCode =

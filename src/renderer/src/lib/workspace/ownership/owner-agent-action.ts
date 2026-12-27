@@ -37,9 +37,9 @@ export function agentActionSender(
   const workspace = windows.workspaceRefForRenderer(key, hostId)
   return async (action: ForegroundAgentAction, requestId = createNonSecureContextUuid()) => {
     const api = window.api.ownership
-    const review = action.action === 'view-worker' && target === owner ? signal : undefined
+    const review = action.action === 'view-worker' ? signal : undefined
     const delivery =
-      target !== owner
+      target !== owner && !review
         ? api?.select(workspace, { focus: true, tabId })
         : api?.launchAgent({
             requestId,

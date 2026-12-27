@@ -1,3 +1,4 @@
+import { REVIEW_OPEN_TIMEOUT_MS } from '#shared/window-ownership/window-ownership-agent-launch'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type { BotOpenTarget } from '../../../../../shared/window-ownership/bot-open-request'
 import { routeBotOpen, type RoutableBotHome } from './route-bot-open'
@@ -33,7 +34,7 @@ export async function waitForReviewOpen(
   })
   const channel = new BroadcastChannel(channelName(id))
   const cancel = () => result.resolve(false)
-  const timeout = setTimeout(cancel, 30_000)
+  const timeout = setTimeout(cancel, REVIEW_OPEN_TIMEOUT_MS)
   signal.addEventListener('abort', cancel)
   channel.onmessage = ({ data }) => {
     if (data === 'ready' && !signal.aborted) {
@@ -56,12 +57,12 @@ export async function waitForReviewOpen(
 export async function receiveReviewOpen(
   id: string,
   open: (signal: AbortSignal) => Promise<boolean>
-): Promise<boolean> {
+): Promise<'opened' | 'failed' | 'cancelled'> {
   const channel = new BroadcastChannel(channelName(id))
   const controller = new AbortController()
   const { signal } = controller
   const cancel = () => controller.abort()
-  const timeout = setTimeout(cancel, 30_000)
+  const timeout = setTimeout(cancel, REVIEW_OPEN_TIMEOUT_MS)
   const ready = Promise.withResolvers<boolean>()
   const cancelled = Promise.withResolvers<false>()
   signal.addEventListener(
@@ -88,12 +89,11 @@ export async function receiveReviewOpen(
       (await ready.promise) &&
       !signal.aborted &&
       (await Promise.race([open(signal), cancelled.promise]))
-    const success = opened && !signal.aborted
-    channel.postMessage(success)
-    return success
+    channel.postMessage(opened && !signal.aborted)
+    return signal.aborted ? 'cancelled' : opened ? 'opened' : 'failed'
   } catch {
     channel.postMessage(false)
-    return false
+    return signal.aborted ? 'cancelled' : 'failed'
   } finally {
     clearTimeout(timeout)
     cancel()

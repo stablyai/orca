@@ -59,7 +59,7 @@ export function prepareFolderReveal(request: UiActivateWorktreePayload) {
 const DEFERRED_REVEAL_TIMEOUT_MS = 5_000
 let cancelPendingReveal: (() => void) | null = null
 
-function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
+export function trySelectRevealedTab(worktreeId: string, tabId: string, leafId?: string): boolean {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
     (candidate) =>
