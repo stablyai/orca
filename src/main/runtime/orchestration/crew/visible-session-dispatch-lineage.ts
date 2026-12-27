@@ -38,7 +38,7 @@ export function restoredSessionContexts(
   const inputs = [facts.historyChanges, ...revisions, ...[...presented].sort()]
   let snapshot = snapshots.get(facts)
   if (!snapshot || revisions.includes(undefined) || !sameInputs(snapshot.inputs, inputs)) {
-    const ids = visibleLineage(records.listVisibleSessionIds(), records, records.listClearedFrom)
+    const ids = visibleLineage(records.listVisibleSessionIds(), records.listClearedFrom)
     snapshot = facts.rereadHistory(() =>
       readHistory(
         facts,
@@ -64,10 +64,9 @@ export function restoredSessionContexts(
 /** The open chats, and the chats a /clear continued into each. */
 function visibleLineage(
   visible: readonly string[],
-  records: Pick<AgentSessionRecordReader, 'getRecord'>,
   clearedFrom: (sessionId: string) => readonly string[]
 ): string[] {
-  const ids = new Set(visible.filter((id) => records.getRecord(id)))
+  const ids = new Set(visible)
   for (const id of ids) {
     for (const predecessor of clearedFrom(id)) {
       ids.add(predecessor)
