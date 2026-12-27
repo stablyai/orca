@@ -87,6 +87,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
+  assertStarting?: () => void
   launchPreferences?: AgentLaunchPreferences
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
@@ -110,6 +111,8 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     startupAgent: args.agent,
     launchSource: 'orchestration',
     suppressStartupUpdatePrompt: true,
+    onPtySpawnDispatched: args.assertStarting,
+    onBeforeProviderSpawn: args.assertStarting,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
     ...(args.onStartupPromptCarry ? { onStartupPromptCarry: args.onStartupPromptCarry } : {}),
     ...(args.launchPreferences ? { launchPreferences: args.launchPreferences } : {}),
@@ -134,6 +137,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
+  stoppedBeforeLaunch?: () => boolean
   parentPermission: CoordinatorChatPermission | undefined
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
@@ -166,6 +170,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     dispatchId: args.dispatchId,
+    stoppedBeforeLaunch: args.stoppedBeforeLaunch,
     person: args.person,
     ...(options ? { options } : {})
   })
@@ -207,6 +212,7 @@ export function monitorWorkerSetup(args: {
   runId: string
   dispatchId: string
   setupReceipt: WorkerSetupReceipt
+  setupWaitEnded?: boolean
   effects: WorkerEffect[]
 }): void {
   const setupTerminal = args.effects.find(
@@ -214,12 +220,12 @@ export function monitorWorkerSetup(args: {
   )
   if (
     !setupTerminal?.id ||
-    args.setupReceipt.startupPolicy !== 'start-immediately' ||
+    (args.setupReceipt.startupPolicy !== 'start-immediately' && !args.setupWaitEnded) ||
     args.setupReceipt.state !== 'running'
   ) {
     return
   }
-  // Why: setup is intentionally non-gating, but command completion remains durable evidence.
+  // A running hook can outlive its worker, including one that timed out before launch.
   void args.runtime.parts.workspaceCreation
     .waitForSetupTerminalCompletion(setupTerminal.id)
     .then((completion) => {

@@ -29,6 +29,8 @@ export type StructuredSessionTabPublicationInput = {
   agent: StructuredAgentId
   activate: boolean
   navigation?: 'caller'
+  /** A background launch may be stopped while its tab visibility write is queued. */
+  assertCanPublishTab?: () => void
   capture?: (surface: StructuredSessionSurface) => void
   workspaceAuthority?: {
     writerFence?: Int32Array
@@ -50,7 +52,7 @@ export type StructuredSessionTabPublicationInput = {
 export async function admitStructuredSessionTabPublication(
   input: Pick<
     StructuredSessionTabPublicationInput,
-    'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority'
+    'sessionId' | 'tabId' | 'navigation' | 'workspaceAuthority' | 'assertCanPublishTab'
   >,
   restore: () => Promise<void>
 ): Promise<{ tabId: string; current: string | null; eligible: () => boolean }> {
@@ -82,7 +84,10 @@ export async function admitStructuredSessionTabPublication(
     const openingHost = host
     await openingHost.tabs
       .setSessionTabVisibility(input.sessionId, true, input.tabId, {
-        check: () => input.workspaceAuthority?.check(),
+        check: () => {
+          input.workspaceAuthority?.check()
+          input.assertCanPublishTab?.()
+        },
         capture: (winner) => {
           if (winner) {
             tabId = winner

@@ -74,6 +74,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   tabId?: string
   firstMessage?: StructuredAgentSessionFirstMessage
   atRest?: boolean
+  assertCanCreate?: () => void
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
@@ -160,6 +161,7 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ? {
           atRest: {
             firstMessage: args.firstMessage,
+            assertCanCreate: args.assertCanCreate,
             userConversationName: args.userConversationName,
             beforeFirstMessage: args.beforeFirstMessage,
             beforeDelivery: args.beforeDelivery
@@ -176,6 +178,7 @@ export async function commitStructuredAgentSessionCreate(args: {
   caller: StructuredAgentSessionCaller
   prepared: PreparedStructuredAgentSessionCreate
   activate: boolean
+  assertCanPublishTab?: () => void
   capture?: (surface: StructuredSessionSurface) => void
   /** This machine's window made the create and opens the chat's tab where it reserved it. */
   placedByWindow?: boolean
@@ -221,7 +224,11 @@ export async function commitStructuredAgentSessionCreate(args: {
                 if (structuredAgentSessionClosedBeforeCreate(sessionId)) {
                   return Promise.resolve()
                 }
+                args.assertCanPublishTab?.()
                 return args.runtime.parts.chats.publishStructuredAgentSessionTab({
+                  ...(args.assertCanPublishTab
+                    ? { assertCanPublishTab: args.assertCanPublishTab }
+                    : {}),
                   person: tab.person,
                   workspaceId: tab.workspaceId,
                   sessionId,
@@ -300,6 +307,8 @@ export async function createStructuredAgentSessionForWorktree(args: {
   author?: ChatAuthor
   firstMessage?: StructuredAgentSessionFirstMessage
   signal?: AbortSignal
+  assertCanCreate?: () => void
+  assertCanPublishTab?: () => void
   userConversationName?: string
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
@@ -326,6 +335,7 @@ export async function createStructuredAgentSessionForWorktree(args: {
     return { ok: false, refusal: prepared.refusal }
   }
   assertAgentPromptRequestActive(args.signal)
+  args.assertCanCreate?.()
   // Commit reads only its own fields from the rest.
   return commitStructuredAgentSessionCreate({ ...args, prepared, person: args.person })
 }

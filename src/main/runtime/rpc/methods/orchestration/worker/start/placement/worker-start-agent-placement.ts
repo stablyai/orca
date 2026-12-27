@@ -79,6 +79,7 @@ type WorkerAgentPlacementArgs = {
   effects: WorkerEffect[]
   /** Attributes a throw to the step that was running, the way the caller's own stages do. */
   onStage: (stage: string) => void
+  waitForSetup?: (setup: WorkerSetupReceipt, worktreeId: string) => Promise<void>
   /** A follow-up continuing a worker; a closed one is brought back in place of a launch. */
   followUp?: WorkerFollowUp | undefined
 }
@@ -158,6 +159,9 @@ async function launchWorkerAgent(
   const onStartupPromptCarry = startupPrompt
     ? (carried: boolean) => void (startupPromptCarried = carried)
     : undefined
+  const stoppedBeforeLaunch = () =>
+    args.waitForSetup !== undefined &&
+    args.db.workerDispatches.getWorkerDispatch(args.dispatchId)?.state !== 'starting'
   let launched: Awaited<ReturnType<typeof executeAgentLaunch>>
   try {
     launched = await executeAgentLaunch({
@@ -177,8 +181,19 @@ async function launchWorkerAgent(
         args.onStage(stage === 'worktree_create' ? 'worktree_create' : 'terminal_create'),
       workspaces: {
         createRecoveryShell: async (worktreeId) => {
+          if (stoppedBeforeLaunch()) {
+            return
+          }
+          // A stop can land while the terminal is being prepared.
+          const assertStarting = (): void => {
+            if (stoppedBeforeLaunch()) {
+              throw new Error('The worker stopped before launch.')
+            }
+          }
           const shell = await args.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
-            surfaceOwner: false
+            surfaceOwner: false,
+            onPtySpawnDispatched: assertStarting,
+            onBeforeProviderSpawn: assertStarting
           })
           args.effects.push({
             kind: 'terminal',
@@ -208,8 +223,8 @@ async function launchWorkerAgent(
             },
             params: args.params,
             agent,
-            // The executor withholds the startup agent exactly when the worker is to be a session.
-            withAgentTerminal: startupAgent !== undefined,
+            // A timed-out setup must never launch an agent later with a carried brief.
+            withAgentTerminal: startupAgent !== undefined && !args.waitForSetup,
             promisedAgentChat,
             onWorkspaceCreated,
             ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
@@ -217,6 +232,9 @@ async function launchWorkerAgent(
             ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
             effects: args.effects
           })
+          if (args.waitForSetup) {
+            await args.waitForSetup(created.setupReceipt, created.worktree.id)
+          }
           return {
             worktreeId: created.worktree.id,
             startupTerminalHandle: created.terminalHandle,
@@ -225,7 +243,7 @@ async function launchWorkerAgent(
         }
       },
       surfaces: workerSurfaceFactory(
-        args,
+        { ...args, stoppedBeforeLaunch },
         agent,
         (terminal) => {
           terminalCreation = terminal

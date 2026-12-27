@@ -13,7 +13,10 @@ export async function callOrchestrationMutation<TResult>(
   flags: Map<string, string | boolean>,
   method: string,
   params: unknown,
-  options?: Pick<RuntimeCallOptions, 'timeoutMs' | 'orchestrationCapability' | 'requestSelection'>,
+  options?: Pick<
+    RuntimeCallOptions,
+    'timeoutMs' | 'orchestrationCapability' | 'requestSelection' | 'preflightRuntimeId'
+  >,
   retryBudgetMs = 0
 ) {
   // Reuse one request id so retries replay the mutation instead of applying it twice.

@@ -265,7 +265,7 @@ export async function foundConversation(
           }))
         )
       } else {
-        await store.founding.commit(request)
+        await store.founding.commit(request, options.assertCanCreate)
       }
       committed = true
       await copyForkedChatScratch(deps, params.fork, sessionId)

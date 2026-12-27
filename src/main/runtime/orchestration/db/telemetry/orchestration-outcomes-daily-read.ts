@@ -121,6 +121,7 @@ export function readOrchestrationDailyOutcomes(
         WHEN d.status = 'circuit_broken' THEN 'circuit_broken'
         WHEN w.stage = 'settled' THEN 'settled_report'
         WHEN w.stage = 'worktree_create' THEN 'worktree_creating'
+        WHEN w.stage = 'setup' THEN 'setup_wait'
         ELSE w.stage
       END AS fk
     FROM dispatch_contexts d
@@ -172,7 +173,7 @@ export function readOrchestrationDailyOutcomes(
           w.state = 'failed'
           AND (
             d.termination_reason = 'operator_close'
-            OR w.stage IN ('setup_start', 'setup_wait')
+            OR w.stage IN ('setup', 'setup_start', 'setup_wait')
           )
         ) AS skip_unfetched,
         (

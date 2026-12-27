@@ -87,6 +87,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'restore-window':
     "--restore-window     Bring the target window forward and use foreground input; takes over the user's screen, so ask the user first",
   session: '--session <id>        Snapshot namespace for a related computer-use workflow',
+  'setup-timeout-ms': '--setup-timeout-ms <ms> Wait for setup separately before starting a worker',
   setup: '--setup run|skip|inherit Setup policy for repo-defined setup hooks',
   surface:
     '--surface chat|terminal Start the agent as a chat or in a terminal, instead of your setting',

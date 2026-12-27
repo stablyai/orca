@@ -149,6 +149,7 @@ export async function createWorkerWorktree(args: {
     displayName?: string
     comment?: string
     setup?: 'run' | 'skip' | 'inherit'
+    setupTimeoutMs?: number
     from: string
   }
   agent: TuiAgent
@@ -261,12 +262,15 @@ export async function createWorkerWorktree(args: {
     residualResources: effects
   })
   const effectiveDecision = wasCreatedWorktreeSetupSkipped(created) ? 'skip' : setupLaunch.decision
-  const setupReceipt = {
+  const setupReceipt: WorkerSetupReceipt = {
     requested: params.setup ?? 'inherit',
     effective: effectiveDecision,
     source: params.setup ? 'explicit_request' : 'orchestration_default',
     hookFound: created.setupReceipt?.hookFound ?? false,
-    startupPolicy: created.setupReceipt?.startupPolicy ?? 'start-immediately',
+    startupPolicy:
+      params.setupTimeoutMs !== undefined
+        ? 'wait-for-setup'
+        : (created.setupReceipt?.startupPolicy ?? 'start-immediately'),
     state: created.setupReceipt?.state ?? 'not_configured'
   }
   const warning = joinWorkerStartWarnings(

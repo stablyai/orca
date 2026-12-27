@@ -25,11 +25,14 @@ export function resolveWorkerStartClientTimeoutMs(
   return readinessTimeoutMs + ORCHESTRATION_WORKER_START_CLIENT_GRACE_MS
 }
 
-export function isWorkerStartTimeoutWithinTimerLimit(timeoutMs: number | undefined): boolean {
+export function isWorkerStartTimeoutWithinTimerLimit(
+  timeoutMs: number | undefined,
+  setupTimeoutMs = 0
+): boolean {
   const readinessTimeoutMs = resolveWorkerStartReadinessTimeoutMs(timeoutMs)
   return (
     Number.isSafeInteger(readinessTimeoutMs) &&
-    resolveWorkerStartClientTimeoutMs(readinessTimeoutMs) <= MAX_TIMER_DELAY_MS
+    resolveWorkerStartClientTimeoutMs(readinessTimeoutMs + setupTimeoutMs) <= MAX_TIMER_DELAY_MS
   )
 }
 

@@ -132,6 +132,7 @@ export async function createStructuredWorkerSession(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
+  stoppedBeforeLaunch?: () => boolean
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
   person: NewChatTabPerson
@@ -156,10 +157,20 @@ export async function createStructuredWorkerSession(args: {
     hostScope: { kind: 'local', hostId: 'local' }
   })
   let created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
+  let stoppedBeforeCreate = false
+  const assertCanLaunch = (stage: 'create' | 'publish') => {
+    if (args.stoppedBeforeLaunch?.()) {
+      stoppedBeforeCreate = stage === 'create'
+      throw new Error('The worker stopped before launch.')
+    }
+  }
   try {
     await stampWorkerChat(args.runtime, args.worktreeId, sessionId, args.dispatchId)
+    assertCanLaunch('create')
     created = await createStructuredAgentSessionForWorktreeLazily({
       runtime: args.runtime,
+      assertCanCreate: () => assertCanLaunch('create'),
+      assertCanPublishTab: () => assertCanLaunch('publish'),
       ensureHost: async () => {
         await args.runtime.ensureStructuredAgentSessionHost()
         return requireInstalledHost()
@@ -203,7 +214,11 @@ export async function createStructuredWorkerSession(args: {
   } catch (error) {
     // Failed post-create starts must retire the otherwise unowned live provider child.
     structuredWorkerIdentities.forget(identity.handle)
-    if (structuredCreateMayHaveCommitted(created)) {
+    if (stoppedBeforeCreate) {
+      args.runtime.getOrchestrationDb().botConversationActsFor.deleteBotConversationActsFor({
+        sessionIds: [sessionId]
+      })
+    } else if (structuredCreateMayHaveCommitted(created)) {
       await discardStructuredWorkerSession(sessionId, args.runtime)
     }
     throw error
