@@ -190,6 +190,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} is already a host.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
+        "distroStoppedInSetUp": "{{distro}} stopped while Orca was setting it up. Add it again to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}",
@@ -9985,7 +9986,8 @@
               "unstoppedPtyLive": "This workspace still has running terminals, so Orca stopped before deleting any files. Force Delete will kill them and discard any uncommitted work they hold.",
               "runningAgentSession": "Orca could not confirm every agent session in this workspace has closed. Use Force Delete to remove it anyway.",
               "runningAgentSessionLive": "This workspace still has running agent sessions that Orca could not close. Force Delete will discard any work they hold.",
-              "submodules": "This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes."
+              "submodules": "This workspace contains submodules, so Git deletes it only with Force Delete. Force Delete also permanently removes anything in those submodules that was never pushed: commits, local branches and stashes.",
+              "unchecked": "Orca couldn't check this workspace for uncommitted changes or submodules. Force Delete permanently removes everything in its folder, including uncommitted changes and submodule work that was never pushed."
             },
             "failure": {
               "archive": {
@@ -29141,7 +29143,8 @@
       "lockedWithReason": "Locked by Git ({{reason}}). Run git worktree unlock <worktree-path>, then retry.",
       "lockedNoReason": "Locked by Git. Run git worktree unlock <worktree-path>, then retry.",
       "reason": {
-        "submodulesNoForce": "This workspace has submodules."
+        "submodulesNoForce": "This workspace has submodules.",
+        "uncheckedNoForce": "Orca couldn't check this workspace for uncommitted changes or submodules."
       },
       "notDeletedChildrenChanged": "Workspace not deleted: its child workspaces changed while this was open. Try again.",
       "notDeletedChildrenUpdateFailed": "Workspace not deleted: couldn't update its child workspaces. Try again.",
