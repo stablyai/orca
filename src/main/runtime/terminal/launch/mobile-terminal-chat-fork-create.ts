@@ -181,6 +181,7 @@ export class MobileChatForkCreation {
     const releaseThrottle =
       windowId !== null ? (desktop.holdRendererPublication?.(windowId) ?? (() => {})) : () => {}
     try {
+      let copy: { ptyId: string; incarnationId: string; id: string } | undefined
       const terminal = await this.host.createOwnedTerminal(
         list,
         opts.activate !== false,
@@ -194,6 +195,20 @@ export class MobileChatForkCreation {
             leafId: deterministicAgentSessionUuid(`mobile-chat-fork-leaf\0${seed}`)
           },
           createMutation: { clientIdentity, id: mutationId },
+          // A retry can prepare another copy, then adopt the first terminal without running it.
+          onPtyCreated: (ptyId, launch) => {
+            const id = launch.resumeProviderSession?.id
+            if (
+              id &&
+              id === startup.resumeProviderSession?.id &&
+              launch.incarnationId &&
+              !launch.isReattach &&
+              !launch.agentResumeRefused &&
+              !launch.agentResumeUnavailable
+            ) {
+              copy = { ptyId, incarnationId: launch.incarnationId, id }
+            }
+          },
           afterDesktopTabId,
           targetGroupId,
           viewMode: 'terminal',
@@ -202,10 +217,12 @@ export class MobileChatForkCreation {
           signal: opts.signal
         }
       )
-      // A host-prepared copy already has its own ID. A CLI-side fork assigns one after startup.
-      const created = startup.resumeProviderSession
-        ? { ...terminal, forkedProviderSessionId: startup.resumeProviderSession.id }
-        : terminal
+      const created =
+        copy &&
+        copy.ptyId === terminal.tab.ptyId &&
+        copy.incarnationId === terminal.tab.incarnationId
+          ? { ...terminal, forkedProviderSessionId: copy.id }
+          : terminal
       if (windowId === null) {
         return created
       }
