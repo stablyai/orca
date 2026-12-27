@@ -9,7 +9,7 @@ import { openDaemonToolRelayConnection } from '../transport/client/daemon-client
 import { DaemonServer } from '../server/daemon-server'
 import { getDaemonSocketPath } from '../launch/daemon-spawner'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { jsonProperty } from '../../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import type { ToolRelayFrontOpenResult } from '../protocol/daemon-tool-relay-front-protocol'
 
 const cleanups: (() => Promise<void> | void)[] = []

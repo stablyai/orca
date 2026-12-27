@@ -825,8 +825,8 @@
       "toggleOption": "切換{{value0}}",
       "ultra": "極致",
       "persistent": "持續",
-      "xhigh": "極高",
-      "xhighShort": "極高"
+      "xhigh": "Extra high",
+      "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已傳送給代理程式 — 尚未確認",
