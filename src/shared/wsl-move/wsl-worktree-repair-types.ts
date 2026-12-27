@@ -41,6 +41,8 @@ export type WslWorktreeRepairResult =
   | { outcome: 'git-too-old'; distro: string | null; version: string }
   /** The distro isn't running; Repair never starts it. */
   | { outcome: 'distro-stopped'; distro: string }
+  /** The project is linked to another host, whose paths Repair never looks up on this computer. */
+  | { outcome: 'other-host' }
   /** The repository's own worktree records at `path` couldn't be read, so nothing is known about them. */
   | { outcome: 'records-unreadable'; path: string }
   /** `detail` is for logs, never shown. */
