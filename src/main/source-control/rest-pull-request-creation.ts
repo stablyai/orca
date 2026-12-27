@@ -7,6 +7,7 @@ import {
   normalizeHostedReviewHeadRef
 } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { requestHostedReviewJson } from './hosted-review-api-request'
+import { apiServerReason, withServerReason } from './hosted-review-server-reason'
 import { readHostedPullRequestTemplate } from './pull-request-template'
 
 // The steps Azure DevOps, Bitbucket and Gitea share; each keeps its own sign-in, request and error rules.
@@ -100,13 +101,14 @@ export async function findCreatedPullRequest(
   return found ? { ok: true, ...found } : UNCONFIRMED_PULL_REQUEST
 }
 
-/** Links the branch's pull request to a failure that says, or may mean, there is one. */
+/** Links the branch's pull request to a failure that says, or may mean, there is one; any other gets the server's reason. */
 export async function withExistingPullRequest(
   failure: CreatePullRequestFailure,
+  error: unknown,
   findPullRequest: FindPullRequest
-): Promise<CreatePullRequestFailure> {
+): Promise<CreateHostedReviewResult> {
   if (failure.code !== 'already_exists' && failure.code !== 'unknown_completion') {
-    return failure
+    return withServerReason(failure, 'PR', apiServerReason(error))
   }
   const existingReview = await findNumberAndUrl(findPullRequest)
   return existingReview ? { ...EXISTING_PULL_REQUEST, existingReview } : failure
