@@ -36,8 +36,7 @@ function foldChunk(chunk: string): string {
   if (UNICODE_SPACE.test(chunk) && chunk.trim() === '') {
     return ' '
   }
-  // toLowerCase picks final sigma by position; fold it so a typed prefix matches mid-word text.
-  return foldDottedI(chunk.normalize('NFC').toLowerCase()).replaceAll('\u03c2', '\u03c3')
+  return foldDottedI(chunk.normalize('NFC').toLowerCase())
 }
 
 /** Fold once; retain combining marks with their base so NFC ranges cannot split graphemes. */
@@ -79,6 +78,8 @@ export function normalizePaletteText(original: string): NormalizedText {
     normalized += folded
     index = end
   }
+  // Fold ς to σ so a typed ς also finds Σ; one pass over the result is cheaper than one per chunk.
+  normalized = normalized.replaceAll('\u03c2', '\u03c3')
 
   if (identity) {
     return { original, normalized, starts: null, ends: null }
