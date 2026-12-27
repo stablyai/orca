@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
+import { usePendingIncomingShare } from '../../share/incoming-share'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
 
 /** Home's tabs: Feed, or the tab the app was closed on. */
@@ -21,6 +22,14 @@ export function useHomeTabs() {
     })
   }, [selectTab])
   useEffect(() => recordHomeTab(tab), [tab])
+
+  // Feed holds the share card, so a share that lands on another tab still says why Home opened.
+  const pendingShare = usePendingIncomingShare()
+  useEffect(() => {
+    if (pendingShare) {
+      selectTab('feed')
+    }
+  }, [selectTab, pendingShare])
 
   return { tab, visitedTabs, selectTab }
 }

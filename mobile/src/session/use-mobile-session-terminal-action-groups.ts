@@ -19,6 +19,7 @@ export function useMobileSessionTerminalActionGroups(
   const {
     route,
     connection,
+    workspace,
     tabState,
     terminalState,
     terminalPreferences,
@@ -136,6 +137,7 @@ export function useMobileSessionTerminalActionGroups(
   const attachments = useMobileSessionAttachments({
     route,
     connection,
+    workspace,
     tabState,
     terminalState,
     diffNotes,

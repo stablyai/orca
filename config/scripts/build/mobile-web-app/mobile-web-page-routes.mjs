@@ -187,6 +187,7 @@ const DECLARED_PAGE_ROUTES = [
       'native.audio.stop'
     ],
     // Optional media.name falls back to the file type; terminalKeyRail falls back to the page's row; the image viewer drops its actions without native.image.act; the docked Files has no Share without native.file.share; dictation uses the computer without native.speech.act; without native.a11y.announce only the page's live region speaks; without native.link.open a link counts as opened once the shell takes it.
+    // Without share.take a share stays on the shell's Home card; without pdf.thumbnail document tiles show an icon.
     optionalGrants: [
       'externalNavigation',
       'native.media.name',
@@ -199,6 +200,8 @@ const DECLARED_PAGE_ROUTES = [
       'native.speech.act',
       'native.a11y.announce',
       'native.link.open',
+      'native.pdf.thumbnail',
+      'native.share.take',
       'terminalKeyRail',
       DEVICE_STORE_GRANT
     ]

@@ -64,6 +64,13 @@ export function presentPdf(uri: string): Promise<void> {
   ).presentPdf(uri)
 }
 
+// Resolves a local PDF's first page as base64 JPEG, `width` pixels wide.
+export function renderPdfThumbnail(uri: string, width: number): Promise<string> {
+  return requireNativeModule<{
+    renderPdfThumbnail: (uri: string, width: number) => Promise<string>
+  }>('OrcaMobileWebShell').renderPdfThumbnail(uri, width)
+}
+
 // As presentPdf, for an Office file of type mime. Android rejects with code native_document_no_viewer when no installed app opens it.
 export function presentDocument(uri: string, mime: string): Promise<void> {
   return requireNativeModule<{ presentDocument: (uri: string, mime: string) => Promise<void> }>(

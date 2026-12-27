@@ -1,4 +1,5 @@
 import ExpoModulesCore
+import PDFKit
 import QuickLook
 import UIKit
 
@@ -39,6 +40,20 @@ public class OrcaMobileWebShellModule: Module {
     AsyncFunction("prepareSpareDocument") { (directory: String, sessionId: String) -> Bool in
       MobileWebShellSparePool.shared.prepare(directory: directory, sessionId: sessionId)
     }.runOnQueue(.main)
+
+    // Draws a local PDF's first page as a JPEG, for document tiles in chat.
+    AsyncFunction("renderPdfThumbnail") { (url: URL, width: Int) -> String in
+      guard let page = PDFDocument(url: url)?.page(at: 0) else {
+        throw PdfThumbnailUnavailableException()
+      }
+      let bounds = page.bounds(for: .mediaBox)
+      let height = min(CGFloat(width) * 2, CGFloat(width) * bounds.height / max(bounds.width, 1))
+      let image = page.thumbnail(of: CGSize(width: CGFloat(width), height: height), for: .mediaBox)
+      guard let jpeg = image.jpegData(compressionQuality: 0.8) else {
+        throw PdfThumbnailUnavailableException()
+      }
+      return jpeg.base64EncodedString()
+    }
 
     AsyncFunction("claimSpareDocument") { (directory: String) -> String? in
       MobileWebShellSparePool.shared.claim(directory: directory)

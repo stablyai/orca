@@ -33,9 +33,11 @@ import {
 } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import { mobileNativeChatScopeKey } from '../../conversation/mobile-native-chat-scope-key'
 import { mobileNativeChatDraftDestination } from './mobile-native-chat-draft-inputs'
+import type { MobileNativeChatDraftDestination } from './mobile-native-chat-draft-destination'
 import { useMobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
 import type { MobileNativeChatLaunchDraftSeed } from './use-mobile-native-chat-launch-draft-seed'
 import {
+  appendMobileNativeChatDraftText,
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
@@ -71,7 +73,7 @@ export function useMobileNativeChatDrafts(args: {
   // Subscribe where the text is drawn; a subscriber here redraws the session screen per keystroke.
   draftKey: string | null
   setComposerText: Dispatch<SetStateAction<string>>
-  appendComposerText: (text: string) => boolean
+  appendComposerText: (text: string, to?: MobileNativeChatDraftDestination) => boolean
   getComposerEditGeneration: () => number
   pending: MobileNativeChatPendingMessage[]
   imagePreviewsByMessageId: Record<string, string[]>
@@ -152,14 +154,13 @@ export function useMobileNativeChatDrafts(args: {
     [draftKey]
   )
   const appendComposerText = useCallback(
-    (text: string): boolean => {
-      if (!draftKey || text.length === 0) {
+    (text: string, to?: MobileNativeChatDraftDestination): boolean => {
+      const destination = to ?? (draftKey ? mobileNativeChatDraftDestination(draftKey) : null)
+      if (!destination?.active || text.length === 0) {
         return false
       }
       composerEditGenerationRef.current += 1
-      editMobileNativeChatDraft(draftKey, (current) =>
-        current.length === 0 ? text : `${current}\n${text}`
-      )
+      appendMobileNativeChatDraftText(destination, text)
       return true
     },
     [draftKey]

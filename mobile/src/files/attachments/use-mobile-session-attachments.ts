@@ -6,6 +6,7 @@ import {
   AGENT_SESSION_PHONE_IMAGE_RETRY_CAPABILITY
 } from '../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
+import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { useClipboardReader } from '../../platform/clipboard/clipboard'
 import { triggerSelection, triggerError } from '../../platform/haptics/haptics'
 import { resolveMobileImageAttachmentAgent } from './mobile-image-paste-agent'
@@ -18,12 +19,18 @@ import {
 } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useMobileAttachmentInputLeaseGate } from './use-mobile-attachment-input-lease-gate'
 import { useMobileTerminalPaste } from '../../terminal/session/input-controls/use-mobile-terminal-paste'
+import { useMobileIncomingShareClaim } from '../../share/use-mobile-incoming-share-claim'
+import { SHARED_DOCUMENTS_DIRECTORY } from '../../share/incoming-share'
+import { mobileNativeChatDraftDestination } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import { mobileNativeChatFileReference } from '../../session/native-chat/links/mobile-native-chat-file-reference'
+import { saveMobileWorkspaceFile } from '../mobile-workspace-file-save'
 
 export function useMobileSessionAttachments(
   scope: Pick<
     MobileSessionGroups,
     | 'route'
     | 'connection'
+    | 'workspace'
     | 'tabState'
     | 'terminalState'
     | 'diffNotes'
@@ -39,7 +46,8 @@ export function useMobileSessionAttachments(
     | 'accessorySelection'
   >
 ) {
-  const { worktreeId, hostId } = scope.route
+  const { worktreeId, hostId, isFloatingWorkspaceRoute } = scope.route
+  const { worktreePath } = scope.workspace
   const { client, connState, hostCapabilities } = scope.connection
   const { activeHandle, activeSessionTabIdRef } = scope.tabState
   const { pendingDiffNotesDelivery } = scope.diffNotes
@@ -59,6 +67,7 @@ export function useMobileSessionAttachments(
   } = scope.nativeChat
   const { getActiveWorktreeConnectionId, refreshCanPaste } = scope.accessorySelection
   const { agentSessionHostSupport } = scope.hostFeatures
+  const executionHost = useWorkspaceExecutionHost()
   const clipboardContents = useClipboardReader().contents
   const agent = resolveMobileImageAttachmentAgent(
     activeSessionTab,
@@ -150,6 +159,40 @@ export function useMobileSessionAttachments(
     onNativeChatSendError: nativeChatSendError.show,
     onUploadStart: triggerSelection,
     onError: triggerError
+  })
+  const { chatDraftKey, appendChatComposerText, nativeChatItemSource } = nativeChatController
+  useMobileIncomingShareClaim({
+    composerVisible: nativeChatController.showNativeChat && chatDraftKey !== null,
+    // Structured image support is known only once the host's capabilities load, and a document's
+    // mention needs the workspace path, which a floating workspace never has.
+    canAttach:
+      client !== null &&
+      connState === 'connected' &&
+      (worktreePath !== null || isFloatingWorkspaceRoute) &&
+      (structuredNativeChat ? agentSessionHostSupport != null : activeHandle !== null),
+    acceptsImages: nativeChatController.nativeChatAcceptsImages,
+    openDraft: () => {
+      const draft = chatDraftKey ? mobileNativeChatDraftDestination(chatDraftKey) : null
+      return {
+        isOpen: () => draft?.active === true,
+        append: (text) => draft !== null && appendChatComposerText(text, draft)
+      }
+    },
+    attachImages: (picked) => nativeChatImages.attachImage('files', picked),
+    saveDocument: (file) => {
+      if (!client) {
+        return Promise.reject(new Error('disconnected'))
+      }
+      return saveMobileWorkspaceFile(
+        client,
+        { exec: executionHost ?? 'local', worktree: worktreeId },
+        SHARED_DOCUMENTS_DIRECTORY,
+        file
+      )
+    },
+    fileReference: (path) =>
+      mobileNativeChatFileReference(path, nativeChatItemSource, worktreePath),
+    showToast
   })
   const nativeChatStructuredComposer = useMobileNativeChatStructuredComposer({
     structured: structuredNativeChat,

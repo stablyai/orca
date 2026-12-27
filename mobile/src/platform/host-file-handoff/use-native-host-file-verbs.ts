@@ -5,12 +5,14 @@ import {
   createNativeDocumentViewer,
   createNativePdfViewer
 } from '../document-viewing/native-document-view'
+import { createNativePdfThumbnailer } from '../document-viewing/native-pdf-thumbnail'
 import { useNativeHostFileHandoff } from './native-host-file-handoff'
 
 function createNativeHostFileVerbs(readClient: () => RpcClient | null, isFocused: () => boolean) {
   const pdf = createNativePdfViewer(readClient, isFocused)
   const document = createNativeDocumentViewer(readClient, isFocused)
   const share = createNativeFileSharer(readClient, isFocused)
+  const thumbnail = createNativePdfThumbnailer(readClient)
   const video = createNativeVideoSaver(readClient, isFocused)
   return {
     serve: (verb: BridgeHostFileVerb, params: unknown): Promise<unknown> =>
@@ -18,13 +20,16 @@ function createNativeHostFileVerbs(readClient: () => RpcClient | null, isFocused
         ? pdf.serve(params)
         : verb === 'native.document.view'
           ? document.serve(params)
-          : verb === 'native.video.save'
-            ? video.serve(params)
-            : share.serve(params),
+          : verb === 'native.pdf.thumbnail'
+            ? thumbnail.serve(params)
+            : verb === 'native.video.save'
+              ? video.serve(params)
+              : share.serve(params),
     dispose: () => {
       pdf.dispose()
       document.dispose()
       share.dispose()
+      thumbnail.dispose()
       video.dispose()
     }
   }

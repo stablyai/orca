@@ -3,10 +3,8 @@ import {
   presentDocument,
   presentPdf
 } from '../../../modules/orca-mobile-web-shell/src/index'
-import {
-  documentViewParamsSchema,
-  pdfViewParamsSchema
-} from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { documentViewParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+import { pdfViewParamsSchema } from '../../mobile-web-shell/bridge/native-capabilities/bridge-pdf-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../files/media/mobile-file-media'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

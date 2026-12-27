@@ -112,6 +112,17 @@
         }
       ],
       "expo-notifications",
+      [
+        "expo-sharing",
+        {
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": ["text/*", "image/*", "application/*"],
+            "multipleShareMimeTypes": ["text/*", "image/*", "application/*"]
+          }
+        }
+      ],
+      "./plugins/android-share-intent-replay-guard.js",
       "./plugins/android-respect-rotation-lock.js",
       "./plugins/android-optional-hardware-features.js",
       "./plugins/android-window-density.js",

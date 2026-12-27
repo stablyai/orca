@@ -29,6 +29,8 @@ import {
   nativeChatAskRunSubject
 } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-row'
 import { MobileNativeChatSubagentGroup } from './MobileNativeChatSubagentGroup'
+import { MobileNativeChatFileTiles } from './MobileNativeChatFileTile'
+import { withoutUserAttachments } from './mobile-native-chat-file-mentions'
 import { MobileNativeChatBackgroundTaskRun } from './MobileNativeChatBackgroundTaskRun'
 import { withoutBackgroundTaskRows } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { ToolRun } from '../tool-results/MobileNativeChatToolRun'
@@ -130,7 +132,6 @@ function MobileNativeChatMessageImpl({
         backgroundTasks.length > 0 ? withoutBackgroundTaskRows(prose) : prose
       )
   const isSystem = message.role === 'system'
-  const showToolRun = tools.length > 0
   const askPending = structuredActivityUi
     ? selectActiveToolCall(unansweredAsks, { activeTurnIsWorking }) !== null
     : unansweredAsks.length > 0
@@ -150,12 +151,11 @@ function MobileNativeChatMessageImpl({
   useLayoutEffect(() => {
     pressedMessage.current = message
   }, [message])
-  const openActions = useCallback(
+  // Long-press opens the message's actions everywhere; Select text is one of them.
+  const onLongPress = useCallback(
     () => openSheet(pressedMessage.current, 'longPress', rewindable ? { rewindable } : undefined),
     [openSheet, rewindable]
   )
-  // Long-press opens the message's actions everywhere; Select text is one of them.
-  const onLongPress = openActions
   const bubbleStyle = [styles.content, isUser && styles.userBubble]
   const around = isUser ? slackMirrorPostMarked(message) : undefined
   const renderVisual = useContext(MobileNativeChatVisualContext) ?? undefined
@@ -324,6 +324,7 @@ function MobileNativeChatMessageImpl({
                 {isUser ? (
                   <>
                     {proseRows(drawnProse.filter(Chat.isImageRefBlock))}
+                    <MobileNativeChatFileTiles blocks={drawnProse} onLongPress={onLongPress} />
                     <MobileNativeChatUserMessageFold
                       text={deriveNativeChatRowContent(message.blocks).markdown}
                       fontScale={fontScale}
@@ -332,7 +333,7 @@ function MobileNativeChatMessageImpl({
                       recovery={recovery}
                       status={showFull}
                     >
-                      {proseRows(drawnProse.filter((block) => !Chat.isImageRefBlock(block)))}
+                      {proseRows(withoutUserAttachments(drawnProse))}
                     </MobileNativeChatUserMessageFold>
                   </>
                 ) : (
@@ -367,7 +368,7 @@ function MobileNativeChatMessageImpl({
                 />
               ))}
               {askRow}
-              {showToolRun ? (
+              {tools.length > 0 ? (
                 <ToolRun
                   flat={turnExpanded === true && activeTurnIsWorking !== true}
                   blocks={tools}

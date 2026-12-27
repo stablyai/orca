@@ -4,6 +4,7 @@ import { Directory, File as FsFile, Paths } from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
 import { agentReadableLibraryImageOptions } from '../../files/attachments/mobile-image-source-picker'
 import type { MediaHandleRegistry } from '../../mobile-web-shell/native-capabilities/media-handle-registry'
+import { takeIncomingShare } from '../../share/incoming-share'
 import type { NativeMediaDeps } from './native-media'
 
 // Isolate native imports so handlers can be tested with injected device calls.
@@ -88,6 +89,19 @@ export function nativeMediaDeviceDeps(
     ownsStagedUri: ownsStagedMediaUri,
     copyIntoCache: copyPickedMediaIntoCache,
     discard: discardStagedMedia,
+    takeShare: () => {
+      const share = takeIncomingShare()
+      return share
+        ? {
+            text: share.text,
+            files: share.files.map((file) => ({
+              uri: file.uri,
+              mimeType: file.mimeType,
+              name: file.name
+            }))
+          }
+        : null
+    },
     reportsSkipped
   }
 }
