@@ -33,6 +33,8 @@ export type PtyOutputIngestion = {
       statusOnly?: boolean
       status?: AgentStatus
       deliverPendingMail?: boolean
+      /** False for a status restored from before a restart that the screen has yet to confirm. */
+      observedLive?: boolean
     }
   ): boolean
   disposePtyTitleTracker(ptyId: string): void

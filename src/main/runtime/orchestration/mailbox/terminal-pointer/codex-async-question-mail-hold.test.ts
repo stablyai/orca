@@ -2,6 +2,7 @@ import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentHookServer } from '../../../../agent-hooks/server/agent-hook-server'
 import {
   createBoundRun,
   createDatabase,
@@ -25,6 +26,7 @@ vi.mock('electron', () => ({
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
+  vi.restoreAllMocks()
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { recursive: true, force: true })
   }
@@ -110,3 +112,64 @@ it.each([
     codex.db.close()
   }
 })
+
+// Rows as Codex 0.158 and 0.160 paint them.
+const CODEX_HEADER = '  >_ OpenAI Codex (v0.160.0)\r\n     ~/scratch\r\n\r\n'
+const CODEX_FOOTER = '\r\n\r\n  GPT-6.1-Sol medium · ~/scratch\r\n  ? for shortcuts\x1b[5;'
+const CODEX_EMPTY_COMPOSER = `${CODEX_HEADER}\r\n› \x1b[2mAsk Codex to do anything\x1b[22m${CODEX_FOOTER}3H`
+const CODEX_DRAFT = `${CODEX_HEADER}\r\n› do not deploy unless${CODEX_FOOTER}23H`
+const CODEX_PLAN_MENU = `${CODEX_HEADER}  Implement this plan?
+
+› 1. Yes, implement this plan          Switch to Default and start coding.
+  2. Yes, clear context and implement  Fresh thread. Context: 7% used.
+  3. No, stay in Plan mode             Continue planning with the model.
+
+  enter select · esc back`.replaceAll(/\r?\n/g, '\r\n')
+const CODEX_APPROVAL = `${CODEX_HEADER}  Would you like to run the following command?
+
+  $ touch approved.txt
+
+› 1. Yes, proceed (y)
+  2. Yes, and don't ask again for commands that start with \`touch approved.txt\` (p)
+  3. No, and tell Codex what to do differently (esc)
+
+  Press enter to confirm or esc to cancel`.replaceAll(/\r?\n/g, '\r\n')
+
+it.each([
+  { shown: 'plan menu', screen: CODEX_PLAN_MENU },
+  { shown: 'command approval', screen: CODEX_APPROVAL },
+  { shown: 'unsent draft', screen: CODEX_DRAFT }
+])(
+  'types no mail into the $shown of a Codex restored as done, and delivers at its empty composer',
+  async ({ screen }) => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-codex-restored-done-mail-')
+    const size = { cols: 120, rows: 40 }
+    const savedRow = { ...codexRow(false, Date.now() - 60_000), state: 'done' as const }
+    const { runtime, write } = await createRuntime(db, {
+      foregroundProcess: 'codex',
+      size,
+      getAgentStatusSnapshotForPane: (paneKey) => (paneKey === PANE_KEY ? [savedRow] : [])
+    })
+    vi.spyOn(agentHookServer, 'readRestoredAgentStatus').mockResolvedValue({ state: 'done' })
+    try {
+      await runtime.listTerminals()
+      const run = createBoundRun(db, 'Codex restored as done')
+      const message = insertDirectRunMessage(db, run.id, 'Worker finished')
+      runtime.parts.screens.seedHeadlessTerminal(PTY_ID, screen, size)
+      runtime.parts.screens.seedTerminalRestoreTail(PTY_ID, { text: screen })
+      runtime.startReattachedOutputClock(PTY_ID)
+      runtime.restoreReattachedAgentStatus(PTY_ID)
+      await vi.advanceTimersByTimeAsync(15 * 60_000)
+      expect(write).not.toHaveBeenCalled()
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toBeNull()
+
+      runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b[H\x1b[2J${CODEX_EMPTY_COMPOSER}`, 1)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(pointerCount(write)).toBe(1)
+      expect(db.inbox.getMessageById(message.id)?.delivered_at).toEqual(expect.any(String))
+    } finally {
+      db.close()
+    }
+  }
+)

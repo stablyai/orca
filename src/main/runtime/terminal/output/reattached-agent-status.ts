@@ -6,6 +6,7 @@ import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { hookLeadTurnState } from '#shared/agent-status/lifecycle/hook-lead-turn-state'
 import { restoreFromReattachedReadyScreen } from '../wait/reattached-ready-screen'
+import { mailReadsComposerAtRest } from '../wait/statusless-agent-mail-readiness'
 import {
   admitRestoredTerminalReport,
   hasCommandBoundarySinceReattach,
@@ -23,7 +24,7 @@ export type ReattachedAgentStatusHost = {
   identifyForeground(ptyId: string): Promise<TerminalAgent | null>
   isRetainedFrameProven(ptyId: string, agent: string): Promise<boolean>
   requestRepaint(ptyId: string): Promise<boolean> | undefined
-  applyStatus(ptyId: string, title: string, status: AgentStatus): void
+  applyStatus(ptyId: string, title: string, status: AgentStatus, observedLive: boolean): void
 }
 
 /** Restores the status of an agent that kept running while main was away. */
@@ -66,11 +67,13 @@ export class ReattachedAgentStatus {
       if (!isCurrent()) {
         return
       }
-      if (proven) {
+      // A done report outlives a menu or draft opened since, so mail still asks the composer.
+      const composerDecides = turn === 'done' && mailReadsComposerAtRest(agent)
+      if (proven || composerDecides) {
         pty.commandPaint?.vouchRetainedPaint()
       }
       if (turn) {
-        this.apply(ptyId, turn === 'done' ? 'idle' : turn)
+        this.apply(ptyId, turn === 'done' ? 'idle' : turn, !composerDecides)
       } else if (agent) {
         restoreFromReattachedReadyScreen({
           agent,
@@ -91,10 +94,10 @@ export class ReattachedAgentStatus {
   }
 
   /** The restored report speaks for the process now running, so it counts as current. */
-  apply(ptyId: string, status: AgentStatus): void {
+  apply(ptyId: string, status: AgentStatus, observedLive = true): void {
     const pty = this.host.getPty(ptyId)
     const title = pty?.lastOscTitle ?? ''
-    this.host.applyStatus(ptyId, title, status)
+    this.host.applyStatus(ptyId, title, status, observedLive)
     admitRestoredTerminalReport(pty, Date.now())
   }
 
