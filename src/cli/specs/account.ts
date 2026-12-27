@@ -30,15 +30,20 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['account', 'list'],
-    summary: 'List managed agent accounts on this Orca host',
+    summary: 'List managed agent accounts on this host or a saved Orca server',
     rootHelp: { section: 'Accounts' },
-    usage: 'orca account list [--agent claude|codex|opencode|devin|antigravity] [--json]',
-    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent'],
+    usage:
+      'orca account list [--agent claude|codex|opencode|devin|antigravity] [--environment <name>] [--json]',
+    allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'environment'],
     notes: [
-      "Lists the accounts on this machine with the ids `orca account select` and `orca account rm` accept. `system` is the provider's own sign-in outside Orca.",
-      '`--environment` / `--pairing-code` are rejected rather than ignored; run it on the host whose accounts you want to see.'
+      "Run `orca account select` and `orca account rm` on the host that owns the listed accounts. `system` is the provider's own sign-in outside Orca.",
+      'Defaults to this machine even when ORCA_ENVIRONMENT is set. Pass --environment <name> to read a paired server.'
     ],
-    examples: ['orca account list', 'orca account list --agent claude']
+    examples: [
+      'orca account list',
+      'orca account list --agent claude',
+      'orca account list --environment build-server --json'
+    ]
   },
   {
     path: ['account', 'select'],

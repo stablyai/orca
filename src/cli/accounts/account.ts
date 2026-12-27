@@ -268,7 +268,12 @@ export const ACCOUNT_HANDLERS: Record<string, CommandHandler> = {
     await (agent === 'claude' ? addClaudeAccount(ctx) : addCodexAccount(ctx))
   },
   'account list': async (ctx) => {
-    rejectAccountRemoteSelectionFlags(ctx, 'orca account list')
+    if (ctx.flags.has('pairing-code')) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Use --environment <name> to list accounts on a saved Orca server. This command does not accept --pairing-code.'
+      )
+    }
     const provider = ctx.flags.get('agent')
     if (provider !== undefined) {
       await listAgentAccounts(ctx, provider)

@@ -17,7 +17,11 @@ async function supportsAntigravityAccounts({ client }: HandlerContext): Promise<
   return status.result.capabilities?.includes(ANTIGRAVITY_ACCOUNTS_RUNTIME_CAPABILITY) ?? false
 }
 
-function antigravityTarget(cwd: string): AntigravityAccountTarget {
+function antigravityTarget({ client, cwd }: HandlerContext): AntigravityAccountTarget {
+  // The caller's WSL distro only identifies a login target on its own computer.
+  if (client.isRemote) {
+    return { runtime: 'host' }
+  }
   return getWslAccountTarget(cwd) ?? { runtime: 'host' }
 }
 
@@ -53,8 +57,8 @@ function formatAntigravitySelection(state: AntigravityAccountSelectResult): stri
 }
 
 export function antigravityAccounts(ctx: HandlerContext) {
-  const { client, cwd, json } = ctx
-  const target = antigravityTarget(cwd)
+  const { client, json } = ctx
+  const target = antigravityTarget(ctx)
   const read = async () => {
     if (!(await supportsAntigravityAccounts(ctx))) {
       throw new RuntimeClientError(
@@ -117,7 +121,7 @@ export async function readAntigravityAccountsForList(
   try {
     const response = await ctx.client.call<AntigravityAccountState>(
       'accounts.antigravityList',
-      antigravityTarget(ctx.cwd)
+      antigravityTarget(ctx)
     )
     return response.result
   } catch {

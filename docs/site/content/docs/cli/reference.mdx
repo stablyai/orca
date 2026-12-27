@@ -535,7 +535,9 @@ orca skills update --all
 
 `install` / `update` run Orca's own skill installer on the machine that runs them, the same planner the app's **Update skills** uses. They do not contact the Orca runtime or need `npx`. See [Orca skills](/docs/cli/skills#keep-skills-up-to-date).
 
-## Account (host-local runtime)
+## Account
+
+Run `orca account list` to see this machine’s accounts, even when `ORCA_ENVIRONMENT` is set. To inspect a paired server, name it explicitly with `orca account list --environment build-server --json`. Add `--agent claude` to limit the result to one provider. Adding, switching and removing accounts still require running the command on the machine that owns them.
 
 On a headless host running Orca (`orca serve` or the desktop app), add managed Claude/Codex accounts when the remote client cannot use **Add account** (remote runtime scope disables that button):
 
