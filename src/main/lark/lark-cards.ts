@@ -1,7 +1,7 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
 import { larkCardMarkdown } from './lark-answer-markdown'
 import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import { cutPromptText } from '../external-conversations/cut-prompt-text'
+import { cutPromptText, PROMPT_CUT_LINE } from '../external-conversations/cut-prompt-text'
 import {
   fillLarkWords,
   larkCardText,
@@ -144,15 +144,17 @@ export function buildPromptCard(input: {
         truncateUtf8(`${index + 1}. ${option.label}`, LARK_CARD_OPTION_MAX_BYTES)
       )
     : rawClippedLabels
+  // The line of a body already cut stays the last one.
+  const cutLine = input.body.endsWith(PROMPT_CUT_LINE) ? PROMPT_CUT_LINE : ''
   const written = hasClippedCollision
     ? [
-        input.body.trim(),
+        input.body.slice(0, input.body.length - cutLine.length).trim(),
         input.options
           .map((option, index) => `${index + 1}. ${escapeCardHtml(option.label)}`)
           .join('\n')
       ]
         .filter(Boolean)
-        .join('\n\n')
+        .join('\n\n') + cutLine
     : input.body
   const fullBody = larkPlainWords(written)
 

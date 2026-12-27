@@ -1,43 +1,35 @@
-// The one way an app cuts a prompt: nobody should answer one without knowing its end is missing.
+// The one way an app cuts a prompt: nobody should answer one without knowing that words are missing.
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { capUtf8, openFence } from '../connector-cloud/connector-snapshot'
+
 export const OPEN_ORCA_FOR_REST = '… Open Orca for the rest.'
 export const PROMPT_CUT_LINE = `\n${OPEN_ORCA_FOR_REST}`
-const utf8Size = (text: string): number => Buffer.byteLength(text)
+const UTF8 = { size: (text: string) => Buffer.byteLength(text), start: capUtf8 }
+export const CODE_UNITS: typeof UTF8 = { size: (text) => text.length, start: sliceAtCodeUnitLimit }
 
-/** The start of `text` that fits, with no sign that it is one. */
-export function promptStart(text: string, max: number, size = utf8Size): string {
-  let used = 0
-  let end = 0
-  for (const char of text) {
-    used += size(char)
-    if (used > max) {
-      break
-    }
-    end += char.length
-  }
-  return text.slice(0, end).trimEnd()
-}
+/** `words` with a code block they leave open closed. */
+export const closeBlock = (words: string): string =>
+  `${words}${openFence(words) && `\n${openFence(words)}`}`
 
-/** The fence of a code block `text` leaves open; backticks inside a line open or close none. */
-function openFence(text: string): string {
-  let open = ''
-  for (const [, fence, rest] of text.matchAll(/^ {0,3}(`{3,})(.*)$/gm)) {
-    if (open ? fence.length >= open.length && !rest.trim() : !rest.includes('`')) {
-      open = open ? '' : fence
+/** The most words from the start of `text` that fit `max` once `shape` has put their fences on. */
+export function fitPromptWords(text: string, max: number, shape = closeBlock, unit = UTF8): string {
+  // A fence stands twice, so a byte less of the words can save three.
+  for (let room = max, over = 0; room > 0; room -= Math.ceil(over / 3)) {
+    const shown = shape(unit.start(text, room).trimEnd())
+    over = unit.size(shown) - max
+    if (over <= 0) {
+      return shown
     }
   }
-  return open
+  return ''
 }
 
-/** `text` within `max`, its code blocks closed. Cutting again never doubles the line. */
-export function cutPromptText(text: string, max: number, size = utf8Size, end = PROMPT_CUT_LINE) {
-  let shown = size(text) <= max ? text : text.trimEnd()
-  if (size(shown) > max && size(end) > max) {
-    return ''
+/** `text` within `max`, ending with the line once if words are missing. */
+export function cutPromptText(text: string, max: number, unit = UTF8): string {
+  const whole = unit.size(text) <= max ? text : text.trimEnd()
+  if (unit.size(whole) <= max) {
+    return whole
   }
-  for (let room = max - size(end); size(shown) > max; room -= Math.ceil((size(shown) - max) / 3)) {
-    const kept = promptStart(text, room, size)
-    const open = openFence(kept)
-    shown = `${kept}${open && `\n${open}`}${end}`
-  }
-  return shown
+  const room = max - unit.size(PROMPT_CUT_LINE)
+  return room < 0 ? '' : `${fitPromptWords(whole, room, closeBlock, unit)}${PROMPT_CUT_LINE}`
 }

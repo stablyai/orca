@@ -6,7 +6,7 @@ import type {
   ConnectorPromptCards,
   PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
-import { cutPromptText } from '../external-conversations/cut-prompt-text'
+import { CODE_UNITS, cutPromptText } from '../external-conversations/cut-prompt-text'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
@@ -59,7 +59,7 @@ export function buildPromptKeyboard(
 }
 
 export const cutTelegramPrompt = (text: string, max = TELEGRAM_MAX_MESSAGE_CHARS): string =>
-  cutPromptText(text, max, (part) => part.length)
+  cutPromptText(text, max, CODE_UNITS)
 
 /** A prompt card's text plus a status line, clipped so the edit still fits one message. */
 export function promptWithStatus(promptText: string, status: string): string {

@@ -3,7 +3,7 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
-import { cutPromptText, PROMPT_CUT_LINE, promptStart } from './cut-prompt-text'
+import { closeBlock, fitPromptWords, PROMPT_CUT_LINE } from './cut-prompt-text'
 
 type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
 
@@ -40,74 +40,44 @@ function fenced(inner: string): string {
   return `${fence}\n${inner}\n${fence}`
 }
 
-function formatCodeBlock(text: string, maxBytes: number): string {
-  let block = fenced(text)
-  for (let room = maxBytes; Buffer.byteLength(block) > maxBytes; room -= 3) {
-    block = `${fenced(promptStart(text, room))}${PROMPT_CUT_LINE}`
-  }
-  return block
-}
-
 /** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage. */
 export function formatConnectorApprovalSummary(
   body: ApprovalBody,
   tool: string,
   options: { markdown: boolean }
 ): string | undefined {
-  const description = body.description?.trim() || undefined
-  const rawDetail = body.detail?.trim() || undefined
-  const shell = rawDetail
-    ? readShellApprovalDetail(rawDetail, body.toolName ?? tool, description)
-    : null
+  const description = body.description?.trim() ?? ''
+  const rawDetail = body.detail?.trim() ?? ''
+  const shell = readShellApprovalDetail(rawDetail, body.toolName ?? tool, description || undefined)
   const isCommand = shell !== null || isCommandToolName(body.toolName ?? tool)
-  const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
-  const formatDetail = (text: string, budget: number): string =>
-    options.markdown && isCommand ? formatCodeBlock(text, budget) : cutPromptText(text, budget)
-
-  let detail: string | undefined
-  if (shell) {
-    const visibleDesc = description ? cutPromptText(description, limit) : undefined
-    if (visibleDesc && descriptionContainsCommand(visibleDesc, shell.command)) {
-      detail =
-        shell.otherArguments && !visibleDesc.includes(shell.otherArguments)
-          ? shell.otherArguments
-          : undefined
-    } else {
-      detail = shell.otherArguments ? `${shell.command}\n${shell.otherArguments}` : shell.command
-    }
-  } else {
-    detail =
-      rawDetail &&
-      !(description && descriptionContainsCommand(cutPromptText(description, limit), rawDetail))
-        ? rawDetail
-        : undefined
+  const inBlock = options.markdown && isCommand
+  const command = shell?.command ?? rawDetail
+  const others = shell?.otherArguments ?? ''
+  const join = (parts: string[], by: string) => parts.filter(Boolean).join(by)
+  // What stands under the description, given its words that are shown.
+  const detailUnder = (shown: string): string => {
+    const has = descriptionContainsCommand(shown, command)
+    return join([has ? '' : command, has && shown.includes(others) ? '' : others], '\n')
   }
 
-  if (description && detail) {
-    const separator = '\n\n'
-    const sepBytes = Buffer.byteLength(separator, 'utf-8')
-    const fullDetail = formatDetail(detail, limit)
-    if (
-      Buffer.byteLength(description, 'utf-8') + sepBytes + Buffer.byteLength(fullDetail, 'utf-8') <=
-      limit
-    ) {
-      return `${description}${separator}${fullDetail}`
-    }
-    // Cap verbose prose first so the shell command / detail is never pushed out.
-    const clippedDesc = cutPromptText(description, Math.floor(limit / 3), undefined, '\n…')
-    const effectiveDetail =
-      shell &&
-      descriptionContainsCommand(description, shell.command) &&
-      !descriptionContainsCommand(clippedDesc, shell.command)
-        ? shell.otherArguments
-          ? `${shell.command}\n${shell.otherArguments}`
-          : shell.command
-        : detail
-    const remaining = Math.max(0, limit - Buffer.byteLength(clippedDesc, 'utf-8') - sepBytes)
-    return `${clippedDesc}${separator}${formatDetail(effectiveDetail, remaining)}`
+  let detail = detailUnder(description)
+  const whole = join([description, detail && inBlock ? fenced(detail) : detail], '\n\n')
+  if (Buffer.byteLength(whole) <= CONNECTOR_PROMPT_LIMITS.maxTextBytes) {
+    return whole || undefined
   }
+  // Words are missing from here on, so the line's room is taken first.
+  const room = CONNECTOR_PROMPT_LIMITS.maxTextBytes - Buffer.byteLength(PROMPT_CUT_LINE)
+  let words = fitPromptWords(description, room)
+  detail = detailUnder(words)
   if (detail) {
-    return formatDetail(detail, limit)
+    // The description makes room for the whole detail, else for the command, else for most of it.
+    const shape = inBlock ? fenced : closeBlock
+    const beside = (text: string) => room - Buffer.byteLength(`\n\n${shape(text)}`)
+    const third = Math.floor(room / 3)
+    const budgets = [beside(detailUnder('')), Math.min(third, beside(command)), third]
+    words = fitPromptWords(description, budgets.find((budget) => budget >= -2) ?? third)
+    const left = room - (words ? Buffer.byteLength(`${words}\n\n`) : 0)
+    detail = fitPromptWords(detailUnder(words), left, shape)
   }
-  return description ? cutPromptText(description, limit) : undefined
+  return `${join([words, detail], '\n\n')}${PROMPT_CUT_LINE}`
 }

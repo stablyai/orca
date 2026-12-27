@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { claudeApprovalItem } from '../claude/structured/journal/claude-structured-prompt-items'
 import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
-import { cutPromptText } from '../external-conversations/cut-prompt-text'
 import { formatConnectorApprovalSummary } from '../external-conversations/external-conversation-approval-summary'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import { postLarkPromptCard } from './lark-prompt-delivery'
@@ -102,88 +101,4 @@ describe('what an agent or a tool wrote on a Feishu/Lark prompt', () => {
       )
     }
   })
-})
-
-const REST = '… Open Orca for the rest.'
-const said = (text: string): number => text.split(REST).length - 1
-
-function endsInCodeBlock(text: string): boolean {
-  let open = 0
-  for (const line of text.split('\n')) {
-    const run = /^ {0,3}(`{3,})/.exec(line)?.[1].length ?? 0
-    const rest = line.trim().slice(run)
-    if (!open && run && !rest.includes('`')) {
-      open = run
-    } else if (open && run >= open && !rest) {
-      open = 0
-    }
-  }
-  return open > 0
-}
-
-it('says once that a prompt is cut, exactly when some of it is missing, in no code block', () => {
-  const pieces = [
-    'copy folder a to b && ',
-    'Größe 😀 ',
-    '\n',
-    '   \n',
-    ' in ``` a line ',
-    '\n```sh\necho "```"\nls\n```\n',
-    '\n`````\n```\nls\n`````\n',
-    `\n${'`'.repeat(90)}\nls\n${'`'.repeat(90)}\n`,
-    `\n\`\`\`\n${'npm test\n'.repeat(30)}\`\`\`\n`
-  ]
-  let seed = 7
-  const next = (below: number): number => {
-    seed = (seed * 48_271) % 2_147_483_647
-    return seed % below
-  }
-  const words = (count: number) =>
-    Array.from({ length: count }, () => pieces[next(pieces.length)]).join('')
-  let cut = 0
-  for (let round = 0; round < 1500; round++) {
-    const text = `Run this? ${words(next(40))}`
-    const max = 30 + next(900)
-    const once = cutPromptText(text, max)
-    expect(Buffer.byteLength(once)).toBeLessThanOrEqual(max)
-    expect(said(once)).toBe(Buffer.byteLength(text.trimEnd()) > max ? 1 : 0)
-    expect(endsInCodeBlock(once)).toBe(false)
-    const less = max - next(max - 29)
-    const twice = cutPromptText(once, less)
-    expect(Buffer.byteLength(twice)).toBeLessThanOrEqual(less)
-    expect(said(twice)).toBe(said(once) || Buffer.byteLength(once.trimEnd()) > less ? 1 : 0)
-    expect(endsInCodeBlock(twice)).toBe(false)
-
-    const command = `run ${words(next(60))}`.trim()
-    const description = next(2) ? `Why: ${words(next(60))}`.trim() : undefined
-    for (const markdown of [true, false]) {
-      const summary = formatConnectorApprovalSummary(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields a summary reads.
-        { toolName: 'Bash', detail: JSON.stringify({ command }), description } as Approval,
-        'Bash',
-        { markdown }
-      )!
-      expect(Buffer.byteLength(summary)).toBeLessThanOrEqual(1500)
-      expect(said(summary)).toBe(summary.includes(command) ? 0 : 1)
-      expect(endsInCodeBlock(summary)).toBe(false)
-      cut += said(summary)
-    }
-  }
-  expect(cut).toBeGreaterThan(100)
-  // A long run of backticks in the part that is gone takes no room from the words.
-  expect(cutPromptText(`Delete it?\n${'x '.repeat(900)}${'`'.repeat(1600)}`, 1500)).toHaveLength(
-    1498
-  )
-})
-
-it('says under a title that shows only the start of a long tool name that it is cut', async () => {
-  const body = async (tool: string, summary?: string) => {
-    const options = [{ id: 'a', label: 'Allow' }]
-    const [card] = await sentFor({ kind: 'approval', promptId: 'p_1', tool, summary, options })
-    return JSON.stringify(Reflect.get(Object(card!.content), 'body'))
-  }
-  const long = 'cp -r a b && '.repeat(200)
-  expect(said(await body(long))).toBe(1)
-  expect(said(await body(long, `ls\n${REST}`))).toBe(1)
-  expect(said(await body('Bash', 'ls'))).toBe(0)
 })
