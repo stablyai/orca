@@ -614,12 +614,16 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
     }
   )
 
-  it.each(['stale', 'idle', 'automatic'])(
+  it.each(['stale', 'changed conversation', 'idle', 'automatic'])(
     'keeps the terminal for both presses on %s refusal',
     async (reason) => {
       const env = await windowsCodexPane(false)
       const telemetry = events()
       vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockImplementation(async () => {
+        if (reason === 'changed conversation') {
+          env.saved().providerSession.id = '00000000-0000-4000-8000-000000000787'
+          return { answer: 'held' }
+        }
         if (reason === 'stale') {
           env.selectA()
           return { answer: 'held' }
@@ -639,7 +643,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
       } else {
         expect(telemetry).toHaveBeenCalledTimes(1)
         expect(telemetry).toHaveBeenCalledWith('windows_codex_restart_result', {
-          result: reason === 'stale' ? 'busy' : 'account_preparation_failed'
+          result: reason === 'idle' ? 'account_preparation_failed' : 'busy'
         })
       }
     }

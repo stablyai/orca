@@ -106,12 +106,14 @@ export class PaneRestartsPart implements PaneRestarts {
       ) {
         return null
       }
-      const saved = this.runningAgentPanes.savedSessionOf(pty, paneKey)
-      const identity = agents.readPaneAgentIdentity(paneKey, saved)
-      const providerSession =
-        identity && !refusesPaneResume(identity) && identity.status.agentType === 'codex'
+      const readCodexSession = () => {
+        const saved = this.runningAgentPanes.savedSessionOf(pty, paneKey)
+        const identity = agents.readPaneAgentIdentity(paneKey, saved)
+        return identity && !refusesPaneResume(identity) && identity.status.agentType === 'codex'
           ? normalizeAgentProviderSession(identity.status.providerSession)
           : null
+      }
+      const providerSession = readCodexSession()
       if (!providerSession) {
         return null
       }
@@ -130,7 +132,11 @@ export class PaneRestartsPart implements PaneRestarts {
         if (!inspected.ok) {
           return inspected
         }
-        const beforeStop = () => selected() === account && owner.isCurrent() && sharing()
+        const beforeStop = () =>
+          selected() === account &&
+          owner.isCurrent() &&
+          sharing() &&
+          readCodexSession()?.id === providerSession.id
         const session = { agent: 'codex', providerSession, windowsRestart: true } as const
         return this.inPlaceRestarts.restart(inspected, session, undefined, beforeStop)
       })
