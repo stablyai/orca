@@ -1,7 +1,9 @@
 import { OrchestrationStore } from '../orchestration-store'
 import { listSessionDispatchesForPresentation } from './dispatch-presentation'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { DispatchContextRow } from '../orchestration-records'
+import type { DispatchContextRow, RunRow } from '../orchestration-records'
+import type { TaskRuntimeLineageRow } from '../run-list-page'
+import { TASK_CREATOR_COLUMN_LIST, taskCreatorJoinSql } from '../task-creator-lineage'
 import {
   DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL,
   isEquivalentPaneKey,
@@ -32,6 +34,56 @@ const ASSIGNEE_SQL = {
   active: assigneeLookups("AND status IN ('pending', 'dispatched')"),
   latest: assigneeLookups('')
 }
+
+/** A settled Dispatch with only what names its parent, so long Task texts stay unread. */
+export type SettledAssignment = Pick<
+  DispatchContextRow,
+  | 'id'
+  | 'run_id'
+  | 'task_id'
+  | 'status'
+  | 'assignee_handle'
+  | 'assignee_orca_session_id'
+  | 'creator_orca_session_id'
+> & { presentation_order: number } & Pick<
+    TaskRuntimeLineageRow,
+    | 'created_by_terminal_handle'
+    | 'created_by_pane_key'
+    | 'created_by_process_incarnation'
+    | 'created_by_run_generation'
+    | 'creator_dispatch_id'
+    | 'creator_dispatch_run_id'
+    | 'creator_dispatch_pane_key'
+    | 'creator_dispatch_process_incarnation'
+  > &
+  (
+    | Pick<
+        RunRow,
+        | 'legacy'
+        | 'consumer_generation'
+        | 'coordinator_handle'
+        | 'coordinator_pane_key'
+        | 'coordinator_orca_session_id'
+        | 'coordinator_orca_session_id_generation'
+      >
+    | { legacy: null }
+  )
+
+const LATEST_SETTLED_ASSIGNMENTS_SQL = `SELECT d.rowid AS presentation_order,
+         d.id, d.run_id, d.task_id, d.status, d.assignee_handle, d.assignee_orca_session_id,
+         d.creator_orca_session_id, t.created_by_terminal_handle, t.created_by_pane_key,
+         t.created_by_process_incarnation, t.created_by_run_generation,
+         ${TASK_CREATOR_COLUMN_LIST},
+         r.legacy, r.consumer_generation, r.coordinator_handle, r.coordinator_pane_key,
+         r.coordinator_orca_session_id, r.coordinator_orca_session_id_generation
+       FROM json_each(?) requested JOIN dispatch_contexts d ON d.rowid = (
+         SELECT rowid FROM dispatch_contexts WHERE assignee_orca_session_id = requested.value
+         ORDER BY rowid DESC LIMIT 1
+       )
+       LEFT JOIN tasks t ON t.id = d.task_id
+       ${taskCreatorJoinSql('d.run_id')}
+       LEFT JOIN runs r ON r.id = d.run_id AND r.id = t.run_id
+       WHERE d.status NOT IN ('pending', 'dispatched')`
 
 /** Whether this handle or pane was given the Dispatch, whatever its status. */
 export function isDispatchAssignee(
@@ -80,6 +132,13 @@ export class DispatchLookupStore extends OrchestrationStore {
     )
   }
 
+  /** Each session's latest Dispatch, unless it is still active; one index seek per session. */
+  latestSettledAssignments(sessions: readonly string[]): SettledAssignment[] {
+    const rows = this.db.prepare(LATEST_SETTLED_ASSIGNMENTS_SQL).all(JSON.stringify(sessions))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the statement selects every field, and a Run's fields are null together.
+    return rows as SettledAssignment[]
+  }
+
   getActiveDispatchForTerminal(
     handle: string,
     // Pane identity still resolves Dispatches after handle remint.
@@ -107,43 +166,28 @@ export class DispatchLookupStore extends OrchestrationStore {
   }
 
   getActiveDispatchMailboxOwners(handle: string, paneKey?: string): DispatchContextRow[] {
-    const rawByHandle = this.db
-      .prepare(
-        `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
-       WHERE assignee_handle = ? AND status IN ('pending', 'dispatched')
-       ORDER BY rowid DESC`
-      )
-      .all(handle)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every column of DispatchContextRow, enabling SyncDatabase statement caching.
-    const byHandle = rawByHandle as DispatchContextRow[]
+    const byHandle = this.activeAssignedRows('assignee_handle = ?', handle)
     if (activeDispatchMailboxBranch(byHandle, paneKey) === 'handle') {
       return byHandle
     }
-
-    const rawByExactPane = this.db
-      .prepare(
-        `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
-       WHERE assignee_pane_key = ? AND status IN ('pending', 'dispatched')
-       ORDER BY rowid DESC`
-      )
-      .all(paneKey!)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every column of DispatchContextRow, enabling SyncDatabase statement caching.
-    const byExactPane = rawByExactPane as DispatchContextRow[]
+    const byExactPane = this.activeAssignedRows('assignee_pane_key = ?', paneKey!)
     if (activeDispatchMailboxBranch(byHandle, paneKey, byExactPane) === 'pane') {
       return byExactPane
     }
-    const rawByPaneSuffix = this.db
+    const byPaneSuffix = this.activeAssignedRows(BY_PANE_SUFFIX, paneKeyMatchSuffix(paneKey!))
+    return equivalentDispatchMailboxOwners(byPaneSuffix, paneKey!)
+  }
+
+  private activeAssignedRows(where: string, assignee: string): DispatchContextRow[] {
+    const rows = this.db
       .prepare(
         `SELECT ${DISPATCH_CONTEXT_COLUMN_LIST} FROM dispatch_contexts
-         WHERE assignee_pane_key IS NOT NULL
-           AND status IN ('pending', 'dispatched') AND instr(assignee_pane_key, ':') > 1
-           AND ${DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL} = ?
-         ORDER BY rowid DESC`
+       WHERE ${where} AND status IN ('pending', 'dispatched')
+       ORDER BY rowid DESC`
       )
-      .all(paneKeyMatchSuffix(paneKey!))
+      .all(assignee)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: DISPATCH_CONTEXT_COLUMN_LIST names every column of DispatchContextRow, enabling SyncDatabase statement caching.
-    const byPaneSuffix = rawByPaneSuffix as DispatchContextRow[]
-    return equivalentDispatchMailboxOwners(byPaneSuffix, paneKey!)
+    return rows as DispatchContextRow[]
   }
 
   isDispatchMessageSender(params: {

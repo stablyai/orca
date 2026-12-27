@@ -107,8 +107,8 @@ function makeHarness(options: {
     readLaunchedAgentForeground: vi.fn(async () => options.foreground ?? 'agent'),
     readCommandMarkForeground: vi.fn(async () => options.exactForeground ?? 'agent'),
     launchedAgentHostProvesAgent: () => options.provesAgent ?? true,
-    waitForTerminal,
     parts: {
+      input: { waitForTerminal },
       launches: {
         launchAgentTerminal,
         getPtyExecutionHostMetadata: () => ({ executionHostId: 'local' })

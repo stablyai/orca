@@ -3,8 +3,8 @@ import { createIMessageSetup } from './imessage-setup'
 import type {
   IMessageAction,
   IMessageManagement
-} from '../../shared/rpc-contract/bots-connector-setup-params'
-import type { IMessageSetupView } from '../../shared/connector-imessage-contract'
+} from '#shared/rpc-contract/bots-connector-setup-params'
+import type { IMessageSetupView } from '#shared/connector-imessage-contract'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ConnectorHostOptions } from '../connector-cloud/connector-host-install'

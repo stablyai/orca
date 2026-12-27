@@ -1,6 +1,7 @@
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '#shared/orchestration/orchestration-timing-budgets'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { SessionTabClosingPart } from '../../../session-lifecycle/close/session-tab-closing-part'
+import type { TerminalInputPart } from '../../../terminal/input/terminal-input-part'
 import type { MobileTerminals } from '../../../terminal/launch/mobile-terminals-contract'
 import type { LaunchedAgentReadinessRuntime } from '../../../terminal/wait/launched-agent-composer-readiness'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
@@ -15,13 +16,13 @@ type ReopenedWorkerRuntime = Pick<
   | 'getTerminalProcessIncarnation'
   | 'getTerminalHandleForPaneKey'
   | 'getAgentStatusRowsForPane'
-  | 'waitForTerminal'
-  | 'sendTerminalAgentPrompt'
-  | 'sendTerminal'
   | 'getExistingOrchestrationDb'
 > &
-  Pick<LaunchedAgentReadinessRuntime, 'parts'> & {
-    parts: { tabClose: Pick<SessionTabClosingPart, 'closeTerminal'> }
+  Pick<LaunchedAgentReadinessRuntime, 'parts' | 'readTerminal'> & {
+    parts: {
+      input: Pick<TerminalInputPart, 'sendTerminalAgentPrompt' | 'sendTerminal'>
+      tabClose: Pick<SessionTabClosingPart, 'closeTerminal'>
+    }
   }
 
 type TerminalSteps =
@@ -86,7 +87,7 @@ export function reopenedWorkerTerminals(
       )
     },
     sendPrompt: (handle, prompt, requestId) =>
-      sendRestartContinuePrompt(runtime, handle, prompt, requestId)
+      sendRestartContinuePrompt(runtime.parts.input, handle, prompt, requestId)
   }
 }
 
@@ -101,7 +102,7 @@ async function stopWorkerAgent(runtime: ReopenedWorkerRuntime, handle: string): 
     return false
   }
   for (let attempt = 0; attempt < 2; attempt += 1) {
-    await runtime.sendTerminal(handle, { interrupt: true }, { inputKind: 'orchestration' })
+    await runtime.parts.input.sendTerminal(handle, { interrupt: true }, { inputKind: 'orchestration' })
   }
   const deadline = Date.now() + AGENT_STOP_WAIT_MS
   while (paneLiveSessions(runtime, paneKey).length > 0) {

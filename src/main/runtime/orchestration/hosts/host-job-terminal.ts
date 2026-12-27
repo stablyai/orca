@@ -96,7 +96,7 @@ function localCalls(runtime: OrcaRuntimeService): JobTerminalCalls {
         )
       ).handle,
     waitExit: async (handle, timeoutMs) =>
-      exitOf(await runtime.waitForTerminal(handle, { condition: 'exit', timeoutMs })),
+      exitOf(await runtime.parts.input.waitForTerminal(handle, { condition: 'exit', timeoutMs })),
     tail: (handle, lines) =>
       tailOrPreview(
         async () => tailOf(await runtime.readTerminal(handle, { limit: lines })),

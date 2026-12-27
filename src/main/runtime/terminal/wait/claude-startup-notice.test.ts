@@ -53,7 +53,12 @@ it('keeps waiting while the pane shows only the launch line, then starts at the 
       tail: waits > 1 ? PROMPT : ['$ claude --model opus'],
       truncated: false
     })),
-    sendTerminal: vi.fn(async () => ({ handle: 'term-claude', accepted: true, bytesWritten: 0 }))
+    parts: {
+      input: {
+        waitForTerminal: vi.fn(),
+        sendTerminal: vi.fn(async () => ({ handle: 'term-claude', accepted: true, bytesWritten: 0 }))
+      }
+    }
   }
   const wait = vi.fn(async () => {
     waits += 1
@@ -76,5 +81,5 @@ it('keeps waiting while the pane shows only the launch line, then starts at the 
   )
 
   expect(ready.satisfied).toBe(true)
-  expect(runtime.sendTerminal).not.toHaveBeenCalled()
+  expect(runtime.parts.input.sendTerminal).not.toHaveBeenCalled()
 })

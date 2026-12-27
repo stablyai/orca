@@ -28,6 +28,7 @@ import {
 import { createSessionWorkerLivenessReader } from '../../../../orchestration/workers/lifecycle/session-worker-liveness'
 import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { projectWorkerFleet } from './fleet/worker-list-projection'
+import { confirmRestingAgents } from './fleet/resting-agent-confirmation'
 import { readCachedFederatedFleetSnapshots } from '../../../../orchestration/legacy-remote-home/federated-fleet-observation-cache'
 import {
   applyFederatedFleetObservations,
@@ -71,6 +72,7 @@ export type SessionWorkersRuntime = Pick<
   | 'getOrchestrationFleetAgentStatusSnapshot'
   | 'ensureStructuredAgentSessionHost'
   | 'getAgentStatusSnapshotFn'
+  | 'checkTerminalAgentPresence'
 > &
   FederatedFleetRuntime &
   Partial<TerminalPresenceReads>
@@ -200,7 +202,9 @@ export async function projectDispatchFleet(
 ) {
   const db = runtime.getOrchestrationDb()
   await ensureSessionWorkerRecords(runtime, rows)
-  const { statuses, chatStatusRows } = read.evidence ?? readDispatchFleetEvidence(runtime, rows)
+  const { statuses: reported, chatStatusRows } =
+    read.evidence ?? readDispatchFleetEvidence(runtime, rows)
+  const statuses = await confirmRestingAgents(runtime, rows, reported, now)
   const fleet = projectWorkerFleet({
     rows,
     attentionFacts,

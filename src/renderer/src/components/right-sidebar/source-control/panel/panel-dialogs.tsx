@@ -18,10 +18,10 @@ export function SourceControlPanelDialogs({
     cancelPendingDiscard,
     canUsePrimaryBaseRef,
     commitGenerationDialogOpen,
+    commitMessageGeneration,
     confirmPendingDiscard,
     getLaunchActionRecipe,
     handleConfirmDiffCommentsClear,
-    handleGenerate,
     handleGeneratePullRequestFields,
     handleSaveCommitMessageGenerationDefaults,
     handleSavePullRequestGenerationDefaults,
@@ -52,6 +52,7 @@ export function SourceControlPanelDialogs({
     updateRepo,
     updateWorktreeMeta
   } = model
+  const { handleGenerate } = commitMessageGeneration
 
   return (
     <SourceControlDialogLayer
