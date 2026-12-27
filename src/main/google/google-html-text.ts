@@ -90,7 +90,7 @@ type TextRun = { text: string; href: string }
 // Line breaks and tabs in an attribute, typed or as references, so one alt text stays on one line.
 const ENCODED_SPACE_RUN = /(?:\s|&#(?:0*(?:9|10|13)|x0*[9ad]);)+/gi
 // Closing punctuation and spaces follow a picture directly; words get a space.
-const STARTS_APART = /^[^\s&.,:;!?)]/
+const STARTS_APART = /^[^\s.,:;!?)]/
 const INVISIBLE_SIZE = /^\s*[01](?:px)?\s*$/i
 
 // Spaces that show nothing at a line's edge, typed or as references. `&nbsp;` does show.
@@ -110,7 +110,7 @@ function imageText(tag: string): string {
 }
 
 const spacedFromImage = (text: string, afterImage: boolean): string =>
-  afterImage && STARTS_APART.test(text) ? ` ${text}` : text
+  afterImage && STARTS_APART.test(decodeText(text)) ? ` ${text}` : text
 
 function readTextRuns(html: string): TextRun[] {
   const markup = new RegExp(MARKUP)
