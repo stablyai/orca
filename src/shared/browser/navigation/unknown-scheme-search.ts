@@ -41,7 +41,7 @@ function hasUserinfoAuthority(afterScheme: string): boolean {
 
 /** True for non-web scheme text that is prose or a search operator (e.g. `TypeError: …`, `site:https://github.com orca`) rather than an authority, host:port, userinfo, wrapped URL, query deep link, or data URI. */
 export function isSearchableUnknownSchemeInput(trimmed: string, parsed: URL): boolean {
-  if (!/\s/.test(trimmed) || parsed.href.startsWith(`${parsed.protocol}//`)) {
+  if (parsed.href.startsWith(`${parsed.protocol}//`)) {
     return false
   }
   const afterScheme = trimmed.slice(trimmed.indexOf(':') + 1).replace(/[\t\n\r]/g, '')
@@ -50,6 +50,9 @@ export function isSearchableUnknownSchemeInput(trimmed: string, parsed: URL): bo
   }
   if (SEARCH_OPERATOR_PROTOCOLS.has(parsed.protocol)) {
     return true
+  }
+  if (!/\s/.test(trimmed)) {
+    return false
   }
   if (hasUserinfoAuthority(afterScheme)) {
     return false
