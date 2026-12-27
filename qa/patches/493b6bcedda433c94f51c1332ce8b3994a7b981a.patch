@@ -1,0 +1,2876 @@
+diff --git a/mobile/src/automations/automation-schedule-label.ts b/mobile/src/automations/automation-schedule-label.ts
+index 019b2978bc6e762ac2295aef1a64ede8d9d60c10..579efaec5e1f7c4e3a6daeff89a6418acdfb9524 100644
+--- a/mobile/src/automations/automation-schedule-label.ts
++++ b/mobile/src/automations/automation-schedule-label.ts
+@@ -16,10 +16,7 @@ export function formatAutomationScheduleDescriptor(
+     return t('auto.components.automations.automation.schedule.label.086a5a9fe2', 'Invalid schedule')
+   }
+   if (descriptor.kind === 'custom') {
+-    if (descriptor.expression) {
+-      return descriptor.expression
+-    }
+-    return t('auto.components.automations.automation.schedule.label.ba20c92073', 'Custom schedule')
++    return descriptor.expression
+   }
+   if (descriptor.kind === 'hourly') {
+     return t(
+diff --git a/mobile/src/i18n/locales/de.json b/mobile/src/i18n/locales/de.json
+index beb04a8a186b209802bc2476df64c1df23da208d..eb7f2d63c66e16827dbcd6ff2c60279da6a96dfd 100644
+--- a/mobile/src/i18n/locales/de.json
++++ b/mobile/src/i18n/locales/de.json
+@@ -7218,7 +7218,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Ungültiger Zeitplan",
+-              "ba20c92073": "Benutzerdefinierter Zeitplan",
+               "a95afb7483": "Stündlich um :{{minute}}",
+               "280ccd2701": "Täglich um {{time}}",
+               "3f1422adc1": "Montags bis freitags um {{time}}",
+diff --git a/mobile/src/i18n/locales/en.json b/mobile/src/i18n/locales/en.json
+index b5f6571c8b3e0e77cd02e968fa3d13d81bb9998f..be87fd37e50b4ffe014a6826129f76f505cfc2be 100644
+--- a/mobile/src/i18n/locales/en.json
++++ b/mobile/src/i18n/locales/en.json
+@@ -9877,7 +9877,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Invalid schedule",
+-              "ba20c92073": "Custom schedule",
+               "a95afb7483": "Hourly at :{{minute}}",
+               "280ccd2701": "Daily {{time}}",
+               "3f1422adc1": "Weekdays {{time}}",
+diff --git a/mobile/src/i18n/locales/es.json b/mobile/src/i18n/locales/es.json
+index 12c993ac66c0dda1555c339e28df3b8075645060..ad6597fe01db0b10ae4d72a8639d17b08328a1f5 100644
+--- a/mobile/src/i18n/locales/es.json
++++ b/mobile/src/i18n/locales/es.json
+@@ -7385,7 +7385,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Programación no válida",
+-              "ba20c92073": "Programación personalizada",
+               "a95afb7483": "Cada hora en el minuto {{minute}}",
+               "280ccd2701": "Todos los días a las {{time}}",
+               "3f1422adc1": "Días laborables a las {{time}}",
+diff --git a/mobile/src/i18n/locales/fr.json b/mobile/src/i18n/locales/fr.json
+index 834e814347b10682d09c144aba5ae6d6a189de73..b050f9be1c5695b46789a68078cb8afa98e46dd4 100644
+--- a/mobile/src/i18n/locales/fr.json
++++ b/mobile/src/i18n/locales/fr.json
+@@ -7385,7 +7385,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Planification invalide",
+-              "ba20c92073": "Planification personnalisée",
+               "a95afb7483": "Toutes les heures à :{{minute}}",
+               "280ccd2701": "Chaque jour à {{time}}",
+               "3f1422adc1": "En semaine à {{time}}",
+diff --git a/mobile/src/i18n/locales/ja.json b/mobile/src/i18n/locales/ja.json
+index 8aec88fffd7fef039d865a665a05eb95d6d95540..93e04cd540dd6178cb8d03da4932f962ba795922 100644
+--- a/mobile/src/i18n/locales/ja.json
++++ b/mobile/src/i18n/locales/ja.json
+@@ -7211,7 +7211,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "無効なスケジュール",
+-              "ba20c92073": "カスタムスケジュール",
+               "a95afb7483": "毎時 :{{minute}}",
+               "280ccd2701": "毎日 {{time}}",
+               "3f1422adc1": "平日 {{time}}",
+diff --git a/mobile/src/i18n/locales/ko.json b/mobile/src/i18n/locales/ko.json
+index 847ee0e93f36c3d503105e485a55e8b48f9b50c2..9b82ca2f6cf869e5c3a41b506c5ea95a02c5d5fa 100644
+--- a/mobile/src/i18n/locales/ko.json
++++ b/mobile/src/i18n/locales/ko.json
+@@ -7217,7 +7217,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "잘못된 일정",
+-              "ba20c92073": "사용자 지정 일정",
+               "a95afb7483": "매시간 :{{minute}}",
+               "280ccd2701": "매일 {{time}}",
+               "3f1422adc1": "평일 {{time}}",
+diff --git a/mobile/src/i18n/locales/pt.json b/mobile/src/i18n/locales/pt.json
+index fe65e15b75602fd581304f8b9c8026d7da7fc392..f43e7521cbdae0d64b1171fca8ab77585de833e4 100644
+--- a/mobile/src/i18n/locales/pt.json
++++ b/mobile/src/i18n/locales/pt.json
+@@ -7385,7 +7385,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Programação inválida",
+-              "ba20c92073": "Programação personalizada",
+               "a95afb7483": "De hora em hora aos :{{minute}}",
+               "280ccd2701": "Diariamente às {{time}}",
+               "3f1422adc1": "Dias de semana às {{time}}",
+diff --git a/mobile/src/i18n/locales/ru.json b/mobile/src/i18n/locales/ru.json
+index 45300b9abcabdaa3b8619a0ccf2cf405c74e5a74..5510c4a01ee1ae674699fddf15913078e112227e 100644
+--- a/mobile/src/i18n/locales/ru.json
++++ b/mobile/src/i18n/locales/ru.json
+@@ -7495,7 +7495,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Некорректное расписание",
+-              "ba20c92073": "Своё расписание",
+               "a95afb7483": "Каждый час в :{{minute}}",
+               "280ccd2701": "Ежедневно в {{time}}",
+               "3f1422adc1": "По будням в {{time}}",
+diff --git a/mobile/src/i18n/locales/tr.json b/mobile/src/i18n/locales/tr.json
+index 2a869bf6aee08ab1313b18df8ac19d07ff3d5832..5d35f77ee3c14fec9e77ee72b0c9d4d7f6f81a85 100644
+--- a/mobile/src/i18n/locales/tr.json
++++ b/mobile/src/i18n/locales/tr.json
+@@ -7161,7 +7161,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Geçersiz zamanlama",
+-              "ba20c92073": "Özel zamanlama",
+               "a95afb7483": "Saat başı :{{minute}}'de",
+               "280ccd2701": "Her gün {{time}}'de",
+               "3f1422adc1": "Hafta içi {{time}}'de",
+diff --git a/mobile/src/i18n/locales/zh-Hant.json b/mobile/src/i18n/locales/zh-Hant.json
+index e529726465496759134e08ac478b4faf34099b1d..828bee3fc041c5b3e047770070d9b3bce56bc3a4 100644
+--- a/mobile/src/i18n/locales/zh-Hant.json
++++ b/mobile/src/i18n/locales/zh-Hant.json
+@@ -7157,7 +7157,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "排程無效",
+-              "ba20c92073": "自訂排程",
+               "a95afb7483": "每小時 :{{minute}}",
+               "280ccd2701": "每日 {{time}}",
+               "3f1422adc1": "工作日 {{time}}",
+diff --git a/mobile/src/i18n/locales/zh.json b/mobile/src/i18n/locales/zh.json
+index 7119fcba82e44cfaf76044fd2eb8905f98d10df8..7f5f840187aeaa9b2e5a3b8f53c0c220a102b8b9 100644
+--- a/mobile/src/i18n/locales/zh.json
++++ b/mobile/src/i18n/locales/zh.json
+@@ -7157,7 +7157,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "无效日程",
+-              "ba20c92073": "自定义日程",
+               "a95afb7483": "每小时 :{{minute}}",
+               "280ccd2701": "每天 {{time}}",
+               "3f1422adc1": "工作日 {{time}}",
+diff --git a/src/cli/workspaces/worktree-ps-format.ts b/src/cli/workspaces/worktree-ps-format.ts
+index 9451d915f1e8bf55585dc7cac4ce82086e94c14d..1e9d613e62df1d6da9ca3a766c31a8db666a2f4f 100644
+--- a/src/cli/workspaces/worktree-ps-format.ts
++++ b/src/cli/workspaces/worktree-ps-format.ts
+@@ -79,10 +79,11 @@ export function worktreePsOpenAgent(row: RuntimeWorktreePsSummary | undefined) {
+     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))[0]
+ }
+ 
+-/** When anything last happened there: the workspace's own clock (hosts up to v1.4.134 send only `lastOutputAt`) or an agent's latest update. */
++/** Hosts through v1.4.134 report only terminal output. Newer hosts track workspace activity separately. */
+ export function worktreePsLastActive(row: RuntimeWorktreePsSummary): number {
+   return Math.max(
+-    row.lastActivityAt ?? row.lastOutputAt ?? 0,
++    row.lastActivityAt ?? 0,
++    row.lastOutputAt ?? 0,
+     ...worktreePsAgents(row).map((agent) => agent.updatedAt ?? 0)
+   )
+ }
+diff --git a/src/main/daemon/history/restoration/terminal-history-cold-restore-info.ts b/src/main/daemon/history/restoration/terminal-history-cold-restore-info.ts
+index 585c8bbbb90cfd6f646b96a99f267670969c744d..4cac397275475ccfc3df450047337e04e5449239 100644
+--- a/src/main/daemon/history/restoration/terminal-history-cold-restore-info.ts
++++ b/src/main/daemon/history/restoration/terminal-history-cold-restore-info.ts
+@@ -1,5 +1,5 @@
+ import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+-import { movedFolderInDistro, movedFolderPath } from '#shared/wsl-move/moved-folder-path'
++import { movedDistroFolder, movedFolderPath } from '#shared/wsl-move/moved-folder-path'
+ import type { SessionMeta } from '../storage/terminal-history-metadata'
+ import type { TerminalModes } from '../../protocol/terminal-modes'
+ import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
+@@ -80,7 +80,7 @@ type RestoredSnapshot = {
+ /** A recorded folder, or its new place when the workspace moved since. */
+ export function restoredFolder(cwd: string, { movedFolders }: SessionMeta): string {
+   return movedFolders
+-    ? (movedFolderPath(cwd, movedFolders) ?? movedFolderInDistro(cwd, movedFolders) ?? cwd)
++    ? (movedFolderPath(cwd, movedFolders) ?? movedDistroFolder(cwd, movedFolders) ?? cwd)
+     : cwd
+ }
+ 
+diff --git a/src/main/git/worktrees/content-paths/shared-link-excludes.ts b/src/main/git/worktrees/content-paths/shared-link-excludes.ts
+index 47a8467b72d8e84fc324de28b4d2598be57ba984..dd502dcb8514677a29036e509f26014d71285c26 100644
+--- a/src/main/git/worktrees/content-paths/shared-link-excludes.ts
++++ b/src/main/git/worktrees/content-paths/shared-link-excludes.ts
+@@ -127,12 +127,16 @@ export async function removeUnusedSharedLinkExcludes(
+       if (file.rules.length === 0) {
+         return
+       }
+-      const checkouts = (
+-        await listWorktreesStrict(repoPath, {
+-          wslDistro: options.wslDistro,
+-          includeCreatePreparations: true
+-        })
+-      )
++      const worktrees = await listWorktreesStrict(repoPath, {
++        wslDistro: options.wslDistro,
++        includeCreatePreparations: true,
++        keepDistrosStopped: true
++      })
++      // One in a stopped distro may still use a rule; a later removal cleans up.
++      if (worktrees.some((worktree) => worktree.uncheckedInWslDistro)) {
++        return
++      }
++      const checkouts = worktrees
+         .filter((worktree) => !worktree.isMainWorktree)
+         .map(({ path }) => resolveWorktreeHostPath(path, options) ?? path)
+       const used = new Set<string>()
+diff --git a/src/main/git/worktrees/removal/worktree-branch-removal-stopped-distro.test.ts b/src/main/git/worktrees/removal/worktree-branch-removal-stopped-distro.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9fafadc9db043cf2dbcab34e8894e73ffc7d9395
+--- /dev/null
++++ b/src/main/git/worktrees/removal/worktree-branch-removal-stopped-distro.test.ts
+@@ -0,0 +1,94 @@
++import { execFileSync } from 'node:child_process'
++import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs'
++import { tmpdir } from 'node:os'
++import { join } from 'node:path'
++import { afterEach, beforeEach, expect, it, vi } from 'vitest'
++import type * as WslGate from '../../../wsl/filesystem/wsl-unc-access-gate'
++import type * as WorktreeRecords from '../catalog/worktree-list-from-records'
++import { deleteBranchAfterWorktreeRemoval, forceDeleteLocalBranch } from './worktree-branch-removal'
++
++const distro = vi.hoisted(() => ({ running: false }))
++const inDistro = (path: string): boolean => path.includes('/distro/')
++
++vi.mock('../../../wsl/filesystem/wsl-unc-access-gate', async (importOriginal) => ({
++  ...(await importOriginal<typeof WslGate>()),
++  blockedWslDistroForPath: async (path: string) =>
++    inDistro(path) && !distro.running ? { distro: 'Ubuntu', state: 'stopped' } : null,
++  wslDistroForPath: (path: string) => (inDistro(path) ? 'Ubuntu' : null),
++  wslGitDistroForPath: () => null
++}))
++vi.mock('../../../wsl/discovery/wsl-distro-registration-check', () => ({
++  isWslDistroKnownUnregistered: async () => false,
++  readWslDistroRegistrationsShared: async () => null
++}))
++// Real Git can't start under a faked platform, so only the distro question sees Windows.
++vi.mock('../catalog/worktree-list-from-records', async (importOriginal) => {
++  const original = await importOriginal<typeof WorktreeRecords>()
++  return {
++    ...original,
++    distroWorktreeWorkMayStart: async (repoPath: string, wslDistro?: string) => {
++      vi.stubGlobal('process', Object.create(process, { platform: { value: 'win32' } }))
++      try {
++        return await original.distroWorktreeWorkMayStart(repoPath, wslDistro)
++      } finally {
++        vi.unstubAllGlobals()
++      }
++    }
++  }
++})
++
++let root = ''
++let repo = ''
++let head = ''
++
++function git(cwd: string, ...args: string[]): string {
++  return execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
++}
++
++beforeEach(() => {
++  distro.running = false
++  root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-branch-stopped-distro-')))
++  repo = join(root, 'repo')
++  mkdirSync(repo)
++  git(repo, 'init', '-q', '-b', 'main')
++  git(repo, 'config', 'user.email', 'removal@example.invalid')
++  git(repo, 'config', 'user.name', 'Branch Removal')
++  git(repo, 'commit', '-q', '--allow-empty', '-m', 'seed')
++  head = git(repo, 'rev-parse', 'HEAD')
++  git(repo, 'branch', 'topic')
++  git(repo, 'branch', 'unused')
++  // Git's record of this worktree names `alias`; only Git's listing says it is `topic`.
++  git(repo, 'symbolic-ref', 'refs/heads/alias', 'refs/heads/topic')
++  const checkout = join(root, 'distro/checkout')
++  git(repo, 'worktree', 'add', '-q', '--detach', checkout)
++  git(checkout, 'symbolic-ref', 'HEAD', 'refs/heads/alias')
++  vi.stubEnv('GIT_TRACE', join(root, 'trace'))
++})
++
++afterEach(() => {
++  vi.unstubAllEnvs()
++  rmSync(root, { recursive: true, force: true })
++})
++
++const gitListedWorktrees = (): boolean =>
++  existsSync(join(root, 'trace')) &&
++  readFileSync(join(root, 'trace'), 'utf8').includes('worktree list')
++
++it.each([false, true])(
++  "keeps the branch a distro's worktree has checked out (distro running: %s)",
++  async (running) => {
++    distro.running = running
++    expect(await deleteBranchAfterWorktreeRemoval(repo, 'topic', head, {})).toEqual({
++      branchDeleted: false,
++      branchDeleteOutcome: 'checked-out'
++    })
++    await expect(forceDeleteLocalBranch(repo, 'topic', head)).rejects.toThrow('checked out')
++    expect(git(repo, 'rev-parse', 'refs/heads/topic')).toBe(head)
++    expect(gitListedWorktrees()).toBe(running)
++  }
++)
++
++it('still deletes a branch no worktree uses while the distro is stopped', async () => {
++  await forceDeleteLocalBranch(repo, 'unused', head)
++  expect(git(repo, 'branch', '--list', 'unused')).toBe('')
++})
+diff --git a/src/main/git/worktrees/removal/worktree-branch-removal.ts b/src/main/git/worktrees/removal/worktree-branch-removal.ts
+index b7b5f01df34a9ebee8319d7a2400dd82e1ef589c..abeb7601ecaddf334ecf78156a69948315272cc1 100644
+--- a/src/main/git/worktrees/removal/worktree-branch-removal.ts
++++ b/src/main/git/worktrees/removal/worktree-branch-removal.ts
+@@ -7,6 +7,7 @@ import { probeBranchUsageFromWorktreeAdmin } from '../../../../shared/git/worktr
+ import { parseWorktreeList } from '../../../../shared/git/worktrees/git-worktree-porcelain-parser'
+ import { isBranchCheckedOutInWorktreeError } from '../../../../shared/git/branches/git-branch-delete-refusal'
+ import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
++import { distroWorktreeWorkMayStart } from '../catalog/worktree-list-from-records'
+ import { buildWorktreeAdminOptions } from './missing-worktree-registration-removal'
+ import {
+   branchMovedMessage,
+@@ -274,6 +275,10 @@ async function isLocalBranchCheckedOut(
+   if (adminUsage.status === 'in-use') {
+     return true
+   }
++  // Listing would start that distro, and its worktree may hold the branch.
++  if (await distroWorktreeWorkMayStart(repoPath, options.wslDistro)) {
++    return true
++  }
+   const { stdout } = await runGit(['worktree', 'list', '--porcelain'], repoPath)
+   const worktrees = parseWorktreeList(stdout)
+   const foldBranch = adminUsage.caseInsensitive
+diff --git a/src/main/git/worktrees/worktree-operation-options.ts b/src/main/git/worktrees/worktree-operation-options.ts
+index 4dd3f55786f0a13917f35451769ab4f79e8596aa..52d5d90d680bd276b479a4f0013f502295810782 100644
+--- a/src/main/git/worktrees/worktree-operation-options.ts
++++ b/src/main/git/worktrees/worktree-operation-options.ts
+@@ -26,7 +26,7 @@ export type GitWorktreeExecOptions = {
+   includeCreatePreparations?: boolean
+   admissionTier?: GitAdmissionTier
+   spawnOnWorkerThread?: boolean
+-  /** Background listings only: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
++  /** Lists without waking anything: `git worktree list` looks into every linked folder, which boots a stopped WSL distro. */
+   keepDistrosStopped?: boolean
+   canStart?: () => boolean
+   observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
+diff --git a/src/main/imessage/imessage-outbound-files.test.ts b/src/main/imessage/imessage-outbound-files.test.ts
+index a4bbfd0f14848ab72a48fa4c911a13469b518dab..5f75f05d2af44940fa634c5d480554ace27b8eb5 100644
+--- a/src/main/imessage/imessage-outbound-files.test.ts
++++ b/src/main/imessage/imessage-outbound-files.test.ts
+@@ -166,6 +166,37 @@ describe('iMessage outbound workspace files', () => {
+     }
+   }
+ 
++  it('confirms an outgoing file even when newer attachments fill the delivery query', async () => {
++    const { reader, add, addAttachment } = fixture()
++    const afterRowId = add('Before sending')
++    const pdfPath = join(workDir, 'report.pdf')
++    writeFileSync(pdfPath, '%PDF-1.4 body')
++
++    vi.useFakeTimers()
++    const enteredSend = Promise.withResolvers<void>()
++    runProcessMock.mockImplementationOnce(async () => {
++      addAttachment('report.pdf', { isSent: 1 })
++      for (let index = 0; index < 6; index++) {
++        addAttachment(`IMG_${index}.jpeg`)
++      }
++      addAttachment('Report.pdf', { error: 34 })
++      addAttachment('report.pdf', { fromMe: 0, error: 34 })
++      enteredSend.resolve()
++      return {
++        code: 0,
++        stdout: '',
++        stderr: 'ORCA_SEND_STARTED',
++        timedOut: false,
++        stderrTruncated: false
++      }
++    })
++
++    const delivery = sendSelfChatFile(reader, afterRowId, pdfPath, 'report.pdf')
++    await enteredSend.promise
++    await vi.advanceTimersByTimeAsync(15_000)
++    expect(await delivery).toBeUndefined()
++  })
++
+   it('keeps staged copy until chat.db settles, cleans it up, preserves echo safety, and rechecks canSend mid-batch', async () => {
+     const stack = await setupStack()
+     const pdfA = join(workDir, 'a.pdf')
+diff --git a/src/main/imessage/imessage-outbound-files.ts b/src/main/imessage/imessage-outbound-files.ts
+index 9e84182a83719be239b6e22505c34037835636fa..4da4552f670d47b01b20ee0a4166a20204def33e 100644
+--- a/src/main/imessage/imessage-outbound-files.ts
++++ b/src/main/imessage/imessage-outbound-files.ts
+@@ -12,12 +12,13 @@ const OUTBOUND_DIR = '.orca-outbound'
+ const OWNED_MARKER = '.orca-owned'
+ const UUID_DIR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+ const STALE_MS = 10 * 60_000
+-const DELIVERY_SQL = `SELECT m.is_sent, m.is_delivered, m.error, a.transfer_state, a.transfer_name
++const DELIVERY_SQL = `SELECT m.is_sent, m.is_delivered, m.error, a.transfer_state
+   FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID
+-  LEFT JOIN message_attachment_join maj ON maj.message_id = m.ROWID
+-  LEFT JOIN attachment a ON a.ROWID = maj.attachment_id
++  JOIN message_attachment_join maj ON maj.message_id = m.ROWID
++  JOIN attachment a ON a.ROWID = maj.attachment_id
+   WHERE m.ROWID > ? AND j.chat_id = ? AND m.is_from_me = 1 AND m.cache_has_attachments = 1
+-  ORDER BY m.ROWID DESC LIMIT 5`
++    AND a.transfer_name COLLATE BINARY = ?
++  ORDER BY m.ROWID DESC LIMIT 1`
+ 
+ export const safeOutboundFileName = (name: string) =>
+   basename(name)
+@@ -65,10 +66,7 @@ async function waitForFileDelivery(reader: Reader, afterRowId: number, name: str
+     try {
+       status = retryRead(() =>
+         withMessagesSnapshot(reader.path, ({ db }) => {
+-          const row = db
+-            .prepare(DELIVERY_SQL)
+-            .all(afterRowId, verifyChat(db, reader.target))
+-            .find((r) => r.transfer_name === name)
++          const row = db.prepare(DELIVERY_SQL).get(afterRowId, verifyChat(db, reader.target), name)
+           return !row
+             ? 'pending'
+             : Number(row.error) !== 0 || Number(row.transfer_state) === 6
+diff --git a/src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-queued-send-now-codex-options.test.ts b/src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-queued-send-now-codex-options.test.ts
+index 2b37a15f1a654f890b70ec32f5f8e53a2535c20c..66c17bd19f669d850eafa9cacb3348fb01b7c196 100644
+--- a/src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-queued-send-now-codex-options.test.ts
++++ b/src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-queued-send-now-codex-options.test.ts
+@@ -1,6 +1,8 @@
+ import { afterEach, expect, it } from 'vitest'
+ import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+ import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
++import { createStructuredMailboxPointerHost } from '../../../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host'
++import { setStructuredAgentSessionHost } from '../structured-agent-session-registry'
+ import {
+   createQueuedMessageTestRig,
+   type QueuedMessageTestRig
+@@ -9,13 +11,15 @@ import {
+   HOST_TEST_NOW as NOW,
+   HOST_TEST_SESSION as SESSION,
+   HOST_TEST_THREAD as THREAD,
+-  hostTestMessage
++  hostTestMessage,
++  hostTestOperationId
+ } from './structured-agent-session-host-test-data.test-fixture'
+ import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
+ 
+ // Codex's steer carries no settings: a message choosing another effort than its turn needs a new one.
+ let rig: QueuedMessageTestRig | undefined
+ afterEach(async () => {
++  setStructuredAgentSessionHost(null)
+   await rig?.dispose()
+   rig = undefined
+ })
+@@ -167,3 +171,79 @@ it('never steers a Plan card into a turn that acts', async () => {
+     interactionMode: 'plan'
+   })
+ })
++
++/** A worker's result mailed to a chat saved on `saved` while its turn runs at standard speed. */
++async function mailDuringTurn(saved: Record<string, string>, approval?: 'full-access') {
++  const running = { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' }
++  const current = await createQueuedMessageTestRig()
++  rig = current
++  setStructuredAgentSessionHost(current.host)
++  current.adapter.captureMessageSteeringInputs = () => ({
++    kind: 'codex',
++    compiler: { active: running, activeInput: running, defaults: running }
++  })
++  const finish = await openTurnFor(current, await current.workingSend({ carried: running }))
++  await current.store.replaceSessionOptions({
++    sessionId: SESSION,
++    fence: 1,
++    options: { ...running, ...saved },
++    now: NOW
++  })
++  if (approval) {
++    current.adapter.runningPermissionMode = () => approval
++  }
++  const dispatched = current.dispatch.mock.calls.length
++  const operationId = hostTestOperationId()
++  await createStructuredMailboxPointerHost().send({
++    sessionId: SESSION,
++    dispatchId: null,
++    operationId,
++    expectedRuntimeFence: 1,
++    body: {
++      ...hostTestMessage('worker_done'),
++      from: {
++        kind: 'agent',
++        senders: [],
++        orchestration: {
++          message: 'mail-notice',
++          mailbox: `orca_session_id:${SESSION}`,
++          dispatchId: null,
++          messages: []
++        }
++      }
++    },
++    stillOwed: () => true
++  })
++  return { current, finish, operationId, dispatched }
++}
++
++it('steers orchestration mail into a turn on another speed than the chat', async () => {
++  const { current, operationId } = await mailDuringTurn({ serviceTier: 'priority' })
++
++  await eventually(async () =>
++    expect(await current.handoff(operationId)).toMatchObject({
++      options: { model: 'gpt-6.1-sol', effort: 'xhigh', serviceTier: 'default' },
++      handedOverAt: expect.any(Number)
++    })
++  )
++})
++
++it.each<{ differs: string; saved: Record<string, string>; approval?: 'full-access' }>([
++  { differs: 'Plan mode', saved: { serviceTier: 'priority', interactionMode: 'plan' } },
++  {
++    differs: 'approval mode',
++    saved: { serviceTier: 'priority' },
++    approval: 'full-access'
++  }
++])(
++  'holds orchestration mail for its own turn on the chat settings when $differs differs',
++  async ({ saved, approval }) => {
++    const { current, finish, operationId, dispatched } = await mailDuringTurn(saved, approval)
++    await expectWaitingCard(current, operationId)
++    expect(current.dispatch.mock.calls).toHaveLength(dispatched)
++
++    await finish()
++    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(dispatched + 1))
++    expect(current.dispatch.mock.calls[dispatched]![0].executionOptions).toMatchObject(saved)
++  }
++)
+diff --git a/src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts b/src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
+index 02f211e6b45aea7702e0d80c448a17f371938402..43deb6b84bff8dc4a4bdfcbd898fe22fb714ee72 100644
+--- a/src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
++++ b/src/main/orcad/browser-providers/electron/electron-serve-browser-process.ts
+@@ -287,6 +287,10 @@ export class ElectronServeBrowserProcess {
+       })
+     }
+     const result = await send()
++    // The sidecar's session registry notifies its own process, not desktops paired with orcad.
++    if (method === 'browserProfileSetDefault' && this.metadata === metadata) {
++      host.notifyBrowserDefaultProfileSet?.()
++    }
+     if (method === 'browserTabList') {
+       return reconcileSidecarTabList(host, this.tabs, result, worktreeId, this.canStream(), (p) =>
+         this.retirePage(host, p)
+diff --git a/src/main/providers/shell-launch/windows/wsl-pane-cd-command.ts b/src/main/providers/shell-launch/windows/wsl-pane-cd-command.ts
+index ec1b734178100171506503c710b2a3cbcc724b3f..da453f641e27b8fdca730f58a7597b815183608f 100644
+--- a/src/main/providers/shell-launch/windows/wsl-pane-cd-command.ts
++++ b/src/main/providers/shell-launch/windows/wsl-pane-cd-command.ts
+@@ -10,7 +10,8 @@ const HOME_FALLBACK = 'cd "$HOME" 2>/dev/null || cd /'
+  * Shell function: whether the folder just entered is on Windows drive `letter`. A distro can have a
+  * folder of its own there or mount one over it. The kernel names the folder's mount through an open
+  * file; where it doesn't (WSL 1), the folder counts as the drive's. Behind a symlink any drive will do.
+- * A share mounted at the drive's own folder (`$1`) counts too: WSL never mounts network drives itself.
++ * A share mounted at the drive's own folder (`$1`), or behind a link there, counts too: WSL never
++ * mounts network drives itself.
+  */
+ function onDriveFunction(letter: string): string {
+   return `orca_on_drive() {
+@@ -20,7 +21,11 @@ function onDriveFunction(letter: string): string {
+   while read -r orca_id orca_parent orca_device orca_root orca_point orca_rest; do
+     [ "$orca_id" = "$orca_mount" ] || continue
+     orca_rest=\${orca_rest#* - }
+-    case "$orca_rest" in "cifs "*|"smb3 "*) [ "$orca_point" = "$1" ]; return ;; esac
++    case "$orca_rest" in "cifs "*|"smb3 "*)
++      orca_real=$(cd "$1" && pwd -P)
++      [ "$orca_real" = "$1" ] || case "$orca_real/" in "$orca_point"/*) return 0 ;; esac
++      [ "$orca_point" = "$1" ]; return ;;
++    esac
+     case "$orca_rest" in "drvfs "*|"virtiofs "*|"9p "*aname=drvfs*) ;; *) return 1 ;; esac
+     [ "$(pwd -P)" = "$PWD" ] || return 0
+     [ "$orca_root" = / ] || return 1
+diff --git a/src/main/runtime/browser/browser-command-controls.ts b/src/main/runtime/browser/browser-command-controls.ts
+index 47c1e15702107c776d3e3dd7c94620b4413b8099..8426ccf42665318102fdf1bf35a35499569c62b2 100644
+--- a/src/main/runtime/browser/browser-command-controls.ts
++++ b/src/main/runtime/browser/browser-command-controls.ts
+@@ -104,6 +104,8 @@ function createBrowserCommandHost(
+     markHeadlessBrowserSessionTabActive: (
+       ...page: Parameters<CreatedBrowserTabSelection['select']>
+     ) => tabEdits().markHeadlessBrowserSessionTabActive(...page),
++    notifyBrowserDefaultProfileSet: () =>
++      deps.events.emitClientEvent({ type: 'browserProfilesChanged', defaultProfileSet: true }),
+     notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
+       tabs().notifyMobileSessionTabsChanged(worktreeId),
+     notifyBrowserPageList: (page) => owner.notifyBrowserPageList(page),
+diff --git a/src/main/runtime/browser/commands/browser-command-contracts.ts b/src/main/runtime/browser/commands/browser-command-contracts.ts
+index 1914cb15a356ad59fc1d70dadd3375b0fff7980a..2cbb0b6611a8d6636964812478bea05a00efc01f 100644
+--- a/src/main/runtime/browser/commands/browser-command-contracts.ts
++++ b/src/main/runtime/browser/commands/browser-command-contracts.ts
+@@ -86,6 +86,7 @@ export type RuntimeBrowserCommandHost = {
+     browserPageId: string,
+     options?: BrowserSessionTabSelectionOptions
+   ): Promise<void>
++  notifyBrowserDefaultProfileSet?(): void
+   /** A workspace's engine tabs changed; a client page's change goes through `notifyBrowserPageList`. */
+   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
+   /** A client page changed: only the list that holds it hears (`notifyBrowserPageList`). */
+diff --git a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host.ts b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host.ts
+index ac4a4adc1261901f9d338f0ccdcb58b18fd15539..0b5be4efe6d7dc17df40ddde3ced57af2e8f6468 100644
+--- a/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host.ts
++++ b/src/main/runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host.ts
+@@ -292,6 +292,7 @@ export function createStructuredMailboxPointerHost(
+             body: input.body,
+             // A person's message: queued behind running work or a question, one handed over per turn.
+             delivery: 'queue',
++            steerWithRunningTurnOptions: true,
+             operationId: input.operationId,
+             expectedRuntimeFence: input.expectedRuntimeFence,
+             beforeRun: () => {
+diff --git a/src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts b/src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts
+index a250155ed434f296c4389581a513def86155c794..46504f35def900ad007428f047523741f865576b 100644
+--- a/src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts
++++ b/src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts
+@@ -140,10 +140,24 @@ export async function reportKeptWorkerExit(
+     settledSince: Math.trunc(performance.timeOrigin),
+     cut
+   })
++  if (!marker || marker.exitUnproven || marker.activity?.state === 'done') {
++    return
++  }
++  const restartCut = restartCutOfMarker(marker)
++  let offered = false
++  if (restartCut.waitingOnPerson) {
++    const { goneCut } = await launch
++    await goneCut
++    offered = await host.restartResume.offeredCuts().then(
++      (cuts) => cuts.has(sessionId),
++      () => false
++    )
++  }
++  // A coordinator that knows of the prompt hears nothing while an offer is open; dismissing it reports.
++  const cancelledPrompts = new Set(
++    offered ? [] : cut.recovered.map(({ itemId }) => `prompt:${itemId}`)
++  )
+   if (
+-    !marker ||
+-    marker.exitUnproven ||
+-    marker.activity?.state === 'done' ||
+     journal.isClosed ||
+     !sameJournalCursor(journal.cursor(), cut.cursor) ||
+     getStructuredAgentSessionHost() !== host ||
+@@ -163,17 +177,18 @@ export async function reportKeptWorkerExit(
+       continue
+     }
+     reportWorkerCut(
+-      { db, reportDeps, onlyIfWorking: true },
++      { db, reportDeps, onlyIfWorkingOr: cancelledPrompts },
+       worker,
+       sessionId,
+-      restartCutOfMarker(marker),
++      // Without the agent or an offer, nothing is left to answer.
++      offered ? restartCut : { ...restartCut, waitingOnPerson: undefined },
+       host.readStatusSummary(sessionId)?.lastAssistantMessage
+     )
+   }
+ }
+ 
+ type CutReportDeps = Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'> & {
+-  onlyIfWorking?: true
++  onlyIfWorkingOr?: ReadonlySet<string>
+ }
+ 
+ function reportWorkerCut(
+@@ -197,7 +212,7 @@ function reportWorkerCut(
+         rest: { from: worker.from, reason: 'needs-input', lastOutput }
+       },
+       deps.reportDeps,
+-      deps.onlyIfWorking
++      deps.onlyIfWorkingOr
+     )
+     return
+   }
+@@ -235,7 +250,7 @@ function observeCutWorkerGone(
+             : { ...gone, reason: 'exited', restartsOnMail: true }
+       },
+       deps.reportDeps,
+-      deps.onlyIfWorking
++      deps.onlyIfWorkingOr
+     )
+   } finally {
+     if (!sent) {
+diff --git a/src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts b/src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts
+index d57fe150e826f67ae0dd4818f4adbe119eae1f9a..958f8191dcd38016fefbe6094f987c72061df425 100644
+--- a/src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts
++++ b/src/main/runtime/orchestration/workers/turn-stops/worker-presence-report.ts
+@@ -87,12 +87,17 @@ export function observeWorker(
+   target: WorkerTurnStopDispatch,
+   observation: WorkerObservation,
+   deps: WorkerTurnStopReportDeps,
+-  onlyIfWorking = false
++  /** Working, or still at a prompt with one of these fences. */
++  onlyIfWorkingOr?: ReadonlySet<string>
+ ): boolean {
+   const dispatchId = workerTurnStopDispatchId(target)
+   const current = readWorkerPresence(db, dispatchId)
+   // A delayed restart observation must not replace a rest or exit already seen live.
+-  if (onlyIfWorking && current?.presence !== 'working') {
++  if (
++    onlyIfWorkingOr &&
++    current?.presence !== 'working' &&
++    !(current?.presence === 'prompt' && onlyIfWorkingOr.has(current.fence ?? ''))
++  ) {
+     return false
+   }
+   if (observation.presence === 'working') {
+diff --git a/src/main/runtime/workspaces/archive/workspace-archive-checkout.ts b/src/main/runtime/workspaces/archive/workspace-archive-checkout.ts
+index 40ee379af7df24e0287e2e34946445129dd86e80..2a52f25122d8c4b978439e50eca6435d74ca3763 100644
+--- a/src/main/runtime/workspaces/archive/workspace-archive-checkout.ts
++++ b/src/main/runtime/workspaces/archive/workspace-archive-checkout.ts
+@@ -23,6 +23,7 @@ import { runWorktreeChangeInvalidators } from '../../../workspaces/catalog/workt
+ import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
+ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+ import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
++import { getWorktreeRemovalGitOptions } from '../../../workspaces/removal/worktree-removal-git-options'
+ import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
+ import { resolveWorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
+ import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+@@ -54,7 +55,7 @@ export async function resolveArchivableCheckout(
+   if (findPendingWorktreeRemovalConflict(repo.path, { worktreePath: target.path })) {
+     throw new Error('This workspace is already being deleted.')
+   }
+-  const gitOptions = getLocalProjectWorktreeGitOptions(store, repo)
++  const gitOptions = getWorktreeRemovalGitOptions(store, repo, target.path)
+   const registered = (await listWorktreesStrict(repo.path, gitOptions)).find((worktree) =>
+     areWorktreePathsEqual(worktree.path, target.path)
+   )
+@@ -132,7 +133,7 @@ export async function unmarkArchiveIfCheckoutRemains(
+     }
+     const registered = await listWorktreesStrict(
+       owner.repo.path,
+-      getLocalProjectWorktreeGitOptions(store, owner.repo)
++      getWorktreeRemovalGitOptions(store, owner.repo, target.path)
+     ).catch(() => null)
+     if (!registered?.some((worktree) => areWorktreePathsEqual(worktree.path, target.path))) {
+       return
+diff --git a/src/main/runtime/workspaces/removal/managed-worktree-removal.ts b/src/main/runtime/workspaces/removal/managed-worktree-removal.ts
+index 5a0d8dce645fc20f6d9b121ec3943586ae7db051..fe12491ace201b139aeb6f33ce9e22428e2d66a6 100644
+--- a/src/main/runtime/workspaces/removal/managed-worktree-removal.ts
++++ b/src/main/runtime/workspaces/removal/managed-worktree-removal.ts
+@@ -126,7 +126,12 @@ export class ManagedWorktreeRemoval {
+         // Use one host for list/prune/delete; executionHostId-only SSH rows must never fall back to this client. Missing/folder repos returned earlier.
+         const route = mods.resolveWorktreeRemovalRoute(cleanupHostId!)
+         const { localWorktreeGitOptions, registeredWorktrees } =
+-          await mods.listWorktreesOnRemovalRoute(route, repo!, this.host.requireStore())
++          await mods.listWorktreesOnRemovalRoute(
++            route,
++            repo!,
++            this.host.requireStore(),
++            removalTarget.path
++          )
+         const removedMeta = mods.resolveWorktreeRemovalMetadata(
+           store,
+           removalTarget.repoId,
+@@ -198,7 +203,7 @@ export class ManagedWorktreeRemoval {
+         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
+         const verifyRefusal = cleanup?.onRefusal(registeredWorktree, async () => {
+           const { registeredWorktrees: rows, localWorktreeGitOptions: git } =
+-            await mods.listWorktreesOnRemovalRoute(route, repo!, store)
++            await mods.listWorktreesOnRemovalRoute(route, repo!, store, removalTarget.path)
+           // A locked worktree stays registered even when its directory has disappeared.
+           const root = await mods.readCheckoutRootState(removalTarget.path, git)
+           return root.kind === 'directory' ? rows : []
+diff --git a/src/main/runtime/workspaces/removal/runtime-interrupted-local-worktree-removal.ts b/src/main/runtime/workspaces/removal/runtime-interrupted-local-worktree-removal.ts
+index e3ef602c6b57cfd2526f0b6fb9faf0684af637f5..a331680ae5a26c1dafe71671831a7baf9de3b33d 100644
+--- a/src/main/runtime/workspaces/removal/runtime-interrupted-local-worktree-removal.ts
++++ b/src/main/runtime/workspaces/removal/runtime-interrupted-local-worktree-removal.ts
+@@ -16,7 +16,7 @@ import {
+ import { removeHostDirectoryHoldingOnlyDsStore } from '../../../filesystem/host-tree-removal'
+ import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-removal-host'
+ import { listVisibleWorktreeGraphSharedStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
+-import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
++import { getWorktreeRemovalGitOptions } from '../../../workspaces/removal/worktree-removal-git-options'
+ import {
+   assertRegisteredCheckoutUnchanged,
+   findRegisteredDeletableWorktree,
+@@ -133,7 +133,7 @@ async function finishInterruptedLocalWorktreeRemoval(
+     import('../../../workspaces/removal/local-worktree-removal-recovery'),
+     import('./runtime-local-worktree-removal-finish')
+   ])
+-  const localOptions = getLocalProjectWorktreeGitOptions(store, repo)
++  const localOptions = getWorktreeRemovalGitOptions(store, repo, record.worktreePath)
+   const finishArgs: RuntimeLocalWorktreeRemovalFinishArgs = {
+     store,
+     removedPushTarget: args.removedMeta?.pushTarget,
+diff --git a/src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts b/src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts
+index f18eabd4e63b668f7af75a3af66e56fb862892a6..a4b62e44401bc4136fb00a73223921ceb8d15e72 100644
+--- a/src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts
++++ b/src/main/runtime/workspaces/removal/runtime-nested-worktree-removal.ts
+@@ -58,7 +58,12 @@ async function listRuntimeRemovalWorktrees(
+     throw new Error('Nested worktree deletion is only available for Git workspaces.')
+   }
+   const route = resolveWorktreeRemovalRoute(hostId ?? getRepoExecutionHostId(owner.repo))
+-  const { registeredWorktrees } = await listWorktreesOnRemovalRoute(route, owner.repo, store)
++  const { registeredWorktrees } = await listWorktreesOnRemovalRoute(
++    route,
++    owner.repo,
++    store,
++    target.path
++  )
+   return { repoPath: owner.repo.path, route, worktrees: registeredWorktrees }
+ }
+ 
+diff --git a/src/main/runtime/workspaces/removal/worktree-removal-route-listing.ts b/src/main/runtime/workspaces/removal/worktree-removal-route-listing.ts
+index 2f07e0bc474d9bc8062cfefc3a43304c6753d711..4a297e576456da75849b363ccdca126f32d1ff40 100644
+--- a/src/main/runtime/workspaces/removal/worktree-removal-route-listing.ts
++++ b/src/main/runtime/workspaces/removal/worktree-removal-route-listing.ts
+@@ -3,19 +3,20 @@ import type { ProjectRuntimeResolutionStore } from '../../../workspaces/executio
+ import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+ import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
+ import type { LocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
+-import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
++import { getWorktreeRemovalGitOptions } from '../../../workspaces/removal/worktree-removal-git-options'
+ import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+ 
+ /** Require a validated local removal route before listing, preventing reads before non-local hosts are refused. */
+ export async function listWorktreesOnRemovalRoute(
+   _route: WorktreeRemovalRoute,
+   repo: Repo,
+-  store: ProjectRuntimeResolutionStore
++  store: ProjectRuntimeResolutionStore,
++  worktreePath: string
+ ): Promise<{
+   localWorktreeGitOptions: LocalProjectWorktreeGitOptions
+   registeredWorktrees: GitWorktreeInfo[]
+ }> {
+-  const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
++  const localWorktreeGitOptions = getWorktreeRemovalGitOptions(store, repo, worktreePath)
+   return {
+     localWorktreeGitOptions,
+     registeredWorktrees: Object.keys(localWorktreeGitOptions).length
+diff --git a/src/main/runtime/workspaces/task-folder/project-worktree-companion-cleanup.ts b/src/main/runtime/workspaces/task-folder/project-worktree-companion-cleanup.ts
+index 1f340cf4766f34b20ab58fb9528a45deb9a04d52..2ce0999b8aec2aa93629d3eb9bb3f1f55ef3234a 100644
+--- a/src/main/runtime/workspaces/task-folder/project-worktree-companion-cleanup.ts
++++ b/src/main/runtime/workspaces/task-folder/project-worktree-companion-cleanup.ts
+@@ -214,7 +214,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
+         } else if (await pathExists(member.sourcePath)) {
+           await assertCompanionSubmodulesSafe(member, args)
+           const wslDistro = parseWslUncPath(member.sourcePath)?.distro
+-          const companionGitOptions = wslDistro ? { wslDistro } : {}
++          const companionGitOptions = wslDistro ? { wslDistro } : { keepDistrosStopped: true }
+           await removeMissingWorktreeRegistration(member.sourcePath, member.checkoutPath, {
+             ...companionGitOptions,
+             force: args.force && args.discardSubmoduleWork === true,
+diff --git a/src/main/workspaces/execution-host/project-runtime-git-options.ts b/src/main/workspaces/execution-host/project-runtime-git-options.ts
+index 4ceffa5705ec2afc575947e0f2449e27777da024..8ec0bed6e97c2626e5db764d79a26303b5820e57 100644
+--- a/src/main/workspaces/execution-host/project-runtime-git-options.ts
++++ b/src/main/workspaces/execution-host/project-runtime-git-options.ts
+@@ -28,6 +28,8 @@ export type LocalProjectGitExecOptions = {
+ 
+ export type LocalProjectWorktreeGitOptions = {
+   wslDistro?: string
++  /** See `GitWorktreeExecOptions`. */
++  keepDistrosStopped?: boolean
+ }
+ 
+ export type LocalProjectGhExecOptions = LocalProjectWorktreeGitOptions & {
+diff --git a/src/main/workspaces/removal/execution/execute-worktree-removal.ts b/src/main/workspaces/removal/execution/execute-worktree-removal.ts
+index 023b91fed09daae4792145fb0e116658fecfe131..9972dc0f2ad6f8666da2fe5792f4a6acacb7e8f5 100644
+--- a/src/main/workspaces/removal/execution/execute-worktree-removal.ts
++++ b/src/main/workspaces/removal/execution/execute-worktree-removal.ts
+@@ -6,10 +6,8 @@ import {
+   assertWorktreeRemovalOnline
+ } from '../local-worktree-removal-admission'
+ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+-import {
+-  getLocalProjectWorktreeGitOptions,
+-  type LocalProjectWorktreeGitOptions
+-} from '../../execution-host/project-runtime-git-options'
++import type { LocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
++import { getWorktreeRemovalGitOptions } from '../worktree-removal-git-options'
+ import { listWorktreesStrict as listGitWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+ import { resolveWorktreeRemovalMetadata } from '../worktree-removal-repo-owner'
+ import {
+@@ -56,7 +54,7 @@ export async function executeWorktreeRemoval(
+   assertWorktreeRemovalOnline(repo, worktreePath)
+   const { store } = context
+   assertLocalWorktreeRemovalServed(repo, repoId, removalHostId)
+-  const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
++  const localWorktreeGitOptions = getWorktreeRemovalGitOptions(store, repo, worktreePath)
+   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
+   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
+   const { hooks, linkedPaths, archiveOnlyInCheckout } = await readWorktreeRemovalConfig(
+diff --git a/src/main/workspaces/removal/execution/nested-worktree-removal.ts b/src/main/workspaces/removal/execution/nested-worktree-removal.ts
+index fe8c7d738b3a83c8e2e47fbafdb5e25efc9b713f..d750c641045155eff28ed57bae924a246275d229 100644
+--- a/src/main/workspaces/removal/execution/nested-worktree-removal.ts
++++ b/src/main/workspaces/removal/execution/nested-worktree-removal.ts
+@@ -5,7 +5,7 @@ import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-ty
+ import { composeWorktreeId } from '../../../../shared/worktree/id'
+ import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+ import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
+-import { getLocalProjectWorktreeGitOptions } from '../../execution-host/project-runtime-git-options'
++import { getWorktreeRemovalGitOptions } from '../worktree-removal-git-options'
+ import { resolveWorktreeRemovalHomeForHost } from '../worktree-removal-execution-host-route'
+ import {
+   getNestedWorktreeRemovalPlan,
+@@ -28,7 +28,7 @@ export async function previewNestedWorktreeRemoval(
+   assertLocalWorktreeRemovalServed(repo, repo.id, hostId)
+   const worktrees = await listWorktreesStrict(
+     repo.path,
+-    getLocalProjectWorktreeGitOptions(context.store, repo)
++    getWorktreeRemovalGitOptions(context.store, repo, worktreePath)
+   )
+   return getNestedWorktreeRemovalPlan({
+     repoPath: repo.path,
+diff --git a/src/main/workspaces/removal/worktree-registration-after-trash.ts b/src/main/workspaces/removal/worktree-registration-after-trash.ts
+index a6120e5f4476ead7adb6ec469a8abeb0f05cd8c8..11334b9f57475ce675f0876bec9f2b70cfa5d639 100644
+--- a/src/main/workspaces/removal/worktree-registration-after-trash.ts
++++ b/src/main/workspaces/removal/worktree-registration-after-trash.ts
+@@ -1,5 +1,6 @@
+ import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+ import { routeLocalGitOptions } from '../../git/command-runner/host-routing/local-git-runtime-route'
++import { distroWorktreeWorkMayStart } from '../../git/worktrees/catalog/worktree-list-from-records'
+ import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
+ import {
+   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
+@@ -99,6 +100,10 @@ async function readCertifiedWorktreeGraph(
+   ) {
+     return null
+   }
++  // Listing could start that distro, and its WSL path would settle unknown anyway.
++  if (await distroWorktreeWorkMayStart(record.repoPath)) {
++    return null
++  }
+   // Ambient repository overrides would make Git list some other repository.
+   if (AMBIENT_GIT_REPOSITORY_ENV.some((name) => process.env[name] !== undefined)) {
+     return null
+diff --git a/src/main/workspaces/removal/worktree-removal-git-options.ts b/src/main/workspaces/removal/worktree-removal-git-options.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..afce496abb04cf3e183b55569b7febea45c5aaad
+--- /dev/null
++++ b/src/main/workspaces/removal/worktree-removal-git-options.ts
+@@ -0,0 +1,19 @@
++import type { Repo } from '#shared/repository/repo-types'
++import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
++import {
++  getLocalProjectWorktreeGitOptions,
++  type LocalProjectWorktreeGitOptions
++} from '../execution-host/project-runtime-git-options'
++import type { ProjectRuntimeResolutionStore } from '../execution-host/local-project-runtime-resolution'
++
++/** Deleting a worktree outside WSL must not start a distro that holds another one. */
++export function getWorktreeRemovalGitOptions(
++  store: ProjectRuntimeResolutionStore,
++  repo: Repo,
++  worktreePath: string
++): LocalProjectWorktreeGitOptions {
++  const options = getLocalProjectWorktreeGitOptions(store, repo)
++  return process.platform !== 'win32' || options.wslDistro || wslDistroForPath(worktreePath)
++    ? options
++    : { ...options, keepDistrosStopped: true }
++}
+diff --git a/src/main/workspaces/removal/worktree-removal-leftover.ts b/src/main/workspaces/removal/worktree-removal-leftover.ts
+index 58b18e4e1ebd14955ed6afc57460e656601d393d..77974fe4e74b5380a2037629b0f733f5f563b832 100644
+--- a/src/main/workspaces/removal/worktree-removal-leftover.ts
++++ b/src/main/workspaces/removal/worktree-removal-leftover.ts
+@@ -108,9 +108,11 @@ export async function registeredRemovalCheckout(
+   },
+   options: GitWorktreeExecOptions = {}
+ ): Promise<GitWorktreeInfo | undefined> {
+-  return (await listVisibleWorktreeGraphSharedStrict(record.repoPath, options)).find((worktree) =>
+-    areWorktreePathsEqual(worktree.path, record.worktreePath)
+-  )
++  const worktrees = await listVisibleWorktreeGraphSharedStrict(record.repoPath, {
++    ...options,
++    keepDistrosStopped: true
++  })
++  return worktrees.find((worktree) => areWorktreePathsEqual(worktree.path, record.worktreePath))
+ }
+ 
+ export async function assertRetryableRegisteredCheckout(
+diff --git a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-git.test.ts b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-git.test.ts
+index b3182f92dbbeb39c31406618738571b4c8f555b7..116e716fb1f446781ce0bf0a79a71fc574f8f89b 100644
+--- a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-git.test.ts
++++ b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-git.test.ts
+@@ -1,7 +1,7 @@
+ // Real Git, stopped before and after each of its steps, as a crash would.
+ import { execFile } from 'node:child_process'
+ import type * as FsPromises from 'node:fs/promises'
+-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
++import { chmod, mkdir, mkdtemp, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises'
+ import { tmpdir } from 'node:os'
+ import { join } from 'node:path'
+ import { promisify } from 'node:util'
+@@ -15,18 +15,32 @@ import {
+ } from './distro-worktree-move-git'
+ 
+ const crash = vi.hoisted(() => {
+-  const held: { atRemovalOf: string | null } = { atRemovalOf: null }
++  const held: {
++    atRemovalOf: string | null
++    inUse: { path: string; save: () => Promise<void> } | null
++    afterRemoval: (() => Promise<void>) | null
++  } = { atRemovalOf: null, inUse: null, afterRemoval: null }
+   return held
+ })
+ vi.mock('node:fs/promises', async (importOriginal) => {
+   const fs = await importOriginal<typeof FsPromises>()
+-  const rm: typeof fs.rm = async (path, options) => {
++  const removing = async (path: unknown, remove: () => Promise<void>): Promise<void> => {
+     if (path === crash.atRemovalOf) {
+       throw new Error('crash')
+     }
+-    return fs.rm(path, options)
++    const { inUse, afterRemoval } = crash
++    if (path === inUse?.path) {
++      crash.inUse = null
++      await inUse?.save()
++      throw Object.assign(new Error('in use'), { code: 'EBUSY' })
++    }
++    await remove()
++    crash.afterRemoval = null
++    await afterRemoval?.()
+   }
+-  return { ...fs, rm }
++  const rm: typeof fs.rm = (path, options) => removing(path, () => fs.rm(path, options))
++  const unlink: typeof fs.unlink = (path) => removing(path, () => fs.unlink(path))
++  return { ...fs, rm, unlink }
+ })
+ 
+ const run = promisify(execFile)
+@@ -194,6 +208,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
+ 
+   const allFiles = ['.git', '.gitignore', 'a.txt']
+   it.each<[string, { folder: string[] | 'gone'; record: string[] }]>([
++    ['a removal was cut off halfway', { folder: ['a.txt'], record: [] }],
+     ['a removal took its .git', { folder: ['.git'], record: [] }],
+     ['a removal took all its files', { folder: allFiles, record: [] }],
+     ['the user deleted it', { folder: 'gone', record: [] }],
+@@ -238,7 +253,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
+     }
+     const notes = join(move.targetPath, 'notes.txt')
+     await writeFile(notes, 'mine')
+-    expect(await recoverBranchMove(git, move)).toBe('put-back')
++    expect(await recoverBranchMove(git, move)).toBe('kept-new-folder')
+     expect(await headRef(old)).toBe(BRANCH)
+     expect(await readFile(notes, 'utf8')).toBe('mine')
+   })
+@@ -255,17 +270,69 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
+   it('keeps an ignored file someone made in the new folder when it goes back', async () => {
+     await moveBranchToTarget(git, move)
+     await writeFile(join(move.targetPath, '.env'), 'NEW=1')
+-    expect(await putBranchBack(git, move)).toBe('put-back')
++    expect(await putBranchBack(git, move)).toBe('kept-new-folder')
+     expect(await headRef(old)).toBe(BRANCH)
+     expect(await readFile(join(move.targetPath, '.env'), 'utf8')).toBe('NEW=1')
+   })
+ 
++  // Another app saves while the undo waits for Git, already deletes, or waits for a file in use.
++  it.each(['status', 'ls-tree', 'removal', 'lock'] as const)(
++    'keeps what another app saves during the undo, at its %s',
++    async (moment) => {
++      await writeFile(join(old, 'z.txt'), 'z')
++      await git(['add', 'z.txt'], old)
++      await git(['commit', '-qm', 'z'], old)
++      move = { ...move, commit: await commitOf(old) }
++      await moveBranchToTarget(git, move)
++      const saved = {
++        'z.txt': 'Z',
++        ...((moment === 'ls-tree' || moment === 'removal') && {
++          'notes.txt': 'mine',
++          'sub/deep.txt': 'mine too'
++        })
++      }
++      const edited = join(move.targetPath, 'z.txt')
++      const time = new Date('2020-01-01')
++      await utimes(edited, time, time)
++      const save = async (): Promise<void> => {
++        await mkdir(join(move.targetPath, 'sub'), { recursive: true })
++        for (const [name, text] of Object.entries(saved)) {
++          await writeFile(join(move.targetPath, name), String(text))
++        }
++        // Same size and time as before, as some apps leave them.
++        await utimes(edited, time, time)
++      }
++      const savingGit: typeof git = async (args, cwd) => {
++        const output = await git(args, cwd)
++        if (args[0] === moment) {
++          await save()
++        }
++        return output
++      }
++      if (moment === 'removal') {
++        crash.afterRemoval = save
++      }
++      if (moment === 'lock') {
++        crash.inUse = { path: edited, save }
++      }
++      const outcome = await putBranchBack(savingGit, move)
++      Object.assign(crash, { inUse: null, afterRemoval: null })
++      for (const [name, text] of Object.entries(saved)) {
++        expect(await readFile(join(move.targetPath, name), 'utf8')).toBe(text)
++      }
++      expect(outcome).toBe('kept-new-folder')
++      // Still a worktree of the repo, so Git shows and can remove it.
++      expect(await headRef(move.targetPath)).toBe('HEAD')
++      expect(await headRef(old)).toBe(BRANCH)
++    }
++  )
++
+   it('keeps a file someone put into a checkout that was killed halfway', async () => {
+     await killCheckoutHalfway()
+     const notes = join(move.targetPath, 'sub', 'notes.txt')
+     await mkdir(join(move.targetPath, 'sub'))
+     await writeFile(notes, 'mine')
+-    expect(await recoverBranchMove(git, move)).toBe('put-back')
++    expect(await recoverBranchMove(git, move)).toBe('kept-new-folder')
+     expect(await headRef(old)).toBe(BRANCH)
+     expect(await readFile(notes, 'utf8')).toBe('mine')
+   })
+@@ -279,7 +346,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
+     move = { ...move, commit: await commitOf(old) }
+     await killCheckoutHalfway()
+     await writeFile(join(move.targetPath, 'a.txt'), text)
+-    expect(await recoverBranchMove(git, move)).toBe('put-back')
++    expect(await recoverBranchMove(git, move)).toBe(kept ? 'kept-new-folder' : 'put-back')
+     expect(await headRef(old)).toBe(BRANCH)
+     expect(await isThere(join(move.targetPath, 'a.txt'))).toBe(kept !== null)
+   })
+@@ -304,7 +371,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
+   it('leaves another branch in the new folder attached', async () => {
+     await moveBranchToTarget(git, move)
+     await git(['checkout', '-q', '-b', 'mine'], move.targetPath)
+-    expect(await recoverBranchMove(git, move)).toBe('put-back')
++    expect(await recoverBranchMove(git, move)).toBe('kept-new-folder')
+     expect(await headRef(old)).toBe(BRANCH)
+     expect(await headRef(move.targetPath)).toBe('refs/heads/mine')
+   })
+@@ -321,7 +388,7 @@ describe.skipIf(process.platform === 'win32')('moving a branch to a new folder',
+   it('never deletes a new folder whose files differ, and still puts the branch back', async () => {
+     await moveBranchToTarget(git, move)
+     await writeFile(join(move.targetPath, 'a.txt'), 'typed since')
+-    expect(await recoverBranchMove(git, move)).toBe('put-back')
++    expect(await recoverBranchMove(git, move)).toBe('kept-new-folder')
+     expect(await headRef(old)).toBe(BRANCH)
+     expect(await headRef(move.targetPath)).toBe('HEAD')
+     expect(await readFile(join(move.targetPath, 'a.txt'), 'utf8')).toBe('typed since')
+diff --git a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-git.ts b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-git.ts
+index 7e1fd4252826f1a217e2a93617b8aa03bfef5933..bc68948fbb92c2f997fc72c9a1d1a579a04f5fa7 100644
+--- a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-git.ts
++++ b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-git.ts
+@@ -11,7 +11,11 @@ import { readWorktreeLinks } from '../../../git/worktrees/removal/worktree-prune
+ import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
+ import { isThere } from './distro-worktree-move-check'
+ import type { DistroWorktreeMove, MovingDistroWorktree } from './distro-worktree-move-journal'
+-import { holdsOnlyCommittedFiles, removeNewFolder } from './distro-worktree-new-folder-content'
++import {
++  holdsOnlyCommittedFiles,
++  readNewFolder,
++  removeNewFolder
++} from './distro-worktree-new-folder-content'
+ 
+ type Move = Pick<MovingDistroWorktree, 'repoPath' | 'entry' | 'targetPath' | 'branch' | 'commit'> &
+   Pick<DistroWorktreeMove, 'migrationId'>
+@@ -69,15 +73,20 @@ export async function moveBranchToTarget(git: WindowsGitRunner, move: Move): Pro
+   }
+ }
+ 
++export type BranchPutBack = 'put-back' | 'kept-new-folder' | 'left'
++
+ /**
+- * Undoes a move, finished or not. `put-back`: the old folder has its branch again. `left`: someone
+- * changed a side since; nothing more was touched. Safe to repeat, and for a move that never began.
++ * Undoes a move, finished or not. `put-back`: the old folder has its branch again.
++ * `kept-new-folder`: it has, but the new folder holds something of the user's and stays. `left`:
++ * someone changed a side since; nothing more was touched. Safe to repeat, and for a move that never
++ * began.
+  */
++
+ export async function putBranchBack(
+   git: WindowsGitRunner,
+   move: Move,
+   onProgress?: () => void
+-): Promise<'put-back' | 'left'> {
++): Promise<BranchPutBack> {
+   const outcome = await undoBranchMove(git, move, onProgress)
+   await unlockTarget(move)
+   if (await isKeptOldRecord(move.entry)) {
+@@ -114,17 +123,23 @@ async function undoBranchMove(
+   git: WindowsGitRunner,
+   move: Move,
+   onProgress?: () => void
+-): Promise<'put-back' | 'left'> {
++): Promise<BranchPutBack> {
+   const { entry, repoPath, branch, commit, targetPath } = move
+   const target = await targetRecord(move)
++  let isKept = false
+   if (target) {
+     const isFinished = await isWholeCheckout(target, targetPath)
++    // Before every check, so that what is saved during one counts as changed.
++    const content = await readNewFolder(targetPath, onProgress)
++    const changes = isFinished ? await changesSinceMove(git, move, target) : []
++    const readFiles = !isFinished || changes?.length !== 0
+     if (
+-      (!isFinished || (await isBranchMoved(git, move))) &&
+-      (await holdsOnlyCommittedFiles(git, move, { readFiles: !isFinished, onProgress }))
+-    ) {
++      // Only files gone: a removal cut off halfway, which goes on here.
++      changes?.every((change) => change.startsWith(' D ')) &&
++      (await holdsOnlyCommittedFiles(git, move, content, { readFiles, onProgress })) &&
+       // Not `git worktree remove`: it refuses a folder whose `.git` is gone, as its own kill leaves it.
+-      await removeNewFolder(targetPath, onProgress)
++      (await removeNewFolder(targetPath, content, onProgress))
++    ) {
+       await removeRecord(target)
+     } else if (await isThere(join(target, 'HEAD'))) {
+       const head = await headOf(git, move, target)
+@@ -139,6 +154,7 @@ async function undoBranchMove(
+         )
+       }
+     }
++    isKept = await isThere(targetPath)
+   }
+   if (branch) {
+     const old = await headOf(git, move, entry)
+@@ -151,23 +167,33 @@ async function undoBranchMove(
+       await git([`--git-dir=${entry}`, 'symbolic-ref', 'HEAD', branch], repoPath)
+     }
+   }
+-  return 'put-back'
++  return isKept ? 'kept-new-folder' : 'put-back'
+ }
+ 
+ /** The new folder has the branch at the commit and every file as committed. */
+ export async function isBranchMoved(git: WindowsGitRunner, move: Move): Promise<boolean> {
+   const target = await targetRecord(move)
+-  if (!target || !(await isWholeCheckout(target, move.targetPath))) {
+-    return false
+-  }
+-  const head = await headOf(git, move, target)
+   return (
+-    head.ref === move.branch &&
+-    head.commit === move.commit &&
+-    (await git(['status', '--porcelain', '--untracked-files=no'], move.targetPath)).trim() === ''
++    target !== null &&
++    (await isWholeCheckout(target, move.targetPath)) &&
++    (await changesSinceMove(git, move, target))?.length === 0
+   )
+ }
+ 
++/** Git's status rows of tracked files; null once the new folder is on another branch or commit. */
++async function changesSinceMove(
++  git: WindowsGitRunner,
++  move: Move,
++  target: string
++): Promise<string[] | null> {
++  const head = await headOf(git, move, target)
++  if (head.ref !== move.branch || head.commit !== move.commit) {
++    return null
++  }
++  const status = await git(['status', '--porcelain', '--untracked-files=no'], move.targetPath)
++  return status.split('\n').filter((row) => row.trim())
++}
++
+ /** Git writes the index last, and a removal can take the folder's `.git` first. */
+ const isWholeCheckout = async (record: string, folder: string): Promise<boolean> =>
+   (await isThere(join(record, 'index'))) && (await isThere(join(folder, '.git')))
+diff --git a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts
+index 172076871f828436d24284e9a8a32f4749971d5f..5e178da11c1f0dc839c4f6da695e207c54e0977d 100644
+--- a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts
++++ b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-journal.ts
+@@ -6,7 +6,7 @@
+  * - `prepared`: Git may be anywhere between the folders; all go on or all go back.
+  * - `checked-out`: every new folder holds its branch and files; from here only forward.
+  * - `profile-rewritten`: the profile names the new folders and Git for Windows; other stores follow.
+- * - `left`: taken back, but not in the worktrees listed: kept only to tell the user.
++ * - `left`: taken back, but not completely in the worktrees listed: kept only to tell the user.
+  * - `finished`: kept, because the old folders' records stay in the repo and no longer count.
+  */
+ import { isPlainRecord } from '#shared/validation/plain-record'
+@@ -39,6 +39,8 @@ export type MovingDistroWorktree = {
+   keepsSavedState?: true
+   /** In phase `left`: the new folder is still there. */
+   hasNewFolder?: true
++  /** In phase `left`: only the new folder stayed, with something of the user's. */
++  branchIsBack?: true
+ }
+ 
+ export type DistroWorktreeMove = {
+@@ -56,6 +58,8 @@ export type DistroWorktreeMove = {
+   followed?: MovedFolder[]
+   /** Whether WSL Git is still to get the line endings of Git for Windows, or couldn't be given them. */
+   lineEndings?: 'asked' | 'failed'
++  /** With 'failed': the repos without them, when known. */
++  lineEndingsNotSetIn?: string[]
+   phase: (typeof PHASES)[number]
+   /** Old → new ids, from the re-key of the profile; empty before it. */
+   worktreeIds: [string, string][]
+@@ -136,6 +140,9 @@ function parseMove(value: unknown): DistroWorktreeMove {
+     ...(value.lineEndings === 'asked' || value.lineEndings === 'failed'
+       ? { lineEndings: value.lineEndings }
+       : {}),
++    ...(isTextList(value.lineEndingsNotSetIn)
++      ? { lineEndingsNotSetIn: value.lineEndingsNotSetIn }
++      : {}),
+     phase,
+     worktreeIds: value.worktreeIds,
+     rewrittenStores: value.rewrittenStores,
+@@ -173,7 +180,8 @@ function parseWorktree(value: unknown): MovingDistroWorktree {
+     branch: value.branch,
+     commit: value.commit,
+     ...(value.keepsSavedState === true ? { keepsSavedState: true } : {}),
+-    ...(value.hasNewFolder === true ? { hasNewFolder: true } : {})
++    ...(value.hasNewFolder === true ? { hasNewFolder: true } : {}),
++    ...(value.branchIsBack === true ? { branchIsBack: true } : {})
+   }
+ }
+ 
+diff --git a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-notices.ts b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-notices.ts
+index fe39de7d82b00f3f976f5beeb0708f7487b313f5..2801ad6f8c0dcce7909e42eccc4db54dc321953e 100644
+--- a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-notices.ts
++++ b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-notices.ts
+@@ -19,18 +19,21 @@ export function listDistroWorktreeMoveNotices(
+         isDistroWorktreeMoveSettled(move) &&
+         !move.noticeDismissed
+     )
+-    .map(({ phase, migrationId, distro, worktrees, lineEndings }) =>
++    .map(({ phase, migrationId, distro, worktrees, lineEndings, lineEndingsNotSetIn }) =>
+       phase === 'left'
+         ? {
+             kind: 'not-given-back',
+             migrationId,
+             distro,
+-            worktrees: worktrees.map(({ oldPath, targetPath, branch, hasNewFolder }) => ({
+-              path: oldPath,
+-              targetPath,
+-              branch,
+-              hasNewFolder: hasNewFolder === true
+-            }))
++            worktrees: worktrees.map(
++              ({ oldPath, targetPath, branch, hasNewFolder, branchIsBack }) => ({
++                path: oldPath,
++                targetPath,
++                branch,
++                hasNewFolder: hasNewFolder === true,
++                ...(branchIsBack && { branchIsBack })
++              })
++            )
+           }
+         : {
+             kind: 'moved',
+@@ -41,7 +44,7 @@ export function listDistroWorktreeMoveNotices(
+               targetPath,
+               onlyInOldFolder
+             })),
+-            ...(lineEndings === 'failed' && { lineEndingsNotSet: true })
++            ...(lineEndings === 'failed' && { lineEndingsNotSet: true, lineEndingsNotSetIn })
+           }
+     )
+ }
+diff --git a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-run.ts b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-run.ts
+index ff2db00e50607ef9e7164b94f82da6675d19668f..a6edd1d5e8a3f47fc7acd6cb04e2d2f0d8201510 100644
+--- a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-run.ts
++++ b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-run.ts
+@@ -110,12 +110,16 @@ async function putBack(
+   for (const worktree of move.worktrees) {
+     const path = worktree.oldPath
+     const moving = { ...worktree, migrationId: move.migrationId }
++    const undone = await putBranchBack(deps.git, moving, deps.onProgress)
+     const stayed =
+-      (await putBranchBack(deps.git, moving, deps.onProgress)) === 'left'
++      undone === 'left'
+         ? await whatStayed(deps.git, moving)
+-        : null
++        : undone === 'kept-new-folder'
++          ? { hasNewFolder: true, branchIsBack: true as const }
++          : null
+     if (stayed) {
+-      left.push({ ...worktree, ...(stayed.hasNewFolder && { hasNewFolder: true }) })
++      const { hasNewFolder, ...rest } = stayed
++      left.push({ ...worktree, ...rest, ...(hasNewFolder && { hasNewFolder: true }) })
+     }
+     const failed = failure?.path === path ? failure : null
+     if (failed && 'check' in failed && !stayed) {
+diff --git a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.test.ts b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.test.ts
+index 69096a47e06cff4406686be1db6ddecc7f7bb916..c0787cb27fadb0c0555a512fe7d36c63ee1fa997 100644
+--- a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.test.ts
++++ b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.test.ts
+@@ -239,9 +239,7 @@ it('lets saved state follow the branch, hides the old folder and frees the proje
+     expect.objectContaining({ targetPath: TARGET, migrationId: 'm1' })
+   )
+   const { workspaceSession, worktreeMeta: meta, repos } = saved()
+-  expect(workspaceSession.tabsByWorktree[newId]).toMatchObject([
+-    { startupCwd: '/mnt/c/orca/app/feat/src' }
+-  ])
++  expect(workspaceSession.tabsByWorktree[newId]).toMatchObject([{ startupCwd: `${TARGET}\\src` }])
+   // Not in the journal's list: only Orca knew of the worktree inside.
+   expect(Object.keys(meta).toSorted()).toEqual([newId, innerId].toSorted())
+   expect(workspaceSession.openFilesByWorktree?.[innerId]?.[0]?.filePath).toBe(
+@@ -374,6 +372,39 @@ it.each([
+   expect(journal()?.lineEndings).toBe(notSet && 'failed')
+ })
+ 
++it('sets the line endings of the other repos when one fails, and names that one', async () => {
++  profile.saved = {
++    ...before(),
++    projects: [{ ...project, sourceRepoIds: ['r', 'r2'] }],
++    repos: [repo('r', 'C:\\app'), repo('r2', 'C:\\lib')]
++  }
++  const written: string[] = []
++  const git = async (args: string[], cwd: string) => {
++    if (cwd === 'C:\\app') {
++      throw new Error('timed out')
++    }
++    if (args.includes('--get') && args.includes('--local')) {
++      throw Object.assign(new Error('unset'), { code: 1 })
++    }
++    if (!args.includes('--get')) {
++      written.push(cwd)
++    }
++    return 'true\n'
++  }
++  writeDistroWorktreeMove(userDataPath, { ...move, lineEndings: 'asked' })
++  await finishDistroWorktreeMoves({
++    userDataPath,
++    profileUserDataPath: userDataPath,
++    profileId: 'p1',
++    git,
++    stores: []
++  })
++  expect(written).toEqual(['C:\\lib'])
++  expect(
++    listDistroWorktreeMoveNotices(userDataPath, { profileId: 'p1', projectId: 'p' })
++  ).toMatchObject([{ lineEndingsNotSet: true, lineEndingsNotSetIn: ['C:\\app'] }])
++})
++
+ it('tells what a finished move left behind until it is dismissed, also after the next store', async () => {
+   const owner = { profileId: 'p1', projectId: 'p' }
+   writeDistroWorktreeMove(userDataPath, move)
+@@ -714,8 +745,8 @@ it('takes folders inside along when Git made them again, with all that is saved
+     tabs.map(({ startupCwd }) => [owner, startupCwd])
+   )
+   expect(startsIn).toEqual([
+-    [`r::${target}`, '/mnt/c/orca/app/feat/src'],
+-    [`source::${inNew('src')}`, '/mnt/c/orca/app/feat/src/deep'],
++    [`r::${target}`, inNew('src')],
++    [`source::${inNew('src')}`, inNew('src\\deep')],
+     ['folder:goes', inNew('src\\deep')],
+     [owners[2], '/home/dev/feat/build/deep'],
+     ['folder:stays', '/home/dev/feat/build/deep']
+diff --git a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts
+index 961c375544e994e5399c916ae0f7040b4eb0f980..03a0733978c810276a6726cd27c1e592326eb9ba 100644
+--- a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts
++++ b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-move-startup.ts
+@@ -16,6 +16,7 @@ import {
+ import { applyWslDriveUncWorktreeLinks, type WorktreeLinkIo } from '../wsl-drive-unc-worktree-links'
+ import {
+   alignWslDriveProjectLineEndings,
++  LineEndingsNotSetError,
+   type WindowsGitRunner
+ } from '../wsl-drive-project-windows-git'
+ import {
+@@ -96,9 +97,9 @@ async function writeLineEndings(
+   git: WindowsGitRunner,
+   { lineEndings, projectId }: DistroWorktreeMove,
+   { state }: DistroWorktreesRekey
+-): Promise<'failed' | null> {
++): Promise<Pick<DistroWorktreeMove, 'lineEndings' | 'lineEndingsNotSetIn'>> {
+   if (lineEndings !== 'asked') {
+-    return null
++    return { lineEndings: undefined }
+   }
+   try {
+     await alignWslDriveProjectLineEndings(
+@@ -109,10 +110,13 @@ async function writeLineEndings(
+       },
+       projectId
+     )
+-    return null
++    return { lineEndings: undefined }
+   } catch (error) {
+     console.warn('[distro-worktree-move] Could not align line endings:', errorMessage(error))
+-    return 'failed'
++    return {
++      lineEndings: 'failed',
++      ...(error instanceof LineEndingsNotSetError && { lineEndingsNotSetIn: error.repoPaths })
++    }
+   }
+ }
+ 
+@@ -150,8 +154,8 @@ async function followBranch(
+     )
+     // One it can't write now, such as on a missing drive, is left to Repair in the project's settings.
+     await applyWslDriveUncWorktreeLinks(move.driveLinks ?? [], deps.worktreeLinkIo)
+-    const lineEndings = rekeyed && (await writeLineEndings(deps.git, move, rekeyed))
+-    update({ phase: 'profile-rewritten', lineEndings: lineEndings ?? undefined })
++    const lineEndings = rekeyed ? await writeLineEndings(deps.git, move, rekeyed) : {}
++    update({ phase: 'profile-rewritten', lineEndings: undefined, ...lineEndings })
+   }
+   const failed = await runRekeyStores(
+     deps,
+diff --git a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-new-folder-content.ts b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-new-folder-content.ts
+index d6c43e5423bc792b7811ef672357576b3e91c595..09e6a4744d015d295f72edef822f5e2b3de50d46 100644
+--- a/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-new-folder-content.ts
++++ b/src/main/wsl/filesystem/distro-worktree-move/distro-worktree-new-folder-content.ts
+@@ -1,13 +1,77 @@
+ /** Whether a new folder holds anything Git didn't check out there, so that going back may remove it. */
+ import { createHash } from 'node:crypto'
+ import type { Dirent } from 'node:fs'
+-import { readdir, readFile, readlink, rm, rmdir } from 'node:fs/promises'
++import { lstat, readdir, readFile, readlink, rmdir, unlink } from 'node:fs/promises'
+ import { join, relative, sep } from 'node:path'
++import { setTimeout } from 'node:timers/promises'
+ import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+ import { hasErrorCode } from '#shared/errors/errno-code'
+ import type { WindowsGitRunner } from '../wsl-drive-project-windows-git'
++import { isThere } from './distro-worktree-move-check'
+ 
+ const MAX_READS = 16
++// A virus scanner or an editor holds a file only for a moment.
++const RETRY_WAITS_MS = [100, 200, 300]
++
++type FileState = string | null
++type NewFolderFile = { entry: Dirent; path: string; state: FileState }
++
++/** A new folder as it was before any check: only this, and only while unchanged, is ever deleted. */
++export type NewFolderContent = {
++  files: NewFolderFile[]
++  /** Deepest first, with the folder itself last. */
++  folders: string[]
++}
++
++export async function readNewFolder(
++  folder: string,
++  onProgress?: () => void
++): Promise<NewFolderContent> {
++  const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(
++    (error: unknown) => {
++      if (hasErrorCode(error, 'ENOENT')) {
++        return null
++      }
++      throw error
++    }
++  )
++  if (!entries) {
++    return { files: [], folders: [] }
++  }
++  const found = entries.map((entry) => ({ entry, path: join(entry.parentPath, entry.name) }))
++  const files = await mapWithConcurrency(
++    found.filter(({ entry }) => !entry.isDirectory()),
++    MAX_READS,
++    async (file) => {
++      onProgress?.()
++      return { ...file, state: await stateOf(file.path) }
++    }
++  )
++  return {
++    files: files.flatMap(({ state, ...file }) => (state === undefined ? [] : [{ ...file, state }])),
++    folders: [
++      ...found.filter(({ entry }) => entry.isDirectory()).map(({ path }) => path),
++      folder
++    ].toSorted((a, b) => b.length - a.length)
++  }
++}
++
++/**
++ * Changes with every save. Null when the drive can't tell a change for sure, so the file is kept;
++ * undefined when it is gone.
++ */
++async function stateOf(path: string): Promise<FileState | undefined> {
++  try {
++    const { mode, size, mtimeNs, ctimeNs, ino } = await lstat(path, { bigint: true })
++    // FAT has no change time. A Windows file id can read as negative.
++    return ino !== 0n && ctimeNs > 0n ? [mode, size, mtimeNs, ctimeNs, ino].join(':') : null
++  } catch (error) {
++    if (hasErrorCode(error, 'ENOENT')) {
++      return undefined
++    }
++    throw error
++  }
++}
+ 
+ /**
+  * `readFiles`: also compare every file with its commit, for a checkout that never got an index.
+@@ -16,21 +80,11 @@ const MAX_READS = 16
+ export async function holdsOnlyCommittedFiles(
+   git: WindowsGitRunner,
+   folder: { repoPath: string; commit: string; targetPath: string },
++  content: NewFolderContent,
+   { readFiles, onProgress }: { readFiles: boolean; onProgress?: () => void }
+ ): Promise<boolean> {
+   const { repoPath, commit, targetPath } = folder
+-  const entries = await readdir(targetPath, { recursive: true, withFileTypes: true }).catch(
+-    (error: unknown) => {
+-      if (hasErrorCode(error, 'ENOENT')) {
+-        return []
+-      }
+-      throw error
+-    }
+-  )
+-  const files = entries
+-    .filter((entry) => !entry.isDirectory())
+-    .map((entry) => ({ entry, path: join(entry.parentPath, entry.name) }))
+-    .filter(({ path }) => path !== join(targetPath, '.git'))
++  const files = content.files.filter(({ path }) => path !== join(targetPath, '.git'))
+   if (files.length === 0) {
+     return true
+   }
+@@ -50,26 +104,80 @@ export async function holdsOnlyCommittedFiles(
+   return same.every(Boolean)
+ }
+ 
+-/** File by file, so a startup can tell a large folder from a hang. Safe to repeat. */
+-export async function removeNewFolder(folder: string, onProgress?: () => void): Promise<void> {
+-  const entries = await readdir(folder, { withFileTypes: true }).catch((error: unknown) => {
+-    if (hasErrorCode(error, 'ENOENT')) {
+-      return null
++/**
++ * Removes the checked `content`; false when the folder stays, because something was saved there
++ * since or is in use. File by file, so a startup can tell a large folder from a hang. Safe to repeat.
++ */
++export async function removeNewFolder(
++  folder: string,
++  content: NewFolderContent,
++  onProgress?: () => void
++): Promise<boolean> {
++  if (!isSameContent(content, await readNewFolder(folder, onProgress))) {
++    return false
++  }
++  // Last, so that a folder that stays is still a worktree and Git can restore the rest.
++  const link = content.files.find(({ path }) => path === join(folder, '.git'))
++  for (const file of content.files) {
++    onProgress?.()
++    if (file !== link && !(await removeUnchanged(file))) {
++      return false
+     }
+-    throw error
+-  })
+-  if (!entries) {
+-    return
+   }
+-  for (const entry of entries) {
++  for (const path of content.folders.filter((each) => each !== folder)) {
+     onProgress?.()
+-    const path = join(folder, entry.name)
+-    // A link to a folder is a file here: only the link goes.
+-    await (entry.isDirectory()
+-      ? removeNewFolder(path, onProgress)
+-      : rm(path, { recursive: true, force: true, maxRetries: 3 }))
++    await removeEmptyFolder(path)
++  }
++  if (link && ((await readdir(folder)).length > 1 || !(await removeUnchanged(link)))) {
++    return false
++  }
++  await removeEmptyFolder(folder)
++  return !(await isThere(folder))
++}
++
++/** Looks again before every try: whoever held the file may have saved it meanwhile. */
++async function removeUnchanged({ path, state }: NewFolderFile): Promise<boolean> {
++  for (const wait of [...RETRY_WAITS_MS, null]) {
++    const now = await stateOf(path)
++    if (now === undefined) {
++      return true
++    }
++    if (now === null || now !== state) {
++      return false
++    }
++    try {
++      // Never follows a link, and refuses a folder.
++      await unlink(path)
++      return true
++    } catch {
++      if (wait !== null) {
++        await setTimeout(wait)
++      }
++    }
++  }
++  return false
++}
++
++function isSameContent(before: NewFolderContent, now: NewFolderContent): boolean {
++  const states = new Map(before.files.map(({ path, state }) => [path, state]))
++  return (
++    now.files.length === before.files.length &&
++    now.files.every(({ path, state }) => state !== null && states.get(path) === state)
++  )
++}
++
++async function removeEmptyFolder(folder: string): Promise<void> {
++  try {
++    await rmdir(folder)
++  } catch (error) {
++    if (hasErrorCode(error, 'ENOENT')) {
++      return
++    }
++    // Some other failure, such as a folder in use, is for the next start.
++    if ((await readdir(folder)).length === 0) {
++      throw error
++    }
+   }
+-  await rmdir(folder)
+ }
+ 
+ /** Each committed file's object id by its path. */
+diff --git a/src/main/wsl/filesystem/moved-worktree-rekey.test.ts b/src/main/wsl/filesystem/moved-worktree-rekey.test.ts
+index 808f432fe39d6d610ff5c39052744315b3b6cf5a..f5ba6d85e9b2e3d551962b65a320ab43df8aafa7 100644
+--- a/src/main/wsl/filesystem/moved-worktree-rekey.test.ts
++++ b/src/main/wsl/filesystem/moved-worktree-rekey.test.ts
+@@ -81,7 +81,7 @@ describe('rekeyMovedWorktrees', () => {
+     const { workspaceSession: session } = state
+     expect(session.activeWorktreeId).toBe(newId)
+     expect(session.tabsByWorktree[newId]).toMatchObject([
+-      { ptyId: `${newId}@@4f1c`, worktreeId: newId, startupCwd: '/mnt/c/orca/app/feature 2/src' },
++      { ptyId: `${newId}@@4f1c`, worktreeId: newId, startupCwd: `${NEW}\\src` },
+       { startupCwd: `${NEW}\\src` }
+     ])
+     expect(session.openFilesByWorktree?.[newId]).toMatchObject([
+@@ -201,7 +201,7 @@ describe('rekeyMovedWorktrees', () => {
+       const id = `repo-a::${inner.to}`
+       const { workspaceSession: session } = state
+       expect(session.tabsByWorktree[id]).toMatchObject([
+-        { ptyId: `${id}@@4f1c`, startupCwd: `${inner.toInDistro}/src` }
++        { ptyId: `${id}@@4f1c`, startupCwd: `${inner.to}\\src` }
+       ])
+       expect(session.openFilesByWorktree?.[id]).toMatchObject([
+         { filePath: `${inner.to}\\b.ts`, dirtyDraftContent: 'unsaved' }
+diff --git a/src/main/wsl/filesystem/rekey-path-map.ts b/src/main/wsl/filesystem/rekey-path-map.ts
+index 53418bde364c8f4ea7db15ae40c02996e7459a49..7eacb2fa4ca1bc940052fd99ded885cb2edf3ad6 100644
+--- a/src/main/wsl/filesystem/rekey-path-map.ts
++++ b/src/main/wsl/filesystem/rekey-path-map.ts
+@@ -1,11 +1,8 @@
+ /** Where the re-key of a project's saved state sends each path that names one of its folders. */
+ import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
++import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
+ import {
+-  toWindowsWslUncPath,
+-  wslUncDrivePathToWindows
+-} from '../../../shared/file-access/wsl-paths'
+-import {
+-  movedFolderInDistro,
++  movedDistroFolder,
+   movedFolderPath,
+   movedFolderUrl,
+   movedWorktreePath,
+@@ -19,8 +16,8 @@ export type RekeyPathMap = {
+   owned: OrcadMigrationPathRewriter
+   /** A path or file URL that names no owner. */
+   bare: (value: string) => string
+-  /** A path as the distro names it, for a field that can hold no other host's. `drive`: as `C:\…`. */
+-  inDistro?: (value: string, form?: 'drive') => string
++  /** For a Linux path in a field that can hold no other host's. */
++  fromDistro?: (value: string) => string
+ }
+ 
+ /** The distro's `/mnt/<x>` folders as drive paths; a bare path only at or under one of `folders`. */
+@@ -101,10 +98,7 @@ export function movedFolderPathMap(folders: MovedFolders): RekeyPathMap {
+         form === 'relative' ? value : form === 'url' ? url(value) : path(value),
+       worktree: (value) => movedWorktreePath(value, folders) ?? value
+     },
+-    inDistro: (value, form) =>
+-      form === 'drive' && value.startsWith('/')
+-        ? path(toWindowsWslUncPath(value, folders.distro))
+-        : (movedFolderInDistro(value, folders) ?? value),
++    fromDistro: (value) => movedDistroFolder(value, folders) ?? value,
+     bare: (value) => (/^file:/i.test(value) ? url(value) : path(value))
+   }
+ }
+diff --git a/src/main/wsl/filesystem/wsl-drive-project-windows-git.ts b/src/main/wsl/filesystem/wsl-drive-project-windows-git.ts
+index 6c8155817c79ee6c979b0a1c4c2cc8cedae7192f..8ba720b4add7ad6cbc0cdaa7f3630731ec940b4e 100644
+--- a/src/main/wsl/filesystem/wsl-drive-project-windows-git.ts
++++ b/src/main/wsl/filesystem/wsl-drive-project-windows-git.ts
+@@ -5,6 +5,7 @@
+  * repo's worktrees.
+  */
+ import { win32 } from 'node:path'
++import { errorMessage } from '#shared/errors/error-message'
+ import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+ import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
+ import type { Project } from '../../../shared/project/project-types'
+@@ -172,7 +173,17 @@ type LineEndingDeps = Pick<
+   'getProjects' | 'getRepos' | 'runWindowsGit' | 'driveMapsIntoWsl'
+ >
+ 
+-/** The opt-in line-ending write once the project's Git is saved; throws if a repo can't be read. */
++/** The repos whose `core.autocrlf` couldn't be read or written; the others were done. */
++export class LineEndingsNotSetError extends Error {
++  constructor(
++    readonly repoPaths: string[],
++    options: ErrorOptions
++  ) {
++    super(`${repoPaths.join(', ')}: ${errorMessage(options.cause)}`, options)
++  }
++}
++
++/** The opt-in line-ending write once the project's Git is saved; one repo's failure stops no other. */
+ export async function alignWslDriveProjectLineEndings(
+   deps: LineEndingDeps,
+   projectId: string
+@@ -182,11 +193,22 @@ export async function alignWslDriveProjectLineEndings(
+     throw new Error('wsl_drive_project_missing')
+   }
+   const repos = localWindowsDriveRepos(deps, project)
+-  const previews: WslDriveProjectPreview['repos'] = []
++  const aligned: string[] = []
++  const failed: string[] = []
++  let cause: unknown
+   for (const repo of repos) {
+-    previews.push(await readRepoLineEndings(deps.runWindowsGit, repo, true))
++    try {
++      const preview = await readRepoLineEndings(deps.runWindowsGit, repo, true)
++      aligned.push(...(await alignRepoLineEndings(deps.runWindowsGit, [preview])))
++    } catch (error) {
++      failed.push(repo.path)
++      cause ??= error
++    }
+   }
+-  return alignRepoLineEndings(deps.runWindowsGit, previews)
++  if (failed.length > 0) {
++    throw new LineEndingsNotSetError(failed, { cause })
++  }
++  return aligned
+ }
+ 
+ async function readRepoLineEndings(
+diff --git a/src/main/wsl/filesystem/wsl-drive-unc-identity-rewrite.ts b/src/main/wsl/filesystem/wsl-drive-unc-identity-rewrite.ts
+index 6ce2e1edfa8d93e4449013b959e053c9b8a63fb9..bb96e39e545363ed21e672a8a3ddb08236ae370a 100644
+--- a/src/main/wsl/filesystem/wsl-drive-unc-identity-rewrite.ts
++++ b/src/main/wsl/filesystem/wsl-drive-unc-identity-rewrite.ts
+@@ -84,19 +84,17 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
+     }
+     return paths.bare(value)
+   }
+-  // Its id names no path, so it stays the same; at a drive path its terminals may be Windows ones.
++  // Its id names no path, so it stays the same.
+   const isMovedFolderWorkspace = (id: string): boolean =>
+     parseWorkspaceKey(id)?.type === 'folder' && ownerInScope(id)
+-  const { inDistro } = paths
+-  return inDistro
++  const { fromDistro } = paths
++  return fromDistro
+     ? {
+         identity,
+         startFolder: (worktreeId, folder) =>
+-          isMovedFolderWorkspace(worktreeId)
+-            ? inDistro(folder, 'drive')
+-            : identity(worktreeId) === worktreeId
+-              ? folder
+-              : inDistro(folder)
++          isMovedFolderWorkspace(worktreeId) || identity(worktreeId) !== worktreeId
++            ? fromDistro(folder)
++            : folder
+       }
+     : { identity }
+ }
+diff --git a/src/renderer/src/app-shell/ipc-events/runtime-events/runtime-client-ipc-bridge.ts b/src/renderer/src/app-shell/ipc-events/runtime-events/runtime-client-ipc-bridge.ts
+index 312c00febacde78fd8b6cb00740af9c657694f2e..5c0ad80058ea50a45959799dd121eeb55720bd59 100644
+--- a/src/renderer/src/app-shell/ipc-events/runtime-events/runtime-client-ipc-bridge.ts
++++ b/src/renderer/src/app-shell/ipc-events/runtime-events/runtime-client-ipc-bridge.ts
+@@ -33,6 +33,7 @@ import {
+   subscribeAppStoreWithStatuses
+ } from '@/store/slices/runtime-status/views/runtime-status-owner'
+ import { useAppStore } from '@/store/index'
++import { setDefaultBrowserProfileSynced } from '@/store/slices/browser/hosts/browser-host-state'
+ import { invalidateRemoteWorktreeLineage } from '@/store/slices/worktrees/metadata/worktree-lineage-readiness'
+ import {
+   adoptFromEndpoint,
+@@ -144,9 +145,12 @@ export function registerRuntimeClientIpcBridge(
+       return
+     }
+     if (event.type === 'browserProfilesChanged') {
+-      void useAppStore
+-        .getState()
+-        .fetchBrowserSessionProfiles(toRuntimeExecutionHostId(environmentId))
++      const hostId = toRuntimeExecutionHostId(environmentId)
++      // An explicit reset to Default must not migrate this desktop's old choice back to the host.
++      if (event.defaultProfileSet) {
++        setDefaultBrowserProfileSynced(hostId, true)
++      }
++      void useAppStore.getState().fetchBrowserSessionProfiles(hostId)
+       return
+     }
+     if (event.type === 'sshStateChanged') {
+diff --git a/src/renderer/src/components/automations/details/automation-schedule-label.ts b/src/renderer/src/components/automations/details/automation-schedule-label.ts
+index c39b3f267a47d2a8a0e97ca0157acecf85398a10..350642c59d01d700601ec0548f293a23fc16c563 100644
+--- a/src/renderer/src/components/automations/details/automation-schedule-label.ts
++++ b/src/renderer/src/components/automations/details/automation-schedule-label.ts
+@@ -17,10 +17,7 @@ export function formatUiAutomationScheduleDescriptor(
+     return t('auto.components.automations.automation.schedule.label.086a5a9fe2', 'Invalid schedule')
+   }
+   if (descriptor.kind === 'custom') {
+-    if (descriptor.expression) {
+-      return descriptor.expression
+-    }
+-    return t('auto.components.automations.automation.schedule.label.ba20c92073', 'Custom schedule')
++    return descriptor.expression
+   }
+   if (descriptor.kind === 'hourly') {
+     return t(
+diff --git a/src/renderer/src/components/sidebar/project-admission/dialog/AddRepoServerStartStep.tsx b/src/renderer/src/components/sidebar/project-admission/dialog/AddRepoServerStartStep.tsx
+index 8e33fc3c968f5e855944c4a109165ee6b8451030..d28a645e524c09589ec07a7be0ab15326ddc0c15 100644
+--- a/src/renderer/src/components/sidebar/project-admission/dialog/AddRepoServerStartStep.tsx
++++ b/src/renderer/src/components/sidebar/project-admission/dialog/AddRepoServerStartStep.tsx
+@@ -44,9 +44,11 @@ export function AddRepoServerPathStartStep({
+ 
+   const [attempted, setAttempted] = useSubmitAttempt(pathEntryOpen)
+   const pathError = useFieldError(attempted && !serverPath.trim())
++  // A host that dropped out leaves no owner; the path would be added to this computer.
++  const addDisabled = isAddingServerPath || !runtimeEnvironmentId
+   const add = (kind: 'git' | 'folder'): void => {
+     setAttempted(true)
+-    if (serverPath.trim() && !isAddingServerPath) {
++    if (serverPath.trim() && !addDisabled) {
+       onAddServerPath(kind)
+     }
+   }
+@@ -232,12 +234,12 @@ export function AddRepoServerPathStartStep({
+           {pathError.hint}
+         </div>
+         <div className="grid grid-cols-2 gap-2">
+-          <Button onClick={() => add('git')} disabled={isAddingServerPath} className="h-10">
++          <Button onClick={() => add('git')} disabled={addDisabled} className="h-10">
+             {t('auto.components.sidebar.AddRepoServerStartStep.8da4d1a5be', 'Add Git Project')}
+           </Button>
+           <Button
+             onClick={() => add('folder')}
+-            disabled={isAddingServerPath}
++            disabled={addDisabled}
+             variant="outline"
+             className="h-10"
+           >
+diff --git a/src/renderer/src/components/sidebar/project-admission/dialog/add-repo-local-path-batch.ts b/src/renderer/src/components/sidebar/project-admission/dialog/add-repo-local-path-batch.ts
+index 17f3a0794d0a25d01b942f2dba32bfd4201d3afb..736622aab1e62b59275ca7d6332adeb6da1e9c76 100644
+--- a/src/renderer/src/components/sidebar/project-admission/dialog/add-repo-local-path-batch.ts
++++ b/src/renderer/src/components/sidebar/project-admission/dialog/add-repo-local-path-batch.ts
+@@ -186,7 +186,11 @@ export function useDroppedLocalPathAutoAdd({
+   addPath: (path: string, source: AddRepoExistingWorkspaceSource) => Promise<unknown>
+ }): void {
+   useEffect(() => {
+-    if (!isOpen || !droppedLocalPath || droppedLocalPathHandledRef.current === droppedLocalPath) {
++    if (!isOpen) {
++      droppedLocalPathHandledRef.current = null
++      return
++    }
++    if (!droppedLocalPath || droppedLocalPathHandledRef.current === droppedLocalPath) {
+       return
+     }
+     droppedLocalPathHandledRef.current = droppedLocalPath
+@@ -226,7 +230,11 @@ export function usePickedLocalPathsAutoAdd({
+   onFinishAttempt: () => void
+ }): void {
+   useEffect(() => {
+-    if (!isOpen || !pickedLocalPaths || pickedLocalPaths.length === 0) {
++    if (!isOpen) {
++      pickedLocalPathsHandledRef.current = null
++      return
++    }
++    if (!pickedLocalPaths || pickedLocalPaths.length === 0) {
+       return
+     }
+     if (pickedLocalPathsHandledRef.current === pickedLocalPaths) {
+diff --git a/src/renderer/src/components/sidebar/project-admission/dialog/useAddRepoLocalFolderFlow.ts b/src/renderer/src/components/sidebar/project-admission/dialog/useAddRepoLocalFolderFlow.ts
+index fb052b45bf41f531535bbc68f632598bf1073cce..0f684063b22335614fe8bb6090cf9c146040d0b8 100644
+--- a/src/renderer/src/components/sidebar/project-admission/dialog/useAddRepoLocalFolderFlow.ts
++++ b/src/renderer/src/components/sidebar/project-admission/dialog/useAddRepoLocalFolderFlow.ts
+@@ -75,13 +75,19 @@ export function useAddRepoLocalFolderFlow({
+   const droppedLocalPathHandledRef = useRef<string | null>(null)
+   const pickedLocalPathsHandledRef = useRef<readonly string[] | null>(null)
+ 
++  // Handled paths stay handled until close: a host change must not add them here again.
+   const resetLocalFolderFlow = useCallback((): void => {
+     localAddGenRef.current++
+-    droppedLocalPathHandledRef.current = null
+-    pickedLocalPathsHandledRef.current = null
+   }, [])
+ 
+-  useLayoutEffect(() => resetLocalFolderFlow, [resetLocalFolderFlow])
++  useLayoutEffect(
++    () => () => {
++      resetLocalFolderFlow()
++      droppedLocalPathHandledRef.current = null
++      pickedLocalPathsHandledRef.current = null
++    },
++    [resetLocalFolderFlow]
++  )
+ 
+   const clearNestedScanState = useCallback((): void => {
+     setNestedScanInProgress(false)
+diff --git a/src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-change-reset.ts b/src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-change-reset.ts
+index a51f416666c27e39b085541af331fcb6b6556e9a..09ef1817ec1325f1f0c74d606f7e62a17c9f2544 100644
+--- a/src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-change-reset.ts
++++ b/src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-change-reset.ts
+@@ -1,7 +1,11 @@
+ import { useEffect, useRef } from 'react'
+ 
+ /** `settled` when only the selection settled (e.g. a pending host came up), not a new host choice. */
+-export type HostScopedReset = { settled: boolean }
++export type HostScopedReset = {
++  settled: boolean
++  /** The chosen host dropped out, or is back: a path typed for it still belongs to it. */
++  keepsHost: boolean
++}
+ 
+ export function useAddRepoHostChangeReset({
+   isOpen,
+@@ -18,6 +22,7 @@ export function useAddRepoHostChangeReset({
+ }) {
+   const wasOpenRef = useRef(isOpen)
+   const previousSelectedHostIdRef = useRef(selectedHostId)
++  const lastHostIdRef = useRef(selectedHostId)
+   const previousRequestedHostIdRef = useRef(requestedHostId)
+ 
+   useEffect(() => {
+@@ -38,13 +43,21 @@ export function useAddRepoHostChangeReset({
+     if (!wasOpenRef.current) {
+       wasOpenRef.current = true
+       previousSelectedHostIdRef.current = selectedHostId
++      lastHostIdRef.current = selectedHostId
+       return
+     }
+-    if (previousSelectedHostIdRef.current === selectedHostId) {
++    // Another choice while the chosen host is out also drops the path kept for it.
++    const leavesKeptHost = requestedChanged && lastHostIdRef.current !== selectedHostId
++    if (previousSelectedHostIdRef.current === selectedHostId && !leavesKeptHost) {
+       return
+     }
++    const keepsHost =
++      !requestedChanged && (selectedHostId === null || selectedHostId === lastHostIdRef.current)
++    if (!keepsHost) {
++      lastHostIdRef.current = selectedHostId
++    }
+     // Clear host-scoped paths and pending defaults before switching targets can submit them.
+     previousSelectedHostIdRef.current = selectedHostId
+-    onResetHostScopedState({ settled: !requestedChanged })
++    onResetHostScopedState({ settled: !requestedChanged, keepsHost })
+   }, [isOpen, onResetHostScopedState, requestedHostId, selectedHostId])
+ }
+diff --git a/src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-scoped-reset.ts b/src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-scoped-reset.ts
+index dba581cf0187520f6896159085ea7af783a3bfe5..f6a567db1c0747f8cf1aeaf8714f3ec92367356b 100644
+--- a/src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-scoped-reset.ts
++++ b/src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-host-scoped-reset.ts
+@@ -43,7 +43,9 @@ export function useAddRepoHostScopedReset({
+         setAddProjectBusyLabel(null)
+         resetLocalFolderFlow()
+       }
+-      resetServerPathFlow()
++      if (!change?.keepsHost) {
++        resetServerPathFlow()
++      }
+       resetCloneFlow()
+       resetCreateDefaultState()
+       resetCreateState()
+diff --git a/src/renderer/src/components/terminal-pane/errors/TerminalErrorToast.tsx b/src/renderer/src/components/terminal-pane/errors/TerminalErrorToast.tsx
+index c52d5c94343c0fa854a49c97a69484e1064f8fcd..eabd6000ef8f3e90c169805ab77118feb5fd8518 100644
+--- a/src/renderer/src/components/terminal-pane/errors/TerminalErrorToast.tsx
++++ b/src/renderer/src/components/terminal-pane/errors/TerminalErrorToast.tsx
+@@ -236,7 +236,7 @@ export function TerminalErrorToast({
+                   'auto.components.terminal.pane.TerminalErrorToast.retryRunningElsewhere',
+                   'This agent session is already running in another tab.'
+                 )
+-              : isPaneOwnerUnaskedDaemonError(error)
++              : retryResult === 'held' && isPaneOwnerUnaskedDaemonError(error)
+                 ? t(
+                     'auto.components.terminal.pane.TerminalErrorToast.retryStillHeld',
+                     'Still held. Quit and reopen Orca.'
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach-miss.ts b/src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach-miss.ts
+index cacea013cf6d176c58cc5e7ed2f117c4cff54e1c..b5f43434389cdffcab83dde199c57075347b3672 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach-miss.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/attach/main-pane-attach-miss.ts
+@@ -20,7 +20,7 @@ import {
+   waitsForMainPaneStart
+ } from '../spawn/main-pane-start-wait'
+ import { takeRequestedPaneWake } from '../spawn/deferred-spawn-release'
+-import { startPaneThroughMain } from '../spawn/main-pane-start-request'
++import { armHeldPaneStartRetry, startPaneThroughMain } from '../spawn/main-pane-start-request'
+ import {
+   holdForNewerDaemon,
+   type NewerDaemonHoldPaneSession
+@@ -61,12 +61,14 @@ export function onPaneAttachMiss(
+         break
+       }
+       showPaneStartFailure(session, miss.reason)
++      armHeldPaneStartRetry(session, miss.reason, reattach)
+       break
+     }
+     case 'failed':
+       // Main starts the pane again once the bridge is back online; its status may lag this answer.
+       if (!wslBridgeOfflineRefusal(miss.reason)) {
+         showPaneStartFailure(session, miss.reason)
++        armHeldPaneStartRetry(session, miss.reason, reattach)
+       } else if (!waitsForMainPaneStart(session, () => void reattach())) {
+         showPaneStartFailure(session, miss.reason)
+         reattachOnBinding(
+@@ -99,6 +101,7 @@ export function onPaneAttachMiss(
+       const failure = paneStartFailure(session.cacheKey)
+       if (failure) {
+         showPaneStartFailure(session, failure)
++        armHeldPaneStartRetry(session, failure, reattach)
+         break
+       }
+       reattachOnBinding(session, reattach)
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/host-ownership/pane-owner-recovery.ts b/src/renderer/src/components/terminal-pane/pty-connection/host-ownership/pane-owner-recovery.ts
+index e16589027d46c77622ffde2e38eada1652cee90d..a455887067b09c2a8135a47860197fb9f6dd1858 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/host-ownership/pane-owner-recovery.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/host-ownership/pane-owner-recovery.ts
+@@ -14,11 +14,11 @@ export function isPaneOwnerRefusal(message: string): boolean {
+ type PaneOwnerRecoverySession = PaneSessionBase &
+   Pick<ConnectPanePtySession, 'runtimeEnvironmentId' | 'transportStreamGeneration' | 'paneStartup'>
+ 
+-/** `retry` resolves true once the pane reopened, false when it was held again. */
++/** `retry` resolves true once the pane reopened. Only a refusal by main arms the next one, so that reads as held. */
+ export function armPaneOwnerRetry(
+   session: PaneOwnerRecoverySession,
+   generation: number,
+-  retry: () => Promise<boolean>,
++  retry: () => Promise<PaneOwnerRetryOutcome>,
+   startupOverride?: PendingStartupCommand | null
+ ): void {
+   if (session.runtimeEnvironmentId) {
+@@ -36,7 +36,9 @@ export function armPaneOwnerRetry(
+     if (skipPaneResumeOwnedElsewhere(session, startupOverride)) {
+       return Promise.resolve('running-elsewhere')
+     }
+-    return retry()
++    return retry().then((outcome) =>
++      outcome === false && session.transport.retryPaneOwner !== retryPaneOwner ? 'held' : outcome
++    )
+   }
+   session.transport.retryPaneOwner = retryPaneOwner
+   session.transport.retryRecovery = () => retryPaneOwner() !== null
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts
+index c784b946c042dce979654de96c57253bd1c14ce7..d00a25c6c727e6c371a533754595f0cc9835c840 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request-session.ts
+@@ -12,6 +12,7 @@ export type MainPaneStartSession = PaneSessionBase &
+     | 'startFreshSpawn'
+     | 'deferredSpawn'
+     | 'transportStreamGeneration'
++    | 'paneStartup'
+     | 'writeReplayData'
+   >
+ 
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request.ts b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request.ts
+index 130e7e4cb7d700bd0966f0f5b103bc91d1dd5a78..3be58a785752fda23094ba8d3af6a8fa35faf8d3 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-request.ts
+@@ -22,6 +22,8 @@ import {
+   takeRequestedPaneWake
+ } from './deferred-spawn-release'
+ import { mainStartsPane } from './main-starts-pane'
++import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
++import type { PaneOwnerRetryOutcome } from '../../pty-transport/pty-transport-types'
+ import { settlePaneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
+ import type {
+   MainPaneStartThenAttachSession,
+@@ -36,7 +38,7 @@ type MainPaneStartHandlers = {
+   /** Main handed a twin's start back: start it as today. */
+   today?: () => void
+   /** Main refused the start, or showed it failed. */
+-  refused?: () => void
++  refused?: (reason?: string) => void
+   /** Main started nothing: the pane's start ran its course and its terminal ended. */
+   exited?: () => void
+   /** The start waits for its sleeping recipe VM, or no longer does. */
+@@ -66,12 +68,12 @@ export function startPaneThroughMain(
+     return fallback()
+   }
+   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> START THROUGH MAIN`)
+-  const retry = (): void => {
++  const retry = (reason?: string): void => {
+     if (held) {
+       releaseDeferredCwdFence(session)
+     }
+     requested?.retry()
+-    handlers.refused?.()
++    handlers.refused?.(reason)
+   }
+   const attach = (): void => {
+     requested?.release()
+@@ -81,7 +83,7 @@ export function startPaneThroughMain(
+     // Replaces the message of a start that timed out before its refusal came.
+     clearPaneStartFailure(session, 'terminal_not_started')
+     showPaneStartFailure(session, code)
+-    retry()
++    retry(code)
+   }
+   const sent = sendLayoutApply(
+     useAppStore.getState(),
+@@ -94,7 +96,11 @@ export function startPaneThroughMain(
+           requested?.release()
+           return
+         }
+-        if (waitsForMainPaneStart(session, attach, retry)) {
++        const failed = (reason?: string): void => {
++          armHeldPaneStartRetry(session, reason)
++          retry(reason)
++        }
++        if (waitsForMainPaneStart(session, attach, failed)) {
+           return
+         }
+         if (result?.exited && handlers.exited) {
+@@ -124,6 +130,47 @@ export function startPaneThroughMain(
+   return sent || fallback()
+ }
+ 
++/**
++ * Retry for a pane main refused to start because another terminal service may still run it. Main
++ * checks again and stays the only judge. `connect` is absent when a wait already attaches the pane.
++ */
++export function armHeldPaneStartRetry(
++  session: MainPaneStartSession,
++  reason: string | undefined,
++  connect?: () => Promise<boolean>
++): void {
++  if (!reason || !isPaneOwnerRefusal(reason)) {
++    return
++  }
++  let shownReason = reason
++  let attaching: Promise<boolean> | undefined
++  const attach = async (): Promise<boolean> => {
++    clearPaneStartFailure(session, shownReason)
++    return connect ? connect() : true
++  }
++  armPaneOwnerRetry(
++    session,
++    session.transportStreamGeneration,
++    () =>
++      new Promise<PaneOwnerRetryOutcome>((resolve) => {
++        const sent = startPaneThroughMain(session, {
++          // Every earlier Retry still waits on main's start; they share one attach.
++          attach: () => resolve((attaching ??= attach())),
++          refused: (next) => {
++            if (next && next !== shownReason) {
++              clearPaneStartFailure(session, shownReason)
++              shownReason = next
++            }
++            resolve(next !== undefined && isPaneOwnerRefusal(next) ? 'held' : false)
++          }
++        })
++        if (!sent) {
++          resolve(false)
++        }
++      })
++  )
++}
++
+ /** Bounded wait for a paired server startPane to deliver a handle before surfacing failure. */
+ export const ROUTED_START_WAIT_TIMEOUT_MS = 15_000
+ 
+@@ -254,7 +301,8 @@ const sleepingStartPaneSettled = new WeakSet<object>()
+ 
+ /** Replace window starts with main-owned starts; sleeping panes wait for first view, while held panes attach and honor refusal. */
+ export function defersToMainPaneStart(session: MainPaneStartSession, connect: () => void): boolean {
+-  if (waitsForMainPaneStart(session, connect)) {
++  const armRetry = (reason?: string): void => armHeldPaneStartRetry(session, reason)
++  if (waitsForMainPaneStart(session, connect, armRetry)) {
+     return true
+   }
+   if (!session.deps.restoredPtyIdByLeafId?.[session.pane.leafId]) {
+diff --git a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts
+index da52c83f4722bb4a89e576f67485767241066707..6d62615c5366cc70558508bc05462b9199da64e4 100644
+--- a/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts
++++ b/src/renderer/src/components/terminal-pane/pty-connection/spawn/main-pane-start-wait.ts
+@@ -20,7 +20,7 @@ import {
+   type SavedScreenSession
+ } from './refused-pane-saved-screen'
+ 
+-type PaneStartWait = { connects: Set<() => void>; failed: Set<() => void> }
++type PaneStartWait = { connects: Set<() => void>; failed: Set<(reason?: string) => void> }
+ 
+ const waiting = new WeakMap<object, PaneStartWait>()
+ // A pane's stopped-distro card, cleared when main's start of it ends.
+@@ -37,7 +37,7 @@ type MainPaneStartWaitSession = SavedScreenSession &
+ export function waitsForMainPaneStart(
+   session: MainPaneStartWaitSession,
+   connect: () => void,
+-  onFailed?: () => void
++  onFailed?: (reason?: string) => void
+ ): boolean {
+   const start = useAppStore.getState().terminalPaneStartsByPaneKey[session.cacheKey]
+   if (!start || !gated(start.status)) {
+@@ -49,7 +49,7 @@ export function waitsForMainPaneStart(
+     if (onFailed) {
+       joined.failed.add(onFailed)
+       if (start.status === 'failed') {
+-        onFailed()
++        onFailed(start.reason)
+       }
+     }
+     return true
+@@ -65,7 +65,7 @@ export function waitsForMainPaneStart(
+     if (shown.status === 'failed' && !session.disposed) {
+       showPaneStartFailure(session, shown.reason)
+       for (const failed of wait.failed) {
+-        failed()
++        failed(shown.reason)
+       }
+     }
+   }
+@@ -201,10 +201,7 @@ export function clearOfflineStartFailure(
+ /** Clear a previously shown main pane-start failure card (e.g. when a late start attaches). */
+ export function clearPaneStartFailure(session: PaneSessionBase, reason: string): void {
+   if (!session.disposed) {
+-    session.deps.onPtyErrorClearedRef?.current?.(
+-      session.pane.id,
+-      `The terminal could not start: ${reason}`
+-    )
++    session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, startFailureMessage(reason))
+   }
+ }
+ 
+diff --git a/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts b/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
+index 393543094f39bfed2edb7d12fe465a9804383593..74631532353f4c878bf275d745abbbcb47b6c0ba 100644
+--- a/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
++++ b/src/renderer/src/components/terminal-pane/pty-transport/pty-transport-types.ts
+@@ -193,7 +193,8 @@ export type PtyTransportRecoveryState = {
+ }
+ 
+ /** True once the pane reopened, false when held again, or skipped because its agent session runs in another tab. */
+-export type PaneOwnerRetryOutcome = boolean | 'running-elsewhere'
++/** `held`: main just refused the pane again. */
++export type PaneOwnerRetryOutcome = boolean | 'held' | 'running-elsewhere'
+ 
+ export type PtyTransport = {
+   getPendingEscapeTailAnsi?: () => string
+diff --git a/src/renderer/src/components/wsl-drive-project/WslDriveWorktreeMove.fixture.tsx b/src/renderer/src/components/wsl-drive-project/WslDriveWorktreeMove.fixture.tsx
+index 74ff44ec9fbe4dc808f853fc8a241df2ca89be1f..07aea10571fd6661e02ea9b9f4a200a6ab9b9498 100644
+--- a/src/renderer/src/components/wsl-drive-project/WslDriveWorktreeMove.fixture.tsx
++++ b/src/renderer/src/components/wsl-drive-project/WslDriveWorktreeMove.fixture.tsx
+@@ -110,6 +110,23 @@ export const afterRestart = defineFixture({
+   )
+ })
+ 
++export const keptNewFolder = defineFixture({
++  width: 640,
++  store: settings,
++  render: () => (
++    <WslDriveWorktreeMoveNoticeView
++      notice={{
++        kind: 'not-given-back',
++        migrationId: 'm',
++        distro: 'Ubuntu',
++        worktrees: [{ ...worktrees[0], hasNewFolder: true, branchIsBack: true }]
++      }}
++      runsWindowsGit={false}
++      onDismiss={() => {}}
++    />
++  )
++})
++
+ export const lineEndingsNotSet = defineFixture({
+   width: 640,
+   store: settings,
+@@ -120,7 +137,8 @@ export const lineEndingsNotSet = defineFixture({
+         migrationId: 'm',
+         distro: 'Ubuntu',
+         worktrees: [worktrees[1]],
+-        lineEndingsNotSet: true
++        lineEndingsNotSet: true,
++        lineEndingsNotSetIn: ['C:\\Users\\dev\\acme-web']
+       }}
+       runsWindowsGit
+       onDismiss={() => {}}
+diff --git a/src/renderer/src/components/wsl-drive-project/WslDriveWorktreeMoveNotice.tsx b/src/renderer/src/components/wsl-drive-project/WslDriveWorktreeMoveNotice.tsx
+index 385519005502b6625fb0767be796a027a3d449a9..7aef816c0aa4968875da6f4530576faf9b70ccc6 100644
+--- a/src/renderer/src/components/wsl-drive-project/WslDriveWorktreeMoveNotice.tsx
++++ b/src/renderer/src/components/wsl-drive-project/WslDriveWorktreeMoveNotice.tsx
+@@ -91,7 +91,7 @@ export function WslDriveWorktreeMoveNoticeView({
+ /** Where the workspaces are now, and what only the old folders have. */
+ function FinishedMove({ notice }: { notice: FinishedDistroWorktreeMoveNotice }): React.JSX.Element {
+   const t = useTranslate()
+-  const { distro, worktrees, lineEndingsNotSet } = notice
++  const { distro, worktrees, lineEndingsNotSet, lineEndingsNotSetIn = [] } = notice
+   const hasFiles = worktrees.some(({ onlyInOldFolder }) => onlyInOldFolder.total > 0)
+   const hasEnvFile = worktrees.some(({ onlyInOldFolder }) => onlyInOldFolder.names.some(isEnvFile))
+   const copyPath = async (path: string): Promise<void> => {
+@@ -132,6 +132,15 @@ function FinishedMove({ notice }: { notice: FinishedDistroWorktreeMoveNotice }):
+           )}
+         </p>
+       ) : null}
++      {lineEndingsNotSetIn.length > 0 ? (
++        <ul>
++          {lineEndingsNotSetIn.map((path) => (
++            <li key={path} className="break-all text-foreground">
++              {path}
++            </li>
++          ))}
++        </ul>
++      ) : null}
+       {hasFiles ? (
+         <p>
+           {hasEnvFile
+diff --git a/src/renderer/src/components/wsl-drive-project/wsl-drive-worktree-move-copy.ts b/src/renderer/src/components/wsl-drive-project/wsl-drive-worktree-move-copy.ts
+index 026ebc42d3d9ac93a3d8bd8dbcd2f24b7a20917c..ff436041ee0435be9ebf1e44b825e7cc05b0eb2f 100644
+--- a/src/renderer/src/components/wsl-drive-project/wsl-drive-worktree-move-copy.ts
++++ b/src/renderer/src/components/wsl-drive-project/wsl-drive-worktree-move-copy.ts
+@@ -222,7 +222,10 @@ export function worktreeMoveProblem(
+           return [changedSinceCheck(row.path, t), wentBack(runsWindowsGit, t)]
+         }
+         if (row.outcome === 'left') {
+-          return leftWorktreeLines(row, runsWindowsGit, t)
++          return [
++            ...(row.detail ? [gitRefusal(row.path, row.detail, t)] : []),
++            ...leftWorktreeLines(row, runsWindowsGit, t)
++          ]
+         }
+         return row.outcome === 'put-back' && row.detail
+           ? [gitRefusal(row.path, row.detail, t), wentBack(runsWindowsGit, t)]
+@@ -261,13 +264,19 @@ export const driveBlockedReason = (
+ 
+ /** Both folders of a workspace whose branch Orca couldn't give back, and how to go on by hand. */
+ export function leftWorktreeLines(
+-  { path, targetPath, branch: ref, hasNewFolder }: LeftDistroWorktree,
++  { path, targetPath, branch: ref, hasNewFolder, branchIsBack }: LeftDistroWorktree,
+   runsWindowsGit: boolean,
+   t: Translate
+ ): string[] {
+   const branch = ref?.replace(/^refs\/heads\//, '')
+   return [
+-    tookBack(path, branch, runsWindowsGit, t),
++    branchIsBack
++      ? t(
++          'wslDriveWorktreeMove.left.keptNewFolder',
++          'Orca took the move of {{path}} back, but kept the new folder because files in it were added, changed or in use.',
++          { path }
++        )
++      : tookBack(path, branch, runsWindowsGit, t),
+     ...(hasNewFolder
+       ? [
+           t(
+@@ -281,7 +290,7 @@ export function leftWorktreeLines(
+             path: targetPath
+           })
+         ]),
+-    ...(branch
++    ...(branch && !branchIsBack
+       ? [
+           t(
+             'wslDriveWorktreeMove.left.switchBack',
+diff --git a/src/renderer/src/i18n/locales/de.json b/src/renderer/src/i18n/locales/de.json
+index eb118cdfe1a8d4919a73fe50c4f1ff1fd5936c47..e5df2d069a5cb99e5a6eb824c766d2d5696c4c58 100644
+--- a/src/renderer/src/i18n/locales/de.json
++++ b/src/renderer/src/i18n/locales/de.json
+@@ -21623,7 +21623,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Ungültiger Zeitplan",
+-              "ba20c92073": "Benutzerdefinierter Zeitplan",
+               "a95afb7483": "Stündlich um :{{minute}}",
+               "280ccd2701": "Täglich um {{time}}",
+               "3f1422adc1": "Montags bis freitags um {{time}}",
+diff --git a/src/renderer/src/i18n/locales/en.json b/src/renderer/src/i18n/locales/en.json
+index 125a993c491d8a36018c481d2b5e0ff2db0bc8f7..0fad698dedd3fef7e3e640096df126d741948e9e 100644
+--- a/src/renderer/src/i18n/locales/en.json
++++ b/src/renderer/src/i18n/locales/en.json
+@@ -21637,7 +21637,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Invalid schedule",
+-              "ba20c92073": "Custom schedule",
+               "a95afb7483": "Hourly at :{{minute}}",
+               "280ccd2701": "Daily at {{time}}",
+               "3f1422adc1": "Weekdays at {{time}}",
+@@ -36946,7 +36945,8 @@
+       "newFolderGone": "No new folder is left at {{path}}.",
+       "switchBack": "To go on with {{branch}} in the old folder, run “git switch {{branch}}” there once no other folder uses it.",
+       "branchOnWindowsGit": "Orca took the move back, but couldn’t give {{branch}} back to {{path}} because a folder was changed meanwhile.",
+-      "noBranchOnWindowsGit": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile."
++      "noBranchOnWindowsGit": "Orca couldn’t take the move of {{path}} back completely because a folder was changed meanwhile.",
++      "keptNewFolder": "Orca took the move of {{path}} back, but kept the new folder because files in it were added, changed or in use."
+     },
+     "first": {
+       "distroMissing": "Orca can’t find {{distro}}, so it can’t move these workspaces: {{paths}}. Make {{distro}} available again. If it is gone for good, set “Project runtime” above to Windows.",
+diff --git a/src/renderer/src/i18n/locales/es.json b/src/renderer/src/i18n/locales/es.json
+index b951e0e76fe8a64bf03f842df8fabbcf33b53bc7..08397981bdc4dcb924f58d98a0524a162b502fff 100644
+--- a/src/renderer/src/i18n/locales/es.json
++++ b/src/renderer/src/i18n/locales/es.json
+@@ -20800,7 +20800,6 @@
+               "280ccd2701": "Todos los días a las {{time}}",
+               "3f1422adc1": "Días laborables a las {{time}}",
+               "cc71e252ba": "Cada {{day}} a las {{time}}",
+-              "ba20c92073": "Programación personalizada",
+               "086a5a9fe2": "Programación no válida"
+             }
+           },
+diff --git a/src/renderer/src/i18n/locales/fr.json b/src/renderer/src/i18n/locales/fr.json
+index 70606fd77da5390451924558a1a2a0348f714f2e..47d9569315cb58b93a2c98bcf768914aa3612753 100644
+--- a/src/renderer/src/i18n/locales/fr.json
++++ b/src/renderer/src/i18n/locales/fr.json
+@@ -21441,7 +21441,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Planification invalide",
+-              "ba20c92073": "Planification personnalisée",
+               "a95afb7483": "Toutes les heures à :{{minute}}",
+               "280ccd2701": "Chaque jour à {{time}}",
+               "3f1422adc1": "En semaine à {{time}}",
+diff --git a/src/renderer/src/i18n/locales/ja.json b/src/renderer/src/i18n/locales/ja.json
+index 4bc7005ce600c62d26cff3f669ea7201e17d148e..bebc94fa7296e203566932ab44296985d94dc18f 100644
+--- a/src/renderer/src/i18n/locales/ja.json
++++ b/src/renderer/src/i18n/locales/ja.json
+@@ -20480,7 +20480,6 @@
+               "280ccd2701": "毎日 {{time}}",
+               "3f1422adc1": "平日 {{time}}",
+               "cc71e252ba": "毎週{{day}} {{time}}",
+-              "ba20c92073": "カスタムスケジュール",
+               "086a5a9fe2": "無効なスケジュール"
+             }
+           },
+diff --git a/src/renderer/src/i18n/locales/ko.json b/src/renderer/src/i18n/locales/ko.json
+index df3a14d83f5c7210e5aab9291225a3440d8afa49..84ab1b3b4eb45fa207f8701cc342e0d830953726 100644
+--- a/src/renderer/src/i18n/locales/ko.json
++++ b/src/renderer/src/i18n/locales/ko.json
+@@ -20484,7 +20484,6 @@
+               "280ccd2701": "매일 {{time}}",
+               "3f1422adc1": "평일 {{time}}",
+               "cc71e252ba": "매주 {{day}} {{time}}",
+-              "ba20c92073": "사용자 지정 일정",
+               "086a5a9fe2": "잘못된 일정"
+             }
+           },
+diff --git a/src/renderer/src/i18n/locales/pt.json b/src/renderer/src/i18n/locales/pt.json
+index 9ae7b17d4c7541cd6fc9a9565e26e5f6fa72e3ac..5e364f39f9067bfe41096cda56770ee05b6d2203 100644
+--- a/src/renderer/src/i18n/locales/pt.json
++++ b/src/renderer/src/i18n/locales/pt.json
+@@ -18374,7 +18374,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Programação inválida",
+-              "ba20c92073": "Programação personalizada",
+               "a95afb7483": "De hora em hora aos :{{minute}}",
+               "280ccd2701": "Diariamente às {{time}}",
+               "3f1422adc1": "Dias de semana às {{time}}",
+diff --git a/src/renderer/src/i18n/locales/ru.json b/src/renderer/src/i18n/locales/ru.json
+index d7276db7dd010a8a6dab1fb6e3524215dcfd7876..500649c2af7472ca5710330531120a1ccb61d968 100644
+--- a/src/renderer/src/i18n/locales/ru.json
++++ b/src/renderer/src/i18n/locales/ru.json
+@@ -22331,7 +22331,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Некорректное расписание",
+-              "ba20c92073": "Своё расписание",
+               "a95afb7483": "Каждый час в :{{minute}}",
+               "280ccd2701": "Ежедневно в {{time}}",
+               "3f1422adc1": "По будням в {{time}}",
+@@ -28242,7 +28241,8 @@
+         "adoptedTitle": "Перезапустить работающую службу терминалов?",
+         "adoptedDescription": "Orca подключилась к уже работающей службе терминалов. Перезапуск этой службы завершит работу всех её терминалов и агентов, в том числе без открытой вкладки. Несохранённая работа будет потеряна.",
+         "killAllSessionsDescription": "Завершает все сеансы терминала и их агентов, включая сеансы без открытой вкладки. Несохранённая работа будет потеряна.",
+-        "someSessionsUnchecked": "Не удалось проверить некоторые сессии."
++        "someSessionsUnchecked": "Не удалось проверить некоторые сессии.",
++        "restartDescription": "Перезапуск завершит всё, что работает в ваших открытых терминалах, включая агентов. Несохранённая работа будет потеряна. Терминалы на удалённых серверах не затрагиваются."
+       }
+     },
+     "sidebar": {
+@@ -29488,6 +29488,12 @@
+       "runHere": "Сразу выполнить в текущем терминале.",
+       "insertHere": "Вставить в текущий терминал и дождаться нажатия Enter.",
+       "newTabRun": "С панели вкладок эта команда всегда запускается в новом терминале."
++    },
++    "unkeptTerminalsBanner": {
++      "title": "Новые терминалы завершаются при выходе из Orca",
++      "body": "Служба терминалов на этом компьютере не может поддерживать их работу. Перезапустите её, чтобы исправить это. Перезапуск также завершит ваши открытые терминалы и агентов.",
++      "restart": "Перезапустить службу",
++      "dismiss": "Скрыть"
+     }
+   },
+   "fileExplorer": {
+diff --git a/src/renderer/src/i18n/locales/tr.json b/src/renderer/src/i18n/locales/tr.json
+index 65ca69d05cc14c82d7a2ccfda394591be0439b1f..1926397913cded286b1765ffac697f63717075e4 100644
+--- a/src/renderer/src/i18n/locales/tr.json
++++ b/src/renderer/src/i18n/locales/tr.json
+@@ -21623,7 +21623,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "Geçersiz zamanlama",
+-              "ba20c92073": "Özel zamanlama",
+               "a95afb7483": "Saat başı :{{minute}}'de",
+               "280ccd2701": "Her gün {{time}}'de",
+               "3f1422adc1": "Hafta içi {{time}}'de",
+diff --git a/src/renderer/src/i18n/locales/zh-Hant.json b/src/renderer/src/i18n/locales/zh-Hant.json
+index 86a51d2d0373ed14cfc5be65aebbc8734e5446a3..28441f108130101a4eebd076a533ebb37289a44f 100644
+--- a/src/renderer/src/i18n/locales/zh-Hant.json
++++ b/src/renderer/src/i18n/locales/zh-Hant.json
+@@ -21622,7 +21622,6 @@
+           "schedule": {
+             "label": {
+               "086a5a9fe2": "排程無效",
+-              "ba20c92073": "自訂排程",
+               "a95afb7483": "每小時 :{{minute}}",
+               "280ccd2701": "每日 {{time}}",
+               "3f1422adc1": "工作日 {{time}}",
+diff --git a/src/renderer/src/i18n/locales/zh.json b/src/renderer/src/i18n/locales/zh.json
+index deefbb1308b945bfe9cc0d932d5e6e8956738637..e05c129c08c3d6969323533fc3cb8d9de30f1c91 100644
+--- a/src/renderer/src/i18n/locales/zh.json
++++ b/src/renderer/src/i18n/locales/zh.json
+@@ -20485,7 +20485,6 @@
+               "280ccd2701": "每天 {{time}}",
+               "3f1422adc1": "工作日 {{time}}",
+               "cc71e252ba": "每{{day}} {{time}}",
+-              "ba20c92073": "自定义日程",
+               "086a5a9fe2": "无效日程"
+             }
+           },
+diff --git a/src/shared/automations/scheduling/automation-schedules.ts b/src/shared/automations/scheduling/automation-schedules.ts
+index bb37f6bd4e6e6177fa6dce230d88a7fa54dbde2c..a5a416f37590101bcc502a39b8241d65a36ef54e 100644
+--- a/src/shared/automations/scheduling/automation-schedules.ts
++++ b/src/shared/automations/scheduling/automation-schedules.ts
+@@ -11,7 +11,7 @@ export type AutomationCronScheduleClassification =
+   | { kind: 'daily'; hour: number; minute: number; label: string }
+   | { kind: 'weekdays'; hour: number; minute: number; label: string }
+   | { kind: 'weekly'; hour: number; minute: number; dayOfWeek: number; label: string }
+-  | { kind: 'custom'; label: string }
++  | { kind: 'custom'; expression: string; label: string }
+   | { kind: 'invalid'; label: string }
+ 
+ /** Locale-free schedule shape: the renderer localizes it, the CLI renders it in English. */
+@@ -20,8 +20,8 @@ export type AutomationScheduleDescriptor =
+   | { kind: 'daily'; hour: number; minute: number }
+   | { kind: 'weekdays'; hour: number; minute: number }
+   | { kind: 'weekly'; hour: number; minute: number; dayOfWeek: number }
+-  // `expression` carries a scheduler-valid RRULE no preset sentence can name (#24985).
+-  | { kind: 'custom'; expression?: string }
++  // `expression` carries a scheduler-valid cron or RRULE no preset sentence can name (#24985).
++  | { kind: 'custom'; expression: string }
+   | { kind: 'invalid' }
+ 
+ // Why: shared labels feed the CLI, which must stay English regardless of OS or UI locale.
+@@ -94,7 +94,10 @@ function formatParsedRruleSchedule(
+   return `${EN_DAY_NAMES[schedule.dayOfWeek]}s at ${time}`
+ }
+ 
+-function classifyParsedCronSchedule(rule: ParsedCron): AutomationCronScheduleClassification {
++function classifyParsedCronSchedule(
++  rule: ParsedCron,
++  source: string
++): AutomationCronScheduleClassification {
+   if (!cronHasPossibleOccurrence(rule, Date.now())) {
+     return { kind: 'invalid', label: 'Invalid schedule' }
+   }
+@@ -136,7 +139,8 @@ function classifyParsedCronSchedule(rule: ParsedCron): AutomationCronScheduleCla
+       }
+     }
+   }
+-  return { kind: 'custom', label: 'Custom schedule' }
++  const expression = escapeTerminalControlCharacters(source, true)
++  return { kind: 'custom', expression, label: expression }
+ }
+ 
+ export function formatAutomationSchedule(scheduleExpression: string): string {
+@@ -144,7 +148,7 @@ export function formatAutomationSchedule(scheduleExpression: string): string {
+     const trimmed = scheduleExpression.trim()
+     const schedule = parseSchedule(trimmed)
+     if (schedule.kind === 'cron') {
+-      return classifyParsedCronSchedule(schedule).label
++      return classifyParsedCronSchedule(schedule, trimmed).label
+     }
+     const rrule = tryParseAutomationRrule(trimmed)
+     if (rrule === null) {
+@@ -171,7 +175,7 @@ export function describeAutomationSchedule(
+     const trimmed = scheduleExpression.trim()
+     const schedule = parseSchedule(trimmed)
+     if (schedule.kind === 'cron') {
+-      return toScheduleDescriptor(classifyParsedCronSchedule(schedule))
++      return toScheduleDescriptor(classifyParsedCronSchedule(schedule, trimmed))
+     }
+     const rrule = tryParseAutomationRrule(trimmed)
+     if (rrule === null) {
+diff --git a/src/shared/bots/items/bot-item-ask.test.ts b/src/shared/bots/items/bot-item-ask.test.ts
+index 2ae9d7e0db2c2485df7a30f3c1b3050ff1477b64..4b9f2eb49d4e3a8b8436d28debfd8a522a8533ff 100644
+--- a/src/shared/bots/items/bot-item-ask.test.ts
++++ b/src/shared/bots/items/bot-item-ask.test.ts
+@@ -14,6 +14,9 @@ describe('botItemQuestionLine', () => {
+     )
+     expect(botItemQuestionLine('Is _2 * 3 = 6_ right?')).toBe('Is 2  3 = 6_ right?')
+     expect(botItemQuestionLine('Use _*both*_ here?')).toBe('Use _*both*_ here?')
++    expect(botItemQuestionLine('> - Ship it?')).toBe('- Ship it?')
++    expect(botItemQuestionLine('- > Ship it?')).toBe('> Ship it?')
++    expect(botItemQuestionLine('> - Remove `__init__`?')).toBe('- Remove __init__?')
+   })
+ })
+ 
+diff --git a/src/shared/bots/items/bot-item-ask.ts b/src/shared/bots/items/bot-item-ask.ts
+index 80cd3eac5689050c6e069d939dc030e2c32c7ca7..aaefe7f43f06ad16bf71f7c6b594626a7a414e5a 100644
+--- a/src/shared/bots/items/bot-item-ask.ts
++++ b/src/shared/bots/items/bot-item-ask.ts
+@@ -68,8 +68,8 @@ export const BotItemAskSchema = lazyZodSchema(() =>
+ export type BotItemAsk = z.infer<typeof BotItemAskSchema>
+ 
+ // Older builds pair answers by the head this writes, so it keeps the link pass, the `**`/`__` pass and
+-// the single `*`/`_` pass from before #63060, and its single-backtick code-span pass (previews read
+-// CommonMark spans).
++// the single `*`/`_` pass from before #63060, its single-backtick code-span pass (previews read
++// CommonMark spans), and its strip of one leading block mark (previews strip nested ones).
+ const HEAD_SINGLE_EMPHASIS = /(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g
+ 
+ function headInline(line: string): string {
+@@ -83,10 +83,18 @@ function headCodeSpans(line: string, onCodeSpan: (code: string) => string): stri
+   return line.replace(/`([^`]*)`/g, (_, code: string) => onCodeSpan(code))
+ }
+ 
++function headBlockMarks(line: string): string {
++  return line.replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
++}
++
+ /** A question's first line with words, as plain words, for a one-line row and as the head of its
+  *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
+ export function botItemQuestionLine(text: string): string {
+-  return firstMarkdownPlainLine(text, { inline: headInline, codeSpans: headCodeSpans })
++  return firstMarkdownPlainLine(text, {
++    inline: headInline,
++    codeSpans: headCodeSpans,
++    blockMarks: headBlockMarks
++  })
+ }
+ 
+ /** Every way a question's first line has been written in "Question → answer" lines: this build's, then
+diff --git a/src/shared/bots/items/bot-item-description-snippet.test.ts b/src/shared/bots/items/bot-item-description-snippet.test.ts
+index 610c4ee53ee2b6882058ee481b0139ec717c9a15..5bceb642ae63c990461f21541ea54d8cde935726 100644
+--- a/src/shared/bots/items/bot-item-description-snippet.test.ts
++++ b/src/shared/bots/items/bot-item-description-snippet.test.ts
+@@ -15,6 +15,20 @@ describe('botItemDescriptionSnippet', () => {
+     expect(botItemDescriptionSnippet(description)).toBe('orca serve crashes on startup run() ls')
+   })
+ 
++  it('drops list and heading marks inside blockquotes in the plain preview', () => {
++    const description = [
++      '> - first',
++      '> 1. second',
++      '> # heading',
++      '> > - deep',
++      '- > quote',
++      '- >50% of requests fail'
++    ].join('\n')
++    expect(botItemDescriptionSnippet(description)).toBe(
++      'first second heading deep quote >50% of requests fail'
++    )
++  })
++
+   it('keeps the underscores of a dunder name while stripping `__` bold', () => {
+     const description = [
+       'Add __init__.py to the package and move snapshots out of __tests__/',
+diff --git a/src/shared/markdown/markdown-plain-line.ts b/src/shared/markdown/markdown-plain-line.ts
+index 41afe07a2b51d00fcc29eb6f4f46b8968a9c16d2..7d5f3666d3f53581e2bda96d6d4a6de77b9de643 100644
+--- a/src/shared/markdown/markdown-plain-line.ts
++++ b/src/shared/markdown/markdown-plain-line.ts
+@@ -176,7 +176,13 @@ function plainInline(line: string): string {
+ /** One line of Markdown as plain words: no `**`, `#`, list marks, code ticks or link syntax. Code
+  *  spans keep their contents as written. */
+ export function markdownPlainLine(line: string): string {
+-  return plainLine(line, plainInline, replaceInlineCodeSpans)
++  return plainLine(line, plainInline, replaceInlineCodeSpans, stripBlockMarks)
++}
++
++function stripBlockMarks(line: string): string {
++  return line
++    .replace(/^(?:>(?=[\s>]|$)\s*)+/, '')
++    .replace(/^(?:#{1,6}(?:\s+|$)|(?:[-*+]|\d+[.)])(?:\s+|$)(?:>(?=[\s>]|$)\s*)*)/, '')
+ }
+ 
+ type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => string
+@@ -184,41 +190,45 @@ type CodeSpanPass = (line: string, onCodeSpan: (code: string) => string) => stri
+ function plainLine(
+   line: string,
+   inline: (line: string) => string,
+-  codeSpans: CodeSpanPass
++  codeSpans: CodeSpanPass,
++  blockMarks: (line: string) => string
+ ): string {
+   const spans: string[] = []
+   // The delimiters are dropped from the input first, so only real code spans become placeholders.
+-  const unmarked = codeSpans(
++  const trimmed = codeSpans(
+     line.replace(DELIMITERS, ''),
+     (code) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
+-  )
+-    .trim()
+-    .replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
+-  return inline(unmarked)
++  ).trim()
++  return inline(blockMarks(trimmed))
+     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
+     .trim()
+ }
+ 
+ /** The first line of `text` with words, as plain words, or ''. `lineLimit` bounds the Markdown pass on one
+  *  huge line; `skipLine` passes over lines that hold only structure; `inline` replaces the link, `**`, `__`,
+- *  single `*` and `_` pass; `codeSpans` replaces the code-span pass. */
++ *  single `*` and `_` pass; `codeSpans` replaces the code-span pass; `blockMarks` replaces the
++ *  leading quote, heading and list mark strip. */
+ export function firstMarkdownPlainLine(
+   text: string,
+   {
+     lineLimit,
+     skipLine,
+     inline = plainInline,
+-    codeSpans = replaceInlineCodeSpans
++    codeSpans = replaceInlineCodeSpans,
++    blockMarks = stripBlockMarks
+   }: {
+     lineLimit?: number
+     skipLine?: RegExp
+     inline?: (line: string) => string
+     codeSpans?: CodeSpanPass
++    blockMarks?: (line: string) => string
+   } = {}
+ ): string {
+   // plainLine trims a CRLF's '\r'.
+   for (const line of text.split('\n')) {
+-    const plain = skipLine?.test(line) ? '' : plainLine(line.slice(0, lineLimit), inline, codeSpans)
++    const plain = skipLine?.test(line)
++      ? ''
++      : plainLine(line.slice(0, lineLimit), inline, codeSpans, blockMarks)
+     if (plain) {
+       return plain
+     }
+diff --git a/src/shared/remote-runtime/session-graph/runtime-client-events.ts b/src/shared/remote-runtime/session-graph/runtime-client-events.ts
+index c0b0d5dcc737a1bc69f1053199fe0b7a23162194..bf5c709b3e3fbe7b8dd6ae189c531fee8e25a171 100644
+--- a/src/shared/remote-runtime/session-graph/runtime-client-events.ts
++++ b/src/shared/remote-runtime/session-graph/runtime-client-events.ts
+@@ -78,7 +78,7 @@ export type RuntimeClientEvent =
+       reason?: 'definition' | 'run' | 'usage'
+     }
+   // Why: browser profiles live on the host; old clients drop the unknown type and refetch on their old triggers.
+-  | { type: 'browserProfilesChanged' }
++  | { type: 'browserProfilesChanged'; defaultProfileSet?: true }
+   /** A bot, its automations or its Activity's work changed; readers re-read. Old clients drop it, and
+    *  ignore the scope: which bots (all when absent) and which kinds of change (any when absent); an
+    *  `items` notice also carries every bot's Needs you count. */
+diff --git a/src/shared/wsl-move/distro-worktree-move-types.ts b/src/shared/wsl-move/distro-worktree-move-types.ts
+index af6389ae4c056d9aec4a278ba5dc91a7ae72d42f..90764b17c6f5f05d747ae866eb43fc21b44b94ff 100644
+--- a/src/shared/wsl-move/distro-worktree-move-types.ts
++++ b/src/shared/wsl-move/distro-worktree-move-types.ts
+@@ -97,7 +97,7 @@ export type DistroWorktreeMovePlan =
+   /** Not a WSL-runtime project with its repos on a Windows drive. */
+   | { outcome: 'not-applicable' }
+ 
+-/** A move Orca took back except here: a folder was changed meanwhile, so it touched neither. */
++/** A move Orca took back, but not completely here, because a folder was changed meanwhile. */
+ export type LeftDistroWorktree = {
+   /** The old folder as the distro names it. */
+   path: string
+@@ -105,6 +105,8 @@ export type LeftDistroWorktree = {
+   branch: string | null
+   /** False when Orca had removed the new folder again. */
+   hasNewFolder: boolean
++  /** The old folder has its branch; only the new folder stayed, with files that aren't Orca's. */
++  branchIsBack?: true
+ }
+ 
+ /** What a move left behind, until the user dismisses it. */
+@@ -124,6 +126,8 @@ export type FinishedDistroWorktreeMoveNotice = {
+   }[]
+   /** The user asked for `core.autocrlf` in the repos, and it couldn't be written. */
+   lineEndingsNotSet?: boolean
++  /** Those repos' folders, when known. */
++  lineEndingsNotSetIn?: string[]
+ }
+ 
+ /** What the user confirmed, as the check reported it. */
+diff --git a/src/shared/wsl-move/moved-folder-path.ts b/src/shared/wsl-move/moved-folder-path.ts
+index 39478935d7866d5d50d05b0be043801b94cce542..28fd7f429d08f2eaf108e98461a53582b5201e4a 100644
+--- a/src/shared/wsl-move/moved-folder-path.ts
++++ b/src/shared/wsl-move/moved-folder-path.ts
+@@ -58,7 +58,16 @@ export function movedFolderUrl(value: string, folders: MovedFolders): string | n
+   return `file:///${[target, ...inside].join('/')}${extra}`
+ }
+ 
+-/** A Linux path known to be this distro's, such as a terminal's folder. */
++/**
++ * Where a Linux path known to be this distro's went, such as a terminal's folder. As `C:\…`: only for
++ * a drive path does a terminal check that the distro shows the drive there.
++ */
++export function movedDistroFolder(value: string, folders: MovedFolders): string | null {
++  const at = placeIn(folders, folders.distro, value)
++  return at && windowsPath(at.folder.to, at.tail)
++}
++
++/** The same as the distro names it. */
+ export function movedFolderInDistro(value: string, folders: MovedFolders): string | null {
+   const at = placeIn(folders, folders.distro, value)
+   return at && `${at.folder.toInDistro}${at.tail}`
