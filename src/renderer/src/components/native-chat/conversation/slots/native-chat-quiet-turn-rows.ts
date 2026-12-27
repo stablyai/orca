@@ -13,6 +13,7 @@ import {
   NO_LEAVING_TURNS,
   type NativeChatLeavingTurns
 } from '../turns/use-native-chat-quiet-turn-leave'
+import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import { isHiddenBotRequestMail, nativeChatBotTimedAnchors } from './native-chat-bot-chat-folds'
@@ -20,7 +21,13 @@ import { nativeChatBotChatRowKind } from '../../../../../../shared/native-chat/t
 
 type QuietTurns = ReturnType<typeof quietTurns>
 
-type LeavingTurns = QuietTurns & { lines: NativeChatLeavingTurns }
+type LeavingTurns = QuietTurns & {
+  lines: NativeChatLeavingTurns
+  /** Its rows as last drawn, by index. */
+  asDrawn?: ReadonlyMap<number, NativeChatMessage>
+  /** The row each line already fades under; a line moved to another starts its fade again. */
+  lineAt?: ReadonlyMap<NativeChatLiveLine, string>
+}
 
 const NONE_LEAVING: LeavingTurns = { rows: new Set(), turns: new Set(), lines: NO_LEAVING_TURNS }
 
@@ -79,42 +86,54 @@ function asLastDrawn(
   messages: readonly NativeChatMessage[],
   { rows, lines }: LeavingTurns,
   slots: readonly NativeChatTranscriptSlot[]
-): readonly NativeChatMessage[] {
+): Pick<LeavingTurns, 'asDrawn' | 'lineAt'> {
   const drawn = new Map<string, NativeChatMessage>()
+  const lineAt = new Map<NativeChatLiveLine, string>()
   for (let at = slots.length - 1, bars = lines.size; at >= 0 && bars > 0; at -= 1) {
     const slot = slots[at]!
+    if (slot.kind === 'message' && slot.leavingLine) {
+      lineAt.set(slot.leavingLine, slot.message.id)
+    }
     if (slot.kind === 'message' && slot.turnKey !== undefined && lines.has(slot.turnKey)) {
       const shown = slot.drawsMessage ? (slot.workRun ?? [slot.message]) : []
       shown.forEach((row) => drawn.set(row.id, row))
       bars -= slot.status ? 1 : 0
     }
   }
-  const next = messages.slice()
+  const asDrawn = new Map<number, NativeChatMessage>()
   for (const index of rows) {
     const row = messages[index]!
-    next[index] = drawn.get(row.id) ?? (drawsOnlyQuietMarker(row) ? row : { ...row, blocks: [] })
+    asDrawn.set(
+      index,
+      drawn.get(row.id) ?? (drawsOnlyQuietMarker(row) ? row : { ...row, blocks: [] })
+    )
   }
-  return next
+  return { asDrawn, lineAt }
 }
 
 /** Hands each fading turn's live line to the slot it stood under: the turn's last, or a later one
  *  that starts no other turn (a card Orca added meanwhile). */
 export function placeNativeChatLeavingLines(
   slots: readonly NativeChatTranscriptSlot[],
-  { turns, lines }: LeavingTurns
+  { turns, lines, lineAt }: LeavingTurns
 ): void {
   for (const key of turns) {
-    let at = slots.findLastIndex((slot) => slot.kind === 'message' && slot.turnKey === key)
+    const line = lines.get(key)
+    const stood = line && lineAt?.get(line)
+    let at = slots.findLastIndex(
+      (slot) =>
+        slot.kind === 'message' && (stood ? slot.message.id === stood : slot.turnKey === key)
+    )
     let last = slots[at]
     for (
-      let next = last && slots[++at];
+      let next = stood || !last ? undefined : slots[++at];
       next?.kind === 'message' && !next.status && next.message.role !== 'user';
       next = slots[++at]
     ) {
       last = next
     }
     if (last?.kind === 'message') {
-      last.leavingLine = lines.get(key) ?? undefined
+      last.leavingLine = line ?? undefined
     }
   }
 }
@@ -145,15 +164,9 @@ export function nativeChatShownRows(
       : undefined,
     turnEndsDrawing: (key) => turnDiffs.has(key) || openedPullRequests?.has(key) === true
   })
-  const { lastDrawn, unfoldBotUpdates } = input
-  return {
-    quiet,
-    leaving,
-    messages:
-      leaving.rows.size > 0 && lastDrawn && !unfoldBotUpdates
-        ? asLastDrawn(messages, leaving, lastDrawn)
-        : messages
-  }
+  const stood =
+    leaving.turns.size > 0 && input.lastDrawn && asLastDrawn(messages, leaving, input.lastDrawn)
+  return { quiet, leaving: stood ? { ...leaving, ...stood } : leaving, messages }
 }
 
 /** A new bot's first turn when it only greeted: the intro already shows its start time, so its

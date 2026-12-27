@@ -192,11 +192,14 @@ export function buildNativeChatTranscript(
     leaving
   })
   // Liveness follows the turn frontier, not a call’s stale running flag; undrawn answers are no frontier.
-  const speaksOrActs = (row: NativeChatMessage) =>
-    nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
+  const asDrawn = input.unfoldBotUpdates ? undefined : leaving.asDrawn
+  const speaksOrActs = (current: NativeChatMessage, index: number) => {
+    const row = asDrawn?.get(index) ?? current
+    return nativeChatRowSpeaksOrActs(row, nativeChatRowRendersProse(row), receipts)
+  }
   const frontier = messages.findLastIndex(speaksOrActs)
   const trailingRunIndex = undrawn.rows.has(frontier)
-    ? messages.findLastIndex((row, i) => !undrawn.rows.has(i) && speaksOrActs(row))
+    ? messages.findLastIndex((row, i) => !undrawn.rows.has(i) && speaksOrActs(row, i))
     : frontier
   // Share row rendering facts with fold selection so answer detection agrees with visible prose.
   const foldRows = messages.map((message, index) =>
@@ -234,7 +237,8 @@ export function buildNativeChatTranscript(
       })
     }
   }
-  for (const [index, message] of messages.entries()) {
+  for (const [index, current] of messages.entries()) {
+    const message = asDrawn?.get(index) ?? current
     if (!input.unfoldBotUpdates && quiet.rows.has(index)) {
       continue
     }
