@@ -1,9 +1,22 @@
 import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RUNTIME_CONNECTION_CHANGED_MESSAGE } from '../../../web/runtime/client/web-runtime-request-registry'
+import {
+  FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY,
+  FILE_MUTATION_OWNERSHIP_UPDATE_REQUIRED_MESSAGE
+} from '#shared/file-access/files-runtime-capabilities'
 import { assertFileMutationOwnershipCapability } from '../../../../../shared/file-write/file-mutation-ownership'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
+import { hasRecentUserGestureFor } from '../../rpc/calls/runtime-rpc-background-read'
+import {
+  RuntimeConnectionChangedBeforeSendError,
+  RuntimeRpcCallError
+} from '../../rpc/calls/runtime-rpc-result'
+import {
+  clearRuntimeCompatibilityCache,
+  getCachedRuntimeCompatibilityCheck
+} from '../../rpc/compatibility/runtime-compatibility-cache'
+import { ensureRuntimeEnvironmentCompatible } from '../../rpc/compatibility/runtime-compatibility-probe'
 import {
   captureRuntimeEnvironmentRequestRevision,
   getRuntimeEnvironmentRevision
@@ -69,6 +82,7 @@ export function isRuntimeConnectionChangedError(error: unknown): boolean {
 export type RuntimeFileMutationPlan<TResult> =
   | { method?: RpcMethodName; params: unknown }
   | { result: TResult }
+  | { missingCapability: Error }
 
 /**
  * `plan` sees the ownership probe's capabilities, so a capability-gated field costs no extra status
@@ -87,25 +101,69 @@ export async function callRuntimeFileMutationWithCapabilities<TResult>(
     target.environmentId,
     expectedEnvironmentPairingRevision
   )
-  const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
-  const status = await getRuntimeFileMutationStatus(target, requestRevision)
-  const planned = await plan(status.capabilities ?? [])
-  if ('result' in planned) {
-    return planned.result
-  }
-  return callRuntimeRpc<TResult>(target, planned.method ?? method, planned.params, {
-    timeoutMs,
-    expectedEnvironmentPairingRevision: requestRevision,
-    expectedEnvironmentRuntimeId: status.runtimeId,
-    beforeSend: () => {
-      if (
-        getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
-      ) {
-        throw new RuntimeConnectionChangedError()
+  // Captured before any await: a gesture that woke a relayed host may expire before the write runs.
+  const wake = hasRecentUserGestureFor(target.environmentId)
+  let retriedChanged = false
+  let retriedCapability = false
+  for (;;) {
+    const cached = getCachedRuntimeCompatibilityCheck(target.environmentId, {})
+    const kept = Boolean(cached?.provenCompatible && cached.status !== null)
+    try {
+      const status =
+        (await ensureRuntimeEnvironmentCompatible(target.environmentId, {
+          timeoutMs: 15_000,
+          expectedEnvironmentPairingRevision: requestRevision,
+          wake
+        })) ?? (await getRuntimeFileMutationStatus(target, requestRevision))
+      const connectionGeneration = getRuntimeEnvironmentConnectionGeneration(target.environmentId)
+      const planned: RuntimeFileMutationPlan<TResult> = !status.capabilities?.includes(
+        FILE_MUTATION_OWNERSHIP_RUNTIME_CAPABILITY
+      )
+        ? { missingCapability: new Error(FILE_MUTATION_OWNERSHIP_UPDATE_REQUIRED_MESSAGE) }
+        : await plan(status.capabilities ?? [])
+      if ('missingCapability' in planned) {
+        if (!retriedCapability && kept) {
+          retriedCapability = true
+          clearRuntimeCompatibilityCache(target.environmentId)
+          if (getRuntimeEnvironmentRevision(target.environmentId) === requestRevision) {
+            continue
+          }
+        }
+        throw planned.missingCapability
       }
-      beforeSend?.()
+      if ('result' in planned) {
+        return planned.result
+      }
+      return await callRuntimeRpc<TResult>(target, planned.method ?? method, planned.params, {
+        timeoutMs,
+        expectedEnvironmentPairingRevision: requestRevision,
+        expectedEnvironmentRuntimeId: status.runtimeId,
+        wake,
+        personAsked: false,
+        beforeSend: () => {
+          if (
+            getRuntimeEnvironmentConnectionGeneration(target.environmentId) !== connectionGeneration
+          ) {
+            throw new RuntimeConnectionChangedError()
+          }
+          beforeSend?.()
+        }
+      })
+    } catch (error) {
+      const changed = isRuntimeConnectionChangedError(error)
+      if (changed || error instanceof RuntimeConnectionChangedBeforeSendError) {
+        clearRuntimeCompatibilityCache(target.environmentId)
+      }
+      if (
+        !changed ||
+        retriedChanged ||
+        getRuntimeEnvironmentRevision(target.environmentId) !== requestRevision
+      ) {
+        throw error
+      }
+      retriedChanged = true
     }
-  })
+  }
 }
 
 export async function callRuntimeFileMutation<TResult>(

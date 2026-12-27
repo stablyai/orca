@@ -14,6 +14,9 @@ import {
   BotTeamsSetUp
 } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { BotsCloudClient } from '../../../../../connector-cloud/bots-cloud-client'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { viewedAnswer } from '../../../../../bots/team-share/bot-share-connector-views'
+import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { startConnectorTrip } from '../../../../../connector-cloud/connector-connect-trips'
 import { defineMethod, type RpcContext } from '../../../core'
 import { withHostCloudClient } from './bots-slack'
@@ -76,8 +79,8 @@ export const BOT_TEAMS_METHODS = [
   defineMethod({
     name: 'bots.teams.state',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsBot,
     handler: ({ botId }, context) =>
       withTeams(context, async (client, accountChanged) => {
@@ -89,7 +92,10 @@ export const BOT_TEAMS_METHODS = [
         const seen = state.value.companies
         const saved = await recordTeams(context.runtime, botId, { seen, asked }, accountChanged)
         return saved
-          ? { ok: true, value: { companies: savedOf(context.runtime, botId, seen) } }
+          ? viewedAnswer(
+              { ok: true, value: { companies: savedOf(context.runtime, botId, seen) } },
+              botShareScopedView(context)?.['bots.teams.state']
+            )
           : notSaved(accountChanged)
       })
   }),
@@ -124,8 +130,8 @@ export const BOT_TEAMS_METHODS = [
   defineMethod({
     name: 'bots.teams.disconnect',
     permission: 'accounts-admin',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'accountWide' },
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotTeamsCompany,
     handler: ({ botId, companyId }, context) => {
       const forget = async (
