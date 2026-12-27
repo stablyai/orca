@@ -316,7 +316,14 @@ export const mobileNativeChatDividerStylesSheet = themedStyleSheet((colors, sche
     justifyContent: 'center',
     flexShrink: 1
   },
-  markerLabel: { flexDirection: 'row', gap: spacing.xsm, flexShrink: 1, maxWidth: '100%' },
+  // A failure that wraps keeps its icon on the first line.
+  markerLabel: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: spacing.xsm,
+    flexShrink: 1,
+    maxWidth: '100%'
+  },
   markerGlyph: { flexDirection: 'row', alignItems: 'center' },
   markerSizes: { color: colors.textMuted, flexShrink: 0, fontVariant: ['tabular-nums'] },
   rule: {
