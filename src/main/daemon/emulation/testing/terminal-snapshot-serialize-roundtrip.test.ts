@@ -141,6 +141,20 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
       cursor: [8, 5]
     },
     {
+      name: 'with wrapping off now but on at the saved cursor',
+      source: `${HEADER}\x1b[5;9H\x1b7\x1b[?7l\x1b[4;10H`,
+      suffix: 'xy\x1b8ABC',
+      rows: ['HEADER1', 'HEADER2', 'HEADER3', '         y', '        AB', 'C', '', ''],
+      cursor: [1, 5]
+    },
+    {
+      name: 'after saving no-wrap at home on a blank screen',
+      source: '\x1b[?7l\x1b7\x1b[?7h',
+      suffix: '\x1b8123456789ABC',
+      rows: ['123456789C', '', '', '', '', '', '', ''],
+      cursor: [10, 0]
+    },
+    {
       name: 'on a row above the last written row',
       source: '\x1b[3;1Hzzz\x1b[1;1Habcdefghij',
       suffix: 'X',

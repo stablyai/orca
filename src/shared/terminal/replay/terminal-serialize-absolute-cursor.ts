@@ -61,16 +61,22 @@ type SnapshotSerializer = {
 }
 
 /** VT100 DECSC saved-cursor register (0-based, viewport-relative row). */
-export type SavedCursorRegister = { x: number; y: number; originMode: boolean }
+export type SavedCursorRegister = {
+  x: number
+  y: number
+  originMode: boolean
+  wraparoundMode: boolean
+}
 
 // DECSC is private and per buffer; _core.buffer exposes the active register (including alt), matching what a later DECRC reads.
 type TerminalWithSavedCursorCore = SerializeCursorTerminal & {
-  modes?: { originMode?: boolean }
+  modes?: { originMode?: boolean; wraparoundMode?: boolean }
   _core?: {
     buffer?: {
       savedX?: number
       savedY?: number
       savedOriginMode?: boolean
+      savedWraparoundMode?: boolean
       ybase?: number
       scrollTop?: number
       scrollBottom?: number
@@ -95,11 +101,12 @@ export function readSavedCursorRegister(
   const y = Math.min(Math.max(core.savedY - core.ybase, 0), terminal.rows - 1)
   const x = Math.min(Math.max(core.savedX, 0), terminal.cols - 1)
   const originMode = core.savedOriginMode === true
-  if (x === 0 && y === 0 && !originMode) {
-    // Home is indistinguishable from never-saved; keep the fresh default register rather than overwrite its SGR/charset.
+  const wraparoundMode = core.savedWraparoundMode !== false
+  if (x === 0 && y === 0 && !originMode && wraparoundMode) {
+    // Home with default modes looks like a fresh register. Leave its SGR/charset alone.
     return null
   }
-  return { x, y, originMode }
+  return { x, y, originMode, wraparoundMode }
 }
 
 export function serializeWithAbsoluteCursor(
@@ -115,8 +122,8 @@ export function serializeWithAbsoluteCursor(
   }: { replaysAtCaptureWidth?: boolean; flattenOutput?: boolean } = {}
 ): string {
   const serialized = serializer.serialize(opts)
-  // Empty means nothing to restore to callers; a bare CUP would persist every idle pane.
-  if (serialized.length === 0) {
+  // A blank screen can still have a nondefault saved cursor. Keep truly idle panes empty.
+  if (serialized.length === 0 && (!savedCursor || !isFullSnapshot(opts, terminal))) {
     return serialized
   }
   // Why: the addon re-arms mouse tracking but not its encoding; restoring one without the other makes X10 reports.
@@ -274,6 +281,14 @@ function serializesModes(opts: unknown): boolean {
   )
 }
 
+// DECSC saves the current wrap mode. Change it only around the save, before repainting the live edge.
+function saveCursorSequence(saved: SavedCursorRegister, liveWrap: boolean): string {
+  const save = `\x1b[r\x1b[?6${saved.originMode ? 'h' : 'l'}\x1b[${saved.y + 1};${saved.x + 1}H\x1b7`
+  return saved.wraparoundMode === liveWrap
+    ? save
+    : `\x1b[?7${saved.wraparoundMode ? 'h' : 'l'}${save}\x1b[?7${liveWrap ? 'h' : 'l'}`
+}
+
 /** Cursor state appended after serialized modes; safe to replay without the frame body. */
 export function buildAbsoluteCursorRestoreSequence(
   terminal: SerializeCursorTerminal,
@@ -306,10 +321,9 @@ export function buildAbsoluteCursorRestoreSequence(
   if (!canRestoreCurrentCursor && options.restoreModesWithoutCursor !== true) {
     return ''
   }
-  // Carry saved position or a later DECRC can restore home over live cells (Bug D). Save against a full region so older margins/origin cannot hide the row.
-  // Position-only tradeoff: synthetic DECSC saves the serializer’s final pen, not the source saved SGR/charset.
+  // Save against a full region so old margins cannot hide the row. The saved pen still uses the final SGR/charset.
   const savedRestore = savedCursor
-    ? `\x1b[r\x1b[?6${savedCursor.originMode ? 'h' : 'l'}\x1b[${savedCursor.y + 1};${savedCursor.x + 1}H\x1b7`
+    ? saveCursorSequence(savedCursor, terminalWithCore.modes?.wraparoundMode !== false)
     : ''
   const mustRestoreModes = savedCursor != null || options.restoreModesWithoutCursor === true
   const scrollRegionRestore =
