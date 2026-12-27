@@ -32,6 +32,13 @@ import {
 } from '../../selection/runtime-selection'
 
 const LOGIN_REMAINS = 'login'
+
+/** A saved login outlived the folder delete, so the account must stay for a retry. */
+export class WslClaudeLoginRemainsError extends Error {
+  constructor() {
+    super('The Claude login remains in the WSL account folder.')
+  }
+}
 const REMOVE_SAVED_PROFILE = `
 home="$1/home"
 if [ -L "$1" ] || [ -L "$home" ]; then
@@ -248,7 +255,7 @@ export class ClaudeWslProfileRouter {
 
   /** Wait for setup so it cannot recreate the folder; guest rm preserves linked history.
    *  A string verifiedHome deletes only that profile home and null deletes nothing: false when
-   *  nothing was deleted; throws when deleting the folder failed. */
+   *  nothing was deleted; throws when deleting the folder failed or left a saved login. */
   async removeAccount(
     distro: string,
     accountId: string,
@@ -279,7 +286,7 @@ export class ClaudeWslProfileRouter {
       saved ? 'cleanup' : undefined
     )
     if (saved && result === LOGIN_REMAINS) {
-      throw new Error('The Claude login remains in the WSL account folder.')
+      throw new WslClaudeLoginRemainsError()
     }
     return true
   }

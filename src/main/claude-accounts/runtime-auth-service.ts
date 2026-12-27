@@ -13,7 +13,10 @@ import { writeOnceWslDistroRuns } from '../wsl/discovery/wsl-write-once-running'
 import { getDefaultWslDistro, getWslHome } from '../wsl/discovery/distro-catalog'
 import { ClaudeProfileRouter } from './profiles/routing/claude-profile-router'
 import { isClaudeAccountFolderMismatchedAsync } from './profiles/routing/claude-account-usage-preparation'
-import { ClaudeWslProfileRouter } from './profiles/wsl/claude-profile-wsl-router'
+import {
+  ClaudeWslProfileRouter,
+  WslClaudeLoginRemainsError
+} from './profiles/wsl/claude-profile-wsl-router'
 import {
   installClaudeObservedConfigDirs,
   installClaudeProfileRouter,
@@ -175,9 +178,9 @@ export class ClaudeRuntimeAuthService {
     return { configDir: home, readPath: toWindowsWslPath(home, wsl.distro) }
   }
 
-  /** Throws when a host folder stays. A WSL folder may stay (removal goes on): `left` when deleting
-   *  it failed, `unchecked` when the home moved off the checked one or could not be read, so
-   *  nothing was deleted. A host folder can go while its Keychain items stay: `keychainLeft`. */
+  /** Throws when a host folder or a saved WSL login stays. A WSL folder may stay (removal goes
+   *  on): `left` when deleting it failed, `unchecked` when the home moved off the checked one or
+   *  could not be read, so nothing was deleted. A host folder can go while its Keychain items stay: `keychainLeft`. */
   async removeAccountFolder(
     accountId: string,
     target: ClaudeAccountSelectionTarget,
@@ -194,10 +197,13 @@ export class ClaudeRuntimeAuthService {
     // The delete below starts the distro anyway, so a selection still waiting goes first: a terminal
     // there must never follow the old one to the deleted folder.
     await this.serializeMutation(() => this.publishWsl(wsl.router, wsl.distro))
-    // Deleted distros must not block account removal.
+    // Deleted distros must not block account removal; a login left in place does.
     return wsl.router.removeAccount(wsl.distro, accountId, verifiedWslHome).then(
       (deleted) => (deleted ? 'removed' : 'unchecked'),
       (error: unknown) => {
+        if (error instanceof WslClaudeLoginRemainsError) {
+          throw error
+        }
         console.warn(
           `[claude-profile] Could not delete the Claude account folder in WSL ${wsl.distro}:`,
           error
