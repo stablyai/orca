@@ -25,6 +25,7 @@ type CloseRows = (key: string, rows: readonly MobileSessionTabRow[]) => void
 type TabProps = {
   row: MobileSessionTabRow
   current: boolean
+  wrapTitle: boolean
   onPick: PickTab
   onCurrentLayout: (row: HostInstance) => void
 } & ({ pane: true; iconColor: string } | { pane?: false; closeRows: CloseRows; t: Translate })
@@ -45,7 +46,7 @@ function TabRow(props: TabProps) {
         onCurrentLayout={onCurrentLayout}
       >
         <CornerDownRight size={14} color={props.iconColor} strokeWidth={2} />
-        <SidebarRowText title={row.title} unread={false} />
+        <SidebarRowText title={row.title} unread={false} wrapTitle={props.wrapTitle} />
       </SidebarRow>
     )
   }
@@ -73,8 +74,9 @@ function TabRow(props: TabProps) {
       <SidebarRowText
         title={isForkedChatTab(row.tab) ? <MobileForkMarkedName name={row.title} /> : row.title}
         unread={row.unread}
+        wrapTitle={props.wrapTitle && row.group !== 'needs-you'}
       >
-        {/* Only a waiting agent gets a second line: what it asks. */}
+        {/* Reserve the second line for a waiting agent’s question. */}
         {row.group === 'needs-you' ? <SidebarRowAsk row={row} /> : null}
       </SidebarRowText>
     </SidebarRow>

@@ -53,6 +53,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   tabs,
   now,
   frozen,
+  wrapTitles,
   onPick,
   onStopTabs,
   keepsRunningOnClose,
@@ -64,6 +65,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   now: number
   /** Rows keep their places while the sidebar is open over the session; a docked column stays live. */
   frozen: boolean
+  wrapTitles: boolean
   onPick: (tab: MobileSessionTabSummary['tab']) => void
   /** Asks before a close that needs it. */
   onStopTabs: (stop: MobileSessionTabStop) => void
@@ -167,6 +169,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       <SidebarTabRow
         key={key}
         row={row}
+        wrapTitle={wrapTitles}
         current={row.tab.id === activeSessionTabId}
         onPick={onPick}
         onCurrentLayout={onCurrentLayout}
@@ -202,6 +205,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
               key={key}
               pane
               row={row}
+              wrapTitle={wrapTitles}
               current={row.tab.id === activeSessionTabId}
               onPick={onPick}
               onCurrentLayout={onCurrentLayout}

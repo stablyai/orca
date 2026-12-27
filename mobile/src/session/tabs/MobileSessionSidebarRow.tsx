@@ -118,14 +118,16 @@ export function SidebarRowMark({
   )
 }
 
-/** The title, bold while unread, and an optional second line (what a waiting agent asks). */
+/** The title, bold while unread, and an optional detail line. */
 export function SidebarRowText({
   title,
   unread,
+  wrapTitle = false,
   children
 }: {
   title: ReactNode
   unread: boolean
+  wrapTitle?: boolean
   children?: ReactNode
 }) {
   const sidebarRowStyles = useThemedStyles(sidebarRowStylesSheet)
@@ -135,7 +137,7 @@ export function SidebarRowText({
       {typeof title === 'string' && isPathTitle(title) ? (
         <TailClippedText style={titleStyle}>{title}</TailClippedText>
       ) : (
-        <Text style={titleStyle} numberOfLines={1}>
+        <Text style={titleStyle} numberOfLines={wrapTitle ? 2 : 1}>
           {title}
         </Text>
       )}
@@ -198,7 +200,7 @@ export const sidebarRowStylesSheet = themedStyleSheet((colors, scheme) => {
       alignItems: 'center',
       gap: spacing.md,
       paddingLeft: spacing.md,
-      // 44 pt for one line, 58 with an ask under it, as the mock's rows.
+      // Single-line rows keep the 44 pt target. Wrapped titles and asks grow naturally.
       paddingVertical: 10,
       borderRadius: ROW_RADIUS
     },
