@@ -11,11 +11,12 @@ export function registerWslDistroUnregisteredHandler(ipc: IpcHandleRegistrar): v
     if (typeof distro !== 'string' || !distro.trim()) {
       return false
     }
-    const { confirmUnregisteredWslDistro, readWslDistroRegistrationsShared } =
-      await import('../../wsl/discovery/wsl-distro-registration-check')
-    // Reads now: the distro may have been registered again since the last shared read.
-    return confirmUnregisteredWslDistro(distro, () =>
-      readWslDistroRegistrationsShared(undefined, undefined, 0)
-    )
+    const [{ confirmUnregisteredWslDistro }, { readWslDistroRegistrations }] = await Promise.all([
+      import('../../wsl/discovery/wsl-distro-registration-check'),
+      import('../../wsl/discovery/wsl-distro-registry-id')
+    ])
+    // Reads now, because the distro may be registered again since the last shared read. Not shared:
+    // background scans would reuse this answer after a re-import and start the stopped distro.
+    return confirmUnregisteredWslDistro(distro, readWslDistroRegistrations)
   })
 }
