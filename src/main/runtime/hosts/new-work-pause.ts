@@ -2,6 +2,7 @@ import { structuredAgentSessionIdFromTabId } from '#shared/agent-session/view/st
 import { onceDueAt } from '#shared/automation-once'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { MAX_AUTOMATION_PRECHECK_TIMEOUT_SECONDS } from '#shared/automations/launch/automation-precheck'
+import { scheduledStartRetryDue } from '#shared/automations/scheduling/automation-start-retry'
 import { errorMessage } from '#shared/errors/error-message'
 import {
   NEW_WORK_PAUSED_REASON,
@@ -204,11 +205,15 @@ async function runHeldAutomations(runtime: OrcaRuntimeService, since: number): P
   const describe = (run: AutomationRun): string[] => {
     const name = `Automation "${names.get(run.automationId) ?? run.title}"`
     const due = `due ${clock(run.scheduledFor)}`
-    const lastAt = run.lastOccurrenceAt ?? run.createdAt
-    if (run.error === NEW_WORK_PAUSED_REASON && lastAt >= heldSince) {
-      if (run.trigger === 'scheduled') {
-        return [`${name}: held at its start, ${due}. It is tried again within its Grace.`]
-      }
+    if (run.error === NEW_WORK_PAUSED_REASON && run.trigger === 'scheduled') {
+      const runs = store.listAutomationRuns(run.automationId)
+      const isLatest = runs.find(({ trigger }) => trigger === 'scheduled')?.id === run.id
+      // An earlier pause can have held it, and it can have run since.
+      return run.createdAt >= heldSince && isLatest && scheduledStartRetryDue(runs, Infinity)
+        ? [`${name}: held at its start, ${due}. It is tried again if its Grace allows.`]
+        : []
+    }
+    if (run.error === NEW_WORK_PAUSED_REASON && (run.lastOccurrenceAt ?? run.createdAt) >= since) {
       return [
         `${name}: ${run.occurrenceCount ?? 1} event(s) skipped. Its history can rerun the latest.`
       ]
