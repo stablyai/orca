@@ -79,10 +79,10 @@ it('ends on the inner files read after the last equal parent status', async () =
   expect(result.current.submoduleStatusByKey[KEY]).toBe(loaded)
   readSubmodule.mockRejectedValueOnce(new Error('timed out'))
   await acceptParentStatus('wt')
-  expect(result.current.submoduleStatusByKey[KEY]).toMatchObject({
-    entries: inner('src/a.ts', 'src/b.ts').entries,
-    error: 'timed out'
-  })
+  expect(result.current.submoduleStatusByKey[KEY]).toBe(loaded)
+  readSubmodule.mockResolvedValueOnce({ ...inner('src/a.ts'), readError: 'fatal: bad index' })
+  await acceptParentStatus('wt')
+  expect(result.current.submoduleStatusByKey[KEY]).toBe(loaded)
 
   const reads = readSubmodule.mock.calls.length
   await acceptParentStatus('other')

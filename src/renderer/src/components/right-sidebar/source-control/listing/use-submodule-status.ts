@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { requireGitOwnerTarget } from '../sync/worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  GitStatusEntry,
-  GitStatusResult
-} from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import {
   sourceControlConnectionId,
@@ -47,24 +44,11 @@ function isSameSubmoduleStatus(
 ): boolean {
   if (previous.status === 'loaded' && next.status === 'loaded') {
     return (
-      previous.error === next.error &&
       previous.didHitLimit === next.didHitLimit &&
       areGitStatusEntriesEqual(previous.entries, next.entries)
     )
   }
   return previous.status === 'error' && next.status === 'error' && previous.error === next.error
-}
-
-/** Show the rows a failed read still returned, else `previous`, beside its error. Omit `previous` when the working rows were read. */
-function failedSubmoduleStatus(
-  previous: SubmoduleStatusState | undefined,
-  result: Pick<GitStatusResult, 'entries' | 'didHitLimit'>,
-  error: string
-): SubmoduleStatusState {
-  const shown = result.entries.length === 0 && previous?.status === 'loaded' ? previous : result
-  return shown.entries.length === 0
-    ? { status: 'error', error }
-    : { status: 'loaded', entries: shown.entries, didHitLimit: shown.didHitLimit, error }
 }
 
 /** Load inner status only for expanded submodules so parent polling never recurses. */
@@ -147,18 +131,27 @@ export function useSourceControlSubmoduleStatus(
         )
         const { entries: innerEntries, didHitLimit, readError, submoduleRangeReadError } = result
         const error = readError ?? submoduleRangeReadError
-        settle((previous) =>
-          error === undefined
-            ? { status: 'loaded', entries: innerEntries, didHitLimit }
-            : failedSubmoduleStatus(readError === undefined ? undefined : previous, result, error)
-        )
+        settle((previous) => {
+          // Only a failed working read makes the new rows incomplete.
+          if (
+            readError !== undefined &&
+            previous?.status === 'loaded' &&
+            previous.entries.length > 0
+          ) {
+            return previous
+          }
+          return error !== undefined && innerEntries.length === 0
+            ? { status: 'error', error }
+            : { status: 'loaded', entries: innerEntries, didHitLimit }
+        })
       } catch (error) {
         const message = readGitCommandFailureMessage(error) ?? String(error)
         settle((previous) =>
-          // A poll refused for a stopped WSL distro keeps the children already shown.
-          previous?.status === 'loaded' && isWslDistroNotRunningRefusal(error)
+          // A poll refused for a stopped WSL distro also keeps an empty list.
+          previous?.status === 'loaded' &&
+          (previous.entries.length > 0 || isWslDistroNotRunningRefusal(error))
             ? previous
-            : failedSubmoduleStatus(previous, { entries: [] }, message)
+            : { status: 'error', error: message }
         )
       }
     },
