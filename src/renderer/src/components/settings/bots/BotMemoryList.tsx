@@ -121,10 +121,16 @@ export function BotMemoryList({
   const noWords = t('settings.bots.memoryNoFact', 'Add some words first.')
   const editError = useFieldError(editAttempted && !botMemoryFactHasWords(draft) && noWords)
   const addError = useFieldError(addAttempted && !botMemoryFactHasWords(quickAdd) && noWords)
+  // The fact to open once the save under way is done.
+  const nextFactRef = useRef<BotMemoryFact | null>(null)
   const showEditor = (fact: BotMemoryFact): void => {
     setEditAttempted(false)
     setEditing(fact)
     setDraft(fact.text)
+  }
+  const closeEditor = (): void => {
+    nextFactRef.current = null
+    setEditing(null)
   }
 
   const sendQuickAdd = (): Promise<void> => edits.add(quickAdd.trim())
@@ -139,7 +145,12 @@ export function BotMemoryList({
 
   const sendEdit = (): Promise<void> =>
     edited ? edits.reword(edited.text, draft) : edits.add(draft)
-  const saveEdit = (): Promise<void> => run('edit', sendEdit, () => setEditing(null))
+  const saveEdit = (next: BotMemoryFact | null = null): Promise<void> => {
+    nextFactRef.current = next
+    return run('edit', sendEdit, () =>
+      nextFactRef.current ? showEditor(nextFactRef.current) : setEditing(null)
+    )
+  }
   const submitEdit = (): void => {
     setEditAttempted(true)
     if (editing && !saving && botMemoryFactHasWords(draft)) {
@@ -157,7 +168,9 @@ export function BotMemoryList({
   // Moving on to another fact saves the open edit too, before its editor gives way.
   const openEdit = (fact: BotMemoryFact): void => {
     if (unsavedEdit) {
-      void run('edit', sendEdit, () => showEditor(fact))
+      void saveEdit(fact)
+    } else if (running.includes('edit')) {
+      nextFactRef.current = fact
     } else {
       showEditor(fact)
     }
@@ -198,13 +211,13 @@ export function BotMemoryList({
             submitEdit()
           } else if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
             event.stopPropagation()
-            setEditing(null)
+            closeEditor()
           }
         }}
       />
       {editError.hint}
       <div className="flex justify-end gap-1">
-        <Button type="button" size="xs" variant="ghost" onClick={() => setEditing(null)}>
+        <Button type="button" size="xs" variant="ghost" onClick={closeEditor}>
           {t('settings.bots.cancel', 'Cancel')}
         </Button>
         <Button type="button" size="xs" disabled={saving} onClick={() => submitEdit()}>
