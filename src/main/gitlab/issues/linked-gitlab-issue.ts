@@ -76,7 +76,7 @@ export async function isLinkedGitLabIssueInOriginProject(
     // It reports a timed-out read as no project, so throw on that first: it must not count as origin.
     await assertRemoteUrlReadable({ repoPath, connectionId, ...localGitOptions }, 'upstream')
     const upstream = await resolveRemote('upstream')
-    target = upstream.project ?? (upstream.settled ? origin : null)
+    target = upstream.settled ? (upstream.project ?? origin) : null
   }
   if (!origin || !target || hasOtherWebPort(target, origin)) {
     return false

@@ -147,6 +147,13 @@ it('leaves {linkedIssue} empty while the upstream project cannot be read', async
   _resetKnownHostsCache()
   failure = '404 Project Not Found'
   expect(await number()).toBe(12)
+
+  // With one server the lookup only guesses its project, which here looks like origin's.
+  _resetKnownHostsCache()
+  failure = '502 Bad Gateway'
+  servers.pop()
+  git('remote', 'set-url', 'origin', 'https://one.acme.dev/group/app.git')
+  expect(await number()).toBeNull()
 })
 
 it('leaves {linkedIssue} empty when reading the upstream remote times out', async () => {
