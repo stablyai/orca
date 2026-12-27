@@ -46,7 +46,7 @@ function createHarness(options: {
     reads: {
       newestTurn: async () => turn,
       pendingSubmissions: async () => Array.from({ length: options.pendingCount ?? 0 }, () => ({})),
-      contextUsage: async () => options.contextUsage
+      optionsContext: async () => ({ contextUsage: options.contextUsage })
     },
     queuedMessages: {
       list: async () => Array.from({ length: options.queuedCount ?? 0 }, () => ({}))

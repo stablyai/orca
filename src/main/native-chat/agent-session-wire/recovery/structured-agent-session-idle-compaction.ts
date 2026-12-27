@@ -111,7 +111,7 @@ export function startStructuredAgentSessionIdleCompaction(
       journal.reads.newestTurn(),
       journal.reads.pendingSubmissions(),
       journal.queuedMessages.list(),
-      journal.reads.contextUsage()
+      journal.reads.optionsContext(true).then((options) => options.contextUsage ?? {})
     ])
     if (
       turn?.turnId !== turnId ||
