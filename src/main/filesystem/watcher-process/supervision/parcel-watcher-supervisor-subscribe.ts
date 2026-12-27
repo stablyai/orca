@@ -13,8 +13,8 @@ import {
   takePendingSubscribe
 } from './parcel-watcher-pending-subscribe'
 import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
-import { isFilesystemDriveRoot } from '../../../../shared/file-watch/filesystem-drive-root'
-import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '../../../../shared/file-watch/runtime-file-watch-limits'
+import { isFilesystemDriveRoot } from '#shared/file-watch/filesystem-drive-root'
+import { RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS } from '#shared/file-watch/runtime-file-watch-limits'
 import { rewriteWatcherEvents, resolveWatcherRootPaths } from '../watcher-event-root-path-rewrite'
 import type {
   HostToWatcherMessage,
@@ -127,6 +127,7 @@ export function subscribeThroughWatcherSupervisor({
   }
   // Watch the resolved directory, then restore caller spelling for desktop/runtime/relay paths; native backends reject or canonicalize aliases.
   const { watchRoot, rewriteEventPath } = resolveWatcherRootPaths(dir)
+  hooks.onWatchRootResolved?.(watchRoot)
   // Shallow and file watches set up in milliseconds and never crawl.
   const crawls = opts.mode !== 'shallow' && opts.mode !== 'file'
   if (crawls && isFilesystemDriveRoot(watchRoot)) {

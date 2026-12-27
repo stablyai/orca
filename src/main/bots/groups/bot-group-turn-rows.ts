@@ -3,6 +3,7 @@ import { quietBotResultText } from '../../../shared/bot-quiet-result'
 import {
   botGroupCompletedText,
   isBotGroupMemberSession,
+  MOVED_GROUP_TURN,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../../shared/bots/groups/bot-group'
@@ -32,6 +33,9 @@ function presentBotGroupPageTurn({ frozenItems, ...turn }: BotGroupTurn): BotGro
       turn.endedAt = end.endedAt
     }
   }
+  if (turn.operationId.endsWith(MOVED_GROUP_TURN)) {
+    turn.operationId = turn.operationId.slice(0, -MOVED_GROUP_TURN.length)
+  }
   if (typeof turn.reply !== 'string') {
     return turn
   }
@@ -45,7 +49,16 @@ export function presentBotGroupPageMessage({
   mailFollowUp: _mailFollowUp,
   ...message
 }: BotGroupMessage): BotGroupMessage {
-  return { ...message, turns: message.turns.map(presentBotGroupPageTurn) }
+  const {
+    rootRequestId: _root,
+    rootSequence: _sequence,
+    parentOperationIds: _parents,
+    ...standing
+  } = message
+  return {
+    ...(message.serves ? standing : message),
+    turns: message.turns.map(presentBotGroupPageTurn)
+  }
 }
 
 /** One turn's journal rows, resolved through the room's stored operation rather than a client sessionId. */

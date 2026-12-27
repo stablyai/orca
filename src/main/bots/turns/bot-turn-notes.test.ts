@@ -8,6 +8,7 @@ import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
+import { botIdleItemsNote } from '../items/bot-idle-items-note'
 import { BotItemsStore } from '../items/bot-items-store'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
 import { botRecentChatsSection } from '../chats/bot-recent-chats'
@@ -158,6 +159,33 @@ async function turnText(
   const plan = await context.plan(sessionId, hi, undefined)
   return plan?.text ?? ''
 }
+
+it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
+  const [item] = items.list({
+    botId: BOT,
+    statuses: ['working'],
+    chatIds: [OWNER_CHAT],
+    limit: 1
+  }).items
+  const reminded = async (saved: string) => {
+    const { idle } = await readBotActiveWork(runtime(), BOT, scope)
+    return botIdleItemsNote(new Map(), OWNER_CHAT, idle ?? [], (chat) => chat, saved) !== null
+  }
+  // As saved by hosts that remembered only the item's newest event.
+  const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
+  const added = savedNow()
+  items.comment(item.uid, 'Still on it', actor)
+  expect(await reminded(added)).toBe(false)
+
+  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
+  items.set(item.uid, { status: 'working' }, actor)
+  expect(await reminded(added)).toBe(true)
+  const again = savedNow()
+  items.comment(item.uid, 'Deployed', actor)
+  expect(await reminded(again)).toBe(false)
+})
 
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {
   const teammate = await turnText(TEAMMATE_CHAT)

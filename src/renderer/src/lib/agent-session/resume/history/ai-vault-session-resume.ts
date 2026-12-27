@@ -21,16 +21,22 @@ import {
   resolveAiVaultSessionWorktreeInfo,
   type AiVaultSessionWorktreeInfo
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import type { AiVaultSessionOwnerWorkspace } from '#shared/ai-vault/session-display/ai-vault-session-worktree-candidates'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
+export type FloatingSessionOwnerWorkspace = Worktree &
+  Pick<AiVaultSessionOwnerWorkspace, 'exactPathOnly'>
+
 export type AiVaultSessionResumeTargetState = Pick<
   AppState,
   'folderWorkspaces' | 'projectGroups' | 'repos' | 'worktreesByRepo'
 > &
-  Partial<Pick<AppState, 'activeRepoId' | 'activeWorktreeId' | 'projects' | 'settings'>>
+  Partial<Pick<AppState, 'activeRepoId' | 'activeWorktreeId' | 'projects' | 'settings'>> & {
+    floatingWorkspace?: FloatingSessionOwnerWorkspace | null
+  }
 
 export type AiVaultSessionResumeState = {
   blocked: boolean
@@ -167,6 +173,9 @@ export function isKnownAiVaultResumeWorkspaceTarget(
 ): boolean {
   if (!workspaceId) {
     return false
+  }
+  if (state.floatingWorkspace?.id === workspaceId) {
+    return true
   }
 
   const workspaceKey = parseWorkspaceKey(workspaceId)

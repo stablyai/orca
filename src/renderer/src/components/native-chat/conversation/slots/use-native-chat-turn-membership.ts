@@ -20,7 +20,7 @@ export type NativeChatTurnRows = {
   /** Each drawn row's turn, by index into `messages`. */
   turnKeys: readonly (string | undefined)[]
   liveTurnKey: string | undefined
-  /** The live turn, when only its tail is loaded (`NativeChatTurnMembership.partialTurnKey`). */
+  /** The turn with only its tail loaded (`NativeChatTurnMembership.partialTurnKey`). */
   partialTurnKey?: string
   unresolvedRowIds?: ReadonlySet<string>
   /** `messages` as of their last change other than a streaming reply's text; scans that read

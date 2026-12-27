@@ -28,7 +28,7 @@ export class BotWorkspaces {
   ) {}
 
   wiredBots(): readonly WiredBot[] {
-    return this.deps.host.store?.getBots?.() ?? []
+    return this.deps.host.store?.getBots() ?? []
   }
 
   placeOf(workspaceId: string, executionHostId: ExecutionHostId): BotWorkspacePlace {
@@ -58,7 +58,7 @@ export class BotWorkspaces {
     if (own) {
       return own
     }
-    const lineage = this.deps.host.store?.getAllWorkspaceLineage?.() ?? {}
+    const lineage = this.deps.host.store?.getAllWorkspaceLineage() ?? {}
     for (const [home, worktreeIds] of worktreesUnderHomes(lineage, [...botByHome.keys()])) {
       if (worktreeIds.has(worktreeId)) {
         return botByHome.get(home) ?? null

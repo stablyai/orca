@@ -37,7 +37,7 @@ export class SurfaceWorkspaceFinder {
       leaves: records.leaves,
       ptysById: records.ptysById,
       mobileSessionTabsByWorktree: this.tabLists,
-      getHostIds: () => defaultWorkspaceSessionHostIds(host.store?.getWorkspaceSessionHostIds?.()),
+      getHostIds: () => defaultWorkspaceSessionHostIds(host.store?.getWorkspaceSessionHostIds()),
       readLayoutPartition: (hostId) => layout.workspaceLayoutReads.readPartition(hostId)
     }
   }
