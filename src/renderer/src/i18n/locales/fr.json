@@ -36246,6 +36246,7 @@
       "keepNew": "Garder le nouveau réglage"
     },
     "pins": {
+      "pinned": "Épinglé",
       "saveFailed": "Impossible d’enregistrer les éléments épinglés sur cet appareil.",
       "removed": "{{name}} désépinglé",
       "position": "{{name}}, {{at}} sur {{count}}"

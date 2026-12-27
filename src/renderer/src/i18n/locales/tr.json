@@ -35120,6 +35120,9 @@
       "usePrevious": "Önceki ayarı kullan",
       "keepNew": "Yeni varsayılanı koru"
     },
+    "pins": {
+      "pinned": "Sabitlendi"
+    },
     "folders": {
       "none": "Klasör yok",
       "invalid": "Geçersiz bot klasörü",

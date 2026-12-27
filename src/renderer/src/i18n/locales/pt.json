@@ -35967,6 +35967,7 @@
       "keepNew": "Manter novo padrão"
     },
     "pins": {
+      "pinned": "Fixado",
       "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",
       "removed": "Fixação de {{name}} removida",
       "position": "{{name}}, {{at}} de {{count}}"

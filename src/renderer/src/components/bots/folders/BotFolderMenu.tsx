@@ -247,7 +247,7 @@ export function BotPinnedMark({ id }: { id: string }) {
   if (!pinned) {
     return null
   }
-  const label = t('auto.components.sidebar.worktree.list.groups.4aeefc5996', 'Pinned')
+  const label = t('bots.pins.pinned', 'Pinned')
   return (
     <span
       role="img"

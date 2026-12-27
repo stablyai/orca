@@ -35566,6 +35566,7 @@
       "keepNew": "保留新預設方式"
     },
     "pins": {
+      "pinned": "已固定",
       "saveFailed": "無法在這台裝置上儲存固定項目。",
       "removed": "已取消固定 {{name}}",
       "position": "{{name}}，第 {{at}} 個，共 {{count}} 個",

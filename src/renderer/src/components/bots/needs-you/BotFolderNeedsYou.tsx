@@ -9,7 +9,7 @@ export function BotFolderNeedsYou({
   count,
   onPress
 }: {
-  /** The folder, or Pinned, for the button's spoken name. */
+  /** The folder's name, for the button's spoken name. */
   name: string
   count: number
   onPress: () => void

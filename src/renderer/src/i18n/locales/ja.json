@@ -35656,6 +35656,7 @@
       "keepNew": "変更後の既定の動作を使う"
     },
     "pins": {
+      "pinned": "ピン留め済み",
       "saveFailed": "このデバイスにピン留めを保存できませんでした。",
       "removed": "{{name}} のピン留めを解除しました",
       "position": "{{name}}、{{count}} 件中 {{at}} 件目"

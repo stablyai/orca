@@ -35677,6 +35677,7 @@
       "defaultStays": "{{name}}의 기본 에이전트는 {{agent}}(으)로 유지됩니다. 변경하려면 홈 채팅에서 전환하세요."
     },
     "pins": {
+      "pinned": "고정됨",
       "saveFailed": "이 기기에 고정 정보를 저장하지 못했습니다.",
       "removed": "{{name}} 고정 해제됨",
       "position": "{{name}}, {{count}}개 중 {{at}}번째",

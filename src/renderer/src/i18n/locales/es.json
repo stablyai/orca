@@ -36246,6 +36246,7 @@
       "keepNew": "Mantener la nueva opción"
     },
     "pins": {
+      "pinned": "Fijado",
       "saveFailed": "No se pudieron guardar los elementos fijados en este dispositivo.",
       "removed": "{{name}} desanclado",
       "position": "{{name}}, {{at}} de {{count}}"

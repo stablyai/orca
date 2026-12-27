@@ -35642,6 +35642,7 @@
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
     },
     "pins": {
+      "pinned": "已置顶",
       "saveFailed": "无法在此设备上保存置顶。",
       "removed": "已取消置顶 {{name}}",
       "position": "{{name}}，第 {{at}} 个，共 {{count}} 个",
