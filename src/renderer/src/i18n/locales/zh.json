@@ -36903,7 +36903,8 @@
       "pathTooLong": "新路径对 Windows 来说过长：{{path}}",
       "targetNotOnDrive": "此项目的新工作区不会创建在 Windows 驱动器上。请先在项目设置中更改文件夹",
       "noFreeFolder": "Orca 找不到可用的文件夹名称",
-      "checkFailed": "Orca 未能完成对它的检查"
+      "checkFailed": "Orca 未能完成对它的检查",
+      "checkFailedGit": "Orca 未能完成对它的检查。Git 的消息：{{detail}}"
     },
     "closeChatsFirst": "请先关闭这些聊天：{{names}}",
     "untitledChat": "未命名聊天",

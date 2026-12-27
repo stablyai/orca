@@ -37589,7 +37589,8 @@
       "pathTooLong": "La nueva ruta sería demasiado larga para Windows: {{path}}.",
       "targetNotOnDrive": "Los espacios de trabajo nuevos de este proyecto no van a una unidad de Windows. Cambia primero la carpeta en la configuración del proyecto.",
       "noFreeFolder": "Orca no encontró ningún nombre de carpeta disponible.",
-      "checkFailed": "Orca no pudo terminar de comprobarlo."
+      "checkFailed": "Orca no pudo terminar de comprobarlo.",
+      "checkFailedGit": "Orca no pudo terminar de comprobarlo. Mensaje de Git: {{detail}}"
     },
     "closeChatsFirst": "Cierra primero estos chats: {{names}}.",
     "untitledChat": "Chat sin título",

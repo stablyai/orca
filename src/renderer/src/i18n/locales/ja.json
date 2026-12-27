@@ -36872,7 +36872,8 @@
       "pathTooLong": "新しいパスは Windows には長すぎます: {{path}}。",
       "targetNotOnDrive": "このプロジェクトの新しいワークスペースは Windows ドライブには作成されません。先にプロジェクト設定でフォルダーを変更してください。",
       "noFreeFolder": "Orca は利用可能なフォルダー名を見つけられませんでした。",
-      "checkFailed": "Orca は確認を完了できませんでした。"
+      "checkFailed": "Orca は確認を完了できませんでした。",
+      "checkFailedGit": "Orca は確認を完了できませんでした。Git のメッセージ: {{detail}}"
     },
     "closeChatsFirst": "先にこれらのチャットを閉じてください: {{names}}。",
     "untitledChat": "無題のチャット",

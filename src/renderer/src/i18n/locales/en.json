@@ -36923,7 +36923,8 @@
       "pathTooLong": "The new path would be too long for Windows: {{path}}.",
       "targetNotOnDrive": "New workspaces of this project don’t go to a Windows drive. Change the folder in project settings first.",
       "noFreeFolder": "Orca found no free folder name for it.",
-      "checkFailed": "Orca couldn’t finish checking it."
+      "checkFailed": "Orca couldn’t finish checking it.",
+      "checkFailedGit": "Orca couldn’t finish checking it. Git’s message: {{detail}}"
     },
     "closeChatsFirst": "Close these chats first: {{names}}.",
     "untitledChat": "Untitled chat",
