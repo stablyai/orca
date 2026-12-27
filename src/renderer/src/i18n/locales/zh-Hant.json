@@ -417,16 +417,6 @@
     "threadsSplit": {
       "resize": "調整討論串區域的高度"
     },
-    "hoverCard": {
-      "pullRequest": "PR {{reference}}",
-      "mergeRequest": "合併請求 {{reference}}",
-      "issue": "議題 {{reference}}",
-      "startedByAutomation": "由自動化啟動",
-      "startedBy": "由 {{name}} 啟動",
-      "madeWithCli": "使用 Orca CLI 建立",
-      "stopPort": "停止",
-      "stopNamedPort": "停止 {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "無法開始刪除",
       "startFailedDetail": "未刪除任何內容。請再試一次。"
@@ -31541,6 +31531,7 @@
       "hideBotWorkspaces": "隱藏 bot 的工作區",
       "hideBotWorkspacesAria": "bot 建立或接手的工作區只列在該 bot 底下，不列在其專案中",
       "madeBy": "由 {{name}} 建立",
+      "botHeader": "Bot",
       "moveToProject": "移至專案",
       "heading": "工作區 · {{total}}"
     },

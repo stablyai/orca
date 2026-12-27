@@ -23,15 +23,42 @@ const LazyWorktreeCardHoverContent = lazyWithRetry(
 )
 
 export function WorktreeCardDetailsHover({
+  workspace,
+  referenceDetails,
+  onManageLinks,
+  issue,
+  linearIssue,
+  jiraIssue,
+  review,
+  comment,
+  automationProvenance,
+  cliProvenance,
+  bot,
   children,
+  branchName,
+  workspaceTitle,
+  identityNotes,
+  renameFrom,
+  identityOrder = 'workspace-first',
+  workspaceTitleRenameDisabled = false,
+  autoNameFailure,
+  detailsAfter,
   openDelay = 250,
   closeDelay = 120,
-  hoverControl,
-  linkedItems = true,
+  onRenameWorkspaceTitle,
   onWorkspaceTitleEditingChange,
-  ...content
+  onEditIssue,
+  onEditComment,
+  onOpenGitHubIssueInOrca,
+  onOpenIssueInBrowser,
+  onOpenLinearIssueInOrca,
+  onOpenReviewInOrca,
+  onUnlinkReview,
+  onOpenAutomation,
+  onOpenAutomationRun,
+  hoverControl,
+  linkedItems = true
 }: WorktreeCardDetailsHoverProps): React.JSX.Element {
-  const { workspace, referenceDetails, issue, linearIssue, jiraIssue, review, comment } = content
   const internalHoverControl = useWorktreeCardDetailsHoverControl()
   const detailsHoverControl = hoverControl ?? internalHoverControl
   const { hoverOpen, contextMenuOpen, handleHoverOpenChange, trackPointer } = detailsHoverControl
@@ -65,6 +92,7 @@ export function WorktreeCardDetailsHover({
     onOpenChange: handleEffectiveHoverOpenChange,
     openDelay
   })
+  const showIdentityHeader = Boolean(branchName || workspaceTitle)
   const attachments = getWorkspaceAttachments(workspace ?? {})
   const linkedItemsFilter =
     linkedItems === 'reviews' || linkedItems === 'tasks' ? linkedItems : undefined
@@ -85,12 +113,21 @@ export function WorktreeCardDetailsHover({
   const hasOpenedHover = useLatchedOpen(effectiveOpen)
 
   if (
-    !content.branchName &&
-    !content.workspaceTitle &&
+    !showIdentityHeader &&
     attachments.length === 0 &&
-    !hasWorktreeCardDetails(content) &&
-    !content.autoNameFailure &&
-    !content.ports?.length
+    !onManageLinks &&
+    !hasWorktreeCardDetails({
+      issue,
+      linearIssue,
+      jiraIssue,
+      review,
+      comment,
+      automationProvenance,
+      cliProvenance,
+      bot
+    }) &&
+    !autoNameFailure &&
+    !detailsAfter
   ) {
     return children
   }
@@ -125,9 +162,38 @@ export function WorktreeCardDetailsHover({
       {hasOpenedHover ? (
         <React.Suspense fallback={null}>
           <LazyWorktreeCardHoverContent
-            {...content}
+            workspace={workspace}
+            referenceDetails={referenceDetails}
+            onManageLinks={onManageLinks}
+            issue={issue}
+            linearIssue={linearIssue}
+            jiraIssue={jiraIssue}
+            review={review}
+            comment={comment}
+            automationProvenance={automationProvenance}
+            cliProvenance={cliProvenance}
+            bot={bot}
+            branchName={branchName}
+            workspaceTitle={workspaceTitle}
+            identityNotes={identityNotes}
+            renameFrom={renameFrom}
+            identityOrder={identityOrder}
+            workspaceTitleRenameDisabled={workspaceTitleRenameDisabled}
+            autoNameFailure={autoNameFailure}
+            detailsAfter={detailsAfter}
+            onRenameWorkspaceTitle={onRenameWorkspaceTitle}
             onWorkspaceTitleEditingChange={handleWorkspaceTitleEditingChange}
+            onEditIssue={onEditIssue}
+            onEditComment={onEditComment}
+            onOpenGitHubIssueInOrca={onOpenGitHubIssueInOrca}
+            onOpenIssueInBrowser={onOpenIssueInBrowser}
+            onOpenLinearIssueInOrca={onOpenLinearIssueInOrca}
+            onOpenReviewInOrca={onOpenReviewInOrca}
+            onUnlinkReview={onUnlinkReview}
+            onOpenAutomation={onOpenAutomation}
+            onOpenAutomationRun={onOpenAutomationRun}
             detailsHoverControl={detailsHoverControl}
+            showIdentityHeader={showIdentityHeader}
             showAttachmentCollection={showAttachmentCollection}
             linkedItemsFilter={linkedItemsFilter}
           />

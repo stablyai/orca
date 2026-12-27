@@ -234,7 +234,9 @@ function chooseFence(text: string, language: string, minLength: number): string 
 
 export const RichMarkdownCodeBlockLowlight = CodeBlock.extend<RichMarkdownCodeBlockOptions>({
   parseMarkdown(token, helpers) {
-    return CodeBlock.config.parseMarkdown?.(normalizeIndentedFenceToken(token), helpers) ?? []
+    return (
+      CodeBlock.config.parseMarkdown?.call(this, normalizeIndentedFenceToken(token), helpers) ?? []
+    )
   },
   renderMarkdown(node, helpers) {
     const language = typeof node.attrs?.language === 'string' ? node.attrs.language : ''
