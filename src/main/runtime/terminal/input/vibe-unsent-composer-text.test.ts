@@ -23,13 +23,16 @@ function frame(rows: string[]): string {
 const runtime = new OrcaRuntimeService(null)
 
 async function show(ptyId: string, screen?: string): Promise<void> {
-  runtime.registerPty(ptyId, 'synthetic-folder')
+  runtime.parts.registry.registerPty(ptyId, 'synthetic-folder')
   runtime.parts.records.ptysById.get(ptyId)!.launchAgent = 'mistral-vibe'
   if (screen !== undefined) {
     runtime.parts.ingestion.onPtyData(ptyId, screen, 1)
     await runtime.parts.screens.headlessTerminals.get(ptyId)!.writeChain
   } else {
-    runtime.synchronizePtyOutputSequenceFromProvider(ptyId, { value: 1, generation: 'continued' })
+    runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(ptyId, {
+      value: 1,
+      generation: 'continued'
+    })
   }
 }
 
@@ -48,9 +51,9 @@ function deliveryHold(ptyId: string) {
 }
 
 const shown: string[] = []
-afterEach(() => {
+afterEach(async () => {
   for (const ptyId of shown.splice(0)) {
-    runtime.onPtyExit(ptyId, 0)
+    await runtime.parts.exits.onPtyExit(ptyId, 0)
   }
 })
 

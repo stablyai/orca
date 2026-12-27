@@ -37,7 +37,6 @@
 1 src/main/browser/bundled-main-file-path.ts
 2 src/main/browser/client-hosts/file-transfers/browser-client-download-relay.ts
 1 src/main/browser/client-hosts/file-transfers/browser-client-upload-staging.ts
-2 src/main/browser/client-hosts/leases/browser-host-client-identity.ts
 1 src/main/browser/cookies/browser-cookie-import-diagnostics.ts
 4 src/main/browser/cookies/chromium/chromium-cookie-snapshot.ts
 1 src/main/browser/cookies/chromium/import-cookies.ts

@@ -212,7 +212,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
       effects
     )
     // The coordinator may end its turn on this receipt; a start that never begins must still reach it.
-    void runtime
+    void runtime.parts.workers
       .reportUnconfirmedWorkerStart(args.dispatchId, {
         readyAt: deliveryStartedAt,
         prompt: deliveredPrompt

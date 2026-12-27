@@ -40,6 +40,7 @@ export async function getWorkItemByProjectRef(
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabWorkItem | null> {
   const authorizedRef = await resolveAuthorizedGlabProjectRef(
+    repoPath,
     projectRef,
     connectionId,
     localGitOptions,
@@ -201,7 +202,7 @@ export async function fetchIssuesAsWorkItems(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         `projects/${encodedProject(projectRef.path)}/issues?page=${page}&per_page=${perPage}&order_by=updated_at&sort=desc${stateParam}${searchParam}`
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
@@ -242,7 +243,9 @@ export async function listTodos(
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...(projectRef ? glabHostnameArgs(projectRef, connectionId) : []),
+        ...(projectRef
+          ? glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions)
+          : []),
         'todos?state=pending&per_page=50'
       ],
       glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)

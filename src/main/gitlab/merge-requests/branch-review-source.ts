@@ -62,6 +62,7 @@ export async function resolveReviewSourceProject(args: {
       project: resolveGitLabRemoteProjectPath(
         { host: args.target.host, path: candidate.path },
         url,
+        args.repoPath,
         args.connectionId,
         args.localGitOptions
       ),

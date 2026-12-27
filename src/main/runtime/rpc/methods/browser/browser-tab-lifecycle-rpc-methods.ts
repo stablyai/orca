@@ -1,4 +1,5 @@
-import { notShared } from '../../core'
+import { notShared, type RpcContext } from '../../core'
+import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { selectsInList } from '../../../../bots/team-share/teammate-rules'
@@ -7,6 +8,22 @@ import {
   BrowserOpenUrlParams,
   BrowserTabCreateParams
 } from '../../../../../shared/rpc-contract/browser/browser-tab-create-params'
+
+function directPhoneHomePage(context: RpcContext): string | undefined {
+  const { caller, callerScope, pairedDeviceId } = context
+  if (
+    callerScope?.kind !== 'mobile' ||
+    callerScope.delegated ||
+    !isHostOwnPhone(context) ||
+    caller?.kind !== 'paired-device' ||
+    caller.agent ||
+    caller.deviceId !== pairedDeviceId ||
+    context.runtime.servesWithoutWindow()
+  ) {
+    return undefined
+  }
+  return context.runtime.clientUi.readBrowserHomePage()
+}
 
 export const BROWSER_TAB_LIFECYCLE_METHODS = [
   defineLayoutWriteMethod({
@@ -17,14 +34,21 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
       teammate: { class: 'scoped', hostWindow: 'clientPlacement' }
     },
     params: BrowserTabCreateParams,
-    handler: async (params, { runtime, caller, pairedDeviceId, clientKind, signal, callerScope }) =>
-      runtime.browserTabCreate(params, {
+    handler: async ({ useHomePage, ...params }, context) => {
+      const { runtime, caller, pairedDeviceId, clientKind, signal, callerScope } = context
+      const homePage =
+        useHomePage && params.url === 'about:blank' && !params.placement
+          ? directPhoneHomePage(context)
+          : undefined
+      const tab = await runtime.browserTabCreate(homePage ? { ...params, url: homePage } : params, {
         ...(pairedDeviceId ? { pairedDeviceId } : {}),
         clientKind,
         ...(pairedDeviceId && isAgentRpcCaller(caller) ? { agent: true as const } : {}),
         signal,
         selectsHostList: selectsInList(callerScope, 'host')
       })
+      return homePage ? { ...tab, homePageUsed: true } : tab
+    }
   }),
   defineLayoutWriteMethod({
     name: 'browser.openUrl',
