@@ -1,5 +1,4 @@
-// The runtime's one bots DB worker: started on first use, released when idle. A crash fails the calls
-// it caught (items' with items_unavailable); the next call starts a new worker. Bot stores reach their SQL only through it.
+// One serialized writer and an optional display reader per runtime, each released when idle.
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -88,8 +87,7 @@ export class BotsDbWorkerClient {
     BotsDbWorkerRequest,
     BotsDbWorkerResponse
   > | null
-  private readonly writerOpenedPaths = new Set<string>()
-  private readonly writerOnlyPaths = new Set<string>()
+  private readonly writerOpenedInodes = new Map<string, string>()
   private readSlackIntentsEnabled?: () => boolean
 
   constructor(
@@ -127,35 +125,40 @@ export class BotsDbWorkerClient {
       args,
       ...(typeof slackIntentsEnabled === 'boolean' ? { slackIntentsEnabled } : {})
     })
-    const useReadQueue =
-      this.readQueue !== null &&
-      store === 'items' &&
-      path !== ':memory:' &&
-      !this.writerOnlyPaths.has(path) &&
-      isBotItemsReadOnlyOp(op)
+    const inodeKey =
+      store === 'items' && isBotItemsReadOnlyOp(op) ? this.writerOpenedInodes.get(path) : undefined
     let response: BotsDbWorkerResponse | undefined
     try {
-      if (useReadQueue) {
-        const writerHadOpened = this.writerOpenedPaths.has(path)
-        const readResponse = await this.readQueue.dispatch(
-          buildRequest,
-          this.timeoutMs,
-          signal,
-          undefined,
-          true
-        )
-        if (!readResponse.ok && readResponse.fallbackToWriter) {
-          if (writerHadOpened) {
-            this.writerOnlyPaths.add(path)
+      if (this.readQueue && inodeKey) {
+        try {
+          const read = await this.readQueue.dispatch(
+            (id) => ({ ...buildRequest(id), inodeKey }),
+            this.timeoutMs,
+            signal,
+            undefined,
+            true
+          )
+          if (
+            this.writerOpenedInodes.get(path) === inodeKey &&
+            (read.ok || (!read.fallbackToWriter && read.code))
+          ) {
+            response = read
           }
-        } else {
-          response = readResponse
+        } catch (error) {
+          if (signal?.aborted) {
+            throw error
+          }
+          // A failed reader is optional. Retry once in write order.
         }
       }
       if (!response) {
         response = await this.queue.dispatch(buildRequest, this.timeoutMs, signal, undefined, true)
-        if (response.ok && store === 'items' && path !== ':memory:') {
-          this.writerOpenedPaths.add(path)
+        if (store === 'items' && response.ok) {
+          if (response.inodeKey) {
+            this.writerOpenedInodes.set(path, response.inodeKey)
+          } else {
+            this.writerOpenedInodes.delete(path)
+          }
         }
       }
     } catch (error) {
@@ -171,7 +174,7 @@ export class BotsDbWorkerClient {
     }
     if (response.ok) {
       if (response.pendingWaitingAsks?.length && !this.queue.isBusy) {
-        this.scheduleKeepWaitingAsks(path, response.pendingWaitingAsks)
+        this.scheduleKeepWaitingAsks(path, inodeKey, response.pendingWaitingAsks)
       }
       return response.value
     }
@@ -184,7 +187,11 @@ export class BotsDbWorkerClient {
     throw new Error(response.error)
   }
 
-  private scheduleKeepWaitingAsks(path: string, pending: readonly PendingWaitingAsk[]): void {
+  private scheduleKeepWaitingAsks(
+    path: string,
+    inodeKey: string | undefined,
+    pending: readonly PendingWaitingAsk[]
+  ): void {
     if (this.queue.isBusy || pending.length === 0) {
       return
     }
@@ -194,6 +201,7 @@ export class BotsDbWorkerClient {
           id,
           store: 'items',
           path,
+          inodeKey,
           op: BOTS_DB_KEEP_WAITING_ASKS_OP,
           args: [pending]
         }),

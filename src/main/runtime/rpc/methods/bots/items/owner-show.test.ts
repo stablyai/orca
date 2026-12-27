@@ -71,14 +71,18 @@ function makeHost(store: BotItemsStore): BotItemsHost {
   })
 }
 
-async function callOwnerShow(host: BotItemsHost, rawParams: Record<string, unknown>) {
+async function callOwnerShow(
+  host: BotItemsHost,
+  rawParams: Record<string, unknown>,
+  getOrchestrationDb = () => null
+) {
   const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.show')!
   const params = method.params.parse(rawParams)
   const context = {
     runtime: {
       bots: { assertEnabled: () => {}, list: () => [BOT] },
       botItems: host,
-      getOrchestrationDb: () => null
+      getOrchestrationDb
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handler reads only these context fields.
@@ -86,6 +90,16 @@ async function callOwnerShow(host: BotItemsHost, rawParams: Record<string, unkno
 }
 
 describe('bots.items.owner.show', () => {
+  it('returns detail when optional mail acquisition throws', async () => {
+    const store = openStore()
+    const { uid } = seedItem(store)
+    store.ownerComment(uid, 'Still there?', { kind: 'owner' })
+    const result = await callOwnerShow(makeHost(store), { item: uid, botId: 'bot-1' }, () => {
+      throw new Error('closed')
+    })
+    expect(result).toMatchObject({ item: { uid } })
+  })
+
   it('runs ownerShowRows in one transaction, skips redundant recent query on newest page, and enforces owner scope', () => {
     const store = openStore()
     const { uid } = seedItem(store, 4)

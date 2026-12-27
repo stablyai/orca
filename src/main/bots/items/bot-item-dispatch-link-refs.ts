@@ -136,17 +136,11 @@ export function trackDispatchLinks(
     // Per item too, for Activity mark prunes: a write to one bot's items leaves a read of another's standing.
     writes?.sent(op, args)
     if (behavior !== 'neutral') {
-      // Earlier writes precede a writer-queue read; bumping again on settle invalidates WAL reads that raced an in-flight write.
+      // Earlier writes precede a cleanup read in the worker queue. Later writes invalidate its reply.
       writes?.bump()
       if (behavior !== 'write') {
         // Record before awaiting so a concurrent flush sees the ref; a rejected write costs one indexed `linksTo`.
         recordDispatchRefs(extractAddedDispatchRefs(behavior, args))
-      }
-      try {
-        return await run()
-      } finally {
-        writes?.sent(op, args)
-        writes?.bump()
       }
     }
     return run()

@@ -14,6 +14,7 @@ export type BotsDbWorkerRequest = {
   store: BotsDbStoreName
   /** The store's file: one per profile. */
   path: string
+  inodeKey?: string
   op: string
   args: unknown[]
   /** Live host toggle for Slack item-question intents on items calls. */
@@ -25,6 +26,7 @@ export type BotsDbWorkerResponse =
       id: number
       ok: true
       value: unknown
+      inodeKey?: string
       pendingWaitingAsks?: readonly PendingWaitingAsk[]
     }
   | { id: number; ok: false; fallbackToWriter: true }

@@ -92,7 +92,12 @@ const SHOW = defineMethod({
         viewer: itemsViewerOf(context),
         eventsOnly
       },
-      { orchestrationDb: context.runtime.getOrchestrationDb() }
+      {
+        orchestrationDb: () => {
+          const path = context.runtime.parts?.orchestration?.orchestrationDbPath()
+          return path && path !== ':memory:' ? path : context.runtime.getOrchestrationDb()
+        }
+      }
     )
     assertItemsOfBot(params.botId, [record])
     const page = newest ? events.slice(-limit) : events.slice(0, limit)

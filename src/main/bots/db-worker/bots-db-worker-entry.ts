@@ -1,5 +1,6 @@
 // The bots DB worker: every bot SQLite store's SQL runs here, off the runtime's thread. One request
 // at a time (the client serializes them), each answered by one store call.
+import { statSync } from 'node:fs'
 import { parentPort, workerData } from 'node:worker_threads'
 import { BotItemError } from '../items/bot-item-error'
 import { callBotItemsOp, isBotItemsOp, isBotItemsReadOnlyOp } from '../items/bot-items-ops'
@@ -35,6 +36,8 @@ const workerReadOnly =
 
 /** A store the worker opened: runs one named call, or answers that it has no such call. */
 type OpenStore = {
+  inodeKey?: string
+  readerReady?: boolean
   call: (op: string, args: readonly unknown[]) => { found: boolean; value?: unknown }
   setSlackIntentsEnabled?: (enabled: boolean) => void
   takePendingWaitingAsks?: () => PendingWaitingAsk[]
@@ -47,6 +50,7 @@ type OpenStore = {
 function openItems(path: string, slackIntentsEnabled?: boolean): OpenStore {
   const store = BotItemsStore.open(path, { slackIntentsEnabled })
   return {
+    readerReady: store.readerReady,
     call: (op, args) => {
       if (op === BOTS_DB_KEEP_WAITING_ASKS_OP) {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: internal op carries PendingWaitingAsk[] produced by the WAL reader worker.
@@ -118,28 +122,48 @@ const STORES: Record<BotsDbStoreName, (path: string, slackIntentsEnabled?: boole
 
 const opened = new Map<string, OpenStore>()
 
-function storeFor(name: BotsDbStoreName, path: string, slackIntentsEnabled?: boolean): OpenStore {
-  const key = `rw\0${name}\0${path}`
-  let store = opened.get(key)
-  if (!store) {
-    store = STORES[name](path, slackIntentsEnabled)
-    opened.set(key, store)
-  }
-  return store
+function fileKey(path: string): string | undefined {
+  const stat = statSync(path, { bigint: true, throwIfNoEntry: false })
+  return stat && `${stat.dev}:${stat.ino}`
 }
 
-function readOnlyItemsStoreFor(path: string, slackIntentsEnabled?: boolean): OpenStore | null {
-  const key = `ro\0items\0${path}`
-  let store = opened.get(key)
-  if (!store) {
-    const next = openItemsReadOnly(path, slackIntentsEnabled)
-    if (!next) {
-      return null
-    }
-    store = next
-    opened.set(key, store)
+function storeFor(request: BotsDbWorkerRequest, readOnly: boolean): OpenStore | null {
+  const { store: name, path, slackIntentsEnabled } = request
+  const key = `${readOnly ? 'ro' : 'rw'}\0${name}\0${path}`
+  const file = name === 'items' && path !== ':memory:'
+  const inodeKey = file ? fileKey(path) : undefined
+  const store = opened.get(key)
+  if (store && store.inodeKey !== inodeKey) {
+    dropOpenedStore(key)
   }
-  return store
+  if (
+    (readOnly || request.op === BOTS_DB_KEEP_WAITING_ASKS_OP) &&
+    (!inodeKey || inodeKey !== request.inodeKey)
+  ) {
+    return null
+  }
+  if (store && store.inodeKey === inodeKey) {
+    return store
+  }
+  const next = readOnly
+    ? openItemsReadOnly(path, slackIntentsEnabled)
+    : STORES[name](path, slackIntentsEnabled)
+  if (!next) {
+    return null
+  }
+  if (file) {
+    try {
+      next.inodeKey = fileKey(path)
+      if (!next.inodeKey || (inodeKey && next.inodeKey !== inodeKey)) {
+        throw new Error('Items file changed while opening')
+      }
+    } catch (error) {
+      next.dispose()
+      throw error
+    }
+  }
+  opened.set(key, next)
+  return next
 }
 
 function dropOpenedStore(key: string): void {
@@ -168,7 +192,7 @@ export function handleBotsDbRequest(
     const key = `ro\0items\0${request.path}`
     let store: OpenStore | null = null
     try {
-      store = readOnlyItemsStoreFor(request.path, request.slackIntentsEnabled)
+      store = storeFor(request, true)
       if (!store) {
         return { id: request.id, ok: false, fallbackToWriter: true }
       }
@@ -206,7 +230,10 @@ export function handleBotsDbRequest(
     if (!Object.hasOwn(STORES, request.store)) {
       throw new Error(`The bots DB worker has no ${request.store} store.`)
     }
-    const store = storeFor(request.store, request.path, request.slackIntentsEnabled)
+    const store = storeFor(request, false)
+    if (!store) {
+      return { id: request.id, ok: true, value: undefined }
+    }
     if (request.store === 'items' && typeof request.slackIntentsEnabled === 'boolean') {
       store.setSlackIntentsEnabled?.(request.slackIntentsEnabled)
     }
@@ -221,7 +248,12 @@ export function handleBotsDbRequest(
         // Best-effort retention pruning; retry when next due.
       }
     }
-    return { id: request.id, ok: true, value: result.value }
+    return {
+      id: request.id,
+      ok: true,
+      value: result.value,
+      ...(store.readerReady && store.inodeKey ? { inodeKey: store.inodeKey } : {})
+    }
   } catch (error) {
     if (error instanceof BotItemError) {
       return { id: request.id, ok: false, error: error.message, code: error.code, data: error.data }

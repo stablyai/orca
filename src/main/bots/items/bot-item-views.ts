@@ -21,13 +21,12 @@ export type BotItemViewDeps = {
   join: BotItemLinkJoin
   bots: () => readonly Bot[]
   owningChat: (item: Pick<BotItemRecord, 'chatId' | 'ownerBotId' | 'source'>) => BotItem['chat']
-  orchestrationDb?: () => OrchestrationDb | null
 }
 
 export type OwnerShowBotItemOptions = {
-  orchestrationDb?: OrchestrationDb | null
+  orchestrationDb: () => string | OrchestrationDb | null
   commentMailDeadlineMs?: number
-  orchestrationReader?: Pick<OrchestrationReaderClient, 'read'>
+  orchestrationReader?: Pick<OrchestrationReaderClient, 'readFile'>
 }
 
 export async function botItemViewsFromRows(
@@ -122,10 +121,6 @@ export async function ownerShowBotItem(
     return { record, item: null, events: events.map(eventViewOf), recent: [] }
   }
   const recentViews = recent.map(eventViewOf)
-  const orchestrationDb =
-    options && 'orchestrationDb' in options
-      ? (options.orchestrationDb ?? null)
-      : (deps.orchestrationDb?.() ?? null)
   let workersTimedOut = false
   const [[view], commentMail] = await Promise.all([
     botItemViewsFromRows(deps, [record], rows, false, false, {
@@ -136,7 +131,7 @@ export async function ownerShowBotItem(
     }),
     readBotItemCommentMail(
       recentViews,
-      orchestrationDb,
+      options?.orchestrationDb,
       options?.commentMailDeadlineMs,
       options?.orchestrationReader
     )

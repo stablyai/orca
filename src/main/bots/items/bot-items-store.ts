@@ -8,6 +8,7 @@ import {
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
 import {
+  registerWaitingAskReader,
   hasKeptWaitingAsks,
   keepWaitingAsksQuietly,
   type PendingWaitingAsk
@@ -45,50 +46,45 @@ export class BotItemsStore {
   private readonly prWatches: BotPrWatchTables
   private readonly slackIntents: BotItemSlackIntentQueue
 
+  private readonly readerAsks?: Map<string, PendingWaitingAsk>
+
   constructor(
     private readonly db: SyncDatabase,
     /** A newer Orca changed this file in a way this one can't follow, or a WAL reader handle: reads only. */
     readonly readOnly: boolean,
     private readonly canMutateSchema = !readOnly,
     slackIntentsEnabled = BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED,
-    schemaReadOnly = readOnly
+    readonly readerReady = false
   ) {
+    if (readOnly && canMutateSchema) {
+      this.readerAsks = registerWaitingAskReader(db)
+    }
     const tables = new BotItemsTables(db, canMutateSchema)
-    const transactions = new BotItemTransactions(
-      db,
-      readOnly,
-      (actionId) => this.slackIntents.planForAction(actionId),
-      schemaReadOnly
+    const transactions = new BotItemTransactions(db, readOnly, (actionId) =>
+      this.slackIntents.planForAction(actionId)
     )
     const steps = new BotItemSteps(db, tables, transactions)
     this.tables = tables
     this.transactions = transactions
-    this.reads = new BotItemsReads(
-      db,
-      readOnly,
-      canMutateSchema,
-      tables,
-      transactions,
-      schemaReadOnly
-    )
+    this.reads = new BotItemsReads(db, readOnly, canMutateSchema, tables, transactions)
     this.edits = new BotItemsEdits(db, tables, transactions, steps)
     this.writes = new BotItemsWrites(db, tables, transactions, steps)
     this.orcaWrites = new BotItemOrcaWrites(db, readOnly, tables, this.reads, transactions, steps)
     this.ownerWrites = new BotItemsOwner(db, tables, transactions, steps)
     this.mail = new BotItemMailOutbox(db, canMutateSchema, tables, transactions)
-    this.needsYouCounts = new BotItemNeedsYouCounts(db, readOnly)
+    this.needsYouCounts = new BotItemNeedsYouCounts(db)
     this.prWatches = new BotPrWatchTables(db, readOnly, (write) => transactions.run(write))
     this.slackIntents = new BotItemSlackIntentQueue(db, readOnly, slackIntentsEnabled, transactions)
   }
 
   static open(path: string, options?: { slackIntentsEnabled?: boolean }): BotItemsStore {
-    const { db, access } = openBotItemsFile(path)
+    const { db, access, readerReady } = openBotItemsFile(path)
     return new BotItemsStore(
       db,
       access === 'read-only',
       access === 'current',
       options?.slackIntentsEnabled,
-      access === 'read-only'
+      readerReady
     )
   }
 
@@ -101,11 +97,13 @@ export class BotItemsStore {
     if (opened.fallbackToWriter) {
       return null
     }
-    return new BotItemsStore(opened.db, true, false, options?.slackIntentsEnabled, false)
+    return new BotItemsStore(opened.db, true, true, options?.slackIntentsEnabled)
   }
 
   takePendingWaitingAsks(): PendingWaitingAsk[] {
-    return this.transactions.takePendingWaitingAsks()
+    const pending = Array.from(this.readerAsks?.values() ?? [])
+    this.readerAsks?.clear()
+    return pending
   }
 
   keepWaitingAsks(entries: readonly PendingWaitingAsk[]): void {

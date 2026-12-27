@@ -2,7 +2,7 @@
 // worker queue, and synchronous botItemCommentMail queries against orchestration.db blocked orcad's
 // main event loop. This contract enforces WAL read/write isolation, fallback safety, item_waiting_asks
 // cache preservation (#59909), and off-thread fail-open comment-mail lookups at N and 10N scale.
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setImmediate as nextLoopTurn } from 'node:timers/promises'
@@ -23,6 +23,9 @@ import { readBotItemCommentMail } from '../items/bot-item-comment-mail'
 import { OWNER_DETAIL_DEADLINE_MS } from '../items/bot-items-link-join-deadline'
 import type { BotItemBotActor, BotItemOwnerActor } from '../items/bot-items-input'
 import { BOT_ITEMS_MIGRATIONS } from '../items/bot-items-schema'
+import { trackDispatchLinks } from '../items/bot-item-dispatch-link-refs'
+import { BOT_ITEMS_OWNER_METHODS } from '../../runtime/rpc/methods/bots/items/owner-methods'
+import type { RpcContext } from '../../runtime/rpc/core'
 import { BotItemsStore } from '../items/bot-items-store'
 import { BotsDbWorkerClient } from './bots-db-worker-client'
 import { closeBotsDbStores, handleBotsDbRequest } from './bots-db-worker-entry'
@@ -55,7 +58,6 @@ const itemInput = (title: string, links: { kind: 'dispatch'; ref: string }[] = [
 
 function makeShowFixture(
   itemsStore: BotItemsStore,
-  orchDb: OrchestrationDb,
   readLinkedWorkers: () => Promise<Map<string, unknown>> = async () => new Map()
 ) {
   const joinStub: unknown = {
@@ -67,8 +69,7 @@ function makeShowFixture(
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerShowBotItem calls only these three join methods.
     join: joinStub as BotItemViewDeps['join'],
     bots: () => [],
-    owningChat: () => ({ id: 'chat-1', kind: 'home', title: 'Home Chat' }),
-    orchestrationDb: () => orchDb
+    owningChat: () => ({ id: 'chat-1', kind: 'home', title: 'Home Chat' })
   }
   const storeStub: unknown = {
     ownerShowRows: async (q: ReturnType<typeof showQuery>) => itemsStore.ownerShowRows(q)
@@ -224,33 +225,145 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     expect(readerControls.spawned).toBe(1)
   })
 
-  it('falls back once to writer on cold, non-WAL, unmigrated, and newer-schema files, and bypasses readQueue for :memory: and custom factories', async () => {
-    // 1. Cold missing file -> falls back once to writer, then subsequent reads hit readQueue.
+  // #87572: close, cleanup and the lifetime Dispatch prefilter must see writes already sent.
+  it('orders guards and the first linked Dispatch load behind a pending add', async () => {
+    const path = join(tempDir('bots-order-'), 'items.sqlite')
+    const { client, setWriterGate } = createSplitClient()
+    const { remote, linkedDispatches } = trackDispatchLinks((around) => client.items(path, around))
+    await remote.newestNumber()
+    const gate = Promise.withResolvers<void>()
+    setWriterGate(gate.promise)
+    const add = remote.add(itemInput('Hold', [{ kind: 'dispatch', ref: 'ctx_C' }]), AGENT)
+    const holds = remote.activeCleanupHolds({ dispatches: ['ctx_C'], prs: [], automations: [] })
+    const chats = remote.openInChats('bot-1', ['chat-1'], 1)
+    const links = linkedDispatches()
+    await remote.list(LIST_WORKING)
+    gate.resolve()
+    await Promise.all([add, links])
+    expect.soft((await holds).dispatches).toEqual(['ctx_C'])
+    expect.soft((await chats).total).toBe(1)
+    expect((await linkedDispatches()).has('ctx_C')).toBe(true)
+  })
+
+  it.each([100, 1000])(
+    'keeps one chat candidate and invalidates only changed badges at %i',
+    async (n) => {
+      const path = join(tempDir('bots-count-'), 'items.sqlite')
+      const seed = BotItemsStore.open(path)
+      for (let i = 1; i < n; i++) {
+        const { uid } = seed.add(itemInput('Closed'), AGENT)
+        seed.close(uid, 'done', 'Done', AGENT)
+      }
+      const { uid } = seed.add(itemInput('Open'), AGENT)
+      seed.dispose()
+      const items = createSplitClient().client.items(path)
+      await items.newestNumber()
+      const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+      const bots = Array.from({ length: n }, (_, i) => `bot-${i + 1}`)
+      const counts = async () => {
+        prepare.mockClear()
+        await items.needsYou(bots, 1234)
+        return prepare.mock.calls.filter(([sql]) =>
+          /MAX\(others_last_event_id\)|MIN\(snoozed_until\)/.test(sql)
+        ).length
+      }
+      await counts()
+      await items.comment(uid, 'Working', AGENT)
+      expect.soft(await counts()).toBe(0)
+      await items.set(uid, { status: 'needs_you', comment: 'Review?' }, AGENT)
+      expect.soft(await counts()).toBe(2)
+      const open = () => items.openInChats('bot-1', ['chat-1'], 1)
+      await open()
+      expect((await open()).total).toBe(1)
+      const db = new SyncDatabase(path)
+      cleanups.push(() => db.close())
+      const source = prepare.mock.calls.some(([sql]) =>
+        sql.includes('AS total FROM open_chat_items')
+      )
+        ? 'open_chat_items'
+        : 'items'
+      expect(
+        db
+          .prepare(
+            `SELECT COUNT(*) AS n FROM ${source} WHERE owner_bot_id='bot-1' AND chat_id='chat-1'`
+          )
+          .get()?.n
+      ).toBe(1)
+      await items.close(uid, 'done', 'Done', AGENT)
+      expect((await open()).total).toBe(0)
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'reopens both handles after moving an open WAL database',
+    async () => {
+      const path = join(tempDir('bots-replace-'), 'items.sqlite')
+      const items = createSplitClient().client.items(path)
+      await items.add(itemInput('Old'), AGENT)
+      await items.list(LIST_WORKING)
+      for (const suffix of ['', '-wal', '-shm']) {
+        renameSync(`${path}${suffix}`, `${path}.old${suffix}`)
+      }
+      BotItemsStore.open(path).dispose()
+      const { uid } = await items.add(itemInput('New'), AGENT)
+      expect((await items.list(LIST_WORKING)).items.map((i) => i.uid)).toEqual([uid])
+    }
+  )
+
+  it('retries on the writer when reader spawn fails', async () => {
+    const writer = inProcessWorker<BotsDbWorkerRequest>((r) => handleBotsDbRequest(r))
+    const client = new BotsDbWorkerClient(writer.factory, undefined, undefined, () => {
+      throw new Error('spawn failed')
+    })
+    cleanups.push(() => client.dispose())
+    const items = client.items(join(tempDir('bots-spawn-'), 'items.sqlite'))
+    const { uid } = await items.add(itemInput('Fallback'), AGENT)
+    expect((await items.list(LIST_WORKING)).items[0]?.uid).toBe(uid)
+  })
+
+  it.each([8, 80])('opens no mail database for %i event pages or a failed lookup', async (n) => {
+    const store = BotItemsStore.open(':memory:')
+    cleanups.push(() => store.dispose())
+    const { uid } = store.add(itemInput('Events'), AGENT)
+    const { deps, remoteStore } = makeShowFixture(store)
+    const method = BOT_ITEMS_OWNER_METHODS.find((m) => m.name === 'bots.items.owner.show')!
+    const getOrchestrationDb = vi.fn(() => null)
+    const runtime = {
+      bots: { assertEnabled: () => {} },
+      getOrchestrationDb,
+      botItems: {
+        ownerShow: (
+          query: ReturnType<typeof showQuery>,
+          options: Parameters<typeof ownerShowBotItem>[3]
+        ) => ownerShowBotItem(deps, remoteStore, query, options)
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: event pages only need item rows and the owner context.
+    const context = { runtime } as unknown as RpcContext
+    const show = (item: string) =>
+      method.handler(method.params.parse({ item, botId: 'bot-1', eventsOnly: true }), context)
+    for (let i = 0; i < n; i++) {
+      await show(uid)
+    }
+    expect.soft(getOrchestrationDb).not.toHaveBeenCalled()
+    getOrchestrationDb.mockClear()
+    await expect(show('999')).rejects.toMatchObject({ code: 'not_found' })
+    expect(getOrchestrationDb).not.toHaveBeenCalled()
+  })
+
+  it('initializes on the writer and only admits current file-backed stores', async () => {
     const coldPath = join(tempDir('bots-wal-cold-'), 'bot-items.sqlite')
     {
       const { client, counts, resetCounts } = createSplitClient()
       const items = client.items(coldPath)
       expect((await items.list(LIST_WORKING)).items).toEqual([])
-      expect(counts()).toEqual({ writerCalls: 1, readerCalls: 1 })
+      expect(counts()).toEqual({ writerCalls: 1, readerCalls: 0 })
 
       resetCounts()
       expect((await items.list(LIST_WORKING)).items).toEqual([])
       expect(counts()).toEqual({ writerCalls: 0, readerCalls: 1 })
-
-      // WAL reader refreshes needsYou via data_version after writer commits and computes nextWaitingCheckBackAt.
-      const { uid } = await items.add(itemInput('WAL cache check'), AGENT, 1_800_000_000_000)
-      await items.set(uid, { status: 'needs_you', comment: 'Review?' }, AGENT, 1_800_000_000_500)
-      expect((await items.needsYou(['bot-1'], 1_800_000_000_500)).counts).toEqual({ 'bot-1': 1 })
-      await items.ownerStatus(
-        { uids: [uid], to: 'waiting', note: 'CI check' },
-        OWNER,
-        1_800_000_001_000
-      )
-      expect((await items.needsYou(['bot-1'], 1_800_000_001_000)).counts).toEqual({})
-      expect(await items.nextWaitingCheckBackAt(['bot-1'])).toBeGreaterThan(1_800_000_001_000)
     }
 
-    // 2. Non-WAL (DELETE mode) & unmigrated (older user_version) -> fall back once to writer, then readQueue succeeds.
     for (const pragma of [
       'PRAGMA journal_mode = DELETE',
       `PRAGMA user_version = ${BOT_ITEMS_MIGRATIONS.length - 1}`
@@ -264,13 +377,12 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       const { client, counts, resetCounts } = createSplitClient()
       const items = client.items(path)
       await items.list(LIST_WORKING)
-      expect(counts()).toEqual({ writerCalls: 1, readerCalls: 1 })
+      expect(counts()).toEqual({ writerCalls: 1, readerCalls: 0 })
       resetCounts()
       await items.list(LIST_WORKING)
       expect(counts()).toEqual({ writerCalls: 0, readerCalls: 1 })
     }
 
-    // 3. Newer-schema file -> falls back cleanly to writer and stops re-probing readQueue.
     const newerPath = join(tempDir('bots-wal-newer-'), 'bot-items.sqlite')
     {
       BotItemsStore.open(newerPath).dispose()
@@ -287,7 +399,6 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       expect(counts()).toEqual({ writerCalls: 1, readerCalls: 0 })
     }
 
-    // 4. :memory: and custom single factory bypass readQueue completely.
     {
       const { client, readerControls } = createSplitClient()
       expect((await client.items(':memory:').list(LIST_WORKING)).items).toEqual([])
@@ -303,7 +414,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
   })
 
   it.each([100, 1_000])(
-    'preserves item_waiting_asks cache hits (0 full-history scans) and non-blocking repair handoff on read-only WAL handles at %i events',
+    'pairs %i events once per miss and repairs the kept row when the writer is free',
     async (eventCount) => {
       const path = join(tempDir('bots-wal-asks-'), 'bot-items.sqlite')
       const seed = BotItemsStore.open(path)
@@ -316,7 +427,8 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
         },
         AGENT
       )
-      const askEventId = botItemEventId(seed.get(uid)!.questionEvent!)
+      const seedAsk = seed.get(uid)!.questionEvent!
+      const askEventId = botItemEventId(seedAsk)
       for (let i = 0; i < eventCount; i += 1) {
         seed.comment(uid, `Update ${i}`, AGENT)
       }
@@ -324,29 +436,55 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
 
       const inspectDb = new SyncDatabase(path)
       cleanups.push(() => inspectDb.close())
-      inspectDb.exec('DELETE FROM item_waiting_asks')
-
-      const { client, writerOps } = createSplitClient()
+      inspectDb.exec('DROP TABLE item_waiting_asks; DROP INDEX idx_active_item_links_pr_nocase')
+      const { client, writerOps, setWriterGate } = createSplitClient()
       const items = client.items(path)
-      expect((await items.ownerShowRows(showQuery(uid))).rows?.waitingAsks[uid]).toBe(askEventId)
-
-      await nextLoopTurn()
+      const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
+      const scans = () =>
+        prepare.mock.calls.filter(
+          ([sql]) => sql.trim() === 'SELECT * FROM item_events WHERE item_uid = ? ORDER BY id'
+        ).length
+      const show = () => items.ownerShowRows(showQuery(uid))
+      await show()
+      await show()
+      await show()
+      expect.soft(scans()).toBe(1)
+      expect
+        .soft(
+          inspectDb
+            .prepare(
+              "SELECT name FROM sqlite_master WHERE name IN ('item_waiting_asks','idx_active_item_links_pr_nocase')"
+            )
+            .all()
+        )
+        .toHaveLength(2)
+      closeBotsDbStores()
+      await items.add(itemInput('Initialize writer'), AGENT)
+      inspectDb.exec('DELETE FROM item_waiting_asks')
+      const gate = Promise.withResolvers<void>()
+      setWriterGate(gate.promise)
+      const write = items.add(itemInput('Unrelated write'), AGENT)
+      prepare.mockClear()
+      const second = await show()
+      await show()
+      const viewed = await items.viewRows([uid], true)
+      expect.soft(scans()).toBe(1)
+      expect
+        .soft(prepare.mock.calls.flat())
+        .not.toContain('SELECT * FROM item_events WHERE item_uid = ? ORDER BY id DESC LIMIT ?')
+      gate.resolve()
+      await write
+      expect((await show()).rows?.waitingAsks[uid]).toBe(askEventId)
       await items.newestNumber()
-      await nextLoopTurn()
       expect(writerOps).toContain(BOTS_DB_KEEP_WAITING_ASKS_OP)
       expect(
-        inspectDb.prepare('SELECT ask FROM item_waiting_asks WHERE item_uid = ?').all(uid)
-      ).toHaveLength(1)
-
-      const prepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
-      const second = await items.ownerShowRows(showQuery(uid))
-      const viewed = await items.viewRows([uid], true)
-      const fullHistoryScans = prepare.mock.calls.filter(
-        ([sql]) => String(sql).trim() === 'SELECT * FROM item_events WHERE item_uid = ? ORDER BY id'
-      ).length
-      prepare.mockRestore()
-
-      expect(fullHistoryScans).toBe(0)
+        inspectDb.prepare('SELECT ask FROM item_waiting_asks WHERE item_uid = ?').get(uid)?.ask
+      ).toBe(seedAsk)
+      await items.comment(uid, 'Update after repair', AGENT)
+      expect((await show()).rows?.waitingAsks[uid]).toBe(askEventId)
+      expect(scans()).toBe(1)
+      await items.ownerComment(uid, 'Answered', OWNER)
+      expect((await show()).rows?.waitingAsks[uid]).toBeFalsy()
       expect(second.rows?.waitingAsks[uid]).toBe(askEventId)
       expect(viewed.waitingAsks[uid]).toBe(askEventId)
     }
@@ -385,12 +523,9 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       const readerClient = new OrchestrationReaderClient(readerWorker.factory)
       cleanups.push(() => readerClient.dispose())
 
-      await readerClient.read(orchDb, 'botItemCommentMail', { messageId: 'nonexistent' })
-      readerRequests = 0
-
       let releaseLinkedWorkers: PromiseWithResolvers<void> | null = null
       let linkedWorkersStarted = false
-      const { deps, remoteStore } = makeShowFixture(itemsStore, orchDb, async () => {
+      const { deps, remoteStore } = makeShowFixture(itemsStore, async () => {
         linkedWorkersStarted = true
         if (releaseLinkedWorkers) {
           await releaseLinkedWorkers.promise
@@ -401,7 +536,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       // 1. Common case (no unanswered owner comment): 0 main-thread calls, 0 reader calls.
       const mainPrepare = vi.spyOn(orchDb.db, 'prepare')
       const noOwner = await ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-        orchestrationDb: orchDb,
+        orchestrationDb: () => join(dir, 'orchestration.db'),
         orchestrationReader: readerClient
       })
       expect(noOwner.commentMail).toBeUndefined()
@@ -416,7 +551,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
 
       const protoPrepare = vi.spyOn(SyncDatabase.prototype, 'prepare')
       const unreadResult = await ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-        orchestrationDb: orchDb,
+        orchestrationDb: () => join(dir, 'orchestration.db'),
         orchestrationReader: readerClient
       })
       const workerSqls = protoPrepare.mock.calls
@@ -443,7 +578,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       mainPrepare.mockClear()
       readerRequests = 0
       const readResult = await ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-        orchestrationDb: orchDb,
+        orchestrationDb: () => join(dir, 'orchestration.db'),
         orchestrationReader: readerClient
       })
       expect(mainPrepare).not.toHaveBeenCalled()
@@ -458,7 +593,7 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
       readerRequests = 0
       releaseLinkedWorkers = Promise.withResolvers<void>()
       const inParallel = ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-        orchestrationDb: orchDb,
+        orchestrationDb: () => join(dir, 'orchestration.db'),
         orchestrationReader: readerClient
       })
       await nextLoopTurn()
@@ -473,16 +608,14 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
   it('fails open to undefined past the 4s optional cap when orchestration.db stalls without failing Activity', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const dir = tempDir('bots-comment-mail-stall-')
-    const orchDb = new OrchestrationDb(join(dir, 'orchestration.db'))
-    cleanups.push(() => orchDb.close())
     const itemsStore = BotItemsStore.open(join(dir, 'bot-items.sqlite'))
     cleanups.push(() => itemsStore.dispose())
     const { uid } = itemsStore.add(itemInput('Stalled mail item'), AGENT)
     itemsStore.ownerComment(uid, 'Still waiting?', OWNER)
 
     let aborted = false
-    const stalledReader: Pick<OrchestrationReaderClient, 'read'> = {
-      read: (_conn, _read, _args, signal) =>
+    const stalledReader: Pick<OrchestrationReaderClient, 'readFile'> = {
+      readFile: (_conn, _read, _args, signal) =>
         new Promise((_resolve, reject) => {
           signal?.addEventListener(
             'abort',
@@ -494,11 +627,11 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
           )
         })
     }
-    const { deps, remoteStore } = makeShowFixture(itemsStore, orchDb)
+    const { deps, remoteStore } = makeShowFixture(itemsStore)
 
     const timersBefore = vi.getTimerCount()
     const shownPromise = ownerShowBotItem(deps, remoteStore, showQuery(uid), {
-      orchestrationDb: orchDb,
+      orchestrationDb: () => join(dir, 'orchestration.db'),
       orchestrationReader: stalledReader
     })
 
@@ -513,15 +646,25 @@ describe('BotsDbWorkerClient WAL reader & off-thread botItemCommentMail contract
     expect(shown.commentMail).toBeUndefined()
     expect(vi.getTimerCount()).toBe(timersBefore)
 
-    const errored = await readBotItemCommentMail(shown.recent, orchDb, OWNER_DETAIL_DEADLINE_MS, {
-      read: () => Promise.reject(new Error('sqlite busy'))
-    })
+    const errored = await readBotItemCommentMail(
+      shown.recent,
+      () => join(dir, 'orchestration.db'),
+      OWNER_DETAIL_DEADLINE_MS,
+      {
+        readFile: () => Promise.reject(new Error('sqlite busy'))
+      }
+    )
     expect(errored).toBeUndefined()
     expect(vi.getTimerCount()).toBe(timersBefore)
 
-    const hit = await readBotItemCommentMail(shown.recent, orchDb, OWNER_DETAIL_DEADLINE_MS, {
-      read: async () => ({ to_handle: 'orca_session_id:chat-1', read: 1 })
-    })
+    const hit = await readBotItemCommentMail(
+      shown.recent,
+      () => join(dir, 'orchestration.db'),
+      OWNER_DETAIL_DEADLINE_MS,
+      {
+        readFile: async () => ({ to_handle: 'orca_session_id:chat-1', read: 1 })
+      }
+    )
     expect(hit).toEqual({
       eventId: botItemEventId(itemsStore.get(uid)!.lastEventId),
       sessionId: 'chat-1',

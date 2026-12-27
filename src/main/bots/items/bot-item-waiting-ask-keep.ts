@@ -206,38 +206,66 @@ function keptRow(db: SyncDatabase, uid: string): SqliteRow | undefined {
   }
 }
 
+// Scope both maps to the reader handle so retiring a file also retires its pairings.
+const readers = new WeakMap<
+  SyncDatabase,
+  {
+    cache: Map<string, PairedWaitingAsk>
+    pending: Map<string, PendingWaitingAsk>
+  }
+>()
+
+export function registerWaitingAskReader(db: SyncDatabase): Map<string, PendingWaitingAsk> {
+  const pending = new Map<string, PendingWaitingAsk>()
+  readers.set(db, { cache: new Map(), pending })
+  return pending
+}
+
 /** The kept ask while no event since it can change it, else paired from all the item's events and kept for
- *  the next open (immediately when `deferTo` is null and `canWriteKept`, or queued onto `deferTo` for a post-commit/writer keep). */
+ *  the next open (immediately when `deferTo` is null, or queued onto `deferTo` for a post-commit keep). */
 export function waitingAskOf(
   db: SyncDatabase,
   uid: string,
-  canReadKept: boolean,
-  deferTo: PendingWaitingAsk[] | null,
-  canWriteKept = canReadKept
+  keeps: boolean,
+  deferTo: PendingWaitingAsk[] | null
 ): number | null {
+  const reader = readers.get(db)
   const save = (paired: PairedWaitingAsk): void => {
-    if (deferTo !== null) {
-      if (canReadKept) {
-        deferTo.push({ uid, paired })
+    if (reader) {
+      reader.cache.set(uid, paired)
+      if (reader.cache.size > 512) {
+        reader.cache.delete(reader.cache.keys().next().value!)
       }
+      reader.pending.set(uid, { uid, paired })
       return
     }
-    if (canWriteKept) {
+    if (!keeps) {
+      return
+    }
+    if (deferTo === null) {
       quietly(db, () => keepWaitingAsk(db, uid, paired))
+    } else {
+      deferTo.push({ uid, paired })
     }
   }
-  const kept = canReadKept ? keptRow(db, uid) : undefined
-  if (kept) {
-    const ask = optionalInteger(kept, 'ask') ?? 0
+  const kept = keeps || reader ? keptRow(db, uid) : undefined
+  const cached = reader?.cache.get(uid)
+  const at = kept ? (optionalInteger(kept, 'at') ?? 0) : 0
+  const newer = cached && cached.at > at ? cached : undefined
+  if (kept || newer) {
+    const ask = newer ? (newer.ask ?? 0) : (optionalInteger(kept!, 'ask') ?? 0)
     const since = db
       .prepare('SELECT * FROM item_events WHERE item_uid = ? AND id > ? ORDER BY id LIMIT ?')
-      .all(uid, optionalInteger(kept, 'at') ?? 0, CHECKED_EVENTS + 1)
+      .all(uid, newer?.at ?? at, CHECKED_EVENTS + 1)
       .map(eventRecordOf)
     const changes = new Set(
       since.map((event) => waitingAskChange(event.kind, event.actor, event.data))
     )
     if (!changes.has('asks') && (ask === 0 || !changes.has('answers'))) {
       if (since.length <= CHECKED_EVENTS) {
+        if (newer) {
+          save({ ask: newer.ask, at: since.at(-1)?.id ?? newer.at })
+        }
         return ask === 0 ? null : ask
       }
       const tip = since.at(-1)?.id ?? 0

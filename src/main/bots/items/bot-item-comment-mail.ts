@@ -32,20 +32,32 @@ function commentMailFromRow(
 /** `recent`: the item's newest events, oldest first. Runs off-thread and fails open past `deadlineMs`. */
 export async function readBotItemCommentMail(
   recent: readonly BotItemEvent[],
-  db: OrchestrationDb | null,
+  resolveDb: (() => string | OrchestrationDb | null) | undefined,
   deadlineMs = OWNER_DETAIL_DEADLINE_MS,
-  reader: Pick<OrchestrationReaderClient, 'read'> = orchestrationReader()
+  reader?: Pick<OrchestrationReaderClient, 'readFile'>
 ): Promise<BotItemCommentMail | undefined> {
   const comment = botItemUnansweredComment(recent)
   const eventId = comment?.id
-  if (!comment || !eventId || !db || deadlineMs <= 0) {
+  if (!comment || !eventId || !resolveDb || deadlineMs <= 0) {
     return undefined
   }
   const messageId = `${BOT_ITEM_MAIL_ID_PREFIX}${eventId}`
   const abort = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const lookup = reader.read(db, 'botItemCommentMail', { messageId }, abort.signal)
+    const db = resolveDb()
+    if (!db) {
+      return undefined
+    }
+    const lookup =
+      typeof db === 'string'
+        ? (reader ?? orchestrationReader()).readFile(
+            db,
+            'botItemCommentMail',
+            { messageId },
+            abort.signal
+          )
+        : orchestrationReader().read(db, 'botItemCommentMail', { messageId }, abort.signal)
     const settled = await new Promise<
       { ok: true; row: { to_handle: string; read: number } | null } | { ok: false }
     >((resolve) => {

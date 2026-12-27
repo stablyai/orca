@@ -18,10 +18,7 @@ export class BotItemNeedsYouCounts {
   private readonly legacyCounts = new Map<string, BotCount>()
   private dataVersion: number | undefined
 
-  constructor(
-    private readonly db: SyncDatabase,
-    private readonly readOnly = false
-  ) {}
+  constructor(private readonly db: SyncDatabase) {}
 
   read(
     botIds: readonly string[],
@@ -64,9 +61,7 @@ export class BotItemNeedsYouCounts {
   private refreshCache(currentBots: ReadonlySet<string>): void {
     const version = Number(this.db.pragma('main.data_version', { simple: true }))
     if (this.dataVersion === undefined) {
-      if (!this.readOnly) {
-        this.watchWrites()
-      }
+      this.watchWrites()
     } else if (this.dataVersion !== version) {
       this.counts.clear()
       this.legacyCounts.clear()

@@ -19,16 +19,13 @@ export class BotItemTransactions {
   private action: number | null = null
   /** Non-null while a write runs: defers waiting-ask keeps until after commit so a keep never fails or blocks it. */
   private pendingAsks: PendingWaitingAsk[] | null = null
-  /** Computed keeps from a WAL read-only connection, handed off to the writer worker off-path. */
-  private readonly deferredReadOnlyAsks = new Map<string, PendingWaitingAsk>()
-  private hasKeptTable: boolean | null = null
+  private keeps: boolean | null = null
 
   constructor(
     private readonly db: SyncDatabase,
     private readonly readOnly: boolean,
     /** Runs inside the transaction right before COMMIT, with the write's first event. */
-    private readonly beforeCommit: (actionId: number | null) => void,
-    private readonly schemaReadOnly = readOnly
+    private readonly beforeCommit: (actionId: number | null) => void
   ) {}
 
   run<T>(write: () => T): T {
@@ -112,15 +109,7 @@ export class BotItemTransactions {
    *  that asks nothing, or a move an answer made): the kept one while the events since it can't have
    *  changed it, else worked out from all its events. */
   waitingAsk(item: Pick<BotItemRecord, 'uid'>): number | null {
-    const canReadKept = this.canReadKeptWaitingAsks()
-    const canWriteKept = !this.readOnly && canReadKept
-    if (this.readOnly && !this.schemaReadOnly) {
-      const pending: PendingWaitingAsk[] = []
-      const ask = waitingAskOf(this.db, item.uid, canReadKept, pending, false)
-      this.recordPendingWaitingAsks(pending)
-      return ask
-    }
-    return waitingAskOf(this.db, item.uid, canReadKept, this.pendingAsks, canWriteKept)
+    return waitingAskOf(this.db, item.uid, this.keepsWaitingAsks(), this.pendingAsks)
   }
 
   /** The waiting ask's questions the owner has not answered yet. */
@@ -129,27 +118,9 @@ export class BotItemTransactions {
     return ask === null ? [] : openQuestionsOf(this.db, item.uid, ask)
   }
 
-  recordPendingWaitingAsks(entries: readonly PendingWaitingAsk[]): void {
-    if (!this.readOnly || this.schemaReadOnly) {
-      return
-    }
-    for (const entry of entries) {
-      this.deferredReadOnlyAsks.set(entry.uid, entry)
-    }
-  }
-
-  takePendingWaitingAsks(): PendingWaitingAsk[] {
-    if (this.deferredReadOnlyAsks.size === 0) {
-      return []
-    }
-    const entries = [...this.deferredReadOnlyAsks.values()]
-    this.deferredReadOnlyAsks.clear()
-    return entries
-  }
-
-  /** This file has the `item_waiting_asks` table; read-only WAL handles still read it. */
-  private canReadKeptWaitingAsks(): boolean {
-    this.hasKeptTable ??= hasKeptWaitingAsks(this.db)
-    return this.hasKeptTable
+  /** This file keeps each item's waiting ask, and this build may write it. */
+  private keepsWaitingAsks(): boolean {
+    this.keeps ??= !this.readOnly && hasKeptWaitingAsks(this.db)
+    return this.keeps
   }
 }

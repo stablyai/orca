@@ -338,8 +338,7 @@ export class BotItemsHost {
     return {
       join: this.join,
       bots: () => this.deps.bots(),
-      owningChat: (item) => this.owningChat(item),
-      orchestrationDb: () => this.deps.workRuntime.getOrchestrationDb()
+      owningChat: (item) => this.owningChat(item)
     }
   }
 
