@@ -19,7 +19,7 @@ function picture(): string {
   return canvas.toDataURL('image/png').split(',')[1]
 }
 
-function message(markdown: string, readable = true) {
+function message(markdown: string, readable = true, imagePart?: string) {
   return defineFixture({
     width: 640,
     setup: () => {
@@ -42,6 +42,7 @@ function message(markdown: string, readable = true) {
           <NativeChatUserMessageBody
             messageId="fixture"
             markdown={markdown}
+            prose={imagePart ? [{ type: 'image-ref', path: imagePart }] : undefined}
             structuredAttachments
             runtimeContext={{
               target: { kind: 'local' },
@@ -64,3 +65,8 @@ export const images = message(
 export const imageAndFile = message(`Compare ${IMAGE} with @"${STORE}/notes.md"`)
 export const imageOnly = message(IMAGE)
 export const unreadable = message(`@"${STORE}/missing.png" what is this?`, false)
+export const mixedSources = message(
+  `@"${STORE}/dropdown.png" compare with ${IMAGE}`,
+  true,
+  `${STORE}/dropdown.png`
+)

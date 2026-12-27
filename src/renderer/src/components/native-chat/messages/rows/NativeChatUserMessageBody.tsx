@@ -1,5 +1,6 @@
 // The words of something the person said in the chat: their prompts, and their comments on items.
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
@@ -14,6 +15,8 @@ const MAX_PATH_LINK_TEXT_LENGTH = 16_000
 
 export function NativeChatUserMessageBody({
   messageId,
+  prose,
+  replyQuote,
   markdown,
   drawnMarkdown,
   structuredAttachments = false,
@@ -22,6 +25,8 @@ export function NativeChatUserMessageBody({
   onRefolded
 }: {
   messageId: string
+  prose?: NativeChatBlock[]
+  replyQuote?: ReactNode
   markdown: string
   /** A Slack message's drawn form; copy and folding keep `markdown`. */
   drawnMarkdown?: string
@@ -33,22 +38,39 @@ export function NativeChatUserMessageBody({
   const content = drawnMarkdown ?? markdown
   // A launch prompt is text only, so its images arrive as `@` paths.
   const drawsImages = structuredAttachments && runtimeContext !== undefined
-  const images = useMemo(
+  const imagePaths = useMemo(
     () =>
       drawsImages
-        ? nativeChatAttachmentPaths(content)
-            .filter(isAgentInlineImagePath)
-            .map((path) => ({ type: 'image-ref' as const, path }))
-        : [],
+        ? new Set(nativeChatAttachmentPaths(content).filter(isAgentInlineImagePath))
+        : undefined,
     [content, drawsImages]
   )
+  // One group keeps the message viewer and annotation numbering shared across both sources.
+  const blocks = useMemo(() => {
+    if (!imagePaths?.size) {
+      return prose
+    }
+    const extra = new Set(imagePaths)
+    for (const block of prose ?? []) {
+      if (block.type === 'image-ref' && block.path) {
+        extra.delete(block.path)
+      }
+    }
+    return [
+      ...(prose ?? []),
+      ...Array.from(extra, (path) => ({ type: 'image-ref' as const, path }))
+    ]
+  }, [imagePaths, prose])
   return (
     <>
-      <NativeChatImageAttachments
-        blocks={images}
-        runtimeContext={runtimeContext}
-        stagedScope={stagedScope}
-      />
+      {blocks?.some((block) => block.type === 'image-ref') ? (
+        <NativeChatImageAttachments
+          blocks={blocks}
+          runtimeContext={runtimeContext}
+          stagedScope={stagedScope}
+        />
+      ) : null}
+      {replyQuote}
       <NativeChatUserMessageFold
         messageId={messageId}
         markdown={markdown}
@@ -58,7 +80,7 @@ export function NativeChatUserMessageBody({
       >
         <NativeChatTextAttachments
           content={content}
-          hidesCard={drawsImages ? isAgentInlineImagePath : undefined}
+          hiddenCardPaths={imagePaths}
           structured={structuredAttachments}
           runtimeContext={runtimeContext}
           stagedScope={stagedScope}
