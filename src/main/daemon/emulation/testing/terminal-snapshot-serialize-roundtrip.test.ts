@@ -62,6 +62,13 @@ async function roundTripStyles(source: string): Promise<Terminal> {
   return replay(addon.serialize())
 }
 
+it('keeps selective erase protection on printed cells without protecting new output', async () => {
+  const restored = await roundTripStyles('\x1b[36m\x1b[1"qA\x1b[0"qB\x1b[1"qC\x1b[0"q')
+  await write(restored, 'D\x1b[?2K')
+  expect(visibleText(restored)[0]).toBe('A C')
+  expect(cellAt(restored, 0, 2).getFgColor()).toBe(6)
+})
+
 describe('SGR intensity round-trip (addon patch)', () => {
   it('restores bold set immediately after dim is cleared (minimized repro)', async () => {
     const restored = await roundTripStyles('\x1b[2mA\x1b[22m\x1b[1mB')
@@ -212,6 +219,30 @@ describe('pending-wrap cursor after replay (STA-16354)', () => {
     await write(restored, '\x1b[?1049l\x1b[4mX')
     expect(cellAt(restored, 0, 0).getUnderlineColor()).toBe(-1)
   })
+
+  it.each(['full', 'frame-only'])(
+    'keeps the shell and alternate screen pens separate across %s replay',
+    async (kind) => {
+      const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+      try {
+        emulator.writeSync('\x1b[1;32;44m>\x1b[?1049h\x1b[0m\x1b[2J\x1b[Hlog\x1b[31m')
+        const { scrollbackAnsi, rehydrateSequences, snapshotAnsi, frameRestoreAnsi } =
+          emulator.getSnapshot()
+        const frame = kind === 'full' ? snapshotAnsi : frameRestoreAnsi
+        const restored = await replay(scrollbackAnsi + rehydrateSequences + (frame ?? ''))
+        await write(restored, '!')
+        expect(cellAt(restored, 0, 3).getFgColor()).toBe(1)
+        expect(cellAt(restored, 1, 0).isBgDefault()).toBe(true)
+        await write(restored, '\x1b[?1049lX')
+        const shell = cellAt(restored, 0, 1)
+        expect(shell.getFgColor()).toBe(2)
+        expect(shell.getBgColor()).toBe(4)
+        expect(shell.isBold()).toBeTruthy()
+      } finally {
+        emulator.dispose()
+      }
+    }
+  )
 
   it('keeps selective erase protection on the saved pen alone', async () => {
     const restored = await replayWithSavedCursor('\x1b[1"q\x1b7\x1b[0"q\x1b[3;1H')
