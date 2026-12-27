@@ -42,6 +42,9 @@ export function mobileNativeChatDraftDestination(scope: string): MobileNativeCha
 export function hasMobileNativeChatDraftDestination(scope: string): boolean {
   return destinations.has(scope)
 }
+export function mobileNativeChatDraftDestinationScopes(): string[] {
+  return [...destinations.keys()]
+}
 export function readMobileNativeChatDraftInputs(scope: string | null): MobileNativeChatDraftInputs {
   return scope ? (drafts.get(scope) ?? empty) : empty
 }

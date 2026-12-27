@@ -17197,7 +17197,6 @@
             "openWorkspaceBeforeResuming": "恢复会话前请先打开一个工作区",
             "agentSessionQueued": "{{value0}} 会话已排队",
             "sessionHistory": "智能体会话历史",
-            "resumePastSessions": "恢复过往会话",
             "refreshSessionHistory": "刷新会话历史",
             "searchSessions": "搜索会话",
             "clearSearch": "清除搜索",
@@ -17263,11 +17262,6 @@
             "yearsAgo": "{{value0}} 年前",
             "latestTurns": "最近轮次",
             "noPreviewAvailable": "没有可用的对话预览",
-            "userRole": "你",
-            "agentRole": "智能体",
-            "toolRole": "工具",
-            "systemRole": "系统",
-            "sessionRole": "会话",
             "worktree": "工作树",
             "conversationNotSaved": "对话未保存",
             "recoverableEmptyOpenLogHint": "打开日志以恢复它们",
@@ -17302,7 +17296,6 @@
             "revealArtifactsFolder": "显示产物文件夹",
             "copySessionId": "复制会话 ID",
             "copyLogPath": "复制日志路径",
-            "messageCount": "{{value0}} 条消息",
             "toggleSessionDetails": "{{value0}} 会话详情",
             "hideDetails": "隐藏详情",
             "showDetails": "显示详情",
@@ -17317,9 +17310,6 @@
             "sessionRole": "会话",
             "jumpToOriginalPane": "跳转到原始窗格",
             "jumpToWorktree": "跳转到工作树",
-            "recoverableBadge": "未保存",
-            "subagentCountSingular": "1 个子智能体",
-            "subagentCountPlural": "{{value0}} 个子智能体",
             "delete": "删除",
             "deleteReasonNonLocalHost": "只能删除此设备上的会话",
             "deleteReasonHostUpdateRequired": "请更新 {{value0}}，以便从这里删除其会话",
@@ -17380,7 +17370,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "子智能体({{value0}})",
-            "messageCount": "{{value0}} 条消息",
             "viewLog": "查看日志"
           },
           "aiVaultSessionLogOpen": {
@@ -27982,7 +27971,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "加载更多匹配项",
-      "indexedHistory": "已索引的历史记录 · 最佳匹配",
       "hostsSkipped": "未搜索：{{value0}}",
       "sortRelevance": "最相关",
       "sortNewest": "最新",
@@ -28078,6 +28066,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} 条消息",
+    "messageCount_other": "{{count}} 条消息",
     "subagents": {
       "loading": "正在加载子智能体…",
       "loadError": "无法加载所有子智能体",

@@ -124,6 +124,7 @@ async function fetchPipelineBridges(
 
 function childPipelineTarget(
   bridge: GitLabRawBridge,
+  repoPath: string,
   parentProjectRef: ProjectRef,
   connectionId: string | null | undefined,
   localGitOptions: LocalGitExecOptions
@@ -145,6 +146,7 @@ function childPipelineTarget(
             path: url.pathname.slice(1, marker).replace(/\/$/, '')
           },
           webUrl,
+          repoPath,
           connectionId,
           localGitOptions
         )
@@ -220,7 +222,7 @@ export async function fetchPipelineJobs(
   const childTargets: { projectRef: ProjectRef; pipelineId: number }[] = []
   const seenChildIds = new Set<number>()
   for (const bridge of bridges) {
-    const target = childPipelineTarget(bridge, projectRef, connectionId, localGitOptions)
+    const target = childPipelineTarget(bridge, repoPath, projectRef, connectionId, localGitOptions)
     if (!target || seenChildIds.has(target.pipelineId)) {
       continue
     }
