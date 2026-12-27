@@ -31,7 +31,7 @@ const isDriveLetterPath = (path: string): boolean => /^[A-Za-z]:[\\/]/.test(path
 export async function planWslDriveUncWorktreeLinks(
   deps: Pick<
     WslDriveProjectRepairDeps,
-    'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder' | 'drivePathOf' | 'isDistroFolder'
+    'runWindowsGit' | 'readWorktreeRecords' | 'checkFolder' | 'drivePathOf' | 'askDistroFolder'
   > & {
     driveRootExists?: WorktreeLinkIo['driveRootExists']
   },

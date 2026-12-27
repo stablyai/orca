@@ -20,7 +20,7 @@ import {
   type WslDriveProjectRepairDeps
 } from './wsl-drive-project-worktree-repair'
 import {
-  isDistroFolder,
+  askDistroFolder,
   readRunningDistroDriveMounts,
   windowsDrivePathOf
 } from './wsl-drive-unc-mounts'
@@ -52,7 +52,7 @@ export function guardedWorktreeLinkPlanDeps(deps: ConvertedWorktreeLinkDeps) {
     runWindowsGit: deps.runWindowsGit,
     readWorktreeRecords: deps.readWorktreeRecords,
     drivePathOf: deps.drivePathOf,
-    isDistroFolder: deps.isDistroFolder,
+    askDistroFolder: deps.askDistroFolder,
     checkFolder: (path: string) =>
       mapped(path) ? Promise.resolve({ state: 'unreadable' as const }) : checkFolder(path),
     driveRootExists: (path: string) =>
@@ -88,7 +88,7 @@ export async function repairWorktreesAsDistroMounts(
       {
         ...deps,
         drivePathOf: (path) => windowsDrivePathOf(path, mounts),
-        isDistroFolder: (...paths) => isDistroFolder(distro, ...paths, mounts)
+        askDistroFolder: (...paths) => askDistroFolder(distro, ...paths, mounts)
       },
       request
     )

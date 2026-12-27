@@ -17,7 +17,7 @@ import {
 } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-drive-links'
 import type { DistroWorktreeMovePlanDeps } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import {
-  isDistroFolder,
+  askDistroFolder,
   linuxPathOf,
   readRunningDistroDriveMounts,
   windowsDrivePathOf
@@ -85,8 +85,8 @@ export function distroWorktreeMovePlanDeps(
     },
     drivePathOf: async (distro, linuxPath) =>
       windowsDrivePathOf(linuxPath, await driveMountsOf(distro)),
-    isDistroFolder: async (distro, linuxPath, drivePath) =>
-      isDistroFolder(distro, linuxPath, drivePath, await driveMountsOf(distro)),
+    askDistroFolder: async (distro, linuxPath, drivePath) =>
+      askDistroFolder(distro, linuxPath, drivePath, await driveMountsOf(distro)),
     linuxPathOf: async (distro, windowsPath) =>
       linuxPathOf(windowsPath, await driveMountsOf(distro)),
     planDriveLinks: async (projectId, moving) => {
@@ -99,7 +99,7 @@ export function distroWorktreeMovePlanDeps(
         {
           ...projectDeps,
           drivePathOf: (path) => windowsDrivePathOf(path, mounts),
-          isDistroFolder: (...paths) => isDistroFolder(distro, ...paths, mounts)
+          askDistroFolder: (...paths) => askDistroFolder(distro, ...paths, mounts)
         },
         projectId,
         moving
