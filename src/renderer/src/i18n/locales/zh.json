@@ -15007,6 +15007,7 @@
           "reassurance": "在 {{host}} 上运行，通过你自己的 SSH 连接访问，你的代码和文件留在原处，只有 Orca 的项目、标签页和终端列表会移到 {{host}}",
           "launchSessionEnded": "启动此主机上 Orca 服务器的 SSH 会话已结束，因此这台 Mac 上的终端可能已失去本地网络访问权限，重启 Orca 服务器即可恢复",
           "behindRolledBack": "运行的 Orca 服务器比此应用旧，上次更新已回滚，请使用“更新服务器”重试",
+          "behindStartFailed": "运行的 Orca 服务器比此应用旧，新版本两次启动失败，请使用“更新服务器”重试",
           "behindNoTemplate": "运行的 Orca 服务器无法由此应用更新，此版本没有适用于此主机的服务器",
           "behindMigrating": "运行 Orca 服务器，它会在项目迁移完成后更新",
           "behindCheckFailed": "运行 Orca 服务器，Orca 无法检查它是否落后于此应用",
@@ -22359,7 +22360,7 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "xhigh": "极高",
+          "xhigh": "Extra high",
           "max": "Max",
           "ultra": "极致",
           "persistent": "持续",
@@ -22419,7 +22420,7 @@
         "optionValueShort": {
           "minimal": "最小",
           "medium": "Med",
-          "xhigh": "极高"
+          "xhigh": "XHigh"
         },
         "sessionAttachmentsFailed": "{{agent}} 聊天无法打开，请在聊天中点击重试，然后重新附加文件",
         "sessionAttachmentsStarting": "{{agent}} 聊天仍在打开中，请等待其打开后再重新附加文件",
@@ -27351,7 +27352,9 @@
       "waitingTitle": "{{project}} 中未保存的文本正在等待 {{host}}",
       "opensWhenBack": "{{host}} 恢复后会自动打开。",
       "openHere": "在此处打开",
-      "openHereFailed": "部分文件无法在此处打开。文本仍会保留。"
+      "openHereFailed": "部分文件无法在此处打开。文本仍会保留。",
+      "keptTitle": "{{workspace}} 目前未列出",
+      "keptUntilListed": "{{files}} 中未保存的文本已保留，重新列出后会恢复。"
     },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
@@ -27747,7 +27750,7 @@
       "medium": "Medium",
       "high": "High",
       "max": "Max",
-      "xhigh": "极高"
+      "xhigh": "Extra High"
     },
     "variables": {
       "basePrompt": "Orca 为此操作内置的提示词，包含 Orca 能安全收集的上下文",
@@ -30746,7 +30749,6 @@
       "wsl1CannotMove": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后再次打开此菜单，查看如何在其主机上使用此项目，或将其从 Orca 中移除。",
       "cannotMoveWhy": "Orca 不再从 Windows 打开 WSL 项目，而此项目目前无法移到 {{distro}} 主机。请查看原因和可行的做法，或将其从 Orca 中移除。你的文件会保留在原处。",
       "triesFailed": "最近几次将项目移到 {{distro}} 主机的尝试均未成功。",
-      "workspaceMoveWhy": "Orca 不再从 Windows 打开 WSL 内的文件夹。要继续使用此工作区，请将其移到 Windows 驱动器：在项目设置的“项目运行时”下选择“使用 Git for Windows”。你也可以在 WSL 终端中打开该文件夹，或将其从 Orca 中移除（文件保留在 WSL 中）",
       "moveToDrive": "移到 Windows 驱动器…"
     },
     "typingLock": {

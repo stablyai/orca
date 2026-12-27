@@ -3,6 +3,7 @@
  * that move and whether or not Orca's own moves are on, and never starts one. Its host is reached
  * only while the distro runs.
  */
+import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorRecord,
@@ -130,7 +131,11 @@ async function settleInDoubtMove(
     refused = await ports.settleMove(distro)
   } catch (error) {
     console.warn('[wsl-move] Could not settle an earlier move:', error)
-    refused = { outcome: 'refused', code: 'wsl_move_host_unavailable' }
+    refused = {
+      outcome: 'refused',
+      code: 'wsl_move_host_unavailable',
+      hostFailure: wslHostFailureReason(error)
+    }
   }
   if (changedUnder(record)) {
     return null

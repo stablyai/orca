@@ -1,5 +1,5 @@
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import { addWslEnvKeys } from '../../../shared/shell/wsl/wsl-env'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import { isTransientGitProbeError, readRemoteUrl } from '../../git/remotes/remote-url-probe'
 import {
   resolveSshRemoteEndpoint,
