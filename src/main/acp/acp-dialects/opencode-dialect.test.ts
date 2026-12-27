@@ -15,6 +15,7 @@ import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { acpStructuredAgentDefinition } from '../session/acp-structured-agent-definitions'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 
 const OPENCODE_LISTED_MODELS: AgentSessionModelOption[] = [
@@ -58,13 +59,12 @@ const OPENCODE_LISTED_MODELS: AgentSessionModelOption[] = [
 const AGENT_SPECS = [
   ['opencode', acpLaunchSpecFor('opencode')!],
   ['opencode2', acpLaunchSpecFor('opencode2')!],
-  ['kilo', KILO_LAUNCH_SPEC],
-  ['mimo-code', MIMO_LAUNCH_SPEC]
+  ['kilo', KILO_LAUNCH_SPEC]
 ] as const
 
 async function readRestingOptions(
-  agent: (typeof AGENT_SPECS)[number][0],
-  spec: (typeof AGENT_SPECS)[number][1],
+  agent: string,
+  spec: AcpLaunchSpec,
   stored: Record<string, string>,
   models: AgentSessionModelOption[] = OPENCODE_LISTED_MODELS
 ) {
@@ -96,6 +96,104 @@ async function readRestingOptions(
     IN_PROCESS_OPTIONS_READER,
     { records: null }
   )
+}
+
+function select(
+  id: string,
+  category: string,
+  currentValue: string,
+  values: readonly string[]
+): SessionConfigOption {
+  return {
+    id,
+    name: id,
+    category,
+    type: 'select',
+    currentValue,
+    options: values.map((value) => ({ value, name: value }))
+  }
+}
+
+type ScriptedServer = {
+  config: () => SessionConfigOption[]
+  set: (configId: string, value: string) => void
+}
+
+/** OpenCode, OpenCode 2 and Kilo: an `effort` option for a running model that has variants. */
+function effortServer(): ScriptedServer {
+  const variants: Record<string, string[]> = {
+    'anthropic/claude-sonnet-4-5': ['low', 'default'],
+    'openai/gpt-5.3-codex': ['low', 'high', 'default'],
+    'openai/no-variants': []
+  }
+  let model = 'anthropic/claude-sonnet-4-5'
+  let effort = 'default'
+  return {
+    config: () => [
+      select('model', 'model', model, Object.keys(variants)),
+      ...(variants[model].length > 0
+        ? [select('effort', 'thought_level', effort, variants[model])]
+        : [])
+    ],
+    set: (configId, value) => {
+      if (configId === 'model') {
+        model = value
+        effort = 'default'
+      } else {
+        effort = value
+      }
+    }
+  }
+}
+
+/** MiMo: each variant is a model row of its own, with no effort option. */
+function variantRowServer(): ScriptedServer {
+  let model = 'anthropic/claude-sonnet-4-5'
+  return {
+    config: () => [
+      select('model', 'model', model, [
+        'anthropic/claude-sonnet-4-5',
+        'openai/gpt-5.3-codex',
+        'openai/gpt-5.3-codex/low',
+        'openai/gpt-5.3-codex/high'
+      ])
+    ],
+    set: (_configId, value) => {
+      model = value
+    }
+  }
+}
+
+async function runRestore(spec: AcpLaunchSpec, server: ScriptedServer, savedModel: string) {
+  const writes: [string, string][] = []
+  const options = new AcpStructuredOptions(spec.dialect)
+  options.adoptSession({ configOptions: server.config() }, 'new')
+  const rawConnection = {
+    exited: false,
+    closed: false,
+    setConfigOption: async (configId: string, value: string) => {
+      writes.push([configId, value])
+      server.set(configId, value)
+      return { configOptions: server.config() }
+    },
+    setModel: async () => ({})
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double for replacement model writes.
+  const connection = rawConnection as unknown as AcpStructuredConnection
+  const rawLaunch = { spec, intendedOptions: { model: savedModel } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel reads only spec, intendedOptions, and resume.
+  const launch = rawLaunch as unknown as AcpStructuredLaunch
+  const restored = await restoreReplacementModel(
+    { launch, connection, options, deps: {}, signal: new AbortController().signal },
+    { record: () => undefined },
+    (key, value) =>
+      applyAcpSessionOption(
+        { spec, connection, options },
+        { key, value },
+        { agent: spec.agent, timeoutMs: 5_000 }
+      )
+  )
+  return { restored, writes }
 }
 
 describe('OPENCODE_ACP_DIALECT listedSelection', () => {
@@ -205,99 +303,54 @@ describe('OPENCODE_ACP_DIALECT listedSelection', () => {
     expect(leadingHash.current.effort).toBeUndefined()
   })
 
-  it('restores a saved model#variant on replacement session open and rejects an unsupported variant', async () => {
-    const spec = acpLaunchSpecFor('opencode')!
-    const makeConfig = (model: string, effort: string): SessionConfigOption[] => [
-      {
-        id: 'model',
-        name: 'Model',
-        category: 'model',
-        type: 'select',
-        currentValue: model,
-        options: [
-          { value: 'anthropic/claude-sonnet-4-5', name: 'Claude Sonnet 4.5' },
-          { value: 'openai/gpt-5.3-codex', name: 'GPT-5.3 Codex' }
-        ]
-      },
-      {
-        id: 'thought_level',
-        name: 'Reasoning effort',
-        category: 'thought_level',
-        type: 'select',
-        currentValue: effort,
-        options:
-          model === 'openai/gpt-5.3-codex'
-            ? [
-                { value: 'default', name: 'Default' },
-                { value: 'low', name: 'Low' },
-                { value: 'high', name: 'High' }
-              ]
-            : [
-                { value: 'default', name: 'Default' },
-                { value: 'low', name: 'Low' }
-              ]
-      }
-    ]
-
-    const runRestore = async (savedModel: string) => {
-      let serverModel = 'anthropic/claude-sonnet-4-5'
-      let serverEffort = 'default'
-      const writes: [string, string][] = []
-      const options = new AcpStructuredOptions(spec.dialect)
-      options.adoptSession({ configOptions: makeConfig(serverModel, serverEffort) }, 'new')
-      const rawConnection = {
-        exited: false,
-        closed: false,
-        setConfigOption: async (configId: string, value: string) => {
-          writes.push([configId, value])
-          if (configId === 'model') {
-            serverModel = value
-            serverEffort = 'default'
-          } else if (configId === 'thought_level') {
-            serverEffort = value
-          }
-          return { configOptions: makeConfig(serverModel, serverEffort) }
-        },
-        setModel: async () => ({})
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow test double for replacement model writes.
-      const connection = rawConnection as unknown as AcpStructuredConnection
-      const rawLaunch = {
-        spec,
-        intendedOptions: { model: savedModel }
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel reads only spec, intendedOptions, and resume.
-      const launch = rawLaunch as unknown as AcpStructuredLaunch
-      const write = (key: 'model' | 'effort', value: string) =>
-        applyAcpSessionOption(
-          { spec, connection, options },
-          { key, value },
-          { agent: 'opencode', timeoutMs: 5_000 }
-        )
-      const restored = await restoreReplacementModel(
-        {
-          launch,
-          connection,
-          options,
-          deps: {},
-          signal: new AbortController().signal
-        },
-        { record: () => undefined },
-        write
-      )
-      return { restored, writes, current: options.read().current }
+  it('keeps a MiMo variant its listing has no row for unlisted, never as the plain model', async () => {
+    const discovery = MIMO_LAUNCH_SPEC.modelDiscovery
+    if (discovery?.kind !== 'command') {
+      throw new Error('MiMo lists its models with a command')
     }
-
-    const result = await runRestore('openai/gpt-5.3-codex#high')
-    expect(result.restored).toBe('openai/gpt-5.3-codex')
-    expect(result.writes).toEqual([
-      ['model', 'openai/gpt-5.3-codex'],
-      ['thought_level', 'high']
-    ])
-    expect(result.current).toMatchObject({ model: 'openai/gpt-5.3-codex', effort: 'high' })
-
-    await expect(runRestore('openai/gpt-5.3-codex#bogus')).rejects.toBeInstanceOf(
-      AgentSessionStartFailure
+    const models = discovery.parse(
+      'xiaomi/mimo-v2\n{\n  "name": "MiMo V2",\n  "variants": { "high": {} }\n}\n'
     )
+    expect(models.map(({ id }) => id)).toEqual(['xiaomi/mimo-v2'])
+    const resting = await readRestingOptions(
+      'mimo-code',
+      MIMO_LAUNCH_SPEC,
+      { model: 'xiaomi/mimo-v2#high' },
+      models
+    )
+    expect(resting.current.model).toBe('xiaomi/mimo-v2#high')
+    expect(resting.current.effort).toBeUndefined()
+  })
+
+  it.each(AGENT_SPECS)(
+    'restores a saved model#variant on a replacement session only with its variant for %s',
+    async (_agent, spec) => {
+      expect(await runRestore(spec, effortServer(), 'openai/gpt-5.3-codex#high')).toEqual({
+        restored: 'openai/gpt-5.3-codex',
+        writes: [
+          ['model', 'openai/gpt-5.3-codex'],
+          ['effort', 'high']
+        ]
+      })
+      for (const refused of ['openai/gpt-5.3-codex#bogus', 'openai/no-variants#high']) {
+        await expect(runRestore(spec, effortServer(), refused)).rejects.toBeInstanceOf(
+          AgentSessionStartFailure
+        )
+      }
+    }
+  )
+
+  it('restores a saved MiMo model#variant as its own model row and refuses one it does not list', async () => {
+    expect(
+      await runRestore(MIMO_LAUNCH_SPEC, variantRowServer(), 'openai/gpt-5.3-codex#high')
+    ).toEqual({
+      restored: 'openai/gpt-5.3-codex/high',
+      writes: [['model', 'openai/gpt-5.3-codex/high']]
+    })
+    for (const refused of ['openai/gpt-5.3-codex#bogus', 'anthropic/claude-sonnet-4-5#high']) {
+      await expect(
+        runRestore(MIMO_LAUNCH_SPEC, variantRowServer(), refused)
+      ).rejects.toBeInstanceOf(AgentSessionStartFailure)
+    }
   })
 })

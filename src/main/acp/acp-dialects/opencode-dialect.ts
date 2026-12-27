@@ -197,9 +197,8 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
   })
 }
 
-/** Splits a CLI-style `model#variant` choice onto the listed base model and effort.
- *  A listed id that contains `#`, an unlisted base model, or a variant a model's known
- *  effort list rejects stays untouched. */
+/** A CLI `model#variant` as the row that lists it: MiMo's own `model/variant` row, else the base
+ *  model and effort. Null for a listed id or a variant the base model is known not to offer. */
 const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, listed) => {
   const model = saved.model
   if (!model || listed.some(({ id }) => id === model)) {
@@ -209,9 +208,16 @@ const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, lis
   if (hash <= 0 || hash === model.length - 1) {
     return null
   }
-  const base = listed.find(({ id }) => id === model.slice(0, hash))
   const variant = model.slice(hash + 1)
-  if (!base || (base.efforts.length > 0 && !base.efforts.some(({ value }) => value === variant))) {
+  const variantRow = `${model.slice(0, hash)}/${variant}`
+  if (listed.some(({ id }) => id === variantRow)) {
+    return { ...saved, model: variantRow }
+  }
+  const base = listed.find(({ id }) => id === model.slice(0, hash))
+  if (
+    !base ||
+    (base.effortsKnown !== false && !base.efforts.some(({ value }) => value === variant))
+  ) {
     return null
   }
   return { ...saved, model: base.id, effort: saved.effort ?? variant }
