@@ -16479,7 +16479,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "Use um caminho de host para adicionar projetos de um host remoto.",
           "skippedBatchFolders": "Algumas pastas foram ignoradas",
-          "skippedBatchFoldersDescription": "Adicione as pastas ignoradas individualmente para revisá-las ou confirmá-las."
+          "skippedBatchFoldersDescription": "Adicione as pastas ignoradas individualmente para revisá-las ou confirmá-las.",
+          "stoppedByHostChange": "“{{folder}}” não foi adicionado porque você escolheu outro host."
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} falhou",
@@ -35563,6 +35564,7 @@
       "actions": "Ações de {{name}}",
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "Não foi possível ler as credenciais",
+      "credentialsUnreadableOwner": "Não foi possível ler as credenciais salvas em {{host}}. O proprietário precisa configurar novamente nesse computador.",
       "failedToStart": "Falha ao iniciar"
     },
     "lookSteps": {
@@ -36002,6 +36004,7 @@
         "tryItDm": "Envie uma mensagem direta para {{name}}",
         "tryItGroup": "ou mencione em qualquer grupo em que {{name}} esteja",
         "doneNote": "Por enquanto, só você pode fazer perguntas a {{name}}. Adicione pessoas a qualquer momento em Conectores.",
+        "doneNoteTeammate": "Por enquanto, só você pode fazer perguntas a {{name}} aqui. O proprietário pode adicionar pessoas em Conectores.",
         "hostAwakeLocal": "{{name}} escuta enquanto {{host}} estiver ativo. As credenciais permanecem criptografadas neste computador.",
         "hostAwakeServer": "{{name}} escuta enquanto {{host}} estiver em execução. As credenciais permanecem criptografadas em {{host}}.",
         "openService": "Abrir no {{service}}",

@@ -14,6 +14,8 @@ import type { JournalSqlMaintenance, JournalSqlMaintenanceResult } from './journ
 import type { JournalSqlStoredRecords } from './chat-reads/journal-sql-database-read'
 import { loadJournalRolloutConfig } from './store/journal-rollout-flag'
 import { restoreJournalSqlFailure } from './journal-sql-failure'
+import { isSqliteReadOnly } from '../../sqlite/sqlite-read-failure'
+import { recordChatWriterReplacedReadOnly } from '../../telemetry/open-performance-summary'
 import * as ownerHolds from './sql-writer/journal-sql-owner-holds'
 import * as ownerWorker from './sql-writer/journal-sql-owner-worker'
 
@@ -28,6 +30,7 @@ export class JournalSqlOwner {
   private deferredIndexesStarted = false
   private activeWorker: ownerWorker.JournalSqlWorkerHandle | undefined
   private workerReadySettled = false
+  private workerReadOnly = false
   private readonly initialOpened = Promise.withResolvers<boolean>()
   private hasOpened = false
   private readonly holds = new ownerHolds.JournalSqlOwnerHolds()
@@ -174,6 +177,8 @@ export class JournalSqlOwner {
 
   private spawnWorker(): ownerWorker.JournalSqlWorkerHandle {
     this.workerReadySettled = false
+    this.workerReadOnly = false
+    this.holds.reset()
     const tracked = (worker: Worker) => this.activeWorker?.worker === worker
     this.activeWorker = ownerWorker.spawnJournalSqlWorker({
       workerPath: this.workerPath,
@@ -332,6 +337,7 @@ export class JournalSqlOwner {
       this.hasOpened = true
       if (this.activeWorker?.worker === worker) {
         this.workerReadySettled = true
+        this.workerReadOnly = response.readOnly
       }
       ready.resolve(response.readOnly)
       this.initialOpened.resolve(response.readOnly)
@@ -358,6 +364,18 @@ export class JournalSqlOwner {
       onFail: (cause) => this.fault(cause),
       onIdle: () => this.idle.schedule()
     })
+    if (
+      response.type === 'failed' &&
+      !this.closing &&
+      !this.failure &&
+      this.activeWorker?.worker === worker &&
+      this.workerReadySettled &&
+      !this.workerReadOnly &&
+      isSqliteReadOnly(response.error) &&
+      this.idle.retire()
+    ) {
+      recordChatWriterReplacedReadOnly()
+    }
   }
 
   fault(error: Error): void {
