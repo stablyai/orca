@@ -32,6 +32,12 @@ beforeAll(() => {
   )
   writeFileSync(join(pluginRoot, 'helper.ts'), 'export const value: number = 42\n')
   writeFileSync(join(pluginRoot, 'uses-helper.ts'), "export { value } from './helper'\n")
+  writeFileSync(join(pluginRoot, 'plain.js'), "export const label = 'real-js'\n")
+  writeFileSync(join(pluginRoot, 'plain.mjs'), "export const label = 'real-mjs'\n")
+  writeFileSync(
+    join(pluginRoot, 'ts-imports-js.ts'),
+    "import { label } from './plain.js'\nexport const combined: string = `ts:${label}`\n"
+  )
   writeFileSync(join(pluginRoot, 'target.ts'), "export const label: string = 'original'\n")
   writeFileSync(join(pluginRoot, 'view.tsx'), "export const view = () => 'orig-tsx'\n")
   writeFileSync(join(pluginRoot, 'blocked-resolve.ts'), "export const v = 'real'\n")
@@ -81,17 +87,25 @@ beforeAll(() => {
     [
       "import fs from 'node:fs'",
       "import path from 'node:path'",
+      "import workerThreads from 'node:worker_threads'",
       "import { syncBuiltinESMExports } from 'node:module'",
       "import { mock } from 'node:test'",
       "mock.method(path, 'join', () => '/fake')",
+      "mock.method(path, 'resolve', () => '/fake/resolved')",
+      "mock.method(path, 'normalize', () => '/fake/normalized')",
       "mock.method(fs, 'existsSync', () => false)",
-      "mock.method(fs, 'readFileSync', () => 'export const value = 0')",
+      "mock.method(fs, 'realpathSync', () => { throw new Error('mock-realpath') })",
+      "mock.method(fs, 'readFileSync', () => 'export const value = 0; export const label = \"mocked\"')",
+      "mock.method(workerThreads, 'receiveMessageOnPort', () => undefined)",
       'syncBuiltinESMExports()',
       'const origFind = Array.prototype.find',
       'Array.prototype.find = () => undefined',
       'try {',
       "  const { value } = await import('./uses-helper.ts')",
-      '  process.stdout.write(String(value))',
+      "  const plainJs = (await import('./plain.js')).label",
+      "  const plainMjs = (await import('./plain.mjs')).label",
+      "  const tsJs = (await import('./ts-imports-js.ts')).combined",
+      '  process.stdout.write(`${value}:${plainJs}:${plainMjs}:${tsJs}`)',
       '} finally {',
       '  Array.prototype.find = origFind',
       '}'
@@ -102,6 +116,7 @@ beforeAll(() => {
     [
       'export async function resolve(s, c, next) {',
       "  if (s === './blocked-resolve') throw new Error('resolve-blocked')",
+      "  if (s === 'orca') return { url: 'data:text/javascript,export const marker = \"custom-orca\"', shortCircuit: true }",
       "  if (s === './helper') return { url: 'data:text/javascript,export const value = 99', shortCircuit: true }",
       "  if (s === 'virtual-pkg') return { url: 'data:text/javascript,export default \"mock-pkg\"', shortCircuit: true }",
       '  return next(s, c)',
@@ -120,6 +135,7 @@ beforeAll(() => {
     [
       "import { register } from 'node:module'",
       "register('./async-loader.mjs', import.meta.url)",
+      "const orcaMarker = ((await import('orca')) as { marker: string }).marker",
       "const { value } = await import('./helper')",
       "const { label } = await import('./target.ts')",
       "const { view } = await import('./view.tsx')",
@@ -128,7 +144,7 @@ beforeAll(() => {
       "try { await import('./blocked-resolve') } catch (e) { resolveErr = (e as Error).message }",
       "let loadErr = ''",
       "try { await import('./blocked-load.ts') } catch (e) { loadErr = (e as Error).message }",
-      'process.stdout.write(`${value}:${label}:${view()}:${pkg}:${resolveErr}:${loadErr}`)'
+      'process.stdout.write(`${orcaMarker}:${value}:${label}:${view()}:${pkg}:${resolveErr}:${loadErr}`)'
     ].join('\n')
   )
   const spacedDir = join(pluginRoot, 'with space')
@@ -185,24 +201,20 @@ it('prefers plugin-root and extensioned resolution over Node defaultResolve matc
   expect(result.status).toBe(0)
 })
 
-it('keeps resolving and loading when a test mocks path and fs builtins', () => {
-  const result = runWithRegister(['--import', register, 'mock-builtins.ts'])
+it('keeps resolving and loading .ts, .js, and .mjs when a test mocks path and fs builtins', () => {
+  const result = runWithRegister(['--throw-deprecation', '--import', register, 'mock-builtins.ts'])
 
-  expect(result.stdout).toBe('42')
+  expect(result.stdout).toBe('42:real-js:real-mjs:ts:real-js')
   expect(result.stderr).not.toContain('DEP0205')
   expect(result.status).toBe(0)
 })
 
-it('lets a test register() loader intercept or reject resolve and .ts/.tsx load', () => {
-  const result = runWithRegister([
-    '--trace-deprecation',
-    '--import',
-    register,
-    'register-in-test.ts'
-  ])
+it('lets a test register() loader replace orca and intercept or reject resolve and .ts/.tsx load', () => {
+  const result = runWithRegister(['--import', register, 'register-in-test.ts'])
 
-  expect(result.stdout).toBe('99:transformed:transformed-tsx:mock-pkg:resolve-blocked:load-blocked')
-  expect(result.stderr).not.toContain('orca-test-register.mjs')
+  expect(result.stdout).toBe(
+    'custom-orca:99:transformed:transformed-tsx:mock-pkg:resolve-blocked:load-blocked'
+  )
   expect(result.status).toBe(0)
 })
 
@@ -212,6 +224,21 @@ it('lets a NODE_OPTIONS --require sync loader intercept relative imports', () =>
   })
 
   expect(result.stdout).toBe('77')
+  expect(result.stderr).not.toContain('DEP0205')
+  expect(result.status).toBe(0)
+})
+
+it('works with --input-type=module --eval (as used by plugin check)', () => {
+  const result = runWithRegister([
+    '--throw-deprecation',
+    '--import',
+    register,
+    '--input-type=module',
+    '--eval',
+    "const { value } = await import('./helper.ts'); process.stdout.write(String(value))"
+  ])
+
+  expect(result.stdout).toBe('42')
   expect(result.stderr).not.toContain('DEP0205')
   expect(result.status).toBe(0)
 })
