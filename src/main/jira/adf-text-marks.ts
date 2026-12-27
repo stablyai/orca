@@ -213,7 +213,7 @@ export function adfInlineNodes(
   const result: PhrasingContent[] = []
   let raised = false
   for (const node of joinedTextRuns(adfChildren(value))) {
-    const wasRaised = raised
+    const wasRaised: boolean = raised
     // A lone raised space gets no mark, so the text after it still needs one.
     raised = isSuperscript(node) && (wasRaised || adfString(node.text).trim() !== '')
     if (typeof node.text === 'string') {
