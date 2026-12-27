@@ -221,7 +221,9 @@ describe('redactLocalPaths with spaced folders in bare prose', () => {
     [String.raw`copy C:\build Docs\guide.md`, String.raw`copy build Docs\guide.md`],
     ['open "/Users/ada/Acme Corp/plan.pdf" now', 'open "plan.pdf" now'],
     ['at /Volumes/Old Mac/Users/ada/x.txt', 'at x.txt'],
-    ['at /Volumes/Old Mac/Users/Ada Lovelace/x.txt', 'at x.txt']
+    ['at /Volumes/Old Mac/Users/Ada Lovelace/x.txt', 'at x.txt'],
+    [String.raw`at D:\User Profiles\ada\x.txt`, 'at x.txt'],
+    [String.raw`at D:\User Profiles\Ada Lovelace\x.txt`, 'at x.txt']
   ])('drops the folders and keeps the words around them %#', (input, expected) => {
     expect(redactLocalPaths(input)).toBe(expected)
   })
