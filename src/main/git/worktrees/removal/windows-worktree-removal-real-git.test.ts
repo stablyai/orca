@@ -102,14 +102,16 @@ it(
 )
 
 // Each step starts Git several times, which is slow on Windows runners.
-it(
-  'does not pass the committed version off as an edit that Git was told to ignore',
+it.each(['--assume-unchanged', '--skip-worktree'])(
+  'does not pass the committed version off as an edit hidden by %s',
   { timeout: 60_000 },
-  async () => {
-    git(checkout, 'update-index', '--assume-unchanged', 'a.txt')
+  async (flag) => {
+    git(checkout, 'update-index', flag, 'a.txt')
     writeFileSync(join(checkout, 'a.txt'), 'local edit\n')
 
-    await expect(removeWindowsCheckout(repo, checkout, false, {})).rejects.toThrow('addon.node')
+    await expect(removeWindowsCheckout(repo, checkout, false, {})).rejects.toThrow(
+      'could not put all of them back'
+    )
 
     expect(existsSync(join(checkout, 'a.txt'))).toBe(false)
     expect(existsSync(join(checkout, 'src', 'b.txt'))).toBe(true)

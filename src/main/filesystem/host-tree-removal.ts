@@ -135,7 +135,7 @@ export async function removeHostCheckout(
           await authorize(false)
         } else {
           // Before the clean check, so a long walk leaves no gap for an edit between that check and the delete.
-          await assertNothingHeldOnWindows(root)
+          await assertNothingHeldOnWindows(root, signal)
           markerGone = !(await authorize(true))
           if (!markerGone) {
             const currentRoot = await inspectHostDirectoryRoot(root, targetPath, initialRoot)
