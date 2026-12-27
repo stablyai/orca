@@ -61,8 +61,10 @@ export function ensureRemoteDispatchRecord(
          ORDER BY rank LIMIT 1
        ),
        origin AS (
+         -- Only a new Dispatch is its placement's; one known already may predate the retry it holds.
          SELECT origin_ref AS ref, 1 AS rank
          FROM remote_placements WHERE task_id = ?5 AND conversation_id = ?2
+           AND NOT EXISTS (SELECT 1 FROM remote_dispatches WHERE dispatch_id = ?1)
          UNION ALL
          SELECT origin_ref, 2
          FROM remote_dispatches WHERE dispatch_id = ?9 AND conversation_id = ?2
