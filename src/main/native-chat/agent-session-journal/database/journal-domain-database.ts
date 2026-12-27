@@ -10,7 +10,7 @@ import {
   rmSync,
   statSync
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import Database from '../../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
 import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database-saved-chats'
@@ -90,9 +90,14 @@ function refuseMissingLinkTarget(destination: string): void {
   if (statSync(destination, { throwIfNoEntry: false })) {
     return
   }
-  if (lstatSync(destination, { throwIfNoEntry: false })?.isSymbolicLink()) {
+  // A link can lead to another link; name the file at the end, which is the one to restore.
+  let target = destination
+  while (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) {
+    target = resolve(dirname(target), readlinkSync(target))
+  }
+  if (target !== destination) {
     throw new Error(
-      `the chat database ${destination} links to ${readlinkSync(destination)}, which is missing; restore that file, or remove the link to start without the saved chats`
+      `the chat database ${destination} links to ${target}, which is missing; restore that file, or remove the link to start without the saved chats`
     )
   }
 }
