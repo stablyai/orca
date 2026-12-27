@@ -25,13 +25,27 @@ function usageRowShape(p: ProviderRateLimits, chip: UsageChipFacts): UsageRowSha
   }
 }
 
+function isSameRow(a: UsageRowShape, b: UsageRowShape | undefined): boolean {
+  return (
+    b !== undefined &&
+    a.provider === b.provider &&
+    a.name === b.name &&
+    a.limitCount === b.limitCount &&
+    a.dimmed === b.dimmed &&
+    a.chip.urgent === b.chip.urgent &&
+    a.chip.percentage.every((shown, level) => shown === b.chip.percentage[level])
+  )
+}
+
 /** The rows last drawn from a machine's own answer; unchanged while the next one is awaited. */
 function useLastShownUsageRows(
   rows: readonly UsageRowShape[],
   loading: boolean
 ): readonly UsageRowShape[] {
   const [shown, setShown] = useState<readonly UsageRowShape[]>([])
-  if (!loading && rows !== shown && JSON.stringify(rows) !== JSON.stringify(shown)) {
+  const isSame =
+    rows.length === shown.length && rows.every((row, index) => isSameRow(row, shown[index]))
+  if (!loading && !isSame) {
     setShown(rows)
   }
   return shown

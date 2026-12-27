@@ -28,7 +28,6 @@ import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
 } from '../usage/use-owner-usage-rate-limits'
-import { USAGE_PROVIDERS } from '../usage/owner-usage-rate-limits'
 import { useProviderUsageRefresh } from '../usage/UsageRefreshButton'
 import { useUsageMachine } from '../usage/use-usage-host-options'
 import { usageAreaSurface } from '../../../../../shared/agent-usage/display/usage-machine'
@@ -163,11 +162,16 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
   const hasVisibleUsageMeters = rosterProviders.length > 0
-  const { remotePending, pendingWslProviders = [] } = ownerUsage
+  // A WSL distro answers provider by provider; any other machine stops waiting at its first reading.
+  // Why not a closed local bar: starting up on this computer shows no loading state.
+  const awaitsReadings =
+    remoteOwner?.wslDistro !== undefined ||
+    ((remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen) &&
+      rosterProviders.every((p) => p.updatedAt === 0))
   // Shown meters whose machine has not answered; hidden ones never count as loading.
-  const pendingUsageProviders = (remotePending ? USAGE_PROVIDERS : pendingWslProviders).filter(
-    (provider) => statusBarItems.includes(provider)
-  )
+  const pendingUsageProviders = awaitsReadings
+    ? (ownerUsage.pendingProviders ?? []).filter((provider) => statusBarItems.includes(provider))
+    : []
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,

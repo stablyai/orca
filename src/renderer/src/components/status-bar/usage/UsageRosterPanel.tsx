@@ -297,7 +297,7 @@ export function UsageRosterPanel({
     [actionsAvailable, onRefreshProvider, isProviderRefreshing]
   )
 
-  const { bodyRef, beforeChange, waitingRows, minHeight } = useUsageRosterSwitch({
+  const { bodyRef, beforeChange, waitingRows } = useUsageRosterSwitch({
     loading,
     order: sorted.map((p) => p.provider),
     mode: statusBarUsageMode,
@@ -343,7 +343,6 @@ export function UsageRosterPanel({
         data-usage-roster-body=""
         aria-busy={loading.isLoading}
         className="overflow-hidden"
-        style={{ minHeight }}
       >
         {sorted.map((p) => {
           // Why: actions follow the raw reading; a passed reset changes only the numbers drawn.

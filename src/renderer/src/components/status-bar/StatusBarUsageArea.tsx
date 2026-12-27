@@ -35,7 +35,6 @@ import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { useWaitingUsageRows } from './usage/usage-row-shape'
 import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
-import { getUsageOwnerHostScope } from './usage/use-owner-usage-rate-limits'
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
 import type { useStatusBarController } from './composition/use-status-bar-controller'
 import type { StatusBarUsageView } from './usage/status-bar-usage-view'
@@ -289,7 +288,7 @@ export function StatusBarUsageArea({
               <button
                 data-usage-refresh=""
                 onClick={menu?.handleRefresh}
-                disabled={isRefreshing || getUsageOwnerHostScope(remoteOwner) === null}
+                disabled={isRefreshing}
                 className="p-0.5 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors disabled:opacity-40"
                 aria-label={t(
                   'auto.components.status.bar.StatusBar.3325d996cb',

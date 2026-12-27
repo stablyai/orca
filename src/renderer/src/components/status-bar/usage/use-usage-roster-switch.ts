@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { track } from '@/diagnostics/telemetry/telemetry'
 import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import type { WaitingUsageRow } from './UsageRosterSkeleton'
 import type { UsageRowShape } from './usage-row-shape'
+import { useUsageSwitchOutcome } from './use-usage-switch-outcome'
 
 const GLIDE = { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' } as const
 const unknownRow = (height: number | undefined, index: number): WaitingUsageRow => ({
@@ -27,24 +27,6 @@ type MeasuredRows = {
   heights: readonly number[]
 }
 
-/** Reports whether the roster survived the switch in place, one frame after the pick. */
-function trackSwitchOutcome(body: HTMLElement, heightBefore: number): void {
-  requestAnimationFrame(() => {
-    const open = body.closest('[role="menu"]')?.getAttribute('data-state') === 'open'
-    // Only a waiting roster must hold its height; an answered one may be shorter.
-    const collapsed = body.ariaBusy === 'true' && body.offsetHeight < heightBefore - 1
-    track('usage_machine_switch_outcome', {
-      outcome: !body.isConnected
-        ? 'detached'
-        : !open
-          ? 'closed'
-          : collapsed
-            ? 'collapsed'
-            : 'retained'
-    })
-  })
-}
-
 /** Holds the roster's height from a machine pick to that machine's answer, then glides to the new one. */
 export function useUsageRosterSwitch({
   loading: { isLoading, waiting, lastShown },
@@ -61,26 +43,26 @@ export function useUsageRosterSwitch({
   bodyRef: RefObject<HTMLDivElement | null>
   beforeChange: () => void
   waitingRows: readonly WaitingUsageRow[]
-  minHeight: number | undefined
 } {
   const bodyRef = useRef<HTMLDivElement>(null)
-  const heightBefore = useRef<number | null>(null)
+  const drawn = useRef<{ height: number; mode: StatusBarUsageMode } | null>(null)
   const glide = useRef<Animation | null>(null)
   const [measured, setMeasured] = useState<MeasuredRows | null>(null)
+  const watchOutcome = useUsageSwitchOutcome(bodyRef, mode)
 
   useLayoutEffect(() => {
     const body = bodyRef.current
     glide.current?.cancel()
     glide.current = null
-    if (!body) {
+    if (!body || isLoading) {
       return
     }
-    const from = heightBefore.current
+    const from = drawn.current?.height
+    drawn.current = null
+    body.style.minHeight = ''
     const to = body.offsetHeight
-    heightBefore.current = isLoading ? to : null
     if (
-      !isLoading &&
-      from !== null &&
+      from !== undefined &&
       from !== to &&
       !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     ) {
@@ -88,20 +70,31 @@ export function useUsageRosterSwitch({
     }
   }, [isLoading, machineKey])
 
+  // Why every render: each partial answer can grow the roster, and only the last one may shrink it.
+  useLayoutEffect(() => {
+    const body = bodyRef.current
+    if (!body || !isLoading) {
+      return
+    }
+    // Compact and Detailed rows differ in height, so a layout change starts over.
+    body.style.minHeight = drawn.current?.mode === mode ? `${drawn.current.height}px` : ''
+    drawn.current = { height: body.offsetHeight, mode }
+  })
+
   const beforeChange = (): void => {
     const body = bodyRef.current
     if (!body) {
       return
     }
     body.closest('[role="menu"]')?.scrollTo({ top: 0 })
-    heightBefore.current = body.offsetHeight
+    drawn.current = { height: body.offsetHeight, mode }
     if (!isLoading) {
       const heights = Array.from(body.children, (row) =>
         row instanceof HTMLElement ? row.offsetHeight : 0
       )
       setMeasured({ shown: lastShown, mode, heights, order })
     }
-    trackSwitchOutcome(body, body.offsetHeight)
+    watchOutcome()
   }
 
   // A layout or agent change since the pick makes its heights wrong.
@@ -116,10 +109,5 @@ export function useUsageRosterSwitch({
       : order.length > 0
         ? []
         : (held?.heights.map(unknownRow) ?? UNKNOWN_ROWS)
-  return {
-    bodyRef,
-    beforeChange,
-    waitingRows,
-    minHeight: isLoading ? held?.heights.reduce((sum, height) => sum + height, 0) : undefined
-  }
+  return { bodyRef, beforeChange, waitingRows }
 }
