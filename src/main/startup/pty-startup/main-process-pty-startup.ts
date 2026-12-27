@@ -1,3 +1,4 @@
+import { isWslAgentHookRelayEnabled } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { scheduleRebootRecovery } from './reboot-recovery'
 import { initializeAppProviderOwnerScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import { recordCodexMigrationPtySpawn } from '../../codex/history/backfill/desktop-codex-session-migration'
@@ -109,6 +110,15 @@ async function sweepRestoredStatusesAgainstLocalPtys(): Promise<void> {
       getLocalPtyProvider()
     )
     return
+  }
+  if (
+    process.platform === 'win32' &&
+    isWslAgentHookRelayEnabled() &&
+    agentHookServer.buildPtyEnv().ORCA_AGENT_HOOK_PORT
+  ) {
+    void import('../../agent-hooks/wsl-relay/wsl-daemon-pane-sessions')
+      .then(({ restoreDaemonWslHookRelays }) => restoreDaemonWslHookRelays(provider))
+      .catch((error) => console.warn('[agent-hooks] WSL relay restore failed:', error))
   }
   await scheduleRebootRecovery(state.core.runtime, store, agentHookServer, provider)
   const persistedPtyIdByPaneKey = indexPersistedPaneKeyPtyIds(
