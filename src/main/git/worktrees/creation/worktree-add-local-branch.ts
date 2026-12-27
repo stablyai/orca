@@ -1,8 +1,31 @@
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { removeWorktree } from '../removal/worktree-removal'
-import { type AddWorktreeOptions, gitExecOptions } from '../worktree-operation-options'
+import {
+  type AddWorktreeOptions,
+  gitExecOptions,
+  resolveWorktreeAddTimeoutMs,
+  worktreeAddTimeoutMessage
+} from '../worktree-operation-options'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { runWorktreeAddWithMissingRegistrationRecovery } from './worktree-add-missing-registration'
+
+function switchLocalBranchArgs(branch: string): string[] {
+  if (branch !== '@') {
+    return ['switch', '--no-guess', '--', branch]
+  }
+  // switch reads @ as HEAD. A temporary local upstream selects the branch without bypassing Git's busy check.
+  return [
+    '-c',
+    'branch..orca-existing.remote=.',
+    '-c',
+    'branch..orca-existing.merge=refs/heads/@',
+    'switch',
+    '--no-guess',
+    '--',
+    '.orca-existing@{upstream}'
+  ]
+}
 
 export async function addLocalBranchWorktree(
   repoPath: string,
@@ -33,10 +56,11 @@ export async function addLocalBranchWorktree(
   })
   try {
     await gitExecFileAsync(
-      [...(await checkoutWorkersGitArgs(repoPath, options)), 'switch', '--no-guess', '--', branch],
+      [...(await checkoutWorkersGitArgs(repoPath, options)), ...switchLocalBranchArgs(branch)],
       {
         ...gitExecOptions(worktreePath, options),
-        admissionClass: 'checkout'
+        admissionClass: 'checkout',
+        timeout: options.timeout ?? resolveWorktreeAddTimeoutMs()
       }
     )
     // A post-checkout hook can switch branches before Git returns.
@@ -48,6 +72,13 @@ export async function addLocalBranchWorktree(
       throw new Error(`The checkout at "${worktreePath}" left the requested branch "${branch}".`)
     }
   } catch (error) {
+    if (error instanceof GitCommandTimeoutError) {
+      error.message = worktreeAddTimeoutMessage(error.timeoutMs)
+      throw error
+    }
+    if (options.signal?.aborted) {
+      throw error
+    }
     // Only remove our new checkout. A failing hook can already have committed on this branch.
     await removeWorktree(repoPath, worktreePath, true, {
       wslDistro: options.wslDistro,

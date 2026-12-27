@@ -4,6 +4,9 @@ import {
 } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { RuntimeClientError, type RuntimeCallOptions } from '../runtime/connection/types'
 
+export const MEMBER_BRANCH_RELAY_REFUSAL =
+  'Run --member-branch inside the WSL host or connect to it directly. A paired computer cannot verify branch support on the connection that creates the workspace.'
+
 export function readStatusCapabilities(raw: unknown): readonly string[] | null {
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     return null
@@ -92,6 +95,9 @@ export function withMemberSelectionCheck(
     ...options,
     requestSelection: {
       ...selection,
+      ...(create.memberBranches === undefined
+        ? {}
+        : { separateSocketRefusal: MEMBER_BRANCH_RELAY_REFUSAL }),
       paramsForStatus(raw) {
         assertMemberSelectionSupported(
           readStatusCapabilities(raw),

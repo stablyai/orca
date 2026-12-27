@@ -34,7 +34,7 @@ export type ResolvedWorktreeMember = {
   defaultRemote?: string
   defaultBaseBranch?: string
   segment: string
-  existingBranch?: string
+  existingBranch?: { name: string; head: string }
 }
 
 export type ProjectMultiMemberWorktreePlan = {
@@ -206,7 +206,7 @@ export async function materializeCompanionMembersForWorktree(args: {
         continue
       }
 
-      const memberBranch = companion.existingBranch ?? branchName
+      const memberBranch = companion.existingBranch?.name ?? branchName
       const baseRef = await addTaskFolderGitMember({
         reuseBranch: !!companion.existingBranch,
         repoPath: companion.sourcePath,

@@ -55,12 +55,18 @@ export async function resolveCreateBranchName(
 }
 
 export async function canCheckoutExistingLocalBranch(
+  ...args: Parameters<typeof getAvailableLocalBranchHead>
+): Promise<boolean> {
+  return (await getAvailableLocalBranchHead(...args)) !== null
+}
+
+export async function getAvailableLocalBranchHead(
   repoPath: string,
   branchName: string,
   baseBranch: string,
   gitOptions: { wslDistro?: string; admissionTier?: GitAdmissionTier } = {},
   explicitReuse = false
-): Promise<boolean> {
+): Promise<string | null> {
   let localHead = ''
   if (explicitReuse) {
     try {
@@ -73,17 +79,17 @@ export async function canCheckoutExistingLocalBranch(
       if (!(error instanceof Error && 'code' in error && error.code === 1)) {
         throw error
       }
-      return false
+      return null
     }
     if (!localHead) {
-      return false
+      return null
     }
   } else {
     // Implicit reuse requires the exact local branch ref and commit, never a tag named `refs/heads/<branch>`.
     localHead =
       (await resolveWorktreeBaseCommitOid(repoPath, `refs/heads/${branchName}`, gitOptions)) ?? ''
     if (!localHead) {
-      return false
+      return null
     }
   }
   const hasExactBranchRef = async (name: string): Promise<boolean> => {
@@ -114,10 +120,10 @@ export async function canCheckoutExistingLocalBranch(
         resolved.effectiveBaseOid ??
         (await resolveWorktreeBaseCommitOid(repoPath, resolved.effectiveBase, gitOptions))
     } catch {
-      return false
+      return null
     }
     if (!baseHead || baseHead !== localHead) {
-      return false
+      return null
     }
   }
   const worktrees = await listWorktrees(repoPath, gitOptions)
@@ -153,7 +159,7 @@ export async function canCheckoutExistingLocalBranch(
       `Branch "${branchName}" is already checked out at "${busy.path}". Open that workspace, or turn off Reuse branch to create a separate branch.`
     )
   }
-  return !busy
+  return busy ? null : localHead
 }
 
 export async function resolveCandidateBranchConflict(args: {

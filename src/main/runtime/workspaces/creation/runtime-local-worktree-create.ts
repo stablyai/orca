@@ -7,7 +7,10 @@ import {
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan
 } from '../task-folder/project-worktree-companion-members'
-import { planExistingMemberBranches } from '../task-folder/task-folder-existing-branches'
+import {
+  existingMemberBranchChanged,
+  planExistingMemberBranches
+} from '../task-folder/task-folder-existing-branches'
 import { resolveTaskFolderForCheckout } from '../task-folder/task-folder-initial-commits'
 import { assertTaskFolderGitMembersShareRootFilesystem } from '../task-folder/task-folder-wsl-member-placement'
 import { taskFolderAnchorBases } from '../task-folder/task-folder-remote-base'
@@ -88,7 +91,7 @@ async function createEffectMayRemain(args: {
   branchName: string
   checkoutExistingBranch: boolean
   gitOptions: LocalGitExecOptions
-  companions: ProjectMultiMemberWorktreePlan['companions'] | undefined
+  project: ProjectMultiMemberWorktreePlan | null
 }): Promise<boolean> {
   const mayExist = (repoPath: string, gitOptions: LocalGitExecOptions): Promise<boolean> =>
     localBranchExists(repoPath, args.branchName, gitOptions).catch(() => true)
@@ -99,7 +102,10 @@ async function createEffectMayRemain(args: {
   if (await primaryMayRemain) {
     return true
   }
-  for (const { kind, sourcePath } of args.companions ?? []) {
+  if (args.project?.anchor.existingBranch) {
+    return existingMemberBranchChanged(args.project, args.gitOptions)
+  }
+  for (const { kind, sourcePath } of args.project?.companions ?? []) {
     const wslDistro = parseWslUncPath(sourcePath)?.distro
     if (kind === 'git' && (await mayExist(sourcePath, wslDistro ? { wslDistro } : {}))) {
       return true
@@ -117,7 +123,7 @@ async function prepareProjectRootBranch(
     return request
   }
   await planExistingMemberBranches(plan, request.memberBranches, gitOptions)
-  const branch = plan?.anchor.existingBranch
+  const branch = plan?.anchor.existingBranch?.name
   if (!branch) {
     throw new Error('Specify an existing branch for the project root.')
   }
@@ -357,8 +363,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
         branchName: candidate.branchName,
         checkoutExistingBranch: candidate.checkoutExistingBranch,
         gitOptions: worktreeGitOptions,
-        companions:
-          checkoutAdded && !request.memberBranches ? multiMemberPlan?.companions : undefined
+        project: request.memberBranches ? anchorMemberPlan : checkoutAdded ? multiMemberPlan : null
       }))
     ) {
       request.onUnregisteredBranchLeft()

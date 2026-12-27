@@ -25,7 +25,8 @@ export async function resolveExplicitReuseBranch(args: {
   if (
     !args.request.branchNameOverride ||
     args.request.pushTarget ||
-    getSelectedReviewBranch(args.request)
+    // A linked review is metadata when the project assignment explicitly chose the branch.
+    (!args.request.memberBranches && getSelectedReviewBranch(args.request))
   ) {
     throw new Error(
       'Reuse branch requires an explicit branch selection without a review push target.'

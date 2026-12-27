@@ -8,6 +8,8 @@ import { hostFilterMatchesHostId, resolveHostFlagTarget } from '../hosts/executi
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { findProjectSetups, setupHostId } from '../projects/project-selector'
 import type { RuntimeClient } from '../runtime/client'
+import { relayedWslRouteFor } from '../runtime/connection/relayed-wsl-route-id'
+import { MEMBER_BRANCH_RELAY_REFUSAL } from './worktree-create-capabilities'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getPresentNonBlankRepeatedStringFlag, getPresentStringFlag } from '../arguments/flags'
 import { getFolderWorkspaceMissingRepoError } from '../workspace-selection/caller-folder-workspace'
@@ -189,6 +191,12 @@ export async function getCreateRepoTarget(
   client: RuntimeClient,
   resolvedParentWorkspace?: string
 ): Promise<CliRepoTarget & ProjectGitMembers> {
+  // Refuse before setup approval or launch recovery can treat a fresh launch as unconfirmed.
+  if (flags.has('member-branch') && relayedWslRouteFor(client.environmentSelector)) {
+    throw new RuntimeClientError('invalid_argument', MEMBER_BRANCH_RELAY_REFUSAL, {
+      requestSent: false
+    })
+  }
   const projectTarget = await resolveProjectCreateTarget(flags, client)
   if (projectTarget) {
     return {

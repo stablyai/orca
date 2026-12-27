@@ -11,6 +11,10 @@ import {
   resolveProjectPrimaryMembersForWorktree,
   type ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import {
+  existingMemberBranchChanged,
+  planExistingMemberBranches
+} from './task-folder-existing-branches'
 import { taskFolderAnchorBases } from './task-folder-remote-base'
 
 const tempDirs: string[] = []
@@ -199,18 +203,18 @@ describe('materializeCompanionMembersForWorktree', () => {
     )
     const task = path.join(root, 'task')
     const anchor = path.join(task, 'web')
-    git(web, 'worktree', 'add', '-b', 'ui', anchor)
+    git(web, 'branch', 'ui')
+    const plan = {
+      projectId: 'project',
+      anchor: member('web', web),
+      companions: [member('api', api), member('docs', docs)]
+    }
+    await planExistingMemberBranches(plan, { web: 'ui', api: 'service', docs: 'manual' })
+    git(web, 'worktree', 'add', anchor, 'ui')
 
     await expect(
       materializeCompanionMembersForWorktree({
-        plan: {
-          projectId: 'project',
-          anchor: member('web', web),
-          companions: [
-            { ...member('api', api), existingBranch: 'service' },
-            { ...member('docs', docs), existingBranch: 'manual' }
-          ]
-        },
+        plan,
         taskRootPath: task,
         anchorCheckoutPath: anchor,
         branchName: 'ui'
@@ -220,6 +224,7 @@ describe('materializeCompanionMembersForWorktree', () => {
     expect(await fs.readdir(task)).toEqual(['web'])
     expect(git(api, 'log', '-1', '--format=%s', 'service')).toBe('init')
     expect(git(docs, 'log', '-1', '--format=%s', 'manual')).toBe('progress')
+    expect(await existingMemberBranchChanged(plan, {})).toBe(true)
     for (const repo of [api, docs]) {
       expect(git(repo, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(1)
     }

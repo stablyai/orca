@@ -49,6 +49,8 @@ orca worktree create --project example-app --name resume-search \
 
 Use the same names, paths or IDs as for `--member`. The assignments do not change which repositories are included. Omit `--branch` and `--base-branch`. Orca leaves the original checkouts alone. If a branch is missing locally or already in use, the error names the repository and branch.
 
+For a WSL host reached through a paired computer, run this command inside WSL or connect directly to the WSL host. The relay cannot verify that the host receiving the request supports branch assignments.
+
 The member remote determines where to look for the base. Git push settings determine where to publish. Check each repository’s push configuration if you use forks.
 
 ## Source Control in task folders

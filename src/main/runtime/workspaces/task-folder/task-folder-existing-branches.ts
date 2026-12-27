@@ -1,8 +1,44 @@
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { errorMessage } from '#shared/errors/error-message'
-import { canCheckoutExistingLocalBranch } from '../../../workspaces/creation/worktree-create-branch'
-import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
+import { probeLocalExactCommitRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import { getAvailableLocalBranchHead } from '../../../workspaces/creation/worktree-create-branch'
+import type {
+  ProjectMultiMemberWorktreePlan,
+  ResolvedWorktreeMember
+} from './project-worktree-companion-members'
+
+function memberGitOptions(
+  plan: ProjectMultiMemberWorktreePlan,
+  member: ResolvedWorktreeMember,
+  anchorOptions?: { wslDistro?: string }
+) {
+  return member === plan.anchor
+    ? anchorOptions
+    : { wslDistro: parseWslUncPath(member.sourcePath)?.distro }
+}
+
+/** A hook can leave a commit on a reused branch after every new checkout has been removed. */
+export async function existingMemberBranchChanged(
+  plan: ProjectMultiMemberWorktreePlan,
+  anchorOptions: { wslDistro?: string }
+): Promise<boolean> {
+  for (const member of [plan.anchor, ...plan.companions]) {
+    const branch = member.existingBranch
+    if (!branch) {
+      continue
+    }
+    const current = await probeLocalExactCommitRef(
+      member.sourcePath,
+      `refs/heads/${branch.name}`,
+      memberGitOptions(plan, member, anchorOptions)
+    )
+    if (current.status !== 'present' || current.oid !== branch.head) {
+      return true
+    }
+  }
+  return false
+}
 
 /** Validate all selected members before creating a directory or running a checkout hook. */
 export async function planExistingMemberBranches(
@@ -26,14 +62,12 @@ export async function planExistingMemberBranches(
   await mapWithConcurrency(members, 2, async (member) => {
     const name = branches[member.memberId]
     try {
-      const options =
-        member === plan.anchor
-          ? anchorOptions
-          : { wslDistro: parseWslUncPath(member.sourcePath)?.distro }
-      if (!(await canCheckoutExistingLocalBranch(member.sourcePath, name, name, options, true))) {
+      const options = memberGitOptions(plan, member, anchorOptions)
+      const head = await getAvailableLocalBranchHead(member.sourcePath, name, name, options, true)
+      if (!head) {
         throw new Error('Local branch not found.')
       }
-      member.existingBranch = name
+      member.existingBranch = { name, head }
     } catch (error) {
       throw new Error(
         `Cannot open branch "${name}" in "${member.displayName}": ${errorMessage(error)}`,

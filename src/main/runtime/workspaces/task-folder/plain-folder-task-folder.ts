@@ -156,7 +156,9 @@ export async function materializePlainFolderTaskFolder(args: {
       }
 
       const memberBranchName =
-        companion.existingBranch ?? args.memberBranchNames?.get(companion.memberId) ?? branchName
+        companion.existingBranch?.name ??
+        args.memberBranchNames?.get(companion.memberId) ??
+        branchName
       const baseRef = await addTaskFolderGitMember({
         reuseBranch: !!companion.existingBranch,
         repoPath: companion.sourcePath,
