@@ -143,7 +143,7 @@ export function MarkdownPreviewSurface({
           overflowAnchor: largePreview ? 'none' : undefined
         }}
         // Why: blocks get annotation controls exactly when review tools show and a comment owner exists.
-        className={`markdown-preview h-full min-h-0 overflow-auto scrollbar-editor ${isDark ? 'markdown-dark' : 'markdown-light'}${canShowReviewTools && foundation.commentOwner ? ' has-markdown-review-rail' : ''}`}
+        className={`markdown-preview h-full min-h-0 overflow-auto scrollbar-editor has-[.katex]:will-change-transform ${isDark ? 'markdown-dark' : 'markdown-light'}${canShowReviewTools && foundation.commentOwner ? ' has-markdown-review-rail' : ''}`}
       >
         {isSearchOpen ? (
           <MarkdownPreviewSearchBar

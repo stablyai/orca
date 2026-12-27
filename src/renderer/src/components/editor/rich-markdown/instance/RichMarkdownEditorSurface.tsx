@@ -232,7 +232,7 @@ export function RichMarkdownEditorSurface({
           <div
             ref={scrollContainerCallbackRef}
             // Image layout must not anchor-scroll over the restored tab position.
-            className="relative h-full overflow-auto scrollbar-editor [overflow-anchor:none]"
+            className="relative h-full overflow-auto scrollbar-editor has-[.katex]:will-change-transform [overflow-anchor:none]"
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
               if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor)) {
