@@ -3457,6 +3457,20 @@
           "localBaseRefNotUpdatedDirty": "Modifications non commitées dans {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits uniquement locaux sur {{value0}}.",
           "localBaseRefNotUpdatedError": "Erreur Git.",
+          "staleBaseTitle": "Impossible de récupérer {{value0}}",
+          "staleBaseTimedOutTitle": "Délai dépassé lors de la récupération de {{value0}}",
+          "staleBaseMissingTitle": "{{value0}} n’existe plus",
+          "staleBaseImpact": "Cet espace de travail n’est peut-être pas à jour.",
+          "staleBaseCheckNetwork": "Vérifiez votre connexion réseau.",
+          "staleBaseCheckCredentials": "Vérifiez vos identifiants Git pour {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Vérifiez votre réseau et vos identifiants Git.",
+          "staleBaseChooseAnother": "Choisissez une autre branche de base la prochaine fois.",
+          "staleBaseTryAgain": "Réessayer",
+          "staleBaseFetching": "Récupération…",
+          "staleBaseUpdated": "Mis à jour avec la dernière version de {{value0}}",
+          "staleBaseFetched": "{{value0}} récupérée",
+          "staleBaseNotMoved": "Cet espace de travail n’a pas été modifié.",
+          "staleBaseRebase": "Pour le mettre à jour, effectuez un rebase depuis {{value0}} dans Contrôle de code source.",
           "c6cf133786": "Cet espace de travail n'est plus disponible.",
           "5366d13eec": "Espace de travail supprimé, branche conservée",
           "2e17f825d4": "Worktree supprimé, branche conservée",
@@ -17099,7 +17113,6 @@
             "476b77745b": "Modifier la ref de base",
             "ed34038d0d": "Actualiser la comparaison de branches",
             "a9bf7c171a": "Échec du commit",
-            "011f9713fc": "Commit bloqué",
             "cc199ccc5f": "Autres actions de commit et de remote",
             "4d6e1fd7f3": "Plus d'actions",
             "37a81f29ad": "Génération du message de commit. Cliquez pour arrêter.",
@@ -17249,7 +17262,6 @@
               "9e5ccd00aa": "Contexte de l'échec de push indisponible",
               "054ead86b1": "Corriger l'échec de push avec l'IA",
               "15b7f210d7": "Choisissez l'agent et modifiez la commande complète avant le lancement.",
-              "011f9713fc": "Push bloqué",
               "60bd988f0b": "Correction IA",
               "03d238218c": "Détails",
               "a9bf7c171a": "Échec du push",
@@ -24912,6 +24924,9 @@
           "other": "Événement",
           "lark": {
             "message": "Message"
+          },
+          "telegram": {
+            "message": "Message"
           }
         },
         "afterThirtyDays": "Après 30 jours",
@@ -24935,7 +24950,8 @@
         "updatedAutomation": "Automatisation modifiée",
         "waiting": "En attente",
         "waitsFor": "Attend",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Publie aussi dans votre DM avec {{bot}}",
@@ -31574,12 +31590,19 @@
         "larkGroup_other": "{{count}} groupes Feishu / Lark",
         "larkApp_other": "{{count}} apps Feishu / Lark",
         "larkGroup_many": "{{count}} groupes Feishu / Lark",
-        "larkApp_many": "{{count}} apps Feishu / Lark"
+        "larkApp_many": "{{count}} apps Feishu / Lark",
+        "telegramGroup_one": "un groupe Telegram",
+        "telegramBot_one": "un bot Telegram",
+        "telegramGroup_other": "{{count}} groupes Telegram",
+        "telegramBot_other": "{{count}} bots Telegram",
+        "telegramGroup_many": "{{count}} groupes Telegram",
+        "telegramBot_many": "{{count}} bots Telegram"
       },
       "newDraft": "Configure une automatisation qui s’exécute quand ",
       "addDraft": "Modifie l’automatisation « {{name}} » pour qu’elle s’exécute aussi quand ",
       "editDraft": "Modifie l’automatisation « {{name}} » : ",
       "nextRun": "S’exécute sur événements",
+      "telegramTopic": "dans un sujet de {{group}}",
       "except": "sauf par {{people}}",
       "project": "dans le projet {{projects}}"
     },
@@ -33822,7 +33845,8 @@
         "webhookCall": "Quand son webhook est appelé",
         "gmailNewEmail": "À chaque nouvel e-mail",
         "calendarStartingSoon": "Avant le début d’une réunion",
-        "larkMessage": "À chaque message Feishu / Lark"
+        "larkMessage": "À chaque message Feishu / Lark",
+        "telegramMessage": "À chaque message Telegram"
       },
       "google": {
         "minutesBefore": "{{count}} min avant",

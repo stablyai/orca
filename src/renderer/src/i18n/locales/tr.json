@@ -3827,6 +3827,20 @@
           "localBaseRefNotUpdatedDirty": "{{value0}} içinde commit edilmemiş değişiklikler var.",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}} üzerinde yalnızca yerel commit'ler var.",
           "localBaseRefNotUpdatedError": "Git hatası.",
+          "staleBaseTitle": "{{value0}} getirilemedi",
+          "staleBaseTimedOutTitle": "{{value0}} getirilirken zaman aşımı oluştu",
+          "staleBaseMissingTitle": "{{value0}} artık mevcut değil",
+          "staleBaseImpact": "Bu çalışma alanı güncel olmayabilir.",
+          "staleBaseCheckNetwork": "Ağ bağlantınızı kontrol edin.",
+          "staleBaseCheckCredentials": "{{value0}} için Git kimlik bilgilerinizi kontrol edin.",
+          "staleBaseCheckNetworkAndCredentials": "Ağınızı ve Git kimlik bilgilerinizi kontrol edin.",
+          "staleBaseChooseAnother": "Bir dahaki sefere başka bir temel dal seçin.",
+          "staleBaseTryAgain": "Tekrar dene",
+          "staleBaseFetching": "Getiriliyor…",
+          "staleBaseUpdated": "En son {{value0}} sürümüne güncellendi",
+          "staleBaseFetched": "{{value0}} getirildi",
+          "staleBaseNotMoved": "Bu çalışma alanı değiştirilmedi.",
+          "staleBaseRebase": "Güncellemek için Kaynak Denetimi'nde {{value0}} üzerinden rebase yapın.",
           "localBaseRefShallowHistoryTitle": "Yerel {{value0}} güncellenemedi: sığ klon",
           "localBaseRefShallowHistoryNamed": "\"{{value0}}\", {{value1}} temel alınarak oluşturuldu ve bu durumdan etkilenmedi. Orca'da yerel {{value2}} branch'iniz de güncellenemedi çünkü bu klon yalnızca yakın geçmişi içeriyor ve Git, yerel {{value2}} branch'inin yalnızca geride kaldığını doğrulayamıyor. Bu sorunu tüm yeni çalışma alanları için gidermek üzere şu komutu bir kez çalıştırın:",
           "localBaseRefShallowHistory": "Çalışma alanınız {{value0}} temel alınarak oluşturuldu ve bu durumdan etkilenmedi. Orca'da yerel {{value1}} branch'iniz de güncellenemedi çünkü bu klon yalnızca yakın geçmişi içeriyor ve Git, yerel {{value1}} branch'inin yalnızca geride kaldığını doğrulayamıyor. Bu sorunu tüm yeni çalışma alanları için gidermek üzere şu komutu bir kez çalıştırın:",
@@ -17235,7 +17249,6 @@
             "476b77745b": "Base Ref'i Değiştir",
             "ed34038d0d": "Branch karşılaştırmasını yenile",
             "a9bf7c171a": "Commit Başarısız Oldu",
-            "011f9713fc": "Commit engellendi",
             "cc199ccc5f": "Diğer commit ve remote işlemleri",
             "4d6e1fd7f3": "Diğer işlemler",
             "37a81f29ad": "Commit mesajı oluşturuluyor. Durdurmak için tıklayın.",
@@ -17384,7 +17397,6 @@
               "9e5ccd00aa": "Push hatası bağlamı kullanılamıyor",
               "054ead86b1": "Push Hatasını AI ile Düzelt",
               "15b7f210d7": "Başlatmadan önce ajanı seçin ve tam komut girişini düzenleyin.",
-              "011f9713fc": "Push engellendi",
               "60bd988f0b": "AI Düzeltmesi",
               "03d238218c": "Ayrıntılar",
               "a9bf7c171a": "Push Başarısız Oldu",
@@ -24947,6 +24959,9 @@
           "other": "Olay",
           "lark": {
             "message": "Mesaj"
+          },
+          "telegram": {
+            "message": "Mesaj"
           }
         },
         "afterThirtyDays": "30 gün sonra",
@@ -24970,7 +24985,8 @@
         "updatedAutomation": "Otomasyon güncellendi",
         "waiting": "Bekliyor",
         "waitsFor": "Şunu bekler",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "{{bot}} ile özel yazışmanıza da gönderilir",
@@ -30595,12 +30611,17 @@
         "larkGroup_one": "bir Feishu / Lark grubu",
         "larkApp_one": "bir Feishu / Lark uygulaması",
         "larkGroup_other": "{{count}} Feishu / Lark grubu",
-        "larkApp_other": "{{count}} Feishu / Lark uygulaması"
+        "larkApp_other": "{{count}} Feishu / Lark uygulaması",
+        "telegramGroup_one": "bir Telegram grubu",
+        "telegramBot_one": "bir Telegram botu",
+        "telegramGroup_other": "{{count}} Telegram grubu",
+        "telegramBot_other": "{{count}} Telegram botu"
       },
       "newDraft": "Şu durumda çalışacak bir otomasyon kur: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
       "editDraft": "“{{name}}” otomasyonunu şöyle değiştir: ",
       "nextRun": "Olay gerçekleştiğinde çalışır",
+      "telegramTopic": "{{group}} grubundaki bir konuda",
       "except": "{{people}} hariç",
       "project": "{{projects}} projesinde"
     },
@@ -32507,7 +32528,8 @@
         "webhookCall": "Botun webhook’u çağrıldığında",
         "gmailNewEmail": "Yeni bir e-posta geldiğinde",
         "calendarStartingSoon": "Toplantı başlamadan önce",
-        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde"
+        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde",
+        "telegramMessage": "Bir Telegram mesajı geldiğinde"
       },
       "google": {
         "minutesBefore": "{{count}} dakika önce",
