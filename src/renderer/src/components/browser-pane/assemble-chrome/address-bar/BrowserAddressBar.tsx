@@ -26,7 +26,7 @@ import { useBrowserAddressBarKeyDown } from './use-browser-address-bar-keydown'
 import type { BrowserAddressBarEditSessionBinding } from './use-browser-address-bar-edit-session'
 import BrowserAddressBarSuggestionList from './BrowserAddressBarSuggestionList'
 import { BrowserLoadProgress } from './browser-load-progress'
-import { toDisplayUrl } from '../../describe-page/browser-page-url-display'
+import { getBrowserPageAddress, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import BrowserHistoryDialog from '../../history/BrowserHistoryDialog'
 import { clearTimerRef, useClearTimersOnFormUnmount } from './use-browser-address-bar-close-timers'
 import { splitUnfocusedBrowserAddress } from './browser-address-display'
@@ -87,9 +87,10 @@ export default function BrowserAddressBar({
   const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
   const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
   const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
-  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) =>
-    toDisplayUrl(findPage(browserPagesByWorkspace, pageId)?.url ?? '')
-  )
+  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) => {
+    const page = findPage(browserPagesByWorkspace, pageId)
+    return page ? toDisplayUrl(getBrowserPageAddress(page)) : ''
+  })
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
