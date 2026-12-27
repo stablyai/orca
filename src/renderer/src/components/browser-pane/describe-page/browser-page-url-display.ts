@@ -21,7 +21,10 @@ export function toDisplayUrl(url: string): string {
 /** A page that failed to load never commits its address; the one it tried is in the failure. */
 export function getBrowserPageAddress(page: Pick<BrowserPageState, 'url' | 'loadError'>): string {
   // A crashed guest's error keeps the address from before the crash, also after the next navigation.
-  return page.loadError && page.loadError.code !== BROWSER_GUEST_RECOVERY_ERROR_CODE
+  // Code 0 is Orca's own refusal of typed text: nothing was loaded, so the page's address still holds.
+  return page.loadError &&
+    page.loadError.code !== 0 &&
+    page.loadError.code !== BROWSER_GUEST_RECOVERY_ERROR_CODE
     ? page.loadError.validatedUrl
     : page.url
 }
