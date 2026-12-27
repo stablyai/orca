@@ -325,3 +325,8 @@ export function isOpenSshConfigBackedTarget(
   // Legacy aliases differ from host; manual configHost=host still needs explicit port/identity args.
   return Boolean(target.configHost && target.configHost !== target.host)
 }
+
+/** The username `ssh -G` must be given; a config-backed host takes it from its config entry. */
+export function explicitSshUsername(target: SshTarget): string | undefined {
+  return isOpenSshConfigBackedTarget(target) ? undefined : target.username
+}
