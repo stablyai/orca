@@ -36672,7 +36672,10 @@
         "appNotEnabledDetail": "Администратор организации {{org}} должен включить {{name}}, прежде чем заработают личные сообщения или упоминания <code>@{{name}}</code>.",
         "cantSendReplies": "Не удаётся отправлять ответы",
         "cantSendRepliesDetail": "Бот {{name}} сможет отвечать в {{service}}, только когда вы включите разрешение «Send messages as an app» и опубликуете изменения.",
-        "openPermissions": "Открыть разрешения {{service}}"
+        "openPermissions": "Открыть разрешения {{service}}",
+        "planLimitReached": "Достигнут лимит тарифа {{service}}",
+        "planLimitDetail": "В тарифе {{service}} вашей компании на этот месяц не осталось доступного использования приложений.",
+        "openAdmin": "Открыть панель администратора {{service}}"
       }
     },
     "toolOauth": {
