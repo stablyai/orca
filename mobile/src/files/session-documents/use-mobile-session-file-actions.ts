@@ -6,6 +6,7 @@ import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useProvideSessionScreenHandlers } from '../../session/session-screen-handlers'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
+import { useItemChatReturn } from '../../session/tabs/use-item-chat-return'
 import { isGestureMouseTrackingMode } from '../../terminal/session/input-controls/terminal-gesture-input-policy'
 
 export function useMobileSessionFileActions(
@@ -58,6 +59,7 @@ export function useMobileSessionFileActions(
     setChatFile(null)
   }
   const canReturnToChat = Boolean(chat && onFile)
+  const itemReturn = useItemChatReturn(scope, chat && onFile ? chat : null)
   // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
   const handleBack = () => {
     if (chat && onFile) {
@@ -71,6 +73,8 @@ export function useMobileSessionFileActions(
           }
         }
       })
+    } else if (itemReturn.canReturnToItem) {
+      itemReturn.returnToItem()
     } else {
       scope.markdownActions.requestLeaveSession()
     }
@@ -80,7 +84,8 @@ export function useMobileSessionFileActions(
     Platform.OS !== 'web' ||
     scope.dictationControls.dictationLeaveHold.holdsLeave ||
     scope.markdownActions.getDirtyMarkdownDrafts().length > 0
-  useBackClaim(guardExit || canReturnToChat ? handleBack : null, 'screen-guard')
+  const returns = canReturnToChat || itemReturn.holdsBack
+  useBackClaim(guardExit || returns ? handleBack : null, 'screen-guard')
 
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({
     client,
@@ -124,6 +129,7 @@ export function useMobileSessionFileActions(
     handleFileTap,
     handleNativeChatFileTap,
     handleBack,
-    canReturnToChat
+    canReturnToChat,
+    itemReturn
   }
 }
