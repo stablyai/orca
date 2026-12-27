@@ -305,7 +305,8 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
-  bf16: ProviderRateLimits | null
+  /** Absent on older paired hosts. */
+  bf16?: ProviderRateLimits | null
   mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean

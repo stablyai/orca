@@ -173,7 +173,7 @@ export function renderAccountsUsageSections(options: {
         <Bf16AccountsSection
           host={usageCredentialHost}
           hostNamed={usageCredentialHostNamed}
-          bf16RateLimits={bf16RateLimits}
+          bf16RateLimits={bf16RateLimits ?? null}
         />
       </SettingsSearchScope>
     ) : null

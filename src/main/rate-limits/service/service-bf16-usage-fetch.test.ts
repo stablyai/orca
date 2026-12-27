@@ -105,7 +105,7 @@ describe('startBf16UsageFetch', () => {
       })
 
       const gate = new ProviderUsageGate()
-      let state: InternalRateLimitState = createEmptyRateLimitState()
+      let state: InternalRateLimitState = { ...createEmptyRateLimitState(), bf16: null }
       const bf16Usage = new Bf16Usage({
         applyStalePolicy: (fresh) => fresh,
         currentState: () => state,
