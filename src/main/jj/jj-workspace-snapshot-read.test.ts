@@ -355,6 +355,20 @@ describe.skipIf(!hasSupportedJj())('jj workspace reads with real jj', () => {
     expect(snapshots).toBe(1)
   })
 
+  it('runs the snapshot in its own process group, so losing a spawn worker keeps the queue held', async () => {
+    const snapshotOptions: Parameters<JjExecFile>[1][] = []
+    const recording: JjExecFile = (args, options) => {
+      if (args.includes('snapshot')) {
+        snapshotOptions.push(options)
+      }
+      return jjExecFileAsync(args, options)
+    }
+
+    await refreshJjWorkspace(repo, { ...refreshRequest, exec: recording })
+
+    expect(snapshotOptions).toEqual([expect.objectContaining({ ownedPosixGroup: true })])
+  })
+
   it('writes nothing once Orca no longer has the workspace a caller selected', async () => {
     writeFileSync(join(repo, 'unselected.txt'), 'unselected\n')
     const operationsBefore = operationCount(repo)

@@ -22,6 +22,11 @@ export type JjExecOptions = {
    * runner used for Refresh must call it even when launch fails, or that checkout's queue stays held.
    */
   onChildTerminated?: () => void
+  /**
+   * Runs the command in its own process group, so on macOS and Linux `onChildTerminated` waits for
+   * proof the process is gone even if Orca's spawn worker is lost.
+   */
+  ownedPosixGroup?: boolean
 }
 
 export type JjExecFile = (
@@ -37,7 +42,8 @@ export const jjExecFileAsync: JjExecFile = async (args, options) => {
     timeout: options.timeout ?? DEFAULT_JJ_EXEC_TIMEOUT_MS,
     maxBuffer: options.maxBuffer ?? DEFAULT_JJ_MAX_BUFFER,
     signal: options.signal,
-    onChildTerminated: options.onChildTerminated
+    onChildTerminated: options.onChildTerminated,
+    ...(options.ownedPosixGroup ? { ownedPosixGroup: true } : {})
   })
   return { stdout: String(stdout), stderr: String(stderr) }
 }

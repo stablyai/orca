@@ -195,7 +195,9 @@ async function runRefresh(
     const { stderr } = await exec(['util', 'snapshot'], {
       cwd: checkoutPath,
       signal,
-      onChildTerminated: () => exited()
+      onChildTerminated: () => exited(),
+      // If the process can't be proven gone, this checkout's next Refresh waits, until restart if need be.
+      ownedPosixGroup: true
     })
     refreshWarning = snapshotWarning(stderr)
   } catch (err) {
