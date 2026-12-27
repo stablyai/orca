@@ -94,7 +94,6 @@ function connectDeferredSessionReattach(
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
   const mainStartAttach = options.afterMainStart ? {} : null
   session.mainStartAttach = mainStartAttach
-  session.allowInitialIdleCacheSeed = true
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
 
   const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
