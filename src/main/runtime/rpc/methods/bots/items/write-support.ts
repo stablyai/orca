@@ -1,3 +1,4 @@
+import type { BotItemWriteReceipt } from '#shared/bots/items/bot-items'
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
@@ -17,7 +18,7 @@ import { botNotFound } from '../../../../../bots/requests/bot-request-policy'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import type {
   BotItemLinkInput,
-  BotItemWriteOutcome
+  BotItemWriteWithReceipt
 } from '../../../../../bots/items/bot-items-input'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
@@ -35,6 +36,7 @@ import { botItemsForClient } from './waiting-compat'
 export type BotItemWriteResult = {
   item: BotItem
   eventId: string | null
+  receipt: BotItemWriteReceipt
   created?: boolean
   unchanged?: boolean
   /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
@@ -79,7 +81,7 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
  *  the write as an item note; a write that asks the owner tells them. */
 export async function writeResult(
   context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
-  outcome: BotItemWriteOutcome,
+  outcome: BotItemWriteWithReceipt,
   writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
   const { runtime } = context

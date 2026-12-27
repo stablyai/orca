@@ -205,7 +205,7 @@ async function runReassign(
   }
   if (out.unchanged) {
     const [shown] = botItemsForClient(await runtime.botItems.views([item]), context)
-    return { item: shown!, eventId: null, unchanged: true as const }
+    return { item: shown!, eventId: null, receipt: out.receipt, unchanged: true as const }
   }
   const updated = (await store.get(item.uid)) ?? item
   if (writerSessionId) {
@@ -222,7 +222,11 @@ async function runReassign(
   if (out.eventId !== null && target.kind === 'bot') {
     await runtime.botItems.sendOwedMail()
   }
-  return { item: shown!, eventId: out.eventId === null ? null : botItemEventId(out.eventId) }
+  return {
+    item: shown!,
+    eventId: out.eventId === null ? null : botItemEventId(out.eventId),
+    receipt: out.receipt
+  }
 }
 
 const REASSIGN = defineMethod({

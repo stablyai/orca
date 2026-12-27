@@ -18,7 +18,8 @@ import {
   type BotItemAddInput,
   type BotItemBotActor,
   type BotItemSetInput,
-  type BotItemWriteOutcome
+  type BotItemWriteOutcome,
+  type BotItemWriteWithReceipt
 } from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
@@ -39,14 +40,14 @@ export class BotItemsEdits {
       BotItemsTables,
       'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'runItemWrite'>,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
-  add(input: BotItemAddInput, actor: BotItemBotActor, now = Date.now()): BotItemWriteOutcome {
+  add(input: BotItemAddInput, actor: BotItemBotActor, now = Date.now()): BotItemWriteWithReceipt {
     const links = uniqueBotItemLinks(input.links)
     assertBotItemAddable({ ...input, links })
-    return this.transactions.run(() => this.insertItem({ ...input, links }, actor, now))
+    return this.transactions.runItemWrite(() => this.insertItem({ ...input, links }, actor, now))
   }
 
   private insertItem(
@@ -107,9 +108,9 @@ export class BotItemsEdits {
     changes: BotItemSetInput,
     actor: BotItemBotActor,
     now = Date.now()
-  ): BotItemWriteOutcome {
+  ): BotItemWriteWithReceipt {
     assertBotItemSetInput(changes)
-    return this.transactions.run(() => this.applySet(uid, changes, actor, now))
+    return this.transactions.runItemWrite(() => this.applySet(uid, changes, actor, now))
   }
 
   private applySet(

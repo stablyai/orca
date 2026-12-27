@@ -1,3 +1,4 @@
+import type { BotItemWriteReceipt } from '#shared/bots/items/bot-items'
 // What item writes take and give back, and the bounds every write is held to.
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -179,6 +180,8 @@ export type BotItemWriteOutcome = {
   /** It moved the item to Needs you. */
   asked?: true
 }
+
+export type BotItemWriteWithReceipt = BotItemWriteOutcome & { receipt: BotItemWriteReceipt }
 
 const TEXT_LIMITS = {
   title: BOT_ITEM_LIMITS.title,
