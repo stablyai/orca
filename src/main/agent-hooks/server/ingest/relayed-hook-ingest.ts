@@ -234,10 +234,6 @@ export class RelayedHookIngest {
       paneKey = restartedAuthority.paneKey
       tabId = parsePaneKey(paneKey)?.tabId
     }
-    if (statusDisposition === 'restart') {
-      // Rebind the resolved stable key so a new session cannot inherit retired observation order.
-      this.parts.observations.rebind(paneKey)
-    }
     const previousStatus = this.parts.rows.get(paneKey)
     const statedPayload = settleRelayedClaudeCompact(
       normalizedPayload,
@@ -257,6 +253,7 @@ export class RelayedHookIngest {
       env: envelope.env,
       expectedEnv: this.parts.run.env
     })
+    const owner = !providerSession && restatedRow?.providerSession ? restatedRow : envelope
     const event: IncomingAgentHookEvent = {
       ...envelopeFields,
       ...hostTurnEnd,
@@ -269,7 +266,7 @@ export class RelayedHookIngest {
         ? { authorityRestartId: restartedAuthority.authorityRestartId }
         : {}),
       hostTurnRevision: normalizeHostTurnRevision(envelope.hostTurnRevision),
-      launchToken: statusDisposition === 'restart' ? undefined : envelope.launchToken,
+      launchToken: owner.launchToken,
       tabId,
       worktreeId: worktreeId ?? restatedRow?.worktreeId,
       connectionId: trimmedConnectionId,
@@ -288,7 +285,11 @@ export class RelayedHookIngest {
       ),
       payload: statedPayload
     }
-    this.parts.launchAuthority.observe(event)
+    if (statusDisposition === 'restart') {
+      this.parts.observations.rebind(paneKey)
+    } else {
+      this.parts.launchAuthority.observe(event)
+    }
     const tasks = this.parts.rows.state.claudeRunningNonAgentTasksByPaneKey
     const applied = this.parts.applier.apply(event, {
       onAccepted: () => {

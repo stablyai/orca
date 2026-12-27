@@ -11,7 +11,7 @@ import {
   prepareProfileStateDomainPatches,
   type ProfileStateDomainPatch
 } from './profile-state-domain-patches'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Validates every patch's domain and shape; an empty one only marks its domain present, so only
  *  changed ones apply, and their operations are parsed once, by the transaction. */

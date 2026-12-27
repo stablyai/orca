@@ -91,7 +91,8 @@
       "title": "智能体会话历史",
       "unknownHostPlatform": "无法确定主机平台",
       "waitingForHost": "正在等待主机…",
-      "workspace": "工作区"
+      "workspace": "工作区",
+      "showAllSessions": "显示所有会话类型"
     },
     "resumeTarget": {
       "differentHost": "此会话属于其他主机。请打开同一主机上的工作区以恢复它",
@@ -106,7 +107,9 @@
       "messages_other": "{{count}} 条消息",
       "resumeSession": "恢复智能体会话",
       "continueInCli": "在 CLI 中继续",
-      "thisWorkspace": "此工作区"
+      "thisWorkspace": "此工作区",
+      "orcaWorker": "Orca 工作者",
+      "subagent": "子智能体"
     },
     "useAgentHistoryState": {
       "hostUnreachable": "无法连接到主机",
@@ -141,7 +144,11 @@
       "reset": "重置",
       "done": "完成",
       "sortBy": "排序方式",
-      "scope": "会话来源"
+      "scope": "会话来源",
+      "allSessions": "所有会话",
+      "mainSessions": "仅限主会话",
+      "sessionType": "会话类型",
+      "subagents": "仅限子智能体"
     },
     "actions": {
       "resume": "恢复"
@@ -644,7 +651,7 @@
       "compactionTokensAfter": "现 {{after}} 个 token",
       "idleCompaction": "空闲时已压缩上下文",
       "automaticSwitchMoved": "已切换至 {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} 未登录。已切换至 {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} 已退出登录。已切换至 {{to}}",
       "permissionNextMessage": "{{mode}} 将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "permissionOwnNextMessage": "{{agent}} 设置将从你的下一条消息开始生效。停止当前回复即可立即应用。",
       "codexModelRerouted": "Codex 已切换模型：{{from}} → {{to}}。",
@@ -818,8 +825,8 @@
       "toggleOption": "切换{{value0}}",
       "ultra": "极致",
       "persistent": "持续",
-      "xhigh": "极高",
-      "xhighShort": "极高"
+      "xhigh": "Extra high",
+      "xhighShort": "XHigh"
     },
     "sessionOptionPickers": {
       "dispatchUnconfirmed": "已发送给智能体 — 尚未确认",
@@ -8552,6 +8559,7 @@
       "sent": "已发送“{{answer}}”",
       "answer": "回答…",
       "changed": "你的回答发送前内容已变更。请再确认一次。",
+      "outsideSandbox": "在沙盒外运行",
       "alreadySent": "已经发送了。",
       "questionWithCount": "{{question}} · {{count}} 个问题"
     },

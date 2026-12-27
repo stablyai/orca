@@ -8,17 +8,14 @@ import {
   type WslMoveDroppedProject,
   type WslMoveRefusal,
   type WslMoveRequest
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import {
-  sameWslMappedDrives,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import { sameWslMappedDrives, type WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   readWslMoveMappedDrives,
   wslMoveDriveLetterOf,
   wslMoveDriveLettersInUse
 } from '../manifest-scope/wsl-move-mapped-drives'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { isLocalWslMoveRow } from '../quiescence/wsl-move-scope-guard'
 import type { WslMoveScopeDrives, WslMoveScopeRefusal } from '../manifest-scope/wsl-move-scope'
 import { findWindowsGitRefusals } from '../manifest-scope/wsl-move-windows-git-worktrees'

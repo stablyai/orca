@@ -27,6 +27,7 @@ export const PROJECT_SKILL_FOLDERS: readonly (readonly [AgentType, string, Skill
   ['opencode', '.opencode', ['agent-skills']],
   ['polytoken', '.polytoken', ['agent-skills']],
   ['prime-agent', '.prime/agent', ['agent-skills']],
+  ['pi', '.pi', ['agent-skills']],
   ['omp', '.omp', ['agent-skills']],
   ['dsh', '.dsh', ['agent-skills']],
   ['qwen-code', '.qwen', ['agent-skills']]

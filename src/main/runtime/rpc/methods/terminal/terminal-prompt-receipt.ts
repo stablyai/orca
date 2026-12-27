@@ -20,7 +20,7 @@ export async function observeReplayedTerminalPrompt(
     return null
   }
   try {
-    const prompt = await runtime.observeTerminalAgentPrompt(
+    const prompt = await runtime.parts.input.observeTerminalAgentPrompt(
       handle,
       replayedSend.prompt,
       waitSubmitMs,
@@ -52,7 +52,7 @@ export function ensureUnsupportedTerminalPromptReceipt(
   if (send.prompt) {
     return send
   }
-  const binding = runtime.getTerminalPromptRequestBinding(handle)
+  const binding = runtime.parts.input.getTerminalPromptRequestBinding(handle)
   return {
     ...send,
     prompt: {

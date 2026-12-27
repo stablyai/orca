@@ -1,14 +1,14 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { AgentJournalUrlApprovalSubject } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { AgentJournalUrlApprovalSubject } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   isUrlApprovalSubject,
   readApprovalUrl,
   URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
-} from '../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import {
   pendingAcpResolution,
   type AcpDialect,
