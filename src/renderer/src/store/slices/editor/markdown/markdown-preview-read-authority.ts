@@ -10,10 +10,13 @@ export function inheritFileReadAuthority(
   file: FileReadAuthority,
   source: FileReadAuthority | undefined
 ): FileReadAuthority {
+  const hostAuthorizedPath = file.hostAuthorizedPath ?? source?.hostAuthorizedPath
   return {
     externalSshTargetId: file.externalSshTargetId ?? source?.externalSshTargetId,
-    terminalArtifactGrantId: file.terminalArtifactGrantId ?? source?.terminalArtifactGrantId,
-    hostAuthorizedPath: file.hostAuthorizedPath ?? source?.hostAuthorizedPath,
+    terminalArtifactGrantId: hostAuthorizedPath
+      ? source?.hostAuthorizedPath && source.terminalArtifactGrantId
+      : (file.terminalArtifactGrantId ?? source?.terminalArtifactGrantId),
+    hostAuthorizedPath,
     readOnly: file.readOnly === true || source?.readOnly === true ? true : undefined
   }
 }

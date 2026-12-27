@@ -1,6 +1,7 @@
 import type { RuntimeNativeChatFileContext } from '../../../shared/native-chat/file-access/native-chat-file-context'
 import { nativeChatPathBase } from '../../../shared/native-chat/file-access/native-chat-path-base'
 import type { RuntimeTerminalPathResolution } from '../../../shared/terminal/runtime-terminal-file-path'
+import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import {
   relativePathInsideRoot,
@@ -238,7 +239,7 @@ export class RuntimeTerminalPathResolver {
       }
       if (existenceOnly) {
         const canonicalPath = await canonicalPathForArtifactComparison(absolutePath)
-        const stats = await stat(canonicalPath)
+        const stats = await stat(windowsFsPath(canonicalPath))
         if (!stats.isDirectory() && !stats.isFile()) {
           throw new Error(NOT_A_REGULAR_FILE_MESSAGE)
         }

@@ -103,7 +103,8 @@ export function editorSaveGrant(
   context: RuntimeFileOperationArgs,
   getState: () => Pick<AppState, 'setTerminalArtifactGrant'>
 ): EditorSaveGrant | Promise<EditorSaveGrant> | undefined {
-  const onRenewed = (renewed: string): void => getState().setTerminalArtifactGrant(file.id, renewed)
+  const onRenewed = (renewed: string): void =>
+    getState().setTerminalArtifactGrant(file.id, renewed, file.hostAuthorizedPath)
   const expectedEnvironmentPairingRevision =
     context.target.kind === 'environment'
       ? captureRuntimeEnvironmentRequestRevision(context.target.environmentId)

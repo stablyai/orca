@@ -219,10 +219,12 @@ export function createOpenFileMutations(
       set((s) => updateEditorBuffer(s, fileId, { lastKnownDiskSignature: signature })),
 
     // Why: never touches readOnly, which also guards transcripts and keeps dirty drafts out of sessions.
-    setTerminalArtifactGrant: (fileId, grantId) =>
+    setTerminalArtifactGrant: (fileId, grantId, hostAuthorizedPath) =>
       set((s) => ({
         openFiles: s.openFiles.map((f) =>
-          f.id === fileId && f.terminalArtifactGrantId !== grantId
+          f.id === fileId &&
+          f.hostAuthorizedPath === hostAuthorizedPath &&
+          f.terminalArtifactGrantId !== grantId
             ? { ...f, terminalArtifactGrantId: grantId }
             : f
         )

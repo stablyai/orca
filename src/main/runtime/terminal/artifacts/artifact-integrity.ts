@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { realpath } from 'node:fs/promises'
+import { realpathAcrossWslDriveMount } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import type { FileHandle } from 'node:fs/promises'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import type {
@@ -16,7 +16,7 @@ import {
 
 export async function canonicalPathForArtifactComparison(path: string): Promise<string> {
   try {
-    return await realpath(path)
+    return await realpathAcrossWslDriveMount(path)
   } catch {
     return path
   }

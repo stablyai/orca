@@ -183,11 +183,16 @@ export function useEditorPanelFileContentLoader({
               return
             }
             if (placement.kind === 'grant') {
+              if (!requestCurrent()) {
+                return
+              }
               readGrantId = placement.grantId
               readGrantPairing = placement.pairing
               // Why: a read-only grant stays off the tab, so its save asks the host again and is refused.
               if (!placement.readOnly) {
-                useAppStore.getState().setTerminalArtifactGrant(id, readGrantId)
+                useAppStore
+                  .getState()
+                  .setTerminalArtifactGrant(id, readGrantId, restoredOpenFile.hostAuthorizedPath)
               }
             }
             if (!externalSshOwnerId) {
@@ -259,7 +264,7 @@ export function useEditorPanelFileContentLoader({
         // read-only copy stays off the tab, as a read-only grant does, so the next read still says so.
         const renew = servedGrantId && !result.readOnly && tabGrantId && tabGrantId === readGrantId
         if (renew && servedGrantId !== tabGrantId) {
-          state.setTerminalArtifactGrant(id, servedGrantId)
+          state.setTerminalArtifactGrant(id, servedGrantId, restoredOpenFile?.hostAuthorizedPath)
         }
         // Why: a bytes custom editor pages a binary file on the same route, a granted one through the grant that served it.
         const byteSource = result.isBinary

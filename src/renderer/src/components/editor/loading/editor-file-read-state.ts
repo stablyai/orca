@@ -43,6 +43,9 @@ export function editorFileReadState(read: {
   if (!read.isNewest || (live && !read.matchesRequest(live)) || (read.requiresLive && !live)) {
     return 'superseded'
   }
+  if (requested && live && requested.hostAuthorizedPath !== live.hostAuthorizedPath) {
+    return 'superseded'
+  }
   if (requested && live && !isSameEditorFileOperationIdentity(requested, live)) {
     return 'owner-changed'
   }

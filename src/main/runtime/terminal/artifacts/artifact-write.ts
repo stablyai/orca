@@ -1,6 +1,7 @@
 import { chmod, constants, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import type { RuntimeTerminalFileGrants } from './file-grants'
 import { MOBILE_FILE_READ_MAX_BYTES } from '../../files/file-preview-budget'
 import { isMobileBinaryPath } from '../../files/mobile-file-kind'
@@ -59,10 +60,8 @@ export async function writeTerminalArtifactFile(
       } finally {
         await handle.close()
       }
-      const tempPath = join(
-        dirname(grant.absolutePath),
-        `.${basename(grant.absolutePath)}.${randomUUID()}.tmp`
-      )
+      const diskPath = windowsFsPath(grant.absolutePath)
+      const tempPath = join(dirname(diskPath), `.${basename(diskPath)}.${randomUUID()}.tmp`)
       try {
         await writeFile(tempPath, content, { encoding: 'utf-8', flag: 'wx' })
         if (typeof originalMode === 'number') {
@@ -78,7 +77,7 @@ export async function writeTerminalArtifactFile(
         } finally {
           await freshHandle.close()
         }
-        await rename(tempPath, grant.absolutePath)
+        await rename(tempPath, diskPath)
         const committed = await statLocalTerminalArtifact(grant.absolutePath)
         grant.statIdentity = terminalFileStatIdentity(committed.stats)
         grant.contentDigest = committed.contentDigest

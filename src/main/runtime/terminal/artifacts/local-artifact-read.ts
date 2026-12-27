@@ -1,5 +1,6 @@
 import { open, constants, type FileHandle } from 'node:fs/promises'
 import { extname } from 'node:path'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import type { TerminalFileContentBlocks, TerminalFileGrant } from './file-grants'
 import {
   LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
@@ -180,7 +181,10 @@ export async function openLocalTerminalArtifactGrant(
   await assertLocalTerminalArtifactPathStillCanonical(grant.absolutePath)
   try {
     // Why: a path swapped for a FIFO would otherwise block a host threadpool thread.
-    return await open(grant.absolutePath, flags | OPEN_NOFOLLOW | (constants.O_NONBLOCK ?? 0))
+    return await open(
+      windowsFsPath(grant.absolutePath),
+      flags | OPEN_NOFOLLOW | (constants.O_NONBLOCK ?? 0)
+    )
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ELOOP') {
       throw new Error('terminal_file_grant_stale')

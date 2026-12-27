@@ -1,4 +1,5 @@
 import { open } from 'node:fs/promises'
+import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { assertLocalTerminalArtifactPathStillCanonical } from './local-artifact-read'
 import {
   LOCAL_READ_OPEN_FLAGS,
@@ -16,7 +17,7 @@ export async function statLocalTerminalArtifact(absolutePath: string): Promise<{
   binary: boolean | null
 }> {
   await assertLocalTerminalArtifactPathStillCanonical(absolutePath)
-  const handle = await open(absolutePath, LOCAL_READ_OPEN_FLAGS)
+  const handle = await open(windowsFsPath(absolutePath), LOCAL_READ_OPEN_FLAGS)
   try {
     const stats = await handle.stat()
     if (!stats.isDirectory() && !stats.isFile()) {

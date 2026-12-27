@@ -18,18 +18,16 @@ export function refreshExistingOpenFile(args: {
   const nextOperationProvenance = refreshExternalSshProvenance
     ? operationProvenance
     : (existing.operationProvenance ?? operationProvenance)
-  // Why: a re-click mints a fresh grant; the old one may have expired.
-  const nextGrantId = file.terminalArtifactGrantId ?? existing.terminalArtifactGrantId
-  const fileContentReloadNonce = shouldRequestExistingFileContentReload(
-    existing,
-    file.mode,
-    options
-  )
-    ? (existing.fileContentReloadNonce ?? 0) + 1
-    : existing.fileContentReloadNonce
-  // Normal open explicitly enables editing of a View Log; View Log must never downgrade an already writable tab.
-  const nextReadOnly = existing.readOnly === true && file.readOnly === true ? true : undefined
-  const nextLiveTail = file.liveTail === true && nextReadOnly === true ? true : undefined
+  const {
+    scopeChanged,
+    grantId: nextGrantId,
+    readOnly: nextReadOnly,
+    liveTail: nextLiveTail
+  } = reopenedFileAccess(existing, file)
+  const fileContentReloadNonce =
+    scopeChanged || shouldRequestExistingFileContentReload(existing, file.mode, options)
+      ? (existing.fileContentReloadNonce ?? 0) + 1
+      : existing.fileContentReloadNonce
   const needsExistingUpdate =
     existing.mode !== file.mode ||
     existing.diffSource !== file.diffSource ||
@@ -50,7 +48,7 @@ export function refreshExistingOpenFile(args: {
     existing.operationProvenance !== nextOperationProvenance ||
     existing.fileContentReloadNonce !== fileContentReloadNonce ||
     existing.readOnly !== nextReadOnly ||
-    (file.hostAuthorizedPath === true && !existing.hostAuthorizedPath) ||
+    scopeChanged ||
     existing.liveTail !== nextLiveTail
   if (!needsExistingUpdate) {
     return null
@@ -81,4 +79,26 @@ export function refreshExistingOpenFile(args: {
     readOnly: nextReadOnly,
     liveTail: nextLiveTail
   }
+}
+
+type ReopenedFileAccess = Pick<
+  OpenFile,
+  'terminalArtifactGrantId' | 'hostAuthorizedPath' | 'readOnly' | 'liveTail'
+>
+
+function reopenedFileAccess(existing: ReopenedFileAccess, file: ReopenedFileAccess) {
+  const scopeChanged = file.hostAuthorizedPath === true && !existing.hostAuthorizedPath
+  // Only the scoped loader or save path can attach a restricted grant to a reopened tab.
+  const grantId = scopeChanged
+    ? undefined
+    : existing.hostAuthorizedPath
+      ? existing.terminalArtifactGrantId
+      : (file.terminalArtifactGrantId ?? existing.terminalArtifactGrantId)
+  // Ordinary reopens can enable editing of logs. Scoped reopens keep existing read-only access.
+  const scoped = file.hostAuthorizedPath ?? existing.hostAuthorizedPath
+  const readOnly =
+    existing.readOnly === true && (file.readOnly === true || scoped) ? true : undefined
+  const liveTail =
+    readOnly && (file.liveTail === true || (scoped && existing.liveTail)) ? true : undefined
+  return { scopeChanged, grantId, readOnly, liveTail }
 }

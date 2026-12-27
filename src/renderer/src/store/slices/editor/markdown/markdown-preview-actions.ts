@@ -116,7 +116,10 @@ export function createMarkdownPreviewActions(
         // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
         const { externalSshTargetId, terminalArtifactGrantId, readOnly, hostAuthorizedPath } =
           inheritFileReadAuthority(
-            file,
+            {
+              ...file,
+              hostAuthorizedPath: file.hostAuthorizedPath ?? existing?.hostAuthorizedPath
+            },
             s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
               s.openFiles.find((openFile) => openFile.id === id)
           )
@@ -135,9 +138,9 @@ export function createMarkdownPreviewActions(
           const nextFilePath = isPathAlias ? existing.filePath : file.filePath
           const nextRelativePath = isPathAlias ? existing.relativePath : file.relativePath
           previewRelativePath = nextRelativePath
-          // Why: a fresh grant means the file was re-resolved; cached bytes may predate it.
+          // Why: bytes from a previous grant or authorization scope need a fresh read.
           const grantChanged =
-            terminalArtifactGrantId !== undefined &&
+            existing.hostAuthorizedPath !== hostAuthorizedPath ||
             existing.terminalArtifactGrantId !== terminalArtifactGrantId
           const needsUpdate =
             existing.operationProvenance !== operationProvenance ||
