@@ -66,9 +66,8 @@ const limitedQueueScenario = (width) => {
       throw new Error(`${step}: got ${JSON.stringify(actual)}, wanted ${JSON.stringify(wanted)}`)
     }
   }
-  const scenario = {
+  return {
     id: `queue-at-limit-${width}`,
-    colorScheme: 'dark',
     routes: ['/h/[hostId]/session/[worktreeId]'],
     initialRoute: {
       pathname: `/h/mock-host/session/${encodedDefaultWorktree}`,
@@ -101,14 +100,6 @@ const limitedQueueScenario = (width) => {
         await refusal(() => text('Send now').click())
         expect(`Send now in the menu of ${id}`, limited.seen, [{ method: 'Send now', ids: [id] }])
       }
-      const picture = async (name) => {
-        const at = process.argv.indexOf('--artifacts-dir')
-        if (at !== -1) {
-          // Sheets slide in.
-          await page.waitForTimeout(600)
-          await page.screenshot({ path: `${process.argv[at + 1]}/${width}-${name}.png` })
-        }
-      }
       const openDeleteAll = async () => {
         limited.seen.length = 0
         await button('Delete all').click()
@@ -122,7 +113,6 @@ const limitedQueueScenario = (width) => {
       }
       const confirmDeleteAll = async (queue) => {
         await openDeleteAll()
-        await picture(`delete-all-asks-${queue.replaceAll(' ', '-')}`)
         expect(`Deleted before the confirm, ${queue}`, limited.seen, [])
         await text('Delete all').click()
         await text('Test one').waitFor({ state: 'detached' })
@@ -145,13 +135,6 @@ const limitedQueueScenario = (width) => {
       await page.setViewportSize({ width, height: 874 })
       await text('Test one').waitFor()
       await settle()
-      if (width === 402) {
-        await openDeleteAll()
-        await picture('delete-all-asks-dark')
-        await page.mouse.click(width / 2, 200)
-        await closedWithoutDeleting('closing the dark sheet')
-      }
-      scenario.colorScheme = 'light'
       await page.clock.install()
       await page.goto(new URL('/', page.url()).href)
       await text('Test one').waitFor()
@@ -190,14 +173,7 @@ const limitedQueueScenario = (width) => {
       limited.queuePause = { reason: 'stopped' }
       await show(mixed)
       await button('Resume sending the queued messages').waitFor()
-      await picture('paused-queue')
-      await inRows('More actions').first().click()
-      await text('Send now').waitFor()
-      await picture('paused-queue-menu-open')
-      await page.mouse.click(width / 2, 200)
-      await text('Send now').waitFor({ state: 'hidden' })
       await confirmDeleteAll('paused')
-      await picture('after-delete-all-agent-mail-left')
       limited.queuePause = null
 
       await show(mine)
@@ -217,10 +193,8 @@ const limitedQueueScenario = (width) => {
       await page.clock.fastForward(5 * MINUTE_MS)
       await inRows('Send now').nth(2).waitFor()
       expect('Send icons after the wait ends', await inRows('Send now').count(), 3)
-      throw new Error('pictures saved, failing on purpose')
     }
   }
-  return scenario
 }
 
 export const MOBILE_WEB_SESSION_SCENARIOS = [
