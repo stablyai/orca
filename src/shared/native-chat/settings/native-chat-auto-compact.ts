@@ -111,8 +111,16 @@ export function nativeChatAutoCompactPolicy(
   }
   const percent = validPercent('percent' in value ? value.percent : null)
   const maxTokens = validTokens('maxTokens' in value ? value.maxTokens : null)
-  return percent === null && maxTokens === null ? null : { percent, maxTokens, source: 'custom' }
+  if (percent === null && maxTokens === null) {
+    return null
+  }
+  return { percent, maxTokens, source: isDefaultPolicy(percent, maxTokens) ? 'default' : 'custom' }
 }
+
+// Picking the default values is the default, so it keeps deferring to Claude's own off switch.
+const isDefaultPolicy = (percent: number | null, maxTokens: number | null) =>
+  percent === NATIVE_CHAT_AUTO_COMPACT_DEFAULT_PERCENT &&
+  maxTokens === NATIVE_CHAT_AUTO_COMPACT_DEFAULT_MAX_TOKENS
 
 /** One context reading against a policy, in tokens or, when only a share is known, percent. */
 export type NativeChatAutoCompactReading = {
@@ -167,8 +175,12 @@ export function updateNativeChatAutoCompactPolicy(
 ): NativeChatAutoCompactThresholds {
   const percent = validPercent(next.percent)
   const maxTokens = validTokens(next.maxTokens)
+  const rest = Object.fromEntries(Object.entries(current ?? {}).filter(([key]) => key !== provider))
+  if (isDefaultPolicy(percent, maxTokens)) {
+    return rest
+  }
   return {
-    ...current,
+    ...rest,
     [provider]: percent === null && maxTokens === null ? { off: true } : { percent, maxTokens }
   }
 }

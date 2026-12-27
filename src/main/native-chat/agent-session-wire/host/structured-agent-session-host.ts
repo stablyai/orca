@@ -251,11 +251,16 @@ export class StructuredAgentSessionHost {
   )
 
   checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
-  deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
+  /** Runs when a chat is deleted for good. */
+  deleteSessionCheckpoints = (sessionId: string) => {
+    this.idleCompaction.forget(sessionId)
+    return this.checkpoints.deleteSessionCheckpoints(sessionId)
+  }
 
-  conversationCommand: CommandController['run'] = (caller, params) => {
-    this.idleCompaction.commandRequested(params)
-    return this.conversationCommands.run(caller, params)
+  conversationCommand: CommandController['run'] = async (caller, params) => {
+    const result = await this.conversationCommands.run(caller, params)
+    this.idleCompaction.commandSettled(params, result)
+    return result
   }
 
   handoffStatus = (sessionId: string) => this.background.handoffStatus(sessionId)

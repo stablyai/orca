@@ -1,14 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import {
+  contextUsageUsedTokens,
   nativeChatAutoCompactPolicy,
   nativeChatAutoCompactReading,
   updateNativeChatAutoCompactPolicy
 } from '#shared/native-chat/settings/native-chat-auto-compact'
-import {
-  contextUsageUsedTokens,
-  startStructuredAgentSessionIdleCompaction
-} from './structured-agent-session-idle-compaction'
+import { startStructuredAgentSessionIdleCompaction } from './structured-agent-session-idle-compaction'
+import { readCodexContextUsage } from '../../../codex/structured/journal/codex-context-usage'
+import { PiRpcContextUsage } from '../../../pi/rpc/rpc-context-usage'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 
@@ -27,6 +27,20 @@ const estimate = (tokens: number, windowTokens?: number, capturedAt = Date.now()
     }
   }
 })
+
+// Real adapter output: Codex's token-usage frame and Pi's get_session_stats answer.
+const codexReading = (usedTokens: number, windowTokens: number) =>
+  readCodexContextUsage(
+    { tokenUsage: { last: { totalTokens: usedTokens }, modelContextWindow: windowTokens } },
+    Date.now()
+  )!
+const piReading = (usedTokens: number, windowTokens: number): AgentSessionContextUsage => {
+  const [event] = new PiRpcContextUsage().stats(
+    { contextUsage: { tokens: usedTokens, contextWindow: windowTokens, percent: null } },
+    Date.now()
+  )
+  return event?.type === 'context.usage' ? event.usage : {}
+}
 
 const claudeReport = (usedTokens: number, windowTokens: number, autoCompactAtTokens?: number) => ({
   used: {
@@ -54,11 +68,28 @@ function createHarness(options: {
   const sessionId = 'session-1'
   let listener: TurnCompletionListener | null = null
   const settings = { current: options.settings ?? {} }
-  const conversationCommand = vi.fn(async () => ({
+  const refused = {
+    ok: false as const,
+    refusal: { code: 'structured_agent_session_unsupported' as const, message: 'The chat is busy.' }
+  }
+  const started = {
     ok: true as const,
+    replayed: false,
+    fence: 1,
+    cursor: { epoch: 'e', sequence: 1 },
     value: { command: 'compact' as const, state: 'completed' as const }
-  }))
-  const record: { providerContextBoundary?: { operationId: string } } & Record<string, unknown> = {
+  }
+  const refuseNext = { current: false }
+  const conversationCommand = vi.fn(async () => {
+    const result = refuseNext.current ? refused : started
+    refuseNext.current = false
+    return result
+  })
+  const blocked = { queued: options.queuedCount ?? 0, pending: options.pendingCount ?? 0 }
+  const record: {
+    providerContextBoundary?: { operationId: string }
+    options: Record<string, string>
+  } & Record<string, unknown> = {
     sessionId,
     provider: options.provider,
     options: {},
@@ -68,18 +99,23 @@ function createHarness(options: {
     runtimeFence: 1
   }
   let usage: AgentSessionContextUsage = options.contextUsage ?? {}
-  let turn = { turnId: 'turn-1', state: 'completed' as const, contextUsage: usage }
+  let turn = {
+    turnId: 'turn-1',
+    state: 'completed' as const,
+    startedAt: Date.now(),
+    contextUsage: usage
+  }
   const appendItem = vi.fn(async () => {})
   const journal = {
     appendItem,
     readWork: async () => ({ activeTurn: false, actionablePrompt: false }),
     reads: {
       newestTurn: async () => turn,
-      pendingSubmissions: async () => Array.from({ length: options.pendingCount ?? 0 }, () => ({})),
+      pendingSubmissions: async () => Array.from({ length: blocked.pending }, () => ({})),
       optionsContext: async () => ({ contextUsage: usage })
     },
     queuedMessages: {
-      list: async () => Array.from({ length: options.queuedCount ?? 0 }, () => ({}))
+      list: async () => Array.from({ length: blocked.queued }, () => ({}))
     }
   }
   const now = () => Date.now()
@@ -157,16 +193,27 @@ function createHarness(options: {
     warn,
     settings,
     record,
+    blocked,
+    refuseNext,
     /** A normal turn finishing with `next` as the chat's context usage. */
     turn: async (
       next: AgentSessionContextUsage,
-      extra?: { outcome?: 'success' | 'failure'; awaitingUser?: true }
+      extra?: { outcome?: 'success' | 'failure'; awaitingUser?: true; startedAt?: number }
     ) => {
       turns += 1
       usage = next
-      turn = { turnId: `turn-${turns}`, state: 'completed', contextUsage: next }
+      turn = {
+        turnId: `turn-${turns}`,
+        state: 'completed',
+        startedAt: extra?.startedAt ?? Date.now(),
+        contextUsage: next
+      }
       emit(turn.turnId, extra)
       await vi.advanceTimersByTimeAsync(60)
+    },
+    /** Usage the agent reports after its turn already finished. */
+    lateUsage: (next: AgentSessionContextUsage) => {
+      usage = next
     },
     /** Our own `/compact` command turn finishing. */
     compacted: async (
@@ -176,9 +223,17 @@ function createHarness(options: {
       emit(`compact:cmd-${turns}`)
       await vi.advanceTimersByTimeAsync(60)
     },
-    /** The person sending `/compact` themselves. */
+    /** The person sending `/compact` themselves, which the host starts or refuses. */
     manualCompact: async () => {
-      handle.commandRequested({ envelope: { sessionId }, command: 'compact' })
+      const result = refuseNext.current ? refused : started
+      refuseNext.current = false
+      const envelope = {
+        sessionId,
+        clientOperationId: `manual-${turns}`,
+        expectedRuntimeFence: 1,
+        payloadFingerprint: 'manual'
+      }
+      handle.commandSettled({ envelope, command: 'compact' }, result)
       usage = { used: { kind: 'unknown', capturedAt: Date.now() } }
       emit(`compact:manual-${turns}`)
       await vi.advanceTimersByTimeAsync(60)
@@ -273,15 +328,24 @@ describe('threshold auto-compaction', () => {
     large.handle.dispose()
   })
 
-  it('uses a reported percentage directly and does nothing without any numbers', async () => {
+  // Every non-Claude report lacks autoCompactAtTokens; reading it as "turned off" disabled the default.
+  it('fires by default on the reports Codex and Pi actually write', async () => {
     vi.useFakeTimers()
-    const kiro = createHarness({ provider: 'kiro' })
-    await kiro.turn({ used: { kind: 'percentage', percentage: 49, capturedAt: Date.now() } })
-    expect(kiro.conversationCommand).not.toHaveBeenCalled()
-    await kiro.turn({ used: { kind: 'percentage', percentage: 51, capturedAt: Date.now() } })
-    expect(kiro.conversationCommand).toHaveBeenCalledTimes(1)
-    kiro.handle.dispose()
+    for (const [provider, reading] of [
+      ['codex', codexReading],
+      ['pi', piReading]
+    ] as const) {
+      const harness = createHarness({ provider })
+      await harness.turn(reading(99_000, 200_000))
+      expect(harness.conversationCommand).not.toHaveBeenCalled()
+      await harness.turn(reading(101_000, 200_000))
+      expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+      harness.handle.dispose()
+    }
+  })
 
+  it('does nothing without any numbers', async () => {
+    vi.useFakeTimers()
     const percentOnly = createHarness({
       provider: 'pi',
       settings: { nativeChatAutoCompactThresholds: { pi: { percent: 30, maxTokens: null } } }
@@ -318,11 +382,98 @@ describe('threshold auto-compaction', () => {
     const harness = createHarness({ provider: 'claude' })
     await harness.turn(claudeReport(150_000, 200_000))
     expect(harness.conversationCommand).not.toHaveBeenCalled()
+    // Picking the default values by hand is still the default.
+    harness.settings.current = {
+      nativeChatAutoCompactThresholds: updateNativeChatAutoCompactPolicy(
+        { claude: { percent: 60, maxTokens: null } },
+        'claude',
+        { percent: 50, maxTokens: 200_000 }
+      )
+    }
+    await harness.turn(claudeReport(150_000, 200_000))
+    expect(harness.conversationCommand).not.toHaveBeenCalled()
     harness.settings.current = {
       nativeChatAutoCompactThresholds: { claude: { percent: 50, maxTokens: null } }
     }
     await harness.turn(claudeReport(150_000, 200_000))
     expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+    harness.handle.dispose()
+  })
+
+  // Claude's report lands seconds after its turn; an estimate alone can't tell whether it compacts itself.
+  it('waits for Claude to report before acting on the default policy', async () => {
+    vi.useFakeTimers()
+    const estimateOnly = createHarness({ provider: 'claude' })
+    await estimateOnly.turn(estimate(150_000, 200_000))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(estimateOnly.conversationCommand).not.toHaveBeenCalled()
+    estimateOnly.handle.dispose()
+
+    const reported = createHarness({ provider: 'claude' })
+    await reported.turn(estimate(150_000, 200_000))
+    reported.lateUsage(claudeReport(150_000, 200_000))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(reported.conversationCommand).not.toHaveBeenCalled()
+    await reported.turn(estimate(150_000, 200_000))
+    reported.lateUsage(claudeReport(150_000, 200_000, 180_000))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(reported.conversationCommand).toHaveBeenCalledTimes(1)
+    reported.handle.dispose()
+  })
+
+  it('acts only on this turn and on a window measured for the current model', async () => {
+    vi.useFakeTimers()
+    const stale = createHarness({ provider: 'codex' })
+    const before = codexReading(150_000, 200_000)
+    await vi.advanceTimersByTimeAsync(1_000)
+    await stale.turn(before)
+    expect(stale.conversationCommand).not.toHaveBeenCalled()
+    stale.handle.dispose()
+
+    const switched = createHarness({ provider: 'pi' })
+    const oldWindow = { tokens: 200_000, capturedAt: Date.now() }
+    await switched.turn({ ...estimate(90_000), window: oldWindow })
+    await vi.advanceTimersByTimeAsync(1_000)
+    switched.record.options = { model: 'bigger' }
+    await switched.turn({ ...estimate(150_000), window: oldWindow })
+    expect(switched.conversationCommand).not.toHaveBeenCalled()
+    await switched.turn(estimate(150_000, 1_000_000))
+    expect(switched.conversationCommand).not.toHaveBeenCalled()
+    await switched.turn(estimate(210_000, 1_000_000))
+    expect(switched.conversationCommand).toHaveBeenCalledTimes(1)
+    switched.handle.dispose()
+  })
+
+  it('records nothing for a refused compaction and retries on the next turn', async () => {
+    vi.useFakeTimers()
+    const harness = createHarness({ provider: 'codex' })
+    harness.refuseNext.current = true
+    await harness.turn(codexReading(150_000, 200_000))
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+    await harness.turn(codexReading(160_000, 200_000))
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(2)
+    expect(harness.appendItem).not.toHaveBeenCalled()
+    harness.handle.dispose()
+  })
+
+  // Bots and workers get the next message right after a turn ends; compaction must not cut in.
+  it('lets back-to-back dispatches through and compacts only once the chat settles', async () => {
+    vi.useFakeTimers()
+    const harness = createHarness({ provider: 'codex' })
+    void harness.turn(codexReading(150_000, 200_000))
+    harness.blocked.pending = 1
+    await vi.advanceTimersByTimeAsync(100)
+    harness.blocked.pending = 0
+    harness.blocked.queued = 1
+    await harness.turn(codexReading(160_000, 200_000))
+    expect(harness.conversationCommand).not.toHaveBeenCalled()
+    harness.blocked.queued = 0
+    await harness.turn(codexReading(170_000, 200_000))
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+    expect(harness.conversationCommand).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ command: 'compact', idle: true })
+    )
     harness.handle.dispose()
   })
 
@@ -402,11 +553,19 @@ describe('auto-compaction loop guard', () => {
     await harness.turn(estimate(62_000))
     expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
 
+    harness.refuseNext.current = true
+    await harness.manualCompact()
+    await harness.turn(estimate(64_000))
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+
     await harness.manualCompact()
     await harness.turn(estimate(64_000))
     expect(harness.conversationCommand).toHaveBeenCalledTimes(2)
     await harness.compacted()
     await harness.turn(estimate(62_000))
+    harness.record.options = { effort: 'high' }
+    await harness.turn(estimate(64_000))
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(2)
 
     harness.settings.current = { nativeChatAutoCompactThresholds: { codex: 55_000 } }
     await harness.turn(estimate(64_000))
@@ -433,7 +592,7 @@ describe('auto-compaction loop guard', () => {
     harness.handle.dispose()
   })
 
-  it('waits out the cooldown and caps compactions that are never measured', async () => {
+  it('waits out the cooldown and never acts twice on one reading', async () => {
     vi.useFakeTimers()
     const harness = createHarness({ provider: 'codex' })
     await harness.turn(estimate(120_000, 200_000))
@@ -445,15 +604,15 @@ describe('auto-compaction loop guard', () => {
     await harness.turn(estimate(130_000, 200_000))
     expect(harness.conversationCommand).toHaveBeenCalledTimes(2)
 
-    // The provider keeps restating an old reading, so no compaction is ever confirmed.
+    // The provider keeps restating the reading from before the compaction.
     const stale = estimate(150_000, 200_000)
     const unmeasured = createHarness({ provider: 'codex' })
     for (let round = 0; round < 6; round += 1) {
-      await unmeasured.turn(stale)
+      await unmeasured.turn(stale, { startedAt: stale.used.capturedAt })
       await vi.advanceTimersByTimeAsync(5 * 60_000)
     }
-    expect(unmeasured.conversationCommand).toHaveBeenCalledTimes(3)
-    expect(unmeasured.appendItem).toHaveBeenCalledTimes(1)
+    expect(unmeasured.conversationCommand).toHaveBeenCalledTimes(1)
+    expect(unmeasured.appendItem).not.toHaveBeenCalled()
     harness.handle.dispose()
     unmeasured.handle.dispose()
   })
@@ -471,6 +630,28 @@ describe('auto-compaction loop guard', () => {
     await harness.compacted()
     await harness.turn(claudeReport(220_000, 1_000_000, 900_000))
     await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+    harness.handle.dispose()
+  })
+
+  it('holds idle-cache compaction within the cooldown of a threshold compaction', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(1_760_000_000_000)
+    const harness = createHarness({
+      provider: 'claude',
+      idleEnabled: true,
+      settings: { nativeChatAutoCompactThresholds: { claude: 200_000 } },
+      promptCacheClock: {
+        requestedAt: Date.now() - 53.9 * 60_000,
+        ttlMs: 60 * 60_000,
+        contextTokens: 230_000
+      }
+    })
+    await harness.turn(claudeReport(230_000, 1_000_000, 900_000))
+    expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
+    // No fresh reading yet, so the threshold check skips and leaves the cache timer to decide.
+    await harness.turn({ used: { kind: 'unknown', capturedAt: Date.now() } })
+    await vi.advanceTimersByTimeAsync(60_000)
     expect(harness.conversationCommand).toHaveBeenCalledTimes(1)
     harness.handle.dispose()
   })

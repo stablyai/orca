@@ -15,13 +15,14 @@ export const AUTO_COMPACT_GUARD = {
   cooldownMs: 5 * 60_000
 } as const
 
-export type AutoCompactPauseReason = 'no-shrink' | 'still-over' | 'too-many'
+export type AutoCompactPauseReason = 'no-shrink' | 'too-many'
 
 type SessionGuard = {
   key: string
   /** The reading our last compaction started from, until a fresh reading measures the result. */
-  before?: NativeChatAutoCompactReading & { sentAt: number }
+  before?: NativeChatAutoCompactReading
   streak: number
+  /** When our last compaction was sent; readings captured before it are stale. */
   lastSentAt?: number
   paused?: { reason: AutoCompactPauseReason; floor: number }
 }
@@ -44,19 +45,21 @@ export function createAutoCompactGuard(now: () => number) {
     return fresh
   }
 
+  // The first reading after a send measures it. It may include the next turn's growth, so only a
+  // context that kept most of its size counts as a failure; still being over the threshold doesn't.
   const measure = (state: SessionGuard, reading: NativeChatAutoCompactReading) => {
     const before = state.before
-    if (!before || reading.capturedAt < before.sentAt) {
+    if (!before) {
       return null
     }
     state.before = undefined
-    if (reading.used >= reading.threshold) {
-      return 'still-over' as const
-    }
-    return reading.used > before.used * AUTO_COMPACT_GUARD.minShrinkRatio
+    return before.unit === reading.unit &&
+      reading.used > before.used * AUTO_COMPACT_GUARD.minShrinkRatio
       ? ('no-shrink' as const)
       : null
   }
+  const coolingDown = (state: SessionGuard) =>
+    state.lastSentAt !== undefined && now() - state.lastSentAt < AUTO_COMPACT_GUARD.cooldownMs
 
   return {
     /** Judges one settled reading; `reading` null means nothing is known, so nothing is done. */
@@ -66,7 +69,8 @@ export function createAutoCompactGuard(now: () => number) {
       reading: NativeChatAutoCompactReading | null
     ): AutoCompactDecision {
       const state = sync(sessionId, key)
-      if (!reading) {
+      // A reading from before our last send says nothing about the chat now.
+      if (!reading || (state.lastSentAt !== undefined && reading.capturedAt <= state.lastSentAt)) {
         return { kind: 'skip' }
       }
       const failed = measure(state, reading)
@@ -89,23 +93,29 @@ export function createAutoCompactGuard(now: () => number) {
         state.paused = { reason: 'too-many', floor: reading.used }
         return { kind: 'pause', reason: 'too-many' }
       }
-      if (
-        state.lastSentAt !== undefined &&
-        now() - state.lastSentAt < AUTO_COMPACT_GUARD.cooldownMs
-      ) {
-        return { kind: 'skip' }
-      }
-      return { kind: 'compact' }
+      return coolingDown(state) ? { kind: 'skip' } : { kind: 'compact' }
     },
-    isPaused: (sessionId: string, key: string) => sync(sessionId, key).paused !== undefined,
-    /** Call just before sending; `reading` is absent for compactions with no threshold reading. */
-    sent(sessionId: string, key: string, reading?: NativeChatAutoCompactReading) {
+    /** Whether the idle-cache compaction must hold off. */
+    holdsOff: (sessionId: string, key: string) => {
       const state = sync(sessionId, key)
-      const sentAt = now()
+      return state.paused !== undefined || coolingDown(state)
+    },
+    /**
+     * Call once the host accepted the send, with the time it was sent. An unconfirmed handover
+     * only starts the cooldown: measuring a compaction that never ran would pause the chat.
+     */
+    sent(
+      sessionId: string,
+      key: string,
+      sentAt: number,
+      handover: 'started' | 'unknown',
+      reading?: NativeChatAutoCompactReading
+    ) {
+      const state = sync(sessionId, key)
       state.lastSentAt = sentAt
-      if (reading) {
+      if (reading && handover === 'started') {
         state.streak += 1
-        state.before = { ...reading, sentAt }
+        state.before = reading
       }
     },
     /** The person compacted this chat themselves: start the guard over. */
