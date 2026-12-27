@@ -8,6 +8,7 @@ import { registerWslDriveUncConversionHandlers } from './wsl-drive-unc-conversio
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { readWorktreeLinks } from './wsl-drive-worktree-links'
 import { resolveLocalProjectRuntimeForProject } from '../../workspaces/execution-host/local-project-runtime-resolution'
+import { runAsWslBridgeMove } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { wslHostsOptedIn } from '../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslDriveProjectTarget } from '../../../shared/wsl-move/wsl-drive-project-types'
 import {
@@ -30,7 +31,7 @@ import { repairWslDriveProjectWorktreesForRuntime } from '../../wsl/filesystem/w
 import { readWorktreeRecordsInUse } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-kept-records'
 import { planDistroWorktreeMoves } from '../../wsl/filesystem/distro-worktree-move/distro-worktree-move-plan'
 import { registerDistroWorktreeMoveHandler } from './distro-worktree-move-handler'
-import { distroWorktreeMovePlanDeps } from './distro-worktree-move-wiring'
+import { distroWorktreeMovePlanDeps, startProjectDistro } from './distro-worktree-move-wiring'
 import { withoutWslRuntimeRetiredNotices } from '../../wsl/filesystem/wsl-drive-project-new-default'
 
 export function registerWslDriveProjectHandlers(
@@ -80,23 +81,30 @@ function registerWindowsTargetHandlers(
   runtime: OrcaRuntimeService,
   ipc: IpcHandleRegistrar
 ): void {
-  // Reads only; no window calls it yet.
   ipc.handle('wslDriveProject:checkWorktreeMoves', async (_event, args: unknown) => {
     const request = typeof args === 'object' && args !== null ? args : {}
-    return planDistroWorktreeMoves(
-      {
-        ...distroWorktreeMovePlanDeps(store, gatedDeps(store, 'windows-git')),
-        listChats: () => runtime.workspaceChatRecords.listContinuable(),
-        readSavedState: () => {
-          const workspaceSession = store.getWorkspaceSession()
-          return {
-            repos: store.getRepos(),
-            worktreeMeta: store.getAllWorktreeMeta(),
-            workspaceSession
+    const projectId = requireId('projectId' in request ? request.projectId : undefined)
+    const deps = gatedDeps(store, 'windows-git')
+    if ('startDistro' in request && request.startDistro === true) {
+      await startProjectDistro(deps, projectId)
+    }
+    // The way out of an offline folder may read it, as a move to a WSL host does.
+    return runAsWslBridgeMove(() =>
+      planDistroWorktreeMoves(
+        {
+          ...distroWorktreeMovePlanDeps(store, deps),
+          listChats: () => runtime.workspaceChatRecords.listContinuable(),
+          readSavedState: () => {
+            const workspaceSession = store.getWorkspaceSession()
+            return {
+              repos: store.getRepos(),
+              worktreeMeta: store.getAllWorktreeMeta(),
+              workspaceSession
+            }
           }
-        }
-      },
-      requireId('projectId' in request ? request.projectId : undefined)
+        },
+        projectId
+      )
     )
   })
   ipc.handle('wslDriveProject:alignLineEndings', async (_event, projectId: unknown) =>

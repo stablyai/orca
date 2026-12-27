@@ -68,15 +68,17 @@ export function relaunchApp(
   }
 }
 
-/** For restarts that quit either way: a failure is already recorded, so the caller quits without relaunching. */
+/** For restarts that quit either way; false when no relaunch is registered, which is already recorded. */
 export function relaunchAppIfPossible(
   reason: AppRelaunchReason,
   data?: CrashReportBreadcrumbData
-): void {
+): boolean {
   try {
     relaunchApp(reason, data)
+    return true
   } catch {
     // relaunchApp recorded app_relaunch_failed.
+    return false
   }
 }
 
