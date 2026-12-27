@@ -88,7 +88,8 @@ export async function removeRegisteredLocalWorktree(
   const cleanupGitLeftovers = async (): Promise<void> => {
     await removeUnusedCreatedBranch({
       repoPath: repo.path,
-      worktree: registeredWorktree,
+      // An archive hook may have switched branches since the listing.
+      worktree: prepared?.refreshed ?? registeredWorktree,
       createdBranch: removedMeta?.createdBranch,
       deleteBranch,
       gitOptions: localWorktreeGitOptions

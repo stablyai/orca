@@ -145,11 +145,12 @@ export function firstWorkRenameDeps(
         : undefined
     },
     // Renames run on this host only, so write this host's row.
-    setCreatedBranch: (worktreeId, createdBranch) => {
-      if (localMeta(worktreeId)?.createdBranch) {
+    renameCreatedBranch: (worktreeId, from, to) => {
+      // The workspace may be on a branch the user made, which Orca must never claim.
+      if (localMeta(worktreeId)?.createdBranch === from) {
         store.setWorktreeMeta(
           hostWorktreeTarget({ id: worktreeId, hostId: LOCAL_EXECUTION_HOST_ID }),
-          { createdBranch }
+          { createdBranch: to }
         )
       }
     },

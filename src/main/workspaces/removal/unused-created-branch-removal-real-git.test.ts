@@ -55,8 +55,8 @@ it('keeps a starting branch with commits found nowhere else', async () => {
   expect(await git('rev-parse', 'team/start')).toBe(tree)
 })
 
-it('keeps a starting branch that was pushed', async () => {
-  await git('update-ref', 'refs/remotes/origin/team/start', 'main')
+it.each(['origin', 'team/origin'])('keeps a starting branch pushed to %s', async (remote) => {
+  await git('update-ref', `refs/remotes/${remote}/team/start`, 'main')
   await removeStart()
   expect(await git('branch', '--list', 'team/start')).toBe('team/start')
 })

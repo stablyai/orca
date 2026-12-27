@@ -16,9 +16,9 @@ export function fenceFirstWorkDeps(
       attempt.assertIncarnation()
       deps.setDisplayName(...args)
     },
-    setCreatedBranch: (...args) => {
+    renameCreatedBranch: (...args) => {
       attempt.assertIncarnation()
-      deps.setCreatedBranch(...args)
+      deps.renameCreatedBranch(...args)
     },
     setTaskFolderMembers: (...args) => {
       attempt.assertIncarnation()

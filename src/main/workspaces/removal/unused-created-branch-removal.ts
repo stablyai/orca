@@ -47,13 +47,14 @@ export async function removeUnusedCreatedBranch(args: {
   }
 }
 
+/** Remote names may contain slashes, so any depth counts as a copy. */
 async function hasRemoteCopy(
   repoPath: string,
   branchName: string,
   gitOptions: GitWorktreeExecOptions
 ): Promise<boolean> {
   const { stdout } = await gitExecFileAsync(
-    ['for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/*/${branchName}`],
+    ['for-each-ref', '--count=1', '--format=%(refname)', `refs/remotes/**/${branchName}`],
     gitExecOptions(repoPath, gitOptions)
   )
   return stdout.trim().length > 0
