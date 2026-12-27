@@ -10,8 +10,8 @@ import {
   botOtherAskers,
   googleWhoCanAskWarning
 } from '../../../../../shared/google/google-who-can-ask-warning'
-import { BotPictureRowFold } from '../BotPictureRowFold'
-import { STATUS_DOT_CLASSES } from '../bot-connector-row-parts'
+import { BotPictureRowFold } from '../avatars/BotPictureRowFold'
+import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
 import { googleSignInChoices } from './google-account-readiness'
 import { toggleGoogleAccount, withGoogleAccount } from './google-account-choice'
 import { useGoogleHost } from './google-connect-client'

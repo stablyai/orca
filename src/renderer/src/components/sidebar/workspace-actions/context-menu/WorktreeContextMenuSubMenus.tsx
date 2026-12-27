@@ -22,6 +22,8 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { getProjectGroupMoveTargets } from '../../../../../../shared/project/groups/project-group-move-targets'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { getProjectGroupMoveTargetHosts } from '@/store/project-groups/project-group-owner-routing'
+import { ProjectGroupMoveTargetName } from '../../worktree-list/rows/ProjectGroupMoveTargetName'
 import type { WorktreeContextMenuModel } from './use-worktree-context-menu-model'
 import {
   getWorktreeParentPickerLabel,
@@ -123,6 +125,7 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
     return null
   }
   const moveChoices = getProjectGroupMoveTargets(projectGroups, repo)
+  const moveChoiceHosts = getProjectGroupMoveTargetHosts(projectGroups, moveChoices, repo)
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger disabled={isDeleting}>
@@ -157,7 +160,10 @@ export function WorktreeProjectGroupSubMenu({ model }: { model: WorktreeContextM
                   textValue={group.name}
                   disabled={isDeleting || repo.projectGroupId === group.id}
                 >
-                  <span className="max-w-48 truncate">{group.name}</span>
+                  <ProjectGroupMoveTargetName
+                    name={group.name}
+                    hostId={moveChoiceHosts.get(group.id)}
+                  />
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

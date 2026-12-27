@@ -2,8 +2,8 @@ import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import { useConfirmationDialog } from '../dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '../dismiss/confirmation/confirmation-skip-preference'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import type { PairedMobileDevice } from './paired-mobile-devices'
 
 /** Asks before a phone is removed. One signed in to Orca is signed out everywhere, so it always asks. */
@@ -52,8 +52,12 @@ export function useConfirmPhoneRemoval(): (
   )
 }
 
-/** `stillSignedIn`: this computer cut it off, but Orca has yet to sign it out for the others. */
-export function toastPhoneRemoved(stillSignedIn?: boolean): void {
+/** `stillSignedIn`: this computer cut it off, but Orca has yet to sign it out for the others.
+ *  `signOutUnsaved`: that is forgotten once Orca quits. */
+export function toastPhoneRemoved({
+  stillSignedIn,
+  signOutUnsaved
+}: { stillSignedIn?: true; signOutUnsaved?: true } = {}): void {
   if (!stillSignedIn) {
     toast.success(translate('auto.components.mobile.phoneRemoval.removed', 'Phone removed'))
     return
@@ -61,10 +65,15 @@ export function toastPhoneRemoved(stillSignedIn?: boolean): void {
   toast.success(
     translate('auto.components.mobile.phoneRemoval.removedHere', 'Removed from this computer'),
     {
-      description: translate(
-        'auto.components.mobile.phoneRemoval.stillSignedIn',
-        'Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying.'
-      )
+      description: signOutUnsaved
+        ? translate(
+            'auto.components.mobile.phoneRemoval.signOutUnsaved',
+            'Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying, but only until you quit it.'
+          )
+        : translate(
+            'auto.components.mobile.phoneRemoval.stillSignedIn',
+            'Orca couldn’t sign the phone out yet, so it can still open your other computers. Orca will keep trying.'
+          )
     }
   )
 }

@@ -1,10 +1,14 @@
 import type { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import type { NativeChatMessage } from '../../../shared/native-chat/native-chat-types'
+import {
+  nativeChatDecodedMessages,
+  type NativeChatDecodedLine
+} from '../transcript-decoding/transcript-decoded-line'
 import { transcriptFallbackId } from './transcript-fallback-id'
 import { inTranscriptFileOrder } from './transcript-file-order'
 
-type TranscriptDecoder = (line: string, fallbackId: string) => NativeChatMessage | null
+type TranscriptDecoder = (line: string, fallbackId: string) => NativeChatDecodedLine
 
 export async function decodeTranscriptStream(
   stream: Readable,
@@ -36,12 +40,13 @@ export async function decodeTranscriptStream(
     if (!line) {
       return
     }
-    const message = decode(line, transcriptFallbackId(filePath, start + relativeOffset))
-    if (message) {
+    const decoded = decode(line, transcriptFallbackId(filePath, start + relativeOffset))
+    for (const [index, message] of nativeChatDecodedMessages(decoded).entries()) {
       const ordered = inTranscriptFileOrder(
         message,
         latest,
-        sourceOrder ? start + relativeOffset : undefined
+        sourceOrder ? start + relativeOffset : undefined,
+        sourceOrder ? index : undefined
       )
       latest = ordered.latest
       messages.push(ordered.message)
@@ -76,6 +81,25 @@ export async function* splitTranscriptStreamLines(
   for (const record of records) {
     yield record
   }
+}
+
+/** Splits only on LF: readline also breaks on U+2028/U+2029, which JSON strings hold unescaped. */
+export async function* readTranscriptLines(
+  stream: AsyncIterable<Buffer | string>
+): AsyncGenerator<string> {
+  let lines: string[] = []
+  const framer = createTranscriptLineFramer((line, _byteLength, terminated) => {
+    if (terminated || line) {
+      lines.push(line.endsWith('\r') ? line.slice(0, -1) : line)
+    }
+  })
+  for await (const chunk of stream) {
+    framer.write(chunk)
+    yield* lines
+    lines = []
+  }
+  framer.end()
+  yield* lines
 }
 
 /** Frame chunks synchronously so native decoding avoids a promise per record. */

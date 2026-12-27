@@ -12,7 +12,7 @@ import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telem
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,
   newAgentPromptOutcome
@@ -20,7 +20,7 @@ import {
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
-import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
 import { botChatDefaults } from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {

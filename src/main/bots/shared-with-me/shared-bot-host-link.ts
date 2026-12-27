@@ -12,14 +12,14 @@ import {
   getRemoteRuntimeSharedControlDiagnostics,
   reconnectRemoteRuntimeSharedControlConnection,
   sendRemoteRuntimeSharedControlRequest
-} from '../../ipc/runtime-environments/connections/runtime-environment-request-connections'
-import { onRuntimeEnvironmentDiagnostics } from '../../ipc/runtime-environments/status/runtime-environment-diagnostics-broadcast'
+} from '../../runtime/environments/connections/runtime-environment-request-connections'
+import { onRuntimeEnvironmentDiagnostics } from '../../runtime/environments/status/runtime-environment-diagnostics-broadcast'
 import {
   clearRelayDialHolds,
   clearRelayHostOfflineHolds,
   sharedHostFull,
   unlabelSharedHostFull
-} from '../../ipc/runtime-environments/connections/runtime-environment-relay-link'
+} from '../../runtime/environments/connections/runtime-environment-relay-link'
 
 type Settled = Exclude<SharedHostLink, 'connecting'>
 

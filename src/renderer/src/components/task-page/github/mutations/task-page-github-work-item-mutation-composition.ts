@@ -20,14 +20,14 @@ import {
   setSoftHiddenItemKeys,
   setStickyHideEntry,
   updateSoftHiddenItemKey
-} from './task-page-github-work-item-mutation-registry'
-import { getLastConfirmedClientValue } from './task-page-github-confirmed-client-values'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { getLastConfirmedClientValue } from '@/store/github/task-records/task-page-github-confirmed-client-values'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
 import type {
   PendingListOp,
   PendingOp,
   TaskPageGitHubListFamily
-} from './task-page-github-work-item-registry-types'
+} from '@/store/github/task-records/task-page-github-work-item-registry-types'
 
 export function freezeTaskPageGitHubUsers(
   users: readonly GitHubAssignableUser[]
@@ -154,7 +154,7 @@ export function recomputeSoftHideForItem(args: {
   queryKey: string
   viewerLogin: string | null
   skipMeQualifiers: boolean
-  /** When true (confirm/rollback), set or clear sticky per K22. */
+  /** When true (confirm/rollback), set or clear the sticky hide. */
   updateSticky: boolean
 }): boolean {
   const merged = getRegistryMergedTaskPageGitHubWorkItem(args.item, args.sourceScope)

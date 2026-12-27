@@ -21,8 +21,7 @@ import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/confi
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
-import { getAgentStatusHooksTitle } from '../settings/agents/behavior/agent-status-hooks-copy'
+import { CliHooksOnCard } from './CliHooksOnCard'
 
 const NOTICE_TOAST_ID = 'agent-hooks-on'
 const CARD_TOAST = { duration: Infinity, closeButton: false, unstyled: true } as const
@@ -30,56 +29,6 @@ const CARD_CLASS =
   'ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice'
 const TITLE_CLASS = 'text-[15px] leading-snug font-semibold [overflow-wrap:anywhere]'
 const BODY_CLASS = 'mt-1.5 leading-[1.45] text-(--notice-description) [overflow-wrap:anywhere]'
-
-function openAgentStatusHooksSetting(): void {
-  appStoreActions.openSettingsTarget({
-    pane: 'agents',
-    repoId: null,
-    hostScope: { kind: 'local' },
-    sectionId: getSettingsTitleTargetId(getAgentStatusHooksTitle())
-  })
-  appStoreActions.openSettingsPage()
-}
-
-function CliHooksOnCard(): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div data-toast-card className={CARD_CLASS}>
-      <div role="status">
-        <p className={TITLE_CLASS}>{t('agentHooks.noticeTitle', 'Live agent status is on')}</p>
-        <p className={BODY_CLASS}>
-          {t(
-            'agentHooks.noticeBody',
-            'Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.'
-          )}
-        </p>
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <Button
-            type="button"
-            variant="link-underlined"
-            size="inlineInherit"
-            onClick={openAgentStatusHooksSetting}
-          >
-            {t('agentHooks.noticeSettingsLink', 'Settings › Agents')}
-          </Button>
-          <div className="ml-auto flex gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => void setAllAgentHooks(false)}
-            >
-              {t('agentHooks.turnOff', 'Turn off')}
-            </Button>
-            <Button type="button" size="sm" onClick={() => toast.dismiss(NOTICE_TOAST_ID)}>
-              {t('agentHooks.gotIt', 'Got it')}
-            </Button>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 /** Main's result for an agent, or only the agent when the edit itself did not save. */
 type FailedAgentHook = { agent: TuiAgent } & Partial<Omit<AgentHookInstallStatus, 'agent'>>
@@ -91,6 +40,12 @@ type AgentHookFailure = Omit<AgentHookEdit, 'agents'> & { failed: FailedAgentHoo
 const pendingEdits = new Set<Set<TuiAgent>>()
 
 let shownFailure: (AgentHookFailure & { id: string | number }) | null = null
+let activeNoticeClaim: (() => boolean) | null = null
+
+function dismissNotice(): void {
+  activeNoticeClaim?.()
+  toast.dismiss(NOTICE_TOAST_ID)
+}
 
 // Updates the toast on screen; a new one gets its own id, since sonner drops an id reshown while it closes.
 function showFailure(failure: AgentHookFailure): void {
@@ -400,7 +355,7 @@ export function AgentHookNotices(): null {
       if (chosen) {
         pendingEdits.clear()
         if (off) {
-          toast.dismiss(NOTICE_TOAST_ID)
+          dismissNotice()
         }
       }
       const [shown, now] = [shownFailure, saved]
@@ -419,7 +374,30 @@ export function AgentHookNotices(): null {
     () =>
       window.api.settings.onAgentHookNotice?.((notice) => {
         if (notice.kind === 'on') {
-          toast.custom(() => <CliHooksOnCard />, { ...CARD_TOAST, id: NOTICE_TOAST_ID })
+          activeNoticeClaim?.()
+          let claimed = false
+          const claimShown = (): boolean => {
+            if (claimed) {
+              return false
+            }
+            claimed = true
+            if (activeNoticeClaim === claimShown) {
+              activeNoticeClaim = null
+            }
+            return true
+          }
+          activeNoticeClaim = claimShown
+          toast.custom(
+            () => (
+              <CliHooksOnCard
+                notice={notice}
+                claimShown={claimShown}
+                onTurnOff={() => void setAllAgentHooks(false)}
+                onDismiss={dismissNotice}
+              />
+            ),
+            { ...CARD_TOAST, id: NOTICE_TOAST_ID, onDismiss: () => void claimShown() }
+          )
           return
         }
         const { agents, enabled, origin } = notice

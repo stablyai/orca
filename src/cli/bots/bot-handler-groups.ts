@@ -179,6 +179,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     load: async () => (await import('../slack/slack.js')).SLACK_HANDLERS
   },
   {
+    name: 'discord',
+    keys: ['discord read'],
+    load: async () => (await import('../discord/discord.js')).DISCORD_HANDLERS
+  },
+  {
     name: 'lark',
     keys: [
       'lark find',

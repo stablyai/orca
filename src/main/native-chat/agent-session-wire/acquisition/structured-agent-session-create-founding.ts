@@ -255,18 +255,16 @@ export async function foundConversation(
         if (!sent.ok) {
           return sent
         }
+      } else if (params.fork && installation) {
+        const preparedFork = installation
+        await params.fork.withAdmission(() =>
+          session.journal.write({ kind: 'fork-install' }, () => ({
+            receipt: store.founding.receipt(request),
+            forkInstall: preparedFork
+          }))
+        )
       } else {
-        if (params.fork && installation) {
-          const preparedFork = installation
-          await params.fork.withAdmission(() =>
-            session.journal.write({ kind: 'fork-install' }, () => ({
-              receipt: store.founding.receipt(request),
-              forkInstall: preparedFork
-            }))
-          )
-        } else {
-          await store.founding.commit(request)
-        }
+        await store.founding.commit(request)
       }
       committed = true
       await copyForkedChatScratch(deps, params.fork, sessionId)

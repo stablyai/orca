@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ContextualTourStepControl } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
-import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from './contextual-tour-composer-events'
+import { CONTEXTUAL_TOUR_ENABLE_AUTO_WORKSPACE_NAME_EVENT } from '@/lib/contextual-tours/contextual-tour-composer-events'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 

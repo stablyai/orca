@@ -31,6 +31,14 @@ import {
   tokenizeStartupCommand
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import { decodeCatalogOptionValue } from '../selection/structured-agent-session-option-codec'
+import { launchModelValues } from './agent-session-option-launch-values'
+
+export type AgentLaunchOptionInputs = {
+  sessionOptions?: Record<string, SessionOptionValue>
+  /** The launching host's own listing for the requested model, which admits efforts beyond the built-in ones. */
+  listedEfforts?: readonly string[]
+  sessionOptionsOverrideAgentArgs?: boolean
+}
 
 export type ResolvedSessionOptionLaunch = {
   args: string[]
@@ -129,7 +137,8 @@ export function resolveAgentSessionOptionLaunch(
   includeCatalogDefaults = true,
   permissionTrailingArgs = trailingAgentArgs,
   modelContext?: string,
-  effortContext?: string
+  effortContext?: string,
+  listedEfforts?: readonly string[]
 ): ResolvedSessionOptionLaunch {
   const resolved = resolveModelOptionLaunch(
     agent,
@@ -138,7 +147,8 @@ export function resolveAgentSessionOptionLaunch(
     includeCatalogDefaults,
     permissionTrailingArgs,
     modelContext,
-    effortContext
+    effortContext,
+    listedEfforts
   )
   const permission = allowedAgentPermission(readLaunchPermissionChoice(values))
   if (!permission || !isTuiAgent(agent) || !agentPermissionHasTerminalChoice(agent, permission)) {
@@ -165,7 +175,8 @@ function resolveModelOptionLaunch(
   includeCatalogDefaults: boolean,
   originalArgs: readonly string[],
   modelContext?: string,
-  effortContext?: string
+  effortContext?: string,
+  listedEfforts?: readonly string[]
 ): ResolvedSessionOptionLaunch {
   if (!hasAgentModelOptionValues(values)) {
     return { args: [], appliedValues: {} }
@@ -183,7 +194,14 @@ function resolveModelOptionLaunch(
   const modelValues = yieldAgentChoicesToArgs(
     agent,
     {
-      ...launchModelValues(catalog, model, modelOptions, values, includeCatalogDefaults),
+      ...launchModelValues(
+        catalog,
+        model,
+        modelOptions,
+        values,
+        includeCatalogDefaults,
+        listedEfforts
+      ),
       ...(requestedModelId ? { model: requestedModelId } : {})
     },
     trailingAgentArgs
@@ -241,58 +259,6 @@ function resolveModelOptionLaunch(
     appliedValues[option.id] = value
   }
   return { args, appliedValues }
-}
-
-/** Unlisted models also accept the catalog's launch-only efforts, which their picker menu never offers. */
-export function launchAcceptsChoice(
-  catalog: AgentSessionOptionCatalog,
-  model: CatalogModel | null | undefined,
-  option: CatalogOption,
-  value: SessionOptionValue
-): boolean {
-  return (
-    option.kind.type === 'select' &&
-    (option.kind.choices.some((choice) => choice.value === value) ||
-      (!model &&
-        option.id === 'effort' &&
-        typeof value === 'string' &&
-        catalog.unknownModelLaunchOnlyEfforts?.includes(value) === true))
-  )
-}
-
-function launchModelValues(
-  catalog: AgentSessionOptionCatalog,
-  model: CatalogModel | null,
-  options: readonly CatalogOption[],
-  values: Readonly<Record<string, unknown>>,
-  includeCatalogDefaults: boolean
-): Record<string, SessionOptionValue> {
-  return Object.fromEntries(
-    options.flatMap((option) => {
-      const raw = values[option.id]
-      const explicitValue = decodeCatalogOptionValue(
-        option.kind,
-        typeof raw === 'string' || typeof raw === 'boolean' ? raw : undefined
-      )
-      if (explicitValue !== undefined) {
-        if (
-          !model &&
-          option.kind.type === 'select' &&
-          option.kind.choices.length > 0 &&
-          !launchAcceptsChoice(catalog, model, option, explicitValue)
-        ) {
-          return []
-        }
-        return [[option.id, explicitValue]]
-      }
-      const launchDefault =
-        !option.apply.cli?.some((form) => form.kind === 'settings') &&
-        !(option.kind.type === 'select' && option.kind.choices.length === 0)
-      return model && includeCatalogDefaults && launchDefault
-        ? [[option.id, option.kind.defaultValue]]
-        : []
-    })
-  )
 }
 
 /** The model id a launch passes, with the options its argv composes into it (Cursor) folded in. */

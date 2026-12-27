@@ -1,4 +1,5 @@
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import {
@@ -29,17 +30,20 @@ export function resolveLocalDispatchSendTarget(args: {
   from: string
   params: { subject: string; body?: string; forQuestion?: string }
   forItem: string | undefined
+  /** The worker was working on `forItem` when checked: still working, it takes this as plain mail. */
+  alreadyOnItem: boolean
   planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
 }): ResolvedDispatchSendTarget | Promise<ResolvedDispatchSendTarget> {
   const { ctx, runtime, db, from, params, forItem, addressedDispatchId } = args
   const plan = args.planFollowUp(addressedDispatchId)
-  assertFollowUpForItem(forItem, plan?.kind === 'start')
+  const followUpOnlyItem = args.alreadyOnItem ? undefined : forItem
+  assertFollowUpForItem(followUpOnlyItem, plan?.kind === 'start')
   // Only a settled worker awaits; mail to a working one stays synchronous until it is inserted.
   if (plan?.kind === 'start') {
     return finishStartedFollowUp(
       runtime,
       db,
-      forItem,
+      followUpOnlyItem,
       startWorkerFollowUp({
         ctx,
         db,
@@ -61,13 +65,17 @@ export function resolveDeliverableLocalDispatch(
   dispatchId: string,
   sender: OrchestrationPartyIdentity,
   explicitRunId?: string
-): { to: string; runId?: string; warnings: SendRecipientWarning[] } {
+): { to: string; runId: string; warnings: SendRecipientWarning[] } {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
+  if (!dispatch) {
+    throw new OrchestrationError('dispatch_not_found', `Dispatch ${dispatchId} was not found.`)
+  }
   assertDispatchMailboxDeliverable(runtime, db, dispatchId)
   const runBound = resolveRunBoundDispatchRecipient(runtime, db, dispatchId, explicitRunId)
   const warnings = pendingAskWarnings(db, dispatchId, sender)
   return runBound
     ? { to: runBound.to, runId: runBound.runId, warnings: [runBound.warning, ...warnings] }
-    : { to: `dispatch:${dispatchId}`, warnings }
+    : { to: `dispatch:${dispatchId}`, runId: dispatch.run_id, warnings }
 }
 
 /** `send` never answers a question, so its success receipt must not read as an answer. */
@@ -76,11 +84,11 @@ function pendingAskWarnings(
   dispatchId: string,
   sender: OrchestrationPartyIdentity
 ): SendRecipientWarning[] {
-  const questionIds = db.listPendingQuestionIdsForDispatch(dispatchId)
+  const questionIds = db.questions.listPendingQuestionIdsForDispatch(dispatchId)
   // A helper reporting to its creator cannot answer the creator's question.
   if (
     questionIds.length === 0 ||
-    db.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
+    db.dispatchLookup.getActiveDispatchForIdentity(sender.address, sender.paneKey ?? undefined)
       ?.creator_dispatch_id === dispatchId
   ) {
     return []
@@ -95,11 +103,11 @@ function pendingAskWarnings(
 async function finishStartedFollowUp(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  forItem: string | undefined,
+  followUpOnlyItem: string | undefined,
   pending: Promise<WorkerFollowUpOutcome>
 ): Promise<ResolvedDispatchSendTarget> {
   const followUp = await pending
-  assertFollowUpForItem(forItem, followUp.kind === 'started')
+  assertFollowUpForItem(followUpOnlyItem, followUp.kind === 'started')
   // The mail started the worker's next turn itself, so nothing holds it; `next` stays last.
   if (followUp.kind === 'started') {
     if (typeof followUp.receipt.dispatchId === 'string') {

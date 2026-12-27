@@ -4,7 +4,7 @@ import { KeyRound, Laptop, MessageSquare, ShieldAlert } from 'lucide-react'
 import { DialogDescription } from '@/components/ui/dialog'
 import type { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { TONE } from '../bot-access-confirm'
+import { TONE } from '../access/bot-access-confirm'
 
 type Translate = ReturnType<typeof useTranslate>
 

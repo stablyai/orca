@@ -12,6 +12,7 @@ import { inspectPluginInstallTree } from '../installation/plugin-install-staging
 import { readPluginCurrentPointer } from '../installation/plugin-current-pointer'
 import { hashPluginTree } from '../artifacts/plugin-content-hash'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 export const BUNDLED_PLUGIN_INDEX_FILENAME = 'bundled-plugins.json'
 const BUNDLED_PLUGIN_INDEX_MAX_BYTES = 64 * 1024
@@ -190,7 +191,7 @@ export async function bootstrapBundledPlugins(options: {
     } catch (error) {
       result.errors.push({
         pluginKey: entry.pluginKey,
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }
@@ -214,7 +215,7 @@ export async function bootstrapBundledPlugins(options: {
     } catch (error) {
       result.errors.push({
         pluginKey,
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }

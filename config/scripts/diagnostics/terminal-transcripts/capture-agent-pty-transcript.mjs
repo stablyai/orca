@@ -1,5 +1,5 @@
 // Capture real interactive CLI PTY bytes unchanged: pipes omit alternate screen/caret/dialog behavior.
-// Preserve escapes/CRs/wrapping for detectors; usage in docs/reference/agent-pty-transcript-capture.md.
+// Preserve escapes/CRs/wrapping for detectors.
 import { createWriteStream, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'

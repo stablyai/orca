@@ -14,7 +14,7 @@ import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { isLarkQuotaExceededError, LarkQuotaPause } from './lark-quota-pause'
 
 export { asLarkNumber, asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-response'
-export { isLarkQuotaExceededError, LarkQuotaPausedError } from './lark-quota-pause'
+export { isLarkQuotaExceededError } from './lark-quota-pause'
 
 const DEFAULT_TIMEOUT_MS = 15_000
 const BINARY_TIMEOUT_MS = 30_000
@@ -25,7 +25,7 @@ const TOKEN_REFRESH_LEAD_MS = 300_000
 
 const TOKEN_EXPIRED_CODES = new Set([99991661, 99991663, 99991664])
 const RATE_LIMIT_CODE = 99991400
-const MAX_RATE_LIMIT_WAIT_SEC = 30
+export const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
 
@@ -66,8 +66,10 @@ export class LarkApiError extends Error {
 export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
 
-const isLarkRateLimitError = (error: LarkApiError): boolean =>
-  !isLarkQuotaExceededError(error) && (error.httpStatus === 429 || error.code === RATE_LIMIT_CODE)
+export const isLarkRateLimitError = (error: unknown): error is LarkApiError =>
+  error instanceof LarkApiError &&
+  !isLarkQuotaExceededError(error) &&
+  (error.httpStatus === 429 || error.code === RATE_LIMIT_CODE)
 
 /** Network failures, timeouts, 5xx, rate limits, and quota exhaustion; other API refusals won't improve on retry. */
 export const isLarkTransientError = (error: unknown): boolean =>
@@ -261,11 +263,7 @@ export class LarkHttpTransport {
           rateAttempt -= 1
           continue
         }
-        if (
-          error instanceof LarkApiError &&
-          isLarkRateLimitError(error) &&
-          rateAttempt < maxRateLimitRetries
-        ) {
+        if (isLarkRateLimitError(error) && rateAttempt < maxRateLimitRetries) {
           // A server-sent reset is capped too: a large one would park the send and its caller.
           const waitSec = Math.min(MAX_RATE_LIMIT_WAIT_SEC, error.retryAfterSec ?? 2 ** rateAttempt)
           await this.sleep(Math.max(10, waitSec * 1_000))

@@ -17,7 +17,8 @@ import {
   type AgentStatusHooksSettings,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { probeClaudeCliVersion } from '../../claude/cli-capabilities/claude-hook-event-versions'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { probeClaudeHookInstall } from '../../claude/hooks/windows-hook-files'
 import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
 import {
   MANAGED_AGENT_HOOK_ASYNC_REMOVERS,
@@ -28,6 +29,7 @@ import {
   MANAGED_AGENT_HOOK_STATUS_READERS,
   type ManagedAgentHookScriptRefreshOptions
 } from './managed-agent-hook-registry'
+import { observeRemoveStatus, reportAgentHookFailure } from './agent-hook-failure-sink'
 import {
   pluginAgents,
   installPluginAgents,
@@ -53,6 +55,7 @@ type InstallOptions = {
   shouldContinue?: (agent: AgentHookWriteTarget) => boolean
   agents?: readonly AgentHookWriteTarget[]
   skipCliCheck?: boolean
+  probeHelper?: boolean
 }
 
 type ApplyOptions = InstallOptions & {
@@ -165,7 +168,10 @@ async function installHooks(
             shouldHydrateShellPath: options.shouldHydrateShellPath
           })
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error)
+    if (targets.some((t) => options.shouldContinue?.(t.agent) !== false)) {
+      reportAgentHookFailure('setup', 'none', error)
+    }
+    const detail = errorMessage(error)
     const skipped = installers.map(([agent]) =>
       disabled.has(agent)
         ? skippedStatus(agent, 'agent_disabled', 'Agent is disabled in Settings.')
@@ -184,13 +190,8 @@ async function installHooks(
       continue
     }
     if (shouldContinue && !shouldContinue(agent)) {
-      results.push(
-        skippedStatus(
-          agent,
-          'hooks_disabled',
-          'Agent status hooks were disabled before install completed.'
-        )
-      )
+      const msg = 'Agent status hooks were disabled before install completed.'
+      results.push(skippedStatus(agent, 'hooks_disabled', msg))
       continue
     }
     const presence = presenceByAgent[agent]
@@ -205,9 +206,7 @@ async function installHooks(
       continue
     }
     const cliVersion =
-      agent === 'claude' && presence?.executablePath
-        ? await probeClaudeCliVersion(presence.executablePath)
-        : null
+      agent === 'claude' ? await probeClaudeHookInstall(presence?.executablePath, options) : null
     if (admitted && agent === 'claude' && shouldContinue && !shouldContinue(agent)) {
       continue
     }
@@ -236,14 +235,15 @@ async function removeHooks(options: RemoveOptions): Promise<AgentHookInstallStat
   clearManagedAgentHookOutcomes(options.agents)
   const allowed = options.agents ? new Set(options.agents) : null
   const results: AgentHookInstallStatus[] = []
+  const { launchSettings } = options
   for (const [agent, remove] of MANAGED_AGENT_HOOK_REMOVERS) {
     if (allowed !== null && !allowed.has(agent)) {
       continue
     }
     try {
-      results.push(await remove({ launchSettings: options.launchSettings }))
+      results.push(observeRemoveStatus(agent, await remove({ launchSettings }), false))
     } catch (error) {
-      results.push(errorStatus(agent, error))
+      results.push(observeRemoveStatus(agent, errorStatus(agent, error), false))
     }
   }
   return results
@@ -258,9 +258,9 @@ export async function removeManagedAgentHooksAsync(
       ([agent]) => allowed === null || allowed.has(agent)
     ).map(async ([agent, remove]) => {
       try {
-        return await remove()
+        return observeRemoveStatus(agent, await remove())
       } catch (error) {
-        return errorStatus(agent, error)
+        return observeRemoveStatus(agent, errorStatus(agent, error))
       }
     })
   )

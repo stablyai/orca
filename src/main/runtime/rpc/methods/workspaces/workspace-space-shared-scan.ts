@@ -49,7 +49,7 @@ function getOrStartSharedHostScan(
     return { shared: existing, joinedExisting: true }
   }
   const store = ctx.runtime.requireStore()
-  const snapshotDirectory = store.getProfileStorageDirectory?.()
+  const snapshotDirectory = store.getProfileStorageDirectory()
   const endSnapshotScan = beginWorkspaceSpaceSnapshotScan(snapshotDirectory, {
     hostOwnedOnly: true
   })

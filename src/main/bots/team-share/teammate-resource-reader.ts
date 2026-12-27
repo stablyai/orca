@@ -3,7 +3,7 @@
 import type { Bot } from '../../../shared/bot-types'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
 import { setTeammateResourceReader } from '../../memory/teammate-resource-usage'
-import type { BotConversationActsForSources } from '../bot-conversation-acts-for'
+import type { BotConversationActsForSources } from '../access/bot-conversation-acts-for'
 import { chatTeammateOf } from './chat-tab-person'
 
 type TeammateResourceRuntime = BotConversationActsForSources & {

@@ -1,5 +1,6 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
 
@@ -253,7 +254,7 @@ export function paletteForScheme(scheme: MobileColorScheme): MobilePalette {
 }
 
 let currentScheme: MobileColorScheme = 'dark'
-const schemeListeners = new Set<() => void>()
+const schemeListeners = createListenerSet()
 
 export function getMobileColorScheme(): MobileColorScheme {
   return currentScheme
@@ -269,17 +270,10 @@ export function applyMobileColorScheme(scheme: MobileColorScheme): void {
     return
   }
   currentScheme = scheme
-  for (const listener of schemeListeners) {
-    listener()
-  }
+  schemeListeners.notify()
 }
 
-export function subscribeMobileColorScheme(listener: () => void): () => void {
-  schemeListeners.add(listener)
-  return () => {
-    schemeListeners.delete(listener)
-  }
-}
+export const subscribeMobileColorScheme = schemeListeners.subscribe
 
 export const spacing = {
   /** Between quiet lines that read as one list (item lines in a chat). */
@@ -344,8 +338,6 @@ export const type = {
   /** Chat Markdown headings; `##` is detailTitle. */
   chatHeading1: { fontSize: 21, lineHeight: 27, fontWeight: '600', letterSpacing: -0.2 },
   chatHeading3: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
-  /** Who spoke, on a turn's header line; the status beside it is chatMeta. */
-  chatAuthor: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
   countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },

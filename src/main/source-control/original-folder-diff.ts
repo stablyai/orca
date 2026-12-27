@@ -38,9 +38,9 @@ async function resolveOriginalFolderDiff(
     return paths
   }
   const setup = store
-    .getProjectHostSetups?.()
+    .getProjectHostSetups()
     .find((entry) => entry.repoId === repo.id && entry.hostId === LOCAL_EXECUTION_HOST_ID)
-  const project = setup && store.getProjects?.().find((p) => p.id === setup.projectId)
+  const project = setup && store.getProjects().find((p) => p.id === setup.projectId)
   if (!project?.members?.some((member) => member.kind === 'git')) {
     return paths
   }
@@ -52,7 +52,7 @@ async function resolveOriginalFolderDiff(
       continue
     }
     const source = member.repoId
-      ? store.getRepoForHost?.(member.repoId, LOCAL_EXECUTION_HOST_ID)?.path
+      ? store.getRepoForHost(member.repoId, LOCAL_EXECUTION_HOST_ID)?.path
       : member.sourceHostId === LOCAL_EXECUTION_HOST_ID
         ? member.sourcePath
         : undefined

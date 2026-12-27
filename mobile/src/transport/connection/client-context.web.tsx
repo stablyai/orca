@@ -58,6 +58,7 @@ export function RpcClientProvider({
       forgetHostClient: () => {},
       disconnectHostClient: () => {},
       getState: () => client.getState(),
+      hasPendingAcquisition: () => false,
       // Nothing mounts before `init`, so the page's state is never the unknown this answers null for.
       getKnownState: () => client.getState(),
       getExistingClient: (hostId) => (acquiredRef.current.has(hostId) ? client : null),

@@ -1,8 +1,5 @@
-import type { WslPreflightTarget } from '../ipc/preflight/preflight-wsl-agent-detection'
-import {
-  execCommandInWslOrThrow,
-  execLocalPreflightCommandOrThrow
-} from '../ipc/preflight/preflight-command-exec'
+import type { WslPreflightTarget } from './preflight-wsl-agent-detection'
+import { execCommandInWslOrThrow, execLocalPreflightCommandOrThrow } from './preflight-command-exec'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import {
   getGhRateLimitBlockedUntilMs,

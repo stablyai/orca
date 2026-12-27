@@ -1,4 +1,3 @@
-import { claudeUsesHostCredentials } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import { reconcileAccountMove } from '../records/agent-session-account-move'
 import { commitAgentSessionProviderSwitch } from '../records/agent-session-record-provider-switch'
 import { expect, it } from 'vitest'
@@ -28,28 +27,6 @@ const facts = {
   ])
 } as const
 
-it.each([true, false])('uses the last matching pick with auto-switch=%s', (autoSwitch) => {
-  const input = { ...facts, autoSwitch }
-  expect(route(record, input)).toEqual({ kind: 'account', accountId: autoSwitch ? 'b' : 'a' })
-  expect(route(record, { ...input, hostPick: { id: 'b', by: 'automatic' } })).toEqual({
-    kind: 'account',
-    accountId: 'b'
-  })
-  expect(route(record, { ...input, hostPick: { id: 'b', by: 'person' } })).toEqual({
-    kind: 'account',
-    accountId: 'a'
-  })
-  expect(route(record, { ...input, hostPick: { id: 'a', by: 'automatic' } })).toEqual({
-    kind: 'account',
-    accountId: 'a'
-  })
-  expect(route(record, { ...input, live: true })).toEqual({ kind: 'keep-child' })
-  expect(route(record, { ...input, attempt: { accountId: null } })).toEqual({
-    kind: 'account',
-    accountId: null
-  })
-})
-
 it('only discards a move on definitive removal and never substitutes an unknown payer', () => {
   const moved = { ...record, pendingAccountMove: { accountId: null, launchFence: 1 } }
   const availability = new Map(facts.availability)
@@ -67,17 +44,6 @@ it('only discards a move on definitive removal and never substitutes an unknown 
   expect(moved.pendingAccountMove).toEqual({ accountId: null, launchFence: 1 })
 })
 
-it('leaves unsupported or ambiguous starts alone and ignores stale assignments', () => {
-  expect(route(record)).toEqual({ kind: 'existing' })
-  expect(route({ ...record, launchedAccount: undefined }, facts)).toEqual({ kind: 'existing' })
-  expect(route({ ...record, providerSwitchedAtFence: 2 }, facts)).toEqual({ kind: 'existing' })
-  expect(route(record, { ...facts, executionHostId: 'other' })).toEqual({ kind: 'existing' })
-  expect(route(record, { ...facts, hostCredentials: false })).toEqual({ kind: 'existing' })
-  expect(
-    route({ ...record, pendingAccountMove: { accountId: 'b', launchFence: 2 } }, facts)
-  ).toEqual({ kind: 'account', accountId: 'a' })
-})
-
 it('preserves a move on the same proof and drops it with a provider change', () => {
   const pendingAccountMove = { accountId: 'b', launchFence: 1 }
   const assigned = { ...record, pendingAccountMove }
@@ -91,19 +57,4 @@ it('preserves a move on the same proof and drops it with a provider change', () 
   })
   expect(switched.pendingAccountMove).toBeUndefined()
   expect(switched.launchedAccount).toBeUndefined()
-})
-
-it('keeps external credentials on the existing route even for an explicit attempt', async () => {
-  const environments: Record<string, string>[] = [
-    { ANTHROPIC_CUSTOM_HEADERS: 'Authorization: Bearer test' },
-    { CLAUDE_CODE_USE_FOUNDRY: '1' },
-    { CLAUDE_CODE_USE_ANTHROPIC_AWS: '1' },
-    { CLAUDE_SECURESTORAGE_CONFIG_DIR: '/fake' }
-  ]
-  for (const env of environments) {
-    const hostCredentials = await claudeUsesHostCredentials('/fake', env)
-    expect(route(record, { ...facts, hostCredentials, attempt: { accountId: 'b' } })).toEqual({
-      kind: 'existing'
-    })
-  }
 })

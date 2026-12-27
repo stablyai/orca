@@ -257,7 +257,6 @@ export function AgentTerminalPreview({
       })
       boxFit.schedule()
       gridClaim.schedule()
-      terminal.focus()
     }
 
     const releaseTerminal = (): void => {
@@ -320,7 +319,7 @@ export function AgentTerminalPreview({
     <div
       data-agent-terminal-preview
       className={cn(
-        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5',
+        'relative h-[calc(100vh-140px)] w-full overflow-hidden bg-background p-1.5 focus-within:ring-1 focus-within:ring-ring focus-within:ring-inset',
         className
       )}
       style={terminalTheme?.background ? { backgroundColor: terminalTheme.background } : undefined}

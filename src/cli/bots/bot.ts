@@ -26,13 +26,13 @@ import {
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks, type BotAsksResult } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { orcaCloudNeedsSignIn } from '../../shared/bots/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '../../shared/bots/hosts/host-orca-sign-in'
 import {
   BOT_AUTO_COMPACT_MAX_PERCENT,
   BOT_AUTO_COMPACT_MIN_PERCENT,
   botAutoCompactSupported,
   parseBotAutoCompactPercent
-} from '../../shared/bots/bot-launch'
+} from '../../shared/bots/chats/bot-launch'
 
 /** `--percent <n>` as the saved percent, or `--off` as null to clear it. */
 function autoCompactPercentFlag(flags: Map<string, string | boolean>): number | null {
@@ -59,10 +59,6 @@ function formatAutoCompact(bot: Bot): string {
   return percent === null
     ? `${bot.name} compacts at Claude Code's own threshold.`
     : `${bot.name} compacts at ${percent}% of its context window.`
-}
-
-export function formatBot(bot: Bot): string {
-  return `${bot.name} (${bot.agent}${bot.paused ? ', paused' : ''})  id: ${bot.id}`
 }
 
 export function callBots<TResult>(
@@ -225,6 +221,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       chatId: string
       title: string | null
       focused: boolean
+      opensRoom?: boolean
     }>(client, 'bots.chats.open', {
       ...callerChat(),
       ...(bot ? { bot } : {}),
@@ -235,7 +232,7 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       result,
       json,
       (value) =>
-        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId} in ${value.bot}'s tabs.`
+        `${value.focused ? 'Opened and focused' : 'Opened'} ${value.title ? JSON.stringify(value.title) : value.chatId}${value.opensRoom ? '' : ` in ${value.bot}'s tabs`}.`
     )
   },
   'bot list': async ({ client, json }) => {

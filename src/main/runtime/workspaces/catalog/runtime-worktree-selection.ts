@@ -118,7 +118,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
 }
 
 // Null host is host-unaware; unstamped legacy rows are adoptable, but either explicit host spelling must match exactly.
-export function runtimeRepoMatchesExecutionHost(
+function runtimeRepoMatchesExecutionHost(
   repo: Pick<Repo, 'connectionId' | 'executionHostId'>,
   executionHostId?: ExecutionHostId | null
 ): boolean {
@@ -164,8 +164,4 @@ export function getExplicitWorktreeIdSelector(selector: string | undefined): str
   }
   const id = selector.slice(3)
   return id.length > 0 ? id : null
-}
-
-export function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
-  return Object.keys(gitOptions).length > 0
 }

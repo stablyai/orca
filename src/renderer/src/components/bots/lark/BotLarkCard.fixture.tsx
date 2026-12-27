@@ -1,7 +1,7 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { refreshBotLark } from '@/lib/bot-lark-state'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { base } from '../bot-connectors-host-fixture'
+import { base } from '../connectors/bot-connectors-host-fixture'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
 import type { ConnectorLarkAppStatus } from '../../../../../shared/connector-bot-lark-contract'
 import { BotLarkCard } from './BotLarkCard'

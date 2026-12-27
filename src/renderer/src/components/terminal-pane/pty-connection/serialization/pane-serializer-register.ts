@@ -11,8 +11,27 @@ import { clearTerminalScrollbackAndFollowOutput } from '@/lib/pane-manager/termi
 import { terminalMouseEncodingRestoreAnsi } from '@/lib/pane-manager/terminal-protocol/terminal-mouse-encoding-tracker'
 
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 
-export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void {
+export type PaneSerializerRegister = {
+  registerPaneSerializerFor: (ptyId: string) => void
+  replayWriteQueue: Promise<void>
+}
+
+type PaneSerializerRegisterSession = PaneSessionBase &
+  PaneSerializerRegister &
+  Pick<
+    ConnectPanePtySession,
+    | 'rendererSequence'
+    | 'kittyKeyboardModes'
+    | 'clearHiddenOutputRestoreState'
+    | 'streamPosition'
+    | 'writeInputModeGround'
+    | 'isNativeWindowsConpty'
+    | 'onDataDisposable'
+  >
+
+export function bindRegisterPaneSerializer(session: PaneSerializerRegisterSession): void {
   session.registerPaneSerializerFor = (ptyId: string): void => {
     // Ignore disposed StrictMode mounts whose spawn resolved late; stale serializer registration could shadow the live xterm’s owner token.
     if (session.disposed) {
@@ -40,8 +59,7 @@ export function bindRegisterPaneSerializer(session: ConnectPanePtySession): void
           const data = serialized
             ? serialized + terminalMouseEncodingRestoreAnsi(session.pane.terminal)
             : serialized
-          const orderedSeq =
-            session.rendererOrderedPtyId === ptyId ? session.rendererOrderedSeq : null
+          const orderedSeq = session.rendererSequence.seqFor(ptyId)
           // Publish only snapshotFlags evidence; older-host unknowns must not become proven-zero Kitty state downstream.
           const provenKittyFlags = session.kittyKeyboardModes.hasProvenBaseline
             ? session.kittyKeyboardModes.snapshotFlags

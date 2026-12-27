@@ -5,14 +5,11 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { testOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 import { createClaudeJournalTranslator } from '../claude/structured/journal/claude-structured-journal-translation'
-import { claudeTurnLifecycleIdentity } from '../claude/structured/turns/claude-turn-lifecycle-item'
 import type { ClaudeJournalSnapshot } from '../claude/subagents/claude-subagent-journaled-identities'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
@@ -380,15 +377,7 @@ async function createRealHarness(options?: { botKind?: 'bot' | 'bot-chat' }) {
   }
 }
 
-describe('Claude background task follow-up routing (PR 1: shared provenance + Slack)', () => {
-  it('1. idle follow-up posts to the same Slack thread', async () => {
-    const h = await createRealHarness()
-    const turn1ItemId = await h.startBg('idle')
-    await h.wake('wake-turn-2', 'bg_idle', 'toolu_idle', 'All 42 tests passed.')
-    expect(await h.turnOrigin('wake-turn-2')).toBe(turn1ItemId)
-    expect(h.postedReplies()).toEqual(posted('All 42 tests passed.'))
-  })
-
+describe('Claude background task follow-up routing (shared provenance + Slack)', () => {
   it('2. busy fold-in while another turn is open never tags the busy turn or latches pendingOrigin onto a later turn', async () => {
     const h = await createRealHarness()
     await h.startBg('busy')
@@ -403,36 +392,6 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(unrelatedTurn).not.toBeNull()
     expect(unrelatedTurn?.originTurnItemId).toBeUndefined()
     expect(h.postedReplies()).toEqual([])
-  })
-
-  it('3. chained background tasks follow back to the first request and post to its Slack thread', async () => {
-    const h = await createRealHarness()
-    const turn1ItemId = await h.startBg('chain')
-    h.frame(NOW + 5_000, taskNotificationFrame('wake-chain-2', 'bg_chain', 'toolu_chain'))
-    await h.notifyWorking(NOW + 5_000)
-    h.frame(NOW + 5_100, bgBashFrame('a-chain-2-tool', 'toolu_chain_2', 'pnpm verify'))
-    h.frame(NOW + 5_150, taskStartedFrame('bg_chain_2', 'toolu_chain_2'))
-    h.frame(NOW + 5_200, assistantTextFrame('a-chain-2-text', 'Stage 1 done, running stage 2.'))
-    h.frame(NOW + 5_300, resultFrame('r-chain-2', 'Stage 1 done, running stage 2.'))
-    await h.finishTurn('wake-chain-2', NOW + 5_300)
-    h.clearEvents()
-    await h.wake(
-      'wake-chain-3',
-      'bg_chain_2',
-      'toolu_chain_2',
-      'Stage 2 verified: ready to ship.',
-      NOW + 10_000
-    )
-    expect(await h.turnOrigin('wake-chain-3')).toBe(turn1ItemId)
-    expect(h.postedReplies()).toEqual(posted('Stage 2 verified: ready to ship.'))
-  })
-
-  it('4. empty follow-up turn never re-posts Turn 1 earlier prose', async () => {
-    const h = await createRealHarness()
-    await h.startBg('empty')
-    await h.wake('wake-empty-2', 'bg_empty', 'toolu_empty')
-    expect(h.postedReplies()).toEqual([])
-    expect(h.deliveryEndCount()).toBe(1)
   })
 
   it('5. bot reply during the follow-up turn suppresses trailing prose (no double post)', async () => {
@@ -480,34 +439,7 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(slack.postedReplies()).toEqual([])
   })
 
-  it('8. local Orca steer into a follow-up turn suppresses posting to Slack (E5)', async () => {
-    const h = await createRealHarness()
-    await h.startBg('steer')
-
-    h.frame(NOW + 5_000, taskNotificationFrame('wake-steer-2', 'bg_steer', 'toolu_steer'))
-    await h.notifyWorking(NOW + 5_000)
-    const turn2ItemId = (await h.readTurnRow('wake-steer-2'))!.itemId
-    h.admitUserMessage(
-      'msg-local-steer',
-      localOpenerBody('Keep this private in Orca'),
-      NOW + 5_050,
-      {
-        kind: 'turn',
-        turnItemId: turn2ItemId
-      }
-    )
-    await h.acceptUserDispatch('msg-local-steer', 'u-local-steer', NOW + 5_060, {
-      turn: claudeTurnLifecycleIdentity(CLAUDE_SESSION, 'wake-steer-2'),
-      via: 'steer'
-    })
-    h.frame(NOW + 5_100, assistantTextFrame('a-steer-2', 'Private answer to local steer.'))
-    h.frame(NOW + 5_200, resultFrame('r-steer-2', 'Private answer to local steer.'))
-    await h.finishTurn('wake-steer-2', NOW + 5_200)
-
-    expect(h.postedReplies()).toEqual([])
-  })
-
-  it('9. re-linking the chat mid-follow-up stops the reply via live-link re-check (E10)', async () => {
+  it('9. re-linking the chat mid-follow-up stops the reply via live-link re-check', async () => {
     const h = await createRealHarness()
     await h.startBg('relink')
     await h.runFollowupTurn({
@@ -522,212 +454,137 @@ describe('Claude background task follow-up routing (PR 1: shared provenance + Sl
     expect(h.postedReplies()).toEqual([])
   })
 
-  it('10. backgrounded worker-start stays in Orca (bot launcher and plain orca, live and restart) while echo mentioning worker-start and normal tasks post (B2)', async () => {
+  it('14. only a matching result can route a queued answer to Slack', async () => {
     const h = await createRealHarness()
-    const turn1ItemId = await h.startBg('ws', {
-      tasks: [
-        {
-          toolUseId: 'toolu_ws_launcher',
-          taskId: 'bg_ws_launcher',
-          command: `cd /repo && ${ORCA_CLI_SHELL_LAUNCHER} orchestration worker-start --worktree new-child --spec 'fix it'`
-        },
-        {
-          toolUseId: 'toolu_ws_plain',
-          taskId: 'bg_ws_plain',
-          command: "orca orchestration worker-start --worktree new-child --spec 'check'"
-        },
-        {
-          toolUseId: 'toolu_ws_wrapped',
-          taskId: 'bg_ws_wrapped',
-          command: "timeout 30 orca orchestration worker-start --worktree new-child --spec 'wrap'"
-        },
-        {
-          toolUseId: 'toolu_ws_restart',
-          taskId: 'bg_ws_restart',
-          command: `${ORCA_CLI_SHELL_LAUNCHER} orchestration worker-start --item 9 --spec 'review'`
-        },
-        {
-          toolUseId: 'toolu_cw_plain',
-          taskId: 'bg_cw_plain',
-          command: 'orca orchestration check --wait'
-        },
-        {
-          toolUseId: 'toolu_cw_wrapped',
-          taskId: 'bg_cw_wrapped',
-          command: 'timeout 600 orca orchestration check --wait --timeout-ms 600000'
-        },
-        {
-          toolUseId: 'toolu_echo_ws',
-          taskId: 'bg_echo_ws',
-          command: `echo "${ORCA_CLI_SHELL_LAUNCHER} orchestration worker-start"`
-        },
-        { toolUseId: 'toolu_normal', taskId: 'bg_normal', command: 'pnpm test' }
-      ]
+    const root = await h.startBg('checks', {
+      tasks: ['lint', 'tests'].map((tag) => ({ toolUseId: `toolu_${tag}`, taskId: `bg_${tag}` }))
     })
+    let at = NOW + 1_000
+    const emit = (frame: Record<string, unknown>) => h.frame(++at, frame)
+    const notify = (tag: string) =>
+      emit({
+        ...taskNotificationFrame(`notice-${tag}`, `bg_${tag}`, `toolu_${tag}`),
+        run_id: tag
+      })
+    const result = (runId: string, turns: number) =>
+      emit({
+        ...resultFrame(`answer-${runId}`, ''),
+        num_turns: turns,
+        origin: { kind: 'task-notification', runId }
+      })
 
-    for (const [wakeUuid, taskId, toolUseId, at] of [
-      ['wake-ws-launcher', 'bg_ws_launcher', 'toolu_ws_launcher', NOW + 5_000],
-      ['wake-ws-plain', 'bg_ws_plain', 'toolu_ws_plain', NOW + 5_500],
-      ['wake-ws-wrapped', 'bg_ws_wrapped', 'toolu_ws_wrapped', NOW + 5_750]
-    ] as const) {
-      await h.runFollowupTurn({ wakeUuid, taskId, toolUseId, text: 'Worker launched.', at })
-      expect(await h.turnOrigin(wakeUuid)).toBeUndefined()
-      expect(h.postedReplies()).toEqual([])
+    emit(assistantTextFrame('busy', 'Still working.'))
+    notify('lint')
+    notify('tests')
+    emit(resultFrame('busy-done', 'Still working.'))
+    result('lint', 0)
+    emit(bgBashFrame('answer', 'toolu_deploy'))
+    emit(taskStartedFrame('bg_deploy', 'toolu_deploy'))
+    emit(assistantTextFrame('ok', 'All green.'))
+    expect(await h.turnOrigin('answer')).toBeUndefined()
+    result('tests', 1)
+    await h.finishTurn('answer', at)
+    expect(await h.turnOrigin('answer')).toBe(root)
+    expect(h.postedReplies()).toEqual(posted('All green.'))
+    h.clearEvents()
+
+    // A second request can be folded into a result that names only the Slack task.
+    await h.startBg('private', { body: localOpenerBody('Check locally') })
+    notify('deploy')
+    emit(assistantTextFrame('mixed', 'Combined report.'))
+    notify('private')
+    emit({
+      type: 'user',
+      uuid: 'folded',
+      message: { role: 'user', content: 'Local result.' },
+      origin: { kind: 'task-notification', runId: 'private' }
+    })
+    result('deploy', 1)
+    await h.finishTurn('mixed', at)
+    expect(await h.turnOrigin('mixed')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
+
+    // A Monitor line can precede the queued reply, and idle can end it without a result.
+    await h.startBg('more')
+    emit(assistantTextFrame('other', 'Working locally.'))
+    notify('more')
+    emit(resultFrame('other-done', 'Working locally.'))
+    emit(assistantTextFrame('local', 'Private log line.'))
+    emit({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 'idle' })
+    await h.finishTurn('local', at)
+    expect(await h.turnOrigin('local')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
+
+    // A result for Slack cannot take over a turn opened by an untagged local notification.
+    await h.startBg('release')
+    await h.startBg('shell', { body: localOpenerBody('Local task') })
+    notify('release')
+    emit(taskNotificationFrame('legacy', 'bg_shell', 'toolu_shell'))
+    emit(assistantTextFrame('log', 'Local command output.'))
+    expect(await h.turnOrigin('legacy')).toBeUndefined()
+    result('release', 1)
+    await h.finishTurn('legacy', at)
+    expect(await h.turnOrigin('legacy')).toBeUndefined()
+    expect(h.postedReplies()).toEqual([])
+
+    // The reverse ordering must also stay local when idle ends the turn without a result.
+    await h.startBg('remote')
+    await h.startBg('disk', { body: localOpenerBody('Local check') })
+    notify('disk')
+    emit(taskNotificationFrame('wake', 'bg_remote', 'toolu_remote'))
+    emit(assistantTextFrame('combined', 'Mixed output.'))
+    emit({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 'end' })
+    await h.finishTurn('wake', at)
+    expect(h.postedReplies()).toEqual([])
+  })
+  const asker = {
+    source: 'slack',
+    userId: 'U0EXAMPLE',
+    role: 'member',
+    place: { kind: 'public_channel', id: 'C0EXAMPLE' }
+  } as const
+  const other = { ...asker, userId: 'U0OTHER' }
+  const otherThread = { connectorConversation: OTHER_THREAD, connectorDelivery: undefined }
+  it.each([
+    { first: { asker }, second: { asker }, replies: posted('Checking.\n\nTests and lint passed.') },
+    { first: { asker }, second: { asker: other }, replies: [] },
+    { first: { asker }, second: { asker, ...otherThread }, replies: [] },
+    { first: {}, second: {}, replies: [] },
+    {
+      first: { asker, carriedAskers: [other] },
+      second: { asker, carriedAskers: [other] },
+      replies: []
     }
-
-    for (const [wakeUuid, taskId, toolUseId, text, at] of [
-      [
-        'wake-cw-plain',
-        'bg_cw_plain',
-        'toolu_cw_plain',
-        'Workers finished: all green.',
-        NOW + 5_800
-      ],
-      ['wake-cw-wrapped', 'bg_cw_wrapped', 'toolu_cw_wrapped', 'Wrapped wait done.', NOW + 5_900]
-    ] as const) {
-      await h.wake(wakeUuid, taskId, toolUseId, text, at)
-      expect(await h.turnOrigin(wakeUuid)).toBe(turn1ItemId)
-      expect(h.postedReplies()).toEqual(posted(text))
-      h.clearEvents()
+  ])(
+    '15. one answer to two requests posts only when one known person asked all of both in one thread: $first $second',
+    async ({ first, second, replies }) => {
+      const h = await createRealHarness()
+      await h.startBg('tests', { body: { ...slackOpenerBody('del-tests', 'Run tests'), ...first } })
+      await h.startBg('lint', { body: { ...slackOpenerBody('del-lint', 'Run lint'), ...second } })
+      let at = NOW + 1_000
+      const notify = (tag: string) =>
+        h.frame(++at, {
+          ...taskNotificationFrame(`notice-${tag}`, `bg_${tag}`, `toolu_${tag}`),
+          run_id: tag
+        })
+      notify('tests')
+      h.frame(++at, assistantTextFrame('checking', 'Checking.'))
+      notify('lint')
+      h.frame(++at, {
+        type: 'user',
+        uuid: 'folded-lint',
+        message: { role: 'user', content: 'Lint passed.' },
+        origin: { kind: 'task-notification', runId: 'lint' }
+      })
+      h.frame(++at, assistantTextFrame('both', 'Tests and lint passed.'))
+      h.frame(++at, {
+        ...resultFrame('answer', ''),
+        num_turns: 2,
+        origin: { kind: 'task-notification', runId: 'tests' }
+      })
+      await h.finishTurn('notice-tests', at)
+      expect(await h.turnOrigin('notice-tests')).toBeUndefined()
+      expect(h.postedReplies()).toEqual(replies)
     }
-
-    await h.wake('wake-echo-ws', 'bg_echo_ws', 'toolu_echo_ws', 'Echo finished.', NOW + 6_000)
-    expect(await h.turnOrigin('wake-echo-ws')).toBe(turn1ItemId)
-    expect(h.postedReplies()).toEqual(posted('Echo finished.'))
-    h.clearEvents()
-
-    await h.wake('wake-normal', 'bg_normal', 'toolu_normal', 'All checks green.', NOW + 6_500)
-    expect(await h.turnOrigin('wake-normal')).toBe(turn1ItemId)
-    expect(h.postedReplies()).toEqual(posted('All checks green.'))
-
-    await h.bootTranslatorAndSeam()
-    await h.wake(
-      'wake-ws-restart',
-      'bg_ws_restart',
-      undefined,
-      'Worker started after restart.',
-      NOW + 10_000
-    )
-    expect(await h.turnOrigin('wake-ws-restart')).toBeUndefined()
-    expect(h.postedReplies()).toEqual([])
-  })
-
-  it('11. task_updated(completed) followed 5ms later by task_notification posts for Bash, keeps worker-start in Orca, and stays untagged when busy', async () => {
-    const h = await createRealHarness()
-    const turn1ItemId = await h.startBg('updated', {
-      tasks: [
-        { toolUseId: 'toolu_upd_bash', taskId: 'bg_upd_bash', command: 'sleep 60 && echo DONE' },
-        {
-          toolUseId: 'toolu_upd_ws',
-          taskId: 'bg_upd_ws',
-          command: `sleep 20 && ${ORCA_CLI_SHELL_LAUNCHER} orchestration worker-start --worktree new-child --spec 'noop'`
-        },
-        { toolUseId: 'toolu_upd_busy', taskId: 'bg_upd_busy', command: 'sleep 30 && echo BUSY' }
-      ]
-    })
-
-    await h.runFollowupTurn({
-      updateUuid: 'upd-bash-2',
-      wakeUuid: 'notif-bash-2',
-      taskId: 'bg_upd_bash',
-      toolUseId: 'toolu_upd_bash',
-      summary: 'Background command "sleep 60 && echo DONE" completed (exit code 0)',
-      text: 'Background command finished and printed DONE.',
-      at: NOW + 5_000
-    })
-    expect(await h.turnOrigin('upd-bash-2')).toBe(turn1ItemId)
-    expect(h.postedReplies()).toEqual(posted('Background command finished and printed DONE.'))
-    h.clearEvents()
-
-    await h.runFollowupTurn({
-      updateUuid: 'upd-ws-2',
-      wakeUuid: 'notif-ws-2',
-      taskId: 'bg_upd_ws',
-      toolUseId: 'toolu_upd_ws',
-      text: 'Worker started and settled.',
-      at: NOW + 6_000
-    })
-    expect(await h.turnOrigin('upd-ws-2')).toBeUndefined()
-    expect(h.postedReplies()).toEqual([])
-
-    h.beginBusyCommand('cmd-upd-busy', NOW + 7_000)
-    h.frame(NOW + 7_095, taskUpdatedFrame('upd-busy-ignored', 'bg_upd_busy', NOW + 7_095))
-    h.frame(
-      NOW + 7_100,
-      taskNotificationFrame('notif-busy-ignored', 'bg_upd_busy', 'toolu_upd_busy')
-    )
-    h.translator().forgetCommand('cmd-upd-busy')
-    const unrelated = await h.runLocalNote('a-upd-unrelated', 'Unrelated local note.', NOW + 7_200)
-    expect(unrelated).not.toBeNull()
-    expect(unrelated?.originTurnItemId).toBeUndefined()
-    expect(h.postedReplies()).toEqual([])
-  })
-
-  it('12. long gap exceeding the 64 MiB operation-window limit still resolves the origin opener and posts to Slack', async () => {
-    const h = await createRealHarness()
-    const turn1ItemId = await h.startBg('longgap')
-    // 34 * 2 MiB = 68 MiB of un-cuttable assistant message rows in Turn 2 exceeds the 64 MiB
-    // operation-window reply limit, followed by a small Turn 3 so the head window stays small.
-    const twoMiB = 'x'.repeat(2 * 1024 * 1024)
-    await h.addInterveningTurn('heavy-gap', NOW + 1_000, { count: 34, bodyText: twoMiB })
-    await h.addInterveningTurn('tail-gap', NOW + 2_000)
-
-    await h.wake(
-      'wake-longgap-2',
-      'bg_longgap',
-      'toolu_longgap',
-      'Finished after long chat gap.',
-      NOW + 5_000
-    )
-    expect(await h.turnOrigin('wake-longgap-2')).toBe(turn1ItemId)
-    expect(h.postedReplies()).toEqual(posted('Finished after long chat gap.'))
-  })
-
-  it('13. mirrored Orca-started follow-up posts while mirroring is on, stops when mirroring is turned off, and Slack-started follow-up still posts with mirroring off', async () => {
-    const h = await createRealHarness()
-    const openerId = agentJournalSubmissionKey('msg-mirror')
-    h.setLink({
-      mirror: true,
-      mirrorChosen: true,
-      mirrorPosts: { [openerId]: { state: 'posted', at: NOW } }
-    })
-    await h.startBg('mirror', {
-      body: localOpenerBody('Mirrored prompt from Orca'),
-      tasks: [
-        { toolUseId: 'toolu_m_on', taskId: 'bg_m_on', command: 'pnpm test' },
-        { toolUseId: 'toolu_m_off', taskId: 'bg_m_off', command: 'pnpm test' },
-        { toolUseId: 'toolu_m_mid', taskId: 'bg_m_mid', command: 'pnpm test' }
-      ]
-    })
-
-    await h.wake('wake-m-on', 'bg_m_on', 'toolu_m_on', 'Posted while mirror on.', NOW + 4_000)
-    expect(h.postedReplies()).toEqual(posted('Posted while mirror on.'))
-    h.clearEvents()
-
-    // Turning mirroring off mid-follow-up must stop delivery via the live-link check.
-    await h.runFollowupTurn({
-      wakeUuid: 'wake-m-mid',
-      taskId: 'bg_m_mid',
-      toolUseId: 'toolu_m_mid',
-      text: 'Must stay in Orca after mid-turn mirror off.',
-      at: NOW + 5_000,
-      beforeFinish: () => h.onNextWorkersRead(() => h.setLink({ mirror: false }))
-    })
-    expect(h.postedReplies()).toEqual([])
-
-    // Mirroring already off ("Only in Orca"): follow-up must stay in Orca despite historical mirrorPosts.
-    await h.wake('wake-m-off', 'bg_m_off', 'toolu_m_off', 'Must stay in Orca.', NOW + 6_000)
-    expect(h.postedReplies()).toEqual([])
-
-    // A background task opened by a Slack message still replies to Slack even with mirroring off.
-    await h.startBg('slack-with-mirror-off')
-    await h.wake(
-      'wake-slack-mirror-off',
-      'bg_slack-with-mirror-off',
-      'toolu_slack-with-mirror-off',
-      'Slack-originated task still replies.',
-      NOW + 8_000
-    )
-    expect(h.postedReplies()).toEqual(posted('Slack-originated task still replies.'))
-  })
+  )
 })

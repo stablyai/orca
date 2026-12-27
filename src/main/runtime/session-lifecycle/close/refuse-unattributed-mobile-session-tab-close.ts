@@ -1,5 +1,8 @@
-import { OrcaRuntimeWithMcpStaleTerminals } from '../projection/mcp-stale-terminal-restart'
-import { isTeammateTabList, type TabPerson } from '../../../bots/team-share/teammate-rules'
+import {
+  isTeammateTabList,
+  type TabPerson,
+  type TeammateTabListKey
+} from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeMobileSessionTabsResult
@@ -15,8 +18,21 @@ export type SessionTabCloseTarget = {
   list: () => Promise<RuntimeMobileSessionTabsResult>
 }
 
-export abstract class OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose extends OrcaRuntimeWithMcpStaleTerminals {
-  async refuseUnattributedMobileSessionTabClose(
+export type UnattributedSessionTabCloseHost = {
+  homeTabListOf(person: TabPerson, worktreeId: string): 'host' | TeammateTabListKey
+  /** The client's own list frame, projected for its picks; null when the client reads the host's. */
+  ownProjectedFrame(
+    worktreeId: string,
+    clientNavigationId: string
+  ): RuntimeMobileSessionTabsResult | null
+  emitToClient(frame: RuntimeMobileSessionTabsResult, clientNavigationId: string): void
+  republish(worktreeId: string): void
+}
+
+export class UnattributedSessionTabClose {
+  constructor(private readonly host: UnattributedSessionTabCloseHost) {}
+
+  async refuse(
     tabId: string,
     caller: SessionTabCloseTarget
   ): Promise<RuntimeMobileSessionTabCloseResult> {
@@ -41,17 +57,16 @@ export abstract class OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose ext
       return refused
     }
     // Legacy clients may hide their mirror first; republish it without authorizing an unattributed destructive close.
-    const list = this.homeTabListOf(caller.person, snapshot.worktree)
+    const list = this.host.homeTabListOf(caller.person, snapshot.worktree)
     if (isTeammateTabList(list)) {
       // Their own workspace's frame, as their devices read it: the Home's id, their pick.
       const own =
-        clientNavigationId &&
-        this.ownSessionTabListFrame(snapshot.worktree, clientNavigationId, false, true)
+        clientNavigationId && this.host.ownProjectedFrame(snapshot.worktree, clientNavigationId)
       if (own) {
-        this.emitMobileSessionTabsSnapshotToClient(own, clientNavigationId)
+        this.host.emitToClient(own, clientNavigationId)
       }
     } else {
-      this.republishMobileSessionTabsSnapshot(snapshot.worktree)
+      this.host.republish(snapshot.worktree)
     }
     return { ...refused, snapshotRepublished: true as const }
   }

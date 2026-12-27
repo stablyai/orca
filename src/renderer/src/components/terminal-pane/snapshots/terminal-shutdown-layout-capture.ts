@@ -1,9 +1,10 @@
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
-import { mergeCapturedLeafState } from './merge-captured-leaf-state'
+import { mergeCapturedLeafState } from '@/lib/terminal/layout/merge-captured-leaf-state'
 import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import { resolveTerminalLayoutActiveLeafId } from '../layout/ownership/terminal-layout-active-leaf'
+import { resolveTerminalLayoutActiveLeafId } from '@/lib/terminal/layout/terminal-layout-active-leaf'
 import { TERMINAL_SCROLLBACK_SESSION_BUFFER_BYTE_LIMIT } from '../../../../../shared/terminal/replay/terminal-scrollback-limits'
 import { serializeWithAbsoluteCursor } from '../../../../../shared/terminal/replay/terminal-serialize-absolute-cursor'
 import {
@@ -19,6 +20,7 @@ type ShutdownTerminal = Parameters<typeof flushTerminalOutput>[0] &
   Parameters<typeof serializeWithAbsoluteCursor>[1] & {
     options: { scrollback?: number }
     buffer: { normal: { length: number } }
+    onWriteParsed: (listener: () => void) => { dispose: () => void }
   }
 
 type ShutdownPane = {
@@ -27,6 +29,8 @@ type ShutdownPane = {
   terminal: ShutdownTerminal
   serializeAddon: Parameters<typeof serializeWithAbsoluteCursor>[0]
 }
+
+export type SerializedPaneScrollback = ReadonlyMap<ShutdownTerminal, string>
 
 type ShutdownPaneManager = {
   getPanes(): ShutdownPane[]
@@ -40,6 +44,8 @@ type CaptureTerminalShutdownLayoutArgs = {
   /** Merge prior for buffers, resolved across both scrollback homes; defaults to the shared layout's. */
   priorBuffersByLeafId?: Record<string, string>
   captureBuffers?: boolean
+  /** Scrollback already serialized by a park; panes missing from it are serialized here. */
+  serializedScrollback?: SerializedPaneScrollback
   clearedScrollbackLeafIds?: ReadonlySet<string>
 }
 
@@ -187,12 +193,52 @@ function serializeWithinSessionScrollbackByteLimit(pane: ShutdownPane, scrollbac
   return best ?? ''
 }
 
+function serializePaneScrollback(pane: ShutdownPane): string {
+  try {
+    // Drain throttled output before capture so hidden/nonfocused panes retain queued bytes.
+    flushTerminalOutput(pane.terminal)
+    // Cap persisted SSH sleep history by UTF-8 bytes so non-ASCII cannot bypass the limit.
+    return serializeWithinSessionScrollbackByteLimit(
+      pane,
+      pane.terminal.options.scrollback ?? 10_000
+    )
+  } catch {
+    // Serialization failure for one pane should not block others.
+    return ''
+  }
+}
+
+let previousPaneTask = Promise.resolve()
+
+/** Serializes one pane per task across all parks, so terminal echo and input run between panes. A pane that parses output later leaves the result, so storing it serializes that pane again. */
+export async function serializePanesInSeparateTasks(
+  panes: readonly ShutdownPane[],
+  signal: AbortSignal
+): Promise<SerializedPaneScrollback> {
+  const serialized = new Map<ShutdownTerminal, string>()
+  for (const pane of panes) {
+    previousPaneTask = previousPaneTask.then(yieldToEventLoop)
+    await previousPaneTask
+    if (signal.aborted) {
+      break
+    }
+    serialized.set(pane.terminal, serializePaneScrollback(pane))
+    const laterOutput = pane.terminal.onWriteParsed(() => {
+      laterOutput.dispose()
+      serialized.delete(pane.terminal)
+    })
+    signal.addEventListener('abort', () => laterOutput.dispose(), { once: true })
+  }
+  return serialized
+}
+
 export function captureTerminalShutdownLayout({
   manager,
   paneTransports,
   existingLayout,
   priorBuffersByLeafId = existingLayout.buffersByLeafId,
   captureBuffers = true,
+  serializedScrollback,
   clearedScrollbackLeafIds
 }: CaptureTerminalShutdownLayoutArgs): TerminalLayoutSnapshot {
   const panes = manager.getPanes()
@@ -200,20 +246,9 @@ export function captureTerminalShutdownLayout({
 
   if (captureBuffers) {
     for (const pane of panes) {
-      try {
-        // Drain throttled output before capture so hidden/nonfocused panes retain queued bytes.
-        flushTerminalOutput(pane.terminal)
-        const leafId = pane.leafId
-        // Cap persisted SSH sleep history by UTF-8 bytes so non-ASCII cannot bypass the limit.
-        const serialized = serializeWithinSessionScrollbackByteLimit(
-          pane,
-          pane.terminal.options.scrollback ?? 10_000
-        )
-        if (serialized.length > 0) {
-          buffers[leafId] = serialized
-        }
-      } catch {
-        // Serialization failure for one pane should not block others.
+      const serialized = serializedScrollback?.get(pane.terminal) ?? serializePaneScrollback(pane)
+      if (serialized.length > 0) {
+        buffers[pane.leafId] = serialized
       }
     }
   }

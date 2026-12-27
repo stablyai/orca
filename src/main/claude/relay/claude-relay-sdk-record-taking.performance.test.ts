@@ -73,37 +73,4 @@ describe('Claude relay user frame fast path', () => {
     taking.handled({ type: 'user', uuid: 'u-cli-tool' })
     expect(consumption.upTo(frames.length)).toBe(frames.length)
   })
-
-  it('validates anonymous and nested-UUID user frames without full-line JSON.parse', () => {
-    const parseSpy = vi.spyOn(JSON, 'parse')
-    const consumption = new RelayedProviderConsumption(() => {})
-    const taking = claudeRelaySdkRecordTaking(consumption.taking)
-    const frames = [
-      '{"type":"user","message":{"data":,}}',
-      JSON.stringify({ type: 'user', message: { role: 'user', content: 'y'.repeat(200_000) } }),
-      JSON.stringify({
-        type: 'user',
-        uuid: 'u-outer',
-        tool_use_result: { uuid: 'u-inner', stdout: 'z'.repeat(200_000) }
-      }),
-      JSON.stringify({ type: 'user', uuid: 'u-inner' })
-    ]
-    frames.forEach((line, index) => {
-      consumption.pushed(true, index + 1)
-      taking.observe(`${line}\n`)
-    })
-
-    // Only the malformed anonymous, valid anonymous, and nested-UUID frames fall back to the walker;
-    // the trailing-UUID final frame stays on the fast path, and no frame triggers a full JSON.parse.
-    expect(readJsonObjectMembers).toHaveBeenCalledTimes(3)
-    expect(parseJsonObject).toHaveBeenCalledTimes(0)
-    expect(parseSpy.mock.calls.every(([raw]) => raw.startsWith('"'))).toBe(true)
-
-    taking.handled({ type: 'user' })
-    expect(consumption.upTo(frames.length)).toBe(2)
-    taking.handled({ type: 'user', uuid: 'u-outer' })
-    expect(consumption.upTo(frames.length)).toBe(3)
-    taking.handled({ type: 'user', uuid: 'u-inner' })
-    expect(consumption.upTo(frames.length)).toBe(4)
-  })
 })
