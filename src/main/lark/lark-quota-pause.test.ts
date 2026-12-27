@@ -310,9 +310,11 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         getBotNameForApp: () => 'Scout',
         replyJournal: () => journal,
         replyInThreadDisabled: new Set(),
-        recallStatusCard: async () => {}
+        recallStatusCard: async () => {},
+        isBusy: (externalId) => externalId === busyChat
       })
     }
+    let busyChat: string | undefined
     let drainer = startDrainer()
     try {
       // More than one page of old answers, the refused first one among them.
@@ -330,6 +332,11 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       vi.setSystemTime(startMs + 23 * HOUR_MS)
       owe('b3', 'Finished yesterday', 1)
       overQuota = false
+      // A chat whose card is being picked up again when the pause ends is passed over at first.
+      busyChat = `${app}:oc_b1`
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['b1'])
+      busyChat = undefined
       await drainer.drain()
       expect(rows).toEqual([])
       expect(posted).toHaveLength(2)

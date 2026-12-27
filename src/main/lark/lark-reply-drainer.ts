@@ -100,6 +100,7 @@ export class LarkReplyDrainer {
     let after: string | null = null
     let hadFailure = false
     let onlyRefused = true
+    let skippedBusy = false
     for (;;) {
       let page: JournalConnectorReplyRow[]
       let pageLength: number
@@ -135,6 +136,7 @@ export class LarkReplyDrainer {
         async (first, ids) => {
           const { externalId } = first.conversation
           if (this.deps.isBusy?.(externalId) || this.drainTokens.get(appId) !== token) {
+            skippedBusy = true
             return false
           }
           const recall = () => this.deps.recallStatusCard(client, externalId, ids).catch(() => {})
@@ -196,7 +198,10 @@ export class LarkReplyDrainer {
     if (this.drainTokens.get(appId) !== token || this.pauseIfQuota(appId, client)) {
       return
     }
-    this.held.delete(appId)
+    // A busy chat drains again when it is done, and its answers were held back too.
+    if (!skippedBusy) {
+      this.held.delete(appId)
+    }
     if (hadFailure) {
       this.retry.schedule(appId, onlyRefused)
       return
