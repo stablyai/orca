@@ -85,7 +85,7 @@ export function TaskPageLinearIssueTable({
           : null
         return (
           <LinearIssueRow
-            key={issue.id}
+            key={row.key}
             issue={issue}
             selected={issue.id === selectedLinearIssueId}
             showWorkspace={selectedLinearWorkspaceId === 'all'}

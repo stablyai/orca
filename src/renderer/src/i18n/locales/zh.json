@@ -30241,6 +30241,11 @@
     }
   },
   "taskProviders": {
+    "linearCycleNumber": "第 {{number}} 周期",
+    "linearCycleUnavailable": "无法获取周期",
+    "linearNoCycle": "无周期",
+    "linearNoProject": "无项目",
+    "linearCycle": "周期",
     "linear": {
       "updateAccess": "更新访问权限",
       "addAccess": "添加 Linear 访问",

@@ -21,6 +21,10 @@ export type LinearIssue = {
     key: string
   }
   project?: LinearProjectSummary
+  /** Undefined on hosts that do not return cycle information. */
+  cycle?: { id: string; number: number; name?: string | null } | null
+  /** Display order matches labels. labelIds is the complete set for writes. */
+  labelNodeIds?: string[]
   subIssues?: LinearIssueChildSummary[]
   labels: string[]
   labelIds: string[]

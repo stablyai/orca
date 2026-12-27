@@ -31470,6 +31470,11 @@
     }
   },
   "taskProviders": {
+    "linearCycleNumber": "Цикл {{number}}",
+    "linearCycleUnavailable": "Цикл недоступен",
+    "linearNoCycle": "Без цикла",
+    "linearNoProject": "Без проекта",
+    "linearCycle": "Цикл",
     "errors": {
       "jira": {
         "apiTokenRequired": "Необходимо указать API-токен.",

@@ -14,6 +14,7 @@ export type LinearEditState = {
   estimate: number | null | undefined
   assignee: LinearIssue['assignee']
   labelIds: string[]
+  labelNodeIds?: LinearIssue['labelNodeIds']
   labels: string[]
 }
 
@@ -33,6 +34,7 @@ export function initLinearIssueEditState(issue: LinearIssue): LinearEditState {
     estimate: issue.estimate,
     assignee: issue.assignee,
     labelIds: issue.labelIds,
+    labelNodeIds: issue.labelNodeIds,
     labels: issue.labels
   }
 }

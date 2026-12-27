@@ -13,7 +13,16 @@ import {
 import { isPlainRecord } from '../validation/plain-record'
 
 export const LINEAR_VIEW_MODES = ['list', 'board'] as const
-export const LINEAR_GROUP_BY_OPTIONS = ['none', 'status', 'assignee', 'priority', 'team'] as const
+export const LINEAR_GROUP_BY_OPTIONS = [
+  'none',
+  'status',
+  'assignee',
+  'priority',
+  'team',
+  'project',
+  'label',
+  'cycle'
+] as const
 export const LINEAR_ORDER_BY_OPTIONS = ['priority', 'updated', 'identifier'] as const
 export const LINEAR_DISPLAY_PROPERTIES = [
   'state',

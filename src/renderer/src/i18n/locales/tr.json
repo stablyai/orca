@@ -30242,6 +30242,11 @@
     }
   },
   "taskProviders": {
+    "linearCycleNumber": "Döngü {{number}}",
+    "linearCycleUnavailable": "Döngü bilgisi yok",
+    "linearNoCycle": "Döngü yok",
+    "linearNoProject": "Proje yok",
+    "linearCycle": "Döngü",
     "errors": {
       "jira": {
         "apiTokenRequired": "API belirteci gerekli.",

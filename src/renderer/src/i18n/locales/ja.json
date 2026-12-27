@@ -30327,6 +30327,11 @@
     }
   },
   "taskProviders": {
+    "linearCycleNumber": "サイクル {{number}}",
+    "linearCycleUnavailable": "サイクル情報なし",
+    "linearNoCycle": "サイクルなし",
+    "linearNoProject": "プロジェクトなし",
+    "linearCycle": "サイクル",
     "linear": {
       "updateAccess": "アクセスを更新",
       "addAccess": "Linear アクセスを追加",

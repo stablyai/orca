@@ -30754,6 +30754,11 @@
     }
   },
   "taskProviders": {
+    "linearCycleNumber": "Zyklus {{number}}",
+    "linearCycleUnavailable": "Zyklus nicht verfügbar",
+    "linearNoCycle": "Kein Zyklus",
+    "linearNoProject": "Kein Projekt",
+    "linearCycle": "Zyklus",
     "errors": {
       "jira": {
         "apiTokenRequired": "Ein API-Token ist erforderlich.",

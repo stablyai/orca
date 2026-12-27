@@ -30343,6 +30343,11 @@
     }
   },
   "taskProviders": {
+    "linearCycleNumber": "주기 {{number}}",
+    "linearCycleUnavailable": "주기 정보 없음",
+    "linearNoCycle": "주기 없음",
+    "linearNoProject": "프로젝트 없음",
+    "linearCycle": "주기",
     "linear": {
       "updateAccess": "액세스 업데이트",
       "addAccess": "Linear 액세스 추가",

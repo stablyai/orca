@@ -115,6 +115,8 @@ export const ORCA_ISSUE_FIELDS = `
   estimate
   dueDate
   updatedAt
+  project { id name }
+  cycle { id number name }
   labelIds
   state {
     name

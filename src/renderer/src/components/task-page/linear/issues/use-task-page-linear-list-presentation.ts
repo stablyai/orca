@@ -62,6 +62,7 @@ export function useTaskPageLinearListPresentation(
       linearIssueSections.flatMap((section) => {
         const issueRows = section.issues.map((issue) => ({
           type: 'issue' as const,
+          key: JSON.stringify([section.key, issue.workspaceId, issue.id]),
           issue
         }))
         if (linearGroupBy === 'none') {
@@ -96,6 +97,7 @@ export type LinearIssueListRow =
     }
   | {
       type: 'issue'
+      key: string
       issue: LinearIssue
     }
 

@@ -84,6 +84,8 @@ export type LinearIssueNode = {
   priority: number
   updatedAt: string
   labelIds?: string[] | null
+  project?: { id: string; name: string } | null
+  cycle?: { id: string; number: number; name?: string | null } | null
   state?: {
     name?: string | null
     type?: string | null

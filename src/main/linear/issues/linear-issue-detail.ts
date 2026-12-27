@@ -16,6 +16,7 @@ const OPTIONAL_RELATIONS = {
   team: true,
   assignee: true,
   project: true,
+  cycle: true,
   labels: true,
   children: true
 }

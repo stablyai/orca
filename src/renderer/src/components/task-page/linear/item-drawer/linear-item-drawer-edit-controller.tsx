@@ -184,16 +184,22 @@ export function useLinearIssueEditController({
       const newLabelIds = isRemoving
         ? prevLabelIds.filter((id) => id !== labelId)
         : [...prevLabelIds, labelId]
-      const newLabels = newLabelIds
-        .map((id) => labels.data.find((l) => l.id === id)?.name)
-        .filter((n): n is string => !!n)
+      const names = new Map(labels.data.map((label) => [label.id, label.name]))
+      const visible = newLabelIds.flatMap((id) => {
+        const name = names.get(id)
+        return name ? [{ id, name }] : []
+      })
 
       const scope = getLinearSourceScope(providerSettings)
       run('labels', {
         mutate: () =>
           writeLinearIssue(
             { ...issue, ...editState },
-            { labelIds: newLabelIds, labels: newLabels },
+            {
+              labelIds: newLabelIds,
+              labels: visible.map((label) => label.name),
+              labelNodeIds: visible.map((label) => label.id)
+            },
             providerSettings,
             () =>
               linearUpdateIssue(
