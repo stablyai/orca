@@ -88,6 +88,7 @@ export function trackAutomaticAccountSwitchAttempt(
 
 export function trackAutomaticAccountSwitchAttemptResult(args: {
   provider: string
+  report: typeof trackAutomaticAccountSwitchAttempt
   surface: AutomaticAccountSwitchSurface
   result: AutomaticAccountSwitchResult | undefined
   failed?: boolean
@@ -100,7 +101,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     return
   }
   if (args.failed) {
-    trackAutomaticAccountSwitchAttempt({
+    args.report({
       provider,
       surface: args.surface,
       outcome: 'failed',
@@ -113,7 +114,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
   }
   const { result } = args
   if (result && !('reasons' in result)) {
-    trackAutomaticAccountSwitchAttempt({
+    args.report({
       provider,
       surface: args.surface,
       outcome: 'moved',
@@ -127,7 +128,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
   const firstSkip = result?.reasons[0]
   // Only profile-store agents stay on a profile, and their provider is not reported.
   if (firstSkip && firstSkip.reason !== 'stays-on-profile') {
-    trackAutomaticAccountSwitchAttempt({
+    args.report({
       provider,
       surface: args.surface,
       outcome: 'skipped',
@@ -142,7 +143,7 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
     })
     return
   }
-  trackAutomaticAccountSwitchAttempt({
+  args.report({
     provider,
     surface: args.surface,
     outcome: 'superseded',
@@ -154,12 +155,14 @@ export function trackAutomaticAccountSwitchAttemptResult(args: {
 
 export async function runTrackedTerminalAccountSwitch(
   provider: string,
+  report: typeof trackAutomaticAccountSwitchAttempt,
   run: () => Promise<AutomaticAccountSwitchResult | undefined>
 ): Promise<AutomaticAccountSwitchResult | undefined> {
   try {
     const result = await run()
     trackAutomaticAccountSwitchAttemptResult({
       provider,
+      report,
       surface: 'terminal',
       result,
       onwardFallback: false,
@@ -169,6 +172,7 @@ export async function runTrackedTerminalAccountSwitch(
   } catch (error) {
     trackAutomaticAccountSwitchAttemptResult({
       provider,
+      report,
       surface: 'terminal',
       result: undefined,
       failed: true,
