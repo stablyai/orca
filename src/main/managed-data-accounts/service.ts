@@ -138,17 +138,21 @@ export class ManagedDataAccountService {
 
   remove(
     provider: ManagedDataAccountProvider,
-    accountId: string
+    accountId: string,
+    beforeRemoval?: (id: string) => Promise<void>
   ): Promise<ManagedDataAccountsState> {
-    return this.mutate(() =>
-      this.profileRemoval.remove(
+    return this.mutate(async () => {
+      if (beforeRemoval) {
+        await beforeRemoval(accountId.toLowerCase())
+      }
+      return this.profileRemoval.remove(
         provider,
         accountId,
         this.list(provider),
         (next) => this.writeState(provider, next),
         () => this.notifyChanged()
       )
-    )
+    })
   }
 
   launchEnvironment(provider: ManagedDataAccountProvider): Record<string, string> {

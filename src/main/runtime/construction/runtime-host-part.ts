@@ -46,8 +46,27 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly inputs: RuntimeInputs
   readonly store: RuntimeStore | null
   readonly agentSessionClaimSigner: AgentSessionClaimSigner
-  readonly accounts = new RuntimeAccountController((change) =>
-    this.deps.usageLimits().onClaudeAccountSelected(change)
+  readonly accounts = new RuntimeAccountController(
+    (change) => this.deps.usageLimits().onClaudeAccountSelected(change),
+    async (accountId) => {
+      const provider = this.getLocalProvider()
+      if (!provider) {
+        throw new Error('Could not check running terminals. Try again.')
+      }
+      const processes = await provider.listProcesses({ includeUnrouted: true })
+      const terminal = processes.find((process) => process.openCodeProfileId === accountId)
+      if (terminal) {
+        const { leaves, windowTabs } = this.deps.records()
+        const leaf = Array.from(leaves.values()).find((entry) => entry.ptyId === terminal.id)
+        const title =
+          leaf &&
+          (leaf.paneTitle || windowTabs.get(leaf.tabId)?.title || leaf.title || leaf.lastOscTitle)
+        const handle = terminal.terminalHandle || terminal.id
+        throw new Error(
+          `Close terminal ${title ? `“${title}” (${handle})` : handle} before removing this OpenCode account.`
+        )
+      }
+    }
   )
   readonly machineName = new RuntimeMachineName(() => this.store?.getSettings?.().machineName)
   botShareDevices: BotShareDevices | null = null
