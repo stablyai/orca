@@ -27,3 +27,13 @@ Validated against the pixels, per session:
   back   cannot be read from pixels: it is reported, not validated
 If gap fails, the corrected counter is not used for freezes. If seen differs from old in back or gap, the numbers of the
 earlier runs were wrong in that column, and that is said. WebGL has no text to read, so there only the pixels count.
+
+THIRD PART, written before its run. Run 52101730578 against the second part:
+  blank  passed: seen 0 and pixels 0 in 4 DOM sessions; WebGL pixels 0 in 4 sessions; every control found
+  gap    FAILED: within 150 ms in 24, 26, 30 and 25 of 30 floods (27 needed), and 8 floods without the PRs that stood
+         still for about 2 s by text had no pixel gap above 0.82 s. So the corrected counter is not used for freezes yet.
+Guess, not proven: a blinking cursor is about 135 pixels, over the limit of 100, so it hid real still periods.
+Now a frame counts as changed above 400 pixels. A scrolled screen of numbers changes thousands. Changes of 20 to 400 pixels
+are listed with their time. The guess holds only if floods with a still period above 1 s show such small changes in it, at
+a steady pace. The rule for gap stays as it was: within 150 ms in at least 27 of 30 floods in each session, and a flood
+with either above 1 s has both above 0.8 s. If it fails again, no freeze number is taken from the text counter.
