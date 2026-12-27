@@ -29,38 +29,33 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
   const automationsById = new Map<string, Automation>()
   const recurringTargetWorktreeIds = new Set<string>()
   const recurringBotTargetWorktreeIds = new Set<string>()
-  let status: 'ok' | 'unverified' = store.isAutomationStorageUnverified?.() ? 'unverified' : 'ok'
-  if (typeof store.listAutomations === 'function') {
-    try {
-      const automations = store.listAutomations()
-      if (!Array.isArray(automations)) {
-        status = 'unverified'
-      } else {
-        for (const automation of automations) {
-          automationsById.set(automation.id, automation)
-          if (
-            automation.enabled &&
-            automation.workspaceMode === 'existing' &&
-            automation.workspaceId
-          ) {
-            recurringTargetWorktreeIds.add(automation.workspaceId)
-            if (automation.bot) {
-              recurringBotTargetWorktreeIds.add(automation.workspaceId)
-            }
+  let status: 'ok' | 'unverified' = store.isAutomationStorageUnverified() ? 'unverified' : 'ok'
+  try {
+    const automations = store.listAutomations()
+    if (!Array.isArray(automations)) {
+      status = 'unverified'
+    } else {
+      for (const automation of automations) {
+        automationsById.set(automation.id, automation)
+        if (
+          automation.enabled &&
+          automation.workspaceMode === 'existing' &&
+          automation.workspaceId
+        ) {
+          recurringTargetWorktreeIds.add(automation.workspaceId)
+          if (automation.bot) {
+            recurringBotTargetWorktreeIds.add(automation.workspaceId)
           }
         }
       }
-    } catch {
-      status = 'unverified'
     }
+  } catch {
+    status = 'unverified'
   }
   let runsById: Map<string, AutomationRun> | null = null
-  const loadRunsOrThrow = (): Map<string, AutomationRun> | null => {
+  const loadRunsOrThrow = (): Map<string, AutomationRun> => {
     if (runsById !== null) {
       return runsById
-    }
-    if (typeof store.listAutomationRuns !== 'function') {
-      return null
     }
     const runs = store.listAutomationRuns()
     if (!Array.isArray(runs)) {
@@ -76,14 +71,13 @@ export function buildBotAutomationIndex(store: RuntimeStore): BotAutomationIndex
   return {
     status,
     automationsById,
-    getRun: (runId) => loadRunsOrThrow()?.get(runId),
+    getRun: (runId) => loadRunsOrThrow().get(runId),
     readRun: (runId) => {
-      if (store.isAutomationStorageUnverified?.()) {
+      if (store.isAutomationStorageUnverified()) {
         return { status: 'unverified' }
       }
       try {
-        const loaded = loadRunsOrThrow()
-        return loaded ? { status: 'ok', run: loaded.get(runId) } : { status: 'unverified' }
+        return { status: 'ok', run: loadRunsOrThrow().get(runId) }
       } catch {
         return { status: 'unverified' }
       }

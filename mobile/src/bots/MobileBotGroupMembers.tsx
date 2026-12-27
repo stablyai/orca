@@ -172,11 +172,12 @@ export function MobileBotGroupMembers({
         <TextField
           value={name}
           onChangeText={setName}
+          editable={!busy}
           placeholder={t('bots.groups.namePlaceholder', 'Name your group')}
           maxLength={BOT_GROUP_NAME_MAX_LENGTH}
         />
         {suggestion ? (
-          <Pressable accessibilityRole="button" onPress={() => setName(suggestion)}>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => setName(suggestion)}>
             <Text style={[styles.label, styles.centered, styles.suggestion]}>
               {t('bots.groups.useSuggestion', 'Use “{{name}}”', { name: suggestion })}
             </Text>

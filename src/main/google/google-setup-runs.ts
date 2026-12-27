@@ -86,6 +86,7 @@ export class GoogleSetupRuns {
   ) {}
 
   readonly isLoaded = this.file.isLoaded.bind(this.file)
+  readonly unsupportedPages = this.file.unsupportedPages
   readonly load = this.file.load.bind(this.file)
   readonly tryLoad = this.file.tryLoad.bind(this.file)
   readonly list = this.file.list.bind(this.file)

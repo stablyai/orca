@@ -1,6 +1,7 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
 import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
@@ -31,6 +32,7 @@ export type PaneRestartAdmissionHost = {
   getStore(): RuntimeStore | null
   getPtyController(): RuntimePtyController | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
+  getAgentStatusRowsForPane(paneKey: string): readonly AgentStatusIpcPayload[]
 }
 
 /** Whether a pane's agent may be restarted in place, and why not. */
@@ -42,11 +44,15 @@ export class PaneRestartAdmission {
 
   refusalBeforeStop(
     pty: RuntimePtyWorktreeRecord
-  ): 'viewer_cannot_follow' | 'saved_layout_differs' | null {
+  ): 'viewer_cannot_follow' | 'saved_layout_differs' | 'shared_session' | null {
     if (!this.host.viewSubscribers.everyRemoteViewFollowsHostRespawn(pty.ptyId)) {
       return 'viewer_cannot_follow'
     }
     const recorded = this.host.terminals.paneOf(pty)
+    const rows = recorded.paneKey ? this.host.getAgentStatusRowsForPane(recorded.paneKey) : []
+    if (rows.some((row) => row.agentType === 'claude' && row.executionHost === 'shared')) {
+      return 'shared_session'
+    }
     const leafId = parsePaneKey(recorded.paneKey ?? '')?.leafId
     const saved = this.host.getStore()?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
     const taken =

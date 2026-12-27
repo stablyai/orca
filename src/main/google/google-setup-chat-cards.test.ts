@@ -106,12 +106,18 @@ describe('writing the waiting card again', () => {
 
   it('keeps an unsupported setup intact when another bot starts', async () => {
     const file = join(dir, 'runs.json')
-    const saved = JSON.stringify({ runs: { 'bot-1': { ...run(), state: 'future' } } })
-    writeFileSync(file, saved)
+    const future = JSON.stringify({ ...run(), state: 'future', extra: ['new'] }, null, 2)
+    writeFileSync(file, `{"runs":{"bot-1":${future}}}`)
 
-    expect(() => runs.apply('bot-2', 'owner', { action: 'start', mode: 'unchosen' })).toThrow()
-    await runs.settled()
-    expect(readFileSync(file, 'utf8')).toBe(saved)
+    runs.apply('bot-2', 'owner', { action: 'start', mode: 'unchosen' })
+    await runs.requireSaved('bot-2')
+    await expect(runs.forget('bot-1')).rejects.toThrow(/repair/)
+
+    expect(readFileSync(file, 'utf8')).toContain(future)
+    expect(new GoogleSetupRuns(() => file).get('bot-2')).toMatchObject({
+      state: 'running',
+      mode: 'unchosen'
+    })
   })
 
   it('persists a bot removal through one failed write and leaves its neighbor intact', async () => {

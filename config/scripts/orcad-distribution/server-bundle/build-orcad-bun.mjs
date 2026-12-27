@@ -22,7 +22,7 @@ import {
   buildOrcadCli,
   ORCAD_BUNDLE_PLUGINS,
   ORCAD_CHILD_ENTRY_POINTS,
-  ORCAD_COMMONJS_MODULE_OPTIONS,
+  ORCAD_BUN_COMMONJS_MODULE_OPTIONS,
   ORCAD_EXTERNAL_MODULES,
   ORCAD_PRODUCTION_DEFINES,
   ORCAD_SERVER_BUILD_TARGET,
@@ -302,7 +302,7 @@ if (targetPlatform === 'darwin') {
 await Promise.all([
   ...Object.values(ORCAD_CHILD_ENTRY_POINTS).map((entry) =>
     build({
-      ...ORCAD_COMMONJS_MODULE_OPTIONS,
+      ...ORCAD_BUN_COMMONJS_MODULE_OPTIONS,
       entryPoints: [join(ROOT, entry)],
       bundle: true,
       platform: 'node',
@@ -314,7 +314,7 @@ await Promise.all([
       minify: true,
       sourcemap: false,
       define: {
-        ...ORCAD_COMMONJS_MODULE_OPTIONS.define,
+        ...ORCAD_BUN_COMMONJS_MODULE_OPTIONS.define,
         'process.env.NODE_ENV': '"production"'
       },
       logLevel: 'error'

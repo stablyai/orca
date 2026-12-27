@@ -7,7 +7,7 @@ import { CoalescingFileWriter } from '../filesystem/coalescing-file-writer'
 import {
   durableWriteTempPath,
   removeStaleDurableWriteTempFiles,
-  writeFileDurable
+  writeFileDurableIfCurrent
 } from '../filesystem/durable-file-write'
 import { isPermissionError } from '../filesystem/permission-errors'
 import { grantDirAclAsync } from '../windows/windows-directory-acl'
@@ -20,7 +20,11 @@ import {
 import {
   createGoogleSetupRunReader,
   encodeGoogleSetupRuns,
-  parseGoogleSetupRunsText
+  googleSetupFileVersion,
+  parseGoogleSetupRunsText,
+  sameGoogleSetupFile,
+  type GoogleSetupProfile,
+  type UnsupportedRuns
 } from './google-setup-run-file-codec'
 
 type Runs = GoogleSetupRunMap
@@ -28,10 +32,12 @@ type Decision = { saved?: boolean; batch: { rejected?: boolean } }
 type Snapshot = { runs: Runs; decisions: Map<string, Decision> }
 
 const READ_RETRY_COOLDOWN_MS = 5_000
+const READ_ERROR = 'Could not read Google setup. The saved setup on the host may need repair.'
 
 export class GoogleSetupRunFile {
   private readonly read = createGoogleSetupRunReader()
   private runs: Runs | null = null
+  private unsupported?: UnsupportedRuns
   private loading: Promise<void> | null = null
   private readFailedAt: number | null = null
   // Listeners waiting for the first successful load (cold start or recovery after a transient read failure).
@@ -44,7 +50,9 @@ export class GoogleSetupRunFile {
   private durable: Runs | undefined
   private writing: Runs | undefined
   private readonly decisions = new Map<string, Decision>()
-  private readonly writer = new CoalescingFileWriter<Snapshot>((snapshot) => this.commit(snapshot))
+  private readonly writer = new CoalescingFileWriter<Snapshot | null>((snapshot) =>
+    snapshot ? this.commit(snapshot) : Promise.resolve(true)
+  )
 
   constructor(
     private readonly path: () => string,
@@ -54,9 +62,34 @@ export class GoogleSetupRunFile {
   ) {}
 
   readonly isLoaded = (): boolean => this.runs !== null
+  readonly unsupportedPages = () => this.unsupported?.pages
 
-  private replayInitialListeners(): void {
-    const saved = this.initialListeners.size ? this.list() : []
+  private accept(profile: GoogleSetupProfile): void {
+    const previouslyUnsupported = this.unsupported?.ids
+    this.runs = profile.runs
+    this.unsupported = profile.unsupported
+    this.durable = undefined
+    this.readFailedAt = this.unsupported ? this.now() : null
+    this.pruneRemoved()
+    this.replayInitialListeners(previouslyUnsupported)
+    previouslyUnsupported?.forEach((id) => {
+      const recovered = this.runs?.[id]
+      if (recovered) {
+        this.announce(recovered)
+      }
+    })
+  }
+
+  private checkBot(botId: string): void {
+    if (this.unsupported?.ids.has(botId)) {
+      throw new Error(READ_ERROR)
+    }
+  }
+
+  private replayInitialListeners(recovered?: ReadonlySet<string>): void {
+    const saved = this.initialListeners.size
+      ? this.list().filter((run) => !recovered?.has(run.botId))
+      : []
     for (const notify of this.initialListeners) {
       this.initialListeners.delete(notify)
       saved.forEach((run) => this.announce(run, notify))
@@ -70,6 +103,7 @@ export class GoogleSetupRunFile {
       return
     }
     this.readFailedAt = null
+    this.unsupported = undefined
     this.initialListeners.clear()
     this.runs ??= {}
   }
@@ -78,9 +112,7 @@ export class GoogleSetupRunFile {
     // An unreadable profile must stay retryable and never be overwritten as empty.
     if (!this.runs && this.readFailedAt === null) {
       try {
-        this.runs = parseGoogleSetupRunsText(this.readSync())
-        this.pruneRemoved()
-        this.replayInitialListeners()
+        this.accept(parseGoogleSetupRunsText(this.readSync()))
       } catch (error) {
         this.handleReadError(error)
       }
@@ -111,40 +143,48 @@ export class GoogleSetupRunFile {
   readonly hasDecision = (botId: string) => this.decisions.has(botId)
 
   /** Wait only for this bot's decisions. Receipt retries must not block setup reads. */
-  load(botId?: string): Promise<void> {
-    if (this.runs !== null) {
-      return botId && this.decisions.has(botId) ? this.requireSaved(botId) : Promise.resolve()
+  async load(botId?: string): Promise<void> {
+    if (!this.runs || (this.unsupported && !this.pending && !this.writer.pending)) {
+      this.loading ??= this.loadFile().finally(() => {
+        this.loading = null
+      })
+      await this.loading
     }
-    this.loading ??= this.read(this.path())
-      .catch((error: unknown) => {
-        if (!this.runs) {
+    if (botId) {
+      this.checkBot(botId)
+      if (this.decisions.has(botId)) {
+        await this.requireSaved(botId)
+      }
+    }
+  }
+
+  private async loadFile(): Promise<void> {
+    const previous = this.runs
+    const profile = await this.read(this.path(), previous ? this.unsupported : undefined).catch(
+      (error: unknown) => {
+        if (this.runs === previous) {
+          this.runs = null
+          this.durable = undefined
           this.handleReadError(error)
         }
         return null
-      })
-      .then((runs) => {
-        if (runs) {
-          this.runs ??= runs
-          this.readFailedAt = null
-          this.pruneRemoved()
-          activeGoogleSetupRunsOf(this.runs)
-          this.replayInitialListeners()
-        } else if (this.runs) {
-          this.removals.clear()
-        } else {
-          this.loading = null
-          this.readFailedAt = this.now()
-          throw new Error(
-            'Could not read Google setup. The saved setup on the host may need repair.'
-          )
-        }
-      })
-    return this.loading
+      }
+    )
+    // A synchronous load or a new save took precedence while this read was in flight.
+    if (profile && this.runs === previous) {
+      this.accept(profile)
+      activeGoogleSetupRunsOf(profile.runs)
+    } else if (this.unsupported || !this.runs) {
+      this.readFailedAt = this.now()
+    }
+    if (!this.runs) {
+      throw new Error(READ_ERROR)
+    }
   }
 
   /** Loads saved runs for passive callers, throttling retries after a read failure. Never throws. */
   async tryLoad(): Promise<boolean> {
-    if (this.runs !== null) {
+    if (this.runs && !this.unsupported) {
       return true
     }
     const elapsed = this.readFailedAt === null ? Infinity : this.now() - this.readFailedAt
@@ -153,7 +193,7 @@ export class GoogleSetupRunFile {
     }
     try {
       await this.load()
-      return this.runs !== null
+      return this.isLoaded()
     } catch {
       return false
     }
@@ -168,11 +208,18 @@ export class GoogleSetupRunFile {
       pending.batch.rejected = true
       this.decisions.delete(botId)
     }
-    this.pruneRemoved()
+    if (!this.unsupported) {
+      this.pruneRemoved()
+    }
     await this.load().catch(() => this.load())
+    this.checkBot(botId)
+    this.pruneRemoved()
     // A first write could still add this bot. Don't wait on another bot's failed save.
     if (this.writing?.[botId] || this.durable?.[botId]) {
-      await this.requireSaved().catch(() => this.requireSaved())
+      await this.requireSaved().catch(async () => {
+        await this.load(botId)
+        await this.requireSaved()
+      })
     }
   }
 
@@ -182,12 +229,15 @@ export class GoogleSetupRunFile {
     }
     let kept: Runs | undefined
     for (const id of this.removals) {
+      if (this.unsupported?.ids.has(id)) {
+        continue
+      }
+      this.removals.delete(id)
       if (this.runs[id]) {
         kept ??= { ...this.runs }
         delete kept[id]
       }
     }
-    this.removals.clear()
     if (kept) {
       this.save(kept)
     }
@@ -196,11 +246,11 @@ export class GoogleSetupRunFile {
   /** The owner and the bot must never see a successful mutation that would vanish on restart. */
   async requireSaved(botId?: string): Promise<void> {
     const decision = botId ? this.decisions.get(botId) : undefined
-    if (botId && !decision && this.runs?.[botId] === this.durable?.[botId]) {
+    if (botId && !decision && this.runs && this.runs[botId] === this.durable?.[botId]) {
       return
     }
     this.flush()
-    if (!(await this.writer.landed()) || decision?.batch.rejected) {
+    if (!(await this.writer.landed()) || decision?.batch.rejected || !this.runs) {
       throw new Error('Could not save Google setup. Try again.')
     }
   }
@@ -225,13 +275,14 @@ export class GoogleSetupRunFile {
     if (!this.runs) {
       throw new Error('Cannot save Google setup before loading its runs.')
     }
-    this.durable ??= this.runs
-    this.runs = runs
     if (options.decision) {
+      this.checkBot(options.decision)
       // Later actions on the same bot depend on every decision still being saved.
       const batch = this.decisions.get(options.decision)?.batch ?? {}
       this.decisions.set(options.decision, { batch })
     }
+    this.durable ??= this.runs
+    this.runs = runs
     if (options.notify) {
       this.changed.add(options.notify)
     }
@@ -252,6 +303,26 @@ export class GoogleSetupRunFile {
     this.writing = runs
     const saved = runs === this.durable || (await this.write(runs))
     this.writing = undefined
+    if (saved === 'changed') {
+      // A repair replaced the partial profile. Retry removals against it, never a stale snapshot.
+      for (const id of Object.keys(this.durable ?? {})) {
+        if (!this.runs?.[id]) {
+          this.removals.add(id)
+        }
+      }
+      for (const decision of this.decisions.values()) {
+        decision.batch.rejected = true
+      }
+      this.decisions.clear()
+      this.changed.clear()
+      this.writer.save(null)
+      this.pending = undefined
+      this.durable = undefined
+      // Keep the unsupported IDs until the next read can announce any repaired runs.
+      this.runs = null
+      this.readFailedAt = this.now()
+      return false
+    }
     if (!saved) {
       // Reservations can retry. A rejected decision must never silently land after its RPC failed.
       const failed = [...decisions].filter(([, d]) => !d.saved && !d.batch.rejected)
@@ -306,28 +377,46 @@ export class GoogleSetupRunFile {
     }
   }
 
-  private async write(runs: Runs): Promise<boolean> {
+  private async write(runs: Runs): Promise<boolean | 'changed'> {
     const target = this.path()
     const dir = dirname(target)
     await (this.staleTempsSwept ??= removeStaleDurableWriteTempFiles(target))
-    const write = async () => {
+    const write = async (): Promise<boolean | 'changed'> => {
       await mkdir(dir, { recursive: true })
-      await writeFileDurable(
-        durableWriteTempPath(target),
+      const temp = durableWriteTempPath(target)
+      const unsupported = this.unsupported
+      let published: string | undefined
+      const saved = await writeFileDurableIfCurrent(
+        temp,
         target,
-        encodeGoogleSetupRuns(runs),
+        encodeGoogleSetupRuns(runs, unsupported),
+        async () => {
+          if (!unsupported) {
+            return true
+          }
+          published = (await googleSetupFileVersion(temp)).identity
+          return sameGoogleSetupFile(target, unsupported)
+        },
         0o600
       )
+      if (saved && unsupported) {
+        // A rename changes ctime. Only adopt the new one for the file we just wrote.
+        const version = await googleSetupFileVersion(target).catch(() => undefined)
+        if (version && version.identity === published) {
+          unsupported.version = version
+          unsupported.text = undefined
+        }
+      }
+      return saved || 'changed'
     }
     try {
-      await write().catch(async (error: unknown) => {
+      return await write().catch(async (error: unknown) => {
         if (process.platform !== 'win32' || !isPermissionError(error)) {
           throw error
         }
         await grantDirAclAsync(dir)
-        await write()
+        return write()
       })
-      return true
     } catch (error) {
       console.warn('[bots] could not save Google setup runs', errnoCodeOrUnknown(error))
       return false

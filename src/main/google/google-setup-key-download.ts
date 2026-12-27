@@ -45,6 +45,7 @@ export type GoogleSetupWithheldPageOptions = {
   botWorkspace?: (botId: string) => string | null
   workspaceOfPage?: (browserPageId: string) => string | null
   isLoaded?: () => boolean
+  unsupportedPages?: () => readonly { botId: string; browserPageId: string }[] | null | undefined
   load?: () => Promise<unknown>
   /** True when this desktop is running a browser action for a remote host whose runs live there. */
   isRemoteHostedPage?: (browserPageId?: string) => boolean
@@ -64,7 +65,7 @@ export async function googleSetupWithholdsPageText(
   if (page.url && options?.isRemoteHostedPage?.(page.browserPageId)) {
     return true
   }
-  if (options?.load && !options.isLoaded?.()) {
+  if (options?.load && (!options.isLoaded?.() || options.unsupportedPages?.() !== undefined)) {
     await options.load().catch(() => undefined)
     if (options.isLoaded && !options.isLoaded()) {
       return true
@@ -72,13 +73,14 @@ export async function googleSetupWithholdsPageText(
   }
   const activeOnly = !page.url
   const list = runs(activeOnly ? 'active' : 'all')
-  // If the runs file could not be read, fail closed rather than assuming no setup owns this page.
-  if (options?.isLoaded && !options.isLoaded()) {
+  // If setup ownership cannot be read, keep the page private.
+  const unsupported = options?.unsupportedPages?.()
+  if (unsupported === null || (options?.isLoaded && !options.isLoaded())) {
     return true
   }
   // Without a fresh URL from an out-of-process reply, fail closed while a setup run is active
   // (regardless of step status), and stop once the setup ends so later browsing is unaffected.
-  if (list.length === 0) {
+  if (list.length === 0 && !unsupported?.length) {
     return false
   }
   const workspaceId =
@@ -92,6 +94,18 @@ export async function googleSetupWithholdsPageText(
     return true
   }
   const pageWorkspace = workspaceId ? physicalWorkspaceOf(workspaceId) : undefined
+  // An unknown state might still be active. Only rule it out for a different, known workspace and tab.
+  if (unsupported) {
+    if (!pageWorkspace || !page.browserPageId || page.unverifiedPageId) {
+      return true
+    }
+    for (const { botId, browserPageId } of unsupported) {
+      const owner = options?.botWorkspace?.(botId)
+      if (!owner || owner === pageWorkspace || browserPageId === page.browserPageId) {
+        return true
+      }
+    }
+  }
   const matchesRun = (run: GoogleSetupRun): boolean => {
     if (activeOnly && !googleSetupRunActive(run)) {
       return false
