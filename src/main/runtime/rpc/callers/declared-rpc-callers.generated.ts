@@ -2023,6 +2023,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'jira.status': { phone: 'default-scope-host', teammate: 'refused' },
   'jira.testConnection': { phone: 'refused', teammate: 'refused' },
   'jira.updateIssue': { phone: 'refused', teammate: 'refused' },
+  'jj.refreshWorkspace': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
+  'jj.workspaceState': { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
   'layout.apply': { phone: 'refused', teammate: 'refused' },
   'layout.getRemoteSnapshots': { phone: 'refused', teammate: 'refused' },
   'layout.reopenHeldPanes': { phone: 'refused', teammate: 'refused' },

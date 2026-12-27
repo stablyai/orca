@@ -46,5 +46,6 @@ export const LAZY_REPOSITORY_RPC_METHOD_GROUPS = [
     streamingNames: ['files.watch']
   }),
   group(['git.'], async () => (await import('./source-control/git/git')).GIT_METHODS),
+  group(['jj.'], async () => (await import('./source-control/jj/jj-methods')).JJ_METHODS),
   group(['clipboard.'], async () => (await import('./clipboard/clipboard')).CLIPBOARD_METHODS)
 ] as const satisfies readonly LazyRpcMethodGroup[]

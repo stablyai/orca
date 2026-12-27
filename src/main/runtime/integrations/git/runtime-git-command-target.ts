@@ -55,6 +55,8 @@ export type RuntimeGitCommandHost = {
   getRemoteFetches?(): RuntimeRemoteFetchController
   getRuntimeSettings(): SourceControlAiSettingsInput &
     Partial<Pick<GlobalSettings, 'agentDefaultEnv' | 'httpProxyUrl'>>
+  /** This host's own `experimentalJujutsu` setting; absent means jj writes are refused. */
+  getJjSettings?(): { experimentalJujutsu?: boolean } | null
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
   getStructuredAgentModelCatalog?(): Promise<AgentModelCatalogService | undefined>
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */

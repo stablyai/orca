@@ -24,6 +24,7 @@ export function createRuntimeGitCommands(
     getFolderDiffCatalog: () => host.requireStore(),
     getRemoteFetches: () => deps.workspaces().remoteFetches,
     getRuntimeSettings: () => host.requireStore().getSettings(),
+    getJjSettings: () => host.store?.getSettings() ?? null,
     getCommitMessageAgentEnvironment: () => host.accounts.getCommitMessageAgentEnvironment(),
     getStructuredAgentModelCatalog: () => chatHost.structuredAgentModelCatalog(),
     ...linkedIssueReads(deps),
