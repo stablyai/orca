@@ -1,0 +1,23 @@
+diff --git a/src/main/wsl/host-lifecycle/wsl-bridge-offline-rollout.ts b/src/main/wsl/host-lifecycle/wsl-bridge-offline-rollout.ts
+index 0d1038c7a6..71d61e8599 100644
+--- a/src/main/wsl/host-lifecycle/wsl-bridge-offline-rollout.ts
++++ b/src/main/wsl/host-lifecycle/wsl-bridge-offline-rollout.ts
+@@ -36,14 +36,10 @@ let heldBy: 'phone_hold' | 'setup_hold' | null = null
+ /** `qa`: a prerelease override, taken as is (QA must reach it without Stage 2). */
+ export function noteWslBridgeOfflineAtLaunch(rollout: { qa: boolean } | { percent: number }): void {
+   heldBy = null
+-  if ('qa' in rollout) {
+-    launchPercent = rollout.qa ? 100 : 0
+-    pendingPercent = null
+-    noteWslBridgeOffline(rollout.qa)
+-    return
+-  }
+-  launchPercent = rollout.percent
+-  pendingPercent = rollout.percent > 0 ? rollout.percent : null
++  // QA only: the override counts as a rollout of 100%, so settings and Stage 2 still decide.
++  const percent = 'qa' in rollout ? (rollout.qa ? 100 : 0) : rollout.percent
++  launchPercent = percent
++  pendingPercent = percent > 0 ? percent : null
+   noteWslBridgeOffline(false)
+ }
+ 
