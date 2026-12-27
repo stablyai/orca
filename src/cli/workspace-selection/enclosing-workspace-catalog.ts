@@ -1,10 +1,8 @@
 import { createCwdContainment, isOnCallerFilesystem } from './caller-cwd-containment'
 import { getCallerExecutionHostId } from './caller-host-worktree-selection'
 import { resolveQualifiedFolderWorkspaceResult } from '../../shared/folder-workspaces/folder-workspace-execution-host'
-import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import type { Repo } from '../../shared/repository/repo-types'
-import type { RuntimeWorktreeListResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { CatalogRow } from './workspace-catalog-row'
 import type { RuntimeClient } from '../runtime/client'
@@ -32,8 +30,8 @@ export async function readEnclosingWorkspaceCatalog(
   cwd: string
 ): Promise<CatalogRow[]> {
   const [worktrees, folders] = await Promise.all([
-    client.call<RuntimeWorktreeListResult>('worktree.list', { limit: 10_000 }),
-    readOptional(client.call<{ folderWorkspaces: FolderWorkspace[] }>('folderWorkspace.list'))
+    client.call('worktree.list', { limit: 10_000 }),
+    readOptional(client.call('folderWorkspace.list'))
   ])
   const rows: CatalogRow[] = worktrees.result.worktrees
   const allFolders = folders?.result.folderWorkspaces ?? []
