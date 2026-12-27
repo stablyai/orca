@@ -26274,6 +26274,7 @@
         "bareGitHubReferencesSearchPreview": "preview",
         "mostUsedCleared": "Usage counts cleared",
         "mostUsedClearFailed": "Couldn't clear usage counts",
+        "mostUsedSaveFailed": "Couldn't save this setting",
         "mostUsedCountTitle": "Rows to show",
         "mostUsedClearTitle": "Usage counts",
         "mostUsedClearCopy": "Orca counts commands and skills only while this is on, and keeps the counts on this computer.",

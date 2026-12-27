@@ -370,7 +370,6 @@ export function ChatBehaviorSetting({
       >
         <ChatPickerMostUsedSetting
           settings={settings}
-          updateSettings={updateSettings}
           title={entries.pickerMostUsed.title}
           description={entries.pickerMostUsed.description}
         />
