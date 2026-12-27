@@ -7,7 +7,7 @@ import {
   LOCAL_USAGE_READINGS_HOST_ID,
   type UsageReadingsSnapshot
 } from '#shared/agent-usage/rate-limits/usage-readings-types'
-import type { UsageReadingsStore } from '../readings/usage-readings-store'
+import type { StoredUsageWindow, UsageReadingsStore } from '../readings/usage-readings-store'
 import type { InternalRateLimitState } from './service-types'
 
 /** Keeps each reading in the saved per-account history. */
@@ -20,6 +20,16 @@ export class UsageReadingHistory {
     return this.store
       ? this.store.getSnapshot(hostId)
       : Promise.resolve(createEmptyUsageReadingsSnapshot())
+  }
+
+  /** The last stored windows of one Claude login on this host. */
+  async latestClaudeWindows(accountId: string | null): Promise<{
+    session: StoredUsageWindow | null
+    weekly: StoredUsageWindow | null
+  }> {
+    const read = (kind: string) =>
+      this.store?.latestWindow(LOCAL_USAGE_READINGS_HOST_ID, 'claude', accountId, kind) ?? null
+    return { session: await read('session'), weekly: await read('weekly') }
   }
 
   deleteAccount(

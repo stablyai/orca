@@ -79,10 +79,10 @@ export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(
     return launch
   }
   const recipe = launch.accountRecipe
-  if (recipe?.route !== 'managed') {
+  if (!recipe) {
     return launch
   }
-  const report = bind(recipe.home, recipe.accountId)
+  const report = bind(recipe.home, recipe.route === 'managed' ? recipe.accountId : null)
   if (!report) {
     return launch
   }

@@ -1,3 +1,6 @@
+import { homedir } from 'node:os'
+import { resolveClaudeDefaultHome } from '../../claude-accounts/profiles/claude-profile-paths'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import type {
@@ -26,8 +29,16 @@ import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
 import type { UsageReadingHistory } from './usage-reading-history'
 import type { UsageStatePublisher } from './usage-state-publisher'
+import type { UsageWindow } from './usage-window'
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
+type StoredWindows = Awaited<ReturnType<UsageReadingHistory['latestClaudeWindows']>>
+
+/** A report whose login was read from its own folder, with the last numbers stored for it. */
+type ProvenTerminal = { stored: StoredWindows }
+
+const inactiveUsageId = ({ account, selectedOnHost }: LiveUsageAccount): string | null =>
+  selectedOnHost ? null : (account.accountId ?? HOST_SYSTEM_DEFAULT_USAGE_IDS.claude)
 
 type ReportedClaudeLogin = Pick<
   NonNullable<ClaudeUsageAccount['login']>,
@@ -53,7 +64,7 @@ function statusLineReporterKey({ paneKey, sessionId }: ClaudeStatusLineRateLimit
 function describeReport(
   event: ClaudeStatusLineRateLimits,
   { configDir, provenance }: ReportedClaudeLogin,
-  slot: LiveUsageAccount | undefined,
+  boundToAccount: boolean,
   checkedAt: number | undefined,
   now: number
 ): ClaudeStatusLineReport {
@@ -62,7 +73,7 @@ function describeReport(
     now,
     turnEndedAt: event.turnEndedAt
   }
-  if (slot) {
+  if (boundToAccount) {
     return {
       ...reporter,
       home: configDir
@@ -116,6 +127,10 @@ function liveClaudeReading(
 export class LiveClaudeUsage {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   resolveAccount: LiveUsageAccountResolver = () => undefined
+  /** Whether a folder still holds that slot's login, asked of the disk and never of the provider. */
+  holdsLogin: (accountId: string | null, sessionStartedAt: number | undefined) => Promise<boolean> =
+    async () => false
+  private proofs = Promise.resolve()
 
   constructor(
     private readonly deps: {
@@ -126,14 +141,19 @@ export class LiveClaudeUsage {
       publisher: UsageStatePublisher
       claude: ClaudeUsageAccount
       inactiveClaude: InactiveClaudeUsage
+      window: UsageWindow
       isStopped: () => boolean
     }
   ) {}
 
-  bind(home: string, accountId: string): ((event: ClaudeStatusLineRateLimits) => void) | undefined {
+  bind(
+    home: string,
+    /** Null for System default. */
+    accountId: string | null
+  ): ((event: ClaudeStatusLineRateLimits) => void) | undefined {
     const { gate, publisher, isStopped } = this.deps
     const launched = this.resolveAccount('claude', home)
-    if (!launched?.account.accountId) {
+    if (!launched || launched.account.accountId !== accountId) {
       return undefined
     }
     return (event) => {
@@ -151,17 +171,73 @@ export class LiveClaudeUsage {
     }
   }
 
-  ingest(event: ClaudeStatusLineRateLimits, slot?: LiveUsageAccount): void {
+  /** A terminal's report names only its folder, so the folder must still hold a known login. */
+  ingestTerminal(event: ClaudeStatusLineRateLimits): void {
+    const { claude, gate, window } = this.deps
+    const slot = this.resolveAccount(
+      'claude',
+      event.configDir ?? resolveClaudeDefaultHome(homedir())
+    )
+    // Only while somebody looks do usage reads keep the selected login current.
+    const isRead =
+      claude.login?.configDir === normalizeClaudeConfigDir(event.configDir) &&
+      (window.current !== null || gate.viewers > 0)
+    if (!slot || isRead) {
+      this.ingest(event)
+      return
+    }
+    // One after the other, so an earlier report never lands on a later one.
+    this.proofs = this.proofs.then(() =>
+      this.ingestProven(event, slot).catch((error: unknown) =>
+        console.warn('[rate-limits] Failed to read the login behind a Claude report:', error)
+      )
+    )
+  }
+
+  private async ingestProven(
+    event: ClaudeStatusLineRateLimits,
+    slot: LiveUsageAccount
+  ): Promise<void> {
+    const { accountId } = slot.account
+    const startedAt = event.durationMs === undefined ? undefined : Date.now() - event.durationMs
+    if (!(await this.holdsLogin(accountId, startedAt))) {
+      return
+    }
+    const stored = await this.deps.history.latestClaudeWindows(accountId)
+    const current = this.resolveAccount(
+      'claude',
+      event.configDir ?? resolveClaudeDefaultHome(homedir())
+    )
+    if (
+      current?.account.accountId === accountId &&
+      current.credentialRevision === slot.credentialRevision
+    ) {
+      this.ingest(event, current, { stored })
+    }
+  }
+
+  ingest(
+    event: ClaudeStatusLineRateLimits,
+    slot?: LiveUsageAccount,
+    /** Set for a terminal; without it a slot means the launch itself named the account. */
+    terminal?: ProvenTerminal
+  ): void {
     const { claude, inactiveClaude, readings } = this.deps
     const login = this.reportedLogin(event, slot)
     if (!login) {
       return
     }
-    const cacheId = slot && !slot.selectedOnHost ? slot.account.accountId : null
+    const cacheId = slot ? inactiveUsageId(slot) : null
     const cached = cacheId ? inactiveClaude.cache.get(cacheId) : readings.current.claude
     const previous = (!slot || isReadingOf(cached, slot.account) ? cached : null) ?? null
     const now = Date.now()
-    const report = describeReport(event, login, slot, claude.login?.checkedAt, now)
+    const report = describeReport(
+      event,
+      login,
+      slot !== undefined && !terminal,
+      terminal ? undefined : claude.login?.checkedAt,
+      now
+    )
     const incoming = {
       session: mapClaudeUsageWindow(event.fiveHour ?? undefined, 300),
       weekly: mapClaudeUsageWindow(event.sevenDay ?? undefined, 10080)
@@ -172,7 +248,10 @@ export class LiveClaudeUsage {
         report,
         kind,
         incoming[kind],
-        previous && { window: previous[kind], updatedAt: previous.updatedAt }
+        // After a restart the stored numbers show whether an idle session repeats an old one.
+        previous
+          ? { window: previous[kind], updatedAt: previous.updatedAt }
+          : (terminal?.stored[kind] ?? null)
       )
     const fresh = { session: admit('session'), weekly: admit('weekly') }
     if (report.reporterKey !== null) {
@@ -201,7 +280,7 @@ export class LiveClaudeUsage {
       repeatsPrevious &&
       previous?.status === 'ok' &&
       previous.usageMetadata?.source === 'live-session' &&
-      (cacheId || now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS)
+      now - previous.updatedAt < LIVE_CLAUDE_INGEST_DEDUPE_MS
     ) {
       return
     }
@@ -223,7 +302,7 @@ export class LiveClaudeUsage {
       ? {
           configDir,
           home: event.configDir ?? undefined,
-          provenance: `profile:${slot.account.accountId}`,
+          provenance: slot.account.accountId ? `profile:${slot.account.accountId}` : 'system',
           readingAccount: slot.account
         }
       : claude.login

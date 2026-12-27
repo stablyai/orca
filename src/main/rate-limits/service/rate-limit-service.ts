@@ -223,8 +223,12 @@ export class RateLimitService {
     this.parts.liveClaude.resolveAccount = resolver
   }
 
+  setClaudeLoginProof(holdsLogin: Parts['liveClaude']['holdsLogin']): void {
+    this.parts.liveClaude.holdsLogin = holdsLogin
+  }
+
   ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
-    this.parts.liveClaude.ingest(event)
+    this.parts.liveClaude.ingestTerminal(event)
   }
 
   bindClaudeRateLimits(...args: Args<Parts['liveClaude'], 'bind'>) {

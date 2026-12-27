@@ -8,6 +8,7 @@ import {
 import { createAgentViewReconciler } from './provider-agent-view-reconcile'
 import type { Store } from '../../persistence/loading-store/store'
 import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import { holdsClaudeSlotLogin } from '../../claude-accounts/profiles/routing/claude-reported-login-proof'
 import { UsageReadingsStore } from '../../rate-limits/readings/usage-readings-store'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import { CodexAccountService } from '../../codex-accounts/service'
@@ -235,6 +236,9 @@ export function createProviderAccountServices(
   })
   rateLimits.setClaudeAuthPreparationResolver((target) =>
     claudeRuntimeAuth.prepareForRateLimitFetch(target)
+  )
+  rateLimits.setClaudeLoginProof((accountId, sessionStartedAt) =>
+    holdsClaudeSlotLogin(claudeRuntimeAuth.router, accountId, sessionStartedAt)
   )
   // Live statusLine usage avoids OAuth endpoint polling and its 429s.
   options.setClaudeStatusLineListener((event) => {
