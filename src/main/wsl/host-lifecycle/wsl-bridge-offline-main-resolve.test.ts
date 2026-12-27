@@ -51,6 +51,7 @@ import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
 import type * as RegistryId from '../discovery/wsl-distro-registry-id'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+import type * as FailuresFile from './wsl-host-setup-failures-file'
 import {
   noteWslMoveAutoMoveAtLaunch,
   resetWslMoveAutoMoveForTests
@@ -77,6 +78,25 @@ vi.mock('../discovery/wsl-distro-registry-id', async (importOriginal) => ({
   readWslDistroRegistrations: async () =>
     wsl.registered?.map((distro) => ({ id: distro, distro, version: 2 })) ?? null
 }))
+const saves = vi.hoisted(() => ({ last: Promise.resolve() }))
+vi.mock('./wsl-host-setup-failures-file', async (importOriginal) => {
+  const file = await importOriginal<typeof FailuresFile>()
+  return {
+    ...file,
+    writeWslHostSetupFailures: (...args: Parameters<typeof file.writeWslHostSetupFailures>) =>
+      (saves.last = file.writeWslHostSetupFailures(...args))
+  }
+})
+
+/** A real launch is a new process, so no save of the last one is still to come. */
+async function lastLaunchSaved(): Promise<void> {
+  let seen: Promise<void> | null = null
+  while (seen !== saves.last) {
+    seen = saves.last
+    await seen
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW })
@@ -108,6 +128,7 @@ async function launch(
   percent = 100,
   roots: () => readonly WslBridgeOfflineRoot[] = () => projects
 ): Promise<void> {
+  await lastLaunchSaved()
   const hostSetupFailed = loadWslHostSetupFailures(userData, roots)
   noteWslMoveAutoMoveAtLaunch(100, true)
   noteWslBridgeOfflineAtLaunch({ percent })
@@ -240,7 +261,6 @@ it('stays online for a project a move left behind, until none is left', async ()
   await launch()
   notingLeftBehind('Ubuntu', leaving('mixed-locations'))
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  await vi.waitFor(() => expect(savedFailures()).toContain('left:ubuntu'))
   expect(wslBridgeHoldReasons()).toEqual(['left_mixed_locations'])
   // Neither a host that comes up nor a result for picked projects says nothing is left.
   await noteWslHostSetUp('Ubuntu')
@@ -437,7 +457,6 @@ it('stays online for a move Orca stopped trying, until one finishes', async () =
   const moves = holdOnlineForStoppedMoves(store)
   moves.load()
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  await vi.waitFor(() => expect(savedFailures()).toContain('move:ubuntu'))
   await noteWslHostSetUp('Ubuntu')
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
