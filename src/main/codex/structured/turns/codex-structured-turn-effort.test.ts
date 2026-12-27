@@ -5,6 +5,7 @@ import { recordAgentSessionRanOptions } from '../../../runtime/agent-session/rec
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import {
+  codexRunningTurnOptions,
   compileCodexMessageOptions,
   structuredMessageSteeringOptionsDiffer
 } from '../../../../shared/agent-session/options/codex-message-compiler'
@@ -76,7 +77,11 @@ it('keeps Standard on the wire if the model list disappears while a Fast chat is
 
   expect(sent[0].params?.serviceTier).toBe('default')
   const steering = { kind: 'codex', compiler: captureCodexMessageCompilerInputs(host) } as const
-  expect(structuredMessageSteeringOptionsDiffer(steering, saved)).toBe(false)
+  expect(structuredMessageSteeringOptionsDiffer(steering, options)).toBe(false)
+  expect(structuredMessageSteeringOptionsDiffer(steering, saved)).toBe(true)
+  const joined = codexRunningTurnOptions(steering, { effort: 'low' })!
+  expect(joined).toMatchObject({ serviceTier: 'default', serviceTierInput: 'priority' })
+  expect(compileCodexMessageOptions(steering.compiler, joined).serviceTier).toBe('default')
   expect(structuredMessageSteeringOptionsDiffer(steering, { serviceTier: 'default' })).toBe(true)
 })
 

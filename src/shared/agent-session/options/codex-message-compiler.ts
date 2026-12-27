@@ -153,7 +153,7 @@ export function codexRunningTurnOptions(
   if (input.kind !== 'codex' || input.approvalModeDiffers) {
     return null
   }
-  const { activeInput, defaults } = input.compiler
+  const { active, activeInput, defaults } = input.compiler
   if (
     ((options ?? defaults).interactionMode ?? 'default') !==
     (activeInput.interactionMode ?? 'default')
@@ -162,9 +162,29 @@ export function codexRunningTurnOptions(
   }
   const joined = { ...options, ...activeInput }
   if (activeInput.serviceTier !== undefined) {
-    delete joined.serviceTierInput
+    if (
+      active.serviceTier === STANDARD_SERVICE_TIER &&
+      activeInput.serviceTier !== STANDARD_SERVICE_TIER
+    ) {
+      joined.serviceTier = STANDARD_SERVICE_TIER
+      joined.serviceTierInput = activeInput.serviceTier
+    } else {
+      delete joined.serviceTierInput
+    }
   }
   return joined
+}
+
+/** A steer can't override a turn's speed, even when both came from the same saved choice. */
+export function codexExecutionTiersDiffer(
+  next: AgentSessionExecutionOptions | undefined,
+  running: AgentSessionExecutionOptions | undefined
+): boolean {
+  return (
+    next?.serviceTier !== undefined &&
+    running?.serviceTier !== undefined &&
+    next.serviceTier !== running.serviceTier
+  )
 }
 
 export function structuredMessageSteeringOptionsDiffer(
@@ -176,6 +196,9 @@ export function structuredMessageSteeringOptionsDiffer(
   }
   if (input.kind === 'codex-unavailable') {
     return false
+  }
+  if (codexExecutionTiersDiffer(options, input.compiler.active)) {
+    return true
   }
   const active = input.compiler.activeInput
   const next = codexMessageInputOptions(

@@ -2,6 +2,7 @@ import { effectiveHandoverExecutionOptions } from '../delivery/structured-agent-
 import { isPickedSteer } from '../providers/structured-agent-session-dispatch-input'
 import {
   CODEX_MESSAGE_CONTROL_KEYS,
+  codexExecutionTiersDiffer,
   codexMessageInputOptions,
   codexRunningTurnOptions,
   structuredMessageSteeringOptionsDiffer,
@@ -134,9 +135,11 @@ export function codexChoicesDifferFromOpeningSends(
 ): boolean {
   const choices = codexMessageInputOptions(options ?? {})
   return opening.some((submission) => {
-    const opener = codexMessageInputOptions(
-      effectiveHandoverExecutionOptions(record, submission) ?? {}
-    )
+    const captured = effectiveHandoverExecutionOptions(record, submission)
+    if (codexExecutionTiersDiffer(options, captured)) {
+      return true
+    }
+    const opener = codexMessageInputOptions(captured ?? {})
     return CODEX_MESSAGE_CONTROL_KEYS.some((key) => choices[key] !== opener[key])
   })
 }
