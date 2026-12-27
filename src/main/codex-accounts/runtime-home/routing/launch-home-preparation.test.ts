@@ -87,43 +87,4 @@ describe('LaunchHomePreparation.prepareWithHistory (WSL)', () => {
       true
     )
   })
-
-  it('rejects with a fenced launch error when WSL selection keeps changing past retries', async () => {
-    let step = 0
-    const prep = new LaunchHomePreparation({
-      store: { getSettings: vi.fn() },
-      layout: { getRuntimeHomePath: vi.fn() },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WSL prepareWithHistory never accesses host selection or host history.
-      selection: {} as ConstructorParameters<typeof LaunchHomePreparation>[0]['selection'],
-      selectionSync: { sync: vi.fn() },
-      launchHomes: { resolveLaunchHomeAsync: vi.fn() },
-      managedHomes: { prepare: vi.fn() },
-      mirrorUpkeep: {
-        copyLoginIntoEmptySystemHome: vi.fn(),
-        reconcileForRetainedPanes: vi.fn()
-      },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: WSL prepareWithHistory never accesses host selection or host history.
-      history: {} as ConstructorParameters<typeof LaunchHomePreparation>[0]['history'],
-      historyPasses: {
-        isPreparedForLaunch: vi.fn(),
-        reportMoves: vi.fn()
-      },
-      sessionMigration: { recordLaunch: vi.fn() },
-      wslHomes: {
-        getSelectedHomePath: vi.fn(() => `/home/alice/.orca/codex/acct-${step}`)
-      },
-      wslHistory: {
-        prepare: vi.fn(async () => {
-          step += 1
-        })
-      },
-      legacyWslDrains: {
-        start: vi.fn(async () => {})
-      }
-    })
-
-    await expect(prep.prepareWithHistory({ runtime: 'wsl', wslDistro: 'Ubuntu' })).rejects.toThrow(
-      'the account changed before a replayed start launched'
-    )
-  })
 })

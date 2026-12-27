@@ -133,7 +133,7 @@ export class LaunchHomePreparation {
         return homePath
       }
     }
-    throw launchAccountFencedError()
+    throw launchAccountFencedError('the Codex account kept changing while the launch was prepared')
   }
 
   private async prepareHome(
