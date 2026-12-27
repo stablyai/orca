@@ -1,7 +1,7 @@
-import { useEffect, useId, useRef, useState, useTransition } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { isKeyboardOrVirtualFocus } from '@/lib/keyboard/keyboard-input-modality'
+import { indexPausedAccounts } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -14,7 +14,6 @@ import type { PausedAccounts } from '../../../../../../shared/settings/paused-ac
 import { useServerSettingValue, type HostSettingsReply } from '../../host-scope/use-host-setting'
 import { SettingsSwitchRow } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
-import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import type { AccountsPanePaused, AccountsPaneSectionModel } from '../accounts-pane-types'
 
 const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
@@ -65,22 +64,27 @@ export function useAutomaticAccountSwitching({
   const [localPendingPaused, setLocalPendingPaused] = useState<PausedAccounts | null>(null)
   const localGenerationRef = useRef(0)
 
+  const pausedValue = owner
+    ? setting.state === 'ready'
+      ? setting.value.pausedAccounts
+      : undefined
+    : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
+  // Every row and its handle ask, so each answer must not scan the list.
+  const pausedLookup = useMemo(
+    () => (pausedValue ? indexPausedAccounts(pausedValue) : undefined),
+    [pausedValue]
+  )
+
   if (!available || (owner && setting.state !== 'ready')) {
     return null
   }
   const enabled = owner
     ? setting.state === 'ready' && setting.value.enabled
     : settings.automaticAccountSwitching === true
-  const pausedValue = owner
-    ? setting.state === 'ready'
-      ? setting.value.pausedAccounts
-      : undefined
-    : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
-
   const pausedAccounts: AccountsPanePaused | undefined =
     enabled && pausedValue !== undefined
       ? {
-          isPaused: (provider, id) => pausedValue[provider]?.includes(id) === true,
+          isPaused: (provider, id) => pausedLookup?.[provider]?.has(id) === true,
           toggle: (provider: AutomaticAccountSwitchProvider, id: string) => {
             const current = pausedValue[provider] ?? []
             const nextIds = current.includes(id)
@@ -130,8 +134,6 @@ export function AutomaticAccountSwitchingSetting({
 }): React.JSX.Element {
   const t = useTranslate()
   const [saving, startTransition] = useTransition()
-  const [focused, setFocused] = useState(false)
-  const [hovered, setHovered] = useState(false)
   const descriptionId = useId()
   const description = t(
     'accounts.directory.auto',
@@ -146,33 +148,19 @@ export function AutomaticAccountSwitchingSetting({
     </>
   )
   return (
-    <div
-      id="accounts-automatic-switch"
-      className="scroll-mt-6"
-      onFocus={() => setFocused(isKeyboardOrVirtualFocus())}
-      onBlur={() => setFocused(false)}
-    >
+    <div id="accounts-automatic-switch" className="scroll-mt-6">
       <SearchableSetting title={label} forceVisible>
         <SettingsSwitchRow
           className="py-3"
           label={
-            enabled ? (
-              <Tooltip open={focused || hovered} onOpenChange={setHovered}>
-                <TooltipTrigger asChild>
-                  <span>
-                    {name}
-                    <span id={descriptionId} hidden>
-                      {description}
-                    </span>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
+            <span>
+              {name}
+              {enabled ? (
+                <span id={descriptionId} hidden>
                   {description}
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <span>{name}</span>
-            )
+                </span>
+              ) : null}
+            </span>
           }
           description={enabled ? undefined : description}
           describedBy={enabled ? descriptionId : undefined}

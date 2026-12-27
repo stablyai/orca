@@ -79,7 +79,11 @@ export function renderCodexSystemDefaultButton(
       tags={email ? <AccountNameNote>{name}</AccountNameNote> : null}
       label={systemDefaultIdentity(model, t)}
       selecting={codexAction === 'select:system'}
-      info={reading && <AccountUsageDetails limits={reading} />}
+      info={
+        systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key' ? null : (
+          <AccountUsageDetails limits={reading} />
+        )
+      }
       usage={
         systemCodexIdentity?.authKind === 'api-key' ? undefined : (
           <AccountUsageSummary limits={reading} provider="codex" />
