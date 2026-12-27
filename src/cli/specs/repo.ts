@@ -8,8 +8,7 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     rootHelp: { section: 'Repos' },
     usage: 'orca repo list [--json [--include-icons]]',
     allowedFlags: [...GLOBAL_FLAGS, 'include-icons'],
-    booleanFlags: ['include-icons'],
-    notes: ['With --json, pass --include-icons to return embedded icon images.']
+    booleanFlags: ['include-icons']
   },
   {
     path: ['repo', 'add'],

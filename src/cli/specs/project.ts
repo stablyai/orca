@@ -9,7 +9,6 @@ export const PROJECT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca project list [--json [--include-icons]]',
     allowedFlags: [...GLOBAL_FLAGS, 'include-icons'],
     booleanFlags: ['include-icons'],
-    notes: ['With --json, pass --include-icons to return embedded icon images.'],
     examples: ['orca project list', 'orca project list --json']
   },
   {
