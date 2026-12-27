@@ -71,3 +71,31 @@ it('styles bold and italic together without writing the inner markers', async ()
     spans: [{ start: 0, end: 13, bold: true }]
   })
 })
+
+it('adds the second style only where bold and italic meet, leaving other styled text as it was', async () => {
+  // A link destination, a URL and a dunder inside bold stay as written.
+  for (const inner of [
+    '[docs](https://example.test/_hidden_/)',
+    'see <https://example.test/_a_/> or https://example.test/_b_/x*y*z',
+    'call __init__ here'
+  ]) {
+    expect(await markdownToDocText(`**${inner}**`)).toMatchObject({
+      text: inner,
+      spans: [{ start: 0, end: inner.length, bold: true }]
+    })
+  }
+  // Blanks and a glob are not runs.
+  for (const text of ['Name: _____.', '*(**src/**/*.ts']) {
+    expect(await markdownToDocText(text)).toMatchObject({ text, spans: [] })
+  }
+  // Italic around bold keeps the code and `_italic_` it held before.
+  expect(await markdownToDocText('*1. **Done** (`orca status`) _now_.*')).toMatchObject({
+    text: '1. Done (orca status) now.',
+    spans: [
+      { start: 0, end: 26, italic: true },
+      { start: 3, end: 7, bold: true },
+      { start: 9, end: 20, code: true },
+      { start: 22, end: 25, italic: true }
+    ]
+  })
+})

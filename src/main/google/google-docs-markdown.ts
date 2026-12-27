@@ -22,17 +22,21 @@ const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABE
 // CommonMark flanking: a literal `src/** ` or `f(**kwargs)` must not pair with a later marker.
 const SAME_LINE_BOLD = String.raw`(?:(?!\\?(?:\s\*\*\S|[([{]\*\*[\p{L}\p{N}_]))(?:\\[^\n\v]|[^\\\n\v]))+?(?<!\s)`
 // Italic may hold whole bold runs: `*italic with **bold** inside*`.
-const SAME_LINE_ITALIC = String.raw`(?:\\[^\n\v]|[^*\\\s])(?:\\[^\n\v]|[^*\\\n\v]|\*\*(?![\s*])(?:\\[^\n\v]|[^*\\\n\v])+?(?<!\s)\*\*(?!\*))*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])`
+const ITALIC_HELD_BOLD = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?![\s*])(?:\\[^\n\v]|[^*\\\n\v])+?(?<!\s)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\*)`
+const SAME_LINE_ITALIC = String.raw`(?:\\[^\n\v]|[^*\\\s])(?:\\[^\n\v]|[^*\\\n\v]|${ITALIC_HELD_BOLD})*?(?<!\s)(?!(?<=[([{])\*+[\p{L}\p{N}_])`
 // Across a wrap the rule is strict; on one line `**Note:**text` still closes.
 const WRAPPED_OPENER = String.raw`(?:(?<=(?:^|(?!\*)[\s\p{P}\p{S}])\*{1,3})|(?![\p{P}\p{S}]))`
 const WRAPPED_CLOSER = String.raw`(?<!\s)(?!(?<=[\p{P}\p{S}])\*{1,3}[^\s\p{P}\p{S}])`
 const WRAPPED_BOLD = String.raw`${WRAPPED_OPENER}(?:(?!\\?(?:\s\*\*\S|(?!\\)[\p{P}\p{S}]\*\*[^\s\p{P}\p{S}]))(?:\\.|[^\\]))+?${WRAPPED_CLOSER}`
 const WRAPPED_ITALIC = String.raw`(?<!(?<!\\)\*\*)${WRAPPED_OPENER}(?:\\.|[^*\\\s])(?:\\.|[^*\\])*?${WRAPPED_CLOSER}(?!\*\*)`
-const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__(?!_))[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])(?!_)|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
+const EMPHASIS = String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*(?!\s)((?:${SAME_LINE_BOLD}|${WRAPPED_BOLD})(?!${GLOB_DOUBLE_STAR_PATTERN})(?=\*\*))\*\*|(?<![\p{L}\p{M}\p{N}_])__(?!\s)((?:\\.|(?!__)[^\\])+?)(?<!\s)__(?!_*[\p{L}\p{M}\p{N}])|(?:(?<!(?<!\\)\*)|(?=\*[\p{L}\p{M}\p{N}]))\*((?:${SAME_LINE_ITALIC}|${WRAPPED_ITALIC})(?!${GLOB_DOUBLE_STAR_PATTERN}))\*|(?<![\p{L}\p{M}\p{N}_])_((?:\\.|[^_\\\s])(?:\\.|[^_\\])*?)(?<!\s)_(?!_*[\p{L}\p{M}\p{N}])`
 const LABEL_INLINE = new RegExp(`${ESCAPE_OR_BACKTICKS.source}|${EMPHASIS}`, 'gsu')
 const INLINE = new RegExp(`${LABEL_INLINE.source}|${LINK_LABEL}`, 'gsu')
 // Why a copy: a shared pattern would lose its place in the caller's loop.
 const NESTED_INLINE = new RegExp(LABEL_INLINE)
+// A link destination, an autolink or a bare URL.
+const LITERAL =
+  /\]\((?:<[^<>\n]{0,2000}>|(?:\\.|[^()\\\s]|\([^()\s]*\))*)(?:\s+(?:"[^"\n]{0,500}"|'[^'\n]{0,500}'))?\s*\)|<[a-z][a-z0-9+.-]*:[^\s<>]*>|[a-z][a-z0-9+.-]*:\/\/[^\s<>]*/giu
 
 /** Decodes escapes in styled text, leaving code spans inside it as written. */
 function decodeInlineText(inner: string): string {
@@ -53,10 +57,9 @@ function decodeInlineText(inner: string): string {
   return text + inner.slice(last)
 }
 
-/** Whether bold text holds a `*` that still needs its closer. */
-function hasOpenItalic(inner: string): boolean {
-  const stars = inner.replace(/\\.|`+[^`]*`+|\*\*/gs, '').match(/\*/g)
-  return (stars?.length ?? 0) % 2 === 1
+/** Destinations and URLs in styled text: they stay as written, so no mark may pair across or inside one. */
+function literalRanges(inner: string): [number, number][] {
+  return [...inner.matchAll(LITERAL)].map(({ 0: whole, index }) => [index, index + whole.length])
 }
 
 /** Whether a code span that opens in `line[start, end)` is still open at `end`. */
@@ -80,9 +83,12 @@ function inline(
   line: string,
   offset: number,
   marks = INLINE,
-  nested = false
+  // The style this text already sits in, when it is the inside of a bold or italic run.
+  outer?: 'bold' | 'italic'
 ): { text: string; spans: Span[] } {
+  const nested = outer !== undefined
   const codeEnds = codeSpanEnds(line)
+  const literals = nested ? literalRanges(line) : []
   let text = ''
   const spans: Span[] = []
   let last = 0
@@ -96,10 +102,29 @@ function inline(
       continue
     }
     const marker = (bold1 ?? bold2) === undefined ? 1 : 2
+    const isEmphasis = (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined
+    const matchEnd = marks.lastIndex
+    // `*italic **bold** text*` was no run before this could hold bold.
+    const holdsBold = italic1 !== undefined && /(?<!\\)\*\*/.test(italic1)
     if (
-      (bold1 ?? bold2 ?? italic1 ?? italic2) !== undefined &&
-      (nested || /[\n\v]/.test(whole)) &&
-      endsInsideCode(line, match.index + marker, marks.lastIndex - marker, codeEnds)
+      isEmphasis &&
+      (nested || holdsBold || /[\n\v]/.test(whole)) &&
+      endsInsideCode(line, match.index + marker, matchEnd - marker, codeEnds)
+    ) {
+      marks.lastIndex = match.index + marker
+      continue
+    }
+    // Why: only the other style is new inside a run; `**call __init__**` and a URL's `_` stay as written.
+    if (
+      isEmphasis &&
+      nested &&
+      ((marker === 2) === (outer === 'bold') ||
+        literals.some(
+          ([from, to]) =>
+            from < matchEnd &&
+            to > match.index &&
+            !(from >= match.index + marker && to <= matchEnd - marker)
+        ))
     ) {
       marks.lastIndex = match.index + marker
       continue
@@ -121,11 +146,6 @@ function inline(
     }
     text += line.slice(last, match.index)
     last = codeEnd ?? link?.end ?? match.index + whole.length
-    // `**bold *both***` ends on its last two stars; `**bold***italic*` ends on its first two.
-    const closesItalic = bold1 !== undefined && line[last] === '*' && hasOpenItalic(bold1)
-    if (closesItalic) {
-      last += 1
-    }
     // Resume after a code span or link so nothing inside it is read as a mark.
     marks.lastIndex = last
     if (escaped !== undefined) {
@@ -155,11 +175,35 @@ function inline(
     }
     // Bold holds italic and italic holds bold (`***both***`, `**bold with *italic* inside**`).
     const isBold = bold1 !== undefined || bold2 !== undefined
-    const inner = (bold1 ?? bold2 ?? italic1 ?? italic2 ?? '') + (closesItalic ? '*' : '')
+    const inner = bold1 ?? bold2 ?? italic1 ?? italic2 ?? ''
+    const within = isBold ? 'bold' : 'italic'
     // Why one level: two styles need no more, and deeper marker runs would rescan the line each time.
-    const styled = nested
-      ? { text: decodeInlineText(inner), spans: [] }
-      : inline(inner, start, NESTED_INLINE, true)
+    let styled: { text: string; spans: Span[] }
+    if (nested) {
+      styled = { text: decodeInlineText(inner), spans: [] }
+    } else if (holdsBold) {
+      // Why: its code, links and `_marks_` were styled before, so they keep their styles.
+      styled = inline(inner, start, marks)
+      marks.lastIndex = last
+    } else {
+      styled = inline(inner, start, NESTED_INLINE, within)
+    }
+    const next = line[last]
+    if (
+      !nested &&
+      isBold &&
+      next === whole[0] &&
+      line[last + 1] !== next &&
+      !endsInsideCode(line, match.index, last, codeEnds)
+    ) {
+      // `**bold *both***` ends on its last two stars; `**bold***italic*` ends on its first two.
+      const longer = inline(inner + next, start, NESTED_INLINE, within)
+      if (longer.spans.some((span) => span.end === start + longer.text.length)) {
+        styled = longer
+        last += 1
+        marks.lastIndex = last
+      }
+    }
     text += styled.text
     const end = offset + text.length
     spans.push(isBold ? { start, end, bold: true } : { start, end, italic: true }, ...styled.spans)
