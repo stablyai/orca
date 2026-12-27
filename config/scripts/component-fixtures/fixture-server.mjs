@@ -17,12 +17,15 @@ import {
   serverStatePath
 } from './fixture-paths.mjs'
 import { SERVER_BUSY_EXIT_CODE, tryHoldLock } from './fixture-locks.mjs'
+import { listSourceFixtures } from './fixture-source-list.mjs'
 
 const fixtureRegistryPath = path
   .join(repoRoot, 'src/renderer/src/component-fixtures/component-fixture-registry.ts')
   .replaceAll('\\', '/')
 const codeStamp = fixtureServerCodeStamp()
-const IDLE_SHUTDOWN_MS = Number(process.env.ORCA_FIXTURES_IDLE_MS) || 20 * 60 * 1000
+const IDLE_SHUTDOWN_MS = Number(process.env.ORCA_FIXTURES_IDLE_MS) || 5 * 60 * 1000
+// Loading a page leaves more garbage than live heap; the server then sits idle until its next shot.
+const COMPACT_AFTER_MS = 2000
 const STOP_GRACE_MS = 10_000
 // Covers a predecessor's teardown, which its own watchdog bounds by STOP_GRACE_MS.
 const GUARD_WAIT_MS = 20_000
@@ -113,18 +116,30 @@ function sendJson(res, status, value) {
   res.end(JSON.stringify(value))
 }
 
+let compactTimer
+function compactWhenQuiet() {
+  clearTimeout(compactTimer)
+  compactTimer = setTimeout(
+    () => globalThis.gc?.({ type: 'major', execution: 'sync', flavor: 'last-resort' }),
+    COMPACT_AFTER_MS
+  )
+  compactTimer.unref()
+}
+
 async function handleShot(runner, body) {
   const patterns = Array.isArray(body.ids) ? body.ids : [body.ids].filter(Boolean)
   const themes =
     body.theme === 'both' ? ['dark', 'light'] : [body.theme === 'light' ? 'light' : 'dark']
   const scale = Number(body.scale) > 0 ? Number(body.scale) : 1
   const outDir = body.outDir || fixtureCacheDir
-  // Why: exact ids skip listing, which would import every fixture module after an edit.
   const exact = patterns.every((pattern) => pattern.includes(':') && !pattern.includes('*'))
-  const knownIds = exact ? patterns : (await runner.listFixtures()).map((entry) => entry.id)
+  const knownIds = exact ? patterns : listSourceFixtures().map((entry) => entry.id)
   const ids = [...new Set(patterns.flatMap((pattern) => matchFixtureIds(knownIds, pattern)))]
   if (ids.length === 0) {
-    return { results: [], error: `No fixture matches ${patterns.join(', ')}.`, knownIds }
+    return {
+      results: [],
+      error: `No fixture matches ${patterns.join(', ')}. Use --list (or list_fixtures with a filter) to find ids.`
+    }
   }
   await mkdir(outDir, { recursive: true })
   const results = []
@@ -146,10 +161,10 @@ async function routeFixtureRequest(req, res, session) {
     sendJson(res, 200, { ok: true })
   } else if (stopping) {
     sendJson(res, 503, { error: 'Fixture server is stopping.' })
-  } else if (req.url === '/__fixtures/list') {
-    sendJson(res, 200, { fixtures: await runner.listFixtures() })
   } else if (req.url === '/__fixtures/shot' && req.method === 'POST') {
+    clearTimeout(compactTimer)
     sendJson(res, 200, await handleShot(runner, await readJsonBody(req)))
+    compactWhenQuiet()
   } else {
     sendJson(res, 404, { error: `Unknown fixture endpoint ${req.url}` })
   }

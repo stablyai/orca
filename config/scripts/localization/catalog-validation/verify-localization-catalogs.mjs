@@ -1,5 +1,11 @@
+import { createHash } from 'node:crypto'
+import fs from 'node:fs/promises'
+import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
+import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
+import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
   collectLocalizationReferences,
   main as verifyCatalog,
@@ -8,6 +14,48 @@ import {
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
 import { main as verifyProtectedCopyKeys } from './protected-copy-keys.mjs'
 
+/** Everything the two catalog checks read: each call's key and fallback, and the catalogs' bytes. */
+async function catalogInputsKey(root, references) {
+  const { localesDir, runtimeRequiredPath } = LOCALIZATION_SURFACES.desktop
+  const inputs = createHash('sha256').update(
+    JSON.stringify(
+      [...new Set(references.map(({ key, fallback }) => JSON.stringify([key, fallback])))].sort()
+    )
+  )
+  const catalogs = (await fs.readdir(path.join(root, localesDir)))
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name) => path.join(localesDir, name))
+  for (const file of [...catalogs, runtimeRequiredPath]) {
+    inputs.update(`\0${file}\0`).update(await fs.readFile(path.join(root, file)))
+  }
+  return inputs.digest('hex')
+}
+
+/** Checks the catalogs unless these exact inputs already passed. */
+async function verifyCatalogsOnce(root, references) {
+  const passes = openCloneResultCache(root, {
+    name: 'localization-catalog-passes-v1',
+    disableVariable: 'ORCA_LOCALIZATION_CATALOG_PASSES',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 500
+  })
+  const key = await catalogInputsKey(root, references)
+  if (passes.get(key)) {
+    console.log('Localization catalogs already passed with these inputs.')
+    return 0
+  }
+  const codes = await Promise.all([
+    verifyCatalog(root, {}, references),
+    verifyRuntimeCatalog(root, [], references)
+  ])
+  if (codes.every((code) => code === 0)) {
+    passes.set(key, true)
+    passes.save()
+  }
+  return Math.max(...codes)
+}
+
 export async function main(root = process.cwd()) {
   // Share only this invocation's scan, never cached evidence from another checkout.
   const references = await collectLocalizationReferences(root)
@@ -15,8 +63,7 @@ export async function main(root = process.cwd()) {
     return 1
   }
   const results = await Promise.allSettled([
-    verifyCatalog(root, {}, references),
-    verifyRuntimeCatalog(root, [], references),
+    verifyCatalogsOnce(root, references),
     verifyProtectedCopyKeys(root, [])
   ])
   let exitCode = 0

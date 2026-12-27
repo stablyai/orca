@@ -1,8 +1,12 @@
 import { execFileSync } from 'node:child_process'
+import { hash } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
+import { analysisSignature } from '../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../clone-result-cache/clone-result-cache.mjs'
 import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
 import { stripComments } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { ANY_NAME } from './module-export-facts.mjs'
@@ -31,6 +35,9 @@ const NOT_GUARDED = [
 const PLATFORM_VARIANT = /\.(?:web|native|ios|android)(?=\.[jt]sx?$)/
 const WORKERS = 4
 const BATCH = 250
+const FACTS_MODULE = fileURLToPath(new URL('./module-export-facts.mjs', import.meta.url))
+// Worktrees of one clone sit on different commits, so keep room for several versions of the tree.
+const MAX_ENTRIES = 80_000
 
 /** Untracked files count too: an import may sit in a file that is not staged yet. */
 function listSourceFiles(root) {
@@ -48,7 +55,7 @@ function listSourceFiles(root) {
     .filter((file) => file && existsSync(path.join(root, file)))
 }
 
-async function readFacts(root, files) {
+async function computeFacts(root, files) {
   const facts = new Map()
   let next = 0
   const run = () =>
@@ -74,6 +81,56 @@ async function readFacts(root, files) {
     })
   await Promise.all(Array.from({ length: Math.min(WORKERS, availableParallelism()) }, run))
   return facts
+}
+
+// The whole cache is read at once and dropped past a size limit, so names are stored once per specifier.
+function packFacts({ exports, uses, stars }) {
+  const names = new Map()
+  for (const [specifier, name] of uses) {
+    names.set(specifier, (names.get(specifier) ?? new Set()).add(name))
+  }
+  return [
+    exports.map(({ name, local, start }) =>
+      local === name ? [name, start] : [name, start, local]
+    ),
+    [...names].map(([specifier, used]) => [specifier, ...used]),
+    stars
+  ]
+}
+
+function unpackFacts([exports, uses, stars]) {
+  return {
+    exports: exports.map(([name, start, local = name]) => ({ name, local, start })),
+    uses: uses.flatMap(([specifier, ...names]) => names.map((name) => [specifier, name])),
+    stars
+  }
+}
+
+/** Each file's facts, parsing only content no worktree of this clone has parsed. */
+async function readFacts(root, files) {
+  const cache = openCloneResultCache(root, {
+    name: 'module-export-facts-v2',
+    disableVariable: 'ORCA_MODULE_EXPORT_FACTS_CACHE',
+    signature: () => analysisSignature(FACTS_MODULE, ['rolldown']),
+    maxEntries: MAX_ENTRIES
+  })
+  // The parser picks its grammar by extension.
+  const keys = new Map(
+    files.map((file) => [
+      file,
+      hash(
+        'sha256',
+        `${path.extname(file)}\0${readFileSync(path.join(root, file), 'utf8')}`,
+        'base64url'
+      )
+    ])
+  )
+  const missing = files.filter((file) => !cache.get(keys.get(file)))
+  for (const [file, facts] of missing.length > 0 ? await computeFacts(root, missing) : []) {
+    cache.set(keys.get(file), packFacts(facts))
+  }
+  cache.save()
+  return new Map(files.map((file) => [file, unpackFacts(cache.get(keys.get(file)))]))
 }
 
 /** Every JavaScript and TypeScript file: its exports, and the files its reads resolve to. */

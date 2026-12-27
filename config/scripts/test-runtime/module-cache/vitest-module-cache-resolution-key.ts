@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { Alias, Plugin } from 'vite'
+import { shareModuleCacheAcrossRoots } from './vitest-shared-module-cache.ts'
 
 // Why: Vitest keys a cached transform by its own source, so a new sibling such as
 // `foo.ts` beside `foo/index.ts` would keep serving the old resolution. Fold every
@@ -102,12 +103,15 @@ export function createResolutionFingerprint(root: string, aliases: readonly Alia
 export function moduleCacheResolutionKey(): Plugin {
   return {
     name: 'module-cache-resolution-key',
-    configureVitest({ project, defineCacheKeyGenerator }) {
+    configureVitest({ vitest, project, defineCacheKeyGenerator }) {
       const config = project.vite.config
       const fingerprint = createResolutionFingerprint(config.root, config.resolve.alias)
       defineCacheKeyGenerator(({ id, sourceCode }) =>
         hasExpandedImport(sourceCode) ? false : fingerprint(id, sourceCode)
       )
+      if (process.env.ORCA_UNIT_MODULE_CACHE_SHARED === '1') {
+        shareModuleCacheAcrossRoots(vitest, config.root, fingerprint)
+      }
     }
   }
 }

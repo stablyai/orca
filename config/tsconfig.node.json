@@ -43,6 +43,7 @@
     "./scripts/test-runtime/dom/happy-dom-animation-cancel.ts",
     "./scripts/test-runtime/node-worker/vitest-node-runtime-pool.ts",
     "./scripts/test-runtime/module-cache/vitest-module-cache-resolution-key.ts",
+    "./scripts/test-runtime/module-cache/vitest-shared-module-cache.ts",
     "../src/main/**/*",
     "../src/cli/runtime/connection/transport.ts",
     "../src/cli/runtime/connection/types.ts",

@@ -333,7 +333,10 @@ export const VERIFY_CHECKS = [
   },
   {
     name: 'dead design-system classes',
-    oxlint: ['--config', 'config/oxlint-dead-classes.json', 'src/renderer'],
+    oxlint: ['--config', 'config/oxlint-dead-classes.json'],
+    oxlintRoot: 'src/renderer',
+    // Each file is judged alone, against class names these define.
+    wholeTreeInputs: /\.css$|(?:^|\/)components\.json$|^config\/|package\.json$|^pnpm-/,
     inputs: ['src/renderer/', 'config/oxlint-dead-classes.json']
   }
 ]
@@ -341,9 +344,8 @@ export const VERIFY_CHECKS = [
 const TRANSLATION_USE = /\b(?:t|translate\w*)\(|useTranslation|i18n/
 // Mirrors KEY_LITERAL_RE in verify-localization-extraction.mjs: quoted dotted literals keep keys referenced.
 const KEY_LITERAL = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
-// A plain exported string may be a namespace that an unchanged consumer passes to useTranslation.
-const EXPORTED_STRING_CONSTANT =
-  /\bexport\s+(?:const|default)\b[^;]*?['"`]|^\s*const\s+\w+\s*(?::[^=\n]+)?=\s*['"`]/m
+// A plain string constant may be a namespace that an unchanged consumer passes to useTranslation.
+const STRING_CONSTANT = /^\s*(?:export\s+)?(?:const\s+[^=\n]+=|default\b)\s*['"`].*$/gm
 const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
 
 function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
@@ -357,11 +359,11 @@ function flattenCatalogKeys(value, prefix = '', keys = new Set()) {
   return keys
 }
 
-// Why: extraction re-parses all of src/ (~1-2 min); a source that names no translation API and no
-// catalog key before or after cannot move its result. CI still runs it on every such change.
+// Why: extraction re-parses all of src/ (~30 CPU seconds); a source that names no translation API before or
+// after, and the same catalog keys and string constants in both, cannot move its result. CI still runs it.
 function translationEvidence(readVersions) {
   let catalogKeys
-  const namesCatalogKey = (text) => {
+  const catalogKeysNamed = (text) => {
     if (catalogKeys === undefined) {
       const english = readVersions(`${LOCALES}locales/en.json`)[0]
       try {
@@ -370,23 +372,25 @@ function translationEvidence(readVersions) {
         catalogKeys = null
       }
     }
-    return (
-      catalogKeys === null ||
-      [...text.matchAll(KEY_LITERAL)].some((match) => catalogKeys.has(match[1]))
-    )
+    const literals = [...text.matchAll(KEY_LITERAL)].map((match) => match[1])
+    return catalogKeys === null ? literals : literals.filter((key) => catalogKeys.has(key))
   }
   return {
     mayChangeExtractedKeys(file) {
       if (!file.startsWith('src/') || !SCRIPT_SOURCE.test(file) || !readVersions) {
         return true
       }
-      return readVersions(file).some(
-        (text) =>
-          text !== null &&
-          (TRANSLATION_USE.test(text) ||
-            EXPORTED_STRING_CONSTANT.test(text) ||
-            namesCatalogKey(text))
+      const versions = readVersions(file).map((text) => text ?? '')
+      if (versions.some((text) => TRANSLATION_USE.test(text))) {
+        return true
+      }
+      const [now, base] = versions.map((text) =>
+        JSON.stringify([
+          [...new Set(catalogKeysNamed(text))].sort(),
+          (text.match(STRING_CONSTANT) ?? []).map((line) => line.trim()).sort()
+        ])
       )
+      return now !== base
     }
   }
 }
@@ -451,6 +455,13 @@ const MAIN_BLOCKING_RATCHET_SCRIPTS = [
   'check-main-sync-fs-ratchet.mjs'
 ]
 
+const CLONE_CACHED_RATCHETS = [
+  'check-react-compiler-compat-ratchet.mjs',
+  'check-unused-export-ratchet.mjs',
+  'check-whole-hot-map-selector-ratchet.mjs',
+  'check-zod-prefer-lazy-ratchet.mjs'
+]
+
 // Shared analysis modules select every ratchet built on them.
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
@@ -495,8 +506,11 @@ const RATCHET_SHARED_MODULES = {
     'check-mobile-react-compiler-hazard-ratchet.mjs',
     'check-react-compiler-compat-ratchet.mjs'
   ],
-  'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': [
-    'check-react-compiler-compat-ratchet.mjs'
+  'config/scripts/static-analysis/clone-result-cache/clone-result-cache.mjs': CLONE_CACHED_RATCHETS,
+  'config/scripts/static-analysis/clone-result-cache/analysis-signature.mjs': CLONE_CACHED_RATCHETS,
+  'config/scripts/static-analysis/structural-scan/cached-oxlint-counts.mjs': [
+    'check-whole-hot-map-selector-ratchet.mjs',
+    'check-zod-prefer-lazy-ratchet.mjs'
   ],
   'config/scripts/static-analysis/ratchets/react-compiler/react-compiler-facts-cache.mjs': [
     'check-react-compiler-compat-ratchet.mjs'
