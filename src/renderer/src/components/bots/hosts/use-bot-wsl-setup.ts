@@ -24,7 +24,13 @@ export type BotWslSetupState =
   /** The host exists; New bot is learning its agents. */
   | { phase: 'finding-agents'; distro: WslHostDistro; environmentId: string }
   /** `message` is a coded refusal's copy; null for main's verbatim error, which only `detail` holds. */
-  | { phase: 'failed'; distro: WslHostDistro; message: string | null; detail: string | null }
+  | {
+      phase: 'failed'
+      distro: WslHostDistro
+      message: string | null
+      detail: string | null
+      errorCode?: string
+    }
 
 export type BotWslSetup = {
   state: BotWslSetupState
@@ -45,10 +51,15 @@ export const BOT_WSL_FINDING_AGENTS_TIMEOUT_MS = 30_000
 function failure(result: Extract<WslHostAddResult, { ok: false }>): {
   message: string | null
   detail: string | null
+  errorCode?: string
 } {
   // An uncoded failure is main's verbatim error (often a command line): it sits behind Details.
   return result.errorCode
-    ? { message: wslHostAddRefusalMessage(result), detail: null }
+    ? {
+        message: wslHostAddRefusalMessage(result),
+        detail: result.failureDetail ?? null,
+        errorCode: result.errorCode
+      }
     : { message: null, detail: result.message }
 }
 
