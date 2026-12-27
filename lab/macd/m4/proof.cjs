@@ -97646,7 +97646,8 @@ async function handover(from, to, version) {
   const second = await launch();
   await proveIdentity(second.session, to);
   await second.session.openShell("kept");
-  await (0, import_promises81.setTimeout)(5e3);
+  for (let n = 0; n < 60 && isAlive(first.session.pid); n++) await (0, import_promises81.setTimeout)(1e3);
+  console.log(`[handover] ${from}>${to}: first daemon ${first.session.pid} gone ${!isAlive(first.session.pid)}`);
   check2(!isAlive(first.session.pid), "the first daemon is gone");
   await ask(second.session, "kept", "moved");
   await second.session.openShell("fresh");
