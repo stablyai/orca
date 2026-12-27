@@ -109,6 +109,7 @@ export function NativeChatComposerField({
   onChoosePickerItem,
   onRetrySkills,
   onChooseMentionFile,
+  pickerTriggers,
   onHoverMentionOption,
   onRemoveImageAttachment,
   onAttach,
@@ -465,6 +466,7 @@ export function NativeChatComposerField({
                 focusComposer={focusComposer}
                 onExitGoalMode={goalMode?.active ? exitGoalMode : undefined}
                 launchPrompt={launch}
+                pickerTriggers={pickerTriggers}
                 {...(agent ? { agent } : {})}
               />
             </div>

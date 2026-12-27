@@ -169,6 +169,7 @@ export function RealComposer() {
         onChoosePickerItem={noop}
         onRetrySkills={noop}
         onChooseMentionFile={noop}
+        pickerTriggers={{ triggers: ['/', '@'], disabled: false, open: noop }}
         onRemoveImageAttachment={noop}
         onAttach={noop}
         onDictationToggle={noop}
