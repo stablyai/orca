@@ -6,7 +6,12 @@ import {
   SETUP_WAIT_GATE_MAX_MS
 } from '../../../../../../shared/agent-launch/startup/setup-wait-output-gate'
 import { sendAgentDraftPasteContent } from '@/lib/agent-session/messaging/paste/agent-draft-paste-content'
-import { agentHoldsPty } from '@/lib/agent-session/messaging/paste/agent-pty-ownership'
+import {
+  agentHoldsPty,
+  createAgentPtyOwnership,
+  isOwnershipHandoffBlocked,
+  type AgentPtyOwnership
+} from '@/lib/agent-session/messaging/paste/agent-pty-ownership'
 import {
   writeTerminalPastePtyInput,
   writeTerminalPastePtyInputBatch
@@ -46,17 +51,28 @@ function clearTimer(timer: ReturnType<typeof setTimeout> | null): null {
 type StartupDraftWriteGate = {
   writeReady: () => boolean
   beforeFirstWrite: (() => Promise<boolean>) | undefined
+  beforeEachWrite: (() => Promise<boolean>) | undefined
 }
 
 function createStartupDraftWriteGate(args: {
   ptyId: string
   ownershipAgent: NonNullable<StartupDraftPasteSession['startupDraftAgent']> | null
+  ownership?: AgentPtyOwnership
   getPtyId: () => string | null
   isSettled: () => boolean
   settle: () => void
 }): StartupDraftWriteGate {
-  const { ptyId, ownershipAgent, getPtyId, isSettled, settle } = args
+  const { ptyId, ownershipAgent, ownership, getPtyId, isSettled, settle } = args
   const writeReady = (): boolean => getPtyId() === ptyId
+  const holdsOwnership = async (): Promise<boolean> => {
+    if (!ownershipAgent || (ownership && isOwnershipHandoffBlocked(ptyId))) {
+      return false
+    }
+    if (!(await agentHoldsPty(ptyId, ownershipAgent, false, ownership))) {
+      return false
+    }
+    return !ownership || !isOwnershipHandoffBlocked(ptyId)
+  }
   const beforeFirstWrite = ownershipAgent
     ? async (): Promise<boolean> => {
         if (isSettled()) {
@@ -66,7 +82,7 @@ function createStartupDraftWriteGate(args: {
           settle()
           return false
         }
-        if (!(await agentHoldsPty(ptyId, ownershipAgent, false))) {
+        if (!(await holdsOwnership())) {
           return false
         }
         if (isSettled() || !writeReady()) {
@@ -76,7 +92,10 @@ function createStartupDraftWriteGate(args: {
         return true
       }
     : undefined
-  return { writeReady, beforeFirstWrite }
+  const beforeEachWrite = ownership
+    ? async (): Promise<boolean> => writeReady() && (await holdsOwnership()) && writeReady()
+    : undefined
+  return { writeReady, beforeFirstWrite, beforeEachWrite }
 }
 
 function createStartupDraftInputRecorder(record: () => void): (accepted: boolean) => boolean {
@@ -111,6 +130,7 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
   let startupDraftReadinessArmed = false
   let startupDraftPasteSettled = !session.ownsStartupDraftPaste
   let startupDraftPasteInFlight = false
+  let verifiedOwnership: AgentPtyOwnership | null = null
   let startupDraftQuietTimer: ReturnType<typeof setTimeout> | null = null
   let startupDraftHardTimer: ReturnType<typeof setTimeout> | null = null
   let startupDraftRetryTimer: ReturnType<typeof setTimeout> | null = null
@@ -159,9 +179,13 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
     }
     startupDraftPasteInFlight = true
     const prompt = session.startupDraftPrompt ?? ''
-    const { writeReady, beforeFirstWrite } = createStartupDraftWriteGate({
+    const ownership = verifiedAgent
+      ? (verifiedOwnership ??= createAgentPtyOwnership(ptyId, verifiedAgent))
+      : undefined
+    const { writeReady, beforeFirstWrite, beforeEachWrite } = createStartupDraftWriteGate({
       ptyId,
       ownershipAgent,
+      ...(ownership ? { ownership } : {}),
       getPtyId: getStartupDraftPtyId,
       isSettled: () => startupDraftPasteSettled,
       settle: settleStartupDraftPaste
@@ -183,7 +207,8 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
               await writeTerminalPastePtyInputBatch(session.transport, chunks, 'launch')
             )
         : undefined,
-      beforeFirstWrite
+      beforeFirstWrite,
+      beforeEachWrite
     )
       .catch(() => false)
       .then(() => {

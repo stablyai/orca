@@ -75,6 +75,7 @@ describe('Step Code foreground verification in follow-up delivery and ready wait
     inspectRuntimeTerminalProcessMock.mockResolvedValue({
       foregroundProcess: 'step',
       verifiedForegroundAgent: 'step',
+      verifiedForegroundProcessKey: 'step-a',
       hasChildProcesses: true
     })
     pasteDraftToAgentPtyWhenReadyMock.mockResolvedValue(true)
@@ -133,6 +134,7 @@ describe('Step Code foreground verification in follow-up delivery and ready wait
     inspectRuntimeTerminalProcessMock.mockResolvedValue({
       foregroundProcess: 'step',
       verifiedForegroundAgent: 'step',
+      verifiedForegroundProcessKey: 'step-a',
       hasChildProcesses: true
     })
     await expect(waitForAgentReady('tab-1', 'step', { timeoutMs: 1_000 })).resolves.toEqual({

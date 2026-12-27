@@ -1,6 +1,7 @@
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { isTerminalForegroundObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import type { AgentPtyOwnership } from './agent-pty-ownership'
 
 /** Only a fresh foreground-group read showing nothing but a shell proves the agent exited; anything else submits. */
 export async function shellReplacedAgentInPty(ptyId: string): Promise<boolean> {
@@ -22,7 +23,8 @@ export type RendererPtyForegroundVerdict = 'non-shell' | 'shell' | 'unknown'
 
 /** Fresh foreground-group read: returns 'non-shell', 'shell', or 'unknown' on remote, unverifiable, or error. */
 export async function observeAgentForegroundInPty(
-  ptyId: string
+  ptyId: string,
+  ownership?: AgentPtyOwnership
 ): Promise<RendererPtyForegroundVerdict> {
   // Why: remote runtimes do not expose foregroundOnly, so a fresh foreground group cannot be proven here.
   if (isRemoteRuntimePtyId(ptyId)) {
@@ -39,7 +41,13 @@ export async function observeAgentForegroundInPty(
     ) {
       return 'unknown'
     }
-    return observation.foregroundKind
+    if (observation.foregroundKind === 'shell') {
+      return 'shell'
+    }
+    if (ownership && !ownership.acceptsObservation(ptyId, observation)) {
+      return 'unknown'
+    }
+    return 'non-shell'
   } catch {
     return 'unknown'
   }
