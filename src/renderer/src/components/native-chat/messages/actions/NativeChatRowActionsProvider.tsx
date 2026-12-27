@@ -13,6 +13,8 @@ import { useNativeChatTabOwnerWorktreeId } from '@/lib/agent-session/tab-identit
 import type { NativeChatStructuredViewProps } from '@/components/native-chat/native-chat-view-types'
 import type { NativeChatRewindSurface } from '@/components/native-chat/messages/actions/use-native-chat-rewind-host'
 import type { NativeChatPaneForks } from '@/components/native-chat/messages/actions/use-native-chat-fork'
+import { NativeChatContextFullHandOffContext } from './native-chat-context-full-hand-off'
+import type { NativeChatHandOff } from '../../pane/actions/use-native-chat-hand-off'
 import {
   NativeChatWaitingAgentMailContext,
   NativeChatWaitingAgentMailRowsContext,
@@ -20,11 +22,13 @@ import {
 } from '@/components/native-chat/queue/NativeChatWaitingAgentMailActions'
 
 /** What the pane's transcript rows offer: rewind on prompts, fork on responses, the chat a
- *  "Forked from" divider opens, and Steer and Delete on other agents' waiting mail. */
+ *  "Forked from" divider opens, Hand off on a full context, and Steer and Delete on other agents' waiting mail. */
 export function NativeChatRowActionsProvider({
   pane,
   chat,
   forks,
+  handOff,
+  messages,
   children
 }: {
   pane: Pick<NativeChatStructuredViewProps, 'tabId' | 'agent' | 'target'>
@@ -35,6 +39,8 @@ export function NativeChatRowActionsProvider({
   }
   /** The session's fork, shared with its `/fork` and `/btw` commands. */
   forks: NativeChatPaneForks
+  handOff: NativeChatHandOff
+  messages: readonly NativeChatMessage[]
   children: React.ReactNode
 }): React.JSX.Element {
   const worktreeId = useNativeChatTabOwnerWorktreeId(pane.tabId)
@@ -60,6 +66,15 @@ export function NativeChatRowActionsProvider({
         : undefined,
     [agent, target, worktreeId, sourceOpenable]
   )
+  const lastRowId = messages.at(-1)?.id
+  const { available, preparing, openToReplace } = handOff
+  const contextFullHandOff = useMemo(
+    () =>
+      available && lastRowId !== undefined
+        ? { rowId: lastRowId, preparing, open: openToReplace }
+        : null,
+    [available, lastRowId, preparing, openToReplace]
+  )
   return (
     <NativeChatRewindContext.Provider value={chat.rewind.surface}>
       <NativeChatForkContext.Provider value={forks.fork}>
@@ -67,7 +82,9 @@ export function NativeChatRowActionsProvider({
           <NativeChatForkedFromContext.Provider value={openSource}>
             <NativeChatWaitingAgentMailContext.Provider value={chat.waitingAgentMail}>
               <NativeChatWaitingAgentMailRowsContext.Provider value={chat.waitingAgentRows}>
-                {children}
+                <NativeChatContextFullHandOffContext.Provider value={contextFullHandOff}>
+                  {children}
+                </NativeChatContextFullHandOffContext.Provider>
               </NativeChatWaitingAgentMailRowsContext.Provider>
             </NativeChatWaitingAgentMailContext.Provider>
           </NativeChatForkedFromContext.Provider>
