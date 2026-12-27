@@ -29,6 +29,7 @@ export const getInputPaneSearchEntries = createLocalizedCatalog(() => [
 ])
 
 export const getSwipeNavigationSearchEntry = createLocalizedCatalog(() => ({
+  targetSectionId: 'input-swipe-navigation',
   title: translate('settings.input.swipeNavigation.title', 'Swipe back and forward'),
   description: translate(
     'settings.input.swipeNavigation.description',

@@ -226,6 +226,9 @@ const PORTABLE_SETTINGS = {
   skipDeleteArtifactConfirm: setting('confirm.deleteArtifact', bool, INVERTED),
   skipDeleteChatConfirm: setting('confirm.deleteChat', bool, INVERTED),
 
+  // Input
+  swipeHistoryNavigation: setting('input.swipeBackAndForward', bool),
+
   // Agents and chat
   defaultTuiAgent: setting(
     'agents.defaultAgent',

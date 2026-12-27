@@ -66,7 +66,7 @@ export function InputPane({ settings, updateSettings }: InputPaneProps): React.J
         />
       </SearchableSetting>
       {getRendererAppPlatform() === 'darwin' && !isWebClientLocation() ? (
-        <SearchableSetting {...swipeEntry}>
+        <SearchableSetting id={swipeEntry.targetSectionId} {...swipeEntry}>
           <SettingsSwitchRow
             label={swipeEntry.title}
             description={swipeEntry.description}
