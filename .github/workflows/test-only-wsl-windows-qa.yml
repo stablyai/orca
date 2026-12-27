@@ -141,8 +141,31 @@ jobs:
           name: history-round1
           path: qa-out/r1
           retention-days: 3
+  linuxtest:
+    if: contains(github.event.head_commit.message, '[linuxtest]')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 9562a9e377787f6adf6e6c5ab216d4bf74560417
+          persist-credentials: false
+      - uses: ./.github/actions/setup-pnpm
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+      - run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run --if-present build:packages
+      - name: The claim test on Linux
+        run: |
+          git rev-parse HEAD; uname -a; ls -l /proc/self/exe
+          pnpm test src/main/wsl/guest-program/guest-program-host-scripts.test.ts --maxWorkers=2 --reporter=verbose
   server:
     needs: plan
+    if: needs.plan.outputs.runs != '[]'
     strategy:
       fail-fast: false
       matrix:
@@ -196,7 +219,7 @@ jobs:
   qa:
     needs: [plan, server]
     # one failed server build must not skip the other cases
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.apps != '[]' }}
     strategy:
       fail-fast: false
       matrix:
