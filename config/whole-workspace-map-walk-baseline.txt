@@ -1,6 +1,7 @@
 # Renderer Object.keys/values/entries over a per-workspace tab map, per file.
-# This is a RATCHET: counts may only go DOWN. A viewed teammate workspace lives in these maps
-# under a person key; walk them through ownWorkspaceEntries/Values/Keys instead.
+# This is a RATCHET: counts may only go DOWN. A viewed teammate workspace lives in these maps too.
+# *ByWorktree: walk ownWorkspaceEntries/Values/Keys. *ByTabId: those skip nothing there; read by
+# the id of each tab in this window's own workspaces.
 # Prune after a fix: pnpm check:whole-workspace-map-walk-ratchet --prune
 1 src/renderer/src/app-shell/ipc-events/browser/browser-automation-bootstrap-lease.ts
 1 src/renderer/src/app-shell/ipc-events/browser/browser-request-handlers.ts

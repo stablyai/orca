@@ -26,15 +26,14 @@ import {
 const noEffortReason = (): string => say('noEffortLevels')
 const effortDefault = (): string => translate('agentPicker.effortDefault', 'Default')
 
-// Known level names keep one column width for every agent; a model's longer level widens it for that model only.
-const effortLabelSizers = (stopLabels: readonly string[] = []): string[] => [
+// The same names for every model, so switching models never moves the track; a longer reported name truncates.
+const effortLabelSizers = (): string[] => [
   ...new Set([
     effortDefault(),
-    ...KNOWN_EFFORT_LEVELS.map((value) =>
+    ...[...KNOWN_EFFORT_LEVELS, 'persistent'].map((value) =>
       nativeChatSessionChoiceShortLabel({ value, label: value }, say, 'effort')
     ),
-    '—',
-    ...stopLabels
+    '—'
   ])
 ]
 
@@ -77,6 +76,7 @@ export function NativeChatEffortControl({
   gone,
   busy,
   reason,
+  longestLevelCount = 0,
   part,
   onSet
 }: {
@@ -84,6 +84,8 @@ export function NativeChatEffortControl({
   gone: boolean
   busy: boolean
   reason: string | null
+  /** Levels on the agent's longest list; every model's stops are spaced as if it had them all. */
+  longestLevelCount?: number
   /** Each part renders in its own slot, so focus order follows the footer left to right. */
   part: 'slider' | 'ultracode'
   onSet: (value: string) => void
@@ -124,15 +126,18 @@ export function NativeChatEffortControl({
         label: nativeChatSessionChoiceShortLabel(choice, say, descriptor.id),
         name: nativeChatSessionChoiceLabel(choice, say, descriptor.id)
       }))
+  // Default is a stop the launch pickers add, so no listed model counts it.
+  const defaultStops = stops.some((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL) ? 1 : 0
   const slider = (
     <NativeChatSessionOptionWriteGroup busy={busy} className="flex min-w-0 flex-1">
       <NativeChatEffortSlider
         stops={sliderStops}
+        spots={longestLevelCount + defaultStops}
         value={level}
         onValueChange={onSet}
         ariaLabel={nativeChatSessionOptionLabel(descriptor, say)}
         emptyReason={reason ?? noEffortReason()}
-        labelSizers={effortLabelSizers(sliderStops.map((stop) => stop.label))}
+        labelSizers={effortLabelSizers()}
         unsetLabel={
           unsetChoice
             ? nativeChatSessionChoiceLabel(unsetChoice, say, descriptor.id)
