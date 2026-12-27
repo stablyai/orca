@@ -139,7 +139,7 @@ export async function inApp(page) {
     await c.detach().catch(() => {})
   }
 }
-const TRACE = `function (fix) {
+const TRACE = `function (fix, stream) {
   const s = this
   const t = s.pane.terminal
   const log = (globalThis.__order = [])
@@ -149,6 +149,14 @@ const TRACE = `function (fix) {
   s.__traced = true
   const wrap = (o, k, f) => { const was = o[k]; o[k] = function (...a) { f(...a); return was.apply(this, a) } }
   let newest = -1
+  if (fix && stream) {
+    let target = stream.snapshotTarget
+    Object.defineProperty(stream, 'snapshotTarget', { configurable: true, enumerable: true, get: () => target, set: (v) => {
+      const pushed = v === 'request' && typeof stream.snapshotInfo?.requestId !== 'number'
+      if (pushed) add('pushed image kept apart from our request')
+      target = pushed ? 'recovery' : v
+    } })
+  }
   wrap(s, 'replayDataCallback', (d, m) => {
     if (typeof m?.snapshotSeq === 'number') newest = Math.max(newest, m.snapshotSeq)
     add('image arrives', m?.snapshotSeq ?? null, d.length, nums(d))
@@ -186,7 +194,17 @@ export async function trace(page, fix) {
     ).result.filter((x) => /^\d+$/.test(x.name))
     const got = await follow(send, list.at(-1).value.objectId)
     if (!got.session) return 'no session'
-    return (await call(send, got.session, TRACE, { value: fix })).result.value
+    return (
+      (
+        await call(
+          send,
+          got.session,
+          TRACE,
+          { value: fix },
+          got.stream ? { objectId: got.stream } : { value: null }
+        )
+      ).result.value + (got.stream ? '' : ' without stream')
+    )
   } finally {
     await c.detach().catch(() => {})
   }
