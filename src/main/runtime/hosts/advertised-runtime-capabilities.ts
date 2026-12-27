@@ -117,10 +117,10 @@ export class AdvertisedRuntimeCapabilities {
     // orcad's pages live in its sidecar app, which may be too old to search them.
     const supportsStreamedFind =
       !canBrowse && supportsEngineScreencast && engineHas(BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY)
-    // orcad forwards tab profile switches to its sidecar app; advertise only when the sidecar
-    // does. A window host can browse and its engine answers every capability, so it stays out.
+    // orcad's sidecar app may be too old to switch; a desktop between windows also cannot browse, so require headless.
     const supportsTabProfileSwitch =
-      hasOffscreen || (!canBrowse && engineHas(BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY))
+      hasOffscreen ||
+      (hasHeadlessCommands && engineHas(BROWSER_TAB_PROFILE_SWITCH_RUNTIME_CAPABILITY))
     const localStreamSidecar = canBrowse && isBrowserEngineSidecarLaunch()
     const disableSharedControl = process.env.ORCA_E2E_DISABLE_RUNTIME_SHARED_CONTROL === '1'
     const disablePairedParking = process.env.ORCA_E2E_DISABLE_PAIRED_TERMINAL_PARKING === '1'
