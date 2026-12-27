@@ -2,7 +2,7 @@
 // and every worker by title. Pure, so the host runs it and a test can time it.
 import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '../groups/bot-group'
-import { indexText, matchIndexed, parseBotSearchQuery } from '../sidebar/bot-sidebar-search'
+import { botSearchTextMatcher } from '../sidebar/bot-sidebar-search'
 
 /** Chat blocks a search returns at most; the rest only count. */
 export const BOT_CHAT_SEARCH_LIMIT = 30
@@ -54,11 +54,9 @@ export function matchBotChats(
   if (!needle) {
     return { matches: [], more: 0 }
   }
-  const words = parseBotSearchQuery(query)
+  const matchesWords = botSearchTextMatcher(query)
   const hit = (text: string | undefined): boolean =>
-    text !== undefined &&
-    (text.toLocaleLowerCase().includes(needle) ||
-      (words !== null && matchIndexed(indexText(text), words) !== null))
+    text !== undefined && (text.toLocaleLowerCase().includes(needle) || matchesWords(text))
   const chatHit = (chat: BotChatSearchChat): boolean =>
     !isBotGroupMemberSession(chat.chatId) &&
     (hit(chat.title) ||

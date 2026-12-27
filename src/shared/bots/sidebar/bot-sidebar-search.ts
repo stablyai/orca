@@ -21,13 +21,14 @@ const OPTIONAL_MARKS =
 const STARTS_KANA = /^[\p{Script=Hiragana}\p{Script=Katakana}]/u
 // On kana the voicing marks spell the word: バス is bus, パス is pass.
 const OPTIONAL_KANA_MARKS = new RegExp(String.raw`(?![\u3099\u309a])${OPTIONAL_MARKS.source}`, 'gu')
-// Skips normalizing: a lone kana or Han character already folds to itself.
-const LONE_KANA_OR_HAN = /^[\u3041-\u3096\u30a1-\u30fa\u30fc\u4e00-\u9fff]$/
+// The lookahead only saves time: testing every Latin or Han letter against \p{M} is slow.
+const MARKS = /(?![\0-\u02ff\u3400-\u9fff])\p{M}/gu
 // Unspaced scripts can start a match anywhere and break adjacent words, as in 代码Review.
 // Escaped long-vowel and half-width voicing marks: the orcad bundle must stay ASCII.
 const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u30fc\uff70\uff9e\uff9f\u3099\u309a]`
 const STARTS_UNSPACED = new RegExp(`^${UNSPACED}`, 'u')
-const WORD = new RegExp(String.raw`(?:(?!${UNSPACED})[\p{L}\p{M}\p{N}])+`, 'gu')
+// ASCII first: it needs no slow Unicode class.
+const WORD = new RegExp(String.raw`(?:[a-z0-9]|(?!${UNSPACED})[\p{L}\p{M}\p{N}])+`, 'gu')
 const ASCII_WORD = /[a-z0-9]+/g
 const WHITESPACE = /\s+/u
 
@@ -35,10 +36,19 @@ export function startsUnspacedBotSearchWord(text: string): boolean {
   return STARTS_UNSPACED.test(text)
 }
 
-function foldCluster(cluster: string): string {
-  if (LONE_KANA_OR_HAN.test(cluster)) {
-    return cluster
+// At most one entry per UTF-16 unit.
+const foldedUnits = new Map<string, string>()
+
+function foldUnit(unit: string): string {
+  let folded = foldedUnits.get(unit)
+  if (folded === undefined) {
+    folded = foldCluster(unit)
+    foldedUnits.set(unit, folded)
   }
+  return folded
+}
+
+function foldCluster(cluster: string): string {
   // Per code point, so no letter's case depends on its neighbours; final sigma folds as sigma.
   const decomposed = cluster.normalize('NFD')
   const kana = STARTS_KANA.test(decomposed)
@@ -62,14 +72,13 @@ export function foldBotSearchText(text: string): FoldedBotSearchText {
     let end = index + (codePoint > 0xffff ? 2 : 1)
     while (end < text.length) {
       const next = text.codePointAt(end)!
-      if (next < 128 || !COMBINING_MARK.test(String.fromCodePoint(next))) {
+      if (next < 0x300 || !COMBINING_MARK.test(String.fromCodePoint(next))) {
         break
       }
       end += next > 0xffff ? 2 : 1
     }
     const cluster = text.slice(index, end)
-    const chunk =
-      codePoint < 128 && end === index + 1 ? cluster.toLowerCase() : foldCluster(cluster)
+    const chunk = cluster.length === 1 ? foldUnit(cluster) : foldCluster(cluster)
     for (let unit = 0; unit < chunk.length; unit += 1) {
       starts.push(index)
       ends.push(end)
@@ -155,6 +164,28 @@ export function matchIndexed(text: IndexedText, query: BotSearchQuery): BotSearc
     ranges.push(sourceRange(text, start, start + token.length))
   }
   return mergeBotSearchRanges(ranges)
+}
+
+function foldWithoutMarks(text: string): string {
+  if (PLAIN_ASCII.test(text)) {
+    return text.toLowerCase()
+  }
+  return text.normalize('NFD').replace(MARKS, '').toLowerCase().replaceAll('ς', 'σ')
+}
+
+/** Whether `query` matches a text. Indexing is slow, so a text missing one of the words skips it. */
+export function botSearchTextMatcher(query: string): (text: string) => boolean {
+  const parsed = parseBotSearchQuery(query)
+  if (!parsed) {
+    return () => false
+  }
+  const words = parsed.tokens.map(({ token }) => foldWithoutMarks(token))
+  return (text) => {
+    const folded = foldWithoutMarks(text)
+    return (
+      words.every((word) => folded.includes(word)) && matchIndexed(indexText(text), parsed) !== null
+    )
+  }
 }
 
 /** Where `query` matches `text`, in `text`'s own offsets; null when it doesn't. */
