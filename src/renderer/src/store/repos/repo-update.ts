@@ -161,7 +161,8 @@ export function createRepoUpdateActions(
                     { timeoutMs: 15_000 }
                   )
                 ).repo
-          if (isInboxImportConfirmation(sanitizedUpdates)) {
+          const batchId = sanitizedUpdates.externalWorktreeImportId
+          if (batchId && (!updatedRepo || isInboxImportConfirmation(sanitizedUpdates))) {
             return !!updatedRepo
           }
           if (

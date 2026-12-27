@@ -300,3 +300,39 @@ it.each(['first', 'second'])('keeps the successful %s batch when the other fails
     externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
   })
 })
+
+it.each([false, true])(
+  'protects overlapping legacy imports (prior worker import: %s)',
+  (worker) => {
+    const inbox = inboxFixture()
+    if (worker) {
+      inbox.plugin(true)
+    }
+    inbox.legacyStart()
+    inbox.legacyStart()
+    inbox.legacyFail()
+    expect(inbox.read()).toMatchObject({
+      importedExternalWorktreePaths: ['/wt/task'],
+      forgottenWorktreePaths: worker ? ['/wt/task'] : [],
+      externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
+    })
+    inbox.legacyFail()
+    expect(inbox.read()).toMatchObject({
+      ...original,
+      importedExternalWorktreePaths: worker ? ['/wt/task'] : []
+    })
+  }
+)
+
+it('does not carry a successful legacy claim over an explicit removal', () => {
+  const inbox = inboxFixture()
+  inbox.legacyStart()
+  inbox.plugin(false)
+  inbox.legacyStart()
+  inbox.legacyFail()
+  expect(inbox.read()).toMatchObject({
+    importedExternalWorktreePaths: [],
+    forgottenWorktreePaths: [],
+    externalWorktreeInboxBaselinePaths: ['/wt/seen', '/wt/task']
+  })
+})

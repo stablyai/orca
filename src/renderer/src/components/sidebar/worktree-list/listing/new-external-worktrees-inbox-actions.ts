@@ -109,16 +109,17 @@ async function refreshAfterRepoInboxUpdate(
     return false
   }
   const updated = await args.updateRepo(args.projectId, updates)
-  if (!updated) {
-    args.setInboxState(args.projectId, {
-      pending: false,
-      error: newExternalWorktreeInboxImportError()
-    })
-    return false
-  }
-  const refreshed = await args.fetchWorktrees(args.projectId, { requireAuthoritative: true })
+  const refreshed =
+    updated && (await args.fetchWorktrees(args.projectId, { requireAuthoritative: true }))
   if (!refreshed) {
-    await args.updateRepo(args.projectId, rollbackUpdates)
+    // A lost response can follow a committed write. Retry only against a live batch.
+    if (!updated || !(await args.updateRepo(args.projectId, rollbackUpdates))) {
+      await args.updateRepo(args.projectId, {
+        externalWorktreeImportId: updates.externalWorktreeImportId,
+        importedExternalWorktreePathsBase: [...args.worktreePaths],
+        forgottenWorktreePathsRestore: []
+      })
+    }
     args.setInboxState(args.projectId, {
       pending: false,
       error: newExternalWorktreeInboxImportError()

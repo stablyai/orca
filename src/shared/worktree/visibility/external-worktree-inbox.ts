@@ -82,8 +82,7 @@ function beginInboxImport(repo: ImportRow, id: InboxImportId, additions: string[
   const forgotten = getNormalizedImportedPathSet(repo.forgottenWorktreePaths ?? [])
   const acknowledged = getNormalizedImportedPathSet(repo.externalWorktreeInboxBaselinePaths ?? [])
   const imported = getNormalizedImportedPathSet(repo.importedExternalWorktreePaths ?? [])
-  for (const path of additions) {
-    const key = normalizeExternalWorktreeInboxPath(path)
+  for (const key of new Set(additions.map(normalizeExternalWorktreeInboxPath))) {
     startInboxImport(repo, id, key, {
       wasImported: imported.has(key),
       wasForgotten: forgotten.has(key),
@@ -101,7 +100,7 @@ function rollbackInboxImport(
   const removals: string[] = []
   const restore: string[] = []
   const unacknowledge: string[] = []
-  for (const path of paths) {
+  for (const path of mergeExternalWorktreeInboxPaths(undefined, paths)) {
     const rollback = releaseInboxPath(repo, id, normalizeExternalWorktreeInboxPath(path))
     if (rollback?.remove) {
       removals.push(path)
@@ -144,7 +143,9 @@ export function applyExternalWorktreeImport(
   delete updates.externalWorktreeImportId
   delete updates.forgottenWorktreePathsRestore
   delete updates.preserveForgottenWorktreePaths
-  const next = updates.importedExternalWorktreePaths
+  // A recovery request omits the target list so hosts without batch tracking cannot replay a removal.
+  const next =
+    updates.importedExternalWorktreePaths ?? (id && base && restore?.length === 0 ? [] : undefined)
   const imported = repo.importedExternalWorktreePaths ?? []
   const additions = next ? subtractExternalWorktreeInboxPaths(next, base ?? imported) : []
   // Both sidebar versions send the discovery baseline. Manual edits and workers do not.

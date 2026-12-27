@@ -12,6 +12,7 @@ export type InboxImportId = string | typeof LEGACY_IMPORT
 type InboxImport = {
   owners: Set<InboxImportId>
   pending: Set<InboxImportId>
+  extraLegacyClaims: number
   releasingForget: Set<InboxImportId>
   wasAcknowledged: boolean
 }
@@ -51,13 +52,20 @@ export function startInboxImport(
   if (before.wasImported && before.wasAcknowledged && !existing?.has(key)) {
     return
   }
-  if (!before.wasImported && id === LEGACY_IMPORT) {
-    // Only another legacy import reuses this ID. A distinct batch can still overlap its rollback.
+  const previous = existing?.get(key)
+  if (id === LEGACY_IMPORT && before.wasImported && previous?.pending.has(LEGACY_IMPORT)) {
+    // A single failed refresh cannot cancel another anonymous import of this checkout.
+    previous.extraLegacyClaims += 1
+  }
+  if (id === LEGACY_IMPORT && !before.wasImported && previous) {
+    // Legacy successes never confirm. Do not carry their count across an explicit removal.
+    previous.extraLegacyClaims = 0
     releaseInboxPath(repo, LEGACY_IMPORT, key)
   }
   const paths = existing ?? new Map<string, InboxImport>()
   const entry: InboxImport = paths.get(key) ?? {
     pending: new Set(),
+    extraLegacyClaims: 0,
     releasingForget: new Set(),
     wasAcknowledged: before.wasAcknowledged,
     owners: new Set()
@@ -84,6 +92,10 @@ export function startInboxImport(
 export function releaseInboxPath(repo: ImportRow, id: InboxImportId, key: string) {
   const paths = inboxImports.get(repo)
   const entry = paths?.get(key)
+  if (id === LEGACY_IMPORT && entry && entry.extraLegacyClaims > 0) {
+    entry.extraLegacyClaims -= 1
+    return
+  }
   if (!entry?.pending.delete(id)) {
     return
   }

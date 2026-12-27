@@ -114,3 +114,70 @@ it('rolls back only the paths still owned by a failed import after a concurrent 
   expect(row.forgottenWorktreePaths).toEqual(['/wt/b'])
   expect(row.externalWorktreeInboxBaselinePaths).toEqual(['/wt/a', '/wt/new'])
 })
+
+it.each(['import response', 'rollback request', 'rollback response', 'confirmation response'])(
+  'settles the original batch after a lost %s',
+  async (loss) => {
+    const path = '/wt/task'
+    const row: ImportRow = {
+      forgottenWorktreePaths: [path],
+      importedExternalWorktreePaths: ['/wt/other'],
+      externalWorktreeInboxBaselinePaths: ['/wt/seen']
+    }
+    const original = { ...row }
+    let dropped = false
+    const apply = (updates: Parameters<typeof applyExternalWorktreeImport>[1]) => {
+      const patch = { ...updates }
+      applyExternalWorktreeImport(row, patch)
+      Object.assign(row, patch)
+    }
+    const success = loss === 'confirmation response'
+    await importNewExternalWorktreeInboxPaths({
+      projectId: loss,
+      repo: { ...row },
+      worktreePaths: [path],
+      setInboxState: () => {},
+      fetchWorktrees: async () => success,
+      updateRepo: async (_, updates) => {
+        const rollback = !!updates.forgottenWorktreePathsRestore
+        if (!dropped && rollback && loss === 'rollback request') {
+          dropped = true
+          return false
+        }
+        apply(updates)
+        const response = rollback
+          ? 'rollback response'
+          : updates.importedExternalWorktreePaths
+            ? 'import response'
+            : 'confirmation response'
+        if (dropped || response !== loss) {
+          return true
+        }
+        dropped = true
+        if (loss === 'rollback response') {
+          // A worker reimports the path before the caller learns of the timeout.
+          apply({
+            importedExternalWorktreePathsBase: [],
+            importedExternalWorktreePaths: [path],
+            preserveForgottenWorktreePaths: true
+          })
+        }
+        return false
+      }
+    })
+    expect(dropped).toBe(true)
+    if (success) {
+      expect(row).toEqual({
+        importedExternalWorktreePaths: ['/wt/other', path],
+        forgottenWorktreePaths: [],
+        externalWorktreeInboxBaselinePaths: ['/wt/seen', path]
+      })
+    } else {
+      expect(row).toEqual({
+        ...original,
+        importedExternalWorktreePaths:
+          loss === 'rollback response' ? ['/wt/other', path] : ['/wt/other']
+      })
+    }
+  }
+)
