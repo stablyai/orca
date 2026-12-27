@@ -70,17 +70,17 @@ codesign -dv "$W/bin/bun-server" 2>&1 | grep -E 'Signature|flags'
 real() {
   [ -n "$PKG_URL" ] || { echo "RESULT real server: skipped, no package"; return; }
   "${S[@]}" "curl -fsS -m 50 -o $W/get/pkg.tgz $PKG_URL"; [ "$(shasum -a 256 < "$W/get/pkg.tgz" | cut -d' ' -f1)" = "$PKG_SHA" ] || { echo "RESULT real server: skipped, the package did not arrive whole"; return; }
-  mkdir "$W/srv"; tar -xzf "$W/get/pkg.tgz" -C "$W/srv" --strip-components=1; local o=$W/res/real exe=$W/srv/orcad/orcad; mkdir "$o"; [ -x "$exe" ] || { echo "no server program"; return; }
+  mkdir "$W/srv" "$W/t"; tar -xzf "$W/get/pkg.tgz" -C "$W/srv" --strip-components=1; local o=$W/res/real exe=$W/srv/orcad/orcad; mkdir "$o"; [ -x "$exe" ] || { echo "no server program"; return; }
   # The server looks for Orca.app to use as its browser and may ask the keychain. Here it can do neither, nor write outside this folder.
   cat > "$W/box.sb" <<B
 (version 1)(allow default)
 (deny file-read* file-write* process-exec* (subpath "/Applications/Orca.app") (subpath "$HOME/Applications") (subpath "$HOME/.orca"))
 (deny process-exec* (literal "/usr/bin/security") (literal "/usr/bin/open") (literal "/usr/bin/osascript"))
 (deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))
-(deny file-write* (require-not (require-any (subpath "$W") (subpath "/private/tmp") (subpath "/private/var/folders") (subpath "/dev"))))
+(deny file-write* (require-not (require-any (subpath "$W") (subpath "/dev"))))
 B
   echo : > "$W/home/.bash_profile"
-  "${S[@]}" "umask 077; { trap - EXIT; exec env -i HOME=$W/home USER=$(id -un) SHELL=/bin/bash PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 ORCA_USER_DATA=$W/u ORCA_ORCAD_MANAGED_ACTIVATION_ROOT=$W/act ORCA_BACKGROUND_LAUNCH=1 ORCA_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 nohup sandbox-exec -f $W/box.sb $exe --json --bind 127.0.0.1 --port 0; } > $o/log 2> $o/err < /dev/null & sleep 120 & echo \$! > $o/sleeper; wait \$!" & local s=$!
+  "${S[@]}" "umask 077; { trap - EXIT; exec env -i HOME=$W/home USER=$(id -un) SHELL=/bin/bash PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 TMPDIR=$W/t ORCA_USER_DATA=$W/u ORCA_ORCAD_MANAGED_ACTIVATION_ROOT=$W/act ORCA_BACKGROUND_LAUNCH=1 ORCA_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1 nohup sandbox-exec -f $W/box.sb $exe --json --bind 127.0.0.1 --port 0; } > $o/log 2> $o/err < /dev/null & sleep 120 & echo \$! > $o/sleeper; wait \$!" & local s=$!
   for _ in $(seq 120); do grep -q orca_server_ready "$o/log" 2>/dev/null && break; sleep 0.5; done
   grep -q orca_server_ready "$o/log" || { echo "RESULT real server: did not start"; tail -5 "$o/err"; kill $s; return; }
   local pid; pid=$(ps -axww -o pid=,args= | grep -F "$exe --json" | grep -vE 'grep|sandbox-exec|ssh ' | awk 'NR==1{print $1}')

@@ -20,7 +20,7 @@ jobs:
           run-id: 52037772350
           github-token: ${{ github.token }}
       - run: |
-          sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
+          set +e; sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
           mkdir -p ~/srv ~/.ssh; chmod 700 ~/.ssh; cd ~/srv; zstd -dc "$RUNNER_TEMP/clean.tar.zst" | tar xf -; zstd -dc lab/rel1/*.zst | gzip -1 > pkg.tgz
           (cd ~/srv && nohup python3 -m http.server 18080 --bind 127.0.0.1 > /dev/null 2>&1 &)
           # A stand-in Orca.app that tells on whoever starts it.
@@ -31,3 +31,4 @@ jobs:
           echo "#### whole run"; put; bash ~/orca-lan-check/run.sh agreed 2>&1; ls /tmp/orca-was-started 2>&1
           echo "#### cut off part-way"; put; (bash ~/orca-lan-check/run.sh agreed > /tmp/cut 2>&1 & echo $! > /tmp/p); for _ in $(seq 120); do grep -q "RESULT node" /tmp/cut && break; sleep 1; done; sleep 6; kill -HUP $(cat /tmp/p); for _ in $(seq 60); do grep -q CHECK-FINISHED /tmp/cut && break; sleep 1; done; tail -12 /tmp/cut
           echo "#### left over"; ps -axww -o pid,ppid,etime,args | grep -E "orca-lan-check|sleep|orcad" | grep -v grep; ls -l@ ~/.ssh/authorized_keys; cat ~/.ssh/authorized_keys | cut -c1-30
+          ls -ld ~/orca-lan-check /tmp/orca-was-started /tmp/orca* 2>&1; true

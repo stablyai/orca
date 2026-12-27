@@ -14,7 +14,7 @@ const rpc = (method, params = null) =>
     })
     s.on('error', no)
     s.on('connect', () =>
-      s.write(JSON.stringify({ id: '1', authToken: m.authToken, method, params }) + '\n')
+      s.write(`${JSON.stringify({ id: '1', authToken: m.authToken, method, params })}\n`)
     )
     s.on('data', (d) => {
       b += d

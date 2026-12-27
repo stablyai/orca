@@ -42,7 +42,9 @@ setInterval(async () => {
       put(`server-${n}`, await lan())
     }
   }
-  if (fs.existsSync(`${out}/go-stop`)) process.exit(0)
+  if (fs.existsSync(`${out}/go-stop`)) {
+    process.exit(0)
+  }
 }, 300)
 setTimeout(() => {
   try {
