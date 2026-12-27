@@ -1,72 +1,117 @@
-import { useCallback, useEffect, useRef, type RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import type { BrowserGrabPayload } from '#shared/browser/element-grab/browser-grab-types'
 import { elementSelectionKey } from '../grab/browser-multi-selection'
+import type { BrowserAnnotateToolSwitch } from '../palette/browser-annotate-tool-types'
 import type { BrowserAnnotationDraft } from './pending-browser-annotation-card'
 
 /** Identifies the picked element across picks, so reopening its comment card restores what was typed. */
 export const browserAnnotationDraftKey = elementSelectionKey
 
-/**
- * Unsent comment text per element, kept while the annotate mode stays on and across a reload under an open card.
- * Why a ref: drafts change on every keystroke and nothing renders from the map itself.
- */
+type InterruptedDraft = { draft: BrowserAnnotationDraft; targets: string; url?: string }
+
+// A replacement can reuse a selector. Match the action on each selected element, ignoring layout.
+function recoveryTarget(payload: BrowserGrabPayload): (string | null)[] {
+  const { accessibility, attributes, textSnippet } = payload.target
+  return [
+    elementSelectionKey(payload),
+    accessibility.role,
+    accessibility.accessibleName,
+    textSnippet,
+    attributes.name,
+    attributes.type,
+    attributes.href
+  ]
+}
+
+/** Keystrokes stay local to the card. Only its interrupted draft can outlive the mode. */
 export function useBrowserAnnotationDrafts(
-  modeIsOn: boolean,
-  openKey: string | null,
+  toolSwitch: BrowserAnnotateToolSwitch | undefined,
   documentUrl: string | undefined,
-  leftByUserRef: RefObject<boolean> | undefined
+  openKey: string | null,
+  selected: readonly BrowserGrabPayload[],
+  cancelledByNavigation: boolean
 ): {
   get: (key: string | null) => BrowserAnnotationDraft | undefined
   set: (key: string, draft: BrowserAnnotationDraft) => void
   remove: (key: string) => void
 } {
   const draftsRef = useRef(new Map<string, BrowserAnnotationDraft>())
-  const documentUrlRef = useRef(documentUrl)
-  const openCardRef = useRef({ key: openKey, documentUrl })
-
-  // Leaving the mode is the point where unsent text is let go. When the page ends the mode under an open card
-  // (a reload, or the element replaced), nobody left it, so the text stays for the next pick on that same page.
-  // Why compare URLs: the draft key has no query or hash, so `#/orders/1` and `#/orders/2` would share the text.
-  // While the mode is on, a hash change alone (scroll-spy) drops nothing.
-  useEffect(() => {
-    const card = openCardRef.current
-    const pageChanged = card.documentUrl !== documentUrl
-    const documentChanged = card.documentUrl?.split('#')[0] !== documentUrl?.split('#')[0]
-    const cardClosed = card.key === null
-    if (
-      modeIsOn ? cardClosed && documentChanged : cardClosed || pageChanged || leftByUserRef?.current
-    ) {
-      draftsRef.current.clear()
-    } else if (!modeIsOn) {
-      // Closed cards may belong to an earlier hash route.
-      for (const key of draftsRef.current.keys()) {
-        if (key !== card.key) {
-          draftsRef.current.delete(key)
-        }
-      }
-    }
-  }, [documentUrl, leftByUserRef, modeIsOn])
-  useEffect(() => {
-    documentUrlRef.current = documentUrl
-  }, [documentUrl])
-  // After the effects above: the first needs the card of the render before.
-  useEffect(() => {
-    openCardRef.current = { key: openKey, documentUrl: documentUrlRef.current }
-  }, [openKey])
-
-  const get = useCallback(
-    (key: string | null): BrowserAnnotationDraft | undefined =>
-      key === null ? undefined : draftsRef.current.get(key),
-    []
+  const recoveryRef = useRef<InterruptedDraft | null>(null)
+  const targets = useMemo(
+    () => (openKey && selected.length ? JSON.stringify(selected.map(recoveryTarget)) : null),
+    [openKey, selected]
   )
-  const set = useCallback((key: string, draft: BrowserAnnotationDraft): void => {
-    if (draft.comment.trim()) {
-      draftsRef.current.set(key, draft)
+  const modeIsOn = toolSwitch?.activeTool != null
+  const { drawOwner: documentId, leftByUserRef } = toolSwitch ?? {}
+  const previousRef = useRef({ key: openKey, targets, documentUrl, documentId, modeIsOn })
+
+  useEffect(() => {
+    const card = previousRef.current
+    const drafts = draftsRef.current
+    const pageChanged = card.documentUrl !== documentUrl
+    if (modeIsOn) {
+      // A scroll spy can change the hash within a session. Only interrupted drafts need the exact URL.
+      if (
+        pageChanged &&
+        !card.key &&
+        card.documentUrl?.split('#')[0] !== documentUrl?.split('#')[0]
+      ) {
+        drafts.clear()
+      }
+      if (pageChanged) {
+        recoveryRef.current = null
+      }
     } else {
-      draftsRef.current.delete(key)
+      // Another reload can interrupt the rearmed picker before the next pick.
+      const interrupted = cancelledByNavigation || card.documentId !== documentId
+      if (pageChanged || leftByUserRef?.current) {
+        recoveryRef.current = null
+      } else if (card.modeIsOn && (card.key || !interrupted)) {
+        const draft = card.key && drafts.get(card.key)
+        recoveryRef.current =
+          draft && card.targets ? { draft, targets: card.targets, url: documentUrl } : null
+      }
+      drafts.clear()
     }
-  }, [])
+    // An edit can arrive after a route change but before the page reports the old element gone.
+    const sameCard = openKey !== null && card.key === openKey
+    previousRef.current = {
+      key: openKey,
+      targets,
+      documentUrl: sameCard ? card.documentUrl : documentUrl,
+      documentId,
+      modeIsOn
+    }
+  }, [documentUrl, documentId, leftByUserRef, modeIsOn, cancelledByNavigation, openKey, targets])
+
+  const set = useCallback(
+    (key: string, draft: BrowserAnnotationDraft): void => {
+      if (draft.comment.trim()) {
+        draftsRef.current.set(key, draft)
+        if (recoveryRef.current?.targets === targets) {
+          recoveryRef.current = null
+        }
+      } else {
+        draftsRef.current.delete(key)
+      }
+    },
+    [targets]
+  )
   const remove = useCallback((key: string): void => {
     draftsRef.current.delete(key)
   }, [])
+  const get = useCallback(
+    (key: string | null): BrowserAnnotationDraft | undefined => {
+      if (key === null) {
+        return undefined
+      }
+      const recovery = recoveryRef.current
+      return (
+        draftsRef.current.get(key) ??
+        (recovery?.targets === targets && recovery.url === documentUrl ? recovery.draft : undefined)
+      )
+    },
+    [documentUrl, targets]
+  )
   return { get, set, remove }
 }
