@@ -19,6 +19,7 @@ import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
 import { getClaudeAccountOrganizationLabel } from '@/lib/provider-accounts/claude-account-label'
+import { systemDefaultLabel } from '../system-default-label'
 import { SavedAccountList } from '../provider-account-list'
 import { orderedAccountList } from '../accounts-pane-order'
 import { getClaudeSystemDefaultAuthWarning } from '../../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
@@ -106,7 +107,7 @@ function ClaudeAccounts({
     claudeAccounts.accounts.some(
       (account) => account.email.toLowerCase() === systemDefaultEmail.toLowerCase()
     )
-  const systemLabel = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  const systemLabel = systemDefaultLabel(t)
   const showSystem = match(systemLabel, systemDefaultEmail)
   return (
     <AccountProvider
@@ -184,7 +185,7 @@ function ClaudeAccounts({
                 }
                 usage={
                   !systemClaudeNeedsSignIn ? (
-                    <AccountUsageSummary limits={summary.systemUsage} />
+                    <AccountUsageSummary limits={summary.systemUsage} provider="claude" />
                   ) : undefined
                 }
                 title={
@@ -192,7 +193,7 @@ function ClaudeAccounts({
                     ? t('accounts.claude.systemDefaultNamed', 'System default: {{value0}}', {
                         value0: systemDefaultEmail
                       })
-                    : t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+                    : systemLabel
                 }
                 active={summary.systemActive}
                 attention={

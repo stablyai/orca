@@ -9,7 +9,6 @@
     "accounts.managedData.remove",
     "accounts.managedData.removeDescription",
     "accounts.managedData.removeTitle",
-    "accounts.managedData.system",
     "accounts.managedData.upgrade",
     "auto.components.ManagedSignInGate.invalidDescription",
     "auto.components.ManagedSignInGate.invalidTitle",

@@ -1,0 +1,57 @@
+import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { WEEKLY_WINDOW_MINUTES } from '#shared/agent-usage/display/usage-provider-windows'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
+
+export const ACCOUNT_USAGE_GRID_CLASS =
+  'inline-grid w-48 max-w-full min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full'
+
+const PROVIDERS_WITH_KNOWN_LIMITS = ['claude', 'codex', 'antigravity'] as const
+export type KnownLimitsProvider = (typeof PROVIDERS_WITH_KNOWN_LIMITS)[number]
+
+export function knownLimitsProvider(
+  provider: ProviderRateLimits['provider'] | undefined
+): KnownLimitsProvider | null {
+  return PROVIDERS_WITH_KNOWN_LIMITS.find((known) => known === provider) ?? null
+}
+
+/** A limit without a reading keeps its label and place, so rows line up and nothing reads as 0%. */
+export function EmptyAccountLimit({ label }: { label: string }): React.JSX.Element {
+  return (
+    <span className="col-span-3 grid min-w-0 grid-cols-subgrid items-center text-left text-muted-foreground">
+      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+      <span aria-hidden="true" className="block h-1 w-full rounded-full bg-foreground/10" />
+      <span className="text-right">—</span>
+    </span>
+  )
+}
+
+/** The limits of an account Orca has no reading for; `reason` says why on hover. */
+export function EmptyAccountUsage({
+  provider,
+  reason,
+  loading = false
+}: {
+  provider: KnownLimitsProvider
+  reason: string
+  loading?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const session = formatWindowLabel(300)
+  const labels =
+    provider === 'antigravity'
+      ? [`Gemini ${session}`, `Gemini ${formatWindowLabel(WEEKLY_WINDOW_MINUTES)}`]
+      : [t('auto.components.status.bar.tooltip.252c096536', 'Weekly'), session]
+  return (
+    <span
+      title={reason}
+      className={cn(ACCOUNT_USAGE_GRID_CLASS, loading && 'motion-safe:animate-pulse')}
+    >
+      {labels.map((label) => (
+        <EmptyAccountLimit key={label} label={label} />
+      ))}
+      <span className="sr-only">{reason}</span>
+    </span>
+  )
+}

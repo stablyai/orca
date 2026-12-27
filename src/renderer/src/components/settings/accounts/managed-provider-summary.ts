@@ -5,6 +5,7 @@ import {
   getProviderAccountRuntime,
   providerAccountIsActiveInView
 } from '../../provider-accounts/provider-account-visibility'
+import { systemDefaultLabel } from './system-default-label'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 export function managedProviderSummary(
@@ -44,7 +45,7 @@ export function managedProviderSummary(
         : current
           ? getManagedAccountPrimaryLabel(current)
           : systemActive
-            ? t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+            ? systemDefaultLabel(t)
             : undefined,
     limits:
       selected.length > 1 || warning

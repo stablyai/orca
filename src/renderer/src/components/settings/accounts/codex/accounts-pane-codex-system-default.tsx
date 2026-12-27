@@ -10,6 +10,7 @@ import {
   runSystemDefaultSelect,
   systemDefaultCandidates
 } from '../scope/system-default-lanes'
+import { systemDefaultLabel } from '../system-default-label'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 export function renderCodexSystemDefaultButton(
@@ -38,7 +39,7 @@ export function renderCodexSystemDefaultButton(
     codexAccounts,
     isRemoteAccountScope
   )
-  const title = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
+  const title = systemDefaultLabel(t)
   const reading =
     systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key'
       ? null
@@ -57,7 +58,7 @@ export function renderCodexSystemDefaultButton(
       info={reading && <AccountUsageDetails limits={reading} />}
       usage={
         !systemCodexNeedsSignIn && systemCodexIdentity?.authKind !== 'api-key' ? (
-          <AccountUsageSummary limits={reading} />
+          <AccountUsageSummary limits={reading} provider="codex" />
         ) : undefined
       }
       active={systemCodexActive && model.codexAccountsLoaded !== false}

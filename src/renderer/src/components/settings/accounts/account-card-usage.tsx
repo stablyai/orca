@@ -15,12 +15,7 @@ import { selectAntigravitySummaryBuckets } from '../../../../../shared/agent-usa
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { usageResetTimes } from '../../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  AccountUsageNotChecked,
-  AccountUsageReading,
-  AccountUsageUnavailable,
-  isClaudeAccountNotChecked
-} from '../../status-bar/accounts/AccountUsageGauge'
+import { isClaudeAccountNotChecked } from '../../status-bar/accounts/AccountUsageGauge'
 import { CodexResetActionButton } from '../../status-bar/accounts/CodexResetCredits'
 import { canOfferReset, needsUsageRefresh } from '../../status-bar/usage/usage-row-actions'
 import {
@@ -33,7 +28,6 @@ import { formatBalanceOnlyLabel } from '../../status-bar/usage/format-compact-ex
 import { formatSummaryPoolGroupLabel } from '../../status-bar/usage/usage-pool-label'
 import { formatWindowLabel } from '../../status-bar/usage/rate-limit-window-localized-label'
 import { UsageBar } from '../../status-bar/usage/usage-meter'
-import { getUsageHealthTone } from '../../status-bar/usage/usage-health-tone'
 import { formatUsagePercentageLabel } from '../../status-bar/usage/usage-percentage-label'
 import { getUsageRosterRowState } from '../../status-bar/usage/usage-roster-row-state'
 import { ProviderPanel } from '../../status-bar/usage/provider-usage-panel'
@@ -44,6 +38,12 @@ import {
   useResetExpiryClock,
   useUsageAfterReset
 } from '../../status-bar/usage/useResetCountdownClock'
+import {
+  ACCOUNT_USAGE_GRID_CLASS,
+  EmptyAccountLimit,
+  EmptyAccountUsage,
+  knownLimitsProvider
+} from './account-usage-empty'
 import { AccountRowActionButton } from './provider-account-list'
 
 const MAX_TIMEOUT_MS = 2_147_483_647
@@ -144,9 +144,12 @@ export function AccountUsageDetails({
 
 export function AccountUsageSummary({
   limits: reading,
+  provider: shownProvider,
   refreshing = false
 }: {
   limits: ProviderRateLimits | null
+  /** Whose limits to name while there is no reading. */
+  provider?: ProviderRateLimits['provider']
   refreshing?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -154,38 +157,24 @@ export function AccountUsageSummary({
   const { limits } = useUsageAfterReset(reading)
   const headline = limits && getUsageHeadlineSection(limits, t)
   if (!headline || !limits || !Number.isFinite(headline.window.usedPercent)) {
-    if (limits && !isSpendWithoutLimit(limits.extraUsage) && usedSections(limits, t).length > 0) {
-      return <AccountUsageNotChecked provider={limits.provider} />
-    }
-    if (limits && isClaudeAccountNotChecked(limits)) {
+    const provider = knownLimitsProvider(limits?.provider ?? shownProvider)
+    const balance = limits && limits.status !== 'error' && formatBalanceOnlyLabel(limits, t)
+    const missing = missingUsageReason(limits, t)
+    if (provider && !balance && missing.unnamed) {
       return (
-        <AccountUsageUnavailable
-          reason={t(
-            'auto.components.status.bar.tooltip.claude.waiting.label',
-            'Updates when Claude runs'
-          )}
-        />
+        <EmptyAccountUsage provider={provider} reason={missing.reason} loading={missing.loading} />
       )
     }
-    const balance = limits && limits.status !== 'error' && formatBalanceOnlyLabel(limits, t)
-    const state = limits && getUsageRosterRowState(limits, false, t)
     return (
       <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-        {balance ||
-          state?.statusLabel ||
-          t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')}
+        {balance || missing.reason}
       </span>
     )
   }
   const windows = accountUsageWindows(limits, headline)
   const blocked = getBlockedUsageWindows(limits)
   return (
-    <span
-      className={cn(
-        'inline-grid w-48 max-w-full min-w-0 grid-cols-[minmax(2.75rem,auto)_minmax(1rem,1fr)_minmax(4rem,auto)] gap-x-1.5 gap-y-1 text-xs tabular-nums @max-[340px]/providers:w-full',
-        refreshing && 'motion-safe:animate-pulse'
-      )}
-    >
+    <span className={cn(ACCOUNT_USAGE_GRID_CLASS, refreshing && 'motion-safe:animate-pulse')}>
       {windows.map((section) =>
         section.window ? (
           <AccountLimit
@@ -196,17 +185,45 @@ export function AccountUsageSummary({
             blocker={blocked.get(section.window)}
           />
         ) : (
-          <span
-            key={section.label}
-            className="col-span-3 flex justify-between text-muted-foreground"
-          >
-            <span>{section.label}</span>
-            <span>—</span>
-          </span>
+          <EmptyAccountLimit key={section.label} label={section.label} />
         )
       )}
     </span>
   )
+}
+
+/** Why a row shows no percentage; `unnamed` when that isn't worth a line of its own. */
+function missingUsageReason(
+  limits: ProviderRateLimits | null,
+  t: Translate
+): { reason: string; unnamed: boolean; loading?: boolean } {
+  if (limits && !isSpendWithoutLimit(limits.extraUsage) && usedSections(limits, t).length > 0) {
+    const reason = t('accounts.usageRead.updatesOnRun', 'Updates the next time {{agent}} runs.', {
+      agent: getProviderDisplayName(limits.provider)
+    })
+    return { reason, unnamed: true }
+  }
+  if (limits && isClaudeAccountNotChecked(limits)) {
+    const reason = t(
+      'auto.components.status.bar.tooltip.claude.waiting.label',
+      'Updates when Claude runs'
+    )
+    return { reason, unnamed: true }
+  }
+  const state = limits && getUsageRosterRowState(limits, false, t)
+  const named =
+    state?.kind === 'error' ||
+    state?.kind === 'sign-in' ||
+    limits?.usageMetadata?.ownerNotSetUp ||
+    limits?.usageMetadata?.chatBilledMethod ||
+    limits?.apiSpend
+  return {
+    reason:
+      state?.statusLabel ??
+      t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data'),
+    unnamed: !named,
+    loading: state?.kind === 'loading'
+  }
 }
 
 function accountUsageWindows(
@@ -255,7 +272,6 @@ function AccountLimit({
   const blockedReason = formatBlockedUsageReason(limits, blocker, now, t)
   const { usedPercent } = section.window
   const stale = limits.status === 'error' || !Number.isFinite(usedPercent)
-  const tone = getUsageHealthTone(usedPercent)
   const period =
     section.window === limits.weekly
       ? t('auto.components.status.bar.tooltip.252c096536', 'Weekly')
@@ -282,14 +298,7 @@ function AccountLimit({
             className="h-1 w-full motion-reduce:[&>span]:transition-none"
             trackClassName="bg-foreground/10"
           />
-          <span
-            className={cn(
-              'text-right font-medium [overflow-wrap:anywhere]',
-              tone === 'healthy' && 'text-foreground',
-              tone === 'warning' && 'text-status-warning-foreground',
-              tone === 'urgent' && 'text-destructive'
-            )}
-          >
+          <span className="text-right font-medium text-foreground [overflow-wrap:anywhere]">
             {formatUsagePercentageLabel(usedPercent, display, t)}
           </span>
         </>
@@ -359,11 +368,18 @@ export function AccountCardUsage({
         refreshing={isRefreshing || reading.status === 'fetching'}
       />
     ) : readInFlight ? (
-      <AccountUsageReading />
+      <EmptyAccountUsage
+        provider={provider}
+        reason={t('accounts.usageRead.reading', 'Reading usage…')}
+        loading
+      />
     ) : unreadAccountId === undefined ? (
-      <AccountUsageSummary limits={null} />
+      <AccountUsageSummary limits={null} provider={provider} />
     ) : (
-      <AccountUsageUnavailable />
+      <EmptyAccountUsage
+        provider={provider}
+        reason={t('accounts.usageRead.failed', "Orca couldn't read this account's usage")}
+      />
     )
 
   const refreshLabel = t(

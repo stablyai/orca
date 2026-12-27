@@ -27811,7 +27811,6 @@
       "add": "Copiar comando de configuración",
       "refresh": "Actualizar cuentas",
       "upgrade": "Si las cuentas no aparecen, actualiza o reinicia el host de Orca.",
-      "system": "Predeterminada del sistema",
       "remove": "Eliminar",
       "removeTitle": "¿Eliminar la cuenta administrada?",
       "removeDescription": "Detén primero los agentes que usan este perfil. Al eliminarlo se borran sus credenciales y conversaciones guardadas. Tu inicio de sesión del sistema no cambia.",

@@ -27,6 +27,7 @@ import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { AccountCard } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
+import { systemDefaultLabel } from '../system-default-label'
 import { SavedAccountList } from '../provider-account-list'
 
 function accountSearchText(account: ManagedDataAccountSummary): string {
@@ -112,7 +113,7 @@ export function ManagedDataAccountsSection({
   }
 
   const command = `orca account add --agent ${provider}`
-  const system = t('accounts.managedData.system', 'System default')
+  const system = systemDefaultLabel(t)
   const saved = state?.accounts ?? []
   const accounts = saved.map((account) => {
     const duplicate =

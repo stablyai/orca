@@ -121,12 +121,14 @@ export function useAddAccount(
     ) : null
   const button =
     pending && !row ? (
-      <AccountRowActionButton
-        className="size-8"
-        icon={<X />}
-        label={t('accounts.antigravity.chatCancelSignIn', 'Cancel sign-in')}
-        onClick={cancel}
-      />
+      <span data-cancel-sign-in="">
+        <AccountRowActionButton
+          className="size-8"
+          icon={<X />}
+          label={t('accounts.antigravity.chatCancelSignIn', 'Cancel sign-in')}
+          onClick={cancel}
+        />
+      </span>
     ) : (
       <AccountRowActionButton
         className="size-8"
