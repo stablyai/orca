@@ -6,6 +6,7 @@ import {
   emptyOverlayBucket,
   isOverlayBucketEmpty,
   MIGRATED_WINDOW_KEY,
+  newOverlayEntry,
   orderedWindowKeys,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
@@ -61,6 +62,8 @@ export class TextsSavedToSession {
   private readonly flushing = new Set<string>()
   /** Per server, the windows that saved to its session since it went back to an older Orca. */
   private readonly savedBy = new Map<string, ReadonlySet<string>>()
+  /** Per server, what other windows saved there: the main window's first save can still replace it. */
+  private readonly copies = new Map<string, PersistedServerOverlay['byWindow']>()
 
   constructor(
     private readonly overlay: {
@@ -70,6 +73,8 @@ export class TextsSavedToSession {
       /** Until every window read a moved text, one missing from the session was not discarded. */
       readonly isReadByAllWindows: (environmentId: string) => boolean
       readonly onChanged: (environmentId: string) => void
+      readonly isFileUnread: () => boolean
+      readonly addEntry: (environmentId: string, entry: PersistedServerOverlay) => void
     }
   ) {}
 
@@ -83,6 +88,12 @@ export class TextsSavedToSession {
     if (carriedFiles && this.savesToSession(environmentId)) {
       const before = this.savedBy.get(environmentId) ?? []
       this.savedBy.set(environmentId, new Set([...before, windowKey]))
+      this.noteSessionNewer(environmentId)
+      if (windowKey === MAIN_WINDOW_KEY) {
+        this.putCopiesBack(environmentId)
+      } else {
+        this.followCopies(environmentId)
+      }
     }
     if (this.holdsSavedTexts(environmentId)) {
       await this.letGo(environmentId)
@@ -98,24 +109,71 @@ export class TextsSavedToSession {
     }
   }
 
-  /** Not before the main window saved: its first save can still replace what another one saved. */
+  noteSessionNewer(environmentId: string): void {
+    const entry = this.overlay.entryOf(environmentId) ?? newOverlayEntry()
+    if (this.overlay.isFileUnread() && !entry.isSessionNewer) {
+      entry.isSessionNewer = true
+      this.overlay.addEntry(environmentId, entry)
+      this.overlay.onChanged(environmentId)
+    }
+  }
+
+  /** The main window may never save here: it does not while it has no file open on the server. */
+  private waitsForMain = (savedBy: ReadonlySet<string>): boolean =>
+    !savedBy.has(MAIN_WINDOW_KEY) && this.liveWindowKeys().includes(MAIN_WINDOW_KEY)
+
+  private copyTexts(environmentId: string, savedBy: ReadonlySet<string>): void {
+    const { byWindow } = this.overlay.entryOf(environmentId) ?? newOverlayEntry()
+    const copies = this.copies.get(environmentId) ?? {}
+    for (const windowKey of savedBy) {
+      const copy = (copies[windowKey] ??= emptyOverlayBucket())
+      Object.assign(copy.drafts, byWindow[windowKey]?.drafts)
+    }
+    this.copies.set(environmentId, copies)
+  }
+
+  /** Until the main window saved, a text missing from the session was discarded by its own window. */
+  private followCopies(environmentId: string): void {
+    const saved = this.overlay.readSaved(environmentId)
+    for (const { drafts } of Object.values(this.copies.get(environmentId) ?? {})) {
+      for (const [tabKey, file] of Object.entries(drafts)) {
+        const savedDraft = savedDraftOf(saved, file)
+        if (savedDraft) {
+          drafts[tabKey] = savedDraft
+        } else {
+          delete drafts[tabKey]
+        }
+      }
+    }
+  }
+
+  /** Letting go then keeps those the main window's save left out. */
+  private putCopiesBack(environmentId: string): void {
+    const entry = this.overlay.entryOf(environmentId)
+    for (const [windowKey, { drafts }] of Object.entries(this.copies.get(environmentId) ?? {})) {
+      if (entry) {
+        const bucket = (entry.byWindow[windowKey] ??= emptyOverlayBucket())
+        bucket.drafts = { ...drafts, ...bucket.drafts }
+      }
+    }
+    if (this.copies.delete(environmentId)) {
+      this.overlay.onChanged(environmentId)
+    }
+  }
+
   private holdsSavedTexts(environmentId: string): boolean {
     const entry = this.overlay.entryOf(environmentId)
     const savedBy = this.savedBy.get(environmentId)
     if (!entry || !savedBy || !this.savesToSession(environmentId)) {
       return false
     }
-    const waitsForMain =
-      !savedBy.has(MAIN_WINDOW_KEY) && this.liveWindowKeys().includes(MAIN_WINDOW_KEY)
-    return (
-      !waitsForMain &&
-      (entry.draftsInitialized || [...savedBy].some((windowKey) => entry.byWindow[windowKey]))
-    )
+    return entry.draftsInitialized || [...savedBy].some((windowKey) => entry.byWindow[windowKey])
   }
 
   /** The server's tabs could not be handed back: no window saved to its session yet. */
   onKept(environmentId: string): void {
     this.savedBy.delete(environmentId)
+    this.copies.delete(environmentId)
     this.keepBeside(environmentId, new Set())
   }
 
@@ -147,6 +205,10 @@ export class TextsSavedToSession {
     try {
       await this.overlay.hooks().flushStoredSessions?.()
       if (this.holdsSavedTexts(environmentId)) {
+        if (this.waitsForMain(savedBy)) {
+          this.copyTexts(environmentId, savedBy)
+          this.followCopies(environmentId)
+        }
         this.keepBeside(environmentId, savedBy)
       }
     } catch (error) {
@@ -163,6 +225,7 @@ export class TextsSavedToSession {
   /** Whether windows save to the session, which then stays as it is; texts not saved there stay here. */
   retire(environmentId: string): boolean {
     this.savedBy.delete(environmentId)
+    this.copies.delete(environmentId)
     if (!this.savesToSession(environmentId)) {
       return false
     }

@@ -2,6 +2,7 @@ import type { PRComment } from '../../../shared/github/comments/comment-types'
 import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem } from '../../../shared/github/work-items/work-item-types'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import {
   ghRepoExecOptions,
   githubRepoContext,
@@ -112,6 +113,40 @@ export async function getWorkItemParticipants(
   }
 }
 
+function parseGitHubUsersResponse(stdout: string): GitHubAssignableUser[] {
+  if (!stdout.trim()) {
+    return []
+  }
+  try {
+    const parsed: unknown = JSON.parse(stdout)
+    const data = parsed && typeof parsed === 'object' && 'data' in parsed ? parsed.data : null
+    if (!data || typeof data !== 'object' || Array.isArray(data)) {
+      return []
+    }
+    const users: GitHubAssignableUser[] = []
+    for (const entry of Object.values(data)) {
+      if (
+        !entry ||
+        typeof entry !== 'object' ||
+        !('login' in entry) ||
+        typeof entry.login !== 'string' ||
+        !entry.login
+      ) {
+        continue
+      }
+      users.push({
+        login: entry.login,
+        name: 'name' in entry && typeof entry.name === 'string' ? entry.name : null,
+        avatarUrl:
+          'avatarUrl' in entry && typeof entry.avatarUrl === 'string' ? entry.avatarUrl : ''
+      })
+    }
+    return users
+  } catch {
+    return []
+  }
+}
+
 async function getGitHubUsersByLogin(
   repoPath: string,
   logins: string[],
@@ -123,7 +158,19 @@ async function getGitHubUsersByLogin(
     return []
   }
   const uniqueLogins = Array.from(
-    new Set(logins.filter((login) => login && login !== 'ghost').map((login) => login.trim()))
+    new Set(
+      logins
+        .map((login) => login.trim())
+        .filter((login) => {
+          const normalized = login.toLowerCase()
+          return (
+            Boolean(normalized) &&
+            normalized !== 'ghost' &&
+            !normalized.endsWith('[bot]') &&
+            !normalized.startsWith('app/')
+          )
+        })
+    )
   ).slice(0, 40)
   if (uniqueLogins.length === 0) {
     return []
@@ -150,23 +197,10 @@ async function getGitHubUsersByLogin(
       ['api', 'graphql', '-f', `query=query { ${fields} }`],
       ghOptions
     )
-    const data = JSON.parse(stdout) as {
-      data?: Record<
-        string,
-        { login?: string; name?: string | null; avatarUrl?: string | null } | null
-      >
-    }
-    return Object.values(data.data ?? {})
-      .filter((user): user is { login: string; name?: string | null; avatarUrl?: string | null } =>
-        Boolean(user?.login)
-      )
-      .map((user) => ({
-        login: user.login,
-        name: user.name ?? null,
-        avatarUrl: user.avatarUrl ?? ''
-      }))
-  } catch {
-    return []
+    return parseGitHubUsersResponse(stdout)
+  } catch (error) {
+    // gh exits nonzero when any aliased user(login:) returns NOT_FOUND (e.g. a bot login); keep resolved users.
+    return parseGitHubUsersResponse(extractExecError(error).stdout)
   }
 }
 
@@ -190,7 +224,7 @@ export async function getMentionParticipants(
     ...(item.reviewRequests ?? []).map((user) => user.login),
     ...(item.latestReviews ?? []).map((review) => review.login),
     ...(item.assignees ?? []).map((user) => user.login),
-    ...comments.map((comment) => comment.author)
+    ...comments.filter((comment) => !comment.isBot).map((comment) => comment.author)
   ]
   const graphQlUsers = await getGitHubUsersByLogin(
     repoPath,

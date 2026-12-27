@@ -119,11 +119,14 @@ export interface ILinkifierEvent {
   y2: number;
   cols: number;
   fg: number | undefined;
+  /** Orca: rows of the same link outside its range, in viewport coordinates. */
+  siblings?: { y: number, x1: number, x2: number }[];
 }
 
 interface ILinkState {
   decorations: ILinkDecorations;
   isHovered: boolean;
+  siblingRanges?: IBufferRange[];
 }
 export interface ILinkWithState {
   link: ILink;
@@ -143,6 +146,7 @@ export interface ILink {
   activate(event: MouseEvent, text: string): void;
   hover?(event: MouseEvent, text: string): void;
   leave?(event: MouseEvent, text: string): void;
+  getSiblingRanges?(): IBufferRange[];
   dispose?(): void;
 }
 

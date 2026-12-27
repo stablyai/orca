@@ -15,6 +15,7 @@ import { HISTORY_DIRECTORIES } from '../codex/history/shared-store/codex-account
 import { listGuestCodexAccountHomes } from '../codex-accounts/managed-homes/guest-codex-account-homes'
 import { getLegacyCopiedCodexSessionBridgeScanPreference } from '../codex/history/bridges/codex-session-bridge'
 import { normalizeFsPath } from '../usage/worktree-attribution/usage-path-comparison'
+import { listBackgroundRunUsageFiles } from '../usage/background-run-usage'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 
 const YIELD_EVERY_DISCOVERY_ENTRIES = 100
@@ -92,6 +93,7 @@ export async function listCodexSessionFiles(): Promise<string[]> {
   for (const dirPath of getCodexSessionDirectories()) {
     appendDiscoveredFiles(files, await walkJsonlFiles(dirPath))
   }
+  appendDiscoveredFiles(files, await listBackgroundRunUsageFiles('codex'))
   return dedupeCodexSessionFileAliases(files, hasLegacyCopiedSessionBridgeMarkers())
 }
 

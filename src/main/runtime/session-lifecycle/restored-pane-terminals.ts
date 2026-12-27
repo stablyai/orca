@@ -84,7 +84,7 @@ export class RestoredPaneTerminals {
       session.tabsByWorktree?.[pane.worktreeId] ?? [],
       session,
       false,
-      host.store?.getWorkspaceSession?.()
+      host.store?.getWorkspaceSession()
     ).find((tab) => tab.parentTabId === pane.tabId && tab.leafId === pane.leafId)
   }
 }

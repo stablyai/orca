@@ -73,15 +73,6 @@ function compactText(codes: number[]): string {
   return text;
 }
 
-/** The last cells released by compacting, for the next new row. */
-let spareLineData: Uint32Array | undefined;
-
-/** Orca: give its memory back now; the garbage collector can take a minute. Older browsers lack `transfer`. */
-export function freeSpareLineData(): void {
-  (spareLineData?.buffer as { transfer?: (length: number) => void } | undefined)?.transfer?.(0);
-  spareLineData = undefined;
-}
-
 // Compact rows share immutable style data. Editing unpacks into private storage.
 const splitIndices: (Uint8Array | undefined)[] = [];
 const splitPalettes: (Uint32Array | undefined)[] = [];
@@ -209,7 +200,7 @@ export class BufferLine implements IBufferLine {
       lastUsed--;
     }
     const usedCols = lastUsed + 1;
-    if (__HEADLESS_FAST_PATH__ && packUniform(this, usedCols)) {
+    if (__HEADLESS_FAST_PATH__ && packUniform(this, usedCols, EMPTY_LINE_DATA, EMPTY_COMBINED, EMPTY_EXTENDED)) {
       return;
     }
     if (usedCols === 0) {
@@ -310,23 +301,15 @@ export class BufferLine implements IBufferLine {
           this._compactBg = 0;
         }
         this._compactChars = compactText(chars);
-        this._releaseCells();
+        this._data = EMPTY_LINE_DATA;
+        this._combined = EMPTY_COMBINED;
+        this._extendedAttrs = EMPTY_EXTENDED;
       } else if (usedCols * Constants.CELL_INDICIES < this._data.length && usedCols * 4 <= this.length * 3) {
         this._data = this._data.slice(0, usedCols * Constants.CELL_INDICIES);
       }
     }
     this._cache = '';
     this._cacheValid = false;
-  }
-
-  /** Drop the cells after packing them, keeping one array for the next new row. */
-  public _releaseCells(): void {
-    if (this._data.byteLength === this._data.buffer.byteLength) {
-      spareLineData = this._data;
-    }
-    this._data = EMPTY_LINE_DATA;
-    this._combined = EMPTY_COMBINED;
-    this._extendedAttrs = EMPTY_EXTENDED;
   }
 
   private _getCompactFg(index: number): number {
@@ -339,13 +322,6 @@ export class BufferLine implements IBufferLine {
 
   /** Expand a compacted scrollback line back to `this.length` cells before mutating it. */
   public _ensureUnpacked(): void {
-    // Runs for every cell write, so keep it inlinable. Packed lines hold no cells, so this covers them too.
-    if (this._data.length < this.length * Constants.CELL_INDICIES) {
-      this._unpack();
-    }
-  }
-
-  private _unpack(): void {
     const target = this.length * Constants.CELL_INDICIES;
     if (this._compactChars !== null) {
       const data = new Uint32Array(target);
@@ -380,6 +356,9 @@ export class BufferLine implements IBufferLine {
       this._compactPalette = null;
       this._compactFg = 0;
       this._compactBg = 0;
+      return;
+    }
+    if (this._data.length >= target) {
       return;
     }
     const data = new Uint32Array(target);
@@ -678,44 +657,6 @@ export class BufferLine implements IBufferLine {
     this._data[$idx + Cell.BG] = attrs.bg;
   }
 
-  /** Orca: write a character of one or two columns, without extended attributes. */
-  public setPlainCell(index: number, codePoint: number, width: number, fg: number, bg: number): void {
-    this._ensureUnpacked();
-    this._cacheValid = false;
-    const cells = this._data;
-    const $idx = index * Constants.CELL_INDICIES;
-    cells[$idx + Cell.CONTENT] = codePoint | (width << Content.WIDTH_SHIFT);
-    cells[$idx + Cell.FG] = fg;
-    cells[$idx + Cell.BG] = bg;
-    if (width === 2) {
-      cells[$idx + Constants.CELL_INDICIES + Cell.CONTENT] = 0;
-      cells[$idx + Constants.CELL_INDICIES + Cell.FG] = fg;
-      cells[$idx + Constants.CELL_INDICIES + Cell.BG] = bg;
-    }
-  }
-
-  /**
-   * Orca: write a run of printable ASCII from `data[start]`, stopping at `end` or at any other character.
-   * Only for styles without extended attributes. Returns the number of cells written.
-   */
-  public setAsciiRun(index: number, data: Uint32Array, start: number, end: number, fg: number, bg: number): number {
-    this._ensureUnpacked();
-    this._cacheValid = false;
-    const cells = this._data;
-    let $idx = index * Constants.CELL_INDICIES;
-    let i = start;
-    for (; i < end; i++, $idx += Constants.CELL_INDICIES) {
-      const code = data[i];
-      if (code < 0x20 || code > 0x7E) {
-        break;
-      }
-      cells[$idx + Cell.CONTENT] = code | DEFAULT_EMPTY_CONTENT;
-      cells[$idx + Cell.FG] = fg;
-      cells[$idx + Cell.BG] = bg;
-    }
-    return i - start;
-  }
-
   /**
    * Add a codepoint to a cell from input handler.
    * During input stage combining chars with a width of 0 follow and stack
@@ -875,10 +816,6 @@ export class BufferLine implements IBufferLine {
         this.length = cols;
         return false;
       }
-      // A packed line of length 0 has no missing cells, so _ensureUnpacked() would skip it.
-      if (this._compactChars !== null) {
-        this._unpack();
-      }
       this._ensureUnpacked();
       if (this._data.buffer.byteLength >= uint32Cells * 4) {
         // optimization: avoid alloc and data copy if buffer has enough room
@@ -1001,6 +938,19 @@ export class BufferLine implements IBufferLine {
     }
   }
 
+  public resetForScroll(blank: BufferLine, outgoing: BufferLine | undefined): void {
+    if (outgoing && outgoing !== this) {
+      const cells = outgoing._data;
+      outgoing.compact();
+      // Only transfer a released, full-size allocation. copyFrom overwrites every cell.
+      if (outgoing._data === EMPTY_LINE_DATA && cells.length === blank._data.length &&
+          cells.byteLength === cells.buffer.byteLength) {
+        this._data = cells;
+      }
+    }
+    this.copyFrom(blank, true);
+  }
+
   /** alter to a full copy of line  */
   public copyFrom(line: BufferLine, blank?: boolean): void {
     if (line._compactChars !== null) {
@@ -1024,15 +974,7 @@ export class BufferLine implements IBufferLine {
     this._compactFg = 0;
     this._compactBg = 0;
     if (this._data.length !== line._data.length) {
-      if (line._data.length === 0) {
-        this._data = EMPTY_LINE_DATA;
-      } else if (spareLineData?.length === line._data.length) {
-        this._data = spareLineData;
-        spareLineData = undefined;
-        this._data.set(line._data);
-      } else {
-        this._data = new Uint32Array(line._data);
-      }
+      this._data = line._data.length === 0 ? EMPTY_LINE_DATA : new Uint32Array(line._data);
     } else if (this._data.length > 0) {
       // use high speed copy if lengths are equal
       this._data.set(line._data);

@@ -96,12 +96,14 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.usageLimitedAgents',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: UsageLimitedAgentsParams,
     handler: (params, { runtime }) => usageLimitedAgents(runtime, params)
   }),
   defineMethod({
     name: 'accounts.continueLimitedAgents',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ContinueLimitedAgentsParams,
     handler: (params, { runtime }) => usageLimitedAgents(runtime, params, params)
   }),
@@ -109,6 +111,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.setHostLaunchEnv',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: HostAccountLaunchEnvParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind === 'mobile') {
@@ -122,6 +125,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.beginClaudeSignIn',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BeginClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -133,6 +137,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.finishClaudeSignIn',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FinishClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -144,6 +149,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.cancelClaudeSignIn',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: FinishClaudeSignInParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -157,6 +163,8 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.list',
     ...notShared('workspace'),
+    // The desktop's accounts pane and project pickers target its active runtime, not a workspace's host.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ListAccountsParams,
     handler: async (params, { runtime }) => {
       // Refresh before replying: unfocused desktop polling and unopened account caches can leave mobile usage stale.
@@ -178,6 +186,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.selectClaude',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectClaudeAccountParams,
     handler: async ({ accountId, ...options }, { runtime }) =>
       runtime.selectClaudeAccount(accountId, options)
@@ -185,6 +194,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.selectCodex',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectAccountParams,
     handler: async (params, { runtime }) => runtime.selectCodexAccount(params.accountId)
   }),
@@ -192,6 +202,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
     // Use a distinct RPC: old hosts strip unknown target fields and could otherwise clear the host slot.
     name: 'accounts.selectCodexForTarget',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: SelectCodexAccountForTargetParams,
     handler: async (params, { runtime }) =>
       runtime.selectCodexAccountForTarget(params.accountId, params.target)
@@ -199,6 +210,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.consumeCodexResetCredit',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: ConsumeCodexResetCreditParams,
     handler: async (params, { runtime }) =>
       runtime.consumeCodexRateLimitResetCredit(params.idempotencyKey, params.expectedScope)
@@ -207,12 +219,14 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.removeClaude',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeClaudeAccount(params.accountId)
   }),
   defineMethod({
     name: 'accounts.removeCodex',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: RemoveAccountParams,
     handler: async (params, { runtime }) => runtime.removeCodexAccount(params.accountId)
   }),
@@ -220,6 +234,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.addClaudeFromConfigDir',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AddClaudeFromConfigDirParams,
     handler: async () => {
       throw new Error(
@@ -230,6 +245,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.addCodexFromHome',
     ...notShared('accounts-admin'),
+    callers: { phone: 'refused', teammate: 'refused' },
     params: AddCodexFromHomeParams,
     handler: async (params, { runtime, clientKind }) => {
       if (clientKind !== undefined) {
@@ -245,6 +261,8 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.hostSignInStart',
     ...notShared('accounts-admin'),
+    // Adds or re-authenticates a Claude/Codex account on the Mac whose accounts.list the phone shows.
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: HostAccountSignInStartParams,
     handler: async ({ provider, accountId }, ctx) =>
       hostSignInFlows(ctx.runtime).start(signInOwner(ctx), provider, accountId)
@@ -252,6 +270,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.hostSignInWait',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: HostAccountSignInWaitParams,
     handler: async ({ flowId, afterRevision }, ctx) =>
       hostSignInFlows(ctx.runtime).wait(signInOwner(ctx), flowId, afterRevision, ctx.signal)
@@ -259,6 +278,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.hostSignInSubmitCode',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: HostAccountSignInCodeParams,
     handler: async ({ flowId, code }, ctx) =>
       hostSignInFlows(ctx.runtime).submitCode(signInOwner(ctx), flowId, code)
@@ -266,6 +286,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.hostSignInCancel',
     ...notShared('accounts-admin'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: HostAccountSignInFlowParams,
     handler: async ({ flowId }, ctx) =>
       hostSignInFlows(ctx.runtime).cancel(signInOwner(ctx), flowId)
@@ -274,6 +295,7 @@ const ACCOUNT_METHOD_DEFINITIONS = [
   defineMethod({
     name: 'accounts.unsubscribe',
     ...notShared('workspace'),
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: AccountsUnsubscribeParams,
     handler: async (params, { runtime }) => {
       runtime.cleanupSubscription(params.subscriptionId)

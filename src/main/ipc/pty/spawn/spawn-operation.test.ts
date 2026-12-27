@@ -1,10 +1,7 @@
 // A start takes the spawn lease of the list its workspace names, on the Home it runs in: a teammate's
 // own start is never refused by, nor wakes, the owner's sleep of the Home (worktree-terminal-sleep-key.ts).
 import { expect, it } from 'vitest'
-import {
-  clearHostQuitPending,
-  markHostQuitPending
-} from '../../../startup/quit/host-shutdown-state'
+import { clearHostQuitPending, markHostQuitPending } from '../../../host/host-shutdown-state'
 import { LocalPtyHostShuttingDownError } from '../provider/local-startup-promises'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
 import { runPtySpawn } from './spawn-operation'
@@ -57,7 +54,11 @@ function freshSpawnState() {
   const deps = {
     runtime: {
       windowOwnership,
-      parts: { ptyHost: { ptyExecutionContexts: { prepare: () => undefined } } }
+      parts: {
+        registry: { beginPtyRegistration: () => ({}), cancelPendingPtyRegistration: () => {} },
+        resume: {},
+        ptyHost: { ptyExecutionContexts: { prepare: () => undefined } }
+      }
     },
     getLocalPtyStartupPromise: () => undefined,
     resolvePtySpawnStartupCwd: () => '/'

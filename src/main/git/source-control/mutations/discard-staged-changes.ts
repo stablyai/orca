@@ -3,12 +3,14 @@ import { lstatBigInt } from '../../../filesystem/asar-transparent-fs'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitOptionsForWorktree,
+  gitReadOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../command-runner/git-runtime-options'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
 import { assertPathsWithinWorktree, bulkDiscardChanges } from './discard-changes'
 import { bulkUnstageFiles } from './staging'
 import { ignoreAbsence, parentGitPaths, worktreeHostPaths } from './tracked-restore-guard'
+import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { StatusPorcelainParser } from '../../../../shared/git/status/git-status-porcelain-parser'
 import { unmergedRecordPath } from '../../../../shared/git/status/git-status-conflict-entries'
 import type { DiscardStagedResult } from '../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -51,6 +53,19 @@ async function readWorktreeChangedPaths(
   const reported = new Set<string>()
   const stagedDeletes = new Set<string>()
   const addedGitlinks = new Set<string>()
+  // Status can hide edits behind skip-worktree (S) or assume-unchanged (lowercase). Reset can clear both.
+  const listFlags = ['ls-files', '-v', '-z', '--']
+  for (const args of bulkPathspecCommands(listFlags, filePaths, worktreePath, options)) {
+    const { stdout } = await gitExecFileAsync(
+      args,
+      gitReadOptionsForWorktree(worktreePath, options)
+    )
+    for (const entry of iterateNulDelimitedFields(stdout)) {
+      if (/^[Sa-z] /.test(entry)) {
+        changed.add(entry.slice(2))
+      }
+    }
+  }
   for (const args of bulkPathspecCommands(STATUS_ARGS, filePaths, worktreePath, options)) {
     const { stdout } = await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
     const parser = new StatusPorcelainParser()
@@ -60,10 +75,12 @@ async function readWorktreeChangedPaths(
       reported.add(entry.path)
       if (entry.area !== 'staged') {
         changed.add(entry.path)
-      } else if (entry.status === 'added' && entry.indexMode === '160000') {
-        // After reset, clean -ffdx would remove the entire repository behind this pointer.
-        addedGitlinks.add(entry.path)
+      } else if (entry.indexMode === '160000') {
+        // Clean can delete a new checkout. Recursive restore can overwrite edits hidden from parent status.
         changed.add(entry.path)
+        if (entry.status === 'added') {
+          addedGitlinks.add(entry.path)
+        }
       } else if (entry.status === 'deleted') {
         stagedDeletes.add(entry.path)
       }
@@ -78,12 +95,15 @@ async function readWorktreeChangedPaths(
       changed.add(ignoredPath)
     }
   }
-  if (addedGitlinks.size > 0) {
+  for (const deleted of stagedDeletes) {
+    // After git rm --cached, a checkout left at the deleted path appears as ? path/ or ! path/.
     // A gitlink replacing tracked files also has deletions that would restore into the checkout.
-    for (const deleted of stagedDeletes) {
-      if (parentGitPaths(deleted).some((parent) => addedGitlinks.has(parent))) {
-        changed.add(deleted)
-      }
+    if (
+      changed.has(`${deleted}/`) ||
+      (addedGitlinks.size > 0 &&
+        parentGitPaths(deleted).some((parent) => addedGitlinks.has(parent)))
+    ) {
+      changed.add(deleted)
     }
   }
   return { changed, reported, stagedDeletes }

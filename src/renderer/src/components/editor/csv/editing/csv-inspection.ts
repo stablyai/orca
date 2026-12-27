@@ -31,7 +31,13 @@ function compareNumericColumn(
     const left = values[a]!
     const right = values[b]!
     if (typeof left === 'number' && typeof right === 'number') {
-      return left < right ? -1 : left > right ? 1 : 0
+      if (left !== right) {
+        return left < right ? -1 : 1
+      }
+      // Past 2^53 distinct integers share a double, and collation orders negatives by magnitude.
+      return left < -Number.MAX_SAFE_INTEGER
+        ? collator.compare(rows[b]![column]!, rows[a]![column]!)
+        : 0
     }
     return ranks[a]! - ranks[b]!
   }
@@ -75,6 +81,8 @@ export type CsvInspectionView = {
   document: CsvTextDocument | null
   inspectionRows: readonly number[] | null
   locallyAppliedSource?: string
+  /** Where an undone or redone edit was made, in file rows. */
+  restoredSelection?: CsvCellSelection | null
 }
 
 /** Changing the delimiter can split a quoted multiline record or merge fields. */
@@ -94,9 +102,17 @@ function sameCsvRecord(before: CsvTextDocument, after: CsvTextDocument, index: n
 /** Keep a selected record attached to its source row as the view changes. */
 export function remapCsvInspectionSelection(
   selection: CsvCellSelection | null,
-  { document: before, inspectionRows: previous, locallyAppliedSource }: CsvInspectionView,
+  view: CsvInspectionView,
   { document: after, inspectionRows: next }: CsvInspectionView
 ): CsvCellSelection | null {
+  const { document: before, inspectionRows: previous, locallyAppliedSource } = view
+  if (view.restoredSelection && after?.source === locallyAppliedSource) {
+    return remapCsvInspectionSelection(
+      view.restoredSelection,
+      { document: after, inspectionRows: null },
+      { document: after, inspectionRows: next }
+    )
+  }
   if (!selection || !before || !after) {
     return null
   }

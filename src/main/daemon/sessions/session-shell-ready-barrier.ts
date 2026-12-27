@@ -83,7 +83,7 @@ export class SessionShellReadyBarrier {
       // Answer startup DA1 locally so shells waiting for it can reach their ready marker.
       this.releaseDeviceAttributesResponder = installDeviceAttributesResponder({
         parser: responderParser,
-        response: STARTUP_DA1_RESPONSE,
+        response: () => STARTUP_DA1_RESPONSE,
         reply: (data) => this.deps.subprocess.write(data)
       })
       deps.installDeviceAttributesFilter()
@@ -113,6 +113,11 @@ export class SessionShellReadyBarrier {
 
   get state(): ShellReadyState {
     return this._state
+  }
+
+  /** The PID the shell printed while starting; null when it printed none. */
+  get startupShellPid(): number | null {
+    return this.shellStartupPid
   }
 
   /** Keep startup commands queued through the post-marker flush window. */

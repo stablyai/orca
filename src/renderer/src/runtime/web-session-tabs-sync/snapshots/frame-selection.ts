@@ -1,3 +1,4 @@
+import { deriveActiveSurfaceForWorktree } from '../../../store/slices/tabs/tabs-surface'
 import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
 import { toVisibleTabType } from './state-equality-files'
 import { toVisibleTabType as toContentVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -104,8 +105,75 @@ function fallbackVisibleType({
   return nextActiveEditorFileId ? ('editor' as const) : ('terminal' as const)
 }
 
+export function windowSelection({ state }: ActiveStateContext) {
+  return {
+    terminal: state.activeTabId,
+    browser: state.activeBrowserTabId,
+    file: state.activeFileId,
+    type: state.activeTabType
+  }
+}
+
+/** The selection that matches the tab the group shows once the frame is applied. */
+export function selectionOfShownTab(context: ActiveStateContext, activeGroupId: string | null) {
+  const {
+    state,
+    worktreeId,
+    nextOpenFiles: openFiles,
+    nextTabsByWorktree: tabsByWorktree,
+    nextBrowserTabsByWorktree: browserTabsByWorktree,
+    nextGroupsByWorktree: groupsByWorktree,
+    nextUnifiedTabsByWorktree: unifiedTabsByWorktree
+  } = context
+  const surface = deriveActiveSurfaceForWorktree(
+    {
+      ...state,
+      openFiles,
+      tabsByWorktree,
+      browserTabsByWorktree,
+      groupsByWorktree,
+      unifiedTabsByWorktree
+    },
+    worktreeId,
+    activeGroupId
+  )
+  return {
+    terminal: surface.activeTabId,
+    browser: surface.activeBrowserTabId,
+    file: surface.activeFileId,
+    type: surface.activeTabType
+  }
+}
+
+/** A reload restores only the front tab's place, so its group decides what this frame shows there. */
+function fillsRestoredFrontTab(
+  {
+    state,
+    worktreeId,
+    honorSnapshotActiveFocus,
+    currentVisibleStructuredTabId,
+    currentGroups,
+    currentUnifiedTabs,
+    nextGroups,
+    nextUnifiedTabs
+  }: ActiveStateContext,
+  activeGroupId: string | null
+): boolean {
+  // A chat found in front is already the selection below.
+  if (honorSnapshotActiveFocus || currentVisibleStructuredTabId !== null) {
+    return false
+  }
+  const frontGroupId = state.activeGroupIdByWorktree[worktreeId]
+  const frontTabId = currentGroups.find((group) => group.id === frontGroupId)?.activeTabId
+  if (!frontTabId || currentUnifiedTabs.some((tab) => tab.id === frontTabId)) {
+    return false
+  }
+  const shownTabId = nextGroups?.find((group) => group.id === activeGroupId)?.activeTabId
+  return nextUnifiedTabs?.some((tab) => tab.id === shownTabId) === true
+}
+
 /** The workspace's own and, when it is on screen, the window's selection after its host's frame. */
-export function selectionAfterFrame(context: ActiveStateContext) {
+export function selectionAfterFrame(context: ActiveStateContext, activeGroupId: string | null) {
   const {
     state,
     snapshot,
@@ -120,6 +188,13 @@ export function selectionAfterFrame(context: ActiveStateContext) {
     nextActiveEditorFileId,
     intentTerminalId
   } = context
+  if (fillsRestoredFrontTab(context, activeGroupId)) {
+    const workspace = selectionOfShownTab(context, activeGroupId)
+    return {
+      workspace,
+      shown: state.activeWorktreeId === worktreeId ? workspace : windowSelection(context)
+    }
+  }
   const visibleTabType =
     (honorSnapshotActiveFocus ? visibleTypeOfIntent(context) : null) ??
     visibleTypeStillShown(context) ??
@@ -136,13 +211,7 @@ export function selectionAfterFrame(context: ActiveStateContext) {
     type: visibleTabType
   }
   if (state.activeWorktreeId !== worktreeId) {
-    const shown = {
-      terminal: state.activeTabId,
-      browser: state.activeBrowserTabId,
-      file: state.activeFileId,
-      type: state.activeTabType
-    }
-    return { workspace, shown }
+    return { workspace, shown: windowSelection(context) }
   }
   const currentActiveTerminalStillValid =
     state.activeTabId && (nextTerminalTabs ?? []).some((tab) => tab.id === state.activeTabId)
