@@ -1,8 +1,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import ts from 'typescript-api'
 import { isRegularFile } from '../../git/pr-diff-base/changed-sources.mjs'
-import { stripComments } from '../../static-analysis/ratchet-baseline/ratchet-baseline.mjs'
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
 const CONFIG_PATH = 'config/oxlint-function-growth.json'
@@ -106,7 +106,9 @@ function pairByName(earlier, edited, nearCap) {
 
 /** Whether `fn` calls, renders or passes on the function called `name`. */
 function uses(fn, name) {
-  return new Set(stripComments(fn.text).match(/[\w$]+/g)).has(name)
+  const isUse = (node) =>
+    (ts.isIdentifier(node) && node.text === name) || ts.forEachChild(node, isUse) === true
+  return isUse(ts.createSourceFile(fn.filename, fn.text, ts.ScriptTarget.Latest, false))
 }
 
 /** A small wrapper may keep the name of a function whose body moved to one it uses: compare that body. */
