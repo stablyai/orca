@@ -7,7 +7,6 @@ import { createBot, readHostBots, useBots, useBotsEnabled } from '@/lib/bot-cata
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { openCreatedBot } from '@/components/bots/create/bot-create-open'
 import { botErrorText } from '@/components/bots/core/bot-presentation'
-import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_PROJECT_OWNED_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
@@ -78,7 +77,13 @@ export function RepoHeaderProjectBotMenuItem({ repo }: { repo: Repo }): React.JS
   const existingBot = findProjectBot(bots, project.id, targetHostId)
   if (existingBot) {
     return (
-      <DropdownMenuItem onSelect={() => openBotFromSidebar(existingBot, NOOP)}>
+      <DropdownMenuItem
+        onSelect={() => {
+          void import('@/components/bots/sidebar/rows/BotRow').then(({ openBotFromSidebar }) => {
+            openBotFromSidebar(existingBot, NOOP)
+          })
+        }}
+      >
         <BotIcon className="size-3.5" />
         {t('sidebar.projectBot.open', 'Open Project Bot')}
       </DropdownMenuItem>

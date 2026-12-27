@@ -1,5 +1,4 @@
 import { useAppStore } from '@/store'
-import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
 import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
@@ -87,7 +86,11 @@ function toTarget(
       reveal,
       activate: () => {
         if (row.projectBot) {
-          openBotFromSidebar(row.projectBot, () => {})
+          const projectBot = row.projectBot
+          // Keep BotRow (and the Bots sidebar chunk) out of the eager App boot graph.
+          void import('@/components/bots/sidebar/rows/BotRow').then(({ openBotFromSidebar }) => {
+            openBotFromSidebar(projectBot, () => {})
+          })
         } else {
           void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
             revealInSidebar: false
