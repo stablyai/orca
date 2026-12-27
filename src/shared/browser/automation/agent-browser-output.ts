@@ -3,9 +3,9 @@ import type {
   BrowserConsoleResult,
   BrowserNetworkEntry,
   BrowserNetworkLogResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '../runtime/runtime-browser-contracts'
 
-// Shapes agent-browser prints for `console --json` and `network requests --json` (0.27 and 0.41).
+// Shapes agent-browser prints with `--json` for `console`, `network requests` (0.27 and 0.41) and `drag`.
 export type AgentBrowserConsoleOutput = { messages: { type: string; text: string }[] }
 export type AgentBrowserNetworkOutput = {
   requests: {
@@ -16,6 +16,7 @@ export type AgentBrowserNetworkOutput = {
     timestamp?: number
   }[]
 }
+export type AgentBrowserDragOutput = { dragged: true; source: string; target: string }
 
 function keepLast<T, U>(
   items: T[],
