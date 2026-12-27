@@ -8,11 +8,10 @@ import type {
 } from '../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
-import {
-  isSameRendererSender,
-  type RendererRelayWindow,
-  type RendererReplyEvent,
-  type RendererReplySource
+import type {
+  RendererRelayWindow,
+  RendererReplyEvent,
+  RendererReplySource
 } from './renderer-reply-source'
 
 const AGENT_LAUNCH_TAB_PUBLISH_TIMEOUT_MS = 10_000
@@ -27,6 +26,7 @@ export function requestAgentLaunchTabPublishFromRenderer(
     return Promise.reject(new Error('renderer_unavailable'))
   }
   const webContents = mainWindow.webContents
+  const targetWebContentsId = webContents.id
   const requestId = randomUUID()
   return new Promise<AgentLaunchTabPublished>((resolve, reject) => {
     const finish = (error: Error | null, published?: AgentLaunchTabPublished): void => {
@@ -44,7 +44,7 @@ export function requestAgentLaunchTabPublishFromRenderer(
     )
     const onReply = (event: RendererReplyEvent, reply: AgentLaunchTabPublishReply): void => {
       // Renderer-visible request IDs grant no authority; accept only the targeted window's reply.
-      if (!isSameRendererSender(event.sender, webContents) || reply.requestId !== requestId) {
+      if (event.sender.id !== targetWebContentsId || reply.requestId !== requestId) {
         return
       }
       if ('error' in reply) {

@@ -18,10 +18,3 @@ export type RendererRelayWindow = Partial<FanoutEventSource> & {
 export function isFanoutEventSource(value: Partial<FanoutEventSource>): value is FanoutEventSource {
   return typeof value.on === 'function' && typeof value.removeListener === 'function'
 }
-
-export function isSameRendererSender(
-  sender: { readonly id: number },
-  target: { readonly id: number }
-): boolean {
-  return sender === target || (typeof sender.id === 'number' && sender.id === target.id)
-}

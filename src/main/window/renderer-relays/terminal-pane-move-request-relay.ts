@@ -9,7 +9,6 @@ import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 import {
   isFanoutEventSource,
-  isSameRendererSender,
   type RendererRelayWindow,
   type RendererReplyEvent,
   type RendererReplySource
@@ -29,6 +28,7 @@ export function requestTerminalPaneMoveFromRenderer(
     return Promise.reject(new Error('renderer_unavailable'))
   }
   const webContents = mainWindow.webContents
+  const targetWebContentsId = webContents.id
   const requestId = randomUUID()
   return new Promise<TerminalLeafMoveResult>((resolve, reject) => {
     let settled = false
@@ -57,7 +57,7 @@ export function requestTerminalPaneMoveFromRenderer(
     }
     let committed: Promise<unknown> | null = null
     const relayed: RelayedPaneMove = {
-      sender: webContents,
+      senderId: targetWebContentsId,
       timedOut: false,
       claim: (commit) => {
         clearTimeout(timeout)
@@ -89,7 +89,7 @@ export function requestTerminalPaneMoveFromRenderer(
     }, TERMINAL_PANE_MOVE_TIMEOUT_MS)
     const onReply = (event: RendererReplyEvent, reply: TerminalPaneMoveToNewTabReply): void => {
       // Visible request IDs confer no authority; only the targeted window can answer.
-      if (!isSameRendererSender(event.sender, webContents) || reply?.requestId !== requestId) {
+      if (event.sender.id !== targetWebContentsId || reply?.requestId !== requestId) {
         return
       }
       settle(null, reply.result)

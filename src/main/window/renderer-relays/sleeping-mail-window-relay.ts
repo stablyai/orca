@@ -2,11 +2,10 @@ import type { SleepingAgentWakeRequest } from '../../../shared/workspace/lifecyc
 import type { AgentResume } from '../../runtime/agent-session/lifecycle/agent-resume-contract'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { requestRendererReply } from './renderer-reply-request'
-import {
-  isSameRendererSender,
-  type RendererRelayWindow,
-  type RendererReplyEvent,
-  type RendererReplySource
+import type {
+  RendererRelayWindow,
+  RendererReplyEvent,
+  RendererReplySource
 } from './renderer-reply-source'
 import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
 
@@ -49,9 +48,18 @@ export function registerSleepingMailAvailability(
   resume: Pick<AgentResume, 'retrySleptMailboxWakes' | 'resendSleepingMailWorktrees'>,
   replySource: RendererReplySource
 ): () => void {
-  const matchesWindowMainFrame = (event: RendererReplyEvent): boolean =>
-    isSameRendererSender(event.sender, window.webContents) &&
-    (!('mainFrame' in window.webContents) || event.senderFrame === window.webContents.mainFrame)
+  const webContents = window.webContents
+  const targetWebContentsId = webContents.id
+  const matchesWindowMainFrame = (event: RendererReplyEvent): boolean => {
+    if (
+      window.isDestroyed() ||
+      webContents.isDestroyed() ||
+      event.sender.id !== targetWebContentsId
+    ) {
+      return false
+    }
+    return !('mainFrame' in webContents) || event.senderFrame === webContents.mainFrame
+  }
 
   const releaseSnapshot = addFanoutListener(
     replySource,

@@ -7,8 +7,8 @@ export type PaneMoveRenderer = { readonly id: number }
 
 /** A client's pane move its window is carrying out. */
 export type RelayedPaneMove = {
-  /** The renderer asked to make the move; only it may commit it. */
-  sender: PaneMoveRenderer
+  /** The renderer id asked to make the move; only it may commit it. */
+  senderId: number
   /** The client was told the move timed out, so the window may no longer commit it. */
   timedOut: boolean
   /** The window is committing, so neither the deadline nor the window going away decides the answer. */
@@ -46,7 +46,7 @@ export function commitRelayedPaneMove(
   commit: () => Promise<TerminalLeafMoveResult>
 ): Promise<TerminalLeafMoveResult> {
   const relayed = relayedPaneMoves.get(targetTabId)
-  if (!relayed || relayed.sender.id !== sender.id) {
+  if (!relayed || relayed.senderId !== sender.id) {
     return commit()
   }
   if (relayed.timedOut) {

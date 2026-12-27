@@ -7,11 +7,7 @@ import {
   resolveRevealTargetWindow,
   type ResolveRevealTargetWindowArgs
 } from '../workspace-window-owner'
-import {
-  isSameRendererSender,
-  type RendererReplyEvent,
-  type RendererReplySource
-} from './renderer-reply-source'
+import type { RendererReplyEvent, RendererReplySource } from './renderer-reply-source'
 
 type RevealSessionOpts = Parameters<NonNullable<RuntimeNotifier['revealTerminalSession']>>[1]
 type RevealSessionResult = {
@@ -48,14 +44,14 @@ export function revealTerminalSessionInHoldingWindow(args: {
       reject(new Error('runtime_unavailable'))
       return
     }
-    const targetWebContents = targetWindow.webContents
+    const targetWebContentsId = targetWindow.webContents.id
     const timer = setTimeout(() => {
       releaseReply()
       reject(new Error('Terminal reveal timed out'))
     }, 10_000)
     const handler = (event: RendererReplyEvent, reply: TerminalTabCreateReply): void => {
       // Renderer-supplied request IDs confer no authority; only the holding window can satisfy reveal.
-      if (!isSameRendererSender(event.sender, targetWebContents) || reply.requestId !== requestId) {
+      if (event.sender.id !== targetWebContentsId || reply.requestId !== requestId) {
         return
       }
       clearTimeout(timer)

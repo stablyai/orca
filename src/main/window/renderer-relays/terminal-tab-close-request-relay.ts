@@ -7,7 +7,6 @@ import type {
 import { addFanoutListener, addFanoutListeners } from '../../runtime/events/event-listener-fanout'
 import {
   isFanoutEventSource,
-  isSameRendererSender,
   type RendererRelayWindow,
   type RendererReplyEvent,
   type RendererReplySource
@@ -28,6 +27,7 @@ export async function requestTerminalTabCloseFromRenderer(
   if (webContents.isDestroyed()) {
     throw new Error('renderer_unavailable')
   }
+  const targetWebContentsId = webContents.id
   const requestId = randomUUID()
   await new Promise<void>((resolve, reject) => {
     let settled = false
@@ -54,7 +54,7 @@ export async function requestTerminalTabCloseFromRenderer(
     )
     const onResponse = (event: RendererReplyEvent, response: TerminalTabCloseResponse): void => {
       // Visible request IDs confer no authority; only the selected window may commit/reject its lifecycle transaction.
-      if (!isSameRendererSender(event.sender, webContents) || response.requestId !== requestId) {
+      if (event.sender.id !== targetWebContentsId || response.requestId !== requestId) {
         return
       }
       if (response.error) {

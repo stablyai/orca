@@ -4,7 +4,6 @@ import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import { abortWhenRendererGone } from '../../ipc/renderer-requests/renderer-lifetime-abort'
 import {
   isFanoutEventSource,
-  isSameRendererSender,
   type RendererRelayWindow,
   type RendererReplyEvent,
   type RendererReplySource
@@ -78,6 +77,7 @@ export function requestRendererReply<TReply extends { requestId: string }>(
     return Promise.reject(new Error(abortError))
   }
   const webContents = mainWindow.webContents
+  const targetWebContentsId = webContents.id
   const requestId = randomUUID()
   return new Promise<TReply>((resolve, reject) => {
     let settled = false
@@ -102,7 +102,7 @@ export function requestRendererReply<TReply extends { requestId: string }>(
     const timeout = setTimeout(() => finish(new Error(options.timeoutError)), options.timeoutMs)
     const onReply: ReplyHandler = (event, reply) => {
       // Visible request IDs confer no authority; only the targeted window can answer.
-      if (!isSameRendererSender(event.sender, webContents)) {
+      if (event.sender.id !== targetWebContentsId) {
         return
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reply arrived on this request's own channel with its id, from its own window; callers type the reply they asked for.

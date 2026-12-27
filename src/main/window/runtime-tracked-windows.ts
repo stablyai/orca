@@ -186,6 +186,9 @@ export function createElectronRuntimeNotifierWindows(
       return sent > 0
     },
     raiseWindow: (window) => {
+      if (window.isDestroyed() || window.webContents.isDestroyed()) {
+        return
+      }
       const browserWindow = windowOfSender(window.webContents)?.window ?? null
       if (!browserWindow) {
         return
