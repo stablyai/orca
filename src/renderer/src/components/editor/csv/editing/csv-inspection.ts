@@ -21,6 +21,19 @@ function csvNumber(cell: string): { value: number; unit: string } | null {
     : null
 }
 
+/** Two amounts by size, sign ignored. Decimals compare digit by digit: .1 is more than .09. */
+function compareMagnitudes(a: string, b: string, collator: Intl.Collator): number {
+  const [[wholeA, partA = ''], [wholeB, partB = '']] = [a, b].map((cell) =>
+    cell.replace(/[-+$€£¥,%\s]/g, '').split('.')
+  )
+  const length = Math.max(partA.length, partB.length)
+  const [decimalsA, decimalsB] = [partA.padEnd(length, '0'), partB.padEnd(length, '0')]
+  return (
+    collator.compare(wholeA, wholeB) ||
+    (decimalsA === decimalsB ? 0 : decimalsA < decimalsB ? -1 : 1)
+  )
+}
+
 // Why: numeric collation compares digit runs, so 1.5 sorts before 1.25 and -5 before -10.
 // Other cells with digits (versions, dates) keep the whole column in collation order.
 function compareNumericColumn(
@@ -56,14 +69,9 @@ function compareNumericColumn(
       if (left !== right) {
         return left < right ? -1 : 1
       }
-      // Past 2^53 distinct integers share a double, and collation orders negatives by magnitude.
-      if (Math.abs(left) <= Number.MAX_SAFE_INTEGER) {
-        return 0
-      }
-      const digits = (row: number): string => rows[row]![column]!.replace(/[$€£¥,%]/g, '')
-      return left < 0
-        ? collator.compare(digits(b), digits(a))
-        : collator.compare(digits(a), digits(b))
+      // Long amounts can share a double, and collation orders negatives by magnitude.
+      const magnitude = compareMagnitudes(rows[a]![column]!, rows[b]![column]!, collator)
+      return left < 0 ? -magnitude : magnitude
     }
     return ranks[a]! - ranks[b]!
   }
