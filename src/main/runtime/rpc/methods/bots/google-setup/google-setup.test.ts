@@ -204,6 +204,28 @@ describe('a teammate’s Google setup', () => {
     expect(state.homes).toEqual([])
   })
 
+  it('stays theirs from an agent’s client too: the owner’s running setup is refused', async () => {
+    const agent: RpcContext = {
+      ...teammate,
+      caller: { kind: 'paired-device', deviceId: 'mate-device', agent: true }
+    }
+    await start.handler({ botId: BOT.id, from: 'add-connector' }, context)
+    runs.apply(BOT.id, 'owner', { action: 'answer', card: 'path', values: ['guide-browser'] })
+    const owners = runs.get(BOT.id)
+    for (const params of [
+      { change: { action: 'step' as const, step: 'client' as const, status: 'active' as const } },
+      {
+        change: { action: 'start' as const, newApp: true as const },
+        callerSessionId: BOT.chatSessionId
+      }
+    ]) {
+      await expect(write.handler({ botId: BOT.id, ...params }, agent)).rejects.toThrow(
+        SETUP_HOME_NOT_YOURS
+      )
+    }
+    expect(runs.get(BOT.id)).toEqual(owners)
+  })
+
   it('runs in their own Home Chat, never the owner’s, and the owner’s in his', async () => {
     await start.handler({ botId: BOT.id, from: 'add-connector' }, teammate)
     expect(runs.get(BOT.id)?.home).toEqual({ accountId: 'acct-mate' })
