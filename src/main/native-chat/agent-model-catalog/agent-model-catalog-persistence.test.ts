@@ -219,6 +219,7 @@ describe('agent model catalog off-main persistence', () => {
     }
     const first = await start(dir)
     first.check({ ...listing(['opus']), proof })
+    await first.persistence.flush()
     first.check({ ...listing(['opus']), ...now })
     expect(proven(first)).toEqual([now.proof, ['opus']])
     await first.persistence.close()

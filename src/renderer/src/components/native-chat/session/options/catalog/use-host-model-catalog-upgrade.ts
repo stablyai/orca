@@ -10,7 +10,7 @@ import {
   readAgentSessionUnavailable,
   type AgentSessionUnavailable
 } from '../../../../../../../shared/agent-session/failures/agent-session-availability'
-import type { AgentSessionModelVersionFloors } from '../../../../../../../shared/agent-session/agent-session-model-catalog-wire'
+import type { AgentSessionModelVersionFloors } from '#shared/agent-session/agent-session-model-catalog-wire'
 import type { AgentSessionModelCatalogResult } from '../../../../../../../shared/agent-session/agent-session-wire'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { AgentSessionOptionCatalog } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'

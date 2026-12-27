@@ -207,6 +207,16 @@ function keepStandingFallback(
   return true
 }
 
+/** A finished check that could not read the account proves nothing more about it. */
+function withdrawProof(state: AgentModelCatalogSuccessState, fingerprint: string): void {
+  const held = state.entries.get(fingerprint)
+  if (held?.proof) {
+    const entry = { ...held, proof: undefined }
+    state.entries.set(fingerprint, entry)
+    state.persistence?.save(() => [...state.entries.values()], [entry])
+  }
+}
+
 function writeAgentModelCatalogSuccess(
   state: AgentModelCatalogSuccessState,
   fingerprint: string,
@@ -217,13 +227,10 @@ function writeAgentModelCatalogSuccess(
   accountKnown = settled,
   unchanged = false
 ): AgentModelCatalogEntry | null {
-  let previous = state.entries.get(fingerprint)
-  // A finished check that could not read the account proves nothing more about it.
-  if (previous?.proof && settled && !accountKnown && source === 'discovery') {
-    previous = { ...previous, proof: undefined }
-    state.entries.set(fingerprint, previous)
-    state.persistence?.save(() => [...state.entries.values()], [previous])
+  if (settled && !accountKnown) {
+    withdrawProof(state, fingerprint)
   }
+  const previous = state.entries.get(fingerprint)
   const standing = state.retiredObservations.has(fingerprint) ? undefined : previous
   const independent = independentAgentModelCatalog(agent)
   // A half-finished check says nothing about the saved list; only one that read the account

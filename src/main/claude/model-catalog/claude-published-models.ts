@@ -8,8 +8,8 @@ import { baseModelId } from '#shared/agent-session/options/model-catalog/model-i
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { groupedBy } from '#shared/collections/grouped-by'
 import * as requirements from '../../agent-cli-update/agent-cli-model-requirements'
-import { listedModels } from '../../claude/structured/launch/claude-structured-model-catalog'
-import { wireClaudeModels } from '../../claude/structured/launch/claude-structured-catalog-listing'
+import { listedModels } from '../structured/launch/claude-structured-model-catalog'
+import { wireClaudeModels } from '../structured/launch/claude-structured-catalog-listing'
 
 /** What a listing showed about the program and login that made it; it lives and dies with that listing. */
 export type AgentModelListingProof = {
@@ -29,7 +29,9 @@ type PublishedList = requirements.AgentCliModelRequirementList
 function identity(id: string): { key: string; family?: string; version: number[] } {
   const base = baseModelId(id)
   const own = claudeIds.claudeModelVersion(base)
-  return own ? { key: `${own.family} ${own.version}`, ...own } : { key: base, version: [] }
+  return own
+    ? { key: `${own.family} ${own.version.join('.')}`, ...own }
+    : { key: base, version: [] }
 }
 
 // Read as the CLI would have listed it, so both kinds of row offer the same choices.

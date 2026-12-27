@@ -19,7 +19,10 @@ export {
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
-import type { AgentModelListingProof, PublishedAgentModels } from './agent-model-catalog-published'
+import type {
+  AgentModelListingProof,
+  PublishedAgentModels
+} from '../../claude/model-catalog/claude-published-models'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
 import type {
   AgentSessionFastModeSupport,

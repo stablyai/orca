@@ -8,7 +8,7 @@ import type { AgentSessionConversationView } from '../../../shared/agent-session
 import type { AgentSessionModelCatalogResult } from '../../../shared/agent-session/agent-session-wire'
 import { agentModelCatalogResultFromEntry } from './agent-model-catalog-entry'
 import { agentModelCatalogDefaultFollowsAccount } from './agent-model-catalog-workspace'
-import { publishedAgentModels } from './agent-model-catalog-published'
+import { publishedAgentModels } from '../../claude/model-catalog/claude-published-models'
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
   AgentModelCatalogReadParams,

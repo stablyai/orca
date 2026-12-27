@@ -9,7 +9,7 @@ import {
   type AgentModelCatalogEntry,
   type AgentModelCatalogListing
 } from './agent-model-catalog-entry'
-import type { AgentModelListingProof } from './agent-model-catalog-published'
+import type { AgentModelListingProof } from '../../claude/model-catalog/claude-published-models'
 import { serializedAgentModelCatalogListing } from './agent-model-catalog-listing-key'
 import { configuredDeclarationModels } from './agent-model-catalog-models'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'

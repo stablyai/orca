@@ -17,8 +17,8 @@ import {
   claudeAccountAuthOverridden,
   claudeStartupAccountOverridden
 } from '../structured/startup/claude-external-auth'
-import { asPlainRecord } from '../../../shared/validation/plain-record'
-import { isValidAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
+import { asPlainRecord } from '#shared/validation/plain-record'
+import { isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { listedModels } from '../structured/launch/claude-structured-model-catalog'
 import { readClaudeCatalogObservation } from './claude-model-catalog-observation'
 import { readClaudeControlResponses } from '../sdk-transport/claude-control-responses'

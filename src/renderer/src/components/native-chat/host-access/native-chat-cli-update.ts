@@ -9,8 +9,8 @@ import {
   agentCliManualUpdate,
   isAgentCliUpdateAgent
 } from '../../../../../shared/agent-launch/installation/agent-cli-update'
-import { compareAppVersions } from '../../../../../shared/app-lifecycle/identity/app-version'
-import type { AgentSessionModelVersionFloors } from '../../../../../shared/agent-session/agent-session-model-catalog-wire'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import type { AgentSessionModelVersionFloors } from '#shared/agent-session/agent-session-model-catalog-wire'
 import type { SessionOptionsCliUpdate } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatHostSetup } from './native-chat-host-setup'
