@@ -62,6 +62,8 @@ export function renderClaudeAccountRow(
   const reading = account.needsSignIn
     ? null
     : getObservedAccountUsage(claudeAccountUsage, { accountId: account.id, ...accountRuntimeView })
+  const unreadAccountId =
+    !isRemoteAccountScope && accountRuntimeView.runtime === 'host' ? account.id : undefined
   const plan = getObservedAccountPlan(claudeAccountUsage, account.id, accountRuntimeView)
   const copy = claudeAccountRowCopy({
     account,
@@ -154,7 +156,7 @@ export function renderClaudeAccountRow(
           ) : needsSignIn ? (
             <div>{t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')}</div>
           ) : (
-            <AccountUsageDetails limits={reading} />
+            <AccountUsageDetails limits={reading} unreadAccountId={unreadAccountId} />
           )}
         </>
       }
@@ -166,11 +168,7 @@ export function renderClaudeAccountRow(
             isRefreshing={usageActions?.refreshingClaude === true}
             onRefresh={usageActions?.refreshClaude}
             refreshDisabled={accountRuntimeUnavailable}
-            unreadAccountId={
-              !isRemoteAccountScope && accountRuntimeView.runtime === 'host'
-                ? account.id
-                : undefined
-            }
+            unreadAccountId={unreadAccountId}
             t={t}
           />
         )
