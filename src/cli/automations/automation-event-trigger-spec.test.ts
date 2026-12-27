@@ -85,8 +85,6 @@ describe('--on trigger specs', () => {
     ['slack.message subject="   "', 'needs one value for subject='],
     ['gmail.new_email from=,', 'needs from= to list addresses or domains'],
     ['gmail.new_email to=,', 'needs to= to list addresses'],
-    ['gmail.new_email from="Sam <sam@acme.com>"', 'from= takes addresses or domains'],
-    ['gmail.new_email from=*@acme.com', 'from= takes addresses or domains'],
     ['webhook.call in=C0123', 'Unknown filter "in="'],
     ['webhook.call where="body.action ~ x"', 'where= takes "<path> <op> <value>"'],
     ['webhook.call where="body.draft exists false"', 'where="body.draft exists" takes no value'],

@@ -38,10 +38,6 @@ function valuesOf<Key extends string>(
   return values
 }
 
-const ADDRESS = /^(?!\*@)[^\s@<>]+@[^\s@<>"*]+$/
-// A bare ending such as `edu` is a domain too: it matches every sender under it.
-const DOMAIN = /^@?[^\s@<>"*.]+(?:\.[^\s@<>"*.]+)*$/
-
 function listOf(spec: string, key: 'from' | 'to', raw: string | undefined): string[] | undefined {
   if (raw === undefined) {
     return undefined
@@ -54,13 +50,6 @@ function listOf(spec: string, key: 'from' | 'to', raw: string | undefined): stri
   if (!list.length) {
     const noun = key === 'from' ? 'addresses or domains' : 'addresses'
     throw invalid(`--on "${spec}" needs ${key}= to list ${noun}, separated by commas.`)
-  }
-  // Anything else (a display name, a wildcard) matches no mail, so the rule would never fire.
-  const unusable = list.find((entry) => !ADDRESS.test(entry) && !DOMAIN.test(entry))
-  if (unusable !== undefined) {
-    throw invalid(
-      `--on "${spec}": ${key}= takes addresses or domains, such as sam@acme.com or acme.com, not "${unusable}".`
-    )
   }
   return [...new Set(list)].sort()
 }
