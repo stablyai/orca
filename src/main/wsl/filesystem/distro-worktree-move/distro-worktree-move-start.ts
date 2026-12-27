@@ -11,10 +11,7 @@ import type {
   DistroWorktreeMoveResult,
   MovedDistroWorktreeOutcome
 } from '#shared/wsl-move/distro-worktree-move-types'
-import type {
-  WslDriveProjectBlocker,
-  WslDriveProjectPreview
-} from '#shared/wsl-move/wsl-drive-project-types'
+import type { WslDriveProjectPreview } from '#shared/wsl-move/wsl-drive-project-types'
 import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { WslMoveTerminalScope } from '../../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -24,6 +21,7 @@ import {
   type MovingDistroWorktree
 } from './distro-worktree-move-journal'
 import { checkDistroWorktrees, type DistroWorktreeMovePlanDeps } from './distro-worktree-move-plan'
+import type { DistroMoveDriveLinks } from './distro-worktree-drive-links'
 import { rekeyDistroWorktrees } from './distro-worktree-move-rekey'
 import { runDistroWorktreeMove, type ConfirmedDistroWorktrees } from './distro-worktree-move-run'
 import { findResumableAgents, foldersOfWorkspaces } from './distro-worktree-saved-state'
@@ -34,6 +32,8 @@ export type DistroWorktreeMoveStartDeps = {
   plan: DistroWorktreeMovePlanDeps
   /** What keeps the project from switching to Git for Windows. */
   previewProject: (projectId: string) => Promise<WslDriveProjectPreview>
+  /** The worktrees on the drive, which switch to Git for Windows along with the project. */
+  planDriveLinks: (projectId: string, moving: ReadonlySet<string>) => Promise<DistroMoveDriveLinks>
   /** Gives WSL Git the line endings Git for Windows uses; only when the user asked for it. */
   alignLineEndings: (projectId: string) => Promise<unknown>
   /** A drive path as the distro names it. */
@@ -107,16 +107,24 @@ async function checkSleepAndMove(
     return { outcome: 'changed', worktrees: checks.worktrees.map((row) => row.check) }
   }
   const moving = new Set(worktrees.map(({ oldPath }) => oldPath))
-  const blockers = blockersWithout(await deps.previewProject(projectId), moving)
+  const blockers = (await deps.previewProject(projectId)).blockers.filter(
+    // Its worktrees are looked at below; and it may be on Git for Windows already.
+    ({ kind }) => kind !== 'wsl-authored-worktrees' && kind !== 'not-wsl-runtime'
+  )
   if (blockers.length > 0) {
     return { outcome: 'project-blocked', blockers }
+  }
+  const drive = await deps.planDriveLinks(projectId, moving)
+  if (drive.blocked.length > 0) {
+    return { outcome: 'drive-worktrees-blocked', records: drive.blocked }
   }
   const confirmed: ConfirmedDistroWorktrees = {
     profileId,
     projectId,
     distro,
     worktrees,
-    stayed: checks.recordedPaths.filter((path) => !moving.has(path))
+    stayed: checks.recordedPaths.filter((path) => !moving.has(path)),
+    ...(drive.links.length > 0 && { driveLinks: drive.links })
   }
   // Before the terminals sleep, and again after, on what Sleep saved.
   const saved = await deps.readProfileState()
@@ -190,21 +198,6 @@ async function checkSleepAndMove(
   }
   deps.restart()
   return { outcome: 'restarting' }
-}
-
-/** What else keeps Git for Windows from taking the project over. */
-function blockersWithout(
-  { blockers }: WslDriveProjectPreview,
-  moving: ReadonlySet<string>
-): WslDriveProjectBlocker[] {
-  return blockers.flatMap((blocker): WslDriveProjectBlocker[] => {
-    if (blocker.kind === 'wsl-authored-worktrees') {
-      const paths = blocker.paths.filter((path) => !moving.has(path))
-      return paths.length > 0 ? [{ ...blocker, paths }] : []
-    }
-    // It may be on Git for Windows already.
-    return blocker.kind === 'not-wsl-runtime' ? [] : [blocker]
-  })
 }
 
 /** The workspaces that move, or why their saved state can't follow. */
