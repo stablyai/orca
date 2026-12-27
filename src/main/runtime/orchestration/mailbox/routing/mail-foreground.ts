@@ -183,10 +183,14 @@ export class MailForeground {
     }
     const rootPid = await readLocalPtyRootPid(this.host.getPtyController(), ptyId, incarnationId)
     const rows = rootPid && (await readTerminalProcessRows(rootPid))
-    const now = this.readHookOwner(ptyId)
-    return (
+    const held =
       !!rows &&
       claudeHoldsTerminal(rows, rootPid, owner.process.pid) &&
+      // Again: another program may have got its number before the rows were read.
+      (await this.hooks.checkPresence(owner.paneKey)) === 'live'
+    const now = this.readHookOwner(ptyId)
+    return (
+      held &&
       this.host.getPty(ptyId)?.incarnationId === incarnationId &&
       now?.paneKey === owner.paneKey &&
       now.agent === 'claude' &&

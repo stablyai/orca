@@ -1,3 +1,4 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { LazyRuntimeTerminalAgentPresence } from '../../construction/lazy-runtime-terminal-io'
 import { resolveStructuredWorkerAuthority } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { windowStatusReplicaPool } from '../../session-graph/window-status-replica-pool'
@@ -100,7 +101,9 @@ export function createPaneAgentStatusReaders(
       ptyHost.ptyController?.confirmForegroundProcess?.(ptyId) ?? null,
     shellProvenInFront: async (ptyId) =>
       (await launchedAgentForegrounds.readLaunchedAgentForeground(ptyId, null)) === 'shell',
-    hookedClaudeInFront: (ptyId) => mail().mailForeground.isHookedClaudeInFront(ptyId),
+    // A failed or stuck read is a no, so the caller goes on as without it.
+    hookedClaudeInFront: (ptyId) =>
+      withTimeout(mail().mailForeground.isHookedClaudeInFront(ptyId), 1_000, false),
     getTitleDisplayClear
   })
 

@@ -47,13 +47,13 @@ vi.mock('electron', () => ({
   webContents: { fromId: vi.fn(() => null) }
 }))
 
-const processTable = vi.hoisted((): { rows: ProcessTableRow[]; onRead?: () => void } => ({
+const processTable = vi.hoisted((): { rows: ProcessTableRow[]; onRead?: () => unknown } => ({
   rows: []
 }))
 vi.mock('../../../../pty/process-retirement/terminal-process-rows', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   readTerminalProcessRows: async (rootPid: number) => {
-    processTable.onRead?.()
+    await processTable.onRead?.()
     const root = processTable.rows.find((row) => row.pid === rootPid)
     return root ? processTable.rows.filter((row) => row.tty === root.tty) : null
   }
@@ -375,6 +375,7 @@ type HookedPane = Awaited<ReturnType<typeof hookedClaudePane>>
 describe.skipIf(process.platform === 'win32')('a Claude whose command line hides its name', () => {
   afterEach(() => {
     processTable.onRead = undefined
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
@@ -502,7 +503,14 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
     ['the terminal was replaced', ({ bind }) => bind('next-incarnation')],
     ['another Claude took its number', ({ hook }) => (hook.process.startTime = LATER)],
     ['another agent took its place', ({ hook }) => (hook.agentType = 'codex')],
-    ['its hook record is gone', ({ hook }) => (hook.reported = false)]
+    ['its hook record is gone', ({ hook }) => (hook.reported = false)],
+    [
+      'it dies and vim gets its number',
+      () => {
+        const vim = { pid: CLAUDE_PID, startTime: LATER, command: 'vim notes.md' }
+        processTable.rows = paneProcesses(CLAUDE_PID, [vim])
+      }
+    ]
   ])('types no task when, while Orca reads the processes, %s', async (_case, change) => {
     const pane = await hookedClaudePane()
     processTable.rows = paneProcesses(CLAUDE_PID, [running])
@@ -512,6 +520,41 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
     expect(pane.write).not.toHaveBeenCalled()
     pane.db.close()
   })
+
+  const failures: [string, () => Promise<never>][] = [
+    ['fails', () => Promise.reject(new Error('unreadable'))],
+    ['hangs', () => new Promise<never>(() => {})]
+  ]
+  const reads = ['the live check', 'the terminal lookup', 'the process list'] as const
+  it.each(failures.flatMap(([how, read]) => reads.map((name) => [name, how, read] as const)))(
+    'when %s %s, it answers no within a second and still waits for a wrapper to start its agent',
+    async (name, _how, read) => {
+      const pane = await hookedClaudePane()
+      processTable.rows = paneProcesses(CLAUDE_PID, [running])
+      await pane.print('\x1b]0;Login page\x07')
+      const { agents, host, ptyHost } = pane.runtime.parts
+      if (name === 'the live check') {
+        vi.spyOn(host.inputs, 'checkHookAgentPresence', 'get').mockReturnValue(read)
+      } else if (name === 'the terminal lookup') {
+        vi.spyOn(ptyHost.ptyController!, 'listProcesses').mockImplementation(read)
+      } else {
+        processTable.onRead = read
+      }
+      vi.useFakeTimers()
+      const plain = agents.isTerminalRunningAgent(SECOND_TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(await Promise.race([plain, 'still waiting'])).toBe(false)
+
+      vi.spyOn(ptyHost.ptyController!, 'getForegroundProcess')
+        .mockResolvedValueOnce('node')
+        .mockResolvedValue('claude')
+      const wrapped = agents.isTerminalRunningAgent(SECOND_TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(1_500)
+      expect(await Promise.race([wrapped, 'still waiting'])).toBe(true)
+      vi.useRealTimers()
+      pane.db.close()
+    }
+  )
 
   it('takes no task on a version file name alone, without a hook record', async () => {
     const pane = await hookedClaudePane()
