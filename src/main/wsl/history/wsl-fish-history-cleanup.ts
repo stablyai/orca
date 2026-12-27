@@ -9,7 +9,7 @@ export type WslFishHistoryCleanupOutcome = 'deleted' | 'skipped' | 'distro-stopp
 const cleanupsInFlight = new Map<string, Promise<WslFishHistoryCleanupOutcome>>()
 
 /** The deletion this cleanup belongs to: a workspace recreated at the same path has the same session. */
-export type WslFishHistoryDeletion = { deletedAtMs: number; recreated: () => boolean }
+export type WslFishHistoryDeletion = { deletedAtMs: number; recreated: () => Promise<boolean> }
 
 /** Resolve data home inside the distro, rejecting relative XDG_DATA_HOME as fish does. */
 function fishCleanupScript(session: string, deletedAtMs: number): string {
@@ -58,7 +58,7 @@ async function runCleanup(
   run: typeof runWslProcess,
   isRunning: (distro: string) => Promise<boolean>
 ): Promise<WslFishHistoryCleanupOutcome> {
-  if (deletion.recreated()) {
+  if (await deletion.recreated()) {
     return 'skipped'
   }
   if (!(await isRunning(distro))) {
@@ -74,9 +74,9 @@ async function runCleanup(
     // Asked last, so a terminal opened during the probe still counts.
     canStart: async () =>
       (await isWslDistroRunning(distro, { startedAfter: performance.now() })) &&
-      !deletion.recreated()
+      !(await deletion.recreated())
   })
-  if (result.code === null && deletion.recreated()) {
+  if (result.code === null && (await deletion.recreated())) {
     return 'skipped'
   }
   // Every WSL terminal gets a record, so most distros have no fish; only the login PATH can prove that.

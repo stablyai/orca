@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
-import { existsSync, lstatSync, mkdirSync, renameSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { existsSync, mkdirSync, renameSync } from 'node:fs'
+import { lstat, readdir } from 'node:fs/promises'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { deleteFishHistoryFile, resolveFishHistoryDir } from './fish-history-session'
 import { readHistoryMeta, readHistoryMetaAsync } from './terminal-history'
@@ -177,13 +177,11 @@ function fishDeletionOf(tombstone: string): WslFishHistoryDeletion {
   return { deletedAtMs: Number(deletedAt), recreated: () => mayExist(liveDir) }
 }
 
-function mayExist(path: string): boolean {
-  try {
-    lstatSync(path)
-    return true
-  } catch (err) {
-    return !isDefinitiveAbsence(err)
-  }
+async function mayExist(path: string): Promise<boolean> {
+  return lstat(path).then(
+    () => true,
+    (err: unknown) => !isDefinitiveAbsence(err)
+  )
 }
 
 async function removeHistoryTreeExceptMeta(dir: string): Promise<void> {
