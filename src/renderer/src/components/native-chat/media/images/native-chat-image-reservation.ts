@@ -1,3 +1,4 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getLocalImageCacheKey } from '@/components/editor/document-images/useLocalImageSrc'
 import { isGitHubUserAttachmentUrl } from '@/components/comment-markdown/comment-markdown-github-attachment-media'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
@@ -84,4 +85,17 @@ export function forgetImageReservation(key: string): void {
 }
 
 /** Shared by the image and its spacer, so both get the same size. */
-export const NATIVE_CHAT_IMAGE_SIZE_CLASS = 'max-h-96 max-w-full object-contain'
+export function useNativeChatMarkdownImageSize(): string {
+  const size = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatAppearance?.imagePreviewSize
+  )
+  if (size === 'medium') {
+    return 'max-h-40 max-w-[min(100%,15rem)] object-contain'
+  }
+  if (size === 'large') {
+    return 'max-h-80 max-w-[min(100%,30rem)] object-contain'
+  }
+  // The original Markdown layout is already uncropped.
+  return 'max-h-96 max-w-full object-contain'
+}
