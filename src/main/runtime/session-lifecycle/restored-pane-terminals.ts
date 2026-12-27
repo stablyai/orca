@@ -1,7 +1,4 @@
 import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { armRuntimeCodexAccountRestart } from '../../pty/host-env/codex-restart-runtime'
-import { OBSERVED_EXIT_RECORD_WAIT_MS } from '../../ipc/pty/runtime/kill'
 import type {
   RestoredPane,
   RestoredPaneStartPlan,
@@ -17,32 +14,14 @@ import type { RestoredPanesDeps } from './restored-panes-contract'
 export class RestoredPaneTerminals {
   constructor(private readonly deps: RestoredPanesDeps) {}
 
-  /** A Restart's Codex replacement waits (bounded) for the stopped Codex's exit, then resumes on the
-   *  selected account, as a window's replacing spawn does after its awaited stop. */
-  async start(
+  start(
     pane: RestoredPane,
     plan: RestoredPaneStartPlan,
-    { replacesPtyId, ...trigger }: RestoredPaneTrigger
+    trigger: RestoredPaneTrigger
   ): Promise<StartedPty> {
-    const { window, records, ptyHost } = this.deps
-    // Codex's writer lock is per CODEX_HOME: only a certified exit lets it resume in another home.
-    const exited =
-      replacesPtyId !== undefined &&
-      (await ptyHost.waitForPtyExitRecord(replacesPtyId, OBSERVED_EXIT_RECORD_WAIT_MS)) &&
-      ptyHost.getPtyLivenessVerdict(replacesPtyId)?.status === 'exited'
-    const releaseAccountRestart =
-      replacesPtyId !== undefined
-        ? armRuntimeCodexAccountRestart(makePaneKey(pane.tabId, pane.leafId), {
-            resumeOnSelectedAccount: exited
-          })
-        : undefined
-    try {
-      return await startPaneBehindLaunch({ window, records }, pane, trigger, () =>
-        this.materialize(pane, plan, trigger)
-      )
-    } finally {
-      releaseAccountRestart?.()
-    }
+    return startPaneBehindLaunch(this.deps, pane, trigger, () =>
+      this.materialize(pane, plan, trigger)
+    )
   }
 
   private async materialize(

@@ -93,6 +93,11 @@ function codexSpawnDeps(settings: GlobalSettings, homeA: string, homeB: string) 
   const selected = () => (settings.activeCodexManagedAccountId === 'acc-a' ? homeA : homeB)
   const { prepareCodexSessionResumeForLaunch } = createCodexSessionResumeLaunchPreparation({
     getSettings: () => settings,
+    advanceBlockedSelection: async () => {
+      settings.activeCodexManagedAccountId = 'acc-b'
+      settings.activeCodexManagedAccountIdsByRuntime = { host: 'acc-b', wsl: {} }
+      return true
+    },
     getRuntimeHome: () => ({
       getHostCodexHomePathsForSessionDiscovery: () => [homeA, homeB],
       getRetainedHostCodexHookHomePaths: () => [homeA],
@@ -402,6 +407,7 @@ async function runningCodexPane(
     launches: () => launches,
     killed,
     stoppedAndWaited,
+    settings,
     selectA: () => {
       settings.activeCodexManagedAccountId = 'acc-a'
       settings.activeCodexManagedAccountIdsByRuntime = { host: 'acc-a', wsl: {} }
@@ -413,6 +419,9 @@ async function runningCodexPane(
       runtime.parts.layout.splitWorkspaces.applyClient(restartCommand, undefined, undefined)
   }
 }
+
+const switchingPane = (automaticAccountSwitching: boolean, state: 'done' | 'working' = 'done') =>
+  runningCodexPane(true, 'codex', { move: { automaticAccountSwitching, state } })
 
 describe('main restarting a Codex pane after a manual account switch', () => {
   describe.skipIf(realPlatform === 'win32')('daemon shutdown', () => {
@@ -464,7 +473,7 @@ describe('main restarting a Codex pane after a manual account switch', () => {
 
   it.each(['linux', 'darwin'])('falls back only before the stop on %s', async (platform) => {
     Object.defineProperty(process, 'platform', { configurable: true, value: platform })
-    const env = await runningCodexPane(true, 'codex', { move: { automaticAccountSwitching: true } })
+    const env = await switchingPane(true)
     const controller = env.runtime.parts.ptyHost.ptyController!
     controller.stopAndWait = async () => false
     expect(await env.applyRestart()).toMatchObject({ ok: false })
@@ -474,7 +483,29 @@ describe('main restarting a Codex pane after a manual account switch', () => {
     expect(replies).toMatchObject([{ ok: true }, { ok: true }])
     expect(env.killed).toEqual([OLD_PTY])
     expect(env.launches()).toBe(1)
+    expect(env.spawned.codexHome).toBe(env.homeB)
+    expect(env.spawned.command).toContain(THREAD_ID)
+  })
+
+  const posix = it.skipIf(realPlatform === 'win32')
+  posix('uses ordinary restart when reading screen history fails', async () => {
+    const env = await switchingPane(false)
+    vi.spyOn(env.runtime.parts.screens, 'captureAgentRestartHistorySeed').mockRejectedValue(
+      new Error('read failed')
+    )
+    expect(await env.applyRestart()).toMatchObject({ ok: true })
+    expect(env.killed).toEqual([OLD_PTY])
     expect(env.spawned.codexHome).toBe(env.homeA)
+    expect(env.spawned.command).toContain(THREAD_ID)
+  })
+
+  posix('advances an exhausted account on ordinary restart with automatic switching', async () => {
+    const env = await switchingPane(true)
+    env.selectA()
+    env.settings.accountCooldowns = { codex: { 'acc-a': Date.now() + 60_000 } }
+    await env.applyRestart()
+    expect(env.killed).toEqual([OLD_PTY])
+    expect(env.spawned.codexHome).toBe(env.homeB)
     expect(env.spawned.command).toContain(THREAD_ID)
   })
 
@@ -508,12 +539,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
     Object.defineProperty(process, 'platform', { configurable: true, value: 'win32' })
   })
 
-  const windowsCodexPane = (
-    automaticAccountSwitching: boolean,
-    state: 'done' | 'working' = 'done'
-  ) => runningCodexPane(true, 'codex', { move: { automaticAccountSwitching, state } })
-
-  const moveAutomatically = (env: Awaited<ReturnType<typeof windowsCodexPane>>) =>
+  const moveAutomatically = (env: Awaited<ReturnType<typeof switchingPane>>) =>
     env.runtime.parts.restarts.restartAgentPaneInPlace(OLD_PTY, {
       agent: 'codex',
       providerSession: env.saved().providerSession,
@@ -528,7 +554,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
   it.each([false, true])(
     'shares one move after writer exit with automatic switching %s',
     async (automatic) => {
-      const env = await windowsCodexPane(automatic, 'working')
+      const env = await switchingPane(automatic, 'working')
       const telemetry = events()
       const { resume, stops, layout } = env.runtime.parts
       const prior = resume.agentSessionResumeClaims.claim(
@@ -586,7 +612,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
   it.each(['stale', 'changed conversation', 'idle', 'automatic'])(
     'keeps the terminal for both presses on %s refusal',
     async (reason) => {
-      const env = await windowsCodexPane(false)
+      const env = await switchingPane(false)
       const telemetry = events()
       vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockImplementation(async () => {
         if (reason === 'changed conversation') {
@@ -621,7 +647,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
   it.each([false, true])(
     'reports the previous account after stop, joining automatic move %s',
     async (joining) => {
-      const env = await windowsCodexPane(false)
+      const env = await switchingPane(false)
       const telemetry = events()
       vi.spyOn(writerLocks, 'startCodexThreadLockProbe').mockResolvedValue({ answer: 'held' })
       const move = joining && moveAutomatically(env)
@@ -642,7 +668,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
   )
 
   it('leaves the owner running when the account lookup stalls', async () => {
-    const env = await windowsCodexPane(false)
+    const env = await switchingPane(false)
     vi.useFakeTimers()
     vi.spyOn(codexRestartRuntime, 'readCodexRestartOwner').mockReturnValue(new Promise(() => {}))
     const reply = env.applyRestart()
@@ -656,7 +682,7 @@ describe('Windows Codex account-switch Restart through layout.apply', () => {
     ['darwin', 'claude'],
     ['win32', 'claude']
   ] as const)('allows the usual layout stop during %s %s preflight', async (platform, agent) => {
-    const env = await windowsCodexPane(false)
+    const env = await switchingPane(false)
     Object.defineProperty(process, 'platform', { value: platform })
     const move = env.runtime.parts.restarts.restartAgentPaneInPlace(
       OLD_PTY,

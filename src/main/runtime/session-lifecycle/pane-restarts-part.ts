@@ -166,8 +166,7 @@ export class PaneRestartsPart implements PaneRestarts {
       !ptyHost.isPtyStopRequested(ptyId) &&
       restoredPanes.isRestoredPaneBoundTo(ref, ptyId)
     if (process.platform !== 'win32') {
-      const attempted = result.reason === 'stop_failed' || result.reason === 'create_failed'
-      if (reservation && kept && !attempted) {
+      if (reservation && kept && result.reason !== 'stop_failed') {
         return (reservation.fallback ??= ordinary())
       }
       return { ok: false, code: 'pane_already_bound' }
