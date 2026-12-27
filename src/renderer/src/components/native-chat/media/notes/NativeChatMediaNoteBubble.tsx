@@ -1,0 +1,155 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { Check, Trash2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useTranslate } from '@/i18n/use-translate'
+import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import {
+  nativeChatNoteBubblePlace,
+  type NativeChatMediaView
+} from './native-chat-media-note-bubble-place'
+import { NATIVE_CHAT_NOTE_TEXT_MAX, type NativeChatMediaNote } from './native-chat-media-notes'
+import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
+
+/** The note shows its length from here on. */
+const NOTE_TEXT_WARN = NATIVE_CHAT_NOTE_TEXT_MAX - 200
+
+/** The open note, typed right beside its number. It lies over the viewport, not in it, so its keys
+ *  and clicks never pan, zoom or pin. */
+export function NativeChatMediaNoteBubble({
+  editor,
+  note,
+  view,
+  viewport,
+  toolbar,
+  onClosed
+}: {
+  editor: NativeChatNotesEditor
+  note: NativeChatMediaNote
+  view: NativeChatMediaView | null
+  viewport: { width: number; height: number }
+  /** How much of the bottom the toolbar covers. */
+  toolbar: number
+  /** Focus goes back to the media once the note closes. */
+  onClosed: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const adding = editor.pending?.id === note.id
+  const bubble = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const side = useRef<string | undefined>(undefined)
+  // Sized by its text, then placed, before it paints; written straight to the element, so typing
+  // renders nothing twice.
+  useLayoutEffect(() => {
+    const box = bubble.current
+    if (!box) {
+      return
+    }
+    const place = nativeChatNoteBubblePlace({
+      mark: note.mark,
+      view,
+      viewport,
+      bubble: { width: box.offsetWidth, height: box.offsetHeight },
+      toolbar,
+      side: side.current
+    })
+    side.current = place.side
+    box.style.left = `${place.left}px`
+    box.style.top = `${place.top}px`
+  })
+  useEffect(() => {
+    const text = field.current
+    if (text) {
+      text.focus({ preventScroll: true })
+      text.setSelectionRange(text.value.length, text.value.length)
+    }
+  }, [])
+  const canSave = editor.draftText.trim() !== ''
+  const save = (): void => {
+    if (canSave && editor.commit()) {
+      onClosed()
+    }
+  }
+  // Undo brings the note back, with its words as they were typed.
+  const discard = (): void => {
+    if (adding) {
+      editor.discardPending()
+    } else {
+      editor.remove(note.id)
+    }
+    onClosed()
+  }
+  const { number } = note
+  const discardLabel = adding
+    ? t('components.native-chat.notes.discardNew', 'Discard note {{number}}', { number })
+    : t('components.native-chat.notes.removeNote', 'Remove note {{number}}', { number })
+  const heading = adding
+    ? t('components.native-chat.notes.newNote', 'New note')
+    : t('components.native-chat.notes.noteNumber', 'Note {{number}}', { number })
+  return (
+    <div
+      ref={bubble}
+      role="group"
+      aria-label={heading}
+      className="absolute z-30 flex w-[260px] max-w-[calc(100%-1.5rem)] flex-wrap items-end justify-end gap-1.5 rounded-xl border border-media-paper-border bg-media-paper p-2 text-media-paper-foreground shadow-floating"
+    >
+      <textarea
+        ref={field}
+        dir="auto"
+        rows={1}
+        value={editor.draftText}
+        // While Close makes the marked image from the notes, they can't change.
+        readOnly={editor.locked}
+        aria-label={heading}
+        placeholder={t('components.native-chat.notes.placeholder', 'Add a note')}
+        maxLength={NATIVE_CHAT_NOTE_TEXT_MAX}
+        onChange={(event) => editor.setDraftText(event.target.value)}
+        onKeyDown={(event) => {
+          if (
+            event.key === 'Enter' &&
+            !isImeCompositionKeyDown(event) &&
+            !event.shiftKey &&
+            !event.metaKey &&
+            !event.ctrlKey
+          ) {
+            event.preventDefault()
+            save()
+          }
+        }}
+        // As wide as its text, so the buttons sit beside one short line and wrap below a longer
+        // one. The half line at the end shows there is more to scroll to.
+        className="scrollbar-sleek max-h-[8.5lh] min-h-[1lh] min-w-24 max-w-full flex-auto resize-none overflow-y-auto bg-transparent px-0.5 text-sm leading-5 wrap-anywhere outline-none field-sizing-content placeholder:text-media-paper-muted"
+      />
+      {/* Near the limit, how much room is left, so text that stops going in isn't a surprise. */}
+      {editor.draftText.length >= NOTE_TEXT_WARN ? (
+        <span className="mr-auto self-center text-xs text-media-paper-muted tabular-nums">
+          {editor.draftText.length} / {NATIVE_CHAT_NOTE_TEXT_MAX}
+        </span>
+      ) : null}
+      {adding && !canSave ? null : (
+        <Button
+          type="button"
+          variant="media-paper-ghost"
+          size="icon-xs"
+          aria-label={discardLabel}
+          title={discardLabel}
+          onClick={discard}
+        >
+          <Trash2 className="size-3.5" />
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="media-note"
+        size="icon-xs"
+        disabled={!canSave}
+        // Locked while Close makes the marked image: still focusable, so focus isn't dropped.
+        aria-disabled={editor.locked || undefined}
+        aria-label={t('components.native-chat.notes.saveNote', 'Save note')}
+        title={`${t('components.native-chat.notes.save', 'Save')} (↵)`}
+        onClick={save}
+      >
+        <Check className="size-3.5" />
+      </Button>
+    </div>
+  )
+}

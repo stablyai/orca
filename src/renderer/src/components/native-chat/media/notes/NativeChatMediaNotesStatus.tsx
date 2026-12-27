@@ -19,6 +19,16 @@ export function nativeChatNotesStatusShown(
     : editor.canApplyRemovalUndo && (keepRemovalNotice || status !== null)
 }
 
+/** How to start, until there is a note. */
+export function NativeChatMediaNotesHint(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p className="h-6 max-w-full shrink-0 truncate rounded-lg bg-media-surface px-2.5 py-1 text-xs text-media-paper-foreground/85 shadow-floating backdrop-blur-md">
+      {t('components.native-chat.notes.hint', 'Click to pin, drag to box')}
+    </p>
+  )
+}
+
 /** One line by the toolbar, whether or not the notes panel is open: a removed note with Undo, a
  *  limit, or a failure with its ways out. */
 export function NativeChatMediaNotesStatus({
@@ -44,7 +54,7 @@ export function NativeChatMediaNotesStatus({
       id={error ? NATIVE_CHAT_NOTES_ERROR_ID : undefined}
       tabIndex={status?.kind === 'error' ? -1 : undefined}
       className={cn(
-        'pointer-events-auto flex min-h-6 max-w-[min(32rem,100%)] flex-wrap items-center justify-center gap-x-1 rounded-lg bg-media-surface pr-1 pl-2.5 text-xs text-media-paper-foreground shadow-floating backdrop-blur-md outline-none focus-visible:outline-2 focus-visible:outline-media-note',
+        'pointer-events-auto flex min-h-6 shrink-0 max-w-[min(32rem,100%)] flex-wrap items-center justify-center gap-x-1 rounded-lg bg-media-surface pr-1 pl-2.5 text-xs text-media-paper-foreground shadow-floating backdrop-blur-md outline-none focus-visible:outline-2 focus-visible:outline-media-note',
         (error || status?.kind === 'frame-limit') && 'text-destructive'
       )}
     >

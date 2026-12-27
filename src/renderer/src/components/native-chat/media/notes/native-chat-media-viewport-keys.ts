@@ -109,12 +109,13 @@ export function handleNativeChatMediaViewportKey(
 }
 
 /** Dialog-level Escape unwind: a question (Clear's, Discard's) → open note (its words are kept) →
- *  annotate mode → close viewer. */
+ *  notes list → annotate mode → close viewer. */
 export function handleNativeChatMediaEscape(
   event: KeyboardEvent,
   {
     editor,
     annotating,
+    hideList,
     focusMedia,
     finishAnnotating,
     close
@@ -130,6 +131,8 @@ export function handleNativeChatMediaEscape(
       | 'keepDraft'
     >
     annotating: boolean
+    /** Null while the notes list isn't open. */
+    hideList: (() => void) | null
     focusMedia: () => void
     finishAnnotating: () => void
     close: () => void
@@ -142,6 +145,9 @@ export function handleNativeChatMediaEscape(
     editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {
     editor.keepDraft()
+    focusMedia()
+  } else if (hideList) {
+    hideList()
     focusMedia()
   } else if (annotating) {
     finishAnnotating()
