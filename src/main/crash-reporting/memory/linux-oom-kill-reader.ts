@@ -66,15 +66,6 @@ let fileReader: AsyncFileReader = readRawFileFromDisk
 let counterPlatform: NodeJS.Platform = process.platform
 let cachedDaemon: { pid: number; cgroupPath: string } | null = null
 
-export function setLinuxOomKillFileReaderForTest(
-  reader: AsyncFileReader | null,
-  platform: NodeJS.Platform = process.platform
-): void {
-  fileReader = reader ?? readRawFileFromDisk
-  counterPlatform = platform
-  cachedDaemon = null
-}
-
 async function readPseudoFileResult(filePath: string): Promise<FileReadResult> {
   try {
     const content = await fileReader(filePath)

@@ -97,6 +97,7 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
       cwd: z.string().nullable(),
       branch: z.string().nullable(),
       updatedAt: z.string().nullable(),
+      subagentSource: z.enum(['orca', 'codex']).optional(),
       messageCount: z.number().int().nonnegative(),
       score: z.number(),
       source: AiVaultSearchSourceSchema,
@@ -104,7 +105,11 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
       resumeCommand: z.string().optional(),
       /** The native chat owning this transcript, from the indexing host; older hosts omit it. */
       structuredSession: z
-        .object({ sessionId: z.string().min(1).max(512), workspaceId: z.string().min(1).max(512) })
+        .object({
+          sessionId: z.string().min(1).max(512),
+          workspaceId: z.string().min(1).max(512),
+          agent: z.string().optional().catch(undefined)
+        })
         .optional()
     })
     .refine((hit) => hit.source.presence === 'present' || hit.resumeCommand === undefined, {

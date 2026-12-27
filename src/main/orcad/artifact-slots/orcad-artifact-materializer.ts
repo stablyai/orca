@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { chmod, copyFile, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { access, chmod, copyFile, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
@@ -71,7 +71,7 @@ export async function materializeOrcadArtifact(
   options: MaterializeOptions = {}
 ): Promise<string> {
   options.signal?.throwIfAborted()
-  const templateDir = options.templateDir ?? resolveOrcadTemplateDir()
+  const templateDir = options.templateDir ?? (await resolveOrcadTemplateDir())
   const cacheRoot =
     options.cacheRoot ?? join(getAppEnvironment().getPath('userData'), 'orcad-artifacts')
   const trustVerificationRecord = options.trustVerificationRecord === true
@@ -288,12 +288,17 @@ export function hasOrcadTemplate(): boolean {
   return getOrcadTemplateCandidates().some((candidate) => existsSync(candidate))
 }
 
-function resolveOrcadTemplateDir(): string {
-  const found = getOrcadTemplateCandidates().find((candidate) => existsSync(candidate))
-  if (!found) {
-    throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
+async function resolveOrcadTemplateDir(): Promise<string> {
+  for (const candidate of getOrcadTemplateCandidates()) {
+    const exists = await access(candidate).then(
+      () => true,
+      () => false
+    )
+    if (exists) {
+      return candidate
+    }
   }
-  return found
+  throw new OrcadArtifactsUnavailableError('The packaged orcad deployment template is missing')
 }
 
 export function resetOrcadArtifactMaterializationsForTests(): void {

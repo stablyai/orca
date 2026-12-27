@@ -30,11 +30,6 @@ function restoreCancellationRetirementFences(): void {
   }
 }
 
-export function resetStructuredAgentLaunchCancellationForTests(): void {
-  cancellationRetirementBySessionId.clear()
-  authoritativeInventorySequence = 0
-}
-
 /** Captured when an inventory request starts so a cancellation can reject older replies. */
 export function beginStructuredAgentSessionAuthoritativeInventory(): number {
   restoreCancellationRetirementFences()
@@ -42,7 +37,7 @@ export function beginStructuredAgentSessionAuthoritativeInventory(): number {
   return authoritativeInventorySequence
 }
 
-export function claimStructuredAgentLaunchCancellationCleanups(
+function claimStructuredAgentLaunchCancellationCleanups(
   executionHostId: ExecutionHostId
 ): readonly string[] {
   restoreCancellationRetirementFences()
@@ -57,7 +52,7 @@ export function claimStructuredAgentLaunchCancellationCleanups(
   return claimed
 }
 
-export function settleStructuredAgentLaunchCancellationCleanup(
+function settleStructuredAgentLaunchCancellationCleanup(
   sessionId: string,
   succeeded: boolean
 ): void {

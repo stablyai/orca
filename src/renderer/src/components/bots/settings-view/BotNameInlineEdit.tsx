@@ -8,7 +8,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import { useBlurSaveOnUnmount } from '@/lib/text-input/focus/use-blur-save-on-unmount'
 import { BOT_NAME_MAX_LENGTH, type Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
-import { BOT_EDIT_HINT } from '../bot-edit-hint'
+import { BOT_EDIT_HINT } from '../avatars/bot-edit-hint'
 import { getWorktreeTitleRenameCommit } from '../../sidebar/workspace-card/identity/WorktreeTitleInlineRename'
 
 export function BotNameInlineEdit({

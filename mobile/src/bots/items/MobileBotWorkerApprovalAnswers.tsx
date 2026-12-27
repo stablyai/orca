@@ -12,7 +12,7 @@ import {
 import { Text, View } from 'react-native'
 import { approvalRecordTool } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-tool'
 import { workerApprovalOfferedDecisions } from '../../../../src/shared/orchestration/approvals/worker-approval-payload'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {

@@ -21,23 +21,23 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useBotUpNextUnseen } from '@/lib/bot-up-next-unseen'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { botErrorMessage } from '../../bot-presentation'
+import { botErrorMessage } from '../../core/bot-presentation'
 import {
   botFoldLiveStatus,
   type BotWorkspaceLiveCounts
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
 import { BotAvatar } from '../../avatars/BotAvatar'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
-import { BotActivityAge, BotRowLineView } from '../../BotRowActivityLine'
-import { BotRowMenuFooter, BotRowMenuItems } from '../../BotRowContextMenu'
+import { BotActivityAge, BotRowLineView } from './BotRowActivityLine'
+import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotRowWindowMenuItems } from './BotRowWindowMenuItems'
-import { BotSidebarRow, type BotSidebarRowSelection } from '../../BotSidebarRow'
+import { BotSidebarRow, type BotSidebarRowSelection } from './BotSidebarRow'
 import { revealBotHome } from '../../needs-you/BotHoverNeedsYou'
 import { BotHoverDetails, useBotRowDetails } from './BotHoverDetails'
-import { usageLimitStopBadgeTip } from '../../BotUsageLimitMark'
+import { usageLimitStopBadgeTip } from '../../core/BotUsageLimitMark'
 import { BotUpNextCount } from '../../automations/BotUpNextCount'
 import { setBotPurpose } from '../../create/bot-purpose-cache'
-import { botSidebarEntryKey } from '../../bot-sidebar-entry-keys'
+import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { BotShareMark, useBotShareLine } from '../../sharing/BotShareMark'
 import {
   dialSharedBotHostNow,

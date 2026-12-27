@@ -57,7 +57,9 @@ export function NewWorkspaceComposerAgentSection({
       }),
     [detectedAgentIds, disabledTuiAgents, quickAgent]
   )
-  const pending = agentSurfaceRows?.model.state === 'loading' && pendingAgents.length > 0
+  // A recipe's host does not exist before Create, so it has no rows and stays pending.
+  const pending =
+    (agentSurfaceRows?.model.state ?? 'loading') === 'loading' && pendingAgents.length > 0
   const getPendingEntries = React.useCallback(
     () =>
       agentPickerEntriesFromRows(

@@ -1,7 +1,7 @@
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { structuredMessageSteeringOptionsDiffer } from '../../../shared/agent-session/options/codex-message-compiler'
 import type Database from '../../sqlite/sync-database'
-import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queueBatchCompatibility } from '../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { queuedMessageShowsAsCard as showsCard } from '../../../shared/agent-session/view/structured-agent-session-queued-cards'
@@ -15,6 +15,8 @@ import {
   readJournalDomainQueuePauses
 } from './queued-messages/journal-domain-queue-reads'
 import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { readJournalSqlUsageLimitCut } from './journal-sql-status-cuts'
+import { activeUsageLimitCut } from '../agent-session-wire/recovery/structured-agent-session-usage-limit-disposition'
 import {
   insertJournalDomainQueueRow,
   journalDomainAdmittedPersonal as isPersonalCard,
@@ -27,7 +29,7 @@ import type { JournalWriterOperation, JournalWriterTarget } from './writing/jour
 import type { JournalWriterHostFacts } from './writing/journal-writer-host-facts'
 import { writeJournalDomainQueueReopenMark } from './queued-messages/journal-domain-queue-reopen-mark'
 import { queueSplitHold } from './queued-messages/queued-message-split-hold'
-import { queuePauseHolding } from './queued-messages/queued-message-pause'
+import { pausesAtUsageLimit, queuePauseHolding } from './queued-messages/queued-message-pause'
 import { visibleResumableQueuePause } from './queued-messages/queued-message-pause-visible'
 import { queueBatchRevision } from './queued-messages/queue-batch-revision'
 import {
@@ -129,8 +131,18 @@ export function admitJournalQueueBatch(
     refuseBatch('working')
   }
 
-  // Match the cards covered by the published pause.
-  const paused = visibleResumableQueuePause(pauses, liveCards) !== null
+  // The published pause leaves out a standing limit's own; read only for a card it alone would show.
+  let paused: boolean | undefined
+  const queuePaused = (): boolean => {
+    if (paused === undefined) {
+      const limited =
+        pausesAtUsageLimit(pauses) &&
+        activeUsageLimitCut(work.record, readJournalSqlUsageLimitCut(work.context)) !== null
+      const shown = limited ? pauses.filter((pause) => !pause.usageLimit) : pauses
+      paused = visibleResumableQueuePause(shown, liveCards) !== null
+    }
+    return paused
+  }
   const requested = new Set(batch.messageIds)
   const rows = live.filter(({ card }) => {
     const message = {
@@ -143,8 +155,9 @@ export function admitJournalQueueBatch(
     // Waiting mail is normally drawn in the transcript. If a client shows it as a card,
     // keep that member in the compatibility check so the entire request is refused.
     return (
-      showsCard(message, paused && (isPersonalCard(card) || !!queuePauseHolding(pauses, card))) &&
-      (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId))
+      (!queuedMessageIsWaitingAgentMail(message) || requested.has(card.messageId)) &&
+      (showsCard(message, false) ||
+        ((isPersonalCard(card) || !!queuePauseHolding(pauses, card)) && queuePaused()))
     )
   })
   if (

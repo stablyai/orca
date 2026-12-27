@@ -13,13 +13,14 @@ import {
   LAUNCH_TOKEN,
   PANE_KEY,
   temporaryDirectories,
-  TERMINAL_HANDLE
+  TERMINAL_HANDLE,
+  WORKTREE_ID
 } from './orchestration-mailbox-notification-test-harness'
 
 const PARENT_PANE = '99999999-9999-4999-8999-999999999999:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const FOREIGN_PANE = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb:cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 
-describe('a worker terminal that also coordinates a helper Run', () => {
+describe('Dispatch mail and the terminal that holds its worker', () => {
   afterEach(() => {
     vi.useRealTimers()
     for (const directory of temporaryDirectories.splice(0)) {
@@ -33,12 +34,12 @@ describe('a worker terminal that also coordinates a helper Run', () => {
     assigneePane: string,
     processIncarnation?: string
   ) {
-    const parent = db.createRun({
+    const parent = db.runs.createRun({
       objective: 'parent',
       coordinatorHandle: 'term_parent',
       coordinatorPaneKey: PARENT_PANE
     })
-    const task = db.createTask({ spec: 'worker task', runId: parent.id })
+    const task = db.tasks.createTask({ spec: 'worker task', runId: parent.id })
     return createRootDispatch(
       db,
       task.id,
@@ -73,7 +74,7 @@ describe('a worker terminal that also coordinates a helper Run', () => {
     dispatchId: string,
     runId: string
   ) {
-    return db.insertMessage({
+    return db.messages.insertMessage({
       from: 'term_parent',
       to: `dispatch:${dispatchId}`,
       subject: 'parent reply',
@@ -109,6 +110,77 @@ describe('a worker terminal that also coordinates a helper Run', () => {
       ok: false,
       error: { code: 'consumer_fenced' }
     })
+    db.close()
+  })
+
+  it('keeps mail from a worker that worker-stop fenced while its terminal stays open', async () => {
+    vi.useFakeTimers()
+    const db = createDatabase('orca-stopped-dispatch-')
+    const { runtime, write } = await createRuntime(db)
+    const coordinator = { handle: 'term_parent', paneKey: PARENT_PANE }
+    const run = db.runs.createRun({
+      objective: 'parent',
+      coordinatorHandle: coordinator.handle,
+      coordinatorPaneKey: coordinator.paneKey
+    })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      taskSpec: 'worker task',
+      taskRunId: run.id,
+      creator: { kind: 'terminal', ...coordinator },
+      maxDepth: 5,
+      startOptions: { agent: 'codex' },
+      runtimeEpoch: runtime.getRuntimeId()
+    })
+    db.workerAuthority.prepareStartingWorkerAuthority({
+      dispatchId: dispatch.id,
+      handle: TERMINAL_HANDLE,
+      paneKey: PANE_KEY,
+      processIncarnation: runtime.getTerminalProcessIncarnation(TERMINAL_HANDLE) ?? '',
+      hostScope: JSON.stringify({ kind: 'local', hostId: 'local' }),
+      worktreeId: WORKTREE_ID,
+      setupState: 'not_applicable',
+      effects: [],
+      terminalOwnership: 'external'
+    })
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    const queued = insertDispatchReply(db, dispatch.id, run.id)
+    const report = db.messages.insertMessage({
+      from: TERMINAL_HANDLE,
+      to: `run:${run.id}`,
+      subject: 'progress',
+      runId: run.id
+    })
+
+    expect(
+      await call(runtime, 'orchestration.workerStop', { dispatch: dispatch.id })
+    ).toMatchObject({ ok: true, result: { state: 'stop_unknown', processAction: 'none' } })
+    await driveToLiveIdle(runtime)
+    runtime.notifyMessageArrived(`dispatch:${dispatch.id}`, queued.type)
+    await vi.advanceTimersByTimeAsync(500)
+
+    expect(write).not.toHaveBeenCalled()
+    expect(await check(runtime, {})).toMatchObject({
+      ok: false,
+      error: { code: 'consumer_fenced' }
+    })
+    expect(
+      await call(runtime, 'orchestration.send', {
+        from: coordinator.handle,
+        to: `dispatch:${dispatch.id}`,
+        subject: 'more work'
+      })
+    ).toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
+    expect(
+      await call(runtime, 'orchestration.reply', {
+        from: coordinator.handle,
+        id: report.id,
+        body: 'more work'
+      })
+    ).toMatchObject({ ok: false, error: { code: 'dispatch_inactive' } })
+    expect(db.inbox.getMessageById(report.id)?.read).toBe(0)
+    expect(
+      db.inbox.getAllMessagesForHandle(`run:${run.id}`).map((message) => message.subject)
+    ).toEqual(['Queued mail has not reached the worker', 'progress'])
     db.close()
   })
 })

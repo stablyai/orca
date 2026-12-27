@@ -21,7 +21,7 @@ import {
   type BotSettingsHost,
   type BotSettingsPage,
   setBotSettingsPlace
-} from './bot-settings-place'
+} from '@/lib/bots/settings/bot-settings-place'
 import { BotSettingsView } from './BotSettingsView'
 const now = Date.now()
 const HOUR = 60 * 60 * 1000

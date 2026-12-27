@@ -1,13 +1,17 @@
 import type { GitHubPRMergeMethod } from '../../../../shared/github/pull-requests/pull-request-types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
+import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { acquire, release } from '../../execution/github-operation-slots'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
 import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
+import { classifyGitHubUnavailable } from '../../../../shared/github/api/api-availability'
 import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
 
 const POLL_INTERVAL_MS = 1_000
-const MAX_POLLS = 180
+const POLL_DEADLINE_MS = 180_000
+// `gh api` ends its error line with the status; GitHub's own message may name another one.
+const GH_API_HTTP_STATUS = /(?:^gh: HTTP |\(HTTP )(\d{3})\)?$/m
 
 type AsyncMergeResponse = {
   status?: unknown
@@ -38,6 +42,21 @@ function errorResponseBody(error: unknown): AsyncMergeResponse | null {
   }
   const stdout = (error as { stdout?: unknown }).stdout
   return parseResponse(Buffer.isBuffer(stdout) ? stdout.toString('utf8') : String(stdout))
+}
+
+function classifyPollError(error: unknown): 'transient' | 'rate-limited' | 'other' {
+  const { stderr } = extractExecError(error)
+  const status = GH_API_HTTP_STATUS.exec(stderr)?.[1]
+  if (status === '408' || status?.startsWith('5')) {
+    return 'transient'
+  }
+  if (
+    status === '429' ||
+    ((!status || status === '403') && classifyGitHubUnavailable(stderr) === 'rate_limited')
+  ) {
+    return 'rate-limited'
+  }
+  return 'other'
 }
 
 function classifyResult(response: AsyncMergeResponse): AsyncMergeResult {
@@ -115,19 +134,26 @@ export async function mergeGitHubPRStack(args: {
   }
 
   const uuid = encodeURIComponent(result.uuid)
-  for (let poll = 0; poll < MAX_POLLS; poll++) {
+  const deadline = Date.now() + POLL_DEADLINE_MS
+  while (Date.now() < deadline) {
     await waitForNextPoll()
     let response: AsyncMergeResponse | null
     try {
       const { stdout } = await runStackMergeCommand(['api', `${endpoint}/${uuid}`], {
         ...args.ghOptions,
-        ...githubHostExecOptions(args.repository)
+        ...githubHostExecOptions(args.repository),
+        // This loop retries on its own and must stop at the first rate limit.
+        idempotent: false
       })
       response = parseResponse(stdout)
     } catch (error) {
       // Why: the merge was submitted; a transient poll failure cannot make it fail.
+      const failure = classifyPollError(error)
+      if (failure === 'rate-limited') {
+        return codeHostFailure('github.stackMergePending')
+      }
       response = errorResponseBody(error)
-      if (!response) {
+      if (!response || failure === 'transient') {
         continue
       }
     }

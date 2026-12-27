@@ -4,11 +4,11 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import type { BotShare } from '../../../shared/bots/bot-team-shares'
+import type { BotShare } from '../../../shared/bots/sharing/bot-team-shares'
 import {
   sealBotTeamShareHeldMessage,
   type BotTeamShareHeldMessage
-} from '../../../shared/bots/bot-team-share-seal'
+} from '../../../shared/bots/sharing/bot-team-share-seal'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '../../../shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'

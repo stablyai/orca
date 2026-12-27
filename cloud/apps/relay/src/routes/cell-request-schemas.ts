@@ -18,23 +18,14 @@ export const RegionalRehomeSafetySchema = z
     observedAt: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     sqlFailures: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     reconnects: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-    controlActivityRecoveryFailures: z
-      .number()
-      .int()
-      .nonnegative()
-      .max(Number.MAX_SAFE_INTEGER),
+    controlActivityRecoveryFailures: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     databasePoolWaiting: z.number().int().nonnegative().max(100),
     databasePoolWaitersMax: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     databasePoolWaitMsMax: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
     // Accept cell pool gauges or strict validation rejects every rehome-status heartbeat, preventing protocol-1 registration.
     databasePoolTotal: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
     databasePoolIdle: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
-    databasePoolOldestWaitMs: z
-      .number()
-      .int()
-      .nonnegative()
-      .max(Number.MAX_SAFE_INTEGER)
-      .optional()
+    databasePoolOldestWaitMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional()
   })
   .strict()
 

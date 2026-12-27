@@ -1,6 +1,8 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
+import { nestEmphasisTags } from './telegram-emphasis-nesting'
 import { readFencedCodeBlock } from './telegram-markdown-code'
+import { holdMarkdownEscapes, releaseMarkdownEscapes } from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
@@ -9,14 +11,20 @@ export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
-const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
+const SAFE_SCHEME = '(?:https?:|mailto:|tg:)'
+const SAFE_LINK_PROTOCOL = new RegExp(`^${SAFE_SCHEME}`, 'i')
+// `[![CI](badge.svg)](run)`: a linked image, whose alt text is the link's words where images can't show.
+// An outer link that is escaped, titled or not one Telegram can open stays text, so its image keeps a
+// link of its own.
+const LINKED_IMAGE = String.raw`(?<!\\)\[!\[([^[\]\n]+)\]\([^()\s]+(?:\s+"[^"\n]*")?\)\]\(`
+const LINKED_IMAGE_OPEN = new RegExp(String.raw`${LINKED_IMAGE}(?=<?${SAFE_SCHEME}[^\s)]+\))`, 'gi')
 const CODE_PLACEHOLDER = /\uE000CODE(\d+)\uE001/g
 // Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
 // closes (`**1**st`).
 const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
 const BOLD = new RegExp(
   String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
-  'g'
+  'gs'
 )
 
 export function escapeTelegramHtml(text: string): string {
@@ -35,19 +43,23 @@ function formatInlineMarkdown(raw: string): string {
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = replaceInlineLinks(text, (label, url) => {
-    if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return label
-    }
-    const idx = linkPlaceholders.length
-    // Why: Telegram takes only one of code and a link on the same text, and drops the link.
-    const plainLabel = formatInlineEmphasis(label).replace(
-      CODE_PLACEHOLDER,
-      (_m, i: string) => codeSpans[Number(i)] ?? ''
-    )
-    linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
-    return `\uE000LINK${idx}\uE001`
-  })
+  text = replaceInlineLinks(
+    text.replace(LINKED_IMAGE_OPEN, '[$1]('),
+    (label, url) => {
+      if (!SAFE_LINK_PROTOCOL.test(url)) {
+        return label
+      }
+      const idx = linkPlaceholders.length
+      // Why: Telegram takes only one of code and a link on the same text, and drops the link.
+      const plainLabel = formatInlineEmphasis(label).replace(
+        CODE_PLACEHOLDER,
+        (_m, i: string) => codeSpans[Number(i)] ?? ''
+      )
+      linkPlaceholders.push(`<a href="${escapeAttr(url)}">${plainLabel}</a>`)
+      return `\uE000LINK${idx}\uE001`
+    },
+    { includeImages: true }
+  )
   text = formatInlineEmphasis(text)
   text = text.replace(
     /\uE000LINK(\d+)\uE001/g,
@@ -62,13 +74,15 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
-  let out = escapeTelegramHtml(raw.replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
+  let out = escapeTelegramHtml(holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
-  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  return out.replaceAll('\v', '\n')
+  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
+  out = out.replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  // Why: each pass above matches on its own, so their tags can overlap.
+  const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
+  return releaseMarkdownEscapes(nested, escapeTelegramHtml)
 }
 
 function parseTableRow(line: string): string[] {
@@ -113,6 +127,27 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
     }
   }
   return cards.join('\n\n')
+}
+
+const BLOCK_LINE = /^\s*(?:$|>|#{1,6}(?:\s|$)|[-*+]\s|\d+[.)]\s)/
+const DIVIDER_LINE = /^\s*([-*_])(?:[ \t]*\1){2,}[ \t]*$/
+
+/** Past the last line of the paragraph at `start`: bold text, links and code can wrap across its lines. */
+function paragraphEnd(lines: readonly string[], start: number): number {
+  let end = start + 1
+  if (DIVIDER_LINE.test(lines[start] ?? '')) {
+    return end
+  }
+  while (
+    end < lines.length &&
+    !BLOCK_LINE.test(lines[end] ?? '') &&
+    !DIVIDER_LINE.test(lines[end] ?? '') &&
+    !readFencedCodeBlock(lines, end) &&
+    !isTableDelimiterRow(lines[end] ?? '', lines[end + 1] ?? '')
+  ) {
+    end += 1
+  }
+  return end
 }
 
 export function markdownToTelegramHtml(markdown: string): string {
@@ -167,12 +202,15 @@ export function markdownToTelegramHtml(markdown: string): string {
     const bullet = /^(\s*)[-*+]\s+(.+)$/.exec(line)
     if (bullet) {
       const indent = ' '.repeat(Math.min((bullet[1] ?? '').length, 4))
-      blocks.push(`${indent}• ${formatInlineMarkdown(bullet[2] ?? '')}`)
-      i += 1
+      const end = paragraphEnd(lines, i)
+      const text = [bullet[2] ?? '', ...lines.slice(i + 1, end)].join('\n')
+      blocks.push(`${indent}• ${formatInlineMarkdown(text)}`)
+      i = end
       continue
     }
-    blocks.push(formatInlineMarkdown(line))
-    i += 1
+    const end = paragraphEnd(lines, i)
+    blocks.push(formatInlineMarkdown(lines.slice(i, end).join('\n')))
+    i = end
   }
   return blocks.join('\n').trim()
 }

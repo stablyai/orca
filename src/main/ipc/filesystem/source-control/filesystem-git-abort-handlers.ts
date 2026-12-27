@@ -6,8 +6,8 @@ import {
   abortRebase
 } from '../../../git/source-control/mutations/git-conflict-operation'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
-import { resolveRegisteredWorktreePath } from '../../worktrees/removal/registered-worktree-roots-cache'
-import { getLocalGitOptionsForRegisteredWorktree } from '../../worktrees/local-worktree-runtime-options'
+import { resolveRegisteredWorktreePath } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import { getLocalGitOptionsForRegisteredWorktree } from '../../../workspaces/execution-host/local-worktree-runtime-options'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 /** Merge and rebase Abort; an expected run identity makes main refuse if the paused run changed. */

@@ -1,13 +1,16 @@
+import type { MobileSessionGroups } from '../../../session/mobile-session-groups'
 import { useEffect, useRef } from 'react'
-import type { MobileSessionAttachmentsModel } from '../../../files/attachments/use-mobile-session-attachments'
 
 export type MobileTerminalCreateRouteOwnerScope = Pick<
-  MobileSessionAttachmentsModel,
-  'hostId' | 'worktreeId' | 'client' | 'sessionTabsRef' | 'creatingTerminalRef' | 'setCreating'
+  MobileSessionGroups,
+  'route' | 'connection' | 'tabState' | 'creation'
 >
 
 export function useMobileTerminalCreateRouteOwner(scope: MobileTerminalCreateRouteOwnerScope) {
-  const { hostId, worktreeId, client, sessionTabsRef, creatingTerminalRef, setCreating } = scope
+  const { hostId, worktreeId } = scope.route
+  const { client } = scope.connection
+  const { sessionTabsRef } = scope.tabState
+  const { creatingTerminalRef, setCreating } = scope.creation
   const activationRef = useRef<symbol | null>(null)
   useEffect(() => {
     const activation = Symbol('session-create-route')

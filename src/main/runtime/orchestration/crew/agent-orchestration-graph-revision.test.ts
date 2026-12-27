@@ -21,15 +21,15 @@ afterEach(() => db.close())
 
 it('rebuilds inside the TTL after a question write, even once another reader consumed it', () => {
   db = new OrchestrationDb(':memory:')
-  const run = db.createRun({
+  const run = db.runs.createRun({
     objective: 'ask',
     coordinatorHandle: null,
     coordinatorPaneKey: null,
     coordinatorOrcaSessionId: null
   })
   const handle = mintStructuredWorkerHandle()
-  const dispatch = db.createDispatchContext({
-    taskId: db.createTask({ runId: run.id, spec: 'Ask the lead' }).id,
+  const dispatch = db.dispatches.createDispatchContext({
+    taskId: db.tasks.createTask({ runId: run.id, spec: 'Ask the lead' }).id,
     assigneeHandle: handle,
     assigneePaneKey: mintStructuredWorkerPaneKey(WORKER),
     processIncarnation: structuredWorkerProcessIncarnation(WORKER),
@@ -63,7 +63,7 @@ it('rebuilds inside the TTL after a question write, even once another reader con
     agentOrchestrationRevision: before.agentOrchestrationRevision
   })
 
-  const question = db.createQuestion({
+  const question = db.questions.createQuestion({
     runId: run.id,
     dispatchId: dispatch.id,
     askerHandle: handle,
@@ -73,7 +73,7 @@ it('rebuilds inside the TTL after a question write, even once another reader con
   expect(asked.agentOrchestrationRevision).toBe(before.agentOrchestrationRevision + 1)
   expect(asked.agentOrchestrationByPaneKey).not.toEqual(before.agentOrchestrationByPaneKey)
 
-  db.answerQuestion({
+  db.questions.answerQuestion({
     messageId: question.message.id,
     runId: run.id,
     body: 'A',

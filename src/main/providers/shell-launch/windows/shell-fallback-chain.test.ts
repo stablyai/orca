@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
+import { withFreshOmpLaunch } from '../../../../shared/agent-launch/startup/omp-fresh-launch'
 import {
   buildWindowsPowerShellSpawnAttempts,
   convertPowerShellStartupCommandToCmd,
@@ -23,6 +25,92 @@ function attemptsFor(startupCommand: string) {
     resolveOptions
   })
 }
+
+describe('Windows PowerShell agent prompt quotes', () => {
+  const powershellLines = (startupCommand: string, launchAgent?: TuiAgent) =>
+    buildWindowsPowerShellSpawnAttempts({
+      shellPath: 'pwsh.exe',
+      cwd: 'C:\\repo',
+      defaultCwd: 'C:\\Users\\alice',
+      startupCommand,
+      launchAgent,
+      resolveOptions
+    })
+      .filter((attempt) => !attempt.shellPath.endsWith('cmd.exe'))
+      .map((attempt) => [
+        attempt.shellPath.split('\\').at(-1),
+        attempt.startupCommand ?? startupCommand
+      ])
+
+  it.each<[TuiAgent, string, string]>([
+    [
+      'gemini',
+      'gemini --prompt-interactive \'say "hi" now\'',
+      `gemini --prompt-interactive 'say \\"hi\\" now'`
+    ],
+    [
+      'antigravity',
+      `agy --prompt-interactive 'rename "foo" to C:\\"bar"\\'`,
+      `agy --prompt-interactive 'rename \\"foo\\" to C:\\\\\\"bar\\"\\\\'`
+    ],
+    [
+      'codex',
+      "& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\'",
+      `& 'C:\\a b\\codex.exe' '--' 'in C:\\my dir\\\\'`
+    ],
+    ['opencode', `opencode run '--' 'say "hi"'`, `opencode run '--' 'say \\"hi\\"'`],
+    ['droid', `droid 'say "hi"'`, `droid 'say \\"hi\\"'`],
+    ['pi', `pi '"hello there"'`, `pi ' \\"hello there\\"'`],
+    ['pi', `pi '"a&b"\\'`, `pi '\\"a&b\\"\\'`],
+    [
+      'omp',
+      withFreshOmpLaunch("& 'C:\\a b\\omp.exe'", 'powershell', ` '--' 'say "hi"'`),
+      withFreshOmpLaunch("& 'C:\\a b\\omp.exe'", 'powershell', ` '--' 'say \\"hi\\"'`)
+    ]
+  ])('escapes the %s prompt only for Windows PowerShell 5.1', (agent, command, escaped) => {
+    const lines = Object.fromEntries(powershellLines(command, agent))
+    expect(lines['powershell.exe']).toBe(escaped)
+    expect(lines['pwsh.exe']).toBe(command)
+  })
+
+  it.each<[string, string, TuiAgent | undefined]>([
+    ['a prompt 5.1 already delivers', "gemini --prompt-interactive 'it''s $5 in C:\\x'", 'gemini'],
+    ['an agent whose Orca wrapper escapes', `claude '--' 'say "hi"'`, 'claude'],
+    [
+      "a guarded launch of the pane's omp function",
+      withFreshOmpLaunch('omp', 'powershell', ` '--' 'say "hi"'`),
+      'omp'
+    ],
+    ['an override that may run that wrapper', `cx '--' 'say "hi"'`, 'codex'],
+    ['a script that may run that wrapper', `& 'C:\\a b\\cx.ps1' '--' 'say "hi"'`, 'codex'],
+    [
+      'a batch file override',
+      `& 'C:\\a b\\agy.cmd' --prompt-interactive 'say "hi"'`,
+      'antigravity'
+    ],
+    [
+      'a PowerShell host that runs a script',
+      `powershell.exe -File 'C:\\a b\\grok.ps1' '--' '"hello there"'`,
+      'grok'
+    ],
+    [
+      'a PowerShell host by path',
+      `& 'C:\\Program Files\\PowerShell\\7\\pwsh.exe' -File grok.ps1 '--' 'say "hi"'`,
+      'grok'
+    ],
+    ['a line PowerShell evaluates', `gemini $(Get-Date) --prompt-interactive 'say "hi"'`, 'gemini'],
+    ['an agent whose prompt is typed after start', 'aider --read \'a "b"\'', 'aider'],
+    ['a hand-escaped argument without a prompt', `copilot --cfg '{\\"a\\":1}'`, 'copilot'],
+    ['an agent whose prompt is in the environment', `hermes --cfg '{\\"a\\":1}'`, 'hermes'],
+    ['operators that outer quotes would expose to cmd.exe', `pi '"a & b"'`, 'pi'],
+    ['a line the user wrote', 'gemini --prompt-interactive \'say \\"hi\\"\'', undefined]
+  ])('keeps %s', (_label, command, launchAgent) => {
+    expect(powershellLines(command, launchAgent).map(([, line]) => line)).toEqual([
+      command,
+      command
+    ])
+  })
+})
 
 describe('Windows PowerShell spawn chain startup command', () => {
   it('re-quotes an Orca-built PowerShell launch line for the cmd.exe fallback only', () => {
