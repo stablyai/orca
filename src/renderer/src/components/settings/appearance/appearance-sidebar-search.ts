@@ -102,6 +102,14 @@ export const getShowPinnedWorktreesInGroupsEntry = createLocalizedCatalog(
   })
 )
 
+export const getProjectHeaderSizeEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('settings.projectHeaderSize.title', 'Project header size'),
+  keywords: searchKeywords([
+    ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
+    ['settings.projectHeaderSize.large', 'Large']
+  ])
+}))
+
 export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
     title: translate('auto.components.settings.appearance.search.9bc701a4d1', 'Show Tasks button'),
@@ -157,6 +165,7 @@ export const getSidebarEntries = createLocalizedCatalog((): SettingsSearchEntry[
       ['auto.components.settings.appearance.search.839fb1e3ed', 'toolbox']
     ])
   },
+  getProjectHeaderSizeEntry(),
   getSidebarSectionsEntry(),
   getShowPinnedWorktreesInGroupsEntry()
 ])

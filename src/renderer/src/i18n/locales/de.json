@@ -1183,6 +1183,11 @@
     "refreshingDetails": "Check-Details werden aktualisiert…"
   },
   "settings": {
+    "projectHeaderSize": {
+      "title": "Größe der Projektüberschriften",
+      "default": "Standard",
+      "large": "Groß"
+    },
     "sidebarSections": {
       "title": "Bereiche der Seitenleiste",
       "hide": "Diesen Bereich ausblenden",

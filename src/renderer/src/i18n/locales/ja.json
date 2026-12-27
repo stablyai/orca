@@ -40,6 +40,11 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "projectHeaderSize": {
+      "title": "プロジェクト見出しのサイズ",
+      "default": "デフォルト",
+      "large": "大"
+    },
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",
