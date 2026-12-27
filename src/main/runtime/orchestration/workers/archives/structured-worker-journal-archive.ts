@@ -49,34 +49,34 @@ function clippedJournalItem(item: AgentJournalRenderItem): boolean {
 }
 
 function clippedBody(body: AgentJournalRenderItem['body']): boolean {
-  switch (body.kind) {
-    case 'tool-call':
-      return body.output?.truncated === true || isBoundedToolInput(body.input)
-    case 'diff':
-      return body.patch.truncated
-    case 'approval':
-      return marked(body.title) || marked(body.detail ?? '')
-    case 'question':
-      return marked(body.question) || body.options.some((option) => marked(option.label))
-    case 'message':
-      return body.blocks.some((block) => {
-        switch (block.type) {
-          case 'text':
-            // Legacy imports keep assistant prose whole, including quoted markers.
-            return body.role !== 'assistant' && marked(block.text)
-          case 'tool-call':
-            return isBoundedToolInput(block.input)
-          case 'tool-result':
-            return marked(block.output)
-          case 'subagent-group':
-            return block.agents.some((agent) => marked(agent.label))
-          default:
-            return false
-        }
-      })
-    default:
-      return false
+  if (body.kind === 'tool-call') {
+    return body.output?.truncated === true || isBoundedToolInput(body.input)
   }
+  if (body.kind === 'diff') {
+    return body.patch.truncated
+  }
+  if (body.kind === 'approval') {
+    return marked(body.title) || marked(body.detail ?? '')
+  }
+  if (body.kind === 'question') {
+    return marked(body.question) || body.options.some((option) => marked(option.label))
+  }
+  if (body.kind !== 'message') {
+    return false
+  }
+  return body.blocks.some((block) => {
+    if (block.type === 'text') {
+      // Legacy imports keep assistant prose whole, including quoted markers.
+      return body.role !== 'assistant' && marked(block.text)
+    }
+    if (block.type === 'tool-call') {
+      return isBoundedToolInput(block.input)
+    }
+    if (block.type === 'tool-result') {
+      return marked(block.output)
+    }
+    return block.type === 'subagent-group' && block.agents.some((agent) => marked(agent.label))
+  })
 }
 
 function marked(text: string): boolean {
