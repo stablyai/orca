@@ -7,6 +7,8 @@ import {
   readSettledConfirmedRunningWslDistros,
   type WslRunningDistrosRead
 } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { wslHostAddFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-note'
+import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrator-ports'
@@ -66,11 +68,16 @@ export async function prepareWslMoveHost(
       // The list may have gone stale since: a stopped distro must fail the step, not boot.
       // An automatic step, not the user's: it respects a held lasting launch refusal.
       await deps.connect(distro, { noBoot: true, background: true })
-    } else if (connectOnly || !stillWanted() || !(await deps.add(distro)).ok) {
+    } else if (connectOnly || !stillWanted()) {
       return 'failed'
+    } else {
+      const added = await deps.add(distro)
+      if (!added.ok) {
+        return { failed: wslHostAddFailureReason(added) }
+      }
     }
-  } catch {
-    return 'failed'
+  } catch (error) {
+    return { failed: wslHostFailureReason(error) }
   }
-  return deps.isHostReady(distro) ? 'ready' : 'failed'
+  return deps.isHostReady(distro) ? 'ready' : { failed: 'no_answer' }
 }

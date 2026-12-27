@@ -15944,6 +15944,7 @@
           "unsavedEditsAfterRestart": "Taşınan projelerdeki kaydedilmemiş değişiklikleriniz Orca’yı yeniden başlattıktan sonra görünecek.",
           "launchSessionEnded": "Bu ana makinenin Orca sunucusunu başlatan SSH oturumu sona erdiği için bu Mac'teki terminaller yerel ağ erişimini kaybetmiş olabilir. Erişimi geri getirmek için Orca sunucusunu yeniden başlatın.",
           "behindRolledBack": "Bu uygulamadakinden daha eski bir Orca sunucusu sürümü çalışıyor; son güncelleme geri alındı. Yeniden denemek için Sunucuyu güncelle seçeneğini kullanın.",
+          "behindStartFailed": "Bu uygulamadakinden daha eski bir Orca sunucusu sürümü çalışıyor; yeni sürüm iki kez başlatılamadı. Yeniden denemek için Sunucuyu güncelle seçeneğini kullanın.",
           "behindNoTemplate": "Bu uygulamanın güncelleyemediği bir Orca sunucusu sürümü çalışıyor; bu derlemede bu ana makine için sunucu bulunmuyor.",
           "behindMigrating": "Orca sunucusu çalışıyor; proje taşıma işlemi tamamlandıktan sonra güncellenecek.",
           "behindCheckFailed": "Orca sunucusu çalışıyor; Orca sunucunun bu uygulamadan eski olup olmadığını denetleyemedi.",
