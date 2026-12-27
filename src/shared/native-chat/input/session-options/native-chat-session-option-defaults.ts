@@ -196,6 +196,22 @@ export function applyNativeChatSessionOptionPicks(args: {
   return persisted
 }
 
+/** Picks for a model chosen with its agent (a switch or a launch), which no in-chat option write reports. */
+export function chosenModelOptionPicks(
+  options: Readonly<Record<string, string>> | undefined
+): Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>['picks'] {
+  const { model, effort } = options ?? {}
+  return model
+    ? [
+        { modelId: model, optionId: 'model', value: model },
+        ...(effort ? [{ modelId: model, optionId: 'effort', value: effort }] : [])
+      ]
+    : []
+}
+
+// Claude Code keeps these to one session, so one costly chat never sets the level of every later one.
+const CLAUDE_SESSION_ONLY_EFFORTS: readonly SessionOptionValue[] = ['max', 'ultracode']
+
 /** Applies user picks; null means the saved selection stays unchanged. */
 export function applyNativeChatSessionOptionSettingsMutation(
   persisted: PersistedNativeChatSessionOptions | null | undefined,
@@ -212,7 +228,10 @@ export function applyNativeChatSessionOptionSettingsMutation(
       })
     }
     const picks = mutation.picks.filter(
-      ({ optionId }) => optionId === 'model' || optionId === 'effort'
+      ({ optionId, value }) =>
+        optionId === 'model' ||
+        (optionId === 'effort' &&
+          !(agent === 'claude' && CLAUDE_SESSION_ONLY_EFFORTS.includes(value)))
     )
     if (!picks.length) {
       return null
