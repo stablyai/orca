@@ -105,6 +105,16 @@ export function projectStructuredItemsToNativeChat(
   return messages
 }
 
+let lastTurnItemId = ''
+
+/** Rows arrive with their own copies of a turn's id; sharing one keeps the fold from re-reading the text on every append. */
+function sharedTurnItemId(turnItemId: string): string {
+  if (turnItemId !== lastTurnItemId) {
+    lastTurnItemId = turnItemId
+  }
+  return lastTurnItemId
+}
+
 export function projectStructuredItemToNativeChat(
   item: AgentJournalRenderItem
 ): NativeChatMessage | null {
@@ -122,7 +132,9 @@ export function projectStructuredItemToNativeChat(
     ? {
         ...agentJournalItemRowOrigin(item),
         ...agentJournalLinkageFields(item),
-        ...(item.turnScope?.kind === 'turn' ? { turnItemId: item.turnScope.turnItemId } : {}),
+        ...(item.turnScope?.kind === 'turn'
+          ? { turnItemId: sharedTurnItemId(item.turnScope.turnItemId) }
+          : {}),
         role: projected.role,
         blocks: tookOverGoalBlocks(item.body) ?? projected.blocks,
         // A send mode this build cannot name renders as an ordinary message.

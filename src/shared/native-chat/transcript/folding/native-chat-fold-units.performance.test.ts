@@ -1,38 +1,43 @@
-// Perf contract: grouping reads a tool row's turn against its own group's reply only, so the work
-// grows with the rows and not with the turns above them (#82408 fixed the fold's repeat work).
+// Perf contract: placing tool rows by turn reads each row's turn once per grouping walk, and folding
+// a formed group reads none again (#82408 fixed the fold's repeat work while a run streams).
 
 import { expect, it } from 'vitest'
 import type { NativeChatMessage } from '../../native-chat-types'
 import { nativeChatToolFoldKind } from '../../tools/native-chat-tool-fold'
-import { groupNativeChatFoldUnitMembers } from './native-chat-fold-units'
+import { buildNativeChatFoldUnits } from './native-chat-fold-units'
 
-function history(size: number, onTurnRead: () => void): NativeChatMessage[] {
-  return Array.from({ length: size }, (_, index) => ({
+let turnReads = 0
+
+function row(index: number, blocks: NativeChatMessage['blocks']): NativeChatMessage {
+  const message: NativeChatMessage = {
     id: `row-${index}`,
     role: 'assistant',
-    blocks:
-      index % 3 === 0
-        ? [{ type: 'text', text: 'Reply' }]
-        : [{ type: 'tool-call', name: 'Read', input: {}, callId: `call-${index}` }],
+    blocks,
     timestamp: 1,
-    source: 'transcript',
-    // A reply's first tool row shares its turn; the second opens the next turn.
-    get turnItemId() {
-      onTurnRead()
-      return `turn-${Math.floor((index + 1) / 3)}`
+    source: 'transcript'
+  }
+  // Not enumerable, so copying a row is not counted as reading its turn.
+  return Object.defineProperty(message, 'turnItemId', {
+    get: () => {
+      turnReads += 1
+      return 'turn'
     }
-  }))
+  })
 }
 
-it.each([
-  [300, 800],
-  [3_000, 8_000],
-  [30_000, 80_000]
-])('reads turns linearly when grouping %i rows', (size, turnReads) => {
-  let reads = 0
-  const rows = history(size, () => (reads += 1))
-  const kinds = new Map(rows.map((row) => [row, nativeChatToolFoldKind(row)]))
-  const members = groupNativeChatFoldUnitMembers(rows, kinds)
-  expect(members.length).toBe((size / 3) * 2)
-  expect(reads).toBe(turnReads)
+const call = (index: number) =>
+  row(index, [{ type: 'tool-call', name: 'Read', input: {}, callId: `call-${index}` }])
+
+it.each([300, 3_000, 30_000])('reads each turn once when a run of %i rows gains a tool', (size) => {
+  const run = [
+    row(0, [{ type: 'text', text: 'Reply' }]),
+    ...Array.from({ length: size - 1 }, (_, index) => call(index + 1))
+  ]
+  const kinds = { get: nativeChatToolFoldKind }
+  const units = buildNativeChatFoldUnits(run, kinds, new Map(), (rows) => rows)
+  turnReads = 0
+  const previous = new Map(units.map((unit) => [unit.sources[0]!.id, unit]))
+  const next = buildNativeChatFoldUnits([...run, call(size)], kinds, previous, (rows) => rows)
+  expect(next.map((unit) => unit.rows[0]!.blocks.length)).toEqual([size + 1])
+  expect(turnReads).toBe(size + 1)
 })

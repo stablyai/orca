@@ -112,12 +112,8 @@ export function nativeChatToolFoldKind(message: NativeChatMessage): NativeChatTo
 }
 
 /** Tool rows never join a reply from another turn: a turn the agent starts itself has no prompt row between. */
-export function nativeChatRowsShareTurn(head: NativeChatMessage, row: NativeChatMessage): boolean {
-  return (
-    head.turnItemId === undefined ||
-    row.turnItemId === undefined ||
-    head.turnItemId === row.turnItemId
-  )
+export function nativeChatTurnsMayJoin(head: string | undefined, row: string | undefined): boolean {
+  return head === row || head === undefined || row === undefined
 }
 
 /** Fold consecutive tool-only messages into their preceding assistant turn. */
@@ -139,10 +135,12 @@ export function foldToolMessages(
       clonedAssistantIndex = -1
       continue
     }
+    // Grouped rows bring their kinds, and grouping has already split them by turn.
     if (
+      !kinds &&
       (kind === 'tool' || kind === 'sidecar') &&
       mutableAssistantIndex >= 0 &&
-      !nativeChatRowsShareTurn(output[mutableAssistantIndex]!, message)
+      !nativeChatTurnsMayJoin(output[mutableAssistantIndex]!.turnItemId, message.turnItemId)
     ) {
       mutableAssistantIndex = -1
       clonedAssistantIndex = -1
