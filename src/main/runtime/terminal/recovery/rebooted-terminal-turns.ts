@@ -76,12 +76,12 @@ async function recoverTurn(
   }
   const pane = { worktreeId, tabId: key.tabId, leafId: key.leafId }
   const binding = () =>
-    storedPaneBindingIn(runtime.getWorkspaceSessionForWorktree(worktreeId), pane)
+    storedPaneBindingIn(runtime.parts.sessions.getWorkspaceSessionForWorktree(worktreeId), pane)
   const allowed = () =>
     store.getSettings().nativeChatResumeWorkOnRestart === true &&
     !runtime.getExistingOrchestrationDb()?.dispatchLookup.getActiveDispatchForPane(paneKey)
   const saved = findPaneSleepingRecord(
-    runtime.getWorkspaceSessionForWorktree(worktreeId),
+    runtime.parts.sessions.getWorkspaceSessionForWorktree(worktreeId),
     worktreeId,
     { parentTabId: key.tabId, leafId: key.leafId }
   )?.record
@@ -111,7 +111,7 @@ async function recoverTurn(
 
   // An open in another client may win the pane. Only our own new process gets a prompt.
   let created: RuntimeTerminalCreate | undefined
-  const started = await runtime.ensureRestoredPaneStarted(pane, {
+  const started = await runtime.parts.restoredPanes.ensureRestoredPaneStarted(pane, {
     automatic: true,
     reboot: {
       agent,

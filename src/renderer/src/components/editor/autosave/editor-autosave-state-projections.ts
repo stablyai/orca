@@ -11,6 +11,8 @@ export type AutosaveSubscriberInputs = {
   editorDrafts: AppState['editorDrafts']
   editorAutoSave: boolean | undefined
   editorAutoSaveDelayMs: number | undefined
+  // Moves when a server's connection was replaced, so it can take the saves it missed.
+  environmentSshStateEpoch: AppState['environmentSshStateEpoch']
 }
 
 export function getAutosaveSubscriberInputs(state: AppState): AutosaveSubscriberInputs {
@@ -18,7 +20,8 @@ export function getAutosaveSubscriberInputs(state: AppState): AutosaveSubscriber
     openFiles: state.openFiles,
     editorDrafts: state.editorDrafts,
     editorAutoSave: state.settings?.editorAutoSave,
-    editorAutoSaveDelayMs: state.settings?.editorAutoSaveDelayMs
+    editorAutoSaveDelayMs: state.settings?.editorAutoSaveDelayMs,
+    environmentSshStateEpoch: state.environmentSshStateEpoch
   }
 }
 
@@ -30,7 +33,8 @@ export function autosaveSubscriberInputsEqual(
     a.openFiles === b.openFiles &&
     a.editorDrafts === b.editorDrafts &&
     a.editorAutoSave === b.editorAutoSave &&
-    a.editorAutoSaveDelayMs === b.editorAutoSaveDelayMs
+    a.editorAutoSaveDelayMs === b.editorAutoSaveDelayMs &&
+    a.environmentSshStateEpoch === b.environmentSshStateEpoch
   )
 }
 

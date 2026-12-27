@@ -6,9 +6,9 @@
  * (`relayData`, `relayPending`, `relayInitialize`, `relayKept`) use the same DATA frame, with the raw line as the
  * bytes and `payload.line` restored instead, so an agent line is never JSON-escaped on the wire.
  */
-import { NDJSON_MAX_LINE_BYTES } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { NDJSON_MAX_LINE_BYTES } from '#shared/json-stream/main-process-ndjson-framer'
 import type { DaemonEvent } from '../../protocol/daemon-stream-events'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const BINARY_STREAM_FRAMING = 'binary-v1'
 export type DaemonStreamFraming = 'ndjson' | typeof BINARY_STREAM_FRAMING

@@ -15,7 +15,7 @@ const session = lazyZodSchema(() =>
 const page = lazyZodSchema(() =>
   z.object({
     data: z.array(session),
-    cursor: z.object({ next: z.string().optional() })
+    cursor: z.object({ next: z.string().nullish() })
   })
 )
 

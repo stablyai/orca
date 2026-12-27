@@ -27,7 +27,8 @@ export function installMultiplexSubscribeFrame(state: TerminalMultiplexConnectio
     if (!ptyId) {
       return
     }
-    const incarnationId = state.runtime.getPtyExecutionHostMetadata(ptyId).incarnationId
+    const incarnationId =
+      state.runtime.parts.launches.getPtyExecutionHostMetadata(ptyId).incarnationId
     let stream: TerminalMultiplexStream | null = null
     let installedStream: TerminalMultiplexStream | null = null
     try {

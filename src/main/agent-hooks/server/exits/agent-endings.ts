@@ -1,6 +1,6 @@
 import type { AgentProcessPresence } from '#shared/agent-status/process/agent-process-presence'
 import { isSystemSessionEnding } from '../../../crash-reporting/process-exits/expected-teardown-state'
-import { isHostShuttingDown } from '../../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../../host/host-shutdown-state'
 import type { PaneAgentIdentity } from '../panes/pane-agent-identity'
 import type { PaneAgents } from '../panes/pane-agents'
 import type { PaneKeyAliases } from '../panes/pane-key-aliases'

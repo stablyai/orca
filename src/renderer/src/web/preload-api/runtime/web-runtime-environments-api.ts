@@ -11,6 +11,7 @@ import { verifyRemotePairingRuntimeStatus } from '../../../../../shared/remote-r
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parseWebPairingInput } from '../../pairing/web-pairing'
+import { notifyRateLimitsEnvironmentChanged } from '../agents/web-rate-limits-api'
 import { WebRuntimeClient } from '../../runtime/client/web-runtime-client'
 import { isWebRuntimeUnauthorizedError } from '../../runtime/client/web-runtime-client-error'
 import {
@@ -51,12 +52,14 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
         throw new Error('Invalid Orca pairing code.')
       }
       const previousEnvironment = webRuntimeState.activeEnvironment
+      notifyRateLimitsEnvironmentChanged(null)
       closeActiveRuntimeClients()
       webRuntimeState.activeEnvironment = createStoredWebRuntimeEnvironment({
         name,
         offer,
         previousEnvironment
       })
+      notifyRateLimitsEnvironmentChanged()
       manuallyDisconnectedEnvironmentIds.clear()
       saveStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment)
       return { environment: redactStoredWebRuntimeEnvironment(webRuntimeState.activeEnvironment) }
@@ -156,8 +159,10 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
         }
       }
       manuallyDisconnectedEnvironmentIds.clear()
+      notifyRateLimitsEnvironmentChanged(null)
       closeActiveRuntimeClients()
       webRuntimeState.activeEnvironment = nextEnvironment
+      notifyRateLimitsEnvironmentChanged()
       getClientForEnvironment(nextEnvironment).statusOwner?.acceptVerified({
         id: 'status.get',
         ok: true,
@@ -187,6 +192,7 @@ export function createRuntimeEnvironmentsApi(): PreloadApi['runtimeEnvironments'
       const environment = resolveEnvironment(selector)
       if (webRuntimeState.activeEnvironment?.id === environment.id) {
         removeActiveRuntimeEnvironment()
+        notifyRateLimitsEnvironmentChanged()
       }
       manuallyDisconnectedEnvironmentIds.delete(environment.id)
       return { removed: redactStoredWebRuntimeEnvironment(environment) }

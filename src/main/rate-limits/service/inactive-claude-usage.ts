@@ -50,7 +50,7 @@ export class InactiveClaudeUsage {
     this.generation += 1
   }
 
-  async fetch(nativeChatPreview = false, force = false): Promise<void> {
+  async fetch(nativeChatPreview = false, force = false, only?: ReadonlySet<string>): Promise<void> {
     const { claude, gate, cycles, history, push } = this.deps
     await runInactiveClaudeAccountsCoordinator(
       {
@@ -84,7 +84,8 @@ export class InactiveClaudeUsage {
         pushToRenderer: push
       },
       nativeChatPreview,
-      force
+      force,
+      only
     )
   }
 

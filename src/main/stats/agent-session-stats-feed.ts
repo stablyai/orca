@@ -5,7 +5,6 @@ import {
   type AgentSessionSink,
   type AgentSessionStatusEvent
 } from './agent-session-transition-recorder'
-import { isOwnerFiled } from '../runtime/terminal/records/pty-audience'
 
 export type AgentStatusSource = {
   subscribeEnrichedStatus(listener: (event: AgentSessionStatusEvent) => void): () => void
@@ -19,22 +18,18 @@ export function feedAgentSessionStats(
   source: AgentStatusSource
 ): () => void {
   const recorder = new AgentSessionTransitionRecorder(stats)
-  // The owner's stats count the owner's agents; a teammate's own is theirs.
-  const unsubscribeStatus = source.subscribeEnrichedStatus((event) => {
-    if (isOwnerFiled(event.worktreeId)) {
-      recorder.onStatus(event)
-    }
-  })
+  const unsubscribeStatus = source.subscribeEnrichedStatus((event) => recorder.onStatus(event))
   const unsubscribeClear = source.subscribePaneStatusClear((clear) => recorder.onCleared(clear))
   const unsubscribeDrop = source.subscribeStatusDrop((paneKey) => {
     // Closing a chat can drop its row directly. Dismissing a terminal row leaves its agent live.
     if (chatPaneKeySessionId(paneKey) !== null) {
-      recorder.onCleared({ paneKey })
+      recorder.onChatDrop(paneKey)
     }
   })
   return () => {
     unsubscribeStatus()
     unsubscribeClear()
     unsubscribeDrop()
+    recorder.flushChatDrops()
   }
 }

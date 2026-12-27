@@ -1,4 +1,4 @@
-import { Plus, SlidersHorizontal } from 'lucide-react-native'
+import { Plus, ListFilter } from 'lucide-react-native'
 import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import {
@@ -59,7 +59,7 @@ export function MobileHomeAgentsBottomBar({
         bottomInset={0}
         grouped
         leading={{
-          icon: SlidersHorizontal,
+          icon: ListFilter,
           accessibilityLabel:
             count === 0
               ? t('agents.filterSheet.title', 'Filter')
