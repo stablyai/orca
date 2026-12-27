@@ -28437,10 +28437,10 @@
       "newTabRun": "Über die Tab-Leiste wird dieser Befehl immer in einem neuen Terminal ausgeführt."
     },
     "unkeptTerminalsBanner": {
-      "title": "Neue Terminals enden, wenn Orca beendet wird.",
+      "title": "Neue Terminals enden, wenn Orca beendet wird",
       "body": "Der Terminaldienst auf diesem Computer kann sie nicht weiterlaufen lassen. Starte ihn neu, um das zu beheben. Ein Neustart beendet auch deine geöffneten Terminals und Agenten.",
       "restart": "Dienst neu starten",
-      "dismiss": "Schließen"
+      "dismiss": "Ausblenden"
     }
   },
   "fileExplorer": {
