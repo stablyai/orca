@@ -12,10 +12,6 @@ import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslBridgeOffline } from './wsl-bridge-offline'
-import {
-  WslDistroNotRunningError,
-  WslDistroUnverifiableConnectError
-} from '../orcad/wsl-orcad-connection-errors'
 
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 
@@ -27,19 +23,6 @@ export function wslHostAddRefusal(
 ): WslHostAddRefusal {
   const { text, code: errorCode, params: errorParams } = wslHostAddRefusalText(code, params)
   return { ok: false, kind, message: text, errorCode, ...(errorParams ? { errorParams } : {}) }
-}
-
-/** What a no-boot step of an Add found instead of a running distro; null for any other error. */
-export function wslHostAddNotStartedRefusal(
-  error: unknown,
-  distro: string
-): WslHostAddRefusal | null {
-  if (error instanceof WslDistroNotRunningError) {
-    return wslHostAddRefusal('distro-stopped', 'distroStopped', { distro })
-  }
-  return error instanceof WslDistroUnverifiableConnectError
-    ? wslHostAddRefusal('failed', 'distroUnverifiable', { distro })
-    : null
 }
 
 export const WSL_HOST_REMOVING_MESSAGE = 'This WSL host is being removed.'
@@ -131,9 +114,15 @@ export function admitWslHostDistro(args: {
   if (!distro) {
     // An unreadable registry lists nothing; "not installed" would send the user to reinstall a working distro.
     if (args.candidates.length === 0) {
-      return wslHostAddRefusal('failed', 'distroListUnavailable')
+      return {
+        ...wslHostAddRefusal('failed', 'distroListUnavailable'),
+        failureReason: 'wsl_not_ready'
+      }
     }
-    return wslHostAddRefusal('failed', 'notRegistered', { distro: args.requested })
+    return {
+      ...wslHostAddRefusal('failed', 'notRegistered', { distro: args.requested }),
+      failureReason: 'distro_missing'
+    }
   }
   if (distro.version === 1) {
     return wslHostAddRefusal('unsupported-wsl1', 'wsl1', { distro: distro.name })
@@ -146,7 +135,10 @@ export function admitWslHostDistro(args: {
   }
   // Adding may start it, so a distro WSL couldn't vouch for needs the same explicit start.
   if (distro.state === 'unverifiable' && !args.startIfStopped) {
-    return wslHostAddRefusal('failed', 'distroUnverifiable', { distro: distro.name })
+    return {
+      ...wslHostAddRefusal('failed', 'distroUnverifiable', { distro: distro.name }),
+      failureReason: 'wsl_not_ready'
+    }
   }
   return { distro }
 }

@@ -6,6 +6,9 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
 import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
+import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
+import type * as AccountMigration from './wsl-host-account-migration'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { WslHostService } from './wsl-host-service'
 import { loadWslHostSetupFailures } from './wsl-host-setup-failures'
@@ -13,6 +16,17 @@ import { loadWslHostSetupFailures } from './wsl-host-setup-failures'
 vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readSettledConfirmedRunningWslDistros: async () => ({ status: 'confirmed', distros: ['Ubuntu'] })
+}))
+
+vi.mock('./wsl-host-account-migration', async (importOriginal) => ({
+  ...(await importOriginal<typeof AccountMigration>()),
+  findPairedWslAccount: async () => ({ linuxUser: 'other' }),
+  connectAsPairedWslAccount: async (
+    _userDataPath: string,
+    _record: unknown,
+    _found: unknown,
+    connect: () => Promise<unknown>
+  ) => void (await connect())
 }))
 
 let userData: string
@@ -24,7 +38,10 @@ beforeEach(() => {
 })
 afterEach(() => rmSync(userData, { recursive: true, force: true }))
 
-function hostService(deploy: (manager: WslOrcadConnectionManager) => Promise<never>) {
+function hostService(
+  deploy: (manager: WslOrcadConnectionManager) => Promise<never>,
+  version: 1 | 2 = 2
+) {
   const service = new WslHostService({
     userDataPath: () => userData,
     isEnabled: () => true,
@@ -43,7 +60,7 @@ function hostService(deploy: (manager: WslOrcadConnectionManager) => Promise<nev
   const readOrcadPublicKey = vi.fn<WslHostConnector['readOrcadPublicKey']>(async () => null)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what an Add uses
   service.attach({
-    listDistros: async () => [{ name: 'Ubuntu', id: 'guid', version: 2, state: 'running' }],
+    listDistros: async () => [{ name: 'Ubuntu', id: 'guid', version, state: 'running' }],
     readOrcadPublicKey,
     connect,
     get: (distro) => manager.get(distro),
@@ -62,7 +79,10 @@ it('saves a failed Add, but not one the user or a quit closed', async () => {
     await manager.close('Ubuntu')
     return failed()
   })
-  expect(await closed.service.add({ distro: 'Ubuntu' })).toMatchObject({ ok: false, closed: true })
+  expect(await closed.service.add({ distro: 'Ubuntu' })).toMatchObject({
+    ok: false,
+    failureReason: 'interrupted'
+  })
   expect(saved()).toBe(false)
 
   await hostService(failed).service.add({ distro: 'Ubuntu' })
@@ -74,4 +94,31 @@ it("never lets Orca's own Add start a distro that stopped after the list was rea
   await service.add({ distro: 'Ubuntu', startIfStopped: false, noBoot: true })
   expect(readOrcadPublicKey).toHaveBeenCalledWith('Ubuntu', true)
   expect(connect).toHaveBeenCalledWith('Ubuntu', expect.objectContaining({ noBoot: true }))
+})
+
+// WSL 1 can't be added at all, so its projects have no way in while the bridge is offline.
+it('saves an Add refused because the distro runs WSL 1', async () => {
+  await hostService(failed, 1).service.add({ distro: 'Ubuntu' })
+  await vi.waitFor(() => expect(saved()).toBe(true))
+})
+
+it('waits for the second try with the paired account before it saves a failed connect', async () => {
+  const { service, connect } = hostService(async () => {
+    throw new WslHostAccountChangedError('Ubuntu', { uid: '1000', name: 'u' })
+  })
+  vi.spyOn(service, 'recordForEnvironment').mockResolvedValue({
+    kind: 'wsl',
+    distro: 'Ubuntu',
+    environmentId: 'wsl:ubuntu',
+    localPort: 1,
+    remotePort: 2,
+    createdAt: 1
+  })
+  connect.mockImplementationOnce(connect.getMockImplementation()!)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the service never reads it here
+  connect.mockResolvedValue({} as WslOrcadConnection)
+  await service.connect('wsl:ubuntu')
+  expect(connect).toHaveBeenCalledTimes(2)
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(saved()).toBe(false)
 })

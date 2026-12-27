@@ -5,27 +5,59 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { readSettledConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
-import { readWslDistroRegistrations } from '../discovery/wsl-distro-registry-id'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
-import {
-  WslDistroNotRegisteredError,
-  WslDistroVersion1Error
-} from '../discovery/wsl-distro-unsupported'
-import { isQuietConnectFailure } from '../orcad/wsl-orcad-connection-errors'
+import { wslHostAddFailureReason } from './wsl-host-failure-note'
+import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { bridgeDistroOf, wslBridgeOffline, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
 import { holdWslBridgeOnlineForSetup } from './wsl-bridge-offline-rollout'
 
 const FILE_NAME = 'wsl-host-setup-failures.json'
 
-/** Add refusals before any connect. Not WSL 1: its projects are offered the conversion instead. */
-const LASTING_REFUSALS: ReadonlySet<string> = new Set(['ssh-managed', 'server-files-missing'])
+/** Add refusals before any connect, whether or not the distro runs. */
+const LASTING_REFUSALS: ReadonlySet<string> = new Set([
+  'unsupported-wsl1',
+  'unsupported-distro',
+  'ssh-managed',
+  'server-files-missing'
+])
+
+/** Stopped, ended, switched off, or a server is there and may answer later: no failed setup. */
+const NEVER_HOLDS: ReadonlySet<WslHostFailureReason> = new Set([
+  'distro_stopped',
+  'distro_missing',
+  'interrupted',
+  'contact_lost',
+  'wsl_not_ready',
+  'install_locked',
+  'switched_off',
+  'no_host',
+  'not_connected',
+  'no_answer',
+  'destination_changed',
+  'update_waiting'
+])
+/** A blocked download can end like this, but so can a passing fault of a host that worked. */
+const HOLDS_ON_FIRST_SETUP: ReadonlySet<WslHostFailureReason> = new Set([
+  'connect_timeout',
+  'other'
+])
 
 /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
-type WslHostSetupFailure = { at: number; reason: 'setup' }
+type WslHostSetupFailure = { at: number; reason: WslHostFailureReason }
+
+export type WslHostSetupAttempt = {
+  /** An Add: the host has never been ready. */
+  settingUp?: boolean
+  /** Nobody asked for this connect. */
+  background?: boolean
+  /** False once the user turned hosts off, removed this one or has it connected after all. */
+  stillWanted?: () => boolean | Promise<boolean>
+}
 
 class WslHostSetupFailures {
   private readonly path: string
@@ -51,13 +83,12 @@ class WslHostSetupFailures {
     if (this.unreadable) {
       return true
     }
-    const keys = new Set(this.failed.keys())
-    return this.haveBridgeProjects(keys) && this.haveBridgeProjects(await onlyRegistered(keys))
+    return this.haveBridgeProjects(new Set(this.failed.keys()))
   }
 
-  /** `background`: nobody asked for this connect. */
   async noteFailed(
     distro: string,
+    reason: WslHostFailureReason,
     background: boolean,
     counts: () => Promise<boolean>
   ): Promise<void> {
@@ -71,7 +102,7 @@ class WslHostSetupFailures {
     if (!counted || !isLatest()) {
       return
     }
-    const failure: WslHostSetupFailure = { at: Date.now(), reason: 'setup' }
+    const failure: WslHostSetupFailure = { at: Date.now(), reason }
     this.failed.set(key, failure)
     if (wslBridgeOffline() && this.haveBridgeProjects(new Set([key]))) {
       holdWslBridgeOnlineForSetup()
@@ -154,13 +185,6 @@ export function loadWslHostSetupFailures(
   return () => loading.holdBridge()
 }
 
-/** An uninstalled distro's projects don't work online either. Reads the registry only. */
-async function onlyRegistered(keys: ReadonlySet<string>): Promise<ReadonlySet<string>> {
-  const registered = await readWslDistroRegistrations().catch(() => null)
-  const names = registered && new Set(registered.map(({ distro }) => wslDistroHolderKey(distro)))
-  return names ? new Set([...keys].filter((key) => names.has(key))) : keys
-}
-
 /** Only a distro confirmed running failed anything: else it was stopped, or WSL hangs. Starts none. */
 async function confirmedRunning(distro: string): Promise<boolean> {
   const read = await readSettledConfirmedRunningWslDistros(distro, performance.now()).catch(
@@ -176,34 +200,27 @@ export async function noteWslHostSetUp(distro: string): Promise<void> {
   await failures?.noteSetUp(distro)
 }
 
-/**
- * A connect's or an Add's final error, after its own second tries. `stillWanted`: false once the
- * user turned hosts off, removed this one or has it connected after all.
- */
+/** A connect's or an Add's final error, after its own second tries. */
 export async function noteWslHostSetupError(
   distro: string,
   error: unknown,
-  stillWanted: () => boolean | Promise<boolean>,
-  background = false
+  { settingUp = false, background = false, stillWanted = () => true }: WslHostSetupAttempt
 ): Promise<void> {
-  // Closed, stopped, not installed at launch; WSL 1 and an uninstalled distro say what to do.
-  const isFailure = !(
-    isQuietConnectFailure(error) ||
-    error instanceof WslDistroVersion1Error ||
-    error instanceof WslDistroNotRegisteredError
-  )
-  if (isFailure) {
-    await failures?.noteFailed(distro, background, async () => {
-      const [wanted, running] = await Promise.all([stillWanted(), confirmedRunning(distro)])
-      return wanted && running
-    })
+  const reason = wslHostFailureReason(error)
+  if (NEVER_HOLDS.has(reason) || (HOLDS_ON_FIRST_SETUP.has(reason) && !settingUp)) {
+    return
   }
+  await failures?.noteFailed(distro, reason, background, async () => {
+    const [wanted, running] = await Promise.all([stillWanted(), confirmedRunning(distro)])
+    return wanted && running
+  })
 }
 
 /** An Add refused before it connected; a failed connect is heard as its error. */
 export function noteWslHostAddResult(distro: string, result: WslHostAddResult): WslHostAddResult {
   if (!result.ok && LASTING_REFUSALS.has(result.kind)) {
-    void failures?.noteFailed(distro, false, async () => true)
+    const reason = wslHostAddFailureReason(result)
+    void failures?.noteFailed(distro, reason, false, async () => true)
   }
   return result
 }

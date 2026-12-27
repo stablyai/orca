@@ -118,7 +118,7 @@ export async function registerWslHost(
       }
     })
   } catch (error) {
-    void noteWslHostSetupError(distro.name, error, () => true)
+    void noteWslHostSetupError(distro.name, error, { settingUp: true })
     await abandonWslHostAdd(context.wsl(), distro.name)
     return { ok: false, kind: 'failed', message: errorMessage(error) }
   }

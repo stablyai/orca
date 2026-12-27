@@ -40,6 +40,7 @@ import { requireConfirmedRunning } from '../orcad/wsl-orcad-connection-errors'
 import { whileBackgroundFenced } from '../orcad/wsl-orcad-connect-stop-fence'
 import { gateTransportOnBackgroundStops } from '../orcad/wsl-orcad-background-stop-fences'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
+import { noteWslHostFailure } from './wsl-host-failure-note'
 import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import { wslHostServerStopReason } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 
@@ -243,7 +244,7 @@ export function createWslHostConnector(options: {
           // the switch-off disconnect stopped this distro's.
           const switchedOff = wslHostSwitchedOffRefusal({ isEnabled })
           if (switchedOff) {
-            throw new Error(switchedOff.message)
+            throw noteWslHostFailure(new Error(switchedOff.message), 'switched_off')
           }
           return connectWslHostLiveness(liveness, distro, options, Boolean(noBoot))
         })

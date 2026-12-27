@@ -4,7 +4,8 @@ import type { WslHostAddResult } from '../../../shared/remote-runtime/wsl-hosts/
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import {
-  WslOrcadConnectionSupersededError,
+  WslDistroNotRunningError,
+  WslDistroUnverifiableConnectError,
   WslOrcadLaunchDeferredError
 } from '../orcad/wsl-orcad-connection-errors'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
@@ -18,12 +19,29 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
-import { wslHostAddNotStartedRefusal, wslHostAddRefusal } from './wsl-host-add-admission'
+import { wslHostFailureReason } from './wsl-host-failure-reason'
+import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 type AddConnector = Pick<WslHostConnector, 'connect' | 'disconnect' | 'releaseHolder'>
+
+/** What a no-boot step of an Add found instead of a running distro; null for any other error. */
+export function wslHostAddNotStartedRefusal(
+  error: unknown,
+  distro: string
+): WslHostAddRefusal | null {
+  if (error instanceof WslDistroNotRunningError) {
+    return wslHostAddRefusal('distro-stopped', 'distroStopped', { distro })
+  }
+  return error instanceof WslDistroUnverifiableConnectError
+    ? {
+        ...wslHostAddRefusal('failed', 'distroUnverifiable', { distro }),
+        failureReason: 'wsl_not_ready'
+      }
+    : null
+}
 
 export async function abandonWslHostAdd(connector: AddConnector, distro: string): Promise<void> {
   await connector.disconnect(distro).catch(() => {})
@@ -42,7 +60,8 @@ export async function connectForWslHostAdd(
     connection = await connector.connect(distro, options)
   } catch (error) {
     // Before the abandon, which lets the distro stop.
-    void noteWslHostSetupError(distro, error, () => lateRefusal() === null)
+    const stillWanted = (): boolean => lateRefusal() === null
+    void noteWslHostSetupError(distro, error, { settingUp: true, stillWanted })
     await abandonWslHostAdd(connector, distro)
     const notStarted = wslHostAddNotStartedRefusal(error, distro)
     if (notStarted) {
@@ -77,7 +96,7 @@ export async function connectForWslHostAdd(
       ok: false,
       kind: connectFailureKind(error),
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
-      ...(error instanceof WslOrcadConnectionSupersededError ? { closed: true } : {}),
+      failureReason: wslHostFailureReason(error),
       ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }

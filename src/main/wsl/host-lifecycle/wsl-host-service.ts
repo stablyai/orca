@@ -322,7 +322,7 @@ export class WslHostService {
         !(background && isRuntimeEnvironmentManuallyDisconnected(environmentId))
       )
     }
-    void noteWslHostSetupError(distro, error, stillWanted, background)
+    void noteWslHostSetupError(distro, error, { stillWanted, background })
   }
 
   /** Hosts with open work across windows; this never connects anything by itself. */

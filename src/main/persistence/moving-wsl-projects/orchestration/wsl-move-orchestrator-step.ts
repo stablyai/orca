@@ -5,6 +5,7 @@
  */
 import { wslMoveStartFieldsOf } from '../../../../shared/wsl-move/wsl-move-request'
 import { wslMoveErrorCode } from '../../../../shared/wsl-move/wsl-move-error-code'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type {
   WslMovePreview,
   WslMoveRefusal,
@@ -48,6 +49,7 @@ import { hostNotReady, userPresent } from './wsl-move-orchestrator-away'
 import {
   endsHostSetupWait,
   hostSetupWait,
+  isHostSetupError,
   withHostSetupWaitEnded
 } from './wsl-move-orchestrator-host-setup-wait'
 import { withWslMoveStoredParkTold } from './wsl-move-orchestrator-notice'
@@ -100,12 +102,14 @@ async function settle<T extends WslMovePreview | WslMoveResult>(
  * Why Orca's own step stopped short, to check again soon: the user was at the computer (`away`
  * names how present), its re-check could not tell whether the distro runs (`unverified`), or the
  * distro is stopped (`notRunning`): nothing reports a start from outside Orca.
+ * `hostFailed`: the host could not be set up or connected; reported, not re-checked.
  * `held`: a timer step that learned nothing (no host up), which leaves any re-check as it was.
  */
 export type WslMoveOrchestratorStepEnd =
   | { away: Exclude<WslMovePresence, 'away'> }
   | { unverified: true }
   | { notRunning: true }
+  | { hostFailed: WslHostFailureReason }
   | { held: true }
   | undefined
 
@@ -294,11 +298,11 @@ export async function runWslMoveOrchestratorStep(
       .prepareHost(distro, () => !changedUnder(seen), own || trigger !== 'project-opened')
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
-      if (typeof readiness === 'object' && !changedUnder(record)) {
+      if (isHostSetupError(readiness) && !changedUnder(record)) {
         // Nothing else would wake a move whose host could not be set up.
         const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
         commit(waits, refused)
-        return
+        return { hostFailed: readiness.failed }
       }
       // Back at the computer during the read, or no answer yet: either way, the re-check stays.
       const back = own ? userPresent(ports) : undefined

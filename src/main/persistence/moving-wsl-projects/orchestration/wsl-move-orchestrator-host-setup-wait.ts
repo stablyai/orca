@@ -4,17 +4,28 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
+import type { WslMoveHostReadiness } from './wsl-move-orchestrator-ports'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
+
+type WslMoveHostSetupError = { failed: WslHostFailureReason; setupError: string }
+
+export function isHostSetupError(
+  readiness: WslMoveHostReadiness
+): readiness is WslMoveHostSetupError {
+  return typeof readiness === 'object' && readiness.setupError !== undefined
+}
 
 /** `hostSetup` tells this wait from a move the connected host refused, which keeps its delay. */
 export function hostSetupWait(
-  failed: { setupFailed: string },
+  failed: WslMoveHostSetupError,
   apply: (refused: WslMoveRefusal) => WslMoveOrchestratorRecord
 ): { refused: WslMoveRefusal; waits: WslMoveOrchestratorRecord } {
   const refused: WslMoveRefusal = {
     outcome: 'refused',
     code: 'wsl_move_host_unavailable',
-    message: failed.setupFailed
+    message: failed.setupError,
+    hostFailure: failed.failed
   }
   const next = apply(refused)
   const { state } = next

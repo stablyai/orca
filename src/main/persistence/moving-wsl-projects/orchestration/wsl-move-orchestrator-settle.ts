@@ -3,6 +3,7 @@
  * that move and whether or not Orca's own moves are on, and never starts one. Its host is reached
  * only while the distro runs.
  */
+import { wslHostFailureReason } from '../../../wsl/host-lifecycle/wsl-host-failure-reason'
 import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type {
   WslMoveOrchestratorRecord,
@@ -25,7 +26,11 @@ import {
 } from './wsl-move-orchestrator-retake'
 import { classifyWslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import { withWslMoveOrchestratorState, wslMoveIsWaiting } from './wsl-move-orchestrator-transitions'
-import { hostSetupWait, withHostSetupWaitEnded } from './wsl-move-orchestrator-host-setup-wait'
+import {
+  hostSetupWait,
+  isHostSetupError,
+  withHostSetupWaitEnded
+} from './wsl-move-orchestrator-host-setup-wait'
 
 export type WslMoveSettleStep = Pick<
   WslMoveOrchestratorStepContext,
@@ -128,7 +133,7 @@ async function settleInDoubtMove(
       : 'failed'
     // A park is the user's to end, and a move waiting for its host says so until it connects.
     const retried = state.kind !== 'parked' && state.kind !== 'waiting-for-host'
-    if (typeof readiness === 'object' && retried && !changedUnder(record)) {
+    if (isHostSetupError(readiness) && retried && !changedUnder(record)) {
       const { refused, waits } = hostSetupWait(readiness, (refusal) => apply(record, refusal))
       commit(waits, refused)
     }
@@ -141,7 +146,11 @@ async function settleInDoubtMove(
     refused = await ports.settleMove(distro)
   } catch (error) {
     console.warn('[wsl-move] Could not settle an earlier move:', error)
-    refused = { outcome: 'refused', code: 'wsl_move_host_unavailable' }
+    refused = {
+      outcome: 'refused',
+      code: 'wsl_move_host_unavailable',
+      hostFailure: wslHostFailureReason(error)
+    }
   }
   if (changedUnder(record)) {
     return null

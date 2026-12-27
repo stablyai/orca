@@ -4,7 +4,7 @@ import {
   hasRecordedLegacyWslCodexPane,
   warmCodexPaneAccounts
 } from '../../codex/configuration/homes/codex-pane-account-registry'
-import { getCodexSelectionLaneKey } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { getCodexSelectionLaneKey } from '#shared/agent-accounts/codex/codex-selection-lane'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { DRAIN_MARKER_NAME } from './legacy-wsl-auth-drain-marker'
 
