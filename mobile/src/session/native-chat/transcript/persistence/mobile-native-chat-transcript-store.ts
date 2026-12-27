@@ -107,8 +107,8 @@ function readStoredValue(raw: string): StoredChatTranscript | null {
   return null
 }
 
-// What this document knows the store holds per identity: a read in flight, or its answer.
-const known = new Map<string, Promise<StoredChatTranscript | null>>()
+// Evicting a decoded copy must never retire an unrelated read in flight.
+const pending = new Map<string, Promise<StoredChatTranscript | null>>()
 const settled = new Map<string, StoredChatTranscript | null>()
 
 /** Records what the store now holds for a chat, as a write leaves it. */
@@ -116,7 +116,7 @@ export function rememberStoredChatTranscript(
   identity: string,
   stored: StoredChatTranscript | null
 ): void {
-  setBoundedScopeCacheEntry(known, identity, Promise.resolve(stored), MAX_KNOWN_TRANSCRIPTS)
+  pending.delete(identity)
   setBoundedScopeCacheEntry(settled, identity, stored, MAX_KNOWN_TRANSCRIPTS)
 }
 
@@ -127,7 +127,7 @@ function storeAvailable(): boolean {
 /** Reads several chats in one store call, as the first paint does for the active tab. */
 export function primeStoredChatTranscripts(identities: readonly string[]): Promise<void> {
   const store = readPageDeviceStore()
-  const unread = identities.filter((identity) => !known.has(identity))
+  const unread = identities.filter((identity) => !settled.has(identity) && !pending.has(identity))
   if (!store?.available() || unread.length === 0) {
     return Promise.resolve()
   }
@@ -141,12 +141,12 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
   const read = load().then((values) => values ?? load())
   unread.forEach((identity, at) => {
     const value = read.then((values) => {
-      // A write, eviction or newer read can replace this request while it waits.
-      if (known.get(identity) !== value) {
+      // A write landed while this read was waiting.
+      if (pending.get(identity) !== value) {
         return settled.get(identity) ?? null
       }
       if (values === null) {
-        known.delete(identity)
+        pending.delete(identity)
         return null
       }
       const raw = values[at]
@@ -154,7 +154,7 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
       rememberStoredChatTranscript(identity, stored)
       return stored
     })
-    setBoundedScopeCacheEntry(known, identity, value, MAX_KNOWN_TRANSCRIPTS)
+    pending.set(identity, value)
   })
   return read.then(() => undefined)
 }
@@ -174,8 +174,11 @@ export function readStoredChatTranscript(identity: string): Promise<StoredChatTr
   if (!storeAvailable()) {
     return Promise.resolve(null)
   }
-  if (!known.has(identity)) {
+  if (settled.has(identity)) {
+    return Promise.resolve(settled.get(identity) ?? null)
+  }
+  if (!pending.has(identity)) {
     void primeStoredChatTranscripts([identity])
   }
-  return known.get(identity) ?? Promise.resolve(null)
+  return pending.get(identity) ?? Promise.resolve(null)
 }
