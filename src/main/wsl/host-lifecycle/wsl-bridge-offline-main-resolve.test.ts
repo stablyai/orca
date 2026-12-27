@@ -33,7 +33,7 @@ import type {
   WslMoveBlockerKind,
   WslMoveRefusal
 } from '#shared/wsl-move/wsl-move-driver-types'
-import { notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
+import { notingGivenBack, notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
 import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
 import {
   fakePorts,
@@ -293,6 +293,24 @@ it("ends every hold once the user's own moves or a removal leave no project", as
   await noteWslMoveStopped('Ubuntu', 'stuck')
   expect(savedFailures()).toBe('{}')
   await launch(100, roots)
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// The app may close before the move that takes them again starts.
+it('stays online for projects given back for a new host, until they moved', async () => {
+  projects = [REPO]
+  await launch()
+  const given = { distroGuid: 'g', left: [] }
+  notingGivenBack('Ubuntu', { ...given, kind: 'held' })
+  expect(wslBridgeHoldReasons()).toEqual([])
+  notingGivenBack('Ubuntu', { ...given, kind: 'released', remaining: null, automations: [] })
+  await vi.waitFor(() => expect(savedFailures()).toContain('left:ubuntu'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  notingLeftBehind('Ubuntu', moved('b'))
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  await launch()
   expect(wslBridgeOfflineState()).toBe('on')
 })
 

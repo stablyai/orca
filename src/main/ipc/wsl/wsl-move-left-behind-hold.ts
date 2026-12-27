@@ -4,6 +4,7 @@ import {
   type WslMoveLeftReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveNewHostRelease } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-new-host-release'
 import type { WslMoveScopeRefusal } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
 import {
   noteWslMoveFinished,
@@ -48,4 +49,15 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     void noteWslMoveGitReadable(distro)
   }
   return result
+}
+
+/** Projects given back for a new host are on the bridge again; the move that takes them ends this. */
+export function notingGivenBack(
+  distro: string,
+  release: WslMoveNewHostRelease
+): WslMoveNewHostRelease {
+  if (release.kind === 'released') {
+    void noteWslMoveLeftBehind(distro, ['left_other'])
+  }
+  return release
 }
