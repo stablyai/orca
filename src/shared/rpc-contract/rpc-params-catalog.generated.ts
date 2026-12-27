@@ -174,6 +174,7 @@ import {
   AutomationList,
   AutomationRunCancel,
   AutomationRunNow,
+  AutomationRunRedeliver,
   AutomationRuns,
   AutomationUpdate
 } from './automations/automation-params'
@@ -1481,6 +1482,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'automation.create': AutomationCreate,
   'automation.delete': AutomationId,
   'automation.list': AutomationList,
+  'automation.redeliverRun': AutomationRunRedeliver,
   'automation.runNow': AutomationRunNow,
   'automation.runs': AutomationRuns,
   'automation.show': AutomationId,

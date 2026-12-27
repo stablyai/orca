@@ -20,7 +20,7 @@ import {
   restartCatchUpDecision
 } from './dispatch/automation-restart-catch-up'
 import { automationIsDue, runDueAutomations, runOnceDue } from './automation-due-runs'
-import type { AutomationTriggerRunContext } from './automation-trigger-runs'
+import { runScheduledOccurrence, type AutomationTriggerRunContext } from './automation-trigger-runs'
 
 const HOUR_START = Date.UTC(2026, 11, 2, 15, 0, 0)
 const DTSTART = Date.UTC(2026, 0, 1)
@@ -298,6 +298,121 @@ describe('WSL host wake during a run spread', () => {
     expect(due!.wakeUntil).toBeGreaterThan(
       HOUR_START + 3_600_000 + 720 * 60_000 + MAX_SCHEDULE_SPREAD_MS
     )
+  })
+})
+
+describe('the consecutive-failure breaker on scheduled runs', () => {
+  const failedRun = (id: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the breaker reads only status and errorCode
+    ({ id, automationId: LATE_SPREAD_ID, status: 'dispatch_failed' }) as AutomationRun
+
+  it('mutes scheduled runs after two consecutive dispatch failures and alerts once a day', async () => {
+    const automation = hourly(HOUR_START)
+    const runs: AutomationRun[] = [failedRun('f2'), failedRun('f1')]
+    const created: AutomationRun[] = []
+    const onRunsMuted = vi.fn()
+    const launch = vi.fn<AutomationTriggerRunContext['launch']>()
+    const advanceNextRun = vi.fn<TriggerRuns['advanceNextRun']>(async () => automation)
+    const ctx = stubTriggerContext({
+      store: {
+        listAutomations: () => [automation],
+        listAutomationRuns: () => runs,
+        getLatestAutomationOccurrence: (entry, now) =>
+          latestAutomationOccurrenceAtOrBefore(entry.rrule, DTSTART, now ?? 0, 'UTC'),
+        getAutomationScheduleSpreadMs: () => 0
+      },
+      runs: {
+        createRun: async (_automation, scheduledFor) => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the breaker reads only id/status/error fields
+          const run = {
+            id: `skip-${created.length + 1}`,
+            automationId: automation.id,
+            trigger: 'scheduled',
+            scheduledFor,
+            status: 'pending',
+            createdAt: HOUR_START
+          } as AutomationRun
+          runs.unshift(run)
+          created.push(run)
+          return run
+        },
+        repeatSkip: async (_id, error) =>
+          runs
+            .toReversed()
+            .find((run) => run.status.startsWith('skipped_') && run.error === error) ?? null,
+        updateRun: async (result) => {
+          const run = runs.find((entry) => entry.id === result.runId)!
+          run.status = result.status
+          run.error = result.error ?? null
+          run.errorCode = result.errorCode ?? undefined
+          return run
+        },
+        advanceNextRun
+      },
+      resolveTarget: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the breaker returns before dispatch reads it
+        ({ ok: true, cwd: '/bot' }) as ReturnType<AutomationTriggerRunContext['resolveTarget']>,
+      launch,
+      onRunsMuted
+    })
+
+    await runScheduledOccurrence(ctx, automation, HOUR_START + 60_000)
+    expect(launch).not.toHaveBeenCalled()
+    expect(onRunsMuted).toHaveBeenCalledExactlyOnceWith(automation, 2)
+    expect(created).toHaveLength(1)
+    expect(created[0]).toMatchObject({
+      status: 'skipped_unavailable',
+      errorCode: 'consecutiveRunFailures'
+    })
+    expect(advanceNextRun).toHaveBeenCalledWith(automation.id, HOUR_START + 60_000)
+
+    // The next occurrence folds into the same skip row and does not alert again the same day.
+    await runScheduledOccurrence(ctx, automation, HOUR_START + 3_600_000 + 60_000)
+    expect(launch).not.toHaveBeenCalled()
+    expect(onRunsMuted).toHaveBeenCalledTimes(1)
+    expect(created).toHaveLength(1)
+  })
+
+  it('lets a run through while fewer than two dispatch failures are consecutive', async () => {
+    const automation = hourly(HOUR_START)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the breaker reads only status and errorCode
+    const completed = {
+      id: 'c1',
+      automationId: LATE_SPREAD_ID,
+      status: 'completed'
+    } as AutomationRun
+    const runs: AutomationRun[] = [failedRun('f1'), completed]
+    const launched: AutomationRun[] = []
+    const onRunsMuted = vi.fn()
+    const ctx = stubTriggerContext({
+      store: {
+        listAutomations: () => [automation],
+        listAutomationRuns: () => runs,
+        getLatestAutomationOccurrence: (entry, now) =>
+          latestAutomationOccurrenceAtOrBefore(entry.rrule, DTSTART, now ?? 0, 'UTC'),
+        getAutomationScheduleSpreadMs: () => 0
+      },
+      runs: {
+        createRun: async (_automation, scheduledFor) => {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch only reads scheduledFor
+          const run = { id: 'r1', scheduledFor, status: 'pending' } as AutomationRun
+          runs.unshift(run)
+          return run
+        },
+        advanceNextRun: async () => automation
+      },
+      resolveTarget: () =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: launch does not read it here
+        ({ ok: true, cwd: '/bot' }) as ReturnType<AutomationTriggerRunContext['resolveTarget']>,
+      launch: (_automation, run) => {
+        launched.push(run)
+      },
+      onRunsMuted
+    })
+
+    await runScheduledOccurrence(ctx, automation, HOUR_START + 60_000)
+    expect(launched).toHaveLength(1)
+    expect(onRunsMuted).not.toHaveBeenCalled()
   })
 })
 

@@ -20,6 +20,7 @@ import { bindBotAutomations, botAutomationServiceOptions } from './bot-automatio
 import { runtimeBotRunsNotLaunched } from '../bots/bot-could-not-finish'
 import { automationSystemSettled } from './dispatch/automation-wake-settle'
 import type { AutomationLaunch, AutomationLauncher } from './launch/automation-launch'
+import { automationLaunchDispatchFields } from './launch/automation-launch'
 import type { launchAutomationChatAgent } from './launch/automation-chat-agent-launch'
 import type { launchAutomationTerminalAgent } from './launch/automation-terminal-launch'
 import type { automationRunSetupSkip } from './launch/automation-run-setup-skip'
@@ -225,7 +226,7 @@ export function createRuntimeAutomationService(input: {
               ? { error: null }
               : automationRunFailure('agentCouldNotConfirmPromptOpenRun', { agent })
             run = await service.markDispatchResult({
-              ...target,
+              ...automationLaunchDispatchFields(target),
               runId: run.id,
               status: receipt.accepted ? 'dispatched' : 'dispatch_failed',
               ...failure

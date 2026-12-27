@@ -708,10 +708,9 @@ describe('automation runs with late Claude background work', () => {
     const quietEnd = await quiet.ended
     expect(quietEnd).toEqual({ outcome: 'success', message: 'NO_REPLY' })
     const quietDelivery = makeDeliveryDeps()
-    expect(await quietDelivery.deliver(quietEnd)).toEqual({
-      status: 'completed',
-      outputSnapshot: null
-    })
+    const quietCompletion = await quietDelivery.deliver(quietEnd)
+    expect(quietCompletion).toMatchObject({ status: 'completed', outputSnapshot: null })
+    expect(quietCompletion.delivery?.state).toBe('not_required')
     expect(quietDelivery.posted).toEqual([])
 
     const empty = await startWithSubagent('empty', 'Started background audit.')

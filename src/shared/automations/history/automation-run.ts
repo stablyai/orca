@@ -2,6 +2,7 @@ import type { SetupTrustMismatch } from '../../worktree/create-types'
 import type { TaskSourceContext, WorkspaceRunContext } from '../../work-items/task-source-context'
 import type { AutomationRunEvent } from '../../automation-event-triggers'
 import type { AutomationTriggeredBy } from '../../bots/bot-acts-for'
+import type { AutomationBotResultsTo } from '../../automation-bot-target'
 import { AUTOMATION_RUN_FAILURE_COPY } from './automation-run-failure-copy'
 
 export type AutomationRunStatus =
@@ -123,6 +124,72 @@ export type AutomationPrecheckResult = {
   completedAt: number
 }
 
+/** The five observable stages of a run, plus the precheck gate before execution. Marks are
+ *  written once (earliest wins) and never rewritten; absent on runs recorded before they existed. */
+export type AutomationRunPhaseName =
+  | 'scheduled'
+  | 'precheck'
+  | 'executing'
+  | 'artifact'
+  | 'verify'
+  | 'delivery'
+
+export type AutomationRunPhaseMark = {
+  at: number
+  detail?: string
+}
+
+export type AutomationRunPhases = Partial<Record<AutomationRunPhaseName, AutomationRunPhaseMark>>
+
+/** Where the precheck gate ended up; `not_run` is a scheduled run refused before it could run,
+ *  `not_applicable` a run the gate never applied to (manual, event, or no precheck configured). */
+export type AutomationPrecheckRunState =
+  | 'not_applicable'
+  | 'not_run'
+  | 'ran_pass'
+  | 'ran_skip'
+  | 'ran_fail'
+
+/** What the run produced. `none` is recorded only on a completed run whose turn left no output;
+ *  absent means the artifact stage was never reached (or the run predates the field). */
+export type AutomationRunArtifact = {
+  kind: 'output_snapshot' | 'none'
+  capturedAt: number
+}
+
+/** Product layer has no business-artifact verifier yet: `unverified` is the honest state for a
+ *  captured artifact; `passed`/`failed` are reserved for a future verify hook. */
+export type AutomationRunVerifyState = 'not_applicable' | 'unverified' | 'passed' | 'failed'
+
+export type AutomationRunDeliveryState = 'not_required' | 'sent' | 'failed' | 'skipped'
+
+/** A bot run's result delivery, with the idempotency key it posted under so a later redelivery
+ *  can reconcile instead of double-posting. `threadPost` keeps the conversation a 'thread'
+ *  result answered in. Recorded only for bot runs; absent elsewhere. */
+export type AutomationRunDelivery = {
+  /** Where the result was meant to land: 'none' | 'chat' | 'note' | 'thread' | 'owner' |
+   *  'channel' | 'linear', as resolved for this run (thread routing can differ from the saved
+   *  resultsTo). Older hosts omit the field. */
+  target: string
+  state: AutomationRunDeliveryState
+  postId?: string
+  threadPost?: { source: string; externalId: string }
+  /** The run's own conversation, for paths that need it again (thread turnFor, owner DM). */
+  sessionId?: string
+  /** The resolved channel id or Linear issue key when target is 'channel'/'linear'. */
+  place?: string
+  /** The resolved resultsTo object for 'channel'/'linear' targets, so a redelivery posts to the
+   *  same ref the first attempt used. Older hosts omit it. */
+  resultsTo?: AutomationBotResultsTo
+  at: number
+  error?: string | null
+  /** Why nothing was sent when state is 'skipped' or 'not_required' (e.g. 'quiet'). */
+  detail?: string
+}
+
+/** The stage a non-completed final run stopped at. */
+export type AutomationRunFailureStage = AutomationRunPhaseName
+
 export type AutomationRunStarter = {
   sessionId: string
 }
@@ -190,6 +257,18 @@ export type AutomationRun = {
   setupSkippedReason?: AutomationRunSetupSkippedReason
   /** The skipped setup content, so it can be reviewed and approved for later runs. Older hosts omit it. */
   setupSkippedContent?: SetupTrustMismatch
+  /** Five-stage progress marks; older hosts omit it. */
+  phases?: AutomationRunPhases
+  /** Precheck gate outcome; older hosts omit it (read as unknown). */
+  precheckState?: AutomationPrecheckRunState
+  /** Run output artifact; older hosts omit it. */
+  artifact?: AutomationRunArtifact
+  /** Artifact verification state; older hosts omit it. */
+  verifyState?: AutomationRunVerifyState
+  /** Bot result delivery record; older hosts omit it. */
+  delivery?: AutomationRunDelivery
+  /** Stage a failed/skipped run stopped at; older hosts omit it. */
+  failureStage?: AutomationRunFailureStage
   /** Derived on read for non-final runs (never stored); older hosts omit it. */
   waiting?: AutomationRunWaiting
 }
@@ -241,6 +320,8 @@ export type AutomationDispatchResult = Pick<
   launchedAt?: number
   setupSkippedReason?: AutomationRunSetupSkippedReason
   setupSkippedContent?: SetupTrustMismatch
+  precheckState?: AutomationPrecheckRunState | null
+  delivery?: AutomationRunDelivery | null
 }
 
 /** Merge durable pre-start failure flags onto a run update; late results never flip a cancelled run to retryable. */

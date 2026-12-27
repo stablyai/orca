@@ -18,6 +18,7 @@ import {
   type BotRunDeliveryDependencies,
   type BotRunResult
 } from './bot-run-results'
+import { redeliverBotRunResult } from './bot-run-result-post'
 
 const NOTICE =
   "This run's message was answered together with another message, so its result wasn't posted."
@@ -412,6 +413,17 @@ describe('deliverBotRunResult status table', () => {
     expect(released).toEqual([{ succeeded: false }])
   })
 
+  it('records the delivery stage on the completion', async () => {
+    const h = harness()
+    const completion = await deliverBotRunResult(h.deps, makeResult())
+    expect(completion.status).toBe('completed')
+    expect(completion.delivery).toMatchObject({
+      target: 'channel',
+      state: 'sent',
+      postId: 'run-1'
+    })
+  })
+
   it('sends Chat results with a valid run-derived operation id for idempotent retries', async () => {
     const messageIds: string[] = []
     const h = harness({
@@ -431,5 +443,58 @@ describe('deliverBotRunResult status table', () => {
     const expectedId = automationRunOperationId(run, 'run-result')
     expect(messageIds).toEqual([expectedId])
     expect(parseAgentSessionOperationTimestamp(expectedId)).toBe(run.createdAt)
+  })
+})
+
+describe('redeliverBotRunResult', () => {
+  it('reposts the recorded result under the same idempotency key without rerunning or re-alerting', async () => {
+    const postIds: string[] = []
+    const h = harness({
+      postAsBot: async (_bot, body) => {
+        postIds.push(body.postId)
+        return { ok: true, value: {} }
+      }
+    })
+    const result = makeResult()
+    const run = {
+      id: 'run-9',
+      trigger: 'scheduled' as const,
+      createdAt: 1_700_000_000_000,
+      outputSnapshot: {
+        format: 'plain_text' as const,
+        content: 'Report body',
+        capturedAt: 1,
+        truncated: false
+      },
+      delivery: {
+        target: 'channel',
+        state: 'failed' as const,
+        postId: 'run-9',
+        at: 1,
+        error: "couldn't be posted"
+      }
+    }
+    const completion = await redeliverBotRunResult(h.deps, {
+      automation: result.automation,
+      run,
+      bot: BOT,
+      sessionId: result.sessionId
+    })
+    expect(completion.status).toBe('completed')
+    expect(completion.delivery).toMatchObject({ target: 'channel', state: 'sent', postId: 'run-9' })
+    expect(postIds).toEqual(['run-9'])
+    expect(h.notices).toHaveLength(0)
+  })
+
+  it('fails without a recorded artifact instead of posting an empty result', async () => {
+    const h = harness()
+    const result = makeResult()
+    const completion = await redeliverBotRunResult(h.deps, {
+      automation: result.automation,
+      run: { id: 'run-10', trigger: 'scheduled', createdAt: 1, outputSnapshot: null },
+      bot: BOT
+    })
+    expect(completion.status).toBe('dispatch_failed')
+    expect(completion.delivery?.state).toBe('failed')
   })
 })

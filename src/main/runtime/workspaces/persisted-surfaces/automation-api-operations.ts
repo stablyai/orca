@@ -25,6 +25,7 @@ import type { RuntimeAutomationController } from '../../integrations/automations
 import type { RuntimeAutomationBatchUpdate } from '../../integrations/automations/runtime-automation-batch-update'
 import type { AutomationBatchUpdateResult } from '../../../persistence/scheduling-automations/automation-definition-update'
 import { OrcaRuntimeWithCrewOperations } from './crew-operations'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 
 /** A desktop scheduler made with the bot subsystems; it holds the IPC's probe lease until then. */
 type DeferredAutomationScheduler = Pick<AutomationService, 'externalProbePriority'> & {
@@ -253,6 +254,35 @@ export abstract class OrcaRuntimeWithAutomationApiOperations extends OrcaRuntime
       // A cancel starts nothing, so a run whose host was removed can still be cancelled.
       this.automation.assertOwner(id, expectedOwner, 'mutate')
       return cancelAutomationRun(service, id, runId)
+    })
+  }
+
+  /** Reposts a bot run's recorded result under its original idempotency keys; the agent never reruns. */
+  redeliverAutomationRun(
+    id: string,
+    runId: string,
+    expectedOwner?: AutomationOwnerPrecondition
+  ): Promise<AutomationRun> {
+    return this.withAutomationProbePriority(async () => {
+      const { redeliverAutomationRunResult } =
+        await import('../../../automations/run-history/automation-run-redelivery')
+      await this.loadDeferredAutomations()
+      const service = this.automation.service
+      if (!service) {
+        throw new Error('runtime_unavailable')
+      }
+      this.automation.assertOwner(id, expectedOwner, 'mutate')
+      const automation = this.automation.show(id)
+      const run = this.showAutomationRun(id, runId, expectedOwner)
+      const botTarget = automation.bot
+      const bot = botTarget
+        ? this.store?.getBots?.().find((entry) => entry.id === botTarget.botId)
+        : undefined
+      if (!botTarget || !bot) {
+        throw new Error('This run has no bot to redeliver its result.')
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService extends this operations chain, so `this` is one at runtime.
+      return redeliverAutomationRunResult(this as OrcaRuntimeService, service, automation, run, bot)
     })
   }
 

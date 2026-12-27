@@ -14,6 +14,7 @@ import {
   AutomationList,
   AutomationRunCancel,
   AutomationRunNow,
+  AutomationRunRedeliver,
   AutomationRuns,
   AutomationUpdate
 } from '../../../../../shared/rpc-contract/automations/automation-params'
@@ -208,6 +209,19 @@ export const AUTOMATION_METHODS = [
     params: AutomationRunCancel,
     handler: async (params, context) => ({
       run: await context.runtime.cancelAutomationRun(
+        params.automationId,
+        params.runId,
+        mutationOwner(params.automationId, params.expectedOwner, context)
+      )
+    })
+  }),
+  defineMethod({
+    name: 'automation.redeliverRun',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AutomationRunRedeliver,
+    handler: async (params, context) => ({
+      run: await context.runtime.redeliverAutomationRun(
         params.automationId,
         params.runId,
         mutationOwner(params.automationId, params.expectedOwner, context)

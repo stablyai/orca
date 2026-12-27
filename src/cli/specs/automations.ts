@@ -227,6 +227,18 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca automations cancel-run 2f9e... --run 8c1d... --json']
   },
   {
+    path: ['automations', 'redeliver-run'],
+    summary: "Repost a bot run's recorded result without rerunning it",
+    usage: 'orca automations redeliver-run <automation-id> --run <run-id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'run'],
+    positionalArgs: ['id'],
+    notes: [
+      "Only a bot run whose result delivery was recorded as failed qualifies; the repost reuses the run's idempotency key, so a first attempt that did land is not duplicated.",
+      'The run keeps its recorded status; its delivery field shows whether the repost landed.'
+    ],
+    examples: ['orca automations redeliver-run 2f9e... --run 8c1d... --json']
+  },
+  {
     path: ['automations', 'runs'],
     summary: 'List automation run history',
     usage:
