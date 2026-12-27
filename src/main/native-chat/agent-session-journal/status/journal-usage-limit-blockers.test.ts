@@ -180,6 +180,7 @@ it('only looks past pending switches when an unanswered send races the queue lim
   const holds = (...order: ('limit' | AgentJournalSubmission)[]) =>
     roundTrip({ kind: 'usageLimitReached', usageLimit: { resetsAt: reset } }, undefined, order)
 
+  expect(holds('limit')).toBe(true)
   expect(holds('limit', pending)).toBe(false)
   expect(holds('limit', { ...pending, targetSelection: undefined })).toBe(false)
   expect(holds('limit', { ...switching, handedOverAt: at })).toBe(false)
