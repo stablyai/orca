@@ -8,9 +8,8 @@ import { findBaseRef } from '../../git/pr-diff-base/git-pull-request-diff-base.m
 import { resolvePinnedBunExecutable } from '../../tool-invocation/pinned-bun-executable.mjs'
 import { listTrackedFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { createTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
+import { isRatchetScript, RATCHET_SCRIPTS_DIR, ratchetName } from './ratchet-script-name.mjs'
 
-// CI, `pnpm lint` and check:changed all discover ratchets here, by filename.
-const RATCHET_SCRIPT = /^check-.+-ratchets?\.mjs$/
 const RUN_ELSEWHERE = new Set([
   // Needs the PR diff base; the cross-version-wire job runs it.
   'check-runtime-launcher-protocol-ratchet.mjs',
@@ -21,7 +20,7 @@ const RUN_ELSEWHERE = new Set([
 ])
 /** These count a change against its base, so they cannot run in a clone that has no main, such as --single-branch. */
 const COMPARE_WITH_BASE = new Set([
-  'check-main-folder-cycle-ratchet.mjs',
+  'check-folder-cycle-ratchet.mjs',
   'check-relative-shared-import-ratchet.mjs',
   'check-runtime-shortcut-name-ratchet.mjs'
 ])
@@ -35,10 +34,7 @@ export const MAIN_BLOCKING_RATCHETS = new Set([
 /** FTL compiles TypeScript's parser for longer than these short runs can win back: a third of their CPU. */
 export const MAIN_BLOCKING_RATCHET_ENV = { BUN_JSC_useFTLJIT: '0' }
 
-export function isRatchetScript(name) {
-  return RATCHET_SCRIPT.test(path.basename(name))
-}
-
+// CI, `pnpm lint` and check:changed all discover ratchets here, by filename.
 function discoverRatchetScripts(scriptsDir) {
   return readdirSync(scriptsDir, { recursive: true })
     .filter(isRatchetScript)
@@ -53,11 +49,6 @@ export function listRatchetScripts(scriptsDir) {
   return discoverRatchetScripts(scriptsDir).filter(
     (name) => !RUN_ELSEWHERE.has(path.basename(name))
   )
-}
-
-/** `max-lines` for `check-max-lines-ratchet.mjs`, `max-lines-ratchet` or `max-lines`. */
-function ratchetName(script) {
-  return path.basename(script, '.mjs').replace(/^check[-:]|-ratchets?$/g, '')
 }
 
 const MAIN_BLOCKING_RUNNER = path.join(
@@ -208,7 +199,7 @@ function printResult({ name, output }) {
 
 async function main(root, argv) {
   const { names, args, workers } = parseArgs(argv)
-  const scriptsDir = path.join(root, 'config', 'scripts')
+  const scriptsDir = path.join(root, RATCHET_SCRIPTS_DIR)
   const pending = selectRatchets(root, scriptsDir, names)
   const context = {
     root,
