@@ -12,7 +12,7 @@ import { WORKER_DRAINS } from './push-worker-concurrency.js'
 export const DELIVERY_LEASE_MS = 30_000
 // Every peer drain can hold one head, so a page this long always reaches past them.
 const CANDIDATES_PER_PAGE = WORKER_DRAINS
-const SCANS_PER_CLAIM = WORKER_DRAINS
+const SCANS_PER_CLAIM = 12
 export const SWEEP_INTERVAL_MS = 1000
 const RECENT_MS = 1000
 
