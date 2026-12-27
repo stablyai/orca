@@ -137,13 +137,13 @@ export function AgentCatalogRow({
   if (dshSetup && cmdOpen) {
     const cli = t(
       'settings.agents.dshCliSetup',
-      'CLI also needs dsh-tui or dst here. Command only affects CLI. Refresh after setup.'
+      'CLI needs dsh on PATH plus dsh-tui or dst on the selected host (local, WSL or remote). To register dsh in DeepSeek Harness Desktop, choose Manage dsh Command… → Install or Repair. After moving the app, choose Install from its new location. Command only affects CLI. Refresh after setup.'
     )
     const chat = chatOnly
       ? ''
       : t(
           'settings.agents.dshChatSetup',
-          'Chat needs dsh on the selected host (local, WSL or remote). A Windows shortcut alone may not register dsh. In Desktop, choose Manage dsh Command… → Install or Repair. After moving the app, choose Install from its new location.'
+          'Chat needs dsh. A Windows shortcut alone may not register it.'
         )
     commandNote = chat ? `${chat} ${cli}` : cli
   }
