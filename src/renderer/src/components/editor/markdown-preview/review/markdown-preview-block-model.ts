@@ -19,28 +19,55 @@ export function getMarkdownPreviewBlockRange(
   return { startLine, endLine: Math.max(startLine, endLine) }
 }
 
-function getMarkdownPreviewReactText(node: React.ReactNode): string {
+// Matches MAX_CARD_QUOTE_LENGTH (60) with room for leading/repeated whitespace collapse.
+const MAX_PREVIEW_QUOTE_SCAN_CHARS = 240
+
+function appendPreviewReactText(
+  node: React.ReactNode,
+  parts: string[],
+  budget: { remaining: number }
+): void {
+  if (budget.remaining <= 0) {
+    return
+  }
   if (typeof node === 'string' || typeof node === 'number') {
-    return String(node)
+    const text = String(node)
+    if (text.length > budget.remaining) {
+      parts.push(text.slice(0, budget.remaining))
+      budget.remaining = 0
+    } else {
+      parts.push(text)
+      budget.remaining -= text.length
+    }
+    return
   }
   if (!node || typeof node === 'boolean') {
-    return ''
+    return
   }
   if (Array.isArray(node)) {
-    return node.map(getMarkdownPreviewReactText).join(' ')
+    for (let i = 0; i < node.length && budget.remaining > 0; i += 1) {
+      if (i > 0) {
+        parts.push(' ')
+      }
+      appendPreviewReactText(node[i], parts, budget)
+    }
+    return
   }
   if (!React.isValidElement(node)) {
-    return ''
+    return
   }
   const props = node.props as { alt?: unknown; children?: React.ReactNode }
   if (typeof props.alt === 'string' && props.alt.trim()) {
-    return props.alt
+    appendPreviewReactText(props.alt, parts, budget)
+    return
   }
-  return getMarkdownPreviewReactText(props.children)
+  appendPreviewReactText(props.children, parts, budget)
 }
 
 export function getMarkdownPreviewAnnotationQuote(node: React.ReactNode): string | undefined {
-  return formatMarkdownReviewCardQuote(getMarkdownPreviewReactText(node))
+  const parts: string[] = []
+  appendPreviewReactText(node, parts, { remaining: MAX_PREVIEW_QUOTE_SCAN_CHARS })
+  return formatMarkdownReviewCardQuote(parts.join(''))
 }
 
 export function hasMarkdownPreviewNestedBlock(

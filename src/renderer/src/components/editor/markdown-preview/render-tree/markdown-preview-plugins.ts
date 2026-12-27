@@ -175,8 +175,9 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   rehypeSlug
 ]
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
-  rehypePierreHighlight,
-  [rehypeKatex, MARKDOWN_MATH_KATEX_SETTINGS]
+  // Run KaTeX before span-based fallback highlighting so unist-util-visit never scans thousands of highlight spans.
+  [rehypeKatex, MARKDOWN_MATH_KATEX_SETTINGS],
+  rehypePierreHighlight
 ]
 
 // Sanitize raw HTML before math and syntax expansion.
