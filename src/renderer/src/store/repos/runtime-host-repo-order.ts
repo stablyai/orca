@@ -1,18 +1,15 @@
 // A server keeps one order for its own projects (repo.reorder), shared by every client it serves.
 // A client's saved manualRepoOrder still decides where that server's projects sit among other hosts'.
 import type { AppState } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ManualRepoOrderEntry } from '#shared/ui-chrome/ui-chrome-types'
 import {
   getRepoExecutionHostId,
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import {
-  applyManualRepoOrder,
-  getManualRepoOrder
-} from '../../../../shared/repository/manual-repo-order'
-import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
+} from '#shared/execution-host/execution-host'
+import { applyManualRepoOrder, getManualRepoOrder } from '#shared/repository/manual-repo-order'
+import { getRepoHostIdentityForParts } from '#shared/repository/repo-host-identity'
 import type { FetchedRepoCatalog } from './repo-catalog-merge'
 
 type HostReorderState = {

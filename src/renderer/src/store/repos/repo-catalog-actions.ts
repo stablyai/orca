@@ -1,6 +1,6 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { ManualRepoOrderEntry } from '#shared/ui-chrome/ui-chrome-types'
 import { reconcileCatalogRows } from '../../../../shared/collections/catalog-row-reconcile'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
 import { mergeSshRepoReadoptions, reconcileReadoptedSshRepoRows } from './superseded-ssh-repo-rows'

@@ -4,10 +4,10 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { applyManualRepoOrder } from '../../../../shared/repository/manual-repo-order'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/execution-host/execution-host'
+import { applyManualRepoOrder } from '#shared/repository/manual-repo-order'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ManualRepoOrderEntry } from '#shared/ui-chrome/ui-chrome-types'
 import { createTestStore } from '../testing/app-store-test-fixture'
 import type * as CatalogMerge from './repo-catalog-merge'
 import type * as RuntimeRpcCall from '../../runtime/rpc/calls/runtime-rpc-call'

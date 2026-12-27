@@ -1,6 +1,6 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ManualRepoOrderEntry } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { ManualRepoOrderEntry } from '#shared/ui-chrome/ui-chrome-types'
 import { retainValidFilterRepoIds } from './repo-filter-selection'
 import { readRuntimeWorktreeVisibilitySnapshot } from '../slices/settings/worktree-visibility-owner-settings'
 import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
