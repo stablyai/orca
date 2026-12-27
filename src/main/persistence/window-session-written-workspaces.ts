@@ -1,18 +1,18 @@
 // The workspaces a window save changes in a main-owned layout. Its layout fields are main's own merge, which already names the keys it wrote; of the window's other fields only one is read per workspace.
 
-import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   collectRecordDiffKeys,
   isEmptyOptionalRecord,
   reportedKeys
-} from '../../shared/workspace-layout/persistence/runtime-pass-through-touched'
-import type { TouchedSessionRecords } from '../../shared/workspace-layout/persistence/workspace-layout-record-patch'
-import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
-import { isWorkspaceSessionRecord } from '../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-layout/persistence/runtime-pass-through-touched'
+import type { TouchedSessionRecords } from '#shared/workspace-layout/persistence/workspace-layout-record-patch'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import { isWorkspaceSessionRecord } from '#shared/workspace-session/workspace-session-host-records'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { isLayoutField } from './window-save-view'
 import type { WrittenWorkspaceScope } from './loading-store/workspace-sessions/workspace-session-write-listeners'
 import {

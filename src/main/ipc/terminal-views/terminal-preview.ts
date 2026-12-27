@@ -175,7 +175,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
       ) {
         return Promise.resolve(false)
       }
-      return runtime.writeTerminalPreviewInput(args.ptyId, args.data)
+      return runtime.parts.input.writeTerminalPreviewInput(args.ptyId, args.data)
     }
   )
 
