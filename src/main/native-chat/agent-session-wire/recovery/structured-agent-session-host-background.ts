@@ -1,3 +1,4 @@
+import { StructuredAgentSessionTransientNetworkContinue } from './structured-agent-session-transient-network-continue'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -58,6 +59,41 @@ export type UsageLimitDeliveryHooks = {
     cut: HostUsageLimitCut | null
   ) => AgentSessionStatusSummary['usageLimitContinue']
   holdsEnd?: StructuredAgentSessionUsageLimitContinue['switchHoldsEnd']
+}
+
+function busyReader(
+  context: StructuredAgentSessionMutationContext,
+  {
+    conversationDelivery,
+    runtimeState
+  }: Pick<Parameters<typeof start>[2], 'conversationDelivery' | 'runtimeState'>
+) {
+  return (id: string) => {
+    const child = context.sessions.get(id)?.child
+    return (
+      conversationDelivery.hasPendingWake(id) ||
+      runtimeState.hasDeliveryWork(id) ||
+      (child != null &&
+        (child.phase === 'starting' ||
+          context.childWorkOpen(id) ||
+          context.deps.journalDatabase.isSessionActive(id)))
+    )
+  }
+}
+
+export function startNetwork(
+  context: StructuredAgentSessionMutationContext,
+  host: StructuredAgentSessionHost,
+  collaborators: Parameters<typeof start>[2]
+) {
+  const network = new StructuredAgentSessionTransientNetworkContinue({
+    host,
+    now: context.now,
+    agentBusy: busyReader(context, collaborators),
+    distroAsleep: usageLimitContinueHostCalls(host, context.now, context.deps).distroAsleep
+  })
+  network.start()
+  return network
 }
 
 export function start(
@@ -140,17 +176,7 @@ export function start(
       readLoaded,
       delivery.reobserveTurnEnd
     ),
-    agentBusy: (id) => {
-      const child = context.sessions.get(id)?.child
-      return (
-        conversationDelivery.hasPendingWake(id) ||
-        runtimeState.hasDeliveryWork(id) ||
-        (child != null &&
-          (child.phase === 'starting' ||
-            context.childWorkOpen(id) ||
-            context.deps.journalDatabase.isSessionActive(id)))
-      )
-    },
+    agentBusy: busyReader(context, { conversationDelivery, runtimeState }),
     hasLiveAgent: (id) => context.sessions.get(id)?.child != null,
     updateMailHold(id, saved, cut, holds, attempts) {
       const { store, usageLimitAutoContinue: auto } = context.deps

@@ -27,6 +27,20 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.resumeSearchRelaunch', 'relaunch']
     ])
   },
+  autoContinueAfterNetworkError: {
+    targetSectionId: 'chat-continue-after-network-error',
+    title: translate(
+      'components.settings.nativeChat.networkContinueTitle',
+      'Resume chats after network errors'
+    ),
+    description: translate(
+      'components.settings.nativeChat.networkContinueCopy',
+      'When the connection returns, resume open chats, including background chats, up to three times per chat in six hours.'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.networkContinueSearchProxy', 'proxy']
+    ])
+  },
   autoContinueAfterUsageLimit: {
     targetSectionId: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_SETTING_SECTION_ID,
     title: translate(

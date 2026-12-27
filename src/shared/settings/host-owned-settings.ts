@@ -169,6 +169,7 @@ const HOST_OWNED_SETTINGS = {
   nativeChatResumeWorkOnRestart: hostSwitch(false),
   antigravityChatNaming: hostSwitch(false),
   nativeChatAutoContinueAfterUsageLimit: hostSwitch(true),
+  nativeChatAutoContinueAfterNetworkError: hostSwitch(true),
   nativeChatIdleStopMinutes: hostSetting(
     () => z.number().min(0),
     DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES

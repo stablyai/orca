@@ -160,6 +160,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslBridgeRemovalNoticeSetting &
   WslRuntimeRetiredNoticeSetting &
   WslMoveKeptEditsSetting & {
+    nativeChatAutoContinueAfterNetworkError?: boolean
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     /** Off by default: prepare context summaries while an agent works where supported. */

@@ -73,6 +73,8 @@ export class AgentUsageLimitsPart implements AgentUsageLimits {
         recovery.options
       ),
       isAccountSwitchingEnabled: () => true,
+      networkContinueEnabled: () =>
+        host.requireStore().getSettings().nativeChatAutoContinueAfterNetworkError !== false,
       subscribe: (changed) => host.requireStore().onSettingsChanged?.(changed) ?? (() => {}),
       isWorkspaceAsleep: (...workspace) => ptyHost.terminalLeases.isSleepHeld(...workspace),
       isSupersededRun: createSupersededRunCheck(() => host.store?.getAutomationRunsSnapshot()),

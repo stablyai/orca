@@ -45,6 +45,7 @@ export type StructuredAgentSessionConversationOpenDeps = {
     Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
   onKeptAgentGone?: StructuredAgentSessionHostDeps['onKeptAgentGone']
   journalDatabase: JournalSqlDatabase
+  now?: () => number
   logger: StructuredAgentSessionHostDeps['logger']
   agents?: Pick<StructuredAgentRegistry, 'registration'>
   turnContext?: StructuredAgentSessionHostDeps['turnContext']
@@ -148,6 +149,7 @@ export async function openStructuredAgentSessionConversationJournal(
   const journal = await openAgentSessionJournal({
     identity,
     database: deps.journalDatabase,
+    now: deps.now,
     signal: options.signal,
     ...(kept ? {} : { recover: { fence } }),
     ...(keptWriter ? { keptWriter: true as const } : {}),

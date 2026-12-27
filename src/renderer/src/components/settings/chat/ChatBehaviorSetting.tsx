@@ -67,6 +67,7 @@ export function ChatBehaviorSetting({
     entries.resumeOnRestart,
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
+    entries.autoContinueAfterNetworkError,
     entries.idleCompaction,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
@@ -169,6 +170,21 @@ export function ChatBehaviorSetting({
           )}
         </SearchableSetting>
       ) : null}
+      <SearchableSetting
+        {...entries.autoContinueAfterNetworkError}
+        id={entries.autoContinueAfterNetworkError.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatAutoContinueAfterNetworkError"
+          label={entries.autoContinueAfterNetworkError.title}
+          description={entries.autoContinueAfterNetworkError.description}
+          ariaLabel={entries.autoContinueAfterNetworkError.title}
+        />
+      </SearchableSetting>
       <SearchableSetting
         {...entries.idleCompaction}
         id={entries.idleCompaction.targetSectionId}

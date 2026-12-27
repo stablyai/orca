@@ -1,3 +1,4 @@
+import type { HostNetworkCut } from './continuation/journal-sql-transient-network-cut'
 import type {
   CodexRepliesRead,
   readCodexReplies
@@ -113,6 +114,7 @@ export type JournalSqlPointRead = {
     | { kind: 'terminal-usage-limit-status'; turnItemId: string }
     | { kind: 'usage-limit-cut'; switchingFrom?: string }
     | { kind: 'usage-limit-sweep-cut' }
+    | { kind: 'transient-network-cut'; now: number }
     | { kind: 'usage-limit-cut-bounded'; maxRows: number }
     | { kind: 'orca-stop-cut' }
     | { kind: 'input-read'; operation: JournalInputRead }
@@ -174,6 +176,7 @@ export type JournalSqlPointReadResult =
   | { kind: 'terminal-usage-limit-status'; status: { observedAt?: number } | null }
   | { kind: 'usage-limit-cut'; cut: HostUsageLimitCut | null }
   | { kind: 'usage-limit-sweep-cut'; cut: HostUsageLimitCut | null }
+  | { kind: 'transient-network-cut'; cut: HostNetworkCut | null }
   | { kind: 'usage-limit-cut-bounded'; bounded: boolean; cut: HostUsageLimitCut | null }
   | { kind: 'orca-stop-cut'; cut: NativeChatOrcaStopCut | null }
   | { kind: 'input-read'; result: JournalInputReadResult }
