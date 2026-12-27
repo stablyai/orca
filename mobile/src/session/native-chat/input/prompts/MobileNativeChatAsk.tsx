@@ -259,11 +259,13 @@ export function MobileNativeChatAsk({
 
   const stepLabel = (at: number): string =>
     prompt.questions[at]?.header || t('chat.ask.step', 'Step {{step}}', { step: at + 1 })
-  const filesNotice =
-    askFiles?.notice &&
-    (askFiles.notice.step === undefined
-      ? askFiles.notice.text
-      : `${stepLabel(askFiles.notice.step)}: ${askFiles.notice.text}`)
+  const filesNotices = askFiles?.notices ?? []
+  const notices = [
+    ...(notice ? [notice] : []),
+    ...filesNotices.map(({ text, step }) =>
+      step === index && filesNotices.length === 1 ? text : `${stepLabel(step)}: ${text}`
+    )
+  ].join('\n')
   const q = prompt.questions[index]!
   const otherAllowed = allowOther?.[index] !== false
   const otherSelected = (selections[index] ?? []).includes(OTHER)
@@ -401,9 +403,9 @@ export function MobileNativeChatAsk({
           pending={cancelBusy}
           disabled={hold.sending}
         />
-        {(notice ?? filesNotice ?? hidden.removal) ? (
+        {notices || hidden.removal ? (
           <Text style={styles.notice} accessibilityRole="alert">
-            {notice ?? filesNotice ?? hiddenCharacterRemovalNotice(hidden.removal!, t)}
+            {notices || hiddenCharacterRemovalNotice(hidden.removal!, t)}
           </Text>
         ) : total > 1 ? (
           <Text style={styles.progress}>

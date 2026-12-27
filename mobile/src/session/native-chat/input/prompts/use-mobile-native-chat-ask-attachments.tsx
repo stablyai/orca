@@ -31,6 +31,8 @@ export type MobileNativeChatAskAttachTo = {
   questionKeys?: readonly string[]
   /** The answer goes where only images can. */
   photosOnly?: boolean
+  /** False while the card is folded or hidden: a notice there has not been seen. */
+  shown?: boolean
   onAttach?: () => void
 }
 
@@ -146,14 +148,12 @@ export function useMobileNativeChatAskAttachments(
     useSyncExternalStore(watchSteps, () => JSON.stringify(readSteps()))
   )
   const ownNotice = held[question]?.notice
-  const unseenText = ownNotice?.seen === false ? ownNotice.text : null
+  const unseenText = attachTo?.shown !== false && ownNotice?.seen === false ? ownNotice.text : null
   useEffect(() => {
     if (unseenText !== null) {
       setNotice(key, { text: unseenText, seen: true })
     }
   }, [key, unseenText])
-  // A photo that failed out of sight says so on every step, or the answer goes without it unnoticed.
-  const unseenStep = held.findIndex(({ notice }, at) => at !== question && notice?.seen === false)
   const holds = (files: HeldFiles[]): boolean =>
     files.some(({ count, uploading }) => uploading || (count > 0 && !attachTo?.client))
   const clear = useCallback(
@@ -163,10 +163,10 @@ export function useMobileNativeChatAskAttachments(
   if (!attachTo) {
     return null
   }
-  /** `step` is set when it is about a question other than the one on screen. */
-  const notice: { text: string; step?: number } | null =
-    ownNotice ??
-    (held[unseenStep]?.notice ? { ...held[unseenStep].notice, step: unseenStep } : null)
+  // A photo that failed out of sight says so on every step, or the answer goes without it unnoticed.
+  const notices = held.flatMap(({ notice }, step) =>
+    notice && (step === question || !notice.seen) ? [{ text: notice.text, step }] : []
+  )
   const uploading = photos.uploading || files.files.some((file) => !file.path) || filesPicking > 0
   const clearNotice = (): void => {
     if (ownNotice) {
@@ -196,7 +196,7 @@ export function useMobileNativeChatAskAttachments(
     holdsSend: holds(held),
     holdsSendNow: () => holds(readSteps()),
     clear,
-    notice,
+    notices,
     button: (disabled: boolean) =>
       attachTo.client && (
         <MobileNativeChatAskAttachButton
