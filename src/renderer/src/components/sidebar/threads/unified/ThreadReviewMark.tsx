@@ -27,6 +27,7 @@ export function ThreadReviewMark({
   const { prDisplay } = resolveWorktreeCardReview(worktree, hostedReview, pr, t)
   return (
     <span
+      aria-hidden
       data-review-worktree={worktree.id}
       // Kept without a review, for its first load; it must not leave a gap.
       className="flex h-5 shrink-0 items-center gap-0.5 empty:-ml-1.5 text-xs text-muted-foreground tabular-nums"

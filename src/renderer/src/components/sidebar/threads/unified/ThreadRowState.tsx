@@ -19,12 +19,12 @@ export function ThreadRowState({
     <span
       aria-hidden
       className={cn(
-        'flex h-5 items-center gap-1 text-xs font-medium whitespace-nowrap text-muted-foreground',
+        'flex h-5 min-w-0 items-center gap-1 text-xs font-medium text-muted-foreground',
         className
       )}
     >
-      {glyph}
-      {words}
+      <span className="flex shrink-0 items-center">{glyph}</span>
+      {words ? <span className="truncate">{words}</span> : null}
     </span>
   )
 }

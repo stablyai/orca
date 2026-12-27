@@ -62,7 +62,8 @@ export function useThreadRowFacts(
     ? t('threads.terminal', 'Terminal')
     : formatAgentTypeLabel(thread.agentType)
   const status = threadStatus(thread, archived, mark, t)
-  const fullPlace = [repo?.displayName, workspace, host].filter(Boolean).join(' · ')
+  // A folder's own workspace goes by the project's name.
+  const fullPlace = [...new Set([repo?.displayName, workspace, host])].filter(Boolean).join(' · ')
   return {
     title,
     workspace,

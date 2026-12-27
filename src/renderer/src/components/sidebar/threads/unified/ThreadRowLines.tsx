@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 /** The project or the workspace a thread is in. */
 export function ThreadPlace({ icon, name }: { icon: ReactNode; name: string }): React.JSX.Element {
   return (
-    <span aria-hidden className="flex min-w-0 flex-1 items-center gap-1.5">
+    <span aria-hidden className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
       <span className="flex w-4 shrink-0 items-center justify-center">{icon}</span>
       <span className="min-w-0 truncate">{name}</span>
     </span>
@@ -56,30 +56,25 @@ export function ThreadRowLines({
           {corner}
         </div>
       ) : null}
-      <div className="flex items-end gap-1.5">
-        <span
-          aria-hidden
-          className={cn(
-            'line-clamp-2 min-w-0 flex-1 text-sm leading-5 font-medium break-words text-foreground',
-            titleClassName
-          )}
-        >
-          {title}
-        </span>
-        {above && !below ? marks : null}
+      <div
+        aria-hidden
+        className={cn(
+          'line-clamp-2 text-sm leading-5 font-medium break-words text-foreground',
+          titleClassName
+        )}
+      >
+        {title}
       </div>
-      {above && !below ? null : (
-        <div
-          className={cn(
-            'flex items-center justify-end gap-1.5 text-xs text-muted-foreground',
-            above ? 'mt-0.5 h-4.5' : 'mt-1 h-5'
-          )}
-        >
-          {below}
-          {above ? null : corner}
-          {marks}
-        </div>
-      )}
+      <div
+        className={cn(
+          'flex items-center justify-end gap-1.5 text-xs text-muted-foreground empty:hidden',
+          above ? 'mt-0.5 h-4.5' : 'mt-1 h-5'
+        )}
+      >
+        {below}
+        {above ? null : corner}
+        {marks}
+      </div>
     </>
   )
 }

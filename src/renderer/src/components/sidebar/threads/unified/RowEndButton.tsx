@@ -23,7 +23,9 @@ export function RowEndButton({
     <span
       className={cn(
         'group/archive relative grid shrink-0 items-center justify-items-end leading-none',
-        besideTime && '[@media(hover:none)]:flex [@media(hover:none)]:gap-1.5'
+        // Long words give way before the row's edge does.
+        besideTime &&
+          'min-w-0 shrink grid-cols-[minmax(0,auto)] [@media(hover:none)]:flex [@media(hover:none)]:gap-1.5'
       )}
     >
       {time ? (
@@ -31,7 +33,7 @@ export function RowEndButton({
           className={cn(
             'pointer-events-none flex items-center [grid-area:1/1] transition-opacity duration-150',
             besideTime
-              ? '[@media(hover:none)]:min-w-6 [@media(hover:none)]:justify-end can-hover:group-hover/compact-agent-row:opacity-0 can-hover:group-has-focus-visible/archive:opacity-0'
+              ? 'max-w-full min-w-0 [@media(hover:none)]:min-w-6 [@media(hover:none)]:justify-end can-hover:group-hover/compact-agent-row:opacity-0 can-hover:group-has-focus-visible/archive:opacity-0'
               : 'group-hover/compact-agent-row:opacity-0 group-has-focus-visible/archive:opacity-0 [@media(hover:none)]:opacity-0'
           )}
         >
