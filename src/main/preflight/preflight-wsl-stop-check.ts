@@ -32,10 +32,11 @@ export type WslRunFailure = {
   timedOut?: boolean
 }
 
-/** A tool that always fails silently is no stop: noted once per distro and command, until it works. */
+/** Silent failures in a distro that proved to run on: no sign of a stop until the command works. */
 const silentFailures = new Set<string>()
-/** One check runs several commands; its re-ask must end with an answer, not with the next one's note. */
-const STOP_NOTE_PAUSE_MS = 60_000
+/** One check runs several commands; after a false alarm its re-ask must end with an answer. */
+const FALSE_ALARM_PAUSE_MS = 60_000
+const falseAlarmAt = new Map<string, number>()
 
 function silentFailureKey(distro: string, command: string): string {
   return `${distro.toLowerCase()}\0${command}`
@@ -68,18 +69,26 @@ export async function assertWslFailureWasNotStop(
   const exited = typeof code === 'number' && !failure.timedOut
   const spoke = Boolean(failure.stdout?.trim() || failure.stderr?.trim())
   // A killed wsl.exe says nothing, and WSL still lists a stopping distro for a while.
-  if (distro && exited && !spoke) {
-    const key = silentFailureKey(distro, run.command)
-    if (
-      !silentFailures.has(key) &&
-      !wasWslDistroMayHaveStoppedSince(distro, performance.now() - STOP_NOTE_PAUSE_MS)
-    ) {
-      noteWslDistroMayHaveStopped(distro)
-    }
-    silentFailures.add(key)
+  const silent = exited && !spoke
+  const key = silentFailureKey(distro ?? '', run.command)
+  if (
+    distro &&
+    silent &&
+    !silentFailures.has(key) &&
+    performance.now() - (falseAlarmAt.get(distro) ?? -Infinity) > FALSE_ALARM_PAUSE_MS
+  ) {
+    noteWslDistroMayHaveStopped(distro)
   }
   await assertWslDistroRunningForExec(distro, { fresh: true })
-  if (distro && stopSignDuringRun && !(exited && spoke) && !isWslUserActFor(distro)) {
+  // A user act passes without a list, so it proves nothing.
+  if (!distro || isWslUserActFor(distro)) {
+    return
+  }
+  if (silent) {
+    silentFailures.add(key)
+    falseAlarmAt.set(distro, performance.now())
+  }
+  if (stopSignDuringRun && !(exited && spoke)) {
     throw new WslDistroUnverifiableError(distro)
   }
 }

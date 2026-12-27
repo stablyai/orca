@@ -163,3 +163,24 @@ it('answers for a running distro whose git always fails silently', async () => {
   // One PATH read, then five commands per check.
   expect(wsl.started).toHaveLength(16)
 })
+
+it.each(['PATH probe', 'detection'])(
+  'sees the second of two stops that end the %s',
+  async (cut) => {
+    const distro = `Twice ${cut}`
+    wsl.answer = (script) => {
+      if (cut === 'detection' && isPathProbe(script)) {
+        return answerPathProbe(script)
+      }
+      setTimeout(() => (wsl.listed = []), 1_000)
+      return killed
+    }
+    for (let stop = 0; stop < 2; stop += 1) {
+      wsl.listed = [distro]
+      const result = await settle(detectWslCommandsOnPath({ distro }, ['claude']))
+      expect(result).toMatchObject({ reason: { code: 'WSL_DISTRO_STOPPED' } })
+    }
+    // Nothing runs after the cut: one probe per stop, or one shared probe and one lookup per stop.
+    expect(wsl.started).toHaveLength(cut === 'detection' ? 3 : 2)
+  }
+)

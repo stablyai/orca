@@ -1,4 +1,7 @@
-import { recordWslDistroMayHaveStopped } from '../discovery/wsl-distro-stop-window'
+import {
+  recordWslDistroMayHaveStopped,
+  wslDistroStopSeenAt
+} from '../discovery/wsl-distro-stop-window'
 import { runProcess } from '@orca/process-host'
 import { PROXY_ENVIRONMENT_KEYS } from '../../../shared/network/network-proxy'
 import {
@@ -97,7 +100,7 @@ function parseProbePayload(
       }
 }
 
-const diedSilently = new Set<string>()
+const diedSilentlyAt = new Map<string, number>()
 
 async function probeGuestEnvironment(
   distro: string | undefined,
@@ -127,9 +130,14 @@ async function probeGuestEnvironment(
   }
   if (result.code !== 0) {
     // A killed probe says nothing; the caller's next running check must see past a stopping distro.
-    // Once per distro until a probe works: a profile that always fails silently is no stop.
-    if (distro && result.code !== 127 && !result.stderr.trim() && !diedSilently.has(distro)) {
-      diedSilently.add(distro)
+    // Once until a probe works or a list saw the distro stop: a profile that always fails silently is no stop.
+    if (
+      distro &&
+      result.code !== 127 &&
+      !result.stderr.trim() &&
+      wslDistroStopSeenAt(distro) >= (diedSilentlyAt.get(distro) ?? -Infinity)
+    ) {
+      diedSilentlyAt.set(distro, performance.now())
       recordWslDistroMayHaveStopped(distro)
     }
     // Only explicit no-usable-env exit 127 gets the longer rejected cooldown; other failures are transient.
@@ -203,7 +211,7 @@ export function getWslGuestEnvironment(
       }
       if (outcome.kind === 'resolved') {
         resolved.set(key, outcome.environment)
-        diedSilently.delete(key)
+        diedSilentlyAt.delete(key)
         retryAfter.delete(key)
         probedWithBudget.delete(key)
         return outcome.environment
