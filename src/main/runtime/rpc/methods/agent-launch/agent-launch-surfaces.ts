@@ -191,7 +191,7 @@ export function agentLaunchSurfaceFactory(
         `id:${worktreeId}`,
         context.callerScope
       )
-      const created = context.runtime.createTerminal(`id:${worktreeId}`, {
+      const created = context.runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
         ...(holder ? { holder } : {}),
         // An agent launch the caller asked for (CLI, window or paired client) is the user's act.
         wslUserAct: true,

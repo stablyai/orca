@@ -22,23 +22,23 @@ const BRANCH_REF_LISTING_ARGS = [
 
 export const BRANCH_REF_SNAPSHOT_ARGS = [...BRANCH_REF_LISTING_ARGS, 'refs/heads', 'refs/remotes']
 
-/** Lists only the refs named exactly `name`, locally and per remote; null when none could exist. */
-export function exactBranchRefArgs(
+/** The full refs that could be named exactly `name`, locally and per remote. */
+export function exactBranchRefNames(
   name: string,
   remotes: readonly string[],
   remoteOnly: boolean
-): string[] | null {
+): Set<string> {
   if (!isSafeGitRefName(`refs/heads/${name}`)) {
-    return null
+    return new Set()
   }
-  const refs = new Set([
+  return new Set([
     ...(remoteOnly ? [] : [`refs/heads/${name}`]),
     ...(name.includes('/') ? [`refs/remotes/${name}`] : []),
     ...remotes.map((remote) => `refs/remotes/${remote}/${name}`)
   ])
-  if (refs.size === 0) {
-    return null
-  }
+}
+
+export function exactBranchRefArgs(refs: ReadonlySet<string>): string[] {
   // A plain `refs/heads/feature` also lists every feature/* branch; a glob must match the whole name.
   const patterns = [...refs].map((ref) => ref.replace(/[A-Za-z0-9](?=[^A-Za-z0-9]*$)/, '[$&]'))
   return [...BRANCH_REF_LISTING_ARGS, '--', ...patterns]

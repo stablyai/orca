@@ -11,16 +11,16 @@ import {
 import { readUnattendedSetupTrustContext } from '../../workspace-hooks/effective-hook-config'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeCommands } from '../../runtime/construction/runtime-commands-contract'
 
 /**
  * Report on the run when its new workspace's setup was skipped because the branch's setup differs
  * from what was approved for the automation or lacks host trust; nobody is there to see a prompt.
  */
 export async function automationRunSetupSkip(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'showManagedWorktree' | 'getCommittedTrustedOrcaHooks' | 'getUIState' | 'listRepos'
-  >,
+  runtime: Pick<OrcaRuntimeService, 'showManagedWorktree' | 'listRepos'> & {
+    parts: { commands: Pick<RuntimeCommands, 'getCommittedTrustedOrcaHooks'> }
+  },
   automation: Pick<Automation, 'workspaceMode' | 'setupDecision' | 'setupTrustHash'>,
   repo: Repo,
   workspaceId: string
@@ -44,7 +44,7 @@ export async function automationRunSetupSkip(
         yamlHooks,
         automation.setupDecision,
         {},
-        readUnattendedSetupTrustContext(runtime)
+        readUnattendedSetupTrustContext(runtime.parts.commands, runtime)
       )
     ) {
       const scriptContent = getSetupTrustContent(yamlHooks)

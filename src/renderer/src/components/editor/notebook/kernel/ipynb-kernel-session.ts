@@ -25,6 +25,7 @@ import {
   notebookBinding,
   notebookPathOfKernel,
   queueCells,
+  removeSession,
   renameNotebookSession,
   runningCellKey,
   setEnvironment,
@@ -375,10 +376,7 @@ useAppStore.subscribe((state, previous) => {
     if (!state.openFiles.some((file) => file.filePath === filePath)) {
       currentStarts.delete(binding.kernelId)
       void window.api.notebook.shutdownKernel({ kernelId: binding.kernelId })
-      store.setState(({ sessions }) => {
-        const { [filePath]: _closed, ...rest } = sessions
-        return { sessions: rest }
-      })
+      removeSession(binding)
     }
   }
 })
