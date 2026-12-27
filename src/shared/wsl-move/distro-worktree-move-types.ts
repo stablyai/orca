@@ -97,7 +97,7 @@ export type DistroWorktreeMovePlan =
   /** Not a WSL-runtime project with its repos on a Windows drive. */
   | { outcome: 'not-applicable' }
 
-/** A move Orca took back except here: a folder was changed meanwhile, so it touched neither. */
+/** A move Orca took back, but not completely here, because a folder was changed meanwhile. */
 export type LeftDistroWorktree = {
   /** The old folder as the distro names it. */
   path: string
@@ -105,6 +105,8 @@ export type LeftDistroWorktree = {
   branch: string | null
   /** False when Orca had removed the new folder again. */
   hasNewFolder: boolean
+  /** The old folder has its branch; only the new folder stayed, with files that aren't Orca's. */
+  branchIsBack?: true
 }
 
 /** What a move left behind, until the user dismisses it. */
@@ -122,6 +124,10 @@ export type FinishedDistroWorktreeMoveNotice = {
     targetPath: string
     onlyInOldFolder: { names: string[]; total: number }
   }[]
+  /** The user asked for `core.autocrlf` in the repos, and it couldn't be written. */
+  lineEndingsNotSet?: boolean
+  /** Those repos' folders, when known. */
+  lineEndingsNotSetIn?: string[]
 }
 
 /** What the user confirmed, as the check reported it. */

@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs'
 import { afterEach, expect, it, vi } from 'vitest'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   createDatabase,
   createRuntime,
@@ -12,7 +12,7 @@ import {
   temporaryDirectories,
   WORKTREE_ID
 } from '../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
-import * as stablePaneIds from '../../../../shared/workspace-layout/stable-pane-id'
+import * as stablePaneIds from '#shared/workspace-layout/stable-pane-id'
 import { closeTabFirst } from '../layout/bind-first-pane.test-fixture'
 
 afterEach(() => {

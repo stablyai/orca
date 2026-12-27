@@ -2,15 +2,15 @@ import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   type OwnershipAgentLaunchAck,
   type OwnershipAgentLaunchFailureCode,
   type OwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const DEFAULT_LAUNCH_READY_TIMEOUT_MS = 10_000
 export const DEFAULT_LAUNCH_DELIVERY_TIMEOUT_MS = 15_000

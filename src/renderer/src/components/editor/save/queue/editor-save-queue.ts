@@ -53,6 +53,7 @@ import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import { hasEditorBytesDraft, saveEditorBytesDraft } from '../bytes/editor-bytes-documents'
 import { insertFinalNewlineBeforeSave } from '../transforms/editor-final-newline'
+import { isActiveMoveSourcePath } from '@/lib/editor/file-operations/editor-path-move-inflight'
 
 // Keep debounce and settle coordination with the queue to prevent competing saves.
 export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
@@ -223,7 +224,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (!writeResult.ok) {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
       // Explicit saves request conversion rather than suspending autosave.
-      if (writeResult.diskConflict === 'not-utf8' && trigger === 'user') {
+      if (writeResult.diskConflict === 'not-utf8' && (trigger === 'user' || trigger === 'stage')) {
         return 'not-utf8'
       }
       const current = store.getState()
@@ -305,7 +306,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     return slots.enqueue(request.recordId, request)
   }
   const queueSave: EditorSaveQueue['queueSave'] = (file, content, trigger = 'user') =>
-    enqueueSave(captureRequest(file, content, trigger))
+    // A rename moves the file before main rekeys the tab; a save in between would recreate the old path, so keep the views' edits and let the next Save follow the rename.
+    isActiveMoveSourcePath(file.worktreeId, file.runtimeEnvironmentId, file.filePath)
+      ? flushEditorViewsForSave(store.getState, file.id).then(() => 'failed' as const)
+      : enqueueSave(captureRequest(file, content, trigger))
 
   const settleFileSaves = async (fileId: string, flush = true): Promise<void> => {
     // Flush debounced rich-text serialization before dropping its timer.
