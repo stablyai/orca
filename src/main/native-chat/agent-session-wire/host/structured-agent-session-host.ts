@@ -26,6 +26,7 @@ import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
 import { assessUpdateChats } from '../termination/structured-agent-session-update'
+import { rewindCheckpointsAsMovedChat } from '../../checkpoints/rewind-checkpoint-moved-chat'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
@@ -73,7 +74,10 @@ export class StructuredAgentSessionHost {
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
   readonly eventRecovery: EventRecovery
   private readonly background: Background
-  private readonly checkpoints = createCheckpoints(() => this.collaborators())
+  private readonly checkpoints = rewindCheckpointsAsMovedChat(
+    createCheckpoints(() => this.collaborators()),
+    (sessionId) => this.deps.store.getRecord(sessionId)
+  )
   readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
