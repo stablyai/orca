@@ -138,6 +138,35 @@ describe('commentOnDoc multi-line and overlapping quotes', () => {
     expect(writes).toHaveLength(0)
   })
 
+  it('refuses a blank-line quote when a longer gap elsewhere reads the same', async () => {
+    const doc = {
+      documentId: DOC_ID,
+      body: {
+        content: [
+          paragraph('A\n', 1),
+          paragraph('\n', 3),
+          paragraph('B\n', 4),
+          paragraph('A\n', 6),
+          paragraph('\n', 8),
+          paragraph('\n', 9),
+          paragraph('B\n', 10)
+        ]
+      }
+    }
+    expect(renderDocument(DocumentSchema.parse(doc)).text).toBe('A\n\nB\nA\n\nB')
+
+    const { api, writes } = mockDocsApi(doc)
+    await expect(
+      commentOnDoc(api, { ref: DOC_ID, on: 'A\n\nB', text: 'Which one?' })
+    ).rejects.toThrow('is in the doc 2 times')
+    expect(writes).toHaveLength(0)
+
+    await commentOnDoc(api, { ref: DOC_ID, on: 'B\nA\n\nB', text: 'This one' })
+    expect(writes[0]?.json).toMatchObject({
+      requests: [{ insertComment: { range: { startIndex: 4, endIndex: 11 } } }]
+    })
+  })
+
   it('refuses overlapping repeated quotes across line breaks', async () => {
     const softBreaks = mockDocsApi({
       documentId: DOC_ID,

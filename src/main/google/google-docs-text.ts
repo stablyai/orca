@@ -324,39 +324,25 @@ export function quoteAcrossBreaks(quote: string): RegExp | undefined {
     : undefined
 }
 
-function findOverlapping(
-  text: DocText,
-  haystack: string,
-  needle: string
-): ReturnType<typeof findInDocument> {
-  if (!needle) {
-    return []
-  }
-  const found: ReturnType<typeof findInDocument> = []
-  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, at + 1)) {
-    found.push({ text, start: at, end: at + needle.length })
-  }
-  return found
-}
-
 /**
  * Every passage `docs read` shows as `quote`, including overlapping occurrences, whether a line
  * break appears as `\n` outside a table cell or `<br>` inside one.
  */
 export function findQuote(texts: DocText[], quote: string): ReturnType<typeof findInDocument> {
   const normalized = quote.replaceAll('\r\n', '\n')
-  const literalVerticalTab = normalized.includes(VERTICAL_TAB)
+  const literal = escapeRegex(normalized)
+  // `docs read` shows any longer gap as one blank line; the lookbehind counts each gap once.
+  const acrossGaps = literal.replace(/\n{2,}/g, '(?<!\\n)\\n{2,}')
+  const outsideCells = [new RegExp(`(?=(${acrossGaps}))`, 'g')]
   const acrossBreaks = quoteAcrossBreaks(normalized)
+  const inCells = [new RegExp(`(?=(${literal}))`, 'g'), ...(acrossBreaks ? [acrossBreaks] : [])]
+  const literalVerticalTab = normalized.includes(VERTICAL_TAB)
   const found: ReturnType<typeof findInDocument> = []
   for (const text of texts) {
-    if (!text.inCell) {
-      const haystack = literalVerticalTab ? text.text : text.text.replaceAll(VERTICAL_TAB, '\n')
-      found.push(...findOverlapping(text, haystack, normalized))
-      continue
-    }
-    found.push(...findOverlapping(text, text.text, normalized))
-    if (acrossBreaks) {
-      for (const match of text.text.matchAll(acrossBreaks)) {
+    const haystack =
+      text.inCell || literalVerticalTab ? text.text : text.text.replaceAll(VERTICAL_TAB, '\n')
+    for (const pattern of text.inCell ? inCells : outsideCells) {
+      for (const match of haystack.matchAll(pattern)) {
         found.push({ text, start: match.index, end: match.index + match[1].length })
       }
     }
