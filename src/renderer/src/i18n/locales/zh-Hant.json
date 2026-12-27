@@ -180,7 +180,11 @@
         "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支援。請在 Windows 終端機中使用以下命令將其轉換為 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安裝的 WSL 發行版。請在 Windows 終端機中執行 {{command}} 查看已安裝的發行版，或重新安裝它後再試一次。",
-        "sshManaged": "{{distro}} 已在為「{{server}}」執行 Orca 伺服器，此電腦透過 SSH 存取該伺服器。請先移除該伺服器；目前尚不支援將其移轉為 WSL 主機。"
+        "sshManaged": "{{distro}} 已在為「{{server}}」執行 Orca 伺服器，此電腦透過 SSH 存取該伺服器。請先移除該伺服器；目前尚不支援將其移轉為 WSL 主機。",
+        "nodeDownload": "Orca 無法為 {{distro}} 主機下載 Node.js。請檢查網路或代理，或設定 Node.js 下載鏡像站。",
+        "nodeDownloadMirrorTried": "Orca 無法為 {{distro}} 主機下載 Node.js，使用你設定的 Node.js 下載鏡像站也同樣失敗。請檢查網路或代理以及鏡像站設定。",
+        "diskFull": "{{distro}} 沒有足夠的可用磁碟空間供 Orca 伺服器使用。請釋放 {{distro}} 中的空間，然後重試。",
+        "nodeDownloadNoMirror": "Orca 無法為 {{distro}} 主機下載 Node.js。請檢查網路或代理，然後重試。"
       },
       "statusDetails": {
         "runningListUnavailable": "Windows 未回報此發行版是否正在執行。",
@@ -198,6 +202,8 @@
         "restartGaveUp_one": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
         "installLockWait_one": "正在等待此發行版中的另一個 Orca 安裝完成。若未完成，Orca 將在約 {{count}} 分鐘後接手。",
         "installLockWaitGivesUp_one": "正在等待此發行版中的另一個 Orca 安裝完成。若未完成，Orca 將在約 {{count}} 分鐘後停止等待。",
+        "downloadingNode": "正在下載 Orca 伺服器所需的 Node.js。網路較慢時可能需要幾分鐘。",
+        "downloadingNodeSized": "正在下載 Orca 伺服器所需的 Node.js（{{mb}} MB）。網路較慢時可能需要幾分鐘。",
         "setAsideServerRunning": "{{distro}} 中仍有一個 Orca 伺服器在執行（處理程序 {{pid}}）。請關閉其他所有連線到 {{distro}} 的 Orca。如果伺服器仍在執行，請在 {{distro}} 中使用 `kill {{pid}}` 將其停止。這也會結束其開啟的終端機和代理程式。然後再試一次。",
         "setAsidePortHere": "{{distro}} 中的某個程式正在使用連接埠 {{port}}。請將其關閉，然後再試一次。",
         "setAsidePortOtherDistro": "另一個 WSL 發行版中的某個程式正在使用連接埠 {{port}}。請將其關閉，然後再試一次。",
@@ -458,6 +464,7 @@
       "explanationUpdated": "Orca 會略過與裝置綁定的 Google Cookie。若登入有問題，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca 無法確認伺服器是否已開啟此位址。",
       "connectionNotSecure": "連線不安全",
       "cantReachHost": "無法存取 {{value0}}",
       "cantLoadPage": "無法載入此頁面",
@@ -523,6 +530,8 @@
       "details": "詳細資料",
       "noBrowserTitle": "無法在此開啟此分頁",
       "noBrowserBody": "此伺服器沒有瀏覽器。",
+      "connectionLostTitle": "與此頁面的連線已中斷",
+      "connectionLostBody": "伺服器重新連線後，請重試。",
       "download": {
         "started": "正在下載 {{filename}}…",
         "completed": "已下載 {{filename}}",
@@ -10623,7 +10632,6 @@
         "useDaemonActions": {
           "01af244097": "取消",
           "1bbea41a77": "終止所有終端機工作階段？",
-          "01d6b7c64e": "已開啟的終端機和代理程式將重新啟動。遠端主機上的終端機不受影響。",
           "922548bc66": "重新啟動終端機服務？",
           "0e9da1b98e": "常駐程式已重新啟動。",
           "71a8d342b0": "缺少的終端機分頁：{{value0}}/{{value1}}。關閉嘗試失敗：{{value2}}。精確 PTY 關閉請求已接受：{{value3}}；失敗：{{value4}}。",
@@ -30499,7 +30507,8 @@
       "skippedOnWindows": "修復未處理這些項目。它們位於 WSL 內，或位於 WSL 以另一個路徑掛載的磁碟機上：{{paths}}",
       "doneExceptSome": "部分工作樹連結已修復",
       "notRepairedUnreadable": "以下項目無法修復：{{list}}。若 Orca 無法存取某個資料夾，請連接其磁碟機或檢查其權限，然後再次選擇「修復」。",
-      "notRepaired": "以下項目無法修復：{{list}}。"
+      "notRepaired": "以下項目無法修復：{{list}}。",
+      "otherHost": "修復僅適用於此電腦上的專案。此專案已連結到另一台主機。"
     },
     "title": "將專案移至 {{distro}} 主機",
     "loading": "正在檢查 {{distro}} 中的專案…",
@@ -30767,6 +30776,11 @@
       "checkAgain": "再次檢查"
     },
     "offline": {
+      "addOnHost": "新增到 {{distro}} 主機…",
+      "workspaceRestart": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟此工作區。你的檔案會保留在原處。",
+      "workspaceFinishRemoval": "Orca 未能完成移除 {{distro}} 主機。請在 WSL 主機設定中再次移除，之後即可在該主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
+      "workspaceAddOnHost": "你也可以在 {{distro}} 主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
+      "workspaceWsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。用 {{command}} 轉換後，即可在其主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
       "title": "離線：在 {{distro}} 中從 Windows 開啟",
       "driveTitle": "離線：透過 {{distro}} 開啟",
       "why": "Orca 不再從 Windows 開啟 WSL 專案。若要繼續使用，請將此專案移到 {{distro}} 主機，或將其從 Orca 中移除。你的檔案會保留在原處。",
@@ -32594,6 +32608,7 @@
         "retry": "重試",
         "chooseAnother": "選擇其他電腦",
         "title": "正在將 {{distro}} 設定為主機",
+        "subtitleDownloading": "你的 Windows 檔案和其他發行版不會受到影響。",
         "subtitle": "第一次大約需要一分鐘。不會動到你的 Windows 檔案和其他發行版。",
         "cancel": "取消",
         "failedGeneric": "Orca 伺服器未能在此發行版中啟動。請展開「詳細資料」查看啟動失敗的原因。",

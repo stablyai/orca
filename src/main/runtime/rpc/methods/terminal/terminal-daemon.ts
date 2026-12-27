@@ -13,7 +13,7 @@ export const TERMINAL_DAEMON_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => runtime.terminalLimit()
+    handler: async (_params, { runtime }) => runtime.parts.input.terminalLimit()
   }),
   defineMethod({
     name: 'terminalDaemon.setLimit',
@@ -21,7 +21,7 @@ export const TERMINAL_DAEMON_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: TerminalLimitUpdateParams,
-    handler: async (params, { runtime }) => runtime.terminalLimit(params)
+    handler: async (params, { runtime }) => runtime.parts.input.terminalLimit(params)
   }),
   defineMethod({
     name: 'terminalDaemon.severedStatus',

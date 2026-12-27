@@ -1,10 +1,10 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isCodexHomeAuthReadyForLaunch,
   waitForManagedCodexAuthReady
 } from '../../codex-accounts/credentials/managed-codex-auth-readiness'
-import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 import {
   forgetCodexPaneAccount,
   getCodexPaneAccount,
@@ -14,7 +14,7 @@ import type { CodexPaneHomeRoute } from '../../codex/configuration/homes/codex-p
 import { resolveCodexPaneLaunchAccount } from '../../codex/configuration/homes/codex-pane-launch-account'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { isHostCodexHomeForWsl, isWslCodexHomeForHost } from '../shell-startup/codex-home-wsl-env'
-import { isWslShellName } from '../../../shared/shell/launch/local-windows-terminal-runtime'
+import { isWslShellName } from '#shared/shell/launch/local-windows-terminal-runtime'
 import { CODEX_PROFILE_POINTER_ENV } from '#shared/agent-accounts/codex/codex-profile-routing'
 import { codexHostProfilePointerPath } from '../../codex-accounts/runtime-home/codex-profile-pointer'
 import type { BuildPtyHostEnvOptions } from './types'
