@@ -35,7 +35,6 @@ bot-memory-editor-save.ts heldBotMemorySaves
 bot-memory-salvage-store.ts salvageNextProposal
 bot-memory-salvage.ts parseSalvageAnswer
 bot-memory-salvage.ts salvageSupersededBy
-bot-outfit-art.ts outfitFiles
 bot-picture-ops.ts subscribeBotPictureEvents
 bot-pr-watch-triggers.ts buildBotPrWatchTriggers
 bot-pr-watch-triggers.ts parseBotPrWatchTriggerId
@@ -128,7 +127,6 @@ opencode-inline-config.ts openCodeDisabledBackgroundCompactionConfig
 operation-mutations.ts operationMutation
 orca-runtime-layout-owner-start-fixture.ts OTHER_WORKTREE_ID
 orcad-command-startup.ts setOrcadBeforeStartHook
-orcad-machine-home.ts orcadMachineIdentity
 orcad-migration-destination-fake.ts storeBackedOrcadMigrationDestination
 orcad-release-archive.ts cleanupStaleOrcadStagingDirs
 orcad-source-dormant-state.ts emptyDormantPayload
@@ -140,7 +138,6 @@ parked-terminal-tab-candidates.ts indexUniqueTerminalTabsById
 pilot-mount-adapters.ts pilotMountAdapters
 popup-identity-electron-probe.ts createPopupIdentityProbeRoot
 popup-identity-electron-probe.ts launchPopupIdentityProbe
-posix-hook-curl-config.ts PosixFormHookPostOptions
 primary-state-writes.ts MAX_DURABLE_MUTATION_BATCH_APPLY_MS
 primary-state-writes.ts MAX_DURABLE_MUTATION_BATCH_SIZE
 process-query-protocol.ts STATUS_ERROR
@@ -150,7 +147,6 @@ project-config-resolution.ts resolveProjectConfig
 project-worktree-companion-members.ts assertCompanionMembersCleanForRemoval
 project-worktree-companion-members.ts assertStoredWorktreeCompanionsClean
 project-worktree-companion-members.ts cleanupStoredWorktreeCompanions
-quick-open-filter.ts RgArgsOptions
 react-commit-cascade-telemetry.ts recordReactCommit
 react-commit-cascade-write-probe.ts StoreSetArgs
 recording-scenario.ts RpcRequestSender
