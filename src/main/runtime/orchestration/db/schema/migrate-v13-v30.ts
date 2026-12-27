@@ -129,7 +129,7 @@ export function applySchemaMigrationsV13ToV30(
       `)
   }
   if (current < 23) {
-    orchestration.backfillWorkerTerminalResources()
+    orchestration.workerTerminals.backfillWorkerTerminalResources()
   }
   if (current < 24) {
     if (!hasColumn(db, 'tasks', 'created_by_pane_key')) {

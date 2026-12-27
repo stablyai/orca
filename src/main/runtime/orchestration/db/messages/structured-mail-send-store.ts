@@ -149,7 +149,7 @@ export class StructuredMailSendStore {
               ).changes === 1
       if (reserved) {
         if (stampDelivered) {
-          this.orchestration.markAsDelivered([row.message_id], row.mailbox_handle)
+          this.orchestration.inbox.markAsDelivered([row.message_id], row.mailbox_handle)
         }
         if (whole) {
           if (replacing === undefined) {
@@ -248,7 +248,7 @@ export class StructuredMailSendStore {
     return runLifecycleWriteTransaction(this.db, 'release_structured_mail_send', () => {
       const released = this.deleteCurrentAttempt(row)
       if (released) {
-        this.orchestration.markAsUndelivered([row.message_id])
+        this.orchestration.inbox.markAsUndelivered([row.message_id])
       }
       if (released && !keepWholeOffer) {
         this.db
@@ -273,7 +273,7 @@ export class StructuredMailSendStore {
     return runLifecycleWriteTransaction(this.db, 'retire_structured_mail_send', () => {
       const retired = this.deleteCurrentAttempt(row)
       if (retired && ending.read) {
-        this.orchestration.markAsReadAndDelivered([row.message_id], ending.taker)
+        this.orchestration.inbox.markAsReadAndDelivered([row.message_id], ending.taker)
       } else if (retired) {
         if (ending.taker) {
           stampQuestionTakes(this.orchestration, [row.message_id], ending.taker)

@@ -4,12 +4,12 @@ import {
   BotGroupSchema,
   LegacyBotGroupSchema,
   type LegacyBotGroup
-} from '../../../../../shared/bots/bot-group-schema'
+} from '../../../../../shared/bots/groups/bot-group-schema'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/groups/bot-group'
 import { botGroupRoomMailAddress } from '../../../../../shared/bots/groups/bot-group-room-mail'
 import type { OrchestrationDb } from '../orchestration-db'
-import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
+import { withoutClearedRoster } from '../../../../bots/groups/bot-group-store-tables'
 import { BotGroupMessageStore, runBotGroupTransaction } from './bot-group-messages-db'
 import { parseRecord, readRecords } from './bot-group-records-db'
 import { BotGroupMailStore, botGroupStorageState, hasBotGroupTable } from './bot-group-peer-mail-db'
@@ -29,7 +29,9 @@ const KEPT_FIELDS = [
   ['bot_groups', 'remoteMembers'],
   ['bot_group_messages', 'images'],
   ['bot_group_messages', 'remoteAsks'],
-  ['bot_group_messages', 'mailFollowUp']
+  ['bot_group_messages', 'mailFollowUp'],
+  ['bot_group_messages', 'serves'],
+  ['bot_group_messages', 'answersPerson']
 ] as const
 
 function keepFieldTrigger(table: string, field: string): string {
@@ -274,7 +276,7 @@ export class BotGroupDb {
       return false
     }
     const rows = this.mail.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
-    orchestration.markAsRead(
+    orchestration.inbox.markAsRead(
       rows.map((row) => row.id),
       { kind: 'orca' }
     )

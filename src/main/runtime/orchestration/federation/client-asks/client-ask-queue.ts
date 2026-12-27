@@ -18,7 +18,7 @@ export function queueClientItem(
   db: OrchestrationDb,
   item: { conversationId: string; messageId: string; kind: ClientItemKind; payload: unknown }
 ): void {
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: item.conversationId,
     direction: 'to_worker',
     kind: item.kind,

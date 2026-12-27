@@ -77,7 +77,7 @@ export function MobileBotRowView({
           numberOfLines={1}
           style={[
             styles.title,
-            titleMark ? styles.titleMarked : null,
+            titleMark ? styles.titleMarked : styles.titleUnmarked,
             strong && styles.strong,
             dimmed && styles.titleDimmed
           ]}
@@ -97,9 +97,16 @@ export function MobileBotRowView({
         <Text numberOfLines={1} style={styles.preview}>
           {previewBold ? <BoldMatches text={line} ranges={previewBold} /> : line}
         </Text>
-        {more ? <Text style={styles.more}>{more}</Text> : null}
-        <View style={styles.fill} />
-        {age ? <Text style={styles.age}>{age}</Text> : null}
+        {more ? (
+          <Text numberOfLines={1} style={styles.more}>
+            {more}
+          </Text>
+        ) : null}
+        {age ? (
+          <Text numberOfLines={1} style={styles.age}>
+            {age}
+          </Text>
+        ) : null}
       </View>
     </View>
   )
@@ -174,15 +181,28 @@ const stylesSheet = themedStyleSheet((colors) => ({
   main: { flex: 1, minWidth: 0 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   // 400 at rest, 500 when it asks or finished unread, as every Simple row.
-  title: { ...type.rowTitle, flex: 1, fontWeight: '400', color: colors.textPrimary },
-  titleMarked: { flexGrow: 0, flexShrink: 1, flexBasis: 'auto' },
+  title: { ...type.rowTitle, fontWeight: '400', color: colors.textPrimary },
+  titleUnmarked: { flex: 1 },
+  titleMarked: { flexShrink: 1 },
   fill: { flex: 1 },
   strong: { fontWeight: '500' },
   // Paused or offline: greyer text at full opacity, the line naming the state.
   titleDimmed: { color: colors.textSecondary },
-  activity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxs },
-  preview: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  activity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xxs,
+    minWidth: 0
+  },
+  preview: {
+    ...type.rowSubtitle,
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '80%',
+    color: colors.textMuted
+  },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
-  age: { ...type.meta, color: colors.textMuted },
+  age: { ...type.meta, flexShrink: 0, marginLeft: 'auto', color: colors.textMuted },
   active: { backgroundColor: colors.bgPanel }
 }))

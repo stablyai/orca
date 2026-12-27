@@ -114,7 +114,7 @@ describe('layout-only write-behind persistence', () => {
 
     gateF0.finish.resolve()
     vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_DEBOUNCE_MS)
-    await harness.store.waitForPendingWrite()
+    await harness.store.parts.scheduling.waitForPendingWrite()
 
     const diskFinal = harness.readDiskState().workspaceSession.terminalLayoutsByTabId[newTabId]
     expect(JSON.stringify(diskFinal?.root)).toContain(leafC)
@@ -179,7 +179,7 @@ describe('layout-only write-behind persistence', () => {
     ).rejects.toThrow(/aborted/i)
     abortHarness.store.resumeAfterQuitAborted()
     vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_DEBOUNCE_MS)
-    await abortHarness.store.waitForPendingWrite()
+    await abortHarness.store.parts.scheduling.waitForPendingWrite()
     expect(
       JSON.stringify(
         abortHarness.readDiskState().workspaceSession.terminalLayoutsByTabId[
@@ -262,7 +262,7 @@ describe('layout-only write-behind persistence', () => {
       [LOCAL_HOST]
     )
     vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_DEBOUNCE_MS)
-    await harness.store.waitForPendingWrite()
+    await harness.store.parts.scheduling.waitForPendingWrite()
 
     // Unflushed layout-only split leafC replies immediately, then process crashes before 150ms flush.
     const reply = await harness.store.applyLayoutCommand(
@@ -307,7 +307,7 @@ describe('layout-only write-behind persistence', () => {
       )
       harness.authority.failNextWrite()
       vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_DEBOUNCE_MS)
-      await harness.store.waitForPendingWrite()
+      await harness.store.parts.scheduling.waitForPendingWrite()
 
       expect(errSpy).toHaveBeenCalledWith('[persistence] Failed to write state:', expect.any(Error))
       // Edit stays in memory, not yet on disk.
@@ -328,7 +328,7 @@ describe('layout-only write-behind persistence', () => {
 
       // Without any further edit or manual flush, the re-armed retry timer persists the edit.
       vi.advanceTimersByTime(LAYOUT_WRITE_BEHIND_RETRY_MS)
-      await harness.store.waitForPendingWrite()
+      await harness.store.parts.scheduling.waitForPendingWrite()
       expect(
         JSON.stringify(
           harness.readDiskState().workspaceSession.terminalLayoutsByTabId[

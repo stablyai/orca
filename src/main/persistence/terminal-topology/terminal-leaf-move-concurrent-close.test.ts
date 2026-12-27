@@ -53,7 +53,8 @@ async function rendererClose(
       ownerMatches: () => true,
       hostIds: () => ['local'],
       getSession: (hostId) => store.getWorkspaceSession(hostId),
-      setSession: (session, hostId) => store.setWorkspaceSession(session, hostId),
+      setSession: (session, hostId) =>
+        store.parts.sessionSnapshots.setWorkspaceSession(session, hostId),
       onClosed: () => {}
     })
   )
@@ -64,7 +65,7 @@ async function openMovedStore() {
   const store = openStore(dataFile)
   store.addRepo(makeRepo({ id: 'repo-1', path: '/tmp/move-worktree' }))
   await seedSplitSource(store)
-  await expect(store.moveTerminalLeafToNewTab(request)).resolves.toMatchObject({
+  await expect(store.parts.ptyBindings.moveTerminalLeafToNewTab(request)).resolves.toMatchObject({
     status: 'moved'
   })
   return { dataFile, store }
@@ -108,8 +109,8 @@ describe('a close that lands while main commits the move', () => {
 it('grafts a late spawn result for the moved leaf back into its source tab', async () => {
   const store = openStore(newDataFile())
   await seedSplitSource(store)
-  await store.moveTerminalLeafToNewTab({ ...request, ptyId: null })
-  await store.persistPtyBinding({
+  await store.parts.ptyBindings.moveTerminalLeafToNewTab({ ...request, ptyId: null })
+  await store.parts.ptyBindings.persistPtyBinding({
     worktreeId: WT,
     tabId: SOURCE,
     leafId: MOVED,

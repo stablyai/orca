@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForLocalPlatform } from '#shared/file-access/cross-platform-path'
 import {
   reconcileUncertainSync,
   syncLocalBaseBranchToRemote,
@@ -6,8 +6,8 @@ import {
   type LocalBaseBranchSyncRequest,
   type LocalBaseBranchSyncResult,
   type LocalBaseBranchUndoResult
-} from '../../../../shared/worktree/base-refs/local-base-branch-sync'
-import type { LocalBaseBranchGit } from '../../../../shared/worktree/base-refs/local-base-branch-fast-forward'
+} from '#shared/worktree/base-refs/local-base-branch-sync'
+import type { LocalBaseBranchGit } from '#shared/worktree/base-refs/local-base-branch-fast-forward'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
 import { gitCommonDirPath, localBaseBranchGit } from './worktree-base-refresh'

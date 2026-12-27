@@ -115,7 +115,7 @@ export function lastReportWasSameFailure(
     ) {
       return false
     }
-    const report = db.getMessageById(presenceReportId(dispatch.id, generation))
+    const report = db.inbox.getMessageById(presenceReportId(dispatch.id, generation))
     const payload = parsePayload(report?.payload ?? null)
     // The working edge replaces the rest fence. The journal proves the predecessor chain and
     // reportedGeneration still names the actual receipt, including through quiet retries.

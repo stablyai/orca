@@ -6,7 +6,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { getMessagesByIds } from '../../../../orchestration/db/messages/messages-by-id'
 import { replyFollowUp } from './reply-follow-up'
-import { botItemOfReport } from '../../../../../bots/bot-item-report-fact'
+import { botItemOfReport } from '../../../../../bots/items/bot-item-report-fact'
 import type { BotItemReportFact } from '../../../../../../shared/bots/items/bot-item-report-hint'
 import type { ReportFollowUpAction } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 

@@ -90,11 +90,7 @@ export class PreparedStatements {
       return undefined
     }
     this.uses.delete(text)
-    if (
-      !PREPARABLE.test(text) ||
-      READS_EVERY_COLUMN.test(text) ||
-      this.plannedWithValues?.(text)
-    ) {
+    if (!PREPARABLE.test(text) || READS_EVERY_COLUMN.test(text) || this.plannedWithValues?.(text)) {
       return undefined
     }
     const name = `orca_${createHash('sha256').update(text).digest('hex').slice(0, 40)}`

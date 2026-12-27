@@ -138,7 +138,9 @@ export async function retirePersistedStablePaneOwner(
     if (retired === session) {
       return { value: false, persist: false, writtenHostIds: [] }
     }
-    store.setWorkspaceSession(retired, hostId, { workspaces: new Set([worktreeId]) })
+    store.parts.sessionSnapshots.setWorkspaceSession(retired, hostId, {
+      workspaces: new Set([worktreeId])
+    })
     // The setter may normalize, so roll back from what it published.
     const staged = store.getWorkspaceSession(hostId)
     freezePublishedWorkspaceSession(staged)
@@ -150,7 +152,7 @@ export async function retirePersistedStablePaneOwner(
         const current = store.getWorkspaceSession(hostId)
         const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
         if (rolledBack !== current) {
-          store.setWorkspaceSession(rolledBack, hostId)
+          store.parts.sessionSnapshots.setWorkspaceSession(rolledBack, hostId)
         }
       }
     }
@@ -213,7 +215,7 @@ export async function persistAdmittedStablePaneBinding(args: {
     origin: spawnCommitBindingOrigin(args.result)
   }
   const persisted = expectedBinding
-    ? await args.store.persistPtyBinding(
+    ? await args.store.parts.ptyBindings.persistPtyBinding(
         binding,
         paneSessionPartition(binding.worktreeId, args.connectionId)
       )

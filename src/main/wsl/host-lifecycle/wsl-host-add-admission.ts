@@ -4,7 +4,6 @@ import type {
   WslHostAddResult
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
-  WSL_HOST_ADD_REFUSAL_COPY,
   wslHostAddRefusalText,
   type WslHostAddRefusalCode,
   type WslHostCopyParams
@@ -14,7 +13,6 @@ import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 
-export const WSL_HOSTS_DISABLED_MESSAGE = WSL_HOST_ADD_REFUSAL_COPY.turnedOff
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 
 /** A refusal whose English `message` and translation code come from one table. */

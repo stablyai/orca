@@ -3,7 +3,7 @@
 
 import { lstat, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 
 /** Drive paths on Windows, absolute paths elsewhere; WSL and network shares can report ENOENT for live folders. */

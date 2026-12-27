@@ -26,6 +26,8 @@ import {
   movedPaneHistorySessionId,
   orcadMigrationTerminalHistoryKey
 } from '../terminal-history/orcad-terminal-history-installer'
+import { UnsavedProfileChanges } from '../../loading-store/profile-writing/unsaved-profile-changes'
+import { OrcadCommitDurability } from '../catalog-commit/orcad-commit-durability'
 import { OrcadTerminalRestoreHintStore } from '../terminal-history/orcad-terminal-restore-hint-store'
 import { OrcadMigrationBlobInstallPersistence } from './orcad-migration-blob-install-persistence'
 import { getOrcadMigrationReceivedBlobPath } from './orcad-migration-blob-staging'
@@ -148,13 +150,12 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
       },
       orcadMigrationBlobRoot: root,
       orcadTerminalRestoreHints: new OrcadTerminalRestoreHintStore(root),
-      paneShellPath: () => '/bin/bash',
-      deferredShellHistoryWorktreeIds: new Set<string>(),
-      writeGeneration: 0,
-      lastDurableWriteGeneration: 0,
-      orcadMigrationCommitWriteGenerations: new Map<string, number>()
+      paneShellPath: () => '/bin/bash'
     }
-    const persistence = new OrcadMigrationBlobInstallPersistence(runtime)
+    const persistence = new OrcadMigrationBlobInstallPersistence(
+      runtime,
+      new OrcadCommitDurability(new UnsavedProfileChanges())
+    )
     const historyRoot = getDaemonHistoryDir()
     const directoryFsync = directoryFsyncSupported(historyRoot)
     syscalls.length = 0
@@ -165,7 +166,7 @@ describe('OrcadMigrationBlobInstallPersistence terminal history', () => {
       tab: { parentTabId: tabId, leafId },
       session: runtime.state.workspaceSession,
       resolveLaunchScope: async () => ({ connectionId: null }),
-      store: persistence
+      store: { parts: { orcadBlobInstalls: persistence } }
     })
 
     const sessionId = movedPaneHistorySessionId(worktreeId, paneKey)

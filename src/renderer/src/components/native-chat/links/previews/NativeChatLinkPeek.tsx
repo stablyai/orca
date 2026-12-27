@@ -1,5 +1,5 @@
 import type { Element } from 'hast'
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useRef, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
 import { useTranslate } from '@/i18n/use-translate'
@@ -7,9 +7,13 @@ import { PreviewLink, PreviewLinkBinding, type PreviewAnchor } from './PreviewLi
 import { useUrlPeekBody } from './use-url-peek-body'
 import { prefetchLinkPeek } from './link-hover-prefetch'
 import { NativeChatLinkPeekContext } from './native-chat-link-peek-context'
-import { CARD_OFFSET, sideWithRoom, WINDOW_MARGIN, type PeekSide } from './link-peek-side'
+import { CARD_OFFSET, WINDOW_MARGIN } from './link-peek-side'
 import { NativeChatBareReferenceMenu } from './NativeChatBareReferenceMenu'
-import { LinkPeekRetryContext, type LinkPeekRetryState } from './link-peek-retry-context'
+import { LinkPeekRetryContext } from './link-peek-retry-context'
+import { useLinkPeekMenuHold } from './use-link-peek-menu-hold'
+import { useLinkPeekOpenDelay } from './use-link-peek-open-delay'
+import { useLinkPeekRetryKey } from './use-link-peek-retry-key'
+import { useLinkPeekSide } from './use-link-peek-side'
 import {
   NativeChatImagePeekFigure,
   NativeChatImagePeekLoader,
@@ -102,12 +106,45 @@ function LinkPeekCard({
   // Keep Radix mounted after first use so it can finish closing and handle re-entry.
   const [mounted, setMounted] = useState(false)
   const [open, setOpen] = useState(false)
-  const [placed, setPlaced] = useState<PeekSide>(side)
-  const trigger = useRef<PreviewAnchor>(null)
-  const lookup = useRef<LinkPeekRetryState>({ status: 'idle' })
-  const retryKeyHeld = useRef(false)
-  const [failed, setFailed] = useState(false)
   const [picture, setPicture] = useState<NativeChatImagePeekPicture>()
+  const trigger = useRef<PreviewAnchor>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const {
+    retry,
+    failed,
+    onKeyDown: onRetryKeyDown,
+    onKeyUp: onRetryKeyUp,
+    release: releaseRetryKey
+  } = useLinkPeekRetryKey(retryKey)
+  const { placed, place } = useLinkPeekSide(side, open, trigger)
+  const { schedule: scheduleOpen, cancel: cancelPendingOpen } = useLinkPeekOpenDelay(
+    prefetch,
+    () => {
+      place()
+      setPicture(undefined)
+      setMounted(true)
+      setOpen(true)
+    }
+  )
+  const close = () => {
+    cancelPendingOpen()
+    setOpen(false)
+  }
+  const {
+    onMenuOpenChange,
+    holdsClose,
+    release: releaseMenu
+  } = useLinkPeekMenuHold(
+    () =>
+      card.current?.matches(':hover') ||
+      trigger.current?.node?.matches(':hover') ||
+      card.current?.contains(document.activeElement),
+    close
+  )
+  const dismiss = () => {
+    releaseMenu()
+    close()
+  }
   // An image link has no card until its picture is ready.
   const content =
     imageFile && picture ? (
@@ -118,88 +155,6 @@ function LinkPeekCard({
     ) : (
       body
     )
-  const retryContext = useMemo(
-    () =>
-      retryKey
-        ? {
-            key: retryKey,
-            report: (next: LinkPeekRetryState) => {
-              lookup.current = next
-              setFailed(next.status === 'failed')
-            }
-          }
-        : null,
-    [retryKey]
-  )
-  // A window resized under an open card can leave the side it opened on without room.
-  useEffect(() => {
-    if (!open || side !== 'left') {
-      return
-    }
-    let frame = 0
-    const place = () => {
-      cancelAnimationFrame(frame)
-      // After the popover holding the link has moved with the window.
-      frame = requestAnimationFrame(() =>
-        setPlaced(sideWithRoom(side, trigger.current?.node ?? null))
-      )
-    }
-    window.addEventListener('resize', place)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('resize', place)
-    }
-  }, [open, side])
-  const pendingOpen = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const cancelPrefetch = useRef<(() => void) | undefined>(undefined)
-  const cancelPendingOpen = () => {
-    clearTimeout(pendingOpen.current)
-    cancelPrefetch.current?.()
-  }
-  useEffect(
-    () => () => {
-      clearTimeout(pendingOpen.current)
-      cancelPrefetch.current?.()
-    },
-    []
-  )
-  const scheduleOpen = () => {
-    cancelPendingOpen()
-    cancelPrefetch.current = prefetch()
-    pendingOpen.current = setTimeout(() => {
-      setPlaced(sideWithRoom(side, trigger.current?.node ?? null))
-      setPicture(undefined)
-      setMounted(true)
-      setOpen(true)
-    }, 350)
-  }
-  const card = useRef<HTMLDivElement>(null)
-  // The menu is portaled, so the pointer leaves the card to reach it; the card waits for it to close.
-  const menuOpen = useRef(false)
-  const closeHeld = useRef(false)
-  const onMenuOpenChange = (next: boolean) => {
-    menuOpen.current = next
-    if (next || !closeHeld.current) {
-      return
-    }
-    closeHeld.current = false
-    // After the menu hands focus back. Radix won't ask to close again unless the pointer returns.
-    requestAnimationFrame(() => {
-      const inUse =
-        card.current?.matches(':hover') ||
-        trigger.current?.node?.matches(':hover') ||
-        card.current?.contains(document.activeElement)
-      if (!inUse) {
-        dismiss()
-      }
-    })
-  }
-  const dismiss = () => {
-    menuOpen.current = false
-    closeHeld.current = false
-    cancelPendingOpen()
-    setOpen(false)
-  }
   // Leaving before there is a card to leave: Radix only closes what it has opened.
   const abandon = () => {
     cancelPendingOpen()
@@ -230,7 +185,7 @@ function LinkPeekCard({
       }
     },
     onBlur: () => {
-      retryKeyHeld.current = false
+      releaseRetryKey()
       abandon()
     }
   }
@@ -250,38 +205,9 @@ function LinkPeekCard({
           if (event.key === 'Escape') {
             abandon()
           }
-          const state = lookup.current
-          if (
-            !retryKey ||
-            event.key.toLowerCase() !== retryKey ||
-            event.altKey ||
-            event.ctrlKey ||
-            event.metaKey
-          ) {
-            return
-          }
-          // A press the card took stays the card's through its last repeat, even once the retry
-          // has answered; otherwise the repeats would type into the item's draft.
-          const held = retryKeyHeld.current && event.repeat
-          if (state.status === 'idle' && !held) {
-            return
-          }
-          // The key is the card's while it has failed or is retrying: it must not reach the page
-          // (the item pane types it into its draft). A held key retries once, not on every repeat.
-          event.preventDefault()
-          event.stopPropagation()
-          if (!event.repeat) {
-            retryKeyHeld.current = true
-          }
-          if (state.status === 'failed' && !event.repeat) {
-            state.retry()
-          }
+          onRetryKeyDown(event)
         }}
-        onKeyUp={(event) => {
-          if (retryKey && event.key.toLowerCase() === retryKey) {
-            retryKeyHeld.current = false
-          }
-        }}
+        onKeyUp={onRetryKeyUp}
       >
         {children}
         {retryKey ? (
@@ -301,12 +227,8 @@ function LinkPeekCard({
           open={open && Boolean(content)}
           onOpenChange={(next) => {
             // Only our cancelable intent may open; Radix retains closing and card traversal.
-            if (!next && open) {
-              if (menuOpen.current) {
-                closeHeld.current = true
-              } else {
-                dismiss()
-              }
+            if (!next && open && !holdsClose()) {
+              dismiss()
             }
           }}
           openDelay={0}
@@ -348,7 +270,7 @@ function LinkPeekCard({
                 bareGitHubReference && 'mr-5'
               )}
             >
-              <LinkPeekRetryContext value={retryContext}>{content}</LinkPeekRetryContext>
+              <LinkPeekRetryContext value={retry}>{content}</LinkPeekRetryContext>
             </div>
             {bareGitHubReference ? (
               <NativeChatBareReferenceMenu onOpenChange={onMenuOpenChange} onSelect={dismiss} />

@@ -146,12 +146,7 @@ describe('blocks inside ordered list items', () => {
     [
       'lazy text after tasks separated by a blank line',
       '1. a\n   - [ ] b\n\n   - [ ] c\n   lazy',
-      [
-        `${item}paragraph: a`,
-        `${task}paragraph: b`,
-        `${task}paragraph: c`,
-        `${task}paragraph: lazy`
-      ]
+      [`${item}paragraph: a`, `${task}paragraph: b`, `${task}paragraph: c\nlazy`]
     ],
     [
       'text after a task and a blank line',
@@ -241,6 +236,21 @@ describe('blocks inside ordered list items', () => {
         `${item}orderedList>listItem>taskList>taskItem>paragraph: b`,
         `${item}orderedList>listItem>paragraph: c`
       ]
+    ],
+    [
+      'an unindented quote after the last item',
+      '1. a\n2. b\n> q',
+      [`${item}paragraph: a`, `${item}paragraph: b`, 'blockquote>paragraph: q']
+    ],
+    [
+      'an item after an unindented quote',
+      '1. a\n> q\nlazy\n2. b',
+      [`${item}paragraph: a`, `${item}blockquote>paragraph: q\nlazy`, `${item}paragraph: b`]
+    ],
+    [
+      'an indented quote after the last item',
+      '1. a\n   > q',
+      [`${item}paragraph: a`, `${item}blockquote>paragraph: q`]
     ]
   ])('keeps %s in place', (_name, markdown, expected) => {
     expectStableOutline(markdown, expected)

@@ -33,8 +33,9 @@ export function createCarriedWorkerReadiness(args: {
     carriedPrompt: {
       ...(args.agent ? { agent: args.agent } : {}),
       hasFetchedBrief: () =>
-        Boolean(args.db.getDispatchContextById(args.dispatchId)?.brief_fetched_at),
-      onBriefFetched: (listener) => args.db.onDispatchBriefFetched(args.dispatchId, listener),
+        Boolean(args.db.dispatches.getDispatchContextById(args.dispatchId)?.brief_fetched_at),
+      onBriefFetched: (listener) =>
+        args.db.dispatchBriefs.onDispatchBriefFetched(args.dispatchId, listener),
       ...(baseline?.observation === 'supported'
         ? {
             onBriefWon: () => args.runtime.forgetTerminalAgentPromptRequest(args.handle, baseline),

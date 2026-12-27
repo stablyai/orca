@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { readRuntimeFileRange } from '@/runtime/files/reads/runtime-file-range-client'
 import { useTranslate } from '@/i18n/use-translate'
-import { detectCsvDelimiter } from '../document/csv-delimiter-detection'
+import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 import { CsvFooter, csvChosenDelimiter } from '../CsvViewer'
 import { CsvGrid } from '../grid/CsvGrid'
 import { markCsvPreviewFailed, type CsvFilePreview } from './csv-file-content'

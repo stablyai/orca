@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import { botErrorMessage } from '@/components/bots/bot-presentation'
+import { botErrorMessage } from '@/components/bots/core/bot-presentation'
 import { cn } from '@/lib/class-names'
 import type { BotMemoryHistoryView } from '../../../../../shared/bots/soul-memory/bot-memory-history'
 import {

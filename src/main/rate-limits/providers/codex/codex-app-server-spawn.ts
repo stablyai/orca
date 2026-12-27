@@ -88,7 +88,7 @@ export async function fetchBackendUsage(
     if (options?.signal?.aborted) {
       return abortedCodexRateLimitResult()
     }
-    return result?.status === 'ok'
+    return result?.status === 'ok' && options?.backendUsageOnly !== 'plain'
       ? await supplementCodexRateLimitResetCredits(result, request, options)
       : result
   } catch {
