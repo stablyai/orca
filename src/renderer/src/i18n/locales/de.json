@@ -365,7 +365,7 @@
     "windowMarker": {
       "inAnotherWindow": "In einem anderen Fenster",
       "inOtherWindows": "In anderen Fenstern",
-      "aggregateNeedsYou": "{{count}} wartet auf dich",
+      "aggregateNeedsYou": "Braucht dich: {{count}}",
       "aggregateFailed": "{{count}} fehlgeschlagen",
       "aggregateWorking": "{{count}} in Arbeit",
       "aggregateDone": "{{count}} erledigt"
@@ -2562,7 +2562,7 @@
         "repeat": "Wiederholen",
         "after": "nach",
         "runAfter": "Ausführen nach",
-        "neverAnyTime": "Noch nicht. Der erste Lauf erfolgt nach neuen Chats."
+        "neverAnyTime": "Noch nicht. Die erste Ausführung erfolgt nach neuen Chats."
       },
       "notifyCouldNotFinishOnHostDescription": "Die Ausführung einer Automatisierung oder eines Workers schlägt fehl. Nur mit {{host}} gekoppelte Smartphones erhalten die Benachrichtigung.",
       "group": {
@@ -11183,7 +11183,7 @@
           "agentDashboard": {
             "title": "Agenten-Dashboard",
             "description": "Agenten über Worktrees hinweg auf einem Board oder in einem separaten Fenster verfolgen.",
-            "copy": "Fügt der linken Seitenleiste einen Eintrag „Agenten-Dashboard“ hinzu. Ermöglicht die Überwachung von Agenten, die Aufmerksamkeit benötigen, arbeiten oder fertig sind, optional auch von inaktiven Agenten.",
+            "copy": "Fügt der linken Seitenleiste einen Eintrag „Agenten-Dashboard“ hinzu. Ermöglicht die Überwachung von Agenten, die dich brauchen, arbeiten oder fertig sind, optional auch von inaktiven Agenten.",
             "toggleLabel": "Agenten-Dashboard umschalten",
             "modeLabel": "Öffnen als",
             "modeCopy": "Das Dashboard als Board im Fenster neben der Seitenleiste oder in einem separaten Fenster anzeigen.",
@@ -17347,7 +17347,7 @@
             "aee92f8684": "Generieren",
             "b355e740b2": "Generierung der Details für {{value0}} stoppen",
             "e1970d327d": "{{value0}} erstellen",
-            "f4c766f1ca": "Den Agenten und die Befehlsvorlage für diesen Lauf auswählen.",
+            "f4c766f1ca": "Den Agenten und die Befehlsvorlage für diese Ausführung auswählen.",
             "1a6a6e0bc5": "Details des gehosteten Reviews generieren",
             "6b122529d4": "Commit-Nachricht generieren",
             "e48caaf0dd": "Ein KI-Agent für die Konflikte wurde gestartet.",
@@ -17571,7 +17571,7 @@
             "operationAbortConfirm": "Zum Abbrechen erneut auswählen",
             "operationRunChangedTitle": "Nichts wurde abgebrochen",
             "operationRunChangedDescription": "Der Vorgang hat sich geändert, nachdem „Abbrechen“ gewählt wurde. Prüfe den aktuellen Stand und versuche es erneut.",
-            "operationRunUnknown": "Es ist nicht erkennbar, welcher Lauf angehalten ist, daher ist „Abbrechen“ hier deaktiviert. Aktualisiere die Quellcodeverwaltung oder brich ihn im Terminal ab.",
+            "operationRunUnknown": "Es ist nicht erkennbar, welcher Vorgang angehalten ist, daher kannst du ihn hier nicht abbrechen. Aktualisiere die Quellcodeverwaltung oder brich den Vorgang im Terminal ab.",
             "generateCommitFailed": "Commit-Nachricht konnte nicht generiert werden",
             "loadCommitsFailed": "Commits konnten nicht geladen werden",
             "pullAutostashConflict": "Pull abgeschlossen. Deine nicht committeten Änderungen konnten nicht sauber wieder angewendet werden; sie sind im Stash gespeichert."
@@ -24446,7 +24446,7 @@
         "stopped": "{{distro}} ist gestoppt",
         "start": "Starten",
         "connecting": "Verbindung mit {{distro}} wird hergestellt…",
-        "startFailed": "{{distro}} konnte nicht gestartet werden. In den Einstellungen unter Entfernte Orca-Server prüfen.",
+        "startFailed": "{{distro}} konnte nicht gestartet werden. Prüfe dies unter Einstellungen → Remote-Hosts → Entfernte Orca-Server.",
         "unverifiable": "Orca konnte nicht prüfen, ob {{distro}} läuft",
         "startToSend": "Starte {{distro}}, um zu senden.",
         "startToLoad": "{{distro}} starten, um zu laden",
@@ -25036,7 +25036,10 @@
           "calendar": {
             "starting_soon": "Meeting beginnt bald"
           },
-          "other": "Ereignis"
+          "other": "Ereignis",
+          "lark": {
+            "message": "Nachricht"
+          }
         },
         "afterThirtyDays": "Nach 30 Tagen",
         "cancel": "Abbrechen",
@@ -25058,7 +25061,8 @@
         "until": "Bis {{time}}",
         "updatedAutomation": "Automatisierung aktualisiert",
         "waiting": "Wartet",
-        "waitsFor": "Wartet auf"
+        "waitsFor": "Wartet auf",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Wird auch in deine DM mit {{bot}} gepostet",
@@ -25219,7 +25223,7 @@
         "clear": "Entfernen",
         "endedNoDetails": "Keine Fehlerdetails verfügbar.",
         "endedSavingNoChat": "Wird noch gespeichert. Versuche es gleich erneut.",
-        "endedFinishedNoChat": "Lauf beendet; kein Chat da.",
+        "endedFinishedNoChat": "Ausführung beendet. Kein Chat verfügbar.",
         "showMore": "Mehr anzeigen",
         "showLess": "Weniger anzeigen",
         "stop": "Stoppen",
@@ -25241,7 +25245,7 @@
         "workerCount_one": "{{count}} Worker",
         "workerCount_other": "{{count}} Worker",
         "failedCount": "{{count}} fehlgeschlagen",
-        "needsYouCount": "{{count}} mit Rückfrage",
+        "needsYouCount": "Braucht dich: {{count}}",
         "newQuestions_one": "{{count}} neue Worker-Frage wartet auf dich",
         "newQuestions_other": "{{count}} neue Worker-Fragen warten auf dich",
         "waitingOnYouName": "{{name}} · Wartet auf dich",
@@ -26448,7 +26452,7 @@
           "keepIgnoredFiles": "Arbeitsbereiche mit ignorierten Dateien behalten",
           "keepIgnoredFilesDescription": "Schützt abgeschlossene Bot-Arbeitsbereiche, node_modules und Build-Ausgaben nicht. Gelöschte .env- und lokale Konfigurationsdateien lassen sich nicht wiederherstellen.",
           "alwaysKeptLabel": "Immer behalten",
-          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen, nicht gepushte Commits."
+          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen und nicht gepushte Commits (Bot-Arbeitsbereiche auf einem benannten Branch behalten ihren Branch)."
         },
         "activity": {
           "loadFailed": "Aktivität konnte nicht geladen werden: {{error}}",
@@ -27052,7 +27056,7 @@
       "appRail": {
         "activity": {
           "title": "Sehen, wann Agenten dich brauchen",
-          "body": "Fragen, abgeschlossene Läufe und Bot-Anfragen landen in einem Posteingang. Ein blauer Punkt bedeutet, dass etwas wartet."
+          "body": "Fragen, abgeschlossene Ausführungen und Bot-Anfragen landen in einem Posteingang. Ein blauer Punkt bedeutet, dass etwas wartet."
         },
         "pages": {
           "title": "Jede Seite nur einen Klick entfernt",
@@ -27256,7 +27260,7 @@
       "description": "Das Dashboard konnte nicht vollständig dargestellt werden. Erneut versuchen, um es neu aufzubauen, oder erneut öffnen."
     },
     "bucket": {
-      "attention": "Aktion erforderlich",
+      "attention": "Braucht dich",
       "working": "In Arbeit",
       "idle": "Inaktiv",
       "empty": "Keine",
@@ -28731,6 +28735,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Du hast nur ein {{agent}}-Konto gespeichert, daher gibt es keines zum Wechseln.",
+      "noOtherCodexAccount": "Das Kontingent von {{agent}} ist erschöpft und es gibt kein anderes gespeichertes {{agent}}-Konto zum Wechseln. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel, nicht „Systemstandard“.",
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
@@ -28744,7 +28749,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
-      "title": "Konten automatisch wechseln"
+      "title": "Konten automatisch wechseln",
+      "codexSystemDefaultNote": "Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel."
     },
     "pause": {
       "pause": "Konto für den automatischen Wechsel pausieren",
@@ -30921,7 +30927,11 @@
         "slackWorkspace_one": "einem Slack-Workspace",
         "slackWorkspace_other": "{{count}} Slack-Workspaces",
         "linearWorkspace_one": "einem Linear-Arbeitsbereich",
-        "linearWorkspace_other": "{{count}} Linear-Arbeitsbereichen"
+        "linearWorkspace_other": "{{count}} Linear-Arbeitsbereichen",
+        "larkGroup_one": "einer Feishu / Lark-Gruppe",
+        "larkApp_one": "einer Feishu / Lark-App",
+        "larkGroup_other": "{{count}} Feishu / Lark-Gruppen",
+        "larkApp_other": "{{count}} Feishu / Lark-Apps"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
@@ -32286,7 +32296,7 @@
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
       "hideShared": "Geteilte Agenten ausblenden",
       "hideSleepingBots": "Ruhende Bots ausblenden",
-      "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, auf dich wartet oder ungelesen ist",
+      "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, die dich nicht brauchen und die keine ungelesenen Einträge haben",
       "noneMatch": "Keine Bots entsprechen diesen Filtern.",
       "hidePoppedOut": "Ausgelagerte Bots ausblenden"
     },
@@ -33006,7 +33016,7 @@
       "delete": "Chat löschen",
       "open": "Öffnen",
       "actions": "Chat-Aktionen",
-      "needsYouCount": "{{count}} mit Rückfrage",
+      "needsYouCount": "Braucht dich: {{count}}",
       "older": "{{count}} ältere anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
       "moreMatches_other": "{{count}} weitere Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
@@ -33106,7 +33116,7 @@
       "emptySkip": "Überspringen",
       "expand": "Bots ausklappen",
       "collapse": "Bots einklappen",
-      "summary": "{{action}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
+      "summary": "{{action}}, Bots insgesamt: {{total}}, Braucht dich: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
       "new": "Neuer Bot oder neue Gruppe",
       "expandAll": "Alle Bots ausklappen",
       "collapseAll": "Alle Bots einklappen",
@@ -33402,7 +33412,8 @@
         "linearIssueMoved": "Wenn ein Linear-Issue verschoben wird",
         "webhookCall": "Wenn der Webhook aufgerufen wird",
         "gmailNewEmail": "Bei einer neuen E-Mail",
-        "calendarStartingSoon": "Bevor ein Meeting beginnt"
+        "calendarStartingSoon": "Bevor ein Meeting beginnt",
+        "larkMessage": "Bei einer Feishu / Lark-Nachricht"
       },
       "google": {
         "minutesBefore": "{{count}} Min. vorher",
@@ -35518,7 +35529,7 @@
       "changeElevatedAutomationDetail": "Diese Automatisierung führt ihren Agenten mit zusätzlichen, von dir gewählten Einstellungen aus (Argumenten, einem Berechtigungsmodus oder einem Vorprüfungsbefehl). Das Plugin würde Folgendes ändern: {{fields}}.",
       "newPrompt": "Neuer Prompt: „{{prompt}}“",
       "unknownProject": "einem unbekannten Projekt",
-      "automationNewWorkspaces": "Automatisierung {{id}}: bei jedem Lauf in einem neuen Arbeitsbereich von {{project}}, nach Zeitplan {{schedule}}.",
+      "automationNewWorkspaces": "Automatisierung {{id}}: bei jeder Ausführung in einem neuen Arbeitsbereich von {{project}}, nach Zeitplan {{schedule}}.",
       "automationInWorkspace": "Automatisierung {{id}}: in {{project}} / {{workspace}}, nach Zeitplan {{schedule}}.",
       "field": {
         "enabled": "Aktiviert",
@@ -35693,7 +35704,7 @@
   },
   "checks": {
     "gitlabAllowedFailure": "Fehlschlag erlaubt",
-    "rerunUnsuccessful": "Erneute Ausführung nicht erfolgreich"
+    "rerunUnsuccessful": "Erfolglose erneut ausführen"
   },
   "speechModelUpdate": {
     "update": "Aktualisieren",
@@ -36240,13 +36251,13 @@
       "enabledTitle": "Automatische Bereinigung ist aktiviert",
       "continues": "Orca löscht weiterhin Arbeitsbereiche, die deinen Bereinigungsregeln entsprechen.",
       "failedTitle": "Bereinigung konnte nicht abgeschlossen werden",
-      "failedDescription": "Deine Regeln sind aktiv und der nächste Durchlauf versucht es erneut.",
+      "failedDescription": "Deine Regeln sind aktiv und bei der nächsten Ausführung wird es erneut versucht.",
       "kept_one": "{{count}} wurde nicht gelöscht, da er geändert wurde oder verwendet wird. {{continues}}",
       "kept_other": "{{count}} wurden nicht gelöscht, da sie geändert wurden oder verwendet werden. {{continues}}",
       "noDeletions": "Keine Arbeitsbereiche wurden gelöscht",
       "notSavedDescription": "Es wurde nichts gelöscht und deine Regeln wurden nicht geändert.",
       "notSavedTitle": "Automatische Bereinigung konnte nicht aktiviert werden",
-      "partialError": "{{summary}}. Deine Regeln sind aktiv und der nächste Durchlauf versucht es mit dem Rest erneut.",
+      "partialError": "{{summary}}. Deine Regeln sind aktiv und bei der nächsten Ausführung versucht Orca, den Rest zu erledigen.",
       "unknownDescription": "Prüfe unter „Einstellungen > Arbeitsbereiche und Eingabe > Bereinigung von Arbeitsbereichen“, was gelöscht wurde.",
       "unknownTitle": "Bereinigung läuft möglicherweise noch"
     }

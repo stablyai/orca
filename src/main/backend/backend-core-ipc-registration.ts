@@ -151,7 +151,7 @@ export function installBackendAgentStatusPublisher(opts: {
   })
 }
 
-/** Registers Row 7a IPC groups (stats, automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
+/** Registers Row 7a IPC groups (automations, worktree hooks, AI Vault, agentStatus) in the desktop backend. */
 export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptions): void {
   const {
     registrar,
@@ -164,7 +164,6 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
     hostTrash,
     onSenderCleanupRegistered
   } = opts
-  registrar.handle('stats:summary', () => services.stats.getSummary())
   registerAgentHookHandlers(registrar, runtime, {
     getPtyIdForPaneKey,
     restartOffers: runtime.parts.recovery.terminalWorkerRestartOffers
@@ -173,12 +172,12 @@ export function registerBackendCoreIpcHandlers(opts: RegisterBackendCoreIpcOptio
   registrar.removeAllListeners?.('agentStatus:listVerdicts')
   registrar.on('agentStatus:listVerdicts', (event, update: AgentListVerdictUpdate | null) => {
     listVerdictsSenderId = update === null ? null : (event?.sender?.id ?? listVerdictsSenderId)
-    runtime.agentList.apply(update)
+    runtime.parts.events.agentList.apply(update)
   })
   onSenderCleanupRegistered?.((senderId) => {
     if (listVerdictsSenderId === senderId) {
       listVerdictsSenderId = null
-      runtime.agentList.set(null)
+      runtime.parts.events.agentList.set(null)
     }
   })
   registerLazyBackendIpcGroup(registrar, channelsByPrefix('automations:'), async (ipc) => {

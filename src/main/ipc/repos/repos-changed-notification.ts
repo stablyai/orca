@@ -1,3 +1,4 @@
+import type { RuntimeEventsPart } from '../../runtime/events/runtime-events-part'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   broadcastToFullWindowsOrFallback,
@@ -8,10 +9,15 @@ import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../../workspace
 
 type RepoRemoteClientNotifier = Pick<
   OrcaRuntimeService,
-  | 'notifyReposChangedForRemoteClients'
-  | 'notifyAutomationsChanged'
-  | 'notifyProjectBoundBotMcpScopesChanged'
->
+  'notifyProjectBoundBotMcpScopesChanged'
+> & {
+  parts: {
+    events: Pick<
+      RuntimeEventsPart,
+      'notifyReposChangedForRemoteClients' | 'notifyAutomationsChanged'
+    >
+  }
+}
 
 let repoRemoteClientNotifier: RepoRemoteClientNotifier | null = null
 
@@ -23,10 +29,12 @@ export function notifyReposChanged(mainWindow: BroadcastableWindow | null): void
   wakeFolderRepoGitUpgradeWatch()
   broadcastToFullWindowsOrFallback(mainWindow, 'repos:changed')
   // Paired clients refetch only on this event, including host-side deletes and renames (#11994).
-  broadcast('repo', () => repoRemoteClientNotifier?.notifyReposChangedForRemoteClients())
+  broadcast('repo', () =>
+    repoRemoteClientNotifier?.parts.events.notifyReposChangedForRemoteClients()
+  )
   // Automation owners are projected from projects, so open lists must re-read them (STA-12812).
   broadcast('automation', () =>
-    repoRemoteClientNotifier?.notifyAutomationsChanged({ reason: 'definition' })
+    repoRemoteClientNotifier?.parts.events.notifyAutomationsChanged({ reason: 'definition' })
   )
   // Project-bound bots derive host MCP scope and checklist exclusions from the project's local repos.
   broadcast('bot-mcp-scope', () =>

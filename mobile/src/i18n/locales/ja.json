@@ -9170,7 +9170,10 @@
       "githubFallback": "GitHub のイベント発生時",
       "linearFallback": "Linear のイベント発生時",
       "webhookFallback": "Webhook が呼び出されたとき",
-      "anyFallback": "イベント発生時"
+      "anyFallback": "イベント発生時",
+      "lark": {
+        "message": "Feishu / Lark のメッセージ受信時"
+      }
     },
     "chatStartFailed": "チャットを開始できませんでした",
     "chats": {

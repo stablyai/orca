@@ -9180,7 +9180,10 @@
       "githubFallback": "Bei einem GitHub-Ereignis",
       "linearFallback": "Bei einem Linear-Ereignis",
       "webhookFallback": "Wenn der Webhook aufgerufen wird",
-      "anyFallback": "Bei einem Ereignis"
+      "anyFallback": "Bei einem Ereignis",
+      "lark": {
+        "message": "Bei einer Feishu / Lark-Nachricht"
+      }
     },
     "chatStartFailed": "Chat konnte nicht gestartet werden",
     "chats": {

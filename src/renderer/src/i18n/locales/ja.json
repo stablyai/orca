@@ -24083,7 +24083,10 @@
           "calendar": {
             "starting_soon": "まもなく会議開始"
           },
-          "other": "イベント"
+          "other": "イベント",
+          "lark": {
+            "message": "メッセージ"
+          }
         },
         "afterThirtyDays": "30 日後",
         "cancel": "キャンセル",
@@ -24105,7 +24108,8 @@
         "until": "{{time}} まで",
         "updatedAutomation": "オートメーションを更新",
         "waiting": "待機中",
-        "waitsFor": "待機対象"
+        "waitsFor": "待機対象",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "{{bot}} とのあなたの DM にも投稿します",
@@ -28468,6 +28472,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
+      "noOtherCodexAccount": "{{agent}} の使用量が上限に達しましたが、切り替え先となる保存済みの {{agent}} アカウントが他にありません。自動切り替えの対象は Orca に保存されたアカウントのみで、「システムのデフォルト」には切り替わりません。",
       "allCoolingDown": "保存されているすべての {{agent}} アカウントが使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownModel": "保存されているすべての {{agent}} アカウントが {{model}} の使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownUnnamedModel": "保存されているすべての {{agent}} アカウントがこのモデルの使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
@@ -28481,7 +28486,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "アカウントの自動切り替え設定を保存できませんでした",
-      "title": "アカウントを自動で切り替え"
+      "title": "アカウントを自動で切り替え",
+      "codexSystemDefaultNote": "自動切り替えの対象は Orca に保存されたアカウントのみです。"
     },
     "pause": {
       "pause": "このアカウントを自動切り替えの対象から一時的に除外",
@@ -30949,7 +30955,11 @@
         "people_one": "{{count}} 人",
         "slackWorkspace_one": "Slack ワークスペース",
         "githubAccount_one": "GitHub アカウント",
-        "linearWorkspace_one": "Linear ワークスペース"
+        "linearWorkspace_one": "Linear ワークスペース",
+        "larkGroup_other": "{{count}} 件の Feishu / Lark グループ",
+        "larkApp_other": "{{count}} 件の Feishu / Lark アプリ",
+        "larkGroup_one": "Feishu / Lark グループ",
+        "larkApp_one": "Feishu / Lark アプリ"
       },
       "newDraft": "次の場合に実行されるオートメーションを設定してください: ",
       "addDraft": "オートメーション「{{name}}」が次の場合にも実行されるよう変更してください: ",
@@ -33687,7 +33697,8 @@
         "linearIssueMoved": "Linear の Issue が移動したとき",
         "webhookCall": "Webhook が呼び出されたとき",
         "gmailNewEmail": "新着メール受信時",
-        "calendarStartingSoon": "会議の開始前"
+        "calendarStartingSoon": "会議の開始前",
+        "larkMessage": "Feishu / Lark のメッセージ受信時"
       },
       "google": {
         "minutesBefore": "{{count}} 分前",

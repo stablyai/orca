@@ -94,27 +94,3 @@ export type TerminalLaunchesDeps = {
   resume: Late<AgentResume, 'sleptAgents'>
   registry: Late<PtyRegistry, 'ensurePtyRecord' | 'recordPtyWorktree' | 'registerPty'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_LAUNCHES_API = [
-  'checkFreshTerminalStart',
-  'clearSavedTerminalLaunchOnAgentHook',
-  'createAgentSession',
-  'createTerminal',
-  'dedupeTerminalCreate',
-  'ensureAgentSession',
-  'getLaunchStatementForPaneKey',
-  'getLaunchStatementForPty',
-  'getPtyExecutionHostMetadata',
-  'getSetupTerminalTitle',
-  'getTerminalLaunchResult',
-  'hookSilentSendGuard',
-  'isAttachedTerminalLive',
-  'launchAgentTerminal',
-  'listMobileSessionTerminalShellChoices',
-  'planAgentPaneLaunch',
-  'rememberSavedTerminalLaunchResult',
-  'splitTerminal',
-  'splitTerminalPane',
-  'startWindowTabTerminal'
-] as const

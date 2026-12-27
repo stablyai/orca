@@ -23961,7 +23961,10 @@
           "calendar": {
             "starting_soon": "회의 곧 시작"
           },
-          "other": "이벤트"
+          "other": "이벤트",
+          "lark": {
+            "message": "메시지"
+          }
         },
         "afterThirtyDays": "30일 후",
         "cancel": "취소",
@@ -23983,7 +23986,8 @@
         "until": "{{time}}까지",
         "updatedAutomation": "자동화 업데이트됨",
         "waiting": "대기 중",
-        "waitsFor": "대기 대상"
+        "waitsFor": "대기 대상",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "{{bot}}과(와)의 내 DM에도 게시",
@@ -28483,6 +28487,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}}의 사용량이 모두 소진되었습니다. 저장된 {{agent}} 계정이 하나뿐이므로 전환할 계정이 없습니다.",
+      "noOtherCodexAccount": "{{agent}}의 사용량이 모두 소진되었으며 전환할 수 있는 저장된 다른 {{agent}} 계정이 없습니다. 자동 전환은 Orca에 저장된 계정으로만 이루어지며 '시스템 기본값'(으)로는 전환되지 않습니다.",
       "allCoolingDown": "저장된 모든 {{agent}} 계정의 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
       "allCoolingDownModel": "저장된 모든 {{agent}} 계정의 {{model}} 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
       "allCoolingDownUnnamedModel": "저장된 모든 {{agent}} 계정의 이 모델 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
@@ -28496,7 +28501,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "계정 자동 전환 설정을 저장하지 못했습니다",
-      "title": "계정 자동 전환"
+      "title": "계정 자동 전환",
+      "codexSystemDefaultNote": "자동 전환은 Orca에 저장된 계정으로만 이루어집니다."
     },
     "pause": {
       "pause": "자동 전환에서 계정 일시 중지",
@@ -30974,7 +30980,11 @@
         "people_one": "{{count}}명",
         "slackWorkspace_one": "Slack 워크스페이스",
         "githubAccount_one": "GitHub 계정",
-        "linearWorkspace_one": "Linear 워크스페이스"
+        "linearWorkspace_one": "Linear 워크스페이스",
+        "larkGroup_other": "Feishu / Lark 그룹 {{count}}개",
+        "larkApp_other": "Feishu / Lark 앱 {{count}}개",
+        "larkGroup_one": "Feishu / Lark 그룹",
+        "larkApp_one": "Feishu / Lark 앱"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
@@ -33652,7 +33662,8 @@
         "linearIssueMoved": "Linear 이슈가 이동할 때",
         "webhookCall": "웹훅이 호출될 때",
         "gmailNewEmail": "새 메일이 올 때",
-        "calendarStartingSoon": "회의가 시작되기 전"
+        "calendarStartingSoon": "회의가 시작되기 전",
+        "larkMessage": "Feishu / Lark 메시지가 올 때"
       },
       "google": {
         "minutesBefore": "{{count}}분 전",
