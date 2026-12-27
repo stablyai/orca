@@ -1,5 +1,5 @@
 import type { KernelOutputType } from '../../../../../shared/editor/notebooks/notebook-kernel-types'
-import { collapseStreamRewrites } from './ipynb-parse'
+import { collapseCarriageReturns } from './ipynb-parse'
 import {
   appendDiagnostic,
   fitDisplayUpdateBudget,
@@ -32,10 +32,10 @@ function splitStreamText(text: string, prefix = ''): StreamText {
 }
 
 function appendStreamText(previous: StreamText, chunk: string): StreamText {
-  if (previous.trailingReturn || chunk.includes('\r') || chunk.includes('\b')) {
-    // Why: carriage returns and backspaces can rewrite only the unfinished line, never the LF-completed prefix.
+  if (previous.trailingReturn || chunk.includes('\r')) {
+    // Why: carriage returns can rewrite only the unfinished line, never the LF-completed prefix.
     return splitStreamText(
-      collapseStreamRewrites(previous.text.slice(previous.tailStart) + chunk),
+      collapseCarriageReturns(previous.text.slice(previous.tailStart) + chunk),
       previous.text.slice(0, previous.tailStart)
     )
   }
@@ -55,7 +55,7 @@ function streamOutput(content: Record<string, unknown>, previous?: NotebookOutpu
   const stream =
     cached && cached.text === previousText
       ? appendStreamText(cached, chunk)
-      : splitStreamText(collapseStreamRewrites(previousText + chunk))
+      : splitStreamText(collapseCarriageReturns(previousText + chunk))
   const output = previous
     ? { ...previous, text: stream.text }
     : { output_type: 'stream', name: content.name ?? 'stdout', text: stream.text }

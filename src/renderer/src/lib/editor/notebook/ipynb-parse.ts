@@ -57,57 +57,79 @@ const CPP_KERNEL_LANGUAGE = /^c\+\+\d*$/
 // Why: the bash kernel reports `bash` and VS Code tags shell cells `shellscript`; Monaco's id is `shell`.
 const SHELL_KERNEL_LANGUAGES = new Set(['bash', 'sh', 'zsh', 'shellscript'])
 
-// oxlint-disable-next-line no-control-regex -- matches the backspace byte spinners erase their last frame with.
+// oxlint-disable-next-line no-control-regex -- matches the backspace byte spinners step back with.
 const BACKSPACED_LINE_PATTERN = /(?<![^\n])[^\n\x08]*\x08[^\n]*/g
+// Backspaces, whole escape sequences, and the text between them.
+const BACKSPACED_TOKEN_PATTERN =
+  // oxlint-disable-next-line no-control-regex -- matches the control bytes that take no column.
+  /\x08+|\x1b(?:\][^\x07\x08\x1b]*(?:\x07|\x1b\\)|\[[0-?]*[ -/]*[@-~]|[ -/]*[0-~])|[^\x08\r\x1b]+/g
+// oxlint-disable-next-line no-control-regex -- matches the bytes that end a line's leading plain text.
+const LEADING_TEXT_END_PATTERN = /[\x08\x1b]/
+// oxlint-disable-next-line no-control-regex -- matches the ESC byte of a color sequence.
+const COLOR_RESET_PATTERN = /^\x1b\[0*[;m]/
 
-// Backspaces, carriage returns, whole escape sequences (colors), and the text between them.
-const STREAM_TOKEN_PATTERN =
-  // oxlint-disable-next-line no-control-regex -- matches the control bytes a backspace must not split.
-  /\x08+|\r+|\x1b(?:\[[0-?]*[ -/]*[@-~]|[ -/]*[0-~])|[^\x08\r\x1b]+|\x1b/g
-
-/** Like Jupyter, a backspace erases the character before it on its line (conda and pip spinners). */
-function eraseBackspacedCharacters(line: string): string {
-  const kept: string[] = []
-  let pending = 0
-  let rewritten = false
-  // Why: from the end, each run of text is cut once, however many backspaces follow it.
-  for (const token of (line.match(STREAM_TOKEN_PATTERN) ?? []).toReversed()) {
-    let end = token.length
-    if (token.startsWith('\b')) {
-      pending += end
-      continue
-    }
-    if (token.startsWith('\r')) {
-      // Text written after this return, even if erased since, already replaced what came before it.
-      if (rewritten) {
-        break
-      }
-      // A carriage return already put the cursor at the line start, where a backspace does nothing.
-      pending = 0
-    } else {
-      rewritten = true
-      while (!token.startsWith('\u001b') && pending > 0 && end > 0) {
-        // An emoji is two columns wide, so spinners step back over it with one or two backspaces.
-        const units = (token.codePointAt(end - 2) ?? 0) > 0xffff ? 2 : 1
-        end -= units
-        pending = Math.max(0, pending - units)
-      }
-    }
-    kept.push(token.slice(0, end))
+function switchColor(from: string, to: string): string {
+  if (to.startsWith(from)) {
+    return to.slice(from.length)
   }
-  return kept.toReversed().join('')
+  return COLOR_RESET_PATTERN.test(to) ? to : `\u001b[0m${to}`
 }
 
-/** Applies terminal-style `\b` and `\r` rewrites (spinners, progress bars), keeping a trailing `\r` for the next chunk. */
-export function collapseStreamRewrites(text: string): string {
-  const erased = text.includes('\b')
-    ? text.replace(BACKSPACED_LINE_PATTERN, eraseBackspacedCharacters)
-    : text
-  if (!erased.includes('\r')) {
-    return erased
+/** As in a terminal, a backspace only moves the cursor and later text overwrites what is there. */
+function overwriteBackspacedText(line: string): string {
+  // Why: leading text beyond the reach of every backspace is copied whole, which keeps long lines cheap.
+  const untouched = /[\ud800-\udfff]/.test(line)
+    ? 0
+    : Math.max(0, line.search(LEADING_TEXT_END_PATTERN) - line.split('\b').length + 1)
+  const columns: string[] = []
+  const colors: string[] = []
+  let cursor = 0
+  let color = ''
+  for (const token of line.slice(untouched).match(BACKSPACED_TOKEN_PATTERN) ?? []) {
+    if (token.startsWith('\b')) {
+      cursor = Math.max(0, cursor - token.length)
+    } else if (token === '\u001b[K' || token === '\u001b[0K') {
+      columns.length = cursor
+    } else if (token.startsWith('\u001b')) {
+      if (token.endsWith('m')) {
+        // Why: the cap keeps a line that never resets its colors from costing quadratic time.
+        color = COLOR_RESET_PATTERN.test(token) || color.length > 64 ? token : color + token
+      }
+    } else {
+      // An emoji takes two columns, the second one empty; spinners step back over it by one or two.
+      if (columns[cursor] === '') {
+        cursor -= 1
+      }
+      for (const char of token) {
+        colors[cursor] = color
+        columns[cursor++] = char
+        if (char.length === 2) {
+          colors[cursor] = color
+          columns[cursor++] = ''
+        }
+      }
+      if (columns[cursor] === '') {
+        columns[cursor] = ' '
+      }
+    }
+  }
+  let shown = ''
+  for (let i = 0; i < columns.length; i += 1) {
+    if (colors[i] !== shown) {
+      columns[i] = switchColor(shown, colors[i]) + columns[i]
+      shown = colors[i]
+    }
+  }
+  return line.slice(0, untouched) + columns.join('') + switchColor(shown, color)
+}
+
+/** Applies terminal-style `\r` rewrites (progress bars), keeping a trailing `\r` for the next chunk. */
+export function collapseCarriageReturns(text: string): string {
+  if (!text.includes('\r')) {
+    return text
   }
   // Why: the lookbehinds keep both passes linear; `^` with `m` would also restart after every U+2028/U+2029.
-  return erased.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
+  return text.replace(/(?<!\r)\r+\n/g, '\n').replace(/(?<![^\n])[^\n]*\r(?=[^\r\n])/g, '')
 }
 
 export function isVisibleIpynbCell(
@@ -202,10 +224,14 @@ export function parseIpynbOutput(rawOutput: unknown): IpynbOutput | null {
   }
 
   if (rawOutput.output_type === 'stream') {
+    const text = collapseCarriageReturns(concatIpynbMultilineString(rawOutput.text))
     return {
       kind: 'stream',
       name: typeof rawOutput.name === 'string' ? rawOutput.name : 'stdout',
-      text: collapseStreamRewrites(concatIpynbMultilineString(rawOutput.text))
+      // Saved text keeps its backspaces; only what is drawn applies them.
+      text: text.includes('\b')
+        ? text.replace(BACKSPACED_LINE_PATTERN, overwriteBackspacedText)
+        : text
     }
   }
 
