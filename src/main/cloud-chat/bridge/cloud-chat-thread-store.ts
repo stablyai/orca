@@ -8,7 +8,7 @@ export type CloudChatThread = {
   readTo: string | null
   /** Set from each message until its turn is seen to end. */
   unsettled: boolean
-  /** A first message stopped before the vendor named its conversation; the next one brings it along. */
+  /** The first message, until the vendor names its conversation. After a stop the next one brings it along. */
   stoppedStart: string | null
 }
 
