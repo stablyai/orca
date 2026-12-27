@@ -20,7 +20,7 @@ import {
   stopReadingAloud,
   useReadingAloud
 } from '@/lib/speech/read-aloud-player'
-import { agentReplySpeechText } from '../../../../../../shared/speech/read-aloud/agent-reply-speech-text'
+import { agentReplySpeechText } from '#shared/speech/read-aloud/agent-reply-speech-text'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 

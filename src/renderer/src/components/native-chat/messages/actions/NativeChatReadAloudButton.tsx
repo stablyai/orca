@@ -7,7 +7,7 @@ import {
   stopReadingAloud,
   useReadingAloud
 } from '@/lib/speech/read-aloud-player'
-import { agentReplySpeechText } from '../../../../../../shared/speech/read-aloud/agent-reply-speech-text'
+import { agentReplySpeechText } from '#shared/speech/read-aloud/agent-reply-speech-text'
 
 /** Reads one agent reply aloud with the system voice; pressing it again stops. */
 export function NativeChatReadAloudButton({

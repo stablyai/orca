@@ -1,7 +1,7 @@
 import { beforeEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
-import type { ParsedAgentStatusPayload } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import { acceptedAgentStatuses } from '../status-ownership/accepted-agent-statuses'
 
 const paneKey = 'tab-a:11111111-1111-4111-8111-111111111111'

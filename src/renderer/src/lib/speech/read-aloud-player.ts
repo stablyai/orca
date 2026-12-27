@@ -1,11 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { readAloudChunks } from '../../../../shared/speech/read-aloud/agent-reply-speech-text'
-import {
-  clampReadAloudRate,
-  pickOnDeviceVoice
-} from '../../../../shared/speech/read-aloud/read-aloud-voice'
+import { readAloudChunks } from '#shared/speech/read-aloud/agent-reply-speech-text'
+import { clampReadAloudRate, pickOnDeviceVoice } from '#shared/speech/read-aloud/read-aloud-voice'
 import { useAppStore } from '@/store/index'
 import { waitForSpeechSynthesisVoices } from './speech-synthesis-voices'
 

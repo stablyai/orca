@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
 import { Square, Volume2 } from 'lucide-react'
-import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
+import type { VoiceSettings } from '#shared/speech/speech-types'
 import {
   READ_ALOUD_RATE_MAX,
   READ_ALOUD_RATE_MIN,
   READ_ALOUD_RATE_STEP,
   clampReadAloudRate,
   findReadAloudVoice
-} from '../../../../../shared/speech/read-aloud/read-aloud-voice'
+} from '#shared/speech/read-aloud/read-aloud-voice'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
