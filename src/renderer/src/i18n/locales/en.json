@@ -16366,7 +16366,11 @@
           "add": "Add",
           "noServers": "No servers",
           "makeLocalDefault": "Open new projects on this computer",
-          "updateArrow": "→ {{version}}"
+          "updateArrow": "→ {{version}}",
+          "wslProjectsMoved": "Some WSL projects open only in its Orca app",
+          "wslProjectsMovedHelp": "The Orca app on that computer moved some projects to a WSL host, and orca serve can’t open them. Stop orca serve there and open the Orca app to use them.",
+          "wslProjectsNeedApp": "Its WSL projects need the Orca app",
+          "wslProjectsNeedAppHelp": "This server has projects inside a WSL distro. WSL hosts run only in the Orca app, so for these projects use the Orca app on that computer as the server instead of orca serve."
         },
         "sshBulkRemove": {
           "removedCount": "{{count}} removed",
