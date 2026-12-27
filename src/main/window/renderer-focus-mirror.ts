@@ -5,6 +5,7 @@ type RendererFocusState = {
   terminalInputFocused: boolean
   floatingTerminalInputFocused: boolean
   floatingPanelFocused: boolean
+  workspaceShortcutGeneration: string | null
   shortcutRecorderFocused: boolean
   sandboxedFrameFocused: boolean
   onSandboxedFrameFocusChange?: (focused: boolean) => void
@@ -24,6 +25,7 @@ export type RendererFocusMirror = {
 const MARKDOWN_FOCUS_CHANNEL = 'ui:setMarkdownEditorFocused'
 const TERMINAL_INPUT_FOCUS_CHANNEL = 'ui:setTerminalInputFocused'
 const FLOATING_FOCUS_CHANNEL = 'ui:setFloatingFocus'
+const WORKSPACE_GENERATION_CHANNEL = 'ui:setWorkspaceShortcutGeneration'
 const SHORTCUT_RECORDER_FOCUS_CHANNEL = 'ui:setShortcutRecorderFocused'
 const SANDBOXED_FRAME_FOCUS_CHANNEL = 'ui:setSandboxedFrameFocused'
 
@@ -61,6 +63,18 @@ function onFloatingFocus(event: IpcMainEvent, rawState: unknown): void {
   state.floatingPanelFocused = panel || terminal
 }
 
+export function rendererWorkspaceShortcutGeneration(contents: WebContents): string | null {
+  return stateBySender.get(contents)?.workspaceShortcutGeneration ?? null
+}
+
+function onWorkspaceGeneration(event: IpcMainEvent, generation: unknown): void {
+  const state = stateBySender.get(event.sender)
+  if (state) {
+    state.workspaceShortcutGeneration =
+      typeof generation === 'string' && generation.length === 36 ? generation : null
+  }
+}
+
 function onShortcutRecorderFocused(event: IpcMainEvent, focused: unknown): void {
   const state = stateBySender.get(event.sender)
   if (state) {
@@ -92,6 +106,7 @@ function ensureSharedListenersInstalled(): void {
   ipcMain.on(MARKDOWN_FOCUS_CHANNEL, onMarkdownEditorFocused)
   ipcMain.on(TERMINAL_INPUT_FOCUS_CHANNEL, onTerminalInputFocused)
   ipcMain.on(FLOATING_FOCUS_CHANNEL, onFloatingFocus)
+  ipcMain.on(WORKSPACE_GENERATION_CHANNEL, onWorkspaceGeneration)
   ipcMain.on(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
   ipcMain.on(SANDBOXED_FRAME_FOCUS_CHANNEL, onSandboxedFrameFocused)
 }
@@ -105,6 +120,7 @@ function uninstallSharedListenersIfEmpty(): void {
     ipcMain.removeListener(MARKDOWN_FOCUS_CHANNEL, onMarkdownEditorFocused)
     ipcMain.removeListener(TERMINAL_INPUT_FOCUS_CHANNEL, onTerminalInputFocused)
     ipcMain.removeListener(FLOATING_FOCUS_CHANNEL, onFloatingFocus)
+    ipcMain.removeListener(WORKSPACE_GENERATION_CHANNEL, onWorkspaceGeneration)
     ipcMain.removeListener(SHORTCUT_RECORDER_FOCUS_CHANNEL, onShortcutRecorderFocused)
     ipcMain.removeListener(SANDBOXED_FRAME_FOCUS_CHANNEL, onSandboxedFrameFocused)
   }
@@ -120,6 +136,7 @@ export function installRendererFocusMirror(
     terminalInputFocused: false,
     floatingTerminalInputFocused: false,
     floatingPanelFocused: false,
+    workspaceShortcutGeneration: null,
     shortcutRecorderFocused: false,
     sandboxedFrameFocused: false,
     onSandboxedFrameFocusChange: options?.onSandboxedFrameFocusChange
@@ -132,6 +149,7 @@ export function installRendererFocusMirror(
     state.terminalInputFocused = false
     state.floatingTerminalInputFocused = false
     state.floatingPanelFocused = false
+    state.workspaceShortcutGeneration = null
     state.shortcutRecorderFocused = false
     updateSandboxedFrameFocused(state, false)
   }

@@ -9,6 +9,7 @@ import type { KeybindingOverrides } from '../../../../../shared/keybindings/type
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import { rendererWorkspaceShortcutGeneration } from '../../../../window/renderer-focus-mirror'
 import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-claims'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import { matchBrowserPageChord, type BrowserPageChord } from './browser-guest-page-chords'
@@ -97,9 +98,11 @@ function workspaceUnreadSource({ ctx, input, keybindings, page }: GuestKeyPress)
   ) {
     return undefined
   }
+  const renderer = ctx.resolveRenderer(ctx.browserTabId)
+  const generation = renderer && rendererWorkspaceShortcutGeneration(renderer)
   const worktreeId = ctx.resolveWorktreeId?.(ctx.browserTabId)
-  return worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
-    ? { browserPageId: ctx.browserTabId, worktreeId, sentAt: Date.now() }
+  return generation && worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
+    ? { browserPageId: ctx.browserTabId, worktreeId, generation }
     : undefined
 }
 
