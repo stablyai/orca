@@ -14,10 +14,13 @@ const CODE_GUIDES = [
 ]
 const REPOSITORY_URL = /^https:\/\/github\.com\/stablyai\/orca\/(?:blob|tree)\/main\//
 const EXTERNAL_TARGET = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i
+const HTML_TAG = /<[a-z](?:[^<>"']|"[^"]*"|'[^']*')*>/gi
 const HTML_ATTRIBUTE = /\b(src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
 // CommonMark allows spaces and parentheses inside an angle-bracket destination.
 const MARKDOWN_LINK = /(!?)\[[^[\]]*\]\((?:<([^<>\n]*)>|([^)\s]+))(?:\s+"[^"]*")?\)/g
-const MARKDOWN_CODE = /```[^]*?```|`[^`\n]+`/g
+// Fenced blocks, then inline code, which may wrap onto the next line but not past a blank one.
+const MARKDOWN_CODE =
+  /^(?:[ \t>]|[-*+] |\d+[.)] )*(`{3,}(?!.*`)|~{3,})[^]*?(?:^[ \t>]*\1[`~]*[ \t\r]*$|(?![^]))|(?<![\\`])(`+)(?!`)(?:(?!\n\s*\n)[^])*?(?<!`)\2(?!`)/gm
 // Stops at the folder when the last segment holds a glob or placeholder.
 const CODE_PATH =
   /(?<![\w./@-])(?:src|config|docs|mobile|native|cloud|tests|\.github)\/(?:[\w.@-]+\/)*(?:[\w.@-]+(?![\w.@-]*[*<{[]))?/g
@@ -87,8 +90,10 @@ function* srcsetTargets(value) {
 }
 
 /** Each target, and whether it must be a file because it is shown as an image or video. */
-function* localTargets(markdown) {
-  for (const [, attribute, doubleQuoted, singleQuoted] of markdown.matchAll(HTML_ATTRIBUTE)) {
+function* localTargets(document) {
+  const markdown = document.replace(MARKDOWN_CODE, ' ')
+  const tags = (markdown.match(HTML_TAG) ?? []).join('\n')
+  for (const [, attribute, doubleQuoted, singleQuoted] of tags.matchAll(HTML_ATTRIBUTE)) {
     const value = doubleQuoted ?? singleQuoted
     // Only srcset lists candidates; each begins with its URL. src/href hold one whole URL.
     const targets = attribute.toLowerCase() === 'srcset' ? srcsetTargets(value) : [value.trim()]
