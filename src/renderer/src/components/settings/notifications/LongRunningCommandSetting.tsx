@@ -46,7 +46,7 @@ export function LongRunningCommandSetting({
             suffix={t('settings.notifications.longRunningCommand.seconds', 'seconds')}
             disabled={!enabled}
             onChange={(seconds) =>
-              void onUpdateNotificationSettings({ longRunningCommandSeconds: seconds })
+              onUpdateNotificationSettings({ longRunningCommandSeconds: seconds })
             }
           />
         </SettingsGroupNestedRows>
