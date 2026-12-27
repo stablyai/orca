@@ -57,6 +57,9 @@ for (let i = 0; i < 6; i++) {
       ...process.env,
       ORCA_USER_DATA_PATH: home,
       ORCA_PROVIDER_HOST: '1',
+      BUN_OPTIONS: '--smol',
+      ORCA_APP_RESOURCES_PATH: path.join(path.dirname(bin), '..', 'Resources'),
+      ORCA_TERMINAL_HOST_BIN: path.join(path.dirname(bin), 'orca-terminal-host'),
       ORCA_TELEMETRY_DISABLED: '1',
       DO_NOT_TRACK: '1'
     }
@@ -74,7 +77,10 @@ for (let i = 0; i < 6; i++) {
             PATH: env.PATH,
             HOME: env.HOME,
             ORCA_USER_DATA_PATH: home,
-            ORCA_PROVIDER_HOST: '1'
+            ORCA_PROVIDER_HOST: '1',
+            BUN_OPTIONS: '--smol',
+            ORCA_APP_RESOURCES_PATH: path.join(path.dirname(bin), '..', 'Resources'),
+            ORCA_TERMINAL_HOST_BIN: path.join(path.dirname(bin), 'orca-terminal-host')
           },
           WorkingDirectory: home,
           RunAtLoad: true,

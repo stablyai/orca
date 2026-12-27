@@ -24,6 +24,6 @@ jobs:
           mkdir -p ~/bin324 && cd ~/bin324
           gh release download v1.4.324 -R stablyai/orca -p 'orca-daemon-runtime-darwin-arm64.zst*'
           cat *.sha256; head -1 *.sha256 | shasum -a 256 -c -
-          zstd -q -d orca-daemon-runtime-darwin-arm64.zst -o daemon; shasum -a 256 daemon; chmod +x daemon
-          codesign -dv daemon 2>&1 | head -8 || true; file daemon
-          node "$GITHUB_WORKSPACE/lab/mac-exit.mjs" ~/bin324/daemon
+          zstd -q -d orca-daemon-runtime-darwin-arm64.zst -o helper.tar; mkdir x; tar -xf helper.tar -C x; find x -maxdepth 5 | head -20
+          bin=$(find "$PWD/x" -path '*Contents/MacOS/Orca Agents' -type f); codesign -dv "$bin" 2>&1 | head -8; shasum -a 256 "$bin"
+          node "$GITHUB_WORKSPACE/lab/mac-exit.mjs" "$bin"
