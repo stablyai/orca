@@ -3,15 +3,45 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
 import {
   directPairingInstallationIds,
+  readDirectPairingInstallations,
   subscribeDirectPairingInstallations
 } from '../../host-descriptors/direct-pairing-installations'
 import {
   subscribeSharedClientEvents,
   type SharedClientEvent
 } from '../../transport/connection/shared-client-events'
+import { relayHostsFeed } from '../../worktree/execution-hosts/relay-hosts-feed'
 
-function directPairingsKey(hostId: string): string {
-  return directPairingInstallationIds(hostId).toSorted().join('\0')
+function directPairingIds(hostId: string): string[] {
+  return directPairingInstallationIds(hostId).toSorted()
+}
+
+// Guard against triggering an early relay-list refresh that would hide a distinct-runtimeId clone
+// until relay-hosts-feed itself tracks runtimeId (same installationId, different live runtimeId).
+function hasDistinctClone(client: RpcClient, installationId: string): boolean {
+  const matching = [...readDirectPairingInstallations().values()].filter(
+    (pairing) => pairing.installationId === installationId
+  )
+  const runtimeIds = new Set(matching.flatMap((p) => (p.runtimeId ? [p.runtimeId] : [])))
+  if (runtimeIds.size > 1) {
+    return true
+  }
+  const relayed = relayHostsFeed(client).getAllSnapshot()
+  if (!relayed) {
+    return false
+  }
+  return relayed.some((host) => {
+    const hostRuntimeId = host.runtimeId
+    if (host.installationId !== installationId || hostRuntimeId === undefined) {
+      return false
+    }
+    return !matching.some(
+      (pairing) =>
+        pairing.runtimeId === undefined ||
+        pairing.runtimeId === hostRuntimeId ||
+        (pairing.staleRuntimeIds?.has(hostRuntimeId) ?? false)
+    )
+  })
 }
 
 export function openBridgeHostSubscription(args: {
@@ -173,13 +203,27 @@ export function subscribeBridgeSharedClientEvents(args: {
   }
   stopShared = stop
   if (hostId !== undefined) {
-    let lastKey = directPairingsKey(hostId)
+    const initialIds = directPairingIds(hostId)
+    let lastKey = initialIds.join('\0')
+    let lastSet = new Set(initialIds)
     stopPairings = subscribeDirectPairingInstallations(() => {
-      const nextKey = directPairingsKey(hostId)
+      const nextIds = directPairingIds(hostId)
+      const nextKey = nextIds.join('\0')
       if (nextKey === lastKey) {
         return
       }
+      const nextSet = new Set(nextIds)
+      const addedIds = nextIds.filter((entry) => !lastSet.has(entry))
+      const removedIds = [...lastSet].filter((entry) => !nextSet.has(entry))
       lastKey = nextKey
+      lastSet = nextSet
+      // Never let a local invalidation overwrite a pending terminal frame while held.
+      if (held && heldTerminalEvent !== null) {
+        return
+      }
+      if (removedIds.length === 0 && addedIds.some((entry) => hasDistinctClone(client, entry))) {
+        return
+      }
       forwardEvent({ type: 'relayHostsChanged' })
     })
   }
