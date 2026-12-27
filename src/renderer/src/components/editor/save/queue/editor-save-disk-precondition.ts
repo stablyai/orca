@@ -175,7 +175,9 @@ export function writeEditorSave(
       })
     )
   }
-  return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend)
+  return writeRuntimeFile(context, filePath, content, access, precondition, beforeSend, {
+    recoverLostReply: true
+  })
 }
 
 // Release both markers when the pending Keep My Edits read settles.
