@@ -387,8 +387,8 @@ export async function reportWorkerStopsAcrossRestart(
       seen.has(dispatchId) &&
       sessionIdFromStructuredWorkerIncarnation(dispatch.process_incarnation) === sessionId
     ) {
-      visit(dispatchId, () => {
-        const fence = chats.closedFence?.(sessionId)
+      visit(dispatchId, async () => {
+        const fence = await chats.closedFence?.(sessionId)
         if (fence === undefined) {
           return
         }
