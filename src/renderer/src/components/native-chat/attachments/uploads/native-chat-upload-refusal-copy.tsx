@@ -21,7 +21,7 @@ import type { StructuredAgentSessionUploadFailureReason } from '@/lib/agent-sess
 export { NativeChatComposerHostOfflineContext }
 type Failed = Extract<Staged.NativeChatStagedUploadState, { status: 'failed' }>
 export type IntakeRefusalInput =
-  | { kind: 'over-limit' | 'missing' | 'permission-denied'; name: string }
+  | { kind: 'over-limit' | 'missing' | 'permission-denied' | 'timed-out'; name: string }
   | { kind: 'old-host'; environmentId: string }
   | { kind: 'not-attached'; name: string; reason?: string }
 export type IntakeRefusal = IntakeRefusalInput & { id: number }
