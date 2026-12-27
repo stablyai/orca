@@ -106,7 +106,6 @@ const SETTLED_DISPATCH_STATES = new Set(['completed', 'failed', 'circuit_broken'
 // column names are interpolated into SQL.
 const PROJECTION_COLUMNS = new Set([
   'result',
-  'dispatched_at',
   'completed_at',
   'last_failure',
   'failure_count',

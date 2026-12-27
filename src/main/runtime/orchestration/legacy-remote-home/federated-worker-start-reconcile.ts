@@ -44,7 +44,6 @@ export class FederatedWorkerStartStore extends OrchestrationStore {
         }
 
         if (params.state === 'ready') {
-          const confirmedAt = new Date().toISOString()
           transitionLifecycleWithDb(this.db, {
             entity: 'worker',
             id: params.dispatchId,
@@ -60,7 +59,7 @@ export class FederatedWorkerStartStore extends OrchestrationStore {
                 ? JSON.stringify(params.residualResources)
                 : worker.residual_resources,
               last_error: null,
-              updated_at: confirmedAt
+              updated_at: new Date().toISOString()
             }
           })
           if (dispatch.status === 'pending') {
@@ -68,8 +67,7 @@ export class FederatedWorkerStartStore extends OrchestrationStore {
               entity: 'dispatch',
               id: params.dispatchId,
               from: 'pending',
-              to: 'dispatched',
-              projection: { dispatched_at: confirmedAt }
+              to: 'dispatched'
             })
           }
           resumeTaskBlockedByUnknownStart(this.orchestration, dispatch.task_id)

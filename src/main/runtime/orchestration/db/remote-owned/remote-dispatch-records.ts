@@ -1,4 +1,3 @@
-import type { RemoteOwnedWorkerState } from '../../../../../shared/orchestration/remote-owned-wire'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
   REMOTE_DISPATCH_COLUMNS,
@@ -139,8 +138,8 @@ export function markRemoteAskerProven(
 export function recordRemoteDispatchState(
   db: OrchestrationDb,
   dispatchId: string,
-  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'>,
-  snapshot?: RemoteOwnedWorkerState
+  state: Pick<RemoteDispatchRow, 'status' | 'worker_state' | 'last_failure' | 'agent'> &
+    Partial<Pick<RemoteDispatchRow, 'dispatched_at' | 'completed_at'>>
 ): RemoteDispatchRow {
   const terminal = isRemoteDispatchTerminal(state)
   db.db
@@ -151,7 +150,7 @@ export function recordRemoteDispatchState(
          progress_note = CASE WHEN ?5 THEN NULL ELSE progress_note END,
          progress_updated_at = CASE WHEN ?5 THEN NULL ELSE progress_updated_at END,
          dispatched_at = COALESCE(?, dispatched_at),
-         completed_at = COALESCE(?, CASE WHEN ? THEN NULL ELSE completed_at END),
+         completed_at = COALESCE(?, completed_at),
          updated_at = datetime('now')
        WHERE dispatch_id = ?`
     )
@@ -161,10 +160,8 @@ export function recordRemoteDispatchState(
       state.last_failure,
       state.agent,
       terminal ? 1 : 0,
-      snapshot?.dispatch.dispatchedAt ?? null,
-      snapshot?.dispatch.completedAt ?? null,
-      // A legacy correction replaces the outcome, so the prior finish time no longer applies.
-      snapshot?.correctedUnobservedPrompt ? 1 : 0,
+      state.dispatched_at ?? null,
+      state.completed_at ?? null,
       dispatchId
     )
   return writtenRow(getRemoteDispatch(db, dispatchId), `Dispatch ${dispatchId}`)

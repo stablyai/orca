@@ -288,15 +288,13 @@ describe('lifecycle reconciliation', () => {
       }
     })
     const dispatchId = started.dispatch.id
-    expect(db.dispatches.getDispatchContextById(dispatchId)?.dispatched_at).toBeNull()
-    const ready = db.federatedWorkerStarts.reconcileFederatedWorkerStart({
+    db.federatedWorkerStarts.reconcileFederatedWorkerStart({
       dispatchId,
       state: 'ready',
       stage: 'remote_input_accepted',
       worktreeId: 'repo::remote',
       terminalHandle: 'term_remote'
     })
-    expect(db.dispatches.getDispatchContextById(dispatchId)?.dispatched_at).toBe(ready.updated_at)
     const payload = JSON.stringify({ taskId: task.id, dispatchId, outcome: 'succeeded' })
     const imported = db.relayImports.importFederatedRelayItem({
       dispatchId,
