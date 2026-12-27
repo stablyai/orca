@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
+import { PROMPT_CUT_LINE } from '../external-conversations/cut-prompt-text'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { PromptCardRetirement } from '../external-conversations/connector-prompt-cards'
@@ -72,18 +73,25 @@ export async function postLarkPromptCard(
     const asked: ConnectorPrompt = { ...prompt, kind: 'question', question, options: [] }
     return postLarkPromptCard(client, target, externalId, asked, replyInThreadDisabled, note)
   }
+  // Some agents name a tool by its whole command, which a title shows only the start of.
+  let titleCut =
+    prompt.kind === 'question' && Buffer.byteLength(prompt.header ?? '') > LARK_CARD_TITLE_MAX_BYTES
   const title: string | LarkCardText =
     prompt.kind === 'approval'
       ? larkCardText(({ approve }) => {
           // Some languages say "approve" after the tool, so a long tool is cut, not the title.
           const room = LARK_CARD_TITLE_MAX_BYTES - Buffer.byteLength(approve)
-          return fillLarkWords(approve, { tool: truncateUtf8(prompt.tool, room) })
+          const tool = truncateUtf8(prompt.tool, room)
+          titleCut ||= tool !== prompt.tool
+          return fillLarkWords(approve, { tool })
         })
       : (prompt.header ?? larkCardText((words) => words.question))
-  const body =
+  const asked =
     prompt.kind === 'approval'
       ? (prompt.summary ?? '')
       : (await larkMentionText(client, target, prompt.question)).plain
+  const body =
+    titleCut && !asked.endsWith(PROMPT_CUT_LINE) ? `${asked}${PROMPT_CUT_LINE}`.trimStart() : asked
   const card = buildPromptCard({
     promptId: prompt.promptId,
     externalId,

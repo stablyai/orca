@@ -1,6 +1,7 @@
 // Card JSON 2.0 templates for interactive prompts, notes, and final answers.
 import { larkCardMarkdown } from './lark-answer-markdown'
 import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
+import { cutPromptText } from '../external-conversations/cut-prompt-text'
 import {
   fillLarkWords,
   larkCardText,
@@ -110,10 +111,10 @@ function fitCardBodyToLimit(text: string, make: (bodyText: string) => LarkCard2)
     return card
   }
   let budget = Math.max(256, LARK_CARD_MAX_BYTES - 2048)
-  card = makeEnglish(truncateUtf8(text, budget))
+  card = makeEnglish(cutPromptText(text, budget))
   while (!cardFits(card) && budget > 128) {
     budget = Math.floor(budget * 0.75)
-    card = makeEnglish(truncateUtf8(text, budget))
+    card = makeEnglish(cutPromptText(text, budget))
   }
   return cardFits(card) ? card : makeEnglish('')
 }

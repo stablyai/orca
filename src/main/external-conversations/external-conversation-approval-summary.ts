@@ -3,15 +3,15 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 import { CONNECTOR_PROMPT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
+import { cutPromptText, PROMPT_CUT_LINE } from './cut-prompt-text'
 
 type ApprovalBody = Extract<AgentJournalRenderItem['body'], { kind: 'approval' }>
 
-function clipUtf8(text: string, maxBytes: number): string {
+function clipUtf8(text: string, maxBytes: number, mark = '…'): string {
   if (Buffer.byteLength(text, 'utf-8') <= maxBytes) {
     return text
   }
-  const ellipsisBytes = Buffer.byteLength('…', 'utf-8')
-  const budget = Math.max(0, maxBytes - ellipsisBytes)
+  const budget = Math.max(0, maxBytes - Buffer.byteLength(mark, 'utf-8'))
   let out = ''
   let bytes = 0
   for (const char of text) {
@@ -22,7 +22,7 @@ function clipUtf8(text: string, maxBytes: number): string {
     bytes += next
     out += char
   }
-  return `${out.trimEnd()}…`
+  return `${out.trimEnd()}${mark}`
 }
 
 const BEFORE_CMD_BOUNDARY = /[\s`'"([:]/
@@ -62,22 +62,21 @@ function fenceForInner(inner: string): { fence: string; totalBytes: number } {
 }
 
 function formatCodeBlock(text: string, maxBytes: number): string {
-  const maxInner = Math.max(0, maxBytes - 8)
-  const initial = clipUtf8(text, maxInner)
-  const initialFit = fenceForInner(initial)
-  if (initialFit.totalBytes <= maxBytes) {
-    return `${initialFit.fence}\n${initial}\n${initialFit.fence}`
+  const whole = fenceForInner(text)
+  if (whole.totalBytes <= maxBytes) {
+    return `${whole.fence}\n${text}\n${whole.fence}`
   }
-  // When embedded backticks enlarge the fence past maxBytes, binary-search the largest prefix that fits.
+  const room = maxBytes - Buffer.byteLength(PROMPT_CUT_LINE, 'utf-8')
+  // Embedded backticks enlarge the fence, so binary-search the largest prefix that fits.
   let lo = 0
-  let hi = maxInner
-  let bestInner = clipUtf8(text, 0)
+  let hi = room
+  let bestInner = ''
   let bestFence = fenceForInner(bestInner).fence
   while (lo <= hi) {
     const mid = Math.floor((lo + hi) / 2)
-    const candidate = clipUtf8(text, mid)
+    const candidate = clipUtf8(text, mid, '')
     const fit = fenceForInner(candidate)
-    if (fit.totalBytes <= maxBytes) {
+    if (fit.totalBytes <= room) {
       bestInner = candidate
       bestFence = fit.fence
       lo = mid + 1
@@ -85,7 +84,7 @@ function formatCodeBlock(text: string, maxBytes: number): string {
       hi = mid - 1
     }
   }
-  return `${bestFence}\n${bestInner}\n${bestFence}`
+  return `${bestFence}\n${bestInner}\n${bestFence}${PROMPT_CUT_LINE}`
 }
 
 /** Builds a bounded approval summary: shell commands render fenced on markdown connectors and plain on Telegram and iMessage. */
@@ -102,11 +101,11 @@ export function formatConnectorApprovalSummary(
   const isCommand = shell !== null || isCommandToolName(body.toolName ?? tool)
   const limit = CONNECTOR_PROMPT_LIMITS.maxTextBytes
   const formatDetail = (text: string, budget: number): string =>
-    options.markdown && isCommand ? formatCodeBlock(text, budget) : clipUtf8(text, budget)
+    options.markdown && isCommand ? formatCodeBlock(text, budget) : cutPromptText(text, budget)
 
   let detail: string | undefined
   if (shell) {
-    const visibleDesc = description ? clipUtf8(description, limit) : undefined
+    const visibleDesc = description ? cutPromptText(description, limit) : undefined
     if (visibleDesc && descriptionContainsCommand(visibleDesc, shell.command)) {
       detail =
         shell.otherArguments && !visibleDesc.includes(shell.otherArguments)
@@ -118,7 +117,7 @@ export function formatConnectorApprovalSummary(
   } else {
     detail =
       rawDetail &&
-      !(description && descriptionContainsCommand(clipUtf8(description, limit), rawDetail))
+      !(description && descriptionContainsCommand(cutPromptText(description, limit), rawDetail))
         ? rawDetail
         : undefined
   }
@@ -149,5 +148,5 @@ export function formatConnectorApprovalSummary(
   if (detail) {
     return formatDetail(detail, limit)
   }
-  return description ? clipUtf8(description, limit) : undefined
+  return description ? cutPromptText(description, limit) : undefined
 }
