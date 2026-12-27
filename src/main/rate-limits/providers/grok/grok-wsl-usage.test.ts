@@ -47,7 +47,8 @@ esac
   }
 }
 
-describe.skipIf(process.platform === 'win32')('Grok usage in a WSL distro', () => {
+// The script never runs the CLI without `timeout`, which older macOS and Windows lack.
+describe.skipIf(!existsSync('/usr/bin/timeout'))('Grok usage in a WSL distro', () => {
   const SIGNED_IN = '{"cursor::session":{"key":"secret"}}'
 
   it('reads usage from the distro CLI', () => {

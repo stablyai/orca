@@ -1665,18 +1665,15 @@
 1 src/main/workspaces/space-analysis/workspace-space-analysis.ts
 2 src/main/workspaces/space-analysis/workspace-space-repo-scan.ts
 1 src/main/workspaces/space-analysis/workspace-space-scan-worker-client.ts
-4 src/main/wsl/discovery/distro-catalog.ts
+2 src/main/wsl/discovery/distro-catalog.ts
 2 src/main/wsl/discovery/wsl-availability.ts
-2 src/main/wsl/discovery/wsl-console-running-distros.ts
 2 src/main/wsl/discovery/wsl-distro-boot-id.ts
 2 src/main/wsl/discovery/wsl-distro-holder-command.ts # moved from wsl-distro-holder.ts with spawnDetachedHolder (cached wsl.exe path, interop cwd stat)
 2 src/main/wsl/discovery/wsl-distro-holder.ts
-1 src/main/wsl/discovery/wsl-home-probe.ts # moved from distro-catalog.ts with the async home probe; total unchanged
-1 src/main/wsl/discovery/wsl-registered-distro-fallback.ts
-2 src/main/wsl/execution/wsl-exe-process.ts
+1 src/main/wsl/execution/wsl-exe-process.ts
 2 src/main/wsl/execution/wsl-interop-spawn-directory.ts
 2 src/main/wsl/execution/wsl-node-runtime-prefetch.ts
-2 src/main/wsl/filesystem/unc-path-access.ts
+1 src/main/wsl/filesystem/unc-path-access.ts
 4 src/main/wsl/filesystem/wsl-automount-root.ts
 1 src/main/wsl/filesystem/wsl-drive-project-new-default.ts
 1 src/main/wsl/filesystem/wsl-drive-unc-conversion-journal.ts

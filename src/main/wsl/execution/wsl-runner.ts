@@ -7,7 +7,11 @@ import { runProcess } from '@orca/process-host'
 import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import { resolveWslInteropSpawnCwdAsync } from './wsl-interop-spawn-directory'
 import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
-import { getWslGuestEnvironment, type WslGuestEnvironment } from './wsl-guest-environment'
+import {
+  getWslGuestEnvironment,
+  peekWslGuestEnvironment,
+  type WslGuestEnvironment
+} from './wsl-guest-environment'
 import { resolveWslExecutablePathAsync } from './wsl-executable-path'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 
@@ -50,7 +54,7 @@ export type WslSpec = WslCommand & {
   timeoutMs?: number
   maxOutputBytes?: number
   signal?: AbortSignal
-  /** Asked right before the command's wsl.exe starts; false skips it, so a distro stopped meanwhile stays stopped. */
+  /** Asked right before each wsl.exe start (PATH probe, command); false skips it, so a stopped distro stays stopped. */
   canStart?: () => Promise<boolean>
   /** Every raw stdout chunk as it arrives. */
   onStdout?: (chunk: Buffer | string) => void
@@ -211,7 +215,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     return notStartedResult(!wantsEnvironment)
   }
   const deadline = Date.now() + (spec.timeoutMs ?? DEFAULT_WSL_TIMEOUT_MS)
-  // Neither lookup has a limit of its own; run before the PATH probe, which then finds both cached.
+  // Neither lookup has a limit of its own.
   const lookups = await raceWithAbort(
     awaitWithinDeadline(
       Promise.all([resolveWslExecutablePathAsync(), resolveWslInteropSpawnCwdAsync()]),
@@ -226,11 +230,23 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   // Use stable Windows cwd: inherited worktrees can disappear and break all later spawns (#16463). Guest cd stays inside.
   const [program, hostCwd] = lookups.value
 
+  const mayProbe =
+    !wantsEnvironment ||
+    !spec.canStart ||
+    peekWslGuestEnvironment(spec.distro) !== undefined ||
+    (await spec.canStart())
+  if (spec.signal?.aborted || !mayProbe) {
+    return notStartedResult(!wantsEnvironment)
+  }
+
   // Reserve at least half the remaining budget for the actual command; cap probing at 4s.
   const remainingForProbe = deadline - Date.now()
   const probeBudgetMs = Math.max(1, Math.min(4_000, Math.floor(remainingForProbe / 2)))
   const environment = wantsEnvironment
-    ? await raceWithAbort(getWslGuestEnvironment(spec.distro, probeBudgetMs), spec.signal)
+    ? await raceWithAbort(
+        getWslGuestEnvironment(spec.distro, probeBudgetMs, { program, cwd: hostCwd }),
+        spec.signal
+      )
     : null
   const mayStart = spec.signal?.aborted || !spec.canStart || (await spec.canStart())
   if (spec.signal?.aborted || !mayStart) {

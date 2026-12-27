@@ -3,8 +3,7 @@ import type {
   RateLimitRuntimeTarget
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../../lib/background-probe-no-install-env'
-import { readWslDistroRunningState } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { peekWslGuestEnvironment } from '../../../wsl/execution/wsl-guest-environment'
+import { isWslDistroRunning } from '../../../wsl/discovery/wsl-background-distro-gate'
 import { runWslProcess, type WslResult } from '../../../wsl/execution/wsl-runner'
 import { fetchGrokRateLimits } from './grok-fetcher'
 import {
@@ -24,16 +23,8 @@ const PLAN_USAGE_REFUSAL = /can['’]?t show your plan['’]?s usage here/i
 
 // Why check --help first: a Grok CLI without `usage` would take the word as a prompt and start a session.
 // Why skip /mnt/<drive>: a Windows Grok on the interop PATH would report the Windows account.
-// Why limit each command: ending wsl.exe at its timeout can leave them running in the distro.
+// Why no CLI without `timeout`: ending wsl.exe can leave a hung Grok running in the distro.
 export const GROK_WSL_USAGE_SCRIPT = `
-limit() {
-  if command -v timeout >/dev/null 2>&1; then
-    timeout -s KILL "$@"
-  else
-    shift
-    "$@"
-  fi
-}
 if ! grep -q '"key"' "\${GROK_HOME:-$HOME/.grok}/auth.json" 2>/dev/null; then
   echo ${SIGNED_OUT}
   exit 0
@@ -51,8 +42,12 @@ if [ -z "$grok" ]; then
   echo ${NO_CLI}
   exit 0
 fi
+if ! command -v timeout >/dev/null 2>&1; then
+  echo ${NO_USAGE_COMMAND}
+  exit 0
+fi
 cd / || exit 1
-help=$(limit 5 "$grok" --help 2>/dev/null </dev/null) || exit 1
+help=$(timeout -s KILL 5 "$grok" --help 2>/dev/null </dev/null) || exit 1
 if ! printf '%s\\n' "$help" | (
   commands=
   while read -r word _; do
@@ -66,7 +61,7 @@ if ! printf '%s\\n' "$help" | (
   echo ${NO_USAGE_COMMAND}
   exit 0
 fi
-limit 15 "$grok" usage --json </dev/null
+timeout -s KILL 15 "$grok" usage --json </dev/null
 `
 
 /** Maps the script's output; null when it ended before it could tell whether the distro is signed in. */
@@ -108,12 +103,6 @@ async function readWslGrokUsage(
   distro: string,
   signal: AbortSignal
 ): Promise<ProviderRateLimits | null> {
-  const isRunningNow = async (): Promise<boolean> =>
-    (await readWslDistroRunningState(distro, { startedAfter: performance.now() })) === 'running'
-  // Reading the login PATH starts wsl.exe too.
-  if (!peekWslGuestEnvironment(distro) && !(await isRunningNow())) {
-    return null
-  }
   const result = await runWslProcess({
     script: GROK_WSL_USAGE_SCRIPT,
     distro,
@@ -122,7 +111,7 @@ async function readWslGrokUsage(
     timeoutMs: WSL_USAGE_TIMEOUT_MS,
     maxOutputBytes: MAX_OUTPUT_BYTES,
     signal,
-    canStart: isRunningNow
+    canStart: () => isWslDistroRunning(distro, { startedAfter: performance.now() })
   })
   return parseGrokWslUsage(result)
 }
