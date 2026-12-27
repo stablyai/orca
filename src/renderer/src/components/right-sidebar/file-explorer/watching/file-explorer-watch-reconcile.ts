@@ -6,6 +6,7 @@ import type {
   UseFileExplorerTreeResult
 } from '@/lib/files/explorer/file-explorer-types'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   createBatchStructure,
   createSubtreeMatcher,
@@ -111,9 +112,10 @@ function addLinkedFolderReads(
   rootKey: string,
   changed: ReadonlySet<string>,
   dirs: Set<string>,
-  aliasDirs: Set<string>
+  aliasDirs: Set<string>,
+  fullRefresh: boolean
 ): 'full' | 'linked' | 'none' {
-  const { cache, expanded, displayRootPath, isDirLoadOutstanding } = args
+  const { cache, currentWorktreePath, expanded, displayRootPath, isDirLoadOutstanding } = args
   const parents = Array.from(index.values()).filter(
     (path) => cachedLinks(cache[path].children).length
   )
@@ -132,6 +134,10 @@ function addLinkedFolderReads(
   let full = false
   let linked = false
   for (const parent of parents) {
+    // Steady overflow would otherwise cancel every read of a shown parent.
+    const rereadByFullRefresh =
+      fullRefresh &&
+      isExplorerDirectoryVisible(parent, expanded, displayRootPath ?? null, currentWorktreePath)
     for (const row of cachedLinks(cache[parent].children)) {
       const key = normalizeRuntimePathForComparison(row.path)
       const target = row.symlinkTarget
@@ -145,7 +151,7 @@ function addLinkedFolderReads(
           invalidatedTargets.add(target)
         }
         // A pre-retarget listing could otherwise publish a fresh row with the old hint.
-        if (isDirLoadOutstanding?.(parent)) {
+        if (!rereadByFullRefresh && isDirLoadOutstanding?.(parent)) {
           if (normalizeRuntimePathForComparison(parent) === rootKey) {
             // Superseding the root read would abort a running full refresh before its open folders.
             full = true
@@ -165,7 +171,9 @@ function addLinkedFolderReads(
         !invalidatedTargets.has(target) &&
         !cache[parent].error &&
         !isDirLoadOutstanding?.(parent) &&
-        isCoveredByRecursiveWatch(target.path, args.currentWorktreePath) &&
+        // The WSL poll sees only two levels, so an event may never name the target.
+        !isWslUncPath(target.path) &&
+        isCoveredByRecursiveWatch(target.path, currentWorktreePath) &&
         isPlainDirectory(target.path, rootKey, cache, index)
       ) {
         if (!ancestors.has(normalizeRuntimePathForComparison(target.path))) {
@@ -400,7 +408,15 @@ export function processFileExplorerFsPayload(
   }
   const aliasDirs = new Set<string>()
   const links = changed.size
-    ? addLinkedFolderReads(args, cachePathIndex(), rootKey, changed, dirsToRefresh, aliasDirs)
+    ? addLinkedFolderReads(
+        args,
+        cachePathIndex(),
+        rootKey,
+        changed,
+        dirsToRefresh,
+        aliasDirs,
+        needsFullRefresh
+      )
     : 'none'
   if (needsFullRefresh || links === 'full') {
     refreshTree()
