@@ -82,7 +82,7 @@ describe('teammate own workspace', () => {
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
     try {
       const before = await probe.ownerState()
-      const applied = await r.runtime.applyLayoutCommand({
+      const applied = await r.runtime.parts.layout.applyLayoutCommand({
         type: 'openBrowserTab',
         workspace: K,
         browserTabId: 'browser-1'
