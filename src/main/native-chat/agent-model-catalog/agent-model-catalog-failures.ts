@@ -21,6 +21,13 @@ export function agentModelCatalogCommandRefusal(error: unknown): AgentSessionUna
     : null
 }
 
+function probeExecutableMissing(error: unknown): boolean {
+  return (
+    providerExecutableMissing(error) ||
+    (error instanceof AgentModelCatalogProbeError && error.executableMissing)
+  )
+}
+
 export function agentModelCatalogProbeUnavailability(
   error: unknown
 ): AgentSessionUnavailable | null {
@@ -31,13 +38,7 @@ export function agentModelCatalogProbeUnavailability(
   if (refusal) {
     return refusal
   }
-  if (
-    providerExecutableMissing(error) ||
-    (error instanceof AgentModelCatalogProbeError && error.executableMissing)
-  ) {
-    return { reason: 'cliMissing' }
-  }
-  return null
+  return probeExecutableMissing(error) ? { reason: 'cliMissing' } : null
 }
 
 /** Cancelled or folderless probes establish nothing about account health and are not cached. */
@@ -186,7 +187,8 @@ export class AgentModelCatalogFailures {
   probeFailed(fingerprint: string, agent: string, error: unknown): void {
     const unavailable = agentModelCatalogProbeUnavailability(error)
     let holdMs = AGENT_MODEL_CATALOG_FAILURE_TTL_MS
-    if (unavailable) {
+    // Each recheck of a missing CLI spawns a login shell; an install changes its inputs, ending the hold.
+    if (unavailable && !probeExecutableMissing(error)) {
       this.consecutiveFailures.delete(fingerprint)
     } else {
       const count = (this.consecutiveFailures.get(fingerprint)?.count ?? 0) + 1

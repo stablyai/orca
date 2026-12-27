@@ -36,7 +36,7 @@ import {
   mobileNativeChatRowIsBarOnly,
   type MobileNativeChatMessageProps
 } from './mobile-native-chat-message-props'
-import { stylesSheet } from './mobile-native-chat-message-styles'
+import { chatMetaType, stylesSheet } from './mobile-native-chat-message-styles'
 import {
   mobileNativeChatGap,
   mobileNativeChatRowParts
@@ -97,7 +97,11 @@ function MobileNativeChatMessageImpl({
 }: MobileNativeChatMessageProps): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { shown: message, showFull, recovery } = useMobileNativeChatFullMessage(rowMessage)
+  const {
+    shown: message,
+    showFull,
+    recovery
+  } = useMobileNativeChatFullMessage(rowMessage, fontScale)
   const agentFrom = message.role === 'user' || message.agentStart ? message.from : undefined
   const foldedFromStore = useMobileFoldedIntoBotRequest(
     foldedIntoRequestProp === undefined ? agentFrom : undefined
@@ -299,7 +303,12 @@ function MobileNativeChatMessageImpl({
       ) : null}
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
-        <Marks.MobileNativeChatConnectorMarks message={message} tagged={!agentFrom} end={isUser} />
+        <Marks.MobileNativeChatConnectorMarks
+          message={message}
+          tagged={!agentFrom}
+          end={isUser}
+          fontScale={fontScale}
+        />
         <Content {...{ onLongPress, around }} style={bubbleStyle}>
           <View style={parts.lead ? (isUser ? styles.leadUser : styles.lead) : undefined}>
             {agentFrom ? (
@@ -388,9 +397,15 @@ function MobileNativeChatMessageImpl({
             </View>
           ) : null}
         </Content>
-        {isUser ? <Marks.MobileNativeChatUserMessageNotes message={message} /> : null}
-        {unsentNotice ? <Text style={styles.unsentNotice}>{unsentNotice}</Text> : null}
-        {unsentNotice && unsentHostUpdate ? <MobileNativeChatUnsentNoticeUpdate /> : null}
+        {isUser ? (
+          <Marks.MobileNativeChatUserMessageNotes message={message} fontScale={fontScale} />
+        ) : null}
+        {unsentNotice ? (
+          <Text style={[styles.unsentNotice, chatMetaType(fontScale)]}>{unsentNotice}</Text>
+        ) : null}
+        {unsentNotice && unsentHostUpdate ? (
+          <MobileNativeChatUnsentNoticeUpdate fontScale={fontScale} />
+        ) : null}
         {beforeActions}
         {isChatTurn && !agentFrom ? (
           <MobileNativeChatMessageMeta

@@ -239,7 +239,7 @@ export function classifyRemoteStatusDecision(
   clearRefused: () => void
 ): RemoteStatusDecision {
   if (snapshot.retired || snapshot.verification === 'blocked') {
-    return { kind: 'forget', retired: Boolean(snapshot.retired) }
+    return { kind: 'forget', retired: Boolean(snapshot.retired && !snapshot.heldAtLaunch) }
   }
   const identity = statusIdentityOf(snapshot)
   if (refused) {
