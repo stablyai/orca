@@ -6,6 +6,7 @@ import {
   type LocalGitExecOptions
 } from '../../repositories/github-repository-identity'
 import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import { isSafePushTargetRemoteUrl } from '#shared/git/remotes/git-push-target-validation'
 import type { GitPushTarget } from '#shared/worktree/types'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
@@ -29,7 +30,8 @@ export function pickPushRemoteUrl(args: {
   // Enterprise SSH-over-443 hosts can use ssh.<enterprise-host>, not just ssh.github.com.
   if (
     originUrl &&
-    (remoteUrlUsesSshTransport(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./i.test(originUrl))
+    (remoteUrlUsesSshTransport(originUrl) || /:\/\/(?:[^@/]+@)?ssh\./i.test(originUrl)) &&
+    isSafePushTargetRemoteUrl(sshUrl)
   ) {
     return sshUrl
   }
