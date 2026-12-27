@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { folderWorkspaceRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
 import { ThreadMenu } from './ThreadMenu'
@@ -7,6 +8,7 @@ import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import { ThreadList } from './ThreadList'
+import { threadGroupCollapseKey } from './thread-groups'
 import { ThreadDoneButton, ThreadCard } from './ThreadCard'
 
 const [first, ...rest] = THREADS.filter((thread) => thread.repo)
@@ -62,7 +64,7 @@ function sampleRow(thread: typeof first) {
     <ThreadCard
       key={thread.paneKey}
       thread={thread}
-      home={thread === home}
+      home={thread.worktree === home.worktree}
       selected={thread === home}
       open={() => {}}
       action={
@@ -215,6 +217,40 @@ export const groupedByWorkspace = defineFixture({
       />
     </div>
   )
+})
+
+// Expanding this group crosses the virtualization threshold with the last thread selected.
+const homeThreads = [
+  ...completed.slice(0, 48).map(({ paneTitle }, index) => ({
+    ...home,
+    paneKey: `home-${index}`,
+    paneTitle
+  })),
+  home
+]
+
+function CollapsedSelection() {
+  const [collapsed, setCollapsed] = useState(true)
+  return (
+    <div className="flex h-60 flex-col bg-worktree-sidebar pb-2">
+      <ThreadList
+        threads={homeThreads}
+        doneThreads={completed.slice(0, 4)}
+        groupBy="project"
+        selectedKey={home.paneKey}
+        collapsedGroups={
+          collapsed ? new Set([threadGroupCollapseKey('project', 'home')]) : undefined
+        }
+        onToggleGroup={() => setCollapsed((value) => !value)}
+        renderRow={sampleRow}
+      />
+    </div>
+  )
+}
+
+export const collapsedSelection = defineFixture({
+  width: 280,
+  render: () => <CollapsedSelection />
 })
 
 export const threadMenu = defineFixture({

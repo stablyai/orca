@@ -2,6 +2,7 @@ import { useThreadOrder } from './use-thread-order'
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,15 +12,16 @@ import {
   type RefObject
 } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
-import { VirtualizedList } from '@/components/ui/virtualized-list'
+import { VIRTUALIZED_LIST_MIN_ROWS, VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { DoneHeader, ThreadGroupHeader } from './ThreadCard'
-import { activeGroupedRowKey, buildGroupedThreadRows, type ThreadListRow } from './thread-groups'
+import { buildGroupedThreadRows, type ThreadListRow } from './thread-groups'
 import type { SidebarThread } from './thread-history'
 import type { ThreadGroupBy } from '#shared/settings/thread-row-display'
 import { cn } from '@/lib/class-names'
 
 const DONE_HEADER_HEIGHT_PX = 36 // h-7 plus pt-2
+const GROUP_HEADER_HEIGHT_PX = 34 // h-7 plus pt-1.5
 const EMPTY_COLLAPSED: ReadonlySet<string> = new Set()
 const threadKey = (thread: SidebarThread | string) =>
   typeof thread === 'string' ? thread : thread.paneKey
@@ -145,7 +147,7 @@ export function ThreadList({
   )
   const homeLabel = t('threads.home', 'Home')
   const fallbackLabel = t('threads.unknownWorkspace', 'Other')
-  const groupedRows = useMemo(
+  const grouped = useMemo(
     () =>
       groupBy === 'none'
         ? null
@@ -159,12 +161,19 @@ export function ThreadList({
           }),
     [openRows, openCurrent, groupBy, collapsedGroups, selectedKey, homeLabel, fallbackLabel]
   )
-  const groupedActiveRowKey = useMemo(
-    () => (groupedRows ? activeGroupedRowKey(groupedRows, selectedKey) : selectedKey),
-    [groupedRows, selectedKey]
-  )
   const { schedulePending: schedulePendingHeaderFocus, handleHeaderMount } =
-    useThreadGroupHeaderFocus(active, groupedRows)
+    useThreadGroupHeaderFocus(active, grouped?.rows ?? null)
+  // Match the virtualizer's key-only reveal without jumping when another group changes size.
+  const revealNaturalRow = useEffectEvent(() => {
+    if (grouped && grouped.rows.length < VIRTUALIZED_LIST_MIN_ROWS) {
+      active.current?.querySelector('[data-current]')?.scrollIntoView({ block: 'nearest' })
+    }
+  })
+  useLayoutEffect(() => {
+    if (grouped?.activeRowKey !== undefined) {
+      revealNaturalRow()
+    }
+  }, [grouped?.activeRowKey])
   if (!hasDone && expanded) {
     setExpanded(false)
   }
@@ -197,11 +206,13 @@ export function ThreadList({
     />
   )
 
-  const openList = groupedRows ? (
+  const openList = grouped ? (
     <VirtualizedList
-      rows={groupedRows}
+      rows={grouped.rows}
       getRowKey={groupedRowKey}
-      activeRowKey={groupedActiveRowKey}
+      activeRowKey={grouped.activeRowKey}
+      stickyRowKeys={grouped.headerKeys}
+      stickyRowHeightPx={GROUP_HEADER_HEIGHT_PX}
       revealActiveRowOnKeyChangeOnly
       scrollElement={scroller}
       scrollPaddingStart={0}

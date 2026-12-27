@@ -2,7 +2,12 @@ import { memo, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Check, ChevronRight, Folder, House, RotateCcw } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
-import { RepoMark } from '@/components/repo/RepoMark'
+import {
+  RepoMark,
+  RepoMarkView,
+  useRepoMarkAppearance,
+  type RepoMarkRepo
+} from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useThreadDisplay } from './ThreadDisplayMenu'
 import { Button } from '@/components/ui/button'
@@ -225,6 +230,15 @@ export const ThreadCard = memo(function ThreadCard({
   )
 })
 
+function ThreadGroupRepoMark({ repo }: { repo: RepoMarkRepo }) {
+  const appearance = useRepoMarkAppearance(repo)
+  // Mounting a collapsed group should never request a remote avatar or favicon.
+  if (appearance.icon.type === 'image' && !appearance.icon.src.startsWith('data:')) {
+    return <Folder aria-hidden className="size-3.5 shrink-0" />
+  }
+  return <RepoMarkView appearance={appearance} />
+}
+
 export function ThreadGroupHeader({
   group,
   collapseKey,
@@ -252,12 +266,15 @@ export function ThreadGroupHeader({
     }
   }, [collapseKey, onMount])
   return (
-    <div className={cn(!first && 'pt-1.5')}>
+    <div
+      className={cn('bg-worktree-sidebar', !collapsed && 'sticky top-0 z-10', !first && 'pt-1.5')}
+    >
       <button
         ref={buttonRef}
         type="button"
         data-thread-group-header={collapseKey}
         data-current={activeCollapsed || undefined}
+        aria-current={activeCollapsed || undefined}
         aria-expanded={!collapsed}
         onClick={(event) => onToggle(event.currentTarget)}
         className={cn(
@@ -268,7 +285,7 @@ export function ThreadGroupHeader({
         {group.kind === 'home' ? (
           <House aria-hidden className="size-3.5 shrink-0" />
         ) : group.repo ? (
-          <RepoMark repo={group.repo} />
+          <ThreadGroupRepoMark repo={group.repo} />
         ) : (
           <Folder aria-hidden className="size-3.5 shrink-0" />
         )}

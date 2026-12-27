@@ -107,7 +107,7 @@ export function buildGroupedThreadRows({
   collapsedGroups: ReadonlySet<string>
   selectedKey?: string
   labels: { home: string; fallback: string }
-}): ThreadListRow[] {
+}) {
   const groups: {
     group: ThreadGroupDescriptor
     entries: { key: string; entry: SidebarThread | string }[]
@@ -131,15 +131,22 @@ export function buildGroupedThreadRows({
   }
 
   const rows: ThreadListRow[] = []
+  const headerKeys = new Set<string>()
+  let activeRowKey = selectedKey
   for (const [index, { group, entries }] of groups.entries()) {
+    const headerKey = `group:${group.key}`
+    headerKeys.add(headerKey)
     const collapseKey = threadGroupCollapseKey(groupBy, group.key)
     const collapsed = collapsedGroups.has(collapseKey)
     const containsSelected = Boolean(
       collapsed && selectedKey && entries.some((item) => item.key === selectedKey)
     )
+    if (containsSelected) {
+      activeRowKey = headerKey
+    }
     rows.push({
       kind: 'group-header',
-      key: `group:${group.key}`,
+      key: headerKey,
       collapseKey,
       group,
       count: entries.length,
@@ -157,18 +164,5 @@ export function buildGroupedThreadRows({
       }
     }
   }
-  return rows
-}
-
-export function activeGroupedRowKey(
-  rows: readonly ThreadListRow[],
-  selectedKey?: string
-): string | undefined {
-  if (!selectedKey) {
-    return undefined
-  }
-  const collapsedHeader = rows.find(
-    (row) => row.kind === 'group-header' && row.collapsed && row.containsSelected
-  )
-  return collapsedHeader ? collapsedHeader.key : selectedKey
+  return { rows, headerKeys, activeRowKey }
 }
