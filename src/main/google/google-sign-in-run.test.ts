@@ -221,7 +221,7 @@ describe('read-only Gmail authorization', () => {
     status = await connect.startSignIn('owner', {
       openBrowser: false,
       callerLoopbackPort: 4567,
-      allowDefaultRetry: false
+      fromCli: false
     })
     while (status.phase === 'starting') {
       status = await connect.waitSignIn('owner', status.flowId, status.revision)
@@ -251,6 +251,42 @@ describe('read-only Gmail authorization', () => {
         }
       }
     })
+    expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
+  })
+
+  it('does not apply the default mailbox’s Gmail mode to an existing account chosen in Add another account', async () => {
+    await saveGrantedAccount('reader@gmail.com', 'gmail-readonly')
+    const before = await readGoogleAccount('reader@gmail.com')
+    const connect = new GoogleConnect({
+      client: () => CURRENT,
+      http: async () =>
+        Response.json({
+          access_token: 'broader-access',
+          expires_in: 3600,
+          refresh_token: 'replacement',
+          scope: 'openid email https://www.googleapis.com/auth/gmail.modify',
+          id_token: idToken('reader@gmail.com')
+        })
+    })
+    let status = await connect.startSignIn('desktop', {
+      openBrowser: false,
+      callerLoopbackPort: 4567,
+      fromCli: false,
+      services: ['gmail']
+    })
+    while (status.phase === 'starting') {
+      status = await connect.waitSignIn('desktop', status.flowId, status.revision)
+    }
+    const state = new URL(status.prompt!.authorizeUrl).searchParams.get('state')
+    status = connect.finishSignIn(
+      'desktop',
+      status.flowId,
+      `${status.prompt!.redirectUri}?state=${state}&code=the-code`
+    )
+    while (status.phase === 'verifying' || status.phase === 'waiting') {
+      status = await connect.waitSignIn('desktop', status.flowId, status.revision)
+    }
+    expect(status).toMatchObject({ phase: 'failed', errorCode: 'googleExistingGrantAtRisk' })
     expect(await readGoogleAccount('reader@gmail.com')).toEqual(before)
   })
 

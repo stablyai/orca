@@ -238,11 +238,11 @@ export class GoogleConnect {
     owner: string,
     request: Omit<GoogleSignInOptions, 'choices' | 'gmailExplicit' | 'implicitDefault'> & {
       services?: readonly GoogleServiceChoice[]
-      allowDefaultRetry?: boolean
+      fromCli?: boolean
     }
   ): Promise<GoogleSignInStatus> {
-    const { services, allowDefaultRetry = true, ...requested } = request
-    const implicitDefault = allowDefaultRetry && !requested.loginHint && services === undefined
+    const { services, fromCli = true, ...requested } = request
+    const implicitDefault = fromCli && !requested.loginHint && services === undefined
     const defaultEmail = implicitDefault ? await resolveGoogleDefaultAccount() : null
     const defaultRecord = defaultEmail ? await readGoogleAccount(defaultEmail) : null
     const defaultChoices = defaultRecord
@@ -263,8 +263,10 @@ export class GoogleConnect {
       services ?? (had.length > 0 ? had : GOOGLE_DEFAULT_CHOICES),
       had
     )
+    // Add another account copies the default mailbox's services without asking for a Gmail mode.
     const gmailExplicit =
-      services?.some((choice) => choice === 'gmail' || choice === 'gmail-readonly') ?? false
+      (fromCli || !!requested.loginHint || !!requested.currentApp) &&
+      !!services?.some((choice) => choice === 'gmail' || choice === 'gmail-readonly')
     const options: GoogleSignInOptions = { ...rest, choices, gmailExplicit, implicitDefault }
     const back =
       options.callerLoopbackPort === undefined ? 'host' : `caller-${options.callerLoopbackPort}`

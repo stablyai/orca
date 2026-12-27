@@ -31,27 +31,16 @@ export function googleSignInChoices(args: {
 }): GoogleServiceChoice[] {
   const { asked, grantedScopes, previous } = args
   const previousChoices = previous?.choices ?? grantedGoogleChoices(previous?.grantedScopes ?? [])
-  if (
-    args.legacyClient &&
-    args.gmailExplicit &&
-    asked.includes('gmail') &&
-    previousChoices.includes('gmail-readonly')
-  ) {
+  const previousGmail = previousChoices.find(
+    (choice) => choice === 'gmail' || choice === 'gmail-readonly'
+  )
+  if (args.legacyClient && asked.includes('gmail') && previousGmail === 'gmail-readonly') {
     throw googleReadOnlyClientError(args.legacyClient)
   }
-  const requested =
-    !args.gmailExplicit && previousChoices.includes('gmail-readonly')
-      ? asked.filter((choice) => choice !== 'gmail')
-      : asked
   const newGranted = grantedGoogleChoices(grantedScopes)
-  const choices = googleChoicesForSignIn(
-    googleChoicesForSignIn(requested, previousChoices),
-    newGranted
-  )
+  const choices = googleChoicesForSignIn(googleChoicesForSignIn(asked, previousChoices), newGranted)
   const askedGmail = asked.find((choice) => choice === 'gmail' || choice === 'gmail-readonly')
-  const savedGmail = previousChoices.length
-    ? previousChoices.find((choice) => choice === 'gmail' || choice === 'gmail-readonly')
-    : 'gmail'
+  const savedGmail = previousChoices.length ? previousGmail : 'gmail'
   const retry =
     args.implicitDefault &&
     askedGmail !== savedGmail &&
@@ -84,20 +73,14 @@ export function googleSignInChoices(args: {
   if (retry) {
     throw new HostCopyError('googleExistingGrantAtRisk', { retryAccount: args.email })
   }
-  if (previous) {
-    const previousGmail = previousChoices.find(
-      (choice) => choice === 'gmail' || choice === 'gmail-readonly'
-    )
-    const nextGmail = choices.find((choice) => choice === 'gmail' || choice === 'gmail-readonly')
-    if (
-      args.loginHint &&
-      args.email.toLowerCase() !== args.loginHint.toLowerCase() &&
-      previousGmail &&
-      nextGmail &&
-      previousGmail !== nextGmail
-    ) {
-      throw new HostCopyError('googleExistingGrantAtRisk')
-    }
+  const differentAccount =
+    args.loginHint && args.email.toLowerCase() !== args.loginHint.toLowerCase()
+  if (
+    previousGmail &&
+    !choices.includes(previousGmail) &&
+    (!args.gmailExplicit || differentAccount)
+  ) {
+    throw new HostCopyError('googleExistingGrantAtRisk')
   }
   return choices
 }

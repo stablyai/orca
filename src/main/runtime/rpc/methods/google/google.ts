@@ -184,7 +184,7 @@ export const GOOGLE_METHODS = [
         ...(account ? { loginHint: account } : {}),
         ...(services ? { services } : {}),
         ...(currentApp ? { currentApp } : {}),
-        allowDefaultRetry: isAgentRpcCaller(ctx.caller),
+        fromCli: isAgentRpcCaller(ctx.caller),
         legacyClient: legacyGoogleClient(ctx),
         openBrowser: here && callerLoopbackPort === undefined
       })
