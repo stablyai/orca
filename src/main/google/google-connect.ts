@@ -18,7 +18,7 @@ import {
 import { CallerOwnedSignInFlows } from '../runtime/caller-owned-sign-in-flows'
 import { HostCopyError } from '../../shared/host-copy/host-copy-error'
 import {
-  googleAccessToken,
+  refreshGoogleAccount,
   GoogleAccountUnavailableError,
   googleRefusalText
 } from './google-account-tokens'
@@ -29,7 +29,7 @@ import {
   removeGoogleAccount,
   resolveGoogleClient,
   resolveGoogleDefaultAccount,
-  saveGoogleAccount,
+  saveGoogleReadiness,
   saveGoogleDefaultAccount,
   saveImportedGoogleClient,
   type GoogleAccountRecord
@@ -207,25 +207,19 @@ export class GoogleConnect {
     const listed = (await listGoogleAccounts()).filter(({ email }) => !only || only(email))
     await Promise.all(
       listed.map(async ({ email }) => {
-        // An unreadable account is listed as Reconnect; googleAccessToken says it isn't connected.
         try {
-          const accessToken = await googleAccessToken(email, deps)
-          const record = await readGoogleAccount(email)
-          if (!record?.refreshToken) {
+          const record = await refreshGoogleAccount(email, deps)
+          if (record.status !== 'connected' || !record.accessToken || !record.refreshToken) {
             return
           }
           const services = await checkGoogleServices({
             http: this.deps.http,
-            accessToken,
+            accessToken: record.accessToken,
             grantedScopes: record.grantedScopes,
             choices: record.choices ?? grantedGoogleChoices(record.grantedScopes),
             ...(record.projectId ? { projectId: record.projectId } : {})
           })
-          // A refresh that ended the grant during the probes wins.
-          await saveGoogleAccount(
-            { ...record, services, checkedAt: this.deps.now() },
-            record.refreshToken
-          )
+          await saveGoogleReadiness(record, services, this.deps.now())
         } catch (error) {
           if (!(error instanceof GoogleAccountUnavailableError)) {
             throw error

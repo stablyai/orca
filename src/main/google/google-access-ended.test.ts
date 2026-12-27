@@ -69,6 +69,50 @@ describe('a Google account whose access ended', () => {
     })
   })
 
+  it('does not leave Gmail ready when a refresh drops its read-only grant', async () => {
+    await saveGoogleAccount({
+      ...OLD_RECORD,
+      choices: ['gmail-readonly', 'calendar'],
+      grantedScopes: [
+        'https://www.googleapis.com/auth/gmail.readonly',
+        'https://www.googleapis.com/auth/calendar.events'
+      ],
+      services: [{ service: 'gmail', state: 'ready' }]
+    })
+    await refresh(() =>
+      json(200, {
+        access_token: 'calendar-only',
+        expires_in: 3600,
+        scope: 'https://www.googleapis.com/auth/calendar.events'
+      })
+    )
+    expect(await readGoogleAccount(EMAIL)).toMatchObject({
+      status: 'connected',
+      accessToken: 'calendar-only',
+      choices: ['gmail-readonly', 'calendar'],
+      services: [{ service: 'gmail', state: 'needs-permission' }]
+    })
+  })
+
+  it('does not restore Gmail write access when a reconnect reuses the refresh token during a check', async () => {
+    const narrowed = {
+      ...OLD_RECORD,
+      accessToken: 'read-only-access',
+      choices: ['gmail-readonly' as const],
+      grantedScopes: ['https://www.googleapis.com/auth/gmail.readonly'],
+      connectedAt: NOW
+    }
+    const connect = new GoogleConnect({
+      now: () => NOW,
+      http: async () => {
+        await saveGoogleAccount(narrowed)
+        return json(200, {})
+      }
+    })
+    await connect.checkAccounts()
+    expect(await readGoogleAccount(EMAIL)).toEqual(narrowed)
+  })
+
   it.each(['admin_policy_enforced', 'deleted_client', 'org_internal'])(
     'ends access on Google refusing with %s',
     async (error) => {

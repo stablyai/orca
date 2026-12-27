@@ -144,20 +144,30 @@ async function probe(
   return classifyGoogleApiError(service, readGoogleApiError(response.status, body), projectId)
 }
 
-/** The picked services' states: an ungranted scope is known without a call; the rest read once each, together. */
-export async function checkGoogleServices(args: {
+type GoogleReadinessRequest = {
   http: GoogleHttp
   accessToken: string
   grantedScopes: readonly string[]
   choices: readonly GoogleServiceChoice[]
   projectId?: string
-}): Promise<GoogleServiceReadiness[]> {
-  const granted = new Set(args.grantedScopes)
+}
+
+export async function checkGoogleService(
+  service: GoogleService,
+  args: GoogleReadinessRequest
+): Promise<GoogleServiceReadiness> {
+  return googleServiceScopes(service, args.choices).every((scope) =>
+    args.grantedScopes.includes(scope)
+  )
+    ? probe(args.http, service, args.accessToken, args.projectId)
+    : { service, state: 'needs-permission' }
+}
+
+/** The picked services' states: an ungranted scope is known without a call; the rest read once each, together. */
+export async function checkGoogleServices(
+  args: GoogleReadinessRequest
+): Promise<GoogleServiceReadiness[]> {
   return Promise.all(
-    googleChoiceServices(args.choices).map((service) =>
-      googleServiceScopes(service, args.choices).every((scope) => granted.has(scope))
-        ? probe(args.http, service, args.accessToken, args.projectId)
-        : Promise.resolve<GoogleServiceReadiness>({ service, state: 'needs-permission' })
-    )
+    googleChoiceServices(args.choices).map((service) => checkGoogleService(service, args))
   )
 }

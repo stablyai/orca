@@ -167,17 +167,23 @@ async function writeGoogleAccount(record: GoogleAccountRecord): Promise<void> {
   await writeEncryptedCredential('Google', accountPath(record.email), JSON.stringify(stored))
 }
 
-export async function saveRecoveredGmailReadiness(
+/** A reconnect can change Gmail access while reusing the same refresh token. */
+export async function saveGoogleReadiness(
   expected: GoogleAccountRecord,
-  gmail: GoogleAccountRecord['services'][number]
+  services: GoogleAccountRecord['services'],
+  checkedAt = expected.checkedAt
 ): Promise<void> {
-  await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
+  const saved = await inCredentialFileOrder(`${accountsDir()}.mutation`, async () => {
     const current = valueOf(await readJson(accountPath(expected.email), GoogleAccountRecordSchema))
     if (!current || !isDeepStrictEqual(current, expected)) {
-      return
+      return false
     }
-    await writeGoogleAccount({ ...current, services: [...current.services, gmail] })
-  }).then(googleAccountWritten)
+    await writeGoogleAccount({ ...current, services, checkedAt })
+    return true
+  })
+  if (saved) {
+    googleAccountWritten()
+  }
 }
 
 /** The saved account; null when there is none or this host can't read it, so a new sign-in replaces it. */

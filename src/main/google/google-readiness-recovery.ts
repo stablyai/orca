@@ -1,11 +1,11 @@
 import { refreshGoogleAccount, type GoogleTokenDeps } from './google-account-tokens'
 import {
   listGoogleAccounts,
-  saveRecoveredGmailReadiness,
+  saveGoogleReadiness,
   type GoogleAccountEntry,
   type GoogleAccountRecord
 } from './google-credential-store'
-import { checkGoogleServices } from './google-readiness'
+import { checkGoogleService } from './google-readiness'
 
 function needsGmailReadiness(record: GoogleAccountRecord): boolean {
   return (
@@ -23,15 +23,15 @@ export function googleReadinessRecovery(deps: GoogleTokenDeps) {
       if (!record.refreshToken || !record.accessToken || !needsGmailReadiness(record)) {
         return
       }
-      const [gmail] = await checkGoogleServices({
+      const gmail = await checkGoogleService('gmail', {
         http: deps.http,
         accessToken: record.accessToken,
         grantedScopes: record.grantedScopes,
         choices: ['gmail-readonly'],
         ...(record.projectId ? { projectId: record.projectId } : {})
       })
-      if (gmail && gmail.state !== 'error') {
-        await saveRecoveredGmailReadiness(record, gmail)
+      if (gmail.state !== 'error') {
+        await saveGoogleReadiness(record, [...record.services, gmail])
       }
     } catch {
       // An ordinary status read remains available when the recovery check cannot run.

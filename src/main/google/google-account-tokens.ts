@@ -2,14 +2,18 @@
 // Cloud involvement, through the same host login refresh Linear uses. Google's refresh needs the
 // client secret, so each saved account keeps its own. A grant Google ended moves the account to
 // Reconnect instead of failing each call.
-import { createHostOAuthRefresher, type HostOAuthRefusal } from '../host-oauth/host-oauth-refresh'
+import {
+  createHostOAuthRefresher,
+  type HostOAuthRefreshed,
+  type HostOAuthRefusal
+} from '../host-oauth/host-oauth-refresh'
 import {
   readGoogleAccount,
   saveGoogleAccount,
   type GoogleAccountRecord
 } from './google-credential-store'
 import { defaultGoogleHttp, GOOGLE_TOKEN_URL, type GoogleHttp } from './google-token-endpoint'
-import { hasGmailWriteScope } from '#shared/google/google-scopes'
+import { grantedGoogleChoices, hasGmailWriteScope } from '#shared/google/google-scopes'
 
 export type GoogleTokenDeps = { http: GoogleHttp; now: () => number }
 export const defaultGoogleTokenDeps: GoogleTokenDeps = { http: defaultGoogleHttp, now: Date.now }
@@ -55,6 +59,41 @@ function markGoogleAccountReconnect(
   }
 }
 
+function refreshedGoogleAccount(
+  record: GoogleAccountRecord,
+  refreshed: HostOAuthRefreshed
+): GoogleAccountRecord {
+  const grantedScopes = refreshed.scope?.split(' ') ?? record.grantedScopes
+  const readOnly = record.choices?.includes('gmail-readonly')
+  if (readOnly && hasGmailWriteScope(grantedScopes)) {
+    return {
+      ...record,
+      status: 'reconnect',
+      reason: 'Google returned broader Gmail access. Reconnect to allow only read-only access.',
+      accessToken: null,
+      refreshToken: null
+    }
+  }
+  const next: GoogleAccountRecord = {
+    ...record,
+    accessToken: refreshed.accessToken,
+    refreshToken: refreshed.refreshToken,
+    expiresAt: refreshed.expiresAt,
+    grantedScopes
+  }
+  if (
+    readOnly &&
+    refreshed.scope &&
+    !grantedGoogleChoices(grantedScopes).includes('gmail-readonly')
+  ) {
+    next.services = [
+      { service: 'gmail', state: 'needs-permission' },
+      ...record.services.filter((entry) => entry.service !== 'gmail')
+    ]
+  }
+  return next
+}
+
 // Keyed by lower-case email, so two spellings of one account share a refresh.
 const refresher = createHostOAuthRefresher<GoogleAccountRecord>({
   tokenUrl: GOOGLE_TOKEN_URL,
@@ -73,27 +112,7 @@ const refresher = createHostOAuthRefresher<GoogleAccountRecord>({
         }
       : null,
   save: (_email, record, refreshed) =>
-    saveGoogleAccount(
-      record.choices?.includes('gmail-readonly') &&
-        refreshed.scope &&
-        hasGmailWriteScope(refreshed.scope.split(' '))
-        ? {
-            ...record,
-            status: 'reconnect',
-            reason:
-              'Google returned broader Gmail access. Reconnect to allow only read-only access.',
-            accessToken: null,
-            refreshToken: null
-          }
-        : {
-            ...record,
-            accessToken: refreshed.accessToken,
-            refreshToken: refreshed.refreshToken,
-            expiresAt: refreshed.expiresAt,
-            ...(refreshed.scope ? { grantedScopes: refreshed.scope.split(' ') } : {})
-          },
-      record.refreshToken ?? undefined
-    ),
+    saveGoogleAccount(refreshedGoogleAccount(record, refreshed), record.refreshToken ?? undefined),
   ended: (_email, record, refusal) =>
     saveGoogleAccount(markGoogleAccountReconnect(record, refusal), record.refreshToken ?? undefined)
 })
