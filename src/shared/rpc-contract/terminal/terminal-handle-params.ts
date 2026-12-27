@@ -1,7 +1,12 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { TERMINAL_KITTY_FILE_MAX_BYTES } from '../../terminal/images/terminal-kitty-file'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  ClientWriteId,
+  OptionalFiniteNumber,
+  OptionalString,
+  requiredString
+} from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import { AGENT_STATUS_INTERACTIVE_PROMPT_MAX_LENGTH } from '../../agent-status/contracts/agent-status-types'
 
@@ -210,7 +215,8 @@ export const TerminalSend = lazyZodSchema(() =>
         rows: z.number().int().min(1).max(500)
       })
       .optional(),
-    claimViewport: z.literal(true).optional()
+    claimViewport: z.literal(true).optional(),
+    clientWriteId: ClientWriteId.optional()
   })
 )
 

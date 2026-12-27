@@ -79,6 +79,7 @@ function MobileAgentSessionHistoryPanelContent({
     useAgentHistoryWorkspaceContext(client, connState, hostId, worktreeId)
   const [query, setQuery] = useState('')
   const [agents, setAgents] = useState<readonly AiVault.AiVaultAgent[]>(AiVault.AI_VAULT_AGENTS)
+  const [sessionKind, setSessionKind] = useState<AiVault.AiVaultSessionKind>('all')
   const [sort, setSort] = useState<AiVault.AiVaultSort>(AGENT_HISTORY_DEFAULT_SORT)
   const [searchBarHeight, setSearchBarHeight] = useState(0)
   const insets = useSafeAreaInsets()
@@ -118,12 +119,13 @@ function MobileAgentSessionHistoryPanelContent({
       buildMobileAgentHistorySections(sessions, {
         query,
         agents,
+        sessionKind,
         sort,
         scope,
         scopeFilterPaths,
         activeWorktreeOwner
       }),
-    [sessions, query, agents, sort, scope, scopeFilterPaths, activeWorktreeOwner]
+    [sessions, query, agents, sessionKind, sort, scope, scopeFilterPaths, activeWorktreeOwner]
   )
 
   const showRefreshLine = useRefreshHint(revalidating)
@@ -223,6 +225,12 @@ function MobileAgentSessionHistoryPanelContent({
                 onClear={() => setQuery('')}
                 bottomInset={searchBarHeight}
               />
+            ) : sessionKind !== 'all' ? (
+              <MobileNoMatchState
+                onClear={() => setSessionKind('all')}
+                clearLabel={t('agentHistory.panel.showAllSessions', 'Show all session types')}
+                bottomInset={searchBarHeight}
+              />
             ) : !agentHistoryShowsEveryAgent(agents) ? (
               <MobileNoMatchState
                 onClear={() => setAgents(AiVault.AI_VAULT_AGENTS)}
@@ -262,6 +270,8 @@ function MobileAgentSessionHistoryPanelContent({
           sessions={sheetSessions}
           scope={scope}
           agents={agents}
+          sessionKind={sessionKind}
+          onSessionKindChange={setSessionKind}
           sort={sort}
           onScopeChange={onSelectScope}
           onAgentsChange={setAgents}

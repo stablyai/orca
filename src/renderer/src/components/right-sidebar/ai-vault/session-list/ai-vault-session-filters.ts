@@ -6,6 +6,7 @@ import type {
 import type { AiVaultSearchHit } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import {
   filterAiVaultSessions,
+  matchesAiVaultSessionKind,
   groupAiVaultSessions,
   isAiVaultSessionEmpty,
   type AiVaultSessionFilterState
@@ -48,6 +49,7 @@ export function useAiVaultPanelSessions(
     activeProjectKey,
     sessionProjectById,
     projectLabelByKey,
+    sessionKind,
     hideEmptySessions,
     alwaysHideEmptySessions = false,
     searchHits,
@@ -65,7 +67,7 @@ export function useAiVaultPanelSessions(
 ) {
   // Only the picker's hit filter reads hits; other lists don't recompute on a new hit map.
   const hitEvidence = alwaysHideEmptySessions && mode === 'search-hits' ? searchHits : undefined
-  const filteredSessions = useMemo(() => {
+  const matchingSessions = useMemo(() => {
     const titleMatches = (rows: readonly AiVaultSession[]) =>
       filterAiVaultSessions(roomRows.place(rows), {
         query,
@@ -132,6 +134,21 @@ export function useAiVaultPanelSessions(
     titleFallback,
     roomRows
   ])
+  // Count the same deduplicated rows that each session-type choice will list.
+  const { filteredSessions, counts } = useMemo(() => {
+    const all = matchingSessions.length
+    const subagents = matchingSessions.reduce(
+      (count, session) => count + Number(matchesAiVaultSessionKind(session, 'subagents')),
+      0
+    )
+    return {
+      counts: { all, main: all - subagents, subagents },
+      filteredSessions:
+        !sessionKind || sessionKind === 'all'
+          ? matchingSessions
+          : matchingSessions.filter((session) => matchesAiVaultSessionKind(session, sessionKind))
+    }
+  }, [matchingSessions, sessionKind])
   const groups = useMemo<AiVaultSessionListGroup[]>(
     () =>
       mode !== 'browse'
@@ -142,7 +159,7 @@ export function useAiVaultPanelSessions(
         : groupAiVaultSessions(filteredSessions, group, { sessionProjectById, projectLabelByKey }),
     [mode, filteredSessions, group, projectLabelByKey, sessionProjectById]
   )
-  return { filteredSessions, groups }
+  return { filteredSessions, counts, groups }
 }
 
 // A hit and its history row share host, agent and session id; a redacted hit has no path.

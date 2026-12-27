@@ -68,6 +68,7 @@ export type SessionSearchHit = {
   cwd: string | null
   branch: string | null
   updatedAt: string | null
+  subagentSource?: 'codex' | 'orca'
   messageCount: number
   resumeCommand: string
   score: number

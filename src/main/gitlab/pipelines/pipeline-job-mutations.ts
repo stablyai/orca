@@ -84,7 +84,7 @@ export async function getJobTrace(
         const { stdout, stdoutTruncated } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             `projects/${encodedProject(projectRef.path)}/jobs/${jobId}/trace`
           ],
           {
@@ -130,7 +130,7 @@ export async function retryJob(
         const { stdout } = await glabExecFileAsync(
           [
             'api',
-            ...glabHostnameArgs(projectRef, connectionId),
+            ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
             '-X',
             'POST',
             `projects/${encodedProject(projectRef.path)}/jobs/${jobId}/retry`

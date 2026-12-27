@@ -104,9 +104,13 @@ describe('orca bot chats close', () => {
       bots: { list: () => bots, assertEnabled: () => {} },
       chatTabPeople: (id: string) => tabPeople.get(id) ?? ['owner'],
       chatTabPersonOf: () => 'owner' as const,
-      closeChatTabs: async () => {
-        await beforeTabGoes.run?.()
-        return { hostList: true }
+      parts: {
+        tabClose: {
+          closeChatTabs: async () => {
+            await beforeTabGoes.run?.()
+            return { hostList: true }
+          }
+        }
       },
       captureStructuredAgentSessionPresentation: () => ({ raw: null, saved: [] }),
       currentLocalStructuredSessionPresentation: () => null,

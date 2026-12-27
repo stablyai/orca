@@ -18,6 +18,7 @@ import { createAiVaultScopeCwdMatcher } from '../scanning/ai-vault-scope-cwd-mat
 
 import {
   type AiVaultAgent,
+  type AiVaultSessionKind,
   type AiVaultGroup,
   type AiVaultScope,
   type AiVaultSession,
@@ -55,6 +56,7 @@ export type AiVaultSessionFilterState = {
   activeProjectKey?: string | null
   sessionProjectById?: ReadonlyMap<string, AiVaultSessionProject>
   projectLabelByKey?: ReadonlyMap<string, string>
+  sessionKind?: AiVaultSessionKind
   hideEmptySessions: boolean
 }
 
@@ -79,6 +81,15 @@ export function isAiVaultSessionFilterQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
+export function matchesAiVaultSessionKind(
+  session: AiVaultSession,
+  kind: AiVaultSessionKind = 'all'
+): boolean {
+  return (
+    kind === 'all' || (kind === 'subagents') === Boolean(session.subagentSource || session.subagent)
+  )
+}
+
 export function filterAiVaultSessions(
   sessions: readonly AiVaultSession[],
   filters: AiVaultSessionFilterState
@@ -94,7 +105,7 @@ export function filterAiVaultSessions(
   )
 
   const filtered = sessions.filter((session) => {
-    if (!agentSet.has(session.agent)) {
+    if (!agentSet.has(session.agent) || !matchesAiVaultSessionKind(session, filters.sessionKind)) {
       return false
     }
     if (filters.hideEmptySessions && isAiVaultSessionEmpty(session)) {

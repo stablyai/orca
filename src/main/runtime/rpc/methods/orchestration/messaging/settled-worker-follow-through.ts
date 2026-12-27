@@ -37,7 +37,7 @@ export function followThroughWorkerReport(
   if (!dispatchId) {
     return
   }
-  captureReportedWorkerResumeSession(runtime, db, dispatchId)
+  captureReportedWorkerResumeSession(runtime.parts.workers, db, dispatchId)
   continueUnreadWorkerMail(runtime, db, dispatchId)
 }
 

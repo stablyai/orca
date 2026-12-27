@@ -473,16 +473,6 @@
     "threadsSplit": {
       "resize": "Изменить высоту раздела обсуждений"
     },
-    "hoverCard": {
-      "pullRequest": "Пул-реквест {{reference}}",
-      "mergeRequest": "Запрос на слияние {{reference}}",
-      "issue": "Задача {{reference}}",
-      "startedByAutomation": "Запущено автоматизацией",
-      "startedBy": "Запуск: {{name}}",
-      "madeWithCli": "Создано через Orca CLI",
-      "stopPort": "Остановить",
-      "stopNamedPort": "Остановить {{name}}"
-    },
     "workspaceDelete": {
       "startFailed": "Не удалось запустить удаление",
       "startFailedDetail": "Ничего не было удалено. Попробуйте ещё раз."
@@ -2174,7 +2164,7 @@
       "fileChangedOnDisk": "{{file}} изменён на диске.",
       "pictureCurrent": "Текущая картинка",
       "agent": "Агент",
-      "agentModelDescription": "Применяется к чатам ботов и автоматизациям. Существующие главные чаты обновятся со следующего сообщения.",
+      "agentModelDescription": "Применяется к чатам ботов и автоматизациям. Существующие главные чаты и группы обновятся со следующего сообщения.",
       "permissions": "Разрешения",
       "permissionsDescription": "Применяется к новым чатам и существующим главным чатам.",
       "active": "Активен",
@@ -18968,7 +18958,6 @@
             "agentSessionQueued": "Сессия {{value0}} добавлена в очередь",
             "sessionHistory": "История сессий агентов",
             "agents": "Агенты",
-            "resumePastSessions": "Продолжить прошлые сессии",
             "refreshSessionHistory": "Обновить историю сессий",
             "searchSessions": "Поиск сессий",
             "clearSearch": "Очистить поиск",
@@ -19038,11 +19027,6 @@
             "daysAgo": "{{value0}} дн. назад",
             "monthsAgo": "{{value0}} мес. назад",
             "yearsAgo": "{{value0}} г. назад",
-            "userRole": "Вы",
-            "agentRole": "Агент",
-            "toolRole": "Инструмент",
-            "systemRole": "Система",
-            "sessionRole": "Сессия",
             "worktree": "Рабочее дерево",
             "prompt": "Запрос",
             "firstPrompt": "Первый запрос",
@@ -19073,7 +19057,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Предпросмотр разговора недоступен",
-            "recoverableBadge": "Не сохранено",
             "dragToResume": "Перетащите, чтобы продолжить в новой вкладке",
             "resumeInNewTab": "Продолжить в новой вкладке",
             "toggleSessionDetails": "Подробности сессии {{value0}}",
@@ -19084,7 +19067,6 @@
             "revealArtifactsFolder": "Показать папку артефактов",
             "copySessionId": "Копировать ID сессии",
             "copyLogPath": "Копировать путь к журналу",
-            "messageCount": "Сообщений: {{value0}}",
             "hideDetails": "Скрыть подробности",
             "showDetails": "Показать подробности",
             "moreSessionActions": "Другие действия с сессией",
@@ -19096,8 +19078,6 @@
             "sessionRole": "Сессия",
             "jumpToOriginalPane": "Перейти к исходной панели",
             "jumpToWorktree": "Перейти к рабочему дереву",
-            "subagentCountSingular": "1 дочерний агент",
-            "subagentCountPlural": "Дочерних агентов: {{value0}}",
             "delete": "Удалить",
             "deleteReasonNonLocalHost": "Удалять можно только сессии на этом устройстве.",
             "deleteReasonHostUpdateRequired": "Обновите {{value0}}, чтобы удалять сессии отсюда.",
@@ -19158,7 +19138,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Субагенты ({{value0}})",
-            "messageCount": "Сообщений: {{value0}}",
             "viewLog": "Открыть журнал"
           },
           "aiVaultSessionLogOpen": {
@@ -29049,7 +29028,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Загрузить ещё совпадения",
-      "indexedHistory": "Индексированная история",
       "hostsSkipped": "Поиск не выполнен: {{value0}}",
       "sortRelevance": "По соответствию",
       "sortNewest": "Сначала новые",
@@ -29159,6 +29137,10 @@
     }
   },
   "aiVault": {
+    "messageCount_few": "{{count}} сообщения",
+    "messageCount_many": "{{count}} сообщений",
+    "messageCount_one": "{{count}} сообщение",
+    "messageCount_other": "{{count}} сообщения",
     "antigravityReferenceDescription": "Продолжает в новом разговоре Antigravity CLI, используя эту историю как справочный материал.",
     "searchHitSourceHost": "Найдено на {{value0}}",
     "antigravityIdeToCli": "IDE → CLI",
@@ -34725,6 +34707,7 @@
       "hideBotWorkspaces": "Скрыть рабочие пространства ботов",
       "hideBotWorkspacesAria": "Показывать рабочие пространства бота, созданные или взятые им на себя, только под этим ботом, а не в их проекте",
       "madeBy": "Создал {{name}}",
+      "botHeader": "Бот",
       "moveToProject": "Переместить в проект",
       "heading": "Рабочие пространства · {{total}}"
     },
@@ -36727,7 +36710,7 @@
       "title": "Переключить {{name}} на {{agent}}?",
       "titleWithModel": "Переключить {{name}} на {{agent}} · {{model}}?",
       "action": "Переключить на {{agent}}",
-      "body": "Главный чат, новые чаты и автоматизации будут использовать {{agent}}. Другие чаты и ветки Slack не изменятся."
+      "body": "Главный чат, новые чаты и автоматизации будут использовать {{agent}}. Группы тоже переключатся. Другие чаты и ветки Slack не изменятся."
     },
     "followUpsChangeNotice": {
       "title": "Новое: боты читают раньше",
