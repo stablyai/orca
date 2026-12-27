@@ -242,10 +242,10 @@ export class HostProofs {
     const existing = this.sessions.at(key)
     const rebind = Boolean(
       existing &&
-        hello.controlResumeSecret &&
-        hello.controlResumeSecret === existing.controlResumeSecret &&
-        (existing.state === 'orphaned' || existing.state === 'active') &&
-        sameHostIdentity(existing.identity, identity)
+      hello.controlResumeSecret &&
+      hello.controlResumeSecret === existing.controlResumeSecret &&
+      (existing.state === 'orphaned' || existing.state === 'active') &&
+      sameHostIdentity(existing.identity, identity)
     )
     // Advance beyond remembered generations after map removal; delayed old socket leaves must never erase successor seats.
     const floor = this.sessions.generationFloor(key)

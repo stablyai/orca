@@ -1,31 +1,27 @@
 // Labels a bot's automation runs carry, and which of its home files a turn's edits wrote.
 
 import { resolve, win32 } from 'node:path'
-import {
-  botMemoryFactKeys,
-  botMemoryLineKey,
-  type BotMemoryChange
-} from '../../../shared/bot-memory-lines'
+import { botMemoryFactKeys, botMemoryLineKey, type BotMemoryChange } from '#shared/bot-memory-lines'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import {
   cleanBotMemoryLabel as clean,
   withBotMemoryLink as withLink
-} from '../../../shared/bots/bot-memory-source'
+} from '#shared/bots/turns/bot-memory-source'
 import { AUTOMATION_EVENT_SOURCE_NAMES } from '../../automations/automation-event-prompt'
 import { comparableLocalPath } from '../../filesystem/comparable-local-path'
-import { companionDiffCallIdForItemId } from '../../../shared/native-chat/tools/native-chat-companion-diff'
+import { companionDiffCallIdForItemId } from '#shared/native-chat/tools/native-chat-companion-diff'
 import {
   editFilesFromToolPair,
   isEditToolName
-} from '../../../shared/native-chat/tools/native-chat-edit-normalize'
+} from '#shared/native-chat/tools/native-chat-edit-normalize'
 import {
   editFilesFromPatchText,
   isNativeChatFileCountPath
-} from '../../../shared/native-chat/tools/native-chat-edit-patch-files'
+} from '#shared/native-chat/tools/native-chat-edit-patch-files'
 
 const WINDOWS_PATH = /^[a-zA-Z]:[\\/]|^\\\\/
 const DIRECT_PATH_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'str_replace'])

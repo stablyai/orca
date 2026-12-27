@@ -1,4 +1,4 @@
-import { botErrorText } from '../bot-presentation'
+import { botErrorText } from '../core/bot-presentation'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup, BotGroupReplyMode } from '../../../../../shared/bots/bot-group'
+import type { BotGroup, BotGroupReplyMode } from '../../../../../shared/bots/groups/bot-group'
 import { toast } from 'sonner'
 import { BotAvatar } from '../avatars/BotAvatar'
 

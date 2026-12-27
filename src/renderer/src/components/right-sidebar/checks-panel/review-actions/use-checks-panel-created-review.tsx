@@ -3,6 +3,7 @@ import { appStoreActions } from '@/store/actions'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { resolveCreatedHostedReviewLink } from '../../source-control/review/source-control-created-review-link'
 import { forgetCreateReviewDraft } from '../../source-control/panel/worktree-operation-store'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { HostedReviewProvider } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -68,6 +69,7 @@ export function useChecksPanelCreatedReview({
           const refreshedReview = await refreshHostedReviewCard(fetchHostedReviewForBranch, {
             repoPath: repo.path,
             repoId: repo.id,
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
             branch,
             currentHeadOid,
             ...linkedReviewNumbers
@@ -89,6 +91,7 @@ export function useChecksPanelCreatedReview({
           await refreshHostedReviewCard(fetchHostedReviewForBranch, {
             repoPath: repo.path,
             repoId: repo.id,
+            repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
             branch,
             currentHeadOid,
             ...linkedReviewNumbers

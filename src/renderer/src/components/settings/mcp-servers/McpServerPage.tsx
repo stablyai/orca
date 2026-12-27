@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
@@ -200,7 +200,8 @@ export function McpServerPage({
   const t = useTranslate()
   const confirm = useConfirmationDialog()
   const target = useStableMcpTarget(given)
-  const { list, problems, error, checkingProblems, reload, checkProblems } = useMcpServers(target)
+  const { list, problems, error, checkingProblems, reload, checkProblems, forgetProblem } =
+    useMcpServers(target)
   const agents = useMcpServerAgents(target)
   const workspaces = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const workspacesCatalog = useMcpHostWorkspacesCatalog(target)
@@ -361,7 +362,11 @@ export function McpServerPage({
         platform={platform}
         readOnly={plugin}
         promptHeaderCount={headerPromptCount}
-        onSaved={(updated) => onTitle(mcpServerTitle(updated.name))}
+        onSaved={(updated) => {
+          onTitle(mcpServerTitle(updated.name))
+          forgetProblem(updated.id)
+          setCheckedConnection(false)
+        }}
       />
       {agents && agents.length > 0 ? (
         <McpServerAgentsGroup

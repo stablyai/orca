@@ -1,4 +1,4 @@
-import { BotFailureError } from '../../../shared/bots/bot-failure-copy'
+import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { RemoteComputerRefusal, refusedAsk } from './bot-group-remote-refusal'
 import type { z } from 'zod'
 import {
@@ -8,7 +8,7 @@ import {
   type BotGroupMessage,
   type BotGroupRemoteAsk,
   type BotGroupRemoteMember
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../shared/bot-types'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import {

@@ -29,6 +29,7 @@ import * as chatWindow from './mobile-native-chat-windowing'
 import type { MobileNativeChatListHandle } from './use-mobile-native-chat-tail-follow'
 import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-roots'
 import { scrollWritesStopMomentum } from './mobile-native-chat-scroll-motion'
+import { useMobileNativeChatSpacerSlack } from './use-mobile-native-chat-spacer-slack'
 import type { MobileNativeChatScrollEventTarget } from './mobile-native-chat-scroll-gesture'
 import {
   savedMobileNativeChatDrawn,
@@ -83,6 +84,7 @@ type Props = {
   /** The turn a send pinned is still running. */
   pinnedTurn?: () => boolean
   onSendPinned?: () => void
+  onSentRowGone?: (fromEnd: number) => void
 }
 
 // End anchoring preserves position when history prepends; restore after below-reader changes only at rest or on regroup.
@@ -106,7 +108,8 @@ export function MobileNativeChatPageList({
   onScroll,
   onNearTop,
   pinnedTurn,
-  onSendPinned
+  onSendPinned,
+  onSentRowGone
 }: Props): ReactElement {
   const scroll = useRef<ScrollViewInstance>(null)
   const rowsBoxRef = useRef<HTMLDivElement | null>(null)
@@ -169,6 +172,7 @@ export function MobileNativeChatPageList({
     [held, resolveRow, heldFrom, heldAt]
   )
   const bottomSpacerHeight = chatWindow.sumBottomSpacerHeight(keys, rows, last, rowHeights, resolve)
+  const slack = useMobileNativeChatSpacerSlack(bottomSpacerHeight)
   const own = useRef<number | null>(null)
   const scrollMotion = useRef<chatWindow.ScrollMotion>({ scope: '', top: 0, dir: 'idle', width: 0 })
   chatWindow.syncScrollMotion(scrollMotion.current, rowKeys.scope)
@@ -203,7 +207,7 @@ export function MobileNativeChatPageList({
 
   const sendPin = useMobileNativeChatSendPin(
     { rowBox, scroller, latest, write, resting, notePlace, forgetPlace, setDrawn },
-    { pinnedTurn, onSendPinned, onEndDistance }
+    { pinnedTurn, onSendPinned, onSentRowGone, onEndDistance }
   )
 
   const drawAndFetch = useCallback(
@@ -216,7 +220,6 @@ export function MobileNativeChatPageList({
         freshTail || isFollowing(),
         scrollMotion.current.dir,
         resting(),
-        !scrollWritesStopMomentum(),
         box
       )
       if (step.nextFirst !== cur.first || step.nextLast !== cur.last) {
@@ -237,14 +240,15 @@ export function MobileNativeChatPageList({
 
   useLayoutEffect(() => {
     onSettledRef.current = (s: Scroller) => {
-      if (sendPin.dropRoom(s)) {
+      const slackReleased = slack.release()
+      if (sendPin.dropRoom(s) || slackReleased) {
         keepPlace(s, true)
       }
       if (latest.current.last < latest.current.n) {
         drawAndFetch(s)
       }
     }
-  }, [drawAndFetch, keepPlace, sendPin])
+  }, [drawAndFetch, keepPlace, sendPin, slack])
 
   useMobileNativeChatPageListHandle(ref, {
     scroller,
@@ -254,7 +258,8 @@ export function MobileNativeChatPageList({
     setDrawn,
     touching,
     isFollowing,
-    unhold
+    unhold,
+    redraw
   })
 
   useMobileNativeChatPageItemJump({
@@ -268,7 +273,7 @@ export function MobileNativeChatPageList({
 
   const heldRenderItem = held?.renderItem
   const liveRenderInWindow = heldRenderItem && first >= heldFrom ? null : renderItem
-  const drawnBounds = useRef<{ h?: string; s: number }>({ s: bottomSpacerHeight })
+  const drawnBounds = useRef<{ h?: string }>({})
   const committedListRef = useRef<MobileNativeChatCommitStamp<
     ReactElement | null,
     ((row: Row) => ReactElement) | null
@@ -315,10 +320,9 @@ export function MobileNativeChatPageList({
       }
     }
     // Track bottom-spacer shrink (not `last` index) so history prepends do not look like below-viewport mounts.
-    const tailMounted = bottomSpacerHeight < drawnBounds.current.s
-    drawnBounds.current.s = bottomSpacerHeight
+    const force = slack.layout(rowsBoxRef.current, bottomSpacerHeight, !resting() && !isFollowing())
     // A send pin easing its row owns the scroll until it lands.
-    const freshTail = !sendPin.layout(s) && keepPlace(s, tailMounted && !scrollWritesStopMomentum())
+    const freshTail = !sendPin.layout(s) && keepPlace(s, force)
     drawAndFetch(s, freshTail, true)
   })
 
@@ -352,6 +356,7 @@ export function MobileNativeChatPageList({
         sendPin.interrupt()
       }
       chatWindow.trackScrollMotion(scrollMotion.current, s.scrollTop, byReader)
+      slack.landAtEnd(s, write)
       if (byReader || !sendPin.easing()) {
         onEndDistance(Math.max(0, -s.scrollTop), byReader)
       }
@@ -375,7 +380,9 @@ export function MobileNativeChatPageList({
       notePlace,
       rowBox,
       drawAndFetch,
-      sendPin
+      sendPin,
+      slack,
+      write
     ]
   )
 

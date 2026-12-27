@@ -5,7 +5,7 @@ import type {
 import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
+import type { StructuredAgentSessionSendRequest } from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-send-slot'
 import { useCallback, useEffect, useEffectEvent, useSyncExternalStore } from 'react'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -18,7 +18,7 @@ import {
   sendStructuredAgentSessionMessage,
   settleStructuredAgentSessionSendsFromJournal,
   stopStructuredAgentSessionSends
-} from './structured-agent-session-message-sender'
+} from '@/lib/agent-session/messaging/structured-delivery/structured-agent-session-message-sender'
 import {
   getStructuredAgentSessionPendingSends,
   getStructuredAgentSessionSendNotice,

@@ -2,7 +2,7 @@ import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-cha
 import {
   forgetRuntimeWatcherProcessRoot,
   subscribeViaRuntimeWatcherProcess
-} from '../../../ipc/filesystem/watcher-process/parcel-watcher-process'
+} from '../../../filesystem/watcher-process/parcel-watcher-process'
 import type { WatcherProcessEvent } from '../../../filesystem/watcher-process/parcel-watcher-process-protocol'
 import type { WatcherProcessSubscription } from '../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 import {

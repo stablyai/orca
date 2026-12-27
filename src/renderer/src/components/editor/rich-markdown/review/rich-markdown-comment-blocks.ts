@@ -4,7 +4,7 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import {
   readRichMarkdownCommittedBlocks,
   type RichMarkdownCommittedBlocks
-} from '../document/rich-markdown-block-source'
+} from '../document/rich-markdown-source-blocks'
 import { countRichMarkdownReviewMarkdownLines } from './rich-markdown-review-line-count'
 
 export type RichMarkdownCommentBlock = {

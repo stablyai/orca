@@ -71,7 +71,7 @@ export async function attachPtyFromRuntimeController(
     const sizeBeforeAttach = ptySizes.get(ptyId)
     const attachResult = await provider.attach(ptyId)
     if (attachResult?.providerSequence) {
-      deps.runtime?.synchronizePtyOutputSequenceFromProvider?.(
+      deps.runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
         ptyId,
         attachResult.providerSequence,
         sequenceBeforeProviderAttach
@@ -81,6 +81,9 @@ export async function attachPtyFromRuntimeController(
       seedAttachedRuntimeTerminal(deps.runtime, attachResult, sizeBeforeAttach)
     }
     deps.syncPtyBackgroundedDelivery?.(ptyId, 'main-attach')
+    if (attachResult) {
+      deps.options?.onRuntimePtyAttached?.(ptyId, attachResult.incarnationId, provider)
+    }
     return true
   } catch {
     return false

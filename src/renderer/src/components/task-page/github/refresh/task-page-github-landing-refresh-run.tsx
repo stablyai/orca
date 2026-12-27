@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/index'
 import {
   taskPageGitHubResumeCache,
   TASK_PAGE_GITHUB_RESUME_FRESH_MS
-} from '@/components/task-page/github/cache/task-page-github-resume-cache'
+} from '@/store/github/sources/task-page-github-resume-cache'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { getTaskPageGitHubRepoArgs } from '@/components/task-page/task-page-source-context'
@@ -16,7 +16,7 @@ import {
   reapplyPendingTaskPageGitHubMutationsToCache
 } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-pages'
 import { clearTaskPageGitHubAuthorityThroughGeneration } from '@/components/task-page/github/refresh/task-page-github-work-item-authority-refresh'
-import { getOrCreateQuietRevalidateState } from '@/components/task-page/github/refresh/task-page-github-work-item-quiet-state'
+import { getOrCreateQuietRevalidateState } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
 import { resolveEmptyPageOutcome } from '../../../../../../shared/work-items/work-item-empty-page'
 import {
   deriveTaskPageGitHubWorkItemsFetchOptions,

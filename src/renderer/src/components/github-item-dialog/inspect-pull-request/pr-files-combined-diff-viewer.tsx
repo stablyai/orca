@@ -17,6 +17,7 @@ import {
   gitHubPRFileToBranchEntry,
   indexPRFiles,
   usePRFileCommentableLines,
+  getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
 import { buildInlineReviewComments } from '@/components/pull-request-page/files/inline-comments'
@@ -334,6 +335,7 @@ function PRFilesCombinedDiffSections({
       files={files}
       repoPath={repoPath}
       repoId={repoId}
+      draftScope={getPRFilesViewKey({ repoId, repoPath, prNumber, prRepo, sourceContext })}
       prNumber={prNumber}
       fileTreeCollapsed={fileTreeCollapsed}
       allSectionsCollapsed={allSectionsCollapsed}

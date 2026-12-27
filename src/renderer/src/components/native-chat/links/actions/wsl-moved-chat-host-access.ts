@@ -8,7 +8,7 @@ import {
 import { selectStoppedWslDistro } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { useAppStore } from '@/store/index'
 import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
-import { showFileLinkUnresolvedToast } from './native-chat-file-link-toasts'
+import { showFileLinkUnresolvedToast } from '@/lib/files/open/native-chat-file-link-toasts'
 
 /**
  * The open's own calls wake only the focused workspace's host, and this chat's is local. A failed

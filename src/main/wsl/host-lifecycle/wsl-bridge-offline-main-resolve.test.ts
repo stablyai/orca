@@ -1,0 +1,206 @@
+// @orca-isolated-worker -- vi.mock replaces the running-distro read.
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
+import { phoneHoldsWslMoves } from '../../ipc/wsl/wsl-move-phone-hold-at-launch'
+import { initDataPath } from '../../persistence/loading-store/user-data-path'
+import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
+import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
+import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
+import {
+  loadWslHostSetupFailures,
+  noteWslHostSetUp,
+  noteWslHostAddResult,
+  noteWslHostSetupError,
+  type WslHostSetupAttempt
+} from './wsl-host-setup-failures'
+import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
+import { WslOrcadConnectionSupersededError } from '../orcad/wsl-orcad-connection-errors'
+import type * as RegistryId from '../discovery/wsl-distro-registry-id'
+import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+import {
+  noteWslMoveAutoMoveAtLaunch,
+  resetWslMoveAutoMoveForTests
+} from './wsl-move-auto-move-policy'
+
+const DAY = 24 * 60 * 60_000
+const NOW = 400 * DAY
+const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+let userData: string
+let projects: string[] = []
+const wsl = vi.hoisted((): { running: string[]; registered: string[] | null } => ({
+  running: [],
+  registered: null
+}))
+vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
+  ...(await importOriginal<typeof DistroGate>()),
+  readSettledConfirmedRunningWslDistros: async () => ({
+    status: 'confirmed',
+    distros: wsl.running
+  })
+}))
+vi.mock('../discovery/wsl-distro-registry-id', async (importOriginal) => ({
+  ...(await importOriginal<typeof RegistryId>()),
+  readWslDistroRegistrations: async () =>
+    wsl.registered?.map((distro) => ({ id: distro, distro, version: 2 })) ?? null
+}))
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
+  userData = mkdtempSync(join(tmpdir(), 'orca-offline-hold-'))
+  installFakeAppEnvironment({ getPath: () => userData })
+  initDataPath()
+  Object.defineProperty(process, 'platform', { value: 'win32' })
+})
+afterEach(() => {
+  projects = []
+  wsl.registered = null
+  vi.useRealTimers()
+  Object.defineProperty(process, 'platform', platform)
+  resetWslBridgeOfflineForTests()
+  resetWslMoveAutoMoveForTests()
+  rmSync(userData, { recursive: true, force: true })
+})
+
+const computer = { deviceId: 'computer', scope: 'runtime', pairedAt: 0, lastSeenAt: 0 }
+const phone = (lastSeenAt: number) => ({
+  deviceId: 'phone',
+  scope: 'mobile',
+  parentDeviceId: 'computer',
+  pairedAt: 0,
+  lastSeenAt
+})
+
+async function launch(percent = 100): Promise<void> {
+  const hostSetupFailed = loadWslHostSetupFailures(userData, () => projects)
+  noteWslMoveAutoMoveAtLaunch(100, true)
+  noteWslBridgeOfflineAtLaunch({ percent })
+  await resolveMainWslBridgeOffline(
+    { getSettings: () => ({ experimentalWslHosts: true }) },
+    {
+      serveMode: false,
+      phoneHoldsMoves: () => phoneHoldsWslMoves(userData),
+      hostSetupFailed
+    }
+  )
+}
+
+// Such a phone holds Orca's own moves, so offline projects would stay offline.
+it.each([
+  ['no paired device', () => null, true],
+  ['a phone paired directly', () => [{ ...phone(NOW), parentDeviceId: undefined }], true],
+  ['a phone of another computer', () => [computer, phone(NOW)], false],
+  ['such a phone unseen for 31 days', () => [computer, phone(NOW - 31 * DAY)], true],
+  ['a damaged device list', () => 'damaged', false],
+  ['one damaged row in the list', () => [computer, 'damaged'], false]
+])('with %s', async (_name, devices, offline) => {
+  const saved = devices()
+  if (saved) {
+    writeFileSync(join(userData, 'orca-devices.json'), JSON.stringify(saved))
+  }
+  await launch()
+  expect(wslBridgeOffline()).toBe(offline)
+  expect(wslBridgeOfflineState()).toBe(offline ? 'on' : 'phone_hold')
+})
+
+const noFileModes = platform.value === 'win32' || process.getuid?.() === 0
+
+it.skipIf(noFileModes)('with a device list it may not read', async () => {
+  writeFileSync(join(userData, 'orca-devices.json'), '[]', { mode: 0o000 })
+  await launch()
+  expect(wslBridgeOffline()).toBe(false)
+})
+
+// The pairing server then loads no device list, which holds the moves for up to a month.
+it.skipIf(noFileModes).each([
+  ['today', NOW, false],
+  ['31 days ago', NOW - 31 * DAY, true]
+])('with a pairing key unreadable since %s', async (_name, since, offline) => {
+  writeFileSync(join(userData, 'orca-devices.json'), '[]')
+  writeFileSync(join(userData, 'orca-e2ee-keypair.json'), '{}', { mode: 0o000 })
+  writeFileSync(join(userData, 'wsl-move-phone-hold.json'), JSON.stringify({ unreadable: since }))
+  await launch()
+  expect(wslBridgeOffline()).toBe(offline)
+})
+
+const ADD = { adding: true }
+const NO_NODE = new Error('could not download Node')
+const REPO = '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo'
+
+it('comes back online for the run and the next launch once a host fails to set up', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+  // A saved host an update broke: not ready since this launch.
+  await noteWslHostSetupError('Ubuntu', NO_NODE, {})
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  await noteWslHostSetUp('ubuntu')
+  expect(wslBridgeOffline()).toBe(false)
+
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('remembers a failure from before the rollout reached this install', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch(0)
+  await noteWslHostSetupError('Ubuntu', NO_NODE, ADD)
+  expect(wslBridgeOfflineState()).toBe('off')
+  await launch(100)
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  wsl.registered = ['Debian']
+  await launch(100)
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it.each<[string, string[], unknown, WslHostSetupAttempt, string[]]>([
+  ['a stopped distro', [], NO_NODE, ADD, [REPO]],
+  ['a removed host', ['Ubuntu'], NO_NODE, { ...ADD, stillWanted: () => false }, [REPO]],
+  ['a closed connect', ['Ubuntu'], new WslOrcadConnectionSupersededError('x'), ADD, [REPO]],
+  ['a WSL 1 distro', ['Ubuntu'], new WslDistroVersion1Error('Ubuntu'), ADD, [REPO]],
+  ['a distro without bridge projects', ['Ubuntu'], NO_NODE, ADD, []]
+])('stays offline after %s', async (_name, running, error, attempt, roots) => {
+  projects = roots
+  wsl.running = running
+  await launch()
+  await noteWslHostSetupError('Ubuntu', error, attempt)
+  expect(wslBridgeOfflineState()).toBe('on')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('drops a failure still being checked when the host comes up, and later lost connections', async () => {
+  projects = [REPO]
+  wsl.running = ['Ubuntu']
+  await launch()
+  await Promise.all([noteWslHostSetupError('Ubuntu', NO_NODE, ADD), noteWslHostSetUp('Ubuntu')])
+  await noteWslHostSetupError('Ubuntu', NO_NODE, {})
+  expect(wslBridgeOfflineState()).toBe('on')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('ignores an Add of a distro that is not installed', async () => {
+  projects = [REPO]
+  wsl.registered = ['Debian']
+  await launch()
+  noteWslHostAddResult('Ubuntu', { ok: false, kind: 'unsupported-distro', message: '' })
+  noteWslHostAddResult('Debian', { ok: false, kind: 'unsupported-distro', message: '' })
+  await vi.waitFor(() =>
+    expect(existsSync(join(userData, 'wsl-host-setup-failures.json'))).toBe(true)
+  )
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+it('stays online while the saved failures cannot be read', async () => {
+  writeFileSync(join(userData, 'wsl-host-setup-failures.json'), 'damaged')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+})

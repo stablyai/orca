@@ -8,6 +8,7 @@ import {
   McpServerWorkspacesSchema,
   mcpAgentFilesFrom,
   mergeMcpServerWorkspaces,
+  normalizeMcpAgentId,
   type McpAgentFiles,
   type McpFileAgent,
   type McpServer,
@@ -191,7 +192,8 @@ export async function updateMcpServer(
   // rename (which keeps a header server's credential id) and any new sign-in fit the stored entry.
   const before = await entryById(folder, id)
   assertNotFromPlugin(before.extras)
-  const { resolveBotToolInput, withSavedBotToolHeaders } = await import('../bots/bot-tool-details')
+  const { resolveBotToolInput, withSavedBotToolHeaders } =
+    await import('../bots/tools/bot-tool-details')
   const savedBefore = withSavedBotToolHeaders(folder, before.server)
   const resolved = resolveBotToolInput(input, savedBefore)
   const noHeaders = 'url' in resolved && Object.keys(resolved.headers ?? {}).length === 0
@@ -278,15 +280,16 @@ export function setMcpServerAgentEnabled(
   enabled: boolean,
   folder = mcpHostListFolder()
 ): Promise<McpServer> {
+  const canonical = normalizeMcpAgentId(agent)
   return changeMcpServerExtras(
     id,
     (entry) => {
       const { agentsOff } = settingsOf(entry.extras)
-      if (agentsOff.includes(agent) !== enabled) {
-        return entry.extras
-      }
-      const off = agentsOff.filter((other) => other !== agent)
-      return { ...entry.extras, agentsOff: enabled ? off : [...off, agent] }
+      // Phones up to 0.0.72 look for the versioned id they sent; other readers look for the canonical one.
+      const off = enabled
+        ? agentsOff.filter((other) => normalizeMcpAgentId(other) !== canonical)
+        : [...new Set([...agentsOff, canonical, agent])]
+      return off.length === agentsOff.length ? entry.extras : { ...entry.extras, agentsOff: off }
     },
     folder
   )
@@ -342,6 +345,6 @@ export function setMcpServerSharedProcess(
 /** The editor's view: saved values masked, with the version its save must send. */
 export async function mcpServerDetails(id: string, folder = mcpHostListFolder()) {
   const { server } = await entryById(folder, id)
-  const { botToolDetailsOf } = await import('../bots/bot-tool-details')
+  const { botToolDetailsOf } = await import('../bots/tools/bot-tool-details')
   return { id, ...botToolDetailsOf(folder, server, serverVersion(folder, server)) }
 }

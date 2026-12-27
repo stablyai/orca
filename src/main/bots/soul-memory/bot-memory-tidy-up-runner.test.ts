@@ -6,7 +6,7 @@ import { BotTidyUpRunner } from './bot-memory-tidy-up-runner'
 import { TIDY_UP_CONCURRENCY } from './bot-tidy-up-slots'
 import type { BotTidyUpRunnerDeps } from './bot-memory-tidy-up-runner-deps'
 import { tidyUpState } from './bot-memory-tidy-up'
-import type { BotTurnEnd } from '../bot-run-turn-watch'
+import type { BotTurnEnd } from '../runs/bot-run-turn-watch'
 import { EMPTY_BOT_LOOK, type BotLookState } from '../look-around/bot-look-around-state'
 import type { TidyUpFiles } from './bot-memory-ops-pilot'
 
@@ -323,6 +323,46 @@ it('defers turning off Tidy-up while a timed-out apply is still in flight and sk
     expect(notes).toEqual([1])
     expect(runner.slots.holds('bot-0')).toBe(false)
     expect(vi.getTimerCount()).toBe(0)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('reads the same chats again after a draft over the nightly limit, so facts it cut are not lost', async () => {
+  vi.useFakeTimers()
+  try {
+    const { ends, deps } = rig(1)
+    let clock = NIGHT
+    deps.now = () => clock
+    const readFrom: number[] = []
+    const chats = deps.newChats
+    deps.newChats = (bot, since) => (readFrom.push(since), chats(bot, since))
+    let memory = '- 2026-11-01 old fact\n'
+    const fs: TidyUpFiles = {
+      ...files(async (path) => (path.endsWith('MEMORY.md') ? memory : null)),
+      replaceText: async (_path, _before, after) => ((memory = after), true),
+      makeDirectory: async () => {}
+    }
+    deps.fs = fs
+    deps.memory = createBotMemoryRecord(fs)
+    const runner = new BotTidyUpRunner(deps)
+    const facts = Array.from({ length: 10 }, (_, n) => `- 2026-11-29 new fact ${n}`)
+    const all = `${[...facts, '- 2026-11-01 old fact'].join('\n')}\n`
+    const night = async () => {
+      await runner.tick()
+      await vi.advanceTimersByTimeAsync(0)
+      const [sessionId, end] = [...ends][0]
+      ends.delete(sessionId)
+      end({ outcome: 'success', message: `BEGIN MEMORY.md\n${all}END MEMORY.md` })
+      await vi.advanceTimersByTimeAsync(0)
+      clock += 86_400_000
+    }
+    await night()
+    expect(memory).toBe(`${[...facts.slice(0, 6), '- 2026-11-01 old fact'].join('\n')}\n`)
+    await night()
+    expect(memory).toBe(all)
+    await night()
+    expect(readFrom).toEqual([NIGHT - 86_400_000, NIGHT - 86_400_000, NIGHT + 86_400_000])
   } finally {
     vi.useRealTimers()
   }

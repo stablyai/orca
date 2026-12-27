@@ -1,9 +1,7 @@
 import type { MutableRefObject } from 'react'
 import type { Editor } from '@tiptap/react'
-import {
-  reconcileRichMarkdownBlockSource,
-  setRichMarkdownCommittedSource
-} from './rich-markdown-block-source'
+import { reconcileRichMarkdownBlockSource } from './rich-markdown-block-source'
+import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
@@ -65,7 +63,7 @@ export function commitRichMarkdownSerialization(
       editor,
       refs.originalSourceRef.current,
       edited,
-      roundTrip
+      { roundTrip }
     )
     if (preserved !== null) {
       reconciled = preserved

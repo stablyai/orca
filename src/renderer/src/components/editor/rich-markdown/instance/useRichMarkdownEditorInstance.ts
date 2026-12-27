@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
 import { useEditor, type Editor } from '@tiptap/react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { setRichMarkdownCommittedSource } from '../document/rich-markdown-block-source'
-import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
+import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
+import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import {
   createRichMarkdownEditorConfig,
@@ -13,7 +13,7 @@ export function useRichMarkdownEditorInstance(params: EditorConfigParams): Edito
   const readParams = useLatestHandler(() => params)
   // Encode initial markdown once; subsequent external content updates sync via editor.commands.setContent.
   const [initialContent] = useState(() =>
-    encodeRawMarkdownHtmlForRichEditor(params.content, params.codec, {
+    encodeLoadedMarkdownForRichEditor(params.content, params.codec, {
       htmlSuperscriptLinks: true
     })
   )

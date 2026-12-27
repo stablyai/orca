@@ -195,7 +195,7 @@ function isRegisteredAs(
     (registration) => registration.distro.toLowerCase() === distro.trim().toLowerCase()
   )
   return (
-    wslMovedDistroVerdict(registrations, distro, distroId) === 'present' &&
+    wslMovedDistroVerdict(registrations, distro, [distroId]) === 'present' &&
     named.length === 1 &&
     named[0].id === distroId
   )
