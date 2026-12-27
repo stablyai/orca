@@ -155,8 +155,7 @@
 }
 
 .nc-md-code-first {
-  --nc-md-language-width: 35%;
-  padding-inline-end: calc(var(--nc-md-language-width) + 1rem);
+  display: flow-root;
   border-top: 1px solid var(--chat-code-border);
   border-start-start-radius: var(--radius);
   border-start-end-radius: var(--radius);
@@ -176,10 +175,9 @@
 }
 
 .nc-md-code-first button.nc-md-language {
-  position: absolute;
-  inset-inline-end: 0.5rem;
-  top: 0.25rem;
-  max-width: var(--nc-md-language-width);
+  float: inline-end;
+  margin-inline-start: 0.5rem;
+  max-width: 40%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
