@@ -24,6 +24,7 @@ import type { CrossStoreParentRef } from '../../../../../../../../shared/worktre
 import type { WorkspaceBotOwner } from '../../../../../../../../shared/worktree/types'
 import { bindWorkerTerminal } from '../../../../../../orchestration/db/worker-terminal/worker-bound-terminals'
 import { repoWorktreeHostScope } from '../../../../../../orchestration/terminal-authority/release/terminal-less-worker-release'
+import { isWorkspaceSelectorNotFound } from '../../../../../../workspaces/catalog/workspace-selector-candidates'
 
 /** The repo a new worker worktree is created in, and its parent for `new-child`. */
 export type WorkerWorktreeCreationTarget = {
@@ -83,7 +84,7 @@ export async function resolveWorkerWorktreeCreationTarget(args: {
   const callerWorktree = await args.runtime
     .showManagedWorktree(`id:${args.callerWorktreeId}`)
     .catch((error: unknown) => {
-      if (error instanceof Error && error.message === 'selector_not_found') {
+      if (isWorkspaceSelectorNotFound(error)) {
         throw new OrchestrationError(
           'invalid_argument',
           `The dispatching terminal's workspace could not be resolved to a git worktree Orca manages, which --worktree ${requestedWorktree} needs; run from one, or pass --worktree new-top-level --repo <selector>.`

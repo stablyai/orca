@@ -30,6 +30,7 @@ import type { UnattendedSetupTrustContext } from '../../../workspace-hooks/effec
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
 export type ArchiveManagedWorktreeResult = {
   worktreeId: string
@@ -160,7 +161,7 @@ export class RuntimeWorkspaceArchive {
     const worktreeId = getExplicitWorktreeIdSelector(worktreeSelector) ?? worktreeSelector
     const parsed = splitWorktreeId(worktreeId)
     if (!parsed) {
-      throw new Error('selector_not_found')
+      throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
     }
     return this.exclusiveArchiveOperation(worktreeId, () =>
       this.restoreArchivedCheckout(worktreeId, parsed.repoId, parsed.worktreePath, options)
