@@ -2,10 +2,19 @@
 
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import {
+  decodePersistedAgentSessionRecord,
+  encodeAgentSessionRecord
+} from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { providerTimelineRequestRows } from '../../native-chat/agent-session-timeline/provider-timeline-writer-resolution'
 import type { StructuredAgentSessionTransition } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-transition'
 import { agentDrivesSession } from '../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
+import {
+  recordAgentSessionProviderHandle,
+  reviseAgentSessionProviderResumePoint
+} from '../../runtime/agent-session/ownership/agent-session-provider-handle-transition'
+import { assertAdoptedConversationUnowned } from '../../runtime/agent-session/ownership/agent-session-reservation-admission'
 import { MUSE_MSP_AGENT } from '../muse-msp-agent-definition'
 import {
   createFakeMuseHarness,
@@ -479,6 +488,160 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       expect(generated).toBe('Muse native chat title')
     } finally {
       await h.adapter.closeAll()
+    }
+  })
+
+  it('resumes a legacy acp/muse record over muse-msp, refuses duplicate adoption, and replaces a missing legacy session', async () => {
+    const legacyLink = {
+      linkId: 'acp-old-1',
+      handle: { transport: 'acp', agent: 'muse' as const, nativeId: 'muse-s1' },
+      origin: 'created' as const,
+      mintedAtFence: 1,
+      observedAt: 100
+    }
+    const legacyRecord = {
+      ...createFakeMuseSessionRecord(IDENTITY.sessionId),
+      providerHandleChain: [legacyLink],
+      lease: {
+        ...createFakeMuseSessionRecord(IDENTITY.sessionId).lease,
+        runtimeFence: 2,
+        provenHandleLinkId: legacyLink.linkId
+      }
+    }
+
+    // Concurrent muse-msp adoption must not claim a UUID still held by an un-migrated acp/muse chat.
+    expect(() =>
+      assertAdoptedConversationUnowned(
+        {
+          records: new Map([[legacyRecord.sessionId, legacyRecord]]),
+          operations: new Map(),
+          retiredClaimKeys: [],
+          unreadableRecords: new Map(),
+          sessionTabs: null
+        },
+        {
+          sessionId: 'orca-muse-adopt-2',
+          location: legacyRecord.location,
+          provider: 'muse',
+          accountHome: legacyRecord.accountHome,
+          adoptedHandleLink: {
+            linkId: 'muse-msp-adopt-1',
+            handle: { transport: 'muse-msp', agent: 'muse', nativeId: 'muse-s1' },
+            origin: 'adopted',
+            mintedAtFence: 1,
+            observedAt: 150
+          },
+          expectedFence: null,
+          spawnToken: 'spawn-adopt',
+          claimKeyId: 'k2',
+          handoffOperationId: null,
+          probe: { outcome: 'pid-absent' },
+          operation: { callerKey: 'c1', operationId: 'op-1', fingerprint: 'fp-1' },
+          now: 150
+        }
+      )
+    ).toThrow(/agent_session_conflict/)
+
+    const h = createFakeMuseHarness('core', {
+      previous: legacyLink,
+      resumeSessionId: legacyLink.handle.nativeId,
+      resumeCursor: null
+    })
+    try {
+      const acq = await h.adapter.acquire({
+        identity: IDENTITY,
+        fence: 2,
+        spawnToken: 'spawn-legacy',
+        permissionMode: 'ask',
+        events: h.events
+      })
+      const opened = await h.adapter.open!({
+        sessionId: IDENTITY.sessionId,
+        fence: 2,
+        acquisitionGeneration: acq.acquisitionGeneration,
+        signal: AbortSignal.timeout(5_000)
+      })
+      expect(opened.newConversation).toBe(false)
+      expect(opened.link?.origin).toBe('resumed')
+      expect(opened.link?.handle).toMatchObject({
+        transport: 'muse-msp',
+        agent: 'muse',
+        nativeId: 'muse-s1',
+        resumeCursor: 'cur-resumed-1'
+      })
+
+      const recorded = recordAgentSessionProviderHandle({
+        record: legacyRecord,
+        fence: 2,
+        link: opened.link!,
+        now: 200
+      })
+      expect(recorded.providerHandleChain).toHaveLength(2)
+
+      const revised = reviseAgentSessionProviderResumePoint({
+        record: recorded,
+        fence: 2,
+        handle: { ...opened.link!.handle, resumeCursor: 'cur-resumed-4' },
+        now: 300
+      })
+      const roundTripped = decodePersistedAgentSessionRecord(
+        JSON.parse(JSON.stringify(encodeAgentSessionRecord(revised)))
+      )
+      expect(roundTripped.record.providerHandleChain.at(-1)?.handle.resumeCursor).toBe(
+        'cur-resumed-4'
+      )
+    } finally {
+      await h.adapter.closeAll()
+    }
+
+    // Legacy session missing on disk falls back to session/start with replacement provenance.
+    const missingLink = {
+      linkId: 'acp-missing-1',
+      handle: { transport: 'acp', agent: 'muse' as const, nativeId: 'muse-missing' },
+      origin: 'created' as const,
+      mintedAtFence: 1,
+      observedAt: 100
+    }
+    const missingRecord = {
+      ...legacyRecord,
+      providerHandleChain: [missingLink],
+      lease: { ...legacyRecord.lease, provenHandleLinkId: missingLink.linkId }
+    }
+    const fallback = createFakeMuseHarness('core', {
+      previous: missingLink,
+      resumeSessionId: missingLink.handle.nativeId,
+      resumeCursor: null,
+      env: {
+        ...h.launch.env,
+        FAKE_MUSE_START_SESSION_ID: 'muse-fresh-2'
+      }
+    })
+    try {
+      const acq = await fallback.adapter.acquire({
+        identity: IDENTITY,
+        fence: 2,
+        spawnToken: 'spawn-fallback',
+        permissionMode: 'ask',
+        events: fallback.events
+      })
+      const opened = await fallback.adapter.open!({
+        sessionId: IDENTITY.sessionId,
+        fence: 2,
+        acquisitionGeneration: acq.acquisitionGeneration,
+        signal: AbortSignal.timeout(5_000)
+      })
+      expect(opened.newConversation).toBe(true)
+      expect(opened.link?.origin).toBe('created')
+      expect(opened.link?.replaces?.reason).toBe('restore-failed')
+      const replaced = recordAgentSessionProviderHandle({
+        record: missingRecord,
+        fence: 2,
+        link: opened.link!,
+        now: 250
+      })
+      expect(replaced.providerHandleChain.at(-1)?.handle.nativeId).toBe('muse-fresh-2')
+    } finally {
+      await fallback.adapter.closeAll()
     }
   })
 })
