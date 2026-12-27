@@ -11,8 +11,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { removeTreeSync } from '../../../../shared/file-write/windows-transient-lock-removal'
-import { loadWindowsSecurity } from '../../../../shared/secure-storage/windows-security-addon'
+import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
+import { loadWindowsSecurity } from '#shared/secure-storage/windows-security-addon'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
 vi.mock('node:os', async () => ({

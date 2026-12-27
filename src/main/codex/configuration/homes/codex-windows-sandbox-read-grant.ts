@@ -1,8 +1,9 @@
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { restrictWindowsDirectoryAsync } from '../../../../shared/secure-storage/secure-path-windows-acl'
+import { restrictWindowsDirectoryAsync } from '#shared/secure-storage/secure-path-windows-acl'
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { getSystemCodexHomePath } from './codex-home-paths'
 
@@ -33,7 +34,7 @@ export async function grantCodexSandboxReadOnManagedHome(
   }
   if (!hasSetupMarker(codexHome)) {
     // Only poll when Codex itself is launching to provision its sandbox users mid-session.
-    if (options?.pollForMarker !== false && requestsElevatedSandbox(codexHome)) {
+    if (options?.pollForMarker !== false && (await requestsElevatedSandbox(codexHome))) {
       pollForSetupMarker(codexHome)
     }
     return
@@ -49,9 +50,9 @@ function hasSetupMarker(codexHome: string): boolean {
   return existsSync(join(codexHome, '.sandbox', 'setup_marker.json'))
 }
 
-export function requestsElevatedSandbox(codexHome: string): boolean {
+export async function requestsElevatedSandbox(codexHome: string): Promise<boolean> {
   try {
-    const config = readFileSync(join(codexHome, 'config.toml'), 'utf8')
+    const config = await readFile(join(codexHome, 'config.toml'), 'utf8')
     // `[windows] sandbox = "elevated"` or the legacy `elevated_windows_sandbox` feature flag.
     return /\bsandbox\s*=\s*["']elevated["']|\belevated_windows_sandbox\s*=\s*true\b/.test(config)
   } catch {

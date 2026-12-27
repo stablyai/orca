@@ -1,6 +1,6 @@
 import { rename, rm, stat, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { ensureDirectory } from '../../../filesystem/ensure-directory'
 import { lstatIfPresent, removeDirectoryLink } from '../../../filesystem/merged-directory-link'
 import { getSystemCodexHomePath } from './codex-home-paths'
@@ -17,9 +17,9 @@ let queue: Promise<void> = Promise.resolve()
  * own home, so homes lock each other out and Windows asks for an administrator again (#15778).
  * Links the home's setup folders to those of ~/.codex; a home that can't be linked stays private.
  */
-export function shareCodexSandboxSetup(codexHome: string): Promise<void> {
-  if (process.platform !== 'win32' || !requestsElevatedSandbox(codexHome)) {
-    return Promise.resolve()
+export async function shareCodexSandboxSetup(codexHome: string): Promise<void> {
+  if (process.platform !== 'win32' || !(await requestsElevatedSandbox(codexHome))) {
+    return
   }
   queue = queue
     .then(() => linkSetupFolders(codexHome, getSystemCodexHomePath()))
