@@ -316,7 +316,7 @@ export async function quit() {
     log('the app has not quit after 12 s')
     await shot(`quit-waits-${app.launches}`)
     const b = app.page
-      .getByRole('button', { name: /^(Save|Save all|Quit|Quit anyway|Close|Stop)/i })
+      .getByRole('button', { name: /^(Don't Save|Quit|Quit anyway|Close|Stop)/i })
       .first()
     log(
       'asks',

@@ -374,8 +374,9 @@ await step('new workspace on a git worktree', async (n) => {
   n.worktrees = hx('h1', 'git -C ~/demo worktree list | wc -l')
   must(n.worktrees === '2', 'no worktree on the host')
   await row('feature-one')
-  await ui.term().waitFor({ timeout: 30000 })
   await sleep(2000)
+  n.opens = await p().locator('[data-active="true"]:visible').first().innerText()
+  await ui.newTerminal()
   await ui.type('pwd > /tmp/where')
   await sleep(1000)
   n.dir = hx('h1', 'cat /tmp/where')
@@ -386,8 +387,9 @@ await step('new workspace in the plain folder', async (n) => {
   await ui.newWorkspace('plain', 'folder-two', 'Create workspace')
   n.rows = [c, await ui.rows().count()]
   await row('folder-two')
-  await ui.term().waitFor({ timeout: 30000 })
   await sleep(2000)
+  n.opens = await p().locator('[data-active="true"]:visible').first().innerText()
+  await ui.newTerminal()
   await ui.type('pwd > /tmp/where')
   await sleep(1000)
   n.dir = hx('h1', 'cat /tmp/where')
@@ -638,6 +640,7 @@ await step('browser: a page on the host in the desktop browser pane', async (n) 
   await ui.fileTab('Lab page').waitFor({ timeout: 30000 })
 })
 await step("browser: the host's own Chromium", async (n) => {
+  await ui.tabs().first().click()
   await ui.newTerminal()
   await ui.type(
     'which orca orca-ide > /tmp/which; orca browser tab create --url http://127.0.0.1:8123/ --json > /tmp/tab.json 2>&1; echo made-$((1+1))'
@@ -843,19 +846,89 @@ await step('delete a workspace', async (n) => {
     30000
   )
 })
+const names = (h) =>
+  hostState(h)
+    .procs.map(
+      (x) =>
+        `${x.exe.split('/').at(-1)} ${x.cmd
+          .replace(/0\.1\.0\+\w+/g, 'V')
+          .replace(/\/home\/tester\/|\/usr\/lib\/chromium\//g, '')
+          .slice(0, 110)}`
+    )
+    .sort()
+const listening = (h) =>
+  hx(h, "ss -Hltnp | awk '{print $4, $6}'", { user: 'root', ok: false }).split('\n')
 await step('what stays after disconnecting', async (n) => {
   await ui.disconnect('h1')
   await sleep(5000)
-  const s = hostState('h1')
-  n.procs = s.procs.map(
-    (x) => `${x.exe.split('/').at(-1)} ${x.cmd.replace(/0\.1\.0\+\w+/g, 'V').slice(0, 90)}`
-  )
-  n.desktopSsh = spawnSync('pgrep', ['-fc', `ssh.*${'172.30.0.11'}`], {
-    encoding: 'utf8'
-  }).stdout.trim()
+  n.procs = names('h1')
+  n.sshSessions = hx('h1', 'pgrep -fc "sshd: tester" || true', { ok: false })
 })
-await step('remove the server and the host', async (n) => {
+await step('close every tab', async (n) => {
   await ui.connect('h1')
+  await sleep(2000)
+  n.closed = 0
+  for (const w of [G, 'folder-two', 'plain']) {
+    await row(w)
+    await sleep(1000)
+    for (let i = 0; i < 25; i++) {
+      const x = p().locator('[data-tab-close-button="true"]:visible').first()
+      const t = p().locator('[data-active]:visible').first()
+      if (!(await t.count())) break
+      await t.hover()
+      await x.click({ force: true })
+      await sleep(500)
+      const c = p()
+        .locator('[role=dialog]:visible, [role=alertdialog]:visible')
+        .getByRole('button', { name: /^(Stop and close|Stop|Close anyway|Don't Save|Close tab)/ })
+        .first()
+      if (await c.isVisible().catch(() => false)) await c.click()
+      await sleep(500)
+      n.closed++
+    }
+  }
+  await until(
+    'no terminals on the host',
+    async () => (await rpc(ui.id('h1'), 'terminal.list')).terminals.length === 0,
+    15000
+  )
+})
+await step('stop and remove the server from the host', async (n) => {
+  await ui.hostsPage()
+  await p().getByRole('button', { name: 'More actions for h1' }).first().click()
+  n.menu = await p().getByRole('menuitem').allInnerTexts()
+  await p().getByRole('menuitem', { name: /^Stop/ }).click()
+  await shot('stop-dialog')
+  await p().getByRole('button', { name: 'Stop and remove server' }).click()
+  await until('no server left', () => hostState('h1').server === 'none', 60000, 1000).catch(
+    async (e) => {
+      n.says = (
+        await p()
+          .locator(
+            '[role=dialog]:visible, [role=alertdialog]:visible, [role=alert]:visible, [data-sonner-toast]:visible'
+          )
+          .allInnerTexts()
+      )
+        .join(' | ')
+        .slice(0, 500)
+      throw e
+    }
+  )
+  await sleep(8000)
+  n.procs = names('h1')
+  n.listening = listening('h1')
+  n.files = slots('h1')
+  n.home = hx('h1', 'ls -A ~ ; du -sm ~/.orca ~/.orca-remote 2>/dev/null', { ok: false }).replace(
+    /\n/g,
+    ' '
+  )
+  n.crontab = hx('h1', 'crontab -l 2>&1; ls ~/.config/systemd/user 2>&1', { ok: false }).slice(
+    0,
+    200
+  )
+})
+await step('remove the SSH host', async (n) => {
+  await ui.clear()
   await ui.hostsPage()
   await ui
     .card('h1')
@@ -864,24 +937,23 @@ await step('remove the server and the host', async (n) => {
   await p()
     .getByRole('menuitem', { name: /^Remove/ })
     .click()
-  await shot('remove-dialog')
-  n.dialog = (await p().getByRole('dialog').or(p().getByRole('alertdialog')).last().innerText())
-    .replace(/\s+/g, ' ')
-    .slice(0, 300)
+  await p()
+    .getByRole('dialog')
+    .or(p().getByRole('alertdialog'))
+    .getByRole('button', { name: 'Remove', exact: true })
+    .click()
+  await until('gone from the list', async () => !(await ui.targets()).some((t) => t.label === 'h1'))
+  n.left = (await ui.targets()).map((t) => t.label)
+  await sleep(3000)
+  n.sshSessions = hx('h1', 'pgrep -fc "sshd: tester" || true', { ok: false })
+  must(n.sshSessions === '0', 'still connected')
   await ui.clear()
-  const r = await api('window.api.runtimeEnvironments.managedOrcad.stop(arg)', {
-    selector: ui.id('h1'),
-    environmentId: ui.id('h1')
-  }).catch((e) => e.message)
-  n.stop = JSON.stringify(r)?.slice(0, 300)
-  await sleep(5000)
-  n.procs = hostState('h1').procs.map((x) => `${x.exe.split('/').at(-1)} ${x.cmd.slice(0, 90)}`)
-  n.files = slots('h1')
+  n.h2 = brief(hostState('h2'))
 })
 await quit()
 release.close()
 log('finished', results.filter((r) => r.ok).length, 'of', results.length)
-await sleep(1000)
+await sleep(3000)
 log(
   'left on the desktop',
   spawnSync(
