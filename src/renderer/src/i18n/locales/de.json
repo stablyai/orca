@@ -31839,7 +31839,7 @@
       "title": "In einem neuen Chat an Bot senden",
       "note": "Was soll er tun?",
       "send": "Senden",
-      "moreWorkspaceActions": "Weitere Arbeitsbereich-Aktionen",
+      "moreWorkspaceActions": "Weitere Aktionen für den Arbeitsbereich",
       "notSent": "Das konnte nicht an {{bot}} gesendet werden. Versuche es erneut.",
       "unavailable": "{{bot}} kann das gerade nicht übernehmen. Wähle einen anderen Bot."
     },
