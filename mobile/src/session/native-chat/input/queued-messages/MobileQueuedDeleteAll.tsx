@@ -13,14 +13,11 @@ import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-st
 /** The header's Delete all: its button, and the sheet that asks first. */
 export function MobileQueuedDeleteAll({
   ids,
-  offered,
   pending,
   disabled,
   onConfirm
 }: {
   ids: readonly string[]
-  /** False hides the button but keeps this mounted, so a closing sheet can slide away. */
-  offered: boolean
   pending: boolean
   disabled: boolean
   onConfirm: () => void
@@ -31,39 +28,40 @@ export function MobileQueuedDeleteAll({
   const t = useMobileTranslation()
   const [asked, setAsked] = useState<{ ids: readonly string[]; open: boolean } | null>(null)
   // A changed list closes the question, so a confirm never deletes a message it did not count.
-  const asking = asked?.open === true && offered && asked.ids.join('\u0000') === ids.join('\u0000')
+  const asking = asked?.open === true && asked.ids.join('\u0000') === ids.join('\u0000')
   if (asked?.open && !asking) {
     setAsked({ ...asked, open: false })
   }
   const label = t('chat.queuedMessages.deleteAll', 'Delete all')
   return (
     <>
-      {offered ? (
-        <MobilePendingButton
-          label={label}
-          icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
-          iconOnly
-          style={[styles.headerAction, styles.card]}
-          spinnerColor={colors.textPrimary}
-          pending={pending}
-          disabled={disabled}
-          onPress={() => setAsked({ ids, open: true })}
+      <MobilePendingButton
+        label={label}
+        icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
+        iconOnly
+        style={[styles.headerAction, styles.card]}
+        spinnerColor={colors.textPrimary}
+        pending={pending}
+        disabled={disabled}
+        onPress={() => setAsked({ ids, open: true })}
+      />
+      {/* Kept after closing, so the sheet can slide away. */}
+      {asked ? (
+        <ActionSheetModal
+          visible={asking}
+          title={queuedCountLabel(asked.ids.length, t)}
+          actions={[
+            {
+              label,
+              icon: Trash2,
+              destructive: true,
+              disabled: !asking || disabled,
+              onPress: onConfirm
+            }
+          ]}
+          onClose={() => setAsked({ ...asked, open: false })}
         />
       ) : null}
-      <ActionSheetModal
-        visible={asking}
-        title={queuedCountLabel(asked?.ids.length ?? 0, t)}
-        actions={[
-          {
-            label,
-            icon: Trash2,
-            destructive: true,
-            disabled: !asking || disabled,
-            onPress: onConfirm
-          }
-        ]}
-        onClose={() => setAsked(asked && { ...asked, open: false })}
-      />
     </>
   )
 }

@@ -229,15 +229,15 @@ export function MobileNativeChatQueuedMessages({
   const pausedActionStyle = [styles.headerAction, { gap: spacing.xxs, paddingHorizontal: 0 }]
   // At a limit the host marks the queue instead of pausing it; only its own list may be deleted.
   const offersDeleteAll = pause ? clearIds.length > 0 : cards[0]?.limitHeld && heldIds?.length
-  const deleteAll = onClearAll ? (
-    <MobileQueuedDeleteAll
-      ids={clearIds}
-      offered={Boolean(offersDeleteAll)}
-      pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
-      disabled={clearBusy}
-      onConfirm={clearAll}
-    />
-  ) : null
+  const deleteAll =
+    onClearAll && offersDeleteAll ? (
+      <MobileQueuedDeleteAll
+        ids={clearIds}
+        pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
+        disabled={clearBusy}
+        onConfirm={clearAll}
+      />
+    ) : null
   // A paused queue keeps a header for Resume and Clear all; an offline one offers Clear all in each menu.
   const headerActions = pause ? (
     <>
