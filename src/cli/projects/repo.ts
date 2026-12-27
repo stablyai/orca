@@ -6,7 +6,6 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { formatRepoList, formatRepoRefs, formatRepoShow } from './repo-format'
 import { withoutEmbeddedIconData } from './project-list-icon'
 import { printResult } from '../output/command-result-output'
-import type { BrowserProfileListResult } from '../../shared/browser/runtime/runtime-browser-contracts'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,
@@ -29,7 +28,7 @@ async function resolveBrowserProfileFlag(
   if (value === 'inherit') {
     return null
   }
-  const { profiles } = (await client.call<BrowserProfileListResult>('browser.profileList')).result
+  const { profiles } = (await client.call('browser.profileList')).result
   if (!profiles.some((profile) => profile.id === value)) {
     throw new RuntimeClientError(
       'invalid_argument',
