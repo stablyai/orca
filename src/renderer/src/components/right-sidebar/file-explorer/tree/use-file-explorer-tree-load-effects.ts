@@ -15,7 +15,10 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { isFileExplorerRootFreshOrWaking } from './file-explorer-wake-reads'
-import { wslNotRunningRefusalDistro } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import {
+  wslBridgeOfflineRefusal,
+  wslNotRunningRefusalDistro
+} from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 
 type UseFileExplorerTreeLoadEffectsParams = {
@@ -134,6 +137,17 @@ export function useFileExplorerTreeLoadEffects({
       }
     }
   }, [sshConnectedGeneration, visibleFilesWorktreePath]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The same once the WSL bridge, offline until now, is back.
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
+  const wasOfflineRef = useRef(bridgeOffline)
+  useEffect(() => {
+    const cameBack = wasOfflineRef.current && !bridgeOffline
+    wasOfflineRef.current = bridgeOffline
+    if (cameBack && visibleFilesWorktreePath && wslBridgeOfflineRefusal(rootError)) {
+      resetAndLoad()
+    }
+  }, [bridgeOffline]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // The same for a runtime host (WSL or SSH server): a relaunch can load before it answers.
   const runtimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>

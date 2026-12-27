@@ -35,6 +35,7 @@ import { uploadPackedOrcadSlot, type PackedSlotSource } from './orcad-packed-slo
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { ORCAD_INSTALL_MODEL, type RemoteInstallModel } from './remote-install-model'
+import { explainRemoteInstallWriteFailure, localTreeBytes } from './remote-install-out-of-space'
 import { uploadRemoteInstallDirectory, writeRemoteInstallFile } from './remote-install-transfers'
 import {
   listNewestOtherSlotStatement,
@@ -209,7 +210,16 @@ export async function publishStagedRemotePosixInstall(options: PublishOptions): 
       packed
         ? uploadPackedOrcadSlot({ conn, host, source: packed, stageDir: payload, signal })
         : conn.uploadPrivatePayload
-          ? conn.uploadPrivatePayload(localDir, payload, signal)
+          ? conn.uploadPrivatePayload(localDir, payload, signal).catch(async (error: unknown) => {
+              throw await explainRemoteInstallWriteFailure(
+                conn,
+                host,
+                payload,
+                () => localTreeBytes(localDir),
+                error,
+                signal
+              )
+            })
           : uploadRemoteInstallDirectory(conn, localDir, payload, host, { signal })
     const installedSlot = mayReuse ? parseNewestOtherSlot(prepared) : null
     await (installedSlot

@@ -98,26 +98,16 @@ export function canIncludeLarkMessageAttachments(
   )
 }
 
-/** Formats attachment placeholder lines for a topic-history message (admitted senders get `--download`). */
-export function formatLarkTopicAttachmentLines(
-  msg: LarkListedMessage,
-  routed: LarkRoutedMessage
+/** Formats attachment placeholder lines for a Feishu/Lark message (`downloadRef` non-null adds `--download`). */
+export function formatLarkAttachmentLines(
+  msgType: string,
+  bodyContent: string,
+  downloadRef: string | null
 ): string {
-  const attachments = listLarkMessageAttachments(msg.msgType, msg.bodyContent ?? '')
+  const attachments = listLarkMessageAttachments(msgType, bodyContent)
   if (attachments.length === 0) {
     return ''
   }
-  const { app, bot, event } = routed
-  const chatId = msg.chatId ?? event.chatId
-  const downloadable = canIncludeLarkMessageAttachments(msg, {
-    bot,
-    appId: app.appId,
-    ownerOpenId: app.ownerOpenId,
-    chatId
-  })
-  const ref = downloadable
-    ? formatLarkMessageRef(app.appId, chatId, msg.messageId, msg.threadId ?? event.threadId)
-    : null
   return formatConnectorFileLines(
     attachments.map((item) =>
       item.kind === 'unsupported'
@@ -129,9 +119,28 @@ export function formatLarkTopicAttachmentLines(
             type: item.mimeType
           }
     ),
-    ref,
+    downloadRef,
     'lark'
   )
+}
+
+/** Formats attachment placeholder lines for a topic-history message (admitted senders get `--download`). */
+export function formatLarkTopicAttachmentLines(
+  msg: LarkListedMessage,
+  routed: LarkRoutedMessage
+): string {
+  const { app, bot, event } = routed
+  const chatId = msg.chatId ?? event.chatId
+  const downloadable = canIncludeLarkMessageAttachments(msg, {
+    bot,
+    appId: app.appId,
+    ownerOpenId: app.ownerOpenId,
+    chatId
+  })
+  const ref = downloadable
+    ? formatLarkMessageRef(app.appId, chatId, msg.messageId, msg.threadId ?? event.threadId)
+    : null
+  return formatLarkAttachmentLines(msg.msgType, msg.bodyContent ?? '', ref)
 }
 
 export function mapLarkDownloadError(error: unknown): InboundAttachmentError {
