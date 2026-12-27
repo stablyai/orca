@@ -194,6 +194,7 @@ export function useCsvTableEditor({
       return
     }
     setSelected(moveCsvSelection(null, row, column, false))
+    setFocusVersion((previous) => previous + 1)
     setCellEditing({
       position: { row, column },
       sourceRow,
