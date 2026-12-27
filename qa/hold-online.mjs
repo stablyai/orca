@@ -1,8 +1,10 @@
 // #86015: a phone that starts holding Orca's own moves in the middle of an offline run brings the \\wsl.localhost projects back without a restart.
 // The phone is made up: a second Orca on this runner, paired to the first, sends the real sync call that a relaying computer sends. The runner has no user, so only what the "is the user there" check reads is replaced
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath } from 'node:url'
 import * as q from './lib.mjs'
 import * as C from './lib.mjs?second'
@@ -77,16 +79,27 @@ async function clickUntil(t) {
   log(`RESULT ${t}: ${ran === null ? `the distro stayed stopped through ${clicks.length} clicks` : `the distro ran at ${iso(ran)}, click ${clicks.length}, ${ran - clicks.at(-1)[0]} ms after it`}; calls that asked to start it before that: ${asked.length}, first ${asked[0] ? line(asked[0]) : 'none'}`); verdict(`${t}: a click on an old terminal tab does not start the distro`, ran === null, { clicks: clicks.length, asked: asked.map((x) => x.k) }) }
 /** starts with the distro stopped and nothing clicked for 60 s; every call of the main process that can reach the distro is written with its stack */
 const PRE = fileURLToPath(new URL('./trace-wsl.cjs', import.meta.url)), WIN = 'C:\\qa-win'
-async function quietStart(tag, name, env) {
+async function quietStart(tag, name, env, ms = 60000) {
   for (let i = 0; i < 4 && (i === 0 || up()); i++) await step('stop the distro', () => q.stopDistro(D)); if (up()) throw new Error('SETUP: the distro does not stay stopped')
   const file = join(q.out, `trace-${name}.jsonl`), t0 = Date.now(), rec = recorder(`rec-${name}`); let ran = null, on = true; const eyes = (async () => { while (on) { if (up()) { ran = Date.now(); break } await sleep(200) } })()
-  try { await step(`start: ${name}`, () => q.startApp(tag, { ...env, QA_PRELOAD: PRE, QA_TRACE: file })); await sleep(60000) } finally { on = false; await eyes; log(J(await recordEnd(rec.dir, rec.stop, rec.from))) }
+  try { await step(`start: ${name}`, () => q.startApp(tag, { ...env, QA_PRELOAD: PRE, QA_TRACE: file })); await sleep(ms) } finally { on = false; await eyes; log(J(await recordEnd(rec.dir, rec.stop, rec.from))) }
   const front = await js(`const s=g(),w=Object.values(s.worktreesByRepo).flat().find(w=>w.id===s.activeWorktreeId);return [w?.path??null,(s.unifiedTabsByWorktree[w?.id]||[]).map(t=>t.contentType),s.wslBridgeOffline===true]`); await q.shot(name)
   const l = existsSync(file) ? readFileSync(file, 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x)) : [], iso = (x) => new Date(x).toISOString().slice(11, 23), upTo = l.filter((x) => ran === null || x.t <= ran + 300)
   log(`TRACE ${name}: ${l.length} calls, ${upTo.length} up to the running distro\n` + upTo.slice(-25).map((x) => `${iso(x.t)} ${x.k} ${x.a}\n${x.s}`).join('\n'))
   if (!l.length) throw new Error('SETUP: the trace is empty, the preload did not run')
-  log(`RESULT ${name}: app process started ${iso(t0)}, in front ${J(front)}; ${ran === null ? 'the distro stayed stopped for 60 s' : `THE DISTRO RAN at ${iso(ran)}, ${ran - t0} ms after the start`}`); verdict(`${name}: nothing clicked, the distro stays stopped`, ran === null, front) }
+  log(`RESULT ${name}: app process started ${iso(t0)}, in front ${J(front)}; ${ran === null ? `the distro stayed stopped for ${ms / 1000} s` : `THE DISTRO RAN at ${iso(ran)}, ${ran - t0} ms after the start`}`); verdict(`${name}: nothing clicked, the distro stays stopped`, ran === null, front) }
+/** the floating folder is chosen in a system dialog, so the test writes the choice into the closed profile */
+const FLOAT = `\\\\wsl.localhost\\${D}\\home\\u\\float`
+function plantFloat(tag) {
+  log('floating folder ' + inside('mkdir -p ~/float; echo hello > ~/float/note.txt; ls ~/float')); const f = q.stateFiles(tag).find((x) => /profile-state\.db$/.test(x)), db = new DatabaseSync(f), v = JSON.parse(db.prepare("select payload from profile_state_documents where domain='settings'").get().payload)
+  Object.assign(v, { floatingTerminalCwd: FLOAT, floatingTerminalTrustedCwds: [FLOAT] }); const text = JSON.stringify(v), rev = Number(db.prepare("select value from profile_state_meta where key='revision'").get().value) + 1
+  db.exec('begin'); db.prepare("update profile_state_meta set value=? where key='revision'").run(String(rev)); db.prepare("update profile_state_documents set payload=?,revision=?,content_hash=?,updated_at=? where domain='settings'").run(text, rev, createHash('sha256').update(text, 'utf8').digest('hex'), Date.now()); db.exec('commit; pragma wal_checkpoint(truncate)'); db.close() }
 const list = {
+  // a floating folder inside the distro, a Windows project in front, nothing clicked for 2 min
+  async floating(tag, w) {
+    await prepare(tag, w, false); const OFF = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }; mkdirSync(WIN, { recursive: true }); for (const a of [['init', '-q', '-b', 'main'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base']]) spawnSync('git', ['-C', WIN, ...a], { windowsHide: true })
+    for (const [name, env] of [['floating', OFF], ['floating-offline', ENV]]) { await step('start, distro may run', () => q.startApp(tag, OFF)); await sleep(8000); log('added ' + J(await js(`const r=await g().addRepoPath(A.p,'git');await zz(5000);return r&&r.path`, { p: WIN }))); log('in front ' + J(await openIt(WIN).catch(String))); await sleep(6000); await quit(); await q.killApp().catch(() => ''); plantFloat(tag); await quietStart(tag, name, env, 120000)
+      const kept = await js(`const s=await window.api.settings.get();return [s.floatingTerminalCwd,s.floatingTerminalTrustedCwds]`).catch(String); log(`the folder setting after the start ${J(kept)}`); verdict(`${name}: the folder setting is kept`, kept?.[0] === FLOAT, kept); await q.killApp().catch(() => ''); await sleep(3000) } },
   // who starts a stopped distro when Orca starts and nobody clicks
   async wake(tag, w) {
     const P = await prepare(tag, w, false), OFF = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }; mkdirSync(WIN, { recursive: true }); for (const a of [['init', '-q', '-b', 'main'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'base']]) spawnSync('git', ['-C', WIN, ...a], { windowsHide: true }); writeFileSync(join(WIN, 'w.txt'), 'w\n')

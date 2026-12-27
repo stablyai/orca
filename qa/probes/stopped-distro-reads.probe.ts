@@ -1,13 +1,14 @@
 // Does a paired client's runtime read start a stopped WSL distro with the bridge offline?
 // Usage on a hosted Windows runner: node stopped-distro-reads.probe.cjs <distro>. Synthetic data only.
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setAppEnvironment, type AppEnvironment } from '../../orca/src/shared/app-lifecycle/app-environment'
-import { resolveAuthorizedPath } from '../../orca/src/main/filesystem/access/filesystem-auth'
-import { createLocalFilesystemProvider } from '../../orca/src/main/providers/filesystem/local-provider'
+import { requireRuntimeReadFileProvider } from '../../orca/src/main/runtime/files/file-target'
+import { canonicalTrustedFloatingTerminalCwd } from '../../orca/src/main/persistence/restoring-sessions/floating-workspace-normalization'
+import { resolveLocalFileRequestPath } from '../../orca/src/main/filesystem/access/local-file-access-resolution'
 import { RuntimeTerminalArtifacts } from '../../orca/src/main/runtime/terminal/artifacts/terminal-artifacts'
 import type { RuntimeStore } from '../../orca/src/main/runtime/construction/runtime-store-contract'
 import { resolveFloatingTerminalCwd } from '../../orca/src/main/workspaces/paths/floating-workspace-directory'
@@ -49,7 +50,7 @@ const running = (): boolean =>
     .split(/\r?\n/)
     .some((line) => line.trim().toLowerCase() === distro.toLowerCase())
 
-const scratch = mkdtempSync(join(tmpdir(), 'orca-stopped-reads-'))
+const scratch = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-stopped-reads-')))
 const linuxDir = '/home/orca-probe'
 const share = win ? `\\\\wsl.localhost\\${distro}\\home\\orca-probe` : scratch
 const file = join(share, 'note.txt')
@@ -75,7 +76,7 @@ async function main(): Promise<void> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: path checks read only the catalog.
   const store = {
     getSettings: () => settings,
-    getRepos: () => [],
+    getRepos: () => [{ id: 'r', path: project, displayName: 'project', addedAt: 0, badgeColor: '' }],
     getProjects: () => [],
     getProjectGroups: () => [],
     getFolderWorkspaces: () => [],
@@ -83,16 +84,20 @@ async function main(): Promise<void> {
   } as unknown as RuntimeStore
   setWslBridgeOfflineProjectRoots(() => [])
   noteWslBridgeOffline(true)
-  const provider = createLocalFilesystemProvider({
-    requireStore: () => store,
-    resolveAuthorizedPath: (path, from, options) =>
-      resolveAuthorizedPath(path, from, { ...options, extraRoots: [project] })
-  })
+  const settingsFor = (followSymlinks: boolean) =>
+    requireRuntimeReadFileProvider({ executionHostId: 'local' }, { requireStore: () => store }).readDir(
+      project,
+      { followSymlinks }
+    )
+  const provider = requireRuntimeReadFileProvider(
+    { executionHostId: 'local' },
+    { requireStore: () => store }
+  )
   const artifacts = new RuntimeTerminalArtifacts({
     resolveRuntimeFileTarget: async () => ({ worktree: { id: 'w' }, executionHostId: 'local' })
   })
 
-  const cases: { name: string; expect: 'starts' | 'stays stopped' | 'question'; run: () => Promise<unknown> }[] = [
+  const cases: { name: string; expect: 'starts' | 'stays stopped'; run: () => Promise<unknown> }[] = [
     { name: 'control: nothing', expect: 'stays stopped', run: async () => 'idle' },
     { name: 'control: plain stat of the share', expect: 'starts', run: () => stat(file) },
     {
@@ -102,31 +107,51 @@ async function main(): Promise<void> {
     },
     {
       name: 'A restored tab or phone preview of a host file (files.resolveTerminalPath)',
-      expect: 'question',
+      expect: 'stays stopped',
       run: () => artifacts.resolveAbsoluteFileGrant({ worktreeId: 'w', absolutePath: file })
     },
     {
       name: 'B floating workspace folder in the distro (any files.* on it)',
-      expect: 'question',
+      expect: 'stays stopped',
       run: () => resolveFloatingTerminalCwd(store, { path: share })
     },
     {
       name: 'C link in a C: project, folder opened (files.readDir)',
-      expect: 'question',
+      expect: 'stays stopped',
       run: () => provider.readDir(join(project, 'link'))
     },
     {
       name: 'D same project, parent listed, follow-links setting on',
-      expect: 'question',
-      run: () => provider.readDir(project, { followSymlinks: true })
+      expect: 'stays stopped',
+      run: () => settingsFor(true)
     },
     {
       name: 'E same project, parent listed, follow-links setting off',
-      expect: 'question',
-      run: () => provider.readDir(project, { followSymlinks: false })
+      expect: 'stays stopped',
+      run: () => settingsFor(false)
+    },
+    {
+      name: 'F app start: saved floating folder is normalized',
+      expect: 'stays stopped',
+      run: async () => canonicalTrustedFloatingTerminalCwd(share, [share], homedir())
+    },
+    {
+      name: 'G read through a grant given while it ran',
+      expect: 'stays stopped',
+      run: () => artifacts.readTerminalArtifactFile('w', grantId, granted.absolutePath ?? file)
+    },
+    {
+      name: 'H desktop, no click: file behind the link in a C: project',
+      expect: 'stays stopped',
+      run: () => {
+        const linked = join(project, 'link', 'note.txt')
+        return guardWslUncPathAccess(linked, () => resolveLocalFileRequestPath(linked, undefined, store))
+      }
     }
   ]
 
+  const granted = await artifacts.resolveAbsoluteFileGrant({ worktreeId: 'w', absolutePath: file })
+  const grantId = granted.openTarget?.kind === 'absolute-file' ? granted.openTarget.grantId : ''
   let invalid = 0
   for (const probe of cases) {
     if (win) {
@@ -151,11 +176,29 @@ async function main(): Promise<void> {
       await sleep(500)
     }
     const result = started ? 'starts' : 'stays stopped'
-    if (win && probe.expect !== 'question' && probe.expect !== result) {
+    if (win && probe.expect !== result) {
       invalid++
     }
     console.log(JSON.stringify({ case: probe.name, expect: probe.expect, result: win ? result : 'not Windows', outcome }))
   }
+  // The same reads must work while the distro runs, soon after it starts outside Orca.
+  const keepAlive = win ? spawn('wsl.exe', ['-d', distro, '--', 'sleep', '300'], { env, stdio: 'ignore' }) : null
+  for (const probe of cases.filter(({ name }) => /^[A-H] /.test(name))) {
+    const startedAt = Date.now()
+    let outcome = ''
+    do {
+      outcome = await probe.run().then(
+        () => 'read ok',
+        (error: unknown) => `refused: ${error instanceof Error ? error.message : 'error'}`
+      )
+      await sleep(outcome === 'read ok' ? 0 : 2_000)
+    } while (outcome !== 'read ok' && Date.now() - startedAt < 75_000)
+    if (outcome !== 'read ok') {
+      invalid++
+    }
+    console.log(JSON.stringify({ case: `running: ${probe.name}`, outcome, afterMs: Date.now() - startedAt }))
+  }
+  keepAlive?.kill()
   console.log(JSON.stringify({ bridgeOffline: wslBridgeOffline(), controlsHold: win ? invalid === 0 : 'not Windows' }))
   process.exitCode = invalid ? 1 : 0
 }
