@@ -1,1 +1,1 @@
-[{"name": "stop-add", "sha": "ef26da97e6e17a48f39780a515cb73c38fee40af", "plain": true}, {"name": "stop-down", "sha": "ef26da97e6e17a48f39780a515cb73c38fee40af", "plain": true}, {"name": "stop-again", "sha": "ef26da97e6e17a48f39780a515cb73c38fee40af", "plain": true}, {"name": "stop-other", "sha": "ef26da97e6e17a48f39780a515cb73c38fee40af", "plain": true}]
+[{"name":"del-fix","sha":"20d3467191e05ee9fbf8efa59a9e35977847fa99","plain":true},{"name":"del-main","sha":"ca3e4fdc665d551edf79f29cbe3745ff6c3c13ef","plain":true}]
