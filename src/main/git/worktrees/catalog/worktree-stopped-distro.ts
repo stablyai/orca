@@ -1,6 +1,7 @@
 import {
   isWslDistroKnownUnregistered,
-  readWslDistroRegistrationsShared
+  readWslDistroRegistrationsShared,
+  rereadWslDistroRegistrationsShared
 } from '../../../wsl/discovery/wsl-distro-registration-check'
 import {
   blockedWslDistroForPath,
@@ -65,6 +66,9 @@ export async function distroKeptStopped(path: string): Promise<string | true | n
     return blocked?.distro ?? null
   }
   // Nothing can start a distro that is gone, so Git may say its folders are missing.
-  const unregistered = await isWslDistroKnownUnregistered(blocked.distro, readRegistrations)
+  const unregistered =
+    (await isWslDistroKnownUnregistered(blocked.distro, readRegistrations)) &&
+    // It may have been imported again since the cached read, and a look would start it.
+    (await isWslDistroKnownUnregistered(blocked.distro, rereadWslDistroRegistrationsShared))
   return unregistered ? null : blocked.distro
 }

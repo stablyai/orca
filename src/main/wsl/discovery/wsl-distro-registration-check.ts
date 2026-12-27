@@ -8,8 +8,11 @@ import { forgetUnregisteredWslDistro } from './distro-catalog'
 export type ReadWslDistroRegistrations = () => Promise<WslDistroRegistration[] | null>
 
 const SHARED_READ_TTL_MS = 15_000
+const REREAD_TTL_MS = 1_000
 let shared: {
   at: number
+  /** On the monotonic clock; null while the read runs. */
+  settledAt: number | null
   registrations: Promise<WslDistroRegistration[] | null>
   /** Set once the read settled unreadable (null). */
   failed: boolean
@@ -35,9 +38,11 @@ export function readWslDistroRegistrationsShared(
   }
   const entry: NonNullable<typeof shared> = {
     at: now(),
+    settledAt: null,
     registrations: read()
       .catch(() => null)
       .then((registrations) => {
+        entry.settledAt = performance.now()
         entry.failed = registrations === null
         return registrations
       }),
@@ -45,6 +50,18 @@ export function readWslDistroRegistrationsShared(
   }
   shared = entry
   return entry.registrations
+}
+
+/**
+ * Reads now, for a caller about to act on a cached answer. Callers that arrive while that read runs or
+ * within REREAD_TTL_MS of its end share it, so a scan of many folders starts one reg.exe, not one each.
+ */
+export function rereadWslDistroRegistrationsShared(): Promise<WslDistroRegistration[] | null> {
+  const settledAt = shared?.settledAt ?? Number.POSITIVE_INFINITY
+  if (shared && performance.now() - settledAt < REREAD_TTL_MS) {
+    return shared.registrations
+  }
+  return readWslDistroRegistrationsShared(undefined, undefined, 0)
 }
 
 /** Unregistered only on a read that lists distros without it; an unreadable or empty read is unknown. */
