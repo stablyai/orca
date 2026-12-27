@@ -1,5 +1,7 @@
 // Per-app monthly API quota (99991403) pause and backoff (1h -> 2h -> 4h -> 6h) for LarkHttpTransport.
 export const LARK_QUOTA_EXCEEDED_CODE = 99991403
+// The saved answers are tried first, so a limit that still holds never blinks away.
+const RESUME_NOTICE_DELAY_MS = 10_000
 const QUOTA_PAUSE_LADDER_MS = [1, 2, 4, 6].map((h) => h * 60 * 60 * 1_000)
 
 export class LarkQuotaPausedError extends Error {
@@ -19,7 +21,8 @@ export class LarkQuotaPause {
 
   constructor(
     private readonly appId: string,
-    private readonly now: () => number
+    private readonly now: () => number,
+    private readonly onChange?: () => void
   ) {}
 
   delayMs(): number | null {
@@ -57,6 +60,8 @@ export class LarkQuotaPause {
     this.attempts += 1
     this.pausedUntil = resumeAt
     this.generation += 1
+    this.onChange?.()
+    setTimeout(() => this.onChange?.(), delayMs + RESUME_NOTICE_DELAY_MS).unref?.()
     console.warn('[lark] Feishu/Lark monthly API quota exceeded; pausing sends', {
       appId: this.appId,
       code: LARK_QUOTA_EXCEEDED_CODE,
