@@ -41,7 +41,7 @@ import { BOT_KICKOFF_METHODS } from './bots/chats/bots-kickoff'
 import { newHomeChatOf } from './bots/chats/caller-home'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { namedOrCallerBot } from './bots/access/caller-bot'
-import { ownerOnly } from './bots/access/caller-gates'
+import { botRecordForCaller, ownerOnly } from './bots/access/caller-gates'
 import { deleteBotHandler } from './bots/roster/delete-cleanup'
 import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
@@ -161,14 +161,15 @@ export const BOT_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotAvatarUpload,
-    handler: async (params, { runtime }) => ({
-      bot: await runtime.bots.setAvatarImage(
+    handler: async (params, context) => {
+      const bot = await context.runtime.bots.setAvatarImage(
         params.botId,
         Buffer.from(params.png, 'base64'),
         params.expectedAvatarRevision,
         params.expectedAvatarEpoch
       )
-    })
+      return { bot: botRecordForCaller(bot, context) }
+    }
   }),
   defineMethod({
     name: 'bots.avatar.read',

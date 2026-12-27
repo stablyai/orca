@@ -23,6 +23,7 @@ import {
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { runtimeLookAroundRunner } from '../../../../../bots/look-around/bot-look-around-runtime'
 import { noteInChat } from '../../../../../bots/chats/bot-chat-status-line'
+import { botRecordForCaller } from '../access/caller-gates'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 
 /** A session id names a chat only on its own host, so a paired client's claim names none. */
@@ -86,7 +87,7 @@ async function setLookAround(params: BotLookAroundSetParams, context: RpcContext
   })
   const change = lookAroundChangeText(before, botLookAround(saved))
   noteInChat(caller, change)
-  return { bot: saved, change }
+  return { bot: botRecordForCaller(saved, context), change }
 }
 
 export const BOT_LOOK_AROUND_METHODS = [

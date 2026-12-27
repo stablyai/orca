@@ -254,6 +254,18 @@ export const BotUpdate = lazyZodSchema(() =>
           (updates.agent === undefined && updates.launch === undefined),
         'Cannot combine setupEdit with agent or launch.'
       )
+      // The host confirms or rolls back the specialty independently of other settings.
+      .refine(
+        (updates) =>
+          updates.sharedSpecialty === undefined ||
+          Object.entries(updates).every(
+            ([key, value]) =>
+              value === undefined ||
+              key === 'sharedSpecialty' ||
+              key === 'expectedSharedSpecialtyRevision'
+          ),
+        'Save the shared specialty separately from other bot settings.'
+      )
   })
 )
 
