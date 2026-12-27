@@ -270,7 +270,10 @@ it('keeps the end of a reply whose last text adds nothing, on the wire and in a 
         tryAppendTransition: ({ steps, onResolved }) => {
           for (const step of steps) {
             if (step.kind === 'item' && step.resolution.kind === 'text-snapshot') {
-              streamed.push(step.resolution.body as AgentJournalMessageItem)
+              const { body } = step.resolution
+              if (body.kind === 'message') {
+                streamed.push(body)
+              }
             }
           }
           onResolved?.(steps.map(() => ({ kind: 'committed', wrote: true })))
