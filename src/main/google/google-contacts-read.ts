@@ -81,7 +81,7 @@ const SOURCES: readonly ContactSource[] = ['contacts', 'other', 'directory']
 
 type Searched =
   | { source: ContactSource; people: Person[] }
-  | { source: ContactSource; reason: string; error: unknown }
+  | { source: ContactSource; error: unknown }
 
 export async function findContacts(api: GoogleApi, query: string): Promise<ContactsFindView> {
   const wanted = query.trim()
@@ -94,21 +94,14 @@ export async function findContacts(api: GoogleApi, query: string): Promise<Conta
         return { source, people: await search(api, source, wanted) }
       } catch (error) {
         // A personal account has no directory; one source failing never hides the others.
-        return { source, reason: errorMessage(error), error }
+        return { source, error }
       }
     })
   )
-  const failed = settled.filter(
-    (result): result is { source: ContactSource; reason: string; error: unknown } =>
-      'reason' in result
-  )
-  const firstFailure = failed[0]
-  if (firstFailure && failed.length === settled.length) {
-    const reasons = [...new Set(failed.map((result) => result.reason))]
-    if (reasons.length === 1) {
-      throw firstFailure.error
-    }
-    throw new GoogleToolError(reasons.join(' '))
+  const failures = settled.flatMap((result) => ('error' in result ? [result] : []))
+  const [firstFailure] = failures
+  if (firstFailure && failures.length === settled.length) {
+    throw firstFailure.error
   }
   const seen = new Set<string>()
   const people: ContactsFindView['people'] = []
@@ -139,8 +132,6 @@ export async function findContacts(api: GoogleApi, query: string): Promise<Conta
     account: api.email,
     query: wanted,
     people,
-    skipped: settled.flatMap((result) =>
-      'reason' in result ? [{ source: result.source, reason: result.reason }] : []
-    )
+    skipped: failures.map(({ source, error }) => ({ source, reason: errorMessage(error) }))
   }
 }
