@@ -8,6 +8,12 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
+import {
+  AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type {
@@ -62,6 +68,7 @@ export type WorkspaceSleepQueue = {
 }
 
 const CHAT_STOP_TIMEOUT_MS = 120_000
+const HOST_STATUS_TIMEOUT_MS = 15_000
 
 // A paired server that answered: a refusal carries its code, the rest name what it observed.
 const ANSWERED_ENVIRONMENT_FAILURES = new Set([
@@ -126,6 +133,35 @@ async function stopEnvironmentChats(
   return call('agentSession.sleepWorkspace', { workspaceId }, CHAT_STOP_TIMEOUT_MS)
 }
 
+/** True for v1.4.151 to v1.4.192: older hosts let a stopped terminal start again, newer ones run chats. */
+function sleepsWithoutChats(status: unknown): boolean {
+  return (
+    isPlainRecord(status) &&
+    Array.isArray(status.capabilities) &&
+    status.capabilities.includes(AGENT_SESSION_HOST_AUTHORITY_RUNTIME_CAPABILITY) &&
+    !status.capabilities.includes(STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY)
+  )
+}
+
+/** COMPAT(host-without-chat-sleep): a host that never runs chats has none to stop; remove once hosts before v1.4.231 are refused. */
+async function stopEnvironmentChatsIfAny(
+  call: RemoteWorkspaceCall,
+  workspaceId: string,
+  markAsleep: boolean
+): Promise<unknown> {
+  try {
+    return await stopEnvironmentChats(call, workspaceId, markAsleep)
+  } catch (error) {
+    if (
+      hasRuntimeRpcErrorCode(error, 'method_not_found') &&
+      sleepsWithoutChats(await call('status.get', undefined, HOST_STATUS_TIMEOUT_MS))
+    ) {
+      return { stoppedSessionIds: [] }
+    }
+    throw error
+  }
+}
+
 function isChatStopResult(value: unknown): value is AgentSessionWorkspaceSleepResult {
   return (
     typeof value === 'object' &&
@@ -165,7 +201,7 @@ async function stopChats(
         result =
           host.kind === 'self'
             ? await deps.stopOwnChats(target.worktreeId, markAsleep, admit, projectMove)
-            : await stopEnvironmentChats(
+            : await stopEnvironmentChatsIfAny(
                 deps.callEnvironment(host.environmentId),
                 target.worktreeId,
                 markAsleep
