@@ -88,6 +88,7 @@ export async function withWorkerEffortInRange(args: {
   agent: TuiAgent
   surface: Surface
   range: BotAgentEffortRange
+  /** Reopens a terminal, whatever `surface` says. */
   reopens?: boolean
   launch: WorkerLaunch
   /** Not in `launch`, which was checked without it. */
@@ -97,7 +98,8 @@ export async function withWorkerEffortInRange(args: {
   /** From a retry or follow-up, which drops what it can't keep instead of refusing. */
   inherited?: boolean
 }): Promise<{ launch: WorkerLaunch; warning?: string }> {
-  const { agent, surface, range, effortWithoutModel: alone } = args
+  const { agent, range, effortWithoutModel: alone } = args
+  const surface = args.reopens ? 'terminal' : args.surface
   const launch = alone ? withRequestedEffort(args.launch, alone) : args.launch
   const { listedEfforts: admitted, ...named } = launch.preferences ?? {}
   const asked = alone ? { ...named, effort: alone } : named

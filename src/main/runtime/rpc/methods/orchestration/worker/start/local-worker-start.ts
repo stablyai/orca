@@ -121,7 +121,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<u
       ? await withWorkerEffortInRange({
           runtime,
           agent,
-          surface: followUp?.reopensTerminal ? 'terminal' : mode.mode,
+          surface: mode.mode,
           range,
           reopens: followUp?.reopensTerminal,
           launch: preflight.launch,
