@@ -142,9 +142,9 @@ export function bindPluginRuntime(
     pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
   )
   delegate.listChatQueue = (id) => readPluginChatQueue(runtime, id)
-  delegate.queueIdForAgent = pluginQueueIdForAgent
+  delegate.queueIdForAgent = (row) => pluginQueueIdForAgent(runtime, row)
   service.setRuntimeDelegate(delegate)
-  registerCleanup?.(watchPluginChatQueues(service))
+  registerCleanup?.(watchPluginChatQueues(runtime, service))
   installPluginHookRunner(service, runtime)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
   registerCleanup?.(stopOpenedTerminalPruning)

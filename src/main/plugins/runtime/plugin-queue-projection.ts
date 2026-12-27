@@ -21,6 +21,7 @@ export function projectPluginQueue(cards: readonly QueuedMessageRow[]): QueueSna
       card.unattended ||
       card.body.from !== undefined ||
       card.body.origin ||
+      card.body.connectorDelivery ||
       card.body.itemOwner ||
       card.body.command?.idle ||
       (typedBy && 'deviceId' in typedBy && typedBy.own !== true)

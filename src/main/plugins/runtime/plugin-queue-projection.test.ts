@@ -36,6 +36,18 @@ it('shows only waiting personal text and strips attachment paths and command met
     },
     {
       ...queued,
+      messageId: 'connector',
+      body: {
+        ...queued.body,
+        connectorDelivery: {
+          account: 'account',
+          conversation: { source: 'slack', externalId: 'thread' },
+          deliveryId: 'delivery'
+        }
+      }
+    },
+    {
+      ...queued,
       messageId: 'mail',
       body: { ...queued.body, from: { kind: 'agent', senders: [], orchestration: null } }
     }

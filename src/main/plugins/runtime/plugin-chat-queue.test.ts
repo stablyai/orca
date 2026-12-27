@@ -10,6 +10,8 @@ import {
   CHAT,
   liveTurn
 } from '../../runtime/agent-conversations/agent-conversation-send-wait-turns.test-fixture'
+import type { WorkPersonSources } from '../../bots/team-share/work-person'
+import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { executePluginHostCall } from '../workers/host-api/plugin-host-methods'
 import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
 import {
@@ -18,8 +20,35 @@ import {
   watchPluginChatQueues
 } from './plugin-chat-queue'
 
+const teammate = 'acct-teammate'
+const workOwners = (db: OrchestrationDb): WorkPersonSources => ({
+  bots: {
+    list: () => [
+      {
+        shares: [
+          {
+            kind: 'account',
+            shareId: 'share',
+            accountId: teammate,
+            email: 'teammate@example.com',
+            addedAt: 1
+          }
+        ]
+      }
+    ]
+  },
+  getOrchestrationDb: () => db,
+  getExistingOrchestrationDb: () => db,
+  listAutomationRuns: () => [],
+  showAutomation: () => {
+    throw new Error('gone')
+  }
+})
+
 it('reveals a queue address only for the matching tab to an opted-in worker with both grants', async () => {
   const chat = await createQueuedMessageTestRig({ sessionId: CHAT })
+  const db = new OrchestrationDb(':memory:')
+  const people = workOwners(db)
   try {
     setStructuredAgentSessionHost(chat.host)
     await chat.store.setSessionTabVisibility(CHAT, true)
@@ -48,7 +77,7 @@ it('reveals a queue address only for the matching tab to an opted-in worker with
           { ...row, structuredHost: 'owned' },
           { ...row, paneKey: 'terminal:leaf' }
         ],
-        queueIdForAgent: pluginQueueIdForAgent
+        queueIdForAgent: (agent) => pluginQueueIdForAgent(people, agent)
       }
     })
     const request = {
@@ -74,8 +103,19 @@ it('reveals a queue address only for the matching tab to an opted-in worker with
     expect(plain).not.toHaveProperty('value.agents.0.orcaSessionId')
     expect(plain).not.toHaveProperty('value.agents.1.orcaSessionId')
     expect(listed).not.toHaveProperty('value.agents.1.orcaSessionId')
+
+    const runtime = { ...people, ensureStructuredAgentSessionHost: async () => {} }
+    await expect(readPluginChatQueue(runtime, CHAT)).resolves.toMatchObject({ totalCount: 0 })
+    db.botConversationActsFor.recordBotConversationActsFor(CHAT, {
+      actsFor: [
+        { kind: 'person', source: 'orca', userId: teammate, workspaceId: null, role: 'member' }
+      ]
+    })
+    expect(await executePluginHostCall(request)).not.toHaveProperty('value.agents.0.orcaSessionId')
+    await expect(readPluginChatQueue(runtime, CHAT)).rejects.toThrow('chat queue is unavailable')
   } finally {
     setStructuredAgentSessionHost(null)
+    db.close()
     await chat.dispose()
   }
 })
@@ -86,12 +126,15 @@ it('reports committed reorders without sending text and drops a read that lost a
     sessionId: CHAT,
     hostDeps: { sessionMembershipCurrent: () => member }
   })
+  const db = new OrchestrationDb(':memory:')
+  const people = workOwners(db)
   const events: unknown[] = []
-  const stop = watchPluginChatQueues({
+  const stop = watchPluginChatQueues(people, {
     wantsEvent: (name) => name === 'chat.queue.changed',
     emitEvent: (name, payload) => events.push({ name, payload })
   })
-  const read = () => readPluginChatQueue({ ensureStructuredAgentSessionHost: async () => {} }, CHAT)
+  const runtime = { ...people, ensureStructuredAgentSessionHost: async () => {} }
+  const read = () => readPluginChatQueue(runtime, CHAT)
   try {
     setStructuredAgentSessionHost(chat.host)
     await chat.store.setSessionTabVisibility(CHAT, true)
@@ -124,6 +167,7 @@ it('reports committed reorders without sending text and drops a read that lost a
   } finally {
     stop()
     setStructuredAgentSessionHost(null)
+    db.close()
     await chat.dispose()
   }
 })

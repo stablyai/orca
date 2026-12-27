@@ -4,6 +4,7 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import type { PluginHostResult } from '#shared/plugins/workers/plugin-host-api'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { isOwnerWorkSession, type WorkPersonSources } from '../../bots/team-share/work-person'
 import {
   getStructuredAgentSessionHost,
   onStructuredAgentSessionHostChanged
@@ -17,7 +18,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PluginService } from '../plugin-service'
 import type { PluginAgentStatusRow } from '../workers/host-api/plugin-workspace-projection'
 
-function openChat(host: StructuredAgentSessionHost, id: string) {
+function openChat(people: WorkPersonSources, host: StructuredAgentSessionHost, id: string) {
   if (!isOrcaSessionId(id)) {
     return null
   }
@@ -41,14 +42,18 @@ function openChat(host: StructuredAgentSessionHost, id: string) {
     isPersonWorkspaceKey(workspaceId) ||
     isBotGroupMemberSession(live.sessionId) ||
     isBotHome?.(workspaceId) ||
-    teammateListsChat?.(live.sessionId, workspaceId)
+    teammateListsChat?.(live.sessionId, workspaceId) ||
+    !isOwnerWorkSession(people, live.sessionId)
   ) {
     return null
   }
   return { orcaSessionId, sessionId: live.sessionId, workspaceId }
 }
 
-export function pluginQueueIdForAgent(row: PluginAgentStatusRow): string | undefined {
+export function pluginQueueIdForAgent(
+  people: WorkPersonSources,
+  row: PluginAgentStatusRow
+): string | undefined {
   if (!row.structuredHost || row.connectionId !== null || row.restoredUnconfirmed) {
     return undefined
   }
@@ -57,21 +62,21 @@ export function pluginQueueIdForAgent(row: PluginAgentStatusRow): string | undef
   if (!sessionId || !host) {
     return undefined
   }
-  const chat = openChat(host, sessionId)
+  const chat = openChat(people, host, sessionId)
   return chat?.sessionId === sessionId && chat.workspaceId === row.worktreeId
     ? chat.orcaSessionId
     : undefined
 }
 
 export async function readPluginChatQueue(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'> & WorkPersonSources,
   id: string
 ): Promise<PluginHostResult<'chat.queue.list'>> {
   if (!getStructuredAgentSessionHost()) {
     await runtime.ensureStructuredAgentSessionHost()
   }
   const host = getStructuredAgentSessionHost()
-  const target = host && openChat(host, id)
+  const target = host && openChat(runtime, host, id)
   if (!host || !target || target.orcaSessionId !== id) {
     throw new Error('chat queue is unavailable')
   }
@@ -82,7 +87,7 @@ export async function readPluginChatQueue(
   const cards = await journal.queuedMessages.list()
   if (
     host !== getStructuredAgentSessionHost() ||
-    openChat(host, id)?.sessionId !== target.sessionId
+    openChat(runtime, host, id)?.sessionId !== target.sessionId
   ) {
     throw new Error('chat queue changed during the read')
   }
@@ -90,6 +95,7 @@ export async function readPluginChatQueue(
 }
 
 export function watchPluginChatQueues(
+  people: WorkPersonSources,
   service: Pick<PluginService, 'wantsEvent' | 'emitEvent'>
 ): () => void {
   let unsubscribe: (() => void) | undefined
@@ -100,7 +106,7 @@ export function watchPluginChatQueues(
       if (!service.wantsEvent('chat.queue.changed')) {
         return
       }
-      const chat = openChat(host, sessionId)
+      const chat = openChat(people, host, sessionId)
       if (chat?.sessionId === sessionId) {
         service.emitEvent('chat.queue.changed', { orcaSessionId: chat.orcaSessionId })
       }
