@@ -30746,7 +30746,6 @@
       "wsl1CannotMove": "{{distro}} 使用 WSL 1，无法运行 Orca 主机。请先用 {{command}} 转换，然后再次打开此菜单，查看如何在其主机上使用此项目，或将其从 Orca 中移除。",
       "cannotMoveWhy": "Orca 不再从 Windows 打开 WSL 项目，而此项目目前无法移到 {{distro}} 主机。请查看原因和可行的做法，或将其从 Orca 中移除。你的文件会保留在原处。",
       "triesFailed": "最近几次将项目移到 {{distro}} 主机的尝试均未成功。",
-      "workspaceMoveWhy": "Orca 不再从 Windows 打开 WSL 内的文件夹。要继续使用此工作区，请将其移到 Windows 驱动器：在项目设置的“项目运行时”下选择“使用 Git for Windows”。你也可以在 WSL 终端中打开该文件夹，或将其从 Orca 中移除（文件保留在 WSL 中）",
       "moveToDrive": "移到 Windows 驱动器…"
     },
     "typingLock": {
