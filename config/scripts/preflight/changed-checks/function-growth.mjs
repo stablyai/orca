@@ -107,7 +107,8 @@ function pairByName(earlier, edited, nearCap) {
 /** Whether `fn` calls, renders or passes on the function called `name`. */
 function uses(fn, name) {
   const isUse = (node) =>
-    ((ts.isIdentifier(node) || ts.isPrivateIdentifier(node)) && node.text === name) ||
+    (ts.isIdentifier(node) && node.text === name) ||
+    (ts.isPrivateIdentifier(node) && node.text === `#${name}`) ||
     ts.forEachChild(node, isUse) === true
   return isUse(ts.createSourceFile(fn.filename, fn.text, ts.ScriptTarget.Latest, false))
 }
