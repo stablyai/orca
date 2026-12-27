@@ -365,7 +365,7 @@
     "windowMarker": {
       "inAnotherWindow": "In einem anderen Fenster",
       "inOtherWindows": "In anderen Fenstern",
-      "aggregateNeedsYou": "{{count}} wartet auf dich",
+      "aggregateNeedsYou": "Braucht dich: {{count}}",
       "aggregateFailed": "{{count}} fehlgeschlagen",
       "aggregateWorking": "{{count}} in Arbeit",
       "aggregateDone": "{{count}} erledigt"
@@ -416,16 +416,6 @@
     },
     "threadsSplit": {
       "resize": "Höhe des Thread-Bereichs ändern"
-    },
-    "hoverCard": {
-      "pullRequest": "Pull Request {{reference}}",
-      "mergeRequest": "Merge Request {{reference}}",
-      "issue": "Issue {{reference}}",
-      "startedByAutomation": "Von einer Automatisierung gestartet",
-      "startedBy": "Gestartet von {{name}}",
-      "madeWithCli": "Mit der Orca-CLI erstellt",
-      "stopPort": "Stoppen",
-      "stopNamedPort": "{{name}} stoppen"
     },
     "workspaceDelete": {
       "startFailed": "Löschen konnte nicht gestartet werden",
@@ -1291,7 +1281,7 @@
         "administratorDialogScope": "Dies ändert die Berechtigungen für die gesamte App. SSH und WSL behalten ihre eigenen Berechtigungen.",
         "closeLocalSessions": "Die Arbeit speichern, alle lokalen Terminal-Sitzungen schließen und anschließend Orca beenden.",
         "launchStandard": "Orca regulär über das Windows-Startmenü öffnen.",
-        "launchAdministrator": "Im Windows-Startmenü mit der rechten Maustaste auf Orca klicken und Run as administrator auswählen. Die Windows-Abfrage mit dem üblichen Konto bestätigen.",
+        "launchAdministrator": "Im Windows-Startmenü mit der rechten Maustaste auf Orca klicken und „Als Administrator ausführen“ auswählen. Die Windows-Abfrage mit dem üblichen Konto bestätigen.",
         "retainedTerminalPermissions": "Falls neue Terminals weiterhin die vorherigen Berechtigungen verwenden, „Sitzungen verwalten“ öffnen und „Daemon neu starten“ auswählen. Dadurch werden lokale Terminals und ihre laufenden Befehle beendet.",
         "administratorDocumentation": "Anleitung lesen",
         "cancelAdministratorRestart": "Abbrechen",
@@ -1790,7 +1780,7 @@
       "permissionFromArgsTerminals": "{{agent}} ist in Terminals auf {{mode}} eingestellt.",
       "permissionOwnAgent": "Eigene Einstellungen von {{agent}} verwenden",
       "permissionOwnAll": "Eigene Einstellungen der Agenten",
-      "permissionOwnLegacyDescription": "Orca fügt in Terminals kein Berechtigungsflag hinzu; Chats verwenden Einstellungen → Chat.",
+      "permissionOwnLegacyDescription": "Orca fügt in Terminals kein Berechtigungsflag hinzu; Chats verwenden Einstellungen → Chat und Sprache → Chat-Oberfläche.",
       "permissionOwnDescription": "Terminals und Chats verwenden die eigenen Berechtigungseinstellungen des Agenten.",
       "permissionOwnShort": "Eigene Einstellungen",
       "permissionWithoutAuto": "Agenten ohne „Genehmigen lassen“",
@@ -2574,7 +2564,7 @@
         "repeat": "Wiederholen",
         "after": "nach",
         "runAfter": "Ausführen nach",
-        "neverAnyTime": "Noch nicht. Der erste Lauf erfolgt nach neuen Chats."
+        "neverAnyTime": "Noch nicht. Die erste Ausführung erfolgt nach neuen Chats."
       },
       "notifyCouldNotFinishOnHostDescription": "Die Ausführung einer Automatisierung oder eines Workers schlägt fehl. Nur mit {{host}} gekoppelte Smartphones erhalten die Benachrichtigung.",
       "group": {
@@ -9278,8 +9268,8 @@
           "setupRunOnHostBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Erstellen dieses Arbeitsbereichs auf <host/> ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "archiveRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Entfernen dieses Arbeitsbereichs auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "archiveRunOnHostBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Entfernen dieses Arbeitsbereichs auf <host/> ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
-          "archiveSharedFolderRunBody": "Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>. Das Archiv-Skript aus der <code>orca.yaml</code> dieses Projekts wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird. Nur ausführen, wenn du <repo/> vertraust.",
-          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>, und das Archiv-Skript wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird.",
+          "archiveSharedFolderRunBody": "Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>. Das Archivierungsskript aus der <code>orca.yaml</code> dieses Projekts wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird. Nur ausführen, wenn du <repo/> vertraust.",
+          "archiveSharedFolderChangedBody": "<code>orca.yaml</code> wurde seit der letzten Genehmigung geändert. Alle Arbeitsbereiche dieses Projekts teilen sich den Ordner <folder/>, und das Archivierungsskript wird dort ausgeführt, wenn dieser Arbeitsbereich entfernt wird.",
           "issueCommandRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Start dieses Arbeitsbereichs mit einem verknüpften Issue auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "issueCommandRunOnHostBody": "Die <code>orca.yaml</code> dieses Repositorys wird beim Start dieses Arbeitsbereichs mit einem verknüpften Issue auf <host/> ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
           "vmRecipeRunBody": "Die <code>orca.yaml</code> dieses Repositorys wird vor der VM-Bereitstellung auf deinem Rechner ausgeführt. Nur ausführen, wenn du <repo/> vertraust.",
@@ -10082,16 +10072,16 @@
           "2b3c4d5e6f": "Host konnte nicht entfernt werden",
           "3c4d5e6f7a": "{{value0}} entfernen?",
           "4d5e6f7a8b": "Öffnet die Einstellungen für Orca-Server, in denen sich dieser Server entfernen lässt.",
-          "5e6f7a8b9c": "Entfernt den gespeicherten SSH-Host und seine Zugangsdaten von diesem Computer. Entfernte Dateien werden nicht gelöscht.",
+          "5e6f7a8b9c": "Entfernt den gespeicherten SSH-Host und seine Zugangsdaten von diesem Computer. Dateien auf dem Host werden nicht gelöscht.",
           "6f7a8b9c0d": "Abbrechen",
           "7a8b9c0d1e": "Einstellungen öffnen",
           "8b9c0d1e2f": "Host entfernen",
           "workspacesFailed": "Anzahl der Arbeitsbereiche dieses Hosts, die nicht entfernt werden konnten: {{count}}. Der Host wurde für einen erneuten Versuch beibehalten.",
           "advanced": "Erweitert",
-          "alsoForgetLocalHint": "Entfernt sie nur aus Orca. Entfernte Dateien, Worktrees und Branches bleiben unberührt.",
+          "alsoForgetLocalHint": "Entfernt sie nur aus Orca. Dateien, Worktrees und Branches auf dem Host bleiben unberührt.",
           "wslHostEndsTerminalsUnlessShared": "Entfernt {{value0}} aus Orca. Sofern kein anderes auf diesem Computer geöffnetes Orca es verwendet, werden außerdem die offenen Terminals beendet und der Orca-Server in dieser Distribution gestoppt. Dateien in der Distribution bleiben unverändert.",
-          "hostKeepsWorkspaces_one": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. Der zugehörige {{count}} Arbeitsbereich bleibt in Orca — entfernte Dateien bleiben unberührt.",
-          "hostKeepsWorkspaces_other": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. Die zugehörigen {{count}} Arbeitsbereiche bleiben in Orca — entfernte Dateien bleiben unberührt.",
+          "hostKeepsWorkspaces_one": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. {{count}} zugehöriger Arbeitsbereich bleibt in Orca — die Dateien auf dem Host bleiben unberührt.",
+          "hostKeepsWorkspaces_other": "Entfernt {{host}} und dessen Zugangsdaten von diesem Computer. Die zugehörigen {{count}} Arbeitsbereiche bleiben in Orca — die Dateien auf dem Host bleiben unberührt.",
           "alsoRemoveWorkspaces_one": "Diesen Arbeitsbereich auch aus Orca entfernen",
           "alsoRemoveWorkspaces_other": "Diese {{count}} Arbeitsbereiche auch aus Orca entfernen",
           "automationsStop_one": "{{count}} Automatisierung wird nicht mehr ausgeführt.",
@@ -11195,7 +11185,7 @@
           "agentDashboard": {
             "title": "Agenten-Dashboard",
             "description": "Agenten über Worktrees hinweg auf einem Board oder in einem separaten Fenster verfolgen.",
-            "copy": "Fügt der linken Seitenleiste einen Eintrag „Agenten-Dashboard“ hinzu. Ermöglicht die Überwachung von Agenten, die Aufmerksamkeit benötigen, arbeiten oder fertig sind, optional auch von inaktiven Agenten.",
+            "copy": "Fügt der linken Seitenleiste einen Eintrag „Agenten-Dashboard“ hinzu. Ermöglicht die Überwachung von Agenten, die dich brauchen, arbeiten oder fertig sind, optional auch von inaktiven Agenten.",
             "toggleLabel": "Agenten-Dashboard umschalten",
             "modeLabel": "Öffnen als",
             "modeCopy": "Das Dashboard als Board im Fenster neben der Seitenleiste oder in einem separaten Fenster anzeigen.",
@@ -15222,16 +15212,16 @@
           "defaultBehaviorLabel": "Standardverhalten verwenden"
         },
         "PluginConsentDialog": {
-          "reconsent": "Seit der letzten Prüfung dieses Plugins haben sich Berechtigungen, die Vertrauensstufe des Hintergrundprozesses oder die enthaltenen Anweisungen geändert. Vor der Ausführung erneut prüfen.",
-          "instructionalWarning": "Dieses Plugin hat keinen Hintergrundprozess. Seine Anweisungen können bei der Nutzung durch Benutzer oder Agenten dennoch Aktionen auslösen. Vor der Aktivierung die folgenden Anweisungen und Befehle prüfen.",
+          "reconsent": "Seit deiner Genehmigung geändert",
+          "instructionalWarning": "Die Plugin-Befehle können in deinem Namen oder dem deiner Agenten handeln",
           "mcpServersWarning": "Gibt deinen Agenten seine MCP-Server, die Programme starten und in ihrem Namen handeln können",
-          "declarativeWarning": "Dieses Plugin stellt ausschließlich validierte Inhalte bereit. Es führt keinen Hintergrundprozess aus und erhält keinen Zugriff auf die Orca-API.",
+          "declarativeWarning": "Nur Inhalte. Es wird kein Code ausgeführt.",
           "enable": "Plugin aktivieren",
           "capability": {
-            "workspaceRead": "Namen, Branch und Terminal-Liste des fokussierten Worktrees lesen",
-            "notificationsShow": "Desktop-Benachrichtigungen mit dem Plugin-Namen anzeigen",
-            "storage": "Daten im eigenen Speicherordner des Plugins speichern",
-            "secrets": "Geheimnisse im eigenen verschlüsselten Tresor des Plugins speichern und lesen",
+            "workspaceRead": "Namen, Branches und Terminals von Arbeitsbereichen lesen",
+            "notificationsShow": "Desktop-Benachrichtigungen anzeigen",
+            "storage": "Eigene Daten speichern",
+            "secrets": "Eigene verschlüsselte Secrets speichern",
             "settingsOwn": "Die eigenen Einstellungen des Plugins lesen und ändern",
             "agentsRead": "Benachrichtigung bei Änderungen des Agent-Status",
             "terminalRun": "Befehle in deinen Terminals ausführen, auch über SSH",
@@ -15265,7 +15255,7 @@
           "title": "Entwicklung",
           "remove": "Entfernen",
           "pathLabel": "Ordnerpfad des Entwicklungs-Plugins",
-          "placeholder": "/Users/you/plugins/my-plugin oder C:\\Users\\you\\plugins\\my-plugin",
+          "placeholder": "Pfad zu einem Plugin-Ordner",
           "add": "Pfad hinzufügen",
           "dialogTitle": "Entwicklungsordner",
           "teamDisabled": "Entwicklungsordner sind vom Team ausgeschaltet.",
@@ -15276,14 +15266,14 @@
           "gitUrlRequired": "Eine Repository-URL eingeben.",
           "gitUrlInvalid": "Einen Repository-Link wie https://github.com/owner/repo, owner/repo oder eine SSH-URL verwenden.",
           "title": "Plugin installieren",
-          "description": "Bei der Installation wird das Plugin in Orca kopiert und seine Berechtigungen werden zur Prüfung angezeigt. Plugin-Code wird erst nach der Aktivierung ausgeführt.",
+          "description": "Bis zur Aktivierung wird nichts ausgeführt.",
           "source": "Installationsquelle",
           "localTab": "Lokaler Ordner",
           "gitTab": "Git-URL",
           "localLabel": "Plugin-Ordnerpfad",
-          "localPlaceholder": "/Users/you/plugins/my-plugin oder C:\\Users\\you\\plugins\\my-plugin",
-          "localHelp": "Vollständiger Pfad zu einem Ordner auf diesem Computer, der orca-plugin.json enthält. Der Pfad wird genau wie eingegeben verwendet.",
-          "gitLabel": "Repository-URL mit #ref",
+          "localPlaceholder": "Pfad zu einem Plugin-Ordner",
+          "localHelp": "Der Ordner mit orca-plugin.json",
+          "gitLabel": "Repository-URL",
           "gitPlaceholder": "https://github.com/acme/orca-notes",
           "gitHelp": "Einen Repository-, Release- oder Tag-Link einfügen. Ohne #tag oder #commit verwendet Orca den neuesten Versions-Tag.",
           "cancel": "Abbrechen",
@@ -15307,8 +15297,8 @@
           "worktree": "Nur in einem Arbeitsbereich"
         },
         "PluginMarketplaceBrowser": {
-          "loadFailed": "Marktplatz-Plugins konnten nicht geladen werden.",
-          "refreshFailed": "Marktplätze konnten nicht aktualisiert werden. Zwischengespeicherte Einträge bleiben verfügbar.",
+          "loadFailed": "Katalog-Plugins konnten nicht geladen werden.",
+          "refreshFailed": "Kataloge konnten nicht aktualisiert werden. Versuche es erneut.",
           "manageSources": "Quellen verwalten",
           "refreshing": "Wird aktualisiert…",
           "refresh": "Aktualisieren",
@@ -15329,24 +15319,24 @@
           "install": "Installieren"
         },
         "PluginMarketplaceSourceDialog": {
-          "addFailed": "Dieser Marktplatz konnte nicht hinzugefügt werden. Git-URL, Referenz und Git-Zugangsdaten prüfen.",
-          "refreshFailed": "Dieser Marktplatz konnte nicht aktualisiert werden. Sein letzter gültiger zwischengespeicherter Index ist weiterhin verfügbar.",
-          "removeFailed": "Dieser Marktplatz konnte nicht entfernt werden.",
-          "title": "Marktplatzquellen",
-          "description": "Marktplätze sind auf eine Referenz fixierte Git-Repositorys. Für private Repositorys verwendet Orca die vorhandenen Git-Zugangsdaten des Systems.",
+          "addFailed": "Dieser Katalog konnte nicht hinzugefügt werden. URL und Referenz prüfen.",
+          "refreshFailed": "Dieser Katalog konnte nicht aktualisiert werden. Versuche es erneut.",
+          "removeFailed": "Dieser Katalog konnte nicht entfernt werden.",
+          "title": "Katalogquellen",
+          "description": "Git-Repositorys, die Plugins auflisten",
           "urlLabel": "Git-URL",
-          "urlDescription": "Eine HTTPS- oder SSH-URL zu einem Repository verwenden, das orca-marketplace.json enthält.",
+          "urlDescription": "HTTPS oder SSH, mit einer orca-catalog.json",
           "urlPlaceholder": "https://git.example.com/team/plugins.git",
           "refLabel": "Git-Referenz",
-          "refDescription": "Einen Branch, Tag oder Commit auswählen. Jeder abgerufene Index wird mit einem genauen Commit erfasst.",
+          "refDescription": "Branch, Tag oder Commit",
           "adding": "Wird hinzugefügt…",
           "add": "Quelle hinzufügen",
-          "configured": "Konfigurierte Quellen",
-          "empty": "Keine Marktplatzquellen konfiguriert.",
+          "configured": "Quellen",
+          "empty": "Noch keine Quellen",
           "official": "Offiziell",
           "owner": "Eigentümer: {{value0}}",
           "pinnedCommit": "Fixiert auf {{value0}}",
-          "stale": "Aktualisierung fehlgeschlagen. Der letzte gültige zwischengespeicherte Index wird angezeigt.",
+          "stale": "Aktualisierung fehlgeschlagen. Möglicherweise veraltet.",
           "refreshLabel": "{{value0}} aktualisieren",
           "removeLabel": "{{value0}} entfernen",
           "done": "Abschließen"
@@ -15392,7 +15382,7 @@
           "viewLogs": "Protokolle anzeigen",
           "disableLabel": "{{value0}} deaktivieren",
           "enableLabel": "{{value0}} aktivieren",
-          "invalidPluginError": "Das Plugin-Manifest oder die installierten Dateien sind ungültig. Das Plugin korrigieren und anschließend aktualisieren.",
+          "invalidPluginError": "Die Dateien dieses Plugins sind ungültig. Korrigiere sie und lade die Plugins anschließend neu.",
           "syntaxFailed": "Hervorhebung gestoppt: Diese Grammatik ist fehlgeschlagen."
         },
         "PluginVmRecipeConsentPreview": {
@@ -15409,12 +15399,12 @@
           "incompatible": "Dieses Plugin erfordert eine andere Orca-Version.",
           "installUnsafePath": "Das Plugin enthält einen unsicheren Dateipfad oder symbolischen Link und wurde nicht installiert.",
           "installLimit": "Das Plugin überschreitet die von Orca vorgegebenen Grenzen für Installationsgröße oder Dateianzahl.",
-          "installGit": "Orca konnte die fixierte Git-Revision nicht abrufen. URL, #ref, Zugriffsrechte und die Git-Konfiguration des Systems prüfen.",
-          "invalidManifestMissing": "Im Stammordner des Plugins fehlt orca-plugin.json. Die Datei hinzufügen und anschließend die Plugins aktualisieren.",
-          "invalidManifest": "orca-plugin.json ist ungültig. Die Datei korrigieren und anschließend die Plugins aktualisieren.",
+          "installGit": "Diese Git-Revision konnte nicht abgerufen werden. URL, #ref und Zugriffsrechte prüfen.",
+          "invalidManifestMissing": "Im Stammordner des Plugins fehlt orca-plugin.json. Füge die Datei hinzu und lade die Plugins anschließend neu.",
+          "invalidManifest": "orca-plugin.json ist ungültig. Korrigiere die Datei und lade die Plugins anschließend neu.",
           "installedManifestUnloadable": "Diese Version kann in dieser Orca-Version nicht geladen werden. Aktualisieren oder neu installieren.",
-          "invalidArtifact": "Eine deklarierte Datei für einen Hintergrundprozess oder ein Panel fehlt oder ist unsicher. Die Plugin-Dateien korrigieren und anschließend aktualisieren.",
-          "consentChanged": "Das Plugin wurde während der Prüfung geändert. Diesen Dialog schließen und die aktualisierten Berechtigungen prüfen.",
+          "invalidArtifact": "Eine Datei für einen Hintergrundprozess oder ein Panel fehlt oder ist unsicher. Behebe das Problem und lade die Plugins anschließend neu.",
+          "consentChanged": "Dieses Plugin wurde während deiner Prüfung geändert. Prüfe es erneut.",
           "installGitMoved": "Das Repository hat sich geändert, nachdem Orca es geprüft hat. Erneut versuchen.",
           "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork \"id\" in orca-plugin.json so, dass sie nicht mit \"orca-\" beginnt, und setze \"publisher\" auf deinen eigenen Namen."
         },
@@ -16022,9 +16012,9 @@
           "behindCheckFailed": "Führt den Orca-Server aus; Orca konnte nicht prüfen, ob seine Version älter als die dieser App ist.",
           "runtimeNoexec": "Dieser Host erlaubt das Ausführen von Programmen aus ~/.orca-remote nicht. Deshalb kann Orca seinen Server dort nicht starten. Meist ist das Home-Verzeichnis mit noexec eingehängt. Die Administration des Hosts bitten, das Ausführen von Programmen dort zu erlauben, und anschließend erneut verbinden.",
           "setupContactLost": "Orca hat während der Einrichtung seines Servers den Kontakt zu diesem Host verloren. Auf dem Host wurde nichts gestoppt. Zum Fortsetzen erneut verbinden.",
-          "nodeDownloadBlocked": "Weder dieser Computer noch dieser Host konnten Node.js herunterladen, das der Orca-Server benötigt. Einen Node.js-Mirror verwenden oder das Netzwerk auf beiden Computern prüfen.",
+          "nodeDownloadBlocked": "Weder dieser Computer noch dieser Host konnten Node.js herunterladen, das der Orca-Server benötigt. Einen Node.js-Spiegelserver verwenden oder das Netzwerk auf beiden Computern prüfen.",
           "nodeDownloadBlockedNoMirror": "Weder dieser Computer noch dieser Host konnten Node.js herunterladen, das der Orca-Server benötigt. Netzwerk oder Proxy auf beiden Computern prüfen und anschließend erneut verbinden.",
-          "nodeDownloadBlockedMirrorTried": "Weder dieser Computer noch dieser Host konnten Node.js herunterladen, auch nicht über den Node.js-Download-Mirror. Die Mirror-Einstellung prüfen und anschließend erneut verbinden.",
+          "nodeDownloadBlockedMirrorTried": "Weder dieser Computer noch dieser Host konnten Node.js herunterladen, auch nicht über den Node.js-Spiegelserver. Die Spiegelserver-Einstellung prüfen und anschließend erneut verbinden.",
           "reassurance": "Läuft auf {{host}}, erreichbar über die eigene SSH-Verbindung. Code und Dateien bleiben an ihrem Ort. Nur die Liste der Projekte, Tabs und Terminals von Orca wird nach {{host}} verschoben.",
           "refusedBlockedReason": "Orca ist auf diesem Host noch nicht eingerichtet. {{reason}}",
           "refusedLeaveBehind": "Einige gespeicherte Elemente für diesen Host können nicht auf seinen Orca-Server verschoben werden: {{items}}. „Trotzdem verschieben“ verbindet den Host und behält diese Elemente auf diesem Computer.",
@@ -16452,11 +16442,11 @@
         },
         "PluginUpdateAllDialog": {
           "previewError": "Dieses Update konnte nicht gelesen werden",
-          "failed": "{{value0}} konnte nicht aktualisiert werden. Die anderen wurden aktualisiert.",
+          "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden. Die anderen wurden aktualisiert.",
           "cancel": "Abbrechen",
           "updateOne": "1 Plugin aktualisieren",
           "updateMany": "{{value0}} Plugins aktualisieren",
-          "failedAll": "{{value0}} konnte nicht aktualisiert werden. Es wurde nichts aktualisiert.",
+          "failedAll": "Das Update für {{value0}} konnte nicht durchgeführt werden. Es wurde nichts aktualisiert.",
           "close": "Schließen",
           "retry": "Erneut versuchen",
           "updated": "Aktualisiert",
@@ -16486,7 +16476,7 @@
         },
         "PluginUpdateReview": {
           "title": "Update für {{value0}} prüfen",
-          "approve": "Genehmigen & aktualisieren",
+          "approve": "Genehmigen und aktualisieren",
           "uncompared": "Orca konnte diese Version nicht mit der genehmigten vergleichen. Prüfe vor dem Update, worauf sie zugreifen kann.",
           "newInVersion": "Neu in dieser Version:",
           "titleMany": "{{value0}} Updates prüfen",
@@ -16611,7 +16601,7 @@
           "noOtherAccess": "Kein weiterer Zugriff",
           "replacesShortcut": "{{value0}} ({{value1}}) ersetzt dein Tastenkürzel für {{value2}}.",
           "updatesKeepApproval": "Updates fragen nur bei neuem Zugriff erneut",
-          "editsFileTypes": "Öffnet und bearbeitet {{value0}}-Dateien in Orca. Es kann die geöffneten Dateien lesen.",
+          "editsFileTypes": "Öffnet und bearbeitet Dateien ({{value0}}) in Orca. Es kann die geöffneten Dateien lesen.",
           "install": "Installieren und aktivieren",
           "keepOff": "Ausgeschaltet lassen",
           "replacesAction": "{{value0}} wird anstelle von Orcas {{value1}} ausgeführt. Du kannst das auf der Plugin-Seite wieder umstellen.",
@@ -16621,10 +16611,10 @@
             "terminals": "Terminals",
             "automations": "Automatisierungen",
             "history": "Verlauf",
-            "appearance": "Erscheinungsbild",
+            "appearance": "Darstellung",
             "notifications": "Benachrichtigungen",
             "ownData": "Eigene Daten",
-            "files": "{{value0}} Dateien"
+            "files": "Dateien ({{value0}})"
           },
           "fullAccessTitle": "Vollzugriff, wie bei jeder installierten App",
           "fullAccessSummary": "Führt eigenen Code aus. Kann deine Dateien lesen, gespeicherte Anmeldungen, SSH-Schlüssel und das Netzwerk nutzen, andere Programme ausführen und Orca einschließlich deiner Terminals und Agenten steuern. Updates können den Code ändern.",
@@ -16728,7 +16718,7 @@
           "approveAll": "Alle genehmigen und aktualisieren",
           "approveOne": "Genehmigen und aktualisieren",
           "details": "Details",
-          "failed": "{{value0}} konnte nicht aktualisiert werden",
+          "failed": "Das Update für {{value0}} konnte nicht durchgeführt werden",
           "morePlugins": "und {{value0}} weitere Plugins",
           "uncompared": "Orca konnte es nicht mit der genehmigten Version vergleichen.",
           "held": "{{value0}} hat sich nach deiner Prüfung geändert und wartet daher in Einstellungen → Plugins auf deine Prüfung."
@@ -16827,7 +16817,7 @@
         },
         "PluginSettingsOverview": {
           "offTitle": "Plugins sind deaktiviert",
-          "offAutomations": "Von Plugins erstellte Automatisierungen werden pausiert und bleiben auch nach dem erneuten Aktivieren der Plugins pausiert."
+          "offAutomations": "Von Plugins erstellte Automatisierungen sind pausiert und bleiben auch nach dem erneuten Aktivieren der Plugins pausiert."
         },
         "pluginContributions": {
           "dark": "Dunkel",
@@ -16886,7 +16876,7 @@
           "cantLoad": "Kann nicht geladen werden",
           "off": "Aus",
           "running": "Läuft",
-          "on": "An",
+          "on": "Ein",
           "blocked": "Blockiert"
         },
         "PluginContributionActionNewFile": {
@@ -17359,7 +17349,7 @@
             "aee92f8684": "Generieren",
             "b355e740b2": "Generierung der Details für {{value0}} stoppen",
             "e1970d327d": "{{value0}} erstellen",
-            "f4c766f1ca": "Den Agenten und die Befehlsvorlage für diesen Lauf auswählen.",
+            "f4c766f1ca": "Den Agenten und die Befehlsvorlage für diese Ausführung auswählen.",
             "1a6a6e0bc5": "Details des gehosteten Reviews generieren",
             "6b122529d4": "Commit-Nachricht generieren",
             "e48caaf0dd": "Ein KI-Agent für die Konflikte wurde gestartet.",
@@ -17583,7 +17573,7 @@
             "operationAbortConfirm": "Zum Abbrechen erneut auswählen",
             "operationRunChangedTitle": "Nichts wurde abgebrochen",
             "operationRunChangedDescription": "Der Vorgang hat sich geändert, nachdem „Abbrechen“ gewählt wurde. Prüfe den aktuellen Stand und versuche es erneut.",
-            "operationRunUnknown": "Es ist nicht erkennbar, welcher Lauf angehalten ist, daher ist „Abbrechen“ hier deaktiviert. Aktualisiere die Quellcodeverwaltung oder brich ihn im Terminal ab.",
+            "operationRunUnknown": "Es ist nicht erkennbar, welcher Vorgang angehalten ist, daher kannst du ihn hier nicht abbrechen. Aktualisiere die Quellcodeverwaltung oder brich den Vorgang im Terminal ab.",
             "generateCommitFailed": "Commit-Nachricht konnte nicht generiert werden",
             "loadCommitsFailed": "Commits konnten nicht geladen werden",
             "pullAutostashConflict": "Pull abgeschlossen. Deine nicht committeten Änderungen konnten nicht sauber wieder angewendet werden; sie sind im Stash gespeichert."
@@ -18314,7 +18304,6 @@
             "agentSessionQueued": "{{value0}}-Sitzung eingereiht",
             "sessionHistory": "Verlauf der Agentensitzungen",
             "agents": "Agenten",
-            "resumePastSessions": "Frühere Sitzungen fortsetzen",
             "refreshSessionHistory": "Sitzungsverlauf aktualisieren",
             "searchSessions": "Sitzungen suchen",
             "clearSearch": "Suche leeren",
@@ -18382,11 +18371,6 @@
             "daysAgo": "vor {{value0}} T.",
             "monthsAgo": "vor {{value0}} Mon.",
             "yearsAgo": "vor {{value0}} J.",
-            "userRole": "Du",
-            "agentRole": "Agent",
-            "toolRole": "Werkzeug",
-            "systemRole": "System",
-            "sessionRole": "Sitzung",
             "worktree": "Worktree",
             "prompt": "Prompt",
             "firstPrompt": "Erster Prompt",
@@ -18411,7 +18395,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Keine Unterhaltungsvorschau verfügbar",
-            "recoverableBadge": "Nicht gespeichert",
             "dragToResume": "Zum Fortsetzen in einem neuen Tab ziehen",
             "resumeInNewTab": "In neuem Tab fortsetzen",
             "toggleSessionDetails": "Sitzungsdetails {{value0}}",
@@ -18422,7 +18405,6 @@
             "revealArtifactsFolder": "Artefaktordner im Dateimanager anzeigen",
             "copySessionId": "Sitzungs-ID kopieren",
             "copyLogPath": "Protokollpfad kopieren",
-            "messageCount": "{{value0}} Nachr.",
             "hideDetails": "Details ausblenden",
             "showDetails": "Details anzeigen",
             "moreSessionActions": "Weitere Sitzungsaktionen",
@@ -18434,8 +18416,6 @@
             "sessionRole": "Sitzung",
             "jumpToOriginalPane": "Zum ursprünglichen Bereich wechseln",
             "jumpToWorktree": "Zum Worktree wechseln",
-            "subagentCountSingular": "1 Unteragent",
-            "subagentCountPlural": "{{value0}} Unteragenten",
             "delete": "Löschen",
             "deleteReasonNonLocalHost": "Nur Sitzungen auf diesem Gerät können gelöscht werden.",
             "deleteReasonHostUpdateRequired": "{{value0}} aktualisieren, um dessen Sitzungen von hier aus zu löschen.",
@@ -18496,7 +18476,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Unteragenten ({{value0}})",
-            "messageCount": "{{value0}} Nachr.",
             "viewLog": "Protokoll anzeigen"
           },
           "aiVaultSessionLogOpen": {
@@ -24469,7 +24448,7 @@
         "stopped": "{{distro}} ist gestoppt",
         "start": "Starten",
         "connecting": "Verbindung mit {{distro}} wird hergestellt…",
-        "startFailed": "{{distro}} konnte nicht gestartet werden. In den Einstellungen unter Entfernte Orca-Server prüfen.",
+        "startFailed": "{{distro}} konnte nicht gestartet werden. Prüfe dies unter Einstellungen → Remote-Hosts → Entfernte Orca-Server.",
         "unverifiable": "Orca konnte nicht prüfen, ob {{distro}} läuft",
         "startToSend": "Starte {{distro}}, um zu senden.",
         "startToLoad": "{{distro}} starten, um zu laden",
@@ -25059,7 +25038,10 @@
           "calendar": {
             "starting_soon": "Meeting beginnt bald"
           },
-          "other": "Ereignis"
+          "other": "Ereignis",
+          "lark": {
+            "message": "Nachricht"
+          }
         },
         "afterThirtyDays": "Nach 30 Tagen",
         "cancel": "Abbrechen",
@@ -25081,7 +25063,8 @@
         "until": "Bis {{time}}",
         "updatedAutomation": "Automatisierung aktualisiert",
         "waiting": "Wartet",
-        "waitsFor": "Wartet auf"
+        "waitsFor": "Wartet auf",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "Wird auch in deine DM mit {{bot}} gepostet",
@@ -25242,7 +25225,7 @@
         "clear": "Entfernen",
         "endedNoDetails": "Keine Fehlerdetails verfügbar.",
         "endedSavingNoChat": "Wird noch gespeichert. Versuche es gleich erneut.",
-        "endedFinishedNoChat": "Lauf beendet; kein Chat da.",
+        "endedFinishedNoChat": "Ausführung beendet. Kein Chat verfügbar.",
         "showMore": "Mehr anzeigen",
         "showLess": "Weniger anzeigen",
         "stop": "Stoppen",
@@ -25264,7 +25247,7 @@
         "workerCount_one": "{{count}} Worker",
         "workerCount_other": "{{count}} Worker",
         "failedCount": "{{count}} fehlgeschlagen",
-        "needsYouCount": "{{count}} mit Rückfrage",
+        "needsYouCount": "Braucht dich: {{count}}",
         "newQuestions_one": "{{count}} neue Worker-Frage wartet auf dich",
         "newQuestions_other": "{{count}} neue Worker-Fragen warten auf dich",
         "waitingOnYouName": "{{name}} · Wartet auf dich",
@@ -26471,7 +26454,7 @@
           "keepIgnoredFiles": "Arbeitsbereiche mit ignorierten Dateien behalten",
           "keepIgnoredFilesDescription": "Schützt abgeschlossene Bot-Arbeitsbereiche, node_modules und Build-Ausgaben nicht. Gelöschte .env- und lokale Konfigurationsdateien lassen sich nicht wiederherstellen.",
           "alwaysKeptLabel": "Immer behalten",
-          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen, nicht gepushte Commits."
+          "alwaysKeptList": "Angeheftete Arbeitsbereiche, laufende Agenten oder Terminals, ungespeicherte Editor-Änderungen, nicht committete Änderungen und nicht gepushte Commits (Bot-Arbeitsbereiche auf einem benannten Branch behalten ihren Branch)."
         },
         "activity": {
           "loadFailed": "Aktivität konnte nicht geladen werden: {{error}}",
@@ -26859,8 +26842,8 @@
       "agentOptional": "Agent [optional]",
       "createDescription": "Projekt und Namen des Arbeitsbereichs auswählen. Optional einen Agenten zum Starten auswählen.",
       "directSetup": {
-        "run": "Run setup",
-        "skip": "Skip setup",
+        "run": "Einrichtung ausführen",
+        "skip": "Einrichtung überspringen",
         "description": "Auswählen, ob die Einrichtung vor dem Erstellen dieses Arbeitsbereichs ausgeführt werden soll.",
         "cancel": "Abbrechen",
         "retry": "Erneut versuchen",
@@ -26935,7 +26918,7 @@
       "removeTitle": "Heruntergeladene Laufzeitumgebung für {{agent}} von {{host}} entfernen?",
       "removing": "Wird entfernt…",
       "retry": "Installation erneut versuchen",
-      "thisComputer": "dieser Computer",
+      "thisComputer": "diesem Computer",
       "unavailable": "{{agent}} ist auf diesem Host nicht verfügbar.",
       "update": "Aktualisieren",
       "verifying": "Wird überprüft…",
@@ -27075,7 +27058,7 @@
       "appRail": {
         "activity": {
           "title": "Sehen, wann Agenten dich brauchen",
-          "body": "Fragen, abgeschlossene Läufe und Bot-Anfragen landen in einem Posteingang. Ein blauer Punkt bedeutet, dass etwas wartet."
+          "body": "Fragen, abgeschlossene Ausführungen und Bot-Anfragen landen in einem Posteingang. Ein blauer Punkt bedeutet, dass etwas wartet."
         },
         "pages": {
           "title": "Jede Seite nur einen Klick entfernt",
@@ -27279,7 +27262,7 @@
       "description": "Das Dashboard konnte nicht vollständig dargestellt werden. Erneut versuchen, um es neu aufzubauen, oder erneut öffnen."
     },
     "bucket": {
-      "attention": "Aktion erforderlich",
+      "attention": "Braucht dich",
       "working": "In Arbeit",
       "idle": "Inaktiv",
       "empty": "Keine",
@@ -27998,7 +27981,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Weitere Treffer laden",
-      "indexedHistory": "Indexierter Verlauf",
       "hostsSkipped": "Nicht durchsucht: {{value0}}",
       "sortRelevance": "Relevanteste",
       "sortNewest": "Neueste",
@@ -28096,6 +28078,8 @@
   "aiVault": {
     "antigravityReferenceDescription": "Setzt die Unterhaltung in einer neuen Antigravity-CLI-Unterhaltung mit diesem Transkript als Referenz fort.",
     "searchHitSourceHost": "Auf {{value0}} gefunden",
+    "messageCount_one": "{{count}} Nachricht",
+    "messageCount_other": "{{count}} Nachrichten",
     "antigravityIdeToCli": "IDE → CLI",
     "antigravity2ToCli": "2.0 → CLI",
     "continueInCli": "In CLI fortsetzen",
@@ -28753,6 +28737,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Du hast nur ein {{agent}}-Konto gespeichert, daher gibt es keines zum Wechseln.",
+      "noOtherCodexAccount": "Das Kontingent von {{agent}} ist erschöpft und es gibt kein anderes gespeichertes {{agent}}-Konto zum Wechseln. Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel, nicht „Systemstandard“.",
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
@@ -28766,7 +28751,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Automatischer Kontowechsel konnte nicht gespeichert werden",
-      "title": "Konten automatisch wechseln"
+      "title": "Konten automatisch wechseln",
+      "codexSystemDefaultNote": "Der automatische Wechsel nutzt nur in Orca gespeicherte Konten als Ziel."
     },
     "pause": {
       "pause": "Konto für den automatischen Wechsel pausieren",
@@ -28919,7 +28905,7 @@
       "hostUnsupported": "Genehmigt. Aktualisiere Orca auf dem Host des Arbeitsbereichs, um die Einrichtung für einen bestehenden Arbeitsbereich auszuführen.",
       "reviewAction": "Einrichtung prüfen",
       "branchDiffersTitle": "Der Branch dieses Arbeitsbereichs hat andere Einrichtungsbefehle",
-      "branchDiffersBody": "Der Arbeitsbereich wurde erstellt, aber die Einrichtung wurde übersprungen: Die Befehle in <code>orca.yaml</code> unterscheiden sich von den genehmigten Befehlen. Führe die neuen Befehle nur für diesen Arbeitsbereich aus und nur, wenn du <repo/> vertraust.",
+      "branchDiffersBody": "Der Arbeitsbereich wurde erstellt, aber die Einrichtung wurde übersprungen: Die Befehle in der <code>orca.yaml</code> seines Branches unterscheiden sich von den genehmigten Befehlen. Führe die neuen Befehle für diesen Arbeitsbereich nur aus, wenn du <repo/> vertraust.",
       "branchSetupScript": "Einrichtungsskript des Branches",
       "runOnce": "Einmal ausführen",
       "alwaysTrust": "Immer vertrauen",
@@ -28952,12 +28938,12 @@
       "batchTitle": "{{count}} Arbeitsbereiche löschen?",
       "allVerb": "Alle löschen",
       "singleTitle": "{{name}} löschen?",
-      "forceExplanation": "Git konnte nicht löschen, da noch nicht committete Änderungen vorliegen.",
+      "forceExplanation": "Git konnte den Arbeitsbereich nicht löschen, da er nicht committete Änderungen enthält.",
       "errorDetails": "Details",
       "changesIncomplete": "Einige Änderungen konnten nicht vollständig geprüft werden.",
       "detachingChildren": "Untergeordnete Arbeitsbereiche werden gelöst…",
       "nestedChildrenCannotBeKept": "Ordner untergeordneter Arbeitsbereiche innerhalb dieses Arbeitsbereichs müssen nach außen verschoben werden, bevor sie behalten werden können.",
-      "childrenChangedClearPreserve": "Untergeordnete Arbeitsbereiche haben sich geändert. Entferne diese Option, um das Löschen zu prüfen.",
+      "childrenChangedClearPreserve": "Untergeordnete Arbeitsbereiche haben sich geändert. Deaktiviere diese Option, um das Löschen zu prüfen.",
       "workspacesToReview": "Zu prüfende Arbeitsbereiche",
       "showDetails": "Details anzeigen",
       "workspaceCount_one": "{{count}} Arbeitsbereich",
@@ -28993,7 +28979,7 @@
     },
     "archiveTrust": {
       "deletedApproveTitle": "Archivierungsskript aus {{repo}} genehmigen?",
-      "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt werden kann, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
+      "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt wird, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
       "inspectionFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar und orca.yaml gültig ist. Versuche es dann erneut.",
       "saveFailed": "Die Genehmigung für orca.yaml konnte nicht gespeichert werden.",
@@ -30089,8 +30075,8 @@
       "debugger": "Auf das Debugger-Backend der Seite zugreifen",
       "screenCapture": "Bildschirminhalte erfassen",
       "email": "E-Mail-Adresse einsehen",
-      "allSites": "Alle Daten auf allen Websites lesen und ändern",
-      "someSites": "Daten auf {{hosts}} lesen und ändern",
+      "allSites": "Alle deine Daten auf allen Websites lesen und ändern",
+      "someSites": "Deine Daten auf {{hosts}} lesen und ändern",
       "manyOtherSites_one": "Deine Daten auf {{hosts}} und {{count}} weiteren Website lesen und ändern",
       "manyOtherSites_other": "Deine Daten auf {{hosts}} und {{count}} weiteren Websites lesen und ändern"
     },
@@ -30359,7 +30345,7 @@
     "repairChoice": {
       "sectionStartsEmpty": "{{section}}: Es gibt keine lesbare Sicherungskopie, daher startet dieser Abschnitt leer.",
       "sectionKeptCurrent": "{{section}}: Deine aktuellen Ausführungen bleiben erhalten",
-      "sectionRestored": "{{section}}: aus der {{time}} gespeicherten Sicherungskopie wiederhergestellt.",
+      "sectionRestored": "{{section}}: aus der am {{time}} gespeicherten Sicherungskopie wiederhergestellt.",
       "projectsForgotten": "Orca vergisst die Projekte und ihre Arbeitsbereichsdetails. Dateien auf dem Datenträger bleiben unverändert.",
       "newerProjectsRemoved": "Projekte, die nach dieser Sicherungskopie hinzugefügt wurden, werden zusammen mit ihren Arbeitsbereichsdetails aus Orca entfernt. Dateien auf dem Datenträger bleiben unverändert.",
       "repairButton": "Reparieren und neu starten",
@@ -30943,7 +30929,11 @@
         "slackWorkspace_one": "einem Slack-Workspace",
         "slackWorkspace_other": "{{count}} Slack-Workspaces",
         "linearWorkspace_one": "einem Linear-Arbeitsbereich",
-        "linearWorkspace_other": "{{count}} Linear-Arbeitsbereichen"
+        "linearWorkspace_other": "{{count}} Linear-Arbeitsbereichen",
+        "larkGroup_one": "einer Feishu / Lark-Gruppe",
+        "larkApp_one": "einer Feishu / Lark-App",
+        "larkGroup_other": "{{count}} Feishu / Lark-Gruppen",
+        "larkApp_other": "{{count}} Feishu / Lark-Apps"
       },
       "newDraft": "Richte eine Automatisierung ein, die ausgeführt wird, wenn ",
       "addDraft": "Ändere die Automatisierung „{{name}}“ so, dass sie auch ausgeführt wird, wenn ",
@@ -30952,11 +30942,11 @@
       "except": "außer von {{people}}",
       "project": "im Projekt {{projects}}"
     },
-    "wontFire": "Wird nicht ausgeführt: benötigt den Connector {{connectors}}",
-    "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Connector {{connectors}}",
+    "wontFire": "Wird nicht ausgeführt: benötigt den Konnektor {{connectors}}",
+    "eventsWontFire": "Läuft nur nach Zeitplan: benötigt den Konnektor {{connectors}}",
     "webhooksOff": "Wird nicht ausgeführt: Orca Cloud unterstützt noch keine Webhooks",
     "webhooksOffScheduled": "Läuft nur nach Zeitplan: Orca Cloud unterstützt noch keine Webhooks",
-    "openConnectors": "Connectors öffnen",
+    "openConnectors": "Konnektoren öffnen",
     "hostUnreachable": "{{host}} konnte nicht erreicht werden. Erneut versuchen, sobald der Host wieder verfügbar ist.",
     "once": "Einmalig",
     "externalManagers": {
@@ -31434,6 +31424,7 @@
       "hideBotWorkspaces": "Arbeitsbereiche von Bots ausblenden",
       "hideBotWorkspacesAria": "Vom Bot erstellte oder übernommene Arbeitsbereiche ausschließlich unter dem Bot auflisten",
       "madeBy": "Erstellt von {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Ins Projekt verschieben",
       "heading": "Arbeitsbereiche · {{total}}"
     },
@@ -32307,7 +32298,7 @@
       "hideSleepingWorkersAria": "Worker-Arbeitsbereiche eines Bots ausblenden, in denen nichts läuft",
       "hideShared": "Geteilte Agenten ausblenden",
       "hideSleepingBots": "Ruhende Bots ausblenden",
-      "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, auf dich wartet oder ungelesen ist",
+      "hideSleepingBotsAria": "Bots ausblenden, bei denen nichts läuft, die dich nicht brauchen und die keine ungelesenen Einträge haben",
       "noneMatch": "Keine Bots entsprechen diesen Filtern.",
       "hidePoppedOut": "Ausgelagerte Bots ausblenden"
     },
@@ -33027,7 +33018,7 @@
       "delete": "Chat löschen",
       "open": "Öffnen",
       "actions": "Chat-Aktionen",
-      "needsYouCount": "{{count}} mit Rückfrage",
+      "needsYouCount": "Braucht dich: {{count}}",
       "older": "{{count}} ältere anzeigen",
       "moreMatches_one": "{{count}} weiterer Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
       "moreMatches_other": "{{count}} weitere Treffer. Gib einen längeren Teil des Namens ein, um die Suche einzugrenzen.",
@@ -33127,7 +33118,7 @@
       "emptySkip": "Überspringen",
       "expand": "Bots ausklappen",
       "collapse": "Bots einklappen",
-      "summary": "{{action}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
+      "summary": "{{action}}, Bots insgesamt: {{total}}, Braucht dich: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
       "new": "Neuer Bot oder neue Gruppe",
       "expandAll": "Alle Bots ausklappen",
       "collapseAll": "Alle Bots einklappen",
@@ -33423,7 +33414,8 @@
         "linearIssueMoved": "Wenn ein Linear-Issue verschoben wird",
         "webhookCall": "Wenn der Webhook aufgerufen wird",
         "gmailNewEmail": "Bei einer neuen E-Mail",
-        "calendarStartingSoon": "Bevor ein Meeting beginnt"
+        "calendarStartingSoon": "Bevor ein Meeting beginnt",
+        "larkMessage": "Bei einer Feishu / Lark-Nachricht"
       },
       "google": {
         "minutesBefore": "{{count}} Min. vorher",
@@ -34916,7 +34908,7 @@
       "discardTitleMany": "{{count}} Einladungen verwerfen?",
       "removeAccess": {
         "title": "Zugriff von {{name}} entfernen?",
-        "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die verbundenen Geräte werden getrennt. Der zugehörige Arbeitsbereich auf deinem Computer wird einschließlich der Terminals geschlossen, und für diese Person erstellte Automatisierungen werden pausiert. Die Chats bleiben erhalten.",
+        "body": "{{firstName}} verliert den Zugriff auf {{agent}} und die Geräte dieser Person werden davon getrennt. Der Arbeitsbereich dieser Person auf deinem Computer wird einschließlich seiner Terminals geschlossen, und für sie erstellte Automatisierungen werden pausiert. Die Chats dieser Person bleiben erhalten.",
         "confirm": "Zugriff entfernen"
       },
       "addPlaceholderOrca": "E-Mail oder Orca-Konto",
@@ -35181,7 +35173,7 @@
         "tryItDm": "Direktnachricht an {{name}}",
         "tryItGroup": "oder in einer Gruppe erwähnen, in der {{name}} Mitglied ist",
         "doneNote": "Derzeit kannst nur du {{name}} etwas fragen. Füge unter „Konnektoren“ jederzeit weitere Personen hinzu.",
-        "hostAwakeLocal": "{{name}} lauscht, solange {{host}} aktiv ist. Zugangsdaten bleiben verschlüsselt auf diesem Computer.",
+        "hostAwakeLocal": "{{name}} lauscht, solange auf {{host}} kein Ruhezustand aktiv ist. Zugangsdaten bleiben verschlüsselt auf diesem Computer.",
         "hostAwakeServer": "{{name}} lauscht, solange {{host}} läuft. Zugangsdaten bleiben verschlüsselt auf {{host}}.",
         "openService": "In {{service}} öffnen",
         "signedInInOrg": "{{owner}} in {{org}}",
@@ -35228,7 +35220,7 @@
         "pairingPrompt": "Sende diese Nachricht als Direktnachricht an {{name}} in {{service}}, damit Orca weiß, dass dir die App gehört.",
         "updateStorageNote": "Auf {{host}} gespeichert. Wird niemals an Orca Cloud gesendet.",
         "saveAndReconnect": "Speichern & neu verbinden",
-        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> und füge dann das neue <strong>App Secret</strong> unten ein. Um eine andere App zu verwenden, entferne diesen Connector und richte ihn erneut ein."
+        "updateSecretTail": "→ <strong>Credentials & Basic Info</strong> und füge dann das neue <strong>App Secret</strong> unten ein. Um eine andere App zu verwenden, entferne diesen Konnektor und richte ihn erneut ein."
       },
       "manualFinish": {
         "title": "In {{service}} abschließen",
@@ -35366,14 +35358,14 @@
       "automation": "Nachrichten-Automation",
       "send": "Orca erlauben, Antworten über Nachrichten zu senden.",
       "allow": "Nachrichten erlauben",
-      "restartHint": "Wenn du Orca bereits erlaubt hast, starte es neu, um die Änderung zu übernehmen.",
+      "restartHint": "Wenn du Orca den Zugriff bereits erlaubt hast, starte es neu, um die Änderung zu übernehmen.",
       "restart": "Orca neu starten",
       "unsure": "Öffne Nachrichten und melde dich mit einer verifizierten iMessage-E-Mail-Adresse an.",
       "pick": "iMessage-Adresse auswählen",
       "owner": "Deine iMessage-Telefonnummer oder E-Mail-Adresse",
       "risk": "Die Automatisierung kann dieses Konto gefährden. Zugelassene Nachrichten können deinen Modellanbieter erreichen.",
       "details": "Berechtigungen und Einschränkungen",
-      "limits": "Der Festplattenvollzugriff umfasst auch andere Dateien. Die Nachrichten-Automation kann in deinem Namen senden. Orca speichert das Chatprotokoll und verfolgt Nachrichten-IDs sieben Tage lang. Es wird nur Text in einer einzelnen Direktnachricht unterstützt.",
+      "limits": "Der Festplattenvollzugriff umfasst auch andere Dateien. Die Nachrichten-Automation kann in deinem Namen senden. Orca speichert das Chatprotokoll und verfolgt Nachrichten-IDs sieben Tage lang. Es wird nur Text in einer einzigen Direktunterhaltung unterstützt.",
       "done": "{{name}} ist in iMessage",
       "title": "iMessage verbinden",
       "access": "Zugriff auf Nachrichten erlauben",
@@ -35393,7 +35385,7 @@
       "expired": "Dieser Code ist nicht mehr gültig.",
       "ready": "Schreibe {{login}} von {{owner}}.",
       "try": "Schreibe dir selbst unter {{login}}. Probiere „Wie lief der Build?“",
-      "awake": "Verhindere den Ruhezustand auf {{host}}, während diese Anmeldung aktiv ist.",
+      "awake": "Verhindere den Ruhezustand auf {{host}} und halte diese Anmeldung aktiv.",
       "error": "Nachrichten konnte auf diesem Mac nicht verifiziert werden. Öffne Nachrichten und versuche es erneut.",
       "disconnect": "Trennen",
       "finish": "Fertig",
@@ -35539,7 +35531,7 @@
       "changeElevatedAutomationDetail": "Diese Automatisierung führt ihren Agenten mit zusätzlichen, von dir gewählten Einstellungen aus (Argumenten, einem Berechtigungsmodus oder einem Vorprüfungsbefehl). Das Plugin würde Folgendes ändern: {{fields}}.",
       "newPrompt": "Neuer Prompt: „{{prompt}}“",
       "unknownProject": "einem unbekannten Projekt",
-      "automationNewWorkspaces": "Automatisierung {{id}}: bei jedem Lauf in einem neuen Arbeitsbereich von {{project}}, nach Zeitplan {{schedule}}.",
+      "automationNewWorkspaces": "Automatisierung {{id}}: bei jeder Ausführung in einem neuen Arbeitsbereich von {{project}}, nach Zeitplan {{schedule}}.",
       "automationInWorkspace": "Automatisierung {{id}}: in {{project}} / {{workspace}}, nach Zeitplan {{schedule}}.",
       "field": {
         "enabled": "Aktiviert",
@@ -35714,7 +35706,7 @@
   },
   "checks": {
     "gitlabAllowedFailure": "Fehlschlag erlaubt",
-    "rerunUnsuccessful": "Erneute Ausführung nicht erfolgreich"
+    "rerunUnsuccessful": "Erfolglose erneut ausführen"
   },
   "speechModelUpdate": {
     "update": "Aktualisieren",
@@ -36053,15 +36045,15 @@
       "stillDeleting": "Alte Chats werden noch gelöscht",
       "takingLonger": "Dies dauert länger als erwartet und läuft im Hintergrund weiter.",
       "noneDeleted": "Keine alten Chats wurden gelöscht",
-      "notChecked": "Einige deiner Arbeitsbereich-Ordner konnten gerade nicht geprüft werden, daher wurde noch nichts gelöscht.",
+      "notChecked": "Einige deiner Arbeitsbereichsordner konnten gerade nicht geprüft werden, daher wurde noch nichts gelöscht.",
       "left_one": "{{count, number}} Chat wurde diesmal nicht gelöscht.",
       "left_other": "{{count, number}} Chats wurden diesmal nicht gelöscht.",
       "reclaimed": "Etwa {{size}} werden im Hintergrund freigegeben.",
       "deleted_one": "{{count, number}} alter Chat gelöscht",
       "deleted_other": "{{count, number}} alte Chats gelöscht",
       "confirmTitle": "{{size}} freigeben?",
-      "confirmDescription_one": "Löscht {{count, number}} Chat aus Arbeitsbereichen, die du bereits gelöscht hast. Orca löscht diese ab sofort auch automatisch (deaktivierbar unter <settingsLink>Einstellungen > Agenten</settingsLink>). Chats in deinen aktuellen Arbeitsbereichen bleiben erhalten.",
-      "confirmDescription_other": "Löscht {{count, number}} Chats aus Arbeitsbereichen, die du bereits gelöscht hast. Orca löscht diese ab sofort auch automatisch (deaktivierbar unter <settingsLink>Einstellungen > Agenten</settingsLink>). Chats in deinen aktuellen Arbeitsbereichen bleiben erhalten.",
+      "confirmDescription_one": "Löscht {{count, number}} Chat aus Arbeitsbereichen, die du bereits gelöscht hast. Orca löscht solche Chats ab sofort auch automatisch (deaktivierbar unter <settingsLink>Einstellungen > Agenten</settingsLink>). Chats in deinen aktuellen Arbeitsbereichen bleiben erhalten.",
+      "confirmDescription_other": "Löscht {{count, number}} Chats aus Arbeitsbereichen, die du bereits gelöscht hast. Orca löscht solche Chats ab sofort auch automatisch (deaktivierbar unter <settingsLink>Einstellungen > Agenten</settingsLink>). Chats in deinen aktuellen Arbeitsbereichen bleiben erhalten.",
       "freeUpSpace": "Speicherplatz freigeben",
       "deletedWorkspacesTitle": "Du hast etwa {{size}} an Chats aus gelöschten Arbeitsbereichen",
       "deletedWorkspacesDescription": "Gib Speicherplatz frei, indem du sie entfernst."
@@ -36261,13 +36253,13 @@
       "enabledTitle": "Automatische Bereinigung ist aktiviert",
       "continues": "Orca löscht weiterhin Arbeitsbereiche, die deinen Bereinigungsregeln entsprechen.",
       "failedTitle": "Bereinigung konnte nicht abgeschlossen werden",
-      "failedDescription": "Deine Regeln sind aktiv und der nächste Durchlauf versucht es erneut.",
+      "failedDescription": "Deine Regeln sind aktiv und bei der nächsten Ausführung wird es erneut versucht.",
       "kept_one": "{{count}} wurde nicht gelöscht, da er geändert wurde oder verwendet wird. {{continues}}",
       "kept_other": "{{count}} wurden nicht gelöscht, da sie geändert wurden oder verwendet werden. {{continues}}",
       "noDeletions": "Keine Arbeitsbereiche wurden gelöscht",
       "notSavedDescription": "Es wurde nichts gelöscht und deine Regeln wurden nicht geändert.",
       "notSavedTitle": "Automatische Bereinigung konnte nicht aktiviert werden",
-      "partialError": "{{summary}}. Deine Regeln sind aktiv und der nächste Durchlauf versucht es mit dem Rest erneut.",
+      "partialError": "{{summary}}. Deine Regeln sind aktiv und bei der nächsten Ausführung versucht Orca, den Rest zu erledigen.",
       "unknownDescription": "Prüfe unter „Einstellungen > Arbeitsbereiche und Eingabe > Bereinigung von Arbeitsbereichen“, was gelöscht wurde.",
       "unknownTitle": "Bereinigung läuft möglicherweise noch"
     }

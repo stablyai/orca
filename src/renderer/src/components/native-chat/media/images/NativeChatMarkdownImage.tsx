@@ -40,6 +40,7 @@ import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from './native
 import { resolveNativeChatFileLink } from '../../links/actions/native-chat-file-link'
 import { useNativeChatFileLinkClick } from '../../links/actions/use-native-chat-file-link-click'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
+import { useFirstLoadScrollHold } from './use-first-load-scroll-hold'
 import { useNativeChatMediaHref } from './use-native-chat-media-href'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
@@ -232,6 +233,7 @@ function NativeChatMarkdownImagePreview({
   }, [forget, reservationKey])
   const canHold = Boolean(reservation) || Boolean(footprint && localSrc)
   const held = canHold && !released && loadedDisplaySrc === null
+  useFirstLoadScrollHold(triggerRef, held && !footprint)
   const onFileLinkClick = useNativeChatFileLinkClick(fileLinkContext)
   // The image's own name, when it has one; a failure in the image set names it.
   const name = alt?.trim() || (target ? basename(target.absolutePath) : '') || undefined

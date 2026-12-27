@@ -9712,7 +9712,10 @@
       "githubFallback": "GitHub 이벤트가 발생할 때",
       "linearFallback": "Linear 이벤트가 발생할 때",
       "webhookFallback": "웹훅이 호출될 때",
-      "anyFallback": "이벤트가 발생할 때"
+      "anyFallback": "이벤트가 발생할 때",
+      "lark": {
+        "message": "Feishu / Lark 메시지가 올 때"
+      }
     },
     "chatStartFailed": "채팅을 시작하지 못했습니다",
     "chats": {

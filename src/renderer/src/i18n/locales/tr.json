@@ -415,16 +415,6 @@
     },
     "threadsSplit": {
       "resize": "İleti dizileri bölümünün yüksekliğini ayarla"
-    },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Sorun {{reference}}",
-      "startedByAutomation": "Bir otomasyon tarafından başlatıldı",
-      "startedBy": "Başlatan: {{name}}",
-      "madeWithCli": "Orca CLI ile oluşturuldu",
-      "stopPort": "Durdur",
-      "stopNamedPort": "Durdur: {{name}}"
     }
   },
   "app": {
@@ -18233,7 +18223,6 @@
             "agentSessionQueued": "{{value0}} oturumu kuyruğa alındı",
             "sessionHistory": "Ajan Oturum Geçmişi",
             "agents": "Ajanlar",
-            "resumePastSessions": "Geçmiş oturumlara devam et",
             "refreshSessionHistory": "Oturum Geçmişini Yenile",
             "searchSessions": "Oturumlarda ara",
             "clearSearch": "Aramayı temizle",
@@ -18301,11 +18290,6 @@
             "daysAgo": "{{value0}}g önce",
             "monthsAgo": "{{value0}}ay önce",
             "yearsAgo": "{{value0}}y önce",
-            "userRole": "Siz",
-            "agentRole": "Ajan",
-            "toolRole": "Araç",
-            "systemRole": "Sistem",
-            "sessionRole": "Oturum",
             "worktree": "Worktree",
             "prompt": "İstem",
             "firstPrompt": "İlk istem",
@@ -18330,7 +18314,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Konuşma önizlemesi yok",
-            "recoverableBadge": "Kaydedilmedi",
             "dragToResume": "Yeni sekmede devam ettirmek için sürükleyin",
             "resumeInNewTab": "Yeni Sekmede Devam Ettir",
             "toggleSessionDetails": "{{value0}} oturum ayrıntıları",
@@ -18341,7 +18324,6 @@
             "revealArtifactsFolder": "Yapıt Klasörünü Göster",
             "copySessionId": "Oturum Kimliğini Kopyala",
             "copyLogPath": "Log Yolunu Kopyala",
-            "messageCount": "{{value0}} mesaj",
             "hideDetails": "Ayrıntıları Gizle",
             "showDetails": "Ayrıntıları Göster",
             "moreSessionActions": "Diğer Oturum İşlemleri",
@@ -18353,8 +18335,6 @@
             "sessionRole": "Oturum",
             "jumpToOriginalPane": "Orijinal Bölmeye Git",
             "jumpToWorktree": "Worktree'ye Git",
-            "subagentCountSingular": "1 alt ajan",
-            "subagentCountPlural": "{{value0}} alt ajan",
             "delete": "Sil",
             "deleteReasonNonLocalHost": "Yalnızca bu cihazdaki oturumlar silinebilir.",
             "deleteReasonHostUpdateRequired": "Oturumlarını buradan silmek için {{value0}} sürümünü güncelleyin.",
@@ -18415,7 +18395,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Alt ajanlar ({{value0}})",
-            "messageCount": "{{value0}} mesaj",
             "viewLog": "Logu Görüntüle"
           },
           "aiVaultSessionLogOpen": {
@@ -24962,7 +24941,10 @@
           "calendar": {
             "starting_soon": "Toplantı yakında başlıyor"
           },
-          "other": "Olay"
+          "other": "Olay",
+          "lark": {
+            "message": "Mesaj"
+          }
         },
         "afterThirtyDays": "30 gün sonra",
         "cancel": "İptal",
@@ -24984,7 +24966,8 @@
         "until": "{{time}} zamanına kadar",
         "updatedAutomation": "Otomasyon güncellendi",
         "waiting": "Bekliyor",
-        "waitsFor": "Şunu bekler"
+        "waitsFor": "Şunu bekler",
+        "lark": "Feishu / Lark"
       },
       "slackMirror": {
         "ownDm": "{{bot}} ile özel yazışmanıza da gönderilir",
@@ -27855,7 +27838,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Daha fazla eşleşme yükle",
-      "indexedHistory": "Dizinlenmiş geçmiş",
       "hostsSkipped": "Aranmadı: {{value0}}",
       "sortRelevance": "En alakalı",
       "sortNewest": "En yeni",
@@ -27951,6 +27933,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} mesaj",
+    "messageCount_other": "{{count}} mesaj",
     "antigravityReferenceDescription": "Bu konuşma dökümünü referans alarak yeni bir Antigravity CLI konuşmasında devam eder.",
     "searchHitSourceHost": "{{value0}} üzerinde bulundu",
     "antigravityIdeToCli": "IDE → CLI",
@@ -28594,6 +28578,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
+      "noOtherCodexAccount": "{{agent}} kullanım hakkı doldu ve geçiş yapılacak başka kayıtlı {{agent}} hesabı yok. Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır, “Sistem varsayılanı” seçeneğine yapılmaz.",
       "allCoolingDown": "Kayıtlı tüm {{agent}} hesaplarının kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
       "allPaused": "{{agent}} kullanım hakkı doldu ve diğer hesaplarınız duraklatılmış. Geçiş yapmak için Ayarlar bölümünden birini sürdürün.",
       "notSignedIn": "{{agent}} kullanım hakkı doldu. Orca'nın geçiş yapabilmesi için diğer hesaplarınızda yeniden oturum açmanız gerekiyor.",
@@ -28607,7 +28592,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
-      "title": "Hesapları otomatik değiştir"
+      "title": "Hesapları otomatik değiştir",
+      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır."
     },
     "pause": {
       "pause": "Hesabı otomatik geçişten duraklat",
@@ -30602,7 +30588,11 @@
         "slackWorkspace_one": "bir Slack çalışma alanı",
         "slackWorkspace_other": "{{count}} Slack çalışma alanı",
         "linearWorkspace_one": "bir Linear çalışma alanı",
-        "linearWorkspace_other": "{{count}} Linear çalışma alanı"
+        "linearWorkspace_other": "{{count}} Linear çalışma alanı",
+        "larkGroup_one": "bir Feishu / Lark grubu",
+        "larkApp_one": "bir Feishu / Lark uygulaması",
+        "larkGroup_other": "{{count}} Feishu / Lark grubu",
+        "larkApp_other": "{{count}} Feishu / Lark uygulaması"
       },
       "newDraft": "Şu durumda çalışacak bir otomasyon kur: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
@@ -32513,7 +32503,8 @@
         "linearIssueMoved": "Bir Linear sorunu taşındığında",
         "webhookCall": "Botun webhook’u çağrıldığında",
         "gmailNewEmail": "Yeni bir e-posta geldiğinde",
-        "calendarStartingSoon": "Toplantı başlamadan önce"
+        "calendarStartingSoon": "Toplantı başlamadan önce",
+        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde"
       },
       "google": {
         "minutesBefore": "{{count}} dakika önce",
@@ -33880,6 +33871,7 @@
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
       "heading": "Çalışma alanları · {{total}}"
     },
