@@ -86,7 +86,7 @@ export function BotGitHubCard({
     // The last org takes GitHub off the bot, as removing GitHub did before orgs had rows.
     const partial =
       Boolean(installation) && shown.some((entry) => !removed.includes(entry.installationId))
-    return { members: current.members, removed, partial }
+    return { linked: Boolean(current.github), members: current.members, removed, partial }
   }
 
   const remove = async (): Promise<void> => {
@@ -119,9 +119,13 @@ export function BotGitHubCard({
     if (!confirmed) {
       return
     }
-    const { members, removed, partial } = readRemoval()
-    // Someone else removed the other orgs meanwhile, so this is now the last one.
-    if (asked.partial && !partial) {
+    const { linked, members, removed, partial } = readRemoval()
+    // GitHub came off the bot meanwhile; saving orgs here would bring it back.
+    if (!linked) {
+      return
+    }
+    // The other orgs changed meanwhile, so the text shown no longer says what this removes.
+    if (asked.partial !== partial) {
       return remove()
     }
     if (teammate) {
