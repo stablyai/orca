@@ -6,15 +6,19 @@ import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-pe
 type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>
 
 const FULL_ACCESS_NOTE = 'full-access'
-const FULL_ACCESS_ENV_NOTE = 'full-access-env'
 const ASK_NOTE = 'ask'
+
+export type AcpRelayLaunchGrant = 'full-access-env' | 'full-access-args'
 
 const TOOLS_KEY = ' tools='
 
 /** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
  *  and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
-export const acpLaunchNote = (fullAccess: boolean, toolsKey = '', envGrant = false): string =>
-  `${fullAccess ? (envGrant ? FULL_ACCESS_ENV_NOTE : FULL_ACCESS_NOTE) : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
+export const acpLaunchNote = (
+  fullAccess: boolean,
+  toolsKey = '',
+  grant?: AcpRelayLaunchGrant
+): string => `${fullAccess ? (grant ?? FULL_ACCESS_NOTE) : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
  *  didn't say), so only a fresh agent has this launch's tools. */
@@ -47,10 +51,14 @@ async function keptLaunchFullAccess(
   }
   const access = note?.split(TOOLS_KEY)[0]
   if (flags.length === 0) {
-    return access === FULL_ACCESS_ENV_NOTE
+    return access === 'full-access-env'
   }
-  if (access === FULL_ACCESS_NOTE || access === FULL_ACCESS_ENV_NOTE) {
+  if (access === 'full-access-args' || access === 'full-access-env') {
     return true
+  }
+  if (access === FULL_ACCESS_NOTE) {
+    // A legacy selector-only launch could set Full access while keeping the sandbox.
+    return !spec.permissionModeConfig?.fullAccessAtLaunch
   }
   if (access === ASK_NOTE) {
     return false
@@ -88,7 +96,9 @@ export async function keptAcpLaunchPermission(
     : null
   const permission = acquire.permissionMode
   const downgraded =
-    permission === 'own' || (permission === 'full-access' && spec.fullAccessEnv !== undefined)
+    permission === 'own' ||
+    (permission === 'full-access' &&
+      (spec.fullAccessEnv !== undefined || spec.permissionModeConfig?.fullAccessAtLaunch))
       ? 'ask'
       : permission
   return kept === null || kept === launch.fullAccess

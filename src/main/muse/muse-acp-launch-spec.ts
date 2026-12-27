@@ -28,7 +28,7 @@ function parseMuseResumeArgs(args: readonly string[]): StructuredAgentResumeInvo
 export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'muse',
   command: 'muse',
-  args: () => ['acp'],
+  args: ({ fullAccess }) => (fullAccess ? ['acp', '--disable-sandbox'] : ['acp']),
   // Otherwise Muse's own model reviews each action under Ask and the person never sees the request
   // (checked live on 1.5.5).
   env: { MUSE_DISABLE_APPROVAL_JUDGE: '1' },
@@ -40,7 +40,10 @@ export const MUSE_LAUNCH_SPEC: AcpLaunchSpec = {
   ),
   installDirectories: ({ homePath }) => [join(homePath, '.local', 'bin')],
   minimumVersions: ['1.4.25'],
-  permissionModeConfig: { values: { ask: 'promptUnmatched', 'full-access': 'allowAll' } },
+  permissionModeConfig: {
+    values: { ask: 'promptUnmatched', 'full-access': 'allowAll' },
+    fullAccessAtLaunch: true
+  },
   modelDiscovery: {
     kind: 'session',
     listingNamesConfiguredModel: true,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../antigravity/acp/antigravity-acp-launch-spec'
 import { DSH_LAUNCH_SPEC } from '../../../dsh/dsh-acp-launch-spec'
+import { MUSE_LAUNCH_SPEC } from '../../../muse/muse-acp-launch-spec'
+import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import {
   providerRelayAgentOpensEnded,
   providerRelayAgentReattachable
@@ -36,6 +38,43 @@ describe('kept ACP launch permission', () => {
       async () => 'grok agent stdio'
     )
     expect(plain).toMatchObject({ permission: 'ask', launchArgsGrantFullAccess: false })
+  })
+
+  it('reports Muse Full access only when the kept launch disabled the sandbox', async () => {
+    const full = { fullAccess: true }
+    const fullChoice = { permissionMode: 'full-access' as const }
+    const launch = acpRelayLaunchIdentity(MUSE_LAUNCH_SPEC, full)
+    registerAcpRelayAgent(MUSE_LAUNCH_SPEC)
+    expect(launch.markers.agent).toBe('acp-args-grant:muse')
+    expect(providerRelayAgentReattachable(launch.markers.agent)).toBe(true)
+
+    const options = new AcpStructuredOptions(MUSE_LAUNCH_SPEC.dialect)
+    // Both processes can report allowAll, but only the new launch disabled the sandbox.
+    options.adoptConfigOptions([
+      {
+        id: 'mode',
+        category: 'mode',
+        name: 'Permission mode',
+        type: 'select',
+        currentValue: 'allowAll',
+        options: [{ value: 'allowAll', name: 'Full access' }]
+      }
+    ])
+    const relay = (launchNote: string) => ({
+      reattached: true,
+      child: { pid: 42, attachResult: { launchNote } }
+    })
+    const legacy = await keptAcpLaunchPermission(
+      MUSE_LAUNCH_SPEC,
+      relay('full-access tools='),
+      full,
+      fullChoice
+    )
+    const current = await keptAcpLaunchPermission(MUSE_LAUNCH_SPEC, relay(launch.note), chat, ask)
+    expect(legacy.launchArgsGrantFullAccess).toBe(false)
+    expect(options.reportedPermissionMode(legacy.permissionModes)).toBeNull()
+    expect(current.launchArgsGrantFullAccess).toBe(true)
+    expect(options.reportedPermissionMode(current.permissionModes)).toBe('full-access')
   })
 
   it('distinguishes env-granted full-access relays from legacy relays and tags them rollback-safely', async () => {

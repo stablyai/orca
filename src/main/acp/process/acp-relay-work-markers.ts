@@ -6,6 +6,7 @@ import {
   type ProviderRelayWorkMarkers
 } from '../../provider-relay/app-provider-relays'
 import { ACP_SESSION_UPDATE_METHODS } from './acp-session-update-fields'
+import type { AcpRelayLaunchGrant } from './acp-kept-launch-permission'
 
 /**
  * These launch as today: a private temp folder is the launch's own and goes at its exit; a sign-in
@@ -33,8 +34,9 @@ export function acpSpecRelays(
 /** Recorded with each ACP relay, per agent, so a build can stop relaying one and still end its relay. */
 const acpRelayAgent = (agent: string): string => `acp:${agent}`
 
-// Distinct tag for env-granted full-access relays so older builds retire them on rollback instead of reusing under Ask.
-const acpEnvGrantRelayAgent = (agent: string): string => `acp-env-grant:${agent}`
+// Distinct tags keep older builds from reusing a process whose launch grant they cannot revoke.
+const acpGrantRelayAgent = (agent: string, grant: AcpRelayLaunchGrant): string =>
+  grant === 'full-access-env' ? `acp-env-grant:${agent}` : `acp-args-grant:${agent}`
 
 /** Each ACP agent this build relays reattaches; called as its adapter is registered. */
 export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
@@ -44,7 +46,15 @@ export function registerAcpRelayAgent(spec: AcpLaunchSpec): void {
     const options = { opensEnded: true, provider: spec.agent }
     registerReattachableProviderRelayAgent(acpRelayAgent(spec.agent), options)
     if (spec.fullAccessEnv !== undefined) {
-      registerReattachableProviderRelayAgent(acpEnvGrantRelayAgent(spec.agent), options)
+      registerReattachableProviderRelayAgent(
+        acpGrantRelayAgent(spec.agent, 'full-access-env'),
+        options
+      )
+    } else if (spec.permissionModeConfig?.fullAccessAtLaunch) {
+      registerReattachableProviderRelayAgent(
+        acpGrantRelayAgent(spec.agent, 'full-access-args'),
+        options
+      )
     }
   }
 }
@@ -174,9 +184,12 @@ const DIALECT_MARKERS = new Map<string, ProviderRelayWorkMarker[]>([
  * the background tasks and subagents the agent reports: a call's final update ends a task keyed by
  * its call id, and Grok's and OpenCode's own task and subagent lines open and close the others.
  */
-export function acpRelayWorkMarkers(agent: string, envGrant = false): ProviderRelayWorkMarkers {
+export function acpRelayWorkMarkers(
+  agent: string,
+  grant?: AcpRelayLaunchGrant
+): ProviderRelayWorkMarkers {
   return {
-    agent: envGrant ? acpEnvGrantRelayAgent(agent) : acpRelayAgent(agent),
+    agent: grant ? acpGrantRelayAgent(agent, grant) : acpRelayAgent(agent),
     markers: [...CALL_END_MARKERS, ...(DIALECT_MARKERS.get(agent) ?? [])],
     requests: PROMPT_REQUESTS
   }
