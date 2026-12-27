@@ -1,7 +1,9 @@
 // A PDF's text, extracted here so the file never goes to another service. Loaded only when a PDF
 // is read, since the PDF reader is large.
 
-/** Each page's text, pages separated by a marked line. */
+import { filledInText } from './google-pdf-filled-in-text'
+
+/** Each page's text and what was filled in on it, pages separated by a marked line. */
 export async function pdfText(data: Uint8Array): Promise<{ text: string; pages: number }> {
   // The reader runs its worker in this thread when the worker's module is already loaded.
   if (!Reflect.has(globalThis, 'pdfjsWorker')) {
@@ -24,7 +26,9 @@ export async function pdfText(data: Uint8Array): Promise<{ text: string; pages: 
         const line = content.items
           .map((item) => ('str' in item ? `${item.str}${item.hasEOL ? '\n' : ''}` : ''))
           .join('')
-        pages.push(`--- page ${number} ---\n${line.trim()}`)
+        const filledIn = filledInText(await page.getAnnotations().catch(() => []))
+        const text = [line.trim(), filledIn].filter(Boolean).join('\n\n')
+        pages.push(`--- page ${number} ---\n${text}`)
       } finally {
         page.cleanup()
       }
