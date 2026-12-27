@@ -3272,7 +3272,7 @@
         "wslDefault": "WSL のデフォルト"
       },
       "sidebarWorktreeActivation": {
-        "wakeEphemeralVmFailed": "一時的なVMワークスペースの起動に失敗しました"
+        "wakeEphemeralVmFailed": "VM を復帰できませんでした"
       },
       "ephemeralVmWorkspaceTarget": {
         "projectRootRegistrationFailed": "レシピによって作成されたプロジェクトルートをランタイムに登録できませんでした。",
