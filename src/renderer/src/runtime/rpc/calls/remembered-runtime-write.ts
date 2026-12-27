@@ -1,5 +1,5 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { translate } from '@/i18n/i18n'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { CLIENT_WRITE_REFUSED } from '#shared/rpc-contract/client-writes/client-write-params'
 import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
@@ -9,25 +9,13 @@ import { RuntimeRpcCallError } from './runtime-rpc-result'
 
 // A dropped connection usually comes back within these; the form shows it as busy meanwhile.
 const ASK_DELAYS_MS = [0, 1_000, 3_000]
+// Covers every ask together, however long the write's own timeout is.
+const ASK_BUDGET_MS = 10_000
 // An unreadable reply to any call closes the shared connection, with this code for every call on it.
 const CONNECTION_LOST_CODES = new Set<unknown>([
   'remote_runtime_unavailable',
   'invalid_runtime_response'
 ])
-
-/** The host may have done it, and could not be asked. */
-export class RuntimeWriteUnconfirmedError extends Error {
-  constructor(cause: unknown) {
-    super(
-      translate(
-        'runtime.writeUnconfirmed',
-        'Not confirmed. Check whether it went through before trying again.'
-      ),
-      { cause }
-    )
-    this.name = 'RuntimeWriteUnconfirmedError'
-  }
-}
 
 function errorCode(error: unknown): unknown {
   return error instanceof Error && 'code' in error ? error.code : undefined
@@ -46,16 +34,16 @@ function errorData(error: unknown): object {
 
 function isReplyLost(error: unknown): boolean {
   const code = errorCode(error)
-  const data = errorData(error)
-  if ('requestSent' in data) {
-    return data.requestSent === true
-  }
-  return CONNECTION_LOST_CODES.has(code) || code === 'runtime_timeout'
+  return (
+    !('requestSent' in errorData(error)) &&
+    (CONNECTION_LOST_CODES.has(code) || code === 'runtime_timeout')
+  )
 }
 
 /**
  * Sends a write to a paired host once. After a lost reply it asks the host for that write's answer,
- * which never writes again. The host's method must keep it with `rememberClientWrite`.
+ * which never writes again. It rejects with the lost reply when the host cannot say, as an older or
+ * restarted one can't. The host's method must keep the answer with `rememberClientWrite`.
  */
 export async function callRememberedRuntimeWrite<TResult>(
   target: RuntimeClientTarget,
@@ -86,25 +74,29 @@ export async function callRememberedRuntimeWrite<TResult>(
     if (!sent || !isReplyLost(lost)) {
       throw lost
     }
+    const budget = AbortSignal.timeout(ASK_BUDGET_MS)
     for (const delay of ASK_DELAYS_MS) {
       await new Promise((resolve) => setTimeout(resolve, delay))
       try {
-        return await callRuntimeRpc<TResult>(
-          target,
-          'clientWrite.answer',
-          { method, clientWriteId },
-          options
+        return await waitForPromiseWithSignal(
+          callRuntimeRpc<TResult>(
+            target,
+            'clientWrite.answer',
+            { method, clientWriteId },
+            { ...options, timeoutMs: ASK_BUDGET_MS }
+          ),
+          budget
         )
       } catch (error) {
         if (CLIENT_WRITE_REFUSED in errorData(error)) {
           throw error
         }
-        // A timeout means the write still runs; any other answer means this host can't say.
+        // A timeout means the write still runs or the budget is spent; any other answer means this host can't say.
         if (!CONNECTION_LOST_CODES.has(errorCode(error))) {
           break
         }
       }
     }
-    throw new RuntimeWriteUnconfirmedError(lost)
+    throw lost
   }
 }

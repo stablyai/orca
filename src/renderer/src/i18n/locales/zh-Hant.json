@@ -30231,7 +30231,6 @@
     }
   },
   "runtime": {
-    "writeUnconfirmed": "未確認。請先檢查是否已完成，再重試。",
     "compat": {
       "clientTooOld": "此 Orca 用戶端版本過舊，無法與所選伺服器搭配使用。請更新此電腦上的 Orca。用戶端通訊協定版本為 {{clientProtocol}}，伺服器要求的用戶端通訊協定版本為 {{requiredProtocol}}。",
       "compatible": "執行環境用戶端與伺服器相容。",

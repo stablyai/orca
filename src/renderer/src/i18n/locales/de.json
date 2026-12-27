@@ -30577,7 +30577,6 @@
     }
   },
   "runtime": {
-    "writeUnconfirmed": "Nicht bestätigt. Prüfe, ob es geklappt hat, bevor du es erneut versuchst.",
     "compat": {
       "clientTooOld": "Dieser Orca-Client ist für den ausgewählten Server zu alt. Orca auf diesem Computer aktualisieren. Client-Protokoll: {{clientProtocol}}; der Server benötigt Client-Protokoll {{requiredProtocol}}.",
       "compatible": "Client und Server der Laufzeitumgebung sind kompatibel.",

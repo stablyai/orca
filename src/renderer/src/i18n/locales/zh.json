@@ -30112,7 +30112,6 @@
     "leaveDefault": "无法再次选择 WSL；你可以改在对应的 WSL 主机上添加项目。使用默认设置的项目也会退出 WSL。"
   },
   "runtime": {
-    "writeUnconfirmed": "未确认。请先检查是否已完成，再重试。",
     "health": {
       "local": "本机",
       "available": "已连接",

@@ -30465,7 +30465,6 @@
     "leaveDefault": "O WSL não pode ser selecionado novamente; você pode adicionar projetos no host WSL deles. Os projetos que usam o padrão também deixam o WSL."
   },
   "runtime": {
-    "writeUnconfirmed": "Não confirmado. Verifique se deu certo antes de tentar de novo.",
     "health": {
       "available": "Conectado",
       "connecting": "Conectando",

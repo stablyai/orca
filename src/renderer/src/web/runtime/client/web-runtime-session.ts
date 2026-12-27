@@ -182,8 +182,7 @@ export function removeActiveRuntimeEnvironment(): void {
 }
 
 export function manuallyDisconnectedResponse(
-  environment: StoredWebRuntimeEnvironment,
-  data?: { requestSent: true }
+  environment: StoredWebRuntimeEnvironment
 ): RuntimeRpcResponse<never> {
   return {
     id: 'runtime.manualDisconnect',
@@ -193,8 +192,7 @@ export function manuallyDisconnectedResponse(
       message: translate(
         'auto.web.webPreloadApi.runtimeEnvironmentManuallyDisconnected',
         'Runtime environment is manually disconnected.'
-      ),
-      ...(data ? { data } : {})
+      )
     },
     _meta: { runtimeId: environment.runtimeId }
   }

@@ -30713,7 +30713,6 @@
     }
   },
   "runtime": {
-    "writeUnconfirmed": "Sin confirmar. Comprueba si se completó antes de volver a intentarlo.",
     "health": {
       "available": "Conectado",
       "connecting": "Conectando",
