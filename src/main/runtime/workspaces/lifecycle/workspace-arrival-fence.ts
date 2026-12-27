@@ -1,6 +1,6 @@
 // Orders work that files something into a workspace (a chat move) with that workspace's row removal.
 // The lifecycle queue is off in shipped builds and folder-row removal never takes it, so this
-// fence is what keeps a chat from landing in a folder workspace whose row a removal is dropping.
+// fence is what keeps a chat from landing in a workspace whose row a removal is dropping.
 // Keyed by workspace id alone: same-id twins on other hosts share every record keyed by the id.
 
 /** Commits filing something into a workspace, by workspace id. */
@@ -37,6 +37,17 @@ export async function arriveUnlessRemoving<T>(
 /** Refuses new arrivals into the workspace, then waits for the ones already running. Call the
  *  returned release when the removal ends, whether it removed the row or not. */
 export async function holdOffArrivals(workspaceId: string): Promise<() => void> {
+  const hold = startHoldingOffArrivals(workspaceId)
+  await hold.arrived
+  return hold.release
+}
+
+/** holdOffArrivals for a caller whose next steps must stay synchronous: refuses arrivals at once,
+ *  and `arrived` is null when none is running, so there is nothing to await. */
+export function startHoldingOffArrivals(workspaceId: string): {
+  release: () => void
+  arrived: Promise<unknown> | null
+} {
   removing.set(workspaceId, (removing.get(workspaceId) ?? 0) + 1)
   let released = false
   const release = (): void => {
@@ -52,8 +63,5 @@ export async function holdOffArrivals(workspaceId: string): Promise<() => void> 
     }
   }
   const pending = arriving.get(workspaceId)
-  if (pending) {
-    await Promise.allSettled(pending)
-  }
-  return release
+  return { release, arrived: pending ? Promise.allSettled(pending) : null }
 }

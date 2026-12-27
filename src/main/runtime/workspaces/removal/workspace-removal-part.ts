@@ -13,6 +13,7 @@ import { hasWorktreeRemovalRepoOwnerOnOtherHost } from '../../../workspaces/remo
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { TeammateWorkspaceEnding } from '../../session-tabs/person/teammate-workspace-frame'
+import { startHoldingOffArrivals } from '../lifecycle/workspace-arrival-fence'
 import { InterruptedWorktreeRemovals } from './interrupted-worktree-removals'
 import { ManagedWorktreeRemoval } from './managed-worktree-removal'
 import { stopMissingWorktreeTerminals } from './missing-worktree-terminal-reconciliation'
@@ -131,6 +132,29 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       keepArchivedMeta?: boolean
       snapshotPruneBatchId?: string
     } = {}
+  ): Promise<void> {
+    // A chat move into this workspace is refused from here on; one already committing lands first.
+    // Synchronous when none is: callers invalidate caches right after the row goes.
+    const arrivals = startHoldingOffArrivals(worktreeId)
+    try {
+      if (arrivals.arrived) {
+        await arrivals.arrived
+      }
+      await this.dropWorktreeMetadataAndHistory(store, worktreeId, hostId, options)
+    } finally {
+      arrivals.release()
+    }
+  }
+
+  private async dropWorktreeMetadataAndHistory(
+    store: RuntimeStore,
+    worktreeId: string,
+    hostId: ExecutionHostId | undefined,
+    options: {
+      dropAgentTrust?: boolean
+      keepArchivedMeta?: boolean
+      snapshotPruneBatchId?: string
+    }
   ): Promise<void> {
     const persistedHostId = store.getWorktreeMeta(worktreeId)?.hostId
     const repoId = splitWorktreeId(worktreeId)?.repoId

@@ -9,7 +9,7 @@ import { arriveUnlessRemoving } from '../../runtime/workspaces/lifecycle/workspa
 
 /** Runs a move's commit in the destination's lifecycle order: a delete queued or running refuses
  *  it (null), and a delete sent later waits for it, so a chat never lands in a removed workspace.
- *  The arrival fence gives folder-row removal the same order, queue or not. */
+ *  The arrival fence gives folder-row and worktree-row removal the same order, queue or not. */
 export async function inDestinationLifecycleOrder<T>(
   queue: WorkspaceLifecycleQueue | null,
   destination: { executionHostId: ExecutionHostId; workspaceId: string },
