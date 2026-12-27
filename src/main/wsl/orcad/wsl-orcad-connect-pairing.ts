@@ -34,6 +34,16 @@ export function joinsPendingConnect(options: WslConnectPairingOptions): boolean 
   )
 }
 
+/** Null when the user's Connect accepts a replaced distro: that one alone pairs strictly or afresh. */
+export async function distroIdToHold(
+  { recordedDistroId }: Pick<WslOrcadConnectionDependencies, 'recordedDistroId'>,
+  options: WslConnectPairingOptions,
+  environmentId: string
+): Promise<string | null> {
+  const accepted = options.requireVerifiedIdentity || options.freshPairing
+  return accepted ? null : ((await recordedDistroId?.(environmentId)) ?? null)
+}
+
 export async function wslConnectPairing(
   dependencies: Pick<
     WslOrcadConnectionDependencies,

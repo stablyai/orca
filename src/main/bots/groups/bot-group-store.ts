@@ -1,12 +1,12 @@
-import type { LegacyBotGroup } from '../../../shared/bots/bot-group-schema'
+import type { LegacyBotGroup } from '../../../shared/bots/groups/bot-group-schema'
 import Database from '../../sqlite/sync-database'
-import { botGroupRoom } from '../../../shared/bots/bot-group'
+import { botGroupRoom } from '../../../shared/bots/groups/bot-group'
 import type {
   BotGroup,
   BotGroupLatest,
   BotGroupMember,
   BotGroupMessage
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import {
   BotGroupDb,
@@ -18,8 +18,6 @@ import {
   replyOrderSeed
 } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import type { BotGroupReplyStore } from '../../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
-
-export type { BotGroupLatestOrder, PendingGroupTurn }
 
 export class BotGroupStore {
   /** False when this open couldn't index older posts' questions, so their mail must wait. */

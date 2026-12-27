@@ -150,15 +150,15 @@ function recordWorkerDispatch(
 ) {
   const handle = mintStructuredWorkerHandle()
   const paneKey = mintStructuredWorkerPaneKey(sessionId)
-  const task = db.createTask({ runId: 'run_legacy_local', spec: 'task' })
-  const dispatch = db.createDispatchContext({
+  const task = db.tasks.createTask({ runId: 'run_legacy_local', spec: 'task' })
+  const dispatch = db.dispatches.createDispatchContext({
     taskId: task.id,
     assigneeHandle: handle,
     assigneePaneKey: paneKey,
     creator: { kind: 'system', ...(starter ? { starter } : {}) },
     maxDepth: Number.MAX_SAFE_INTEGER
   })
-  db.createWorkerTerminalResourceStatement({
+  db.workerTerminals.createWorkerTerminalResourceStatement({
     dispatchId: dispatch.id,
     terminalHandle: handle,
     worktreeId,
@@ -246,7 +246,7 @@ function setupHost() {
         }
       }
     },
-    sessionAgent: () => 'codex',
+    reads: { sessionAgent: () => 'codex' },
     subscribeTurnCompletions: (sub: { emit: (event: StreamEvent) => void }) => {
       subscribers.add(sub.emit)
       return () => {

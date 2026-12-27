@@ -1,11 +1,11 @@
 // Once per bot, its first worker start for its owner in a direct chat says they can ask it to do code
 // work itself.
-import { isBotGroupMemberSession } from '../../../../../../../shared/bots/bot-group'
+import { isBotGroupMemberSession } from '../../../../../../../shared/bots/groups/bot-group'
 import { BotItemError } from '../../../../../../bots/items/bot-item-error'
 import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
 import { sessionCallerOf } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { RpcContext } from '../../../../core'
-import { itemsWriter, type BotItemWriter } from '../../../bots-items-caller'
+import { itemsWriter, type BotItemWriter } from '../../../bots/items/items-caller'
 import { readBotTurn } from '../../messaging/bot-turn-read'
 import { withCodeWorkTipNext } from '../../receipt-next'
 

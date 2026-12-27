@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import SyncDatabase from '../../sqlite/sync-database'
-import type { BotItemBotActor, BotItemOwnerActor } from '../bot-items-input'
+import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BOT_ITEMS_MIGRATIONS, migrateBotItems } from './bot-items-schema'
 import { BotItemsStore } from './bot-items-store'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'

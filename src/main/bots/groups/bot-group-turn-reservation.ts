@@ -3,7 +3,7 @@ import {
   type BotGroup,
   type BotGroupMessage,
   type BotGroupTurn
-} from '../../../shared/bots/bot-group'
+} from '../../../shared/bots/groups/bot-group'
 import type { Bot } from '../../../shared/bot-types'
 import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { completedGroupReplies } from './bot-group-completed-replies'

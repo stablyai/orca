@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { updateBot } from '@/lib/bot-catalog'
@@ -15,15 +15,13 @@ import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
-import { botErrorMessage } from '../bot-presentation'
+import { botErrorMessage } from '../core/bot-presentation'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { linearWorkspaceDescription, linearHowToAsk, linearWorkspaceLabel } from './bot-linear-copy'
 import { BotLinearSetupDialog } from './BotLinearSetupDialog'
 import { useLinearWhoCanAsk } from './use-linear-who-can-ask'
 import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { linearCardFace, type LinearCardFace } from './bot-linear-card-face'
-
-export { linearCardFace }
 
 /** One Linear row's state and its people, for the row and for Who can ask. */
 export function useLinearCard(

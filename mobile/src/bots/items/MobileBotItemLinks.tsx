@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Keyboard, View } from 'react-native'
-import type { BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   botItemLinkPreview,
   botItemLinksByImportance

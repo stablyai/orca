@@ -36,7 +36,7 @@ export class StructuredMailStartRetry {
     delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
     private readonly host?: Pick<
       StructuredMailboxPointerHost,
-      'mailHeld' | 'agentReady' | 'takesRestoredMail'
+      'mailHeld' | 'agentReady' | 'agentStartedFor' | 'takesRestoredMail'
     >,
     private readonly getDb?: MailDatabaseOwner
   ) {
@@ -193,13 +193,14 @@ export class StructuredMailStartRetry {
     return true
   }
 
-  /** A changed status: a new agent running releases its final holds, or the next one recorded; else that mark ends. */
+  /** A changed status: a new agent running, not one mail started, releases its final holds, or the
+   *  next one recorded; no agent running ends that mark. */
   statusEdge(sessionId: string, changed: boolean, fence: number | null): void {
     if (!changed) {
       return
     }
     const running = this.host?.agentReady?.(sessionId) === true
-    if (!this.agentCameUp.edge(sessionId, running, fence)) {
+    if (!this.agentCameUp.edge(sessionId, running, fence) || this.startedForMail(sessionId)) {
       return
     }
     let released = false
@@ -215,6 +216,18 @@ export class StructuredMailStartRetry {
     if (!released) {
       this.agentCameUp.mark(sessionId, Date.now())
     }
+  }
+
+  /** Mail's own resend can replace the agent, so only that agent accepting it is news, not its start. */
+  private startedForMail(sessionId: string): boolean {
+    const startedFor = this.host?.agentStartedFor?.(sessionId)
+    return (
+      startedFor !== undefined &&
+      this.getDb?.()?.structuredMailSends.holdsStructuredMailSendOperation(
+        sessionId,
+        startedFor
+      ) === true
+    )
   }
 
   private unindexFinal(mailboxHandle: string, sessionId: string): void {

@@ -1,6 +1,6 @@
 import { View } from 'react-native'
 import { CornerDownRight, Pause } from 'lucide-react-native'
-import type { BotGroupMessage } from '../../../src/shared/bots/bot-group'
+import type { BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
 import {
   botGroupPeerLine,
   type BotGroupPeerLine

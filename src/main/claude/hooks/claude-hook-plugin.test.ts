@@ -10,6 +10,7 @@ vi.mock('node:os', async () => {
   return { ...actual, homedir: homedirMock }
 })
 import { getRemoteManagedEventCommand, getWindowsManagedLifecycleHook } from './hook-settings'
+import { getManagedStatusLineCommand } from './statusline-script'
 
 // The pane's claude shell function greps settings.json text with this pattern so it never loads Orca's hooks twice.
 const detects = (command: string): boolean =>
@@ -37,6 +38,14 @@ describe('CLAUDE_MANAGED_HOOK_COMMAND_PATTERN', () => {
     expect(detects(`${wrapWindowsDirectCmdHookCommand(nativeExe)} claude`)).toBe(true)
     expect(detects(nativeExe)).toBe(true)
     expect(detects('C:\\Users\\u\\.orca\\agent-hooks\\claude-hook.cmd')).toBe(true)
+  })
+
+  // Tools that drop only the `hooks` key leave Orca's statusLine behind (#16771).
+  it("does not take Orca's statusLine for a hook", () => {
+    expect(
+      detects(getManagedStatusLineCommand('/home/u/.orca/agent-hooks/claude-statusline.sh'))
+    ).toBe(false)
+    expect(detects('C:/Users/u/.orca/agent-hooks/claude-statusline.cmd')).toBe(false)
   })
 
   it("leaves a user's own hooks alone", () => {

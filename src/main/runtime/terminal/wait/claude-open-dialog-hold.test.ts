@@ -52,4 +52,29 @@ describe('isClaudeDialogHoldingPane', () => {
     expect(showsClaudeQuestion(DIALOG)).toBe(true)
     expect(showsClaudeQuestion([...DIALOG, ...COMPOSER])).toBe(false)
   })
+
+  it('holds when a narrow pane wraps the footer across two rows (#83376)', () => {
+    const freeTextRow = [
+      '  Ask · Color',
+      '  Which color do you prefer?',
+      '    1. Red',
+      '       A warm, bold color often tied to energy and passion.',
+      '    2. Blue',
+      '       A cool, calm color often tied to trust and stability.',
+      '  ❯ 3. Type something else',
+      '  enter to submit · ctrl+g to edit in Vim · esc to',
+      '  cancel'
+    ]
+    const optionRow = [
+      ...DIALOG.slice(0, -1),
+      '  ↑/↓ to navigate · enter to select · esc to',
+      '  cancel'
+    ]
+    expect(hold(1, freeTextRow)).toBe(true)
+    // No deciding hook row: only the trusted screen can hold.
+    for (const question of [freeTextRow, optionRow]) {
+      expect(hold(1, null, 'working', question)).toBe(true)
+      expect(hold(1, null, 'working', [...question, ...COMPOSER])).toBe(false)
+    }
+  })
 })

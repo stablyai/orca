@@ -53,7 +53,7 @@ export function stripCodexManagedHookEffects(
   }
   if (configExists) {
     // Strip top-level plugin metadata that makes Codex reject hooks.json.
-    writeCodexHooksJson(configPath, nextHooks)
+    writeCodexHooksJson(configPath, nextHooks, { managedHome: true })
   }
   removeRuntimeManagedHookTrustEntries(configPath, codexHashes, runtimeHomePath)
   return { kind: 'written', complete: true }

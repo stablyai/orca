@@ -12,7 +12,7 @@ import {
   botHomeOpenable,
   botHomePlaceholderAccount,
   type BotHomeOf
-} from '../../../shared/bots/bot-home-of'
+} from '../../../shared/bots/chats/bot-home-of'
 import { createChatOrcaSessionIdResolver } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { chatWorkPerson } from '../team-share/chat-work-person'
 

@@ -1,4 +1,3 @@
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -11,14 +10,9 @@ import {
   receivesMailWhole
 } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { FOLLOW_UP_MESSAGE_TYPES } from '../../../../orchestration/db/dispatch-context/worker-follow-up-plan'
-import {
-  peerCoordinatorAddress,
-  peerCoordinatorCaller,
-  type OrchestrationEntryCaller
-} from '../../../../orchestration/addressing/orchestration-caller-identity'
-import { resolveOrcaSessionParty } from '../../../../orchestration/addressing/orchestration-party'
-import { readStructuredAgentSessionRecord } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { createHash } from 'node:crypto'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
+import { followUpSender, oldestMailSender } from './follow-up-sender'
 import { escalateWorkerFailure } from '../../../../orchestration/workers/reports/worker-failure-escalation'
 import { bounceStoppedWorkerUnreadMail } from '../../../../orchestration/workers/reports/unread-worker-mail-bounce'
 import { armRestoredHeldDispatchMail } from './send-delivery-hold'
@@ -71,17 +65,21 @@ const CHAT_FOLLOW_UP_TASK = {
   body: 'You have new orchestration messages. They arrive next, one at a time; act on each.'
 }
 
+function unreadFollowUpMail(db: OrchestrationDb, dispatchId: string) {
+  return db.inbox.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])
+}
+
 async function continueUnreadMail(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   dispatchId: string
 ): Promise<void> {
-  const first = db.getUnreadMessages(`dispatch:${dispatchId}`, [...FOLLOW_UP_MESSAGE_TYPES])[0]
+  const unread = unreadFollowUpMail(db, dispatchId)
+  const first = unread.at(0)
   if (!first) {
-    clearFollowUpMail(db, dispatchId)
-    return
+    return clearFollowUpMail(db, dispatchId)
   }
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker && isEndedByStop(worker)) {
     bounceStoppedWorkerUnreadMail(runtime, db, dispatchId)
     return
@@ -102,7 +100,8 @@ async function continueUnreadMail(
       return
     }
     // Interrupted before it placed an agent, so nothing runs and the start can be retried.
-    db.failWorkerStart(dispatchId, worker.stage, 'Orca restarted before this follow-up started.')
+    const reason = 'Orca restarted before this follow-up started.'
+    db.workerDispatches.failWorkerStart(dispatchId, worker.stage, reason)
   }
   if (custodyOf(db, dispatchId) === 'reported' && !hasNewUnreadFollowUpMail(db, dispatchId)) {
     // Kept marked, so the coordinator's next send carries it; another short Task would only repeat this one.
@@ -118,19 +117,31 @@ async function continueUnreadMail(
   let outcome: WorkerFollowUpOutcome | undefined
   try {
     plan = planWorkerFollowUp(db, dispatchId, first.type)
-    outcome =
-      plan?.kind === 'start'
-        ? await startWorkerFollowUp({
-            ctx: { runtime, orchestrationCaller: senderCaller(db, first) },
-            db,
-            plan,
-            from: first.from_handle,
-            message: receivesMailWhole(plan.latest.assignee_handle)
-              ? CHAT_FOLLOW_UP_TASK
-              : FOLLOW_UP_TASK,
-            takesMailOf: dispatchId
-          })
-        : plan
+    if (plan?.kind === 'start') {
+      const startPlan = plan
+      const startAs = (sender: ReturnType<typeof followUpSender>) =>
+        startWorkerFollowUp({
+          ctx: { runtime, orchestrationCaller: sender.caller },
+          db,
+          plan: startPlan,
+          from: sender.from,
+          message: receivesMailWhole(startPlan.latest.assignee_handle)
+            ? CHAT_FOLLOW_UP_TASK
+            : FOLLOW_UP_TASK,
+          takesMailOf: dispatchId,
+          answersDispatch: sender.answersDispatch
+        })
+      const sender = followUpSender(db, unread, plan.latest.id)
+      outcome = await startAs(sender).catch((error: unknown) => {
+        // The refused answer started nothing, so the oldest mail's own sender may still continue the worker.
+        if (sender.answersDispatch && refusedWithoutEffects(error)) {
+          return startAs(oldestMailSender(db, unread))
+        }
+        throw error
+      })
+    } else {
+      outcome = plan
+    }
   } catch (error) {
     // The mail stays unread and marked, so the next start, report replay or send retries it.
     noticeUnreadMailNotContinued(runtime, db, dispatchId, errorMessage(error))
@@ -147,7 +158,7 @@ async function continueUnreadMail(
   }
   if (outcome?.kind === 'started' && custodyOf(db, followUpId) === 'failed') {
     // The mail it took stays unread on it, marked below, for the next send.
-    const worker = db.getWorkerDispatch(followUpId)
+    const worker = db.workerDispatches.getWorkerDispatch(followUpId)
     noticeUnreadMailNotContinued(
       runtime,
       db,
@@ -163,7 +174,7 @@ function custodyOf(
   db: OrchestrationDb,
   dispatchId: string
 ): 'ready' | 'reported' | 'starting' | 'failed' {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (reportedWorkerOutcome(worker)) {
     return 'reported'
   }
@@ -181,9 +192,9 @@ export function passHeldWorkerMail(
   // lineage's mailboxes are the only ones whose cards can go stale.
   const seen = new Set([followUpId])
   for (
-    let source = db.getDispatchContextById(followUpId)?.follow_up_of_dispatch_id;
+    let source = db.dispatches.getDispatchContextById(followUpId)?.follow_up_of_dispatch_id;
     source && !seen.has(source);
-    source = db.getDispatchContextById(source)?.follow_up_of_dispatch_id
+    source = db.dispatches.getDispatchContextById(source)?.follow_up_of_dispatch_id
   ) {
     seen.add(source)
   }
@@ -195,10 +206,10 @@ export function passHeldWorkerMail(
     afterWorkerStartWait(followUpId, 'held-mail', () => passHeldWorkerMail(runtime, db, followUpId))
     return
   }
-  const worker = db.getWorkerDispatch(followUpId)
+  const worker = db.workerDispatches.getWorkerDispatch(followUpId)
   for (const source of [...seen].slice(1)) {
-    const first = db.getDispatchContextById(source)?.follow_up_mail_at
-      ? db.getUnreadMessages(`dispatch:${source}`, [...FOLLOW_UP_MESSAGE_TYPES])[0]
+    const first = db.dispatches.getDispatchContextById(source)?.follow_up_mail_at
+      ? unreadFollowUpMail(db, source).at(0)
       : undefined
     if (first) {
       if (custody === 'failed') {
@@ -207,7 +218,7 @@ export function passHeldWorkerMail(
       }
       let page
       do {
-        page = db.routeUnreadDirectMessagesToDispatchMailbox(
+        page = db.directMail.routeUnreadDirectMessagesToDispatchMailbox(
           followUpId,
           first.run_id,
           `dispatch:${source}`,
@@ -245,7 +256,7 @@ function noticeUnreadMailNotContinued(
   dispatchId: string,
   reason: string
 ): void {
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!dispatch) {
     return
   }
@@ -312,23 +323,15 @@ export function continueAllUnreadWorkerMail(
   }
 }
 
-/** The sender continues as itself: a session as its session, a paired Orca as the coordinator of its Run. */
-function senderCaller(
-  db: OrchestrationDb,
-  message: { from_handle: string; run_id: string }
-): OrchestrationEntryCaller | undefined {
-  const peerRun = db.peerRuns.getPeerRun(message.run_id)
-  if (peerRun && message.from_handle === peerCoordinatorAddress(peerRun.conversation_id)) {
-    return peerCoordinatorCaller(peerRun)
-  }
-  const from = message.from_handle
-  const sessionId = parseOrcaSessionAddress(from)
-  const record = sessionId ? readStructuredAgentSessionRecord(sessionId) : null
-  return sessionId && record
-    ? {
-        ...resolveOrcaSessionParty(sessionId, db),
-        sessionId,
-        workspaceId: record.location.workspaceId
-      }
-    : undefined
+function refusedWithoutEffects(error: unknown): boolean {
+  return (
+    error instanceof OrchestrationError &&
+    error.code === 'consumer_fenced' &&
+    !(
+      typeof error.data === 'object' &&
+      error.data !== null &&
+      'effectsApplied' in error.data &&
+      error.data.effectsApplied === true
+    )
+  )
 }

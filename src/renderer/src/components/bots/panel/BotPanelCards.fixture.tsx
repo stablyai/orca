@@ -12,7 +12,7 @@ import {
 } from '../../../component-fixtures/fixture-bot-panel'
 import type { BotActivity } from '../../../../../shared/bots/work/bot-activity-model'
 import type { BotAutomationRow } from '../../../../../shared/bots/automations/bot-automation-rows'
-import type { BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import type { BotUpNext } from '../../../../../shared/bots/look-around/bot-look-around'
 
 const now = Date.now()

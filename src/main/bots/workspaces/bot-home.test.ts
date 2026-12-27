@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Bot } from '../../../shared/bot-types'
 import { botFolderName } from '../../../shared/bots/folders/bot-folder-name'
 import { assertBotOwnsHome, localBotHomeFilesystem as fs, writeBotHome } from './bot-home'
-import { connectorStateFolder } from '../profile-state-root'
+import { connectorStateFolder } from '../core/profile-state-root'
 
 function makeBot(overrides: Partial<Bot> = {}): Bot {
   return {

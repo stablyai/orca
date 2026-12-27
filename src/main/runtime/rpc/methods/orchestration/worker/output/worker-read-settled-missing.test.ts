@@ -2,6 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { rmSync, writeFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  MAILBOX_REPO,
+  mailboxLayoutStore
+} from '../../../../../orchestration/mailbox/terminal-pointer/orchestration-mailbox-layout-store.test-fixture'
+import {
+  closeTabFirst,
+  registerBoundPty
+} from '../../../../../terminal/layout/bind-first-pane.test-fixture'
+import {
   createWorkerReleaseFixture,
   workerPaneKey,
   type WorkerReleaseFixture
@@ -10,14 +18,14 @@ import {
 const fixtures: WorkerReleaseFixture[] = []
 const transcripts: string[] = []
 
-function setup(): WorkerReleaseFixture {
-  const fixture = createWorkerReleaseFixture()
+function setup(...args: Parameters<typeof createWorkerReleaseFixture>): WorkerReleaseFixture {
+  const fixture = createWorkerReleaseFixture(...args)
   fixtures.push(fixture)
   return fixture
 }
 
 function saveTranscript(f: WorkerReleaseFixture, dispatchId: string, text: string): void {
-  const resource = f.db.getWorkerTerminalResourceByOwner(dispatchId)!
+  const resource = f.db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
   const transcriptPath = f.saveSession(resource.id, `settled-missing-${randomUUID()}`)
   transcripts.push(transcriptPath)
   writeFileSync(
@@ -47,7 +55,7 @@ describe('worker-read for a settled worker whose terminal is gone (#19219)', () 
     const { dispatchId } = await f.startSettledWorker()
     saveTranscript(f, dispatchId, 'post-worktree-rm transcript')
     await f.call('orchestration.workerKeepOpen', { paneKey: workerPaneKey, keep: true })
-    const kept = f.db.getWorkerTerminalResourceByOwner(dispatchId)!
+    const kept = f.db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
     expect(kept).toMatchObject({ release_state: 'retained', retained_reason: 'user_kept' })
 
     f.goneAfterSettle()
@@ -59,18 +67,18 @@ describe('worker-read for a settled worker whose terminal is gone (#19219)', () 
       status: { liveness: 'unverifiable' }
     })
     expect(JSON.stringify(result)).toContain('post-worktree-rm transcript')
-    expect(f.db.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
+    expect(f.db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)).toMatchObject({
       release_state: kept.release_state,
       ownership_state: kept.ownership_state,
       retained_reason: 'user_kept'
     })
-    expect(f.db.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
+    expect(f.db.terminalArchives.getWorkerTerminalArchive(dispatchId)).toBeUndefined()
     await expect(
       f.call('orchestration.workerRead', { dispatch: dispatchId, source: 'terminal' })
     ).rejects.toMatchObject({ code: 'worker_identity_changed' })
 
     f.terminalBack()
-    vi.mocked(f.runtime.getTerminalProcessIncarnation).mockReturnValue(
+    vi.mocked(f.runtime.parts.records.getTerminalProcessIncarnation).mockReturnValue(
       'pty-other:99999999-9999-4999-8999-999999999999'
     )
     await expect(
@@ -84,5 +92,46 @@ describe('worker-read for a settled worker whose terminal is gone (#19219)', () 
     await expect(
       active.call('orchestration.workerRead', { dispatch: activeDispatch })
     ).rejects.toMatchObject({ code: 'worker_identity_changed' })
+  })
+
+  it('treats a closed tab as gone only once its host proves that exact process ended', async () => {
+    const f = setup(mailboxLayoutStore())
+    const { dispatchId } = await f.startSettledWorker()
+    saveTranscript(f, dispatchId, 'closed-tab transcript')
+    // From here the runtime answers from its own records of a closed terminal.
+    vi.mocked(f.runtime.parts.queries.showTerminal).mockRestore()
+    vi.mocked(f.runtime.parts.records.getTerminalPaneKey).mockRestore()
+    vi.mocked(f.runtime.parts.records.getTerminalProcessIncarnation).mockRestore()
+    const worktreeId = `${MAILBOX_REPO.id}::${MAILBOX_REPO.path}`
+    const incarnationId = '11111111-1111-4111-8111-111111111111'
+    registerBoundPty(f.runtime, 'pty-worker', worktreeId, null, {
+      tabId: 'tab_worker',
+      leafId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      incarnationId,
+      terminalHandle: 'term_worker'
+    })
+    closeTabFirst(f.runtime, { worktreeId, tabId: 'tab_worker' })
+    await f.runtime.onPtyExit('pty-worker', 0, incarnationId, { hostExitConfirmed: true })
+    await expect(f.runtime.showTerminal('term_worker')).resolves.toMatchObject({
+      connected: false,
+      orphaned: true
+    })
+
+    const read = () => f.call('orchestration.workerRead', { dispatch: dispatchId })
+    f.loseWorkerTerminal(async () => {
+      throw new Error('host out of reach')
+    })
+    await expect(read()).rejects.toMatchObject({ code: 'worker_identity_changed' })
+    f.loseWorkerTerminal(async () => ({
+      processes: [{ id: 'pty-worker', incarnationId, cwd: '', title: '' }],
+      inProcessOwner: false
+    }))
+    await expect(read()).rejects.toMatchObject({ code: 'worker_identity_changed' })
+
+    f.loseWorkerTerminal(async () => ({ processes: [], inProcessOwner: false }))
+    expect(JSON.stringify(await read())).toContain('closed-tab transcript')
+    await expect(
+      f.call('orchestration.workerRelease', { dispatch: dispatchId })
+    ).resolves.toMatchObject({ state: 'released', processAction: 'none' })
   })
 })

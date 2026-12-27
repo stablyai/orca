@@ -35,6 +35,8 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
   // Parse exact project URLs and reject credentials; prefix matching could accept projects/1evil.
   try {
     const url = new URL(trimmed)
+    const rawHost = url.host.toLowerCase()
+    const urlHost = rawHost === 'www.github.com' ? 'github.com' : rawHost
     const allowedHosts = new Set(['github.com', ...(host ? [host.trim().toLowerCase()] : [])])
     const parts = url.pathname.split('/').filter(Boolean)
     const hasView = parts.length === 6 && parts[4] === 'views'
@@ -42,7 +44,7 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
       (url.protocol !== 'https:' && url.protocol !== 'http:') ||
       url.username ||
       url.password ||
-      !allowedHosts.has(url.host.toLowerCase()) ||
+      !allowedHosts.has(urlHost) ||
       (parts[0] !== 'orgs' && parts[0] !== 'users') ||
       !isValidOwnerSlug(parts[1]) ||
       parts[2] !== 'projects' ||
@@ -63,7 +65,7 @@ export function parseProjectPaste(input: string, host?: string): ParsedPaste | n
       kind: parts[0] === 'orgs' ? 'org' : 'user',
       owner: parts[1],
       number,
-      host: url.host.toLowerCase(),
+      host: urlHost,
       ...(viewNumber !== undefined ? { viewNumber } : {})
     }
   } catch {

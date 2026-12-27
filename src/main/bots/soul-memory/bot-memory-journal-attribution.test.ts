@@ -3,8 +3,8 @@
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import { makeTestBot } from '../bot.test-fixture'
-import type { BotItemBotActor } from '../bot-items-input'
+import { makeTestBot } from '../core/bot.test-fixture'
+import type { BotItemBotActor } from '../items/bot-items-input'
 import { BotItemsStore } from '../items/bot-items-store'
 import { createBotMemoryJournal, readClosedSince } from './bot-memory-journal-runtime'
 

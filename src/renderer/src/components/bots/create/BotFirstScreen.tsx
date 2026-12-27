@@ -8,7 +8,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   firstLookRows,
@@ -26,8 +26,8 @@ import {
   nativeChatSignInNoticeView,
   type NativeChatSignInNoticeView
 } from '../../native-chat/host-access/native-chat-sign-in-notice'
-import { useNativeChatVisualOwner } from '../../native-chat/media/visuals/native-chat-visual-owner'
-import { useBotForChat } from '../workspaces/bot-workspace'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
+import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { StepIcon } from '../../worktree-creation/WorktreeSetupSteps'
 import { NativeChatDetailsDisclosure } from '../../native-chat/messages/diagnostics/NativeChatProviderDetails'

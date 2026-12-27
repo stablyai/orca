@@ -6,10 +6,10 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
-import { useBotForWorkspace } from '../workspaces/bot-workspace'
+import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 
-import { useResetOtherBotConnectorPage } from '../connectors/bot-connector-page'
+import { useResetOtherBotConnectorPage } from '@/lib/bots/settings/bot-connector-page'
 
 const CLOSED_KEY = 'orca.bots.panelClosed'
 

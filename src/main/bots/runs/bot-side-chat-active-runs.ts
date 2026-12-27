@@ -61,7 +61,7 @@ export function unbindFinishedRuns(
       .all(JSON.stringify(ids), JSON.stringify(from))
       .flatMap((row) => {
         const id = strCol(row, 'id')
-        void (id && db.fenceUnacknowledgedMailboxDeliveries(`run:${id}`))
+        void (id && db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`run:${id}`))
         return id ? [`run:${id}`] : []
       })
     db.db.exec('COMMIT')
@@ -197,7 +197,7 @@ export function readSideChatRuns(
   const bound = [
     ...new Set(
       from.flatMap((orcaSessionId) =>
-        db
+        db.runs
           .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
           .map((r) => r.id)
       )

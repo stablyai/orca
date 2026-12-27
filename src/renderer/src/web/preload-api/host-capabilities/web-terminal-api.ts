@@ -51,6 +51,7 @@ export function createPtyApi(): NonNullable<Partial<PreloadApi>['pty']> {
     cancelRunningWorkCheck: () => {},
     // Why: paired web panes cannot provide a local post-boundary process scan.
     confirmForegroundProcess: () => Promise.resolve(null),
+    confirmMouseTrackingStale: () => Promise.resolve(false),
     // Why: a paired client's terminals belong to the host, whose Codex settings this client does not own.
     isCodexOnSharedServer: () => Promise.resolve({ joined: false }),
     disableCodexSharedServerAutoStart: () => Promise.resolve(false),

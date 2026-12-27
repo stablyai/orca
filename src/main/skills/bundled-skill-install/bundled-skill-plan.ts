@@ -124,7 +124,7 @@ async function planTarget(
     folderClass = 'other'
   } else if (
     folderClass === 'edited' &&
-    (await isOtherBuildCopy(filesystem, context.input.destination, context.source, observed))
+    (await isOtherBuildCopy(filesystem, context.input.destination, context.source, observed, path))
   ) {
     // A newer build's bytes are unknown here; never call them stale or offer to downgrade them.
     folderClass = 'other-build'

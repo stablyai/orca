@@ -137,10 +137,13 @@ function pane(router: DaemonPtyRouter, persisted = savedRow) {
   // The Store's binding retirement and incarnation fence, applied to this mutable session.
   const storePort = withDurableRuntimeStore({
     getWorkspaceSession: () => session,
-    setWorkspaceSession: (next: WorkspaceSessionState) => {
-      session = next
-    },
-    flushOrThrow: () => undefined
+    parts: {
+      sessionSnapshots: {
+        setWorkspaceSession: (next: WorkspaceSessionState) => {
+          session = next
+        }
+      }
+    }
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercise the real persisted owner reader with its store boundary.
   const store = storePort as unknown as Store

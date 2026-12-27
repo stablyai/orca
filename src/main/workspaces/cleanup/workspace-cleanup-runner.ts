@@ -30,12 +30,12 @@ import {
   resolveWorkspaceCleanupPreviewInput,
   type DecidedCleanupWorkspace
 } from './workspace-cleanup-enabled-rules'
-import * as botAuto from './workspace-cleanup-bot-automation-index'
+import * as botAuto from './scan/workspace-cleanup-bot-automation-index'
 import { ChatHistorySweepSchedule } from './chat-history/chat-history-sweep-schedule'
 import { OldOrcaChats } from './chat-history/old-orca-chats'
 import { runWithGitCause } from '../../observability/git-operation-cause'
-import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
-import { WorkspaceCleanupScanCancelledError } from '../../ipc/workspace-cleanup/workspace-cleanup-scan-primitives'
+import type { WorkspaceCleanupGitEvidencePass } from './scan/workspace-cleanup-git-evidence-reuse'
+import { WorkspaceCleanupScanCancelledError } from './scan/workspace-cleanup-scan-primitives'
 import { WorkspaceCleanupProgress } from './workspace-cleanup-progress'
 import {
   filterScopedCleanupDecided,
@@ -277,13 +277,13 @@ export class WorkspaceCleanupRunner {
       removals.sort((a, b) => b.ref.path.length - a.ref.path.length)
       const removalResults = await runWithGitCause(RUNNER_GIT_CAUSE, undefined, () =>
         removeWorkspacesForCleanup({
-          runtime: this.deps.runtime,
-          store: this.deps.store,
+          ...this.deps,
           globalRules: () => this.globalRules(),
           removals,
           now: () => Date.now(),
           readAutomationIndex: passAutomationIndex.read,
           expectedBranches: only?.expectedBranches,
+          unattended: !only && trigger !== 'run-now' && trigger !== 'cli',
           signal: this.abort.signal
         })
       )

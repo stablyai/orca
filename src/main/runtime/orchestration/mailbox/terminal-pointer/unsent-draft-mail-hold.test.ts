@@ -49,14 +49,14 @@ async function claudeWithMail() {
   })
   let sequence = 0
   const paint = async (screen: string): Promise<void> => {
-    runtime.onPtyData(PTY_ID, screen, ++sequence)
+    runtime.parts.ingestion.onPtyData(PTY_ID, screen, ++sequence)
     await runtime.serializeMainTerminalBuffer(PTY_ID)
   }
   write.mockImplementation((_ptyId: string, data: string) => {
     if (isMailboxPointer(data)) {
-      runtime.onPtyData(PTY_ID, claudeComposer(data.trim()), ++sequence)
+      runtime.parts.ingestion.onPtyData(PTY_ID, claudeComposer(data.trim()), ++sequence)
     } else if (data === '\r') {
-      runtime.onPtyData(PTY_ID, claudeComposer(), ++sequence)
+      runtime.parts.ingestion.onPtyData(PTY_ID, claudeComposer(), ++sequence)
     }
     return true
   })
@@ -72,7 +72,7 @@ async function claudeWithMail() {
     sendMail: () => {
       const message = insertDirectRunMessage(db, run.id, 'Worker finished')
       runtime.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
-      return () => db.getMessageById(message.id)?.delivered_at ?? null
+      return () => db.inbox.getMessageById(message.id)?.delivered_at ?? null
     }
   }
 }

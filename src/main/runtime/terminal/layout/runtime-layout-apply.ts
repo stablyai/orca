@@ -1,4 +1,4 @@
-import type { RuntimeReplacedPaneStop } from '../lifecycle/replaced-pane-stop'
+import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
@@ -47,8 +47,8 @@ export type RuntimeLayoutApplyRun = Pick<
 
 /** Main's records that follow a committed command. */
 export type WindowLayoutCommandFollowUps = {
-  isPaneReplacing?: RuntimeReplacedPaneStop['isPaneReplacing']
-  pendingPaneMove?: RuntimeReplacedPaneStop['pendingPaneMove']
+  isPaneReplacing?: PaneRestarts['isPaneReplacing']
+  pendingPaneMove?: PaneRestarts['pendingPaneMove']
   /** Agent status and orchestration records follow a pane moved to another tab. */
   onPaneMoved?: (move: TerminalLeafMoveRequest) => void
   /** Every pane close main applies is the user's; effects name the terminal it ended. */
@@ -222,10 +222,10 @@ async function renameTabs(
     }
   }
   if (byHost.size > 0) {
-    if (!store.applyTabRenames) {
+    if (!store.parts.layoutCommands?.applyTabRenames) {
       throw new Error('layout_store_unavailable')
     }
-    const refused = await store.applyTabRenames(
+    const refused = await store.parts.layoutCommands.applyTabRenames(
       [...byHost].map(([hostId, renames]) => ({ hostId, renames }))
     )
     untitled.push(
@@ -256,12 +256,12 @@ async function moveTabToWorkspace(
     return { ok: false, code: 'host_not_owned' }
   }
   if (from !== to) {
-    if (!store.moveTabToWorkspaceAcrossPartitions) {
+    if (!store.parts.layoutCommands?.moveTabToWorkspaceAcrossPartitions) {
       throw new Error('layout_store_unavailable')
     }
     return run
-      ? store.moveTabToWorkspaceAcrossPartitions(command, from, to, run)
-      : store.moveTabToWorkspaceAcrossPartitions(command, from, to)
+      ? store.parts.layoutCommands.moveTabToWorkspaceAcrossPartitions(command, from, to, run)
+      : store.parts.layoutCommands.moveTabToWorkspaceAcrossPartitions(command, from, to)
   }
   if (!store.applyLayoutCommand) {
     throw new Error('layout_store_unavailable')
@@ -307,10 +307,10 @@ async function renameEditorFilesInWorkspaces(
     }
     return store.applyLayoutCommand(only.command, [only.hostId])
   }
-  if (!store.applyEditorFileRenamesAcrossPartitions) {
+  if (!store.parts.layoutCommands?.applyEditorFileRenamesAcrossPartitions) {
     throw new Error('layout_store_unavailable')
   }
-  return store.applyEditorFileRenamesAcrossPartitions(batches)
+  return store.parts.layoutCommands.applyEditorFileRenamesAcrossPartitions(batches)
 }
 
 /** A tab-bar id's terminal id, which a legacy entry's can differ from. */
@@ -321,8 +321,7 @@ function terminalIdOf(
   tabId: string
 ): string {
   return (
-    store
-      .getWorkspaceSession?.(hostId)
-      ?.unifiedTabs?.[workspace]?.find((entry) => entry.id === tabId)?.entityId ?? tabId
+    store.getWorkspaceSession(hostId).unifiedTabs?.[workspace]?.find((entry) => entry.id === tabId)
+      ?.entityId ?? tabId
   )
 }
