@@ -182,6 +182,17 @@
   visibility: hidden;
 }
 
+.nc-md-code-first button.nc-md-language[data-compact] {
+  inset-inline-end: calc(var(--spacing) * -1.5);
+  width: calc(var(--spacing) * 4);
+  padding-inline: 0;
+  font-size: 0;
+}
+
+.nc-md-language[data-compact]::after {
+  inset-inline-end: calc(50% - var(--spacing) * 0.625);
+}
+
 .nc-md-language::after {
   content: '';
   position: absolute;

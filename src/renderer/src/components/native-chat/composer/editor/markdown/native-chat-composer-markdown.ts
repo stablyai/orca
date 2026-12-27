@@ -235,8 +235,12 @@ export const NativeChatComposerMarkdown = Extension.create({
 // Each line is a sibling paragraph. Only the opening line owns the non-editable widget.
 function createLanguageHover() {
   let hovered: HTMLElement | null = null
+  let resize: ResizeObserver | undefined
   const clear = (): void => {
+    resize?.disconnect()
+    resize = undefined
     hovered?.removeAttribute('data-hovered')
+    hovered?.removeAttribute('data-compact')
     hovered?.style.removeProperty('top')
     hovered = null
   }
@@ -258,18 +262,22 @@ function createLanguageHover() {
       hovered = button
       position(view)
       button.setAttribute('data-hovered', '')
+      resize = new ResizeObserver(() => position(view))
+      resize.observe(view.dom)
     }
   }
   return { enter, clear, position }
 }
 
 function languageButtonTop(editor: HTMLElement, first: Element, button: HTMLElement): number {
-  const box = button.getBoundingClientRect()
   const viewport = editor.getBoundingClientRect()
   const top = first.getBoundingClientRect().top + first.clientTop
+  // A scrolled block can have code all the way to the edge. Keep just the chevron in the padding.
+  button.toggleAttribute('data-compact', top < viewport.top)
   if (top < viewport.top) {
     return viewport.top - top + 2
   }
+  const box = button.getBoundingClientRect()
   const fits = (line: Element): boolean => {
     const range = line.ownerDocument.createRange()
     range.selectNodeContents(line)
@@ -299,7 +307,11 @@ function languageButtonTop(editor: HTMLElement, first: Element, button: HTMLElem
     last = last.nextElementSibling
   }
   const bottom = last?.getBoundingClientRect().bottom
-  return bottom && bottom <= viewport.bottom ? bottom - top - box.height - 2 : 0
+  if (last && bottom && bottom <= viewport.bottom && fits(last)) {
+    return bottom - top - box.height - 2
+  }
+  button.setAttribute('data-compact', '')
+  return 0
 }
 
 function handleStylingClick(
