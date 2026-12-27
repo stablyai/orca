@@ -184,3 +184,15 @@ describe('redactLocalPaths', () => {
     }
   )
 })
+
+describe('redactLocalPaths with a spaced user-profile name', () => {
+  it.each([
+    [String.raw`Saved to C:\Users\John Smith\Documents\secret.txt now`, 'Saved to secret.txt now'],
+    ['Saved to /Users/John Smith/Documents/secret.txt now', 'Saved to secret.txt now'],
+    [String.raw`\\wsl$\Ubuntu\home\John Smith\repo\file.ts`, 'file.ts'],
+    [String.raw`C:\Users\Jane Doe\file.txt`, 'file.txt']
+  ])('reduces the whole profile path %#', (input, expected) => {
+    expect(redactLocalPaths(input)).toBe(expected)
+    expect(redactLocalPaths(expected)).toBe(expected)
+  })
+})

@@ -1,6 +1,10 @@
 // What Slack text redaction treats as a local path or a whole link reference.
 
 const SEGMENT = String.raw`[^\s\\/()<>\[\]{}\x60"'|*]+`
+// Windows profile names often hold spaces (`C:\Users\John Smith\...`); a spaced word belongs to
+// the account name when a separator follows it, the same rule the WSL path tail uses.
+const URL_SCHEME = String.raw`[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/`
+const OWNER = String.raw`${SEGMENT}(?: {1,64}(?!${URL_SCHEME})${SEGMENT}(?=[\\/]))*`
 // A root ends at a separator, the end, a non-word character, or a sentence's full stop.
 const END = String.raw`(?=[\\/]|$|[^\p{L}\p{N}_.-]|\.(?![\p{L}\p{N}_-]))`
 const FLAG_LOOKBEHIND = String.raw`(?<=(?:^|[\s"'\x60(\[{,;])-[A-Za-z][A-Za-z0-9_-]{0,15})`
@@ -8,7 +12,6 @@ const BARE_BOUNDARY = String.raw`(?:(?<![\w./:~$%-])|${FLAG_LOOKBEHIND})`
 const FILE_SCHEME = String.raw`[fF][iI][lL][eE]:`
 const LOCALHOST = String.raw`[Ll][Oo][Cc][Aa][Ll][Hh][Oo][Ss][Tt]`
 const FILE_ROOT = String.raw`${FILE_SCHEME}(?:\/\/(?:${LOCALHOST})?)?(?:\/(?=[A-Za-z]:))?`
-const URL_SCHEME = String.raw`[A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/`
 const USERS = String.raw`[Uu][Ss][Ee][Rr][Ss]`
 const HOME_DIR = String.raw`[Hh][Oo][Mm][Ee]`
 const ROOT_DIR = String.raw`[Rr][Oo][Oo][Tt]`
@@ -20,7 +23,7 @@ const UNC_ROOT = String.raw`(?:\\\\${UNC_HOST}\\${SEGMENT}|${FILE_SCHEME}\/\/${U
 const UNC_SLASH_BARE = String.raw`\/\/${UNC_HOST}\/${SEGMENT}(?=\/)`
 const PROTOCOL_RELATIVE = String.raw`\/\/(?![wW][sS][lL](?:\$|\.[lL][oO][cC][aA][lL][hH][oO][sS][tT])[\\/])(?=[A-Za-z0-9\[])`
 const TILDE_USER = String.raw`(?:(?<![\p{L}\p{N}])|${FLAG_LOOKBEHIND})~[A-Za-z_][A-Za-z0-9._-]{0,63}(?=[\\/])`
-const HOME = String.raw`(?:${TILDE_USER}|~|\$HOME|\/${ROOT_DIR}|\/(?:${USERS}|${HOME_DIR})\/${SEGMENT}|\/(?:mnt|cygdrive)\/[A-Za-z]\/${USERS}\/${SEGMENT}|\/[A-Za-z]\/${USERS}\/${SEGMENT}|[A-Za-z]:[\\/](?:${USERS}|${DOCS_AND_SETTINGS})[\\/]${SEGMENT}|${WSL_DISTRO}[\\/](?:${HOME_DIR}[\\/]${SEGMENT}|${ROOT_DIR}))`
+const HOME = String.raw`(?:${TILDE_USER}|~|\$HOME|\/${ROOT_DIR}|\/(?:${USERS}|${HOME_DIR})\/${OWNER}|\/(?:mnt|cygdrive)\/[A-Za-z]\/${USERS}\/${OWNER}|\/[A-Za-z]\/${USERS}\/${OWNER}|[A-Za-z]:[\\/](?:${USERS}|${DOCS_AND_SETTINGS})[\\/]${OWNER}|${WSL_DISTRO}[\\/](?:${HOME_DIR}[\\/]${OWNER}|${ROOT_DIR}))`
 const LOCAL_ROOT = String.raw`(?:${FILE_ROOT})?(?:${HOME}|\/(?:${USERS}|${HOME_DIR}|tmp|private|opt|srv|[Vv]olumes|var\/(?:folders|tmp|www|log|lib|run))|\/(?:mnt|cygdrive)\/[A-Za-z](?=\/)|\/[A-Za-z]\/${USERS}|[A-Za-z]:(?=\\|\/(?!\/)))|${UNC_ROOT}`
 // Windows folder names often hold spaces: a spaced word still belongs to the path when a separator follows it.
 const WSL_PART = String.raw`[^\s,<>\[\]{}\x60"'|*]{1,4096}`
