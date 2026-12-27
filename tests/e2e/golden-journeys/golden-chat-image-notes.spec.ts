@@ -249,16 +249,20 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await stage.focus()
   await page.keyboard.press('0')
 
-  // Opening the list keeps the words being typed, and Undo brings back what Clear removes.
+  // Opening the list keeps the words being typed, and the picture where it is.
   await pin(0.4, 0.4)
   await page.keyboard.type('Fifth')
+  const before = (await picture.boundingBox())!
   await button('Show notes (4)').click()
   await expect(listed(5, 'Fifth')).toBeVisible()
-  await button('Clear').click()
-  await expect(row(1, 'First changed')).toBeHidden()
-  await button('Undo').click()
-  await expect(listed(1, 'First changed')).toBeVisible()
-  await expect(listed(5, 'Fifth')).toBeVisible()
+  expect(await picture.boundingBox()).toEqual(before)
+  // Focus starts on the first row; the first click on the picture only closes the list.
+  await expect(listed(1, 'First changed')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await expect(listed(2, 'Second edited')).toBeFocused()
+  await picture.click({ position: { x: 5, y: before.height - 5 } })
+  await expect(listed(5, 'Fifth')).toBeHidden()
+  await expect(newNote).toBeHidden()
 
   // Done puts every note in the message, the open one too.
   await pin(0.6, 0.4)
@@ -393,6 +397,34 @@ test('@golden notes fit tiny, very long and crowded pictures', async ({
     await expect(number(text)).toBeFocused()
   }
 
+  const listed = (text: string): Locator => viewer.getByRole('button', { name: `: ${text}` }).last()
+  const list = viewer.getByRole('region', { name: 'Notes', exact: true })
+  const openedBy = viewer.locator('[aria-expanded]')
+  // Wide and narrow: the button, Shift+C and Esc open and close the list, and a row opens its note.
+  const checkList = async (count: number, last: string): Promise<void> => {
+    for (const width of [1280, 480]) {
+      await page.setViewportSize({ width, height: 800 })
+      await button(`Show notes (${count})`).click()
+      await expect(list).toBeInViewport({ ratio: 1 })
+      await openedBy.click()
+      await expect(list).toBeHidden()
+      await page.keyboard.press('Shift+C')
+      await expect(list).toBeVisible()
+      await page.keyboard.press('Shift+C')
+      await expect(list).toBeHidden()
+      await openedBy.click()
+      await expect(list).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(list).toBeHidden()
+      await openedBy.click()
+      await listed(last).click()
+      await expect(list).toBeHidden()
+      await expect(viewer.getByRole('textbox')).toHaveValue(last)
+      await page.keyboard.press('Enter')
+    }
+    await page.setViewportSize({ width: 1280, height: 800 })
+  }
+
   // Tiny: it starts enlarged, its number leaves most of it free, and the agent gets it large too.
   await annotate({ width: 24, height: 24 })
   await expect.poll(async () => (await boxOf(picture)).width).toBeGreaterThan(150)
@@ -400,6 +432,7 @@ test('@golden notes fit tiny, very long and crowded pictures', async ({
   const icon = await boxOf(picture)
   const badge = await boxOf(number('Tiny'))
   expect(badge.width * badge.height).toBeLessThan((icon.width * icon.height) / 10)
+  await checkList(1, 'Tiny')
   await button('Done').click()
   await expect(viewer).toBeHidden(SLOW)
   // A PNG says its width in the bytes from 16.
@@ -419,15 +452,15 @@ test('@golden notes fit tiny, very long and crowded pictures', async ({
   await note(0.4, 0.4, 'One')
   await note(0.4, 0.42, 'Two')
   await note(0.4, 0.44, 'Three')
-  const from = await boxOf(number('Two'))
+  const from = await boxOf(number('One'))
   await page.mouse.move(from.x + 10, from.y + 10)
   await page.mouse.down()
   await page.mouse.move(from.x + 210, from.y + 110, { steps: 8 })
   await page.mouse.up()
-  const dropped = await boxOf(number('Two'))
+  const dropped = await boxOf(number('One'))
   expect(dropped.x - from.x).toBeGreaterThan(150)
   expect(dropped.y - from.y).toBeGreaterThan(60)
-  for (const text of ['Two', 'One', 'Three']) {
+  for (const text of ['One', 'Two', 'Three']) {
     await number(text).click()
     await expect(viewer.getByRole('textbox')).toHaveValue(text)
     await page.keyboard.press('Enter')
@@ -450,6 +483,23 @@ test('@golden notes fit tiny, very long and crowded pictures', async ({
   const panned = await spot()
   expect(Math.abs(panned.x - zoomed.x)).toBeLessThan(2)
   expect(Math.abs(panned.y - zoomed.y)).toBeLessThan(2)
+  await page.keyboard.press('0')
+
+  // Many: the card keeps its size, and its rows scroll inside it.
+  for (let extra = 1; extra <= 9; extra += 1) {
+    await note(extra / 10, 0.85, `More ${extra}`)
+  }
+  await button('Show notes (12)').click()
+  expect((await boxOf(list)).height).toBeLessThan(300)
+  const scrolls = await list.evaluate((card) =>
+    [card, ...card.querySelectorAll('*')].some(
+      (part) =>
+        part.scrollHeight > part.clientHeight + 1 && getComputedStyle(part).overflowY === 'auto'
+    )
+  )
+  expect(scrolls).toBe(true)
+  await page.keyboard.press('Escape')
+  await checkList(12, 'More 9')
   await button('Done').click()
   await expect(viewer).toBeHidden(SLOW)
   await testInfo.attach('crowded-notes.png', { path: markedPicture, contentType: 'image/png' })
@@ -492,6 +542,8 @@ test('@golden half-typed video notes survive seek and play', async ({
   await expect(position).not.toHaveValue(before)
   await button('Show notes (1)').click()
   await expect(row(1, 'Before seek')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(row(1, 'Before seek')).toBeHidden()
   await expect(newNote).toBeHidden()
 
   await pin(0.6, 0.3)
