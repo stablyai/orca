@@ -12,9 +12,11 @@ import { leftWorktreeLines } from './wsl-drive-worktree-move-copy'
 
 /** What a move left behind, until it is dismissed. */
 export function WslDriveWorktreeMoveNotices({
-  projectId
+  projectId,
+  runsWindowsGit
 }: {
   projectId: string
+  runsWindowsGit: boolean
 }): React.JSX.Element | null {
   const [notices, setNotices] = useState<DistroWorktreeMoveNotice[]>([])
   useEffect(() => {
@@ -41,6 +43,7 @@ export function WslDriveWorktreeMoveNotices({
         <WslDriveWorktreeMoveNoticeView
           key={notice.migrationId}
           notice={notice}
+          runsWindowsGit={runsWindowsGit}
           onDismiss={() => dismiss(notice.migrationId)}
         />
       ))}
@@ -50,9 +53,11 @@ export function WslDriveWorktreeMoveNotices({
 
 export function WslDriveWorktreeMoveNoticeView({
   notice,
+  runsWindowsGit,
   onDismiss
 }: {
   notice: DistroWorktreeMoveNotice
+  runsWindowsGit: boolean
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -66,7 +71,7 @@ export function WslDriveWorktreeMoveNoticeView({
       ) : (
         notice.worktrees.map((worktree) => (
           <div key={worktree.path} className="space-y-1">
-            {leftWorktreeLines(worktree, t).map((line, index) => (
+            {leftWorktreeLines(worktree, runsWindowsGit, t).map((line, index) => (
               <p key={line} className={index === 0 ? 'text-foreground' : undefined}>
                 {line}
               </p>
