@@ -23,7 +23,9 @@ const COUNTER_NAMES = [
   // The edge's share of the counters above, so that a fault there shows while its share is small.
   'edge_queued',
   'edge_sent',
-  'edge_late'
+  'edge_late',
+  // Sends the edge gave back because a shard was down or full.
+  'edge_refused'
 ] as const
 
 type PushCounterName = (typeof COUNTER_NAMES)[number]
