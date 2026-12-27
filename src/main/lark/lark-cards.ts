@@ -95,10 +95,13 @@ function withoutTranslations(card: LarkCard2): LarkCard2 {
   return plain
 }
 
+const escapedByteLength = (value: unknown): number =>
+  Buffer.byteLength(JSON.stringify(JSON.stringify(value)))
+
 /** Whole and small enough to send, also once its quotes are escaped inside the request. */
 const cardFits = (card: LarkCard2): boolean =>
   serializedCardByteLength(card) <= LARK_CARD_MAX_BYTES &&
-  Buffer.byteLength(JSON.stringify(JSON.stringify(card))) <= LARK_ESCAPED_CARD_MAX_BYTES
+  escapedByteLength(card) <= LARK_ESCAPED_CARD_MAX_BYTES
 
 /** Translations only on a card that fits with nothing cut; any other is in English, its body cut. */
 function fitCardBodyToLimit(text: string, make: (bodyText: string) => LarkCard2): LarkCard2 {
@@ -245,6 +248,10 @@ export async function prepareAnswerDelivery(input: LarkAnswerInput): Promise<Lar
   const notice = '\n\n*(Full response attached as `reply.md`.)*'
   let budget = Math.max(1024, LARK_CARD_MAX_BYTES - 2048)
   const clipped = () => truncateUtf8(input.markdown, budget).replace(CUT_TAG, '…') + notice
+  // Each card build parses the Markdown again, so cut the text first.
+  while (escapedByteLength(clipped()) > LARK_ESCAPED_CARD_MAX_BYTES && budget > 256) {
+    budget = Math.floor(budget * 0.75)
+  }
   let summaryCard = await buildAnswerCard({ ...input, markdown: clipped() })
   while (!cardFits(summaryCard) && budget > 256) {
     budget = Math.floor(budget * 0.75)
