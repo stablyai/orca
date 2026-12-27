@@ -1,3 +1,6 @@
+import { CodexAccountSelection } from '../../codex-accounts/account-management/codex-account-selection'
+import { createRenewalRig } from './automatic-switch-renewal.test-fixture'
+import { makeReading } from './automatic-switch.test-fixture'
 import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -232,16 +235,20 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
   }
 })
 
-it.each(['room', 'failed', 'late', 'manual'] as const)(
+it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
   'checks unread blocks once before giving up (%s)',
   async (scenario) => {
     const root = mkdtempSync(join(tmpdir(), 'orca-reread-'))
     const rateLimits = new RateLimitService()
     try {
-      const ids = scenario === 'late' ? [...'abcdefghijkl'] : ['a', 'b']
+      const ids =
+        scenario === 'late' ? [...'abcdefghijkl'] : scenario === 'fresh' ? [...'acb'] : ['a', 'b']
+      let clock = NOW
       const { accounts, settings: initial, transcriptPath } = makeCodexFixture(root, ids)
       const marks = Object.fromEntries(
-        accounts.slice(1).map(({ id }) => [`v1:m:${id}:all`, NOW + HOUR])
+        accounts
+          .slice(1)
+          .map(({ id }) => [`v1:m:${id}:all`, NOW + (scenario === 'elapsed' ? 1_000 : HOUR)])
       )
       let settings = { ...initial, accountCooldowns: { codex: marks } }
       rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
@@ -253,11 +260,18 @@ it.each(['room', 'failed', 'late', 'manual'] as const)(
         }))
       )
       const { makeReading } = await import('./automatic-switch.test-fixture')
+      if (scenario === 'fresh') {
+        const full = makeReading('codex', 'c', { weekly: [100, NOW + HOUR], updatedAt: NOW })
+        rateLimits['parts'].inactiveCodex.cache.set('c', full)
+      }
       const pending = Promise.withResolvers<void>()
       const entered = Promise.withResolvers<void>()
       vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => {
         const id = options!.readingAccount!.accountId!
-        if (scenario === 'failed') {
+        if (scenario === 'elapsed') {
+          clock += 2_000
+        }
+        if (scenario === 'failed' || scenario === 'elapsed') {
           throw new Error('offline')
         }
         if (scenario === 'manual') {
@@ -292,7 +306,7 @@ it.each(['room', 'failed', 'late', 'manual'] as const)(
             launchHome: async () => ({ variable: 'CODEX_HOME', path: accounts[0].managedHomePath }),
             transcript: async () => transcriptPath,
             canPrepare: () => true,
-            now: () => NOW,
+            now: () => clock,
             select: async (id, commit) => {
               commit(() => true)
               moves.push(id)
@@ -311,12 +325,16 @@ it.each(['room', 'failed', 'late', 'manual'] as const)(
         await vi.advanceTimersByTimeAsync(10001)
       }
       const outcome = await result
-      expect(moves).toEqual(scenario === 'room' ? ['b'] : [])
+      const helped = scenario === 'room' || scenario === 'fresh' || scenario === 'elapsed'
+      expect(moves).toEqual(helped ? ['b'] : [])
+      if (scenario === 'fresh') {
+        expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
+      }
       if (scenario === 'manual') {
         expect(settings.activeCodexManagedAccountIdsByRuntime.host).toBe('b')
       } else {
         expect(outcome).toMatchObject({
-          reread: scenario === 'room' ? 'helped' : scenario === 'late' ? 'timeout' : 'no_help'
+          reread: helped ? 'helped' : scenario === 'late' ? 'timeout' : 'no_help'
         })
       }
       if (scenario === 'late') {
@@ -341,7 +359,7 @@ it.each([true, false])('leaves the account menu its own reading (refresh %s)', a
     ])
     const pending = Promise.withResolvers<never>()
     vi.mocked(fetchCodexRateLimits).mockReturnValueOnce(pending.promise)
-    const read = rateLimits.readOtherAccounts('codex')
+    const read = rateLimits.readOtherAccounts('codex', new Set(['b']))
     await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1))
     const during = refresh ? rateLimits.fetchInactiveCodexAccountsOnOpen(true) : undefined
     pending.reject(new Error('offline'))
@@ -374,7 +392,7 @@ it('leaves a login that answered 429 alone and reads the next one', async () => 
       usageMetadata: { failureKind: 'rate-limited' }
     }))
     for (let pass = 0; pass < 3; pass++) {
-      await rateLimits.readOtherAccounts('codex')
+      await rateLimits.readOtherAccounts('codex', new Set(['b', 'c']))
       vi.setSystemTime(Date.now() + 5 * 60_000)
     }
     const read = vi.mocked(fetchCodexRateLimits).mock.calls.map(([o]) => o!.codexHomePath)
@@ -382,5 +400,154 @@ it('leaves a login that answered 429 alone and reads the next one', async () => 
   } finally {
     vi.useRealTimers()
     rateLimits.stop()
+  }
+})
+
+it.each([true, false])(
+  'leaves the menu every Claude account (opened during %s)',
+  async (during) => {
+    const rateLimits = new RateLimitService()
+    try {
+      rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
+      rateLimits.setClaudeOAuthUsageEnabledResolver(() => true)
+      rateLimits.setInactiveClaudeAccountsResolver(() => [{ id: 'b' }, { id: 'c' }])
+      const pending = Promise.withResolvers<never>()
+      vi.mocked(fetchInactiveClaudeAccountUsage).mockReturnValueOnce(pending.promise)
+      const read = rateLimits.readOtherAccounts('claude', new Set(['c']))
+      await vi.waitFor(() => expect(fetchInactiveClaudeAccountUsage).toHaveBeenCalledTimes(1))
+      const menu = during ? rateLimits.fetchInactiveClaudeAccountsOnOpen() : undefined
+      pending.reject(new Error('offline'))
+      await read
+      await (menu ?? rateLimits.fetchInactiveClaudeAccountsOnOpen())
+      const ids = vi.mocked(fetchInactiveClaudeAccountUsage).mock.calls.map(([a]) => a.id)
+      expect(ids).toEqual(['c', 'b', 'c'])
+    } finally {
+      rateLimits.stop()
+    }
+  }
+)
+
+it.each(['claude', 'codex'] as const)(
+  'keeps %s limits across automatic selection until reset or a different login',
+  async (provider) => {
+    const t = await createRenewalRig(provider, ['a', 'b', 'c'], 'a', {})
+    try {
+      const s = t.rateLimits
+      const cache =
+        provider === 'claude' ? s['parts'].inactiveClaude.cache : s['parts'].inactiveCodex.cache
+      const until = NOW + HOUR
+      const b = makeReading(provider, 'b', {
+        session: [5, NOW - 1],
+        weekly: [100, until],
+        updatedAt: NOW - 1000
+      })
+      if (provider === 'claude') {
+        b.fableWeekly = b.weekly
+        b.weekly = null
+        b.usageMetadata = { ...b.usageMetadata, authProvenance: 'profile:b' }
+      }
+      cache.set('b', b)
+      t.readLive(100, until)
+      t.readInactive('c', 100, until, NOW)
+      vi.spyOn(Date, 'now').mockReturnValue(NOW)
+      await expect(
+        t.select('b', () => {
+          throw new Error('superseded')
+        })
+      ).rejects.toThrow('superseded')
+      expect(s.usageReading(provider)?.usageMetadata?.readingAccount?.accountId).toBe('a')
+      await t.select('b', () => {})
+      expect((await s.getState())[provider]).toMatchObject({
+        session: null,
+        updatedAt: NOW - 1000,
+        usageMetadata: { readingAccount: { accountId: 'b' } }
+      })
+      if (provider === 'claude') {
+        s.setAccountUsageDeltasEnabled(() => true)
+        s.setLiveUsageAccountResolver(() => ({
+          account: { accountId: 'b', runtime: 'host', wslDistro: null },
+          credentialRevision: 1,
+          selectedOnHost: true
+        }))
+        const home = t.launchHome().path
+        s.bindClaudeRateLimits(home, 'b')!({
+          configDir: home,
+          sessionId: 'opus',
+          fiveHour: { used_percentage: 5, resets_at: until },
+          sevenDay: null
+        })
+        expect((await s.getState()).claude?.session?.usedPercent).toBe(5)
+        expect(t.targetHold('b', 'claude-opus-4-8', NOW)).toBeUndefined()
+      }
+      expect(t.targetHold('b', 'claude-fable-5', NOW)).toBe(until)
+      const changed = { lastAuthenticatedAt: NOW + 1 }
+      const settings = t.settings()
+      t.updateSettings({
+        claudeManagedAccounts: settings.claudeManagedAccounts.map((a) =>
+          a.id === 'c' ? { ...a, ...changed } : a
+        ),
+        codexManagedAccounts: settings.codexManagedAccounts.map((a) =>
+          a.id === 'c' ? { ...a, ...changed } : a
+        )
+      })
+      await t.select('c', () => {})
+      expect((await s.getState())[provider]).toBeNull()
+    } finally {
+      await t.dispose()
+    }
+  }
+)
+
+it.each(['before', 'during'])(
+  "drops a Codex account's usage once its folder holds another login (%s the switch)",
+  async (when) => {
+    const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
+    try {
+      vi.spyOn(Date, 'now').mockReturnValue(NOW)
+      t.readInactive('b', 40, NOW + HOUR, NOW)
+      let replaced = when === 'before'
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only host listing and selection run.
+      const selection: CodexAccountSelection = new CodexAccountSelection({
+        store: { getSettings: t.settings, updateSettings: t.updateSettings },
+        rateLimits: t.rateLimits,
+        lifecycle: {},
+        configMirror: {
+          safeSyncToManagedHomes: async () => {
+            if (!replaced) {
+              replaced = true
+              await selection.list()
+            }
+          }
+        },
+        runtimeHome: { syncForCurrentSelection: () => {} },
+        readIdentityFromHostHome: (_home: string, id: string) =>
+          id === 'b' && replaced
+            ? { providerAccountId: 'other', email: 'other@example.test' }
+            : { providerAccountId: id, email: `${id}@example.test` },
+        resolveSystemDefault: async () => null
+      } as unknown as ConstructorParameters<typeof CodexAccountSelection>[0])
+      await selection.list()
+      await selection.select('b', undefined, () => {})
+      expect(t.rateLimits.usageReading('codex')).toBeNull()
+    } finally {
+      await t.dispose()
+    }
+  }
+)
+
+it("drops a Codex reading still running when its folder's login changes", async () => {
+  const t = await createRenewalRig('codex', ['a', 'b'], 'a', {})
+  try {
+    vi.spyOn(Date, 'now').mockReturnValue(NOW)
+    const answer = Promise.withResolvers<ReturnType<typeof makeReading>>()
+    vi.mocked(fetchCodexRateLimits).mockReturnValueOnce(answer.promise)
+    const read = t.rateLimits.fetchInactiveCodexAccountsOnOpen()
+    await vi.waitFor(() => expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1))
+    t.rateLimits.evictInactiveCodexCache('b')
+    answer.resolve(makeReading('codex', 'b', { weekly: [40, NOW + HOUR], updatedAt: NOW }))
+    await read
+    expect(t.rateLimits.cachedAccountUsage('codex', true).size).toBe(0)
+  } finally {
+    await t.dispose()
   }
 })

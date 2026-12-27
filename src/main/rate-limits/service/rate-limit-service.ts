@@ -20,6 +20,7 @@ import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retr
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import { createRateLimitServiceParts } from './rate-limit-service-parts'
 import { isWithinRefetchLimit } from './failure-backoff'
+import { withoutResetWindows } from './service-result-policy'
 import type * as config from './service-types'
 import type { AccountStreamUsage } from './usage-state-publisher'
 
@@ -219,6 +220,22 @@ export class RateLimitService {
     return this.parts.accountRequests.readingSource(provider)
   }
 
+  /** This login's kept reading. Take it before saving the selection, which can prune the row. */
+  inactiveReading(
+    provider: 'claude' | 'codex',
+    login: { id: string; lastAuthenticatedAt: number }
+  ): ProviderRateLimits | null {
+    const { inactiveClaude, inactiveCodex } = this.parts
+    const reading = (provider === 'claude' ? inactiveClaude : inactiveCodex).cache.get(login.id)
+    const slot = reading?.usageMetadata?.readingAccount
+    return reading?.status === 'ok' &&
+      slot?.runtime === 'host' &&
+      slot.accountId === login.id &&
+      reading.updatedAt >= login.lastAuthenticatedAt
+      ? withoutResetWindows(reading, Date.now())
+      : null
+  }
+
   cachedAccountUsage(provider: 'claude' | 'codex', forSwitch = false) {
     return this.parts.accountRequests.cached(provider, forSwitch)
   }
@@ -257,15 +274,15 @@ export class RateLimitService {
 
   private readonly switchReadAt = { claude: 0, codex: 0 }
 
-  readOtherAccounts(provider: 'claude' | 'codex') {
+  readOtherAccounts(provider: 'claude' | 'codex', only: ReadonlySet<string>) {
     if (isWithinRefetchLimit(this.switchReadAt[provider])) {
       return undefined
     }
     this.switchReadAt[provider] = Date.now()
     const pass =
       provider === 'claude'
-        ? this.fetchInactiveClaudeAccountsOnOpen()
-        : this.parts.inactiveCodex.fetch(false, true)
+        ? this.parts.inactiveClaude.fetch(false, false, only)
+        : this.parts.inactiveCodex.fetch(false, only)
     // The last account can be read much later than the first, even on a cancelled pass.
     return pass.finally(() => {
       this.switchReadAt[provider] = Date.now()

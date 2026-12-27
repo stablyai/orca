@@ -12,6 +12,11 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   const fs = await importOriginal<typeof FsPromises>()
   return {
     ...fs,
+    // The host's own Codex config must not route these reads.
+    stat: (path: string) =>
+      /^\/etc\/codex\/|[\\/]OpenAI[\\/]Codex[\\/]/.test(path)
+        ? Promise.reject(Object.assign(new Error('missing'), { code: 'ENOENT' }))
+        : fs.stat(path),
     access: (path: string) =>
       path === join(wslHome, 'auth.json') ? Promise.resolve() : fs.access(path),
     readFile: (path: string, encoding: BufferEncoding) =>

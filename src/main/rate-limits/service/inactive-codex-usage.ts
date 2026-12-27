@@ -47,7 +47,9 @@ export class InactiveCodexUsage {
     this.prune()
   }
 
-  async fetch(force = false, plain = false): Promise<void> {
+  /** `only` is a switch's plain read of those accounts; without it the menu reads them all. */
+  async fetch(force = false, only?: ReadonlySet<string>): Promise<void> {
+    const plain = only !== undefined
     const { gate, isStopped, cycles, push } = this.deps
     if (!gate.isEnabled('codex')) {
       return
@@ -83,7 +85,9 @@ export class InactiveCodexUsage {
     const accounts = (this.accountsResolver?.() ?? []).filter(
       (account) =>
         !isRetryAfterActive(this.cache.get(account.id) ?? null) &&
-        !(plain && Date.now() - (this.refusedAt.get(account.id) ?? 0) < STALE_THRESHOLD_MS)
+        (!only ||
+          (only.has(account.id) &&
+            Date.now() - (this.refusedAt.get(account.id) ?? 0) >= STALE_THRESHOLD_MS))
     )
     if (accounts.length === 0) {
       return
@@ -191,7 +195,8 @@ export class InactiveCodexUsage {
     try {
       // Read the managed home directly; do not materialize credentials in the shared runtime.
       const fresh = await this.fetchForHome(account, home, signal, plain)
-      if (!fresh || isCancelled()) {
+      // An eviction clears the mark: the login changed while this read ran.
+      if (!fresh || isCancelled() || !this.fetching.has(account.id)) {
         return
       }
       if (!this.isCurrent(account.id)) {

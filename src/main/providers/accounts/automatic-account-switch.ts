@@ -218,6 +218,7 @@ export async function switchAccountAfterLimit(
         ? (await bound(claudeRecoveryLogin(router, launchEnv)(active))).covered
         : false
     const search = async () => {
+      const now = deps.now()
       const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
       const lists = affected.map((c) =>
         standingRefusals(onward ? undefined : c.cut.refused, now, provider, settings, obs)
@@ -251,7 +252,7 @@ export async function switchAccountAfterLimit(
       'reason' in next &&
       next.unread &&
       wait > 0 &&
-      deps.rateLimits?.readOtherAccounts?.(provider)
+      deps.rateLimits?.readOtherAccounts?.(provider, next.unread)
     if (pending) {
       const settled = pending.catch(() => {})
       const read = await withTimeoutResult(settled, wait)

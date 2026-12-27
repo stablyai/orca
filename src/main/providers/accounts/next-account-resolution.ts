@@ -123,7 +123,8 @@ export type NextHostAccountResolution =
       reason: AutomaticAccountSwitchSkipReason
       /** Why each later account was passed over, for the log. */
       skipped?: SkippedAccountCandidate[]
-      unread?: boolean
+      /** Usage ids of the accounts among them without a current reading. */
+      unread?: ReadonlySet<string>
       cooldownRoom?: CooldownRoom
     }
 
@@ -175,7 +176,7 @@ export async function resolveNextHostAccount(input: {
   }
   const effCd = cs && effectiveProviderCooldowns(cs, provider, observations, now)
   const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
-  let unread = false
+  const unread = new Set<string>()
   const coolingDown: CoolingDownCandidate[] = []
   const names = settings.managedAccountDisplayNames
   const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
@@ -288,7 +289,7 @@ export async function resolveNextHostAccount(input: {
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     if (usage === 'spent' || input.refused?.(login.covered ? null : account.id)) {
       const fallback = settings.accountFallbackCooldowns?.[provider]
-      unread ||=
+      if (
         !latest ||
         now - latest.updatedAt > STALE_THRESHOLD_MS ||
         payers.some((payer) => {
@@ -299,6 +300,9 @@ export async function resolveNextHostAccount(input: {
               latest.updatedAt <= (fallback?.[key] ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS
           )
         })
+      ) {
+        unread.add(candidateKey)
+      }
       skip(account, 'coolingDown')
       coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
@@ -331,7 +335,7 @@ export async function resolveNextHostAccount(input: {
           now
         )
       : undefined
-  const details = skipped.length ? { skipped, ...(unread && { unread }) } : {}
+  const details = skipped.length ? { skipped, ...(unread.size && { unread }) } : {}
   return { reason, ...details, ...(cooldownRoom ? { cooldownRoom } : {}) }
 }
 

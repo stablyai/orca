@@ -67,7 +67,10 @@ async function accountFixture() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements settings reads and writes.
     { ...store, parts: {} } as unknown as Store,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the account service only refreshes usage after import.
-    { refreshForCodexAccountChange: async () => {} } as unknown as RateLimitService,
+    {
+      refreshForCodexAccountChange: async () => {},
+      evictInactiveCodexCache: () => {}
+    } as unknown as RateLimitService,
     service
   )
   const start = (id = aId) =>

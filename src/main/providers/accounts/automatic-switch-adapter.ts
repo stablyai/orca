@@ -263,7 +263,10 @@ export type AutomaticSwitchTerminalAdapter = {
     pane: AutomaticSwitchTerminalPane,
     ptyId: string
   ): Promise<string | undefined>
-  paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
+  paneStillMoves?(
+    pane: AutomaticSwitchTerminalPane,
+    move?: 'initial' | 'retry'
+  ): boolean | Promise<boolean | 'foreground_unknown' | 'foreground_other'>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,
@@ -273,6 +276,11 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  liveAccount?(
+    id: string | null | undefined,
+    model: string | undefined,
+    now: number
+  ): 'spent' | 'healthy' | 'unknown' | undefined
   /** Undefined when available, null when spent with no known reset. */
   targetHold?(
     account: string | null | undefined,
