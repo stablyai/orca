@@ -45,11 +45,13 @@ function promptPane(cleared: () => boolean) {
   let repaint: (() => void) | undefined
   const runtime = {
     getTerminalPtyIdForHandle: () => 'pty-1',
-    subscribeToTerminalData: (_pty: string, listener: () => void) => {
-      repaint = listener
-      return () => {}
-    },
     parts: {
+      output: {
+        subscribeToTerminalData: (_pty: string, listener: () => void) => {
+          repaint = listener
+          return () => {}
+        }
+      },
       input: {
         waitForTerminal: (_handle: string, options: { condition: string }) =>
           options.condition === 'exit'

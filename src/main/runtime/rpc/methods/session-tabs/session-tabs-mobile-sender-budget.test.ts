@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   MOBILE_BRIDGE_MAX_FRAME_BYTES,
   MOBILE_BRIDGE_MAX_REPLY_BYTES
-} from '../../../../../shared/mobile-bridge/mobile-bridge-frame-bytes'
+} from '#shared/mobile-bridge/mobile-bridge-frame-bytes'
 import type {
   AgentSenderAssociation,
   AgentSenderPublication
-} from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
-import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
-import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
+import { remoteRpcContentBudget } from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { RUNTIME_RPC_STAGED_REPLY_CLIENT_CAPABILITY } from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { SESSION_TAB_METHODS } from './session-tabs'

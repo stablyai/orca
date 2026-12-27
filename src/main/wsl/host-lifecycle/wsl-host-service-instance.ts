@@ -1,6 +1,6 @@
 import type { WslHostService } from './wsl-host-service'
 import type { WslHostPhoneGate } from './wsl-host-phone-reach'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let instance: WslHostService | null = null
 

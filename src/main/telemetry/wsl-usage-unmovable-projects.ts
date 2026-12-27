@@ -1,7 +1,7 @@
 /** Local projects that need, or may need, the `\\wsl.localhost` bridge and that `bridge_projects` leaves out. */
-import { wslUncPathSubject } from '../../shared/file-access/wsl-paths'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import { splitWorktreeId } from '../../shared/worktree/id'
+import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { isWslMappedDriveLastKnownAbsent } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 import { noWslForMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-verification'
 import { unmovedLocalRows, type WslUsageStore } from './wsl-usage-projects'

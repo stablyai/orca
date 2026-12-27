@@ -21623,7 +21623,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Ungültiger Zeitplan",
-              "ba20c92073": "Benutzerdefinierter Zeitplan",
               "a95afb7483": "Stündlich um :{{minute}}",
               "280ccd2701": "Täglich um {{time}}",
               "3f1422adc1": "Montags bis freitags um {{time}}",
@@ -27248,7 +27247,8 @@
         "adoptedTitle": "Laufenden Terminaldienst neu starten?",
         "adoptedDescription": "Orca hat sich mit einem bestehenden Terminaldienst verbunden. Ein Neustart beendet alle zugehörigen Terminals und Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "killAllSessionsDescription": "Beendet jede Terminalsitzung und ihre Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
-        "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden."
+        "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden.",
+        "restartDescription": "Ein Neustart beendet alles, was in deinen geöffneten Terminals läuft, einschließlich Agenten. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen."
       }
     },
     "sidebar": {
@@ -28434,6 +28434,12 @@
       "runHere": "Sofort im aktuellen Terminal ausführen.",
       "insertHere": "Im aktuellen Terminal einfügen und auf Enter warten.",
       "newTabRun": "Über die Tab-Leiste wird dieser Befehl immer in einem neuen Terminal ausgeführt."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Neue Terminals enden, wenn Orca beendet wird",
+      "body": "Der Terminaldienst auf diesem Computer kann sie nicht weiterlaufen lassen. Starte ihn neu, um das zu beheben. Ein Neustart beendet auch deine geöffneten Terminals und Agenten.",
+      "restart": "Dienst neu starten",
+      "dismiss": "Ausblenden"
     }
   },
   "fileExplorer": {
@@ -36879,6 +36885,7 @@
       "copied": "Pfad kopiert",
       "copyFailed": "Der Pfad konnte nicht kopiert werden",
       "moved": "{{count}} Arbeitsbereiche befinden sich jetzt auf deinem Windows-Laufwerk, und dieses Projekt nutzt Git for Windows.",
+      "lineEndingsNotSet": "Orca konnte core.autocrlf im Repository dieses Projekts nicht setzen. Git in WSL-Terminals zeigt deshalb möglicherweise jede Datei als geändert an. Führe dort git config core.autocrlf true aus, um das zu beheben.",
       "oldFolders": "Die alten Ordner befinden sich noch in {{distro}}. Die Branches sind jetzt nur noch in den neuen Ordnern ausgecheckt.",
       "ignoredFilesEnv": "Einige ignorierte Dateien existieren nur in den alten Ordnern. Kopiere die, die du brauchst, zum Beispiel .env.",
       "ignoredFiles": "Einige ignorierte Dateien existieren nur in den alten Ordnern. Kopiere die, die du brauchst.",
