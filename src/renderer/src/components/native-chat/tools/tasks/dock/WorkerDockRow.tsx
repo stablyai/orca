@@ -83,8 +83,11 @@ function WorkerDockRowMark({ row }: { row: WorkerDockRowView | undefined }) {
       </NativeChatEventIcon>
     )
   }
-  const waiting = !row || row.workflow?.state === 'stopped'
-  return <WorkerDockGlyph glyph={waiting ? 'queued' : workerDockGlyph(row)} />
+  return (
+    <WorkerDockGlyph
+      glyph={row && row.workflow?.state !== 'stopped' ? workerDockGlyph(row) : 'queued'}
+    />
+  )
 }
 
 // Plain functions: the line lays itself out by whether there is any detail.
