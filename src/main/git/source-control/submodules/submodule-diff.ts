@@ -89,7 +89,10 @@ export async function buildSubmoduleInnerDiff(
         ? conversion
         : blobConversion(submoduleWorktreePath, filePath, options, mode)
     )
-  const left = await readCommit(fromOid, leftPath)
+  const source = await readCommit(fromOid, leftPath)
+  // An open tab outlives its rename: once the parent records it, only the new name exists.
+  const left =
+    source.exists || leftPath === innerPath ? source : await readCommit(fromOid, innerPath)
   if (!staged) {
     const working = await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options)
     const isSparse =

@@ -285,12 +285,26 @@ async function loadDiff(
   try {
     if (staged) {
       // HEAD and index blobs are independent; read them concurrently.
+      const readStagedHeadSide = async (stagedPath: string): Promise<GitBlobReadResult> => {
+        const source = await readHeadBlob(options.oldPath ?? stagedPath)
+        if (source.exists || options.oldPath === undefined) {
+          return source
+        }
+        // An open tab outlives its rename: once committed, HEAD holds only the new name.
+        const renamed = await readGitSide(
+          worktreePath,
+          'HEAD',
+          stagedPath,
+          options,
+          conversion,
+          staged
+        )
+        return renamed.exists ? renamed : source
+      }
       const readStagedSides = (
         stagedPath: string
-      ): Promise<[GitBlobReadResult, GitBlobReadResult]> => {
-        const headPath = options.oldPath ?? stagedPath
-        return Promise.all([readHeadBlob(headPath), readIndexBlob(stagedPath)])
-      }
+      ): Promise<[GitBlobReadResult, GitBlobReadResult]> =>
+        Promise.all([readStagedHeadSide(stagedPath), readIndexBlob(stagedPath)])
       blobs = await readStagedSides(filePath)
       // One missing side is a real add or delete; only a path Git spells differently misses both.
       if (blobs.every((blob) => !blob.exists && !blob.failed)) {

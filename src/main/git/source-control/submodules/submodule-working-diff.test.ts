@@ -123,6 +123,16 @@ it('uses the child-relative rename source for the index and both sides of a gitl
   })
   await git(parent, ['add', 'vendor'])
   expect(await getDiff(parent, path, true, false, source)).toMatchObject(staged)
+
+  // Tabs left open still name the old path after the parent records the rename.
+  await commit(parent, 'record rename')
+  expect(await getDiff(parent, path, true, false, source)).toMatchObject(staged)
+  await git(child, ['add', '.'])
+  await commit(child, 'local edit')
+  expect(await getDiff(parent, path, false, false, source)).toMatchObject({
+    originalContent: 'working baseline\n',
+    modifiedContent: 'local edit\n'
+  })
 })
 
 it('keeps a staged parent gitlink diff at its recorded commit', async () => {
