@@ -97,7 +97,7 @@ export function useDictationMediaPause<StartOptions, Capture extends Record<stri
       // Wait for pause completion before opening the mic so pre-pause audio is never captured.
       const didPause = await pauseMedia().catch(() => false)
       if (didPause && heldRef.current) {
-        pausedAtRef.current = Date.now()
+        pausedAtRef.current = performance.now()
       }
       if (!stillCurrent()) {
         if (holdTokenRef.current === token) {
@@ -109,7 +109,7 @@ export function useDictationMediaPause<StartOptions, Capture extends Record<stri
       const remainingStartDelayMs =
         pausedAtRef.current === null
           ? 0
-          : Math.max(0, startDelayMs - Math.max(0, Date.now() - pausedAtRef.current))
+          : Math.max(0, startDelayMs - Math.max(0, performance.now() - pausedAtRef.current))
       if (remainingStartDelayMs > 0) {
         const waited = await waitStartDelay(remainingStartDelayMs)
         if (!waited || !stillCurrent()) {
