@@ -3180,10 +3180,10 @@
             "f91fe27f2a": "Dividir un cambio grande en PRs más pequeños",
             "9e37a5b1b3": "Ejecutar trabajo independiente en paralelo",
             "bddc4c09b8": "Ejecutar un flujo de trabajo por fases",
-            "ab0e9803b7": "Entregar a otro worktree",
-            "5e0d489fe1": "Entregar una tarea activa",
-            "handoffSummary": "Mover la propiedad a otro agente con suficiente contexto para continuar.",
-            "worktreeHandoffSummary": "Mover el trabajo a un agente que ya se está ejecutando en una rama diferente.",
+            "ab0e9803b7": "Transferir a otro worktree",
+            "5e0d489fe1": "Transferir una tarea activa",
+            "handoffSummary": "Transfiere la responsabilidad a otro agente con suficiente contexto para continuar.",
+            "worktreeHandoffSummary": "Mueve el trabajo a un agente que ya se está ejecutando en una rama diferente.",
             "childSequenceSummary": "Usa subagentes uno tras otro cuando cada fase dependa de la anterior.",
             "childParallelSummary": "Divide entre subagentes las tareas de investigación o implementación que no se superponen.",
             "prSplitSummary": "Da a cada subagente su propio worktree para que la implementación en paralelo se pueda revisar."
@@ -3197,7 +3197,7 @@
             "a7150a17bc": "Humanos",
             "27ce73211c": "Todos",
             "empty": {
-              "bot": "Sin comentarios de robots.",
+              "bot": "Sin comentarios de bots.",
               "human": "Sin comentarios humanos.",
               "all": "Aún no hay comentarios."
             }
@@ -3206,7 +3206,7 @@
         "bot": {
           "author": {
             "overrides": {
-              "6d5d52b53f": "Se alcanzó el límite de autores de bots personalizados"
+              "6d5d52b53f": "Se alcanzó el límite de autores marcados como bots"
             }
           }
         }
@@ -3346,7 +3346,7 @@
         "wakeEphemeralVmFailed": "No se pudo activar la VM"
       },
       "ephemeralVmWorkspaceTarget": {
-        "projectRootRegistrationFailed": "Error al registrar la raíz del proyecto creada por la receta en el entorno de ejecución",
+        "projectRootRegistrationFailed": "Error al registrar la raíz del proyecto creada por la receta en el entorno de ejecución.",
         "provisionedRootRequiresSsh": "Las recetas de raíz aprovisionada actualmente requieren una conexión SSH directa."
       },
       "blocked": {
@@ -3439,9 +3439,9 @@
       "feedback": {
         "image": {
           "attachments": {
-            "fallbackName": "Image attachment",
+            "fallbackName": "Imagen adjunta",
             "unsupportedType": "{{fileName}} no es un tipo de imagen compatible.",
-            "empty": "{{fileName}} is empty.",
+            "empty": "{{fileName}} no tiene contenido.",
             "tooLarge": "{{fileName}} es mayor que {{maxSize}}.",
             "tooMany": "Puedes adjuntar hasta {{maxCount}} imágenes.",
             "dimensionsTooLarge": "{{fileName}} tiene dimensiones demasiado grandes para obtener una vista previa segura.",
@@ -3532,7 +3532,7 @@
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Extrayendo archivos… {{percent}}%",
-        "provisioningVm": "Provisionando VM…",
+        "provisioningVm": "Aprovisionando VM…",
         "settingUpWorkspace": "Configurando tu espacio de trabajo…",
         "preparingWorkspace": "Preparando el espacio de trabajo…",
         "creatingWorktree": "Creando el worktree…",
@@ -3604,7 +3604,7 @@
           "notOrcaSymlink": "{{path}} existe, pero no es un enlace simbólico de Orca.",
           "olderLauncher": "{{path}} contiene un lanzador de Orca más antiguo.",
           "platformUnsupported": "El registro de la CLI no está implementado en esta plataforma.",
-          "readlinkPermissionDenied": "Orca no tiene permiso para inspeccionar {{path}}. Comprueba los permisos de la ruta y de su directorio principal e inténtalo de nuevo.",
+          "readlinkPermissionDenied": "Orca no tiene permiso para inspeccionar {{path}}. Comprueba los permisos de la ruta y de su directorio padre e inténtalo de nuevo.",
           "registeredAt": "Registrado en {{path}}.",
           "registeredInDistroAt": "Registrado en {{distro}} en {{path}}.",
           "registrationUnavailable": "El registro de la CLI no está disponible en esta compilación.",
@@ -4518,7 +4518,7 @@
         "ephemeralVm": "Entorno por espacio de trabajo",
         "chooseRunTarget": "Elegir destino",
         "noRunTargets": "No hay destinos de ejecución listos para este proyecto.",
-        "perWorkspaceEnvHint": "Provisiona un entorno bajo demanda a partir de una receta",
+        "perWorkspaceEnvHint": "Aprovisiona un entorno bajo demanda a partir de una receta",
         "connectTimedOut": "Se agotó el tiempo de conexión. Es posible que todavía se esté conectando en segundo plano.",
         "connectingHost": "Conectando…",
         "connectHost": "Connect",
@@ -5736,12 +5736,12 @@
         "cleanup": {
           "WorkspaceCleanupDialog": {
             "bbb1ab6a6f": "Seleccionar {{value0}}",
-            "7eee951968": "Verificando seguridad del espacio de trabajo",
+            "7eee951968": "Escaneando espacios de trabajo",
             "191f0bc98e": "Cerrar",
             "662b8ec3f8": "Falló el escaneo de limpieza del espacio de trabajo",
-            "0e2d235c63": "Escaneo del espacio de trabajo inactivo listo",
+            "0e2d235c63": "Escaneo de espacios de trabajo listo",
             "4a35c08764": "Revisar",
-            "47123d0108": "Escaneando espacios de trabajo inactivos. Puedes cerrar esto y volver.",
+            "47123d0108": "Recopilando información de los espacios de trabajo. Puedes cerrar esto y volver.",
             "mergedStatus": "Fusionado",
             "74f6c16279": "Atrás"
           },
@@ -25022,11 +25022,11 @@
           "showMore": "Mostrar {{count}} más"
         },
         "review": {
-          "scannedJustNow": "Análisis recién realizado",
-          "scannedSecondsAgo": "Análisis hace {{count}} s",
-          "scannedMinutesAgo": "Análisis hace {{count}} min",
-          "scannedHoursAgo": "Análisis hace {{count}} h",
-          "scannedWithSelections": "{{freshness}} · Selección conservada",
+          "scannedJustNow": "Escaneado ahora mismo",
+          "scannedSecondsAgo": "Escaneado hace {{count}} s",
+          "scannedMinutesAgo": "Escaneado hace {{count}} min",
+          "scannedHoursAgo": "Escaneado hace {{count}} h",
+          "scannedWithSelections": "{{freshness}} · selección conservada",
           "title": "Revisar espacios de trabajo",
           "refresh": "Actualizar",
           "checking": "Buscando cambios"
