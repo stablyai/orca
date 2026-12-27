@@ -1,4 +1,4 @@
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { browserInitializationReceiptStale } from '../tab-projection/browser-initialization-presentation'
 import { buildWebSessionExistingTabIndex } from '../placement/web-session-existing-tab-index'
 import { resolveWebSessionVisibleTabId } from '../navigation/web-session-focus-intent'
