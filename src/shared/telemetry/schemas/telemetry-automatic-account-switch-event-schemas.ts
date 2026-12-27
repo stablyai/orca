@@ -119,6 +119,7 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       previous: z.enum([...switchReasons, 'moved']).optional(),
       outcome: automaticAccountSwitchOutcomeSchema,
       skip_reason: automaticAccountSwitchSkipReasonSchema.optional(),
+      reread: z.enum(['helped', 'no_help', 'timeout']).optional(),
       cooldown_room: z.enum(AUTOMATIC_ACCOUNT_SWITCH_COOLDOWN_ROOMS).optional(),
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
       onward: z.boolean(),
@@ -266,6 +267,25 @@ export const nativeChatResetContinueSchema = lazyZodSchema(() =>
 
 const RES = ['ok', 'closed_early', 'cancelled', 'replaced', 'timeout', 'refused', 'error'] as const
 
+export const CODEX_RESTART_RESULTS = [
+  'moved',
+  'kept_old_account',
+  'not_local',
+  'viewer_cannot_follow',
+  'no_resume_command',
+  'restart_unavailable',
+  'account_preparation_failed',
+  'busy',
+  'saved_layout_differs',
+  'stop_failed',
+  'create_failed',
+  'other'
+] as const
+
+const codexRestartResultSchema = lazyZodSchema(() =>
+  z.object({ result: z.enum(CODEX_RESTART_RESULTS) }).strict()
+)
+
 export const accountSignInResultSchema = lazyZodSchema(() =>
   z
     .object({
@@ -305,5 +325,6 @@ export const automaticAccountSwitchEventSchemas = {
       })
       .strict()
   ),
-  account_sign_in_result: accountSignInResultSchema
+  account_sign_in_result: accountSignInResultSchema,
+  codex_restart_result: codexRestartResultSchema
 } as const

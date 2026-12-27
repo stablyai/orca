@@ -3,6 +3,7 @@
  * the move; the renderer previews it, starts it, may cancel it before the switch, and follows its
  * progress. Every call refuses with `wsl_move_unavailable` while the internal WSL hosts gate is off.
  */
+import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslMoveBrowserCookieFreshPartitionReason } from './wsl-move-browser-cookie-copy'
 import type {
   WslMoveCutoverPhase,
@@ -137,6 +138,8 @@ export type WslMoveRefusal = {
    * starts with. Telemetry sends only the fixed reason it maps to.
    */
   errorCode?: string
+  /** With `wsl_move_host_unavailable`, for telemetry. */
+  hostFailure?: WslHostFailureReason
   /** With `wsl_move_pause_failed`, for telemetry; absent when no fixed code fits. */
   pauseReason?: WslMovePauseReason
   /** With `wsl_move_pause_failed`: the tabs of the terminals in the way, for the user only. */
