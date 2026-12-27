@@ -69,9 +69,13 @@ function compareNumericColumn(
     return !parsed[index] && csvNumber(swapCsvSeparators(cell))
   })
   const cells = decimalComma ? written.map(swapCsvSeparators) : written
+  // In a file separated by semicolons, `1,500` alone could be 1500 or 1.5; `1,200.50` settles it.
+  const mayBeDecimalComma =
+    delimiter === ';' &&
+    !decimalComma &&
+    !written.some((cell, index) => /,\d{3}[.,]/.test(cell) && parsed[index])
   const values = cells.map((cell, index) => {
-    // In a file separated by semicolons, `1,500` alone could be 1500 or 1.5.
-    const ambiguous = delimiter === ';' && !decimalComma && cell.includes(',')
+    const ambiguous = mayBeDecimalComma && cell.includes(',')
     const number = ambiguous
       ? null
       : !decimalComma && index in parsed
