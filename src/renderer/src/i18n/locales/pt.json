@@ -24815,6 +24815,7 @@
         "uploadTooLarge": "{{name}} é muito grande (máx. {{limit}})",
         "uploadMissing": "{{name}} não foi encontrado",
         "uploadUnreadable": "Não é possível ler {{name}}",
+        "uploadWslOffline": "Não é possível anexar {{name}}: o Orca não abre mais o projeto dele no {{distro}} pelo Windows. Copie primeiro o arquivo para uma pasta do Windows.",
         "uploadOldHost": "{{host}} não pode receber arquivos. Atualize o Orca nesse host.",
         "uploadMoreNotAttached": "Mais {{count}} arquivos não foram anexados",
         "mcpSkillConnecting": "Conectando… as skills aparecem assim que estiver pronto.",
@@ -25693,6 +25694,7 @@
         "unresolved": "Não foi possível localizar {{value0}} neste espaço de trabalho",
         "folderUnavailable": "Este computador não consegue abrir a pasta {{value0}}",
         "orcaBrowserFailed": "Não foi possível abrir {{value0}} no navegador do Orca",
+        "movedProjectFile": "Não é possível abrir {{file}} aqui: {{project}} foi movido para {{distro}}. Abra o arquivo pelo projeto lá.",
         "movedProjectUnavailable": "{{project}} foi movido para {{distro}}, mas o Orca não o encontra lá."
       },
       "contextUsage": {
