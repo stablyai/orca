@@ -26,6 +26,8 @@ export const ProviderDirectory = createContext<{
   /** Tells the page how many accounts automatic switching can move between. */
   reportRotating: (id: string, count: number) => void
   add: (id: string) => ReactNode
+  /** Starts the sign-in that + starts, for a row that offers it. */
+  signInNew: (provider: 'claude' | 'codex') => { start: () => void; disabled: boolean }
   signIn: (id: string) => ReactNode
   revealAddition: (id: string) => void
 } | null>(null)

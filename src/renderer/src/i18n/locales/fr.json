@@ -29183,6 +29183,10 @@
     },
     "switchSessions": {
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
+    },
+    "cliLogin": {
+      "add": "Ajouter à Orca",
+      "addHint": "Connectez-vous une fois de plus pour que le changement automatique puisse utiliser ce compte."
     }
   },
   "osDocumentOpen": {

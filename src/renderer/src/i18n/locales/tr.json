@@ -28917,6 +28917,10 @@
     },
     "switchSessions": {
       "notChecked": "Çalışan {{agent}} oturumları kontrol edilemedi. Hâlâ çalışanlar, yeniden başlatana kadar önceki hesapta kalır."
+    },
+    "cliLogin": {
+      "add": "Orca'ya ekle",
+      "addHint": "Otomatik geçişin bu hesabı kullanabilmesi için bir kez daha oturum açın."
     }
   },
   "fileSearch": {

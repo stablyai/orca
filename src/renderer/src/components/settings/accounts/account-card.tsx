@@ -25,11 +25,6 @@ export function AccountCardTag({ children }: { children: ReactNode }): React.JSX
   )
 }
 
-/** What kind of account a name is, small and quiet beside it. */
-export function AccountNameNote({ children }: { children: ReactNode }): React.JSX.Element {
-  return <span className="shrink-0 text-xs font-normal text-muted-foreground">{children}</span>
-}
-
 /** Stands in for account cards while there are none to show, such as no saved accounts yet. */
 export function AccountCardPlaceholder({ children }: { children: ReactNode }): React.JSX.Element {
   return (
@@ -56,6 +51,7 @@ export function AccountCard({
   notes,
   info,
   usage,
+  offer,
   action,
   menu,
   onSelect,
@@ -82,6 +78,8 @@ export function AccountCard({
   notes?: readonly (string | null | undefined)[]
   info?: ReactNode
   usage?: ReactNode
+  /** Something this account can also do, always in view beside its usage. */
+  offer?: ReactNode
   /** The one thing to do about this row, always in view; it stands where usage would. */
   action?: ReactNode
   menu?: ReactNode
@@ -270,6 +268,11 @@ export function AccountCard({
           ) : null}
           {action}
         </div>
+        {offer && !action ? (
+          <div className="flex shrink-0 items-center @max-[460px]:col-span-full @max-[460px]:mb-1">
+            {offer}
+          </div>
+        ) : null}
         {usage && !action ? (
           <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-full @max-[460px]:justify-start">
             {usage}

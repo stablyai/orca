@@ -241,9 +241,11 @@ function missingUsageReason(
     return { reason, unnamed: true }
   }
   const state = limits && getUsageRosterRowState(limits, false, t)
+  if (state?.kind === 'sign-in') {
+    return { reason: t('accounts.antigravity.notSignedIn', 'Not signed in'), unnamed: false }
+  }
   const named =
     state?.kind === 'error' ||
-    state?.kind === 'sign-in' ||
     limits?.usageMetadata?.ownerNotSetUp ||
     limits?.usageMetadata?.chatBilledMethod ||
     limits?.apiSpend

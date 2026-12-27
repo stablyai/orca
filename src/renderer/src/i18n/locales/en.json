@@ -28948,6 +28948,10 @@
     },
     "switchSessions": {
       "notChecked": "Couldn't check for running {{agent}} sessions. Any still running stay on the previous account until you restart them."
+    },
+    "cliLogin": {
+      "add": "Add to Orca",
+      "addHint": "Sign in once more so automatic switching can use this account."
     }
   },
   "fileSearch": {

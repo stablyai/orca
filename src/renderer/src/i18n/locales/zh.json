@@ -28659,6 +28659,10 @@
     },
     "switchSessions": {
       "notChecked": "无法检查正在运行的 {{agent}} 会话。仍在运行的会话会继续使用之前的账户，直到你重启它们"
+    },
+    "cliLogin": {
+      "add": "添加到 Orca",
+      "addHint": "再登录一次，自动切换即可使用此账户。"
     }
   },
   "osDocumentOpen": {

@@ -28917,6 +28917,10 @@
       "openBrowser": "開啟瀏覽器",
       "approveAccess": "授權後，Orca 會自動新增此帳戶。",
       "googleCode": "輸入 Google 提供的代碼"
+    },
+    "cliLogin": {
+      "add": "加入 Orca",
+      "addHint": "再登入一次，自動切換即可使用此帳戶。"
     }
   },
   "fileSearch": {

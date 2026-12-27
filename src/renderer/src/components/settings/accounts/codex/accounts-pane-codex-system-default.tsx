@@ -1,6 +1,8 @@
 import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
-import { AccountCard, AccountNameNote } from '../account-card'
+import { AddCliLoginButton, cliLoginIsSaved } from '../add-cli-login'
+import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import { AccountCard } from '../account-card'
 import { SignInStepsButton } from '../account-problem'
 import { systemDefaultLabel } from '../system-default-label'
 import { codexSystemDefaultProblem } from './codex-sign-in-again'
@@ -71,12 +73,19 @@ export function renderCodexSystemDefaultButton(
           runtime: accountRuntime.runtime,
           wslDistro: accountRuntime.wslDistro ?? null
         })
+  const canAdd =
+    Boolean(email) &&
+    !systemCodexNeedsSignIn &&
+    !(reading && readingNeedsSignIn(reading)) &&
+    !cliLoginIsSaved('codex', model)
   // `pausedAccounts` is set only while automatic switching is on; WSL accounts never switch automatically.
   const automaticSwitchingOn = accountRuntime.runtime === 'host' && !!model.pausedAccounts
   return (
     <AccountCard
       title={email ?? name}
-      tags={email ? <AccountNameNote>{name}</AccountNameNote> : null}
+      offer={
+        canAdd && <AddCliLoginButton provider="codex" identity={systemDefaultIdentity(model, t)} />
+      }
       label={systemDefaultIdentity(model, t)}
       selecting={codexAction === 'select:system'}
       info={
@@ -100,15 +109,20 @@ export function renderCodexSystemDefaultButton(
             )
           : null
       ]}
+      facts={email && !includesWsl ? [name] : undefined}
       detail={
-        includesWsl || systemCodexIdentity?.authKind === 'api-key'
-          ? getCodexSystemDefaultSubtitle(
-              systemCodexIdentity,
-              accountRuntimeSentenceLabel,
-              t,
-              includesWsl
-            )
-          : undefined
+        email && includesWsl
+          ? t('accounts.selection.systemDefaultIncludingWsl', '{{value0}} · including WSL', {
+              value0: name
+            })
+          : !email && (includesWsl || systemCodexIdentity?.authKind === 'api-key')
+            ? getCodexSystemDefaultSubtitle(
+                systemCodexIdentity,
+                accountRuntimeSentenceLabel,
+                t,
+                includesWsl
+              )
+            : undefined
       }
       onSelect={() =>
         void runSystemDefaultSelect(

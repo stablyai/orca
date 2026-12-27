@@ -145,5 +145,6 @@ export function useAddAccount(
         onClick={add}
       />
     )
-  return { button, row, pending, otherHostPrompt: here ? null : hostPrompt }
+  const signInNew = { start: add, disabled: pending || Boolean(disabledReason) }
+  return { button, row, pending, signInNew, otherHostPrompt: here ? null : hostPrompt }
 }

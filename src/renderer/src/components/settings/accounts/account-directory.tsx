@@ -107,6 +107,8 @@ export function AccountDirectory({
     id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
   const add = (id: string) =>
     id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
+  const signInNew = (provider: 'claude' | 'codex') =>
+    provider === 'codex' ? codex.signInNew : claude.signInNew
   const settings = (id: string, rotatingCount: number) => {
     const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
     return provider ? (
@@ -222,6 +224,7 @@ export function AccountDirectory({
             settings,
             reportRotating,
             add,
+            signInNew,
             signIn
           }}
         >

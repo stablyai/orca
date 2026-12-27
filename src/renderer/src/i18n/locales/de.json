@@ -28917,6 +28917,10 @@
     },
     "switchSessions": {
       "notChecked": "Laufende {{agent}}-Sitzungen konnten nicht geprüft werden. Noch laufende Sitzungen bleiben beim vorherigen Konto, bis du sie neu startest."
+    },
+    "cliLogin": {
+      "add": "Zu Orca hinzufügen",
+      "addHint": "Melde dich noch einmal an, damit der automatische Wechsel dieses Konto nutzen kann."
     }
   },
   "fileSearch": {
