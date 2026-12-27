@@ -19,6 +19,7 @@ import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
 import {
   loadWslHostSetupFailures,
+  noteWslDriveConversion,
   noteWslHostSetUp,
   noteWslHostAddResult,
   noteWslHostSetupError,
@@ -39,7 +40,7 @@ import type {
 } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import { notingGivenBack, notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
 import { noteDriveConversionResult } from '../../ipc/wsl/wsl-drive-conversion-refused-hold'
-import { notingUserMoveFailed } from '../../ipc/wsl/wsl-move-user-failed-hold'
+import { noteUserMoveResult } from '../../ipc/wsl/wsl-move-user-failed-hold'
 import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
 import {
   fakePorts,
@@ -597,34 +598,24 @@ it('stays online after a damaged file of failures, until each distro has a new r
 it("stays online after the user's own move failed, until one leaves nothing", async () => {
   projects = [REPO]
   await launch()
-  const fail = (code: WslMoveRefusal['code'], ran = true) =>
-    notingUserMoveFailed('Ubuntu', { outcome: 'refused', code }, ran)
+  const fail = (code: WslMoveRefusal['code'], hostFailure?: WslMoveRefusal['hostFailure']) =>
+    noteUserMoveResult('Ubuntu', { outcome: 'refused', code, hostFailure })
   fail('wsl_move_cancelled')
   fail('wsl_move_already_running')
   fail('wsl_move_already_in_flight')
   fail('wsl_move_scope_changed')
   fail('wsl_move_distro_unverified')
-  // Its set-up tells, and leaves out what passes.
-  fail('wsl_move_host_unavailable')
+  // A brief failure of the host, or WSL 1.
+  fail('wsl_move_host_unavailable', 'no_answer')
+  fail('wsl_move_host_unavailable', 'contact_lost')
+  fail('wsl_move_host_unavailable', 'distro_unsupported')
   await noteWslMoveStopped('Debian', 'stuck')
-  expect(wslBridgeOfflineState()).toBe('on')
-
-  // What a check found, a later check of the whole distro ends.
-  fail('wsl_move_manifest_too_large', false)
-  fail('wsl_move_host_update_required')
-  await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  expect(wslBridgeHoldReasons()).toEqual(['user_move_failed'])
-  notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
-  await launch()
-  expect(wslBridgeOfflineState()).toBe('setup_hold')
-  notingLeftBehind('Ubuntu', ready('Ubuntu'))
-  await vi.waitFor(() => expect(savedFailures()).not.toContain('ubuntu'))
-  await launch()
+  expect(wslBridgeHoldReasons()).toEqual([])
   expect(wslBridgeOfflineState()).toBe('on')
 
   fail('wsl_move_pause_failed')
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
-  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  expect(wslBridgeHoldReasons()).toEqual(['user_move_failed'])
   notingLeftBehind('Ubuntu', moved('a'), false)
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
@@ -672,6 +663,14 @@ it('stays online for a drive project refused for good, until it is converted or 
   projects = ['C:\\app', REPO]
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
+
+  // Two refusals at once keep both paths.
+  const other = drive.replace('app', 'other')
+  await Promise.all([other, `${other}2`].map((p) => noteWslDriveConversion('Ubuntu', [p], true)))
+  projects = [other]
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  await noteWslDriveConversion('Ubuntu', [other, `${other}2`], false)
 
   projects = [drive]
   answer({ outcome: 'confirm-worktree-links', paths: [] })

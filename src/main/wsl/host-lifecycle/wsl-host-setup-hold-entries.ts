@@ -5,7 +5,7 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { isWslMappedDriveUnanswered } from '../filesystem/wsl-mapped-drive-last-known-read'
 import { bridgeDistroOf, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
 
-const MOVE_KEY = /^(move|left|lost|open|user|check):/
+const MOVE_KEY = /^(move|left|lost|open|user):/
 const DRIVE_KEY = 'drive:'
 
 /** Kept beside a distro's setup failure: a host that comes up settles only that one. */
@@ -14,8 +14,6 @@ export const lostKey = (distro: string): string => `lost:${wslDistroHolderKey(di
 export const leftKey = (distro: string): string => `left:${wslDistroHolderKey(distro)}`
 export const openWorkKey = (distro: string): string => `open:${wslDistroHolderKey(distro)}`
 export const userMoveKey = (distro: string): string => `user:${wslDistroHolderKey(distro)}`
-/** Apart from a move that ran and failed: only this one ends once a check passes. */
-export const userCheckKey = (distro: string): string => `check:${wslDistroHolderKey(distro)}`
 /** Holds only its own `paths`: no move takes a Windows drive's project. */
 export const driveKey = (distro: string): string => `${DRIVE_KEY}${wslDistroHolderKey(distro)}`
 export const isMoveKey = (key: string): boolean => MOVE_KEY.test(key)
