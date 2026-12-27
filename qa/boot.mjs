@@ -9,10 +9,10 @@ const base = 'C:\\qaboot', repo = base + '\\repo'
 rmSync(base, { recursive: true, force: true }); mkdirSync(repo, { recursive: true })
 console.log(git(repo, '--version').out)
 git(repo, 'init', '-q', '-b', 'main'); git(repo, 'config', 'user.email', 'q@example.invalid'); git(repo, 'config', 'user.name', 'q'); writeFileSync(repo + '\\a.txt', 'a\n'); git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'x')
-run('wsl.exe', ['-d', 'qarun', '--exec', 'mkdir', '-p', '/root/ws', '/tmp/ws']); run('wsl.exe', ['-d', 'qarun', '--exec', 'chmod', '777', '/tmp/ws'])
-run('wsl.exe', ['-d', 'qarun', '--exec', 'sh', '-c', 'mkdir -p /srv/ws && chmod 777 /srv/ws'])
+console.log('mkdir', run('wsl.exe', ['-d', 'qarun', '-u', 'root', '--exec', 'sh', '-c', 'mkdir -p /srv/ws && chmod 777 /srv/ws && ls -ld /srv/ws']).out)
 for (let i = 1; i <= 3; i++) { const r = git(repo, 'worktree', 'add', '-q', '-b', 'aa' + i, `//wsl.localhost/qarun/srv/ws/aa${i}`); console.log('add aa' + i, r.code, r.out) }
 console.log('records', readdirSync(repo + '\\.git\\worktrees').join(' '))
+if (readdirSync(repo + '\\.git\\worktrees').length !== 3) { console.log('SETUP FAILED'); process.exit(1) }
 let n = 0
 const target = () => { const w = `${base}\\t${++n}\\zz${n}`; mkdirSync(`${base}\\t${n}`); git(repo, 'worktree', 'add', '-q', '-b', 'zz' + n, w); return w }
 const slash = (p) => p.replaceAll('\\', '/')
@@ -36,4 +36,4 @@ for (const round of [1, 2]) for (const [name, make] of Object.entries(cases)) {
   while (Date.now() - t < 8000) { if (running()) { started = Date.now() - t; break } await sleep(400) }
   console.log(`BOOT [${name}] #${round} | before ${before} | code ${r.code} ${r.ms}ms ${JSON.stringify(r.out.slice(0, 110))} | target ${existsSync(w) ? 'there' : 'gone'} | distro ${started === null ? 'STAYS STOPPED' : 'STARTED'}`)
 }
-console.log('records', readdirSync(repo + '\\.git\\worktrees').join(' ')); console.log('BOOT DONE')
+console.log('records', readdirSync(repo + '\\.git\\worktrees').join(' ')); const w = target(); run('wsl.exe', ['--terminate', 'qarun']); await sleep(5000); existsSync('\\\\wsl.localhost\\qarun\\srv\\ws\\aa1'); await sleep(3000); console.log('BOOT [control: looking at a sibling folder] | distro', running() ? 'STARTED' : 'STAYS STOPPED'); console.log('BOOT DONE')
