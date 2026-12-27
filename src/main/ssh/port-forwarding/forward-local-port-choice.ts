@@ -33,11 +33,11 @@ const LISTENER_POLL_MS = 100
 async function waitForLoopbackListener(
   port: number,
   timeoutMs: number,
-  isOpen: () => boolean
+  isOpen: () => Promise<boolean>
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs
   for (;;) {
-    if (!isOpen()) {
+    if (!(await isOpen())) {
       throw new Error(`Port forward on 127.0.0.1:${port} closed while starting`)
     }
     const answered = await assertPortNotShadowingListener(
@@ -86,7 +86,7 @@ type FreeLocalPortForward = {
   reservedLocalPorts?: ReadonlySet<number>
   /** For a forward whose start can return before it listens: wait this long for 127.0.0.1 to answer,
    *  while `isOpen` says the forward is still up. */
-  listening?: { timeoutMs: number; isOpen: (entry: PortForwardEntry) => boolean }
+  listening?: { timeoutMs: number; isOpen: (entry: PortForwardEntry) => Promise<boolean> }
 }
 
 // One automatic start at a time across every host: a start that hasn't bound yet leaves its port

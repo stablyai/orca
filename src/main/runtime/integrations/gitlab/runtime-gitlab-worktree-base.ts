@@ -1,5 +1,6 @@
 import type { GitLabMrStartPoint } from '../../../../shared/worktree/types'
 import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
+import { gitFetchFailureReason } from '#shared/git/remotes/git-remote-error'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { requireRepoLocalGitRoute } from '../../../workspaces/execution-host/repo-execution-host'
@@ -160,7 +161,7 @@ async function resolveGitLabMrBaseInRepo(
     const message = errorMessage(error)
     return reviewStartPointFailure('fetchFailed', {
       ref: `${remote}/${sourceBranch}`,
-      detail: message.split('\n')[0]
+      detail: gitFetchFailureReason(message)
     })
   }
   const remoteRef = `${remote}/${sourceBranch}`

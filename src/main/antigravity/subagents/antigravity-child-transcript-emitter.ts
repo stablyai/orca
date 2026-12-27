@@ -2,6 +2,7 @@
 
 import { ANTIGRAVITY_CHILD_UPDATE_METHOD } from '../../acp/acp-dialects/antigravity-child-sessions'
 import { antigravityTranscriptPath } from '../transcripts/antigravity-brain-paths'
+import { observeAntigravityChildDependentEntry } from './antigravity-child-dependents'
 import type { AntigravityChildRoster } from './antigravity-child-roster'
 import {
   buildChildStatusNotification,
@@ -21,6 +22,7 @@ export function createAntigravityChildTranscriptEmitter(deps: {
   emit: (method: string, params: unknown) => void
   isDisposed: () => boolean
   isPaused: () => boolean
+  isParentTurnOpen?: () => boolean
 }): {
   emitStatus: (child: TrackedAntigravityChild, forceStarted?: boolean) => void
   flushPendingEmit: (child: TrackedAntigravityChild) => boolean
@@ -119,6 +121,11 @@ export function createAntigravityChildTranscriptEmitter(deps: {
     if (child.pendingEmit && !flushPendingEmit(child)) {
       return false
     }
+    // agy 1.5.10+ keeps the parent's prompt open until its subagents' work ends, so none outlives that turn.
+    const parentTurnOpen = deps.isParentTurnOpen?.() === true
+    if (!parentTurnOpen) {
+      child.dependents.openIds.clear()
+    }
     const previousOffset = child.tail.offset
     let drained
     try {
@@ -126,7 +133,10 @@ export function createAntigravityChildTranscriptEmitter(deps: {
         antigravityTranscriptPath(brainDir, child.id),
         child.id,
         child.tail,
-        child.stepCursor
+        child.stepCursor,
+        parentTurnOpen
+          ? (entry) => observeAntigravityChildDependentEntry(child.dependents, entry)
+          : undefined
       )
     } catch {
       // Bound final-drain retries so a permanently unreadable file cannot spin active polling forever.

@@ -111,7 +111,7 @@ function reattachedDuringCheck(handoverPgid?: number) {
   })
   const command = commandFor(
     { state: 'working', providerSession: { key: 'session_id', id: 'session-a' } },
-    runtime.getLaunchStatementForPaneKey
+    runtime.parts.launches.getLaunchStatementForPaneKey
   )
   return { command, retired }
 }
@@ -170,7 +170,7 @@ it('keeps a live report naming another launch off the held launch settings', () 
       launchToken: 'launch-a',
       providerSession: { key: 'session_id', id: 'session-a' }
     },
-    runtime.getLaunchStatementForPaneKey
+    runtime.parts.launches.getLaunchStatementForPaneKey
   )
   expect(withSaved).toMatchObject({ records: [{ launchConfig: savedSettings }] })
 
@@ -180,7 +180,7 @@ it('keeps a live report naming another launch off the held launch settings', () 
       launchToken: 'launch-a',
       providerSession: { key: 'session_id', id: 'session-other' }
     },
-    runtime.getLaunchStatementForPaneKey
+    runtime.parts.launches.getLaunchStatementForPaneKey
   )
   expect(withoutSaved).toMatchObject({ type: 'sleep', records: [{ paneKey }] })
   expect(withoutSaved).not.toHaveProperty('records.0.launchConfig')

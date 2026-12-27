@@ -30,7 +30,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
         (await runtime.readStoreInstallationId().catch(() => undefined))
         ? params.botOwner
         : undefined
-    const readStatuses = (): unknown => runtime.getUIState().workspaceStatuses
+    const readStatuses = (): unknown => runtime.parts.commands.getUIState().workspaceStatuses
     const workspaceStatus = resolveWorkspaceStatusInput(params.workspaceStatus, readStatuses)
     const worktree = await runtime
       .updateManagedWorktreeMeta(
