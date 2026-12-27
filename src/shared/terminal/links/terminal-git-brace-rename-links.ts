@@ -28,22 +28,45 @@ function readGitPathField(lineText: string): { start: number; field: string } | 
     : null
 }
 
+function matchingBrace(field: string, open: number): number {
+  let depth = 0
+  for (let index = open; index < field.length; index += 1) {
+    if (field[index] === '{') {
+      depth += 1
+    } else if (field[index] === '}') {
+      depth -= 1
+      if (depth === 0) {
+        return index
+      }
+    }
+  }
+  return -1
+}
+
 // Why: git opens the brace at a directory boundary and closes it before one, so braces that are
-// part of a directory or file name sit elsewhere.
+// part of a directory or file name sit elsewhere. The separator arrow is the one inside the outer
+// pair whose matching brace is the closing brace; an inner ` => ` or a full `old => new` rename's
+// literal braces must not be mistaken for it.
 function renameBraces(field: string): { open: number; arrow: number; close: number } | null {
-  const arrow = field.indexOf(' => ')
-  if (arrow === -1) {
-    return null
+  let found: { open: number; arrow: number; close: number } | null = null
+  for (let arrow = field.indexOf(' => '); arrow !== -1; arrow = field.indexOf(' => ', arrow + 4)) {
+    let open = field.lastIndexOf('{', arrow)
+    while (open > 0 && field[open - 1] !== '/') {
+      open = field.lastIndexOf('{', open - 1)
+    }
+    let close = field.indexOf('}', arrow + 4)
+    while (close !== -1 && close + 1 < field.length && field[close + 1] !== '/') {
+      close = field.indexOf('}', close + 1)
+    }
+    if (open === -1 || close === -1 || matchingBrace(field, open) !== close) {
+      continue
+    }
+    if (found !== null) {
+      return null
+    }
+    found = { open, arrow, close }
   }
-  let open = field.lastIndexOf('{', arrow)
-  while (open > 0 && field[open - 1] !== '/') {
-    open = field.lastIndexOf('{', open - 1)
-  }
-  let close = field.indexOf('}', arrow + 4)
-  while (close !== -1 && close + 1 < field.length && field[close + 1] !== '/') {
-    close = field.indexOf('}', close + 1)
-  }
-  return open === -1 || close === -1 ? null : { open, arrow, close }
+  return found
 }
 
 /** The renamed path on a git `--stat`, `--numstat` or summary line written as `prefix{old => new}suffix`, read from the repo root. */
