@@ -36070,7 +36070,10 @@
         "appNotEnabledDetail": "Un administrateur d’organisation dans {{org}} doit activer {{name}} avant que les messages privés ou les mentions <code>@{{name}}</code> ne fonctionnent.",
         "cantSendReplies": "Impossible d’envoyer des réponses",
         "cantSendRepliesDetail": "{{name}} ne pourra pas répondre dans {{service}} tant que vous n’aurez pas activé l’autorisation « Send messages as an app » et publié la modification.",
-        "openPermissions": "Ouvrir les autorisations de {{service}}"
+        "openPermissions": "Ouvrir les autorisations de {{service}}",
+        "planLimitReached": "Limite du forfait {{service}} atteinte",
+        "planLimitDetail": "Le forfait {{service}} de votre entreprise n’a plus d’utilisation d’applications disponible ce mois-ci.",
+        "openAdmin": "Ouvrir l’administration de {{service}}"
       }
     },
     "toolOauth": {
