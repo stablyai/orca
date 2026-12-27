@@ -43,7 +43,7 @@ export type TelegramUnaskedMessage = {
 const topicRef = (botId: string, chatId: number, topicId: number): string =>
   formatTelegramMessageRef(botId, chatId, topicId, topicId)
 
-async function isGroupMember(
+export async function isGroupMember(
   client: TelegramBotApiClient,
   chatId: number,
   userId: string
@@ -61,7 +61,7 @@ async function isGroupMember(
     }
     // Someone who was never in a small group, then a supergroup.
     if (!/member not found|PARTICIPANT_ID_INVALID/.test(error.message)) {
-      console.warn('[telegram] no automation run, the owner check was refused:', error.message)
+      console.warn('[telegram] taken as not in the group, the check was refused:', error.message)
     }
     return false
   }
