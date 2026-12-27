@@ -350,17 +350,21 @@ async function selectorAtRealPath(store: RegisteredPaths, selector: string) {
   const share = uncShareOf(typedPath)
   const usesShare = (repo: Repo) =>
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID && uncShareOf(repo.path) === share
+  // `worktree rm` deletes the folder a path finds, so a link neither finds one nor looks behind it.
+  const isFolderWorkspacePath = (file: string) =>
+    store.getFolderWorkspaces?.().some((row) => runtimePathsEqual(row.folderPath, file)) ?? false
   if (
     !isRuntimePathAbsolute(typedPath) ||
-    // A folder workspace stored at a link is not the checkout behind it.
-    store.getFolderWorkspaces?.().some((row) => runtimePathsEqual(row.folderPath, typedPath)) ||
+    isFolderWorkspacePath(typedPath) ||
     // Reading a share contacts its host, so only a share a local project uses may be read.
     (share !== null && !store.getRepos().some(usesShare))
   ) {
     return null
   }
   const real = await withTimeout(readRealPath(typedPath), CHECKOUT_OWNER_READ_BUDGET_MS, null)
-  return real === null || runtimePathsEqual(real, typedPath) ? null : `${prefix}${real}`
+  return real === null || runtimePathsEqual(real, typedPath) || isFolderWorkspacePath(real)
+    ? null
+    : `${prefix}${real}`
 }
 
 /** The host and share a UNC path contacts when read; null for a path on this machine. */

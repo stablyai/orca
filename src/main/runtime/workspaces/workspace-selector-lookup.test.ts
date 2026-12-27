@@ -117,7 +117,7 @@ function lookupFor(rows: {
 }
 
 describe('a path selector naming a symlink alias', () => {
-  it('resolves local repos, worktrees and folder workspaces at the same real path', async () => {
+  it('resolves local repos and worktrees at the same real path, but no folder workspace', async () => {
     const row = repo(checkout)
     const worktree = worktreeRow(checkout, 'local')
     await expect(lookupFor({ repos: [row] }).resolveRepo(`path:${alias}`)).resolves.toBe(row)
@@ -129,7 +129,7 @@ describe('a path selector naming a symlink alias', () => {
       lookupFor({ folders: [folderWorkspace(checkout)] }).resolveWorkspace(`path:${alias}`, {
         matchFolders: true
       })
-    ).resolves.toMatchObject({ kind: 'folder', folder: { folderPath: checkout } })
+    ).rejects.toThrow('selector_not_found')
   })
 
   it('never selects a row another host owns', async () => {
