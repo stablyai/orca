@@ -37620,7 +37620,8 @@
       "newFolderGone": "No queda ninguna carpeta nueva en {{path}}.",
       "switchBack": "Para seguir con {{branch}} en la carpeta anterior, ejecuta allí «git switch {{branch}}» cuando ninguna otra carpeta la use.",
       "branchOnWindowsGit": "Orca deshizo el traslado, pero no pudo devolver {{branch}} a {{path}} porque una carpeta cambió mientras tanto.",
-      "noBranchOnWindowsGit": "Orca no pudo deshacer por completo el traslado de {{path}} porque una carpeta cambió mientras tanto."
+      "noBranchOnWindowsGit": "Orca no pudo deshacer por completo el traslado de {{path}} porque una carpeta cambió mientras tanto.",
+      "keptNewFolder": "Orca deshizo el traslado de {{path}}, pero conservó la carpeta nueva porque se añadieron o modificaron archivos en ella, o alguno estaba en uso."
     },
     "first": {
       "distroMissing": "Orca no encuentra {{distro}}, así que no puede mover estos espacios de trabajo: {{paths}}. Vuelve a hacer que {{distro}} esté disponible. Si desapareció definitivamente, establece «Entorno de ejecución del proyecto» de arriba en Windows.",
