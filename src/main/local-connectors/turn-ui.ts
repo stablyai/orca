@@ -83,7 +83,7 @@ export class LocalTurnUi<M, R = string> {
     const q = this.turns.get(slot.externalId) ?? []
     q.push(slot)
     this.turns.set(slot.externalId, q)
-    this.stops.set(`t:${slot.stopToken}`, slot)
+    this.stops.set(`t:${slot.accountId}\0${slot.stopToken}`, slot)
     return slot
   }
 
@@ -157,8 +157,8 @@ export class LocalTurnUi<M, R = string> {
     }
   }
 
-  resolveStopByToken(token: string): StopTarget | undefined {
-    const s = this.stops.get(`t:${token}`)
+  resolveStopByToken(accountId: string, token: string): StopTarget | undefined {
+    const s = this.stops.get(`t:${accountId}\0${token}`)
     return s ? { externalId: s.externalId, turnId: s.turnId } : undefined
   }
 
@@ -227,7 +227,7 @@ export class LocalTurnUi<M, R = string> {
   stopSlot(s: ActiveTurnSlot<M, R>, recordRetired: boolean): void {
     s.active = false
     this.opts.onSlotStop?.(s)
-    this.stops.delete(`t:${s.stopToken}`)
+    this.stops.delete(`t:${s.accountId}\0${s.stopToken}`)
     if (s.statusRef !== undefined) {
       this.detachStatusStop(s.accountId, s.statusRef, s.turnId, recordRetired)
     }

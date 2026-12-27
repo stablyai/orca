@@ -207,7 +207,7 @@ export class TelegramBridge {
           client,
           seam: this.deps.seam(),
           host: this.deps.host,
-          resolveStop: (token) => this.turnUi.resolveStopByToken(token),
+          resolveStop: (token) => this.turnUi.resolveStopByToken(cb.botRef.telegramBotId, token),
           prompts: this.prompts,
           answering: this.answering,
           stateStore: this.deps.stateStore
