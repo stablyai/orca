@@ -356,33 +356,38 @@ export function BotWhoCanAskList({
           </p>
         ) : save.kind === 'failed' ? (
           <BotWhoCanAskSaveFailed className="mt-2" message={save.message} retry={save.retry} />
-        ) : canChange && capped && listed.length > 0 ? (
+        ) : capped && listed.length > 0 ? (
           <p className="mt-2 text-xs text-muted-foreground">
             {t('bots.whoCanAsk.cap', '{{count}} people is the most here.', { count: cap })}
           </p>
         ) : null}
         {compact && listed.length > 0 ? <BotAccessWarningLine bot={bot} others={others} /> : null}
       </BotConnectorSection>
-      {compact ? (
-        service.outsiders || !canChange ? null : (
-          <p className="mt-2 text-xs text-muted-foreground">{service.notYet}</p>
-        )
-      ) : (
-        <>
-          {/* Only you can ask: nothing shows, so its access isn't read. */}
-          {listed.length > 0 ? (
-            <BotAccessDetails
-              bot={bot}
-              others={listed.length}
-              connector={service.kind}
-              approvers={approvers}
-            />
-          ) : null}
-          {canChange && service.outsiders === null ? (
-            <p className="mt-2.5 text-xs text-muted-foreground">{service.notYet}</p>
-          ) : null}
-        </>
-      )}
+      {/* Only you can ask: nothing shows, so its access isn't read. */}
+      {!compact && listed.length > 0 ? (
+        <BotAccessDetails
+          bot={bot}
+          others={listed.length}
+          connector={service.kind}
+          approvers={approvers}
+        />
+      ) : null}
+      {canChange ? <NotYetReachable service={service} compact={compact} /> : null}
     </>
+  )
+}
+
+/** Why nobody can be added yet, until the bot is reachable there. */
+function NotYetReachable({
+  service,
+  compact
+}: {
+  service: BotWhoCanAskService
+  compact: boolean
+}): React.JSX.Element | null {
+  return service.outsiders ? null : (
+    <p className={cn('text-xs text-muted-foreground', compact ? 'mt-2' : 'mt-2.5')}>
+      {service.notYet}
+    </p>
   )
 }

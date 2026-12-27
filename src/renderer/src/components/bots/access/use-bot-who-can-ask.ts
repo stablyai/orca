@@ -305,7 +305,7 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     save,
     saving: save.kind === 'saving',
     cap,
-    capped: listed.length >= cap,
+    capped: canChange && listed.length >= cap,
     keptOnlyMe,
     add,
     review,
