@@ -3457,6 +3457,20 @@
           "localBaseRefNotUpdatedDirty": "Modifications non commitées dans {{value0}}.",
           "localBaseRefNotUpdatedNotFastForward": "Commits uniquement locaux sur {{value0}}.",
           "localBaseRefNotUpdatedError": "Erreur Git.",
+          "staleBaseTitle": "Impossible de récupérer {{value0}}",
+          "staleBaseTimedOutTitle": "Délai dépassé lors de la récupération de {{value0}}",
+          "staleBaseMissingTitle": "{{value0}} n’existe plus",
+          "staleBaseImpact": "Cet espace de travail n’est peut-être pas à jour.",
+          "staleBaseCheckNetwork": "Vérifiez votre connexion réseau.",
+          "staleBaseCheckCredentials": "Vérifiez vos identifiants Git pour {{value0}}.",
+          "staleBaseCheckNetworkAndCredentials": "Vérifiez votre réseau et vos identifiants Git.",
+          "staleBaseChooseAnother": "Choisissez une autre branche de base la prochaine fois.",
+          "staleBaseTryAgain": "Réessayer",
+          "staleBaseFetching": "Récupération…",
+          "staleBaseUpdated": "Mis à jour avec la dernière version de {{value0}}",
+          "staleBaseFetched": "{{value0}} récupérée",
+          "staleBaseNotMoved": "Cet espace de travail n’a pas été modifié.",
+          "staleBaseRebase": "Pour le mettre à jour, effectuez un rebase depuis {{value0}} dans Contrôle de code source.",
           "c6cf133786": "Cet espace de travail n'est plus disponible.",
           "5366d13eec": "Espace de travail supprimé, branche conservée",
           "2e17f825d4": "Worktree supprimé, branche conservée",
@@ -23087,8 +23101,13 @@
         "notDeliveredSendAgain": "Ce message n'a pas été remis. Renvoyez-le pour continuer.",
         "commandRefused": "Cette commande n'a pas été exécutée.",
         "commandRefusedTryAgain": "Cette commande n'a pas été exécutée. Réessayez.",
+        "contextFull": "Le contexte est plein.",
+        "contextFullNotFreed": "Le contexte est plein et la compaction n’a pas pu libérer assez d’espace. Démarrez un nouveau chat ou raccourcissez les fichiers d’instructions volumineux comme CLAUDE.md.",
         "compactionFailed": "La compaction a échoué.",
         "compactionFailedQuoted": "La compaction a échoué : {{detail}}.",
+        "compactionTooFewMessages": "La compaction a échoué : il y a trop peu de messages précédents à compacter.",
+        "compactionNotEnoughFreed": "La compaction a échoué : elle n’a pas pu libérer assez d’espace.",
+        "compactionMediaTooLarge": "La compaction a échoué : les images ou fichiers joints sont trop volumineux.",
         "compactionUnconfirmed": "La fin de la compaction n'est pas confirmée.",
         "cancelUnconfirmed": "L'annulation n'a pas été confirmée.",
         "backgroundTaskNotStopped": "La tâche en arrière-plan n'a pas été arrêtée.",
@@ -23654,7 +23673,6 @@
         "copied": "Copié",
         "copy": "Copier le message"
       },
-      "scrollMessageToTop": "Revenir au début du message",
       "loadingEarlier": "Chargement…",
       "loadEarlier": "Charger les messages précédents",
       "loadEarlierFailed": "Impossible de charger les messages précédents.",
@@ -24907,6 +24925,9 @@
           "other": "Événement",
           "lark": {
             "message": "Message"
+          },
+          "telegram": {
+            "message": "Message"
           }
         },
         "afterThirtyDays": "Après 30 jours",
@@ -24930,7 +24951,8 @@
         "updatedAutomation": "Automatisation modifiée",
         "waiting": "En attente",
         "waitsFor": "Attend",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "Publie aussi dans votre DM avec {{bot}}",
@@ -31569,12 +31591,19 @@
         "larkGroup_other": "{{count}} groupes Feishu / Lark",
         "larkApp_other": "{{count}} apps Feishu / Lark",
         "larkGroup_many": "{{count}} groupes Feishu / Lark",
-        "larkApp_many": "{{count}} apps Feishu / Lark"
+        "larkApp_many": "{{count}} apps Feishu / Lark",
+        "telegramGroup_one": "un groupe Telegram",
+        "telegramBot_one": "un bot Telegram",
+        "telegramGroup_other": "{{count}} groupes Telegram",
+        "telegramBot_other": "{{count}} bots Telegram",
+        "telegramGroup_many": "{{count}} groupes Telegram",
+        "telegramBot_many": "{{count}} bots Telegram"
       },
       "newDraft": "Configure une automatisation qui s’exécute quand ",
       "addDraft": "Modifie l’automatisation « {{name}} » pour qu’elle s’exécute aussi quand ",
       "editDraft": "Modifie l’automatisation « {{name}} » : ",
       "nextRun": "S’exécute sur événements",
+      "telegramTopic": "dans un sujet de {{group}}",
       "except": "sauf par {{people}}",
       "project": "dans le projet {{projects}}"
     },
@@ -33817,7 +33846,8 @@
         "webhookCall": "Quand son webhook est appelé",
         "gmailNewEmail": "À chaque nouvel e-mail",
         "calendarStartingSoon": "Avant le début d’une réunion",
-        "larkMessage": "À chaque message Feishu / Lark"
+        "larkMessage": "À chaque message Feishu / Lark",
+        "telegramMessage": "À chaque message Telegram"
       },
       "google": {
         "minutesBefore": "{{count}} min avant",
@@ -36066,7 +36096,10 @@
         "appNotEnabledDetail": "Un administrateur d’organisation dans {{org}} doit activer {{name}} avant que les messages privés ou les mentions <code>@{{name}}</code> ne fonctionnent.",
         "cantSendReplies": "Impossible d’envoyer des réponses",
         "cantSendRepliesDetail": "{{name}} ne pourra pas répondre dans {{service}} tant que vous n’aurez pas activé l’autorisation « Send messages as an app » et publié la modification.",
-        "openPermissions": "Ouvrir les autorisations de {{service}}"
+        "openPermissions": "Ouvrir les autorisations de {{service}}",
+        "planLimitReached": "Limite du forfait {{service}} atteinte",
+        "planLimitDetail": "Le forfait {{service}} de votre entreprise n’a plus d’utilisation d’applications disponible ce mois-ci.",
+        "openAdmin": "Ouvrir l’administration de {{service}}"
       }
     },
     "toolOauth": {
@@ -36501,6 +36534,7 @@
     "loading": "Chargement…",
     "choose": "Choisir…",
     "automaticHelp": "Mettre à jour les CLI compatibles entre les sessions",
+    "automaticOnceChosen": "Sélectionnez à nouveau « {{mode}} » dans les paramètres pour mettre à jour automatiquement : {{clis}}",
     "veto": "Mise à jour automatique indisponible sur {{host}}",
     "saved": "Enregistré",
     "unchanged": "Inchangé",
