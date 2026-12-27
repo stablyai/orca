@@ -87,9 +87,14 @@ function readTextRuns(html: string): TextRun[] {
   let href = ''
   // A hidden element with no end tag left keeps its text, and later ones skip the search.
   const unclosed = new Set<string>()
+  // Whether text is shown since the last line break, cell edge or list marker.
+  let midLine = false
   let last = 0
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
-    text += html.slice(last, match.index)
+    const between = html.slice(last, match.index)
+    text += between
+    const lineStart = between.lastIndexOf('\n') + 1
+    midLine = (midLine && lineStart === 0) || /\S/.test(decodeText(between.slice(lineStart)))
     last = markup.lastIndex
     const [, slash, name] = match
     if (!name) {
@@ -111,7 +116,10 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
-    text += tagToText(tagName, Boolean(slash))
+    const startsLine = !slash && midLine && tagName !== 'li' && BLOCK_END.test(tagName)
+    const tagText = startsLine ? '\n' : tagToText(tagName, Boolean(slash))
+    text += tagText
+    midLine &&= !tagText
   }
   runs.push({ text: text + html.slice(last), href })
   return runs
