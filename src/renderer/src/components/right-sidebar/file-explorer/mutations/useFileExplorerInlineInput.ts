@@ -261,7 +261,11 @@ export function useFileExplorerInlineInput({
                   language: detectLanguage(name),
                   mode: 'edit'
                 },
-                { suppressActiveRuntimeFallback: runtimeEnvironmentId === null, newlyCreated: true }
+                {
+                  suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
+                  newlyCreated: true,
+                  focusEditor: true
+                }
               )
             }
           } catch (err) {
