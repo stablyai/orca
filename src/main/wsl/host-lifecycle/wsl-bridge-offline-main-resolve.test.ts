@@ -465,6 +465,10 @@ it('stays online after a damaged file of failures, until each distro has a new r
   projects = [REPO, REPO.replace('Ubuntu', 'Debian'), REPO.replace('Ubuntu', 'Removed')]
   wsl.registered = ['Ubuntu', 'Debian']
   writeFileSync(join(userData, 'wsl-host-setup-failures.json'), 'damaged')
+  const unlisted = loadWslHostSetupFailures(userData, () => {
+    throw new Error('projects unreadable')
+  })
+  expect(await unlisted()).toBe(true)
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
   notingLeftBehind('Ubuntu', NOTHING_NEW)
@@ -477,6 +481,15 @@ it('stays online after a damaged file of failures, until each distro has a new r
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
   notingLeftBehind('Debian', NOTHING_NEW)
+  await vi.waitFor(() => expect(savedFailures()).toContain('"known":["ubuntu","debian"]'))
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+
+  // Installed again: it never had a result.
+  wsl.registered.push('Removed')
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+  notingLeftBehind('Removed', NOTHING_NEW)
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
