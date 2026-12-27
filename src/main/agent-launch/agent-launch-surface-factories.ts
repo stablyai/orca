@@ -161,8 +161,10 @@ export function assertTerminalLaunchAdmissible(
   mode: AgentLaunchMode
 ): void {
   const options = mode === 'terminal' ? terminalLaunchOptions(intent) : intent.sessionOptions
-  if (mode === 'terminal' && hasExplicitModelOrEffortOption(options)) {
-    const message = terminalModelLaunchRefusal(intent.agent, options?.effort)
+  // Only Hermes refuses effort supplied by a saved chat choice on a terminal fallback.
+  const explicit = intent.agent === 'hermes' ? options : intent.sessionOptions
+  if (mode === 'terminal' && hasExplicitModelOrEffortOption(explicit)) {
+    const message = terminalModelLaunchRefusal(intent.agent, explicit?.effort)
     if (message) {
       throw new OrchestrationError('capability_unsupported', message)
     }
