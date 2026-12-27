@@ -147,13 +147,9 @@ export async function prepareOpenCodeModelStartupInputs(
         signal: options.signal
       }).catch(() => null)
     : null
-  // A project agent's model can override the root model even without an effort setting.
-  if (!context?.primaryAgent) {
-    refuseModel(OPENCODE_MODEL_CONFIG_REFUSAL)
-  }
   const configContent = resolveOpenCodeLaunchModelConfig({
     configContent: env.OPENCODE_CONFIG_CONTENT,
-    primaryAgent: context.primaryAgent,
+    primaryAgent: context?.primaryAgent,
     model,
     effort
   })

@@ -39,18 +39,15 @@ export function resolveOpenCodeLaunchModelConfig(options: {
       return null
     }
     const config = parsed.data
-    const primaryAgent = options.primaryAgent
+    // An agent's own model beats the root one; `build` is OpenCode's default when the probe names none.
+    const primaryAgent = options.primaryAgent ?? 'build'
     return JSON.stringify({
       ...config,
       model,
-      ...(primaryAgent
-        ? {
-            agents: {
-              ...config.agents,
-              [primaryAgent]: { ...config.agents?.[primaryAgent], model }
-            }
-          }
-        : {})
+      agents: {
+        ...config.agents,
+        [primaryAgent]: { ...config.agents?.[primaryAgent], model }
+      }
     })
   } catch {
     return null
