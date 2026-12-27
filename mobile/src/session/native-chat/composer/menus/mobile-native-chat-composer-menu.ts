@@ -179,9 +179,15 @@ export function mobileComposerSkillTokens(catalog: MobileComposerCatalog): Reado
   )
 }
 
-export function boundedMenuItems(items: readonly NativeChatPickerItem[]): NativeChatPickerItem[] {
+/** Keeps the leading `topCount` rows, then bounds each group. */
+export function boundedMenuItems(
+  items: readonly NativeChatPickerItem[],
+  topCount: number
+): NativeChatPickerItem[] {
   const counts = { command: 0, skill: 0 }
-  return items.filter((item) => ++counts[item.kind] <= MENU_ROWS_PER_GROUP)
+  return items.filter(
+    (item, index) => index < topCount || ++counts[item.kind] <= MENU_ROWS_PER_GROUP
+  )
 }
 
 // If narrowing leaves no rows, show all: idle chats may report skills as plain commands.

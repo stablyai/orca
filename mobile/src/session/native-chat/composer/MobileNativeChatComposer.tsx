@@ -7,7 +7,7 @@ import {
   useMobileComposerFocus
 } from './drafts/mobile-native-chat-draft-inputs'
 import { MobileNativeChatComposerAllocation } from './field/MobileNativeChatComposerAllocation'
-import { useRef } from 'react'
+import { useContext, useRef } from 'react'
 import { Keyboard, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -21,6 +21,9 @@ import { useMobileNativeChatPickerPresentation } from '../input/session-options/
 import type { PendingNativeChatImage } from './attachments/mobile-native-chat-image-attachment'
 import { mobileNativeChatComposerPasteHandler } from './attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerMenu } from './menus/use-mobile-native-chat-composer-menu'
+import { rememberCountedNativeChatToken } from '../../../../../src/shared/native-chat/input/composer/native-chat-picker-use-lookup'
+import { MobileNativeChatMostUsedContext } from './menus/mobile-native-chat-most-used-context'
+import { sendCountingMobileNativeChatUse } from './menus/use-mobile-native-chat-most-used'
 import { useMobileNativeChatMentionBots } from './menus/use-mobile-native-chat-mention-bots'
 import { shownDictationPreview } from './menus/mobile-native-chat-bot-mention-display'
 import { mobileNativeChatComposerStylesSheet as stylesSheet } from './field/mobile-native-chat-composer-styles'
@@ -134,8 +137,11 @@ export function MobileNativeChatComposer({
     editing: editSession !== undefined,
     clearDraft: () => onChangeText('')
   })
+  const mostUsedSource = useContext(MobileNativeChatMostUsedContext)
   const menu = useMobileNativeChatComposerMenu({
     value,
+    mostUsedSource,
+    draftScope: sendSurfaceId,
     attached: { draft: draftScopeKey, images: attachments },
     onChangeText: (text) => {
       if (editSession && draftScopeKey) {
@@ -208,19 +214,33 @@ export function MobileNativeChatComposer({
     intent?: MobileNativeChatSendIntent,
     keepFocus = false
   ): Promise<void> => {
-    if (
-      !canSend ||
-      delivery.inFlight() ||
-      // Before goal mode too, so an Orca command never becomes an objective.
-      orca.consume(value) ||
-      goal.consumeBareGoal(value, () => onChangeText(''))
-    ) {
+    if (!canSend || delivery.inFlight()) {
       return
     }
+    // Before goal mode too, so an Orca command never becomes an objective.
+    const command = orca.consume(value)
+    if (command !== null) {
+      if (command === 'ran') {
+        menu.captureTypedUse(value).record()
+      }
+      return
+    }
+    if (goal.consumeBareGoal(value, () => onChangeText(''))) {
+      menu.captureTypedUse(value).record()
+      return
+    }
+    // An objective names no command.
+    const typed = goal.sendsObjective(value) ? null : menu.captureTypedUse(value)
+    if (editSession) {
+      // Counted now: a save that fails keeps the text here or returns it to the chat box.
+      typed?.record()
+      rememberCountedNativeChatToken(sendSurfaceId, value)
+    }
+    const use = editSession ? null : typed
     // Raw, not trimmed: the send seam owns the wire trim, and a rejection has
     // to hand the user back exactly what they typed (#14819).
     await delivery.send(
-      () => goal.send(onSend, value, intent),
+      () => sendCountingMobileNativeChatUse(use, () => goal.send(onSend, value, intent)),
       () => {
         menu.resetCursor()
         // Why: the turn is now the agent's — the keyboard would cover the reply.
@@ -292,6 +312,7 @@ export function MobileNativeChatComposer({
       <MobileNativeChatComposerSuggestions
         anchorRef={groupRef}
         rows={suggestions}
+        topCount={menu.topCount}
         onPick={menu.pick}
         onOpenBotChats={menu.openBotChats}
         nestedScrollEnabled={editSession ? true : undefined}

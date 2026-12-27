@@ -5,6 +5,7 @@ import {
 } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { agentSessionSendBodyFingerprint } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { rememberCountedNativeChatToken } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-use-lookup'
 import { startMobileQueuedEditLease } from './mobile-queued-message-edit-lease'
 import { mobileQueuedEditValueKey } from './mobile-queued-message-edit-value'
 import {
@@ -35,6 +36,8 @@ export function createMobileQueuedEdit(
   const fingerprint = agentSessionSendBodyFingerprint(sessionId, message.body)
   const scopeKey = `queued-edit:${createUuidV4()}`
   seedMobileQueuedEditInputs(scopeKey, message.body)
+  // Queuing the message counted its command or skill.
+  rememberCountedNativeChatToken(scopeKey, text)
   const edit: Edit = {
     scope: sessionKey,
     client,

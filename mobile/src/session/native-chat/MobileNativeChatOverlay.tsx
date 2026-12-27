@@ -13,6 +13,7 @@ import type { MobileNativeChatImageAttachments } from './composer/attachments/us
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileNativeChatFiles } from './links/use-mobile-native-chat-files'
 import type { MobileNativeChatStructuredComposer } from './composer/commands/mobile-native-chat-structured-composer'
+import { MobileNativeChatMostUsedContext } from './composer/menus/mobile-native-chat-most-used-context'
 import { useMobileNativeChatControllerTray } from './composer/menus/use-mobile-native-chat-controller-tray'
 import { MobileAgentMessageContext } from './transcript/agent-messages/mobile-agent-message-context'
 import { useMobileNativeChatVisualRenderer } from './visual/MobileNativeChatVisual'
@@ -386,7 +387,9 @@ export function MobileNativeChatOverlayContent({
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
       <MobileNativeChatLiveSheetProvider>
         <MobileNativeChatLaunchedTasksProvider rows={session.messages}>
-          {chat}
+          <MobileNativeChatMostUsedContext.Provider value={controller.nativeChatMostUsedSource}>
+            {chat}
+          </MobileNativeChatMostUsedContext.Provider>
         </MobileNativeChatLaunchedTasksProvider>
       </MobileNativeChatLiveSheetProvider>
       {accounts.sheets}

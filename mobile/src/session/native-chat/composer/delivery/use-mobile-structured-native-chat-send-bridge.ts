@@ -14,6 +14,7 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import { returnMobileNativeChatDraftAttachments } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   readMobileNativeChatPickedSkills,
+  rememberReturnedMobileNativeChatUse,
   restoreMobileNativeChatPickedSkills
 } from '../drafts/mobile-native-chat-draft-store'
 import {
@@ -128,6 +129,9 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
               holdUnconfirmed(created.clientMessageId, () => {
                 handBack()
+                if (!queued) {
+                  rememberReturnedMobileNativeChatUse(origin.draftDestination, text)
+                }
                 intent?.onHandBack?.()
                 onSendError(unconfirmedSendRestoredMessage())
                 settleMobileNativeChatInFlightSend(inFlightId)
@@ -140,6 +144,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 intent?.onHandBack?.()
               } else {
                 restoreRejectedDraft(origin, returnedText(), { preserveConversationCommands: true })
+                rememberReturnedMobileNativeChatUse(origin.draftDestination, text)
               }
               settleMobileNativeChatInFlightSend(inFlightId)
               return outcome

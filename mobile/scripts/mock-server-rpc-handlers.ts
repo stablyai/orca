@@ -245,6 +245,10 @@ export function handleRequest(
       respond(success(request.id, { ok: true }))
       break
 
+    case 'ui.getChatPickerUses':
+      respond(success(request.id, { limit: 0, uses: [] }))
+      break
+
     case 'repo.hooks':
       respond(
         success(request.id, {

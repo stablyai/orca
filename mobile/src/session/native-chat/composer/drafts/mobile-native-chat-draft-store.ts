@@ -3,6 +3,7 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
 import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
+import { rememberReturnedNativeChatToken } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-use-lookup'
 import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import {
   returnMobileNativeChatDraftAttachments,
@@ -223,6 +224,17 @@ function retireTabText(scope: string): boolean {
   return changed
 }
 
+/** After a send with an unknown outcome returns its text: that send counted its command or skill. */
+export function rememberReturnedMobileNativeChatUse(
+  destination: MobileNativeChatDraftDestination,
+  sent: string
+): void {
+  const { active, scope } = destination
+  if (active) {
+    rememberReturnedNativeChatToken(scope, sent, readMobileNativeChatDraftText(scope))
+  }
+}
+
 /** Puts an unconfirmed saved send back, chips included, then forgets it; true when it went to the box, not the queue. */
 export function returnMobileNativeChatInFlightSend(id: string): boolean {
   const entry = readMobileNativeChatInFlightSend(id)
@@ -245,6 +257,7 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
   setMobileNativeChatDraftText(destination, (current) =>
     appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
   )
+  rememberReturnedMobileNativeChatUse(destination, text)
   restoreMobileNativeChatPickedSkills(destination, skills)
   settleMobileNativeChatInFlightSend(id)
   return true

@@ -21,6 +21,8 @@ export function useMobileNativeChatComposerGoalMode(
   menu: { hostSetsGoals: boolean; enter?: () => void } | undefined
   /** A bare /goal enters goal mode and clears the draft; even there it never becomes an objective. */
   consumeBareGoal: (draft: string, clearDraft: () => void) => boolean
+  /** The draft would be sent as the goal's objective, not as a message. */
+  sendsObjective: (text: string) => boolean
   /** Sends the draft; in goal mode as the objective, leaving goal mode once it is set. */
   send: (send: ComposerSend, text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
   placeholder: string | undefined
@@ -41,6 +43,9 @@ export function useMobileNativeChatComposerGoalMode(
   const active = structured !== null && !editing && !answering && entered?.surface === sendSurfaceId
   const enter = (): void => setEntered({ surface: sendSurfaceId })
   const exit = (): void => setEntered(null)
+  // `/mcp` opens its tray as a command, never becoming the objective, and goal mode stays.
+  const sendsObjective = (text: string): boolean =>
+    active && !(structured?.mcpPanel && /^\/mcp\s*$/i.test(text))
   return {
     // A queued edit has no goal mode, but still refuses /goal where the host sets goals.
     menu: structured
@@ -57,9 +62,9 @@ export function useMobileNativeChatComposerGoalMode(
       enter()
       return true
     },
+    sendsObjective,
     send: async (send, text, intent) => {
-      // `/mcp` opens its tray as a command, never becoming the objective, and goal mode stays.
-      if (!active || (structured?.mcpPanel && /^\/mcp\s*$/i.test(text))) {
+      if (!sendsObjective(text)) {
         return intent ? send(text, intent) : send(text)
       }
       const sentFrom = entered

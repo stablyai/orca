@@ -7,7 +7,7 @@ export const CHAT_PICKER_USES_METHODS = [
     name: 'ui.getChatPickerUses',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime }) => runtime.parts.commands.clientUi.readChatPickerUses()
   }),
@@ -15,7 +15,7 @@ export const CHAT_PICKER_USES_METHODS = [
     name: 'ui.recordChatPickerUse',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: UiRecordChatPickerUse,
     handler: (params, { runtime }) => runtime.parts.commands.clientUi.recordChatPickerUse(params)
   }),

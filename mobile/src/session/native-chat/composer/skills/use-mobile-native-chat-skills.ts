@@ -7,7 +7,7 @@ import type {
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
 import { isNativeChatSkillForAgent } from '../../../../../../src/shared/native-chat/input/commands/native-chat-skill-visibility'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
+import { defineHostQuery, hostQueryOptions, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 import { nativeChatSkillDiscoveryRead } from './mobile-native-chat-skill-operations'
@@ -72,16 +72,33 @@ const skillDiscoveryQuery = defineHostQuery<SkillDiscoveryInput, CachedSkillDisc
   staleTime: 60_000
 })
 
+type Skills = NativeChatSkillDiscoverySnapshot['skills']
+/** Reads the scan, starting it when needed; it finishes even if the chat closes meanwhile. */
+export type MobileNativeChatSkillScan = () => Promise<Skills>
+
+const visibleSkills = (agent: string, scan: CachedSkillDiscovery): Skills =>
+  scan.filtered
+    ? scan.skills
+    : scan.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, scan))
+
 /** The host scans the workspace named by id (desktop sends the pane's folder); hosts without that scan list none. */
 export function useMobileNativeChatSkills(args: {
   hostId: string
   client: RpcClient | null
   worktreeId: string
   agent: string | null
-  supported: boolean
+  /** Null until the host says. */
+  supported: boolean | null
   compact?: boolean
-}): { nativeChatSkills: NativeChatSkillDiscoverySnapshot; loadNativeChatSkills: () => void } {
-  const { hostId, client, worktreeId, agent, supported, compact = false } = args
+}): {
+  nativeChatSkills: NativeChatSkillDiscoverySnapshot
+  loadNativeChatSkills: () => void
+  /** Null until the host says whether it scans. */
+  scanNativeChatSkills: MobileNativeChatSkillScan | null
+} {
+  const { hostId, client, worktreeId, agent, compact = false } = args
+  const supported = args.supported === true
+  const supportKnown = args.supported !== null
   const exec = useWorkspaceExecutionHost() ?? 'local'
   const queryClient = useQueryClient()
   const useCompact = compact && Boolean(agent)
@@ -134,11 +151,27 @@ export function useMobileNativeChatSkills(args: {
     }
     return {
       status: 'ready',
-      skills: data.filtered
-        ? data.skills
-        : data.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, data))
+      skills: visibleSkills(agent, data)
     }
   }, [agent, data, demanded, isError, supported])
 
-  return { nativeChatSkills, loadNativeChatSkills }
+  const scanNativeChatSkills = useMemo<MobileNativeChatSkillScan | null>(() => {
+    if (!client || !supportKnown) {
+      return null
+    }
+    if (!agent || !supported) {
+      return async () => []
+    }
+    const options = hostQueryOptions(
+      skillDiscoveryQuery,
+      client,
+      hostId,
+      { exec, worktree: worktreeId },
+      scanInput
+    )
+    return async () =>
+      visibleSkills(agent, await queryClient.fetchQuery({ ...options, staleTime: Infinity }))
+  }, [agent, client, exec, hostId, queryClient, scanInput, supportKnown, supported, worktreeId])
+
+  return { nativeChatSkills, loadNativeChatSkills, scanNativeChatSkills }
 }

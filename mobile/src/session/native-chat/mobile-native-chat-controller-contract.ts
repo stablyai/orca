@@ -6,6 +6,7 @@ import type { AgentSessionRewindSurface } from '../../../../src/shared/agent-ses
 import type { MobileNativeChatRewindUnavailable } from './transcript/message-actions/mobile-native-chat-rewind-context'
 import type { NativeChatSendFollowUp } from '../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { StructuredMobileSendAttachment } from './composer/delivery/use-mobile-structured-send-with-outcome'
+import type { MobileNativeChatMostUsedSource } from './composer/menus/mobile-native-chat-most-used-context'
 import type { MobileSessionView } from '../../storage/session-view-preferences'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import type {
@@ -55,6 +56,8 @@ export type MobileNativeChatController = {
   nativeChatAgent: string | null
   nativeChatPreWorkAgent: string | null
   nativeChatSessionLive: boolean
+  /** Whose counts the `/` menu's Top section shows and adds to. */
+  nativeChatMostUsedSource: MobileNativeChatMostUsedSource
   chatComposerScopeKey?: string | null
   reportQueuedEditError?: (message: string) => void
   chatDraftKey: string | null
