@@ -3,9 +3,14 @@ import { copyFile, rm, stat, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
-import { restrictWindowsFile } from '#shared/secure-storage/secure-path-windows-acl'
-import { ACCESS_DENIED_ACE_TYPE } from '#shared/secure-storage/windows-secure-dacl'
-import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
+import {
+  ACCESS_DENIED_ACE_TYPE,
+  hardenedDaclSddl
+} from '#shared/secure-storage/windows-secure-dacl'
+import {
+  loadWindowsSecurityAsync,
+  type WindowsSecurity
+} from '#shared/secure-storage/windows-security-addon'
 import { ensureDirectory } from '../../../filesystem/ensure-directory'
 import {
   junctionRefusal,
@@ -55,13 +60,17 @@ async function shareSetup(home: string, systemHome: string, link: boolean): Prom
     return
   }
   await Promise.all(SETUP_FILES.map(([name]) => ensureDirectory(join(systemHome, name))))
-  await denySandboxedReads(join(systemHome, SECRETS), join(home, SECRETS))
+  const security = await loadWindowsSecurityAsync()
+  if ('error' in security) {
+    throw new Error(security.error)
+  }
+  await denySandboxedReads(security, join(systemHome, SECRETS), join(home, SECRETS))
   for (const path of shared ? [] : SETUP_FILES) {
     const copy = join(systemHome, ...path)
     if (!(await lstatIfPresent(copy))) {
       await copyFile(join(home, ...path), copy, constants.COPYFILE_EXCL)
       // As Codex does for its marker, so a sandboxed command can't change it.
-      await restrictWindowsFile(copy)
+      await security.addon.setDaclSddlAsync(copy, hardenedDaclSddl(security.userSid, false))
     }
   }
   // An older build's removal would follow a link; a home without a marker is no account's.
@@ -71,13 +80,13 @@ async function shareSetup(home: string, systemHome: string, link: boolean): Prom
 }
 
 /** Codex sets this rule itself, but a setup run through a link puts it on the link. */
-async function denySandboxedReads(secrets: string, homeSecrets: string): Promise<void> {
-  const security = await loadWindowsSecurityAsync()
-  if ('error' in security) {
-    throw new Error(security.error)
-  }
+async function denySandboxedReads(
+  { addon }: WindowsSecurity,
+  secrets: string,
+  homeSecrets: string
+): Promise<void> {
   const denied = (path: string): (string | null)[] =>
-    (security.addon.getDaclAces(path)?.aces ?? [])
+    (addon.getDaclAces(path)?.aces ?? [])
       .filter((ace) => ace.type === ACCESS_DENIED_ACE_TYPE)
       .map((ace) => ace.sid)
   const present = new Set(denied(secrets))
@@ -89,7 +98,7 @@ async function denySandboxedReads(secrets: string, homeSecrets: string): Promise
   if (sids.length > present.size) {
     // The same rule as Codex's own, beside what the folder inherits.
     const rules = sids.map((sid) => `(D;OICI;0x1301bf;;;${sid})`).join('')
-    await security.addon.setDaclSddlAsync(secrets, `D:${rules}`)
+    await addon.setDaclSddlAsync(secrets, `D:${rules}`)
   }
 }
 
