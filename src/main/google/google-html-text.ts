@@ -116,10 +116,12 @@ function readTextRuns(html: string): TextRun[] {
       }
       continue
     }
-    const startsLine: boolean = !slash && midLine && tagName !== 'li' && BLOCK_END.test(tagName)
+    const startsLine = !slash && midLine && tagName !== 'li' && BLOCK_END.test(tagName)
     const tagText = startsLine ? '\n' : tagToText(tagName, Boolean(slash))
     text += tagText
-    midLine &&= !tagText
+    if (tagText) {
+      midLine = false
+    }
   }
   runs.push({ text: text + html.slice(last), href })
   return runs
