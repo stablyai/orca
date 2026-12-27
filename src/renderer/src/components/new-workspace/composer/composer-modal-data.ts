@@ -39,7 +39,8 @@ export type ComposerModalData = {
   initialBaseBranch?: string
   /** The base is only the checkout start point, never a branch picked to name the workspace. */
   initialBaseBranchStartPoint?: BaseBranchStartPoint
-  initialParentWorktreeId?: string
+  /** Null is an explicit None; absent follows the base branch. */
+  initialParentWorktreeId?: string | null
   initialWorkspaceStatus?: WorkspaceStatus
   enableIssueAutomation?: boolean
   /** Creation-surface telemetry; each opener supplies it, otherwise use unknown. */

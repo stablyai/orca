@@ -22,6 +22,7 @@ export function findBaseBranchWorktreeId(
         ref &&
       !worktree.isMainWorktree &&
       !worktree.isArchived &&
+      !worktree.unverified &&
       !isWorktreeRetiredByRemoval(worktree) &&
       getWorktreeExecutionHostId(worktree, repo) === hostId
   )

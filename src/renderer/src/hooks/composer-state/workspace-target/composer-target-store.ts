@@ -42,7 +42,8 @@ export type ComposerStateInput = {
   initialWorkspaceStatus?: WorkspaceStatus
   initialBaseBranch?: string
   initialBaseBranchStartPoint?: BaseBranchStartPoint
-  initialParentWorktreeId?: string
+  /** Null is an explicit None; absent follows the base branch. */
+  initialParentWorktreeId?: string | null
   persistDraft: boolean
   onCreated?: () => void
   isSubmissionCancelled?: () => boolean

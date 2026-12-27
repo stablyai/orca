@@ -243,6 +243,7 @@ export function useWorkspaceIdentityState(
     setBranchIntent,
     setBranchNameOverride,
     parentWorktreeId,
+    chosenParentWorktreeId,
     setParentWorktreeId,
     branchNameOverridePreservesNameEdits,
     setBranchNameOverridePreservesNameEdits,

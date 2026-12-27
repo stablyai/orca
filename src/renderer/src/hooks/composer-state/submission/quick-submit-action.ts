@@ -51,7 +51,7 @@ export function useQuickSubmitAction(
     linkedGitLabMR,
     linkedPR,
     parentBranchPrefill,
-    parentWorktreeId,
+    chosenParentWorktreeId,
     sourceIntentBlocksCreate
   } = groups.workspaceIdentityState
   const { revealSetupChoice, setCreateError, setCreating, setupDecision } =
@@ -203,7 +203,7 @@ export function useQuickSubmitAction(
               ? {
                   initialBaseBranch: baseBranch,
                   initialBaseBranchStartPoint: 'parent-branch',
-                  initialParentWorktreeId: parentWorktreeId ?? undefined
+                  initialParentWorktreeId: chosenParentWorktreeId
                 }
               : {}),
             linkedWorkItem,
@@ -262,7 +262,7 @@ export function useQuickSubmitAction(
       name,
       onCreated,
       parentBranchPrefill,
-      parentWorktreeId,
+      chosenParentWorktreeId,
       parsedLinkedIssueNumber,
       repoId,
       requiresExplicitSetupChoice,
