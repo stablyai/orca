@@ -2457,6 +2457,7 @@
         "permissionFullAccess": "完整存取權",
         "permissionAskDescription": "在設定未允許的編輯和命令前詢問",
         "permissionAskSharedDescription": "在執行尚未獲准的編輯或命令前詢問",
+        "permissionAskMiniMaxDescription": "直接編輯專案檔案而不詢問；在進行其他編輯和執行風險較高的命令前會先詢問",
         "permissionAcceptEditsAntigravityDescription": "允許編輯檔案；其餘操作會先詢問",
         "permissionAcceptEditsDescription": "核准檔案編輯和檔案命令；其餘操作會詢問",
         "permissionAutoDescription": "代你審查核准要求",
@@ -9346,6 +9347,9 @@
       "anyFallback": "發生事件時",
       "lark": {
         "message": "收到 Feishu / Lark 訊息時"
+      },
+      "telegram": {
+        "message": "收到 Telegram 訊息時"
       }
     },
     "chatStartFailed": "無法開始聊天",
