@@ -39,6 +39,7 @@ export class AcpStructuredOptions {
   // Only new sessions resolve configured defaults; loaded sessions retain their saved choices.
   private resolvesConfig = false
   private needsModelPin = false
+  selectionRestoreFailed = false
   readonly picked = new Set<string>()
   readonly appliedInput = new Map<string, string>()
   readonly applied = new Map<string, string>()
@@ -98,6 +99,7 @@ export class AcpStructuredOptions {
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
     this.resolvesConfig = origin === 'new'
     this.needsModelPin = this.dialect.pinInitialModel === true
+    this.selectionRestoreFailed = false
     this.appliedInput.clear()
     this.unobservedCurrent.clear()
     this.selectorProof = null

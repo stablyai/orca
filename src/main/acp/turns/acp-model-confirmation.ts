@@ -42,6 +42,9 @@ function unconfirmedSelectionDetail(
     return null
   }
   if (session.spec.dialect.requiresExactSelection) {
+    if (session.options.selectionRestoreFailed && !expectedModel) {
+      return 'the previous selection could not be restored. Pick a model and send again'
+    }
     const current = session.options.currentValues()
     for (const [key, value] of [
       ['model', expectedModel],

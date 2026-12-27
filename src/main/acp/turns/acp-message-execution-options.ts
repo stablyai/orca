@@ -84,6 +84,50 @@ export async function applyAcpMessageOptions(
 }
 
 export async function prepareAcpMessageOptions(
+  ...args: Parameters<typeof prepareSelection>
+): ReturnType<typeof prepareSelection> {
+  const [session, requested, setOption, isCurrent, signal] = args
+  if (!session.spec.dialect.requiresExactSelection || session.turns?.steerCancel.is('recycling')) {
+    return prepareSelection(...args)
+  }
+  const { options } = session
+  if (!requested?.model) {
+    assertAcpConfirmedModel(session, undefined)
+    return prepareSelection(...args)
+  }
+  const previous = requested.effort ? options.currentValues() : undefined
+  const active = () => isCurrent() && !signal?.aborted && !options.writing
+  try {
+    const prepared = await prepareSelection(...args)
+    if (prepared.confirmedModel) {
+      options.selectionRestoreFailed = false
+    }
+    return prepared
+  } catch (error) {
+    // Kiro exposes the effort menu only after the model switch, which persists across sends.
+    if (
+      error instanceof AgentSessionOptionRejectedError &&
+      previous?.model &&
+      previous.model !== requested.model &&
+      active() &&
+      options.appliedInput.get('model') === requested.model &&
+      options.currentModel() === requested.model
+    ) {
+      try {
+        await setOption('model', previous.model)
+        if (active() && options.currentModel() === previous.model && previous.effort) {
+          await setOption('effort', previous.effort)
+        }
+        assertAcpConfirmedModel(session, previous.model, previous.effort)
+      } catch {
+        options.selectionRestoreFailed = true
+      }
+    }
+    throw error
+  }
+}
+
+async function prepareSelection(
   session: AcpStructuredSession,
   requested: AgentSessionExecutionOptions | undefined,
   setOption: SetMessageOption,
