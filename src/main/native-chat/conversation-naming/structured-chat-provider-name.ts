@@ -117,6 +117,21 @@ export function createStructuredChatProviderNamer(
     return named
   }
 
+  /** Whether `title` may still replace the name `record` had. Settings and names can change during a read. */
+  const mayReplaceName = (record: AgentSessionRecord, title: string): boolean => {
+    const settings = deps.getSettings()
+    const current = deps.getStore()?.getRecord(record.sessionId)
+    return (
+      !!current &&
+      current.conversationName === record.conversationName &&
+      contextId(current) === contextId(record) &&
+      !isDisallowed(settings, current, title) &&
+      !isGeneratedName(current) &&
+      (!keepsAutomaticGeneration(settings, current) || chatModelNamingIsOver(settings, current)) &&
+      !hasExplicitRequest(record.sessionId)
+    )
+  }
+
   return {
     setProviderName: async (sessionId: string, name: string): Promise<boolean> => {
       const normalized = normalizeAgentSessionConversationName(name)
@@ -138,15 +153,13 @@ export function createStructuredChatProviderNamer(
         (hasExplicitRequest(sessionId) || !allowsFallback)
       ) {
         const { conversationName } = record
-        const givesWay = () =>
-          !hasExplicitRequest(sessionId) && chatModelNamingIsOver(deps.getSettings(), record)
-        // A generated name stays; a stand-in for one gives way. Naming can start during the read.
+        // A generated name stays; a stand-in for one gives way.
         if (
           conversationName !== undefined &&
-          givesWay() &&
+          mayReplaceName(record, normalized) &&
           (conversationName === persistedProviderTitle(record) ||
             (await isFirstMessageName(sessionId, conversationName))) &&
-          givesWay()
+          mayReplaceName(record, normalized)
         ) {
           return (await applyName(store, record, normalized, conversationName)) !== null
         }
@@ -168,26 +181,12 @@ export function createStructuredChatProviderNamer(
     adoptOwnTitle: async (record: AgentSessionRecord): Promise<void> => {
       const { sessionId, conversationName } = record
       const context = contextId(record)
-      const replaceable = (title: string): boolean => {
-        const settings = deps.getSettings()
-        const current = deps.getStore()?.getRecord(sessionId)
-        return (
-          !!current &&
-          current.conversationName === conversationName &&
-          contextId(current) === context &&
-          !isDisallowed(settings, current, title) &&
-          !isGeneratedName(current) &&
-          (!keepsAutomaticGeneration(settings, current) ||
-            chatModelNamingIsOver(settings, current)) &&
-          !hasExplicitRequest(sessionId)
-        )
-      }
       const known = firstMessageNames.get(sessionId)
       const cached = known?.context === context ? known : undefined
       if (
         conversationName === undefined ||
         (cached && cached.name !== conversationName) ||
-        !replaceable(conversationName)
+        !mayReplaceName(record, conversationName)
       ) {
         return
       }
@@ -211,7 +210,7 @@ export function createStructuredChatProviderNamer(
         }
       }
       const store = deps.getStore()
-      if (store && replaceable(title)) {
+      if (store && mayReplaceName(record, title)) {
         await applyName(store, record, title, conversationName)
       }
     },
