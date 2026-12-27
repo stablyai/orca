@@ -105,22 +105,6 @@ export function normalizeTaskRepoSelection(
       selectedByProject.set(projectKey, repo)
     }
   }
-  const hiddenSelectedProjects = new Set(
-    [...selectedByProject]
-      .filter(([, repo]) => isRepoHidden(repo))
-      .map(([projectKey]) => projectKey)
-  )
-  for (const repo of repos) {
-    const projectKey = getTaskRepoProjectKey(repo)
-    const current = selectedByProject.get(projectKey)
-    if (
-      current &&
-      hiddenSelectedProjects.has(projectKey) &&
-      compareDefaultTaskRepoCandidate(repo, current) < 0
-    ) {
-      selectedByProject.set(projectKey, repo)
-    }
-  }
   if (selectedByProject.size === 0) {
     return getDefaultTaskRepoSelection(repos)
   }
@@ -145,14 +129,14 @@ export function compareTaskProjectPickerCandidate(
 }
 
 function compareDefaultTaskRepoCandidate(a: TaskRepo, b: TaskRepo): number {
-  if (isRepoHidden(a) !== isRepoHidden(b)) {
-    return isRepoHidden(a) ? 1 : -1
-  }
   // Prefer local checkout among host twins to avoid unexpected remote auth/network work on first load.
   const aLocal = getRepoExecutionHostId(a) === LOCAL_EXECUTION_HOST_ID
   const bLocal = getRepoExecutionHostId(b) === LOCAL_EXECUTION_HOST_ID
   if (aLocal !== bLocal) {
     return aLocal ? -1 : 1
+  }
+  if (isRepoHidden(a) !== isRepoHidden(b)) {
+    return isRepoHidden(a) ? 1 : -1
   }
   return (a.addedAt ?? 0) - (b.addedAt ?? 0) || a.id.localeCompare(b.id)
 }
