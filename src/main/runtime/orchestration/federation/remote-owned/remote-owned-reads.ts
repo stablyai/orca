@@ -100,6 +100,10 @@ export async function remoteWorkerShow(runtime: ReadsRuntime, record: RemoteDisp
     projection: null,
     terminal: null,
     terminalResource: null,
+    toolCallSummary: {
+      coverage: 'unavailable' as const,
+      reason: 'This server record does not include the worker journal.'
+    },
     observation: {
       status: 'unverifiable' as const,
       exactWorker: false,
