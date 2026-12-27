@@ -1,6 +1,5 @@
 import { refreshTerminalImeInputContext } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { UNCOVERED_TERMINAL_LEAF_SELECTOR } from '@/lib/pane-manager/pane-focus/native-chat-covered-pane'
-import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 
 /** Wait two frames for a fresh tab’s xterm textarea to mount so focus cannot land on the menu/body/previous tab. */
@@ -64,22 +63,13 @@ export function focusTerminalTabSurface(
     pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== firstFrameId)
     let secondFrameId = 0
     let inertPaneFramesLeft = MAX_INERT_PANE_FRAMES
-    let focusedWhenPaneInert: Element | null | undefined
+    let focusedWhileInert: Element | null | undefined
     const focusSurface = (): void => {
       pendingFocusFrameIds = pendingFocusFrameIds.filter((frameId) => frameId !== secondFrameId)
       // A queued focus may run after inline rename mounts; do not blur and prematurely commit its input.
       if (
         options.shouldFocus?.() === false ||
         document.querySelector('[data-tab-rename-input="true"]')
-      ) {
-        return
-      }
-      const active = document.activeElement
-      // While the pane was starting, the user may have moved to another text field.
-      if (
-        focusedWhenPaneInert !== undefined &&
-        active !== focusedWhenPaneInert &&
-        shouldPreserveEditableFocus(active)
       ) {
         return
       }
@@ -104,11 +94,19 @@ export function focusTerminalTabSurface(
       const scoped =
         (!leafId ? document.querySelector<HTMLElement>(`${scopedSelector}:focus`) : null) ??
         document.querySelector<HTMLElement>(scopedSelector)
+      if (focusedWhileInert !== undefined) {
+        const focused = document.activeElement
+        const userMovedOn = focused !== focusedWhileInert && focused !== document.body
+        if (!scoped || userMovedOn) {
+          // While the pane was starting, its tab closed or the user chose another field.
+          return
+        }
+      }
       if (scoped) {
         // A fresh pane is inert until its terminal is ready, and at 120 Hz two frames can be too early.
         if (inertPaneFramesLeft > 0 && scoped.closest('.terminal-pane-root[inert]')) {
-          focusedWhenPaneInert ??= active
           inertPaneFramesLeft -= 1
+          focusedWhileInert ??= document.activeElement
           secondFrameId = requestAnimationFrame(focusSurface)
           pendingFocusFrameIds.push(secondFrameId)
           return
