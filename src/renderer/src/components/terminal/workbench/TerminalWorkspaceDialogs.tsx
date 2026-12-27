@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 import type { TerminalController } from './use-terminal-controller'
 
 export function TerminalWorkspaceDialogs({
@@ -29,6 +30,10 @@ export function TerminalWorkspaceDialogs({
     windowCloseDialogKind,
     windowCloseDialogOpen
   } = controller
+  // No Radix trigger, so dismissing would leave focus on the body; Save and Don't Save close the file instead.
+  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(saveDialogFileId !== null, {
+    preferCapturedElement: true
+  })
   return (
     <>
       <Dialog
@@ -39,7 +44,12 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
-        <DialogContent size="confirm" showCloseButton scrollable>
+        <DialogContent
+          size="confirm"
+          showCloseButton
+          scrollable
+          onOpenAutoFocus={captureReturnFocus}
+        >
           <DialogHeader>
             <DialogTitle>{t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}</DialogTitle>
             <DialogDescription className="break-words">
@@ -56,10 +66,25 @@ export function TerminalWorkspaceDialogs({
             <Button type="button" variant="outline" size="sm" onClick={handleSaveDialogCancel}>
               {t('auto.components.Terminal.f82e9f02df', 'Cancel')}
             </Button>
-            <Button type="button" variant="outline" size="sm" onClick={handleSaveDialogDiscard}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                skipReturnFocus()
+                void handleSaveDialogDiscard()
+              }}
+            >
               {t('auto.components.Terminal.0037b21794', "Don't Save")}
             </Button>
-            <Button type="button" size="sm" onClick={handleSaveDialogSave}>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => {
+                skipReturnFocus()
+                void handleSaveDialogSave()
+              }}
+            >
               {t('auto.components.Terminal.cd51e28d8b', 'Save')}
             </Button>
           </DialogFooter>
