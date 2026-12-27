@@ -1,5 +1,7 @@
 import { fingerprintString } from '#shared/text/string-fingerprint'
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
+import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
 import { useAppStore } from '@/store/index'
 import { unsavedTextsOfWorkspaces } from '@/store/slices/worktrees/teardown/missing-workspace-unsaved-texts'
 import {
@@ -73,7 +75,8 @@ async function copyTexts(): Promise<void> {
       const draft = waiting.get(file)
       if (draft) {
         openedIn.set(draft, openFileId)
-        rememberCopy(draft)
+        copied.delete(fileKey(draft))
+        copied.set(fileKey(draft), textKey(draft))
       }
     }
   })
@@ -81,17 +84,22 @@ async function copyTexts(): Promise<void> {
     [...openedIn.keys()].map((draft) => ({ worktreeId: draft.worktreeId, draft })),
     openedIn
   )
+  if (openedIn.size > 0) {
+    await rememberCopies()
+  }
 }
 
 const fileKey = (draft: PersistedOpenFile): string => `${draft.worktreeId}\0${draft.filePath}`
 const textKey = (draft: PersistedOpenFile): string =>
   fingerprintString(draft.dirtyDraftContent ?? '')
 
-function rememberCopy(draft: PersistedOpenFile): void {
-  copied.delete(fileKey(draft))
-  copied.set(fileKey(draft), textKey(draft))
+/** Only once the copies' text is saved: after a crash, one copy too many beats an empty one. */
+async function rememberCopies(): Promise<void> {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...copied].slice(-MAX_COPIES)))
+    await saveOpenDraftsNow()
+    if (shouldPersistWorkspaceSession(useAppStore.getState())) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...copied].slice(-MAX_COPIES)))
+    }
   } catch (error) {
     console.warn('[editor] could not remember a recovered text', error)
   }

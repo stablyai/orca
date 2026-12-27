@@ -6,6 +6,14 @@ import { TEST_REPO } from '@/store/repos/repo.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
 const opened = vi.hoisted((): string[] => [])
+const session = vi.hoisted(() => ({ saves: true }))
+vi.mock('@/lib/workspace/persistence/open-draft-save', () => ({
+  saveOpenDraftsNow: async () => {
+    if (!session.saves) {
+      throw new Error('killed before the save')
+    }
+  }
+}))
 vi.mock('./closed-unsaved-files-toast', async (importOriginal) => ({
   ...(await importOriginal<typeof ClosedFiles>()),
   reopenClosedUnsavedFiles: vi.fn<typeof ClosedFiles.reopenClosedUnsavedFiles>(
@@ -37,6 +45,7 @@ async function start(text: string) {
   const { copyUnsavedTextsOfKeptWorktrees } = await import('./kept-worktree-text-copies')
   useAppStore.setState({
     workspaceSessionReady: true,
+    hydrationSucceeded: true,
     repos: [{ ...TEST_REPO, executionHostId: 'local' }],
     worktreesByRepo: { [repoId]: [main] },
     detectedWorktreesByRepo: {
@@ -79,5 +88,16 @@ it('copies each unsaved text once, also across a restart, and leaves the origina
 
   const restarted = await start('typed more')
   await restarted.copy()
+  expect(opened).toHaveLength(2)
+})
+
+it('copies again after a crash before the copy was saved', async () => {
+  localStorage.clear()
+  opened.length = 0
+  session.saves = false
+  await (await start('typed')).copy()
+  session.saves = true
+  await (await start('typed')).copy()
+  await (await start('typed')).copy()
   expect(opened).toHaveLength(2)
 })
