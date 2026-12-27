@@ -265,7 +265,12 @@ export class UsagePolling {
           codex: () => queue.fetchCodex({ force: true }),
           grok: () => queue.fetchGrok({ force: true }),
           kimi: () => queue.fetchKimi({ force: true }),
-          codebuddy: () => this.deps.codebuddy.fetch('watch')
+          // Detached: the lane coalesces and re-checks credential versions itself, and a slow
+          // meter must not delay the sibling refreshes dispatched after this one.
+          codebuddy: () => {
+            void this.deps.codebuddy.fetch('watch').catch(() => {})
+            return Promise.resolve()
+          }
         })[p]()
     })
   }

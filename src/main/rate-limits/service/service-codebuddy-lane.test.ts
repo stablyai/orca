@@ -371,4 +371,31 @@ describe('codebuddy in shared refresh plans', () => {
       service.lifecycle.stop()
     }
   })
+
+  it('starts due credential refreshes without waiting for the CodeBuddy meter', async () => {
+    writeCredential('ONE')
+    httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))
+    const service = createService()
+    try {
+      await service.codebuddy.fetch()
+      expect(service.readings.current.codebuddy?.usageMetadata?.failureKind).toBe('stale-token')
+
+      // A rewritten credential makes CodeBuddy due; its held meter must not block the dispatch loop.
+      const meter = holdMeterRequest()
+      writeCredential('TWO')
+      const due = service.polling.refreshDue()
+      await meter.started
+      await due
+      expect(httpFetch).toHaveBeenCalledTimes(2)
+      meter.respond(okResponse(9))
+      await vi.waitFor(() =>
+        expect(service.readings.current.codebuddy).toMatchObject({
+          status: 'ok',
+          extraUsage: { balance: 9 }
+        })
+      )
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
 })
