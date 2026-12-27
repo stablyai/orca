@@ -4,7 +4,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
 import { useTranslate } from '@/i18n/use-translate'
 import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
-import { type BotGitHubView, useBotGitHub } from '@/lib/bot-github-state'
+import { type BotGitHubView, readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
 import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
@@ -78,15 +78,16 @@ export function BotGitHubCard({
 
   const readRemoval = () => {
     const current = readBots().find((entry) => isSameBot(entry, bot)) ?? bot
-    const removed = [
-      ...(current.github?.removedInstallationIds ?? []),
-      ...(installation ? [installation.installationId] : [])
-    ]
-    const shown = view.status === 'ready' ? view.github.installations : []
+    const before = current.github?.removedInstallationIds ?? []
+    const removed = [...before, ...(installation ? [installation.installationId] : [])]
+    const latest = readBotGitHub(bot.hostId)
+    const ready = latest.status === 'ready' ? latest : view
+    const shown = ready.status === 'ready' ? ready.github.installations : []
     // The last org takes GitHub off the bot, as removing GitHub did before orgs had rows.
     const partial =
       Boolean(installation) && shown.some((entry) => !removed.includes(entry.installationId))
-    return { linked: Boolean(current.github), members: current.members, removed, partial }
+    const gone = !current.github || (installation && before.includes(installation.installationId))
+    return { gone, members: current.members, removed, partial }
   }
 
   const remove = async (): Promise<void> => {
@@ -119,9 +120,9 @@ export function BotGitHubCard({
     if (!confirmed) {
       return
     }
-    const { linked, members, removed, partial } = readRemoval()
-    // GitHub came off the bot meanwhile; saving orgs here would bring it back.
-    if (!linked) {
+    const { gone, members, removed, partial } = readRemoval()
+    // Someone removed it meanwhile; saving here could bring GitHub back.
+    if (gone) {
       return
     }
     // The other orgs changed meanwhile, so the text shown no longer says what this removes.
