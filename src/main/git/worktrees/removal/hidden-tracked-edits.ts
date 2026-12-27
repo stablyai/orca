@@ -13,8 +13,10 @@ import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/ho
 // People hide a few files by hand; more flagged files on disk than this come from core.ignorestat.
 const MAX_FLAGGED_FILES = 500
 // A non-collapsed sparse index can list many skipped files that do not exist on disk.
-const MAX_FLAGGED_INDEX_BYTES = 16 * 1024 * 1024
+const MAX_FLAGGED_INDEX_BYTES = 32 * 1024 * 1024
 const MAX_HASHED_BYTES = 32 * 1024 * 1024
+// hash-object --stdin-paths cannot take a raw newline or leading quote.
+const UNHASHABLE_PATH = /^"|[\r\n]/
 
 type FlaggedEntry = { mode: string; oid: string }
 
@@ -60,9 +62,12 @@ export async function listHiddenTrackedEdits(
             if (!isHiddenTrackedFile(record)) {
               continue
             }
-            // --stdin-paths cannot take a raw newline or leading quote.
-            const match = /^. (\d{6}) ([\da-f]+) 0\t([^"\r\n][^\r\n]*)$/.exec(record)
-            if (!match || match[3].includes('\uFFFD')) {
+            const match = /^. (\d{6}) ([\da-f]+) 0\t([\s\S]+)$/.exec(record)
+            if (
+              !match ||
+              match[3].includes('\uFFFD') ||
+              (required && UNHASHABLE_PATH.test(match[3]))
+            ) {
               if (required) {
                 throw new Error('Cannot verify a hidden submodule path')
               }
@@ -150,7 +155,7 @@ export async function listHiddenTrackedEdits(
         }
       }
       if (info.isFile()) {
-        if (bytes + info.size > MAX_HASHED_BYTES) {
+        if (bytes + info.size > MAX_HASHED_BYTES || UNHASHABLE_PATH.test(path)) {
           complete = false
           continue
         }
