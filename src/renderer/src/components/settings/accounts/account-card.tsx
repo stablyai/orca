@@ -225,7 +225,7 @@ export function AccountCard({
             'flex shrink-0 items-center gap-2 empty:hidden @max-[460px]:col-start-2 @max-[460px]:row-start-1',
             // In the narrowest rows the button goes under the name, in view, before the name is cut away.
             action
-              ? '@max-[400px]:col-span-full @max-[400px]:col-start-1 @max-[400px]:row-start-auto'
+              ? '@max-[400px]:col-span-full @max-[400px]:flex-wrap @max-[400px]:col-start-1 @max-[400px]:row-start-auto'
               : '@max-[320px]:col-span-full @max-[320px]:col-start-1 @max-[320px]:row-start-auto'
           )}
         >
