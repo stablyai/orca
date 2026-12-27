@@ -126,11 +126,21 @@ it('sends each note once while a send waits, and lets a failed one go again', as
   const sent = () => client.requests.map(({ method, args }) => [method, args[1]])
   const FIRST = [
     'terminal.send',
-    { terminal: 't1', text: 'File: a.ts\nLine: 1\nUser comment: "first"', enter: true }
+    {
+      terminal: 't1',
+      text: 'File: a.ts\nLine: 1\nUser comment: "first"',
+      enter: true,
+      clientWriteId: expect.any(String)
+    }
   ]
   const SECOND = [
     'terminal.send',
-    { terminal: 't1', text: 'File: a.ts\nLine: 1\nUser comment: "second"', enter: true }
+    {
+      terminal: 't1',
+      text: 'File: a.ts\nLine: 1\nUser comment: "second"',
+      enter: true,
+      clientWriteId: expect.any(String)
+    }
   ]
   expect(sent()).toEqual([FIRST, SECOND])
 

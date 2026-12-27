@@ -101,12 +101,7 @@ export function installPtyResizeGeometry(session: PtyResizeGeometrySession): voi
         })
       ) {
         // A focused visible layout change releases parking; update xterm before claiming to avoid rendering the previous owner’s grid.
-        session.suppressViewportClaimTerminalResize = true
-        try {
-          session.pane.terminal.resize(proposed.cols, proposed.rows)
-        } finally {
-          session.suppressViewportClaimTerminalResize = false
-        }
+        session.viewportClaim.resizeTerminal(proposed.cols, proposed.rows)
         session.transport.resize(proposed.cols, proposed.rows, { claim: true })
       }
       return
