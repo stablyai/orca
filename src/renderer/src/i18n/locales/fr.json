@@ -8679,6 +8679,7 @@
           "incomplete": "L’installation n’a pas abouti."
         },
         "managedRemoval": {
+          "hostOwns": "L’hôte {{distro}} gère désormais cette compétence. Supprimez-la depuis cet hôte.",
           "removed": "Supprimés : {{removed}}.",
           "removedPreserved_one": "Supprimés : {{removed}} · {{count}} skill modifié conservé.",
           "removedPreserved_other": "Supprimés : {{removed}} · {{count}} skills modifiés conservés.",

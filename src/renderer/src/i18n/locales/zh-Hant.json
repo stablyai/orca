@@ -9008,6 +9008,7 @@
           "incomplete": "安裝未完成。"
         },
         "managedRemoval": {
+          "hostOwns": "此技能現由 {{distro}} 主機管理。請在該主機上移除。",
           "removed": "已移除 {{removed}} 個。",
           "removedPreserved_other": "已移除 {{removed}} 個 · 已保留 {{count}} 個已修改的技能。",
           "removedPreserved_one": "已移除 {{removed}} 個 · 已保留 {{count}} 個已修改的技能。"
