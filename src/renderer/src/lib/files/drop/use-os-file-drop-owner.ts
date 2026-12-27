@@ -55,6 +55,13 @@ type OsFileDropOwnerOptions<Destination> = {
 
 const registeredRoots = new WeakMap<HTMLElement, true>()
 
+// Chromium answers a canceled dragenter with its own default, and a 'move' may make the source delete the file.
+const EFFECTS_DEFAULTING_TO_COPY: ReadonlySet<string | undefined> = new Set([
+  'all',
+  'copy',
+  'copyLink'
+])
+
 function isNearestOwner(root: HTMLElement, event: DragEvent): boolean {
   for (const entry of event.composedPath()) {
     if (entry instanceof HTMLElement && registeredRoots.has(entry)) {
@@ -97,6 +104,24 @@ export function useOsFileDropOwner<Destination = undefined>(
       const canAccept = (event: DragEvent): boolean => {
         const availability = optionsRef.current.canAccept
         return typeof availability === 'function' ? availability(event) : availability !== false
+      }
+
+      const onDragEnter = (event: DragEvent): void => {
+        if (!hasOsFileDragTypes(event.dataTransfer?.types) || !isNearestOwner(root, event)) {
+          return
+        }
+        // An uncanceled enter refuses; a canceled 'none' would become the default 'copy'.
+        if (
+          !EFFECTS_DEFAULTING_TO_COPY.has(event.dataTransfer?.effectAllowed) ||
+          !canAccept(event)
+        ) {
+          return
+        }
+        // Not stopped: the sidebar and explorer count enters for their highlight.
+        event.preventDefault()
+        if (event.dataTransfer) {
+          event.dataTransfer.dropEffect = 'copy'
+        }
       }
 
       const onDragOver = (event: DragEvent): void => {
@@ -147,6 +172,12 @@ export function useOsFileDropOwner<Destination = undefined>(
                 await deliver(live ? result : { ...result, paths: [] }, context)
               }
               if (!live) {
+                // Never silent in the log: a drop no destination takes is otherwise invisible.
+                if (result.paths.length > 0) {
+                  console.warn('[drop] dropped files discarded: their destination closed', {
+                    count: result.paths.length
+                  })
+                }
                 // A drop no destination takes must not leave its browser files held.
                 releaseBrowserAttachmentFiles(result.paths)
               }
@@ -202,17 +233,22 @@ export function useOsFileDropOwner<Destination = undefined>(
           : []
         const preparation = prepareOsFileDropPaths(paths, preparationConsumer).then((prepared) => ({
           paths: prepared.paths,
-          failures: [...resolutionFailures, ...prepared.failures]
+          failures: [...resolutionFailures, ...prepared.failures],
+          ...(prepared.storedChatImagePaths?.length
+            ? { storedChatImagePaths: prepared.storedChatImagePaths }
+            : {})
         }))
         queueDelivery(preparation)
       }
 
       root.setAttribute(OS_FILE_DROP_OWNER_ATTRIBUTE, '')
       registeredRoots.set(root, true)
+      root.addEventListener('dragenter', onDragEnter, true)
       root.addEventListener('dragover', onDragOver, true)
       root.addEventListener('drop', onDrop, true)
       detachRef.current = () => {
         attached = false
+        root.removeEventListener('dragenter', onDragEnter, true)
         root.removeEventListener('dragover', onDragOver, true)
         root.removeEventListener('drop', onDrop, true)
         registeredRoots.delete(root)

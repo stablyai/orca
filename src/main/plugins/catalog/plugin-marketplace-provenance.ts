@@ -1,3 +1,4 @@
+import { forEachWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import {
   OFFICIAL_MARKETPLACE_OWNER,
   isOfficialMarketplaceGitSource,
@@ -109,16 +110,17 @@ export async function cacheValidatedMarketplace(
 ): Promise<PluginMarketplaceFetchResult> {
   validateMarketplaceProvenance(source, fetched)
   if (cache) {
-    await Promise.all(
-      (fetched.images ?? []).map((image) =>
-        cache.put(image).catch((error: unknown) => {
-          console.warn('[plugins] could not cache marketplace image:', error)
-          return null
-        })
-      )
-    )
+    // A fresh catalog can contain thousands of images, each opening several files.
+    await forEachWithConcurrency(fetched.images ?? [], 16, async (image) => {
+      try {
+        await cache.put(image)
+      } catch (error) {
+        console.warn('[plugins] could not cache marketplace image:', error)
+      }
+    })
   }
-  return fetched
+  // Only metadata is persisted. Release the Git batch buffers before snapshot validation and I/O.
+  return { marketplaceCommit: fetched.marketplaceCommit, marketplace: fetched.marketplace }
 }
 
 export function validateMarketplaceProvenance(

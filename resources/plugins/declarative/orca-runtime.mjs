@@ -363,6 +363,21 @@ function describePluginErrorForLog(error, base = pageBase()) {
   return [headline, ...frames].join("\n");
 }
 
+// src/shared/text/surrogate-safe-text-slice.ts
+function sliceAtCodeUnitLimit(value, limit) {
+  if (limit <= 0) {
+    return "";
+  }
+  if (value.length <= limit) {
+    return value;
+  }
+  const end = isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit;
+  return value.slice(0, end);
+}
+function isHighSurrogate(code) {
+  return code >= 55296 && code <= 56319;
+}
+
 // src/shared/plugins/declarative/plugin-declarative-message-names.ts
 var PLUGIN_DECLARATIVE_MESSAGES = {
   /** guest → host, `{ document, revision, tree }` */
@@ -587,21 +602,6 @@ function h(type, props, ...children) {
     rest.children = children.length === 1 ? children[0] : children;
   }
   return createElement(type, rest, key);
-}
-
-// src/shared/text/surrogate-safe-text-slice.ts
-function sliceAtCodeUnitLimit(value, limit) {
-  if (limit <= 0) {
-    return "";
-  }
-  if (value.length <= limit) {
-    return value;
-  }
-  const end = isHighSurrogate(value.charCodeAt(limit - 1)) ? limit - 1 : limit;
-  return value.slice(0, end);
-}
-function isHighSurrogate(code) {
-  return code >= 55296 && code <= 56319;
 }
 
 // src/shared/plugins/declarative/runtime/declarative-evaluate.ts
@@ -893,7 +893,7 @@ var MIN_RENDER_INTERVAL_MS = 16;
 var MAX_RETAINED_RENDERS = 32;
 var HYDRATION_TIMEOUT_MS = 3e3;
 function errorMessage(error) {
-  return describePluginError(error).slice(0, 4096);
+  return sliceAtCodeUnitLimit(describePluginError(error), 4096);
 }
 function defaultSchedule(flush, delayMs) {
   if (delayMs > 0) {
@@ -1151,7 +1151,7 @@ function createOrcaDeclarativeRuntime(options) {
   }
   function report(error) {
     console.error(describePluginErrorForLog(error));
-    const stack = error instanceof Error && error.stack ? error.stack.slice(0, 8192) : void 0;
+    const stack = error instanceof Error && error.stack ? sliceAtCodeUnitLimit(error.stack, 8192) : void 0;
     post(PLUGIN_DECLARATIVE_MESSAGES.error, {
       document: document2,
       revision,

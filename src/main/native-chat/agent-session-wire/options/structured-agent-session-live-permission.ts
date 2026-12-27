@@ -24,6 +24,9 @@ export function applyStructuredAgentSessionPermissionPick(
   const mode = record ? structuredAgentSessionImmediatePermission(context.deps, record) : null
   // No child yet (an acquisition the host hasn't published) counts as starting too.
   if (mode && (!child || (child.phase === 'starting' && child.fence === fence && !child.close))) {
+    if (session) {
+      session.permissionPickedAtFence = fence
+    }
     adapter.permissionPickedWhileStarting?.({ sessionId, mode })
     return
   }

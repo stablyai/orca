@@ -1,7 +1,8 @@
+import { findGitSubcommandIndex } from '../../git/commands/git-command-classification'
 import { parseGitHubIssueOrPRLink, type RepoSlug } from '../../github/repositories/links'
 import { parseGitLabIssueOrMRLink, type ProjectSlug } from '../../new-workspace/gitlab-links'
 import type { NativeChatMessage } from '../native-chat-types'
-import { withoutHeredocBodyLines } from './native-chat-shell-heredocs'
+import { shellHeredocs, withoutHeredocBodyLines } from './native-chat-shell-heredocs'
 import { nativeChatToolCallScript } from './native-chat-tool-call-script'
 import { pairToolBlocks } from './native-chat-tool-pairs'
 
@@ -34,6 +35,12 @@ const COMMAND_SEPARATOR = /&&|\|\||[;|\n]/u
 const LISTS_CHANGE_REQUESTS =
   /\b(?:gh\s+(?:pr\s+(?:list|status)|search\s+prs|api)|glab\s+(?:mr\s+list|api))\b/u
 const URL_LINE = /^[ \t]*(https?:\/\/\S+)[ \t]*$/gmu
+export function pullRequestCreateProviders(code: string) {
+  return new Set(
+    CREATE_RUNS.filter(({ run }) => code.match(run) !== null).map(({ provider }) => provider)
+  )
+}
+
 function createCount(code: string): number {
   return CREATE_RUNS.reduce((count, { run }) => count + [...code.matchAll(run)].length, 0)
 }
@@ -63,17 +70,16 @@ export function withoutShellRedirections(command: string): string {
   )
 }
 
-/** A script split at command separators that sit outside quotes. */
-export function shellSegments(script: string): string[] {
-  const segments: string[] = []
-  let current = ''
+/** Where a script's commands sit between the separators outside quotes. */
+function shellSegmentRanges(script: string): { start: number; end: number }[] {
+  const segments: { start: number; end: number }[] = []
+  let start = 0
   let quote: string | null = null
   for (let index = 0; index < script.length; index++) {
     const char = script[index]
     if (quote !== null) {
-      current += char
       if (char === '\\' && quote === '"') {
-        current += script[++index] ?? ''
+        index++
       } else if (char === quote) {
         quote = null
       }
@@ -83,28 +89,45 @@ export function shellSegments(script: string): string[] {
       quote = char
     }
     if (char === '\\') {
-      current += char + (script[++index] ?? '')
+      index++
       continue
     }
     const pair = script.slice(index, index + 2)
     // `>|` is one redirection token, a clobbering write, not `>` before a pipe.
     if (pair === '>|') {
-      current += pair
       index++
       continue
     }
     if (pair === '&&' || pair === '||' || char === ';' || char === '|' || char === '\n') {
-      segments.push(current)
-      current = ''
+      segments.push({ start, end: index })
       if (pair === '&&' || pair === '||') {
         index++
       }
-      continue
+      start = index + 1
     }
-    current += char
   }
-  segments.push(current)
+  segments.push({ start, end: script.length })
   return segments
+}
+
+/** A script split at command separators that sit outside quotes. */
+export function shellSegments(script: string): string[] {
+  return shellSegmentRanges(script).map(({ start, end }) => script.slice(start, end))
+}
+
+const WHITESPACE = /\s+/u
+// Code without this word can't push, so it skips the costlier command split and word scan.
+const PUSH_WORD = /\bpush\b/u
+
+/** Index of the `push` subcommand after a command's `git`, past its global options; -1 if none. */
+export function gitPushIndex(words: readonly string[]): number {
+  const git = words.indexOf('git')
+  if (git === -1) {
+    return -1
+  }
+  const offset = findGitSubcommandIndex(words.slice(git + 1))
+  const subcommand = git + 1 + offset
+  return offset !== -1 && words[subcommand] === 'push' ? subcommand : -1
 }
 
 /** One pull request however its URL was printed (`/pull/12` and `/pull/12/files`). */
@@ -125,6 +148,15 @@ function parseChangeRequestUrl(url: string): NativeChatOpenedPullRequest | null 
   return gitlab?.type === 'mr'
     ? { provider: 'gitlab', url, slug: gitlab.slug, number: gitlab.number }
     : null
+}
+
+export function* changeRequestsInOutput(text: string): Generator<NativeChatOpenedPullRequest> {
+  for (const [, url = ''] of text.matchAll(URL_LINE)) {
+    const parsed = parseChangeRequestUrl(url)
+    if (parsed) {
+      yield parsed
+    }
+  }
 }
 
 /**
@@ -152,17 +184,23 @@ export function pullRequestsOpenedBy(
   if (LISTS_CHANGE_REQUESTS.test(otherCommands)) {
     return []
   }
-  const otherScript = shellSegments(script)
-    .filter((segment) => createCount(shellCode(segment)) === 0)
+  const { code: bodyless, bodies } = shellHeredocs(script)
+  const otherScript = shellSegmentRanges(bodyless)
+    .flatMap(({ start, end }) => {
+      const segment = bodyless.slice(start, end)
+      if (createCount(shellCode(segment)) > 0) {
+        return []
+      }
+      // A body goes with the command that declared it: what `cat <<EOF` prints, unlike a create's.
+      const ownBodies = bodies.filter(({ operatorAt }) => operatorAt >= start && operatorAt < end)
+      return [segment, ...ownBodies.map(({ text }) => text)]
+    })
     .join('\n')
-  const creators = new Set(
-    CREATE_RUNS.filter(({ run }) => code.match(run) !== null).map(({ provider }) => provider)
-  )
+  const creators = pullRequestCreateProviders(code)
   const opened = new Map<string, NativeChatOpenedPullRequest>()
-  for (const [, url = ''] of output.matchAll(URL_LINE)) {
-    const parsed = parseChangeRequestUrl(url)
+  for (const parsed of changeRequestsInOutput(output)) {
     // Only the host whose create command ran can have printed a new change request.
-    if (parsed === null || !creators.has(parsed.provider)) {
+    if (!creators.has(parsed.provider)) {
       continue
     }
     const named = new RegExp(`(?:^|(?<=[\\s#/=("']))${parsed.number}(?=$|[\\s);&|/"'])`, 'u')
@@ -178,6 +216,15 @@ export function pullRequestsOpenedBy(
 // Commands after which a pull request's title, counts or state may have changed.
 const CHANGES_PULL_REQUEST =
   /\b(?:git\s+push|gh\s+pr\s+(?:merge|edit|close|reopen|ready)|glab\s+mr\s+(?:merge|update|close|reopen))\b/u
+
+/** Also `git push` behind git's global options, as in `git -C <dir> push`. */
+function changesPullRequest(code: string): boolean {
+  return (
+    CHANGES_PULL_REQUEST.test(code) ||
+    (PUSH_WORD.test(code) &&
+      shellSegments(code).some((segment) => gitPushIndex(segment.trim().split(WHITESPACE)) !== -1))
+  )
+}
 
 export type NativeChatTurnOpenedPullRequests = {
   byTurn: ReadonlyMap<string, readonly NativeChatOpenedPullRequest[]>
@@ -211,14 +258,15 @@ function messageEvidence(
       continue
     }
     const script = nativeChatToolCallScript(call.name, call.input)
-    if (!script) {
+    // Only a line continuation can join parts of a command word when stripping shell text.
+    if (!script || !/gh|glab|push|\\\n/u.test(script)) {
       continue
     }
     const creates = isPullRequestCreateScript(script)
-    if (creates || CHANGES_PULL_REQUEST.test(shellCode(script))) {
+    if (creates || changesPullRequest(shellCode(script))) {
       changeKey = `${message.id}:${pairIndex}`
     }
-    if (!creates) {
+    if (!creates || result.incompletePrEvidence) {
       continue
     }
     let output = result.output
@@ -306,6 +354,6 @@ export function nativeChatRowRunsPullRequestCreate(message: NativeChatMessage): 
   })
 }
 
-function isPullRequestCreateScript(script: string): boolean {
+export function isPullRequestCreateScript(script: string): boolean {
   return CREATE_COMMANDS.some(({ command }) => command.test(script))
 }

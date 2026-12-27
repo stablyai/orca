@@ -98,7 +98,15 @@ export async function runBackgroundService(
     }
     return left.length === 0
       ? { ...entry, state: 'removed', detail: null }
-      : { ...entry, state: 'error', detail: `Still installed: ${left.join(', ')}` }
+      : {
+          ...entry,
+          state: 'error',
+          detail: translateMain(
+            'settings.uninstall.detail.stillInstalledUnits',
+            'Still installed: {{units}}',
+            { units: left.join(', ') }
+          )
+        }
   } catch (error) {
     return { ...entry, state: 'error', detail: errorText(error) }
   }

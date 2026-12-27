@@ -1,13 +1,21 @@
 import { abortSignalReason } from '../../concurrency/abort-signal-reason'
-import { GIT_NETWORK_RPC_METHODS } from '../../git/remotes/git-remote-rpc-timeout'
+import {
+  isLongWaitRuntimeMethod,
+  isBackgroundRuntimeMethod,
+  isTerminalAttachRuntimeMethod,
+  limitedRead,
+  type LimitedRead,
+  RuntimeReadBudget,
+  isBulkReadRuntimeMethod
+} from './runtime-rpc-read-lanes'
 import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-limits'
 
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
 const REMOTE_RUNTIME_BULK_READ_CONCURRENCY = 2
 export const REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY = 4
-export const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
-export const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
+const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
+const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
 export const RUNTIME_RPC_QUEUE_OVERLOAD_CODE = 'runtime_rpc_queue_overloaded'
 
 export class RuntimeRpcCallQueueOverloadError extends Error {
@@ -20,6 +28,7 @@ export class RuntimeRpcCallQueueOverloadError extends Error {
 }
 
 type QueuedRuntimeCall<T> = {
+  read: LimitedRead
   background: boolean
   retainedBytes: number
   run: () => Promise<T>
@@ -33,26 +42,12 @@ type QueuedRuntimeCall<T> = {
 type RuntimeCallQueue = {
   concurrency: number
   active: number
+  reads: RuntimeReadBudget
   backgroundActive: number
   foreground: (QueuedRuntimeCall<unknown> | undefined)[]
   foregroundHead: number
   background: (QueuedRuntimeCall<unknown> | undefined)[]
   backgroundHead: number
-}
-
-export function isBackgroundRuntimeMethod(method: string): boolean {
-  return (
-    method === 'hostedReview.forBranch' ||
-    method === 'github.prForBranch' ||
-    method === 'github.listWorkItems' ||
-    method === 'github.countWorkItems' ||
-    method === 'git.status' ||
-    method === 'git.history' ||
-    method === 'git.conflictOperation' ||
-    method === 'git.branchCompare' ||
-    method === 'git.upstreamStatus' ||
-    method === 'worktree.prefetchCreateBase'
-  )
 }
 
 export function isTimedPRRead(method: string, params: unknown): boolean {
@@ -63,29 +58,6 @@ export function isTimedPRRead(method: string, params: unknown): boolean {
     'reason' in params &&
     params.reason === 'swr' &&
     !('userRefresh' in params && params.userRefresh === true)
-  )
-}
-
-// Slow worktree removal, git network sync, model listing, usage and session-history scans get a
-// separate lane so foreground refresh/send slots remain free; background slots belong to status.
-function isLongWaitRuntimeMethod(method: string): boolean {
-  return (
-    method === 'worktree.rm' ||
-    method === 'agentSession.modelCatalog' ||
-    method === 'usage.call' ||
-    method === 'aiVault.listSessions' ||
-    GIT_NETWORK_RPC_METHODS.has(method)
-  )
-}
-
-// Byte-range reads (media, paged files, downloads) are bulk: a playing video must not hold terminal or workspace slots.
-function isBulkReadRuntimeMethod(method: string): boolean {
-  return (
-    method === 'files.readChunk' ||
-    method === 'files.readDocPreviewChunk' ||
-    method === 'files.readTerminalArtifactChunk' ||
-    method === 'agentSessionAttachment.readTextChunk' ||
-    method === 'agentSession.readVisualImage'
   )
 }
 
@@ -128,14 +100,25 @@ export class RuntimeRpcCallQueuePool {
       ? `${selector}\u0000long-wait`
       : isStreamControlRuntimeMethod(method)
         ? `${selector}\u0000stream-control`
-        : bulkRead
-          ? `${selector}\u0000bulk-read`
-          : bulkWrite
-            ? `${selector}\u0000bulk-write`
-            : timedPR
-              ? timedKey
-              : selector
-    if (this.queuedCallCount >= this.maxQueuedTotal) {
+        : isTerminalAttachRuntimeMethod(method)
+          ? `${selector}\u0000terminal-attach`
+          : bulkRead
+            ? `${selector}\u0000bulk-read`
+            : bulkWrite
+              ? `${selector}\u0000bulk-write`
+              : timedPR
+                ? timedKey
+                : selector
+    const read = limitedRead(method)
+    const background = !timedPR && isBackgroundRuntimeMethod(method)
+    const current = this.queues.get(queueKey)
+    // Capped reads can fill the backlog while leaving slots free. A call that starts immediately
+    // needs no waiting slot, but still counts toward the retained byte limit.
+    const immediate =
+      (current?.active ?? 0) < (current?.concurrency ?? this.concurrency) &&
+      (!background || (current?.backgroundActive ?? 0) < this.backgroundConcurrency) &&
+      (!current || current.reads.allows(read))
+    if (!immediate && this.queuedCallCount >= this.maxQueuedTotal) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('global'))
     }
     const pending = (key: string): number => {
@@ -144,7 +127,7 @@ export class RuntimeRpcCallQueuePool {
     }
     const queued =
       queueKey === selector || timedPR ? pending(selector) + pending(timedKey) : pending(queueKey)
-    if (queued >= this.maxQueuedPerSelector) {
+    if (!immediate && queued >= this.maxQueuedPerSelector) {
       return Promise.reject(new RuntimeRpcCallQueueOverloadError('selector'))
     }
     if (
@@ -167,7 +150,8 @@ export class RuntimeRpcCallQueuePool {
     )
     return new Promise<T>((resolve, reject) => {
       const call: QueuedRuntimeCall<T> = {
-        background: !timedPR && isBackgroundRuntimeMethod(method),
+        read,
+        background,
         retainedBytes,
         run,
         resolve,
@@ -193,6 +177,7 @@ export class RuntimeRpcCallQueuePool {
       queue = {
         concurrency,
         active: 0,
+        reads: new RuntimeReadBudget(concurrency),
         backgroundActive: 0,
         foreground: [],
         foregroundHead: 0,
@@ -220,6 +205,7 @@ export class RuntimeRpcCallQueuePool {
       }
 
       queue.active += 1
+      queue.reads.count(call.read, 1)
       if (call.background) {
         queue.backgroundActive += 1
       }
@@ -231,9 +217,10 @@ export class RuntimeRpcCallQueuePool {
         // Start queued work immediately but route synchronous validation failures through cleanup.
         runPromise = Promise.reject(error)
       }
-      void runPromise.then(call.resolve, call.reject).finally(() => {
+      const release = () => {
         this.retainedCallBytes = Math.max(0, this.retainedCallBytes - call.retainedBytes)
         queue.active = Math.max(0, queue.active - 1)
+        queue.reads.count(call.read, -1)
         if (call.background) {
           queue.backgroundActive = Math.max(0, queue.backgroundActive - 1)
         }
@@ -242,7 +229,8 @@ export class RuntimeRpcCallQueuePool {
           return
         }
         this.pump(selector, queue)
-      })
+      }
+      void runPromise.finally(release).then(call.resolve, call.reject)
     }
   }
 
@@ -272,13 +260,20 @@ export class RuntimeRpcCallQueuePool {
   }
 
   private takeForeground(queue: RuntimeCallQueue): QueuedRuntimeCall<unknown> | undefined {
-    if (queue.foregroundHead >= queue.foreground.length) {
+    let index = queue.foregroundHead
+    while (!queue.reads.allows(queue.foreground[index]?.read)) {
+      index += 1
+    }
+    if (index === queue.foreground.length) {
       return undefined
+    }
+    this.queuedCallCount -= 1
+    if (index !== queue.foregroundHead) {
+      return queue.foreground.splice(index, 1)[0]
     }
     const call = queue.foreground[queue.foregroundHead]
     queue.foreground[queue.foregroundHead] = undefined
     queue.foregroundHead += 1
-    this.queuedCallCount = Math.max(0, this.queuedCallCount - 1)
     this.compactForeground(queue)
     return call
   }

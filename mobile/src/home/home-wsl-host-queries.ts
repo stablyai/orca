@@ -34,7 +34,7 @@ export const homeWslHostsQuery = defineHostQuery<
       relaysToServers(client, capabilities) &&
       capabilities.includes(MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY) &&
       capabilities.includes(MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY)
-    // The listed hosts leave out a server this phone pairs with directly: it lists there alone.
+    // Only a page's list leaves out servers this phone pairs with directly; withWslHostAgents does for Home.
     const listed = cheap ? await relayHostsFeed(client).read() : []
     if (listed === null) {
       return previous ?? []

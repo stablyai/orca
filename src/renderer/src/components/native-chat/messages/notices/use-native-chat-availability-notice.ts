@@ -1,7 +1,4 @@
-import {
-  nativeChatSetupAction,
-  type NativeChatHostSetup
-} from '../../host-access/native-chat-host-setup'
+import type { NativeChatHostSetup } from '../../host-access/native-chat-host-setup'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useMemo, useState } from 'react'
 import type { AgentSessionUnavailable } from '../../../../../../shared/agent-session/failures/agent-session-availability'
@@ -16,7 +13,7 @@ import { inSendOrder } from '../../../../../../shared/native-chat/transcript/pen
 import { agentSessionRefusalReasonWords } from '../../../../../../shared/agent-session/failures/agent-session-refusal-reason-words'
 import type { AgentSessionWriteRefusal } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { isStructuredAgentSessionStartFailureRow } from '../../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
-import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   cliMissingSentence,
@@ -24,6 +21,7 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
 import {
   nativeChatNotSignedInSentence,
+  nativeChatSetupAction,
   nativeChatSignInNoticeView
 } from '../../host-access/native-chat-sign-in-notice'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'

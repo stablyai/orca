@@ -1,3 +1,7 @@
+import {
+  DEFAULT_AGENTS_READ_FILTER,
+  normalizeThreadReadFilter
+} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeAgentActivityDisplayMode } from '../../../../../shared/agent-status/presentation/agent-activity-display-mode'
 import {
   normalizeWorktreeCardProperties,
@@ -71,10 +75,12 @@ export function mergeHostWebUIState(
   const pinned = {
     automationHostFilter: local.automationHostFilter,
     hideWorkspacesFromOtherDevices: local.hideWorkspacesFromOtherDevices === true,
+    hidePoppedOutWorkspaces: local.hidePoppedOutWorkspaces === true,
     manualRepoOrder: local.manualRepoOrder,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
     uiZoomLevel: local.uiZoomLevel,
+    nativeChatFontSize: undefined,
     activityBarPosition: local.activityBarPosition,
     activityBarOrder: local.activityBarOrder,
     activityBarBotOrder: local.activityBarBotOrder,
@@ -90,19 +96,24 @@ export function mergeHostWebUIState(
     agentsCompactMode: local.agentsCompactMode,
     agentsShowSearch: local.agentsShowSearch,
     agentsReadFilter: local.agentsReadFilter,
+    _agentsReadFilterDefaultedToUnread: local._agentsReadFilterDefaultedToUnread,
     agentsGroupBy: local.agentsGroupBy,
+    agentsCollapsedGroups: local.agentsCollapsedGroups,
     activityInboxStatusFilter: local.activityInboxStatusFilter,
     activityClearedAtByPaneKey: local.activityClearedAtByPaneKey,
     manuallyUnreadTurnsByPaneKey: local.manuallyUnreadTurnsByPaneKey,
     teammateActivityMarks: local.teammateActivityMarks,
     wslMovedSectionCollapsed: local.wslMovedSectionCollapsed,
-    hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys
+    hiddenWslMovedProjectKeys: local.hiddenWslMovedProjectKeys,
+    usageMachine: local.usageMachine
   } satisfies Record<PairingLocalUiField, unknown> & Partial<PersistedUIState>
   return {
     ...mergeWebUIState(local, incoming),
     ...pinned,
-    // Old hosts omit this field; a cached arm must not make their strict ui.set reject mode changes.
-    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false
+    // Old hosts omit these fields; cached false values must not misclassify them or make strict ui.set reject writes.
+    statusBarCompactChangeNoticeDismissed: incoming.statusBarCompactChangeNoticeDismissed !== false,
+    onboardingSettled: incoming.onboardingSettled !== false,
+    localBaseRefSuggestionFirstSkipped: incoming.localBaseRefSuggestionFirstSkipped !== false
   }
 }
 
@@ -169,13 +180,19 @@ export function readLocalWebUIState<T>(
       storedSettings.compactWorktreeCards ? 'Compact' : 'Default'
     )
   }
-  const project: ProjectLocalWebUIState = (stored) =>
-    mergeWebUIState(base, {
+  const project: ProjectLocalWebUIState = (stored) => {
+    const migrated = stored._agentsReadFilterDefaultedToUnread === true
+    return mergeWebUIState(base, {
       ...stored,
+      agentsReadFilter: migrated
+        ? normalizeThreadReadFilter(stored.agentsReadFilter)
+        : DEFAULT_AGENTS_READ_FILTER,
+      _agentsReadFilterDefaultedToUnread: true,
       rightSidebarOpen:
         typeof stored.rightSidebarOpen === 'boolean'
           ? stored.rightSidebarOpen
           : storedSettings.rightSidebarOpenByDefault
     })
+  }
   return read ? read(project) : project(readJson<Partial<PersistedUIState>>(UI_STORAGE_KEY, {}))
 }

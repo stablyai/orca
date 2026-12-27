@@ -1,4 +1,6 @@
-import type { RuntimeTerminalSend } from '../../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
+import type { RuntimeTerminalSummary } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { getUtf8ByteLength } from '../../../../../../shared/text/utf8-byte-limits'
 import {
   sanitizeBracketedPasteText as sanitizeTerminalPasteText,
   BRACKETED_PASTE_START as BRACKETED_PASTE_BEGIN,
@@ -6,7 +8,14 @@ import {
 } from '../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import '../paste/agent-paste-draft'
-import { AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS as POST_PASTE_SUBMIT_DELAY_MS } from '../../../../../../shared/agent-launch/startup/agent-prompt-injection'
+import {
+  resolvePasteIngestHostPlatform,
+  waitForAgentPasteEnterDelay
+} from '../paste/agent-paste-enter-delay'
+import {
+  resolveRemotePtyOwnerMachine,
+  type RemotePtyOwnerMachine
+} from '@/runtime/hosted-terminals/identity/pty-owner-machine-platform'
 import type { ActiveAgentNotesSendResult } from './active-agent-note-send-result'
 import {
   ACTIVE_AGENT_SEND_RPC_TIMEOUT_MS,
@@ -25,7 +34,7 @@ export async function sendPromptWithLegacyCombinedSend(
   submit = true
 ): Promise<ActiveAgentNotesSendResult> {
   try {
-    const { send } = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
+    const { send } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.send',
       {
@@ -55,10 +64,11 @@ export async function sendPromptWithLegacyCombinedSend(
 
 export async function sendPromptWithGuardedPasteAndEnter(
   runtimeTarget: Parameters<typeof callRuntimeRpc>[0],
-  terminalHandle: string,
+  terminal: Pick<RuntimeTerminalSummary, 'handle' | 'executionHostId'>,
   prompt: string,
   options: { allowLegacyFallback: boolean; submit?: boolean }
 ): Promise<ActiveAgentNotesSendResult> {
+  const terminalHandle = terminal.handle
   const initialAgentStatus = await getTerminalAgentSendReadiness(
     runtimeTarget,
     terminalHandle,
@@ -76,7 +86,7 @@ export async function sendPromptWithGuardedPasteAndEnter(
 
   const pastePayload = `${BRACKETED_PASTE_BEGIN}${sanitizeTerminalPasteText(prompt)}${BRACKETED_PASTE_END}`
   try {
-    const { send } = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
+    const { send } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.send',
       {
@@ -116,7 +126,10 @@ export async function sendPromptWithGuardedPasteAndEnter(
   if (options.submit === false) {
     return { status: 'sent' }
   }
-  await new Promise<void>((resolve) => setTimeout(resolve, POST_PASTE_SUBMIT_DELAY_MS))
+  await waitForAgentPasteEnterDelay(
+    resolvePasteIngestHostPlatform(pasteIngestMachine(runtimeTarget, terminal)),
+    getUtf8ByteLength(pastePayload)
+  )
   try {
     const submitAgentStatus = await getTerminalAgentSendReadiness(
       runtimeTarget,
@@ -143,7 +156,7 @@ export async function sendPromptWithGuardedPasteAndEnter(
   }
 
   try {
-    const { send } = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
+    const { send } = await callRuntimeRpc(
       runtimeTarget,
       'terminal.send',
       {
@@ -163,4 +176,19 @@ export async function sendPromptWithGuardedPasteAndEnter(
     }
     throw error
   }
+}
+
+/** The PTY's own machine: a paired server's SSH target is not the server; older hosts omit the host id. */
+function pasteIngestMachine(
+  runtimeTarget: Parameters<typeof callRuntimeRpc>[0],
+  terminal: Pick<RuntimeTerminalSummary, 'executionHostId'>
+): RemotePtyOwnerMachine | null {
+  const environmentId = runtimeTarget.kind === 'environment' ? runtimeTarget.environmentId : null
+  return resolveRemotePtyOwnerMachine(
+    {
+      executionHostId: terminal.executionHostId ?? LOCAL_EXECUTION_HOST_ID,
+      runtimeEnvironmentId: environmentId
+    },
+    { getRuntimeEnvironmentId: () => environmentId }
+  )
 }

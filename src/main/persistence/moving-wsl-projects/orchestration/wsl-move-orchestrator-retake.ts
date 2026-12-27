@@ -15,7 +15,8 @@ import {
   withoutRetake,
   withoutUserAsk
 } from './wsl-move-orchestrator-record-compare'
-import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-transitions'
+import { withWslMoveOrchestratorState, wslMoveIsWaiting } from './wsl-move-orchestrator-transitions'
+import { withSkippedSeen } from './wsl-move-orchestrator-notice'
 import { withWslMoveNewDistroProjects } from './wsl-move-orchestrator-new-distro-projects'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 
@@ -54,6 +55,24 @@ export function withWslMoveUserAskDropped(
   return withWslMoveOrchestratorState(dropped, state, now, answer ? { answer } : {})
 }
 
+/** A wait only Orca's own moves would end, dropped while they are off: the prompt asks instead. */
+export function withWslMoveOwnWaitDropped(
+  ports: Pick<WslMoveOrchestratorPorts, 'autoMovesBridgeProjects' | 'unsettledMove' | 'now'>,
+  record: WslMoveOrchestratorRecord
+): WslMoveOrchestratorRecord {
+  if (!wslMoveIsWaiting(record) || record.userAsked || ports.autoMovesBridgeProjects()) {
+    return record
+  }
+  try {
+    // An in-doubt move's own wait ends when its host answers.
+    return ports.unsettledMove(record.distro) === 'in-doubt'
+      ? record
+      : withWslMoveUserAskDropped(record, ports.now())
+  } catch {
+    return record
+  }
+}
+
 /** The automation ids `previous` held for a re-take that `next` no longer holds. */
 export function droppedWslMoveRetakeAutomations(
   previous: WslMoveOrchestratorRecord | undefined,
@@ -63,16 +82,45 @@ export function droppedWslMoveRetakeAutomations(
   return (previous?.retakeAutomations ?? []).filter((id) => !kept.has(id))
 }
 
-/** A step's record with the user's Remove and Add on host marks it read before them kept. */
+/**
+ * A step's record with the user's Remove and Add on host marks it read before them kept, and a
+ * notice the user dismissed since the step read `seen` left dismissed.
+ */
 export function withWslMoveUserListEdits(
   current: WslMoveOrchestratorRecord | undefined,
-  next: WslMoveOrchestratorRecord
+  next: WslMoveOrchestratorRecord,
+  seen?: WslMoveOrchestratorRecord
 ): WslMoveOrchestratorRecord {
+  const dismissed =
+    next.notice !== undefined &&
+    current !== undefined &&
+    !current.notice &&
+    JSON.stringify(seen?.notice) === JSON.stringify(next.notice)
+  const kept = dismissed ? withoutNotice(next) : next
   if (!current?.newDistroProjects) {
-    return next
+    return kept
   }
-  const marked = { ...next, newDistroProjects: current.newDistroProjects }
-  return withWslMoveNewDistroProjects(marked, next.newDistroProjects?.projects ?? [])
+  const marked = { ...kept, newDistroProjects: current.newDistroProjects }
+  return withWslMoveNewDistroProjects(marked, kept.newDistroProjects?.projects ?? [])
+}
+
+function withoutNotice(record: WslMoveOrchestratorRecord): WslMoveOrchestratorRecord {
+  const { notice: _dismissed, ...rest } = record
+  return rest
+}
+
+/** A pending notice of Orca's own move is shown once its journal shows the move committed. */
+export function withWslMoveAutoMoveNoticeConfirmed(
+  record: WslMoveOrchestratorRecord,
+  finishedMigrationId: string | undefined
+): WslMoveOrchestratorRecord {
+  const { notice } = record
+  if (notice?.kind !== 'moved' || !notice.pending || notice.migrationId !== finishedMigrationId) {
+    return record
+  }
+  // What the move left on this computer stays on the notice, and is told now it shows.
+  const { pending: _committed, ...shown } = notice
+  return withSkippedSeen({ ...record, notice: shown }, shown)
 }
 
 /** Turns back on the re-take automations `next` stops holding: never left off unseen. */

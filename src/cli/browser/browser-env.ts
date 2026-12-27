@@ -1,7 +1,4 @@
-import type {
-  BrowserGeolocationResult,
-  BrowserViewportResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import {
@@ -18,9 +15,33 @@ import { getBrowserCommandTarget } from './browser-command-target'
 
 export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
   viewport: async ({ flags, client, cwd, json }) => {
+    if (flags.has('reset')) {
+      if (['width', 'height', 'scale', 'mobile'].some((flag) => flags.has(flag))) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          '--reset takes no --width, --height, --scale or --mobile'
+        )
+      }
+      const target = await getBrowserCommandTarget(flags, cwd, client)
+      const result = await client
+        .call('browser.viewport', { reset: true, ...target })
+        .catch((error: unknown) => {
+          // Hosts from before --reset still require a size.
+          if (error instanceof Error && error.message.includes('Width and height must be')) {
+            throw new RuntimeClientError(
+              'invalid_argument',
+              "This Orca can't reset the viewport; update it, or set a size instead."
+            )
+          }
+          throw error
+        })
+      printResult(result, json, () => 'Viewport reset')
+      return
+    }
     const width = getRequiredPositiveNumber(flags, 'width')
     const height = getRequiredPositiveNumber(flags, 'height')
-    const params: Record<string, unknown> = { width, height }
+    // The host checks the size and scale ranges, so older CLIs get the same errors.
+    const params: Record<string, unknown> = { width, height, hold: true }
     const scale = getOptionalStringFlag(flags, 'scale')
     if (scale) {
       const n = Number(scale)
@@ -33,7 +54,9 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
       params.mobile = true
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
-    const result = await client.call<BrowserViewportResult>('browser.viewport', params)
+    const result = await client.call<
+      Exclude<RpcResultByMethod['browser.viewport'], { reset: true }>
+    >('browser.viewport', params)
     printResult(
       result,
       json,
@@ -53,7 +76,10 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
       params.accuracy = n
     }
     Object.assign(params, await getBrowserCommandTarget(flags, cwd, client))
-    const result = await client.call<BrowserGeolocationResult>('browser.geolocation', params)
+    const result = await client.call<RpcResultByMethod['browser.geolocation']>(
+      'browser.geolocation',
+      params
+    )
     printResult(result, json, (v) => `Geolocation set to ${v.latitude}, ${v.longitude}`)
   },
   'set device': async ({ flags, client, cwd, json }) => {

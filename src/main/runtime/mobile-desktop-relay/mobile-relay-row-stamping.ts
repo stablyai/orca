@@ -1,7 +1,27 @@
 import type { RecipeEnvironmentDescription } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
-import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { isWorkspaceOwnedBySomeoneElse } from '../../../shared/workspace-view/workspace-creator-visibility'
+import type {
+  MobileRelayHostWorktreesResult,
+  MobileRelayServerWorktreeRow
+} from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import {
+  getPairedDeviceIdsByEnvironment,
+  isWorkspaceOwnedBySomeoneElse
+} from '../../../shared/workspace-view/workspace-creator-visibility'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
+import {
+  isPendingVmCheckout,
+  type PendingVmCheckoutIndex
+} from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/worktree-ps-coarse-activity'
+import {
+  resolveRelayedWorktreesForPhone,
+  type MobileRelayAsleepRuntimesLookup
+} from './asleep-recipe-worktree-rows'
+import type { MobileDesktopRelayHostListing } from './mobile-desktop-relay-hosts'
 
 /** Only this desktop knows which workspaces live on VMs it created; the server's rows can't say. */
 function stampRecipeEnvironment(
@@ -79,5 +99,69 @@ export function relayRowStamper(
     )
     lastStamped.set(row, { otherClient, active, environment, row: stamped })
     return stamped
+  }
+}
+
+export type MobileRelayRecipeEnvironmentLookup = (
+  hostId: string
+) =>
+  | ReadonlyMap<string, RecipeEnvironmentDescription>
+  | Promise<ReadonlyMap<string, RecipeEnvironmentDescription>>
+
+/** Resolve live or asleep phone rows and stamp desktop-only metadata onto them. */
+export async function finalizeRelayedWorktreesResult(
+  deps: {
+    getWorkspaceSession: (hostId: ExecutionHostId) => WorkspaceSessionState | null
+    asleepRuntimesFor?: MobileRelayAsleepRuntimesLookup
+    repoNameFor?: (repoId: string) => string | undefined
+    recipeEnvironmentsFor?: MobileRelayRecipeEnvironmentLookup
+    pendingVmCheckouts?: () => PendingVmCheckoutIndex
+  },
+  args: {
+    environment: MobileDesktopRelayHostListing
+    hostId: ExecutionHostId
+    cached: readonly MobileRelayServerWorktreeRow[] | null
+    tooLarge: boolean
+    availableCheckedAt: number | null
+    coarseActivity: boolean
+    statusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
+  }
+): Promise<MobileRelayHostWorktreesResult> {
+  const { environment, hostId, cached, tooLarge, availableCheckedAt } = args
+  const asleepRuntimes =
+    (await Promise.resolve()
+      .then(() => deps.asleepRuntimesFor?.(environment))
+      .catch(() => [])) ?? []
+  const resolved = resolveRelayedWorktreesForPhone(cached, environment.id, asleepRuntimes, {
+    tooLarge,
+    availableCheckedAt,
+    repoNameFor: deps.repoNameFor
+  })
+  if (!resolved.worktrees?.length) {
+    return resolved.tooLarge
+      ? { worktrees: null, tooLarge: true }
+      : { worktrees: resolved.worktrees ? [] : null }
+  }
+  const recipeEnvironments = await Promise.resolve()
+    .then(() => deps.recipeEnvironmentsFor?.(hostId))
+    .catch(() => undefined)
+  // Skip session tab stamps while asleep so a kept tab cannot re-mark sleeping rows active.
+  const sessionActivity = resolved.asleep
+    ? new Set<string>()
+    : new Set(
+        [...getWorkspaceSessionTabActivityIds(deps.getWorkspaceSession(hostId))].map(
+          worktreeIdentityKey
+        )
+      )
+  const pending = deps.pendingVmCheckouts?.()
+  const listed = resolved.worktrees.filter(
+    (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
+  )
+  const deviceIds = getPairedDeviceIdsByEnvironment([environment], args.statusByEnvironmentId)
+  return {
+    worktrees: (args.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
+      relayRowStamper(environment.id, deviceIds, sessionActivity, recipeEnvironments)
+    ),
+    ...(resolved.tooLarge ? { tooLarge: true as const } : {})
   }
 }

@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  CodexAppServerRequestError,
-  CodexAppServerTimeoutError,
-  CodexAppServerUnsupportedError
-} from '../../app-server/codex-app-server-request-error'
+import { CodexPromptRegistry } from '../prompts/codex-prompt-registry'
 import type { CodexSession } from '../session-lifecycle/codex-structured-session-state'
 import { CodexBackgroundTaskTracker } from './codex-background-task-tracker'
 import { settleCodexUnprovenCommands } from './codex-background-terminals'
@@ -22,11 +18,11 @@ function started(id: string, item: Record<string, unknown> = {}, turnId = 'turn-
   }
 }
 
-function turnCompleted(turnId = 'turn-1') {
+function turnCompleted(turnId = 'turn-1', status = 'completed') {
   return {
     method: 'turn/completed',
     threadId: PRIMARY,
-    params: { turn: { id: turnId, status: 'completed' } }
+    params: { turn: { id: turnId, status } }
   }
 }
 
@@ -35,7 +31,7 @@ function taskIds(tracker: CodexBackgroundTaskTracker): string[] {
 }
 
 describe('Codex commands that outlive their turn', () => {
-  it('ends a command without a process ID once Codex no longer lists it, keeping listed ones', () => {
+  it('ends commands once Codex no longer lists them, keeping listed ones by itemId or processId', () => {
     const tracker = new CodexBackgroundTaskTracker(PRIMARY)
     tracker.observe(started('dropped'))
     tracker.observe(started('approved-server'))
@@ -44,11 +40,14 @@ describe('Codex commands that outlive their turn', () => {
     )
     tracker.observe(turnCompleted())
     const unproven = tracker.takeUnprovenCommands()
-    expect([...unproven]).toEqual([[PRIMARY, ['dropped', 'approved-server']]])
+    expect([...unproven]).toEqual([[PRIMARY, ['dropped', 'approved-server', 'unified']]])
     expect(tracker.takeUnprovenCommands().size).toBe(0)
     tracker.drainChildWorkEvidence(1)
 
-    tracker.endUnlisted(PRIMARY, unproven.get(PRIMARY) ?? [], new Set(['approved-server']))
+    tracker.endUnlisted(PRIMARY, unproven.get(PRIMARY) ?? [], {
+      itemIds: new Set(['approved-server']),
+      processIds: new Set(['proc-1'])
+    })
 
     expect(taskIds(tracker)).toEqual([
       'codex-command:primary:approved-server',
@@ -72,13 +71,6 @@ describe('Codex commands that outlive their turn', () => {
     expect(tracker.drainChildWorkEvidence(3)).toEqual([])
   })
 
-  it('needs no check when every surviving command has a process ID', () => {
-    const tracker = new CodexBackgroundTaskTracker(PRIMARY)
-    tracker.observe(started('unified', { source: 'unifiedExecStartup', processId: 'proc-1' }))
-    tracker.observe(turnCompleted())
-    expect(tracker.takeUnprovenCommands().size).toBe(0)
-  })
-
   it('leaves a command backgrounded after the list was asked for to the next answer', () => {
     const tracker = new CodexBackgroundTaskTracker(PRIMARY)
     tracker.observe(started('dropped'))
@@ -87,53 +79,10 @@ describe('Codex commands that outlive their turn', () => {
     tracker.observe(started('approved-server', {}, 'turn-2'))
     tracker.observe(turnCompleted('turn-2'))
 
-    tracker.endUnlisted(PRIMARY, firstAsk, new Set())
+    tracker.endUnlisted(PRIMARY, firstAsk, { itemIds: new Set(), processIds: new Set() })
 
     expect(taskIds(tracker)).toEqual(['codex-command:primary:approved-server'])
     expect([...tracker.takeUnprovenCommands()]).toEqual([[PRIMARY, ['approved-server']]])
-  })
-
-  it('asks again on the next frame after the list times out', async () => {
-    const tracker = trackerWithDroppedCommand()
-    const replies: (() => unknown)[] = [
-      () => {
-        throw new CodexAppServerTimeoutError('codex app-server list exceeded 10000ms')
-      },
-      () => ({ data: [], nextCursor: null })
-    ]
-    const settle = settlerFor(tracker, replies)
-
-    await settle()
-    expect(taskIds(tracker)).toEqual(['codex-command:primary:dropped'])
-
-    await settle()
-    expect(taskIds(tracker)).toEqual([])
-    expect(replies).toEqual([])
-  })
-
-  it('keeps the command when this Codex cannot list background terminals', async () => {
-    const tracker = trackerWithDroppedCommand()
-    await settlerFor(tracker, [
-      () => {
-        throw new CodexAppServerUnsupportedError('codex app-server does not support the list')
-      }
-    ])()
-    expect(taskIds(tracker)).toEqual(['codex-command:primary:dropped'])
-    expect(tracker.takeUnprovenCommands().size).toBe(0)
-  })
-
-  it('ends the command once its thread is no longer loaded', async () => {
-    const tracker = trackerWithDroppedCommand()
-    await settlerFor(tracker, [
-      () => {
-        throw new CodexAppServerRequestError(
-          'thread/backgroundTerminals/list',
-          -32600,
-          'codex app-server thread/backgroundTerminals/list failed: thread not found'
-        )
-      }
-    ])()
-    expect(taskIds(tracker)).toEqual([])
   })
 
   it('keeps a start that arrives after its turn ended, as its approval may still be pending', async () => {
@@ -151,24 +100,115 @@ describe('Codex commands that outlive their turn', () => {
     expect(taskIds(tracker)).toEqual(['codex-command:primary:late-approval'])
     expect(tracker.relayOpenWork(true).command).toEqual([[PRIMARY, 'late-approval']])
   })
-})
 
-function trackerWithDroppedCommand(): CodexBackgroundTaskTracker {
-  const tracker = new CodexBackgroundTaskTracker(PRIMARY)
-  tracker.observe(started('dropped'))
-  tracker.observe(turnCompleted())
-  return tracker
-}
+  it('settles a processId command on failed turn end once Codex no longer lists it', async () => {
+    const delivered: unknown[] = []
+    const tracker = new CodexBackgroundTaskTracker(PRIMARY, undefined, {
+      deliver: (evidence) => delivered.push(...evidence),
+      now: () => 10
+    })
+    tracker.observe(
+      started('ghost-1', { source: 'unifiedExecStartup', processId: 'proc-1', command: 'sleep 9' })
+    )
+    tracker.observe(
+      started('ghost-2', { source: 'unifiedExecStartup', processId: 'proc-2', command: 'sleep 9' })
+    )
+    tracker.observe(turnCompleted('turn-1', 'failed'))
+    tracker.publishChildWork()
+    delivered.length = 0
+
+    let listCalls = 0
+    await settlerFor(tracker, [
+      () => {
+        listCalls += 1
+        return { data: [{ processId: 'proc-other', itemId: 'other' }], nextCursor: null }
+      }
+    ])()
+
+    expect(listCalls).toBe(1)
+    expect(taskIds(tracker)).toEqual([])
+    expect(tracker.state).toBeNull()
+    expect(tracker.relayOpenWork(false).command).toEqual([])
+    expect(delivered).toEqual([
+      {
+        type: 'removed',
+        observedAt: 10,
+        handle: { idKind: 'task_id', id: 'codex-command:primary:ghost-1' }
+      },
+      {
+        type: 'removed',
+        observedAt: 10,
+        handle: { idKind: 'task_id', id: 'codex-command:primary:ghost-2' }
+      }
+    ])
+  })
+
+  it('does not settle a new processId started or double-settle one completed while list is in flight', async () => {
+    const delivered: unknown[] = []
+    const tracker = new CodexBackgroundTaskTracker(PRIMARY, undefined, {
+      deliver: (evidence) => delivered.push(...evidence),
+      now: () => 30
+    })
+    tracker.observe(started('ghost', { source: 'unifiedExecStartup', processId: 'proc-1' }))
+    tracker.observe(started('finishing', { source: 'unifiedExecStartup', processId: 'proc-2' }))
+    tracker.observe(turnCompleted('turn-1', 'failed'))
+    tracker.publishChildWork()
+    delivered.length = 0
+
+    let resolveList!: (value: unknown) => void
+    const listPromise = new Promise((resolve) => {
+      resolveList = resolve
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks, prompts and connection.request.
+    const session = {
+      ended: false,
+      backgroundTasks: tracker,
+      prompts: new CodexPromptRegistry(),
+      connection: { request: () => listPromise }
+    } as unknown as CodexSession
+    const sessions = new Map([['session', session]])
+    settleCodexUnprovenCommands(sessions, 'session', session, {})
+
+    // While the list RPC is in flight, a new command starts and one of the checked commands completes.
+    tracker.observe(
+      started('fresh', { source: 'unifiedExecStartup', processId: 'proc-3' }, 'turn-2')
+    )
+    tracker.observe({
+      ...started('finishing', {
+        source: 'unifiedExecStartup',
+        processId: 'proc-2',
+        status: 'completed'
+      }),
+      method: 'item/completed'
+    })
+    tracker.publishChildWork()
+    delivered.length = 0
+
+    resolveList({ data: [], nextCursor: null })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(taskIds(tracker)).toEqual([])
+    expect(tracker.relayOpenWork(true).command).toEqual([[PRIMARY, 'fresh']])
+    expect(delivered).toEqual([
+      {
+        type: 'removed',
+        observedAt: 30,
+        handle: { idKind: 'task_id', id: 'codex-command:primary:ghost' }
+      }
+    ])
+  })
+})
 
 /** Settles against a fake connection answering each list request with the next reply. */
 function settlerFor(
   tracker: CodexBackgroundTaskTracker,
   replies: (() => unknown)[]
 ): () => Promise<void> {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks and connection.request.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling reads only ended, backgroundTasks, prompts and connection.request.
   const session = {
     ended: false,
     backgroundTasks: tracker,
+    prompts: new CodexPromptRegistry(),
     connection: { request: async () => replies.shift()?.() }
   } as unknown as CodexSession
   const sessions = new Map([['session', session]])

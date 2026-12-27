@@ -1,6 +1,6 @@
 /**
  * Once the WSL host owns a moved project, its existing native chats stay on this computer and keep
- * working (owner decision, option C), so their tabs take the renderer's writes again. Every other
+ * working, so their tabs take the renderer's writes again. Every other
  * row of the workspace stays exactly as the quiesce left it: that slept state is what a downgrade
  * restores, and its terminals and editors now live on the host.
  */

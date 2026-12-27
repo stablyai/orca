@@ -1,5 +1,5 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
-import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
+import { notifyNativeChatComposerState } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
@@ -22,11 +22,10 @@ import {
   insertNativeChatPromptSuggestion
 } from './native-chat-prompt-suggestion-accept'
 import { NativeChatPromptSuggestionBadge } from './NativeChatPromptSuggestionBadge'
+import { noteComposerKey } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { useNativeChatDockJoinedCard } from '../../pane/dock/native-chat-dock-joined-card'
 
 function noop(): void {}
-
-export type { NativeChatComposerFieldProps } from '../../native-chat-composer-field-props'
 
 export function NativeChatComposerField({
   editSession,
@@ -47,6 +46,7 @@ export function NativeChatComposerField({
   imageAttachments,
   numberImages = false,
   attachmentEnvironmentId,
+  terminalHost,
   sendButtonDisabled,
   sendBlockedReason,
   sendPending = false,
@@ -141,6 +141,7 @@ export function NativeChatComposerField({
     placeholderHint == null &&
     suggestion == null
   const editorKeyDownCapture = useLatestHandler((event: React.KeyboardEvent<HTMLDivElement>) => {
+    noteComposerKey(event)
     if (
       !imeEnterGesture.ownsKeyDown(event) &&
       !acceptNativeChatPromptSuggestion(
@@ -216,7 +217,7 @@ export function NativeChatComposerField({
 
   // Stable so the memoized option pickers keep their identity.
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
-  // A launch prompt sits in a popover, so it takes the app's surface instead of the chat's.
+  // A launch prompt is the top of its launch card, so it draws no card of its own.
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
@@ -264,31 +265,34 @@ export function NativeChatComposerField({
             data-native-chat-dock-pinned={launch ? undefined : ''}
             className={cn(
               // Use a constant container border so focus changes cannot flash it.
-              'group/composer border p-1.5 shadow-xs',
+              'group/composer p-1.5',
+              launch ? 'flex flex-wrap items-start' : 'border shadow-xs',
               // Inside the queue card, no rounder than the card around it.
               editSession ? 'rounded-lg' : 'rounded-xl',
               // A joined card above makes the two one shape.
               joinedCard !== null && 'rounded-t-none',
               !launch && 'native-chat-composer-card',
-              launch
-                ? 'border-foreground/10 bg-background dark:bg-foreground/[0.04]'
-                : 'border-chat-composer-border bg-chat-composer-surface',
+              !launch && 'border-chat-composer-border bg-chat-composer-surface',
               // Contain caret-blink repaint to the composer; keep 4px slack around overhanging attachment buttons, while menus use portals.
               '[contain:paint]',
               glowing && 'native-chat-composer-glow'
             )}
           >
+            {placeholderHint && draft && placeholderHint !== sendBlockedReason ? (
+              <p className="px-1.5 pt-1 text-xs text-chat-foreground-faint">{placeholderHint}</p>
+            ) : null}
             <NativeChatReplyStrip scopeKey={draftScopeKey} agent={agent} onDone={focusComposer} />
             {imageAttachments.length > 0 ? (
               <div
                 data-native-chat-composer-attachments=""
-                className="mb-2 flex flex-wrap gap-2 px-1 pt-1.5"
+                className="mb-2 flex w-full flex-wrap gap-2 px-1 pt-1.5"
               >
                 {imageAttachments.map((attachment, index) => (
                   <NativeChatImageAttachmentPreview
                     key={attachment.id}
                     attachment={attachment}
                     hostEnvironmentId={attachmentEnvironmentId}
+                    terminalHost={terminalHost}
                     notesScopeKey={draftScopeKey}
                     number={numberImages ? index + 1 : undefined}
                     onRemove={onRemoveImageAttachment}
@@ -296,7 +300,7 @@ export function NativeChatComposerField({
                 ))}
               </div>
             ) : null}
-            <div className="group/suggestion relative">
+            <div className={cn('group/suggestion relative', launch && 'min-w-0 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
@@ -336,13 +340,20 @@ export function NativeChatComposerField({
                           idleHint ??
                           nativeChatComposerPlaceholder(hasPty, canSend, afterStop, t))
                 }
-                // Let layout handle wrapping and touch targets; scroll after eight lines (a launch prompt: one line growing to six; a queued edit: one line growing to eight) without JavaScript measurement.
+                // Let layout handle wrapping and touch targets without JS measurement: docked chat caps the composer at 50% of the pane (8–20 lines, subtracting calc(var(--spacing)*25) for ~98px chrome, and yielding under 60cqh minus chrome/attachment height on short panes so NativeChatDock stays at level 0); launch prompt caps at 10 lines; queued edit at 8 lines.
                 // An empty launch prompt also grows to fit a wrapping placeholder: a paragraph-wide float that keeps its height, with a zero-width margin box so the caret line stays put.
                 className={cn(
                   'w-full bg-transparent px-2 py-1 text-sm outline-none',
                   launch
-                    ? 'min-h-7 max-h-[calc(6lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
-                    : 'max-h-[calc(8lh+0.5rem)] text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]',
+                    ? 'min-h-12 max-h-[calc(10lh+0.5rem)] text-foreground placeholder:text-muted-foreground [&_p.is-editor-empty:only-child]:before:!h-auto [&_p.is-editor-empty:only-child]:before:w-full [&_p.is-editor-empty:only-child]:before:mr-[-100%]'
+                    : [
+                        editSession
+                          ? 'max-h-[calc(8lh+0.5rem)]'
+                          : imageAttachments.length > 0
+                            ? 'max-h-[min(clamp(calc(8lh+0.5rem),calc(50cqh-var(--spacing)*25),calc(20lh+0.5rem)),max(3rem,calc(60cqh-var(--spacing)*42.5)))]'
+                            : 'max-h-[min(clamp(calc(8lh+0.5rem),calc(50cqh-var(--spacing)*25),calc(20lh+0.5rem)),max(3rem,calc(60cqh-var(--spacing)*25)))]',
+                        'text-chat-foreground-strong placeholder:text-chat-foreground-faint [[data-native-chat-dock-fit~=composer]_[data-native-chat-dock]:has([data-native-chat-question-card])_&]:max-h-[calc(3lh+0.5rem)]'
+                      ],
                   // Under its own row of images, the message box gives up lines before the
                   // transcript does, keeping 72 px: its height is its text up to that cap, so a
                   // short message stays short. A queued edit keeps its own height.
@@ -368,17 +379,7 @@ export function NativeChatComposerField({
                 />
               ) : null}
             </div>
-            <div
-              className={cn(
-                'flex flex-wrap items-center gap-2 pt-0.5',
-                // An empty launch prompt is one line; its controls appear once it has focus, content or live dictation.
-                launch &&
-                  !isDictating &&
-                  draft === '' &&
-                  imageAttachments.length === 0 &&
-                  'hidden group-focus-within/composer:flex'
-              )}
-            >
+            <div className={launch ? 'shrink-0' : 'flex flex-wrap items-center gap-2 pt-0.5'}>
               <NativeChatComposerActions
                 editSession={editSession}
                 attachDisabled={attachDisabled}

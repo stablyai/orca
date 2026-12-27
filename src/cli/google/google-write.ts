@@ -5,7 +5,8 @@ import type {
   CalendarWriteView,
   GmailDraftView,
   GmailModifyView,
-  GmailSendView
+  GmailSendView,
+  GmailTrashDraftView
 } from '../../shared/google/google-write-types'
 import { GMAIL_DRAFT_ATTACH_MAX_BYTES } from '../../shared/google/gmail-draft-request-budget'
 import { PAIRED_REQUEST_PARAMS_MAX_BYTES } from '../../shared/remote-runtime/paired-request-budget'
@@ -17,20 +18,22 @@ import {
   getOptionalStringFlag,
   getOptionalStringFlagAllowingEmpty,
   getPresentNonBlankStringFlag,
+  getPresentNonBlankRepeatedStringFlag,
   getPresentStringFlag,
-  getRepeatedStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import {
   formatCalendarSuggest,
   formatCalendarWrite,
   formatGmailDraft,
   formatGmailModify,
-  formatGmailSend
+  formatGmailSend,
+  formatGmailTrashDraft
 } from './google-write-format'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callGoogle, googleCallParams } from './google-call'
+import { calendarTarget, callGoogle, googleCallParams } from './google-call'
 import { attachedFile } from '../slack/slack-action-files'
 
 type Flags = HandlerContext['flags']
@@ -81,12 +84,6 @@ function optional(
   )
 }
 
-/** A blank --calendar must fail: the host reads a missing one as the owner's primary calendar. */
-function calendarTarget(flags: Flags): { calendar?: string } {
-  const calendar = getPresentNonBlankStringFlag(flags, 'calendar')
-  return calendar === undefined ? {} : { calendar }
-}
-
 const on = (flags: Flags, name: string) => flags.get(name) === true
 
 /** The flags every event write shares. */
@@ -112,7 +109,7 @@ async function modify(
 ) {
   const result = await callGoogle<GmailModifyView>(client, 'google.gmail.modify', {
     ...googleCallParams(flags),
-    refs: getRepeatedStringFlag(flags, 'ref'),
+    refs: getPresentNonBlankRepeatedStringFlag(flags, 'ref'),
     ...labels
   })
   printResult(result, json, (view) => formatGmailModify(view, done))
@@ -131,7 +128,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
     const attachments: { name: string; data: string }[] = []
     // The files travel as base64 in one request, which a paired server caps; they share the cap.
     let room = GMAIL_DRAFT_ATTACH_MAX_BYTES
-    for (const path of getRepeatedStringFlag(flags, 'attach')) {
+    for (const path of getPresentNonBlankRepeatedStringFlag(flags, 'attach')) {
       const file = await attachedFile(cwd, path, {
         maxBytes: room,
         verb: 'a draft (share a Drive link for bigger files)'
@@ -160,7 +157,7 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const result = await callGoogle<GmailDraftView>(client, 'google.gmail.draft', params)
-    printResult(result, json, formatGmailDraft)
+    printResult(result, json, (view) => formatGmailDraft(view, followUpServerFlag(flags)))
   },
   'gmail send': async ({ flags, client, json }) => {
     const result = await callGoogle<GmailSendView>(client, 'google.gmail.send', {
@@ -168,6 +165,13 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       ref: getRequiredStringFlag(flags, 'ref')
     })
     printResult(result, json, formatGmailSend)
+  },
+  'gmail trash-draft': async ({ flags, client, json }) => {
+    const result = await callGoogle<GmailTrashDraftView>(client, 'google.gmail.trashDraft', {
+      ...googleCallParams(flags),
+      ref: getRequiredStringFlag(flags, 'ref')
+    })
+    printResult(result, json, formatGmailTrashDraft)
   },
   'gmail archive': (context) => modify(context, { add: [], remove: ['inbox'] }, 'archived'),
   'gmail mark-read': (context) => modify(context, { add: [], remove: ['unread'] }, 'marked read'),
@@ -221,6 +225,6 @@ export const GOOGLE_WRITE_HANDLERS: Record<string, CommandHandler> = {
       duration: getRequiredStringFlag(flags, 'duration'),
       ...optional(flags, ['hours', 'from', 'to'])
     })
-    printResult(result, json, formatCalendarSuggest)
+    printResult(result, json, (view) => formatCalendarSuggest(view, followUpServerFlag(flags)))
   }
 }

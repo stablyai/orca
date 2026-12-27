@@ -1,5 +1,8 @@
 // Single-poller-per-token getUpdates long-polling manager with persisted offset and conflict/auth halts.
 import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
+import { errorMessage } from '../../shared/errors/error-message'
+import { abortableDelay } from './telegram-abortable-delay'
+import { ALBUM_POLL_MS, foldTelegramAlbums, type TelegramAlbumWaits } from './telegram-albums'
 import {
   redactTelegramTokenFromText,
   TelegramApiError,
@@ -59,7 +62,7 @@ type ActivePoller = {
 
 export type TelegramPollerManagerOptions = {
   stateStore: TelegramStateStore
-  onUpdate: (target: TelegramPollerTarget, update: TelegramUpdate) => Promise<void>
+  onUpdate: (t: TelegramPollerTarget, u: TelegramUpdate, signal: AbortSignal) => Promise<void>
   onStateChange?: (telegramBotId: string, state: TelegramPollState, lastError?: string) => void
   pollTimeoutSec?: number
   baseBackoffMs?: number
@@ -139,14 +142,10 @@ export class TelegramPollerManager {
     await this.stateStore.flush().catch(() => undefined)
   }
 
-  async stopAll(): Promise<void> {
-    const ids = [...this.pollers.keys()]
-    await Promise.all(ids.map((id) => this.stopBot(id)))
-  }
+  stopAll = (): Promise<void> =>
+    Promise.all([...this.pollers.keys()].map((id) => this.stopBot(id))).then(() => undefined)
 
-  getState(telegramBotId: string): TelegramPollState {
-    return this.pollers.get(telegramBotId)?.state ?? 'disconnected'
-  }
+  getState = (id: string): TelegramPollState => this.pollers.get(id)?.state ?? 'disconnected'
 
   getDiagnostics(telegramBotId: string): TelegramPollerDiagnosticsSnapshot {
     const entry = this.pollers.get(telegramBotId)
@@ -163,6 +162,11 @@ export class TelegramPollerManager {
 
   private async runLoop(entry: ActivePoller): Promise<void> {
     let attempt = 0
+    let consecutiveFailures = 0
+    let hasConnected = false
+    let albumWaits: TelegramAlbumWaits = new Map()
+    // Telegram repeats these while an open album holds the offset below them.
+    const handled = new Set<number>()
     try {
       while (!entry.controller.signal.aborted) {
         try {
@@ -177,21 +181,33 @@ export class TelegramPollerManager {
             signal: entry.controller.signal
           })
           attempt = 0
-          if (entry.state !== 'connected') {
+          if (consecutiveFailures > 0 || entry.state !== 'connected') {
             entry.lastError = undefined
+          }
+          consecutiveFailures = 0
+          hasConnected = true
+          if (entry.state !== 'connected') {
             this.transition(entry, 'connected', 'poll_ok')
           }
+          this.stateStore.followIdRestart(
+            entry.target.telegramBotId,
+            updates.map((u) => u.update_id)
+          )
           let retry = false
-          for (const update of updates) {
+          const fresh = updates.filter((u) => !handled.has(u.update_id))
+          const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
+          albumWaits = waits
+          for (const update of ready) {
             if (entry.controller.signal.aborted) {
               break
             }
             try {
-              await this.onUpdate(entry.target, update)
+              await this.onUpdate(entry.target, update, entry.controller.signal)
             } catch (handlerError) {
-              entry.lastError = redactTelegramTokenFromText(
-                handlerError instanceof Error ? handlerError.message : String(handlerError)
-              )
+              if (entry.controller.signal.aborted) {
+                break
+              }
+              entry.lastError = redactTelegramTokenFromText(errorMessage(handlerError))
               const count = entry.failed?.id === update.update_id ? entry.failed.count + 1 : 1
               entry.failed = { id: update.update_id, count }
               // Retried a few times, then skipped so one bad update cannot stall the bot.
@@ -201,17 +217,31 @@ export class TelegramPollerManager {
               }
               console.warn(`[telegram-poller] skipped update after ${count} failed attempts`)
             }
-            await this.stateStore.setOffset(entry.target.telegramBotId, update.update_id + 1)
+            if (entry.controller.signal.aborted) {
+              break
+            }
+            const ids = open.get(update.update_id) ?? [update.update_id]
+            ids.forEach((id) => handled.add(id))
+            open.delete(update.update_id)
+            // Telegram forgets everything below the offset, so it stays at an album still open.
+            await this.stateStore.setOffset(
+              entry.target.telegramBotId,
+              Math.min(update.update_id + 1, ...[...open.values()].flat())
+            )
           }
-          if (retry) {
-            await abortableDelay(this.baseBackoffMs, entry.controller.signal)
+          if (open.size === 0) {
+            handled.clear()
+          }
+          if (retry || open.size > 0) {
+            const pauseMs = retry ? this.baseBackoffMs : ALBUM_POLL_MS
+            await abortableDelay(pauseMs, entry.controller.signal)
           }
         } catch (error) {
           if (entry.controller.signal.aborted) {
             break
           }
           if (error instanceof TelegramApiError) {
-            this.recordApiError(entry, error)
+            this.recordApiError(entry.target.telegramBotId, error)
             if (error.kind === 'conflict') {
               entry.lastError = 'Another app or computer is polling this Telegram bot.'
               this.transition(entry, 'conflict', 'http_409')
@@ -225,18 +255,23 @@ export class TelegramPollerManager {
             if (error.kind === 'rate_limit') {
               const delayMs = Math.max(100, (error.retryAfterSec ?? 1) * 1000)
               entry.lastError = `Rate limited (${error.retryAfterSec ?? 1}s)`
-              this.transition(entry, 'reconnecting', 'http_429')
+              consecutiveFailures += 1
+              // Only report Reconnecting… after the bot has been connected and a retry also failed.
+              if (hasConnected && consecutiveFailures >= 2) {
+                this.transition(entry, 'reconnecting', 'http_429')
+              }
               await abortableDelay(delayMs, entry.controller.signal)
               continue
             }
             entry.lastError = error.description
           } else {
-            entry.lastError = redactTelegramTokenFromText(
-              error instanceof Error ? error.message : String(error)
-            )
+            entry.lastError = redactTelegramTokenFromText(errorMessage(error))
           }
           attempt += 1
-          this.transition(entry, 'reconnecting', 'transient_error')
+          consecutiveFailures += 1
+          if (hasConnected && consecutiveFailures >= 2) {
+            this.transition(entry, 'reconnecting', 'transient_error')
+          }
           const backoff = Math.min(
             this.maxBackoffMs,
             this.baseBackoffMs * 2 ** Math.min(attempt - 1, 5)
@@ -265,18 +300,18 @@ export class TelegramPollerManager {
     to: TelegramPollState,
     reason?: string
   ): void {
-    entry.transitions.push({
-      at: new Date().toISOString(),
-      from,
-      to,
-      ...(reason ? { reason } : {})
-    })
+    const at = new Date().toISOString()
+    entry.transitions.push({ at, from, to, ...(reason ? { reason } : {}) })
     if (entry.transitions.length > MAX_DIAGNOSTIC_HISTORY) {
       entry.transitions.splice(0, entry.transitions.length - MAX_DIAGNOSTIC_HISTORY)
     }
   }
 
-  private recordApiError(entry: ActivePoller, error: TelegramApiError): void {
+  recordApiError(telegramBotId: string, error: TelegramApiError): void {
+    const entry = this.pollers.get(telegramBotId)
+    if (!entry) {
+      return
+    }
     entry.apiErrors.push({
       at: new Date().toISOString(),
       method: error.method,
@@ -288,21 +323,4 @@ export class TelegramPollerManager {
       entry.apiErrors.splice(0, entry.apiErrors.length - MAX_DIAGNOSTIC_HISTORY)
     }
   }
-}
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return Promise.resolve()
-  }
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    const onAbort = () => {
-      clearTimeout(timer)
-      resolve()
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
 }

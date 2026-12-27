@@ -25,8 +25,13 @@ import {
 } from '../quiescence/wsl-move-host-readiness'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, type Fake } from './wsl-move-orchestrator.test-support'
+import {
+  INSTALL_OUTSIDE_CODE_ROLLOUT,
+  PACKAGED
+} from '../../../wsl/host-lifecycle/wsl-move-auto-move-install.test-support'
 
-export const INSTALL = 'install-a'
+/** Outside the code's rollout, so what a policy decides is what these tests see. */
+export const INSTALL = INSTALL_OUTSIDE_CODE_ROLLOUT
 export const APP_VERSION = '1.4.305'
 export const WAKES = ['connect', 'project-opened', 'startup'] as const
 
@@ -48,6 +53,8 @@ export type Stage2Harness = {
   /** Distros the running-distro read confirms; empty means every distro is stopped. */
   running: string[]
   hostReady: boolean
+  /** The user disconnected the host themselves. */
+  keptDisconnected: boolean
   /** Launch with this policy cached (null: none), as the startup gate reads it. */
   launch: (fields: PolicyFields | null, revision?: number) => Promise<void>
   /** One run of the real policy downloader. */
@@ -99,6 +106,7 @@ export function stage2Harness(): Stage2Harness {
           isHostReady: () => harness.hostReady,
           removalPending: () => false,
           hasHost: () => true,
+          keptDisconnected: () => harness.keptDisconnected,
           connect: harness.connect,
           add: harness.add
         },
@@ -120,6 +128,7 @@ export function stage2Harness(): Stage2Harness {
     })),
     running: ['Ubuntu'],
     hostReady: false,
+    keptDisconnected: false,
     launch: async (fields, revision = 1) => {
       if (fields) {
         writeFileSync(
@@ -127,7 +136,7 @@ export function stage2Harness(): Stage2Harness {
           policyText(fields, revision)
         )
       }
-      await configureWslHostsGateFromDisk(userDataPath, APP_VERSION)
+      await configureWslHostsGateFromDisk(userDataPath, APP_VERSION, PACKAGED)
     },
     download: async (result) => {
       next = result
@@ -135,8 +144,8 @@ export function stage2Harness(): Stage2Harness {
       updater.stop()
     },
     switchOn: async () => {
-      await harness.launch({ autoMoveStage2: true })
-      await harness.download({ policy: { autoMoveStage2: true }, revision: 1 })
+      await harness.launch({ autoMoveStage2Hardened: true })
+      await harness.download({ policy: { autoMoveStage2Hardened: true }, revision: 1 })
     },
     restartWith: (record) => {
       orchestrator.dispose()

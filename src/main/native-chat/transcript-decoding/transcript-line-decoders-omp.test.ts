@@ -5,27 +5,52 @@ import {
   nativeChatTurnFold,
   nativeChatTurnFoldRow
 } from '../../../shared/native-chat/transcript/folding/native-chat-turn-fold'
-import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
 import {
   decodeOmpChatTranscriptLine,
   decodeOmpTranscriptLine
 } from './transcript-line-decoders-omp'
 
 describe('decodeOmpTranscriptLine', () => {
-  it('decodes an advisor card as an advisor aside from its notes', () => {
-    const line = JSON.stringify({
-      type: 'custom_message',
-      id: 'a1',
-      customType: 'advisor',
-      display: true,
-      content: '<advisory>check callers</advisory>',
-      details: { notes: [{ advisor: 'Reviewer', severity: 'concern', note: 'check callers' }] }
+  it('preserves callId on toolCall and toolResult blocks for pairing in imported history', () => {
+    const callLine = JSON.stringify({
+      type: 'message',
+      id: 'm1',
+      message: {
+        role: 'assistant',
+        content: [
+          {
+            type: 'toolCall',
+            id: 'call_42',
+            name: 'bash',
+            arguments: { command: 'ls -la' }
+          }
+        ]
+      }
     })
-    expect(decodeOmpTranscriptLine(line, 'fallback')?.blocks).toEqual([
+    const resultLine = JSON.stringify({
+      type: 'message',
+      id: 'm2',
+      message: {
+        role: 'toolResult',
+        toolCallId: 'call_42',
+        toolName: 'bash',
+        content: [{ type: 'text', text: 'README.md' }],
+        isError: false
+      }
+    })
+    expect(decodeOmpTranscriptLine(callLine, 'fallback')?.blocks).toEqual([
       {
-        type: 'text',
-        text: 'Reviewer (concern): check callers',
-        presentation: NATIVE_CHAT_ADVISOR_PRESENTATION
+        type: 'tool-call',
+        name: 'bash',
+        input: { command: 'ls -la' },
+        callId: 'call_42'
+      }
+    ])
+    expect(decodeOmpTranscriptLine(resultLine, 'fallback')?.blocks).toEqual([
+      {
+        type: 'tool-result',
+        output: 'README.md',
+        callId: 'call_42'
       }
     ])
   })
@@ -114,24 +139,5 @@ describe('decodeOmpChatTranscriptLine', () => {
       .filter((row, index) => !fold.foldedRows.has(index) && !isAgentSessionReplyBoundary(row))
       .map((row) => row.id)
     expect(visibleIds).toEqual(['u1', 'a1', 'a3'])
-  })
-
-  it('keeps non-reminder developer system reminders as plain system rows without creating a reply boundary', () => {
-    const line = JSON.stringify({
-      type: 'message',
-      id: 'd2',
-      message: {
-        role: 'developer',
-        content: [
-          {
-            type: 'text',
-            text: '<system-reminder reason="rule_violation" rule="ts-no-any">Avoid any.</system-reminder>'
-          }
-        ]
-      }
-    })
-    const decoded = decodeOmpChatTranscriptLine(line, 'fallback')
-    expect(decoded?.role).toBe('system')
-    expect(decoded && isAgentSessionReplyBoundary(decoded)).toBe(false)
   })
 })

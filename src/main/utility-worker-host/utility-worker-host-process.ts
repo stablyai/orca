@@ -3,7 +3,10 @@ import { dirname } from 'node:path'
 import process from 'node:process'
 import { utilityProcess, type MessagePortMain, type UtilityProcess } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../shared/crash-reporting/crash-reporting'
-import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  desktopAppResourcesPathEnv,
+  resolveReadyDesktopBunAotRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
@@ -83,18 +86,19 @@ export function recordHostHeapSample(
   }
 }
 
-export function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
-}
-
 export function spawnUtilityWorkerHostProcess(
   serviceName: string,
   entryPath: string
 ): UtilityProcess {
-  const desktopAotRuntime = resolveDesktopBunAotRuntimePath()
+  const desktopAotRuntime = resolveReadyDesktopBunAotRuntimePath()
   if (desktopAotRuntime) {
-    const env = { ...process.env, ...withInheritedWorkerCompileCacheEnv().env }
+    const env = {
+      ...process.env,
+      ...withInheritedWorkerCompileCacheEnv().env,
+      ...desktopAppResourcesPathEnv()
+    }
     deleteEnvKeys(env, ['BUN_OPTIONS', 'BUN_BE_BUN'])
+    env.BUN_OPTIONS = '--smol'
     const bridge = createBackendParentIpcBridge(
       spawnProcess({
         program: desktopAotRuntime,

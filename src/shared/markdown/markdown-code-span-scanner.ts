@@ -9,13 +9,13 @@ import {
   forEachMarkdownLine
 } from './markdown-fence-scanner'
 
-const BLANK_LINE = /^[ \t\r]*$/
+export const BLANK_LINE = /^[ \t\r]*$/
 const BLOCKQUOTE_PREFIX = /^(?: {0,3}>[ \t]?)+/
-const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
+export const INDENTED_CODE = /^(?: {4}| {0,3}\t)/
 const LEADING_WHITESPACE = /^[ \t]*/
 
 // Match marked’s block tags: div interrupts a paragraph, while br stays inline.
-const HTML_BLOCK_TAG =
+export const HTML_BLOCK_TAG =
   'address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|meta|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul'
 
 const HEADING_OR_BREAK = '#{1,6}(?:\\s|$)|(?:-[\\t ]*){3,}$|(?:_[ \\t]*){3,}$|(?:\\*[ \\t]*){3,}$'
@@ -23,6 +23,8 @@ const HTML_BLOCK_START = [
   `</?(?:${HTML_BLOCK_TAG})(?: +|/?>|$)`,
   '<(?:script|pre|style|textarea|!--)' // a declaration or PI does not interrupt
 ].join('|')
+
+export const HEADING_OR_BREAK_LINE = new RegExp(`^ {0,3}(?:${HEADING_OR_BREAK})`)
 
 // These single-line blocks force the next line into a new block.
 const SINGLE_LINE_BLOCK = new RegExp(`^ {0,3}(?:${HEADING_OR_BREAK}|(?:=+|-+)[ \\t]*$)`)
@@ -35,7 +37,7 @@ const LEAF_BLOCK_START = new RegExp(
 )
 
 // marked ends table body rows only at these blocks, so later ordinals and setext-like lines stay rows.
-const TABLE_BODY_END = new RegExp(
+export const PARAGRAPH_OR_TABLE_BREAK = new RegExp(
   `^ {0,3}(?:${HEADING_OR_BREAK}|(?:[*+-]|1[.)])[ \\t]|${HTML_BLOCK_START})`,
   'i'
 )
@@ -43,7 +45,7 @@ const TABLE_BODY_END = new RegExp(
 // marked recognizes a GFM delimiter row before validating cell counts and ends the preceding paragraph.
 const TABLE_DELIMITER_ROW = /^(?=[^\n]*[:|]) {0,3}(?:\| *)?:?-+:? *(?:\| *:?-+:? *)*(?:\| *)?$/
 
-function splitBlockquotePrefix(line: string): { depth: number; rest: string } {
+export function splitBlockquotePrefix(line: string): { depth: number; rest: string } {
   const prefix = BLOCKQUOTE_PREFIX.exec(line)?.[0]
   if (!prefix) {
     return { depth: 0, rest: line }
@@ -78,7 +80,7 @@ function isEscapedAt(content: string, index: number, lineStart: number): boolean
 }
 
 function endsTableRows(line: string): boolean {
-  return BLANK_LINE.test(line) || INDENTED_CODE.test(line) || TABLE_BODY_END.test(line)
+  return BLANK_LINE.test(line) || INDENTED_CODE.test(line) || PARAGRAPH_OR_TABLE_BREAK.test(line)
 }
 
 function leadingWhitespace(line: string): string {

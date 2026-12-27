@@ -3,7 +3,6 @@ import { useCallback, useEffect } from 'react'
 import type { Editor } from '@tiptap/react'
 import type { EditorEvents } from '@tiptap/core'
 import { getLinkBubblePosition, type LinkBubbleState } from './RichMarkdownLinkBubble'
-import { copyRichMarkdownLink } from './rich-markdown-link-clipboard'
 import {
   createEditableMarkdownLinkBubble,
   getRichMarkdownSelectionLinkBubble
@@ -96,7 +95,6 @@ export function useLinkBubble(
   handleLinkSave: (href: string) => void
   handleLinkRemove: () => void
   handleLinkEditCancel: () => void
-  handleLinkCopy: () => void
   toggleLinkFromToolbar: () => void
   cancelHoverBubble: () => void
   onBubblePointerEnter: React.PointerEventHandler<HTMLDivElement>
@@ -180,13 +178,6 @@ export function useLinkBubble(
     editor?.commands.focus()
   }, [cancelHoverBubble, editor, setIsEditingLink, setLinkBubble])
 
-  const handleLinkCopy = useCallback(() => {
-    if (!linkBubble?.href || !linkBubble.copyEnabled) {
-      return
-    }
-    void copyRichMarkdownLink(linkBubble.href)
-  }, [linkBubble?.copyEnabled, linkBubble?.href])
-
   const toggleLinkFromToolbar = useCallback(() => {
     if (!editor) {
       return
@@ -204,7 +195,6 @@ export function useLinkBubble(
     handleLinkSave,
     handleLinkRemove,
     handleLinkEditCancel,
-    handleLinkCopy,
     toggleLinkFromToolbar,
     cancelHoverBubble,
     onBubblePointerEnter,

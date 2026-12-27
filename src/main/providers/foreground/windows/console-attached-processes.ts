@@ -1,5 +1,13 @@
+import { spawnProcess } from '@orca/process-host'
 import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
+import { dirname } from 'node:path'
+import { isBunAotExecutable } from '../../../../shared/runtime/bun-compiled-executable'
+import {
+  installSiblingRequire,
+  nodeModeEnv
+} from '../../../../shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
 import type { WindowsPaneProcessInventory, WindowsProcessCandidate } from './process-rows'
 
 const CONPTY_PROCESS_LIST_TIMEOUT_MS = 3_000
@@ -13,7 +21,16 @@ type ForkConsoleListAgent = (
 ) => ChildProcess
 
 const forkConsoleListAgent: ForkConsoleListAgent = (modulePath, args) =>
-  forkProcess({ modulePath, args, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] })
+  isBunAotExecutable()
+    ? spawnProcess({
+        program: process.execPath,
+        // The AOT runtime has no Bun CLI, so a plain fork exits 70 before the script loads (#82871).
+        args: buildOrcaInternalChildArgs('run-script', [modulePath, ...args]),
+        cwd: dirname(process.execPath),
+        stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
+        env: nodeModeEnv(process.env)
+      })
+    : forkProcess({ modulePath, args, stdio: ['pipe', 'pipe', 'pipe', 'ipc'] })
 
 type WindowsConsoleAttachedProcessDeps = {
   forkProcess?: ForkConsoleListAgent
@@ -21,8 +38,10 @@ type WindowsConsoleAttachedProcessDeps = {
   timeoutMs?: number
 }
 
+const requireFromForeground = installSiblingRequire(__filename)
+
 function resolveNodePtyConsoleListAgent(): string {
-  return require.resolve('node-pty/lib/conpty_console_list_agent.js')
+  return requireFromForeground.resolve('node-pty/lib/conpty_console_list_agent.js')
 }
 
 /** GetConsoleProcessList needs an attached helper because one process can own only one console.

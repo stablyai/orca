@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import {
   DEFAULT_BROWSER_USER_AGENT_MODE,
   type BrowserUserAgentMode
-} from '../../../../shared/browser/identity/browser-user-agent-mode'
+} from '#shared/browser/identity/browser-user-agent-mode'
 
 /** Read synchronously before Electron ready: worker identity uses a process-global default. */
 export const BROWSER_IDENTITY_MODE_FILE = 'browser-identity-mode.json'
@@ -13,7 +13,8 @@ export type BrowserIdentityModeRecord = {
   version: typeof BROWSER_IDENTITY_MODE_VERSION
   mode: BrowserUserAgentMode
   explicitSelection: boolean
-  migrationNoticePending: boolean
+  // Kept for older builds that reject records missing boolean migrationNoticePending.
+  migrationNoticePending: false
 }
 
 type HealthyBrowserIdentityModeReadResult = {
@@ -21,7 +22,6 @@ type HealthyBrowserIdentityModeReadResult = {
   appliedMode: BrowserUserAgentMode
   configuredMode: BrowserUserAgentMode
   explicitSelection: boolean
-  migrationNoticePending: boolean
 }
 
 type UnhealthyBrowserIdentityModeReadResult = {
@@ -29,17 +29,15 @@ type UnhealthyBrowserIdentityModeReadResult = {
   appliedMode: typeof DEFAULT_BROWSER_USER_AGENT_MODE
   configuredMode: null
   explicitSelection: null
-  migrationNoticePending: null
 }
 
 type BrowserIdentityModeFileInput = {
   readonly version?: unknown
   readonly mode?: unknown
   readonly explicitSelection?: unknown
-  readonly migrationNoticePending?: unknown
 }
 
-/** Read health is transient; only the identity choice and migration flags are persisted. */
+/** Read health is transient; only the identity choice is persisted. */
 export type BrowserIdentityModeReadResult =
   | HealthyBrowserIdentityModeReadResult
   | UnhealthyBrowserIdentityModeReadResult
@@ -55,8 +53,7 @@ function unhealthyResult(
     state,
     appliedMode: DEFAULT_BROWSER_USER_AGENT_MODE,
     configuredMode: null,
-    explicitSelection: null,
-    migrationNoticePending: null
+    explicitSelection: null
   }
 }
 
@@ -70,7 +67,8 @@ function parseRecord(raw: string): BrowserIdentityModeReadResult {
   if (!isBrowserIdentityModeFileInput(parsed)) {
     return unhealthyResult('corrupt')
   }
-  const { version, mode, explicitSelection, migrationNoticePending } = parsed
+  // Ignore extra fields from older Orca versions so legacy records still load.
+  const { version, mode, explicitSelection } = parsed
   // Classify future versions before validating current-version fields.
   if (typeof version === 'number' && version > BROWSER_IDENTITY_MODE_VERSION) {
     return unhealthyResult('future')
@@ -78,8 +76,7 @@ function parseRecord(raw: string): BrowserIdentityModeReadResult {
   if (
     version !== BROWSER_IDENTITY_MODE_VERSION ||
     (mode !== 'clean' && mode !== 'native') ||
-    typeof explicitSelection !== 'boolean' ||
-    typeof migrationNoticePending !== 'boolean'
+    typeof explicitSelection !== 'boolean'
   ) {
     return unhealthyResult('corrupt')
   }
@@ -89,8 +86,7 @@ function parseRecord(raw: string): BrowserIdentityModeReadResult {
     state: 'valid',
     appliedMode: effectiveMode,
     configuredMode: effectiveMode,
-    explicitSelection,
-    migrationNoticePending
+    explicitSelection
   }
 }
 
@@ -103,8 +99,7 @@ export function readBrowserIdentityModeRecord(userDataPath: string): BrowserIden
         state: 'missing',
         appliedMode: DEFAULT_BROWSER_USER_AGENT_MODE,
         configuredMode: DEFAULT_BROWSER_USER_AGENT_MODE,
-        explicitSelection: false,
-        migrationNoticePending: false
+        explicitSelection: false
       }
     }
     return unhealthyResult('unreadable')

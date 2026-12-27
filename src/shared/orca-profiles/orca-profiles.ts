@@ -1,24 +1,26 @@
 import './constants'
 import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { HostCopyCode } from '../host-copy/host-copy'
 import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaManagedAuthGateState } from './orca-managed-policy'
 
 export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
 export const DEFAULT_LOCAL_ORCA_PROFILE_NAME = 'Personal'
-/** Main -> renderer push when the stored auth status changed without the renderer asking. */
-export const ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL = 'orcaProfiles:authStatusChanged'
-export const ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL = 'orcaProfiles:signInProgressChanged'
+export {
+  ORCA_PROFILE_AUTH_STATUS_CHANGED_CHANNEL,
+  ORCA_PROFILE_SIGN_IN_PROGRESS_CHANGED_CHANNEL
+} from './orca-profile-channels'
 const LEGACY_ORCA_BROWSER_SESSION_PARTITION_PREFIX = 'persist:orca-browser-session-'
 
-export type OrcaProfileAvatar = {
+type OrcaProfileAvatar = {
   kind: 'initials'
   initials: string
   color: 'neutral'
 }
 
-export type OrcaProfileKind = 'local' | 'cloud-linked'
+type OrcaProfileKind = 'local' | 'cloud-linked'
 
 export type OrcaProfileCloudSummary = {
   cloudProfileId: string
@@ -28,6 +30,14 @@ export type OrcaProfileCloudSummary = {
   activeOrgId?: string
   activeOrgName?: string
   linkedAt: number
+  lastAgentCliLock?: {
+    profileId: string
+    userId: string
+    cloudProfileId: string
+    mode: 'not_governed' | 'member' | 'off' | 'remind' | 'auto' | 'unknown'
+  }
+  /** Persisted when a revoked/rejected session is cleared; cleared on sign-in or explicit sign-out. */
+  unexpectedSignoutEventId?: string
 }
 
 export type OrcaCloudOrgSummary = {
@@ -36,7 +46,7 @@ export type OrcaCloudOrgSummary = {
   role?: string
 }
 
-export type { OrcaCloudCapabilities, OrcaCloudCapabilityFlags } from './orca-cloud-capabilities'
+export type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 
 export type OrcaCloudSessionPersistence = 'none' | 'encrypted' | 'memory-only' | 'dev-plaintext'
 
@@ -45,6 +55,8 @@ export type OrcaProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'rec
 export type OrcaProfileAuthStatus = {
   activeProfileId: string
   configured: boolean
+  /** Configured Orca Cloud sign-in origin (e.g. production or staging), when cloud auth is configured. */
+  signInOrigin?: string
   state: OrcaProfileAuthState
   persistence: OrcaCloudSessionPersistence
   cloud?: OrcaProfileCloudSummary
@@ -106,7 +118,7 @@ export type SwitchOrcaProfileResult = {
   status: 'already-active' | OrcaProfileAppExit
 }
 
-export type TransferOrcaProfileProjectMode = 'move' | 'copy'
+type TransferOrcaProfileProjectMode = 'move' | 'copy'
 
 export type TransferOrcaProfileProjectArgs = {
   sourceProfileId: string
@@ -122,7 +134,7 @@ export type FindOrcaProfileProjectsByPathArgs = {
   excludeProfileId?: string | null
 }
 
-export type OrcaProfileProjectPresence = {
+type OrcaProfileProjectPresence = {
   profileId: string
   profileName: string
   profileKind: OrcaProfileKind
@@ -179,6 +191,9 @@ export type ConnectCurrentOrcaProfileResult =
       status: 'failed'
       auth: OrcaProfileAuthStatus
       error: string
+      /** A HOST_COPY code for `error`, so a client can show it in its own language. */
+      errorCode?: HostCopyCode
+      errorParams?: Record<string, string>
     }
 
 export type CreateCloudLinkedOrcaProfileResult =
@@ -199,12 +214,19 @@ export type CreateCloudLinkedOrcaProfileResult =
       error: string
     }
 
-export type SignOutCurrentOrcaProfileResult = {
-  status: 'signed-out'
-  auth: OrcaProfileAuthStatus
-  activeProfileId: string
-  profiles: OrcaProfileSummary[]
+export type SignOutCurrentOrcaProfileArgs = {
+  /** Signs out only while this account is the linked one; any other account is left alone. */
+  expectedUserId: string
 }
+
+export type SignOutCurrentOrcaProfileResult =
+  | {
+      status: 'signed-out'
+      auth: OrcaProfileAuthStatus
+      activeProfileId: string
+      profiles: OrcaProfileSummary[]
+    }
+  | { status: 'account-changed'; auth: OrcaProfileAuthStatus }
 
 export type SelectOrcaProfileOrgArgs = {
   orgId: string
@@ -265,7 +287,7 @@ function profilePartitionHash(value: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-export function getOrcaProfileBrowserPartitionSegment(profileId: string): string {
+function getOrcaProfileBrowserPartitionSegment(profileId: string): string {
   const safe = profileId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 48) || 'profile'
   return `${safe}-${profilePartitionHash(profileId)}`
 }

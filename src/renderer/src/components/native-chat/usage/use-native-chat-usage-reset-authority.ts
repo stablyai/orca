@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { watchProviderAccounts } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -33,7 +33,7 @@ export function useNativeChatUsageResetAuthority(
   target: RuntimeClientTarget,
   watching: boolean
 ): string | null {
-  const local = useAppStore((s) =>
+  const local = useAppStoreFields(['rateLimits', 'settings'], (s) =>
     watching && target.kind === 'local'
       ? codexResetAuthorityKey(
           s.rateLimits,

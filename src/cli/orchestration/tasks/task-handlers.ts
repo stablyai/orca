@@ -19,6 +19,7 @@ import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-s
 import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import {
@@ -53,7 +54,7 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       parent: getPresentNonBlankStringFlag(flags, 'parent'),
       run: getPresentNonBlankStringFlag(flags, 'run')
     }
-    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, client)
     const result = await callOrchestrationMutation<TaskReceiptResult>(
       client,
       flags,
@@ -67,13 +68,13 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
     printResult(result, json, (r) => `Created ${r.task.id} [${r.task.status}]`)
   },
 
-  'orchestration task-list': async ({ flags, client, cwd, json }) => {
+  'orchestration task-list': async ({ flags, client, json }) => {
     const brief = flags.has('brief')
     const run = getPresentNonBlankStringFlag(flags, 'run')
     const status = getPresentNonBlankStringFlag(flags, 'status')
     const callerTerminalHandle = run
       ? runScopedSessionCaller(flags)
-      : await resolveCoordinatorTerminalHandle(flags, cwd, client)
+      : await resolveCoordinatorTerminalHandle(flags, client)
     const result = await client.call<TaskListResult>('orchestration.taskList', {
       status,
       ready: flags.has('ready') ? true : undefined,
@@ -160,11 +161,11 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
       }
     }
     const note = hasNote ? await readTextOrFileFlag(flags, cwd, 'note', true) : undefined
-    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
+    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, client)
     const senderPaneKey =
       !hasNote || callerTerminalHandle === undefined || readInjectedAgentSessionId()
         ? undefined
-        : process.env.ORCA_PANE_KEY || undefined
+        : readCallerPaneKey(process.env)
     const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
     const result = await callOrchestrationMutation<TaskReceiptResult>(
       client,

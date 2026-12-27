@@ -1,4 +1,5 @@
-import { access } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   journalDatabasePath,
   journalDomainDatabasePath
@@ -14,10 +15,31 @@ export async function hasPersistedStructuredAgentSessionDatabaseFile(
     journalDatabasePath(stateDirectory)
   ]) {
     try {
-      await access(candidate)
+      // Not following a link: one whose target is missing still says this profile has chats.
+      await lstat(candidate)
       return true
     } catch {
       // Absent file; check the next candidate.
+    }
+  }
+  return false
+}
+
+/** Only a conclusive absence may suppress opening a saved journal. */
+export async function hasStartupJournalFiles(stateDirectory: string): Promise<boolean> {
+  for (const candidate of [
+    journalDomainDatabasePath(stateDirectory),
+    journalDatabasePath(stateDirectory),
+    join(stateDirectory, 'agent-session-journal.json'),
+    join(stateDirectory, 'agent-session-journal.jsonl')
+  ]) {
+    try {
+      await lstat(candidate)
+      return true
+    } catch (error) {
+      if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'ENOENT') {
+        return true
+      }
     }
   }
   return false

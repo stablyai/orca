@@ -8,6 +8,11 @@ import {
   rankSettingsSearchItems,
   type SettingsSearchEntry
 } from '../search/settings-search'
+import {
+  isWithinOneSettingsSearchEdit,
+  splitSettingsSearchWordSpans,
+  tokenizeSettingsSearchQuery
+} from '../search/settings-search-fuzzy'
 import { getSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
 
 const NON_ASCII_RE = /[\u0080-\u{10ffff}]/u
@@ -115,7 +120,60 @@ export function rankSettingsSearchResults(
   ).map(({ item }) => item)
 }
 
-/** Range of a title's first match under the ranking fold, mapped back to the original title. */
+function collectFoldedTokenRanges(folded: string, needle: string): MatchRange[] {
+  const tokens = tokenizeSettingsSearchQuery(needle)
+  if (!tokens) {
+    return []
+  }
+  const wordSpans = splitSettingsSearchWordSpans(folded)
+  const ordered = [...tokens].sort((a, b) => b.text.length - a.text.length)
+  const used = new Set<number>()
+  const ranges: MatchRange[] = []
+
+  for (const token of ordered) {
+    if (token.unsegmented) {
+      const idx = folded.indexOf(token.text)
+      if (idx !== -1) {
+        ranges.push({ start: idx, end: idx + token.text.length })
+      }
+      continue
+    }
+    let bestIdx = -1
+    let bestKind: 'exact' | 'prefix' | 'typo' | null = null
+    for (let i = 0; i < wordSpans.length; i += 1) {
+      if (used.has(i)) {
+        continue
+      }
+      const word = wordSpans[i].text
+      if (word === token.text) {
+        bestIdx = i
+        bestKind = 'exact'
+        break
+      }
+      if (word.startsWith(token.text) && bestKind !== 'prefix') {
+        bestIdx = i
+        bestKind = 'prefix'
+      } else if (
+        bestKind === null &&
+        isWithinOneSettingsSearchEdit(token.text, word, token.typoScript)
+      ) {
+        bestIdx = i
+        bestKind = 'typo'
+      }
+    }
+    if (bestIdx !== -1) {
+      used.add(bestIdx)
+      const span = wordSpans[bestIdx]
+      ranges.push({
+        start: span.start,
+        end: bestKind === 'prefix' ? span.start + token.text.length : span.end
+      })
+    }
+  }
+  return ranges.sort((a, b) => a.start - b.start)
+}
+
+/** Range of a title's match under the ranking fold, mapped back to the original title. */
 export function getSettingsSearchTitleMatchRanges(title: string, query: string): MatchRange[] {
   if (isSettingsSearchQueryTooLarge(query)) {
     return []
@@ -125,8 +183,12 @@ export function getSettingsSearchTitleMatchRanges(title: string, query: string):
     return []
   }
   if (!NON_ASCII_RE.test(title)) {
-    const start = title.toLowerCase().indexOf(needle)
-    return start === -1 ? [] : [{ start, end: start + needle.length }]
+    const folded = title.toLowerCase()
+    const start = folded.indexOf(needle)
+    if (start !== -1) {
+      return [{ start, end: start + needle.length }]
+    }
+    return collectFoldedTokenRanges(folded, needle)
   }
   // Fold per base + trailing mark/jamo cluster so NFD accents and Hangul/Kana stay intact.
   let folded = ''
@@ -163,8 +225,11 @@ export function getSettingsSearchTitleMatchRanges(title: string, query: string):
     index = end
   }
   const start = folded.indexOf(needle)
-  if (start === -1) {
-    return []
+  if (start !== -1) {
+    return [{ start: originalStarts[start], end: originalEnds[start + needle.length - 1] }]
   }
-  return [{ start: originalStarts[start], end: originalEnds[start + needle.length - 1] }]
+  return collectFoldedTokenRanges(folded, needle).map((range) => ({
+    start: originalStarts[range.start],
+    end: originalEnds[range.end - 1]
+  }))
 }

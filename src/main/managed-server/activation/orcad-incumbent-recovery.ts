@@ -3,7 +3,7 @@ import { execOrcadStateMutation } from '../host-state/orcad-state-mutation-exec'
 import { orcadRemoteBaseDir } from '../install/orcad-remote-windows-node'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
-import { ORCAD_STATE_SNAPSHOT_DIR } from './orcad-activation-record'
+import { ORCAD_STATE_SNAPSHOT_DIR, type OrcadActivationRecord } from './orcad-activation-record'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type {
   OrcadCandidateProcess,
@@ -17,6 +17,7 @@ import {
   restoreOrcadStateSnapshotCommand
 } from '../host-state/orcad-state-snapshot'
 import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
+import type { OrcadSlotProcess } from '../install/orcad-never-ready-process'
 import {
   dataRootOwnerAdmission,
   ensureOrcadSlotServing,
@@ -33,14 +34,20 @@ export type OrcadIncumbentRecoveryOptions = OrcadSlotOptions & {
   acceptChangedState?: boolean
   /** A foreground supervisor starts the recovered slot itself. */
   skipIncumbentLaunch?: boolean
-  /** The base tarball a first standalone cutover replaced; resolved only when an undo needs it. */
-  fallbackIncumbent?: () => Promise<OrcadSlotIdentity | null>
+  /** The base tarball a standalone cutover started from (including a newer manual base over an older record); resolved only when an undo needs it. */
+  fallbackIncumbent?: (recordBefore: OrcadActivationRecord) => Promise<OrcadSlotIdentity | null>
   /** Stops the journaled foreground candidate, and only that process, before a transaction is reconciled. */
   stopForegroundCandidate?: (candidate: OrcadCandidateProcess) => Promise<OrcadCandidateStop>
   /** True only while that journaled foreground candidate is the last owner the state had: nothing but its start can have changed it. */
   changedOnlyByCandidate?: (candidate: OrcadCandidateProcess) => Promise<boolean>
   /** Excludes every other reader and writer of the state while it is checked and replaced. */
   holdExclusiveState?: <T>(run: () => Promise<T>) => Promise<T>
+}
+
+export type OrcadFailedStart = {
+  process: OrcadSlotProcess | null
+  /** Runs once the build is proven stopped, before the previous one starts. */
+  onStopped: () => Promise<void>
 }
 
 type OrcadIncumbentRecovery =
@@ -70,6 +77,8 @@ export async function recoverOrcadIncumbent(
     /** This run itself proved both slots exited, so no fresh liveness probe is needed. */
     slotsProvenExited?: boolean
     candidateProcess?: OrcadCandidateProcess
+    /** The launched build failed its start, whose process may still run. */
+    failedStart?: OrcadFailedStart
   }
 ): Promise<OrcadIncumbentRecovery> {
   // With no state to check or replace there is nothing to exclude anyone from.
@@ -79,7 +88,15 @@ export async function recoverOrcadIncumbent(
     const quiescence =
       input.slotsProvenExited || !input.restoreState
         ? 'exited'
-        : await quiesceInterruptedOrcadSlot(options, input.launchedVersion, input.incumbent)
+        : await quiesceInterruptedOrcadSlot(
+            options,
+            input.launchedVersion,
+            input.incumbent,
+            input.failedStart?.process
+          )
+    if (quiescence === 'exited') {
+      await input.failedStart?.onStopped()
+    }
     // With no incumbent there is no older reader to protect; the record names nothing to serve.
     if (quiescence === 'exited' && input.restoreState && input.incumbent) {
       // Slot PID files say nothing about a foreground server, so the profile's own owner records must be clear.

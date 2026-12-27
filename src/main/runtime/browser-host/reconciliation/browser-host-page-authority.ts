@@ -1,4 +1,5 @@
 import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
+import { findBrowserHostLeaseStateByGeneration } from '../leases/browser-host-lease-state-resolution'
 import type {
   BrowserClientPageAuthority,
   BrowserHostPagePlacementRegistry
@@ -7,16 +8,17 @@ import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/c
 
 export function requireLiveBrowserClientPage(
   placements: BrowserHostPagePlacementRegistry,
-  leasesByClientId: Map<string, BrowserHostLeaseState>,
+  leasesByKey: ReadonlyMap<string, BrowserHostLeaseState>,
   authority: BrowserClientPageAuthority
 ): RuntimeBrowserClientPlacement {
   const placement = placements.requireClientPage(authority)
-  const lease = leasesByClientId.get(authority.browserHostClientId)
+  const { state: lease, hasClientId } = findBrowserHostLeaseStateByGeneration(
+    leasesByKey,
+    authority.browserHostClientId,
+    authority.browserHostGeneration
+  )
   if (!lease) {
-    throw new Error('browser_host_lease_required')
-  }
-  if (lease.lease.browserHostGeneration !== authority.browserHostGeneration) {
-    throw new Error('browser_host_lease_stale')
+    throw new Error(hasClientId ? 'browser_host_lease_stale' : 'browser_host_lease_required')
   }
   if (lease.status !== 'active') {
     throw new Error('browser_host_lease_reconnecting')

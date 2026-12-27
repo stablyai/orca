@@ -9,7 +9,8 @@ import {
 } from '../../shared/browser/browser-mouse-buttons'
 
 export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
-  const kind = getOptionalStringFlag(flags, 'kind')
+  // Why: callers default to git when kind is absent, so an empty --kind must fail instead of falling back.
+  const kind = getOptionalStringFlagAllowingEmpty(flags, 'kind')
   if (kind === undefined || kind === 'git' || kind === 'folder') {
     return kind
   }
@@ -144,7 +145,7 @@ export function getOptionalJsonFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): string | undefined {
-  const value = getOptionalStringFlag(flags, name)
+  const value = getPresentStringFlag(flags, name)
   if (value === undefined) {
     return undefined
   }
@@ -163,6 +164,22 @@ export function getRepeatedStringFlag(
   return value === undefined
     ? []
     : value.split(REPEATED_FLAG_SEPARATOR).filter((entry) => entry.length > 0)
+}
+
+// A blank repeatable flag (`--file "$REPORT"`, unset var) must fail, not silently drop the file.
+export function getPresentNonBlankRepeatedStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string[] {
+  const raw = getOptionalStringFlagAllowingEmpty(flags, name)
+  if (raw === undefined) {
+    return []
+  }
+  const values = raw.split(REPEATED_FLAG_SEPARATOR)
+  if (values.some((value) => value.trim() === '')) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  return values
 }
 
 export function getOptionalNumberFlag(
@@ -250,16 +267,4 @@ export function getRequiredFiniteNumber(
     throw new RuntimeClientError('invalid_argument', `--${name} must be a valid number`)
   }
   return value
-}
-
-export function getOptionalNullableNumberFlag(
-  flags: Map<string, string | boolean>,
-  name: string
-): number | null | undefined {
-  const value = flags.get(name)
-  rejectValuelessFlag(value, name)
-  if (value === 'null') {
-    return null
-  }
-  return getOptionalNumberFlag(flags, name)
 }

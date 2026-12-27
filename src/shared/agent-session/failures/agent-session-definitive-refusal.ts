@@ -15,7 +15,11 @@ export function isAgentSessionCreateAdmissionRefusal(
       refusal.details?.reason === 'conversationHeldElsewhere') ||
     (refusal.code === 'agent_session_identity_required' &&
       (refusal.details?.reason === 'transcriptNotFound' ||
-        refusal.details?.reason === 'transcriptUnreadable'))
+        refusal.details?.reason === 'transcriptUnreadable')) ||
+    (refusal.code === 'agent_session_operation_invalid' &&
+      (refusal.details?.reason === 'workerTaskOpen' ||
+        (refusal.details?.reason === 'launchPreparationFailed' &&
+          refusal.details.wslOffline !== undefined)))
   )
 }
 

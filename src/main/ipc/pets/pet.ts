@@ -1,12 +1,14 @@
+import { focusedWindow } from '../../window/app-window-registry'
+import { resolveSenderWindow } from '../../window/app-window-routing'
 import { translateMain } from '../../i18n/main-i18n'
 import {
   CUSTOM_PET_DEFAULT_LABEL,
   PetImportError,
   type PetImportFailure
 } from '../../../shared/pets/pet-import-failure-copy'
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { dialog, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
-import { copyFile, mkdir, readFile, rm, stat } from 'node:fs/promises'
+import { copyFile, mkdir, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, extname, join, normalize, sep } from 'node:path'
 import { z } from 'zod'
@@ -14,6 +16,7 @@ import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { CustomPet } from '../../../shared/pets/pet-types'
 import { importPetBundle } from './pet-bundle-import'
 import { classifyFile } from './pet-image-formats'
+import { readPetFile } from './pet-file-read'
 import { capPetLabel, MAX_BYTES } from './pet-import-size-limits'
 import { getPetsDir, isSafeId, resolvePetFile } from './pet-storage-paths'
 
@@ -43,8 +46,7 @@ async function withPetImportFailure(
 export function registerPetHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
   ipc.handle('pet:import', (event) =>
     withPetImportFailure(async (): Promise<CustomPet | null> => {
-      const senderWindow =
-        BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow()
+      const senderWindow = resolveSenderWindow(event.sender) ?? focusedWindow()?.window ?? null
       const options: Electron.OpenDialogOptions = {
         title: translateMain('native.dialog.pickPet', 'Pick pet'),
         properties: ['openFile'],
@@ -123,18 +125,7 @@ export function registerPetHandlers(ipc: IpcHandleRegistrar = ipcMain): void {
       } catch {
         throw new Error('Invalid pet:read arguments')
       }
-      // Pre-bundle persisted pets omit kind.
-      const filePath = resolvePetFile(parsed.id, parsed.fileName, parsed.kind ?? 'image')
-      if (!filePath) {
-        return null
-      }
-      try {
-        const buf = await readFile(filePath)
-        return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
-      } catch (error) {
-        console.warn('[pet-overlay] pet:read failed', error)
-        return null
-      }
+      return readPetFile(parsed.id, parsed.fileName, parsed.kind)
     }
   )
 

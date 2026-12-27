@@ -1,7 +1,7 @@
 import { MAX_TAIL_PENDING_ANSI_CHARS } from './tail/terminal-tail-limits'
 import {
   classifyTerminalEscapeIntroducer,
-  type TerminalEscapeIntroducer
+  findTerminalEscapeSequenceEnd
 } from '../../../../shared/terminal/protocol/escape/terminal-escape-introducer'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 
@@ -37,36 +37,6 @@ function parseTerminalCsiAtEnd(value: string, escapeIndex: number, endIndex: num
     firstParam: firstParamMatch ? Number(firstParamMatch[1]) : null,
     endIndex
   }
-}
-
-/** The index of the sequence's last code unit, or -1 when the input ends first. */
-function findTerminalEscapeSequenceEnd(
-  value: string,
-  escapeIndex: number,
-  introducer: TerminalEscapeIntroducer
-): number {
-  if (introducer === 'csi') {
-    for (let index = escapeIndex + 2; index < value.length; index += 1) {
-      const code = value.charCodeAt(index)
-      if (code >= 0x40 && code <= 0x7e) {
-        return index
-      }
-    }
-    return -1
-  }
-  if (introducer === 'osc' || introducer === 'string') {
-    for (let index = escapeIndex + 2; index < value.length; index += 1) {
-      const code = value.charCodeAt(index)
-      if (code === 0x07 && introducer === 'osc') {
-        return index
-      }
-      if (code === 0x1b && value.charCodeAt(index + 1) === 0x5c) {
-        return index + 1
-      }
-    }
-    return -1
-  }
-  return escapeIndex + 1
 }
 
 export function hasCanonicalNumericCsiParams(params: string): boolean {

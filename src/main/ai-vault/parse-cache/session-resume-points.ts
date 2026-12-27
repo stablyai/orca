@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { isZstdTranscriptPath } from '../../native-chat/transcript-streaming/transcript-zstd-decompression'
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import { waitForAiVaultScan } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { restoreCodexSessionResumeState } from '../scanners/codex/session-scanner-codex-resume-restore'
 import type { SessionFileCandidate } from '../session-scanner-types'
@@ -46,7 +46,8 @@ export async function restoreResumePoint(
   row: SessionParseCacheEntry | undefined,
   signal?: AbortSignal
 ): Promise<SessionParseResumePoint | null> {
-  if (!isResumePointCandidate(candidate)) {
+  // A repair can drop the parent row before orphan cleanup. A queued row is already current.
+  if (!row || !isResumePointCandidate(candidate)) {
     return null
   }
   const { file } = candidate
@@ -85,7 +86,7 @@ export async function restoreResumePoint(
         channel,
         // The row saved with this fold carries its budget skips; a row from another version does not.
         skippedRecords:
-          row?.mtimeMs === snapshot.mtimeMs && row.sizeBytes === snapshot.sizeBytes
+          row.mtimeMs === snapshot.mtimeMs && row.sizeBytes === snapshot.sizeBytes
             ? (row.skippedRecords ?? [])
             : [],
         prefixHash

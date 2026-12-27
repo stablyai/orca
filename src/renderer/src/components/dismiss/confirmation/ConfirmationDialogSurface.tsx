@@ -12,14 +12,27 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { DialogCancel } from '@/components/ui/dialog-parts'
-import type { ConfirmationDialogOptions } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import type { ConfirmationDialogOptions } from '@/lib/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 
 export type ConfirmationDialogRequest = {
   id: number
+  opener?: Element | null
   options: ConfirmationDialogOptions
   resolve: (confirmed: boolean) => void
+}
+
+/** The aria-labelledby fallback covers DropdownMenu only, excluding ContextMenu and submenus. */
+function restoreTarget(opener: Element | null | undefined): HTMLElement | null {
+  if (!(opener instanceof HTMLElement)) {
+    return null
+  }
+  if (opener.isConnected) {
+    return opener
+  }
+  const id = opener.closest('[role="menu"]')?.getAttribute('aria-labelledby')
+  return id ? document.getElementById(id) : null
 }
 
 /** The confirm footer's "Don't ask again", for the provider and for confirms drawn in place. */
@@ -122,6 +135,8 @@ export function ConfirmationDialogSurface({
           ? (cancelButtonRef.current ?? confirmButtonRef.current)
           : firstInputRef.current
     target?.focus()
+    // Why: queued confirms reuse the scrolled dialog; re-focusing a focused button doesn't scroll.
+    target?.scrollIntoView({ block: 'nearest' })
   }, [activeRequestId, initialFocus])
 
   const openingGesture = displayedRequest?.options.ignoresOpeningGesture
@@ -147,6 +162,7 @@ export function ConfirmationDialogSurface({
     <Dialog open={activeRequest !== null} onOpenChange={(open) => !open && settle(false)}>
       <DialogContent
         size="confirm"
+        scrollable
         surface={options?.surface}
         className={options?.aboveMenus ? 'z-[80]' : undefined}
         overlayClassName={options?.aboveMenus ? 'z-[80]' : undefined}
@@ -160,6 +176,13 @@ export function ConfirmationDialogSurface({
           if (activeRequest?.options.initialFocus === 'confirm') {
             event.preventDefault()
             confirmButtonRef.current?.focus()
+          }
+        }}
+        onCloseAutoFocus={() => {
+          // Why: Radix returns focus only to a DialogTrigger; a confirm has none, so focus falls to body.
+          const active = document.activeElement
+          if (!active || active === document.body) {
+            restoreTarget(displayedRequest?.opener)?.focus({ preventScroll: true })
           }
         }}
       >

@@ -7,12 +7,16 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'automationHostFilter',
   // Except for the host's own phone, which shows the host's view (isHostOwnPhone, client-ui.ts).
   'hideWorkspacesFromOtherDevices',
+  // Multi-window pop-out is desktop-local; older hosts reject the unknown key.
+  'hidePoppedOutWorkspaces',
   'manualRepoOrder',
   'workspaceHostOrder',
   // A phone-width browser and a desktop window each choose their own left sidebar, and old hosts reject the unknown key.
   'sidebarOpen',
   // UI zoom scales the window it is set in; a browser's choice would rescale the desktop's windows.
   'uiZoomLevel',
+  // Secondary-window native chat text size override; old hosts reject unknown keys on ui.set.
+  'nativeChatFontSize',
   // Activity bar placement is a per-viewport layout choice like sidebarOpen; older hosts reject the new key.
   'activityBarPosition',
   'activityBarOrder',
@@ -29,15 +33,19 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   // Bots run on this computer; old hosts reject the unknown key.
   'hideBotCreatedWorkspaces',
   'botSidebarView',
+  'botSidebarFolders',
   'botsVisibleHostIds',
   'botChatFolds',
+  'botGroupItemsEverywhere',
   'botItemActivityMarks',
   'activityMarkSeeds',
   'agentsShowChildAgents',
   'agentsCompactMode',
   'agentsShowSearch',
   'agentsReadFilter',
+  '_agentsReadFilterDefaultedToUnread',
   'agentsGroupBy',
+  'agentsCollapsedGroups',
   'activityInboxStatusFilter',
   'activityClearedAtByPaneKey',
   'manuallyUnreadTurnsByPaneKey',
@@ -45,7 +53,9 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'teammateActivityMarks',
   // The moved-to-WSL list belongs to the desktop that ran the move; hosts' strict ui.set rejects both.
   'wslMovedSectionCollapsed',
-  'hiddenWslMovedProjectKeys'
+  'hiddenWslMovedProjectKeys',
+  // Host ids are client-relative, like agentsVisibleHostIds; older hosts reject this key.
+  'usageMachine'
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
 export type PairingLocalUiField = (typeof PAIRING_LOCAL_UI_FIELDS)[number]

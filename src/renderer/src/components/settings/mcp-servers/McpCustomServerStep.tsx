@@ -3,7 +3,7 @@
 import React from 'react'
 import { DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolEditor } from '@/components/bots/BotToolEditor'
+import { BotToolEditor } from '@/components/bots/tools/BotToolEditor'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotToolInput, BotToolServer } from '../../../../../shared/bot-tools'
 import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'

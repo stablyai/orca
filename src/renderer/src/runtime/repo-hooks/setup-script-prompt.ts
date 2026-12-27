@@ -1,9 +1,9 @@
+import type { HookCheckResult } from '../../../../shared/rpc-contract/repo-rpc-results'
 import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
 import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
 import type { SetupScriptImportCandidate } from '../../../../shared/workspace-setup/setup-script-imports'
 import type { RepoHookSettings } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { HookCheckResult } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { isRuntimeScopeForbiddenError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { hasEffectiveSetupCommand } from './setup-script-status'
 import { translate } from '@/i18n/i18n'
@@ -199,17 +199,18 @@ export function buildImportedHookSettings(
     ...defaults,
     ...current,
     setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-    // Imported local commands need authority unless a shared hook exists, in which case run-both preserves it.
+    // Why: leave local-only implicit so clearing the imported script falls back to orca.yaml.
     commandSourcePolicy:
       current?.commandSourcePolicy === 'local-only'
         ? 'local-only'
         : hasSharedHooks
           ? 'run-both'
-          : 'local-only',
+          : undefined,
     scripts: {
       ...defaults.scripts,
       ...current?.scripts,
       setup: candidate.setup,
+      devcontainerCommands: candidate.devcontainerCommands,
       archive: candidate.archive ?? current?.scripts?.archive ?? defaults.scripts.archive
     }
   }
@@ -277,7 +278,13 @@ export function formatCandidateProvenance(candidate: SetupScriptImportCandidate)
     return primaryFile
   }
   if (rest.length === 0) {
-    return `${primaryFile} and ${secondaryFile}`
+    return translate('auto.runtime.repoHooks.candidateProvenanceTwo', '{{first}} and {{second}}', {
+      first: primaryFile,
+      second: secondaryFile
+    })
   }
-  return `${primaryFile} +${rest.length + 1} more`
+  return translate('auto.runtime.repoHooks.candidateProvenanceMore', '{{first}} +{{count}} more', {
+    first: primaryFile,
+    count: rest.length + 1
+  })
 }

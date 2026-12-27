@@ -1,24 +1,8 @@
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
 import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { AgentSessionClearIndex } from './agent-session-record-lineage'
-import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
-import {
-  agentSessionOperationKey,
-  type AgentSessionOperationDecision,
-  type AgentSessionOperationRow
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import {
-  evaluateAgentSessionMutationOperation,
-  type claimAgentSessionOperationInto,
-  type admitAndClaimAgentSessionOperationInto,
-  type settleAgentSessionOperationInto,
-  type AgentSessionMutationOperationAdmission,
-  type AgentSessionOperationAdmission
-} from '../ownership/agent-session-operation-admission'
-import { isAgentSessionClaimKeyVerifiable } from '../ownership/agent-session-claim-key-retention'
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
@@ -27,23 +11,14 @@ import { readAgentSessionWorkspaceAttention } from './agent-session-workspace-at
 import type { AgentSessionConversationKeys } from './agent-session-conversation-key-index'
 import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
-import type { AgentSessionProcessIdentityCommit } from '../ownership/agent-session-lease-transitions'
-import type {
-  AgentSessionFailedAcquisitionSettlement,
-  AgentSessionFailedPostAcquisitionAttachmentSettlement
-} from '../ownership/agent-session-acquisition-failure-settlement'
-import type { AgentSessionLeaseRenewal } from '../ownership/agent-session-lease-renewal'
-import {
-  collectAgentSessionRestartProbes,
-  type AgentSessionRestartProbeArgs
-} from '../ownership/agent-session-restart-reconciliation'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
-import type { DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
+import type { DeletedChat, DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
+import { AgentSessionFolderWorkspaces } from './agent-session-folder-workspaces'
+import { AgentSessionJournalChatReads } from './agent-session-journal-chat-reads'
 import { AgentSessionRecordForgets } from './agent-session-record-forgets'
-import type {
-  AgentSessionReserveRequest,
-  AgentSessionReserveResult
-} from '../ownership/agent-session-reservation-admission'
+import { AgentSessionRecordLeases } from './agent-session-record-leases'
+import { AgentSessionRecordOperations } from './agent-session-record-operations'
+import { AgentSessionRecordTabs } from './agent-session-record-tabs'
 import {
   getAgentSessionConversation,
   selectWritableAgentSessionRecord,
@@ -56,8 +31,6 @@ import {
 } from './agent-session-store-state'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { JournalOperationReceipt } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
-import { agentSessionOperationOutcomeReceipt } from './agent-session-operation-receipt'
-import type { JournalFirstSubmittedPrompt } from '../../../native-chat/agent-session-journal/journal-domain-first-submitted-prompt'
 import { AgentSessionStoreTransactions } from './agent-session-store-transactions'
 import { createAgentSessionFoundingStore } from './agent-session-founding-store'
 import type {
@@ -66,38 +39,67 @@ import type {
 } from './agent-session-record-conversation-name'
 import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-journal/connector-replies/journal-sql-connector-replies'
 
-/** Single-writer records/operation ledger in the host chat-journal database. */
+type Tabs = AgentSessionRecordTabs
+type Forgets = AgentSessionRecordForgets
+type FolderWorkspaces = AgentSessionFolderWorkspaces
+type ChatReads = AgentSessionJournalChatReads
+type Leases = AgentSessionRecordLeases
+type Operations = AgentSessionRecordOperations
 
-export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
-  AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
+function subscribe<T>(listeners: Set<T>, listener: T): () => void {
+  listeners.add(listener)
+  return () => void listeners.delete(listener)
+}
 
-export class AgentSessionRecordStore extends AgentSessionRecordForgets {
+/** The host's chat records and operation ledger, with one writer: the chat-journal database. Reads, names and
+ *  options are here; every other concern belongs to the part named for it. */
+export class AgentSessionRecordStore {
+  private readonly tabs: AgentSessionRecordTabs
+  private readonly folderWorkspaces: AgentSessionFolderWorkspaces
+  private readonly chatReads: AgentSessionJournalChatReads
+  private readonly forgets: AgentSessionRecordForgets
+  private readonly leases: AgentSessionRecordLeases
+  private readonly operations: AgentSessionRecordOperations
+  /** Deleted chats: their ids are never reused, their conversations never listed or adopted. */
+  readonly deletedChats: DeletedChats
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>
 
   private constructor(
-    transactions: AgentSessionStoreTransactions,
+    private readonly transactions: AgentSessionStoreTransactions,
     readonly hostId: string,
-    journalDatabase: JournalSqlDatabase,
+    private readonly journalDatabase: JournalSqlDatabase,
     deletedChats: readonly DeletedChat[],
-    private readonly teammateHomeBots: TeammateHomeBots
+    private readonly teammateHomeBots: TeammateHomeBots,
+    loadedLocalFolderWorkspaceIds?: ReadonlySet<string>
   ) {
-    super(transactions, journalDatabase, deletedChats)
+    this.tabs = new AgentSessionRecordTabs(transactions)
+    this.folderWorkspaces = new AgentSessionFolderWorkspaces(
+      transactions,
+      loadedLocalFolderWorkspaceIds
+    )
+    this.chatReads = new AgentSessionJournalChatReads(journalDatabase)
+    this.forgets = new AgentSessionRecordForgets(
+      transactions,
+      journalDatabase,
+      deletedChats,
+      this.tabs
+    )
+    this.deletedChats = this.forgets.deletedChats
+    this.leases = new AgentSessionRecordLeases(transactions, {
+      getRecord: (id) => this.getRecord(id),
+      refuseDeletedSession: (id) => this.forgets.refuseDeletedSession(id)
+    })
+    this.operations = new AgentSessionRecordOperations(transactions)
     const founding = createAgentSessionFoundingStore(transactions)
     this.founding = {
       ...founding,
       prepare: (request) => {
-        this.refuseDeletedSession(request.sessionId)
+        this.forgets.refuseDeletedSession(request.sessionId)
         return founding.prepare(request)
       }
     }
     this.conversationReceipts = createAgentSessionConversationReceipts(transactions)
   }
-
-  /** Open chats with no tab (see `isSessionInBackground`): bot and worker chats. */
-  listBackgroundSessionIds = (): string[] =>
-    this.transactions.state.sessionTabs
-      ?.backgroundSessionIds()
-      .filter(this.isSessionInBackground) ?? []
 
   /** Structural readability does not depend on which agents this host can launch.
    *  `records` must come from this database's own load. */
@@ -109,7 +111,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     deletedChats?: readonly DeletedChat[]
     teammateHomeBots: TeammateHomeBots
   }): AgentSessionRecordStore {
-    const { clearPredecessors, ...records } = args.records
+    const { clearPredecessors, localFolderWorkspaceIds, ...records } = args.records
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
       records,
@@ -122,7 +124,8 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
       args.hostId,
       args.journalDatabase,
       args.deletedChats ?? [],
-      args.teammateHomeBots
+      args.teammateHomeBots,
+      localFolderWorkspaceIds
     )
   }
 
@@ -175,32 +178,11 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
 
-  /** Records whose lease may be held: what renewal and restart reconciliation visit. */
-  listLeaseHolders = (): AgentSessionRecord[] => this.transactions.leaseHolders.list(this.state)
-
-  /** Replaced runtimes captured at load; absent for sessions this runtime created. */
-  replacedRuntime = (sessionId: string) => this.transactions.replacedRuntimes.get(sessionId)
-
   /** Include unreadable records in presence queries. */
   listHeldSessionIds = (): string[] => heldAgentSessionIds(this.state)
 
   /** Includes unreadable rows; workspace cleanup can delete the last chat. */
   holdsRecords = (): boolean => this.state.records.size > 0 || this.state.unreadableRecords.size > 0
-
-  /** One reader-pool point read: the earliest user message submitted at/after `sinceMs`. */
-  async firstSubmittedUserPrompt(
-    sessionId: string,
-    sinceMs: number
-  ): Promise<JournalFirstSubmittedPrompt> {
-    const result = await this.journalDatabase.readers.point({
-      sessionId,
-      operation: { kind: 'first-submitted-prompt', sinceMs }
-    })
-    if (result.kind !== 'first-submitted-prompt') {
-      throw new Error(`journal reader answered ${result.kind} for first-submitted-prompt`)
-    }
-    return result.first
-  }
 
   /** Readable chats of exactly this workspace, and whether one this build cannot validate is also there. */
   listWorkspaceSessions = (location: AgentSessionExecutionLocation) =>
@@ -210,7 +192,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     sessionId: string,
     command: C,
     check?: () => void
-  ) => this.commitRecordCommand(sessionId, command, check)
+  ) => this.transactions.record(sessionId, command, check)
 
   setConversationName = (sessionId: string, name: string | null) =>
     this.updateRecord(sessionId, { kind: 'name', name, now: Date.now() })
@@ -231,67 +213,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   /** Unreadable records still count as present and can never grant writers. */
   isSessionUnreadable = (sessionId: string): boolean => this.state.unreadableRecords.has(sessionId)
 
-  listOperationRows = (): AgentSessionOperationRow[] => [...this.state.operations.values()]
-
-  getOperationRow = (callerKey: string, operationId: string): AgentSessionOperationRow | null =>
-    this.state.operations.get(agentSessionOperationKey(callerKey, operationId)) ?? null
-
-  isClaimKeyVerifiable = (keyId: string, now: number): boolean =>
-    isAgentSessionClaimKeyVerifiable(this.state, keyId, now)
-
-  reserveOwner = async (
-    request: AgentSessionReserveRequest,
-    check?: () => void
-  ): Promise<AgentSessionReserveResult> => {
-    this.refuseDeletedSession(request.sessionId)
-    return this.commitStoreCommand(
-      {
-        kind: 'reserve',
-        request: {
-          ...request,
-          spawnToken:
-            typeof request.spawnToken === 'function' ? request.spawnToken() : request.spawnToken
-        },
-        leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS,
-        legacyTabIds: this.transactions.legacySessionTabIds
-      },
-      check
-    )
-  }
-
   readonly founding: ReturnType<typeof createAgentSessionFoundingStore>
-
-  commitProcessIdentity = (args: AgentSessionProcessIdentityCommit): Promise<AgentSessionRecord> =>
-    this.updateRecord(args.sessionId, { kind: 'process', args })
-
-  proveOwner = (args: Parameters<ReturnType<typeof createAgentSessionOwnerProof>>[0]) =>
-    this.updateRecord(args.sessionId, {
-      kind: 'prove',
-      args,
-      leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS
-    })
-
-  settleFailedAcquisition = (args: AgentSessionFailedAcquisitionSettlement) =>
-    this.commitStoreCommand({ kind: 'failed-acquisition', args, attached: false })
-
-  settleFailedPostAcquisitionAttachment = (
-    args: AgentSessionFailedPostAcquisitionAttachmentSettlement
-  ) => this.commitStoreCommand({ kind: 'failed-acquisition', args, attached: true })
-
-  renewLease = (args: AgentSessionLeaseRenewal): Promise<AgentSessionRecord> =>
-    this.renewLeases([args]).then(([renewed]) => renewed)
-
-  renewLeases = (renewals: readonly AgentSessionLeaseRenewal[]): Promise<AgentSessionRecord[]> =>
-    this.commitStoreCommand({ kind: 'renew', renewals, leaseTtlMs: AGENT_SESSION_LEASE_TTL_MS })
-
-  async evictProvenDeadOwner(args: {
-    sessionId: string
-    expectedFence: number
-    probe: AgentSessionOwnerProbe
-    now: number
-  }): Promise<AgentSessionRecord> {
-    return this.updateRecord(args.sessionId, { kind: 'evict', args })
-  }
 
   cancelUsageLimitContinue = (id: string, cut: usageLimitContinue.UsageLimitContinueIdentity) =>
     this.updateRecord(id, { kind: 'cancel-continue', cut })
@@ -304,47 +226,6 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   skipAsyncQuestions = (id: string, itemId: string) =>
     this.updateRecord(id, { kind: 'skip-async-questions', itemId })
 
-  /** Reconcile loaded leases before writer admission. Newer databases keep verdicts in memory only and cannot grant writers. */
-  async reconcileOnRestart(args: AgentSessionRestartProbeArgs) {
-    const probes = await collectAgentSessionRestartProbes(this, args)
-    return this.commitStoreCommand({ kind: 'restart', probes, now: args.now })
-  }
-
-  admitOperation = (args: AgentSessionOperationAdmission): Promise<AgentSessionOperationDecision> =>
-    this.commitStoreCommand({ kind: 'admit', args })
-
-  /** Global send ids survive caller reconnect/identity changes. */
-  admitGlobalOperation = (
-    args: AgentSessionOperationAdmission
-  ): Promise<AgentSessionOperationDecision> =>
-    this.commitStoreCommand({ kind: 'global-admit', args })
-
-  admitMutationOperation = (args: AgentSessionMutationOperationAdmission) =>
-    this.commitStoreCommand({ kind: 'admit-mutation', args })
-
-  /** Replay evaluation writes nothing; admitMutationOperation owns the transaction. */
-  evaluateMutationOperation = (args: AgentSessionMutationOperationAdmission) =>
-    evaluateAgentSessionMutationOperation(this.state, args)
-
-  /** Durable CAS decides which pending replay may run its effect; reading pending alone cannot grant it. */
-  claimOperation = (args: Parameters<typeof claimAgentSessionOperationInto>[1]) =>
-    this.commitStoreCommand({ kind: 'claim', args })
-
-  admitAndClaimOperation = (args: Parameters<typeof admitAndClaimAgentSessionOperationInto>[1]) =>
-    this.commitStoreCommand({ kind: 'admit-launch', args })
-
-  recordOperationOutcome = (
-    args: Parameters<typeof settleAgentSessionOperationInto>[1]
-  ): Promise<void> =>
-    this.transactions.commitReceipt(
-      this.transactions.mutationReceipt({ kind: 'operation', operation: args })
-    )
-
-  /** Commit settlement with the journal write, including any action-owned record transformation;
-   *  new submissions also clear Sleep in that draft. */
-  operationOutcomeReceipt = (args: Parameters<typeof agentSessionOperationOutcomeReceipt>[1]) =>
-    agentSessionOperationOutcomeReceipt(this.transactions, args)
-
   /** The journal commit revealing a stopped cut co-writes its withdrawal; a saved one needs none. */
   usageLimitContinueCancelReceipt = (
     id: string,
@@ -356,26 +237,137 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   submissionReceipt = (sessionId: string) =>
     this.transactions.mutationReceipt({ kind: 'submission-wake', sessionId }, sessionId)
 
-  onAcceptedSend = (listener: (sessionId: string) => void): (() => void) => {
-    this.transactions.acceptedSendListeners.add(listener)
-    return () => void this.transactions.acceptedSendListeners.delete(listener)
-  }
-
   admittedSendCount = (sessionId: string) => this.transactions.admittedSendCount(sessionId)
 
   queueTail = (): Promise<unknown> => this.transactions.queueTail()
 
   drain = (): Promise<void> => this.transactions.drain()
 
-  commitOperationReceipt = (receipt: JournalOperationReceipt) =>
-    this.transactions.commitReceipt(receipt)
-
-  readCommandReceipt = (...args: Parameters<AgentSessionStoreTransactions['readCommandReceipt']>) =>
-    this.transactions.readCommandReceipt(...args)
-
   replaceSessionOptions = (args: AgentSessionOptionsReplacement): Promise<AgentSessionRecord> =>
     this.updateRecord(args.sessionId, { kind: 'options', args })
 
   replaceAtRestOptions = (replacements: readonly AtRestAgentSessionOptionsReplacement[]) =>
-    this.commitStoreCommand({ kind: 'replace-options-batch', replacements })
+    this.transactions.command({ kind: 'replace-options-batch', replacements })
+
+  /** Notify committed death evidence from every transition; listeners must not throw. */
+  onDeathEvidence = (listener: (sessionId: string) => void): (() => void) =>
+    subscribe(this.transactions.deathEvidenceListeners, listener)
+
+  /** Notify when committed records start or stop holding any chat; listeners must not throw. */
+  onHeldChange = (listener: () => void): (() => void) =>
+    subscribe(this.transactions.heldChangeListeners, listener)
+
+  /** Each commit's written or removed record ids, and whether it changed which chats have tabs, once
+   *  the commit is published. */
+  onRecordsChanged = (
+    listener: (sessionIds: readonly string[], tabsChanged: boolean) => void
+  ): (() => void) => subscribe(this.transactions.recordsChanged.listeners, listener)
+
+  onAcceptedSend = (listener: (sessionId: string) => void): (() => void) =>
+    subscribe(this.transactions.acceptedSendListeners, listener)
+
+  /** How many conversations `listConversations` lists, without listing them. */
+  conversationCount = (): number =>
+    this.state.records.size +
+    [...this.state.unreadableRecords.values()].filter((row) => row.conversation).length
+
+  /** The record's frozen row: a commit that writes it replaces it, so identity says it changed. */
+  recordStamp = (sessionId: string): object | undefined =>
+    this.state.records.get(sessionId) ?? this.state.unreadableRecords.get(sessionId)
+
+  // Which chats have tabs
+  listVisibleSessionIds: Tabs['listVisibleSessionIds'] = (...args) =>
+    this.tabs.listVisibleSessionIds(...args)
+  isSessionTabVisible: Tabs['isSessionTabVisible'] = (...args) =>
+    this.tabs.isSessionTabVisible(...args)
+  isSessionTabRetired: Tabs['isSessionTabRetired'] = (...args) =>
+    this.tabs.isSessionTabRetired(...args)
+  initializeSessionTabs: Tabs['initializeSessionTabs'] = (...args) =>
+    this.tabs.initializeSessionTabs(...args)
+  getVisibleSessionTabIndex: Tabs['getVisibleSessionTabIndex'] = (...args) =>
+    this.tabs.getVisibleSessionTabIndex(...args)
+  getSessionTabId: Tabs['getSessionTabId'] = (...args) => this.tabs.getSessionTabId(...args)
+  isSessionInBackground: Tabs['isSessionInBackground'] = (...args) =>
+    this.tabs.isSessionInBackground(...args)
+  isSessionExplicitlyClosed: Tabs['isSessionExplicitlyClosed'] = (...args) =>
+    this.tabs.isSessionExplicitlyClosed(...args)
+  listBackgroundSessionIds: Tabs['listBackgroundSessionIds'] = (...args) =>
+    this.tabs.listBackgroundSessionIds(...args)
+  backfillBackgroundSessions: Tabs['backfillBackgroundSessions'] = (...args) =>
+    this.tabs.backfillBackgroundSessions(...args)
+  setSessionTabVisibility: Tabs['setSessionTabVisibility'] = (...args) =>
+    this.tabs.setSessionTabVisibility(...args)
+  showSessionTabs: Tabs['showSessionTabs'] = (...args) => this.tabs.showSessionTabs(...args)
+  hideSessionTabs: Tabs['hideSessionTabs'] = (...args) => this.tabs.hideSessionTabs(...args)
+
+  // Deleting chats
+  onChatCopied: Forgets['onChatCopied'] = (...args) => this.forgets.onChatCopied(...args)
+  forgetIdleChat: Forgets['forgetIdleChat'] = (...args) => this.forgets.forgetIdleChat(...args)
+  forgetChat: Forgets['forgetChat'] = (...args) => this.forgets.forgetChat(...args)
+
+  // Folder workspaces chats were saved under
+  hasLoadedLocalFolderWorkspaces: FolderWorkspaces['hasLoadedLocalFolderWorkspaces'] = (...args) =>
+    this.folderWorkspaces.hasLoadedLocalFolderWorkspaces(...args)
+  hasLoadedLocalFolderWorkspace: FolderWorkspaces['hasLoadedLocalFolderWorkspace'] = (...args) =>
+    this.folderWorkspaces.hasLoadedLocalFolderWorkspace(...args)
+  rekeyWorkspaceLocations: FolderWorkspaces['rekeyWorkspaceLocations'] = (...args) =>
+    this.folderWorkspaces.rekeyWorkspaceLocations(...args)
+
+  // Answers read from the journal
+  chatsHoldingMessage: ChatReads['chatsHoldingMessage'] = (...args) =>
+    this.chatReads.chatsHoldingMessage(...args)
+  cardsQueuedByAutomation: ChatReads['cardsQueuedByAutomation'] = (...args) =>
+    this.chatReads.cardsQueuedByAutomation(...args)
+  chatBytes: ChatReads['chatBytes'] = (...args) => this.chatReads.chatBytes(...args)
+  firstSubmittedUserPrompt: ChatReads['firstSubmittedUserPrompt'] = (...args) =>
+    this.chatReads.firstSubmittedUserPrompt(...args)
+
+  // Leases
+  hasUnreconciledLease: Leases['hasUnreconciledLease'] = (...args) =>
+    this.leases.hasUnreconciledLease(...args)
+  listLeaseHolders: Leases['listLeaseHolders'] = (...args) => this.leases.listLeaseHolders(...args)
+  replacedRuntime: Leases['replacedRuntime'] = (...args) => this.leases.replacedRuntime(...args)
+  reserveOwner: Leases['reserveOwner'] = (...args) => this.leases.reserveOwner(...args)
+  commitProcessIdentity: Leases['commitProcessIdentity'] = (...args) =>
+    this.leases.commitProcessIdentity(...args)
+  proveOwner: Leases['proveOwner'] = (...args) => this.leases.proveOwner(...args)
+  settleFailedAcquisition: Leases['settleFailedAcquisition'] = (...args) =>
+    this.leases.settleFailedAcquisition(...args)
+  settleFailedPostAcquisitionAttachment: Leases['settleFailedPostAcquisitionAttachment'] = (
+    ...args
+  ) => this.leases.settleFailedPostAcquisitionAttachment(...args)
+  renewLease: Leases['renewLease'] = (...args) => this.leases.renewLease(...args)
+  renewLeases: Leases['renewLeases'] = (...args) => this.leases.renewLeases(...args)
+  evictProvenDeadOwner: Leases['evictProvenDeadOwner'] = (...args) =>
+    this.leases.evictProvenDeadOwner(...args)
+  reconcileOnRestart: Leases['reconcileOnRestart'] = (...args) =>
+    this.leases.reconcileOnRestart(...args)
+
+  // The operation ledger
+  listOperationRows: Operations['listOperationRows'] = (...args) =>
+    this.operations.listOperationRows(...args)
+  getOperationRow: Operations['getOperationRow'] = (...args) =>
+    this.operations.getOperationRow(...args)
+  isClaimKeyVerifiable: Operations['isClaimKeyVerifiable'] = (...args) =>
+    this.operations.isClaimKeyVerifiable(...args)
+  admitOperation: Operations['admitOperation'] = (...args) =>
+    this.operations.admitOperation(...args)
+  admitGlobalOperation: Operations['admitGlobalOperation'] = (...args) =>
+    this.operations.admitGlobalOperation(...args)
+  admitMutationOperation: Operations['admitMutationOperation'] = (...args) =>
+    this.operations.admitMutationOperation(...args)
+  evaluateMutationOperation: Operations['evaluateMutationOperation'] = (...args) =>
+    this.operations.evaluateMutationOperation(...args)
+  claimOperation: Operations['claimOperation'] = (...args) =>
+    this.operations.claimOperation(...args)
+  admitAndClaimOperation: Operations['admitAndClaimOperation'] = (...args) =>
+    this.operations.admitAndClaimOperation(...args)
+  recordOperationOutcome: Operations['recordOperationOutcome'] = (...args) =>
+    this.operations.recordOperationOutcome(...args)
+  operationOutcomeReceipt: Operations['operationOutcomeReceipt'] = (...args) =>
+    this.operations.operationOutcomeReceipt(...args)
+  commitOperationReceipt: Operations['commitOperationReceipt'] = (...args) =>
+    this.operations.commitOperationReceipt(...args)
+  readCommandReceipt: Operations['readCommandReceipt'] = (...args) =>
+    this.operations.readCommandReceipt(...args)
 }

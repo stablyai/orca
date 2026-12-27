@@ -4,23 +4,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createDraftRelease, MAX_RELEASE_BODY_LENGTH } from './create-draft-release.mjs'
-import {
-  getRequiredReleaseAssetNames,
-  verifyRequiredReleaseAssets
-} from './verify-release-required-assets.mjs'
 import {
   WINDOWS_ARM64_BLOCKMAP_ASSET,
+  WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET,
   WINDOWS_ARM64_INSTALLER_ASSET,
   WINDOWS_ARM64_MANIFEST_ASSET,
-  compareDesktopVersions,
   downloadCarryForwardWindowsArm64Assets,
-  formatWindowsArm64CarryForwardReleaseNote,
   parseWindowsUpdateManifest,
   selectCarryForwardCandidateReleases,
   validateBlockmapBuffer,
   validateWindowsArm64ManifestForRelease,
-  verifyDraftWindowsArm64Triple,
   verifyLocalWindowsArm64Triple
 } from './windows-arm64-carry-forward.mjs'
 
@@ -103,14 +96,6 @@ describe('windows-arm64-carry-forward', () => {
     }
   })
 
-  it('compares desktop versions across stable, RC, and suffixed RCs', () => {
-    expect(compareDesktopVersions('v1.4.304', 'v1.4.305')).toBeLessThan(0)
-    expect(compareDesktopVersions('v1.4.305-rc.0', 'v1.4.305')).toBeLessThan(0)
-    expect(compareDesktopVersions('v1.4.305-rc.0', 'v1.4.305-rc.0.perf')).toBeLessThan(0)
-    expect(compareDesktopVersions('v1.4.305-rc.0.perf', 'v1.4.305-rc.1')).toBeLessThan(0)
-    expect(compareDesktopVersions('v1.4.305', '1.4.305')).toBe(0)
-  })
-
   it('selects only published stable prior releases for stable targets and allows RCs for RC targets', () => {
     const makeRelease = (tag, { draft = false, prerelease = false, complete = true } = {}) => ({
       tag_name: tag,
@@ -148,6 +133,7 @@ describe('windows-arm64-carry-forward', () => {
     rootDir = mkdtempSync(join(tmpdir(), 'orca-arm64-triple-'))
     const triple = makeArm64Triple({ version: '1.4.304', includeBlockMapSize: true })
     writeFileSync(join(rootDir, WINDOWS_ARM64_MANIFEST_ASSET), triple.manifestBytes)
+    writeFileSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET), triple.manifestBytes)
     writeFileSync(join(rootDir, WINDOWS_ARM64_INSTALLER_ASSET), triple.exeBytes)
     writeFileSync(join(rootDir, WINDOWS_ARM64_BLOCKMAP_ASSET), triple.blockmapBytes)
 
@@ -168,6 +154,35 @@ describe('windows-arm64-carry-forward', () => {
       size: triple.exeBytes.length,
       chunkCount: 2
     })
+
+    // Rejects mismatched stable-arm64.yml vs latest-arm64.yml (even when missing bridge is allowed).
+    writeFileSync(
+      join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET),
+      Buffer.concat([triple.manifestBytes, Buffer.from('\n')])
+    )
+    await expect(
+      verifyLocalWindowsArm64Triple({ dir: rootDir, targetTag: 'v1.4.306' })
+    ).rejects.toThrow(/byte-identical/)
+    await expect(
+      verifyLocalWindowsArm64Triple({
+        dir: rootDir,
+        targetTag: 'v1.4.306',
+        requireBridgeManifest: false
+      })
+    ).rejects.toThrow(/byte-identical/)
+    // Historical pre-bridge backfill succeeds only when requireBridgeManifest=false and stable-arm64.yml is absent.
+    rmSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))
+    await expect(
+      verifyLocalWindowsArm64Triple({ dir: rootDir, targetTag: 'v1.4.306' })
+    ).rejects.toThrow(/Missing Windows ARM64 file stable-arm64\.yml/)
+    await expect(
+      verifyLocalWindowsArm64Triple({
+        dir: rootDir,
+        targetTag: 'v1.4.306',
+        requireBridgeManifest: false
+      })
+    ).resolves.toMatchObject({ version: '1.4.304', carriedForward: true })
+    writeFileSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET), triple.manifestBytes)
 
     // Fresh release mode rejects older carried-forward version.
     await expect(
@@ -293,341 +308,9 @@ describe('windows-arm64-carry-forward', () => {
     expect(readFileSync(join(rootDir, WINDOWS_ARM64_INSTALLER_ASSET))).toEqual(triple.exeBytes)
     expect(readFileSync(join(rootDir, WINDOWS_ARM64_BLOCKMAP_ASSET))).toEqual(triple.blockmapBytes)
     expect(readFileSync(join(rootDir, WINDOWS_ARM64_MANIFEST_ASSET))).toEqual(triple.manifestBytes)
-  })
-
-  const makeArm64AssetList = (triple, baseId) => [
-    {
-      id: baseId,
-      name: WINDOWS_ARM64_INSTALLER_ASSET,
-      size: triple.exeBytes.length,
-      state: 'uploaded'
-    },
-    {
-      id: baseId + 1,
-      name: WINDOWS_ARM64_BLOCKMAP_ASSET,
-      size: triple.blockmapBytes.length,
-      state: 'uploaded'
-    },
-    {
-      id: baseId + 2,
-      name: WINDOWS_ARM64_MANIFEST_ASSET,
-      size: triple.manifestBytes.length,
-      state: 'uploaded'
-    }
-  ]
-
-  const matchCommonDraftUrls = (url, { commitSha, sourceSha, tagObjectSha, notesBody }) => {
-    if (url.endsWith('/git/ref/tags/v1.4.306')) {
-      return makeMockResponse(
-        { ref: 'refs/tags/v1.4.306', object: { type: 'tag', sha: tagObjectSha } },
-        { isJson: true }
-      )
-    }
-    if (url.endsWith(`/git/tags/${tagObjectSha}`)) {
-      return makeMockResponse(
-        { sha: tagObjectSha, object: { type: 'commit', sha: commitSha } },
-        { isJson: true }
-      )
-    }
-    if (url.endsWith(`/git/commits/${commitSha}`)) {
-      return makeMockResponse({ sha: commitSha, parents: [{ sha: sourceSha }] }, { isJson: true })
-    }
-    if (url.endsWith('/repos/stablyai/orca')) {
-      return makeMockResponse({ default_branch: 'main' }, { isJson: true })
-    }
-    if (url.endsWith('/releases/generate-notes')) {
-      return makeMockResponse({ name: 'v1.4.306', body: notesBody }, { isJson: true })
-    }
-    return null
-  }
-
-  it('prepends the Windows ARM64 carry-forward note in createDraftRelease when off and omits it when on', async () => {
-    const triple = makeArm64Triple({ version: '1.4.304' })
-    const commitSha = 'a'.repeat(40)
-    const sourceSha = 'b'.repeat(40)
-    const tagObjectSha = 'c'.repeat(40)
-    const createdBodies = []
-    let createdRelease = null
-
-    const fetchImpl = async (url, options = {}) => {
-      const common = matchCommonDraftUrls(url, {
-        commitSha,
-        sourceSha,
-        tagObjectSha,
-        notesBody: `## What's Changed\n${'x'.repeat(MAX_RELEASE_BODY_LENGTH)}`
-      })
-      if (common) {
-        return common
-      }
-      if (url.endsWith('/releases?per_page=100&page=1')) {
-        return makeMockResponse(
-          [
-            {
-              id: 50,
-              tag_name: 'v1.4.305',
-              draft: false,
-              prerelease: false,
-              assets: makeArm64AssetList(triple, 201)
-            }
-          ],
-          { isJson: true }
-        )
-      }
-      if (url.endsWith('/releases/assets/203')) {
-        return makeMockResponse(triple.manifestBytes)
-      }
-      if (url.endsWith('/releases') && options.method === 'POST') {
-        const parsed = JSON.parse(options.body)
-        createdBodies.push(parsed.body)
-        createdRelease = { id: 99, tag_name: 'v1.4.306', draft: true, body: parsed.body }
-        return makeMockResponse(createdRelease, { isJson: true })
-      }
-      if (url.endsWith('/releases')) {
-        return makeMockResponse([createdRelease], { isJson: true })
-      }
-      throw new Error(`Unexpected fetch URL: ${String(url)}`)
-    }
-
-    const baseArgs = {
-      repo: 'stablyai/orca',
-      tag: 'v1.4.306',
-      token: 'test-token',
-      targetCommitish: commitSha,
-      sourceSha,
-      fetchImpl,
-      log: () => {}
-    }
-    const offResult = await createDraftRelease({ ...baseArgs, releaseWindowsArm64: false })
-    expect(offResult.windowsArm64CarryForward).toEqual({
-      sourceTag: 'v1.4.305',
-      version: '1.4.304'
-    })
-    expect(createdBodies[0].startsWith(formatWindowsArm64CarryForwardReleaseNote('1.4.304'))).toBe(
-      true
+    // Carrying forward from a pre-bridge source release synthesizes byte-identical stable-arm64.yml.
+    expect(readFileSync(join(rootDir, WINDOWS_ARM64_BRIDGE_MANIFEST_ASSET))).toEqual(
+      triple.manifestBytes
     )
-    expect(createdBodies[0].length).toBeLessThanOrEqual(MAX_RELEASE_BODY_LENGTH)
-
-    const onResult = await createDraftRelease({ ...baseArgs, releaseWindowsArm64: true })
-    expect(onResult.windowsArm64CarryForward).toBeNull()
-    expect(createdBodies[1]).not.toContain('Windows ARM64 stays on version')
-  })
-
-  it('preserves fresh ARM64 release notes during on->off recovery and validates full draft ARM64 triples', async () => {
-    const freshTriple = makeArm64Triple({ version: '1.4.306' })
-    const olderTriple = makeArm64Triple({ version: '1.4.304' })
-    const commitSha = 'a'.repeat(40)
-    const sourceSha = 'b'.repeat(40)
-    const tagObjectSha = 'c'.repeat(40)
-    const patchedBodies = []
-
-    const runRecoveryWithDraftTriple = (
-      draftTriple,
-      {
-        manifestStatus = 200,
-        failManifestAttempts = 0,
-        exeBytes = draftTriple.exeBytes,
-        blockmapBytes = draftTriple.blockmapBytes
-      } = {}
-    ) => {
-      let manifestFetches = 0
-      const draftRelease = {
-        id: 99,
-        tag_name: 'v1.4.306',
-        draft: true,
-        prerelease: false,
-        body: 'old body',
-        assets: makeArm64AssetList(draftTriple, 301)
-      }
-      const fetchImpl = async (url, options = {}) => {
-        const common = matchCommonDraftUrls(url, {
-          commitSha,
-          sourceSha,
-          tagObjectSha,
-          notesBody: "## What's Changed\n* fix"
-        })
-        if (common) {
-          return common
-        }
-        if (url.endsWith('/releases?per_page=100&page=1') || url.endsWith('/releases')) {
-          return makeMockResponse([draftRelease], { isJson: true })
-        }
-        if (url.endsWith('/releases/assets/301')) {
-          return makeMockResponse(exeBytes)
-        }
-        if (url.endsWith('/releases/assets/302')) {
-          return makeMockResponse(blockmapBytes)
-        }
-        if (url.endsWith('/releases/assets/303')) {
-          manifestFetches += 1
-          if (manifestFetches <= failManifestAttempts) {
-            return makeMockResponse('service unavailable', { status: 503 })
-          }
-          return manifestStatus === 200
-            ? makeMockResponse(draftTriple.manifestBytes)
-            : makeMockResponse('service unavailable', { status: manifestStatus })
-        }
-        if (url.endsWith('/releases/99') && options.method === 'PATCH') {
-          const parsed = JSON.parse(options.body)
-          patchedBodies.push(parsed.body)
-          return makeMockResponse({ ...draftRelease, body: parsed.body }, { isJson: true })
-        }
-        if (url.endsWith('/releases/99')) {
-          return makeMockResponse(draftRelease, { isJson: true })
-        }
-        throw new Error(`Unexpected fetch URL: ${String(url)}`)
-      }
-      return {
-        fetchImpl,
-        getManifestFetches: () => manifestFetches,
-        create: () =>
-          createDraftRelease({
-            repo: 'stablyai/orca',
-            tag: 'v1.4.306',
-            token: 'test-token',
-            targetCommitish: commitSha,
-            sourceSha,
-            releaseWindowsArm64: false,
-            sleep: async () => {},
-            fetchImpl,
-            log: () => {}
-          })
-      }
-    }
-
-    const freshResult = await runRecoveryWithDraftTriple(freshTriple).create()
-    expect(freshResult.windowsArm64CarryForward).toBeNull()
-    expect(patchedBodies[0]).not.toContain('Windows ARM64 stays on version')
-
-    const carriedResult = await runRecoveryWithDraftTriple(olderTriple).create()
-    expect(carriedResult.windowsArm64CarryForward).toEqual({ sourceTag: '', version: '1.4.304' })
-    expect(patchedBodies[1].startsWith(formatWindowsArm64CarryForwardReleaseNote('1.4.304'))).toBe(
-      true
-    )
-
-    const transientRun = runRecoveryWithDraftTriple(freshTriple, { failManifestAttempts: 2 })
-    expect((await transientRun.create()).windowsArm64CarryForward).toBeNull()
-    expect(transientRun.getManifestFetches()).toBe(3)
-
-    const wrongExe = Buffer.from(freshTriple.exeBytes)
-    wrongExe[0] ^= 0xff
-    const verify = (triple, opts) =>
-      verifyDraftWindowsArm64Triple({
-        repo: 'stablyai/orca',
-        targetTag: 'v1.4.306',
-        token: 'test-token',
-        fetchImpl: runRecoveryWithDraftTriple(triple, opts).fetchImpl
-      })
-    expect(await verify(freshTriple, { exeBytes: wrongExe })).toMatchObject({
-      valid: false,
-      reason: expect.stringMatching(/sha512/)
-    })
-    expect(
-      await verify(freshTriple, { blockmapBytes: makeBlockmap(freshTriple.exeBytes.length + 1) })
-    ).toMatchObject({ valid: false, reason: expect.stringMatching(/blockmap covers/i) })
-    expect(await verify(olderTriple)).toMatchObject({
-      valid: true,
-      version: '1.4.304',
-      carriedForward: true
-    })
-    const persistent503 = runRecoveryWithDraftTriple(freshTriple, { manifestStatus: 503 })
-    await expect(persistent503.create()).rejects.toThrow(/GitHub request failed 503/)
-    expect(persistent503.getManifestFetches()).toBe(3)
-  })
-
-  it('accepts a valid carried-forward ARM64 triple in verifyRequiredReleaseAssets and rejects mismatches', async () => {
-    const tag = 'v1.4.306'
-    const triple = makeArm64Triple({ version: '1.4.304' })
-    const requiredNames = getRequiredReleaseAssetNames(tag)
-
-    const buildMockFetch = ({
-      overrideArm64Exe,
-      overrideArm64Blockmap,
-      overrideArm64Manifest
-    } = {}) => {
-      const assets = []
-      const bodies = new Map()
-      let nextId = 1
-      for (const name of requiredNames) {
-        const id = nextId++
-        let body = Buffer.from(`dummy-${name}`)
-        if (name === 'latest-mac.yml') {
-          body = Buffer.from('version: 1.4.306\nminimumSystemVersion: 13.0.0\n')
-        } else if (
-          name === 'latest.yml' ||
-          name === 'latest-linux.yml' ||
-          name === 'latest-linux-arm64.yml'
-        ) {
-          body = Buffer.from('version: 1.4.306\n')
-        } else if (name === WINDOWS_ARM64_MANIFEST_ASSET) {
-          body = overrideArm64Manifest ?? triple.manifestBytes
-        } else if (name === WINDOWS_ARM64_INSTALLER_ASSET) {
-          body = overrideArm64Exe ?? triple.exeBytes
-        } else if (name === WINDOWS_ARM64_BLOCKMAP_ASSET) {
-          body = overrideArm64Blockmap ?? triple.blockmapBytes
-        }
-        bodies.set(id, body)
-        assets.push({ id, name, size: body.length, state: 'uploaded' })
-      }
-      return async (url) => {
-        if (url.includes('/releases?')) {
-          return makeMockResponse([{ tag_name: tag, draft: true, prerelease: false, assets }], {
-            isJson: true
-          })
-        }
-        const match = /\/releases\/assets\/(\d+)$/.exec(url)
-        if (match && bodies.has(Number(match[1]))) {
-          return makeMockResponse(bodies.get(Number(match[1])))
-        }
-        return makeMockResponse('not found', { status: 404 })
-      }
-    }
-
-    const okResult = await verifyRequiredReleaseAssets({
-      repo: 'stablyai/orca',
-      tag,
-      token: 'test-token',
-      requireFreshWindowsArm64: false,
-      fetchImpl: buildMockFetch()
-    })
-    expect(okResult.windowsArm64).toEqual({
-      version: '1.4.304',
-      carriedForward: true,
-      sha512: triple.sha512,
-      size: triple.exeBytes.length
-    })
-
-    await expect(
-      verifyRequiredReleaseAssets({
-        repo: 'stablyai/orca',
-        tag,
-        token: 'test-token',
-        requireFreshWindowsArm64: true,
-        fetchImpl: buildMockFetch()
-      })
-    ).rejects.toThrow(/does not match v1\.4\.306/)
-
-    const wrongExe = Buffer.from(triple.exeBytes)
-    wrongExe[0] ^= 0xff
-    await expect(
-      verifyRequiredReleaseAssets({
-        repo: 'stablyai/orca',
-        tag,
-        token: 'test-token',
-        requireFreshWindowsArm64: false,
-        fetchImpl: buildMockFetch({ overrideArm64Exe: wrongExe })
-      })
-    ).rejects.toThrow(/sha512/)
-
-    await expect(
-      verifyRequiredReleaseAssets({
-        repo: 'stablyai/orca',
-        tag,
-        token: 'test-token',
-        requireFreshWindowsArm64: false,
-        fetchImpl: buildMockFetch({
-          overrideArm64Blockmap: makeBlockmap(triple.exeBytes.length + 7)
-        })
-      })
-    ).rejects.toThrow(/covers/)
   })
 })

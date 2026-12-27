@@ -3,7 +3,7 @@ import { Text } from 'react-native'
 import { quietBotAnswerBlocks } from '../../../../../../src/shared/bot-quiet-result'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
-import { scaledType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { chatRowType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
@@ -34,7 +34,7 @@ export function MobileNativeChatAnswerProse({
     <>
       <MobileNativeChatPacedProse {...prose} blocks={answer.blocks} />
       {answer.nothingToReport ? (
-        <Text style={[styles.hostNotice, scaledType(13, fontScale)]}>
+        <Text style={[styles.hostNotice, chatRowType(fontScale)]}>
           {t('bots.chat.nothingToReport', 'Nothing to report')}
         </Text>
       ) : null}

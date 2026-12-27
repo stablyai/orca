@@ -1,5 +1,5 @@
 import { runRemoteBrowserNavigationCommand } from './remote-browser-page-navigation-command'
-import { clearRemoteBrowserPendingInitialOpen } from './remote-browser-initial-open'
+import { clearRemoteBrowserPendingInitialOpen } from '@/lib/browser/navigation/remote-browser-initial-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
 import { readRemoteBrowserPage } from './remote-browser-page-observation'
@@ -23,6 +23,7 @@ import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
+import { appStoreActions } from '@/store/actions'
 
 export function useRemoteBrowserPageNavigation({
   browserTab,
@@ -69,7 +70,7 @@ export function useRemoteBrowserPageNavigation({
   navigateToUrl: (url: string) => void
   submitAddressBar: () => void
 } {
-  const addBrowserHistoryEntry = useAppStore((state) => state.addBrowserHistoryEntry)
+  const addBrowserHistoryEntry = appStoreActions.addBrowserHistoryEntry
   const lastFiledHistoryRef = useRef<{ url: string; title: string } | null>(null)
   const navigationSequence = useRef(0)
 

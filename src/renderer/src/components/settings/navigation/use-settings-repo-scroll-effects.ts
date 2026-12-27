@@ -4,11 +4,8 @@ import {
 } from './watch-agents-settings-target'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
-import { useEffect, useRef, useState } from 'react'
-import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
-import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
+import { useEffect, useRef } from 'react'
+import { useSettingsRepoHooksInspection } from './use-settings-repo-hooks-inspection'
 import type { SettingsStoreModel } from '../page/use-settings-store-model'
 import type { SettingsInteractionController } from '../page/use-settings-interaction-controller'
 import type { SettingsNavigationModel } from './use-settings-navigation-model'
@@ -23,29 +20,6 @@ import {
   scheduleSettingsSubsectionScroll,
   scrollSubsectionIntoView
 } from './settings-navigation-foundations'
-
-// A stopped WSL distro's repo stays "checking"; re-ask soon, and whenever the window comes back.
-const UNREAD_HOOKS_RETRY_MS = 10_000
-
-function onceOnRetrySignal(retry: () => void): () => void {
-  let fired = false
-  const fire = (): void => {
-    if (!fired && document.visibilityState !== 'hidden') {
-      fired = true
-      dispose()
-      retry()
-    }
-  }
-  const timer = setTimeout(fire, UNREAD_HOOKS_RETRY_MS)
-  window.addEventListener('focus', fire)
-  document.addEventListener('visibilitychange', fire)
-  function dispose(): void {
-    clearTimeout(timer)
-    window.removeEventListener('focus', fire)
-    document.removeEventListener('visibilitychange', fire)
-  }
-  return dispose
-}
 
 export function useSettingsRepoScrollEffects(
   model: SettingsStoreModel,
@@ -76,94 +50,32 @@ export function useSettingsRepoScrollEffects(
     pendingFocusWatchRef,
     repoHooksRequestSeqRef
   } = interactions
-  const { visibleNavSections, visibleSectionIds } = navigation
+  const { activePageSectionIds, visibleNavSections, visibleSectionIds } = navigation
   const { neededRepos } = terminal
-  const [unreadHooksRetryTick, setUnreadHooksRetryTick] = useState(0)
-  // On a retry, only repos whose distro refused the last check are asked again.
-  const unreadHooksRef = useRef<ReadonlySet<string> | null>(null)
 
-  useEffect(() => {
-    const repoHostIdentitySet = new Set<string>(repos.map(getRepoHostIdentity))
-    setRepoHooksMap((previous) => {
-      const next = Object.fromEntries(
-        Object.entries(previous).filter(([identity]) => repoHostIdentitySet.has(identity))
-      ) as Record<string, { hasHooks: boolean; hooks: OrcaHooks | null; mayNeedUpdate: boolean }>
-      return Object.keys(next).length === Object.keys(previous).length ? previous : next
-    })
-  }, [repos, setRepoHooksMap])
+  useSettingsRepoHooksInspection({
+    repos,
+    neededRepos,
+    repoHooksRequestSeqRef,
+    setRepoHooksMap
+  })
 
-  useEffect(() => {
-    if (neededRepos.length === 0) {
-      return
-    }
-
-    let stale = false
-    let disposeRetry: (() => void) | null = null
-    const requestSeq = ++repoHooksRequestSeqRef.current
-    const liveRepoHostIdentities = new Set(repos.map(getRepoHostIdentity))
-    const retryOnly = unreadHooksRef.current
-    unreadHooksRef.current = null
-    const unread = new Set<string>()
-
-    void Promise.all(
-      neededRepos
-        .filter((repo) => !retryOnly || retryOnly.has(getRepoHostIdentity(repo)))
-        .map(async (repo) => {
-          const repoHostIdentity = getRepoHostIdentity(repo)
-          try {
-            const hostId = getRepoExecutionHostId(repo)
-            // Showing Settings is no act on the repo's WSL distro (E9).
-            const result = await checkRuntimeHooks(hostId, repo.id, { background: true })
-            if (stale || requestSeq !== repoHooksRequestSeqRef.current) {
-              return
-            }
-            // Unread is not "no orca.yaml": leave the pane checking rather than offer local-only commands.
-            if (result.unavailable) {
-              unread.add(repoHostIdentity)
-              return
-            }
-            setRepoHooksMap((previous) => {
-              if (!liveRepoHostIdentities.has(repoHostIdentity)) {
-                return previous
-              }
-              return { ...previous, [repoHostIdentity]: result }
-            })
-          } catch {
-            // Retain known hook settings through transient read failures.
-            if (stale || requestSeq !== repoHooksRequestSeqRef.current) {
-              return
-            }
-            setRepoHooksMap((previous) => {
-              if (!liveRepoHostIdentities.has(repoHostIdentity)) {
-                return previous
-              }
-              if (previous[repoHostIdentity]) {
-                return previous
-              }
-              return {
-                ...previous,
-                [repoHostIdentity]: { hasHooks: false, hooks: null, mayNeedUpdate: false }
-              }
-            })
-          }
-        })
-    ).then(() => {
-      if (!stale && unread.size > 0) {
-        disposeRetry = onceOnRetrySignal(() => {
-          unreadHooksRef.current = unread
-          setUnreadHooksRetryTick((tick) => tick + 1)
-        })
-      }
-    })
-
-    return () => {
-      stale = true
-      disposeRetry?.()
-    }
-  }, [neededRepos, repoHooksRequestSeqRef, repos, setRepoHooksMap, unreadHooksRetryTick])
-
+  const showingMcpDetail = activeSectionId === 'mcp-servers' && model.mcpServerSubPage != null
+  const previouslyShowingMcpDetail = useRef(false)
   const agentTargetDeadlineRef = useRef<{ id: string; expires: number } | null>(null)
   useEffect(() => {
+    // Back, deletion and a host change can all return to the list below Share Skills.
+    if (
+      previouslyShowingMcpDetail.current &&
+      !showingMcpDetail &&
+      activeSectionId === 'mcp-servers' &&
+      visibleSectionIds.has(activeSectionId) &&
+      !pendingNavSectionRef.current
+    ) {
+      pendingNavSectionRef.current = activeSectionId
+      pendingScrollTargetRef.current = activeSectionId
+    }
+    previouslyShowingMcpDetail.current = showingMcpDetail
     const scrollTargetId = pendingScrollTargetRef.current
     const pendingNavSectionId = pendingNavSectionRef.current
     const waitsForAgentsLayout = isAgentsPaneDeepLinkTarget(scrollTargetId, pendingNavSectionId)
@@ -208,7 +120,8 @@ export function useSettingsRepoScrollEffects(
       if (container) {
         container.scrollTo({ top: 0 })
       }
-      if (scrollTargetId !== pendingNavSectionId) {
+      const isSubsection = scrollTargetId !== pendingNavSectionId
+      if (isSubsection || activePageSectionIds.indexOf(pendingNavSectionId) > 0) {
         if (waitsForAgentsLayout) {
           pendingScrollTargetWatchRef.current = watchAgentsSettingsDeepLinkTarget({
             scrollTargetId,
@@ -240,14 +153,16 @@ export function useSettingsRepoScrollEffects(
           })
           return
         }
-        const revealTarget = getSettingsScrollTarget(scrollTargetId, container)
-        if (revealTarget) {
-          requestSettingsTargetReveal(revealTarget)
+        if (isSubsection) {
+          const revealTarget = getSettingsScrollTarget(scrollTargetId, container)
+          if (revealTarget) {
+            requestSettingsTargetReveal(revealTarget)
+          }
+          setHighlightedSettingsTarget({ id: scrollTargetId })
+          focusRevealedTarget(scrollTargetId)
         }
-        setHighlightedSettingsTarget({ id: scrollTargetId })
-        focusRevealedTarget(scrollTargetId)
         scheduleSettingsSubsectionScroll(pendingSubsectionScrollFrameRef, () =>
-          scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
+          scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current, 'if-needed')
         )
       }
       setActiveSectionId(pendingNavSectionId)
@@ -260,7 +175,9 @@ export function useSettingsRepoScrollEffects(
       setActiveSectionId(getFallbackVisibleSection(visibleNavSections)?.id ?? activeSectionId)
     }
   }, [
+    activePageSectionIds,
     activeSectionId,
+    showingMcpDetail,
     generalSubPage,
     setGeneralSubPage,
     setHighlightedSettingsTarget,
