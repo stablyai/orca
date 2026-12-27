@@ -18,7 +18,10 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
 import { AgentDashboardToolbar } from './AgentDashboardToolbar'
 import { AgentTerminalDialog } from '../terminal-preview/AgentTerminalDialog'
-import { EMPTY_DASHBOARD_FILTERS, type DashboardFilters } from './agent-board-filtering'
+import type { DashboardFilters } from '#shared/agent-status/presentation/dashboard-filters'
+import { availableDashboardFilters, EMPTY_DASHBOARD_FILTERS } from './agent-board-filtering'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import './agent-board-transitions.css'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
@@ -96,6 +99,10 @@ function KanbanColumn({
   )
 }
 
+function saveFilters(filters: DashboardFilters): void {
+  void appStoreActions.updateSettings({ agentDashboardFilters: filters })
+}
+
 type AgentKanbanBoardProps = {
   snapshot: DashboardSnapshot
   /** Fill the pop-out window or the in-window drawer’s host. */
@@ -132,7 +139,15 @@ export function AgentKanbanBoard({
   )
   const [query, setQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const [filters, setFilters] = useState<DashboardFilters>(EMPTY_DASHBOARD_FILTERS)
+  // Saved with the board settings, so both hosts and the next launch share them.
+  const savedFilters = useAppStoreKey(
+    'settings',
+    (settings) => settings?.agentDashboardFilters ?? EMPTY_DASHBOARD_FILTERS
+  )
+  const filters = useMemo(
+    () => availableDashboardFilters(savedFilters, snapshot.filterOptions),
+    [savedFilters, snapshot.filterOptions]
+  )
   const [projectBoard] = useState(createDashboardBoardProjection)
   const { lanes, visibleCards, hasRelativeTimestamps } = projectBoard(
     snapshot.cards,
@@ -276,7 +291,7 @@ export function AgentKanbanBoard({
           query={query}
           onQueryChange={setQuery}
           filters={filters}
-          onFiltersChange={setFilters}
+          onFiltersChange={saveFilters}
           searchInputRef={searchInputRef}
         />
         <div className="scrollbar-sleek flex min-h-0 flex-1 overflow-x-auto p-3">

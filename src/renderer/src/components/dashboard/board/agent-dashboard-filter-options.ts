@@ -5,7 +5,7 @@ import type {
   DashboardCard,
   DashboardFilterOption
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { DashboardReviewFilter } from './agent-board-filtering'
+import type { DashboardReviewFilter } from '#shared/agent-status/presentation/dashboard-filters'
 
 export type FilterOption = { id: string; label: string; count: number; color?: string }
 

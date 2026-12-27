@@ -1,7 +1,10 @@
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { DashboardFilters, DashboardReviewFilter } from './agent-board-filtering'
+import type {
+  DashboardFilters,
+  DashboardReviewFilter
+} from '#shared/agent-status/presentation/dashboard-filters'
 
 type FilterLabel = { id: string; label: string }
 

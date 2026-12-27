@@ -18,12 +18,11 @@ import type {
   DashboardCard,
   DashboardFilterOptions
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import {
-  activeDashboardFilterCount,
-  type DashboardFilters,
-  type DashboardReviewFilter,
-  toggleDashboardFilter
-} from './agent-board-filtering'
+import type {
+  DashboardFilters,
+  DashboardReviewFilter
+} from '#shared/agent-status/presentation/dashboard-filters'
+import { activeDashboardFilterCount, toggleDashboardFilter } from './agent-board-filtering'
 import {
   projectOptions,
   REVIEW_OPTIONS,
