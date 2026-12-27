@@ -1,6 +1,9 @@
 import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
-import { AccountCard } from '../account-card'
+import { AccountCard, AccountNameNote } from '../account-card'
+import { SignInStepsButton } from '../account-problem'
+import { systemDefaultLabel } from '../system-default-label'
+import { codexSystemDefaultProblem } from './codex-sign-in-again'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getCodexSystemDefaultSubtitle, joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -10,8 +13,27 @@ import {
   runSystemDefaultSelect,
   systemDefaultCandidates
 } from '../scope/system-default-lanes'
-import { systemDefaultLabel } from '../system-default-label'
 import type { AccountsPaneSectionModel } from '../accounts-pane-types'
+
+function systemDefaultIdentity(model: AccountsPaneSectionModel, t: Translate): string {
+  return joinAccountDetails([
+    'Codex',
+    systemDefaultLabel(t),
+    model.systemCodexIdentity?.email,
+    model.accountRuntime.label
+  ])
+}
+
+/** "Sign in again" for the machine's own login, on its row and on the closed provider's. */
+export function codexSystemDefaultSignIn(
+  model: AccountsPaneSectionModel,
+  t: Translate
+): React.JSX.Element | null {
+  const problem = codexSystemDefaultProblem(model, t)
+  return (
+    problem && <SignInStepsButton identity={systemDefaultIdentity(model, t)} problem={problem} />
+  )
+}
 
 export function renderCodexSystemDefaultButton(
   model: AccountsPaneSectionModel,
@@ -29,7 +51,6 @@ export function renderCodexSystemDefaultButton(
     runCodexAccountAction,
     systemCodexActive,
     systemCodexIdentity,
-    systemCodexMissingSignIn,
     systemCodexNeedsSignIn,
     visibleCodexAccounts
   } = model
@@ -39,7 +60,9 @@ export function renderCodexSystemDefaultButton(
     codexAccounts,
     isRemoteAccountScope
   )
-  const title = systemDefaultLabel(t)
+  const name = systemDefaultLabel(t)
+  const email = systemCodexIdentity?.authKind === 'oauth' ? systemCodexIdentity.email : null
+  const includesWsl = clearsHiddenWslLanes(systemDefaultLanes)
   const reading =
     systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key'
       ? null
@@ -52,53 +75,36 @@ export function renderCodexSystemDefaultButton(
   const automaticSwitchingOn = accountRuntime.runtime === 'host' && !!model.pausedAccounts
   return (
     <AccountCard
-      title={title}
-      label={joinAccountDetails(['Codex', title, systemCodexIdentity?.email, accountRuntime.label])}
+      title={email ?? name}
+      tags={email ? <AccountNameNote>{name}</AccountNameNote> : null}
+      label={systemDefaultIdentity(model, t)}
       selecting={codexAction === 'select:system'}
       info={reading && <AccountUsageDetails limits={reading} />}
       usage={
-        !systemCodexNeedsSignIn && systemCodexIdentity?.authKind !== 'api-key' ? (
+        systemCodexIdentity?.authKind === 'api-key' ? undefined : (
           <AccountUsageSummary limits={reading} provider="codex" />
-        ) : undefined
+        )
       }
       active={systemCodexActive && model.codexAccountsLoaded !== false}
-      attention={
-        systemCodexNeedsSignIn &&
-        t('auto.components.settings.AccountsPane.93c47b333a', 'Needs sign-in')
-      }
+      problem={codexSystemDefaultProblem(model, t)}
+      action={codexSystemDefaultSignIn(model, t)}
+      notes={[
+        automaticSwitchingOn
+          ? t(
+              'accounts.automaticSwitch.codexSystemDefaultNote',
+              'Automatic switching only moves to accounts saved in Orca.'
+            )
+          : null
+      ]}
       detail={
-        systemCodexNeedsSignIn ? (
-          systemCodexMissingSignIn ? (
-            t(
-              'auto.components.settings.AccountsPane.codexSystemDefaultNeedsSignIn',
-              'No Codex sign-in was found for {{value0}}.',
-              { value0: accountRuntimeSentenceLabel }
-            )
-          ) : (
-            t(
-              'auto.components.settings.AccountsPane.fd62f37c24',
-              'The Codex login on {{value0}} is out of date.',
-              { value0: accountRuntimeSentenceLabel }
-            )
-          )
-        ) : (
-          <>
-            {getCodexSystemDefaultSubtitle(
+        includesWsl || systemCodexIdentity?.authKind === 'api-key'
+          ? getCodexSystemDefaultSubtitle(
               systemCodexIdentity,
               accountRuntimeSentenceLabel,
               t,
-              clearsHiddenWslLanes(systemDefaultLanes)
-            )}
-            {automaticSwitchingOn && (
-              <div>
-                {t(
-                  'accounts.automaticSwitch.codexSystemDefaultNote',
-                  'Automatic switching only moves to accounts saved in Orca.'
-                )}
-              </div>
-            )}
-          </>
-        )
+              includesWsl
+            )
+          : undefined
       }
       onSelect={() =>
         void runSystemDefaultSelect(

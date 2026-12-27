@@ -140,3 +140,8 @@ export function formatLastSignedIn(
 export function joinAccountDetails(parts: readonly (string | null | undefined)[]): string {
   return parts.filter(Boolean).join(' · ')
 }
+
+/** The line under an account's address: who it belongs to and its plan. */
+export function accountDetailLine(parts: readonly (string | null | undefined)[]): string {
+  return parts.filter(Boolean).join(' | ')
+}

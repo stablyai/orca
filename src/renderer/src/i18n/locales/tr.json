@@ -10705,9 +10705,7 @@
           "973741a871": "Mevcut Gemini CLI oturumlarını kullanılabilir tutun. Gemini kimlik bilgileri Antigravity'de oturum açmanızı sağlamaz.",
           "0c64dc2a64": "Gemini CLI (eski)",
           "3d245ef7d9": "Codex, bu girişin güncel olmadığını bildirdi",
-          "589eba1eee": "Yeniden kimlik doğrulama gerekli",
           "b4c9450319": "Buraya bir hesap ekleyene kadar {{value0}}, varsayılan Codex oturumunu kullanır.",
-          "93c47b333a": "Giriş gerekli",
           "f2a265f8c7": "Sistem varsayılanı",
           "94d351af4a": "Yapay zekâ hesapları",
           "ef91cfa06b": "Codex",
@@ -10725,10 +10723,7 @@
           "0b4591ff93": "Claude ve Codex hesaplarını nerede görüntüleyip ekleyeceğinizi seçin.",
           "0c67a2a1aa": "WSL bu makinede kullanılamıyor.",
           "2cd197025c": "Hesapları {{value0}} veya WSL'de görüntüleyip ekleyin.",
-          "fd62f37c24": "{{value0}} üzerindeki Codex oturumu güncel değil.",
           "e4a28e8894": "Yeni oturumlar başlatmadan önce {{value0}} üzerinde Codex’te yeniden oturum açın.",
-          "75ca9b718e": "Codex, etkin hesabın yeni bir oturum açma gerektirdiğini bildirdi. Yeni Codex oturumları başlatmadan önce yeniden kimlik doğrulaması yapın.",
-          "e05d0ff737": "{{value0}} üzerindeki Claude oturumunu kullanın.",
           "8e6f0cb1d8": "MiniMax çerezi kaydedilmedi.",
           "8d61637a77": "MiniMax çerezi kaydedildi.",
           "b43e761fe5": "MiniMax çerezi güncellemesi başarısız oldu.",
@@ -28672,10 +28667,8 @@
       "nextLaunch": "{{value0}} → {{value1}}. Başlatacağınız bir sonraki Claude terminali bu hesabı kullanır. Çalışan Claude terminalleri mevcut hesaplarını korur.",
       "systemDefault": "Sistem varsayılanı",
       "unnamedAccount": "Claude hesabı",
-      "systemDefaultNamed": "Sistem varsayılanı: {{value0}}",
       "systemDefaultMissingSignIn": "{{value0}} için Claude girişi bulunamadı.",
       "systemDefaultExpiredSignIn": "{{value0}} için Claude girişinin yenilenmesi gerekiyor.",
-      "systemDefaultSignInHelp": "{{value0}} üzerinde yeni bir terminalde claude auth login komutunu çalıştırın, ardından kullanımı yenileyin.",
       "systemDefaultIsSaved": "Sistem varsayılanında, kayıtlı hesaplarınız arasında da bulunan {{value0}} ile oturum açılmış. Önceki bir Orca sürümü bu oturumu oraya kopyalamış olabilir. Bu sizin hesabınız değilse Sistem varsayılanı seçeneğini seçip claude /login komutunu çalıştırın.",
       "systemDefaultIsSavedDismiss": "Kapat",
       "signInRequired": "Bu hesabı kullanmak için yeniden oturum açın",
@@ -28753,14 +28746,15 @@
       "organizationSuffix": "Kuruluş ···{{suffix}}",
       "personalOrganization": "Kişisel",
       "signedInAsOther": "Bunun yerine {{value0}} olarak oturum açıldı. Bu hesabı kullanmak için yeniden oturum açın",
-      "signedInAsOtherInfo": "Dikkat gerekiyor · Bunun yerine {{value0}} olarak oturum açıldı",
-      "signedInAsOtherShort": "Bunun yerine {{value0}} olarak oturum açıldı"
+      "signedInAsOtherShort": "Bunun yerine {{value0}} olarak oturum açıldı",
+      "systemDefaultSignInSteps": "Bunu {{value0}} üzerinde yeni bir terminalde çalıştırın, ardından kullanımı yenileyin."
     },
     "codex": {
       "usageSignInLabel": "Oturum kapalı",
       "usageSignInMessage": "Kullanımı görmek için oturum açın.",
       "usageSignInSettingsMessage": "Oturum açmak için Ayarlar → Hesaplar bölümünü açın.",
-      "signInAgain": "Yeniden oturum aç"
+      "signInAgain": "Yeniden oturum aç",
+      "signInBeforeSessions": "Yeni Codex oturumları başlatmadan önce yeniden oturum açın."
     },
     "managedData": {
       "description": "Bu komutu Orca ana makinesinde çalıştırın. Seçiminiz orada doğrudan başlattığınız yeni ajanlar için geçerlidir. Doğrudan SSH aktarması ve Windows'ta barındırılan WSL başlatmaları kendi kimlik bilgilerini kullanır.",

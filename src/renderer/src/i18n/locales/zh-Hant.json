@@ -10702,9 +10702,7 @@
           "973741a871": "讓現有的 Gemini CLI 工作階段保持可用。Gemini 憑證不會讓你登入 Antigravity。",
           "0c64dc2a64": "Gemini CLI（舊版）",
           "3d245ef7d9": "Codex 報告此登入已過時",
-          "589eba1eee": "需要重新驗證",
           "b4c9450319": "在你於此新增帳戶前，{{value0}} 會使用預設的 Codex 登入資訊。",
-          "93c47b333a": "需要登入",
           "f2a265f8c7": "系統預設",
           "94d351af4a": "AI 帳戶",
           "ef91cfa06b": "Codex",
@@ -10722,10 +10720,7 @@
           "0b4591ff93": "選擇查看及新增 Claude 和 Codex 帳戶的位置。",
           "0c67a2a1aa": "WSL 在此電腦上不可用。",
           "2cd197025c": "在 {{value0}} 或 WSL 中查看及新增帳戶。",
-          "fd62f37c24": "{{value0}} 上的 Codex 登入資訊已過期。",
           "e4a28e8894": "開始新工作階段前，請先在 {{value0}} 上重新登入 Codex。",
-          "75ca9b718e": "Codex 報告目前使用的帳戶需要重新登入。請先重新進行身分驗證，再啟動新的 Codex 工作階段。",
-          "e05d0ff737": "使用 {{value0}} 上的 Claude 登入資訊。",
           "8e6f0cb1d8": "MiniMax Cookie 未儲存。",
           "8d61637a77": "MiniMax Cookie 已儲存。",
           "b43e761fe5": "MiniMax Cookie 更新失敗。",
@@ -28676,10 +28671,8 @@
       "nextLaunch": "{{value0}} → {{value1}}。你下次啟動的 Claude 終端機將使用它。正在執行的 Claude 終端機會保留其帳戶。",
       "systemDefault": "系統預設",
       "unnamedAccount": "Claude 帳戶",
-      "systemDefaultNamed": "系統預設：{{value0}}",
       "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登入資訊。",
       "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登入需要重新登入。",
-      "systemDefaultSignInHelp": "請在 {{value0}} 的新終端機中執行 claude auth login，然後重新整理用量。",
       "systemDefaultIsSaved": "系統預設已登入為 {{value0}}，它同時也是一個已儲存的帳戶。較早版本的 Orca 可能已將那個登入資訊複製到那裡。如果它不是你自己的登入資訊，請選擇系統預設並執行 claude /login。",
       "systemDefaultIsSavedDismiss": "關閉",
       "signInRequired": "請重新登入以使用此帳戶",
@@ -28757,14 +28750,15 @@
       "organizationSuffix": "組織 ···{{suffix}}",
       "personalOrganization": "個人",
       "signedInAsOther": "目前登入的是 {{value0}}。請重新登入以使用此帳戶",
-      "signedInAsOtherInfo": "需要注意 · 目前登入的是 {{value0}}",
-      "signedInAsOtherShort": "目前登入的是 {{value0}}"
+      "signedInAsOtherShort": "目前登入的是 {{value0}}",
+      "systemDefaultSignInSteps": "請在 {{value0}} 的新終端機中執行此指令，然後重新整理用量。"
     },
     "codex": {
       "usageSignInLabel": "已登出",
       "usageSignInMessage": "登入即可查看用量。",
       "usageSignInSettingsMessage": "開啟「設定 → 帳戶」進行登入。",
-      "signInAgain": "重新登入"
+      "signInAgain": "重新登入",
+      "signInBeforeSessions": "請先重新登入，再啟動新的 Codex 工作階段。"
     },
     "managedData": {
       "description": "在 Orca 主機上執行此命令。你的選擇適用於該主機上明確發起的新啟動。直接 SSH 轉送與 Windows 主機上的 WSL 啟動使用各自的憑證。",

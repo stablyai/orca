@@ -9527,9 +9527,7 @@
           "973741a871": "保留现有的 Gemini CLI 会话，以便继续使用。无法使用 Gemini 凭据登录 Antigravity。",
           "0c64dc2a64": "Gemini CLI（旧版）",
           "3d245ef7d9": "Codex 报告此登录已过时",
-          "589eba1eee": "需要重新授权",
           "b4c9450319": "在此添加账户前，{{value0}} 使用其默认 Codex 登录。",
-          "93c47b333a": "需要登录",
           "f2a265f8c7": "系统默认",
           "94d351af4a": "AI 账户",
           "ef91cfa06b": "Codex",
@@ -9547,10 +9545,7 @@
           "0b4591ff93": "选择查看和添加 Claude 与 Codex 账户的位置。",
           "0c67a2a1aa": "WSL 在此计算机上不可用",
           "2cd197025c": "在 {{value0}} 或 WSL 中查看和添加账户。",
-          "fd62f37c24": "{{value0}} 上的 Codex 登录信息已过期。",
           "e4a28e8894": "请先在 {{value0}} 上重新登录 Codex，再开始新会话。",
-          "75ca9b718e": "Codex 报告活动账户需要重新登录，在开始新的 Codex 会话之前重新对其进行身份验证",
-          "e05d0ff737": "使用 {{value0}} 上的 Claude 登录信息。",
           "8e6f0cb1d8": "MiniMax Cookie 未保存",
           "8d61637a77": "MiniMax Cookie 已保存",
           "b43e761fe5": "MiniMax Cookie 更新失败",
@@ -28429,10 +28424,8 @@
       "nextLaunch": "{{value0}} → {{value1}}。你下次启动的 Claude 终端将使用此账户。正在运行的 Claude 终端会保留其账户",
       "systemDefault": "系统默认",
       "unnamedAccount": "Claude 账户",
-      "systemDefaultNamed": "系统默认：{{value0}}",
       "systemDefaultMissingSignIn": "未找到 {{value0}} 的 Claude 登录信息。",
       "systemDefaultExpiredSignIn": "{{value0}} 的 Claude 登录需要重新登录。",
-      "systemDefaultSignInHelp": "请在 {{value0}} 上打开新终端运行 claude auth login，然后刷新用量",
       "systemDefaultIsSaved": "系统默认已登录为 {{value0}}，它同时也是一个已保存的账户，较早版本的 Orca 可能已将那个登录信息复制到那里，如果它不是你自己的登录信息，请选择系统默认并运行 claude /login",
       "systemDefaultIsSavedDismiss": "关闭",
       "signInRequired": "请重新登录以使用此账户",
@@ -28510,14 +28503,15 @@
       "organizationSuffix": "组织 ···{{suffix}}",
       "personalOrganization": "个人",
       "signedInAsOther": "当前登录的是 {{value0}}。请重新登录以使用此账户",
-      "signedInAsOtherInfo": "需要注意 · 当前登录的是 {{value0}}",
-      "signedInAsOtherShort": "当前登录的是 {{value0}}"
+      "signedInAsOtherShort": "当前登录的是 {{value0}}",
+      "systemDefaultSignInSteps": "请在 {{value0}} 上打开新终端运行此命令，然后刷新用量。"
     },
     "codex": {
       "usageSignInLabel": "已退出登录",
       "usageSignInMessage": "登录后即可查看使用量",
       "usageSignInSettingsMessage": "打开“设置 → 账户”登录",
-      "signInAgain": "重新登录"
+      "signInAgain": "重新登录",
+      "signInBeforeSessions": "请先重新登录，再开始新的 Codex 会话。"
     },
     "hostSignIn": {
       "continue": "继续",

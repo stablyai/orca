@@ -41,6 +41,7 @@ export function AccountProvider({
   action,
   refreshAction,
   headerAction,
+  signInAgain,
   signIn,
   finishingSignIn,
   children
@@ -59,6 +60,8 @@ export function AccountProvider({
   action?: ReactNode
   refreshAction?: ReactNode
   headerAction?: ReactNode
+  /** "Sign in again" for the account in use; the closed row shows it where usage would be. */
+  signInAgain?: ReactNode
   signIn?: ReactNode
   finishingSignIn?: ReactNode
   children: ReactNode
@@ -82,7 +85,7 @@ export function AccountProvider({
   const listed = !setup || directory.all || open
   const panelId = `${id}-details`
   const summary = usageOnly ? t('accounts.directory.usageOnly', 'Usage only') : current
-  const usage = !open && limits
+  const usage = !open && !signInAgain && limits
   const matchCount =
     query && matchedCount !== undefined && count !== undefined ? (
       <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground tabular-nums">
@@ -140,7 +143,11 @@ export function AccountProvider({
                 data-provider-actions
                 className={cn(
                   'absolute right-8 top-3 flex h-8 items-center gap-1 [&>span:empty]:hidden @max-[250px]/providers:right-5 @max-[250px]/providers:gap-0 @min-[596px]/providers:top-1/2 @min-[596px]/providers:-translate-y-1/2',
-                  usage && '@min-[596px]/providers:right-65'
+                  usage
+                    ? '@min-[596px]/providers:right-65'
+                    : !open && signInAgain
+                      ? '@min-[596px]/providers:right-13'
+                      : ''
                 )}
               >
                 <span className={PROVIDER_ROW_REVEAL_CLASS}>{refreshAction}</span>
@@ -155,6 +162,7 @@ export function AccountProvider({
                 >
                   {headerAction ?? directory.add(id)}
                 </span>
+                {!open && signInAgain}
               </div>
             </div>
             <Collapse id={panelId} open={open} keepMounted>

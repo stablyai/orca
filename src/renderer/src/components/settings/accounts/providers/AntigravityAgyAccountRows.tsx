@@ -127,9 +127,7 @@ export function AntigravityAgyAccountRows({
         key="adc"
         title={t('accounts.antigravity.adcTitle', 'gcloud credentials')}
         tags={
-          <AccountCardTag tone="runtime">
-            {t('accounts.antigravity.environment', 'Environment')}
-          </AccountCardTag>
+          <AccountCardTag>{t('accounts.antigravity.environment', 'Environment')}</AccountCardTag>
         }
         detail={
           <span className="min-w-0">
@@ -159,9 +157,8 @@ export function AntigravityAgyAccountRows({
       <AccountCard
         key="error"
         title={t('accounts.antigravity.loadFailed', "Couldn't load agy accounts")}
-        attention
         detail={<ActionError message={error.message} />}
-        actions={
+        action={
           <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => run('List')}>
             <RefreshCw />
             {t('accounts.antigravity.retry', 'Retry')}
@@ -204,7 +201,7 @@ export function AntigravityAgyAccountRows({
             {changed ? changedNote : null}
           </DetailLines>
         }
-        actions={
+        action={
           signIn ? (
             <Button size="xs" disabled={signIn.signInDisabled} onClick={signIn.start}>
               {t('accounts.antigravity.signInGoogle', 'Sign in with Google')}
@@ -236,7 +233,7 @@ export function AntigravityAgyAccountRows({
             : t('accounts.antigravity.currentLogin', 'Current agy login'))
         }
         active={!adc && !expired}
-        attention={expired ? expiredTag : undefined}
+        tags={expired ? <AccountCardTag>{expiredTag}</AccountCardTag> : undefined}
         detail={
           currentError ??
           (expiredAt !== undefined ? (
@@ -263,7 +260,7 @@ export function AntigravityAgyAccountRows({
             </span>
           ))
         }
-        actions={
+        action={
           expired ? (
             <>
               {identityKnown ? saveCurrent : null}

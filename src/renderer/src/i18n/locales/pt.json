@@ -7564,9 +7564,7 @@
           "973741a871": "Mantenha as sessões existentes da Gemini CLI disponíveis. As credenciais do Gemini não permitem entrar no Antigravity.",
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
-          "589eba1eee": "Precisa reautenticar",
           "b4c9450319": "{{value0}} usa seu login padrão do Codex até você adicionar uma conta aqui.",
-          "93c47b333a": "Precisa entrar",
           "f2a265f8c7": "Padrão do sistema",
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
@@ -7584,10 +7582,7 @@
           "0b4591ff93": "Escolha onde ver e adicionar contas do Claude e do Codex.",
           "0c67a2a1aa": "O WSL não está disponível nesta máquina.",
           "2cd197025c": "Veja e adicione contas em {{value0}} ou no WSL.",
-          "fd62f37c24": "O login do Codex em {{value0}} está desatualizado.",
           "e4a28e8894": "Faça login novamente no Codex em {{value0}} antes de iniciar novas sessões.",
-          "75ca9b718e": "O Codex informou que a conta ativa precisa de um novo login. Reautentique-a antes de iniciar novas sessões do Codex.",
-          "e05d0ff737": "Usar o login do Claude em {{value0}}.",
           "8e6f0cb1d8": "O cookie do MiniMax não foi salvo.",
           "8d61637a77": "Cookie do MiniMax salvo.",
           "b43e761fe5": "Falha ao atualizar o cookie do MiniMax.",
@@ -29209,11 +29204,9 @@
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
-      "systemDefaultSignInHelp": "Execute claude auth login em um novo terminal em {{value0}} e atualize o uso.",
       "nextLaunch": "{{value0}} → {{value1}}. O próximo terminal do Claude que você iniciar usará essa conta. Os terminais do Claude em execução mantêm suas contas.",
       "systemDefault": "Padrão do sistema",
       "unnamedAccount": "Conta do Claude",
-      "systemDefaultNamed": "Padrão do sistema: {{value0}}",
       "systemDefaultMissingSignIn": "Nenhum login do Claude foi encontrado para {{value0}}.",
       "systemDefaultExpiredSignIn": "O login do Claude para {{value0}} precisa de um novo login.",
       "systemDefaultIsSaved": "O Padrão do sistema está conectado como {{value0}}, que também é uma conta salva. Uma versão anterior do Orca pode ter copiado esse login para lá. Se não for seu próprio login, selecione Padrão do sistema e execute claude /login.",
@@ -29296,14 +29289,15 @@
       "organizationSuffix": "Organização ···{{suffix}}",
       "personalOrganization": "Pessoal",
       "signedInAsOther": "Conectado como {{value0}} em vez desta conta. Entre novamente para usar esta conta",
-      "signedInAsOtherInfo": "Atenção necessária · Conectado como {{value0}} em vez desta conta",
-      "signedInAsOtherShort": "Conectado como {{value0}} em vez desta conta"
+      "signedInAsOtherShort": "Conectado como {{value0}} em vez desta conta",
+      "systemDefaultSignInSteps": "Execute isto em um novo terminal em {{value0}} e depois atualize o uso."
     },
     "codex": {
       "usageSignInLabel": "Desconectado",
       "usageSignInMessage": "Entre para ver o uso.",
       "usageSignInSettingsMessage": "Abra Configurações → Contas para entrar.",
-      "signInAgain": "Entrar novamente"
+      "signInAgain": "Entrar novamente",
+      "signInBeforeSessions": "Entre novamente antes de iniciar novas sessões do Codex."
     },
     "managedData": {
       "description": "Execute este comando no host do Orca. Sua escolha vale para novas inicializações explícitas nele. Relay SSH direto e inicializações no WSL hospedado no Windows usam suas próprias credenciais.",

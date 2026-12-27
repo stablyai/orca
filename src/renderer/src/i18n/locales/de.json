@@ -10702,9 +10702,7 @@
           "973741a871": "Vorhandene Gemini CLI-Sitzungen weiterhin verfügbar halten. Gemini-Anmeldedaten ermöglichen keine Anmeldung bei Antigravity.",
           "0c64dc2a64": "Gemini CLI (veraltet)",
           "3d245ef7d9": "Codex meldet, dass diese Anmeldung nicht mehr aktuell ist",
-          "589eba1eee": "Erneute Authentifizierung nötig",
           "b4c9450319": "Für {{value0}} gilt die standardmäßige Codex-Anmeldung, bis du hier ein Konto hinzufügst.",
-          "93c47b333a": "Anmeldung erforderlich",
           "f2a265f8c7": "Systemstandard",
           "94d351af4a": "KI-Konten",
           "ef91cfa06b": "Codex",
@@ -10722,10 +10720,7 @@
           "0b4591ff93": "Wähle, wo du Claude- und Codex-Konten anzeigen und hinzufügen möchtest.",
           "0c67a2a1aa": "WSL ist auf diesem Computer nicht verfügbar.",
           "2cd197025c": "Konten in {{value0}} oder WSL anzeigen und hinzufügen.",
-          "fd62f37c24": "Die Codex-Anmeldung für {{value0}} ist veraltet.",
           "e4a28e8894": "Bevor du neue Sitzungen für {{value0}} startest, melde dich dort erneut bei Codex an.",
-          "75ca9b718e": "Codex meldet, dass für das aktive Konto eine erneute Anmeldung erforderlich ist. Vor dem Start neuer Codex-Sitzungen erneut authentifizieren.",
-          "e05d0ff737": "Die Claude-Anmeldung für {{value0}} verwenden.",
           "8e6f0cb1d8": "MiniMax-Cookie wurde nicht gespeichert.",
           "8d61637a77": "MiniMax-Cookie gespeichert.",
           "b43e761fe5": "MiniMax-Cookie konnte nicht aktualisiert werden.",
@@ -28676,10 +28671,8 @@
       "nextLaunch": "{{value0}} → {{value1}}. Das nächste Claude-Terminal, das du startest, verwendet dieses Konto. Laufende Claude-Terminals behalten ihr Konto.",
       "systemDefault": "Systemstandard",
       "unnamedAccount": "Claude-Konto",
-      "systemDefaultNamed": "Systemstandard: {{value0}}",
       "systemDefaultMissingSignIn": "Keine Claude-Anmeldung für {{value0}} gefunden.",
       "systemDefaultExpiredSignIn": "Die Claude-Anmeldung für {{value0}} erfordert eine erneute Anmeldung.",
-      "systemDefaultSignInHelp": "In einem neuen Terminal für {{value0}} claude auth login ausführen und dann die Nutzung aktualisieren.",
       "systemDefaultIsSaved": "Der Systemstandard ist als {{value0}} angemeldet; dieses Konto ist auch gespeichert. Eine frühere Orca-Version hat diese Anmeldung möglicherweise dorthin kopiert. Falls dies nicht die eigene Anmeldung ist, „Systemstandard“ auswählen und claude /login ausführen.",
       "systemDefaultIsSavedDismiss": "Ausblenden",
       "signInRequired": "Erneute Anmeldung erforderlich, um dieses Konto zu verwenden",
@@ -28757,14 +28750,15 @@
       "organizationSuffix": "Organisation ···{{suffix}}",
       "personalOrganization": "Persönlich",
       "signedInAsOther": "Stattdessen als {{value0}} angemeldet. Melde dich erneut an, um dieses Konto zu verwenden",
-      "signedInAsOtherInfo": "Handlungsbedarf · Stattdessen als {{value0}} angemeldet",
-      "signedInAsOtherShort": "Stattdessen als {{value0}} angemeldet"
+      "signedInAsOtherShort": "Stattdessen als {{value0}} angemeldet",
+      "systemDefaultSignInSteps": "Führe dies in einem neuen Terminal auf {{value0}} aus und aktualisiere dann die Nutzung."
     },
     "codex": {
       "usageSignInLabel": "Abgemeldet",
       "usageSignInMessage": "Anmelden, um die Nutzung zu sehen.",
       "usageSignInSettingsMessage": "Zum Anmelden Einstellungen → Konten bei KI-Anbietern öffnen.",
-      "signInAgain": "Erneut anmelden"
+      "signInAgain": "Erneut anmelden",
+      "signInBeforeSessions": "Melde dich erneut an, bevor du neue Codex-Sitzungen startest."
     },
     "managedData": {
       "description": "Diesen Befehl auf dem Orca-Host ausführen. Deine Auswahl gilt dort für neue explizite Starts. Direkte SSH-Weiterleitungen und WSL-Starts auf Windows-Hosts verwenden eigene Anmeldedaten.",

@@ -10416,9 +10416,7 @@
           "973741a871": "Conserver les sessions Gemini CLI existantes disponibles. Les identifiants Gemini ne vous connectent pas à Antigravity.",
           "0c64dc2a64": "Gemini CLI (hérité)",
           "3d245ef7d9": "Codex signale que cette connexion est périmée",
-          "589eba1eee": "Réauthentification requise",
           "b4c9450319": "{{value0}} utilise sa connexion Codex par défaut jusqu’à l’ajout d’un compte ici.",
-          "93c47b333a": "Connexion requise",
           "f2a265f8c7": "Valeur par défaut du système",
           "94d351af4a": "Comptes IA",
           "ef91cfa06b": "Codex",
@@ -10436,10 +10434,7 @@
           "0b4591ff93": "Choisissez où consulter et ajouter des comptes Claude et Codex.",
           "0c67a2a1aa": "WSL n'est pas disponible sur cette machine.",
           "2cd197025c": "Consultez et ajoutez des comptes dans {{value0}} ou WSL.",
-          "fd62f37c24": "La connexion Codex sur {{value0}} est expirée.",
           "e4a28e8894": "Reconnectez-vous à Codex sur {{value0}} avant de démarrer de nouvelles sessions.",
-          "75ca9b718e": "Codex signale que le compte actif doit être reconnecté. Réauthentifiez-le avant de démarrer de nouvelles sessions Codex.",
-          "e05d0ff737": "Utiliser la connexion Claude sur {{value0}}.",
           "8e6f0cb1d8": "Le cookie MiniMax n'a pas été enregistré.",
           "8d61637a77": "Cookie MiniMax enregistré.",
           "b43e761fe5": "Échec de la mise à jour du cookie MiniMax.",
@@ -28950,10 +28945,8 @@
       "nextLaunch": "{{value0}} → {{value1}}. Le prochain terminal Claude que vous démarrez utilisera ce compte. Les terminaux Claude en cours conservent leur compte.",
       "systemDefault": "Valeur par défaut du système",
       "unnamedAccount": "Compte Claude",
-      "systemDefaultNamed": "Système par défaut : {{value0}}",
       "systemDefaultMissingSignIn": "Aucune connexion Claude trouvée pour {{value0}}.",
       "systemDefaultExpiredSignIn": "La connexion Claude pour {{value0}} nécessite une nouvelle connexion.",
-      "systemDefaultSignInHelp": "Exécutez claude auth login dans un nouveau terminal sur {{value0}}, puis actualisez l'utilisation.",
       "systemDefaultIsSaved": "Système par défaut est connecté en tant que {{value0}}, qui est aussi un compte enregistré. Une version antérieure d'Orca a peut-être copié cette connexion à cet endroit. S'il ne s'agit pas de votre propre connexion, sélectionnez Système par défaut et exécutez claude /login.",
       "systemDefaultIsSavedDismiss": "Ignorer",
       "signInRequired": "Reconnectez-vous pour utiliser ce compte",
@@ -29034,14 +29027,15 @@
       "organizationSuffix": "Organisation ···{{suffix}}",
       "personalOrganization": "Personnelle",
       "signedInAsOther": "Connecté en tant que {{value0}} à la place. Reconnectez-vous pour utiliser ce compte",
-      "signedInAsOtherInfo": "Attention requise · Connecté en tant que {{value0}} à la place",
-      "signedInAsOtherShort": "Connecté en tant que {{value0}} à la place"
+      "signedInAsOtherShort": "Connecté en tant que {{value0}} à la place",
+      "systemDefaultSignInSteps": "Exécutez ceci dans un nouveau terminal sur {{value0}}, puis actualisez l’utilisation."
     },
     "codex": {
       "usageSignInLabel": "Déconnecté",
       "usageSignInMessage": "Connectez-vous pour voir l’utilisation.",
       "usageSignInSettingsMessage": "Ouvrez Paramètres → Comptes pour vous connecter.",
-      "signInAgain": "Se reconnecter"
+      "signInAgain": "Se reconnecter",
+      "signInBeforeSessions": "Reconnectez-vous avant de démarrer de nouvelles sessions Codex."
     },
     "hostSignIn": {
       "continue": "Continuer",

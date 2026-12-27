@@ -239,7 +239,7 @@ export function ManagedDataAccountsSection({
               onSelect={() => void mutate('select', account.id)}
               selecting={selecting === account.id}
               selectDisabled={busy || isActive}
-              actions={
+              menu={
                 <AccountRowMoreMenu
                   accountLabel={label}
                   t={t}
