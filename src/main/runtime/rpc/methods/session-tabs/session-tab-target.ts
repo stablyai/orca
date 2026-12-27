@@ -1,6 +1,6 @@
 // The one owner/target resolution for session.tabs.* and markdown.* RPC methods.
-import { isPersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isPersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   callerTabPerson,
   isTeammateTabList,

@@ -1,7 +1,7 @@
 import {
   HOST_ACCOUNT_SIGN_IN_SETTLED_PHASES,
   type HostAccountSignInPhase
-} from '../../shared/agent-accounts/host-account-sign-in-types'
+} from '#shared/agent-accounts/host-account-sign-in-types'
 
 export type SignInFlowStop = 'cancelled' | 'silent' | 'noPrompt'
 

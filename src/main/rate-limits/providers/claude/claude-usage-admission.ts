@@ -1,7 +1,7 @@
 import type {
   ClaudeResetGrantsState as GrantRaw,
   ProviderRateLimits as Base
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeOAuthCredentialReadResult as Cred } from './claude-oauth-credentials'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import * as H from './claude-usage-holds'

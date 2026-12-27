@@ -1,9 +1,9 @@
 import {
   RELAY_HOST_CLOSE_REASON,
   type RelayHostCloseReason
-} from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
-import * as RelayStatus from '../../../../shared/remote-runtime/relay/mobile-relay-status'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/remote-runtime/relay/relay-host-close-reason'
+import * as RelayStatus from '#shared/remote-runtime/relay/mobile-relay-status'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RelayAccessTokenRefresh } from '../session-lifecycle/relay-session-broker-contract'
 
 import { recordRelayHistory } from '../../../observability/relay-history'
