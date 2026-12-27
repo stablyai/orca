@@ -22,6 +22,7 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   terminalTitle: string
   parentPermission?: CoordinatorChatPermission
+  params: { env?: Readonly<Record<string, string>> }
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
 }
@@ -72,6 +73,7 @@ export function workerSurfaceFactory(
         worktreeId,
         agent,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
+        ...(args.params.env ? { launchEnv: args.params.env } : {}),
         ...(startupPrompt ? { startupPrompt } : {}),
         ...(onStartupPromptCarry ? { onStartupPromptCarry } : {}),
         title: args.terminalTitle,

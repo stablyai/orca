@@ -121,6 +121,16 @@ describe('orchestration mutation recovery', () => {
         'status'
       ],
       'equals-dispatch-secret'
+    ],
+    [
+      'worker env split',
+      ['orca', 'orchestration', 'worker-start', '--env', 'API_KEY=split-env-secret'],
+      'split-env-secret'
+    ],
+    [
+      'worker env equals',
+      ['orca', 'orchestration', 'worker-start', '--env=API_KEY=equals-env-secret'],
+      'equals-env-secret'
     ]
   ])('blocks recovery and removes %s credentials', (_name, originalCommand, secret) => {
     const result = orchestrationMutationRecoveryError(

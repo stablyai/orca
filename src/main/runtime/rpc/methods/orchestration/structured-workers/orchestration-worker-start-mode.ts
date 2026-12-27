@@ -10,6 +10,7 @@ import {
   type AgentLaunchModeVocabulary
 } from '../../../../../agent-launch/agent-launch-mode'
 
+import { chatPreferenceOf, downgraded } from '../../../../../agent-launch/agent-launch-mode-wording'
 import type { AgentLaunchModeReceipt } from '../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -34,6 +35,7 @@ type WorkerStartModePlacement = {
   worktree?: string
   model?: string
   effort?: string
+  env?: Readonly<Record<string, string>>
 }
 
 export function decideWorkerStartMode(args: {
@@ -42,12 +44,21 @@ export function decideWorkerStartMode(args: {
   /** The caller's lineage starts its workers as chats, whatever the settings say. */
   chatLineage?: boolean
 }): WorkerStartModeReceipt {
-  return decideAgentLaunchMode({
+  const mode = decideAgentLaunchMode({
     placement: args.params,
     settings: args.settings,
     chatLineage: args.chatLineage,
     vocabulary: WORKER_START_VOCABULARY
   })
+  // A chat's process is shared and restarted by the host, with nowhere to keep one launch's variables.
+  return args.params.env && mode.mode === 'structured'
+    ? downgraded(
+        'tui_launch_command',
+        WORKER_START_VOCABULARY,
+        chatPreferenceOf(mode),
+        '--env sets variables only for a terminal agent'
+      )
+    : mode
 }
 
 export async function resolveWorkerStartModeOnHost(

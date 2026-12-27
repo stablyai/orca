@@ -14,7 +14,9 @@ import {
 import type { AgentLaunchPreferences } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 
+import { withChatPermissionInTerminal } from './worker-launch-permission'
 import { chatWorkerMode } from '../../../chat-assignee-admission'
+import type { CoordinatorChatPermission } from '../worker-chat-permission'
 import { lineageModeForResolvedAgent } from '../worker-chat-lineage'
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaSessionId } from '../../../../../../../../shared/agent-session/identity/orca-session-address'
@@ -31,6 +33,7 @@ export async function preflightWorkerLaunchMode(
     params: WorkerStartInput
     resolvedWorktree?: { id: string; repoId: string }
     creationTarget?: { repoSelector: string }
+    parentPermission: CoordinatorChatPermission | undefined
     chat: OrcaSessionId | null
     reopensTerminal?: true
     resolvedLaunch: {
@@ -61,7 +64,17 @@ export async function preflightWorkerLaunchMode(
     args.resolvedLaunch.launch,
     args.resolvedLaunch.warning
   )
-  return { mode, launch: settled.launch, warning: joinWorkerStartWarnings(settled.warning) }
+  // A reopened terminal resumes with the permission it was launched with.
+  const launch = args.reopensTerminal
+    ? settled.launch
+    : withChatPermissionInTerminal(settled.launch, {
+        mode,
+        env: args.params.env,
+        agent: args.agent,
+        parentPermission: args.parentPermission,
+        readSettings: () => args.runtime.requireStore().getSettings()
+      })
+  return { mode, launch, warning: joinWorkerStartWarnings(settled.warning) }
 }
 
 /** A paired server's not-installed refusal, naming the server as this Orca calls it. */
