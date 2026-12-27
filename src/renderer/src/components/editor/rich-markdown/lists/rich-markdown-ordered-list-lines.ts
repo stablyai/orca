@@ -6,7 +6,15 @@ export const listThematicBreak = /^(?:(?:-[ \t]*){3,}|(?:_[ \t]*){3,}|(?:\*[ \t]
 const heading = /^#{1,6}(?:\s|$)/
 const bulletItem = /^[-+*]\s+/
 const blockMath = /^\$\$/
-const paragraphInterrupters = [heading, bulletItem, listCodeFence, blockMath, listThematicBreak]
+const blockquote = /^>/
+const paragraphInterrupters = [
+  heading,
+  bulletItem,
+  blockquote,
+  listCodeFence,
+  blockMath,
+  listThematicBreak
+]
 
 const orderedListMarker = new RegExp(`^(\\s*)(${ORDERED_LIST_MARKER_PATTERN})[.)]`)
 const lineTerminator = /[\n\r\u2028\u2029]/
