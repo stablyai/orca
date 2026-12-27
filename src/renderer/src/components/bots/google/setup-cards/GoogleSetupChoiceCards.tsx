@@ -255,7 +255,7 @@ export function GoogleSetupServicesCard({
           {t('bots.googleSetup.services.title', 'Which Google services should I use?')}
         </div>
         <fieldset disabled={locked || busy} className="mt-2 disabled:opacity-60">
-          <GoogleServicePicker value={shown} onChange={setPicked} />
+          <GoogleServicePicker target={botTarget(bot)} value={shown} onChange={setPicked} />
         </fieldset>
         <p className="mt-2 text-2xs text-muted-foreground">
           {t(

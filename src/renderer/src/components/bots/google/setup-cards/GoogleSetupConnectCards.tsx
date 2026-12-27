@@ -299,6 +299,7 @@ export function GoogleSetupConnectedCard({
       </div>
       {account ? (
         <GoogleAddServiceDialog
+          target={botTarget(bot)}
           open={adding}
           onOpenChange={setAdding}
           have={googleAccountChoices(account)}

@@ -15,6 +15,8 @@ import {
   type GoogleServiceChoice
 } from '../../../../../shared/google/google-scopes'
 import { googleChoiceDescription, googleChoiceLabel } from './google-copy'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { useReadOnlyGmailAvailable } from './google-readonly-support'
 
 // Google's own product icons, in their brand colors.
 const LOGOS: Record<GoogleServiceChoice, readonly string[]> = {
@@ -75,11 +77,13 @@ function ChoiceLogos({
 function Choice({
   choice,
   checked,
+  showDescription,
   onChange,
   ringClassName
 }: {
   choice: GoogleServiceChoice
   checked: boolean
+  showDescription: boolean
   onChange: (checked: boolean) => void
   ringClassName?: string
 }): React.JSX.Element {
@@ -92,7 +96,7 @@ function Choice({
       <ChoiceLogos choice={choice} ringClassName={ringClassName} />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-medium">{googleChoiceLabel(choice)}</span>
-        {choice !== 'gmail' ? (
+        {showDescription ? (
           <span className="text-xs text-muted-foreground">{googleChoiceDescription(choice)}</span>
         ) : null}
       </span>
@@ -153,16 +157,19 @@ function GmailAccess({
 
 /** Gmail, Calendar, Drive/Docs/Sheets. Name lookup comes with any of them, so it has no box. */
 export function GoogleServicePicker({
+  target,
   value,
   onChange,
   offered = GOOGLE_DEFAULT_CHOICES,
   ringClassName
 }: {
+  target: RuntimeClientTarget
   value: readonly GoogleServiceChoice[]
   onChange: (next: GoogleServiceChoice[]) => void
   offered?: readonly GoogleServiceChoice[]
   ringClassName?: string
 }): React.JSX.Element {
+  const readOnlyAvailable = useReadOnlyGmailAvailable(target)
   return (
     <div className="-mx-2 space-y-1">
       {offered.map((choice) => {
@@ -174,8 +181,9 @@ export function GoogleServicePicker({
         return (
           <React.Fragment key={choice}>
             <Choice
-              choice={gmail ? 'gmail' : choice}
+              choice={gmail && !readOnlyAvailable ? gmailChoice : choice}
               checked={checked}
+              showDescription={!gmail || !readOnlyAvailable}
               ringClassName={ringClassName}
               onChange={(next) =>
                 onChange(
@@ -189,7 +197,7 @@ export function GoogleServicePicker({
                 )
               }
             />
-            {gmail && checked ? (
+            {gmail && checked && readOnlyAvailable ? (
               <GmailAccess
                 value={gmailChoice}
                 onChange={(next) =>

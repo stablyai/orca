@@ -11,6 +11,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { openGoogleLoopback } from './google-loopback-relay'
+import { requireReadOnlyGmailHost } from './google-readonly-support'
 import type { GoogleClientView } from '../../../../../shared/google/google-client-config'
 import {
   GOOGLE_CONNECT_RUNTIME_CAPABILITY,
@@ -290,6 +291,9 @@ export async function connectGoogle(
   const loopback = await openGoogleLoopback(target)
   run.loopback = loopback
   try {
+    if (request.services.includes('gmail-readonly')) {
+      await requireReadOnlyGmailHost(target)
+    }
     if (run.cancelled) {
       throw new Error(googleSignInRunError('cancelled'))
     }

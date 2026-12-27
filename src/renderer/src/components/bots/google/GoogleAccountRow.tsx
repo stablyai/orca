@@ -237,6 +237,7 @@ export function GoogleAccountRow({
       </div>
       {signIn ? (
         <GoogleAddServiceDialog
+          target={target}
           open={adding}
           onOpenChange={setAdding}
           have={choices}

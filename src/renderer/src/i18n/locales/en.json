@@ -33025,6 +33025,7 @@
       "title": "Google",
       "description": "Let your bots use Gmail, Calendar and Drive as you. Your Google sign-in stays on {{host}}.",
       "updateServer": "Update this server to connect Google.",
+      "readOnlyUnavailable": "This server hasn’t confirmed support for read-only Gmail. Check the connection or update Orca.",
       "retry": "Try again",
       "onFor": "On for {{bots}}.",
       "turnOnForBot": "Turn Google on for a bot from the bot’s Connectors.",

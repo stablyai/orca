@@ -116,7 +116,12 @@ function ConnectPanel({ target }: { target: RuntimeClientTarget }): React.JSX.El
       <p className="text-sm font-medium">
         {t('bots.google.appAdded', 'Your team’s Google app is added')}
       </p>
-      <GoogleServicePicker value={choices} onChange={setChoices} ringClassName="ring-background" />
+      <GoogleServicePicker
+        target={target}
+        value={choices}
+        onChange={setChoices}
+        ringClassName="ring-background"
+      />
       {signIn.state.kind === 'waiting' ? (
         <GoogleSignInWaiting
           state={signIn.state}
