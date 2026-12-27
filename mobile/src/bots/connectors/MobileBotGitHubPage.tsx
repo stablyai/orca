@@ -242,8 +242,7 @@ export function MobileBotGitHubPage(props: {
   }
 
   const ready = account !== null && (state?.installations.length ?? 0) > 0
-  /** `reconnect`: a wrong user is fixed by signing in again as the right one, as the desktop's Reconnect. */
-  const unlink = (userId: string, reconnect: boolean) => {
+  const unlink = (userId: string) => {
     const client = props.client
     if (!client) {
       return
@@ -251,13 +250,7 @@ export function MobileBotGitHubPage(props: {
     void slackCall(
       () => gitHubUnlink.request(client, { userId }, { failWhenDisconnected: true }),
       gitHubUnlink.interpret
-    ).then((result) => {
-      // The sign-in opens before the refresh, which may drop this org's page.
-      if (result.ok && reconnect) {
-        props.onSetUp(true)
-      }
-      return report(result)
-    })
+    ).then(report)
   }
   // A cloud that links several logins lists them, and signs in again to add or refresh them.
   const signsIn = ready && state?.accounts !== undefined
@@ -296,13 +289,13 @@ export function MobileBotGitHubPage(props: {
           label: t('bots.github.account.reconnect', 'Reconnect'),
           icon: LogIn,
           disabled: !props.online,
-          onPress: () => unlink(account.userId, true)
+          onPress: () => props.onSetUp(true)
         },
         {
           label: t('bots.github.account.unlink', 'Unlink GitHub account'),
           icon: Unlink,
           disabled: !props.online,
-          onPress: () => unlink(account.userId, false)
+          onPress: () => unlink(account.userId)
         }
       ]
     : []
