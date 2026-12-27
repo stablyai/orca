@@ -16,7 +16,7 @@ import { wslMoveRepoBackoff } from '../../persistence/moving-wsl-projects/orches
 import { isOrcadFencedAutomation } from '../ownership/orcad-fenced-automation'
 import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { wslBridgeOfflineSubjectOfStartFolder } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
@@ -67,6 +67,10 @@ export async function describeStoppedWslDistroRefusal(
   if (!runsOnThisComputer(target)) {
     return null
   }
+  const offline = describeOfflineWslRefusal(target)
+  if (offline) {
+    return offline
+  }
   let wslDistro: string | undefined
   try {
     // A bot target has no project runtime; its folder path alone names a UNC distro.
@@ -106,7 +110,9 @@ function runsOnThisComputer(target: Extract<AutomationRunTargetResult, { ok: tru
 export function describeOfflineWslRefusal(
   target: Extract<AutomationRunTargetResult, { ok: true }>
 ): AutomationRunFailure | null {
-  const offline = runsOnThisComputer(target) ? wslBridgeOfflineSubjectOfPath(target.cwd) : null
+  const offline = runsOnThisComputer(target)
+    ? wslBridgeOfflineSubjectOfStartFolder(target.cwd)
+    : null
   return offline ? wslBridgeOfflineFailure(offline) : null
 }
 

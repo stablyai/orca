@@ -1,3 +1,4 @@
+import { wslBridgeOfflineSubjectOfStartFolder } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { GitPushTarget, Worktree } from '#shared/worktree/types'
@@ -29,7 +30,9 @@ export function triggerTerminalSpawnPushTargetMaterialization(
   if (
     !pushTarget?.remoteUrl ||
     pushTarget.remoteCreated ||
-    (repo && getRepoRoutingConnectionId(repo))
+    (repo && getRepoRoutingConnectionId(repo)) ||
+    // This runs before the spawn is refused.
+    wslBridgeOfflineSubjectOfStartFolder(worktreePath)
   ) {
     return
   }

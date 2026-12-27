@@ -39,7 +39,7 @@ import {
   WslBridgeOfflineError
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import {
-  wslBridgeOfflineSubjectOfPath,
+  wslBridgeOfflineSubjectOfStartFolder,
   type WslBridgeOfflineSubject
 } from '../../wsl/host-lifecycle/wsl-bridge-offline'
 
@@ -156,7 +156,9 @@ export function wslBridgeOfflineSubjectOfPty(
       : worktreeId
         ? splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
         : null
-  return wslBridgeOfflineSubjectOfPath(cwd) ?? wslBridgeOfflineSubjectOfPath(workspacePath)
+  return (
+    wslBridgeOfflineSubjectOfStartFolder(cwd) ?? wslBridgeOfflineSubjectOfStartFolder(workspacePath)
+  )
 }
 
 /** Only a spawn on this machine starts in a folder a WSL move can be taking. */

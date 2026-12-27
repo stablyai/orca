@@ -114,7 +114,7 @@ describe('the offline end state for leftover bridge projects', () => {
       expect(probe).not.toHaveBeenCalled()
     })
 
-    it('leaves a moved project to its old chats, and covers it again once the move is undone', async () => {
+    it('leaves a moved project to its old chats but starts no terminal there, and covers it again once the move is undone', async () => {
       const move = await seedRecordedWslMove()
       const clock = vi.spyOn(performance, 'now')
       try {
@@ -136,6 +136,18 @@ describe('the offline end state for leftover bridge projects', () => {
         // Chats of the moved project stay here: their checkpoints run Git in its old folder.
         expect(() => gitIn(MOVED_REPO_PATH)).not.toThrow()
         expect(() => gitIn(REPO)).toThrow(WslBridgeOfflineError)
+        // Any other tab with a start folder there, also one reopened at launch.
+        for (const passiveRestore of [false, true]) {
+          await expect(
+            assertWorkspaceAcceptsNewPty(
+              undefined,
+              undefined,
+              'saved-tab',
+              `${MOVED_REPO_PATH}\\src`,
+              passiveRestore
+            )
+          ).rejects.toBeInstanceOf(WslBridgeOfflineError)
+        }
 
         loadNoWslMoves()()
         clock.mockReturnValue(performance.now() + 60_000)
