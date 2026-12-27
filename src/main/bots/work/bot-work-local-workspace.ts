@@ -35,17 +35,13 @@ export type BotWorkLinkStore = Omit<
 > & {
   getRepos: () => readonly BotWorkRepo[]
   getGitHubCache: RuntimeStore['getGitHubCache']
-  peekWorktreeMetaForHost?: (
+  peekWorktreeMetaForHost: (
     worktreeId: string,
     executionHostId: ExecutionHostId
   ) => BotWorkPrMeta | undefined
-  getWorktreeMetaForHost?: (
-    worktreeId: string,
-    executionHostId: ExecutionHostId
-  ) => (LinkStoreWorktreeMeta & BotWorkPrMeta) | undefined
   getWorktreeMeta: (worktreeId: string) => (LinkStoreWorktreeMeta & BotWorkPrMeta) | undefined
   getAllWorktreeMeta: () => Record<string, LinkStoreWorktreeMeta & BotWorkPrMeta>
-  getAllWorktreeMetaForHost?: (
+  getAllWorktreeMetaForHost: (
     hostId: ExecutionHostId,
     repoId?: string
   ) => Record<string, LinkStoreWorktreeMeta & BotWorkPrMeta>
@@ -147,12 +143,7 @@ function getRepoPrMetaIndex(
   }
   index = new Map()
   prMetaIndexByRepo.set(repoId, index)
-  const raw = store.getAllWorktreeMetaForHost
-    ? store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID, repoId)
-    : store.getAllWorktreeMeta?.()
-  if (!raw) {
-    return index
-  }
+  const raw = store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID, repoId)
   for (const [id, meta] of Object.entries(raw)) {
     if (!meta || (meta.linkedPR == null && meta.suppressedGitHubPR == null)) {
       continue
@@ -177,14 +168,7 @@ function readLocalWorktreeMeta(
   parsed: { repoId: string; worktreePath: string },
   prMetaIndexByRepo: PrMetaIndexByRepo
 ): BotWorkPrMeta | undefined {
-  const exact = store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-    : store.getWorktreeMetaForHost
-      ? store.getWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
-      : (() => {
-          const meta = store.getWorktreeMeta?.(worktreeId)
-          return !meta?.hostId || meta.hostId === LOCAL_EXECUTION_HOST_ID ? meta : undefined
-        })()
+  const exact = store.peekWorktreeMetaForHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
   if (exact) {
     return exact
   }
