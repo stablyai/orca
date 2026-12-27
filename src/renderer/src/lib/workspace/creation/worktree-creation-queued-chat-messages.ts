@@ -300,7 +300,7 @@ async function sendWhenSlotFree(
     const sent = sendStructuredAgentSessionMessage({
       sessionId: chat.sessionId,
       target: chat.target,
-      text: input.text,
+      text: runtimeEnvironmentId ? input.text : input.files.localInput(input).text,
       attachments: input.attachments,
       ...(input.skills?.length ? { skills: input.skills } : {}),
       ...(chat.queues ? { delivery: 'queue-if-active' as const } : {}),
