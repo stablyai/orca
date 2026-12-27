@@ -31,6 +31,7 @@ it.each([
       return { provider: providers[Number(id) % 5] }
     }
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the settings listener reads only open chat IDs, providers and these three preference methods.
   const deps = {
     host: {
       store,
@@ -51,6 +52,7 @@ it.each([
     store: deps.host.store,
     warn,
     unopenedRoots: undefined,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a full pass calls readUnread and no recovered IDs are queued.
     cold: { readUnread: async () => {} } as unknown as ConstructorParameters<
       typeof UsageLimitSweepSchedule
     >[0]['cold'],
