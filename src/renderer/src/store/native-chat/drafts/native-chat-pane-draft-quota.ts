@@ -47,25 +47,46 @@ function packPaneJournal(raw: string): boolean {
   return true
 }
 
-/** Both keys share physical space. On quota pressure, shrink the pane data and retry ordinary input. */
-function writeRaw(key: string, raw: string): boolean {
+function tryWriteRaw(key: string, raw: string): boolean {
   try {
     localStorage.setItem(key, raw)
     return true
   } catch (error) {
-    if (!(error instanceof DOMException) || error.name !== 'QuotaExceededError') {
+    if (error instanceof DOMException && error.name === 'QuotaExceededError') {
       return false
     }
+    throw error
+  }
+}
+
+/** Both keys share physical space. Shrink pane data before dropping any ownership hints. */
+function writeEntries(key: string, entries: NativeChatComposerDraftJournalSnapshot): boolean {
+  const raw = JSON.stringify(entries)
+  if (tryWriteRaw(key, raw)) {
+    return true
   }
   if (key === PANE_JOURNAL_KEY) {
     return packPaneJournal(raw)
   }
   const pane = localStorage.getItem(PANE_JOURNAL_KEY)
-  if (!pane || !packPaneJournal(pane)) {
+  if (pane && packPaneJournal(pane) && tryWriteRaw(key, raw)) {
+    return true
+  }
+  const owned = entries.filter((entry) => 'destinationOwner' in entry && entry.destinationOwner)
+  const latest = owned.at(-1)
+  if (!latest) {
     return false
   }
-  localStorage.setItem(key, raw)
-  return true
+  // Preserve earlier owners if possible, but never let the new metadata crowd out a message.
+  const compact = (all: boolean) =>
+    JSON.stringify(
+      entries.map((entry) =>
+        (all || entry === latest) && 'destinationOwner' in entry
+          ? { ...entry, destinationOwner: undefined }
+          : entry
+      )
+    )
+  return (owned.length > 1 && tryWriteRaw(key, compact(false))) || tryWriteRaw(key, compact(true))
 }
 
 export function writeDraftJournal(
@@ -93,7 +114,7 @@ export function writeDraftJournal(
         })
       }
     }
-    return writeRaw(key, JSON.stringify(legacy.length ? [...entries, ...legacy] : entries))
+    return writeEntries(key, legacy.length ? [...entries, ...legacy] : entries)
   } catch {
     return false
   }
