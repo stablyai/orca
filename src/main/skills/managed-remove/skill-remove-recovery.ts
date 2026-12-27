@@ -122,11 +122,12 @@ function isRemovalJournal(value: unknown, canonicalPath: string): value is Skill
 async function movedBackupMatches(
   move: RemovalMove,
   receipt: SkillInstallReceiptV1,
-  filesystem: SkillInstallFilesystem
+  filesystem: SkillInstallFilesystem,
+  canonicalMoved = false
 ): Promise<boolean> {
   if (move.expectedAliasTarget) {
     if (filesystem.aliasTargets) {
-      return filesystem.aliasTargets(move.expectedAliasTarget, move.backupPath)
+      return filesystem.aliasTargets(move.expectedAliasTarget, move.backupPath, { canonicalMoved })
     }
     return linkNamesPath(move.backupPath, move.expectedAliasTarget)
   }
@@ -191,9 +192,12 @@ export async function recoverSkillRemovalTransaction(
   if (!journal) {
     return
   }
+  const moved = journal.moves.slice(0, journal.movedCount)
   if (journal.phase === 'receipt-removed') {
-    for (const move of journal.moves.slice(0, journal.movedCount)) {
-      if (await movedBackupMatches(move, journal.receipt, filesystem)) {
+    // Only a committed removal that moved the canonical directory expects dangling backups.
+    const canonicalMoved = moved.some((move) => move.sourcePath === canonicalPath)
+    for (const move of moved) {
+      if (await movedBackupMatches(move, journal.receipt, filesystem, canonicalMoved)) {
         await filesystem.remove(move.backupPath)
       } else if (!(await backupAlreadyRemoved(move.backupPath, journal.receipt, filesystem))) {
         throw new Error('skill-removal-recovery-conflict')
@@ -202,7 +206,6 @@ export async function recoverSkillRemovalTransaction(
     await rm(skillRemovalJournalPath(stateDirectory, canonicalPath), { force: true })
     return
   }
-  const moved = journal.moves.slice(0, journal.movedCount)
   for (let index = moved.length - 1; index >= 0; index -= 1) {
     const move = moved[index]
     if (!move) {

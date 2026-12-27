@@ -37,7 +37,11 @@ export type SkillInstallFilesystem = {
   rename(source: string, target: string): Promise<void>
   remove(path: string): Promise<void>
   createAlias?(canonicalPath: string, destinationPath: string): Promise<void>
-  aliasTargets?(canonicalPath: string, destinationPath: string): Promise<boolean>
+  aliasTargets?(
+    canonicalPath: string,
+    destinationPath: string,
+    options?: { canonicalMoved?: boolean }
+  ): Promise<boolean>
 }
 
 export const nativeSkillInstallFilesystem: SkillInstallFilesystem = {

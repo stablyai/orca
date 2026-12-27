@@ -1,10 +1,12 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { link, mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import * as wsl from '../../wsl/execution/wsl-runner'
+import { WslSkillInstallFilesystem } from '../filesystem/skill-wsl-install-filesystem'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { buildWslSkillDiscoveryCommand } from './skill-discovery-wsl'
 import {
@@ -22,8 +24,34 @@ function root(id: string, path: string): SkillScanRoot {
 }
 
 describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-trip', () => {
+  it('reports mismatched and dangling install aliases as non-matches', async () => {
+    const base = await mkdtemp(join(tmpdir(), 'orca-wsl-alias-'))
+    onTestFinished(() => rm(base, { recursive: true, force: true }))
+    const runner = vi.spyOn(wsl, 'runWslProcess').mockImplementation(async ({ script, args }) => {
+      if (!script) {
+        throw new Error('expected a shell script')
+      }
+      const { stdout, stderr } = await run(posixSh, ['-c', script, 'sh', ...(args ?? [])])
+      return { code: 0, stdout, stderr, timedOut: false, environmentResolved: true }
+    })
+    onTestFinished(() => runner.mockRestore())
+    await mkdir(join(base, 'skill'))
+    await mkdir(join(base, 'other'))
+    await symlink('skill', join(base, 'alias'))
+    const root = `//wsl.localhost/Ubuntu${base}`
+    const filesystem = new WslSkillInstallFilesystem('Ubuntu', [root])
+    expect(await filesystem.aliasTargets(`${root}/skill`, `${root}/alias`)).toBe(true)
+    expect(await filesystem.aliasTargets(`${root}/other`, `${root}/alias`)).toBe(false)
+    await rm(join(base, 'skill'), { recursive: true })
+    expect(await filesystem.aliasTargets(`${root}/skill`, `${root}/alias`)).toBe(false)
+    const recovery = { canonicalMoved: true }
+    expect(await filesystem.aliasTargets(`${root}/skill`, `${root}/alias`, recovery)).toBe(true)
+    expect(await filesystem.aliasTargets(`${root}/missing`, `${root}/alias`, recovery)).toBe(false)
+  })
+
   it('parses back exactly what the generated script emits', async () => {
     const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-'))
+    onTestFinished(() => rm(base, { recursive: true, force: true }))
     const presentRoot = join(base, 'skills')
     await mkdir(join(presentRoot, 'review'), { recursive: true })
     await writeFile(
@@ -84,6 +112,7 @@ describe.skipIf(process.platform === 'win32')('WSL skill discovery script round-
     'sends text once per canonical path, without grep, and never drops a hard link',
     async () => {
       const base = await mkdtemp(join(tmpdir(), 'orca-wsl-roundtrip-links-'))
+      onTestFinished(() => rm(base, { recursive: true, force: true }))
       const tools = join(base, 'bin')
       await mkdir(tools)
       for (const tool of 'find realpath stat head base64 tr cat mktemp rm'.split(' ')) {

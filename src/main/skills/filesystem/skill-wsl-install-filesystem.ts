@@ -75,7 +75,13 @@ const CREATE_ALIAS_SCRIPT = [
 const ALIAS_TARGET_SCRIPT = [
   'set -eu',
   '[ -L "$2" ] || exit 0',
-  '[ "$(readlink -f -- "$1")" = "$(readlink -f -- "$2")" ] && printf yes'
+  'if [ "$1" -ef "$2" ]; then printf yes; exit 0; fi',
+  '[ "$3" = moved ] && [ ! -e "$1" ] && [ ! -L "$1" ] || exit 0',
+  // Compare the missing leaf by name and its parent by identity. Preserve trailing newlines.
+  'raw=$(readlink -n -- "$2" && printf .) || exit 0',
+  'target=${raw%.}',
+  'case "$target" in /*) ;; *) target="${2%/*}/$target" ;; esac',
+  'if [ "${target##*/}" = "${1##*/}" ] && [ "${target%/*}" -ef "${1%/*}" ]; then printf yes; fi'
 ].join('\n')
 
 export class WslSkillInstallFilesystem implements SkillInstallFilesystem {
@@ -153,11 +159,16 @@ export class WslSkillInstallFilesystem implements SkillInstallFilesystem {
     ])
   }
 
-  async aliasTargets(canonicalPath: string, destinationPath: string): Promise<boolean> {
+  async aliasTargets(
+    canonicalPath: string,
+    destinationPath: string,
+    options?: { canonicalMoved?: boolean }
+  ): Promise<boolean> {
     return (
       (await this.runOutput(ALIAS_TARGET_SCRIPT, [
         this.requireAllowed(canonicalPath),
-        this.requireAllowed(destinationPath)
+        this.requireAllowed(destinationPath),
+        options?.canonicalMoved ? 'moved' : 'live'
       ])) === 'yes'
     )
   }
