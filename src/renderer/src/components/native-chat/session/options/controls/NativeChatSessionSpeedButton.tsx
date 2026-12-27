@@ -56,7 +56,7 @@ export function NativeChatSessionSpeedButton(props: {
             </span>
           ))}
           <span className="col-start-1 row-start-1 inline-flex items-center gap-2">
-            <Zap className="size-3" />
+            <Zap className="size-3" fill={picked ? 'currentColor' : 'none'} />
             {nameOf(only)}
           </span>
         </span>
