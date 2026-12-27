@@ -113,6 +113,7 @@ export type ConnectorLarkAppStatus = {
   groupMsgStatus?: LarkGroupMsgStatus
   appEnabled?: boolean
   canSendReplies?: boolean
+  overQuota?: boolean
   wsState: 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'failed'
   wsFailureReason?: LarkWsFailureReason
   wsFailureDetail?: string

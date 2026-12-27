@@ -43,6 +43,11 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     pattern: /\/src\/(?:main|shared)\/(?:agent-secrets|api-keys)\//
   },
   {
+    // Above browser, which would own the shared file: a link's first hover card must not load the browser and agents.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}link-preview`,
+    pattern: /\/src\/(?:main\/(?:runtime\/rpc\/methods\/)?|shared\/browser\/)link-preview[./]/
+  },
+  {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
     pattern:
       /\/src\/(?:main|shared)\/(?:browser|computer|emulator)\/(?!extensions\/declarative-net-request\/)/
@@ -83,7 +88,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}workspace`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
+      /\/src\/(?:main|shared)\/(?:ipc(?!\/wsl\/)|runtime\/environments|git|filesystem|workspaces|worktree|worktrees|source-control|repos|projects)\//
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`,

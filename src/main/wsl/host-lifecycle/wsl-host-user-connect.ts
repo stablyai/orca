@@ -17,7 +17,7 @@ import {
 } from '../orcad/wsl-orcad-account-facts'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../../ipc/runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { rereadWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import { connectReplacedWslDistro, replacedWslDistroGuid } from './wsl-host-replaced-distro-connect'
 
@@ -28,6 +28,13 @@ export type WslHostUserConnectPort = {
   removing: Set<string>
   parked: Set<string>
   board: Pick<WslHostStatusBoard, 'duringUserStart'>
+}
+
+/** Only a connect through the service looks for the paired account, so this error isn't its last word. */
+export function mayRunAsPairedWslAccount(record: WslHostDeploymentRecord, error: unknown): boolean {
+  const mismatch =
+    error instanceof WslHostAccountChangedError || error instanceof OrcadManagedIdentityError
+  return mismatch && !record.linuxUser
 }
 
 export function connectWslHostForUser(
@@ -86,9 +93,7 @@ async function connectWslHost(
     }
     await connect().catch(async (error: unknown) => {
       // #49180: an unpinned host's paired server may run under another Linux user of the distro.
-      const mismatch =
-        error instanceof WslHostAccountChangedError || error instanceof OrcadManagedIdentityError
-      if (!mismatch || record.linuxUser) {
+      if (!mayRunAsPairedWslAccount(record, error)) {
         throw error
       }
       const found = await findPairedWslAccount(port.deps.userDataPath(), record)

@@ -18,7 +18,7 @@ import { APPIMAGE_EXTRACTION_TIMEOUT_MS } from './appimage-extraction-pruning'
 import { tightenGroupWritableCache } from './appimage-group-write-risk'
 import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
 const PROGRESS_INTERVAL_MS = 15_000

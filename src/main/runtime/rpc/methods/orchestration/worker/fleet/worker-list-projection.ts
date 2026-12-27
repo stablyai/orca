@@ -159,7 +159,7 @@ export async function projectWorkerListFleet(
         includeResumeGuidance: true
       }),
       statuses,
-      (paneKey) => runtime.sleptAgentHandleForPane(paneKey)
+      (paneKey) => runtime.parts.resume.sleptAgentHandleForPane(paneKey)
     )
   })
   const federated = options.includeRemote

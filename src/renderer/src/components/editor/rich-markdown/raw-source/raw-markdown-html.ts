@@ -6,6 +6,7 @@ import {
 } from '../../markdown/documents/markdown-doc-links'
 import { createInlineHtmlEndFinder } from '../../markdown/source-scanning/markdown-inline-html-scanner'
 import { normalizeMarkdownReferenceLinks } from '../../markdown/source-scanning/markdown-reference-link-normalization'
+import { FULL_ROUND_TRIP_MAX_CODE_UNITS } from '../../markdown/render-mode/markdown-rich-size-limit'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { isReservedRichMarkdownTransportBody } from '../document/rich-markdown-source-transport'
 import {
@@ -128,6 +129,17 @@ export function encodeRawMarkdownHtmlForRichEditor(
   options: RawMarkdownHtmlEncodeOptions = {}
 ): string {
   return encodeMarkdownSource(normalizeMarkdownReferenceLinks(content), codec, options)
+}
+
+/** Encode a whole document that is being loaded into the codec's editor. */
+export function encodeLoadedMarkdownForRichEditor(
+  content: string,
+  codec: RichMarkdownEditorCodec,
+  options: RawMarkdownHtmlEncodeOptions = {}
+): string {
+  // Past this size, a document with any editable toggle opens only in code mode, so add none.
+  codec.allowTagsInDetailsCode = content.length <= FULL_ROUND_TRIP_MAX_CODE_UNITS
+  return encodeRawMarkdownHtmlForRichEditor(content, codec, options)
 }
 
 /** Encode without reference inlining, recording where each envelope ends in both strings. */
@@ -297,7 +309,7 @@ function encodeMarkdownSource(
 
     if (isLineStart) {
       const detailsHtml = matchDetails(index)
-      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml)) {
+      if (detailsHtml && isEditableDetailsHtmlBlock(detailsHtml, codec.allowTagsInDetailsCode)) {
         // Editable details/summary nodes must bypass raw passthrough or reopen as inert HTML.
         result += detailsHtml.raw
         index += detailsHtml.raw.length
