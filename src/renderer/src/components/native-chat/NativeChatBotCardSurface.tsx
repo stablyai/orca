@@ -13,7 +13,7 @@ import { NativeChatImportPlanCard } from './NativeChatImportPlanCard'
 import { NativeChatMemoryUpdatedRow } from './NativeChatMemoryUpdatedRow'
 import { NativeChatToolAddedCard } from './NativeChatToolAddedCard'
 import { NativeChatSentFilesCard } from './NativeChatSentFilesCard'
-import type { RuntimeFileOperationArgs } from '../../runtime/files/runtime-file-client-types'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { NativeChatSentSessionRequest } from './messages/events/NativeChatSentSessionRequest'
 
 export type NativeChatBotCardContext = {

@@ -1,6 +1,6 @@
 import { botSentFileKinds, type BotSentFiles } from '#shared/bots/connectors/bot-sent-files'
 import { nativeChatFileType } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
-import type { RuntimeFileOperationArgs } from '../../runtime/files/runtime-file-client-types'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { NativeChatFileCard } from './files/NativeChatFileCard'
 import { NativeChatMarkdown } from './markdown/NativeChatMarkdown'
 import { NativeChatImageAttachments } from './media/images/NativeChatImageAttachments'

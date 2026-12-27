@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 // The cards a bot's chat draws in place of a status line: offers, import plans, setup cards, requests.
-import type { RuntimeFileOperationArgs } from '../../runtime/files/runtime-file-client-types'
+import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { NativeChatTextBlock } from '../../../../shared/native-chat/native-chat-types'
 import {
   nativeChatBotCardOf,

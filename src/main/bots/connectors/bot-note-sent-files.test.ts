@@ -61,4 +61,12 @@ it('keeps the files an assistant sent once, as the chat’s own copies, across a
   const claims = db.prepare('SELECT upload_id, session_id FROM agent_session_attachment_claims')
   expect(claims.all()).toEqual([{ upload_id: kept!.path!.split(/[\\/]/).at(-2), session_id: CHAT }])
   db.close()
+
+  const again = { replyId: 'reply-2', files: [{ path: kept!.path!, name: 'harbor.html' }] }
+  await noteSentFiles(rig.host, CHAT, again)
+  const later = await rig.host.history({ sessionId: CHAT, direction: 'tail' })
+  const last = later.ok ? later.page.items.at(-1)!.body : null
+  const resent = last?.kind === 'status' ? botSentFilesOf(last)!.files[0]!.path! : ''
+  expect(resent).not.toBe(kept!.path)
+  expect(await readFile(resent, 'utf8')).toBe('<p>Harbor map</p>')
 })

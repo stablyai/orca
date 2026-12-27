@@ -56,8 +56,7 @@ export async function copyLocalAttachmentToStore(
   store: BotAttachmentStore,
   path: string,
   refused: BotAttachmentErrorFactory,
-  anyKind = false,
-  name = basename(path)
+  anyKind = false
 ): Promise<string> {
   if (
     !isAbsolute(path) ||
@@ -73,7 +72,7 @@ export async function copyLocalAttachmentToStore(
   if (info.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
     throw refused(botFailure('attachmentTooLarge', { name: basename(path), maxMb: MAX_MB }))
   }
-  return store.storeWith(name, (part) => copyFile(path, part))
+  return store.storeWith(basename(path), (part) => copyFile(path, part))
 }
 
 /** Refuses, before any image is copied in, a count or total over the chat limits: each outside image
