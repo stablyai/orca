@@ -66,6 +66,7 @@ export type ConversationChatHost = {
   /** Installs the host if needed; null when it cannot be. */
   ensure: () => Promise<ConversationChat | null>
   onChanged: (listener: () => void) => () => void
+  assertDeliveryReady?: (sessionId: string) => void
 }
 
 export function runtimeChatHost(runtime: {

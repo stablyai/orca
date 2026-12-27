@@ -2,7 +2,11 @@ import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import type { StructuredSessionOpenSource } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { botThreadPaneHoverIsFocusing, botThreadOpenRevision } from './bot-thread-open-lifecycle'
+import {
+  cancelPendingBotThreadOpen,
+  botThreadPaneHoverIsFocusing,
+  botThreadOpenRevision
+} from './bot-thread-open-lifecycle'
 
 export type ChatOpenIntent = {
   moved: () => boolean
@@ -132,6 +136,7 @@ export async function openAfterChatRequest<T>(
   request: () => Promise<T>,
   open: (value: T) => Promise<boolean>
 ): Promise<boolean> {
+  cancelPendingBotThreadOpen()
   const intent = watchChatOpenIntent()
   try {
     const value = await request()

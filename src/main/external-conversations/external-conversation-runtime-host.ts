@@ -1,3 +1,5 @@
+import { botOfSession } from '../bots/chats/bot-session-tabs'
+import { requireSessionHandoffComplete } from '../bots/workspaces/bot-home-replacement-finalization'
 // The runtime's own chats, bots and workers, as the conversation seam reaches them.
 import type { AgentChildWorkRecord } from '../../shared/agent-status/child-work/agent-status-child-work'
 import { summarizeLiveBackgroundWork } from '../../shared/agent-status/child-work/agent-background-work'
@@ -14,7 +16,15 @@ export function countClaudeBackgroundTasks(records: readonly AgentChildWorkRecor
 
 export function runtimeConversationHost(runtime: OrcaRuntimeService): ExternalConversationHost {
   return {
-    chat: runtimeChatHost(runtime),
+    chat: {
+      ...runtimeChatHost(runtime),
+      assertDeliveryReady: (sessionId) => {
+        const bot = botOfSession(runtime.bots, sessionId)
+        if (bot) {
+          requireSessionHandoffComplete(bot, sessionId)
+        }
+      }
+    },
     bots: runtimeBotConversations(runtime),
     // Only workers a turn its thread woke started show there; others stay in Orca.
     workers: {

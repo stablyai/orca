@@ -1,3 +1,5 @@
+import { deliverToChat } from '../../external-conversations/external-conversation-chat-send'
+import { requireSessionHandoffComplete } from '../workspaces/bot-home-replacement-finalization'
 import { SqlJournalQueuedMessages } from '../../native-chat/agent-session-journal/store/journal-sql-queued-messages'
 import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -164,7 +166,11 @@ describe('replacing a chat carries its unsent queued messages', () => {
       deliveryMode: 'steer'
     })
     await queuedMessages.insert({ messageId: 'editing', body: message('editing') })
-    return { chats, reopen: () => botChatSessions({ ...deps, bots: { ...deps.bots } }) }
+    return {
+      chats,
+      bot: () => bot,
+      reopen: () => botChatSessions({ ...deps, bots: { ...deps.bots } })
+    }
   }
 
   async function queuedTexts(sessionId: string) {
@@ -232,7 +238,7 @@ describe('replacing a chat carries its unsent queued messages', () => {
   })
 
   it('finishes a partial queue move on the same Home without admitting a card twice', async () => {
-    const { chats, reopen } = await setup()
+    const { chats, bot, reopen } = await setup()
     const failure = vi
       .spyOn(SqlJournalQueuedMessages.prototype, 'withdraw')
       .mockRejectedValueOnce(new Error('write failed'))
@@ -245,6 +251,25 @@ describe('replacing a chat carries its unsent queued messages', () => {
     await expect(chats.sendToChat('bot-1', 'owner', 'later')).rejects.toThrow(
       'bot_home_finalization_pending'
     )
+    await expect(
+      deliverToChat(
+        rig!.host,
+        {
+          source: 'slack',
+          externalId: 'fixture-dm',
+          sessionId: next,
+          paneKey: 'fixture-pane',
+          agent: 'codex',
+          createdAt: 0,
+          bot: { kind: 'bot-chat', botId: 'bot-1' }
+        },
+        {
+          signal: new AbortController().signal,
+          text: 'later connector message',
+          assertDeliveryReady: (sessionId) => requireSessionHandoffComplete(bot(), sessionId)
+        }
+      )
+    ).resolves.toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
     const retry = () =>
       reopen().reset('bot-1', 'owner', undefined, {
         expectedHomeSessionId: next,
@@ -271,7 +296,10 @@ describe('replacing a chat carries its unsent queued messages', () => {
   })
 
   it('keeps uncopied cards in history when the replacement context was cleared', async () => {
-    const { chats, reopen } = await setup()
+    const dropUnreadMail = vi
+      .fn(async () => {})
+      .mockRejectedValueOnce(new Error('mail unavailable'))
+    const { chats, reopen } = await setup(undefined, 'codex', undefined, dropUnreadMail)
     const fail = vi
       .spyOn(SqlJournalQueuedMessages.prototype, 'insert')
       .mockRejectedValueOnce(new Error('target write failed'))
@@ -289,12 +317,22 @@ describe('replacing a chat carries its unsent queued messages', () => {
         : record
     })
     try {
-      expect(
-        await reopen().reset('bot-1', 'owner', undefined, {
+      const retry = () =>
+        reopen().reset('bot-1', 'owner', undefined, {
           expectedHomeSessionId: result.sessionId,
           resumeFinalization: true
         })
-      ).toEqual({ sessionId: result.sessionId, queueRetained: true })
+      expect(await retry()).toEqual({
+        sessionId: result.sessionId,
+        finalizationPending: true,
+        queueRetained: true
+      })
+      expect(await reopen().reset('bot-1', 'owner')).toEqual({
+        sessionId: result.sessionId,
+        finalizationPending: true,
+        queueRetained: true
+      })
+      expect(await retry()).toEqual({ sessionId: result.sessionId, queueRetained: true })
       expect((await received(result.sessionId)).map(textOf)).toEqual([])
       expect((await queuedTexts(HOST_TEST_SESSION)).map(textOf)).toContain('owner text')
     } finally {

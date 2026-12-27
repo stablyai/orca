@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { Bot } from '#shared/bot-types'
 import {
   botHome,
@@ -35,7 +36,7 @@ export async function finishHomeHandoff(
   bot: Bot,
   of: BotHomeOf,
   receipt: NonNullable<ReturnType<typeof homeHandoff>>
-) {
+): Promise<RpcResultByMethod['bots.chat.reset']> {
   const { replaced, sessionId, context, replacedRoot } = receipt
   const destination = () => {
     const current = deps.bots.list().find((entry) => entry.id === bot.id)
@@ -77,7 +78,11 @@ export async function finishHomeHandoff(
     return queueRetained ? { sessionId, queueRetained } : { sessionId }
   } catch (error) {
     console.warn('[bots] Home Chat handoff is pending:', error)
-    return { sessionId, finalizationPending: true as const }
+    return {
+      sessionId,
+      finalizationPending: true as const,
+      ...(queueRetained ? { queueRetained } : {})
+    }
   }
 }
 

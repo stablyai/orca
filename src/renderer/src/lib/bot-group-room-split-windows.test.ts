@@ -1,3 +1,4 @@
+import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 // @vitest-environment happy-dom
 // A group room whose tab, or whose whole home, another desktop window holds, from the window that
 // opens it. Main's answers here are the ones group-room-tab-windows.test.ts gets from the real main.
@@ -377,6 +378,31 @@ describe('opening a room', () => {
       })
     }
     expect(select).not.toHaveBeenCalled()
+  })
+
+  it('opens the requested chat ahead of an earlier external link', async () => {
+    openWindow({ snapshot: HOME_HERE })
+    standOn('before')
+    const link = Promise.withResolvers<void>()
+    const earlier = runBotThreadOpen('earlier-link', async (signal) => {
+      await link.promise
+      if (!signal.aborted) {
+        standOn('picked')
+      }
+    })
+    const request = Promise.withResolvers<string>()
+    const opened = openAfterChatRequest(
+      () => request.promise,
+      async (folderId) => {
+        standOn(folderId)
+        return true
+      }
+    )
+    link.resolve()
+    await earlier
+    request.resolve(FOLDER_ID)
+    expect(await opened).toBe(true)
+    expect(useAppStore.getState().activeWorktreeId).toBe(WS)
   })
 
   it('keeps later workspace navigation when a chat request finishes late', async () => {

@@ -54,7 +54,11 @@ export function botChatReset(
         }
       }
       if (!resumeFinalization && pending) {
-        return { sessionId: receipt.sessionId, finalizationPending: true as const }
+        return {
+          sessionId: receipt.sessionId,
+          finalizationPending: true as const,
+          ...(receipt.queueRetained ? { queueRetained: receipt.queueRetained } : {})
+        }
       }
       const retiring = pending ? receipt.replaced : current
       return underSessionLock(botId, retiring ? botHomeRootOf(host)(retiring) : '', () =>

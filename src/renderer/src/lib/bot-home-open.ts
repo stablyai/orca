@@ -68,7 +68,8 @@ export function reportOpenedHomeHandoff(result: RpcResultByMethod['bots.chat.ope
         'The previous chat’s handoff is still pending. Reopen Home Chat to retry before sending.'
       )
     )
-  } else if (result.queueRetained) {
+  }
+  if (result.queueRetained) {
     toast.warning(
       translate(
         'bots.newHomeChat.queueRetained',
