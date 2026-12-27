@@ -613,7 +613,7 @@ describe('teammate emulator stream', () => {
         return info.deviceUdid
       }
     } as unknown as EmulatorBridge
-    r.runtime.setEmulatorBridge(bridge)
+    r.runtime.parts.browser.setEmulatorBridge(bridge)
     return { helper, stopped }
   }
 

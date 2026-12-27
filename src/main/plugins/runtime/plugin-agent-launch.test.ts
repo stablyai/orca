@@ -7,6 +7,7 @@ import { clearPluginOpenedTerminals } from '../workers/host-api/plugin-opened-te
 import { bindPluginHostServices } from '../workers/host-api/plugin-host-service-bindings'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import { createPluginServiceHostCall } from './plugin-service-host-call'
+import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 const plugin = 'test.launcher'
 const workspaceId = 'fixture-worktree'
@@ -39,6 +40,7 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     teammateChatList: () => undefined,
     bots: { list: () => [] },
     parts: {
+      browser: noClientBrowserPages,
       layout: {
         answerLayoutWrite: async <T>(run: () => Promise<T>): Promise<T & { frameSeq: number }> => ({
           ...(await run()),

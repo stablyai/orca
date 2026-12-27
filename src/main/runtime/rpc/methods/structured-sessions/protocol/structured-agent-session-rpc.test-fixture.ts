@@ -20,6 +20,7 @@ import type { RpcAnyMethodDeclaration, RpcContext, RpcResponse } from '../../../
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
 import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
+import { noClientBrowserPages } from '../../../testing/no-client-browser-pages.test-fixtures'
 // Share one dispatcher harness; repopulate stable hostCalls/runtimeCalls objects per test so imports keep their identities.
 
 export const hostCalls: Record<string, ReturnType<typeof vi.fn>> = {}
@@ -196,6 +197,7 @@ export function dispatcher(
     cleanupSubscriptionsByPrefix: vi.fn(),
     bots: { list: () => [] },
     parts: {
+      browser: noClientBrowserPages,
       // Switch-on layout-write methods answer through the layout part; no frames here.
       layout: {
         answerLayoutWrite: async (request: () => Promise<object>) => ({

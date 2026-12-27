@@ -8,7 +8,6 @@ import { PANE_AGENTS_API } from '../agent-session/status/pane-agents-contract'
 import { TERMINAL_VIEWS_API } from '../terminal/view/terminal-views-contract'
 import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
-import { RUNTIME_BROWSER_API } from '../browser/runtime-browser-contract'
 import { SESSION_TAB_LISTS_API } from '../session-tabs/publication/session-tab-lists-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
 import { CHAT_TABS_API } from '../session-tabs/chat/chat-tabs-contract'
@@ -27,7 +26,6 @@ export const RUNTIME_API = {
   views: TERMINAL_VIEWS_API,
   bots: RUNTIME_BOTS_API,
   mail: AGENT_MAIL_API,
-  browser: RUNTIME_BROWSER_API,
   tabs: SESSION_TAB_LISTS_API,
   chatHost: STRUCTURED_CHAT_HOST_API,
   chats: CHAT_TABS_API,

@@ -85,14 +85,14 @@ function createRemovalContext(repo: Repo): WorktreeIpcContext {
     runtime: {
       clearOptimisticReconcileToken: noop,
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: noop },
         commands: {
           acquireFileWatcherRemoval: () => Promise.resolve({ finish: () => resolved }),
           closeFileWatchersForRemoval: () => resolved
         },
         stops: { stopTerminalsForWorktree: () => Promise.resolve({ stopped: 0 }) },
         workspaceRemoval: { publishWorktreeRemovalChange: noop }
-      },
-      releaseRemovedWorktreeHostSessions: noop
+      }
     },
     worktreeRemovalsInFlight: new Map(),
     options: {}
