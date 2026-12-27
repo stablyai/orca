@@ -3,6 +3,7 @@ import { copyFile, rm, stat, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
+import { restrictWindowsFile } from '#shared/secure-storage/secure-path-windows-acl'
 import { ACCESS_DENIED_ACE_TYPE } from '#shared/secure-storage/windows-secure-dacl'
 import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
 import { ensureDirectory } from '../../../filesystem/ensure-directory'
@@ -56,8 +57,11 @@ async function shareSetup(home: string, systemHome: string, link: boolean): Prom
   await Promise.all(SETUP_FILES.map(([name]) => ensureDirectory(join(systemHome, name))))
   await denySandboxedReads(join(systemHome, SECRETS), join(home, SECRETS))
   for (const path of shared ? [] : SETUP_FILES) {
-    if (!(await lstatIfPresent(join(systemHome, ...path)))) {
-      await copyFile(join(home, ...path), join(systemHome, ...path), constants.COPYFILE_EXCL)
+    const copy = join(systemHome, ...path)
+    if (!(await lstatIfPresent(copy))) {
+      await copyFile(join(home, ...path), copy, constants.COPYFILE_EXCL)
+      // As Codex does for its marker, so a sandboxed command can't change it.
+      await restrictWindowsFile(copy)
     }
   }
   // An older build's removal would follow a link; a home without a marker is no account's.

@@ -12,7 +12,10 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { removeTreeSync } from '#shared/file-write/windows-transient-lock-removal'
-import { ACCESS_DENIED_ACE_TYPE } from '#shared/secure-storage/windows-secure-dacl'
+import {
+  ACCESS_DENIED_ACE_TYPE,
+  findPrivateDaclViolation
+} from '#shared/secure-storage/windows-secure-dacl'
 import { loadWindowsSecurity } from '#shared/secure-storage/windows-security-addon'
 
 const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
@@ -65,10 +68,15 @@ it.runIf(process.platform === 'win32')(
       realpathSync(shared)
     ])
     expect(readFileSync(shared, 'utf8')).toBe('first setup')
-    const denied = (path: string) =>
-      security.addon.getDaclAces(path)?.aces.filter((ace) => ace.type === ACCESS_DENIED_ACE_TYPE)
-    expect(denied(shared)?.map((ace) => ace.sid)).toEqual([sandboxed])
-    expect(denied(join(root, '.codex', '.sandbox-secrets'))).toHaveLength(1)
+    // One deny rule after three launches; the marker is the user's alone, as Codex writes it.
+    const rules = security.addon.getDaclAces(join(root, '.codex', '.sandbox-secrets'))?.aces ?? []
+    const denied = rules.filter((ace) => ace.type === ACCESS_DENIED_ACE_TYPE)
+    expect(denied.map((ace) => ace.sid)).toEqual([sandboxed])
+    const marker = join(root, '.codex', '.sandbox', 'setup_marker.json')
+    for (const file of [shared, marker]) {
+      const dacl = security.addon.getDaclAces(file)
+      expect(findPrivateDaclViolation(dacl, security.userSid)).toBeNull()
+    }
     // An older Orca must refuse these homes, or its removal follows the links.
     expect(readdirSync(homes[0]).filter((name) => name.startsWith('.orca'))).toEqual([
       '.orca-managed-home-linked'
