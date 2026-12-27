@@ -19,7 +19,8 @@ export function ThreadRowMarks({
         <ThreadReviewMark
           worktree={worktree}
           repo={repo}
-          numbered={view.threadRows === 'detailed'}
+          // Without its project's line, a row's status shares this one.
+          numbered={view.threadRows === 'detailed' && view.projectName}
         />
       ) : null}
       {view.agentIcon ? (

@@ -46,9 +46,7 @@ export function UnifiedThreadRow({
   const detailed = view.threadRows === 'detailed'
   // Busy, or read with nothing new: only what is news or wants an answer stands out.
   const settled =
-    detailed &&
-    !selected &&
-    (!facts.mark || facts.mark === 'working' || facts.mark === 'monitoring')
+    detailed && (!facts.mark || facts.mark === 'working' || facts.mark === 'monitoring')
   const namesProject = archived || view.threadGroupBy === 'none'
   const state =
     view.status && facts.mark ? (
@@ -75,7 +73,11 @@ export function UnifiedThreadRow({
           detailed={detailed}
           title={facts.title}
           titleClassName={cn(
-            settled && 'font-normal text-foreground/75',
+            // The weight stays when it opens, so its title never wraps anew; the mix never reads fainter than muted text.
+            settled && 'font-normal',
+            settled &&
+              !selected &&
+              'text-[color-mix(in_srgb,var(--foreground),var(--muted-foreground))]',
             (thread.saved || archived) && 'font-normal text-muted-foreground',
             thread.unread && 'font-semibold text-foreground'
           )}
@@ -84,7 +86,7 @@ export function UnifiedThreadRow({
           corner={
             <span
               className={cn(
-                'flex h-5 shrink-0 items-center',
+                'flex h-5 min-w-0 items-center',
                 // Keeps the agents of one-line rows in a column.
                 !detailed && 'min-w-6 justify-end',
                 // As wide as the Archive that always shows on the other rows where nothing hovers.
