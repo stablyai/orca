@@ -27,7 +27,7 @@ export type MobileNativeChatTurnDisclosureInput = {
   lineYields?: boolean
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   scopeKey: string
-  /** Off in a bot's chat, whose own edits are scratch files: its workers do the code work. */
+  /** Off when the desktop hides them, and in a bot's chat, whose own edits are scratch files: its workers do the code work. */
   showsTurnDiffs?: boolean
 }
 
