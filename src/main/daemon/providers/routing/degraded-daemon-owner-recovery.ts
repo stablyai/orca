@@ -114,6 +114,19 @@ export class DegradedDaemonOwnerRecovery {
     this.livenessResolver.forgetRoute(sessionId)
   }
 
+  /** Leaves a daemon that never started out of every owner lookup, which it would fail. */
+  withhold(adapter: DaemonPtyAdapter): void {
+    this.daemonAdapters.splice(this.daemonAdapters.indexOf(adapter), 1)
+    this.attachResolver.dropProvider(adapter)
+    this.livenessResolver.dropProvider(adapter)
+  }
+
+  admit(adapter: DaemonPtyAdapter): void {
+    this.daemonAdapters.push(adapter)
+    this.attachResolver.addProvider(adapter)
+    this.livenessResolver.addProvider(adapter)
+  }
+
   subscribe(
     providers: IPtyProvider[],
     legacy: DaemonPtyAdapter[],

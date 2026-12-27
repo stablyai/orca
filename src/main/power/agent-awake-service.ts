@@ -3,7 +3,7 @@ import {
   normalizeComputerAwakeMode,
   type ComputerAwakeMode,
   type ComputerAwakeStatus
-} from '../../shared/app-lifecycle/computer-awake-mode'
+} from '#shared/app-lifecycle/computer-awake-mode'
 import {
   ElectronAwakeBlocker,
   type AwakeBlockerType,

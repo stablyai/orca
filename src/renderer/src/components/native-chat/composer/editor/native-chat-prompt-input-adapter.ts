@@ -3,8 +3,8 @@ import { closeHistory } from '@tiptap/pm/history'
 import { EditorState, TextSelection } from '@tiptap/pm/state'
 import { Slice, type Node } from '@tiptap/pm/model'
 import type { RefObject } from 'react'
-import type { NativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-storage'
-import { readNativeChatDraftSnapshot } from '../../drafts/native-chat-draft-views'
+import type { NativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import { readNativeChatDraftSnapshot } from '@/store/native-chat/drafts/native-chat-draft-views'
 import { insertAgentReferences } from './native-chat-agent-reference'
 import { isNativeChatComposerEditorDisposed } from './native-chat-composer-editor-owner'
 import {
@@ -27,7 +27,10 @@ import {
   promptTextOffset,
   promptTextPosition
 } from './native-chat-prompt-document'
-import { openingPromptContent, promptTextContent } from './native-chat-prompt-document-text'
+import {
+  openingPromptContent,
+  promptTextContent
+} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import {
   pillLeadingSideChatCommand,
   sideChatEnabled,
@@ -104,7 +107,7 @@ export function createNativeChatPromptInput({
         editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
         return true
       },
-      insert(paths, placements = [insertion]) {
+      insert(paths, placements = [insertion], staged) {
         if (!placements.every((p) => p.active())) {
           return false
         }
@@ -121,7 +124,7 @@ export function createNativeChatPromptInput({
           }
           run.last = at
           run.nodes.push(
-            editor.schema.nodeFromJSON(fileReferenceContent(path)),
+            editor.schema.nodeFromJSON(fileReferenceContent(path, staged)),
             editor.schema.text(' ')
           )
         }
@@ -295,10 +298,10 @@ export function createNativeChatPromptInput({
       )
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
-    insertFileReferences: whenLive((paths) => {
+    insertFileReferences: whenLive((paths, staged) => {
       editor.commands.insertContentAt(
         editor.state.selection.from,
-        paths.flatMap((path) => [fileReferenceContent(path), { type: 'text', text: ' ' }])
+        paths.flatMap((path) => [fileReferenceContent(path, staged), { type: 'text', text: ' ' }])
       )
     })
   }

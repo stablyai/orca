@@ -6,10 +6,10 @@ import {
   type EditorSaveAndCloseDetail,
   type EditorSaveFileDetail,
   type EditorSaveQuiesceDetail
-} from './editor-autosave'
+} from '@/lib/editor/autosave/editor-autosave'
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
+import { flushPendingEditorBuffer } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
 import {
   autosaveSubscriberInputsEqual,
@@ -121,7 +121,13 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
         return
       }
 
-      const trigger = detail.overwrite ? 'overwrite' : detail.convertToUtf8 ? 'convert' : 'user'
+      const trigger = detail.overwrite
+        ? 'overwrite'
+        : detail.convertToUtf8
+          ? 'convert'
+          : detail.beforeStage
+            ? 'stage'
+            : 'user'
       const result = await queueSave(file, content ?? '', trigger)
       if (result !== 'written') {
         detail.reject(

@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
@@ -12,6 +12,7 @@ export type InstalledBundleRestartGateDeps = {
 export type InstalledBundleRestartGate = {
   onRendererExit: () => Promise<void>
   requestRestart: () => Promise<void>
+  isRestarting: () => boolean
   /** Releases the reload hold and wakes held-back renderer recovery. */
   onQuitAborted: () => void
   onReloadHoldReleased: (listener: () => void) => () => void
@@ -88,6 +89,7 @@ export function createInstalledBundleRestartGate(
       }
     },
     requestRestart,
+    isRestarting: () => quitting,
     onQuitAborted: () => {
       quitting = false
       releaseReloadHold()

@@ -2,8 +2,8 @@ import { ipcRenderer } from 'electron'
 import type {
   BrowserPageSiteDisplay,
   BrowserSiteColorScheme
-} from '../../../shared/browser/site-settings/browser-site-display'
-import type { BrowserPageZoomDirection } from '../../../shared/browser/site-settings/browser-page-zoom'
+} from '#shared/browser/site-settings/browser-site-display'
+import type { BrowserPageZoomDirection } from '#shared/browser/site-settings/browser-page-zoom'
 import type { PreloadApi } from '../../api-types'
 
 /** Site zoom, appearance, and fit-width for a browser page. */

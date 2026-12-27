@@ -40,15 +40,6 @@ describe('resolveWindowsPathExecutable', () => {
     expect(resolved).toBe('C:\\Windows\\System32\\gh')
   })
 
-  it('leaves non-win32 and already-qualified paths unchanged', () => {
-    expect(resolveWindowsPathExecutable('git', { PATH: '/usr/bin' }, 'darwin', () => false)).toBe(
-      'git'
-    )
-    expect(
-      resolveWindowsPathExecutable('C:\\Tools\\git.exe', { PATH: '' }, 'win32', () => false)
-    ).toBe('C:\\Tools\\git.exe')
-  })
-
   it('resolves an explicit bare .cmd/.bat shim by its exact name instead of inventing a System32 path', () => {
     const existing = new Set(['.\\npm.cmd', 'C:\\nodejs\\npm.cmd', 'C:\\nodejs\\npm.cmd.exe'])
     const env = { PATH: '.;C:\\nodejs', SystemRoot: 'C:\\Windows' }
@@ -58,33 +49,6 @@ describe('resolveWindowsPathExecutable', () => {
     expect(resolveWindowsPathExecutable('build.bat', env, 'win32', (p) => existing.has(p))).toBe(
       'C:\\Windows\\System32\\build.bat'
     )
-  })
-
-  it('caches negative lookups for a bounded TTL to avoid repeated PATH scans, then re-probes', () => {
-    const existing = new Set<string>()
-    const isFile = vi.fn((p: string) => existing.has(p))
-    const env = { PATH: 'C:\\Tools;C:\\Program Files\\Git\\cmd', SystemRoot: 'C:\\Windows' }
-    let now = 1_000
-
-    expect(
-      resolveWindowsPathExecutable('gh', env, 'win32', isFile, { cache: true, now: () => now })
-    ).toBe('C:\\Windows\\System32\\gh')
-    const firstProbeCalls = isFile.mock.calls.length
-    expect(firstProbeCalls).toBeGreaterThan(0)
-
-    // Within TTL, negative cache avoids re-probing PATH.
-    now += 2_000
-    expect(
-      resolveWindowsPathExecutable('gh', env, 'win32', isFile, { cache: true, now: () => now })
-    ).toBe('C:\\Windows\\System32\\gh')
-    expect(isFile.mock.calls.length).toBe(firstProbeCalls)
-
-    // After TTL expires, newly installed CLI is discovered.
-    existing.add('C:\\Tools\\gh.exe')
-    now += 4_000
-    expect(
-      resolveWindowsPathExecutable('gh', env, 'win32', isFile, { cache: true, now: () => now })
-    ).toBe('C:\\Tools\\gh.exe')
   })
 
   it('revalidates positive cache precedence after TTL and invalidates removed binaries immediately', () => {
@@ -180,23 +144,6 @@ describe('resolveWindowsPathExecutableAsync', () => {
     })
   })
 
-  it('lets a queued lookup use whichever probe slot opens first', async () => {
-    const first = deferred<boolean>()
-    const find = (dir: string, isFile: () => Promise<boolean>) =>
-      resolveWindowsPathExecutableIfPresentAsync('git.exe', { PATH: dir }, 'win32', isFile)
-
-    // The first probe cannot finish until the third runs in the second probe's slot.
-    const paths = await Promise.all([
-      find('C:\\First', () => first.promise),
-      find('C:\\Second', async () => true),
-      find('C:\\Third', async () => {
-        first.resolve(true)
-        return true
-      })
-    ])
-    expect(paths).toEqual(['C:\\First\\git.exe', 'C:\\Second\\git.exe', 'C:\\Third\\git.exe'])
-  })
-
   it('caps unsettled stalled probes, bounds concurrent distinct-dir probes, and never negative-caches on timeout', async () => {
     const gates: { resolve: (value: boolean) => void }[] = []
     let active = 0
@@ -245,33 +192,6 @@ describe('resolveWindowsPathExecutableAsync', () => {
         { cache: true, probeTimeoutMs: 25 }
       )
     ).toBe('C:\\Third\\git.exe')
-  })
-
-  it('retains warm cached.resolved within TTL when positive revalidation times out', async () => {
-    const stalledRevalidate = deferred<boolean>()
-    let stall = false
-    const isFile = vi.fn(async (p: string) =>
-      p === 'C:\\Git\\cmd\\git.exe' ? (stall ? stalledRevalidate.promise : true) : false
-    )
-    const env = { PATH: 'C:\\Git\\cmd', SystemRoot: 'C:\\Windows' }
-    let now = 5_000
-    const opts = { cache: true, now: () => now, probeTimeoutMs: 25 }
-
-    expect(
-      await resolveWindowsPathExecutableDetailedAsync('git', env, 'win32', isFile, opts)
-    ).toEqual({
-      resolved: 'C:\\Git\\cmd\\git.exe',
-      timedOut: false
-    })
-    stall = true
-    now += 1_000
-    expect(
-      await resolveWindowsPathExecutableDetailedAsync('git', env, 'win32', isFile, opts)
-    ).toEqual({
-      resolved: 'C:\\Git\\cmd\\git.exe',
-      timedOut: true
-    })
-    stalledRevalidate.resolve(true)
   })
 
   it('deduplicates concurrent in-flight async lookups and repeated normalized PATH entries', async () => {

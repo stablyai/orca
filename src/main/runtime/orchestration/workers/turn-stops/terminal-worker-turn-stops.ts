@@ -162,7 +162,7 @@ export class TerminalWorkerTurnStops {
         dispatch.consumer_generation !== previous.consumer_generation + 1 ||
         dispatch.process_incarnation !== incarnation ||
         dispatch.capability_revoked_at ||
-        resolved.db.isWorkerStopRequested(dispatchId)
+        resolved.db.workerStops.isWorkerStopRequested(dispatchId)
       ) {
         return
       }

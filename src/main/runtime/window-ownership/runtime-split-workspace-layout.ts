@@ -27,6 +27,7 @@ import type {
   LayoutCommandRunOptions,
   WindowLayoutCommand
 } from '../terminal/layout/runtime-layout-apply'
+import { serverSplitCommandRefusal } from './runtime-pure-client-layout-command'
 import { buildWorkspaceTabOverview } from './window-hidden-tabs-overview'
 import type { WindowOwnershipService } from './window-ownership'
 import type { WindowOwnershipLayoutPort } from './window-ownership-ports'
@@ -179,10 +180,7 @@ function writerAttributionForWindow(
     return undefined
   }
   const active = currentWindowWriteAttribution()
-  if (active?.windowKey === windowKey) {
-    return active
-  }
-  return { windowKey }
+  return active?.windowKey === windowKey ? active : { windowKey }
 }
 
 function traceRejectedLayoutWrite(
@@ -275,6 +273,12 @@ export async function applyClientLayoutCommand(
   }
 
   const visibility = senderVisibility(deps, gatedCommand, windowKey, base)
+  const refusal = serverSplitCommandRefusal(gatedCommand, windowKey, visibility, (key) =>
+    deps.remoteLayouts?.()?.readWorkspace(deps.resolveWorkspace(key))
+  )
+  if (refusal) {
+    return { ok: false, code: refusal }
+  }
   const run = { ...(visibility ? { visibility } : {}), ...(durable ? { durable: true } : {}) }
   const reply = await runWithWindowWriteAttribution(attribution, () =>
     deps.apply(gatedCommand, visibility || durable ? run : undefined)

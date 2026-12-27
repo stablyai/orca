@@ -9,12 +9,12 @@ import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { getDetachedWorkspaceReviewRequest } from './workspace-detached-review-request'
+import { getDetachedWorkspaceReviewRequest } from '@/lib/workspace/references/workspace-detached-review-request'
 import {
   getWorktreeCardPrDisplay,
   isCachedMergedBranchPRCurrentForWorktree,
   type WorktreeCardPrDisplay
-} from './worktree-card-pr-display'
+} from '@/lib/workspace/references/worktree-card-pr-display'
 
 type HostedReviewEntry = AppState['hostedReviewCache'][string]
 type PrCacheEntry = NonNullable<AppState['prCache']>[string]

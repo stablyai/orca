@@ -4,10 +4,10 @@
 
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { restartActivityOnlyWaitsOnPerson } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import { restartActivityOnlyWaitsOnPerson } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { writeRecoveryFileDurable } from './agent-session-recovery-capsule-file'
 import type { RecoveryEntry } from './agent-session-recovery-capsule-entries'
 

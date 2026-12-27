@@ -5,12 +5,14 @@ import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import { useMobileCommitMessageGeneration } from '../commits/use-mobile-commit-message-generation'
+import { UnconfirmedCommitError } from '../commits/unconfirmed-commit'
 import { useMobileSourceControlCommitRunners } from '../commits/use-mobile-source-control-commit-runners'
 import { useMobileSourceControlActionSheetRunners } from './use-mobile-source-control-action-sheet-runners'
 import { useMobileLocalBranchesLoader } from './use-mobile-local-branches-loader'
 import { useMobileStageAllRunner } from './use-mobile-stage-all-runner'
 import { useMobileConflictRunners } from '../conflicts/use-mobile-conflict-runners'
 import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
+import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
 import type {
@@ -33,8 +35,8 @@ type Params = {
   unstageablePaths: string[]
   router: RouteHandoff
   sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
-  runGitSyncSteps: () => Promise<void>
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
+  runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
@@ -116,7 +118,7 @@ export function useMobileSourceControlRunners(params: Params) {
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
         setActionError(err instanceof Error ? err.message : text)
-        if (options?.refreshOnError) {
+        if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({
             force: true,
@@ -169,7 +171,9 @@ export function useMobileSourceControlRunners(params: Params) {
   )
 
   const runGitSync = useCallback(
-    async (actionId: string) => await runGitWorkflow(actionId, runGitSyncSteps),
+    async (actionId: string, pushTarget?: GitPushTarget) =>
+      // A stopped Sync has fetched and compared; the button then shows the step it named.
+      await runGitWorkflow(actionId, () => runGitSyncSteps(pushTarget), { refreshOnError: true }),
     [runGitSyncSteps, runGitWorkflow]
   )
 

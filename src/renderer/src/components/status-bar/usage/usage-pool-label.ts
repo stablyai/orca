@@ -24,7 +24,10 @@ import { WEEKLY_WINDOW_MINUTES } from '../../../../../shared/agent-usage/display
 import { USAGE_WARNING_PERCENT } from './usage-health-tone'
 import { validResetAt } from './usage-reset-caption'
 
-function formatShortPoolWindowName(bucket: RateLimitBucket, t: Translate = translate): string {
+export function formatShortPoolWindowName(
+  bucket: RateLimitBucket,
+  t: Translate = translate
+): string {
   return formatPoolWindowName(bucket, (minutes) =>
     minutes === WEEKLY_WINDOW_MINUTES
       ? t('auto.components.status.bar.StatusBar.5c938d39ac', 'wk')

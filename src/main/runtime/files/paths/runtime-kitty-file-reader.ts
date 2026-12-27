@@ -1,11 +1,11 @@
-import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { getProviderForPty } from '../../../providers/pty/registry'
 import { readTerminalKittyFile } from '../../terminal/output/terminal-kitty-file-read'
 import type {
   TerminalKittyFileRequest,
   TerminalKittyFileResult
-} from '../../../../shared/terminal/images/terminal-kitty-file'
-import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/terminal/images/terminal-kitty-file'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
 export type RuntimeKittyFileHost = {
@@ -13,6 +13,7 @@ export type RuntimeKittyFileHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined
   resolveWorkspaceSelector(selector: string): Promise<{ path: string }>
+  fileRead(ptyId: string, request: TerminalKittyFileRequest, result: TerminalKittyFileResult): void
 }
 
 export class RuntimeKittyFileReader {
@@ -56,6 +57,7 @@ export class RuntimeKittyFileReader {
     ) {
       throw new Error('terminal_handle_stale')
     }
+    this.host.fileRead(ptyId, request, result)
     return result
   }
 }

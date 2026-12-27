@@ -1,8 +1,8 @@
 import { lstat, realpath } from './asar-transparent-fs'
 import type { Stats } from 'node:fs'
 import { basename, dirname } from 'node:path'
-import { FileWriteRefusedError } from '../../shared/file-write/file-write-disk-precondition'
-import { isFileMissing } from '../../shared/errors/errno-code'
+import { FileWriteRefusedError } from '#shared/file-write/file-write-disk-precondition'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 function caseFoldFileExplorerBasename(name: string): string {
   // APFS can vary Unicode normalization; NFC/case folding is best-effort without native filesystem collation.

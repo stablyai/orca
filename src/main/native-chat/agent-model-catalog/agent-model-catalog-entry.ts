@@ -2,7 +2,8 @@ import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels,
   relistedLiveListing,
-  withoutDefaultModelFlags
+  withoutDefaultModelFlags,
+  withQoderCnChatKeys
 } from './agent-model-catalog-models'
 import {
   configuredCatalogChoice,
@@ -40,7 +41,7 @@ export type AgentModelCatalogSuccess = {
   complete?: boolean
   accountKnown?: boolean
   canPersistVerification?: false
-  /** True when the CLI fell back to a bundled list after failing to refresh remotely. */
+  /** The CLI listed fallback models before its providers were available. Retry after backoff. */
   offlineFallback?: true
   configured?: { model?: string; effort?: string; serviceTier?: string }
   /** Launch-injected rows require independent account-catalog membership. */
@@ -103,6 +104,8 @@ export type AgentModelCatalogEntry = {
   /** Launch/config stamp observed when this entry's discovery ran. */
   inputStamp?: string
   verifiedAt?: number
+  /** A slow startup can retry on demand, then once across app restarts. */
+  startupFallback?: { retryAt?: number; restarted?: true }
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */
   unavailable?: true
   /** In memory only: rows listed in this process that the listings may lack. */
@@ -149,7 +152,9 @@ export function agentModelCatalogEntry(
     live,
     configured,
     models: mergedAgentModelCatalogModels(
-      discovered,
+      agent === 'qoder-cn' && discovered && live
+        ? withQoderCnChatKeys(discovered, live)
+        : discovered,
       live,
       configured,
       modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
@@ -200,6 +205,24 @@ export function agentModelCatalogEntryWithSuccess(
   }
 }
 
+/** A signed-out probe misses what a login adds; Claude's can still name a newer model, and only a
+ *  stamp shows its saved list came from a signed-in check. */
+function addsNoModel(saved: AgentModelCatalogEntry, { models }: AgentModelCatalogSuccess) {
+  const ids = saved.inputStamp && new Set(saved.discovered?.models.map(({ id }) => id))
+  return !!ids && models.every(({ id }) => ids.has(id))
+}
+
+function priorModelEfforts(previous: AgentModelCatalogEntry | undefined) {
+  // A provider can list a model before its menu. Keep only previously confirmed menus.
+  if (previous?.startupFallback) {
+    return previous.verifiedAt === undefined ? [] : (previous.discovered?.models ?? [])
+  }
+  if (previous?.agent === 'dsh' && previous.inputStamp && previous.verifiedAt === undefined) {
+    return []
+  }
+  return previous?.models ?? []
+}
+
 function buildEntryWithSuccess(
   previous: AgentModelCatalogEntry | undefined,
   identity: { agent: string; fingerprint: string },
@@ -211,7 +234,11 @@ function buildEntryWithSuccess(
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    if (success.complete !== true && previous?.discovered?.complete === true) {
+    if (
+      previous?.discovered?.complete === true &&
+      (success.complete !== true ||
+        (success.unavailable && (identity.agent !== 'claude' || addsNoModel(previous, success))))
+    ) {
       return previous
     }
     const choice = configuredCatalogChoice(
@@ -243,9 +270,10 @@ function buildEntryWithSuccess(
   }
   // A later listing must not forget a menu a chat confirmed; probes stay model-specific-only.
   const models =
-    modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
-    modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent)
-      ? fillUnknownModelEfforts(success.models, previous?.models ?? [])
+    !success.offlineFallback &&
+    (modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
+      modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent))
+      ? fillUnknownModelEfforts(success.models, priorModelEfforts(previous))
       : success.models
   if (models.length === 0) {
     return null
