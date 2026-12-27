@@ -297,7 +297,8 @@ function NativeChatImageThumbnail({
     !converting &&
     !isAgentInlineImagePath(attachment.pendingName)
   const KindIcon = isFile ? FileText : ImageIcon
-  const draggable = Boolean(canReorder && onRemove && !isFile)
+  // A named drop can still resolve to a directory or file reference, even if it ends in .png.
+  const draggable = Boolean(canReorder && onRemove && attachment.pendingName === undefined)
 
   return (
     <>

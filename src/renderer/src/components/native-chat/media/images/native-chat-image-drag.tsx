@@ -68,9 +68,7 @@ function OriginalDragSource({
         if (event.button === 0) {
           const target = event.currentTarget
           // Until the original can be exported, let the draggable composer button own the drag.
-          if (target.parentElement?.draggable) {
-            target.draggable = src === ready && isLoaded(target)
-          }
+          target.draggable = !target.parentElement?.draggable || (src === ready && isLoaded(target))
           target.setPointerCapture(event.pointerId)
         }
       }}
