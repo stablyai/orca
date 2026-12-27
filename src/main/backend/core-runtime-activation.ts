@@ -73,6 +73,8 @@ export async function activateBackendRuntime(
   setObservabilityCleanup(installOrcadObservability())
   const { ServeReadinessPublisher } = await import('../server/serve-readiness')
   const { servePublishMode } = await import('../server/serve-pairing-readiness')
+  const { markProfileServedByOrcaServe } =
+    await import('../wsl/host-lifecycle/orca-serve-profile-marker')
   const { buildOrcadServeReadiness } = await import('../orcad/serve-startup/orcad-serve-readiness')
   const { createOrcadProfileStateStartup } =
     await import('../orcad/profile-state/orcad-profile-state-startup')
@@ -219,10 +221,13 @@ export async function activateBackendRuntime(
     }
   })
   bindOrcadStopTerminalAdmission(runtime.terminalUpdateAdmission)
-  profileShutdown.paneGrids = runtime
+  profileShutdown.paneGrids = runtime.parts.views
   profileShutdown.browserMetadata = runtime.parts.browser
   profileShutdown.paintLedger = runtime.parts.output
-  runtime.beginStructuredAgentSessionStartupOpen(chatJournal.maintenanceAfter, chatJournal.open)
+  runtime.parts.chats.beginStructuredAgentSessionStartupOpen(
+    chatJournal.maintenanceAfter,
+    chatJournal.open
+  )
   const relay = await attachOrcadRuntimeServices({
     runtime,
     store: profileStore,
@@ -313,12 +318,15 @@ export async function activateBackendRuntime(
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,
-    runtimeId: runtime.getRuntimeId(),
+    runtime,
     rpc,
     collectHealth
   })
 
   await new ServeReadinessPublisher().publish(readiness, servePublishMode(host.options))
+  if (host.startedByOrcaServe) {
+    await markProfileServedByOrcaServe(runtimeUserDataPath)
+  }
   // Background chat-journal maintenance, CI-line watches and runtime release reclaim start once this host is serving.
   chatJournal.serving(runtime)
   await startOrcadManagedRuntimeReleases(runtime)

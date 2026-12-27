@@ -1,13 +1,14 @@
 import type { Store } from '../persistence/loading-store/store'
 import { beginProfileShutdownCheckpoint } from '../persistence/profile-shutdown-checkpoint'
 import type { RuntimeBrowserPart } from '../runtime/browser/runtime-browser-part'
+import type { TerminalViewsPart } from '../runtime/terminal/view/terminal-views-part'
 import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { flushOrcadProfileStoreForShutdown } from '../orcad/host-lifecycle/orcad-lifecycle'
 
 /** Capture acquired profile resources even when activation fails before runtime construction. */
 export class BackendCoreProfileShutdown {
   store?: Pick<Store, 'flushPendingOrThrowAsync' | 'flushFinalOrThrowAsync' | 'freezeWritesAsync'>
-  paneGrids?: { flushPaneGrids(): Promise<void> | null }
+  paneGrids?: Pick<TerminalViewsPart, 'flushPaneGrids'>
   browserMetadata?: Pick<RuntimeBrowserPart, 'flushBrowserMetadataChanges'>
   /** A restart on a daemon that can't repaint trusts a quiet agent's frame only through this. */
   paintLedger?: { saveReattachedPaintLedger(): Promise<void> }
