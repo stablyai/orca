@@ -1,5 +1,6 @@
 // Literal stale refspecs can fail the entire fetch; wildcard zero-match tolerance does not cover them.
 import { remoteHasOrcaProvenance } from '../../remotes/worktree-push-target-cleanup'
+import { isStoredByAnyRule, readFetchConfig } from '../../remotes/unmapped-remote-branch'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import {
   getRemoteFetchRefspecs,
@@ -46,10 +47,16 @@ export async function fetchForkRemoteWithStaleRefspecRepair(
       if (stale.length === 0) {
         throw error
       }
+      refspecs = current.filter((refspec) => !stale.includes(refspec))
+      const { rules } = await readFetchConfig((args) => execGit(args, repoPath))
+      rules.set(remoteName, refspecs)
       // Without its rule, --prune would keep the deleted branch's tracking ref.
       for (const refspec of stale) {
         const trackingRef = refspec.split(':')[1]
-        if (trackingRef?.startsWith(`refs/remotes/${remoteName}/`)) {
+        if (
+          trackingRef?.startsWith(`refs/remotes/${remoteName}/`) &&
+          !isStoredByAnyRule(rules, remoteName, trackingRef, `refs/heads/${staleBranch}`)
+        ) {
           const { stdout } = await execGit(
             ['for-each-ref', '--format=%(refname)', trackingRef],
             repoPath
@@ -60,7 +67,6 @@ export async function fetchForkRemoteWithStaleRefspecRepair(
           }
         }
       }
-      refspecs = current.filter((refspec) => !stale.includes(refspec))
       // Passing Git no refspecs would fetch the configured stale ones again.
       if (refspecs.every((refspec) => refspec.startsWith('^'))) {
         return

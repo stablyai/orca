@@ -99,9 +99,13 @@ export async function rememberRecordedBranch(
 
 async function forgetRecordedBranches(
   runGit: GitCommandRunner,
+  { recorded }: FetchConfig,
   remoteName: string,
   names: string[]
 ): Promise<void> {
+  for (const name of names) {
+    recorded.get(remoteName)?.delete(name)
+  }
   if (names.length > 0) {
     const pattern = names.map((name) => name.replace(/[.+(){}|$]/g, '\\$&')).join('|')
     await runGit([
@@ -141,7 +145,7 @@ async function readUnmappedUpstream(
 }
 
 /** Fetch rules of every remote (a bare clone's has a URL and no rule), and the bases of local branches. */
-async function readFetchConfig(runGit: GitCommandRunner): Promise<FetchConfig> {
+export async function readFetchConfig(runGit: GitCommandRunner): Promise<FetchConfig> {
   const rules = new Map<string, string[]>()
   const recorded = new Map<string, Set<string>>()
   const bases = new Set<string>()
@@ -168,7 +172,7 @@ async function readFetchConfig(runGit: GitCommandRunner): Promise<FetchConfig> {
 }
 
 /** Another remote can store its branches under this folder, and a rule can store them under another name. */
-function isStoredByAnyRule(
+export function isStoredByAnyRule(
   rules: Map<string, string[]>,
   remoteName: string,
   ref: string,
@@ -217,7 +221,11 @@ async function readBlockingBranches(
 ): Promise<string[]> {
   const prefix = `refs/remotes/${remoteName}/`
   const parts = branchName.split('/')
-  const parents = parts.slice(1).map((_, index) => parts.slice(0, index + 1).join('/'))
+  // origin/HEAD is the default-branch alias, not a record.
+  const parents = parts
+    .slice(1)
+    .map((_, index) => parts.slice(0, index + 1).join('/'))
+    .filter((name) => name !== 'HEAD')
   const refs = [branchName, ...parents].map((name) => `${prefix}${name}`)
   const existing = await readExistingRefs(refs, execOptions)
   if (existing.has(refs[0])) {
@@ -236,10 +244,10 @@ async function readBlockingBranches(
 async function readLeftoverBranches(
   runGit: GitCommandRunner,
   remoteName: string,
-  { recorded, bases }: FetchConfig,
+  config: FetchConfig,
   execOptions: ExecOptions
 ): Promise<string[]> {
-  const names = [...(recorded.get(remoteName) ?? [])]
+  const names = [...(config.recorded.get(remoteName) ?? [])]
   const trackingRef = (name: string) => `refs/remotes/${remoteName}/${name}`
   const existing = await readExistingRefs(
     names.flatMap((name) => [trackingRef(name), `refs/heads/${name}`]),
@@ -247,6 +255,7 @@ async function readLeftoverBranches(
   )
   await forgetRecordedBranches(
     runGit,
+    config,
     remoteName,
     names.filter((name) => !existing.has(trackingRef(name)))
   )
@@ -254,7 +263,7 @@ async function readLeftoverBranches(
     (name) =>
       existing.has(trackingRef(name)) &&
       !existing.has(`refs/heads/${name}`) &&
-      !bases.has(trackingRef(name))
+      !config.bases.has(trackingRef(name))
   )
 }
 
@@ -312,6 +321,7 @@ async function pruneUnmappedBranches(
     const recorded = config.recorded.get(remoteName)
     await forgetRecordedBranches(
       runGit,
+      config,
       remoteName,
       gone.filter((name) => recorded?.has(name))
     )
@@ -369,7 +379,7 @@ export async function refreshUnmappedBranch(
     // The user may have fetched this ref from elsewhere, such as refs/pull/7/head.
     if (config.recorded.get(remoteName)?.has(branchName)) {
       await runGit(['update-ref', '-d', trackingRef])
-      await forgetRecordedBranches(runGit, remoteName, [branchName])
+      await forgetRecordedBranches(runGit, config, remoteName, [branchName])
     }
   }
 }
