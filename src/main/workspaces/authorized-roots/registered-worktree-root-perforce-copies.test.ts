@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { RegisteredWorktreeRootStore } from './registered-worktree-root-store'
 
 vi.mock('../catalog/repo-worktrees', () => ({
@@ -40,7 +41,10 @@ function storeWith(meta: Record<string, WorktreeMeta>): RegisteredWorktreeRootSt
     getRepos: () => [repo],
     getProjects: () => [],
     getSettings: () => ({}),
-    getAllWorktreeMeta: () => meta
+    getAllWorktreeMeta: () => meta,
+    // Like the real store: only the rows recorded for that host.
+    getAllWorktreeMetaForHost: (hostId) =>
+      readAllWorktreeMetaForHost({ getAllWorktreeMeta: () => meta }, hostId)
   }
 }
 

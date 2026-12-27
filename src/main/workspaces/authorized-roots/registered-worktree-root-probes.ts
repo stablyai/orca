@@ -6,7 +6,6 @@ import {
   getRepoExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
-import { readAllWorktreeMetaForHost } from '../../persistence/host-qualified-worktree-meta'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { splitWorktreeId } from '../../../shared/worktree/id'
@@ -139,13 +138,7 @@ function perforceCopyPaths(
   }
   const hostId = getRepoExecutionHostId(repo)
   // Why per host: a same-id repo on another host may record copy paths that exist only there.
-  const worktreeMeta =
-    metaByHost.get(hostId) ??
-    store.getAllWorktreeMetaForHost?.(hostId) ??
-    readAllWorktreeMetaForHost(
-      { getAllWorktreeMeta: () => store.getAllWorktreeMeta?.() ?? {} },
-      hostId
-    )
+  const worktreeMeta = metaByHost.get(hostId) ?? store.getAllWorktreeMetaForHost(hostId)
   metaByHost.set(hostId, worktreeMeta)
   return Object.entries(worktreeMeta).flatMap(([worktreeId, meta]) => {
     // Why: main stamps a copy it records with creation provenance, which renderer meta writes cannot
