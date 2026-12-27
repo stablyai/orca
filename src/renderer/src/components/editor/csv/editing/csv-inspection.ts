@@ -16,31 +16,27 @@ function compareNumericColumn(
 ): ((a: number, b: number) => number) | null {
   const values = rows.map((row, index) => {
     const cell = index === 0 ? '' : (row[column] ?? '').trim()
-    if (INTEGER_NUMBER.test(cell)) {
-      return BigInt(cell)
+    if (!PLAIN_NUMBER.test(cell)) {
+      return cell
     }
-    return PLAIN_NUMBER.test(cell) ? Number(cell) : cell
+    const number = Number(cell)
+    // Adjacent integers past 2^53 round to the same double.
+    return !Number.isSafeInteger(number) && INTEGER_NUMBER.test(cell) ? BigInt(cell) : number
   })
   if (
-    !values.some((value) => typeof value === 'number' || typeof value === 'bigint') ||
+    !values.some((value) => typeof value !== 'string') ||
     values.some((value) => typeof value === 'string' && /\d/.test(value))
   ) {
     return null
   }
   // Text stays on its collation side of the numbers: blanks and dashes before, N/A after.
   const ranks = values.map((value) =>
-    typeof value === 'number' || typeof value === 'bigint'
-      ? 1
-      : collator.compare(value, '0') < 0
-        ? 0
-        : 2
+    typeof value !== 'string' ? 1 : collator.compare(value, '0') < 0 ? 0 : 2
   )
   return (a, b) => {
     const left = values[a]!
     const right = values[b]!
-    const numeric = (value: typeof left) => typeof value === 'number' || typeof value === 'bigint'
-    if (numeric(left) && numeric(right)) {
-      // Relational operators compare bigint/number mixes by exact value, unlike Number().
+    if (typeof left !== 'string' && typeof right !== 'string') {
       return left < right ? -1 : left > right ? 1 : 0
     }
     return ranks[a]! - ranks[b]!
