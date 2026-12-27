@@ -115,8 +115,7 @@ export function applyOrcaWorkerOpening(
   if (
     accumulator.agent === 'claude' ||
     accumulator.agent === 'codebuddy' ||
-    (rawTitle !== null && accumulator.fallbackTitle === rawTitle) ||
-    (!accumulator.title && !accumulator.fallbackTitle)
+    (!accumulator.title && (!accumulator.fallbackTitle || accumulator.fallbackTitle === rawTitle))
   ) {
     accumulator.fallbackTitle = task
   } else if (options?.titleFromPrompt || (rawTitle !== null && accumulator.title === rawTitle)) {
