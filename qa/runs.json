@@ -1,1 +1,26 @@
-[{"name": "85662-fix-app3", "sha": "09faf172d1e660d797f3d23ec6850e3a91548570"}, {"name": "85662-main-app3", "sha": "1a32cf9d110ba454c9d59c5705cbe2d2fee3d56d"}]
+[
+  {
+    "name": "cand-update",
+    "sha": "fea9ab0de60018603fecad418818a90aead4c603"
+  },
+  {
+    "name": "cand-auto",
+    "sha": "fea9ab0de60018603fecad418818a90aead4c603"
+  },
+  {
+    "name": "cand-chatmove",
+    "sha": "fea9ab0de60018603fecad418818a90aead4c603"
+  },
+  {
+    "name": "cand-text-quit",
+    "sha": "fea9ab0de60018603fecad418818a90aead4c603"
+  },
+  {
+    "name": "cand-online",
+    "sha": "fea9ab0de60018603fecad418818a90aead4c603"
+  },
+  {
+    "name": "cand-held-host",
+    "sha": "fea9ab0de60018603fecad418818a90aead4c603"
+  }
+]
