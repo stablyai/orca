@@ -7,6 +7,8 @@ import type {
 import type { ReportedEditorFile } from '../workspace-layout-reported-view'
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import { editorRowHost } from '../../workspace-session/session-tab-file-host'
+import { editorTabFileName } from '../editor-tabs/editor-tab-file-name'
+import { isCombinedDiffSource } from '../published-layout/session-tabs-rowless-tabs'
 import type { DesktopLayoutView } from '../persistence/workspace-layout-beside'
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LayoutContentTab, LayoutEditorFile, WorkspaceLayout } from '../workspace-layout-model'
@@ -21,9 +23,6 @@ export type EditorRowScope = {
 }
 
 type EditorRow = RuntimeMobileSessionMarkdownTab | RuntimeMobileSessionFileTab
-
-const fileName = (relativePath: string, fallback: string): string =>
-  relativePath.split(/[\\/]/).pop() || relativePath || fallback
 
 const tabRowProps = (tab: LayoutContentTab, scope: EditorRowScope) => ({
   color: tab.color ?? null,
@@ -47,9 +46,15 @@ function documentVersionOf(scope: EditorRowScope, entityId: string): string {
   return scope.reportedEditorFiles?.[entityId]?.draftVersion ?? `file:${entityId}`
 }
 
-function untitledOf(scope: EditorRowScope, entityId: string): { isUntitled?: true } {
-  // The saved session never records untitled; a phone save must not make its file.
-  return scope.reportedEditorFiles?.[entityId]?.isUntitled ? { isUntitled: true } : {}
+function untitledOf(
+  scope: EditorRowScope,
+  file: Pick<LayoutEditorFile, 'isUntitled'> | undefined,
+  entityId: string
+): { isUntitled?: true } {
+  if (scope.reportedEditorFiles) {
+    return scope.reportedEditorFiles[entityId]?.isUntitled ? { isUntitled: true } : {}
+  }
+  return file?.isUntitled === true ? { isUntitled: true } : {}
 }
 
 /** An editor tab's row: a markdown preview from its view, else the file record it shows. */
@@ -79,21 +84,21 @@ export function editorTabRow(tab: LayoutContentTab, scope: EditorRowScope): Edit
     return {
       ...common,
       type: 'markdown',
-      title: fileName(file.relativePath, 'Markdown'),
+      title: editorTabFileName(file.relativePath, file.filePath) || 'Markdown',
       language: 'markdown',
       mode: 'edit',
       // The window's open-file id (a path or an owned id), which the tab's entity id is.
       sourceFileId: tab.entityId,
       sourceFilePath: file.filePath,
       sourceRelativePath: file.relativePath,
-      ...untitledOf(scope, tab.entityId),
+      ...untitledOf(scope, file, tab.entityId),
       documentVersion: documentVersionOf(scope, tab.entityId)
     }
   }
   return {
     ...common,
     type: 'file',
-    title: fileName(file.relativePath, 'File'),
+    title: editorTabFileName(file.relativePath, file.filePath) || 'File',
     language: file.language,
     mode: 'edit'
   }
@@ -115,7 +120,7 @@ function markdownPreviewRow(
   return {
     type: 'markdown',
     id: tab.id,
-    title: fileName(preview.relativePath, 'Markdown'),
+    title: editorTabFileName(preview.relativePath, preview.filePath) || 'Markdown',
     filePath: preview.filePath,
     relativePath: preview.relativePath,
     language: 'markdown',
@@ -125,7 +130,7 @@ function markdownPreviewRow(
     sourceFileId: sourceId,
     sourceFilePath: sourceFile.filePath,
     sourceRelativePath: sourceFile.relativePath,
-    ...untitledOf(scope, sourceId),
+    ...untitledOf(scope, source, sourceId),
     documentVersion: documentVersionOf(scope, sourceId),
     ...tabRowProps(tab, scope),
     ...editorRowHost(preview)
@@ -142,14 +147,14 @@ export function diffTabRow(
     return null
   }
   const { diffSource } = editorView.view
-  if (diffSource?.startsWith('combined-')) {
+  if (isCombinedDiffSource(diffSource)) {
     return null
   }
   const { file } = editorView
   return {
     type: 'file',
     id: tab.id,
-    title: fileName(file.relativePath, 'File'),
+    title: editorTabFileName(file.relativePath, file.filePath) || 'File',
     filePath: file.filePath,
     relativePath: file.relativePath,
     language: file.language,

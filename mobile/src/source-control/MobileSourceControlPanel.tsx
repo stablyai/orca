@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { noteUserOpen } from '../query/user-open-intent'
+import { gitHistoryOpenKey } from './history/mobile-git-history'
 import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -79,7 +81,10 @@ export function MobileSourceControlPanel({
   } = useSourceControlHubNavigation(initialTab)
   const [barHeight, setBarHeight] = useState(0)
   const openHubScreen = hubScreens.open
-  const openCommitsScreen = useCallback(() => openHubScreen('commits'), [openHubScreen])
+  const openCommitsScreen = useCallback(() => {
+    noteUserOpen(gitHistoryOpenKey(worktreeId))
+    openHubScreen('commits')
+  }, [openHubScreen, worktreeId])
   // The PR tab owns the Create PR and Merge sheets; the bar and Changes reach them through this.
   const prOpeners = useRef<MobilePrTabOpeners>({ createPr: () => {}, merge: () => {} })
   const openCreatePr = useCallback(() => prOpeners.current.createPr(), [])
@@ -144,7 +149,7 @@ export function MobileSourceControlPanel({
     () => resolveMobileSourceControlReviewInputs(prSidebarState),
     [prSidebarState]
   )
-  const primaryActionArgs = state.primaryActionArgs
+  const { primaryActionArgs, heldUpstreamStatus, heldUpstreamPending } = state
   const actionSheetActions = useMobileSourceControlActionSheet(state, review)
   // The menu closes on a pick; the bar and the rows show the action's progress.
   const gitMenu = useMemo(
@@ -159,13 +164,25 @@ export function MobileSourceControlPanel({
     [actionSheetActions]
   )
   const primaryAction = useMemo(
-    () => buildMobileSourceControlPrimaryAction({ ...primaryActionArgs, review }, t),
-    [primaryActionArgs, review, t]
+    () =>
+      buildMobileSourceControlPrimaryAction(
+        { ...primaryActionArgs, heldUpstreamStatus, heldUpstreamPending, review },
+        t
+      ),
+    [heldUpstreamPending, heldUpstreamStatus, primaryActionArgs, review, t]
   )
-  const isHostedRepo = prController.prSidebarIsGithubRepo
+  const isHostedRepo = prController.prSidebarIsSupportedRepo
   const prSidebarKind = prController.prSidebarState.kind
   // Keep the push effect stable when the PR read changes with headSha.
   const rereadPrAfterPush = useEffectEvent((includeDetails: boolean) => {
+    if (prController.prSidebarProvider === 'gitlab') {
+      void prController.rereadPRSlices([
+        'summary',
+        'checks',
+        ...(includeDetails ? ['details' as const] : [])
+      ])
+      return
+    }
     void prController.refetchPRSidebar({ includeDetails })
   })
 
@@ -181,6 +198,7 @@ export function MobileSourceControlPanel({
   }, [aheadOfUpstream, activeTab, isHostedRepo, prBranch, prSidebarKind])
 
   const nextStep = useMobileSourceControlNextStep({
+    hostId,
     worktreeId,
     state,
     primaryAction,
@@ -270,7 +288,7 @@ export function MobileSourceControlPanel({
         <MobileSegmentedControl
           segments={SOURCE_CONTROL_HUB_TABS.map((tab) => ({
             value: tab,
-            label: sourceControlHubTabLabel(tab, t)
+            label: sourceControlHubTabLabel(tab, t, prController.prSidebarProvider)
           }))}
           selected={activeTab}
           onSelect={selectTab}

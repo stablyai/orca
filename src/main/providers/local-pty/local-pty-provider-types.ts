@@ -11,6 +11,7 @@ export type LocalPtyProviderOptions = {
       command?: string
       launchAgent?: PtySpawnOptions['launchAgent']
       codexHomePathOverride?: PtySpawnOptions['codexHomePathOverride']
+      antigravityAccountPrepared?: boolean
       cwd?: string
       shellPath?: string
       isWsl?: boolean

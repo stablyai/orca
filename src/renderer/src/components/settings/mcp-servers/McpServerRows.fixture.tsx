@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { McpDiscoveredRow } from './McpServerRows'
+import { McpDiscoveredRow, McpKeyMissingRow, McpServerListRow } from './McpServerRows'
 
 const found = {
   detail: '',
@@ -41,6 +41,36 @@ export const inYourAgents = defineFixture({
         onMove={() => {}}
         onCopy={() => {}}
       />
+    </div>
+  )
+})
+
+/** Lost key vs lost OAuth sign-in: a key-only server prompts Enter key rather than Sign in. */
+export const lostCredentials = defineFixture({
+  width: 720,
+  render: () => (
+    <div className="settings-view-shell space-y-6 bg-background p-6">
+      <div className="divide-y divide-border rounded-xl border border-border bg-card/50 px-4">
+        <McpServerListRow
+          name="ai-memory"
+          detail="http://ai-memory:49374/mcp"
+          line="ai-memory:49374/mcp"
+          status={{ label: 'Saved key is missing', tone: 'attention', replacesLine: false }}
+          summary="All agents · All workspaces"
+          onOpen={() => {}}
+          onEnterKey={() => {}}
+        />
+        <McpServerListRow
+          name="linear"
+          detail="https://mcp.linear.app/mcp"
+          line="mcp.linear.app"
+          status={{ label: 'Sign in again', tone: 'attention', replacesLine: false }}
+          summary="All agents · All workspaces"
+          onOpen={() => {}}
+          onSignIn={() => {}}
+        />
+      </div>
+      <McpKeyMissingRow onEnterKey={() => {}} />
     </div>
   )
 })

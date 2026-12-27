@@ -1,4 +1,4 @@
-/** D2c: only a confirmed stopped distro or changed boot/PID1 incarnation proves all old terminals exited. Failed/unreadable probes remain unverifiable, as with SSH silence. Bridge/holder exit codes trigger checks but never prove death: WSL exit 1 also means service hiccups and bridge exit 0 means socket close. */
+/** Only a confirmed stopped distro or changed boot/PID1 incarnation proves all old terminals exited. Failed/unreadable probes remain unverifiable, as with SSH silence. Bridge/holder exit codes trigger checks but never prove death: WSL exit 1 also means service hiccups and bridge exit 0 means socket close. */
 
 export type WslLivenessTrigger =
   /** The held watch bridge or the holder `wsl.exe` exited with this code. */
@@ -8,7 +8,10 @@ export type WslLivenessTrigger =
 
 export type WslLivenessEvidence = {
   trigger: WslLivenessTrigger
-  /** A fresh `wsl --list --running` read; never a cached or fail-closed list. */
+  /**
+   * A `wsl --list --running` read, never a fail-closed list. Fresh, except that a heartbeat may take
+   * a live watcher's output, or (while a held watch proves orcad) a settled list, from within the lease.
+   */
   running: { status: 'confirmed'; running: boolean } | { status: 'unavailable' }
   /** Absent unless the distro was confirmed running; null when the guest could not answer. */
   identity?: { distroInstance: string; orcad: string | null } | null

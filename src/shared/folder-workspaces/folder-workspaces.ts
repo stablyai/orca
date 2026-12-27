@@ -8,7 +8,7 @@ import { normalizeWorkspaceCreatorProvenance } from '../workspace/identity/works
 import { getWorkspaceAttachments } from '../workspace-attachments/workspace-attachments'
 import { isSmartTier } from '../sidebar-list/sorting/sort-stamps'
 import { normalizeOrcadRetainedMarker } from '../remote-runtime/orcad-lifecycle/orcad-retained-marker'
-import type { WorkspaceBotOwner } from '../worktree/types'
+import type { OrchestrationWorkspaceProvenance, WorkspaceBotOwner } from '../worktree/types'
 
 function normalizeWorkspaceBotOwner(value: unknown): WorkspaceBotOwner | undefined {
   if (
@@ -30,7 +30,35 @@ function normalizeWorkspaceBotOwner(value: unknown): WorkspaceBotOwner | undefin
   ) {
     return undefined
   }
-  return { installationId, botId, how }
+  const placement =
+    'placement' in value && value.placement === 'top-level'
+      ? { placement: 'top-level' as const }
+      : {}
+  const released = 'released' in value && value.released === true ? { released: true as const } : {}
+  const originChatSessionId =
+    'originChatSessionId' in value &&
+    typeof value.originChatSessionId === 'string' &&
+    value.originChatSessionId.trim().length > 0
+      ? { originChatSessionId: value.originChatSessionId.trim() }
+      : {}
+  return { installationId, botId, how, ...placement, ...released, ...originChatSessionId }
+}
+
+function normalizeOrchestrationProvenance(
+  value: unknown
+): OrchestrationWorkspaceProvenance | undefined {
+  if (!value || typeof value !== 'object' || !('taskId' in value)) {
+    return undefined
+  }
+  const taskId = typeof value.taskId === 'string' ? value.taskId.trim() : ''
+  if (!taskId) {
+    return undefined
+  }
+  const run =
+    'orchestrationRunId' in value && typeof value.orchestrationRunId === 'string'
+      ? value.orchestrationRunId.trim()
+      : ''
+  return run ? { taskId, orchestrationRunId: run } : { taskId }
 }
 
 export function normalizeFolderWorkspaceName(
@@ -84,6 +112,7 @@ export function normalizeFolderWorkspaces(
     const linkedTask = normalizeWorkspaceLinkedItem(raw.linkedTask)
     const linkedTaskSourceContext = normalizeStoredTaskSourceContext(raw.linkedTaskSourceContext)
     const creatorProvenance = normalizeWorkspaceCreatorProvenance(raw.creatorProvenance)
+    const orchestrationProvenance = normalizeOrchestrationProvenance(raw.orchestrationProvenance)
     const botOwner = normalizeWorkspaceBotOwner(raw.botOwner)
     const orcadRetained = normalizeOrcadRetainedMarker(raw.orcadRetained)
     seen.add(raw.id)
@@ -106,6 +135,7 @@ export function normalizeFolderWorkspaces(
             ? null
             : (group?.connectionId ?? null),
       ...(creatorProvenance ? { creatorProvenance } : {}),
+      ...(orchestrationProvenance ? { orchestrationProvenance } : {}),
       ...(botOwner ? { botOwner } : {}),
       linkedTask,
       ...(raw.linkedItems !== undefined

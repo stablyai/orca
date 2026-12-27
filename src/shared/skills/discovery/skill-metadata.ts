@@ -1,3 +1,9 @@
+import { CST } from 'yaml'
+import {
+  createMarkdownFenceTracker,
+  findMarkdownLineEnd,
+  skipMarkdownLineBreak
+} from '../../markdown/markdown-fence-scanner'
 import { ownRetainedString } from '../../text/own-retained-string'
 import type { SkillFrontmatterSummary } from './skills'
 
@@ -8,15 +14,39 @@ const BLOCK_SCALAR_HEADER = /^[|>](?:([1-9])[+-]?|[+-]([1-9])?)?(?:\s+#.*)?$/
 const NESTED_MAPPING_KEY = /^[A-Za-z0-9_-]+:(?:\s|$)/
 const DOUBLE_QUOTED_SCALAR = /^"((?:[^"\\]|\\[\s\S])*)"(?:\s+#[\s\S]*)?$/
 const SINGLE_QUOTED_SCALAR = /^'((?:[^']|'')*)'(?:\s+#[\s\S]*)?$/
+// Match a quoted-scalar line up to its closing quote; a trailing `\` escapes the line break.
+const DOUBLE_QUOTE_CLOSE = /^(?:[^"\\]|\\[\s\S])*"/
+const SINGLE_QUOTE_CLOSE = /^(?:[^']|'')*'(?!')/
 
-const unescapeDoubleQuoted = (inner: string): string => inner.replace(/\\(["\\])/g, '$1')
-const unescapeSingleQuoted = (inner: string): string => inner.replace(/''/g, "'")
+// YAML line folding over trimmed lines: a single break becomes a space, each blank line a newline.
+const foldLines = (text: string): string =>
+  text.replace(/\n(\n*)/g, (_, blankLines: string) => blankLines || ' ')
+
+const unescapeMalformedDoubleQuoted = (inner: string): string =>
+  foldLines(inner).replace(/\\(["\\])/g, '$1')
+
+// yaml decodes YAML 1.2 escapes (PyYAML writes \xE9 / \u2014) and folds escaped line breaks;
+// the first escape yaml rejects throws and falls back to the lenient path.
+function decodeDoubleQuoted(inner: string): string {
+  try {
+    return CST.resolveAsScalar({
+      type: 'double-quoted-scalar',
+      offset: 0,
+      indent: 0,
+      source: `"${inner}"`
+    }).value
+  } catch {
+    return unescapeMalformedDoubleQuoted(inner)
+  }
+}
+
+const unescapeSingleQuoted = (inner: string): string => foldLines(inner).replace(/''/g, "'")
 
 function stripQuotePair(value: string): string {
   const trimmed = value.trim()
   const doubleQuoted = DOUBLE_QUOTED_SCALAR.exec(trimmed)
   if (doubleQuoted) {
-    return unescapeDoubleQuoted(doubleQuoted[1])
+    return decodeDoubleQuoted(doubleQuoted[1])
   }
   const singleQuoted = SINGLE_QUOTED_SCALAR.exec(trimmed)
   if (singleQuoted) {
@@ -24,12 +54,12 @@ function stripQuotePair(value: string): string {
   }
   // Malformed quoting (e.g. 'Don't do this') keeps the lenient outer-quote strip.
   if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
-    return unescapeDoubleQuoted(trimmed.slice(1, -1))
+    return unescapeMalformedDoubleQuoted(trimmed.slice(1, -1))
   }
   if (trimmed.startsWith("'") && trimmed.endsWith("'")) {
     return unescapeSingleQuoted(trimmed.slice(1, -1))
   }
-  return trimmed
+  return foldLines(trimmed)
 }
 
 function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
@@ -100,47 +130,78 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
       continue
     }
 
-    const isPlainScalar = !/^["']/.test(value)
+    const quote = value[0] === '"' || value[0] === "'" ? value[0] : null
+    const quoteClose = quote === '"' ? DOUBLE_QUOTE_CLOSE : SINGLE_QUOTE_CLOSE
+    let quoteOpen = quote !== null && !quoteClose.test(value.slice(1))
     const folded: string[] = []
     let segment: string | null = value
-    // YAML folds a scalar's more-indented continuation lines into one space-joined value;
-    // a plain scalar ends at an inline ' #' comment.
+    // YAML folds a scalar's more-indented continuation lines and keeps inner blank lines; a plain
+    // scalar ends at a ' #' comment, while an open quoted scalar takes '#'-leading lines too.
+    // Breaks stay in so stripQuotePair can fold them and yaml can tell escaped ones apart.
     while (segment !== null) {
-      const commentStart = isPlainScalar ? segment.search(/\s#/) : -1
+      const commentStart = quote === null ? segment.search(/\s#/) : -1
       folded.push(commentStart === -1 ? segment : segment.slice(0, commentStart))
-      index += 1
-      segment =
-        commentStart === -1 && index < lines.length && /^\s+[^\s#]/.test(lines[index])
-          ? lines[index].trim()
-          : null
+      const blankStart = index + 1
+      index = blankStart
+      // A closed quoted scalar ends at a blank line; only plain and open quoted ones span it.
+      while ((quote === null || quoteOpen) && index < lines.length && lines[index].trim() === '') {
+        index += 1
+      }
+      const next = lines[index] ?? ''
+      segment = null
+      if (commentStart === -1 && (quoteOpen ? /^\s/ : /^\s+[^\s#]/).test(next)) {
+        segment = '\n'.repeat(index - blankStart) + next.trim()
+        quoteOpen &&= !quoteClose.test(next.trim())
+      }
     }
-    data[key] = stripQuotePair(folded.join(' '))
+    data[key] = stripQuotePair(folded.join('\n'))
   }
   return data
 }
 
-function firstHeading(body: string): string | null {
-  const match = /^#\s+(.+)$/m.exec(body)
-  return match?.[1].trim() || null
-}
+const HEADING_LINE = /^#\s+(.+)$/
 
-function firstParagraph(body: string): string | null {
-  const lines = body.replace(/\r\n/g, '\n').split('\n')
+type BodyFallbacks = { heading: string | null; paragraph: string | null }
+
+/** Reads the first heading and paragraph outside fenced code in one pass that stops once each
+ *  requested one is found. */
+function readBodyFallbacks(
+  body: string,
+  wantsHeading: boolean,
+  wantsParagraph: boolean
+): BodyFallbacks {
+  const fence = createMarkdownFenceTracker()
   const paragraph: string[] = []
-  for (const line of lines) {
-    const trimmed = line.trim()
-    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('```')) {
-      if (paragraph.length > 0) {
-        break
-      }
-      continue
+  let heading: string | null = null
+  let paragraphDone = !wantsParagraph
+  let lineStart = 0
+  while (!paragraphDone || (wantsHeading && heading === null)) {
+    const lineEnd = findMarkdownLineEnd(body, lineStart)
+    const fenced = fence.consumeRange(body, lineStart, lineEnd) || fence.insideFence
+    if (wantsHeading && heading === null && !fenced && body[lineStart] === '#') {
+      heading = HEADING_LINE.exec(body.slice(lineStart, lineEnd))?.[1].trim() || null
     }
-    paragraph.push(trimmed)
-    if (paragraph.join(' ').length > 240) {
+    if (!paragraphDone) {
+      const trimmed = fenced ? '' : body.slice(lineStart, lineEnd).trim()
+      // Fence lines the tracker ignores (list-nested, 4+ spaces) still end the paragraph.
+      if (
+        !trimmed ||
+        trimmed.startsWith('#') ||
+        trimmed.startsWith('```') ||
+        trimmed.startsWith('~~~')
+      ) {
+        paragraphDone = paragraph.length > 0
+      } else {
+        paragraph.push(trimmed)
+        paragraphDone = paragraph.join(' ').length > 240
+      }
+    }
+    if (lineEnd >= body.length) {
       break
     }
+    lineStart = skipMarkdownLineBreak(body, lineEnd)
   }
-  return paragraph.length > 0 ? paragraph.join(' ') : null
+  return { heading, paragraph: paragraph.length > 0 ? paragraph.join(' ') : null }
 }
 
 export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummary {
@@ -150,12 +211,12 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
   const frontmatter = frontmatterMatch ? parseYamlFrontmatter(frontmatterMatch[1]) : {}
   const nameValue = frontmatter.name
   const descriptionValue = frontmatter.description
-  const name =
-    typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim() : firstHeading(body)
-  const description =
-    typeof descriptionValue === 'string' && descriptionValue.trim()
-      ? descriptionValue.trim()
-      : firstParagraph(body)
+  const declaredName = typeof nameValue === 'string' && nameValue.trim() ? nameValue.trim() : null
+  const declaredDescription =
+    typeof descriptionValue === 'string' && descriptionValue.trim() ? descriptionValue.trim() : null
+  const fallback = readBodyFallbacks(body, !declaredName, !declaredDescription)
+  const name = declaredName ?? fallback.heading
+  const description = declaredDescription ?? fallback.paragraph
   // Cached summaries must not pin the decoded SKILL.md they were sliced from.
   return {
     name: name ? ownRetainedString(name) : null,
@@ -163,20 +224,32 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
   }
 }
 
-/** The name and description a SKILL.md declares in frontmatter; null when either is missing, so
- *  arbitrary text never stands in for them. */
+/** The name, description, and optional manual-only flag a SKILL.md declares in frontmatter; null
+ *  when name or description is missing, so arbitrary text never stands in for them. */
 export function declaredSkillMetadata(
   markdown: string
-): { name: string; description: string } | null {
+): { name: string; description: string; manualOnly?: true } | null {
   const match = /^---\s*\n([\s\S]*?)\n---\s*(?:\n|$)/.exec(markdown.replace(/^\uFEFF/, ''))
   if (!match) {
     return null
   }
-  const { name, description } = parseYamlFrontmatter(match[1])
-  return typeof name === 'string' &&
-    name.trim() &&
-    typeof description === 'string' &&
-    description.trim()
-    ? { name: ownRetainedString(name.trim()), description: ownRetainedString(description.trim()) }
-    : null
+  const frontmatter = parseYamlFrontmatter(match[1])
+  const { name, description } = frontmatter
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    typeof description !== 'string' ||
+    !description.trim()
+  ) {
+    return null
+  }
+  const disableModelInvocation = frontmatter['disable-model-invocation']
+  const manualOnly =
+    typeof disableModelInvocation === 'string' &&
+    disableModelInvocation.trim().toLowerCase() === 'true'
+  return {
+    name: ownRetainedString(name.trim()),
+    description: ownRetainedString(description.trim()),
+    ...(manualOnly ? { manualOnly: true as const } : {})
+  }
 }

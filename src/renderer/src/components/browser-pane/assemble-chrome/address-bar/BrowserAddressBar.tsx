@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
 import { DEFAULT_SEARCH_ENGINE } from '../../../../../../shared/browser/navigation/browser-url'
 import type { SearchEngine } from '../../../../../../shared/browser/navigation/browser-url'
@@ -44,6 +44,8 @@ type BrowserAddressBarProps = {
   onNavigate: (url: string) => void
   /** Selecting a previewed-document suggestion; without it those rows fall back to onNavigate. */
   onOpenWorkspaceDoc?: (docLocation: BrowserPageDocLocation) => void
+  /** Suppress dropdown rows and inline completion for queries handled outside web navigation. */
+  suppressSuggestionsForQuery?: (query: string) => boolean
   inputRef: React.RefObject<HTMLInputElement | null>
   dismissSuggestionsRef?: React.MutableRefObject<(() => void) | null>
   /** Carry a live edit across pane replacement for the same page; omit on panes that never remount. */
@@ -65,6 +67,7 @@ export default function BrowserAddressBar({
   onSubmit,
   onNavigate,
   onOpenWorkspaceDoc,
+  suppressSuggestionsForQuery,
   inputRef,
   dismissSuggestionsRef,
   editSession,
@@ -80,12 +83,12 @@ export default function BrowserAddressBar({
   const prePreviewValueRef = useRef<string | null>(null)
   // Match suggestions against the typed query while the input previews a full URL.
   const autocompleteQuery = prePreviewValueRef.current ?? value
-  const browserUrlHistory = useAppStore((s) => s.browserUrlHistory)
-  const workspaceDocHistory = useAppStore((s) => s.workspaceDocHistory)
-  const browserDefaultSearchEngine = useAppStore((s) => s.browserDefaultSearchEngine)
-  const browserKagiSessionLink = useAppStore((s) => s.browserKagiSessionLink)
-  const pageAddress = useAppStore((s) =>
-    toDisplayUrl(findPage(s.browserPagesByWorkspace, pageId)?.url ?? '')
+  const browserUrlHistory = useAppStoreKey('browserUrlHistory')
+  const workspaceDocHistory = useAppStoreKey('workspaceDocHistory')
+  const browserDefaultSearchEngine = useAppStoreKey('browserDefaultSearchEngine')
+  const browserKagiSessionLink = useAppStoreKey('browserKagiSessionLink')
+  const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) =>
+    toDisplayUrl(findPage(browserPagesByWorkspace, pageId)?.url ?? '')
   )
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
@@ -100,16 +103,26 @@ export default function BrowserAddressBar({
     (browserDefaultSearchEngine as SearchEngine | null) ?? DEFAULT_SEARCH_ENGINE
 
   const buildSuggestions = useCallback(
-    (query: string, inline: true | string | null) =>
-      buildBrowserAddressBarSuggestions({
+    (query: string, inline: true | string | null) => {
+      if (suppressSuggestionsForQuery?.(query)) {
+        return []
+      }
+      return buildBrowserAddressBarSuggestions({
         browserUrlHistory,
         workspaceDocHistory,
         kagiSessionLink: browserKagiSessionLink,
         searchEngine,
         value: query,
         inline
-      }),
-    [browserUrlHistory, workspaceDocHistory, searchEngine, browserKagiSessionLink]
+      })
+    },
+    [
+      browserUrlHistory,
+      workspaceDocHistory,
+      searchEngine,
+      browserKagiSessionLink,
+      suppressSuggestionsForQuery
+    ]
   )
   const { inlineText, completeTyping, clearInline, showInline, acceptOnCaretMove } =
     useBrowserAddressBarInlineCompletion({ inputRef, value, buildSuggestions, prePreviewValueRef })
@@ -123,8 +136,8 @@ export default function BrowserAddressBar({
     live: { value, open, inlineShown: inlineText !== null && value === inlineText }
   })
   const suggestions = useMemo(
-    () => buildSuggestions(autocompleteQuery, inlineText),
-    [buildSuggestions, autocompleteQuery, inlineText]
+    () => (open ? buildSuggestions(autocompleteQuery, inlineText) : []),
+    [open, buildSuggestions, autocompleteQuery, inlineText]
   )
 
   const { clearSuggestionPreview, selectSuggestionAtIndex, restoreTypedQuery } =
@@ -159,7 +172,7 @@ export default function BrowserAddressBar({
     inputRef,
     value,
     committedValue: committedValue ?? pageAddress,
-    open,
+    open: open && !suppressSuggestionsForQuery?.(autocompleteQuery),
     previewing:
       prePreviewValueRef.current !== null && !(inlineText !== null && value === inlineText),
     restoreTypedQuery: () => {
@@ -280,6 +293,7 @@ export default function BrowserAddressBar({
     'Search or enter URL'
   )
   const unfocusedAddress = !focused && !open ? splitUnfocusedBrowserAddress(value) : null
+  const suggestionsVisible = open && suggestions.length > 0
 
   return (
     // Keep the globe clickable when squeezed and stretch to the toolbar’s fixed slot height.
@@ -362,7 +376,7 @@ export default function BrowserAddressBar({
                     onChange(completed ?? nextValue)
                   }}
                   role="combobox"
-                  aria-expanded={open}
+                  aria-expanded={suggestionsVisible}
                   aria-controls="browser-history-listbox"
                   aria-autocomplete="list"
                 />
@@ -395,7 +409,7 @@ export default function BrowserAddressBar({
             <BrowserLoadProgress loading={loading} failed={loadFailed} />
           </form>
         </PopoverAnchor>
-        {suggestions.length > 0 && (
+        {suggestionsVisible && (
           <PopoverContent
             align="start"
             sideOffset={4}

@@ -5,12 +5,16 @@ import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
 
+// Path detection on a huge paste would cost a visible pause on every render.
+const MAX_PATH_LINK_TEXT_LENGTH = 16_000
+
 export function NativeChatUserMessageBody({
   messageId,
   markdown,
   drawnMarkdown,
   structuredAttachments = false,
   runtimeContext,
+  stagedScope,
   onRefolded
 }: {
   messageId: string
@@ -19,6 +23,7 @@ export function NativeChatUserMessageBody({
   drawnMarkdown?: string
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
+  stagedScope?: string | null
   onRefolded?: () => void
 }): React.JSX.Element {
   return (
@@ -33,6 +38,7 @@ export function NativeChatUserMessageBody({
         content={drawnMarkdown ?? markdown}
         structured={structuredAttachments}
         runtimeContext={runtimeContext}
+        stagedScope={stagedScope}
         renderText={(text) => (
           <NativeChatMarkdown
             rowKey={messageId}
@@ -42,6 +48,7 @@ export function NativeChatUserMessageBody({
             slackMentions={drawnMarkdown !== undefined}
             className="text-sm"
             renderCodeBlock={NativeChatCodeBlock}
+            linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}
           />
         )}
       />

@@ -5,12 +5,11 @@
  *
  *   journal-file-lock <main> --check   prints "eligible" when the file may be locked here
  *   journal-file-lock <main>           prints "locked"; then a "retire <wal bytes>" line on stdin
- *                                      removes the main file, a -wal of exactly that size (the
- *                                      caller proved its frames were absorbed) and the -shm, and
+ *                                      removes only the main file after checking the WAL size, and
  *                                      prints "retired". End of input releases the lock untouched.
  *
  * Exit codes: 0 done, 2 usage, 3 open/stat failed, 4 unsupported file or storage, 5 close
- * failed, 6 lock held by another process, 7 companions not removable (main kept), 8 removal
+ * failed, 6 lock held by another process, 7 companions unsafe (main kept), 8 removal
  * failed.
  * On OS failure, stdout also carries "failed <step> <errno class>" without file details.
  */
@@ -64,7 +63,7 @@ static int read_command(unsigned long long *wal) {
   return strcmp(p, "\n") == 0 || strcmp(p, "\r\n") == 0;
 }
 
-/* A companion may be absent; a WAL is removed only at exactly the size the caller absorbed. */
+/* A companion may be absent; a WAL must match the size the caller absorbed. */
 static int companion_ok(const wchar_t *main, const wchar_t *suffix, long long size) {
   wchar_t name[32768];
   if (swprintf(name, 32768, L"%ls%ls", main, suffix) < 0) return 0;
@@ -76,14 +75,6 @@ static int companion_ok(const wchar_t *main, const wchar_t *suffix, long long si
   return size < 0 ||
          (((unsigned long long)data.nFileSizeHigh << 32) | data.nFileSizeLow) ==
              (unsigned long long)size;
-}
-
-static int remove_companion(const wchar_t *main, const wchar_t *suffix) {
-  wchar_t name[32768];
-  if (swprintf(name, 32768, L"%ls%ls", main, suffix) < 0) return fail("unlink", "other", 8);
-  if (DeleteFileW(name)) return 0;
-  DWORD error = GetLastError();
-  return error == ERROR_FILE_NOT_FOUND ? 0 : fail_windows("unlink", error, 8);
 }
 
 int wmain(int argc, wchar_t **argv) {
@@ -135,6 +126,7 @@ int wmain(int argc, wchar_t **argv) {
     wchar_t rollback[32768];
     if (swprintf(rollback, 32768, L"%ls-journal", argv[1]) < 0 ||
         GetFileAttributesW(rollback) != INVALID_FILE_ATTRIBUTES ||
+        GetLastError() != ERROR_FILE_NOT_FOUND ||
         !companion_ok(argv[1], L"-wal", (long long)wal) || !companion_ok(argv[1], L"-shm", -1)) {
       CloseHandle(file); return 7;
     }
@@ -146,7 +138,7 @@ int wmain(int argc, wchar_t **argv) {
     CloseHandle(file); return fail_windows("unlink", error, 8);
   }
   if (!CloseHandle(file)) return fail_windows("close", GetLastError(), 8);
-  if (remove_companion(argv[1], L"-wal") || remove_companion(argv[1], L"-shm")) return 8;
+  /* Once the main name is free, companions can already belong to its successor. */
   puts("retired"); fflush(stdout);
   return 0;
 }
@@ -201,15 +193,6 @@ static int companion_ok(const char *main, const char *suffix, long long size) {
   if (snprintf(name, sizeof name, "%s%s", main, suffix) >= (int)sizeof name) return 0;
   if (lstat(name, &info) != 0) return errno == ENOENT;
   return S_ISREG(info.st_mode) && (size < 0 || (long long)info.st_size == size);
-}
-
-static int remove_companion(const char *main, const char *suffix) {
-  char name[PATH_MAX];
-  if (snprintf(name, sizeof name, "%s%s", main, suffix) >= (int)sizeof name) {
-    return fail("unlink", "other", 8);
-  }
-  if (unlink(name) == 0 || errno == ENOENT) return 0;
-  return fail_errno("unlink", errno, 8);
 }
 
 static int sync_directory(const char *main) {
@@ -296,8 +279,8 @@ int main(int argc, char **argv) {
     int error = errno;
     close(fd); return fail_errno("unlink", error, 8);
   }
-  if (remove_companion(argv[1], "-wal") || remove_companion(argv[1], "-shm") ||
-      sync_directory(argv[1])) {
+  /* The lock follows the old inode, not a successor that reuses the name. */
+  if (sync_directory(argv[1])) {
     close(fd); return 8;
   }
   puts("retired"); fflush(stdout);

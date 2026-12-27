@@ -3,10 +3,36 @@ import type { TerminalLayoutSnapshot } from '../../../../../../shared/workspace-
 import {
   type PaneCloseKind,
   takePaneCloseIntent,
-  takePaneMountUnfocused
+  takePaneMountFocused
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { planTerminalLiveLayoutInsertions } from './terminal-live-layout-reconciliation'
 import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+
+/** Coalesced frames can replace every mounted leaf. Mount one successor before detaching the last. */
+export function detachMovedPane(
+  manager: PaneManager,
+  paneId: number,
+  layout: TerminalLayoutSnapshot,
+  hostOwnsPanes: boolean
+): boolean {
+  if (manager.getPaneCount() === 1) {
+    const leaves = collectLeafIds(layout.root)
+    const leafId = leaves.find((id) => layout.ptyIdsByLeafId?.[id]) ?? leaves[0]
+    const ptyId = leafId && layout.ptyIdsByLeafId?.[leafId]
+    if (!leafId || (hostOwnsPanes && !ptyId)) {
+      return false
+    }
+    const replacement = manager.splitPane(paneId, 'vertical', {
+      leafId,
+      ...(ptyId ? { ptyId } : {}),
+      activate: false
+    })
+    if (!replacement) {
+      return false
+    }
+  }
+  return manager.detachPaneForExternalMove(paneId)
+}
 
 /** Draw main’s tree by mounting added panes, attaching main-started terminals and moving existing panes/ratios. Apply requested local closes and drop panes that never attached; other removals wait for main’s notice. Return whether panes changed. */
 export function reconcileMountedPanesToLayout(args: {
@@ -19,6 +45,7 @@ export function reconcileMountedPanesToLayout(args: {
   isExpanded: boolean
   /** Whether the pane is attached to a terminal, whose exit is main's notice of its close. */
   isAttached: (paneId: number) => boolean
+  movedToAnotherTab?: (paneId: number, leafId: string) => boolean
 }): boolean {
   const { tabId, manager, layout } = args
   const root = layout.root
@@ -29,10 +56,18 @@ export function reconcileMountedPanesToLayout(args: {
   let changed = false
 
   for (const pane of manager.getPanes()) {
+    if (target.has(pane.leafId)) {
+      continue
+    }
+    if (args.movedToAnotherTab?.(pane.id, pane.leafId)) {
+      if (detachMovedPane(manager, pane.id, layout, false)) {
+        changed = true
+      }
+      continue
+    }
     // A pane that never attached gets no exit notice: main dropping it is the only close it gets.
-    const kind = target.has(pane.leafId)
-      ? null
-      : (takePaneCloseIntent(tabId, pane.leafId) ?? (args.isAttached(pane.id) ? null : 'exit'))
+    const kind =
+      takePaneCloseIntent(tabId, pane.leafId) ?? (args.isAttached(pane.id) ? null : 'exit')
     // Keep the last pane until main’s notice brings its missing replacement; never leave an empty tab.
     if (kind && manager.getPanes().length > 1) {
       args.closePane(pane.id, pane.leafId, kind)
@@ -53,7 +88,6 @@ export function reconcileMountedPanesToLayout(args: {
           ? 1 - insertion.ratio
           : insertion.ratio
     const ptyId = layout.ptyIdsByLeafId?.[insertion.newLeafId]
-    const activeBefore = manager.getActivePane()
     const created = manager.splitPaneAroundLeafIds(
       insertion.sourceLeafIds,
       sourcePaneId,
@@ -63,16 +97,13 @@ export function reconcileMountedPanesToLayout(args: {
         placement: insertion.placement,
         ...(ratio !== undefined && { ratio }),
         // Bound already: the pane attaches to main's terminal; unbound, it waits on main's start.
-        ...(ptyId ? { ptyId } : {})
+        ...(ptyId ? { ptyId } : {}),
+        // The user's own split here takes keyboard focus; a pane anyone else adds mounts beside.
+        ...(takePaneMountFocused(tabId, insertion.newLeafId) ? {} : { activate: false })
       }
     )
     if (created) {
       changed = true
-      // As switch-off's startup split: the new pane mounts, focus stays on the source pane.
-      if (activeBefore && takePaneMountUnfocused(tabId, insertion.newLeafId)) {
-        const hadFocus = created.container.contains(document.activeElement)
-        manager.setActivePane(activeBefore.id, { focus: hadFocus })
-      }
     }
   }
 

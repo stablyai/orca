@@ -1,3 +1,6 @@
+import { watchChatSwitchSend } from '../../../telemetry/native-chat-switch-outcome'
+import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { StructuredSendAnswer } from '../../agent-session-journal/submissions/journal-mail-observation'
 import { conversationCommandInFlight } from './structured-conversation-command-admission'
 import { sendStructuredAgentSessionTurn } from './structured-agent-session-host-mutations'
 import {
@@ -9,21 +12,79 @@ import type { StructuredAgentSessionMutationContext } from './structured-agent-s
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 
+const sendKey = (sessionId: string, operationId: string) => JSON.stringify([sessionId, operationId])
+
 export class StructuredConversationCommandController {
   /** Clear changes send context; compaction instead queues ahead of later sends. */
   readonly pending = new Map<string, { key: string; count: number }>()
+  /** Counted, as a retry can run under the same id. */
+  private readonly heldSends = new Map<string, number>()
+  /** In memory, as a copy still on its way cannot outlive this host's connections. */
+  private readonly closedSends = new Set<string>()
   constructor(
     private readonly context: () => StructuredAgentSessionMutationContext,
-    private readonly host: Pick<StructuredAgentSessionHost, 'waitForSendSettlement'>
+    private readonly host: Pick<StructuredAgentSessionHost, 'waitForSendSettlement'> & {
+      reads: Pick<StructuredAgentSessionHost['reads'], 'sendAnswer'>
+    }
   ) {}
   /** Refuse only first-run sends during clear; recorded IDs still replay their answers. */
-  send = (
+  send = async (
     caller: StructuredAgentSessionCaller,
     params: Parameters<typeof sendStructuredAgentSessionTurn>[2]
-  ): ReturnType<typeof sendStructuredAgentSessionTurn> =>
-    sendStructuredAgentSessionTurn(this.context(), caller, params, {
-      clearInFlight: this.pending.has(params.envelope.sessionId)
-    })
+  ): ReturnType<typeof sendStructuredAgentSessionTurn> => {
+    const { sessionId, clientOperationId } = params.envelope
+    const key = sendKey(sessionId, clientOperationId)
+    if (this.closedSends.has(key)) {
+      return {
+        ok: false,
+        refusal: refuse(
+          'agent_session_operation_invalid',
+          { reason: 'operationRefusedEarlier' },
+          'Operation was already refused.'
+        )
+      }
+    }
+    this.heldSends.set(key, (this.heldSends.get(key) ?? 0) + 1)
+    try {
+      return await watchChatSwitchSend(
+        () => this.context().deps.store.getRecord(sessionId),
+        caller,
+        params,
+        (asked) =>
+          sendStructuredAgentSessionTurn(this.context(), caller, params, {
+            clearInFlight: this.pending.has(sessionId),
+            asked
+          })
+      )
+    } finally {
+      const left = (this.heldSends.get(key) ?? 0) - 1
+      if (left > 0) {
+        this.heldSends.set(key, left)
+      } else {
+        this.heldSends.delete(key)
+      }
+    }
+  }
+
+  /** Closes a send this host never took; one still running may have recorded nothing yet. */
+  closeLostSend = async (sessionId: string, operationId: string): Promise<StructuredSendAnswer> => {
+    const key = sendKey(sessionId, operationId)
+    if (this.heldSends.has(key)) {
+      return { kind: 'unreadable' }
+    }
+    // Closed before the read, so a copy that arrives during it cannot be taken.
+    this.closedSends.add(key)
+    let absent = false
+    try {
+      const answer = await this.host.reads.sendAnswer(sessionId, operationId)
+      absent = answer.kind === 'absent'
+      return answer
+    } finally {
+      if (!absent) {
+        this.closedSends.delete(key)
+      }
+    }
+  }
 
   run = (caller: StructuredAgentSessionCaller, params: ConversationCommandParams) => {
     if (params.command === 'compact') {

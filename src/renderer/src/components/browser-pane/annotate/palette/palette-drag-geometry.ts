@@ -38,6 +38,17 @@ export function paletteBottomClearance(bottomInset: number): number {
   return Math.max(0, bottomInset - PALETTE_BOTTOM_INSET_PX)
 }
 
+/** The drag's limits from the measured find-bar top and bubble inset, for state and release alike. */
+export function paletteDragLimits(
+  minTop: number,
+  bottomInset: number
+): { topMin: number; bottomClearance: number } {
+  return {
+    topMin: Math.max(PALETTE_EDGE_INSET_PX, minTop),
+    bottomClearance: paletteBottomClearance(bottomInset)
+  }
+}
+
 export function samePaletteSizes(a: PaletteSizes, b: PaletteSizes): boolean {
   return (
     a.boundsWidth === b.boundsWidth &&

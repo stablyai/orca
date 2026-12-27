@@ -47,7 +47,7 @@ export function codexImageItemBody(item: CodexThreadItem): AgentJournalMessageIt
     } else if (status !== 'completed') {
       // Codex passes the Responses API status through, not the app-server's camelCase enum.
       text =
-        status === 'in_progress' || status === 'generating'
+        status === 'in_progress' || status === 'inProgress' || status === 'generating'
           ? 'Generating image…'
           : 'Image generation: preview unavailable'
     } else {

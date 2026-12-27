@@ -6,7 +6,7 @@ import { StatusDot } from '../components/feedback/StatusDot'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { pressedStyle } from '../theme/mobile-theme'
+import { pressedStyle, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
@@ -144,7 +144,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Keeps web SVGs from shrinking before the title ellipsizes.
   leading: { flexShrink: 0 },
-  title: { flexShrink: 1, minWidth: 0, color: colors.textPrimary, fontSize: 16, fontWeight: '600' },
+  title: {
+    ...type.navTitle,
+    flexShrink: 1,
+    minWidth: 0,
+    color: colors.textPrimary
+  },
   pathTitle: { flexShrink: 1, minWidth: 0 },
   subtitleRow: {
     flexDirection: 'row',
@@ -153,5 +158,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     maxWidth: '100%'
   },
-  subtitle: { flexShrink: 1, color: colors.textSecondary, fontSize: 12 }
+  subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary }
 }))

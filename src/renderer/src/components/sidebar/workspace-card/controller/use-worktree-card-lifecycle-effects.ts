@@ -1,4 +1,3 @@
-import '@/store/slices/linear/linear-issue-read'
 import { consumeLinearIssueRead } from '@/store/slices/linear/linear-issue-read-lifecycle'
 import { useEffect, useMemo } from 'react'
 import {
@@ -21,6 +20,7 @@ import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/wind
 import { isWebClient, type WorktreeCardProps } from './worktree-card-model'
 import type { useWorktreeCardFoundation } from './use-worktree-card-foundation'
 import type { useWorktreeCardReviewDetails } from '../details/use-worktree-card-review-details'
+import { isBridgeReviewRepo } from '@/store/slices/hosted-review/refresh/bridge-review-blur-pause'
 
 type Foundation = ReturnType<typeof useWorktreeCardFoundation>
 type ReviewDetails = ReturnType<typeof useWorktreeCardReviewDetails>
@@ -152,6 +152,7 @@ export function useWorktreeCardLifecycleEffects({
       getDelayMs: () =>
         scaleReviewRefreshInterval(baseIntervalMs, getPRAutoRefreshCadenceForHost(cadenceHost)),
       refreshOnFocusWhileStopped: () => true,
+      pauseWhileBlurred: () => isBridgeReviewRepo(repo),
       cooldownMs: baseIntervalMs
     })
     const unsubscribeCadence = subscribePRAutoRefreshCadence((hostKey) => {

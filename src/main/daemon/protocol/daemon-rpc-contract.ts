@@ -1,5 +1,7 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
+import type { ProviderRelayErrorCode } from './provider-relay-error'
 import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
 import type { TerminalStartFailure } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
@@ -14,6 +16,7 @@ import type { SessionInfo } from './daemon-session-info'
 import type {
   CancelProcessInspectionRequest,
   ConfirmForegroundProcessRequest,
+  ConfirmMouseTrackingStaleRequest,
   ConfirmShellForegroundRequest,
   GetForegroundProcessRequest,
   InspectProcessRequest
@@ -43,6 +46,7 @@ export type CreateOrAttachRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
     cwd?: string
     env?: Record<string, string>
     envToDelete?: string[]
@@ -53,6 +57,8 @@ export type CreateOrAttachRequest = {
     launchAgent?: TuiAgent
     /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
     isRecognizedAgentLaunch?: boolean
+    /** Turns xterm's fast path on or off for all terminals of a Node daemon; optional, an old daemon ignores it. */
+    xtermFastPath?: boolean
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
@@ -90,6 +96,8 @@ export type WriteRequest = {
   payload: {
     sessionId: string
     data: string
+    /** Empty write: wait for focus recovery before the caller validates and sends its input. */
+    claimFocus?: boolean
   }
 }
 
@@ -100,6 +108,7 @@ export type ResizeRequest = {
     sessionId: string
     cols: number
     rows: number
+    cell?: PtyCellSize
   }
 }
 
@@ -275,6 +284,7 @@ export type DaemonRequest =
   | CancelProcessInspectionRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
+  | ConfirmMouseTrackingStaleRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
   | ShutdownRequest
@@ -302,6 +312,8 @@ export type RpcResponseError = {
   ok: false
   error: string
   terminalStartFailure?: TerminalStartFailure
+  /** Absent from daemons that predate it. */
+  relayErrorCode?: ProviderRelayErrorCode
 }
 
 export type RpcResponse<T = unknown> = RpcResponseOk<T> | RpcResponseError

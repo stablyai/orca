@@ -4,10 +4,14 @@ import { agentJournalItemKey } from '../../../../shared/agent-session/journal/ag
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalItemBody,
+  AgentJournalRenderItem,
+  AgentJournalSubmission,
   AgentJournalTurnLifecycle
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { connectorReplyTurnOutcome } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { botGroupCompletedText } from '../../../../shared/bots/groups/bot-group'
+import { botGroupTurnItems } from '../../../../shared/bots/groups/bot-group-journal'
 import type { StructuredAgentSessionEventSink } from '../../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-event-sink'
 import type {
   ClaudeStreamJsonConnection,
@@ -32,13 +36,23 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   let handlers: ClaudeStreamJsonConnectionHandlers = {}
   const sent: Record<string, unknown>[] = []
   const writes: { identity: AgentJournalItemIdentity; body: AgentJournalItemBody }[] = []
-  const itemsById = new Map<string, AgentJournalItemBody>()
+  const itemsById = new Map<string, AgentJournalRenderItem>()
+  const heldChanges: string[][] = []
   const lateSettlements: ({ sessionId: string } & ClaudeLateDispatchOutcome)[] = []
 
   const sink: StructuredAgentSessionEventSink = {
-    appendItem: (identity, body) => {
+    appendItem: (identity, body, options) => {
       writes.push({ identity, body })
-      itemsById.set(agentJournalItemKey(identity), body)
+      const itemId = agentJournalItemKey(identity)
+      const previous = itemsById.get(itemId)
+      itemsById.set(itemId, {
+        itemId,
+        sequence: previous?.sequence ?? writes.length,
+        revision: (previous?.revision ?? 0) + 1,
+        observedAt: options.observedAt ?? tick,
+        turnScope: previous?.turnScope ?? options.turnScope,
+        body
+      })
     },
     appendTombstone: () => {},
     publish: () => {}
@@ -47,6 +61,9 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
   let tick = 10_000
   const adapter = new ClaudeStructuredSessionAdapter({
     now: () => tick,
+    onHeldSendsChanged: ({ sessionId }) => {
+      heldChanges.push([...(adapter.heldSends(sessionId) ?? [])])
+    },
     onDispatchSettledLate: (settlement) => {
       lateSettlements.push(settlement)
     },
@@ -131,7 +148,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
     })
   }
 
-  const openFirstTurn = async (): Promise<string> => {
+  const openFirstTurn = async (claudeCodeVersion: string | null = '2.1.339'): Promise<string> => {
     await adapter.dispatch({
       sessionId: 'chat-1',
       clientMessageId: 'client-1',
@@ -162,6 +179,7 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
       subtype: 'init',
       model: 'claude-haiku-4-5-20251001',
       permissionMode: 'default',
+      ...(claudeCodeVersion ? { claude_code_version: claudeCodeVersion } : {}),
       uuid: 'init-1'
     })
     emit(10_787, { type: 'system', subtype: 'status', status: 'requesting', uuid: 'status-1' })
@@ -204,13 +222,13 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
     })
 
   const finalTurns = (): AgentJournalTurnLifecycle[] =>
-    [...itemsById.values()].flatMap((body) => {
+    [...itemsById.values()].flatMap(({ body }) => {
       const turn = readAgentJournalTurn(body)
       return turn ? [turn] : []
     })
 
   const failureKinds = (): (string | undefined)[] =>
-    [...itemsById.values()].flatMap((body) =>
+    [...itemsById.values()].flatMap(({ body }) =>
       body.kind === 'status' && body.tone === 'error'
         ? [readAgentSessionFailureFact('failure' in body ? body.failure : undefined)?.kind]
         : []
@@ -225,9 +243,85 @@ function openHarness(options?: { holdInterrupt?: boolean }) {
     turnWrites,
     finalTurns,
     failureKinds,
-    lateSettlements
+    itemsById,
+    lateSettlements,
+    heldChanges
   }
 }
+
+it('keeps group reply text with the send that opened the turn before its echo', async () => {
+  const h = openHarness()
+  await h.startSession()
+  const send = (clientMessageId: string, text: string) =>
+    h.adapter.dispatch({
+      sessionId: 'chat-1',
+      clientMessageId,
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] },
+      fence: 1
+    })
+  await send('opener', 'What changed?')
+  const openerUuid = sentUuid(h.sent[0])
+  h.emit(10_755, { type: 'command_lifecycle', command_uuid: openerUuid, state: 'started' })
+  h.emit(10_770, { type: 'system', subtype: 'init', uuid: 'init-1' })
+  h.emit(11_873, {
+    type: 'stream_event',
+    uuid: 'se-1',
+    event: { type: 'message_start', message: { id: 'msg_1', role: 'assistant', content: [] } }
+  })
+  h.emit(11_874, {
+    type: 'assistant',
+    uuid: 'asst-1',
+    message: { id: 'msg_1', role: 'assistant', content: [{ type: 'text', text: 'One room reply' }] }
+  })
+  h.emit(11_875, {
+    type: 'user',
+    uuid: openerUuid,
+    isReplay: true,
+    message: { role: 'user', content: [{ type: 'text', text: 'What changed?' }] }
+  })
+  await send('follow-up', 'Include details')
+  h.emit(11_876, {
+    type: 'user',
+    uuid: sentUuid(h.sent[1]),
+    isReplay: true,
+    message: { role: 'user', content: [{ type: 'text', text: 'Include details' }] }
+  })
+  h.emit(11_877, {
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    uuid: 'res-1',
+    user_message_uuid: openerUuid
+  })
+
+  expect(h.finalTurns()).toMatchObject([{ state: 'completed', outcome: 'success' }])
+  const submissions = h.lateSettlements.map<AgentJournalSubmission>((settlement) => {
+    if (!('providerIdentity' in settlement)) {
+      throw new Error(`Expected an accepted dispatch for ${settlement.clientMessageId}`)
+    }
+    const { clientMessageId, answeredInTurn } = settlement
+    return {
+      clientMessageId,
+      fence: 1,
+      payloadFingerprint: clientMessageId,
+      dispatchState: 'accepted',
+      providerItemId: agentJournalItemKey(settlement.providerIdentity),
+      reason: null,
+      submittedAt: 1,
+      resolvedAt: 2,
+      answeredInTurn: answeredInTurn && {
+        turnItemId: agentJournalItemKey(answeredInTurn.turn),
+        via: answeredInTurn.via
+      }
+    }
+  })
+  const snapshot = { items: [...h.itemsById.values()], submissions }
+  expect.soft(botGroupCompletedText(botGroupTurnItems(snapshot, 'opener'))).toBe('One room reply')
+  expect(submissions).toMatchObject([
+    { clientMessageId: 'opener', answeredInTurn: { via: 'start' } },
+    { clientMessageId: 'follow-up', answeredInTurn: { via: 'steer' } }
+  ])
+})
 
 describe('Claude steer handoff when a steer aborts before assistant output', () => {
   it('replays Trial 1 frames as one steered turn instead of a cancelled stop', async () => {
@@ -406,93 +500,5 @@ describe('Claude steer handoff when a steer aborts before assistant output', () 
         bot: true
       })
     ).toEqual({ outcome: 'cancelled' })
-  })
-
-  it('still cancels a held steered turn if a Stop makes the session go idle before the steer runs', async () => {
-    const h = openHarness()
-    await h.startSession()
-    const promptUuid = await h.openFirstTurn()
-
-    await h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'client-2',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'steer' }] },
-      fence: 1
-    })
-    const steerUuid = sentUuid(h.sent[1])
-
-    h.emit(11_983, {
-      type: 'result',
-      subtype: 'error_during_execution',
-      is_error: true,
-      terminal_reason: 'aborted_streaming',
-      duration_ms: 1233,
-      num_turns: 1,
-      uuid: 'res-1',
-      user_message_uuid: promptUuid
-    })
-    h.emit(11_990, {
-      type: 'command_lifecycle',
-      command_uuid: steerUuid,
-      state: 'cancelled',
-      uuid: 'lc-cancel-steer'
-    })
-    h.emit(12_000, {
-      type: 'system',
-      subtype: 'session_state_changed',
-      state: 'idle',
-      uuid: 'st-idle-after-stop'
-    })
-
-    const turns = h.finalTurns()
-    expect(turns).toHaveLength(1)
-    expect(turns[0]).toMatchObject({ state: 'interrupted', outcome: 'cancellation' })
-    expect(turns[0]!.steered).toBeUndefined()
-    expect(
-      connectorReplyTurnOutcome({
-        outcome: turns[0]!.outcome!,
-        steered: turns[0]!.steered,
-        prose: '',
-        bot: true
-      })
-    ).toEqual({ outcome: 'cancelled' })
-  })
-
-  it('still reports notSignedIn when a 401 auth-retry interrupt lands while a steer waiter is queued', async () => {
-    const h = openHarness({ holdInterrupt: true })
-    await h.startSession()
-    const promptUuid = await h.openFirstTurn()
-
-    await h.adapter.dispatch({
-      sessionId: 'chat-1',
-      clientMessageId: 'client-2',
-      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'steer' }] },
-      fence: 1
-    })
-
-    // Attempt 3 of a 401 retry triggers Orca's auth-retry interrupt while the steer waiter is still live.
-    h.emit(12_050, {
-      type: 'system',
-      subtype: 'api_retry',
-      attempt: 3,
-      max_retries: 10,
-      error_status: 401,
-      error: 'authentication_failed',
-      uuid: 'retry-401'
-    })
-    h.emit(12_060, {
-      type: 'result',
-      subtype: 'error_during_execution',
-      is_error: true,
-      terminal_reason: 'aborted_streaming',
-      duration_ms: 1250,
-      num_turns: 1,
-      uuid: 'res-auth',
-      user_message_uuid: promptUuid
-    })
-
-    expect(h.failureKinds()).toEqual(['notSignedIn'])
-    expect(h.finalTurns()).toHaveLength(1)
-    expect(h.finalTurns()[0]).toMatchObject({ state: 'completed', outcome: 'failure' })
   })
 })

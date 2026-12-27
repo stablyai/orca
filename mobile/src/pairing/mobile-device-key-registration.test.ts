@@ -1,13 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
 import { verifyDeviceProof } from '../../../src/shared/remote-runtime/pairing/device-key-proof'
+import { RegisterDeviceKeyParamsSchema } from '../../../src/shared/remote-runtime/pairing/device-key-registration-contract'
 import {
   DEVICE_KEY_RUNTIME_CAPABILITY,
   REGISTER_DEVICE_KEY_METHOD
 } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
+import type { ConnectionState } from '../transport/connection/connection-state'
+import type { RpcResponse } from '../transport/rpc/rpc-wire-types'
+import { watchHostDeviceKeyMigration } from './mobile-host-device-key-migration'
 
 vi.mock('expo-crypto', () => ({
   getRandomBytes: (length: number) =>
-    Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 0xff)
+    Uint8Array.from({ length }, (_, index) => (index * 37 + 11) & 0xff),
+  getRandomValues: <T extends Uint8Array>(array: T): T => {
+    for (let index = 0; index < array.length; index += 1) {
+      array[index] = (index * 37 + 11) & 0xff
+    }
+    return array
+  }
 }))
 
 vi.mock('@react-native-async-storage/async-storage', () => ({
@@ -25,12 +35,20 @@ vi.mock('expo-secure-store', () => ({
   deleteItemAsync: vi.fn(async () => {})
 }))
 
+const mockExpoConstants = vi.hoisted((): { deviceName?: string } => ({
+  deviceName: "Test User's iPhone"
+}))
+const mockPlatform = vi.hoisted((): { OS: string; constants: Record<string, unknown> } => ({
+  OS: 'ios',
+  constants: { interfaceIdiom: 'phone' }
+}))
+
 vi.mock('expo-constants', () => ({
-  default: { deviceName: "Test User's iPhone" }
+  default: mockExpoConstants
 }))
 
 vi.mock('react-native', () => ({
-  Platform: { OS: 'ios', constants: { interfaceIdiom: 'phone' } }
+  Platform: mockPlatform
 }))
 
 import {
@@ -44,7 +62,8 @@ import { registerFreshMobileDeviceKey } from './mobile-device-key-registration'
 import { formatHostKeyFingerprint, resolvePairingPeerIdentity } from './pairing-peer-identity'
 import {
   activateHostDeviceKey,
-  evictHostDeviceKeyCache
+  evictHostDeviceKeyCache,
+  readActiveHostDeviceKey
 } from '../host-credentials/host-device-key-store'
 import {
   clearMobileDeviceKeyBearerFallback,
@@ -97,6 +116,73 @@ describe('mobile Ed25519 device key proofs and peer identity', () => {
     expect(resolveMobileDeviceLabel()).toBe("Test User's iPhone")
     expect(isMigratedDeviceToken(migratedDeviceTokenFor('dev-1'))).toBe(true)
     expect(isMigratedDeviceToken('raw-bearer-token')).toBe(false)
+  })
+
+  it('recovers migration across an overlapping logical cutover', async () => {
+    const cutoverHostId = 'host-cutover-migration'
+    evictHostDeviceKeyCache(cutoverHostId)
+    let markFirstStatusStarted: () => void = () => {}
+    const firstStatusStarted = new Promise<void>((resolve) => {
+      markFirstStatusStarted = resolve
+    })
+    let rejectPrevious: (error: Error) => void = () => {}
+    const previous = new Promise<RpcResponse>((_resolve, reject) => {
+      rejectPrevious = reject
+    })
+    let firstStatus = true
+    let notifyState: (state: ConnectionState) => void = () => {}
+    const stopCutover = watchHostDeviceKeyMigration(cutoverHostId, {
+      getState: () => 'connected',
+      getTranscriptHashB64: () => TRANSCRIPT_HASH_B64,
+      isDeviceKeyAuthenticated: () => false,
+      onStateChange: (listener) => {
+        notifyState = listener
+        return () => {
+          notifyState = () => {}
+        }
+      },
+      sendRequest: async (method, params) => {
+        if (method === 'status.get') {
+          if (firstStatus) {
+            firstStatus = false
+            markFirstStatusStarted()
+            return previous
+          }
+          return {
+            id: 'status',
+            ok: true,
+            result: { capabilities: [DEVICE_KEY_RUNTIME_CAPABILITY] }
+          }
+        }
+        const registration = RegisterDeviceKeyParamsSchema.parse(params)
+        expect(
+          verifyDeviceProof({
+            ...registration,
+            purpose: 'register',
+            transcriptHashB64: TRANSCRIPT_HASH_B64
+          })
+        ).toBe(true)
+        return {
+          id: 'register',
+          ok: true,
+          result: { deviceId: 'connected-phone', credentialRevision: 0 }
+        }
+      }
+    })
+    try {
+      await firstStatusStarted
+      notifyState('connected')
+      rejectPrevious(new Error('Previous session closed'))
+      await vi.waitFor(async () => {
+        expect(await readActiveHostDeviceKey(cutoverHostId)).toMatchObject({
+          state: 'active',
+          deviceId: 'connected-phone'
+        })
+      })
+    } finally {
+      stopCutover()
+      evictHostDeviceKeyCache(cutoverHostId)
+    }
   })
 
   it('registers a fresh Ed25519 device key with verifiable proof and falls back cleanly when unsupported', async () => {

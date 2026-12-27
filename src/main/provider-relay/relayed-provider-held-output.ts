@@ -3,8 +3,8 @@ const HELD_MAX_CHARS = 64 * 1024 * 1024
 /** Yield between slices to bound the main thread's work handing output to a flowing reader. */
 const RELEASE_SLICE_CHARS = 64 * 1024
 
-/** `seq` null is a held request; `line` '' only advances the cursor. */
-export type HeldOutputLine = { seq: number | null; line: string }
+/** `seq` null is a held request, `request` its pending seq; `line` '' only advances the cursor. */
+export type HeldOutputLine = { seq: number | null; line: string; request?: number }
 
 /**
  * A reopen that never finishes can't grow main's memory for good: past the cap the oldest held
@@ -47,7 +47,7 @@ export class RelayedProviderHeldOutput {
 
   holdRequest(pendingSeq: number, line: string): void {
     this.pending.add(pendingSeq)
-    this.lines.push({ seq: null, line })
+    this.lines.push({ seq: null, line, request: pendingSeq })
   }
 
   /** A line, or (`line` '') only the cursor; past the cap the oldest goes, through the seq returned. */
@@ -66,7 +66,10 @@ export class RelayedProviderHeldOutput {
     const slice = () => {
       let chars = 0
       while (this.releasedTo < this.lines.length) {
-        const { seq, line } = this.lines[this.releasedTo++]!
+        const { seq, line, request } = this.lines[this.releasedTo++]!
+        if (request !== undefined) {
+          this.pending.delete(request)
+        }
         push(seq, line)
         chars += line.length + 1
         if (chars >= RELEASE_SLICE_CHARS && this.releasedTo < this.lines.length) {

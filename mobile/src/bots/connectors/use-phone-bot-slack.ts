@@ -20,7 +20,7 @@ import {
 export type PhoneSlackView =
   | { status: 'loading' }
   | { status: 'ready'; slack: ConnectorBotSlackStateResponse }
-  | { status: 'failed'; error: string }
+  | { status: 'failed'; error: string; detail?: string }
 
 /** Null while the phone can't reach the host: the offline banner says so, and the reconnect reads again. */
 export async function readSlack(client: RpcClient, botId: string): Promise<PhoneSlackView | null> {
@@ -30,7 +30,11 @@ export async function readSlack(client: RpcClient, botId: string): Promise<Phone
     )
     return answer.ok
       ? { status: 'ready', slack: answer.value }
-      : { status: 'failed', error: answer.error }
+      : {
+          status: 'failed',
+          error: answer.error,
+          ...(answer.detail ? { detail: answer.detail } : {})
+        }
   } catch (error) {
     return isHostNotConnectedError(error)
       ? null

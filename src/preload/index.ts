@@ -3,7 +3,7 @@ import { HIDDEN_WINDOW_FRAME_PUMP_STOP_CHANNEL } from '../shared/app-lifecycle/w
 import { installHiddenWindowFramePump } from './renderer/hidden-window-frame-pump'
 import type { PreloadApi } from './api-types'
 import { installBrowserFindListener } from './renderer/renderer-runtime'
-import { exposeLayoutOwner } from './renderer/layout-owner-bridge'
+import { installHistorySwipeWheel } from './history-swipe/history-swipe-wheel'
 import { appApi } from './api/app-bridge'
 import { orcaProfilesApi } from './api/profiles/orca-profiles-bridge'
 import { platformApi } from './api/platform-bridge'
@@ -11,8 +11,6 @@ import { wslApi } from './api/wsl/wsl-bridge'
 import { wslMoveApi } from './api/wsl/wsl-move-bridge'
 import { wslDriveProjectApi } from './api/wsl/wsl-drive-project-bridge'
 import { wslDriveUncConversionApi } from './api/wsl/wsl-drive-unc-conversion-bridge'
-import { pwshApi } from './api/terminal/pwsh-bridge'
-import { gitBashApi } from './api/terminal/git-bash-bridge'
 import { pluginsApi } from './api/plugins/plugins-bridge'
 import { reposApi } from './api/projects/repos-bridge'
 import { projectsApi } from './api/projects/projects-bridge'
@@ -36,7 +34,7 @@ import { linearApi } from './api/work-items/linear-bridge'
 import { jiraApi } from './api/work-items/jira-bridge'
 import { starNagApi } from './api/onboarding/star-nag-bridge'
 import { diagnosticsApi } from './api/diagnostics/diagnostics-bridge'
-import { settingsApi } from './api/preferences/settings-bridge'
+import { agentCliAutoUpdateApi, settingsApi } from './api/preferences/settings-bridge'
 import { agentAwakeApi } from './api/agent-status/agent-awake-bridge'
 import { localhostWorktreeLabelsApi } from './api/workspaces/localhost-worktree-labels-bridge'
 import { keybindingsApi } from './api/preferences/keybindings-bridge'
@@ -58,11 +56,13 @@ import { computerUsePermissionsApi } from './api/desktop-permissions/computer-us
 import { shellApi } from './api/terminal/shell-bridge'
 import { botChangesApi } from './api/bot-changes-bridge'
 import { googleSetupApi } from './api/google-setup-bridge'
+import { oauthLoopbackApi } from './api/oauth-loopback-bridge'
 import { slackHandOffApi } from './api/slack-hand-off-bridge'
 import { sharedBotHostsApi } from './api/shared-bot-hosts-bridge'
 import { avatarGenerationApi } from './api/avatar-generation-bridge'
 import { skillsApi } from './api/skills/skills-bridge'
 import { petApi } from './api/pets/pet-bridge'
+import { petWindowApi } from './api/pets/pet-window-bridge'
 import { appIconApi } from './api/window-ui/app-icon-bridge'
 import { browserPasswordsApi } from './api/browser/browser-passwords-bridge'
 import { browserApi } from './api/browser/browser-bridge'
@@ -77,6 +77,7 @@ import { notebookApi } from './api/document-preview/notebook-bridge'
 import { fsApi } from './api/filesystem/fs-bridge'
 import { gitApi } from './api/source-control/git-bridge'
 import { uiApi } from './api/window-ui/ui-bridge'
+import { ownershipApi } from './api/window-ui/ownership-bridge'
 import { statsApi } from './api/diagnostics/stats-bridge'
 import { memoryApi } from './api/diagnostics/memory-bridge'
 import { claudeUsageApi } from './api/agent-usage/claude-usage-bridge'
@@ -116,6 +117,10 @@ const telemetryAssignBrowserExtensionsBannerApi: PreloadApi['telemetryAssignBrow
   () => ipcRenderer.invoke('telemetry:assignBrowserExtensionsBanner')
 const telemetryGetConsentStateApi: PreloadApi['telemetryGetConsentState'] = () =>
   ipcRenderer.invoke('telemetry:getConsentState')
+const healthSampled = process.argv.includes('--orca-health-sample')
+const telemetryCountOpenApi: NonNullable<PreloadApi['telemetryCountOpen']> = (count) => {
+  void ipcRenderer.invoke('telemetry:countOpen', count).catch(() => {})
+}
 
 const api = {
   app: appApi,
@@ -125,8 +130,6 @@ const api = {
   wslMove: wslMoveApi,
   wslDriveProject: wslDriveProjectApi,
   wslDriveUnc: wslDriveUncConversionApi,
-  pwsh: pwshApi,
-  gitBash: gitBashApi,
   plugins: pluginsApi,
   repos: reposApi,
   projects: projectsApi,
@@ -154,7 +157,9 @@ const api = {
   telemetryAcknowledgeBanner: telemetryAcknowledgeBannerApi,
   telemetryGetConsentState: telemetryGetConsentStateApi,
   telemetryAssignBrowserExtensionsBanner: telemetryAssignBrowserExtensionsBannerApi,
+  ...(healthSampled ? { telemetryCountOpen: telemetryCountOpenApi } : {}),
   diagnostics: diagnosticsApi,
+  agentCliAutoUpdate: agentCliAutoUpdateApi,
   settings: settingsApi,
   agentAwake: agentAwakeApi,
   localhostWorktreeLabels: localhostWorktreeLabelsApi,
@@ -177,11 +182,13 @@ const api = {
   shell: shellApi,
   botChanges: botChangesApi,
   googleSetup: googleSetupApi,
+  oauthLoopback: oauthLoopbackApi,
   slackHandOff: slackHandOffApi,
   sharedBotHosts: sharedBotHostsApi,
   avatarGeneration: avatarGenerationApi,
   skills: skillsApi,
   pet: petApi,
+  petWindow: petWindowApi,
   appIcon: appIconApi,
   browser: browserApi,
   browserPasswords: browserPasswordsApi,
@@ -196,6 +203,7 @@ const api = {
   fs: fsApi,
   git: gitApi,
   ui: uiApi,
+  ownership: ownershipApi,
   stats: statsApi,
   memory: memoryApi,
   claudeUsage: claudeUsageApi,
@@ -224,8 +232,6 @@ const api = {
   speech: speechApi
 } satisfies PreloadApi
 
-exposeLayoutOwner(process.argv)
-
 if (process.contextIsolated) {
   try {
     contextBridge.exposeInMainWorld('api', api)
@@ -248,3 +254,10 @@ installHiddenWindowFramePump(
     }
   }
 )
+
+if (process.platform === 'darwin') {
+  installHistorySwipeWheel({
+    send: (channel, wheel) => ipcRenderer.send(channel, wheel),
+    on: (channel, listener) => ipcRenderer.on(channel, (_event, payload) => listener(payload))
+  })
+}

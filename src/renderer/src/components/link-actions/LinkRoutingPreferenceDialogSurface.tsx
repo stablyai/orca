@@ -34,7 +34,7 @@ export function LinkRoutingPreferenceDialogSurface({
   const displayedRequest = activeRequest ?? lastDisplayedRequest
   const openLinksInAppDefault = displayedRequest?.options.openLinksInAppDefault === true
   const isMac = navigator.userAgent.includes('Mac')
-  const systemBrowserShortcut = isMac ? '⇧⌘' : 'Shift+Ctrl'
+  const systemBrowserShortcut = isMac ? '⇧⌘' : '⇧+Ctrl'
 
   const settle = (openInOrca: boolean): void => {
     if (activeRequest) {

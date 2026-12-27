@@ -17,19 +17,19 @@ const NOTES: NativeChatMediaNote[] = [
 const noop = (): void => {}
 
 /** The notes sheet of a narrow window after Close found the message box can't take the notes: the
- *  reason, with Discard beside it. Made-up notes only. */
+ *  reason, with Copy notes and Discard beside it. Made-up notes only. */
 function ClosedWithReason({ reason }: { reason: string }): React.JSX.Element {
   const editor = useNativeChatNotesEditor({ notes: NOTES })
   const { setStatus } = editor
   useLayoutEffect(
-    () => setStatus({ kind: 'error', message: reason, discard: noop }),
+    () => setStatus({ kind: 'error', message: reason, discard: noop, copy: noop }),
     [reason, setStatus]
   )
   return (
     <div className="bg-media-canvas p-0 pt-24">
       <NativeChatMediaNotesPanel
         editor={editor}
-        preciseTimes={false}
+        timeDigits={0}
         narrow
         onHide={noop}
         onConfirmed={noop}

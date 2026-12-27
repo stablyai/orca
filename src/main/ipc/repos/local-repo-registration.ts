@@ -5,7 +5,7 @@ import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/ho
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 import { getRepoName } from '../../git/repositories/repository-name'
 import {
-  getRepoExecutionHostId,
+  isRepoOnCatalogHost,
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { findProjectAtSameRealPath } from '../../workspaces/catalog/project-realpath-identity'
@@ -14,15 +14,18 @@ import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autode
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
+import { hasGitMarker } from '../../runtime/files/server-browse/browse-git-repo-marker'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
+import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
 
 export async function addLocalRepoFromPath(
   store: Store,
-  path: string,
+  requestedPath: string,
   kind: 'git' | 'folder' = 'git',
   displayName?: string,
-  options?: { preserveExistingKind?: boolean }
+  options?: { preserveExistingKind?: boolean; keepFolderKind?: boolean }
 ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> {
+  const path = withoutWin32Namespace(requestedPath)
   const repoKind = kind === 'folder' ? 'folder' : 'git'
   if (repoKind === 'git') {
     await awaitWindowsHostGitEnvironmentReady({ cwd: path })
@@ -40,8 +43,6 @@ export async function addLocalRepoFromPath(
   const resolvedPath = gitInfo?.rootPath ?? path
   const pathKey = normalizeRuntimePathForComparison(path)
   const reopen = repoKind === 'folder' && !options?.preserveExistingKind
-  const isLocalCandidate = (repo: Repo): boolean =>
-    reopen ? getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID : !repo.connectionId
   const reuse = async (repo: Repo) => ({
     repo: reopen ? await reopenProjectAsFolder(store, repo) : repo,
     alreadyExisted: true
@@ -49,7 +50,8 @@ export async function addLocalRepoFromPath(
   const existing = store
     .getRepos()
     .find(
-      (repo) => isLocalCandidate(repo) && normalizeRuntimePathForComparison(repo.path) === pathKey
+      (repo) =>
+        isRepoOnCatalogHost(repo) && normalizeRuntimePathForComparison(repo.path) === pathKey
     )
   if (existing) {
     return reuse(existing)
@@ -61,14 +63,15 @@ export async function addLocalRepoFromPath(
       .getRepos()
       .find(
         (repo) =>
-          !repo.connectionId && normalizeRuntimePathForComparison(repo.path) === resolvedPathKey
+          isRepoOnCatalogHost(repo) &&
+          normalizeRuntimePathForComparison(repo.path) === resolvedPathKey
       )
     if (existingAfterRootResolve) {
       return { repo: existingAfterRootResolve, alreadyExisted: true }
     }
   }
   const existingAtRealPath = await findProjectAtSameRealPath(
-    store.getRepos().filter((repo) => getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID),
+    store.getRepos().filter(isRepoOnCatalogHost),
     resolvedPath
   )
   if (existingAtRealPath) {
@@ -78,19 +81,25 @@ export async function addLocalRepoFromPath(
   const isMainCheckout = matchLinkedWorktreeMainCheckout(gitInfo)
   const trackedMainRepo = store
     .getRepos()
-    .find((repo) => !repo.connectionId && isMainCheckout(repo))
+    .find((repo) => isRepoOnCatalogHost(repo) && isMainCheckout(repo))
   if (trackedMainRepo) {
     return { repo: trackedMainRepo, alreadyExisted: true }
   }
 
-  const detected = await detectRepoLocalMetadata({
-    repoPath: resolvedPath,
-    kind: repoKind,
-    executionHostId: LOCAL_EXECUTION_HOST_ID
-  })
-  // Another registration can finish while icon discovery is pending.
+  // repos:add passes no keepFolderKind: the plugin file-open fallback registers folders through it without a choice.
+  const [detected, keep] = await Promise.all([
+    detectRepoLocalMetadata({
+      repoPath: resolvedPath,
+      kind: repoKind,
+      executionHostId: LOCAL_EXECUTION_HOST_ID
+    }),
+    options?.keepFolderKind && repoKind === 'folder'
+      ? hasGitMarker(resolvedPath, { followSymlink: true })
+      : false
+  ])
+  // Another registration can finish while the awaits above are pending.
   const raceWinner = store.getRepos().find((repo) => {
-    if (!isLocalCandidate(repo)) {
+    if (!isRepoOnCatalogHost(repo)) {
       return false
     }
     const repoPathKey = normalizeRuntimePathForComparison(repo.path)
@@ -99,12 +108,15 @@ export async function addLocalRepoFromPath(
   if (raceWinner) {
     return reuse(raceWinner)
   }
-  const repo = createLocalProjectRecord({
-    path: resolvedPath,
-    displayName: displayName?.trim() || getRepoName(resolvedPath),
-    kind: repoKind,
-    detected
-  })
+  const repo: Repo = {
+    ...createLocalProjectRecord({
+      path: resolvedPath,
+      displayName: displayName?.trim() || getRepoName(resolvedPath),
+      kind: repoKind,
+      detected
+    }),
+    ...(keep ? { keepFolderKind: true as const } : {})
+  }
 
   store.addRepo(repo)
   await prepareLocalWorktreeRootForRepo(store, repo)

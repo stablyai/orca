@@ -1,5 +1,3 @@
-import { findInterpreterEntrypointToken } from './agent-command-line-entrypoint'
-
 // DSH 0.2 accepts positional profiles; community dsh-tui/dst choose their own TUI profile.
 
 /** Profiles that boot something other than the interactive terminal UI. */
@@ -56,14 +54,10 @@ function isLauncherToken(token: string): boolean {
 
 /** Read launcher tokens only; after its first unrecognized token, free-form app prompts/session IDs cannot be interpreted as launcher flags. */
 export function isDshNonInteractiveCommand(tokens: readonly string[]): boolean {
-  const firstProgram = programBasename(tokens[0])
-  const entrypoint = findInterpreterEntrypointToken([...tokens], firstProgram)
-  const programIndex = entrypoint === null ? 0 : tokens.indexOf(entrypoint)
-  if (TUI_LAUNCHER_NAMES.has(programBasename(tokens[programIndex]))) {
+  if (TUI_LAUNCHER_NAMES.has(programBasename(tokens[0]))) {
     return false
   }
-  const indexOfArgs = programIndex + 1
-  let index = indexOfArgs
+  let index = 1
   let profile: string | null = null
   const first = tokens[index]
   if (first !== undefined && !first.startsWith('-')) {

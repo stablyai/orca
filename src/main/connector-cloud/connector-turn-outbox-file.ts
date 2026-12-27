@@ -19,7 +19,7 @@ import {
   removeStaleOwnerOnlyStaging,
   writeOwnerOnlyFileDurable
 } from '../filesystem/owner-only-durable-file-write'
-import { isMissingFileError } from '../runtime/rpc/server/pairing/device-registry-corruption'
+import { isFileMissing } from '../../shared/errors/errno-code'
 
 type TurnEnded = Extract<ConnectorEvent, { kind: 'turn-ended' }>
 
@@ -40,6 +40,8 @@ const StoredOutbox = lazyZodSchema(() =>
         failure: ConnectorFailure.optional().catch(undefined),
         links: z.array(ConnectorWorkLink).optional().catch(undefined),
         mirror: z.literal(true).optional().catch(undefined),
+        turnFor: z.enum(['owner', 'someone_else', 'none']).optional().catch(undefined),
+        answerDeliveryId: z.string().min(1).optional().catch(undefined),
         stateOnly: z.literal(true).optional().catch(undefined),
         resumes: z.literal(true).optional().catch(undefined)
       })
@@ -159,7 +161,7 @@ export class ConnectorTurnEndFile {
     try {
       raw = readFileSync(this.file.path, 'utf8')
     } catch (error) {
-      if (isMissingFileError(error)) {
+      if (isFileMissing(error)) {
         return []
       }
       throw error

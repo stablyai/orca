@@ -4,17 +4,21 @@ import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platfo
 /** Install lock boot marker: a lock from a previous boot is reclaimable at once. */
 const INSTALL_LOCK_BOOT_ID_NAME = '.boot-id'
 
+/** `procRoot` is a test seam. */
 export function posixCurrentBootIdentityAssignment(
   host: RemoteHostPlatform,
-  variableName: string
+  variableName: string,
+  procRoot = '/proc'
 ): string {
   if (host.os === 'darwin') {
     return `${variableName}=$(sysctl -n kern.boottime 2>/dev/null | sed -n 's/^.*{ sec = \\([0-9][0-9]*\\),.*$/darwin:\\1/p');`
   }
   return [
     `${variableName}=;`,
-    'kernel_boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || kernel_boot_id=;',
-    `pid1_start_ticks=$(sed 's/^.*) //' /proc/1/stat 2>/dev/null | awk '{ print $20 }') || pid1_start_ticks=;`,
+    `kernel_boot_id=$(cat ${procRoot}/sys/kernel/random/boot_id 2>/dev/null) || kernel_boot_id=;`,
+    // Field 22 (starttime), counted after the last ") " since comm may hold spaces and parens.
+    // Builtins: minimal distros ship no awk (#65477).
+    `pid1_start_ticks=$(pid1_stat=$(cat ${procRoot}/1/stat 2>/dev/null) && set -- \${pid1_stat##*") "} && [ "$#" -ge 20 ] && shift 19 && printf '%s' "$1") || pid1_start_ticks=;`,
     `if [ -n "$kernel_boot_id" ] && [ -n "$pid1_start_ticks" ]; then ${variableName}="linux:$kernel_boot_id:$pid1_start_ticks"; fi;`
   ].join(' ')
 }

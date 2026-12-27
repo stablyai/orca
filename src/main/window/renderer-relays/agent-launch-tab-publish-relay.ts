@@ -1,3 +1,4 @@
+import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import { randomUUID } from 'node:crypto'
 
 import { ipcMain } from 'electron'
@@ -51,22 +52,41 @@ export function requestAgentLaunchTabPublishFromRenderer(
   })
 }
 
-/** The window's side of main's agent launches: tab publication, pane verdicts, drafts and recipes. */
-export function agentLaunchWindowNotices(
-  mainWindow: BrowserWindow,
-  send: (channel: string, payload: unknown) => unknown
-): Pick<
+/**
+ * The window's side of main's agent launches: tab publication, pane verdicts, drafts and recipes. Each
+ * names its tab, so it goes to the window drawing that tab, which may be a tab window. A launch's
+ * CLI hooks notice, and an account move held for unsent text, name their terminal and go to the
+ * window showing it.
+ */
+export function agentLaunchWindowNotices(routing: {
+  resolveWindowForWorktreeTab: (worktreeId: string, tabId: string) => BrowserWindow | null
+  sendTabEvent: (channel: string, payload: { worktreeId: string; tabId: string }) => unknown
+  sendToTabOwner: (tabId: string, channel: string, payload: unknown) => unknown
+  sendToPtyOwner: (ptyId: string, channel: string, payload: unknown) => unknown
+}): Pick<
   RuntimeNotifier,
+  | 'agentHeldForUnsentText'
+  | 'agentHookNotice'
   | 'publishAgentLaunchTab'
   | 'agentLaunchPaneVerdict'
   | 'startupDraftNotPasted'
   | 'rememberLaunchRecipe'
 > {
   return {
-    publishAgentLaunchTab: (request) =>
-      requestAgentLaunchTabPublishFromRenderer(mainWindow, request),
-    agentLaunchPaneVerdict: (event) => send('ui:agentLaunchPaneVerdict', event),
-    startupDraftNotPasted: (event) => send('ui:startupDraftNotPasted', event),
-    rememberLaunchRecipe: (recipe) => send('ui:launchRecipe', recipe)
+    publishAgentLaunchTab: (request) => {
+      const targetWindow = routing.resolveWindowForWorktreeTab(request.worktreeId, request.tabId)
+      if (!targetWindow) {
+        return Promise.reject(new Error('renderer_unavailable'))
+      }
+      return requestAgentLaunchTabPublishFromRenderer(targetWindow, request)
+    },
+    agentLaunchPaneVerdict: (event) => routing.sendTabEvent('ui:agentLaunchPaneVerdict', event),
+    startupDraftNotPasted: (event) => routing.sendTabEvent('ui:startupDraftNotPasted', event),
+    rememberLaunchRecipe: (recipe) =>
+      routing.sendToTabOwner(recipe.tabId, 'ui:launchRecipe', recipe),
+    agentHeldForUnsentText: (ptyId, event) =>
+      routing.sendToPtyOwner(ptyId, 'ui:agentHeldForUnsentText', event),
+    agentHookNotice: (ptyId, notice) =>
+      routing.sendToPtyOwner(ptyId, AGENT_HOOK_NOTICE_CHANNEL, notice)
   }
 }

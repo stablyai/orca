@@ -1,197 +1,76 @@
-import { visibleGraphChangedWorktrees } from '../../session-graph/visible-graph-changed-worktrees'
-import type { RuntimeSessionTabsInventoryPublication as SessionTabsInventoryPublicationMethods } from './session-tabs-inventory-publication'
-import type { OrcaRuntimeWithScheduleMobileSessionTabsChanged as ScheduleMobileSessionTabsChangedMethods } from '../publication/session-tabs-change-publication'
-import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../../terminal/launch/terminal-workspace-scope'
-import type { OrcaRuntimeWithHydrateHeadlessMobileSessionTabsFromWorkspaceSession as HydrateHeadlessMobileSessionTabsFromWorkspaceSessionMethods } from '../restoration/mobile-session-hydration'
-import type { OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs as BuildHeadlessMobileSessionBrowserTabsMethods } from '../../session-lifecycle/projection/build-headless-mobile-session-browser-tabs'
-import type { OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobileTerminals as RestoreLivePairedRendererSessionOwnedMobileTerminalsMethods } from '../restoration/renderer-session-terminal-rescue'
-import type { OrcaRuntimeWithPruneMobileSessionTabGroupLayout as PruneMobileSessionTabGroupLayoutMethods } from '../../session-lifecycle/projection/prune-mobile-session-tab-group-layout'
-import type {
-  RuntimeMobileSessionTabsResult,
-  RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeLeafRecord } from '../../terminal/records/runtime-terminal-state-records'
+import type { HeadlessTabHydrationOptions } from '../restoration/headless-tab-hydration'
+import type { SessionTabsInventoryPublication } from './session-tabs-inventory-publication'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { PtyControllerInventory } from '../../terminal/lifecycle/runtime-pty-controller-contract'
-import { OrcaRuntimeWithMainSurfaces } from '../../terminal/surface/main-surfaces-runtime'
+import { withRuntimeBrowserEngineSessionTabsPass } from '../../browser/installation/runtime-browser-commands-factory'
 
-export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees extends OrcaRuntimeWithMainSurfaces {
-  protected abstract getAuthoritativeSessionTabsInventoryEpoch(
-    ...args: Parameters<
-      SessionTabsInventoryPublicationMethods['getAuthoritativeSessionTabsInventoryEpoch']
-    >
-  ): ReturnType<SessionTabsInventoryPublicationMethods['getAuthoritativeSessionTabsInventoryEpoch']>
-
-  protected abstract getMobileSessionTabsForWorktree(
-    ...args: Parameters<ScheduleMobileSessionTabsChangedMethods['getMobileSessionTabsForWorktree']>
-  ): ReturnType<ScheduleMobileSessionTabsChangedMethods['getMobileSessionTabsForWorktree']>
-
-  protected abstract getValidatedExplicitWorktreeIdSelector(
-    ...args: Parameters<
-      ResolveBrowserNetworkExecutionHostForWorktreeMethods['getValidatedExplicitWorktreeIdSelector']
-    >
-  ): ReturnType<
-    ResolveBrowserNetworkExecutionHostForWorktreeMethods['getValidatedExplicitWorktreeIdSelector']
-  >
-
-  abstract getExplicitSessionWorktreeIdSelector(
-    ...args: Parameters<
-      ResolveBrowserNetworkExecutionHostForWorktreeMethods['getExplicitSessionWorktreeIdSelector']
-    >
-  ): ReturnType<
-    ResolveBrowserNetworkExecutionHostForWorktreeMethods['getExplicitSessionWorktreeIdSelector']
-  >
-
-  protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
-    ...args: Parameters<
-      HydrateHeadlessMobileSessionTabsFromWorkspaceSessionMethods['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
-    >
-  ): ReturnType<
-    HydrateHeadlessMobileSessionTabsFromWorkspaceSessionMethods['hydrateHeadlessMobileSessionTabsFromWorkspaceSession']
-  >
-
-  protected abstract projectMobileSessionTabsForClient(
-    ...args: Parameters<
-      BuildHeadlessMobileSessionBrowserTabsMethods['projectMobileSessionTabsForClient']
-    >
-  ): ReturnType<BuildHeadlessMobileSessionBrowserTabsMethods['projectMobileSessionTabsForClient']>
-
-  protected abstract refreshMobileSessionPtyInventory(
-    ...args: Parameters<
-      BuildHeadlessMobileSessionBrowserTabsMethods['refreshMobileSessionPtyInventory']
-    >
-  ): ReturnType<BuildHeadlessMobileSessionBrowserTabsMethods['refreshMobileSessionPtyInventory']>
-
-  protected abstract refreshMobileSessionPtyRecords(
-    ...args: Parameters<
-      BuildHeadlessMobileSessionBrowserTabsMethods['refreshMobileSessionPtyRecords']
-    >
-  ): ReturnType<BuildHeadlessMobileSessionBrowserTabsMethods['refreshMobileSessionPtyRecords']>
-
-  protected abstract restoreLivePairedRendererSessionOwnedMobileTerminals(
-    ...args: Parameters<
-      RestoreLivePairedRendererSessionOwnedMobileTerminalsMethods['restoreLivePairedRendererSessionOwnedMobileTerminals']
-    >
-  ): ReturnType<
-    RestoreLivePairedRendererSessionOwnedMobileTerminalsMethods['restoreLivePairedRendererSessionOwnedMobileTerminals']
-  >
-
-  protected abstract toMobileSessionTabsFrame(
-    ...args: Parameters<PruneMobileSessionTabGroupLayoutMethods['toMobileSessionTabsFrame']>
-  ): ReturnType<PruneMobileSessionTabGroupLayoutMethods['toMobileSessionTabsFrame']>
-
-  protected abstract collectMobileSessionTabsFrames(
-    ...args: Parameters<PruneMobileSessionTabGroupLayoutMethods['collectMobileSessionTabsFrames']>
-  ): ReturnType<PruneMobileSessionTabGroupLayoutMethods['collectMobileSessionTabsFrames']>
-
-  protected abstract waitForSessionTabsInventoryPublication(
-    ...args: Parameters<
-      SessionTabsInventoryPublicationMethods['waitForSessionTabsInventoryPublication']
-    >
-  ): ReturnType<SessionTabsInventoryPublicationMethods['waitForSessionTabsInventoryPublication']>
-
-  // Graph changes can alter projected handles/titles without changing snapshot bytes; compare projection fields and fan out affected workspaces.
-  protected collectMobileVisibleGraphChangedWorktrees(
-    previousTabs: ReadonlyMap<string, RuntimeSyncedTab>,
-    previousLeaves: ReadonlyMap<string, RuntimeLeafRecord>
-  ): Set<string> {
-    const changed = visibleGraphChangedWorktrees(
-      previousTabs,
-      previousLeaves,
-      this.tabs,
-      this.leaves
-    )
-    return changed
+function assertRequestActive(signal?: AbortSignal): void {
+  if (signal?.aborted) {
+    throw new Error('client_disconnected')
   }
+}
 
-  async listMobileSessionTabs(
-    worktreeSelector: string,
-    clientNavigationId?: string,
-    options?: { includeInitialSurfaceLaunch?: true; includeAgentSenders?: boolean }
-  ): Promise<RuntimeMobileSessionTabsResult> {
-    const explicitWorktreeId = this.getExplicitSessionWorktreeIdSelector(worktreeSelector)
-    if (explicitWorktreeId) {
-      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(explicitWorktreeId, {
-        allowAttachedWindow: true,
-        onlyRuntimeOwnedTerminals: true
-      })
-      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(explicitWorktreeId)
-      await this.refreshMobileSessionPtyRecords(explicitWorktreeId)
-      // Refresh may find surviving PTYs under the host's original path spelling.
-      const resolvedId =
-        this.getExplicitSessionWorktreeIdSelector(worktreeSelector) ?? explicitWorktreeId
-      this.restoreLivePairedRendererSessionOwnedMobileTerminals(resolvedId)
-      return await this.getMobileSessionTabsForWorktree(resolvedId, clientNavigationId, options)
+export type SessionTabsInventoryReaderHost = {
+  getKnownWorktreeIds(): Iterable<string>
+  hydrateRows(worktreeId?: string, options?: HeadlessTabHydrationOptions): void
+  refreshPtyRecords(): Promise<PtyControllerInventory | null>
+  restoreLiveRows(): void
+  collectFrames(
+    clientNavigationId: string | undefined,
+    options: {
+      includeAgentSenders?: boolean
+      signal?: AbortSignal
+      redoOnChange?: boolean
     }
-    const worktree = await this.resolveWorkspaceSelector(worktreeSelector)
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktree.id, {
-      allowAttachedWindow: true,
-      onlyRuntimeOwnedTerminals: true
-    })
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktree.id)
-    await this.refreshMobileSessionPtyRecords()
-    this.restoreLivePairedRendererSessionOwnedMobileTerminals(worktree.id)
-    return await this.getMobileSessionTabsForWorktree(worktree.id, clientNavigationId, options)
-  }
+  ): Promise<{
+    snapshots: RuntimeMobileSessionTabsResult[]
+    changeSequence: number
+    provenCurrent: boolean
+  }>
+  knowsHostOutside(hostIds: ReadonlySet<ExecutionHostId>): boolean
+  /** Publishes every list again, for whoever listens. */
+  republishAll(): void
+}
 
-  async listAllMobileSessionTabs(
+/** Lists every workspace's session tabs, and says when that list is provably complete. */
+export class SessionTabsInventoryReader {
+  constructor(
+    private readonly publication: SessionTabsInventoryPublication,
+    private readonly host: SessionTabsInventoryReaderHost
+  ) {}
+
+  async listAll(
     clientNavigationId?: string,
     options?: { includeAgentSenders?: boolean }
   ): Promise<RuntimeMobileSessionTabsResult[]> {
-    return (await this.listAllMobileSessionTabsWithChangeSequence(clientNavigationId, options))
-      .snapshots
+    return (await this.collect(clientNavigationId, { ...options, redoOnChange: true })).snapshots
   }
 
-  async listAllMobileSessionTabsWithChangeSequence(
+  async listAllWithChangeSequence(
     clientNavigationId?: string,
     options?: { includeAgentSenders?: boolean }
   ): Promise<{
     snapshots: RuntimeMobileSessionTabsResult[]
     changeSequence: number
   }> {
-    const inventory = await this.collectAllMobileSessionTabs(clientNavigationId, options)
+    const inventory = await this.collect(clientNavigationId, options)
     return { snapshots: inventory.snapshots, changeSequence: inventory.changeSequence }
   }
 
-  protected async collectAllMobileSessionTabs(
-    clientNavigationId?: string,
-    options?: { includeAgentSenders?: boolean }
-  ): Promise<{
-    snapshots: RuntimeMobileSessionTabsResult[]
-    ptyInventory: PtyControllerInventory | null
-    changeSequence: number
-  }> {
-    for (const worktreeId of this.getKnownWorkspaceSessionWorktreeIds()) {
-      this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId, {
-        allowAttachedWindow: true,
-        onlyRuntimeOwnedTerminals: true
-      })
-    }
-    this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession()
-    const ptyInventory = await this.refreshMobileSessionPtyInventory()
-    this.restoreLivePairedRendererSessionOwnedMobileTerminals(null)
-    const { snapshots, changeSequence } = await this.collectMobileSessionTabsFrames(
-      this.mobileSessionTabsByWorktree.values(),
-      options?.includeAgentSenders,
-      clientNavigationId
-    )
-    return { snapshots, ptyInventory, changeSequence }
-  }
-
-  async listAllMobileSessionTabsInventory(
+  async listInventory(
     clientNavigationId?: string,
     signal?: AbortSignal,
     options?: { includeAgentSenders?: boolean }
   ): Promise<{ snapshots: RuntimeMobileSessionTabsResult[]; authoritative?: true }> {
-    const { snapshots, authoritative } =
-      await this.listAllMobileSessionTabsInventoryWithChangeSequence(
-        clientNavigationId,
-        signal,
-        options
-      )
+    const { snapshots, authoritative } = await this.collectWithEpoch(clientNavigationId, signal, {
+      ...options,
+      redoOnChange: true
+    })
     return { snapshots, ...(authoritative ? { authoritative } : {}) }
   }
 
-  async listAllMobileSessionTabsInventoryWithChangeSequence(
+  async listInventoryWithChangeSequence(
     clientNavigationId?: string,
     signal?: AbortSignal,
     options?: { includeAgentSenders?: boolean }
@@ -200,62 +79,114 @@ export abstract class OrcaRuntimeWithCollectMobileVisibleGraphChangedWorktrees e
     authoritative?: true
     changeSequence: number
   }> {
-    this.assertSessionTabsInventoryRequestActive(signal)
-    const primedPublicationEpoch = this.getAuthoritativeSessionTabsInventoryEpoch()
-    const primed = await this.collectAllMobileSessionTabs(clientNavigationId, options)
-    this.assertSessionTabsInventoryRequestActive(signal)
+    return await this.collectWithEpoch(clientNavigationId, signal, options)
+  }
+
+  supportsAuthority(): boolean {
+    return process.env.ORCA_E2E_DISABLE_AUTHORITATIVE_SESSION_TABS_INVENTORY !== '1'
+  }
+
+  private async collect(
+    clientNavigationId?: string,
+    options?: { includeAgentSenders?: boolean; redoOnChange?: boolean },
+    signal?: AbortSignal
+  ): Promise<{
+    snapshots: RuntimeMobileSessionTabsResult[]
+    ptyInventory: PtyControllerInventory | null
+    changeSequence: number
+    provenCurrent: boolean
+  }> {
+    withRuntimeBrowserEngineSessionTabsPass(() => {
+      for (const worktreeId of this.host.getKnownWorktreeIds()) {
+        this.host.hydrateRows(worktreeId, {
+          allowAttachedWindow: true,
+          onlyRuntimeOwnedTerminals: true
+        })
+      }
+      this.host.hydrateRows()
+    })
+    const ptyInventory = await this.host.refreshPtyRecords()
+    this.host.restoreLiveRows()
+    const { snapshots, changeSequence, provenCurrent } = await this.host.collectFrames(
+      clientNavigationId,
+      {
+        includeAgentSenders: options?.includeAgentSenders,
+        signal,
+        redoOnChange: options?.redoOnChange
+      }
+    )
+    return { snapshots, ptyInventory, changeSequence, provenCurrent }
+  }
+
+  private async collectWithEpoch(
+    clientNavigationId?: string,
+    signal?: AbortSignal,
+    options?: { includeAgentSenders?: boolean; redoOnChange?: boolean }
+  ): Promise<{
+    snapshots: RuntimeMobileSessionTabsResult[]
+    authoritative?: true
+    changeSequence: number
+  }> {
+    assertRequestActive(signal)
+    const primedPublicationEpoch = this.publication.getAuthoritativeEpoch()
+    const primed = await this.collect(clientNavigationId, options, signal)
+    assertRequestActive(signal)
     if (
       primedPublicationEpoch !== null &&
-      this.getAuthoritativeSessionTabsInventoryEpoch() === primedPublicationEpoch
+      this.publication.getAuthoritativeEpoch() === primedPublicationEpoch
     ) {
-      return await this.settleSessionTabsInventory(primed, clientNavigationId, signal, options)
+      return await this.settle(primed, clientNavigationId, signal, options)
     }
     while (true) {
-      const publicationEpoch = this.getAuthoritativeSessionTabsInventoryEpoch()
+      const publicationEpoch = this.publication.getAuthoritativeEpoch()
       if (publicationEpoch === null) {
-        await this.waitForSessionTabsInventoryPublication(signal)
+        await this.publication.waitUntilPublished(signal)
         continue
       }
-      const inventory = await this.collectAllMobileSessionTabs(clientNavigationId, options)
-      this.assertSessionTabsInventoryRequestActive(signal)
-      if (this.getAuthoritativeSessionTabsInventoryEpoch() === publicationEpoch) {
-        return await this.settleSessionTabsInventory(inventory, clientNavigationId, signal, options)
+      const inventory = await this.collect(clientNavigationId, options, signal)
+      assertRequestActive(signal)
+      if (this.publication.getAuthoritativeEpoch() === publicationEpoch) {
+        return await this.settle(inventory, clientNavigationId, signal, options)
       }
     }
   }
 
-  protected async settleSessionTabsInventory(
+  private async settle(
     inventory: {
       snapshots: RuntimeMobileSessionTabsResult[]
       ptyInventory: PtyControllerInventory | null
       changeSequence: number
+      provenCurrent: boolean
     },
     clientNavigationId?: string,
     signal?: AbortSignal,
-    options?: { includeAgentSenders?: boolean }
+    options?: { includeAgentSenders?: boolean; redoOnChange?: boolean }
   ): Promise<{
     snapshots: RuntimeMobileSessionTabsResult[]
     authoritative?: true
     changeSequence: number
   }> {
-    if (this.isCompleteSessionTabsPtyCensus(inventory.ptyInventory)) {
+    if (inventory.provenCurrent && this.isCompletePtyCensus(inventory.ptyInventory)) {
       return {
         snapshots: inventory.snapshots,
         authoritative: true,
         changeSequence: inventory.changeSequence
       }
     }
-    const retried = await this.collectAllMobileSessionTabs(clientNavigationId, options)
-    this.assertSessionTabsInventoryRequestActive(signal)
+    if (!inventory.provenCurrent) {
+      // Unsettled under sustained churn: never certify authoritative and schedule follow-up delivery.
+      this.host.republishAll()
+      return { snapshots: inventory.snapshots, changeSequence: inventory.changeSequence }
+    }
+    const retried = await this.collect(clientNavigationId, options, signal)
+    assertRequestActive(signal)
+    if (!retried.provenCurrent) {
+      this.host.republishAll()
+    }
     return { snapshots: retried.snapshots, changeSequence: retried.changeSequence }
   }
 
-  supportsAuthoritativeSessionTabsInventory(): boolean {
-    return process.env.ORCA_E2E_DISABLE_AUTHORITATIVE_SESSION_TABS_INVENTORY !== '1'
+  private isCompletePtyCensus(inventory: PtyControllerInventory | null): boolean {
+    return !!inventory && !this.host.knowsHostOutside(inventory.queriedHostIds)
   }
-
-  protected abstract assertSessionTabsInventoryRequestActive(signal?: AbortSignal): void
-  protected abstract isCompleteSessionTabsPtyCensus(
-    inventory: PtyControllerInventory | null
-  ): boolean
 }

@@ -145,6 +145,7 @@ async function finalizeClaudePublishedSession(
   retireClaudeDispatchWaiters(session)
   // Closing the session does not prove an outcome for unfinished child work.
   session.childWork.clear()
+  session.schedules.clear()
   session.backgroundTasks.clear()
   // Finalize before saving the resume point; persistence failure cannot undo a proven exit.
   session.closeFinalized = true
@@ -172,6 +173,7 @@ async function finalizeClaudePublishedSession(
       rootExitVerdict.deathEvidenceKind === 'kill-delivered'
         ? { deathEvidenceKind: 'kill-delivered' as const }
         : {}),
+      ...(session.connection.exitVerdict.outcomeLost ? { outcomeLost: true as const } : {}),
       fence: session.fence,
       acquisitionGeneration: session.acquisitionGeneration,
       observedAt

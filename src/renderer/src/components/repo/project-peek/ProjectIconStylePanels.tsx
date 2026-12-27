@@ -1,6 +1,6 @@
 import React, { Suspense } from 'react'
 import { Smile } from 'lucide-react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -69,7 +69,7 @@ export function IconTile({
 
 /** Letters other projects already show, chosen or default, so suggestions stay distinct. */
 function useTakenMonograms(repo: Repo): string[] {
-  const repos = useAppStore((state) => state.repos)
+  const repos = useAppStoreKey('repos')
   const key = repoMarkKey(repo)
   return React.useMemo(() => {
     const taken: string[] = []
@@ -82,10 +82,10 @@ function useTakenMonograms(repo: Repo): string[] {
   }, [repos, key])
 }
 
-export function useSuggestedMonogram(repo: Repo): string {
+export function useSuggestedMonogram(repo: Repo): string | null {
   const taken = useTakenMonograms(repo)
   return React.useMemo(
-    () => suggestRepoMonogram(repo.displayName, taken),
+    () => sanitizeRepoMonogramText(suggestRepoMonogram(repo.displayName, taken)),
     [repo.displayName, taken]
   )
 }
@@ -111,7 +111,8 @@ export function LettersPanel({
     const picks: string[] = []
     for (let index = 0; index < 4; index++) {
       const next = suggestRepoMonogram(repo.displayName, [...taken, ...picks])
-      if (picks.includes(next)) {
+      // A letterless name (e.g. `~`) suggests `?`, which can't be saved as letters.
+      if (picks.includes(next) || !sanitizeRepoMonogramText(next)) {
         break
       }
       picks.push(next)

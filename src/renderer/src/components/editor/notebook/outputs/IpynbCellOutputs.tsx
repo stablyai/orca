@@ -1,5 +1,4 @@
 import { cn } from '@/lib/class-names'
-import '@/lib/terminal/appearance/terminal-theme'
 import { getTheme } from '@/lib/terminal/appearance/terminal-themes-data'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
@@ -7,12 +6,17 @@ import {
 } from '../../../../../../shared/terminal-themes/terminal-theme-selection'
 import { IpynbMarkdownCell } from '../cells/IpynbCellEditor'
 import { IpynbHtmlOutput } from './IpynbHtmlOutput'
-import { ipynbImageDataUri, ipynbMimeValueText, ipynbOutputItemText } from './ipynb-mime-value'
+import {
+  ipynbImageDataUri,
+  ipynbMimeValueText,
+  ipynbOutputItemText,
+  isRenderableMime
+} from './ipynb-mime-value'
 import { parseAnsiSegments } from './ipynb-ansi'
-import type { AnsiColor } from './ipynb-ansi'
+import type { AnsiColor, AnsiSegment } from './ipynb-ansi'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import type { ITheme } from '@xterm/xterm'
-import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '../document/ipynb-parse'
+import type { IpynbCell, IpynbOutput, IpynbOutputItem } from '@/lib/editor/notebook/ipynb-parse'
 
 const ANSI_PALETTE_KEYS = [
   'black',
@@ -39,32 +43,39 @@ const ANSI_PALETTES = {
   light: ANSI_PALETTE_KEYS.map((key) => getTheme(DEFAULT_TERMINAL_THEME_LIGHT)?.[key])
 }
 
-function isRenderableMime(mime: string): boolean {
-  return (
-    mime.startsWith('image/') ||
-    mime.startsWith('text/') ||
-    mime === 'application/json' ||
-    mime.endsWith('+json')
-  )
+function ansiSegmentStyle(
+  segment: AnsiSegment,
+  palette: readonly (string | undefined)[]
+): React.CSSProperties {
+  const resolve = (color: AnsiColor | undefined): string | undefined =>
+    typeof color === 'number' ? palette[color] : color
+  let color = resolve(segment.fg)
+  let backgroundColor = resolve(segment.bg)
+  if (segment.inverse) {
+    ;[color, backgroundColor] = [
+      backgroundColor ?? 'var(--editor-surface)',
+      color ?? 'var(--foreground)'
+    ]
+  }
+  if (segment.dim) {
+    color = `color-mix(in srgb, ${color ?? 'currentColor'} 50%, transparent)`
+  }
+  const lines = [segment.underline && 'underline', segment.strikethrough && 'line-through']
+  return {
+    color,
+    backgroundColor,
+    fontWeight: segment.bold ? 600 : undefined,
+    fontStyle: segment.italic ? 'italic' : undefined,
+    textDecoration: lines.filter(Boolean).join(' ') || undefined
+  }
 }
 
 function AnsiText({ text }: { text: string }): React.JSX.Element {
   const palette = ANSI_PALETTES[useDocumentDarkTheme() ? 'dark' : 'light']
-  const resolve = (color: AnsiColor | undefined): string | undefined =>
-    typeof color === 'number' ? palette[color] : color
   return (
     <>
       {parseAnsiSegments(text).map((segment, index) => (
-        <span
-          key={index}
-          style={{
-            color: resolve(segment.fg),
-            backgroundColor: resolve(segment.bg),
-            fontWeight: segment.bold ? 600 : undefined,
-            fontStyle: segment.italic ? 'italic' : undefined,
-            textDecoration: segment.underline ? 'underline' : undefined
-          }}
-        >
+        <span key={index} style={ansiSegmentStyle(segment, palette)}>
           {segment.text}
         </span>
       ))}
@@ -95,6 +106,8 @@ function DisplayItem({ item }: { item: IpynbOutputItem }): React.JSX.Element | n
       <img
         src={uri}
         alt={item.mime}
+        loading="lazy"
+        decoding="async"
         className="mx-3 max-h-[520px] max-w-full self-start object-contain"
       />
     ) : null

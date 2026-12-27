@@ -10,6 +10,8 @@ export type AddRepoDialogEntryRequest =
       id: number
       kind: 'clone' | 'create' | 'browse-runtime'
       hostId: ExecutionHostId | null
+      /** Clone only: prefills the URL. */
+      cloneUrl?: string
     }
   | {
       id: number

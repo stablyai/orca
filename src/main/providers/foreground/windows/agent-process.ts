@@ -10,9 +10,11 @@ import {
   shouldInspectOuterWrapperForegroundProcess
 } from '../../../../shared/agent-status/process/foreground-wrapper-agent'
 import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { readPaneConsoleProcessIds } from './console-attached-processes'
+import { readPaneConsoleProcessIds, type ReadConsoleProcessIds } from './console-attached-processes'
 import { candidateMatchesContextPath, normalizeContextPaths } from './context-path-match'
+import { withoutPiShellToolChildren } from './pi-shell-tool-children'
 import {
+  collectWindowsForegroundCommandLines,
   queryWindowsPaneProcessInventory,
   type WindowsProcessCandidate,
   type WindowsProcessRow
@@ -25,13 +27,15 @@ export type AgentForegroundResolutionOptions = {
   /** Force confirmation scans even when node-pty reports a recognized name. */
   forceProcessScan?: boolean
   /** Lazily proves which global descendants still belong to this ConPTY, attached through `memberPid`. */
-  readWindowsConsoleAttachedProcessIds?: (memberPid: number) => Promise<ReadonlySet<number> | null>
+  readWindowsConsoleAttachedProcessIds?: ReadConsoleProcessIds
   /** When the pane was spawned; without it an exited root's orphans cannot be tied to the pane. */
   paneSpawnedAtMs?: number
   /** A contradictory full-table command line proves cached anchor PID reuse. */
   anchorProcessId?: number
   /** The cached agent name the anchor pid is supposed to prove. */
   anchorProcessName?: string
+  /** Opt-in: include bounded kernel command line for the resolved foreground anchor. */
+  includeCommandLines?: boolean
 }
 
 export type WindowsAgentForegroundResolution = {
@@ -41,6 +45,8 @@ export type WindowsAgentForegroundResolution = {
   processId?: number
   /** The anchor's creation time, so a later check can tell it from a process that reused its pid. */
   processCreationTimeMs?: number
+  /** Observed kernel command lines of console-attached candidates matching the foreground identity. */
+  commandLines?: readonly string[]
   /** True when the scan proves `anchorProcessId` no longer holds the cached agent: a non-agent reused it, or it left an exited root's console. */
   anchorPidForeign?: boolean
 }
@@ -79,7 +85,12 @@ export async function resolveWindowsAgentForegroundProcessWithAvailability(
   const readConsole = options.readWindowsConsoleAttachedProcessIds
   if (hasRecognizedCandidate && readConsole) {
     // Job membership retains detached descendants; only console attachment can exclude their byte authority.
-    const consoleProcessIds = await readPaneConsoleProcessIds(shellPid, inventory, readConsole)
+    const consoleProcessIds = await readPaneConsoleProcessIds(
+      shellPid,
+      inventory,
+      (candidate) => recognizeWindowsProcessCandidate(candidate) !== null,
+      readConsole
+    )
     if (!consoleProcessIds) {
       return { available: false, processName: null }
     }
@@ -126,10 +137,15 @@ export async function resolveWindowsAgentForegroundProcessWithAvailability(
     identity.processId === undefined
       ? undefined
       : candidates.find((candidate) => candidate.pid === identity.processId)?.creationTimeMs
+  const commandLines =
+    options.includeCommandLines === true
+      ? collectWindowsForegroundCommandLines(filteredCandidates, identity)
+      : undefined
   return {
     available: true,
     ...identity,
     ...(processCreationTimeMs !== undefined ? { processCreationTimeMs } : {}),
+    ...(commandLines ? { commandLines } : {}),
     ...(anchorPidForeign ? { anchorPidForeign: true } : {})
   }
 }
@@ -177,7 +193,10 @@ function resolveShellForegroundProcessFromWindowsCandidates(
   candidates: readonly WindowsProcessCandidate[],
   contextPaths: readonly string[] | undefined
 ): WindowsForegroundIdentity {
-  const recognizedCandidates = createRecognizedWindowsProcessCandidates(candidates, contextPaths)
+  const recognizedCandidates = withoutPiShellToolChildren(
+    createRecognizedWindowsProcessCandidates(candidates, contextPaths),
+    candidates
+  )
   const contextCandidates = recognizedCandidates.filter((candidate) => candidate.contextMatch)
   if (contextCandidates.length > 0) {
     return resolveRecognizedWindowsProcessCandidates(contextCandidates, candidates)

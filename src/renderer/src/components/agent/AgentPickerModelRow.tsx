@@ -1,5 +1,6 @@
 import { Check } from 'lucide-react'
 import { CommandItem } from '@/components/ui/command'
+import { useTranslate } from '@/i18n/use-translate'
 
 /**
  * One model row in the agent picker, for every agent: the live chat's own list and every other
@@ -9,6 +10,7 @@ export function AgentPickerModelRow({
   value,
   label,
   detail,
+  legacy,
   current,
   disabled,
   onSelect
@@ -17,10 +19,13 @@ export function AgentPickerModelRow({
   label: string
   /** Tells apart rows that share a name (one model from two providers). */
   detail?: string
+  /** Marks a searched legacy model row with the shared Legacy tag. */
+  legacy?: boolean
   current: boolean
   disabled?: boolean
   onSelect: () => void
 }) {
+  const t = useTranslate()
   return (
     <CommandItem
       value={value}
@@ -45,6 +50,14 @@ export function AgentPickerModelRow({
           </span>
         ) : null}
       </span>
+      {legacy ? (
+        <span
+          data-legacy-tag=""
+          className="shrink-0 rounded-[4px] bg-foreground/7 px-[5px] py-px text-[10.5px] leading-[14px] text-muted-foreground"
+        >
+          {t('agentPicker.legacyTag', 'Legacy')}
+        </span>
+      ) : null}
       {/* Reserve the check slot so selecting a model cannot rewrap its label. */}
       <span className="flex size-3.5 shrink-0 items-center justify-center">
         {current ? <Check className="size-3.5 text-muted-foreground" /> : null}

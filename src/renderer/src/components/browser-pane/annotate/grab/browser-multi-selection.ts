@@ -2,6 +2,7 @@ import {
   GRAB_BUDGET,
   type BrowserGrabPayload
 } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
 
 export function elementSelectionKey(payload: BrowserGrabPayload): string {
   const fullPath = payload.target.fullPath
@@ -76,5 +77,5 @@ export function selectedElementChipLabel(payload: BrowserGrabPayload): string {
     payload.target.textSnippet ||
     payload.target.selector
   const compact = raw.replace(/\s+/g, ' ').trim()
-  return compact.length > 32 ? `${compact.slice(0, 29)}...` : compact
+  return compact.length > 32 ? `${sliceAtCodeUnitLimit(compact, 29)}...` : compact
 }

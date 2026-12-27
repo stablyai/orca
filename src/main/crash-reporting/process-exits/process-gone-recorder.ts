@@ -9,6 +9,7 @@ import {
 } from '../../../shared/crash-reporting/posix-wait-status'
 import { describeWindowsExitCode } from '../../../shared/crash-reporting/crash-report-exit-code'
 import { rendererCrashBreadcrumbOrigin } from '../../../shared/crash-reporting/crash-breadcrumb-origin'
+import { errorMessage } from '../../../shared/errors/error-message'
 import type { CrashReportStore } from '../reports/crash-report-store'
 import { getCrashBreadcrumbSnapshot } from '../breadcrumbs/crash-breadcrumb-store'
 import {
@@ -21,6 +22,8 @@ import {
 } from './process-gone-sibling-attribution'
 import {
   childProcessNames,
+  isWindowsRendererKill,
+  MAIN_PROCESS_SURVIVAL_MS,
   shouldRecordProcessGoneCrash,
   type ExpectedTeardownScope,
   type ProcessGoneSource
@@ -35,12 +38,14 @@ import {
 } from './process-gone-sibling-correlation'
 import { selfInitiatedTreeKillDetails } from './self-initiated-tree-kill-log'
 import { getMainProcessLifecycleIdentity } from './main-process-lifecycle-identity'
+import { isSystemSessionEnding } from './expected-teardown-state'
 import { captureMinidumpSignature, scheduleCrashpadDumpPrune } from '../capture/crashpad-capture'
+import { captureLinuxOomKillDetailsAtIncident } from '../memory/pre-gone-host-memory'
 import {
   capturePtyTreeMemoryAtIncident,
   renamePtyTreeMemoryDetails
 } from '../memory/pre-gone-pty-tree-memory'
-import { flushActiveSink, startSpan } from '../../observability/tracer'
+import { drainActiveSinkAsync, startSpan } from '../../observability/tracer'
 import {
   attachProcessGoneMinidumpSignature,
   type MinidumpCapture
@@ -116,7 +121,7 @@ function persistFailureData(event: ProcessGoneCrashEvent, error: unknown) {
   return {
     ...buildSuppressedProcessGoneBreadcrumbData(event),
     errorName: error instanceof Error ? error.name : typeof error,
-    errorMessage: sanitizeCrashReportString(error instanceof Error ? error.message : String(error)),
+    errorMessage: sanitizeCrashReportString(errorMessage(error)),
     ...(errorCode ? { errorCode } : {})
   }
 }
@@ -157,12 +162,11 @@ export function recordProcessGoneCrash(
     // Coalesce recoverable crash loops to bound breadcrumb, span and forced-flush traffic.
     const suppressedData = buildSuppressedProcessGoneBreadcrumbData(event)
     const origin = processGoneRendererOrigin(event)
+    const coalesceKey = suppressedProcessGoneCoalesceKey(suppressedData)
     recordCoalescedDurableCrashBreadcrumb({
       name: 'process_gone_suppressed',
       data: suppressedData,
-      coalesceKey: origin
-        ? `${origin}\u0000${suppressedProcessGoneCoalesceKey(suppressedData)}`
-        : suppressedProcessGoneCoalesceKey(suppressedData),
+      coalesceKey: origin ? `${origin}\u0000${coalesceKey}` : coalesceKey,
       minIntervalMs: SUPPRESSED_PROCESS_GONE_COALESCE_MS,
       ...(origin ? { origin } : {})
     })
@@ -228,14 +232,19 @@ export function recordProcessGoneCrash(
       breadcrumbs: reportBreadcrumbs
     }
   })
-  // Flush before another process can exit during the trace batch window.
+  // Start draining on this tick without blocking main on disk I/O.
   span.fail(
     `${event.source} process gone: ${event.processType} ${event.reason} (${event.exitCode ?? 'unknown'})`
   )
-  flushActiveSink()
+  drainActiveSinkAsync()
 
+  if (span.spanId && isWindowsRendererKill(process.platform, event) && !isSystemSessionEnding()) {
+    crashDetails.processGoneSpanId = span.spanId
+  }
   const crashedAtMs = Date.now()
   const expectedProcessType = expectedCrashpadProcessType(event)
+  // Snapshot baseline synchronously at goneAt and read procfs/cgroupfs without blocking main.
+  const linuxOomKillDetails = captureLinuxOomKillDetailsAtIncident(goneAt)
   const recorded = store.record({
     source: event.source,
     processType: event.processType,
@@ -261,6 +270,17 @@ export function recordProcessGoneCrash(
   )
   void recorded
     .then((report) => {
+      if (crashDetails.processGoneSpanId) {
+        // An unrelated later main exit must not reclassify a renderer-only incident.
+        setTimeout(() => {
+          void store.attachDetails(report.id, { mainProcessSurvived: true }).catch(() => {})
+        }, MAIN_PROCESS_SURVIVAL_MS).unref()
+      }
+      void linuxOomKillDetails
+        .then((details) =>
+          Object.keys(details).length > 0 ? store.attachDetails(report.id, details) : undefined
+        )
+        .catch(() => {})
       void capturePtyTreeMemoryAtIncident({ allowCachedFallback: false })
         .then((details) =>
           details
@@ -277,13 +297,14 @@ export function recordProcessGoneCrash(
         report.id,
         crashedAtMs,
         expectedProcessType,
-        capture
+        capture,
+        event
       ).catch((error) => {
         console.error('[crash-reporting] Failed to attach minidump signature:', error)
         recordDurableCrashBreadcrumb(
           'minidump_signature_attach_failed',
           buildSuppressedProcessGoneBreadcrumbData(event),
-          error instanceof Error ? error.message : String(error),
+          errorMessage(error),
           processGoneRendererOrigin(event)
         )
       })

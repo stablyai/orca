@@ -1,10 +1,11 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import {
   BROWSER_EXTENSIONS_CHANGED_CHANNEL,
   type BrowserExtensionActionResult,
   type BrowserExtensionListResult
-} from '../../../shared/browser/extensions/browser-extension-types'
+} from '#shared/browser/extensions/browser-extension-types'
 
 /** Settings › Browser › Extensions. */
 export const browserExtensionsApi = {
@@ -41,7 +42,6 @@ export const browserExtensionsApi = {
     ipcRenderer.invoke('browserExtensions:reviewUpdate', args),
   onExtensionsChanged: (callback: () => void): (() => void) => {
     const listener = (): void => callback()
-    ipcRenderer.on(BROWSER_EXTENSIONS_CHANGED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(BROWSER_EXTENSIONS_CHANGED_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_EXTENSIONS_CHANGED_CHANNEL, listener)
   }
 } satisfies Partial<PreloadApi['browser']>

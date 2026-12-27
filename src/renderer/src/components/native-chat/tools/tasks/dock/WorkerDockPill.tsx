@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, type KeyboardEvent, type RefObject } from '
 import { ChevronUp } from 'lucide-react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { cn } from '@/lib/class-names'
-import { WorkerDockGlyph } from './WorkerDockGlyph'
+import { WorkerDockGlyph, type WorkerDockChipMark as ChipMark } from './WorkerDockGlyph'
 import { workerChipAnchor } from './worker-chip-slot'
 import type { WorkerDockGlyph as Glyph } from './worker-dock-card-order'
 
@@ -20,28 +20,7 @@ const CHIP_ROOM = '--native-chat-worker-chip-room'
 const CHIP_FLOOR = '--native-chat-worker-chip-floor'
 // Raised over the transcript, opaque even when the chat's message-box surface is translucent.
 export const WORKER_DOCK_SURFACE_CLASS =
-  'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--color-chat-composer-surface),var(--color-chat-composer-surface))] text-foreground'
-
-/** The chip's one dot: the worst state among the workers. Red needs you, the dot grid while
- *  work runs, yellow waiting, green done; false (nothing could be read) is a grey ring. */
-function WorkerDockChipDot({ glyph, terminal }: { glyph: Glyph | false; terminal: boolean }) {
-  if (glyph === 'running') {
-    return <WorkerDockGlyph glyph="running" chip terminal={terminal} />
-  }
-  return (
-    <span aria-hidden="true" className="inline-flex size-3 shrink-0 items-center justify-center">
-      <span
-        className={cn(
-          'block size-2 rounded-full',
-          (glyph === 'ask' || glyph === 'failed') && 'bg-destructive',
-          glyph === 'queued' && 'bg-status-warning',
-          glyph === 'done' && 'bg-status-success',
-          glyph === false && 'border-[1.5px] border-muted-foreground'
-        )}
-      />
-    </span>
-  )
-}
+  'pointer-events-auto border border-border bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))] text-foreground'
 
 /** The chip's text. Short of room, what needs you or runs ("2 needs you") stays whole and the
  *  worker count after it ("· 5 workers") drops out whole, onto a hidden second line, rather than
@@ -66,7 +45,7 @@ export function WorkerDockPill({
   label,
   spokenLabel = label,
   ariaLabel,
-  commandsOnly = false,
+  mark,
   latest,
   total,
   expanded,
@@ -82,8 +61,8 @@ export function WorkerDockPill({
   spokenLabel?: string
   /** The chip's whole accessible name, when it lists no worker of this chat (Other chats only). */
   ariaLabel?: string
-  /** Only background commands are listed: the running chip draws a terminal, not the worker grid. */
-  commandsOnly?: boolean
+  /** Only commands, or only workflows, are listed: the running chip draws that mark, not the grid. */
+  mark?: ChipMark
   /** The most relevant worker's title, for assistive technology. */
   latest: string
   total: number
@@ -125,7 +104,8 @@ export function WorkerDockPill({
         }
       }}
     >
-      <WorkerDockChipDot glyph={glyph} terminal={commandsOnly} />
+      {/* The worst state among the workers, marked as its row is; unread draws the hollow ring. */}
+      <WorkerDockGlyph glyph={glyph || 'queued'} chip mark={mark} />
       <WorkerDockChipLabel label={label} />
       <ChevronUp
         aria-hidden="true"

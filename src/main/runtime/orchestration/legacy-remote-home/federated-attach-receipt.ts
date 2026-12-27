@@ -1,4 +1,5 @@
 import type { OrchestrationWorkerLaunchReceipt } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type RemoteFederatedWorkerStartReceipt = {
   dispatchId: string
@@ -10,6 +11,7 @@ export type RemoteFederatedWorkerStartReceipt = {
   launch?: OrchestrationWorkerLaunchReceipt
   effects?: unknown[]
   residualResources?: unknown[]
+  warning?: string
   failedStage?: string
   lastError?: string
 }
@@ -24,7 +26,11 @@ export type ReadyRemoteFederatedWorkerStartReceipt = RemoteFederatedWorkerStartR
 export function parseRemoteFederatedWorkerStartReceipt(
   value: unknown
 ): RemoteFederatedWorkerStartReceipt {
-  if (!isRecord(value) || !isNonEmptyString(value.dispatchId) || !isNonEmptyString(value.state)) {
+  if (
+    !isPlainRecord(value) ||
+    !isNonEmptyString(value.dispatchId) ||
+    !isNonEmptyString(value.state)
+  ) {
     throw new Error('The worker server returned an invalid attachment receipt.')
   }
   if (
@@ -42,10 +48,6 @@ export function isReadyRemoteFederatedWorkerStartReceipt(
   receipt: RemoteFederatedWorkerStartReceipt
 ): receipt is ReadyRemoteFederatedWorkerStartReceipt {
   return receipt.state === 'ready'
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function isNonEmptyString(value: unknown): value is string {

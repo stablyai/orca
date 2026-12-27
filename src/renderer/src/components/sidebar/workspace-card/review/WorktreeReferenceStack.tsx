@@ -5,15 +5,14 @@ import { JiraIcon } from '@/components/icons/JiraIcon'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import { ReviewIcon } from './worktree-review-presentation'
-import { workspaceAttachmentLabel } from '../metadata/worktree-attachment-editing'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { workspaceAttachmentLabel } from '@/lib/workspace/references/worktree-attachment-editing'
 import {
   workspaceReferenceReview,
   type WorkspaceReferenceDetailsMap
-} from './workspace-reference-details'
+} from '@/lib/workspace/references/workspace-reference-details'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import '../activity/worktree-card-empty-inputs'
 import { checksLabel } from './workspace-review-check-label'
 const EMPTY_DETAILS: WorkspaceReferenceDetailsMap = {}
 
@@ -88,7 +87,7 @@ function priority(item: WorkspaceAttachment, details: WorkspaceReferenceDetailsM
         ? 1
         : detail.stateType === 'completed'
           ? 2
-          : detail.stateType === 'canceled'
+          : detail.stateType === 'canceled' || detail.stateType === 'duplicate'
             ? 3
             : 4
   }

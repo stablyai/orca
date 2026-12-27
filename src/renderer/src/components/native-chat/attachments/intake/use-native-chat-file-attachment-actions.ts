@@ -5,9 +5,7 @@ export function useNativeChatFileAttachmentActions(
 ): { pickAttachments: () => void } {
   const pickAttachments = useCallback(() => {
     const attach = captureExternalPaths()
-    void (async () => {
-      await attach(await window.api.shell.pickAttachments())
-    })()
+    void window.api.shell.pickAttachments().then(attach, () => attach([]))
   }, [captureExternalPaths])
 
   return { pickAttachments }

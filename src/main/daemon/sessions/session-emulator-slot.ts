@@ -157,13 +157,19 @@ export class SessionEmulatorSlot {
     this.handleIdleExpiry(false)
   }
 
-  write(data: string): Promise<void> {
+  private activateEmulator(): HeadlessEmulator | null {
     if (this.isInactive()) {
-      return Promise.resolve()
+      return null
     }
     const emulator = this.ensureResident()
     this.noteActivity()
-    return emulator.write(data)
+    return emulator
+  }
+
+  write = (data: string): Promise<void> => this.activateEmulator()?.write(data) ?? Promise.resolve()
+
+  writeFireAndForget = (data: string): void => {
+    this.activateEmulator()?.writeFireAndForget(data)
   }
 
   resize(cols: number, rows: number): void {
@@ -188,12 +194,7 @@ export class SessionEmulatorSlot {
   }
 
   isCursorOnEmptyPromptLine(): boolean {
-    if (this.isInactive()) {
-      return false
-    }
-    const emulator = this.ensureResident()
-    this.noteActivity()
-    return emulator.isCursorOnEmptyPromptLine()
+    return this.activateEmulator()?.isCursorOnEmptyPromptLine() ?? false
   }
 
   getCwd(): string | null {

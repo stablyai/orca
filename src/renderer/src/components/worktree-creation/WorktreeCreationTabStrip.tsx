@@ -1,5 +1,6 @@
 import React from 'react'
 import { AlertTriangle, GitBranch, X } from 'lucide-react'
+import { CollapsedSidebarHeaderSpacer } from '@/app-shell/chrome/CollapsedSidebarHeaderSpacer'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** Match real tab chrome for same-frame creation handoff; name/cancel live here, status in the body. */
@@ -23,7 +24,7 @@ export default function WorktreeCreationTabStrip({
     >
       {reserveCollapsedSidebarHeaderSpace ? (
         // Reserve the real tab strip’s measured width; no app-region, so the floating header's drag area survives.
-        <div className="shrink-0" style={{ width: 'var(--collapsed-sidebar-header-width)' }} />
+        <CollapsedSidebarHeaderSpacer />
       ) : null}
       <div
         data-creation-tab=""

@@ -10,6 +10,7 @@ import type {
   AgentChildWorkResidency,
   AgentChildWorkState
 } from './agent-status-child-work'
+import type { AgentChildWorkWorkflow } from './agent-status-child-work-workflow'
 
 /** id is the stable task/thread handle; runId is its spawn-call/turn handle. A different runId starts the child again. */
 export type AgentChildWorkEvidenceHandle = {
@@ -23,6 +24,7 @@ export type AgentChildWorkLiveObservation = {
   handle: AgentChildWorkEvidenceHandle
   kind: AgentChildWorkKind
   residency: AgentChildWorkResidency
+  startUnsaved?: true
   state: Exclude<AgentChildWorkState, 'done'>
   name?: string
   description?: string
@@ -33,6 +35,8 @@ export type AgentChildWorkLiveObservation = {
   /** `null`: the operation that was open has ended. Absent: this edge says nothing about it. */
   operation?: AgentChildWorkOperation | null
   lastMessage?: string
+  /** Absent: this edge carries no snapshot, so the stored one stands. */
+  workflow?: AgentChildWorkWorkflow
   /** Handle id (either alias) of the child that owns this work; absent for the main agent. */
   ownerId?: string
   stoppable: boolean
@@ -58,12 +62,22 @@ export type AgentChildWorkOperationEvidence = {
   model?: string
 }
 
+/** A spawn result can supply a missing model even after the child has settled. */
+export type AgentChildWorkResultModelEvidence = {
+  type: 'result-model'
+  observedAt: number
+  taskId: string
+  toolUseId: string
+  model: string
+}
+
 /** The child's own terminal frame. `unknown` is an ending whose status the provider did not say. */
 export type AgentChildWorkEndedEvidence = {
   type: 'ended'
   observedAt: number
   handle: AgentChildWorkEvidenceHandle
   outcome: AgentChildWorkOutcome
+  effort?: string
   lastMessage?: string
   totalTokens?: number
 }
@@ -79,8 +93,13 @@ export type AgentChildWorkStopAcknowledgedEvidence = {
   outcome?: AgentChildWorkOutcome
 }
 
-/** The next provider-accepted user send retires settled children, except owners of live descendants at any depth. Provider-initiated turns do not retire them. */
-export type AgentChildWorkTurnStartedEvidence = { type: 'turn-started'; observedAt: number }
+/** The next provider-accepted user send retires settled children, except owners of live descendants at any depth and the newest workflow runs. Provider-initiated turns do not retire them. */
+export type AgentChildWorkTurnStartedEvidence = {
+  type: 'turn-started'
+  observedAt: number
+  /** A cleared or rewound conversation keeps no earlier workflow run either. */
+  newConversation?: true
+}
 
 /** Session loss settles live children with unknown outcome; retain settled records until the next user turn or parent removal. */
 export type AgentChildWorkSessionEndedEvidence = { type: 'session-ended'; observedAt: number }
@@ -95,6 +114,7 @@ export type AgentChildWorkRemovedEvidence = {
 export type AgentChildWorkEvidence =
   | AgentChildWorkLiveEvidence
   | AgentChildWorkOperationEvidence
+  | AgentChildWorkResultModelEvidence
   | AgentChildWorkEndedEvidence
   | AgentChildWorkRemovedEvidence
   | AgentChildWorkStopAcknowledgedEvidence

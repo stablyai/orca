@@ -1,3 +1,4 @@
+import { formatUsageLimitResetClock } from '../../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   CODEX_MONTHLY_WINDOW_MINUTES,
@@ -20,15 +21,9 @@ export function mapCodexRateLimitWindow(
     const date = new Date(raw.resetsAt * 1000)
     if (!Number.isNaN(date.getTime())) {
       resetsAt = date.getTime()
-      const now = new Date()
-      const isToday = date.toDateString() === now.toDateString()
-      resetDescription = isToday
-        ? date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-        : date.toLocaleDateString(undefined, {
-            weekday: 'short',
-            hour: 'numeric',
-            minute: '2-digit'
-          })
+      resetDescription = formatUsageLimitResetClock(resetsAt, Date.now(), undefined, {
+        short: true
+      })
     }
   }
 

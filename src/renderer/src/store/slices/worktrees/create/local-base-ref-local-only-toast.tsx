@@ -194,14 +194,17 @@ function runSync(ctx: LocalOnlyToastContext): void {
   // Names this one write on the host: its status and Undo can only ever follow it.
   const operationId = createNonSecureContextUuid()
   const started = showPhase(ctx, { kind: 'syncing' })
-  void callRuntimeRpc<LocalBaseBranchSyncResult>(
+  void callRuntimeRpc(
     ctx.runtimeTarget,
     'git.syncLocalBaseBranch',
     {
       ...operationParams(ctx, operationId),
       localBranch: ctx.localBranch,
       localOid: ctx.localOnly.localOid,
-      remoteOid: ctx.localOnly.remoteOid
+      remoteOid: ctx.localOnly.remoteOid,
+      ...(ctx.localOnly.remoteTrackingRef
+        ? { remoteTrackingRef: ctx.localOnly.remoteTrackingRef }
+        : {})
     },
     { timeoutMs: 60_000, wake: true }
   )
@@ -245,7 +248,7 @@ function runUndo(ctx: LocalOnlyToastContext, operationId: string, backupBranch: 
   undosInFlight.add(operationId)
   const started = showPhase(ctx, { kind: 'undoing', operationId, backupBranch })
   // The host restores only what this operation moved, and only once.
-  void callRuntimeRpc<LocalBaseBranchUndoResult>(
+  void callRuntimeRpc(
     ctx.runtimeTarget,
     'git.undoLocalBaseBranchSync',
     operationParams(ctx, operationId),

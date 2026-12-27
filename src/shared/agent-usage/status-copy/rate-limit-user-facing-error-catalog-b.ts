@@ -32,6 +32,11 @@ export const KNOWN_RATE_LIMIT_ERRORS_B: RateLimitKnownError[] = [
     fallback: 'Waiting for Claude session'
   },
   {
+    test: 'Claude usage updates the next time Claude runs.',
+    key: 'auto.components.status.bar.tooltip.claude.waiting.message',
+    fallback: 'Claude usage updates the next time Claude runs.'
+  },
+  {
     test: /^WSL Claude config unavailable for (.+)$/i,
     key: 'auto.lib.rateLimits.errors.wslClaudeConfigUnavailable',
     fallback: 'WSL Claude config unavailable for {{distro}}',

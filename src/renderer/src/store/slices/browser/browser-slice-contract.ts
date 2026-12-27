@@ -1,4 +1,3 @@
-import type { StateCreator } from 'zustand'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
 
@@ -183,7 +182,8 @@ export type BrowserSlice = {
   ) => void
   shutdownWorktreeBrowsers: (
     worktreeId: string,
-    options?: { preserveWorktreeSelection?: boolean }
+    /** `keepPairedDesktopTabs`: Sleep here must not close a page another desktop runs. */
+    options?: { preserveWorktreeSelection?: boolean; keepPairedDesktopTabs?: boolean }
   ) => void
   /** `browserTabId`: that tab's entry, not the newest (a server named this desktop's own tab). */
   reopenClosedBrowserTab: (worktreeId: string, browserTabId?: string) => BrowserWorkspace | null
@@ -302,7 +302,7 @@ export type BrowserSlice = {
   detectedBrowsers: {
     family: string
     label: string
-    profiles: { name: string; directory: string }[]
+    profiles: { name: string; directory: string; account?: string }[]
     selectedProfile: string
   }[]
   detectedBrowsersLoaded: boolean
@@ -313,7 +313,9 @@ export type BrowserSlice = {
     profileId: string,
     browserFamily: string,
     browserProfile?: string,
-    pageRoute?: BrowserPageCookieImportRoute | null
+    pageRoute?: BrowserPageCookieImportRoute | null,
+    /** Registrable domains (e.g. "github.com") to import; omitted imports every site. */
+    sites?: readonly string[]
   ) => Promise<BrowserCookieImportExecutionResult>
   /** Clears every store of one host's profile: a paired server's on both machines. `pairingRevision` is the one the person confirmed. */
   clearBrowserProfileCookies: (target: {
@@ -324,7 +326,15 @@ export type BrowserSlice = {
     serverClearsAnyProfile?: boolean
   }) => Promise<boolean>
   browserUrlHistory: BrowserHistoryEntry[]
-  addBrowserHistoryEntry: (url: string, title: string, faviconUrl?: string | null) => void
+  /** A load or route change counts one visit; a title or icon refresh (bump: false) only renames the row. */
+  addBrowserHistoryEntry: (
+    url: string,
+    title: string,
+    faviconUrl?: string | null,
+    options?: { bump?: boolean }
+  ) => void
+  /** Merges bulk imported history rows by normalized URL, keeping the newest visit and highest count. */
+  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => number
   /** Returns the removed entry so an Undo can put it back with its visit count. */
   removeBrowserHistoryEntry: (normalizedUrl: string) => BrowserHistoryEntry | null
   /** Puts removed or cleared entries back, except ones a revisit has already re-created. */
@@ -344,7 +354,3 @@ export type BrowserSlice = {
   setBrowserHistoryPageId: (pageId: string | null) => void
   setDefaultBrowserSessionProfileId: (profileId: string | null) => Promise<void>
 }
-
-type BrowserStateCreator = StateCreator<AppState, [], [], BrowserSlice>
-export type BrowserSliceSet = Parameters<BrowserStateCreator>[0]
-export type BrowserSliceGet = Parameters<BrowserStateCreator>[1]

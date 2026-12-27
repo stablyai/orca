@@ -9,7 +9,7 @@ import {
   resolvePtyExecutionHost,
   tryGetProviderForPty,
   type ResolvedPtyHost
-} from '../provider/registry'
+} from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
@@ -21,9 +21,10 @@ import {
 } from '../../../../shared/concurrency/deadline-settle-notifier'
 import { installPtySessionListingIpcHandler } from './session-listing'
 import { ptySizes } from '../delivery/visibility-state'
-import { isValidPaneKey } from '../pane/key-state'
+import { isValidPaneKey } from '../../../pty/pane/key-state'
 import {
   declarePendingPaneSerializer,
+  deletePendingPtyIdIfUnowned,
   pendingPtyIdBySerializerGeneration,
   rendererSerializerReadiness,
   settlePendingPaneSerializer
@@ -158,6 +159,7 @@ export function installPtyInspectIpcHandlers(deps: {
         id: string
         expectedIncarnationId?: string
         scanChildProcesses?: boolean
+        includeForegroundCommandLines?: boolean
         runningWorkSinceMs?: number
         runningWorkCheckId?: string
         steadyState?: boolean
@@ -175,6 +177,9 @@ export function installPtyInspectIpcHandlers(deps: {
           ? { expectedIncarnationId: args.expectedIncarnationId }
           : {}),
         ...(args.scanChildProcesses === true ? { scanChildProcesses: true } : {}),
+        ...(args.includeForegroundCommandLines === true
+          ? { includeForegroundCommandLines: true }
+          : {}),
         ...(args.expectedIncarnationId &&
         typeof args.runningWorkSinceMs === 'number' &&
         Number.isSafeInteger(args.runningWorkSinceMs) &&
@@ -240,6 +245,16 @@ export function installPtyInspectIpcHandlers(deps: {
     }
   )
 
+  ipcMain.handle(
+    'pty:confirmMouseTrackingStale',
+    async (_event, args: { id: string }): Promise<boolean> => {
+      if (typeof args?.id !== 'string' || !hasPtyProviderForInspection(args.id)) {
+        return false
+      }
+      return (await getProviderForPty(args.id).confirmMouseTrackingStale?.(args.id)) ?? false
+    }
+  )
+
   // Split panes inherit live shell cwd; empty means unknown and lets the renderer fall back.
   ipcMain.handle('pty:getCwd', async (_event, args: { id: string }): Promise<string> => {
     try {
@@ -266,7 +281,7 @@ export function installPtyInspectIpcHandlers(deps: {
     }
   )
 
-  // Predeclare serializer ownership before spawn; see docs/mobile-prefer-renderer-scrollback.md.
+  // Predeclare serializer ownership before spawn to suppress daemon seeding.
   ipcMain.handle(
     'pty:declarePendingPaneSerializer',
     async (event, args: { paneKey?: unknown }): Promise<number> => {
@@ -285,8 +300,8 @@ export function installPtyInspectIpcHandlers(deps: {
       }
       const ptyId = pendingPtyIdBySerializerGeneration.get(args.gen)
       const settledCurrentGeneration = settlePendingPaneSerializer(args.paneKey, args.gen)
-      // Keep generation-to-PTY binding through late teardown; reverse pane maps may already be gone.
-      pendingPtyIdBySerializerGeneration.delete(args.gen)
+      // Keep generation-to-PTY binding through late teardown without letting a stale pre-restart gen delete another pane's binding.
+      deletePendingPtyIdIfUnowned(args.gen)
       if (settledCurrentGeneration && ptyId) {
         rendererSerializerReadiness.markReady(ptyId)
       }
@@ -300,7 +315,7 @@ export function installPtyInspectIpcHandlers(deps: {
         return
       }
       settlePendingPaneSerializer(args.paneKey, args.gen)
-      pendingPtyIdBySerializerGeneration.delete(args.gen)
+      deletePendingPtyIdIfUnowned(args.gen)
     }
   )
 

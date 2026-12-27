@@ -2,9 +2,23 @@ import { expect, it } from 'vitest'
 import type { GoogleApi } from './google-api-client'
 import { appendDoc } from './google-docs'
 
+const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
+
+function docsApi(content: unknown[], send: GoogleApi['send'] = unexpected): GoogleApi {
+  return {
+    email: 'writer@example.test',
+    get: unexpected,
+    bytes: unexpected,
+    find: async (_service, _url, read) =>
+      read({ documentId: 'document-123456789012345', body: { content } }),
+    send
+  }
+}
+
 it('starts appended Markdown in a new paragraph after an image-only paragraph', async () => {
-  const body = {
-    content: [
+  const batches: unknown[] = []
+  const api = docsApi(
+    [
       {
         startIndex: 1,
         endIndex: 3,
@@ -15,16 +29,8 @@ it('starts appended Markdown in a new paragraph after an image-only paragraph', 
           ]
         }
       }
-    ]
-  }
-  const batches: unknown[] = []
-  const unexpected = () => Promise.reject(new Error('Unexpected Google call'))
-  const api: GoogleApi = {
-    email: 'writer@example.test',
-    get: unexpected,
-    bytes: unexpected,
-    find: async (_service, _url, read) => read({ documentId: 'document-123456789012345', body }),
-    send: async (_service, request, read) => {
+    ],
+    async (_service, request, read) => {
       batches.push(request.json)
       const answer = read({ replies: [] })
       if (answer === null) {
@@ -32,7 +38,7 @@ it('starts appended Markdown in a new paragraph after an image-only paragraph', 
       }
       return answer
     }
-  }
+  )
   await appendDoc(api, { ref: 'document-123456789012345', markdown: '# Caption' })
   expect(batches).toEqual([
     {

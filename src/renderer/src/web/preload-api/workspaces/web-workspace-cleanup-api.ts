@@ -25,6 +25,7 @@ import {
   requireActiveEnvironment
 } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 const SCAN_STREAM_METHOD = 'workspaceCleanup.scanStream'
 // Broad scans across large fleets can take minutes; unary fallback has no progress ticks.
@@ -46,13 +47,9 @@ function stampScanResultOwner<
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function isWorkspaceCleanupScanResult(value: unknown): value is WorkspaceCleanupScanResult {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.scannedAt === 'number' &&
     Array.isArray(value.candidates) &&
     Array.isArray(value.errors)
@@ -61,7 +58,7 @@ function isWorkspaceCleanupScanResult(value: unknown): value is WorkspaceCleanup
 
 function isWorkspaceCleanupScanProgress(value: unknown): value is WorkspaceCleanupScanProgress {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     typeof value.scanId === 'string' &&
     typeof value.scannedWorktreeCount === 'number' &&
     typeof value.totalWorktreeCount === 'number' &&
@@ -70,7 +67,7 @@ function isWorkspaceCleanupScanProgress(value: unknown): value is WorkspaceClean
 }
 
 function readScanStreamFrame(result: unknown): WorkspaceCleanupScanStreamFrame | null {
-  if (!isRecord(result)) {
+  if (!isPlainRecord(result)) {
     return null
   }
   if (result.kind === 'progress' && isWorkspaceCleanupScanProgress(result.progress)) {
@@ -86,7 +83,7 @@ function toScanError(error: unknown): Error {
   if (error instanceof Error) {
     return error
   }
-  if (isRecord(error) && typeof error.message === 'string' && error.message.length > 0) {
+  if (isPlainRecord(error) && typeof error.message === 'string' && error.message.length > 0) {
     return new Error(error.message)
   }
   return new Error(String(error))
@@ -105,6 +102,7 @@ function buildScanRpcParams(
   const worktreeIds = requestedIds?.slice(0, WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
   return {
     ...(worktreeIds !== undefined ? { worktreeIds } : {}),
+    ...(args?.catalogPassId ? { catalogPassId: args.catalogPassId } : {}),
     ...(args?.skipGitWorktreeIds !== undefined
       ? { skipGitWorktreeIds: args.skipGitWorktreeIds }
       : {}),
@@ -291,7 +289,8 @@ export function createWorkspaceCleanupApi(): NonNullable<Partial<PreloadApi>['wo
     beginRemovalSnapshotPruneBatch: undefined,
     recordRemovalSnapshotPrune: undefined,
     finishRemovalSnapshotPruneBatch: undefined,
-    // Paired server run-finished notices arrive on the runtime client-event stream.
-    onRunFinished: () => noopUnsubscribe
+    // A paired server's notices arrive on the runtime client-event stream.
+    onRunFinished: () => noopUnsubscribe,
+    onCodexHistorySizeChanged: () => noopUnsubscribe
   }
 }

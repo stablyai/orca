@@ -1,5 +1,6 @@
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import {
   createManagedCommandMatcher,
   removeManagedCommands
@@ -137,9 +138,9 @@ export async function installCodexHooksRemote(
         state: 'error',
         configPath: remoteConfigPath,
         managedHooksPresent: true,
-        detail: `Hooks installed but trust entries could not be written: ${
-          error instanceof Error ? error.message : String(error)
-        }. Run /hooks in Codex on the remote host to approve.`
+        detail: `Hooks installed but trust entries could not be written: ${errorMessage(
+          error
+        )}. Run /hooks in Codex on the remote host to approve.`
       }
     }
 
@@ -156,7 +157,7 @@ export async function installCodexHooksRemote(
       state: 'error',
       configPath: remoteConfigPath,
       managedHooksPresent: false,
-      detail: err instanceof Error ? err.message : String(err)
+      detail: errorMessage(err)
     }
   }
 }

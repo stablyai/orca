@@ -1,4 +1,5 @@
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bounds'
 import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'
@@ -34,6 +35,7 @@ export async function prepareRecordIdTranscriptImport(input: {
       {
         filePath: input.filePath,
         codex: false,
+        signal: input.signal,
         salvageTrailingZstdError: input.salvageTrailingZstdError
           ? () => observed && decoded > 0 && !input.signal?.aborted
           : undefined
@@ -69,7 +71,7 @@ export async function prepareRecordIdTranscriptImport(input: {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       cause: error
     }
   }

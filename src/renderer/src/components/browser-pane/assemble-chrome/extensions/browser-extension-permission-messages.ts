@@ -4,6 +4,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   browserExtensionHostWarning,
   browserExtensionPermissionWarning,
+  type BrowserExtensionHostWarning,
   type BrowserExtensionPermissionWarning
 } from '../../../../../../shared/browser/extensions/browser-extension-permission-warnings'
 import {
@@ -14,6 +15,33 @@ import {
 /** Plain-language wording for the shared warning rules (browser-extension-permission-warnings). */
 
 const MAX_NAMED_HOSTS = 3
+
+// Strongest first, so a one-line summary can show the riskiest access.
+const WARNING_RISK_RANK: Record<
+  BrowserExtensionPermissionWarning | NonNullable<BrowserExtensionHostWarning>['kind'],
+  number
+> = {
+  allSites: 0,
+  debugger: 1,
+  nativeMessaging: 2,
+  screenCapture: 3,
+  sites: 4,
+  historyWrite: 5,
+  history: 6,
+  management: 7,
+  privacy: 8,
+  proxy: 9,
+  contentSettings: 10,
+  clipboardRead: 11,
+  email: 12,
+  geolocation: 13,
+  topSites: 14,
+  bookmarks: 15,
+  downloads: 16,
+  clipboardWrite: 17,
+  blockContent: 18,
+  notifications: 19
+}
 
 function permissionMessage(
   warning: BrowserExtensionPermissionWarning,
@@ -68,11 +96,10 @@ function permissionMessage(
   }
 }
 
-function hostMessage(hostPermissions: string[], t: Translate = translate): string | null {
-  const warning = browserExtensionHostWarning(hostPermissions)
-  if (!warning) {
-    return null
-  }
+function hostMessage(
+  warning: NonNullable<BrowserExtensionHostWarning>,
+  t: Translate = translate
+): string {
   if (warning.kind === 'allSites') {
     return t(
       'browserExtensions.permission.allSites',
@@ -98,20 +125,31 @@ function hostMessage(hostPermissions: string[], t: Translate = translate): strin
   )
 }
 
-/** Why skip unsupported ones: "It can" must not promise what Orca does not do; they get their own line. */
+/** Riskiest first. Why skip unsupported ones: the list must not promise what Orca does not do. */
 export function describeBrowserExtensionAccess(
   permissions: string[],
   hostPermissions: string[],
   t?: Translate
 ): string[] {
-  const messages = [
-    hostMessage(hostPermissions, t),
-    ...permissions
+  const warnings = new Set(
+    permissions
       .filter((permission) => unsupportedBrowserExtensionFeatures([permission]).length === 0)
       .map(browserExtensionPermissionWarning)
-      .map((warning) => (warning ? permissionMessage(warning, t) : null))
-  ]
-  return [...new Set(messages.filter((message): message is string => message !== null))]
+      .filter((warning) => warning !== null)
+  )
+  // "Read and change your browsing history" already covers reading it.
+  if (warnings.has('historyWrite')) {
+    warnings.delete('history')
+  }
+  const ranked: [number, string][] = [...warnings].map((warning) => [
+    WARNING_RISK_RANK[warning],
+    permissionMessage(warning, t)
+  ])
+  const host = browserExtensionHostWarning(hostPermissions)
+  if (host) {
+    ranked.push([WARNING_RISK_RANK[host.kind], hostMessage(host, t)])
+  }
+  return ranked.sort(([a], [b]) => a - b).map(([, message]) => message)
 }
 
 function featureLabel(feature: UnsupportedBrowserExtensionFeature): string {
@@ -121,16 +159,21 @@ function featureLabel(feature: UnsupportedBrowserExtensionFeature): string {
   }
 }
 
+/** What the extension asks for that Orca cannot do yet. */
+export function browserExtensionUnsupportedFeatureLabels(permissions: string[]): string[] {
+  return unsupportedBrowserExtensionFeatures(permissions).map(featureLabel)
+}
+
 /** One calm line naming what the extension asks for that Orca cannot do yet, or null. */
 export function describeUnsupportedBrowserExtensionFeatures(
   permissions: string[],
   t: Translate = translate
 ): string | null {
-  const features = unsupportedBrowserExtensionFeatures(permissions)
+  const features = browserExtensionUnsupportedFeatureLabels(permissions)
   if (features.length === 0) {
     return null
   }
   return t('browserExtensions.unsupported.line', 'Not available in Orca yet: {{features}}.', {
-    features: features.map(featureLabel).join(', ')
+    features: features.join(', ')
   })
 }

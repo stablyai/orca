@@ -7,7 +7,6 @@ import type { DetectedWorktreeListResult, Worktree } from '../../../../../../sha
 import {
   type ExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
-  getRepoExecutionHostId,
   parseExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import {
@@ -30,10 +29,8 @@ import {
 import { agentHomeOwnerHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { findIndexedDetectedWorktrees } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
-import {
-  applyWorktreeMetaToRow,
-  withoutErasedRequiredWorktreeFields
-} from '../metadata/worktree-meta-update-application'
+import { worktreeRowUpdater } from '../metadata/worktree-meta-update-application'
+import type { WorktreeMetaBatchUpdate } from '../metadata/worktree-meta-update-options'
 import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
 import {
   type WorkspaceRecordState,
@@ -49,45 +46,33 @@ import { getFolderWorkspaceWorktree } from '../../../../../../shared/folder-work
 // Why a one-slot cache: the floating workspace is a singleton; retained selectors only need the
 // row's identity to hold while the resolved directory is unchanged.
 let floatingWorkspaceWorktreeCache: { path: string; worktree: Worktree } | null = null
-const personWorkspaceWorktreeCache = new Map<string, { home: Worktree; worktree: Worktree }>()
+const personWorkspaceWorktreeCache = new WeakMap<Worktree, Map<string, Worktree>>()
 
-import { worktreeRowMatchesMetaHost } from './worktree-meta-host-match'
+/** Mirrors applyWorktreeUpdateBatch: detected rows feed the same palette. */
+export function applyDetectedWorktreeUpdateBatch(
+  detectedWorktreesByRepo: AppState['detectedWorktreesByRepo'],
+  batch: readonly WorktreeMetaBatchUpdate[]
+): AppState['detectedWorktreesByRepo'] {
+  const updateRows = worktreeRowUpdater(batch)
+  let changed = false
+  const nextByRepo: AppState['detectedWorktreesByRepo'] = {}
+  for (const [repoId, result] of Object.entries(detectedWorktreesByRepo)) {
+    const worktrees = updateRows(result.worktrees)
+    changed ||= worktrees !== null
+    nextByRepo[repoId] = worktrees ? { ...result, worktrees } : result
+  }
+  return changed ? nextByRepo : detectedWorktreesByRepo
+}
 
 export function applyDetectedWorktreeUpdates(
   detectedWorktreesByRepo: AppState['detectedWorktreesByRepo'],
   worktreeId: string,
-  rawUpdates: Partial<WorktreeMeta>,
+  updates: Partial<WorktreeMeta>,
   executionHostId?: ExecutionHostId
 ): AppState['detectedWorktreesByRepo'] {
-  // Why: mirrors applyWorktreeUpdates — detected rows feed the same palette.
-  const updates = withoutErasedRequiredWorktreeFields(rawUpdates)
-  let changed = false
-  const nextByRepo: AppState['detectedWorktreesByRepo'] = {}
-
-  for (const [repoId, result] of Object.entries(detectedWorktreesByRepo)) {
-    let repoChanged = false
-    const nextWorktrees = result.worktrees.map((worktree) => {
-      if (worktree.id !== worktreeId || !worktreeRowMatchesMetaHost(worktree, executionHostId)) {
-        return worktree
-      }
-      const next = applyWorktreeMetaToRow(worktree, updates)
-      if (next !== worktree) {
-        repoChanged = true
-        changed = true
-      }
-      return next
-    })
-    nextByRepo[repoId] = repoChanged ? { ...result, worktrees: nextWorktrees } : result
-  }
-
-  return changed ? nextByRepo : detectedWorktreesByRepo
-}
-
-export function folderWorkspaceMatchesHost(
-  workspace: Pick<FolderWorkspace, 'connectionId' | 'executionHostId'>,
-  executionHostId: ExecutionHostId
-): boolean {
-  return getRepoExecutionHostId(workspace) === executionHostId
+  return applyDetectedWorktreeUpdateBatch(detectedWorktreesByRepo, [
+    { worktreeId, updates, executionHostId }
+  ])
 }
 
 export function findKnownWorktreeById(
@@ -127,9 +112,10 @@ export function findKnownWorktreeById(
     if (!homeWorktree) {
       return undefined
     }
-    const cached = personWorkspaceWorktreeCache.get(worktreeId)
-    if (cached?.home === homeWorktree) {
-      return cached.worktree
+    let byWorktreeId = personWorkspaceWorktreeCache.get(homeWorktree)
+    const cached = byWorktreeId?.get(worktreeId)
+    if (cached) {
+      return cached
     }
     const worktree: Worktree = {
       ...homeWorktree,
@@ -137,7 +123,11 @@ export function findKnownWorktreeById(
       hostId,
       runtimeOwnerEnvironmentId: teammateViewOwner(worktreeId)
     }
-    personWorkspaceWorktreeCache.set(worktreeId, { home: homeWorktree, worktree })
+    if (!byWorktreeId) {
+      byWorktreeId = new Map()
+      personWorkspaceWorktreeCache.set(homeWorktree, byWorktreeId)
+    }
+    byWorktreeId.set(worktreeId, worktree)
     return worktree
   }
   const workspaceScope = parseWorkspaceKey(worktreeId)

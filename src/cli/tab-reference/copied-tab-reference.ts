@@ -1,9 +1,9 @@
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 
 // Copy Tab ID copies the workspace tab id (`orcaTabId`), while `--terminal`/`--to` expect a
-// terminal handle and `agent show`/`read` expect an Orca session id.
+// terminal handle and `agent show`/`read`/`send` expect an Orca session id.
 
 type InventoryTab =
   | {
@@ -33,7 +33,7 @@ function copiedField(value: string, key: string): string | null {
 }
 
 /** The tab id of a pasted reference: its `orcaTabId` line, or the value itself when unlabeled. */
-function copiedTabValue(value: string): string {
+export function copiedTabValue(value: string): string {
   return copiedField(value, 'orcaTabId') ?? value.trim()
 }
 
@@ -78,17 +78,22 @@ export function chatSessionForTabId(value: string): string | null {
   return prefix ? id.slice(prefix.length) || null : null
 }
 
-/** Maps a copied chat or terminal tab id given as a message recipient; `remote` hosts own their tabs. */
+/** Normalize a copied chat tab id for `agent show`/`read`/`send`; Orca session ids pass through. */
+export function normalizeAgentReference(id: string): string {
+  return chatSessionForTabId(id) ?? id
+}
+
+/** Maps a copied chat or terminal tab id given as a target party; `remote` hosts own their tabs. */
 export async function resolveRecipientReference(
   client: RuntimeClient,
   to: string,
-  options: { remote?: boolean } = {}
+  options: { remote?: boolean; flag?: '--terminal' | '--to' } = {}
 ): Promise<string> {
   const chatSession = chatSessionForTabId(to)
   if (chatSession) {
     return `${ORCA_SESSION_ADDRESS_PREFIX}${chatSession}`
   }
-  return options.remote ? to : resolveTerminalReference(client, to, '--to')
+  return options.remote ? to : resolveTerminalReference(client, to, options.flag ?? '--to')
 }
 
 /** Only an older host's missing method passes the value through; other failures surface as they are. */

@@ -165,8 +165,12 @@ export class ProviderRelayWorkReader {
 
   /** Any escape that can spell any marker's value: one test per line before each marker's own. */
   private readonly anyHiding: RegExp | null
+  private readonly endableGroups: ReadonlySet<string>
 
   constructor(private readonly markers: readonly ProviderRelayWorkMarker[]) {
+    this.endableGroups = new Set(
+      markers.flatMap((marker) => (marker.effect === 'start' ? [] : [marker.group]))
+    )
     this.anyHiding = hidingEscape(
       markers.flatMap((marker) => (marker.when ?? []).filter((test) => !test.not).map((t) => t.is))
     )
@@ -201,12 +205,14 @@ export class ProviderRelayWorkReader {
   /** Of `open`, the groups some marker can end or restate (`endable`), or the rest: work in
    *  those never changes here, so reading lines for it is waste. */
   endable(open: Record<string, string[][]>, endable = true): Record<string, string[][]> {
-    const groups = new Set(
-      this.markers.flatMap((marker) => (marker.effect === 'start' ? [] : [marker.group]))
-    )
     return Object.fromEntries(
-      Object.entries(open).filter(([group]) => groups.has(group) === endable)
+      Object.entries(open).filter(([group]) => this.endableGroups.has(group) === endable)
     )
+  }
+
+  /** Whether `work` holds any open task in a group some marker can end or restate. */
+  hasEndable(work: ProviderRelayOpenWork): boolean {
+    return work.hasOpenIn(this.endableGroups)
   }
 
   read(line: string): ProviderRelayWorkChange[] {
@@ -275,7 +281,17 @@ export class ProviderRelayOpenWork {
 
   /** Work it saw start and not end (overflow aside). */
   get knownBusy(): boolean {
-    return [...this.groups.values()].some((tasks) => tasks.size > 0)
+    return this.hasOpenIn()
+  }
+
+  /** Whether any group (or any group in `groups`) currently holds an open task. */
+  hasOpenIn(groups?: ReadonlySet<string>): boolean {
+    for (const [group, tasks] of this.groups) {
+      if (tasks.size > 0 && (!groups || groups.has(group))) {
+        return true
+      }
+    }
+    return false
   }
 
   /** Open work in any group but `group`, leaving out tasks whose own id is still `awaitingStart`. */

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native'
 import type { Translate } from '../../i18n/mobile-i18n'
-import { useReducedMotionEnabled } from '../../platform/accessibility/use-reduced-motion'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { downloadFraction, type DownloadProgressFeed } from './download-progress-feed'
 
@@ -54,7 +54,7 @@ export function DownloadProgressBar({
   const styles = useThemedStyles(stylesSheet)
   const [fill] = useState(() => new Animated.Value(feed.current()))
   // Default unread motion preference to allowed; read via ref so its delayed commit cannot resubscribe mid-download.
-  const reducedMotion = useReducedMotionEnabled() === true
+  const reducedMotion = useReduceMotion()
   const reducedMotionRef = useRef(reducedMotion)
   useEffect(() => {
     reducedMotionRef.current = reducedMotion

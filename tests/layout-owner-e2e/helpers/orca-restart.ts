@@ -12,26 +12,28 @@ import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
 export { launchOwnedBrowserForE2E } from './browser-sidecar-launch'
-import { getE2ECompletedOnboardingProfile } from './e2e-completed-onboarding-profile'
-import { getOrcaElectronLaunchArgs } from './electron-launch-args'
-import { expectAppTookLayoutOwner } from './layout-owner-build'
+import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
+import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
 import {
   runWithOracleCleanCheck,
   watchPageForLayoutCacheOracle,
   type PageOracleWatcher
 } from './layout-cache-oracle-e2e'
 import { forwardElectronProcessLogs } from './orca-app'
-import { closeHoldingMainStartedPanes } from './main-started-pane-spawn-oracle'
+import {
+  closeHoldingMainStartedPanes,
+  installMainStartedPaneSpawnOracle
+} from './main-started-pane-spawn-oracle'
 import { isValidGitRepo } from './seeded-test-repo'
 import { reserveRestartRuntimeWsPort } from './restart-runtime-ws-port'
-import { retryTransientMainEvaluate } from './electron-main-evaluate-retry'
+import { retryTransientMainEvaluate } from '../../e2e/desktop/electron-fixtures/electron-main-evaluate-retry'
 import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation,
   type ElectronHomeIsolation
-} from './electron-home-isolation'
-import type { LaunchOptions } from './orca-restart-launch-options'
+} from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
+import type { LaunchOptions } from '../../e2e/desktop/electron-fixtures/orca-restart-launch-options'
 
 type LaunchedOrca = {
   app: ElectronApplication
@@ -163,7 +165,7 @@ export function createRestartSession(
       const page = await app.firstWindow({ timeout: 120_000 })
       oracleWatchers.set(app, watchPageForLayoutCacheOracle(page))
       await page.waitForLoadState('domcontentloaded')
-      await expectAppTookLayoutOwner(app, { ...homeIsolation.env, ...options?.extraEnv }, page)
+      await installMainStartedPaneSpawnOracle(app)
       await page.waitForFunction(() => Boolean(window.__store), null, { timeout: 30_000 })
       return { app, page }
     } catch (error) {

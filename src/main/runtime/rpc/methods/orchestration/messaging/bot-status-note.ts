@@ -3,19 +3,19 @@
 import {
   BOT_ITEM_OPEN_STATUSES,
   isOpenBotItemStatus
-} from '../../../../../../shared/bots/bot-items'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+} from '../../../../../../shared/bots/items/bot-items'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import type { OrchestrationPartyIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
-import { botRequestRefusal, botNotFound } from '../../../../../bots/bot-request-policy'
-import { botOfSession } from '../../../../../bots/bot-session-tabs'
+import { botRequestRefusal, botNotFound } from '../../../../../bots/requests/bot-request-policy'
+import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
-import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
+import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
+import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcContext } from '../../../core'
 import { assertNoWaitingAsk, itemUidOfRequest } from './bot-status-waiting-ask'
-import { resolveItem } from '../../bots-items-write-support'
+import { resolveItem } from '../../bots/items/write-support'
 import {
   creatorSession,
   refuse,
@@ -115,9 +115,9 @@ export async function statusNoteInstead(
     return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.bots.list()))
   }
   const sameBot = target.id === bot.id
-  // A worker reports to its creator, which can reply to the bot request.
-  const askerSessionId = sameBot && !acting.worker ? (receiving.chat ?? target.chatSessionId) : null
-  if (!sameBot || askerSessionId) {
+  const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null
+  // Only the creator can reply to an ask (reply-follow-up), so asks hold its status, never its worker's.
+  if (!acting.worker && (!sameBot || askerSessionId)) {
     const store = runtime.botItems.store()
     const named = mail.params.item
       ? await resolveItem(store, mail.params.item).catch(() => null)

@@ -1,6 +1,11 @@
 import { Extension, type Editor } from '@tiptap/core'
 import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { DecorationSet, type EditorView } from '@tiptap/pm/view'
+import {
+  readElementColorScheme,
+  subscribeDocumentColorScheme,
+  type SyntaxColorScheme
+} from '@/lib/syntax-highlighting/syntax-color-scheme'
 import { createComposerCodeHighlights } from './native-chat-composer-code-highlights'
 import { revealDecorations } from './native-chat-composer-markdown-decorations'
 import {
@@ -21,6 +26,7 @@ export type ComposerCodeLanguageRequest = {
 
 type ComposerMarkdownSettings = {
   enabled: boolean
+  colorScheme?: SyntaxColorScheme
   onPickLanguage: ((request: ComposerCodeLanguageRequest) => void) | null
 }
 
@@ -28,16 +34,22 @@ const stylingKey = new PluginKey<Styling>('nativeChatMarkdownStyling')
 const revealKey = new PluginKey<DecorationSet>('nativeChatMarkdownReveal')
 // Composer editors outlive the components that show them, so settings live by editor.
 const settingsByEditor = new WeakMap<Editor, ComposerMarkdownSettings>()
+const refreshByEditor = new WeakMap<Editor, () => void>()
 
 /** Points an editor's Markdown styling at the setting and the mounted composer's language picker. */
 export function configureComposerMarkdown(
   editor: Editor,
   settings: ComposerMarkdownSettings
 ): void {
+  const previous = settingsByEditor.get(editor)
   settingsByEditor.set(editor, settings)
   const view = mountedEditorView(editor)
-  if (view && stylingKey.getState(view.state)?.enabled !== settings.enabled) {
-    view.dispatch(view.state.tr.setMeta(stylingKey, true))
+  if (
+    view &&
+    (stylingKey.getState(view.state)?.enabled !== settings.enabled ||
+      previous?.colorScheme !== settings.colorScheme)
+  ) {
+    refreshByEditor.get(editor)?.()
   }
 }
 
@@ -74,7 +86,7 @@ export const NativeChatComposerMarkdown = Extension.create({
     let refreshQueued = false
     // A redraw due mid-composition waits for it to end, so the preedit keeps its layout.
     let refreshAfterComposition = false
-    const highlights = createComposerCodeHighlights(() => {
+    const scheduleRefresh = (): void => {
       if (!refreshQueued) {
         refreshQueued = true
         queueMicrotask(() => {
@@ -86,9 +98,14 @@ export const NativeChatComposerMarkdown = Extension.create({
           }
         })
       }
-    })
+    }
+    const highlights = createComposerCodeHighlights(
+      scheduleRefresh,
+      () => settings()?.colorScheme ?? readElementColorScheme(view?.dom ?? null)
+    )
     const setFocused = (target: EditorView, focused: boolean): boolean => {
-      if (stylingKey.getState(target.state)?.focused !== focused) {
+      // Mid-composition focus waits for compositionend's redraw, which reconciles it.
+      if (!target.composing && stylingKey.getState(target.state)?.focused !== focused) {
         target.dispatch(target.state.tr.setMeta(stylingKey, { focused }))
       }
       return false
@@ -104,18 +121,26 @@ export const NativeChatComposerMarkdown = Extension.create({
               previous,
               readStylingMeta(tr.getMeta(stylingKey)),
               state,
-              settings()?.enabled === true,
+              view?.composing ? previous.enabled : settings()?.enabled === true,
               highlights
             )
         },
         view: (editorView) => {
           view = editorView
-          // A composer shown again picks up any redraw its hidden time skipped.
-          queueMicrotask(() => {
-            if (!editorView.isDestroyed) {
-              editorView.dispatch(editorView.state.tr.setMeta(stylingKey, true))
+          refreshByEditor.set(editor, scheduleRefresh)
+          const resolveScheme = (): SyntaxColorScheme =>
+            settings()?.colorScheme ?? readElementColorScheme(editorView.dom)
+          let lastScheme = resolveScheme()
+          const onSchemeChange = (): void => {
+            const next = resolveScheme()
+            if (next !== lastScheme) {
+              lastScheme = next
+              scheduleRefresh()
             }
-          })
+          }
+          const unsubscribeDocumentScheme = subscribeDocumentColorScheme(onSchemeChange)
+          // A composer shown again picks up any redraw its hidden time skipped.
+          scheduleRefresh()
           return {
             // A composer switching drafts swaps in fresh plugin state, unstyled and unfocused.
             update: (current) => {
@@ -126,7 +151,7 @@ export const NativeChatComposerMarkdown = Extension.create({
                   styling.focused !== current.hasFocus())
               ) {
                 queueMicrotask(() => {
-                  if (!current.isDestroyed) {
+                  if (!current.isDestroyed && !current.composing) {
                     current.dispatch(
                       current.state.tr.setMeta(stylingKey, { focused: current.hasFocus() })
                     )
@@ -135,6 +160,8 @@ export const NativeChatComposerMarkdown = Extension.create({
               }
             },
             destroy: () => {
+              refreshByEditor.delete(editor)
+              unsubscribeDocumentScheme()
               view = null
               highlights.keep(new Set())
             }
@@ -148,8 +175,9 @@ export const NativeChatComposerMarkdown = Extension.create({
             mousedown: (target, event) => handleStylingClick(target, event, settings()),
             // Styling held still through the composition; redraw it for the committed text.
             compositionend: (target) => {
+              // A composition started right after this one keeps its layout until it ends too.
               setTimeout(() => {
-                if (!target.isDestroyed) {
+                if (!target.isDestroyed && !target.composing) {
                   target.dispatch(
                     target.state.tr.setMeta(stylingKey, refreshAfterComposition || 'edited')
                   )

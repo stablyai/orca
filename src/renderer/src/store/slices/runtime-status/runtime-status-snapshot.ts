@@ -8,11 +8,14 @@ import type { RuntimeStatusSlice, RuntimeStatusStoreState } from './runtime-stat
 import { ensureBrowserClientHostsForRestoredPages } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { replayClientHostedBrowserCloseIntents } from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
 
-/** A snapshot’s newer pairing revision signals a CLI update/rollback the renderer catalog missed (P1-C). */
+/** A snapshot before initial hydration or with a newer pairing revision outruns the renderer catalog (#47481). */
 export function snapshotOutrunsCatalog(
   snapshot: RuntimeHostStatusSnapshot,
-  state: Pick<RuntimeStatusSlice, 'runtimeEnvironments'>
+  state: Pick<RuntimeStatusSlice, 'runtimeEnvironments' | 'runtimeEnvironmentCatalogHydrated'>
 ): boolean {
+  if (!state.runtimeEnvironmentCatalogHydrated && !snapshot.sharedHost) {
+    return true
+  }
   const environment = state.runtimeEnvironments.find((entry) => entry.id === snapshot.environmentId)
   return (
     environment !== undefined &&

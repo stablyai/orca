@@ -5,7 +5,26 @@ import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit
 import { resolvePositiveTerminalDimensions } from '../../snapshots/terminal-snapshot-replay-paint'
 
 import type { ReattachPayloadContext } from './reattach-payload-context'
-import type { ReattachPayloadSession } from './reattach-payload-session'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
+
+/** Takes the replay's capture grid without forwarding that resize to the PTY. */
+export function resizePaneForReplay(
+  session: Pick<ConnectPanePtySession, 'pane' | 'suppressStructuralReplayPtyResize'>,
+  cols: number,
+  rows: number
+): void {
+  const { terminal } = session.pane
+  if (terminal.cols === cols && terminal.rows === rows) {
+    return
+  }
+  session.suppressStructuralReplayPtyResize = true
+  try {
+    terminal.resize(cols, rows)
+  } finally {
+    session.suppressStructuralReplayPtyResize = false
+  }
+}
 
 /** Records a too-wide alt frame the reattach replay omitted, keyed by its capture width. */
 export function noteReattachAltFrameSkip(
@@ -21,7 +40,7 @@ export function noteReattachAltFrameSkip(
 
 // Module-level helper avoids capturing ReattachPayloadContext (connectResult/snapshot) in the deferred fit WeakMap.
 function createDeferredReattachContinuation(
-  session: ReattachPayloadSession,
+  session: Pick<ConnectPanePtySession, 'pane' | 'markHiddenOutputRestoreNeeded'>,
   gridPush: { shouldContinue: () => boolean; continuation: () => void },
   skippedAltFrameCaptureCols: number | null
 ): () => void {
@@ -55,9 +74,15 @@ function resolvePaintedSnapshotDimensions(
   return null
 }
 
+export type ReattachGridFitSession = PaneSessionBase &
+  Pick<
+    ConnectPanePtySession,
+    'createReattachGridPush' | 'pendingReattachFit' | 'markHiddenOutputRestoreNeeded'
+  >
+
 /** Fits a reattached pane and pushes the resulting grid to its PTY. */
 export async function fitReattachedPaneToGrid(
-  session: ReattachPayloadSession,
+  session: ReattachGridFitSession,
   ctx: ReattachPayloadContext
 ): Promise<void> {
   const paintedSnapshotDimensions = resolvePaintedSnapshotDimensions(ctx)

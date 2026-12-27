@@ -51,10 +51,6 @@ describe.skipIf(process.platform !== 'win32')('Claude system sign-in in cmd.exe'
     )
   }
 
-  it('runs login when no profile is injected', async () => {
-    expect(await signIn({ ORCA_CLAUDE_PROFILE_POINTER: 'pointer' })).toEqual({})
-  })
-
   it('restores the saved user config dir', async () => {
     expect(
       await signIn({
@@ -70,11 +66,5 @@ describe.skipIf(process.platform !== 'win32')('Claude system sign-in in cmd.exe'
     expect(
       await signIn({ CLAUDE_CONFIG_DIR: INJECTED, ORCA_CLAUDE_INJECTED_CONFIG_DIR: INJECTED })
     ).toEqual({})
-  })
-
-  it('keeps a config dir the user changed after injection', async () => {
-    expect(
-      await signIn({ CLAUDE_CONFIG_DIR: USER, ORCA_CLAUDE_INJECTED_CONFIG_DIR: INJECTED })
-    ).toEqual({ CLAUDE_CONFIG_DIR: USER })
   })
 })

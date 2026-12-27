@@ -10,7 +10,7 @@ import {
 import { createPortal } from 'react-dom'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { issueBrowserGuestNavigation } from '../../host-guest/metadata/browser-guest-metadata-cache'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { openLinkInNewBrowserTab } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
 import { normalizeExternalBrowserUrl } from '../../../../../../shared/browser/navigation/browser-url'
 import { getRemoteRoutedOpenableExternalUrl } from '../../describe-page/browser-page-url-display'
@@ -51,9 +51,11 @@ export function BrowserPageContextMenu({
       if (event.browserPageId !== browserPageId) {
         return
       }
-      // Why: convert OS screen cursor coords to renderer CSS pixels — immune to guest/renderer coordinate-space mismatches from zoom/DPI.
-      const x = Math.round(windowDipToCssPx(event.screenX - window.screenX))
-      const y = Math.round(windowDipToCssPx(event.screenY - window.screenY))
+      // Why: the OS cursor is immune to guest/renderer zoom/DPI mismatches; without it, use Chromium's window-DIP click point.
+      const dipX = event.screenX === undefined ? event.x : event.screenX - window.screenX
+      const dipY = event.screenY === undefined ? event.y : event.screenY - window.screenY
+      const x = Math.round(windowDipToCssPx(dipX))
+      const y = Math.round(windowDipToCssPx(dipY))
       setContextMenu({
         x,
         y,

@@ -119,6 +119,7 @@ export function JiraUserPicker({
     )
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [label, selectedUser, value, languageRevision, t])
+  const searchLabel = t('components.jiraUserPicker.search', 'Search users')
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -137,9 +138,10 @@ export function JiraUserPicker({
       </PopoverTrigger>
       <PopoverContent className="popover-scroll-content scrollbar-sleek w-64 p-1" align="start">
         <Input
+          aria-label={searchLabel}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('components.jiraUserPicker.search', 'Search users')}
+          placeholder={searchLabel}
           className="mb-1 h-7 text-[12px]"
           autoFocus
         />

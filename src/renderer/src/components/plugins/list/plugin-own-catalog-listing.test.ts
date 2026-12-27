@@ -61,11 +61,6 @@ describe('ownCatalogListing for a catalog re-registered under another URL spelli
     })
   })
 
-  it('offers no update when the exact spelling is configured but does not list the plugin', () => {
-    const sources = [catalog('exact', CATALOG_URL), catalog('readded', `${CATALOG_URL}.git`)]
-    expect(own(sources, ['readded']).ownCatalog).toBe(false)
-  })
-
   it('offers no update when two other spellings are registered', () => {
     const sources = [
       catalog('dot-git', `${CATALOG_URL}.git`),

@@ -6,38 +6,75 @@ export type WorkingMotion<Style> = { ref: (node: unknown) => void; style: Style 
 
 function noRef(): void {}
 
-export function useWorkingRingRotation(
-  active: boolean
-): WorkingMotion<{ transform: { rotate: Animated.AnimatedInterpolation<string> }[] }> {
-  const spin = useRef(new Animated.Value(0)).current
+type SpinStyle = { transform: { rotate: Animated.AnimatedInterpolation<string> }[] }
+
+function createSpin(): { value: Animated.Value; style: SpinStyle } {
+  const value = new Animated.Value(0)
+  const rotate = value.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] })
+  return { value, style: { transform: [{ rotate }] } }
+}
+
+function startSpin(value: Animated.Value): () => void {
+  const animation = Animated.loop(
+    Animated.timing(value, {
+      toValue: 1,
+      duration: 1000,
+      easing: Easing.linear,
+      // Decorative loops must not hold up interaction-scheduled list rendering.
+      isInteraction: false,
+      useNativeDriver: true
+    })
+  )
+  animation.start()
+  return () => animation.stop()
+}
+
+// Separate native loops drift, since each lap restarts on a drawn frame; rings in step read one value.
+let sharedSpin: ReturnType<typeof createSpin> | undefined
+let sharedRings = 0
+let stopSharedSpin: (() => void) | undefined
+
+function getSharedSpin(): ReturnType<typeof createSpin> {
+  sharedSpin ??= createSpin()
+  return sharedSpin
+}
+
+function joinSharedSpin(): () => void {
+  sharedRings += 1
+  if (sharedRings === 1) {
+    const { value } = getSharedSpin()
+    value.setValue(0)
+    stopSharedSpin = startSpin(value)
+  }
+  return () => {
+    sharedRings -= 1
+    if (sharedRings === 0) {
+      stopSharedSpin?.()
+    }
+  }
+}
+
+/** `inStep` rings share one loop, so they always point the same way, however late one joins. */
+export function useWorkingRingRotation(active: boolean, inStep = false): WorkingMotion<SpinStyle> {
+  const [own] = useState(createSpin)
   useEffect(() => {
     if (!active) {
-      spin.setValue(0)
+      own.value.setValue(0)
       return undefined
     }
-    const animation = Animated.loop(
-      Animated.timing(spin, {
-        toValue: 1,
-        duration: 1000,
-        easing: Easing.linear,
-        // Decorative loops must not hold up interaction-scheduled list rendering.
-        isInteraction: false,
-        useNativeDriver: true
-      })
-    )
-    animation.start()
-    return () => animation.stop()
-  }, [active, spin])
-  const rotate = useMemo(
-    () => spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }),
-    [spin]
-  )
-  return useMemo(() => ({ ref: noRef, style: { transform: [{ rotate }] } }), [rotate])
+    return inStep ? joinSharedSpin() : startSpin(own.value)
+  }, [active, inStep, own])
+  const { style } = active && inStep ? getSharedSpin() : own
+  return useMemo(() => ({ ref: noRef, style }), [style])
 }
 
 /** Live-work text breathing between full and half opacity on desktop's animate-pulse curve. */
 export function useWorkingPulse(active: boolean): WorkingMotion<{ opacity: Animated.Value }> {
-  const opacity = useRef(new Animated.Value(1)).current
+  const opacityRef = useRef<Animated.Value | null>(null)
+  if (opacityRef.current === null) {
+    opacityRef.current = new Animated.Value(1)
+  }
+  const opacity = opacityRef.current
   useEffect(() => {
     if (!active) {
       opacity.setValue(1)
@@ -66,7 +103,11 @@ export function useWorkingSweep(active: boolean): WorkingMotion<{
   opacity: number
   transform: { translateX: Animated.AnimatedInterpolation<number> }[]
 }> & { onLayout: ((event: LayoutChangeEvent) => void) | undefined } {
-  const progress = useRef(new Animated.Value(0)).current
+  const progressRef = useRef<Animated.Value | null>(null)
+  if (progressRef.current === null) {
+    progressRef.current = new Animated.Value(0)
+  }
+  const progress = progressRef.current
   const [segmentWidth, setSegmentWidth] = useState(0)
   useEffect(() => {
     if (!active) {
@@ -100,4 +141,14 @@ export function useWorkingSweep(active: boolean): WorkingMotion<{
     style: { opacity: segmentWidth === 0 ? 0 : 1, transform: [{ translateX }] },
     onLayout: (event) => setSegmentWidth(event.nativeEvent.layout.width)
   }
+}
+
+/** The page sweeps a band of light through live-work words (use-working-motion.web.ts); native text
+ *  holds still beside its breathing glyph. */
+export function useWorkingShimmer(
+  _active: boolean,
+  _base: string,
+  _peak: string
+): WorkingMotion<never> {
+  return { ref: noRef, style: undefined }
 }

@@ -7,6 +7,11 @@ import type { AgentSessionNamingError } from '../../../../../shared/agent-sessio
 
 const COPY: Record<ChatNamingFailureCode, () => string> = {
   noName: () => translate('tabHoverCard.namingFailure.errors.noName', EN.noName),
+  chatNameEmptyAfterSanitization: () =>
+    translate(
+      'tabHoverCard.namingFailure.errors.chatNameEmptyAfterSanitization',
+      EN.chatNameEmptyAfterSanitization
+    ),
   agentNotRun: () => translate('tabHoverCard.namingFailure.errors.agentNotRun', EN.agentNotRun),
   noAgentAvailable: () =>
     translate('tabHoverCard.namingFailure.errors.noAgentAvailable', EN.noAgentAvailable),

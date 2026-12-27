@@ -1,6 +1,4 @@
-// The latest response draws its actions in a 20px row right under its words, whatever follows it.
-// Where a pointer hovers, earlier ones show theirs over the gap below, taking no height; on touch
-// every response keeps the row.
+// Every assistant response draws its action row in flow (`mt-2` + `h-5`) under its words.
 
 import {
   type NativeChatRowTypography,
@@ -39,7 +37,6 @@ export function chargeNativeChatResponseControls(
       slot.kind === 'message' &&
       slot.drawsMessage &&
       slot.message.role === 'assistant' &&
-      (slot.latestResponse === true || typography?.noHover === true) &&
       slotHoldsControls(slot, typography)
     ) {
       slot.estimatedHeight = nativeChatRowHeightWithControls(slot.estimatedHeight, typography)

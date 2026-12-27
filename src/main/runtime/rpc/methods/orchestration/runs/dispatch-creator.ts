@@ -41,13 +41,17 @@ export function resolveDispatchCreator(
   })
   // A chat's workers report where the turn that started them came from.
   const chatSession = sessionCallerOf(callerSession)
-  const turnSource =
-    chatSession &&
-    runtime
-      .getExternalConversationSeam()
-      ?.conversationTurn(runtimeChatHost(runtime), chatSession.sessionId)
-      ? { turnSource: 'connector' as const }
-      : {}
+  const seam = runtime.getExternalConversationSeam()
+  const chats = runtimeChatHost(runtime)
+  const fromConversation = Boolean(
+    chatSession && seam?.conversationTurn(chats, chatSession.sessionId)
+  )
+  const answerDeliveryId = fromConversation
+    ? seam?.turnAnswerDeliveryId?.(chats, chatSession!.sessionId)
+    : undefined
+  const turnSource = fromConversation
+    ? { turnSource: 'connector' as const, ...(answerDeliveryId ? { answerDeliveryId } : {}) }
+    : {}
   if (caller.terminalHandle === null) {
     // A handle-less session: its Orca session id is its whole identity.
     return caller.orcaSessionId

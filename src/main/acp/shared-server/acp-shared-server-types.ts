@@ -28,6 +28,7 @@ export type AcpSharedServerHost = {
   readonly spawned: Promise<void>
   readonly closed: boolean
   readonly loginInvalidated: boolean
+  readonly authRetired: boolean
   readonly exited: boolean
   readonly hasActiveLeases: boolean
   readonly spawnAbsence: ProviderSpawnAbsence | null
@@ -66,7 +67,7 @@ export type AcpSharedServerHost = {
   releaseClosingSession(sessionId: string, lease: AcpSharedServerLease): void
   retireIfSolo(lease: AcpSharedServerLease): void
   retireForOrphan(): void
-  drain(loginInvalidated?: boolean): void
+  drain(loginInvalidated?: boolean, authRetired?: boolean): void
   retireForUnprovenClose(): Promise<boolean>
   waitForStop(): Promise<boolean>
   onLeaseDetached(lease: AcpSharedServerLease): void

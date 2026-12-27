@@ -1,12 +1,12 @@
 import { connect, type Socket } from 'node:net'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
-import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
+import { ensureDaemonSocketDirAsync } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { startResponsiveDeadline } from './daemon-responsive-deadline'
 
-export function connectDaemonSocket(socketPath: string, timeoutMs: number): Promise<Socket> {
+export async function connectDaemonSocket(socketPath: string, timeoutMs: number): Promise<Socket> {
+  const deadline = performance.now() + timeoutMs
+  await ensureDaemonSocketDirAsync(socketPath)
   return new Promise((resolve, reject) => {
-    // Reject untrusted socket directories before sending the hello token.
-    ensureDaemonSocketDir(socketPath)
     const socket = connect(socketPath)
     const cleanup = (): void => {
       cancelDeadline()
@@ -22,11 +22,14 @@ export function connectDaemonSocket(socketPath: string, timeoutMs: number): Prom
       reject(err)
     }
     // A connect that completed while this process was frozen must not be timed out ahead of its event.
-    const cancelDeadline = startResponsiveDeadline(timeoutMs, () => {
-      cleanup()
-      socket.destroy()
-      reject(new DaemonProtocolError('Connection timed out'))
-    })
+    const cancelDeadline = startResponsiveDeadline(
+      Math.max(1, deadline - performance.now()),
+      () => {
+        cleanup()
+        socket.destroy()
+        reject(new DaemonProtocolError('Connection timed out'))
+      }
+    )
 
     socket.on('connect', onConnect)
     socket.on('error', onError)

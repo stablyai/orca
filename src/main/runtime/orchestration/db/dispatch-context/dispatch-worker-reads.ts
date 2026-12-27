@@ -1,9 +1,15 @@
 // Electron-free: the records behind session-worker and bot linked-worker reads, each one snapshot on the
 // orchestration reader thread (or in place for an in-memory database).
+import { ORCHESTRATION_SESSION_WORKERS_LIMIT } from '../../../../../shared/orchestration-session-workers'
+import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { listFederatedDispatchesByIds } from '../../legacy-remote-home/federated-dispatch-store'
 import type { OrchestrationDbConnection } from '../orchestration-db'
+import type { FederatedDispatchRow } from '../orchestration-records'
+import { readSessionPartyRows, type SessionPartyRows } from '../worker-terminal/session-party-rows'
 import {
+  projectWorkerAttentionInputs,
   readWorkerAttentionInputs,
-  type WorkerAttentionInput
+  type WorkerAttentionFacts
 } from '../worker-terminal/worker-terminal-attention-query'
 import { listWorkerTerminalResources } from '../worker-terminal/worker-terminal-listing'
 import {
@@ -11,28 +17,70 @@ import {
   batchResolveWorkerLineages,
   type BatchedDispatchWorkerRows
 } from './batch-worker-lineage'
+import { listDispatchesCreatedByAny } from './dispatches-created-by-any-read'
 import type { WorkerLineage } from './worker-follow-up-lineage'
+
+export type DispatchWorkerSelector =
+  | { dispatchIds: readonly string[] }
+  | { session: string; connectorOnly: boolean }
+
+function sessionDispatchIds(
+  connection: OrchestrationDbConnection,
+  session: string,
+  connectorOnly: boolean
+): string[] {
+  // Every open Dispatch plus the recent limit; filter connector workers after so an open one is never cut.
+  return listDispatchesCreatedByAny(
+    connection,
+    { orcaSessionIds: [session], paneKeys: [] },
+    ORCHESTRATION_SESSION_WORKERS_LIMIT
+  ).flatMap((dispatch) =>
+    !connectorOnly || dispatch.creatorTurnSource === 'connector' ? [dispatch.id] : []
+  )
+}
 
 export type DispatchWorkerListing = {
   rows: ReturnType<typeof listWorkerTerminalResources>
-  attention: Map<string, WorkerAttentionInput>
+  /** Pre-projected attention facts so raw observation payloads stay off MessagePort. */
+  attentionFacts: Map<string, WorkerAttentionFacts>
+  federatedDispatches: FederatedDispatchRow[]
+  chatParties: SessionPartyRows[]
 }
 
-/** These Dispatches' worker rows and what their attention is projected from. */
+/** These Dispatches' worker rows, projected attention, federated rows, and chat-assignee party rows. */
 export function readDispatchWorkerListing(
   connection: OrchestrationDbConnection,
-  dispatchIds: readonly string[]
+  selector: DispatchWorkerSelector & { now: number }
 ): DispatchWorkerListing {
+  const dispatchIds =
+    'dispatchIds' in selector
+      ? selector.dispatchIds
+      : sessionDispatchIds(connection, selector.session, selector.connectorOnly)
   const rows =
     dispatchIds.length > 0
-      ? listWorkerTerminalResources.call(connection, { dispatchIds: [...dispatchIds] })
+      ? listWorkerTerminalResources(connection, { dispatchIds: [...dispatchIds] })
       : []
+  if (rows.length === 0) {
+    return {
+      rows: [],
+      attentionFacts: new Map(),
+      federatedDispatches: [],
+      chatParties: []
+    }
+  }
+  const rowIds = rows.map((row) => row.dispatchId)
+  const chatSessionIds = rows.flatMap((row) => {
+    const chat = row.agentTerminalHandle ? parseOrcaSessionAddress(row.agentTerminalHandle) : null
+    return chat ? [chat] : []
+  })
   return {
     rows,
-    attention: readWorkerAttentionInputs(
-      connection,
-      rows.map((row) => row.dispatchId)
-    )
+    attentionFacts: projectWorkerAttentionInputs(
+      readWorkerAttentionInputs(connection, rowIds),
+      selector.now
+    ),
+    federatedDispatches: listFederatedDispatchesByIds(connection, rowIds),
+    chatParties: chatSessionIds.length > 0 ? readSessionPartyRows(connection, chatSessionIds) : []
   }
 }
 
@@ -61,7 +109,8 @@ export function readWorkerLineageRows(
   // Only the newest Dispatches cross the thread boundary, not every hop of their chains.
   const rows = batchReadDispatchWorkerRows(connection, [...latest.keys()], {
     existingDispatches: latest,
-    includeTaskResults: false
+    includeTaskResults: false,
+    compactTasks: true
   })
   return { lineages, rows }
 }

@@ -36,7 +36,7 @@ import {
   googleOfferReply,
   connectorOfferReply,
   type ConnectorOfferSource
-} from '../../shared/bots/bot-connector-offer'
+} from '../../shared/bots/connectors/bot-connector-offer'
 import { googleBotConnectState } from '../../shared/google/google-bot-connect-state'
 
 const statePath = process.env.ORCA_EVAL_STATE ?? ''

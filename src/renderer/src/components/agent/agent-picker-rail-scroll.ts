@@ -1,3 +1,5 @@
+import { useEffect, useRef, type PointerEvent, type UIEvent } from 'react'
+
 // Fades whichever rail edge has more agents past it, so an overflowing rail shows it scrolls.
 const markScrollEdges = (rail: HTMLElement) => {
   const above = rail.scrollTop > 1
@@ -77,6 +79,91 @@ export const bindAgentRailScroll = (rail: HTMLElement | null) => {
     rail.removeEventListener('scroll', onScroll)
     for (const type of userInput) {
       rail.removeEventListener(type, onUserScroll)
+    }
+  }
+}
+
+const SCROLLBAR_IDLE_MS = 800
+const USER_SCROLL_INTENT_MS = 400
+
+/** Keeps a `.scrollbar-sleek` thumb hidden at rest and reveals it only while user-scrolling. */
+export function useScrollRevealScrollbar() {
+  const state = useRef<{
+    intentUntil: number
+    dragging: boolean
+    timer: ReturnType<typeof setTimeout> | undefined
+    target: HTMLElement | null
+    release: (() => void) | undefined
+  }>({ intentUntil: 0, dragging: false, timer: undefined, target: null, release: undefined })
+
+  useEffect(() => {
+    const current = state.current
+    return () => {
+      clearTimeout(current.timer)
+      current.release?.()
+      if (current.target) {
+        delete current.target.dataset.scrolling
+      }
+    }
+  }, [])
+
+  const scheduleHide = (el: HTMLElement) => {
+    clearTimeout(state.current.timer)
+    state.current.timer = setTimeout(() => {
+      if (!state.current.dragging) {
+        delete el.dataset.scrolling
+      }
+    }, SCROLLBAR_IDLE_MS)
+  }
+
+  const markIntent = () => {
+    state.current.intentUntil = performance.now() + USER_SCROLL_INTENT_MS
+  }
+
+  return {
+    'data-scrollbar-on-scroll': '',
+    onWheel: markIntent,
+    onTouchMove: markIntent,
+    onPointerDown: (event: PointerEvent<HTMLElement>) => {
+      // Only a direct press on the scroll container (its scrollbar), not clicking a child row.
+      if (event.target !== event.currentTarget) {
+        return
+      }
+      const el = event.currentTarget
+      markIntent()
+      state.current.dragging = true
+      state.current.release?.()
+      const endDrag = () => {
+        state.current.dragging = false
+        state.current.release = undefined
+        window.removeEventListener('pointerup', endDrag)
+        window.removeEventListener('pointercancel', endDrag)
+        if (el.dataset.scrolling === 'true') {
+          scheduleHide(el)
+        }
+      }
+      state.current.release = () => {
+        window.removeEventListener('pointerup', endDrag)
+        window.removeEventListener('pointercancel', endDrag)
+      }
+      window.addEventListener('pointerup', endDrag, { once: true })
+      window.addEventListener('pointercancel', endDrag, { once: true })
+    },
+    onScroll: (event: UIEvent<HTMLElement>) => {
+      const el = event.currentTarget
+      // Ignore programmatic scrolls (scrollIntoView on mount/catalog settle) unless user-initiated or mid-glide.
+      if (
+        !state.current.dragging &&
+        el.dataset.scrolling !== 'true' &&
+        performance.now() > state.current.intentUntil
+      ) {
+        return
+      }
+      state.current.target = el
+      el.dataset.scrolling = 'true'
+      if (!state.current.dragging) {
+        scheduleHide(el)
+      }
     }
   }
 }

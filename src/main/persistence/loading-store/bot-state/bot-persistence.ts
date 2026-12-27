@@ -1,21 +1,21 @@
 import type { Bot } from '../../../../shared/bot-types'
-import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/bot-older-build-support'
+import { splitBotsByOlderBuildSupport } from '../../../../shared/bots/sharing/bot-older-build-support'
 import {
   removeBotShares,
   splitBotShares,
   withStoredBotShares,
   type BotShareStore
-} from '../../../../shared/bots/bot-share-store'
+} from '../../../../shared/bots/sharing/bot-share-store'
 import {
   isImmutableBotSnapshot,
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
-} from '../../../../shared/bots/bot-lookup-index'
+} from '../../../../shared/bots/core/bot-lookup-index'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
-import { scheduleSave } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
 import type { BotOfferRows } from '../../../../shared/rpc-contract/bot-remote-offer-params'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type BotRuntime = Pick<StoreRuntimeState, 'state'>
 
@@ -23,6 +23,7 @@ type BotRuntime = Pick<StoreRuntimeState, 'state'>
 const BOT_SAVE_DOMAINS = [
   'bots',
   'botsNewerAgents',
+  'botsUnreadable',
   'botOrder',
   'botShares',
   'botsPermissionDefaultMigrated'
@@ -66,28 +67,22 @@ function sameSnapshot<T>(
   return source.every((entry, index) => entry === snapshot[index])
 }
 
-const botPersistenceContext = Symbol('BotPersistence')
-type BotPersistenceContext = {
-  runtime: BotRuntime
-  scheduling: WriteSchedulingOperations
-  cached: CachedBots | null
-}
-
 export class BotPersistence {
-  readonly [botPersistenceContext]: BotPersistenceContext
+  private cached: CachedBots | null = null
 
-  constructor(runtime: BotRuntime, scheduling: WriteSchedulingOperations) {
-    this[botPersistenceContext] = { runtime, scheduling, cached: null }
-  }
+  constructor(
+    private readonly runtime: BotRuntime,
+    private readonly scheduling: WriteSchedulingOperations
+  ) {}
 
   getBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string): BotOfferRows[K] | undefined {
-    const state: Record<string, unknown> = this[botPersistenceContext].runtime.state
+    const state: Record<string, unknown> = this.runtime.state
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each domain prefix is written with its corresponding BotOfferRows type.
     return state[`${kind}:${key}`] as BotOfferRows[K] | undefined
   }
 
   saveBotOfferRow<K extends keyof BotOfferRows>(kind: K, key: string, row?: BotOfferRows[K]): void {
-    const { runtime, scheduling } = this[botPersistenceContext]
+    const { runtime, scheduling } = this
     const domain = `${kind}:${key}`
     const state: Record<string, unknown> = runtime.state
     if (row) {
@@ -95,11 +90,11 @@ export class BotPersistence {
     } else {
       delete state[domain]
     }
-    scheduleSave(scheduling, [domain])
+    scheduling.scheduleSave([domain])
   }
 
   saveBotOfferDraft(draft: Bot | { botId: string }): void {
-    const { runtime, scheduling } = this[botPersistenceContext]
+    const { runtime, scheduling } = this
     const drafts = { ...runtime.state.botOfferDrafts }
     if ('botId' in draft) {
       delete drafts[draft.botId]
@@ -107,20 +102,19 @@ export class BotPersistence {
       drafts[draft.id] = draft
     }
     runtime.state.botOfferDrafts = drafts
-    scheduleSave(scheduling, ['botOfferDrafts'])
+    scheduling.scheduleSave(['botOfferDrafts'])
   }
 
   getBotsIncludingPending(): Bot[] {
     const bots = this.getBots()
-    const drafts = this[botPersistenceContext].runtime.state.botOfferDrafts
+    const drafts = this.runtime.state.botOfferDrafts
     return drafts ? bots.concat(Object.values(drafts)) : bots
   }
 
   getBots(): Bot[] {
-    const context = this[botPersistenceContext]
-    const { state } = context.runtime
+    const { state } = this.runtime
     const { bots, botsNewerAgents, botOrder, botShares } = state
-    const { cached } = context
+    const { cached } = this
     if (
       cached &&
       cached.bots === bots &&
@@ -148,7 +142,7 @@ export class BotPersistence {
       ordered = ordered.map((bot) => withStoredBotShares(bot, botShares))
     }
     markImmutableBotSnapshot(ordered)
-    context.cached = {
+    this.cached = {
       bots,
       botsNewerAgents,
       botOrder,
@@ -165,8 +159,7 @@ export class BotPersistence {
   }
 
   private setBots(bots: Bot[]): void {
-    const context = this[botPersistenceContext]
-    const { state } = context.runtime
+    const { state } = this.runtime
     // The one place shares leave agent records: an older build saves records without fields it
     // doesn't know, and leaves the share store alone.
     const { records, store: botShares } = splitBotShares(bots, state.botShares)
@@ -187,7 +180,7 @@ export class BotPersistence {
       markImmutableBotSnapshot(newer)
       state.botsNewerAgents = newer
       state.botOrder = botOrder
-      context.cached = {
+      this.cached = {
         bots: readable,
         botsNewerAgents: newer,
         botOrder,
@@ -203,7 +196,7 @@ export class BotPersistence {
     } else {
       delete state.botsNewerAgents
       delete state.botOrder
-      context.cached = {
+      this.cached = {
         bots: readable,
         botsNewerAgents: undefined,
         botOrder: undefined,
@@ -219,29 +212,42 @@ export class BotPersistence {
     }
   }
 
-  /** Replaces by id in place, or appends: the cloud's older hello takes the first bots in this order. */
-  saveBot(bot: Bot): void {
-    revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
-    const { runtime, scheduling } = this[botPersistenceContext]
-    const bots = this.getBots()
-    this.setBots(
-      bots.some((entry) => entry.id === bot.id)
-        ? bots.map((entry) => (entry.id === bot.id ? bot : entry))
-        : [...bots, bot]
-    )
+  /** Replaces each by id in place, or appends, in one write: the cloud's older hello takes the
+   *  first bots in this order. */
+  saveBot(...saved: Bot[]): void {
+    revokeAgentSessionPublicationFences(saved.map((bot) => JSON.stringify(['bot', bot.id])))
+    const { runtime, scheduling } = this
+    const byId = new Map(saved.map((bot) => [bot.id, bot]))
+    const added = new Map(byId)
+    const bots = this.getBots().map((entry) => {
+      added.delete(entry.id)
+      return byId.get(entry.id) ?? entry
+    })
+    this.setBots(added.size > 0 ? [...bots, ...added.values()] : bots)
     runtime.state.botsPermissionDefaultMigrated = true
-    scheduleSave(scheduling, BOT_SAVE_DOMAINS)
+    scheduling.scheduleSave(BOT_SAVE_DOMAINS)
   }
 
   removeBot(bot: Pick<Bot, 'id' | 'hostId'>): boolean {
-    const { scheduling } = this[botPersistenceContext]
+    const { scheduling } = this
     const bots = this.getBots()
     const remaining = bots.filter((entry) => entry.id !== bot.id || entry.hostId !== bot.hostId)
     if (remaining.length === bots.length) {
       return false
     }
     revokeAgentSessionPublicationFences([JSON.stringify(['bot', bot.id])])
-    const { state } = this[botPersistenceContext].runtime
+    const { state } = this.runtime
+    if (Array.isArray(state.botsUnreadable)) {
+      // A later build that can read the rejected copy must not resurrect a deleted bot.
+      const kept = state.botsUnreadable.filter(
+        (raw) => !(isPlainRecord(raw) && raw.id === bot.id && raw.hostId === bot.hostId)
+      )
+      if (kept.length > 0) {
+        state.botsUnreadable = kept
+      } else {
+        delete state.botsUnreadable
+      }
+    }
     if (!remaining.some((entry) => entry.id === bot.id)) {
       const botShares = removeBotShares(state.botShares, bot.id)
       if (botShares === undefined) {
@@ -251,7 +257,7 @@ export class BotPersistence {
       }
     }
     this.setBots(remaining)
-    scheduleSave(scheduling, BOT_SAVE_DOMAINS)
+    scheduling.scheduleSave(BOT_SAVE_DOMAINS)
     return true
   }
 }

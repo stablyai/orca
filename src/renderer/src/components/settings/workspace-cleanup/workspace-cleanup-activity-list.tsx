@@ -9,6 +9,7 @@ import type {
   WorkspaceCleanupRun,
   WorkspaceCleanupRunRow
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../section-layout/SettingsGroup'
 import { formatCleanupRunTrigger } from './workspace-cleanup-run-labels'
 import { WorkspaceCleanupReasonChip } from './workspace-cleanup-reason-chip'
 import {
@@ -21,6 +22,10 @@ import {
   WorkspaceCleanupWorkspaceLine,
   workspaceCleanupRowKey
 } from './workspace-cleanup-workspace-line'
+
+// A run can list up to 200 rows per group; past five they scroll at about five and a half rows.
+const CAPPED_GROUP =
+  'max-h-[12.5rem] scrollbar-sleek scrollbar-sleek-persistent overflow-y-auto overscroll-contain'
 
 /** Each run's receipt, newest first; the newest opens expanded. */
 export function WorkspaceCleanupActivityList({
@@ -183,12 +188,14 @@ function ActivityRun({
                   count: removedCount
                 })}
               </GroupLabel>
-              <div
-                className={`${WIDE_ROWS} @xl:grid-cols-[minmax(12rem,1fr)_minmax(0,auto)_auto_auto]`}
-              >
-                {removed.map((row) => (
-                  <RemovedRow key={workspaceCleanupRowKey(row)} row={row} />
-                ))}
+              <div className={cn(removed.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT && CAPPED_GROUP)}>
+                <div
+                  className={`${WIDE_ROWS} @xl:grid-cols-[minmax(12rem,1fr)_minmax(0,auto)_auto_auto]`}
+                >
+                  {removed.map((row) => (
+                    <RemovedRow key={workspaceCleanupRowKey(row)} row={row} />
+                  ))}
+                </div>
               </div>
             </>
           ) : null}
@@ -203,12 +210,14 @@ function ActivityRun({
                   count: run.counts.failed
                 })}
               </GroupLabel>
-              {failed.map((row) => (
-                <div key={workspaceCleanupRowKey(row)} className="min-w-0 py-1.5">
-                  <WorkspaceCleanupWorkspaceLine workspace={row} wrap />
-                  {row.error ? <ErrorLine message={row.error} /> : null}
-                </div>
-              ))}
+              <div className={cn(failed.length > SETTINGS_GROUP_SCROLL_ROW_LIMIT && CAPPED_GROUP)}>
+                {failed.map((row) => (
+                  <div key={workspaceCleanupRowKey(row)} className="min-w-0 py-1.5">
+                    <WorkspaceCleanupWorkspaceLine workspace={row} wrap />
+                    {row.error ? <ErrorLine message={row.error} /> : null}
+                  </div>
+                ))}
+              </div>
             </>
           ) : null}
         </div>

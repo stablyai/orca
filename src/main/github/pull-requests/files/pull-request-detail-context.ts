@@ -4,6 +4,8 @@ import type {
   GitHubAssignableUser,
   GitHubPRFileViewedState
 } from '../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
+import type { GitHubPRViewerReview } from '../../../../shared/github/pull-requests/pr-review-submission'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import {
@@ -18,29 +20,7 @@ import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../ap
 import { getWorkItemParticipants } from '../../work-items/work-item-participants'
 import { githubBodyImageCandidates } from '../../attachments/body-image-urls'
 import type { PRDetailMetadata } from './pull-request-file-data'
-
-function detailContextQuery(includeContext: boolean): string {
-  const context = includeContext
-    ? `pullRequest(number: $number) {
-      body headRefOid baseRefOid
-      participants(first: 100) {
-        nodes { login avatarUrl(size: 48) ... on User { name } }
-      }
-    }`
-    : ''
-  return `query($owner: String!, $repo: String!, $number: Int!, $after: String) {
-  repository(owner: $owner, name: $repo) {
-    ${context}
-    viewedPullRequest: pullRequest(number: $number) {
-      id
-      files(first: 100, after: $after) {
-        pageInfo { hasNextPage endCursor }
-        nodes { path viewerViewedState }
-      }
-    }
-  }
-}`
-}
+import { detailContextQuery } from './pull-request-detail-query'
 
 const envelopeSchema = lazyZodSchema(() =>
   z.object({
@@ -66,6 +46,20 @@ const participantsSchema = lazyZodSchema(() =>
     )
   })
 )
+const opinionatedReviewsSchema = lazyZodSchema(() =>
+  z.object({
+    pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() }).optional(),
+    nodes: z.array(
+      z
+        .object({
+          state: z.string(),
+          viewerDidAuthor: z.boolean().nullish().catch(undefined),
+          author: z.object({ login: z.string() }).nullable()
+        })
+        .nullable()
+    )
+  })
+)
 const metadataSchema = lazyZodSchema(() =>
   z.object({
     body: z.string(),
@@ -82,6 +76,8 @@ const filesSchema = lazyZodSchema(() =>
         z
           .object({
             path: z.string(),
+            additions: z.number().catch(0),
+            deletions: z.number().catch(0),
             viewerViewedState: z.enum(['VIEWED', 'UNVIEWED', 'DISMISSED']).nullable()
           })
           .nullable()
@@ -93,11 +89,17 @@ const filesSchema = lazyZodSchema(() =>
 export type PRFileViewedStatesResult = {
   pullRequestId: string
   viewedStates: Map<string, GitHubPRFileViewedState>
+  lineCounts: Map<string, { additions: number; deletions: number }>
 }
 type PRDetailContext = {
   participants: GitHubAssignableUser[]
   viewedStates: PRFileViewedStatesResult | null
+  /** Approvals and change requests GitHub still counts, by reviewer login. */
+  standingVerdicts?: Map<string, string>
+  viewerReview?: GitHubPRViewerReview
   metadata?: PRDetailMetadata
+  /** The body has attachments, whose URLs only the REST read's rendered body carries. */
+  needsRenderedBody?: boolean
 }
 
 function sourceFailed(
@@ -133,18 +135,22 @@ async function readPRDetailContext(
   }
   const result: Partial<PRDetailContext> = {}
   const viewedStates = new Map<string, GitHubPRFileViewedState>()
+  const lineCounts: PRFileViewedStatesResult['lineCounts'] = new Map()
   let after: string | null = null
+  let reviewCursor: string | undefined
   try {
-    for (let fetched = 0; fetched < 300; fetched += 100) {
+    // Three file pages, plus up to ten additional pages to locate the viewer's verdict.
+    for (let pageIndex = 0; pageIndex < 13; pageIndex++) {
       if (repositoryRateLimitGuard(repository, 'graphql', ghOptions).blocked) {
         break
       }
-      const firstPage = fetched === 0
+      const firstPage = pageIndex === 0
+      const readingReviews = !after && !!reviewCursor
       const args = [
         'api',
         'graphql',
         '-f',
-        `query=${detailContextQuery(firstPage)}`,
+        `query=${detailContextQuery(firstPage, readingReviews)}`,
         '-f',
         `owner=${repository.owner}`,
         '-f',
@@ -152,8 +158,8 @@ async function readPRDetailContext(
         '-F',
         `number=${prNumber}`
       ]
-      if (after) {
-        args.push('-f', `after=${after}`)
+      if (reviewCursor || after) {
+        args.push('-f', `after=${after ?? reviewCursor}`)
       }
       noteRepositoryRateLimitSpend(repository, 'graphql', 1, ghOptions)
       let stdout: string
@@ -175,15 +181,45 @@ async function readPRDetailContext(
             user?.login ? [{ ...user, name: user.name ?? null }] : []
           )
         }
+        if (typeof pr?.viewerDidAuthor === 'boolean') {
+          result.viewerReview = { didAuthor: pr.viewerDidAuthor }
+        }
         const metadata = metadataSchema.safeParse(pr)
-        // Attachment URLs still need the rendered body from the REST read.
         if (
           metadata.success &&
-          !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid') &&
-          githubBodyImageCandidates(metadata.data.body).size === 0
+          !sourceFailed(envelope, 'pullRequest', 'body', 'headRefOid', 'baseRefOid')
         ) {
           const { body, headRefOid, baseRefOid } = metadata.data
           result.metadata = { body, headSha: headRefOid, baseSha: baseRefOid }
+          result.needsRenderedBody = githubBodyImageCandidates(body).size > 0
+        }
+      }
+      if (firstPage || readingReviews) {
+        const reviews = opinionatedReviewsSchema.safeParse(pr?.latestOpinionatedReviews)
+        const previousCursor: string | undefined = reviewCursor
+        reviewCursor = undefined
+        if (reviews.success && !sourceFailed(envelope, 'pullRequest', 'latestOpinionatedReviews')) {
+          const { nodes, pageInfo } = reviews.data
+          result.standingVerdicts ??= new Map()
+          for (const review of nodes) {
+            if (review?.author && ['APPROVED', 'CHANGES_REQUESTED'].includes(review.state)) {
+              result.standingVerdicts.set(review.author.login, review.state)
+            }
+          }
+          if (result.viewerReview) {
+            const own = nodes.find((review) => review?.viewerDidAuthor)
+            if (own || pageInfo?.hasNextPage === false) {
+              result.viewerReview.approved = own?.state === 'APPROVED'
+            } else if (pageInfo?.endCursor && pageInfo.endCursor !== previousCursor) {
+              reviewCursor = pageInfo.endCursor
+            }
+          }
+        }
+        if (previousCursor) {
+          if (reviewCursor) {
+            continue
+          }
+          break
         }
       }
       const files = filesSchema.safeParse(envelope.data?.repository?.viewedPullRequest)
@@ -191,13 +227,20 @@ async function readPRDetailContext(
         break
       }
       for (const file of files.data.files.nodes) {
+        if (file?.path) {
+          lineCounts.set(file.path, { additions: file.additions, deletions: file.deletions })
+        }
         if (file?.path && file.viewerViewedState) {
           viewedStates.set(file.path, file.viewerViewedState)
         }
       }
       const page = files.data.files.pageInfo
-      if (!page.hasNextPage || fetched === 200) {
-        result.viewedStates = { pullRequestId: files.data.id, viewedStates }
+      if (!page.hasNextPage || pageIndex === 2) {
+        result.viewedStates = { pullRequestId: files.data.id, viewedStates, lineCounts }
+        if (reviewCursor) {
+          after = null
+          continue
+        }
         break
       }
       if (!page.endCursor || page.endCursor === after) {
@@ -237,6 +280,27 @@ export async function getPRDetailContext(
   return {
     participants,
     viewedStates: context.viewedStates ?? null,
-    metadata: context.metadata
+    standingVerdicts: context.standingVerdicts,
+    viewerReview: context.viewerReview,
+    metadata: context.metadata,
+    needsRenderedBody: context.needsRenderedBody
+  }
+}
+
+/** GitHub's latest review can be a comment left after a verdict that still counts. */
+export function withStandingReviewVerdicts<T extends Pick<GitHubWorkItem, 'latestReviews'>>(
+  item: T,
+  verdicts: Map<string, string> | undefined
+): T {
+  if (!verdicts?.size || !item.latestReviews) {
+    return item
+  }
+  return {
+    ...item,
+    latestReviews: item.latestReviews.map((review) =>
+      review.state === 'COMMENTED'
+        ? { ...review, state: verdicts.get(review.login) ?? review.state }
+        : review
+    )
   }
 }

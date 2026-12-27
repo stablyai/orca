@@ -1,14 +1,16 @@
-// Runs an agent CLI's own updater, stopping one that hangs without cutting off one that is slow.
+// Runs an agent CLI's own updater, stopping one that can never finish without cutting off one that is slow.
 
 import { runProcess, spawnProcess } from '@orca/process-host'
 
-// One waiting on a prompt goes quiet for good; npm installs, silent while downloading, opt out.
-export const UPDATER_IDLE_MS = 3 * 60_000
-// A working update on a slow link can take minutes; past this it stops regardless.
-export const UPDATER_MAX_MS = 10 * 60_000
+// Going quiet is how a download looks, so only this limit stops an updater; it leaves a slow link room.
+const UPDATER_MAX_MS = 30 * 60_000
 // A child the updater left behind can hold its output open; its exit is what says it finished.
 const AFTER_EXIT_MS = 5_000
 const OUTPUT_BYTES = 64 * 1024
+// OpenCode 1.x, Kilo and MiMo ask this of an install they don't recognise, then wait whatever stdin is.
+const UNANSWERABLE_PROMPT = /Install anyways\?/
+// Longer than the question, so one split across two chunks is still seen.
+const PROMPT_CARRY_CHARS = 32
 
 export type UpdaterRun = Awaited<ReturnType<typeof runProcess>> & {
   /** Why Orca stopped it, in the words the failure dialog shows; null when it ended on its own. */
@@ -20,27 +22,28 @@ export async function runAgentCliUpdater(spec: {
   args: readonly string[]
   cwd: string
   env: Record<string, string>
-  /** False for an installer that stays silent while it downloads; the hard limit still applies. */
-  idleStop?: boolean
+  valid: () => boolean
+  onStart: () => void
 }): Promise<UpdaterRun> {
-  const { idleStop = true, ...run } = spec
+  const { valid, onStart, ...run } = spec
   const stop = new AbortController()
   let stoppedBecause: string | null = null
-  let idle: ReturnType<typeof setTimeout> | undefined
   let afterExit: ReturnType<typeof setTimeout> | undefined
   const stopFor = (reason: string): void => {
     stoppedBecause ??= reason
     stop.abort()
   }
-  const quiet = (): void => {
-    clearTimeout(idle)
-    if (!idleStop) {
-      return
+  const stopAtPrompt = (): ((chunk: Buffer | string) => void) => {
+    let tail = ''
+    return (chunk) => {
+      const text = tail + chunk.toString()
+      tail = text.slice(-PROMPT_CARRY_CHARS)
+      if (UNANSWERABLE_PROMPT.test(text)) {
+        stopFor(
+          "Stopped because the updater asked a question Orca can't answer. Update it the way you installed it, or run the command in a terminal."
+        )
+      }
     }
-    idle = setTimeout(
-      () => stopFor(`Stopped after ${UPDATER_IDLE_MS / 60_000} minutes without any output.`),
-      UPDATER_IDLE_MS
-    )
   }
   try {
     const result = await runProcess(
@@ -53,17 +56,21 @@ export async function runAgentCliUpdater(spec: {
         signal: stop.signal,
         // Spawned here, as runProcess would, so its output and exit can be watched as they happen.
         launch: (launchSpec) => {
+          if (!valid()) {
+            throw new Error('Update deferred')
+          }
           const child = spawnProcess(launchSpec)
-          child.stdout?.on('data', quiet)
-          child.stderr?.on('data', quiet)
+          if (child.pid !== undefined && child.pid > 0) {
+            onStart()
+          }
+          child.stdout?.on('data', stopAtPrompt())
+          child.stderr?.on('data', stopAtPrompt())
           child.once('exit', () => {
-            clearTimeout(idle)
             afterExit = setTimeout(
               () => stopFor('The updater exited but left a process holding its output.'),
               AFTER_EXIT_MS
             )
           })
-          quiet()
           return { child, withdrawPendingLaunch: () => {} }
         }
       },
@@ -76,7 +83,6 @@ export async function runAgentCliUpdater(spec: {
         : stoppedBecause
     }
   } finally {
-    clearTimeout(idle)
     clearTimeout(afterExit)
   }
 }

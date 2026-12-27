@@ -8,14 +8,13 @@ import { LinearIcon } from '@/components/icons/LinearIcon'
 import { HoverScrollText } from '@/components/hover-scroll-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import {
   ReviewChecksIndicator,
   reviewStateLabel
 } from '../metadata/WorktreeCardMetadataStatusBadges'
-import { getReviewLabel, ReviewIcon, STALE_REVIEW_SHIMMER } from './worktree-review-presentation'
-import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
-import type { WorktreeCardPrDisplay } from './worktree-card-pr-display'
+import { ReviewIcon } from '@/components/github/review-status-icon'
+import { getReviewLabel } from './worktree-review-presentation'
+import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import type { WorktreeTaskState } from './worktree-task-state'
 
 const PROVIDER_MARKS: Partial<
@@ -51,6 +50,33 @@ function StateGlyph({
   )
 }
 
+export function ReferenceStateIcon({
+  review,
+  taskState,
+  kind
+}: {
+  review: WorktreeCardPrDisplay | null
+  taskState?: WorktreeTaskState | null
+  kind: 'pr' | 'mr' | 'issue'
+}): React.JSX.Element {
+  const t = useTranslate()
+  return review ? (
+    <StateGlyph label={reviewStateLabel(review.state, getReviewLabel(review), t)}>
+      <ReviewIcon review={review} className="size-3.5" showChecks={false} />
+    </StateGlyph>
+  ) : taskState ? (
+    <StateGlyph label={taskState.label}>
+      <taskState.Icon className={cn('size-3.5', taskState.tone)} aria-hidden />
+    </StateGlyph>
+  ) : kind === 'mr' ? (
+    <GitMerge className="size-3.5 shrink-0 text-muted-foreground" />
+  ) : kind === 'pr' ? (
+    <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
+  ) : (
+    <Circle className="size-3.5 shrink-0 text-muted-foreground/60" />
+  )
+}
+
 export function WorktreeCardReferenceRow({
   review,
   kind,
@@ -58,13 +84,11 @@ export function WorktreeCardReferenceRow({
   label,
   provider,
   source,
-  stale,
   taskState,
   labels,
   url,
   onOpen,
   onManage,
-  origins,
   actions
 }: {
   review: WorktreeCardPrDisplay | null
@@ -73,39 +97,20 @@ export function WorktreeCardReferenceRow({
   label: string
   provider: string
   source?: string | null
-  stale?: boolean
   taskState?: WorktreeTaskState | null
   labels?: readonly string[]
   url?: string
   onOpen: (url: string, event: MouseEvent) => void
   onManage?: (event: MouseEvent) => void
-  origins?: ReactNode
   actions?: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const ProviderMark = PROVIDER_MARKS[provider]
   const sourceText = [ProviderMark ? null : provider, source].filter(Boolean).join(' · ')
   return (
-    <div className="flex min-w-0 items-start gap-2" data-stale={stale || undefined}>
-      {stale ? (
-        <span className="sr-only">{t('workspace.links.lastKnownStatus', 'Last known status')}</span>
-      ) : null}
+    <div className="flex min-w-0 items-start gap-2">
       <div className="mt-0.5 flex w-3.5 shrink-0 items-center">
-        {review ? (
-          <StateGlyph label={reviewStateLabel(review.state, getReviewLabel(review), t)}>
-            <ReviewIcon review={review} className="size-3.5" showChecks={false} />
-          </StateGlyph>
-        ) : taskState ? (
-          <StateGlyph label={taskState.label}>
-            <taskState.Icon className={cn('size-3.5', taskState.tone)} aria-hidden />
-          </StateGlyph>
-        ) : kind === 'mr' ? (
-          <GitMerge className="size-3.5 shrink-0 text-muted-foreground" />
-        ) : kind === 'pr' ? (
-          <GitPullRequest className="size-3.5 shrink-0 text-muted-foreground" />
-        ) : (
-          <Circle className="size-3.5 shrink-0 text-muted-foreground/60" />
-        )}
+        <ReferenceStateIcon review={review} taskState={taskState} kind={kind} />
       </div>
       <div className="min-w-0 flex-1">
         {url ? (
@@ -140,17 +145,13 @@ export function WorktreeCardReferenceRow({
             <HoverScrollText>{title}</HoverScrollText>
           </button>
         )}
-        <div
-          ref={stale ? observeOffscreenAnimation : undefined}
-          onAnimationStart={stale ? handleShimmerAnimationStart : undefined}
-          className="@container mt-0.5 flex min-w-0 items-center gap-1 text-2xs text-muted-foreground"
-        >
+        <div className="@container mt-0.5 flex min-w-0 items-center gap-1 text-2xs text-muted-foreground">
           {ProviderMark ? (
             <span className="mr-0.5 inline-flex shrink-0" role="img" aria-label={provider}>
               <ProviderMark className="size-3" />
             </span>
           ) : null}
-          <span className={cn('shrink-0', stale && STALE_REVIEW_SHIMMER)}>{label}</span>
+          <span className="shrink-0">{label}</span>
           {review?.status ? (
             <ReviewChecksIndicator status={review.status} checksSummary={review.checksSummary} />
           ) : null}
@@ -159,17 +160,12 @@ export function WorktreeCardReferenceRow({
               <span aria-hidden className="shrink-0">
                 ·
               </span>
-              <span className={cn('min-w-0 shrink-[2] truncate', stale && STALE_REVIEW_SHIMMER)}>
-                {sourceText}
-              </span>
+              <span className="min-w-0 shrink-[2] truncate">{sourceText}</span>
             </>
           ) : null}
           {labels?.length ? <ReferenceLabels labels={labels} /> : null}
-          {origins || actions ? (
-            <span className="ml-auto flex shrink-0 items-center gap-1">
-              {origins}
-              {actions}
-            </span>
+          {actions ? (
+            <span className="ml-auto flex shrink-0 items-center gap-1">{actions}</span>
           ) : null}
         </div>
       </div>

@@ -20,6 +20,7 @@ import {
   type RemoteHostPlatform
 } from '../../ssh/remote-host/ssh-remote-platform'
 import { withRuntimeStoreLock, type HeldRuntimeStoreLock } from './remote-node-runtime-store-lock'
+import { runWindowsScriptFile } from './remote-windows-script-file'
 import {
   assertRemoteNodeRuntimePromoted,
   assertRemoteNodeRuntimeStoreExecutable,
@@ -28,7 +29,7 @@ import {
 } from './orcad-remote-node-runtime-report'
 import {
   windowsNodeRuntimeProbeCommand,
-  windowsNodeRuntimePromoteCommand,
+  windowsNodeRuntimePromoteScript,
   windowsNodeRuntimeStageCleanupCommand
 } from './orcad-remote-node-runtime-windows'
 import {
@@ -186,12 +187,9 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
           })
         ).archive
     let promoteRan = false
+    const promoteExec = { signal, timeoutMs: NODE_RUNTIME_PROMOTE_TIMEOUT_MS }
     const runLocked = (command: string): Promise<string> =>
-      execCommand(conn, command, {
-        signal,
-        timeoutMs: NODE_RUNTIME_PROMOTE_TIMEOUT_MS,
-        wrapCommand: !windows
-      })
+      execCommand(conn, command, { ...promoteExec, wrapCommand: !windows })
     // A sibling may have published this pin during our upload.
     const recheckAndPromote = async (held: HeldRuntimeStoreLock): Promise<string> => {
       if (!windows) {
@@ -217,7 +215,8 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
         return REMOTE_NODE_RUNTIME_READY
       }
       promoteRan = true
-      return runLocked(windowsNodeRuntimePromoteCommand({ stageDir, archive, runtimeDir, target }))
+      const promote = windowsNodeRuntimePromoteScript({ stageDir, archive, runtimeDir, target })
+      return runWindowsScriptFile(conn, host, promote, stageDir, promoteExec)
     }
     const promoted = await remoteStep(() =>
       withRuntimeStoreLock(conn, host, remoteDirname(runtimeDir, host), recheckAndPromote, signal)

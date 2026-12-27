@@ -21,12 +21,13 @@ const cachedGlobalIncludes = new BoundedMap<string, CachedGlobalIncludes>({ maxE
 
 /** Sign global/XDG/system protected Git config (for safe.directory policy revalidation and effective config). */
 export async function readGlobalAndSystemGitConfigSignature(
-  repoPath: string
+  repoPath: string,
+  knownLocation?: { gitDir: string }
 ): Promise<string | undefined> {
-  const inFlightKey = `${repoPath}\0${gitConfigEnvSignatureKey()}`
+  const inFlightKey = `${repoPath}\0${knownLocation?.gitDir ?? ''}\0${gitConfigEnvSignatureKey()}`
   return withDeadline(
     runCoalescedProbe(globalGitConfigSignatureInFlight, inFlightKey, () =>
-      readUncachedGlobalAndSystemSignature(repoPath)
+      readUncachedGlobalAndSystemSignature(repoPath, knownLocation)
     )
   )
 }
@@ -66,8 +67,11 @@ function withDeadline(read: Promise<string | undefined>): Promise<string | undef
   })
 }
 
-async function readUncachedGlobalAndSystemSignature(repoPath: string): Promise<string | undefined> {
-  const roots = await resolveGlobalAndSystemGitConfigRoots(repoPath)
+async function readUncachedGlobalAndSystemSignature(
+  repoPath: string,
+  knownLocation: { gitDir: string } | undefined
+): Promise<string | undefined> {
+  const roots = await resolveGlobalAndSystemGitConfigRoots(repoPath, knownLocation)
   if (!roots) {
     return undefined
   }

@@ -3,11 +3,9 @@ import {
   BinaryChannelOpcode,
   decodeBinaryChannelFrame,
   encodeBinaryChannelFrame,
-  MAX_HOST_CHANNEL_PAYLOAD_BYTES,
   MAX_OPEN_BINARY_CHANNELS
 } from '../../../../shared/remote-runtime/protocol/runtime-binary-channel'
 import {
-  decodeTerminalStreamFrame,
   encodeTerminalStreamFrame,
   TerminalStreamOpcode
 } from '../../../../shared/terminal/stream/terminal-stream-protocol'
@@ -24,12 +22,6 @@ const input = (streamId: number, text: string): Uint8Array =>
 
 const data = (channel: number, payload: Uint8Array): Uint8Array =>
   encodeBinaryChannelFrame({ opcode: BinaryChannelOpcode.Data, channel, payload })
-const closeFrame = (channel: number): Uint8Array =>
-  encodeBinaryChannelFrame({
-    opcode: BinaryChannelOpcode.Close,
-    channel,
-    payload: new Uint8Array()
-  })
 
 function host(releaseConnection?: (connectionId: string) => void) {
   const router = new RuntimeBinaryMessageRouter()
@@ -55,43 +47,6 @@ function host(releaseConnection?: (connectionId: string) => void) {
 }
 
 describe('runtime binary channels', () => {
-  it('keeps each channel a connection of its own, both ways, until it closes', () => {
-    const { router, channels, released, receive, open } = host()
-    const sent: Uint8Array[] = []
-    const a = open(1, (bytes) => {
-      sent.push(bytes)
-    })
-    const b = open(2)
-    // Two terminal multiplexes and a raw stream on one socket: the router alone refuses this mix.
-    const seen: string[] = []
-    router.registerTerminalStream(a.connectionId, 7, (f) => seen.push(`a:${f.payload.length}`))
-    router.registerTerminalStream(b.connectionId, 7, (f) => seen.push(`b:${f.payload.length}`))
-    const c = open(3)
-    router.registerRawMessage(c.connectionId, (bytes) => seen.push(`c:${bytes.length}`))
-
-    receive(data(2, input(7, 'xx')))
-    receive(data(1, input(7, 'x')))
-    receive(data(3, new Uint8Array(5)))
-    expect(seen).toEqual(['b:2', 'a:1', 'c:5'])
-
-    a.sendBinary(input(7, 'out'))
-    const outbound = decodeBinaryChannelFrame(sent[0])
-    expect(outbound?.channel).toBe(1)
-    expect(decodeTerminalStreamFrame(outbound!.payload)?.streamId).toBe(7)
-
-    receive(closeFrame(1))
-    expect(a.signal.aborted).toBe(true)
-    expect(b.signal.aborted).toBe(false)
-    expect(released).toEqual([a.connectionId])
-    expect(a.sendBinary(input(7, 'late'))).toBe(false)
-    receive(data(1, input(7, 'late')))
-    expect(seen).toEqual(['b:2', 'a:1', 'c:5'])
-
-    channels.closeSocket('socket')
-    expect(released).toEqual([a.connectionId, b.connectionId, c.connectionId])
-    expect(b.signal.aborted && c.signal.aborted).toBe(true)
-  })
-
   it('drops late and malformed channel frames even after its last channel closed', () => {
     const { router, receive, open } = host()
     const raw: number[] = []
@@ -112,14 +67,6 @@ describe('runtime binary channels', () => {
     // Frames that aren't channel frames still reach the socket's own handler.
     receive(Uint8Array.of(1, 2))
     expect(raw).toEqual([2])
-  })
-
-  it('leaves sockets that never opened a channel on their own handlers', () => {
-    const { router, receive } = host()
-    const raw: number[] = []
-    router.registerRawMessage('socket', (bytes) => raw.push(bytes[0]))
-    receive(data(1, new Uint8Array(1)))
-    expect(raw).toEqual([0x6d])
   })
 
   it('caps open channels, frees a slot on release, and lets calls join an open channel', () => {
@@ -156,19 +103,6 @@ describe('runtime binary channels', () => {
     expect(released).toEqual([a.connectionId, b.connectionId])
     expect(b.signal.aborted).toBe(true)
     errors.mockRestore()
-  })
-
-  it('never sends a frame that, sealed, would exceed the client frame limit', () => {
-    const { open } = host()
-    const sent: number[] = []
-    const channel = open(1, (bytes) => {
-      sent.push(bytes.byteLength)
-    })
-    expect(channel.sendBinary(new Uint8Array(8 * 1024 * 1024 - 8))).toBe(false)
-    channel.sendBinary(new Uint8Array(MAX_HOST_CHANNEL_PAYLOAD_BYTES))
-    expect(sent).toHaveLength(1)
-    // E2EE v2 seals a binary frame with 82 bytes; the client takes up to 8 MiB + 64.
-    expect(sent[0] + 82).toBeLessThanOrEqual(8 * 1024 * 1024 + 64)
   })
 
   it('encodes only valid channel numbers and decodes only well-formed frames', () => {

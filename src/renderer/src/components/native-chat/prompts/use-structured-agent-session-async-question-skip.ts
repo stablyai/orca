@@ -34,9 +34,21 @@ export function useStructuredAgentSessionAsyncQuestionSkip(
     subscribe,
     () => feed.getSnapshot().get(sessionId)?.asyncQuestionsSkippedThrough
   )
-  const awaiting = useSyncExternalStore(
+  // Read as text: each status frame carries a new object for the same question.
+  const awaitingItemId = useSyncExternalStore(
     subscribe,
-    () => feed.getSnapshot().get(sessionId)?.awaitsQuestion
+    () => feed.getSnapshot().get(sessionId)?.awaitsQuestion?.itemId
+  )
+  const awaitingText = useSyncExternalStore(
+    subscribe,
+    () => feed.getSnapshot().get(sessionId)?.awaitsQuestion?.text
+  )
+  const awaiting = useMemo(
+    () =>
+      awaitingItemId === undefined || awaitingText === undefined
+        ? undefined
+        : { itemId: awaitingItemId, text: awaitingText },
+    [awaitingItemId, awaitingText]
   )
   const save = useCallback(
     (itemId: string) =>

@@ -50,7 +50,7 @@ function MinimizeMaximizeButtons(): React.JSX.Element {
   )
 }
 
-// Windows/Linux replace native chrome with renderer controls.
+// Frameless Linux has no native caption buttons; Windows uses the native Window Controls Overlay.
 export function WindowControls({ closeOnly }: { closeOnly: boolean }): React.JSX.Element {
   const t = useTranslate()
   return (

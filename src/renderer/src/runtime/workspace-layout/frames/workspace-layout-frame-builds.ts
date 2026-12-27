@@ -1,5 +1,6 @@
 // Full builds read window view/facts through save/Loader; workspace builds use store records. Both run restore builders only for named workspaces, merging records via workspace-layout-frame-store-patch.
 
+import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import { withoutOtherDesktopsOwnTabs } from './other-desktop-browser-tabs'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { AppState } from '@/store/types'
@@ -13,8 +14,20 @@ import {
   buildLayoutFrameStorePatch,
   terminalLayoutsPatch
 } from '@/store/workspace-layout/frames/workspace-layout-frame-store-patch'
+import { droppedTerminalTabRecordsPatch } from '@/store/workspace-layout/frames/frame-dropped-terminal-tab-records'
 import { terminalLayoutsWithFrameBindings } from './workspace-layout-frame-bindings'
-import { frameRowLiveBindingsPatch } from './frame-row-live-bindings'
+import {
+  frameRetiredLocalRowBindingsPatch,
+  frameRowLiveBindingsPatch
+} from './frame-row-live-bindings'
+import type { FrameTitleChanges } from './frame-title-changes'
+import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import {
+  type LocalRetirements,
+  type LocalWorkspace,
+  noteLocalRecord,
+  createLocalPaneObservations
+} from './frame-local-pane-observations'
 import type { HeldDrawnTabs } from '@/store/workspace-layout/frames/workspace-layout-frame-held-tabs'
 import { layoutViewAndFactsOfStore } from '@/store/workspace-layout/frames/workspace-layout-frame-store-view'
 import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
@@ -30,8 +43,13 @@ import type {
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load'
 import { nameBasedLoadContext } from '../../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import type { LayoutFrameSource } from './layout-frame-stream'
+import { arrivingEditorFiles } from '@/store/workspace-layout/frames/frame-editor-draft-patch'
 import { withPendingTabFacts } from '../intents/layout-owner-pending-tab-facts'
 import { heldWithLocalEmptyGroups } from '../server/empty-group-holders'
+import { filesDrawnWithoutText, withUnknownTextsFirst } from '../server/stored-texts-known-here'
+
+export { frameRetiredLocalRowBindingsPatch }
 
 /** What the window's own commands hold as drawn; see buildLayoutFrameStorePatch. */
 export type LayoutFrameBuildHolds = {
@@ -42,6 +60,10 @@ export type LayoutFrameBuildHolds = {
   hidesHosted: 'desktopOnly' | 'everyHosted'
   /** A paired server's frames bind each row to its live terminal before the pane mounts. */
   bindsRows?: boolean
+  /** A paired server's frames bring an unsaved text only when its tab arrives from another window. */
+  draftsOnArrivalOnly?: boolean
+  arrivingFiles?: LayoutFrameSource['arrivingFiles']
+  isShownInAnotherWindow?: (workspaceKey: string, isFileElsewhere?: boolean) => boolean
 }
 
 export type LayoutFrameBuildPatch = Partial<AppState>
@@ -55,6 +77,8 @@ function sliceInput(
   { view, facts }: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameSliceInput {
+  // A newly opened desktop page has pending facts until its first frame draws it.
+  const currentFacts = withPendingTabFacts(facts, keys)
   return {
     // A removed workspace builds empty, so its records leave the store.
     layouts: Object.fromEntries(
@@ -66,15 +90,16 @@ function sliceInput(
                 withoutOtherDesktopsOwnTabs(
                   cache[key],
                   readBrowserClientHostId(),
-                  holds.hidesHosted
+                  holds.hidesHosted,
+                  holds.hidesHosted === 'desktopOnly' ? currentFacts : undefined,
+                  key
                 )
               ]
             ]
           : []
       )
     ),
-    // A tab this window asked main to open draws with the window's facts for it.
-    facts: withPendingTabFacts(facts, keys),
+    facts: currentFacts,
     view
   }
 }
@@ -86,14 +111,34 @@ function patchFromSlices(
   viewAndFacts: { view: DesktopLayoutView; facts: LayoutContentFacts },
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
-  const built = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const slices = buildLayoutFrameSlices(sliceInput(cache, keys, viewAndFacts, holds))
+  const built = holds.draftsOnArrivalOnly ? withUnknownTextsFirst(state, slices) : slices
   return buildLayoutFrameStorePatch(
     state,
     built,
     keys,
     holds.keepsTerminalLayout,
     holds.newRowFields,
-    heldWithLocalEmptyGroups(state, keys, holds.held)
+    heldWithLocalEmptyGroups(state, keys, holds.held),
+    holds.draftsOnArrivalOnly &&
+      arrivingEditorFiles(
+        state.unifiedTabsByWorktree,
+        built.unifiedTabsByWorktree,
+        keys,
+        holds.arrivingFiles,
+        filesDrawnWithoutText(state, built.editorDrafts)
+      ),
+    ({ worktreeId, filePath }) => {
+      const layout = cache[worktreeId]
+      return (
+        !layout ||
+        (holds.isShownInAnotherWindow?.(
+          worktreeId,
+          layout.filesInOtherWindows?.includes(filePath)
+        ) ??
+          false)
+      )
+    }
   )
 }
 
@@ -106,7 +151,10 @@ export function fullLayoutFrameBuildPatch(
 ): LayoutFrameBuildPatch {
   const built = new Set(keys)
   const own = splitWorkspaceSessionByHost(
-    { ...buildWorkspaceSessionPayload(state), ...buildUnifiedTabSessionData(state) },
+    {
+      ...buildWorkspaceSessionPayload(state, { keepsPairedDesktopTabs: true }),
+      ...buildUnifiedTabSessionData(state)
+    },
     (key) => (built.has(key) ? LOCAL_EXECUTION_HOST_ID : OTHER_WORKSPACES)
   )[LOCAL_EXECUTION_HOST_ID]!
   const { facts, desktopView } = loadWorkspaceLayoutWithoutReport(
@@ -132,11 +180,14 @@ export function workspaceLayoutFrameBuildPatch(
   return patchFromSlices(state, cache, keys, layoutViewAndFactsOfStore(state, keys), holds)
 }
 
-/** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`. */
+/** What one flush builds; a `rebound` workspace whose bindings only a build shows joins `workspaceBuilt`.
+ *  Rebound workspaces' tab title changes land in `titles`. */
 export type LayoutFrameFlushBuilds = {
   fullBuilt: readonly string[]
   workspaceBuilt: string[]
   rebound: readonly string[]
+  titles?: FrameTitleChanges
+  retiredLocalPtyIds?: LocalRetirements
 }
 
 export function hasPatchKeys(patch: Partial<AppState>): boolean {
@@ -152,49 +203,124 @@ export function hasPatchKeys(patch: Partial<AppState>): boolean {
 export function layoutFrameFlushPatch(
   state: AppState,
   cache: WorkspaceLayoutCache,
-  { fullBuilt, workspaceBuilt, rebound }: LayoutFrameFlushBuilds,
+  { fullBuilt, workspaceBuilt, rebound, titles, retiredLocalPtyIds }: LayoutFrameFlushBuilds,
   holds: LayoutFrameBuildHolds
 ): LayoutFrameBuildPatch {
   let patch: LayoutFrameBuildPatch =
     fullBuilt.length > 0 ? fullLayoutFrameBuildPatch(state, cache, fullBuilt, holds) : {}
   let patchHasKeys = hasPatchKeys(patch)
+  const fastPatchedKeys: string[] = []
   if (rebound.length > 0) {
-    const current = patchHasKeys ? { ...state, ...patch } : state
+    const current = patchHasKeys ? createDraftOverlay(state, patch) : state
     let layouts = current.terminalLayoutsByTabId
     for (const key of rebound) {
       const layout = cache[key]
-      const next = layout && terminalLayoutsWithFrameBindings(layouts, key, layout)
+      const next =
+        layout && terminalLayoutsWithFrameBindings(current, layouts, key, layout, holds, titles)
       if (next) {
         layouts = next
+        fastPatchedKeys.push(key)
       } else {
         workspaceBuilt.push(key)
       }
     }
     const reboundPatch = terminalLayoutsPatch(current, layouts)
     if (hasPatchKeys(reboundPatch)) {
-      patch = patchHasKeys ? { ...patch, ...reboundPatch } : reboundPatch
+      const retiredPatch = droppedTerminalTabRecordsPatch(
+        current,
+        createDraftOverlay(current, reboundPatch),
+        fastPatchedKeys
+      )
+      const combined = { ...retiredPatch, ...reboundPatch }
+      patch = patchHasKeys ? { ...patch, ...combined } : combined
       patchHasKeys = true
     }
   }
   if (workspaceBuilt.length > 0) {
-    const current = patchHasKeys ? { ...state, ...patch } : state
+    const current = patchHasKeys ? createDraftOverlay(state, patch) : state
     const builtPatch = workspaceLayoutFrameBuildPatch(current, cache, workspaceBuilt, holds)
     if (hasPatchKeys(builtPatch)) {
       patch = patchHasKeys ? { ...patch, ...builtPatch } : builtPatch
       patchHasKeys = true
     }
   }
+  if (retiredLocalPtyIds?.size && !holds.bindsRows) {
+    const current = patchHasKeys ? createDraftOverlay(state, patch) : state
+    const retired = frameRetiredLocalRowBindingsPatch(current, retiredLocalPtyIds)
+    return hasPatchKeys(retired) ? { ...patch, ...retired } : patch
+  }
   if (holds.bindsRows) {
-    const keys = [...fullBuilt, ...workspaceBuilt, ...rebound]
+    const keys = [...fullBuilt, ...workspaceBuilt, ...fastPatchedKeys]
     if (keys.length > 0) {
-      const current = patchHasKeys ? { ...state, ...patch } : state
+      const current = patchHasKeys ? createDraftOverlay(state, patch) : state
       const isHeld = (key: string, tabId: string): boolean =>
         holds.keepsTerminalLayout(tabId) || holds.held.isTabHeld(key, tabId)
-      const boundPatch = frameRowLiveBindingsPatch(current, cache, keys, isHeld)
+      const boundPatch = frameRowLiveBindingsPatch(
+        current,
+        cache,
+        keys,
+        isHeld,
+        state.terminalLayoutsByTabId
+      )
       if (hasPatchKeys(boundPatch)) {
         patch = patchHasKeys ? { ...patch, ...boundPatch } : boundPatch
       }
     }
   }
   return patch
+}
+
+export function createLocalPaneRetirementTracker() {
+  const observed = new Map<string, LocalWorkspace>()
+  let streamEpoch: string | undefined
+  function reset(epoch?: string): void {
+    observed.clear()
+    streamEpoch = epoch
+  }
+  function clearPending(): void {
+    for (const ws of observed.values()) {
+      ws.dirty.clear()
+      ws.releasePending = false
+      ws.rebuild = true
+    }
+  }
+  function noteFrame(frame: WorkspaceLayoutChangeFrame): void {
+    if (
+      (frame.type === 'snapshot' || frame.type === 'records') &&
+      (!frame.epoch || streamEpoch !== frame.epoch)
+    ) {
+      reset(frame.epoch)
+    } else if (frame.type === 'snapshot') {
+      clearPending()
+      const present = new Set(frame.workspaces.map(({ key }) => key))
+      for (const key of observed.keys()) {
+        if (!present.has(key)) {
+          observed.delete(key)
+        }
+      }
+    } else if (frame.type === 'workspace') {
+      const ws = observed.get(frame.key)
+      if (ws) {
+        ws.rebuild = true
+      }
+    } else if (frame.type === 'removed') {
+      observed.delete(frame.key)
+    } else {
+      for (const change of frame.workspaces) {
+        const ws = observed.get(change.key)
+        if (change.change === 'removed') {
+          observed.delete(change.key)
+        } else if (ws && !ws.rebuild) {
+          noteLocalRecord(ws, change)
+        }
+      }
+    }
+  }
+  return {
+    ...createLocalPaneObservations(observed),
+    reset,
+    clearPending,
+    leafCount: (key: string) => observed.get(key)?.leaves.size ?? 0,
+    noteFrame
+  }
 }

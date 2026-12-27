@@ -6,7 +6,7 @@ import type { TabBarItem } from '../model/tab-bar-item-model'
 import type { TabBarItemActions } from '../model/use-tab-bar-item-actions'
 import { VaultSessionRow } from '../../right-sidebar/ai-vault/session-list/AiVaultSessionRow'
 import { CompactAgentRow } from '../../sidebar/workspace-card/activity/worktree-card-compact-agent-row'
-import type { DashboardAgentRow } from '../../dashboard/rows/dashboard-agent-row'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
@@ -42,7 +42,17 @@ const CHATS: Chat[] = [
   // The user typed this name: it is never cut.
   { id: 'user-named', name: 'Project fork', forkedFrom: { sessionId: 'plan' }, userNamed: true },
   // Its source is unknown to the host.
-  { id: 'orphan', name: 'Review notes', forkedFrom: { sessionId: 'missing', plainName: true } }
+  { id: 'orphan', name: 'Review notes', forkedFrom: { sessionId: 'missing', plainName: true } },
+  // The user typed these status glyphs, so they are kept; the last name is the agent's own.
+  { id: 'glyph-segment', name: 'Braille | ⠃⠗⠇ alphabet', forkedFrom: null, userNamed: true },
+  { id: 'glyph-leading', name: '◐ Contrast icon', forkedFrom: null, userNamed: true },
+  {
+    id: 'glyph-fork',
+    name: 'Fix | ◐ icon',
+    forkedFrom: { sessionId: 'original', plainName: true },
+    userNamed: true
+  },
+  { id: 'glyph-agent', name: 'ZC | ⠋ Thinking', forkedFrom: null }
 ]
 
 function stubNamingFeed(): void {
@@ -113,6 +123,7 @@ function TabStrip({ ids, width, activeId }: { ids: string[]; width?: number; act
               <div key={id} className="flex h-full" style={width ? { width } : undefined}>
                 <TabBarItemRow
                   item={item}
+                  bot={null}
                   actions={actions}
                   worktreeId={WORKTREE}
                   groupId="group"
@@ -162,16 +173,12 @@ export const tabsFromFeed = defineFixture({
   )
 })
 
-export const widthThreshold = defineFixture({
-  width: 760,
+export const userNamedGlyphs = defineFixture({
+  width: 1280,
   store,
   setup: stubNamingFeed,
   render: () => (
-    <div className="space-y-2">
-      <TabStrip ids={['fork', 'unnamed-fork']} width={179} activeId="fork" />
-      <TabStrip ids={['fork', 'unnamed-fork']} width={180} activeId="fork" />
-      <TabStrip ids={['fork', 'unnamed-fork']} width={181} activeId="fork" />
-    </div>
+    <TabStrip ids={['glyph-segment', 'glyph-leading', 'glyph-fork', 'glyph-agent']} width={300} />
   )
 })
 

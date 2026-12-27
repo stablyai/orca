@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { SkillInstallProgress } from '../../../../../shared/skills/sharing/skill-sharing-contract'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function useSkillInstallProgress(): {
+export function useSkillInstallProgress(open = true): {
   activeOperationId: string | null
   phaseLabel: string | null
   begin: (operationId: string) => void
@@ -13,15 +13,17 @@ export function useSkillInstallProgress(): {
   const activeOperationIdRef = useRef<string | null>(null)
   const [progress, setProgress] = useState<SkillInstallProgress | null>(null)
 
-  useEffect(
-    () =>
-      window.api.skills.onInstallProgress((progress) => {
-        if (progress.operationId === activeOperationIdRef.current) {
-          setProgress(progress)
-        }
-      }),
-    []
-  )
+  const listen = open || activeOperationId !== null
+  useEffect(() => {
+    if (!listen) {
+      return
+    }
+    return window.api.skills.onInstallProgress((progress) => {
+      if (progress.operationId === activeOperationIdRef.current) {
+        setProgress(progress)
+      }
+    })
+  }, [listen])
 
   return {
     activeOperationId,

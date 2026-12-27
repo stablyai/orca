@@ -11,7 +11,7 @@ import {
   type OrcaManagedPolicyLoadState
 } from './orca-managed-policy'
 
-const MAX_CLOCK_ROLLBACK_TOLERANCE_MS = 5 * 60 * 1000
+export const MAX_CLOCK_ROLLBACK_TOLERANCE_MS = 5 * 60 * 1000
 
 /** True if the user holds membership in at least one allowed organization (even if not yet active). */
 export function hasAllowedOrgMembership(
@@ -86,7 +86,8 @@ export function evaluateManagedAuthGate(
       reason: 'policy-invalid',
       offlineGraceHours: DEFAULT_MANAGED_OFFLINE_GRACE_HOURS,
       source: loadState.source,
-      error: loadState.error
+      error: loadState.error,
+      ...(loadState.errorCode ? { errorCode: loadState.errorCode } : {})
     }
   }
   const { policy } = loadState

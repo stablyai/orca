@@ -1,4 +1,5 @@
-export { isStaleLocalWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
+export { readCheckoutRootState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+export { tryRemoveRuntimeStaleWorktreeRegistration } from '../catalog/stale-worktree-registration-preflight'
 export {
   resolveWorktreeRemovalMetadata,
   resolveWorktreeRemovalRepoOwner
@@ -20,7 +21,7 @@ export {
   clearFailedWorktreeRemovalRecord,
   failedWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-table'
-export { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
+export { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 export { archiveMarkStep } from '../archive/workspace-archive-checkout'
 export {
   assertRuntimeWorktreeRemovalRepoUnchanged,

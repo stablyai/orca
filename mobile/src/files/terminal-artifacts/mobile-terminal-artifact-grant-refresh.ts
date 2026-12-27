@@ -1,6 +1,5 @@
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
-import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
 import {
   terminalArtifactPathResolve,
   type MobileFilePreviewRpcSender
@@ -19,12 +18,7 @@ export type MobileTerminalArtifactPreviewSource = {
   readOnly?: true
 }
 
-export type TerminalArtifactRefreshRequestOptions = Pick<
-  SendRequestOptions,
-  'beforeSend' | 'failWhenDisconnected'
->
-
-export type TerminalArtifactRetryOptions = TerminalArtifactRefreshRequestOptions & {
+export type TerminalArtifactRetryOptions = {
   onTerminalArtifactSourceRefreshed?: (source: MobileTerminalArtifactPreviewSource) => void
   refreshGrant?: boolean
   isCurrent?: () => boolean
@@ -38,30 +32,24 @@ export async function refreshTerminalArtifactSourceAfterGrantFailure(
   refusal: RpcFailure['error'],
   options: TerminalArtifactRetryOptions = {}
 ): Promise<MobileTerminalArtifactPreviewSource | null> {
-  options.signal?.throwIfAborted()
-  if (options.isCurrent?.() === false || !isTerminalArtifactGrantFailure(refusal, options)) {
+  if (
+    options.signal?.aborted ||
+    options.isCurrent?.() === false ||
+    !isTerminalArtifactGrantFailure(refusal, options)
+  ) {
     return null
   }
-  const reply = await terminalArtifactPathResolve.request(
-    client,
-    {
-      worktree: `id:${source.worktreeId}`,
-      pathText: source.pathText ?? source.absolutePath,
-      ...(source.cwd ? { cwd: source.cwd } : {}),
-      ...(source.terminalHandle ? { terminal: source.terminalHandle } : {}),
-      ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {})
-    },
-    options.signal || options.beforeSend || options.failWhenDisconnected
-      ? {
-          signal: options.signal,
-          beforeSend: options.beforeSend,
-          failWhenDisconnected: options.failWhenDisconnected
-        }
-      : undefined
-  )
-  options.signal?.throwIfAborted()
-  options.beforeSend?.()
-  if (options.isCurrent?.() === false) {
+  const params = {
+    worktree: `id:${source.worktreeId}`,
+    pathText: source.pathText ?? source.absolutePath,
+    ...(source.cwd ? { cwd: source.cwd } : {}),
+    ...(source.terminalHandle ? { terminal: source.terminalHandle } : {}),
+    ...(source.nativeChatContext ? { nativeChatContext: source.nativeChatContext } : {})
+  }
+  const reply = options.signal
+    ? await terminalArtifactPathResolve.request(client, params, { signal: options.signal })
+    : await terminalArtifactPathResolve.request(client, params)
+  if (options.signal?.aborted || options.isCurrent?.() === false) {
     return null
   }
   const resolved = terminalArtifactPathResolve.interpret(reply)
