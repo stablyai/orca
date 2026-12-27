@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import { DurablePushStore } from './durable-push-store.js'
@@ -42,7 +43,7 @@ it('adds a second phone to an event, once, without counting it against the quota
     expect(await store.accept('host', phone, notification(1))).toMatchObject({ status: 'queued' })
   }
   expect(
-    await store.accept('host', 'c', { ...notification(1), worktreeId: 'changed' })
+    await store.accept('host', 'c', { ...notification(1), agentState: 'needs-input' })
   ).toMatchObject({
     status: 'error'
   })
@@ -73,6 +74,45 @@ it('at the quota, refuses new events but still answers for saved ones', async ()
     })
   }
   expect(await store.accept('other-host', 'phone', over)).toMatchObject({ status: 'queued' })
+})
+
+it('counts an event once when it comes again after an earlier revision saved it', async () => {
+  const { db, store } = await fixture()
+  const limit = PUSH_LIMITS.hostEventsPerWindow
+  const eventId = (seq: number, ...tag: string[]) =>
+    createHash('sha256')
+      .update(JSON.stringify([...tag, 'host', 'alert', 'epoch', seq]))
+      .digest('hex')
+  for (let seq = 1; seq < limit; seq++) {
+    await store.accept('host', 'phone', notification(seq))
+    const earlier = seq % 2 ? eventId(seq) : eventId(seq, 'without-text')
+    const [renamed] = await db.query(
+      "UPDATE push_events SET event_id = ?, fingerprint = 'theirs' WHERE event_id = ?",
+      [earlier, eventId(seq, 'without-ids')]
+    )
+    expect(renamed?.changes).toBe(1)
+  }
+  for (const [phone, seq] of [
+    ['phone', 1],
+    ['phone', 2],
+    ['other-phone', 3],
+    ['other-phone', 4]
+  ] as const) {
+    expect(await store.accept('host', phone, notification(seq))).toMatchObject({
+      status: 'queued'
+    })
+  }
+  const [events] = await db.query('SELECT COUNT(*) AS total FROM push_events')
+  expect(Number(events?.total)).toBe(limit - 1)
+  expect(await store.accept('host', 'phone', notification(limit))).toMatchObject({
+    status: 'queued'
+  })
+  expect(await store.accept('host', 'phone', notification(limit + 1))).toMatchObject({
+    status: 'rate_limited'
+  })
+  expect(await store.accept('host', 'other-phone', notification(1))).toMatchObject({
+    status: 'queued'
+  })
 })
 
 it('counts an alert that was already dismissed, and queues nothing for it', async () => {
@@ -131,7 +171,7 @@ it.skipIf(!durablePushTestDatabaseUrl)(
       await tx.lockQuotaScope(registrationLockKey('phone'))
       for (const [host, send, status] of [
         ['host', notification(1), 'queued'],
-        ['host', { ...notification(1), worktreeId: 'changed' }, 'error'],
+        ['host', { ...notification(1), agentState: 'needs-input' }, 'error'],
         ['host', over, 'rate_limited'],
         ['other-host', { ...over, expiresAt: clock() }, 'error']
       ] as const) {
@@ -146,7 +186,7 @@ it('restores an event that cleanup removed before its recipient', async () => {
   await store.accept('host', 'phone', notification(1))
   await db.query('DELETE FROM push_events')
   expect(await store.accept('host', 'phone', notification(1))).toMatchObject({ status: 'queued' })
-  const changed = { ...notification(1), worktreeId: 'changed' }
+  const changed = { ...notification(1), agentState: 'needs-input' as const }
   expect(await store.accept('host', 'phone', changed)).toMatchObject({ status: 'error' })
   expect(await store.pendingCount('phone')).toBe(1)
 })

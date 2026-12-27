@@ -3,15 +3,15 @@ import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 
 // How long the other instances leave a row that can be sent to the one holding its text.
 export const TEXT_HOLDER_FIRST_MS = 10_000
-// Up to 40 MB. Over it, an alert goes out with the general text.
+// Up to 70 MB. Over it, an alert goes out with the general text.
 const MAX_HELD_TEXTS = 20_000
 const TEXT_HOLDER_PREFIX = 'text:'
 
 // `dueAt` is Infinity while a send is running.
-type HeldText = Pick<PushNotification, 'title' | 'body'> & { expiresAt: number; dueAt: number }
+type HeldText = { notification: PushNotification; expiresAt: number; dueAt: number }
 
-// What an alert says stays in the memory of the instance that accepted it and never reaches the
-// database. An instance that does not hold it sends the general text.
+// What an alert says and its IDs stay in the memory of the instance that accepted it and never reach
+// the database. An instance that does not hold them sends the general text.
 export class AlertTextMemory {
   // Marks a waiting row in lease_token, so that other instances leave it to this one at first.
   readonly holder = `${TEXT_HOLDER_PREFIX}${randomUUID()}`
@@ -22,11 +22,10 @@ export class AlertTextMemory {
 
   hold(id: string, notification: PushNotification, expiresAt: number, now: number): string | null {
     const full = this.texts.size >= this.capacity && !this.texts.has(id)
-    if (this.closed || full || notification.kind === 'dismiss') {
+    if (this.closed || full) {
       return null
     }
-    const { title, body } = notification
-    this.texts.set(id, { title, body, expiresAt, dueAt: now })
+    this.texts.set(id, { notification, expiresAt, dueAt: now })
     return this.holder
   }
 
@@ -46,7 +45,7 @@ export class AlertTextMemory {
       return notification
     }
     held.dueAt = Infinity
-    return { ...notification, title: held.title, body: held.body }
+    return { ...notification, ...held.notification }
   }
 
   forget(id: string): void {
@@ -80,16 +79,4 @@ export function otherTextHolder(
   const mark = String(row.lease_token ?? '')
   const waiting = Number(row.lease_until) === 0 && mark.startsWith(TEXT_HOLDER_PREFIX)
   return waiting && mark !== self ? mark : null
-}
-
-const GENERAL_BODIES = {
-  finished: 'New reply. Open Orca to view.',
-  'needs-input': 'An agent needs your attention. Open Orca to view.'
-}
-
-// The title goes too: for a workspace without a name it can be the terminal's, which quotes the chat.
-export function withoutText<T extends PushNotification>(notification: T): T {
-  const { agentState } = notification
-  const body = agentState ? GENERAL_BODIES[agentState] : 'New notification. Open Orca to view.'
-  return { ...notification, title: 'Orca', body }
 }

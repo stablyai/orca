@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { CloudDatabase as PushDatabase } from '@orca-cloud/cloud-database/cloud-database'
 import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 import type { PushDeviceRegistryStore } from '../devices/device-registry-store.js'
 import { FcmClient, type FcmResponse } from '../providers/fcm/fcm-client.js'
+import { AlertIdKey } from './alert-id-key.js'
 import { AlertTextMemory, TEXT_HOLDER_FIRST_MS } from './alert-text-memory.js'
 import {
   cleanupDurablePushFixtures,
@@ -13,6 +15,7 @@ import {
 } from './durable-push-store.test-fixture.js'
 import { DELIVERY_LEASE_MS, DurablePushStore } from './durable-push-store.js'
 import { DurablePushWorker } from './durable-push-worker.js'
+import { collapseIdFor } from './push-delivery-message.js'
 import { PushDispatcher } from './push-dispatcher.js'
 import { SWEEP_INTERVAL_MS } from './push-queue-claim.js'
 import { watchQueries } from './push-queue-heads.test-fixture.js'
@@ -35,20 +38,34 @@ const TABLES = [
 ]
 const GENERAL = { title: 'Orca', body: 'New reply. Open Orca to view.' }
 
+const namedIds = (seq: number) => ({
+  notificationId: `/home/walrus/${seq}`,
+  worktreeId: 'repo::/home/walrus',
+  paneKey: 'marmalade-pane',
+  executionHost: 'runtime:walrus'
+})
 const alert = (seq: number, overrides: Partial<PushNotification> = {}): PushNotification => ({
   ...notification(seq),
   title: `Walrus ${seq}`,
   body: `Marmalade ${seq}`,
+  ...namedIds(seq),
   ...overrides
 })
-const words = (seq: number) => ({ title: `Walrus ${seq}`, body: `Marmalade ${seq}` })
+const words = (seq: number) => ({
+  title: `Walrus ${seq}`,
+  body: `Marmalade ${seq}`,
+  ...namedIds(seq)
+})
+const dismissal = (seq: number, of: number) =>
+  alert(seq, { kind: 'dismiss', notificationId: namedIds(of).notificationId })
 
 type Fixture = Awaited<ReturnType<typeof fixture>>
 const instance = (
   { db, clock }: Fixture,
   database: PushDatabase = db,
-  texts = new AlertTextMemory()
-) => new DurablePushStore(database, clock, database, texts)
+  texts: AlertTextMemory | undefined = new AlertTextMemory(),
+  ids = new AlertIdKey('shared secret')
+) => new DurablePushStore(database, clock, database, texts, ids)
 
 it('leaves no word of an alert in any table, statement or log line', async () => {
   const f = await fixture()
@@ -114,7 +131,7 @@ it('leaves no word of an alert in any table, statement or log line', async () =>
   await accept(3, { source: 'plugin', agentState: null })
   await run()
   await accept(4, { source: 'terminal-bell', agentState: null })
-  await accept(5, { kind: 'dismiss', notificationId: 'notification-4' })
+  await accept(5, dismissal(5, 4))
   await run()
   await accept(6)
   f.advance(300_000)
@@ -126,6 +143,13 @@ it('leaves no word of an alert in any table, statement or log line', async () =>
   expect(seen.length).toBeGreaterThan(50)
   expect(JSON.stringify(seen)).toContain('orca_push_delivery_failed')
   expect(JSON.stringify(seen)).not.toMatch(SECRET)
+  // Nor a plain hash, which confirms a guess.
+  for (const seq of [1, 2, 3, 4, 6]) {
+    const { notificationId } = alert(seq)
+    const plain = createHash('sha256').update(notificationId!).digest('hex')
+    expect(JSON.stringify(seen)).not.toContain(plain)
+    expect(JSON.stringify(seen)).not.toContain(collapseIdFor(alert(seq), 'host'))
+  }
   expect(store.holdsDueText()).toBe(false)
 })
 
@@ -305,6 +329,101 @@ it('shares events and rows with the previous revision without losing or repeatin
   await store.finish(old, 1000)
   const saved = await f.db.query('SELECT * FROM push_delivery_batches')
   expect(JSON.stringify(saved)).not.toMatch(SECRET)
+  f.advance(1000)
+  const retried = [await store.claim(), await store.claim(), await store.claim()]
+  expect(retried.find((claim) => claim?.registrationId === 'phone-a')).toMatchObject({
+    notification: words(1),
+    collapseId: collapseIdFor(alert(1), 'host')
+  })
+})
+
+it('dismisses an alert that the previous revision queued', async () => {
+  const f = await fixture()
+  await acceptedByPreviousRevision(f, 'phone')
+  f.advance(1)
+  const store = instance(f)
+  await store.accept('host', 'phone', dismissal(2, 1))
+  expect((await store.claim())?.notification).toMatchObject({ kind: 'dismiss' })
+  expect(await store.pendingCount('phone')).toBe(1)
+})
+
+it('dismisses across instances, before and after the alert arrives', async () => {
+  const f = await fixture()
+  const [first, second] = [instance(f), instance(f)]
+  await first.accept('host', 'phone', alert(1))
+  await first.accept('host', 'phone', alert(2))
+  f.advance(1)
+  await second.accept('host', 'phone', dismissal(3, 1))
+  const kept = (await first.claim())!
+  expect(kept.notification).toMatchObject(words(2))
+  await first.finish(kept)
+  const sent = (await second.claim())!
+  expect(sent.notification).toMatchObject({
+    kind: 'dismiss',
+    notificationId: namedIds(1).notificationId
+  })
+  await second.finish(sent)
+  await first.accept('host', 'late-phone', alert(1))
+  expect(await first.pendingCount('late-phone')).toBe(0)
+  // One that was being sent when it was dismissed is not sent again.
+  await first.accept('host', 'phone', alert(4))
+  const sending = (await first.claim())!
+  await second.accept('host', 'phone', dismissal(5, 4))
+  await first.finish(sending, 1000)
+  f.advance(1000)
+  const last = (await second.claim())!
+  expect(last.notification.kind).toBe('dismiss')
+  await second.finish(last)
+  expect(await first.claim()).toBeNull()
+  expect(await first.pendingCount('phone')).toBe(0)
+})
+
+it('replaces the alert on the phone when another instance sends it again', async () => {
+  const f = await fixture()
+  const holder = instance(f)
+  await holder.accept('host', 'phone', alert(1))
+  await holder.accept('host', 'other-phone', dismissal(2, 9))
+  await holder.claim()
+  await holder.claim()
+  f.advance(DELIVERY_LEASE_MS)
+  const requests: string[] = []
+  const fcm = new FcmClient({
+    projectId: 'project',
+    now: f.clock,
+    accessToken: async () => 'access',
+    transport: async ({ body }) => {
+      requests.push(body)
+      return { status: 200, body: '{}' }
+    }
+  })
+  const device = { registrationId: 'phone', platform: 'android', token: 'token', dead: false }
+  const devices = { findById: async () => device } as unknown as PushDeviceRegistryStore
+  const other = instance(f)
+  await new DurablePushWorker(other, new PushDispatcher({ devices, fcm }), {
+    now: f.clock
+  }).runDue()
+  // The dismissal has nothing left to name, so only the alert goes out.
+  expect(requests).toHaveLength(1)
+  const { data } = JSON.parse(requests[0]!).message
+  expect(data).toMatchObject({
+    title: 'Orca',
+    message: GENERAL.body,
+    tag: collapseIdFor(alert(1), 'host')
+  })
+  expect(JSON.stringify(data)).not.toMatch(SECRET)
+  expect(await other.pendingCount('phone')).toBe(0)
+  expect(await other.pendingCount('other-phone')).toBe(0)
+})
+
+it('falls back to its own ID for a row sealed under another secret', async () => {
+  const f = await fixture()
+  await instance(f, f.db, undefined, new AlertIdKey('earlier secret')).accept(
+    'host',
+    'phone',
+    alert(1)
+  )
+  f.advance(TEXT_HOLDER_FIRST_MS)
+  expect((await instance(f).claim())?.notification).toMatchObject(GENERAL)
 })
 
 it('waits on shutdown for the alerts it holds', async () => {

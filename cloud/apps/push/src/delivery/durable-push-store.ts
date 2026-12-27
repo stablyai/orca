@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
-import { withoutText, type AlertTextMemory } from './alert-text-memory.js'
+import { AlertIdKey } from './alert-id-key.js'
+import type { AlertTextMemory } from './alert-text-memory.js'
+import { savedPayload } from './push-delivery-payload.js'
 import { acceptNotification } from './push-queue-accept.js'
 import { lockRegistration, reapExpiredHeads, seatHead } from './push-queue-heads.js'
 import { DELIVERY_LEASE_MS, PushQueueClaims, type QueuedPushDelivery } from './push-queue-claim.js'
@@ -30,9 +32,10 @@ export class DurablePushStore {
     // Claim, finish and prune traffic; accept() and renew() stay on the request-path database.
     private readonly background = database,
     // Without one, every alert goes out with the general text.
-    private readonly texts?: AlertTextMemory
+    private readonly texts?: AlertTextMemory,
+    private readonly ids = new AlertIdKey()
   ) {
-    this.queue = new PushQueueClaims(texts)
+    this.queue = new PushQueueClaims(ids, texts)
     this.repair = new PushQueueRepair(background)
     // Wait outside the background pool so competing claims leave room for lease completion.
     this.claims = limitPushDatabaseConcurrency(background, 3)
@@ -46,7 +49,8 @@ export class DurablePushStore {
   ): Promise<PushSendResult> {
     const now = this.now()
     const batchId = randomUUID()
-    const input = { batchId, host, registrationId, notification, hint, now, texts: this.texts }
+    const { ids, texts } = this
+    const input = { batchId, host, registrationId, notification, hint, now, ids, texts }
     try {
       return await this.database.transaction((tx) => acceptNotification(tx, input))
     } catch (error) {
@@ -126,7 +130,12 @@ export class DurablePushStore {
       } else {
         ;[result] = await tx.query(
           `UPDATE push_delivery_batches SET payload_json = ?, due_at = ?, lease_until = 0, lease_token = ? ${owned}`,
-          [JSON.stringify(withoutText(delivery.notification)), retryAt, holder, ...lease]
+          [
+            JSON.stringify(savedPayload(delivery.notification, delivery.collapseId, this.ids)),
+            retryAt,
+            holder,
+            ...lease
+          ]
         )
       }
       // A lost lease changed nothing, and the row's new owner looks after the mark.

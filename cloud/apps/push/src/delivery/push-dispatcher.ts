@@ -26,12 +26,17 @@ export class PushDispatcher {
     queued: QueuedPushDelivery,
     store: DurablePushStore
   ): Promise<(PushProviderOutcome & { recipient?: string }) | { status: 'covered' }> {
-    const delivery = buildPushDelivery(queued)
+    const { notification, collapseId } = queued
+    if (notification.kind === 'dismiss' && !notification.notificationId) {
+      // The phone finds what to clear by an ID that only the accepting instance had.
+      return { status: 'covered' }
+    }
+    const delivery = { ...buildPushDelivery(queued), collapseId }
     const device = await this.options.devices.findById(delivery.registrationId)
     if (!device || device.dead) {
       return { status: 'dead', reason: 'registration_unavailable' }
     }
-    const { receipt } = queued.notification
+    const { receipt } = notification
     if (
       receipt &&
       receipt !== 'request' &&

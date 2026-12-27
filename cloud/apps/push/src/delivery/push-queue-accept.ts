@@ -5,7 +5,10 @@ import type {
   CloudDatabase as PushDatabase,
   SqlRow
 } from '@orca-cloud/cloud-database/cloud-database'
-import { withoutText, type AlertTextMemory } from './alert-text-memory.js'
+import type { AlertIdKey } from './alert-id-key.js'
+import type { AlertTextMemory } from './alert-text-memory.js'
+import { collapseIdFor } from './push-delivery-message.js'
+import { savedPayload } from './push-delivery-payload.js'
 import { reconcileQueuedDismissal } from './push-queued-dismissal.js'
 import {
   PLACE_COLUMNS,
@@ -24,6 +27,7 @@ type Queued = {
   notification: PushNotification
   hint?: string
   now: number
+  ids: AlertIdKey
   texts?: AlertTextMemory | undefined
 }
 
@@ -34,11 +38,13 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
   const kind = notification.kind ?? 'alert'
   const identity = [host, kind, notification.notificationEpoch, notification.notificationSeq]
   const recipientEventId = sha256(identity)
-  // Not the ID the previous revision uses: it hashes the text too, and would refuse this event's next
-  // phone over the different fingerprint. Recipients keep the shared ID, so no phone is alerted twice.
-  const eventId = sha256(['without-text', ...identity])
-  const { sound: _sound, kind: _kind, title: _title, body: _body, ...content } = notification
-  const fingerprint = sha256({ kind, ...content })
+  // Not the ID earlier revisions use: they hash the text or the IDs too, and would refuse this event's
+  // next phone over the different fingerprint. Recipients keep the shared ID, so no phone is alerted
+  // twice.
+  const eventId = sha256(['without-ids', ...identity])
+  const earlierIds = [recipientEventId, sha256(['without-text', ...identity])] as const
+  const { source, agentState, expiresAt: requestedExpiry } = notification
+  const fingerprint = sha256([...identity, source, agentState, requestedExpiry])
   await tx.lockQuotaScope(`push-events:${host}`)
   const newExpiry = Math.min(
     notification.expiresAt ?? Infinity,
@@ -48,11 +54,13 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
     kind,
     eventId,
     recipientEventId,
+    earlierIds,
     fingerprint,
     newExpiry
   })
-  const isNew = saved?.fingerprint == null
-  if (!isNew && saved.fingerprint !== fingerprint) {
+  // Saved by an earlier revision, it has no fingerprint to compare, but it is counted already.
+  const isNew = saved?.expires_at == null
+  if (saved?.fingerprint != null && saved.fingerprint !== fingerprint) {
     return { registrationId, status: 'error' }
   }
   const expiresAt = isNew ? newExpiry : Number(saved.expires_at)
@@ -80,7 +88,8 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
     }
   }
 
-  const place = await placeUnlessDismissed(tx, input)
+  const collapseId = collapseIdFor(notification, host)
+  const place = await placeUnlessDismissed(tx, input, collapseId)
   if (place === 'dismissed') {
     if (event) {
       await tx.query(INSERT_EVENT, event)
@@ -90,13 +99,14 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
   const receipt =
     kind === 'alert' && notification.source === 'agent-task-complete' ? hint : undefined
   const receiptId = receipt === 'request' ? batchId : null
-  const stored = withoutText(notification)
   const batch = [
     batchId,
     host,
     registrationId,
     kind,
-    JSON.stringify(receipt ? { ...stored, receipt } : stored),
+    JSON.stringify(
+      savedPayload({ ...notification, ...(receipt && { receipt }) }, collapseId, input.ids)
+    ),
     now,
     expiresAt,
     input.texts?.hold(batchId, notification, expiresAt, now) ?? null,
@@ -135,6 +145,7 @@ async function readEvent(
     kind: string
     eventId: string
     recipientEventId: string
+    earlierIds: readonly [string, string]
     fingerprint: string
     newExpiry: number
   }
@@ -146,25 +157,27 @@ async function readEvent(
   const [row] = await tx.query(
     `WITH saved AS MATERIALIZED (
       SELECT (SELECT fingerprint FROM push_events WHERE event_id = ?) AS fingerprint,
-        (SELECT expires_at FROM push_events WHERE event_id = ?) AS expires_at,
+        (SELECT MAX(expires_at) FROM push_events WHERE event_id IN (?, ?, ?)) AS expires_at,
         (SELECT COUNT(*) FROM push_events WHERE host_fingerprint = ? AND kind = ? AND created_at > ?) AS total
     )
     SELECT saved.fingerprint, saved.expires_at, saved.total,
       received.event_id IS NOT NULL AS received, received.receipt_id,
       CASE WHEN received.event_id IS NULL AND COALESCE(saved.expires_at, ?) > ?
-        AND ((saved.fingerprint IS NULL AND saved.total < ?) OR saved.fingerprint = ?)
+        AND (saved.expires_at IS NOT NULL OR saved.total < ?) AND COALESCE(saved.fingerprint, ?) = ?
         THEN ${lock} END AS locked
     FROM saved
     LEFT JOIN push_event_recipients received ON received.event_id = ? AND received.registration_id = ?`,
     [
       event.eventId,
       event.eventId,
+      ...event.earlierIds,
       host,
       event.kind,
       now - PUSH_LIMITS.eventQuotaWindowMs,
       event.newExpiry,
       now,
       PUSH_LIMITS.hostEventsPerWindow,
+      event.fingerprint,
       event.fingerprint,
       registrationId,
       event.recipientEventId,
@@ -176,10 +189,11 @@ async function readEvent(
 
 async function placeUnlessDismissed(
   tx: PushDatabase,
-  { host, registrationId, notification, now }: Queued
+  { host, registrationId, notification, now, ids }: Queued,
+  collapseId: string
 ): Promise<QueuePlace | 'dismissed'> {
   if (notification.kind === 'dismiss') {
-    await reconcileQueuedDismissal(tx, host, registrationId, notification, now)
+    await reconcileQueuedDismissal(tx, { host, registrationId, notification, now, ids }, collapseId)
     return await placeForNewRow(tx, registrationId, now)
   }
   const [row] = await tx.query(
@@ -189,7 +203,7 @@ async function placeUnlessDismissed(
       ...placeParams(registrationId, now),
       host,
       notification.notificationEpoch,
-      notification.notificationId ?? null
+      ids.lookupId(collapseId)
     ]
   )
   return Number(row?.dismissed_seq ?? -1) >= notification.notificationSeq

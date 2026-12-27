@@ -1,11 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import type { PushNotification } from '@orca-cloud/push-contract/send-messages'
 import type {
   CloudDatabase as PushDatabase,
   SqlRow
 } from '@orca-cloud/cloud-database/cloud-database'
+import type { AlertIdKey } from './alert-id-key.js'
 import { otherTextHolder, TEXT_HOLDER_FIRST_MS, type AlertTextMemory } from './alert-text-memory.js'
-import { parsePushDeliveryPayload } from './push-delivery-payload.js'
+import {
+  parsePushDeliveryPayload,
+  savedCollapseId,
+  type PushDeliveryPayload
+} from './push-delivery-payload.js'
 import { isDismissedAlert } from './push-queued-dismissal.js'
 import { DELIVERY_TTL_MS, registrationLockKey, seatHead } from './push-queue-heads.js'
 import { WORKER_DRAINS } from './push-worker-concurrency.js'
@@ -21,7 +25,8 @@ export type QueuedPushDelivery = {
   id: string
   registrationId: string
   hostFingerprint: string
-  notification: PushNotification & { receipt?: string }
+  notification: PushDeliveryPayload
+  collapseId: string
   expiresAt: number
   lease: string
   attempts: number
@@ -55,7 +60,10 @@ export class PushQueueClaims {
   private floor = 0
   private sweptAt = Number.NEGATIVE_INFINITY
 
-  constructor(private readonly texts?: AlertTextMemory) {}
+  constructor(
+    private readonly ids: AlertIdKey,
+    private readonly texts?: AlertTextMemory
+  ) {}
 
   async claim(tx: PushDatabase, now: number): Promise<QueuedPushDelivery | null> {
     const sweep = Math.abs(now - this.sweptAt) >= SWEEP_INTERVAL_MS
@@ -125,15 +133,18 @@ export class PushQueueClaims {
     row: SqlRow,
     now: number
   ): Promise<QueuedPushDelivery | null> {
+    const id = String(row.batch_id)
     const notification = parsePushDeliveryPayload(String(row.payload_json))
     const registrationId = String(row.registration_id)
-    if (await isDismissedAlert(tx, String(row.host_fingerprint), notification)) {
+    const host = String(row.host_fingerprint)
+    const collapseId = savedCollapseId(notification, host, this.ids)
+    if (await isDismissedAlert(tx, host, notification, this.ids.lookupId(collapseId))) {
       // Not a row the previous revision has just sent: that one holds the alert's receipt.
       await tx.query(
         "DELETE FROM push_delivery_batches WHERE batch_id = ? AND state = 'pending' AND lease_until <= ?",
         [row.batch_id, now]
       )
-      this.texts?.forget(String(row.batch_id))
+      this.texts?.forget(id)
       await seatHead(tx, registrationId, now)
       return null
     }
@@ -158,11 +169,16 @@ export class PushQueueClaims {
         [registrationId, lateHolder]
       )
     }
+    if (!notification.sealedId) {
+      // An earlier revision's row still has everything, and a retry would save it without.
+      this.texts?.hold(id, notification, Number(row.expires_at), now)
+    }
     return {
-      id: String(row.batch_id),
+      id,
       registrationId,
-      hostFingerprint: String(row.host_fingerprint),
-      notification: this.texts?.take(String(row.batch_id), notification) ?? notification,
+      hostFingerprint: host,
+      notification: this.texts?.take(id, notification) ?? notification,
+      collapseId,
       expiresAt: Number(row.expires_at),
       lease,
       attempts: Number(row.attempts) + 1,
