@@ -195,11 +195,14 @@ export function markdownToTelegramHtml(markdown: string, inQuote = false): strin
         bodyLines.push(lines[j] ?? '')
         j += 1
       }
-      // Why: cards are built per body row, so a header-only table would render as nothing.
+      // Why: cards are built from filled body cells, so a table without any keeps its own lines.
       blocks.push(
-        bodyLines.length > 0
-          ? formatTableAsCards(line, bodyLines)
-          : `${formatInlineMarkdown(line)}\n${escapeTelegramHtml(delimiterLine)}`
+        formatTableAsCards(line, bodyLines) ||
+          [
+            formatInlineMarkdown(line),
+            escapeTelegramHtml(delimiterLine),
+            ...bodyLines.map(formatInlineMarkdown)
+          ].join('\n')
       )
       i = j
       continue
