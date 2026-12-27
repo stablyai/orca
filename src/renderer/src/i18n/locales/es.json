@@ -3130,7 +3130,7 @@
               "3de6371df3": "No se pudo generar el comando de inicio del agente.",
               "67e103dd60": "Se creó el espacio de trabajo, pero no se pudo activar.",
               "19c7683acf": "El agente seleccionado no está disponible. Revisa los ajustes del agente del espacio de trabajo y vuelve a intentarlo.",
-              "8bc45efdbc": "No se pudo leer la solicitud de incorporación. Comprueba que puedes abrirla y vuelve a intentarlo.",
+              "8bc45efdbc": "No se pudo leer el pull request. Comprueba que puedes abrirlo y vuelve a intentarlo.",
               "agent": {
                 "ceeeb509b5": "El agente tardó demasiado en iniciar. El espacio de trabajo está listo: pega {{value0}} cuando el agente esté inactivo."
               }
@@ -4239,9 +4239,9 @@
         "d9fa90b625": "No se pudo cargar el diff.",
         "4aecf121e7": "Cerrar",
         "8812225174": "Reabrir",
-        "09d67a0f9b": "No se pudo cerrar la PR",
-        "88809e79db": "No se pudo reabrir la PR",
-        "00f55cc17b": "El acceso al repositorio no está disponible para esta PR.",
+        "09d67a0f9b": "No se pudo cerrar el pull request",
+        "88809e79db": "No se pudo reabrir el pull request",
+        "00f55cc17b": "El acceso al repositorio no está disponible para este pull request.",
         "reactionCount_one": "{{count}} reacción de {{reaction}}",
         "reactionCount_other": "{{count}} reacciones de {{reaction}}",
         "reactionCount_many": "{{count}} reacciones de {{reaction}}",
@@ -14945,14 +14945,14 @@
           },
           "integration": {
             "card": {
-              "description": "Solicitudes de extracción y estados de compilación para Bitbucket Cloud.",
+              "description": "Pull requests y estados de compilación para Bitbucket Cloud.",
               "edit": "Editar credenciales",
               "connect": "Conectar",
               "accountUnknown": "Nube de Bitbucket",
               "authModeToken": "token de acceso",
               "authModeBasic": "Token de correo electrónico y API",
               "disconnect": "Desconectar Bitbucket",
-              "storedAuthFailed": "La credencial de Bitbucket guardada no se pudo autenticar. Edítelo o verifique que el token todavía tenga acceso a la solicitud de extracción.",
+              "storedAuthFailed": "La credencial de Bitbucket guardada no se pudo autenticar. Edítala o comprueba que el token todavía tenga acceso a los pull requests.",
               "disconnectFailed": "No se pudo eliminar la credencial de Bitbucket guardada.",
               "statusLoadFailed": "No se pudo verificar si hay una credencial de Bitbucket guardada.",
               "replaceCredentials": "Gestionar credenciales",
@@ -16595,7 +16595,7 @@
             "d37e68f61d": "Preparando la rama para revisión…",
             "8d8f5c6c94": "Generando mensaje de commit…",
             "fda060d6ce": "Revisa el mensaje de commit y vuelve a intentar Crear PR.",
-            "b75cb1fd0c": "Confirmando cambios…",
+            "b75cb1fd0c": "Haciendo commit de los cambios…",
             "995c5e67ec": "La configuración de revisión necesita atención.",
             "d7492cafce": "No se pudo actualizar el control de código fuente. Vuelve a intentar Crear PR.",
             "473f18758e": "Configuración de Source Control AI",
@@ -16702,7 +16702,7 @@
             "continueRebaseUnconfirmed": "No se pudo confirmar el resultado. El control de código fuente se actualizó para mostrar el estado actual.",
             "noRebaseInProgress": "No hay ningún rebase en curso",
             "rebaseStopMovedOn": "El rebase ya avanzó. Revisa el panel e inténtalo de nuevo.",
-            "rebaseEmptyStep": "No hay nada que confirmar en este paso. Aborta el rebase o termínalo en una terminal.",
+            "rebaseEmptyStep": "En este paso no hay cambios que incluir en el commit. Aborta el rebase o termínalo en una terminal.",
             "rebaseStepUnreadableShort": "Comprobación fallida",
             "rebaseRetryInspect": "Reintentar",
             "rebaseRetryInspectLabel": "Volver a comprobar el paso del rebase",
@@ -17046,8 +17046,8 @@
                   "body": "Selecciona una rama antes de crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "dirty": {
-                  "title": "Primero confirma los cambios",
-                  "body": "Confirma o guarda tus cambios antes de crear una solicitud de revisión ({{reviewLabel}})."
+                  "title": "Hacer commit de los cambios primero",
+                  "body": "Haz commit de tus cambios o guárdalos en el stash antes de crear una solicitud de revisión ({{reviewLabel}})."
                 },
                 "default_branch": {
                   "title": "En la rama por defecto",
@@ -19009,7 +19009,7 @@
       },
       "editor": {
         "ChangesModeView": {
-          "ef25ae2d09": "No hay cambios no confirmados.",
+          "ef25ae2d09": "No hay cambios sin confirmar.",
           "052c184f24": "El diff de texto no está disponible para este archivo.",
           "7dffb0f563": "Archivo binario",
           "54e0035b15": "Cargando diff…"
@@ -19171,7 +19171,7 @@
         "EditorViewToggle": {
           "b3410cd5e0": "Notebook",
           "e408aa9cd5": "Tabla",
-          "167f45888c": "Cambios no confirmados",
+          "167f45888c": "Cambios sin confirmar",
           "4837f3f578": "Cambios",
           "ac3bb87913": "Editar",
           "0d193dc03c": "Vista previa",
@@ -23836,7 +23836,7 @@
         "ompInit": "Generar AGENTS.md para el código base actual",
         "opencodeInit": "Crear o actualizar AGENTS.md",
         "opencodeInitGuided": "Configuración guiada de AGENTS.md",
-        "opencodeReview": "Revisar los cambios [commit|branch|pr]; por defecto, los no confirmados",
+        "opencodeReview": "Revisar los cambios [commit|branch|pr]; por defecto, los cambios sin confirmar",
         "opencodeCompact": "Compactar la sesión"
       },
       "builtinSkillDescriptions": {
@@ -24141,12 +24141,12 @@
         "hidden": "Orca ya no mostrará líneas de resultado de CI"
       },
       "openedPullRequests": {
-        "one": "Solicitud de extracción creada: {{name}}",
-        "hide": "No mostrar solicitudes de extracción creadas",
-        "hidden": "Orca ya no mostrará las solicitudes de extracción creadas",
-        "many_one": "{{count}} solicitud de extracción creada",
-        "many_other": "{{count}} solicitudes de extracción creadas",
-        "many_many": "{{count}} solicitudes de extracción creadas"
+        "one": "Pull request creado: {{name}}",
+        "hide": "No mostrar los pull requests creados",
+        "hidden": "Orca ya no mostrará los pull requests creados",
+        "many_one": "{{count}} pull request creado",
+        "many_other": "{{count}} pull requests creados",
+        "many_many": "{{count}} pull requests creados"
       },
       "splitRight": "Dividir a la derecha",
       "splitDown": "Dividir hacia abajo",
@@ -25269,9 +25269,9 @@
         "idleStopSearchTimeout": "tiempo de espera",
         "idleStopSearchKeepAlive": "mantener activo",
         "idleStopNever": "Nunca",
-        "openedPullRequestsTitle": "Solicitudes de extracción creadas",
+        "openedPullRequestsTitle": "Pull requests creados",
         "openedPullRequestsCopy": "Lista los pull requests abiertos en cada turno con títulos y número de líneas.",
-        "openedPullRequestsSearchCard": "tarjeta de solicitud de extracción",
+        "openedPullRequestsSearchCard": "tarjeta de pull request, solicitud de extracción",
         "turnActivityTitle": "Actividad de turnos",
         "turnDiffsTitle": "Cambios de archivos por turno",
         "turnDiffsCopy": "Lista los archivos modificados y el número de líneas bajo cada respuesta.",
@@ -25899,7 +25899,7 @@
           "dialog": {
             "createToken": "Crear uno",
             "environmentManagedLine": "Definido por variables de entorno ORCA_BITBUCKET_*. Quítalas para guardar uno aquí.",
-            "accessTokenNeeds": "Necesita acceso de lectura a las pull requests.",
+            "accessTokenNeeds": "Necesita acceso de lectura a los pull requests.",
             "atlassianEmail": "Correo de Atlassian",
             "requiredScopes": "Ámbitos necesarios",
             "apiBaseUrl": "URL base de la API",
@@ -28988,8 +28988,8 @@
   },
   "checksPanel": {
     "unlinked": {
-      "title": "Pull request desvinculada",
-      "description": "La PR #{{number}} está oculta para este espacio de trabajo. Vuelve a vincularla para restaurar las verificaciones y los detalles de revisión.",
+      "title": "Pull request desvinculado",
+      "description": "El PR #{{number}} está oculto para este espacio de trabajo. Vuelve a vincularlo para restaurar las comprobaciones y los detalles de la revisión.",
       "relink": "Vincular PR #{{number}}"
     },
     "commentsUnavailable": "No se pudieron cargar los comentarios.",
@@ -29149,7 +29149,7 @@
         "emptyJiraSummary": "{{label}} devolvió un resumen vacío.",
         "emptyJiraSummaryWithDetail": "{{label}} devolvió un resumen vacío. Salida de la CLI: {{detail}}",
         "commitMessageUnparseable": "No se pudo analizar el mensaje de commit generado.",
-        "pullRequestDetailsUnparseable": "No se pudieron analizar los detalles generados de la pull request.",
+        "pullRequestDetailsUnparseable": "No se pudieron analizar los detalles generados del pull request.",
         "jiraSummaryEmptyAfterSanitization": "El resumen generado quedó vacío tras la limpieza.",
         "jiraDescriptionRequired": "La descripción es obligatoria.",
         "jiraAccountDisconnected": "Vuelve a conectar la cuenta de Jira seleccionada en este host.",
@@ -29324,9 +29324,9 @@
       "statusFailed": "Orca no pudo leer los cambios de esta copia de trabajo. Actualiza Control de código fuente antes de cambiar.",
       "statusUnknown": "Lee los cambios de esta copia de trabajo antes de cambiar.",
       "conflict": "Termina o cancela el {{operation}} antes de cambiar de rama.",
-      "dirty_one": "Confirma o descarta {{count}} archivo modificado antes de cambiar de rama.",
-      "dirty_other": "Confirma o descarta {{count}} archivos modificados antes de cambiar de rama.",
-      "dirty_many": "Confirma o descarta {{count}} archivos modificados antes de cambiar de rama.",
+      "dirty_one": "Haz commit de {{count}} archivo modificado o descártalo antes de cambiar de rama.",
+      "dirty_other": "Haz commit de {{count}} archivos modificados o descártalos antes de cambiar de rama.",
+      "dirty_many": "Haz commit de {{count}} archivos modificados o descártalos antes de cambiar de rama.",
       "agentWorking": "Espera a que termine el agente.",
       "listFailed": "Orca no pudo listar las ramas locales. Vuelve a abrir el selector.",
       "discoveryFailed": "Orca no encontró ramas remotas. Aún puedes cambiar a ramas locales o crear una rama.",
@@ -31785,10 +31785,10 @@
       "fetchFailed": "No se pudo obtener {{ref}}: {{detail}}",
       "remoteRefMissing": "La referencia remota {{ref}} no existe tras el fetch.",
       "github": {
-        "prNotFound": "No se encontró la PR #{{number}}.",
-        "prHeadBranchMissing": "La PR #{{number}} no tiene rama head.",
-        "forkHeadUnresolved": "No se pudo resolver el head de la PR #{{number}} de un fork tras el fetch.",
-        "headShaEmpty": "SHA vacío al resolver el head de la PR #{{number}}."
+        "prNotFound": "No se encontró el PR #{{number}}.",
+        "prHeadBranchMissing": "El PR #{{number}} no tiene rama head.",
+        "forkHeadUnresolved": "No se pudo resolver el head del PR #{{number}} de un fork tras el fetch.",
+        "headShaEmpty": "SHA vacío al resolver el head del PR #{{number}}."
       },
       "gitlab": {
         "projectNotFound": "No se encontró ningún proyecto de GitLab para este repositorio.",
@@ -32242,7 +32242,7 @@
     "actionUnavailable": "Este espacio de trabajo ya no está disponible para la acción. Vuelve a abrir el gráfico de Git e inténtalo de nuevo.",
     "ownerChanged": "El host del espacio de trabajo cambió. Vuelve a abrir el gráfico de Git e inténtalo de nuevo.",
     "showAllBranches": "Mostrar todas las ramas",
-    "actionDirty": "Confirma o guarda tus cambios en el stash y vuelve a intentarlo.",
+    "actionDirty": "Haz commit de tus cambios o guárdalos en el stash y vuelve a intentarlo.",
     "actionFailed": "Git no creó un commit. Revisa la copia de trabajo y vuelve a intentarlo.",
     "operationInProgress": "Finaliza o aborta la operación {{operation}} en curso antes de volver a intentarlo.",
     "checkoutBranch": "Cambiar a la rama",
@@ -33690,7 +33690,7 @@
         "waitExpired": "La espera {{name}} caducó sin activarse",
         "waitCancelled": "La espera {{name}} se canceló",
         "openChat": "Abrir chat",
-        "onPr": "en la PR #{{number}}",
+        "onPr": "en el PR #{{number}}",
         "startedAfterActor": "inició:",
         "reassignedFrom": "reasignó esto de {{from}} a",
         "reassignedTo": "reasignó esto a"
@@ -33802,7 +33802,7 @@
         "serverPr": "Aún no se muestra el PR del trabajo en el servidor",
         "automation": "Automatización",
         "automationOn": "Activará el agente para este elemento",
-        "watchingPr": "Vigilando la PR #{{number}}",
+        "watchingPr": "Vigilando el PR #{{number}}",
         "fileOpenFailed": "No se pudo abrir {{file}}"
       },
       "menu": {
