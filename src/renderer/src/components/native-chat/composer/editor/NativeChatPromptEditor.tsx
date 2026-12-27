@@ -173,16 +173,12 @@ function NativePromptEditor({
       },
       // Where the user put the caret, for Add to chat: a click (even on the restored caret) or a key in the editor.
       handleDOMEvents: {
-        mousedown: () => {
-          selection.markPlacedByUser()
-          return false
-        },
+        mousedown: () => selection.markPlacedByUser(),
         keydown: (_view, event) => {
           // Leaving the box or holding a modifier moves no caret.
           if (!['Tab', 'Escape', 'Shift', 'Meta', 'Control', 'Alt'].includes(event.key)) {
             selection.markPlacedByUser()
           }
-          return false
         }
       },
       // Clipboard input is read as plain text, as a draft is: a bot's token in it becomes its pill.
