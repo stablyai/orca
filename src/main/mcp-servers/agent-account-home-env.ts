@@ -3,7 +3,7 @@
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { acpLaunchSpecFor } from '../agent-acp/acp-launch-registry'
 import { claudeConfigDirEnvPatch } from '../claude/structured/launch/claude-config-dir-pin'
 

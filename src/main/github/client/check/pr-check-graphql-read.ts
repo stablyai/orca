@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { extractExecError } from '../../../git/command-runner/process-capture/exec-error'
 import { codeHostReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
@@ -7,7 +7,7 @@ import {
   githubHostExecOptions,
   githubRepositoryWebHost
 } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { parseGitHubRestResponse } from '../../api/github-rest-response'
 import { noteRepositoryRateLimitResponse, noteRepositoryRateLimitSpend } from '../../api/rate-limit'
 import type { GhExecOptions } from '../github-exec-scope'

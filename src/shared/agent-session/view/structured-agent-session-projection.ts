@@ -13,7 +13,7 @@ import {
 import {
   AGENT_STATUS_MAX_FIELD_LENGTH,
   normalizeOptionalField,
-  normalizePromptField,
+  normalizeStatusPromptField,
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
 } from '../../agent-status/contracts/agent-status-field-normalization'
 import {
@@ -297,7 +297,7 @@ export function projectStructuredAgentSessionStatusState(
     summary: {
       status,
       ...(commandOnly ? { commandOnly: true as const } : {}),
-      latestPrompt: normalizePromptField(latestPrompt),
+      latestPrompt: normalizeStatusPromptField(latestPrompt),
       ...(botLatestRequest !== undefined ? { botLatestRequest } : {}),
       ...(toolName ? { toolName } : {}),
       ...(toolInput ? { toolInput } : {}),

@@ -4,6 +4,7 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import ts from 'typescript-api'
 
+import { countPerFileCached } from '../../clone-result-cache/cached-file-counts.mjs'
 import {
   diffCounts,
   formatCountBaseline,
@@ -454,20 +455,24 @@ export function countLayoutWrites(sourceText, ratchet, fileName = 'file.tsx') {
 }
 
 export function collectCurrentCounts(ratchet, root = process.cwd()) {
-  const counts = new Map()
   const needles = [...ratchet.writerNames, ...ratchet.assignedFields]
-  for (const [rel, text] of readTrackedSourcesMatching(
+  const sources = readTrackedSourcesMatching(
     root,
     [ratchet.scanRoot],
     needles,
     (file) => isScannedPath(file) && !ratchet.allowed(file)
-  )) {
-    const found = countLayoutWrites(text, ratchet, rel)
-    if (found > 0) {
-      counts.set(rel, found)
-    }
-  }
-  return counts
+  )
+  return countPerFileCached(
+    root,
+    {
+      name: 'layout-writer-counts',
+      entry: import.meta.filename,
+      packages: ['typescript-api'],
+      rule: ratchet.id
+    },
+    sources,
+    (text, file) => countLayoutWrites(text, ratchet, file)
+  )
 }
 
 const ADVICE =

@@ -3,12 +3,12 @@ import type Database from '../../../sqlite/sync-database'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { journalDomainItemWire } from '../items/journal-domain-item-wire'
 import { journalDomainOutlineSource } from '../outline/journal-domain-outline-source'
 import { runJournalTransaction } from '../database/journal-database'
 import { JOURNAL_TEXT_TAIL_WRITES } from './journal-text-tail-writes'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 
 type Prefix = readonly [sessionId: string, epoch: string]
 type TailText = AgentJournalMessageItem & { blocks: [{ type: 'text'; text: string }] }

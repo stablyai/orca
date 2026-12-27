@@ -1,10 +1,10 @@
 import { open } from 'node:fs/promises'
-import type { CrashReportRecord } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportRecord } from '#shared/crash-reporting/crash-reporting'
 import {
   isWindowsRendererKill,
   MAIN_PROCESS_SURVIVAL_MS
 } from '../process-exits/process-gone-classification'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const TRACE_BYTES = 512 * 1024
 

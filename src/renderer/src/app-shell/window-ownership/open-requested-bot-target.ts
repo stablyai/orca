@@ -1,5 +1,5 @@
 import { openReviewedBotChat } from '@/components/bots/chats/bot-session-open'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
 import { openBotHome, readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { useAppStore } from '@/store/index'
@@ -45,13 +45,13 @@ export async function openRequestedBotTarget(
   if (host !== LOCAL_EXECUTION_HOST_ID && !state.getKnownWorktreeById(home, host)) {
     await fetchBotHomeFolders(bot).catch(() => {})
   }
-  const reveal =
-    target.kind === 'item'
-      ? () => openBotItem(bot, target.uid)
-      : (await import('@/components/bots/needs-you/BotHoverNeedsYou')).revealBotHome
+  const needsYou =
+    target.kind === 'needsYou' ? await import('@/components/bots/needs-you/BotHoverNeedsYou') : null
   if (signal?.aborted || !runFromOwnerRouting(() => openBotHome(bot))) {
     return false
   }
-  runFromOwnerRouting(reveal)
+  runFromOwnerRouting(() =>
+    target.kind === 'item' ? openBotItem(bot, target.uid) : needsYou?.revealBotHome(bot)
+  )
   return true
 }

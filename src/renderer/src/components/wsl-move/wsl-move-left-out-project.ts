@@ -8,6 +8,14 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { startStoppedWslHostForUserAct } from '@/runtime/hosts/wsl/wsl-host-user-start'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
+import type { ConfirmedUnsavedDiscards } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
+import { saveOpenDraftsNow } from '@/lib/workspace/persistence/open-draft-save'
+import {
+  textsOfRemovedWorkspaces,
+  withoutRecoveredStrandedDrafts
+} from '@/lib/workspace/persistence/stranded-editor-drafts'
+import type { ConfirmedDraft } from '#shared/workspace-session/confirmed-drafts'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { deleteFolderWorkspaceUnlessUnsaved } from '@/components/sidebar/workspace-actions/deletion/folder-workspace-delete'
 import {
   getRepoExecutionHostId,
@@ -17,6 +25,7 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { findWslHostForDistro, localRepo, wslMoveRowIsHere } from './wsl-move-scope-rows'
@@ -96,23 +105,65 @@ export function openWslMoveLeftOutRemoval(repoId: string, name: string, distro: 
   })
 }
 
+/** The open files' confirmed texts and the kept edits: every text the dialog names. */
+function confirmedDraftsOf(
+  state: Pick<AppState, 'openFiles'>,
+  confirmed: ConfirmedUnsavedDiscards,
+  keptEdits: readonly PersistedOpenFile[]
+): ConfirmedDraft[] {
+  return [
+    ...state.openFiles.flatMap(({ id, filePath }) => {
+      const text = confirmed.get(id)
+      return text === undefined ? [] : [{ filePath, text }]
+    }),
+    ...keptEdits.flatMap(({ filePath, dirtyDraftContent: text }) =>
+      text === undefined ? [] : [{ filePath, text }]
+    )
+  ]
+}
+
 /** Removes only Orca's row: the group's Archive script could change files, so it never runs here. */
 export async function removeWslMoveLeftOutFolder(
   folderWorkspaceId: string,
-  name: string
+  name: string,
+  confirmedDiscards?: ConfirmedUnsavedDiscards
 ): Promise<void> {
+  const state = useAppStore.getState()
+  const key = folderWorkspaceKey(folderWorkspaceId)
+  const keptEdits = confirmedDiscards
+    ? textsOfRemovedWorkspaces(state.strandedEditorDrafts, (owner) => owner === key)
+    : []
+  const confirmedDrafts = confirmedDiscards
+    ? confirmedDraftsOf(state, confirmedDiscards, keptEdits)
+    : []
   await deleteFolderWorkspaceUnlessUnsaved(
     useAppStore.getState,
     folderWorkspaceId,
     LOCAL_EXECUTION_HOST_ID,
     {
+      confirmedDiscards,
       remove: async () => {
         try {
+          if (confirmedDrafts.length > 0) {
+            // Main compares with its saved texts; one that stays older only makes it refuse.
+            await saveOpenDraftsNow().catch(() => {})
+          }
           const reply = await window.api.folderWorkspaces.delete({
             folderWorkspaceId,
-            runHooks: false
+            runHooks: false,
+            ...(confirmedDrafts.length > 0 ? { confirmedDrafts } : {})
           })
-          return typeof reply === 'boolean' ? reply : reply.deleted
+          const deleted = typeof reply === 'boolean' ? reply : reply.deleted
+          if (deleted && keptEdits.length > 0) {
+            // Before the row goes, or recovery would open them in another workspace.
+            useAppStore.setState((s) => ({
+              strandedEditorDrafts: withoutRecoveredStrandedDrafts(
+                s.strandedEditorDrafts,
+                new Set(keptEdits)
+              )
+            }))
+          }
+          return deleted
         } catch (error) {
           toast.error(
             translate('wslMove.leftOut.removeFailed', 'Couldn’t remove {{name}} from Orca', {

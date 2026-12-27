@@ -7,6 +7,7 @@ import {
   seedWslMappedDriveAnswers
 } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 import { lastKnownWslMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { telemetryEventSampleRate } from './event-sampling'
 import type { WslUsageStore } from './wsl-usage-projects'
 import {
   countWindowsDriveReposWithWslWorktrees,
@@ -70,6 +71,25 @@ it('sends every bridge count under its own name, repos and folder workspaces ali
     bridge_projects_distro_worktrees: '1',
     bridge_projects_missing_drive: '6-20'
   })
+})
+
+// Sampled, the last users on the bridge could read as none, and it would be deleted under them.
+it('always sends the snapshot of an install the bridge or WSL 1 still serves', async () => {
+  const none = await snapshotOf(storeOf(['C:\\plain']))
+  const rate = (props: object) =>
+    telemetryEventSampleRate('wsl_usage_snapshot', { ...props }, 0, () => undefined)
+  expect([none, {}].map(rate)).toEqual([0.1, 0.1])
+  for (const key of [
+    'bridge_projects',
+    'bridge_projects_unknown_drive',
+    'bridge_projects_missing_drive',
+    'bridge_projects_windows_drive',
+    'bridge_projects_distro_worktrees',
+    'projects_wsl_windows_drive',
+    'distros_wsl1'
+  ]) {
+    expect(rate({ ...none, [key]: '1' }), key).toBe(1)
+  }
 })
 
 it('sends the distros not proven free of a retired sign-in, and those with one, apart', async () => {

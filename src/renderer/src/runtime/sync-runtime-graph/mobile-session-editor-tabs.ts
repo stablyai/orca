@@ -67,6 +67,7 @@ export function buildMobileFileTab(
     mode: file.mode === 'diff' ? 'diff' : 'edit',
     ...(diffSource ? { diffSource } : {}),
     ...(diffSource === 'staged' && file.branchOldPath ? { oldPath: file.branchOldPath } : {}),
+    ...(diffSource === 'staged' && file.stagedInSubmodule ? { stagedInSubmodule: true } : {}),
     isDirty: file.isDirty,
     color: unifiedTab?.color ?? null,
     isPinned: unifiedTab?.isPinned === true,
