@@ -1,5 +1,5 @@
 import { VirtualizedList } from '@/components/ui/virtualized-list'
-import type { ArtifactListItem, ArtifactLocalSources } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem, ArtifactLocalSources } from '#shared/artifacts/artifacts'
 import { ArtifactListRow } from './ArtifactListRow'
 import { ARTIFACTS_TABLE_ROW_HEIGHT_PX } from './artifacts-table-layout'
 

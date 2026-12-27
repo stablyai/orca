@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { ArtifactListItem, ArtifactLocalSources } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem, ArtifactLocalSources } from '#shared/artifacts/artifacts'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { clampArtifactListSearchQuery, filterArtifactsBySearchQuery } from './artifact-list-search'
