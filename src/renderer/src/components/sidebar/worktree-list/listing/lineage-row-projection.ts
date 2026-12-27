@@ -8,7 +8,7 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
-import { isProjectSectionGroupKey } from '../../../../../../shared/sidebar-list/sections/group-keys'
+import { isProjectSectionGroupKey } from '#shared/sidebar-list/sections/group-keys'
 import {
   getFolderWorkspaceRowGeometry,
   getProjectWorktreeLeadingIndent,
@@ -69,10 +69,10 @@ export function buildLineageRowProjection(
   // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
   { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
 ) {
-  const statusLane = newCardStyle && !v2 && showStatus
-  const projectWorktreeIndent = v2
-    ? 0
-    : getProjectWorktreeLeadingIndent({ newCardStyle, showStatus })
+  // Minimal cards draw their status after the title.
+  const leadingStatus = showStatus && !v2
+  const statusLane = newCardStyle && leadingStatus
+  const projectWorktreeIndent = getProjectWorktreeLeadingIndent({ newCardStyle, leadingStatus })
   const rowGap = compactLine ? 0 : 6
   const frames: LineageRowFrame[] = []
   const stack: number[] = []

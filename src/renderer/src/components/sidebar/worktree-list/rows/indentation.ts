@@ -68,9 +68,9 @@ export function getWorktreeCardContentIndent(args: {
 /** Nests a project's worktrees so their leading status icon (or title, without one) starts at the project name. */
 export function getProjectWorktreeLeadingIndent(args: {
   newCardStyle: boolean
-  showStatus: boolean
+  leadingStatus: boolean
 }): number {
-  if (!args.showStatus) {
+  if (!args.leadingStatus) {
     return STATUS_LESS_TITLE_TO_PROJECT_NAME
   }
   return args.newCardStyle ? NEW_CARD_STATUS_ICON_TO_TITLE : LEGACY_STATUS_ICON_TO_TITLE
