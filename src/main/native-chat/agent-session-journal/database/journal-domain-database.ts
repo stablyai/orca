@@ -7,10 +7,11 @@ import {
   mkdtempSync,
   readdirSync,
   readlinkSync,
+  realpathSync,
   rmSync,
   statSync
 } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import Database from '../../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../../sqlite/harden-database-files'
 import { JOURNAL_BUSY_TIMEOUT_MS } from './journal-database-saved-chats'
@@ -84,6 +85,20 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
   }
 }
 
+// As many as Linux follows.
+const MAX_LINK_HOPS = 40
+
+/** Where a link leads. Its folder is resolved on disk, since `disk/..` is not here when `disk` is a link. */
+function linkTarget(link: string): string {
+  const written = readlinkSync(link)
+  const path = isAbsolute(written) ? written : `${dirname(link)}${sep}${written}`
+  try {
+    return join(realpathSync.native(dirname(path)), basename(path))
+  } catch {
+    return resolve(dirname(link), written)
+  }
+}
+
 /** SQLite would create an empty database where the link points, hiding every saved chat. */
 function refuseMissingLinkTarget(destination: string): void {
   // Unlike existsSync, this throws for a target it may not read, which is not a missing one.
@@ -92,8 +107,12 @@ function refuseMissingLinkTarget(destination: string): void {
   }
   // A link can lead to another link; name the file at the end, which is the one to restore.
   let target = destination
-  while (lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink()) {
-    target = resolve(dirname(target), readlinkSync(target))
+  for (
+    let hops = 0;
+    hops < MAX_LINK_HOPS && lstatSync(target, { throwIfNoEntry: false })?.isSymbolicLink();
+    hops++
+  ) {
+    target = linkTarget(target)
   }
   if (target !== destination) {
     throw new Error(
