@@ -167,10 +167,10 @@ export function wslReader(path: string, signal?: AbortSignal) {
       return read()
     }
     const proceed = () => withWslReadPermit(distro, wait.signal, startUpload, mode, wait.advance)
-    // A hung close must not accumulate more open handles on retries. Wait outside the read slots.
+    // Wait for this distro's pending closes before opening another handle, outside the read slots.
     const pending =
       operation === 'open'
-        ? withClosePermit(distro, () => Promise.resolve(), wait.signal).then(proceed)
+        ? withClosePermit.waitForDistro(distro, wait.signal).then(proceed)
         : proceed()
     return pending.finally(wait.clear)
   }

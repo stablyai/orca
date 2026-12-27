@@ -8,7 +8,7 @@ export function createWslReadLimit(total: number, perDistro: number, localUpload
     { slots: PrioritySemaphore; users: number; starts?: PrioritySemaphore }
   >()
 
-  return async function withSlot<T>(
+  async function withSlot<T>(
     distro: string | null | undefined,
     read: () => Promise<T>,
     signal?: AbortSignal,
@@ -67,6 +67,13 @@ export function createWslReadLimit(total: number, perDistro: number, localUpload
       }
     }
   }
+
+  async function waitForDistro(distro: string, signal?: AbortSignal): Promise<void> {
+    const release = await distros.get(distro.toLowerCase())?.slots.acquire(0, signal)
+    release?.()
+  }
+
+  return Object.assign(withSlot, { waitForDistro })
 }
 
 // Both staged and direct file uploads share a host with pastes. Keep one lane for local files.
