@@ -3323,6 +3323,7 @@ export function createRemoteRuntimePtyTransport(
       const createdTerminal = created.terminal
       adoptExecutionMetadata(createdTerminal)
       handOffToHostTab(created, createEnvironmentId, worktreeId, tabId)
+      // Known bug: if this open replayed the first open's create, the prompt still follows this open's plan.
       const { firstPrompt } = launch
       if (firstPrompt) {
         deliverFirstPrompt(firstPrompt, created, {
