@@ -13,7 +13,16 @@ import {
 const RENDERER_ROOT = 'src/renderer/src'
 const CLI_ROOT = 'src/cli'
 /** The domains whose CLI calls take their reply from the map; add one once its calls do. */
-const CLI_DOMAINS = new Set(['browser', 'computer', 'folderWorkspace', 'jira', 'worktree'])
+const CLI_DOMAINS = new Set([
+  'browser',
+  'computer',
+  'folderWorkspace',
+  'jira',
+  'projectGroup',
+  'repo',
+  'terminal',
+  'worktree'
+])
 /** Not in the map: its row type requires fields that hosts before v1.4.96 omit. */
 const CLI_UNMAPPED_METHODS = new Set(['worktree.ps'])
 const RESULT_MAPS = 'src/shared/rpc-contract/*-rpc-results.ts'

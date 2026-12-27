@@ -5,7 +5,7 @@ import type {
   SkillDiscoverySource
 } from '../../../../../../src/shared/skills/discovery/skills'
 import type { NativeChatSkillDiscoverySnapshot } from '../../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import { isNativeChatSkillForAgent } from '../../../../../../src/shared/native-chat/input/commands/native-chat-skill-visibility'
+import { nativeChatSkillsForAgent } from '../../../../../../src/shared/native-chat/input/commands/native-chat-skill-visibility'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { defineHostQuery, hostQueryOptions, useHostQuery } from '../../../../query/host-query'
 import { hostQueryKey } from '../../../../query/host-query-key'
@@ -77,9 +77,7 @@ type Skills = NativeChatSkillDiscoverySnapshot['skills']
 export type MobileNativeChatSkillScan = () => Promise<Skills>
 
 const visibleSkills = (agent: string, scan: CachedSkillDiscovery): Skills =>
-  scan.filtered
-    ? scan.skills
-    : scan.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, scan))
+  scan.filtered ? scan.skills : nativeChatSkillsForAgent(agent, scan)
 
 /** The host scans the workspace named by id (desktop sends the pane's folder); hosts without that scan list none. */
 export function useMobileNativeChatSkills(args: {

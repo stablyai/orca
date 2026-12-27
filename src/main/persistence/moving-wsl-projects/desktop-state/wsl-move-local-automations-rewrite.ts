@@ -4,10 +4,7 @@
  * Undo gives them the host's state back (wsl-move-undo-host-automations.ts).
  */
 import type { StorePartsPick } from '../../loading-store/store-parts'
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  type WslMoveCutover
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import { WSL_MOVE_CUTOVER_PHASES, type WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import type { Store } from '../../loading-store/store'
 import {
   scanWslMoveCutovers,
