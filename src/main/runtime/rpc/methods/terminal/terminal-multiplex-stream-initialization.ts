@@ -105,7 +105,8 @@ export async function initializeMultiplexStream(
   )
   onInstalled(stream)
 
-  const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
+  const { output } = runtime.parts
+  const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }

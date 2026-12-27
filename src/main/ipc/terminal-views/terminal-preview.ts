@@ -108,7 +108,7 @@ export function registerTerminalPreviewHandlers<T extends PreviewRenderer>(
         runtime.registerRawTerminalViewSubscriber(ptyId),
         removeSubscription
       )
-      const unsubscribeData = runtime.subscribeToTerminalData(ptyId, (data, meta) =>
+      const unsubscribeData = runtime.parts.output.subscribeToTerminalData(ptyId, (data, meta) =>
         subscription.append(data, meta)
       )
       let previewSize = runtime.getTerminalSize(ptyId)
