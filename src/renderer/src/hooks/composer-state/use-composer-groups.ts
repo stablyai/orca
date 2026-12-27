@@ -69,10 +69,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     runtimeTargetSelection,
     sourceContextState
   })
-  const setupAgentStartupPolicy = useSetupAgentStartupPolicy({
-    repoId: runtimeTargetSelection.repoId,
-    selectedRepo: runtimeTargetSelection.selectedRepo
-  })
+  const setupAgentStartupPolicy = useSetupAgentStartupPolicy(runtimeTargetSelection.selectedRepo)
   const providerRuntimeSync = useComposerProviderRuntimeSync({
     runtimeTargetSelection,
     asyncComposerState
