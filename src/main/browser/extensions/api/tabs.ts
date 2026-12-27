@@ -83,7 +83,13 @@ const createPropertiesSchema = lazyZodSchema(() =>
 )
 const updatePropertiesSchema = lazyZodSchema(() =>
   z
-    .object({ url: z.string(), muted: z.boolean(), active: z.boolean(), highlighted: z.boolean() })
+    .object({
+      url: z.string(),
+      muted: z.boolean(),
+      active: z.boolean(),
+      selected: z.boolean(),
+      highlighted: z.boolean()
+    })
     .partial()
     .loose()
 )
@@ -109,6 +115,12 @@ function mergeCallerTab(
   entry: BrowserExtensionTabEntry
 ): chrome.tabs.Tab {
   const tab = mergeNativeTab(nativeTab, entry)
+  // Extensions run with allowFileAccess: false; strip native file:// metadata even with "tabs".
+  const realUrl = entry.contents.getURL()
+  if (/^file:/i.test(realUrl) || (tab.url !== undefined && /^file:/i.test(tab.url))) {
+    const { url: _u, title: _t, favIconUrl: _f, ...rest } = tab
+    return rest
+  }
   if (tab.url !== undefined) {
     return tab
   }
@@ -151,7 +163,7 @@ function mayActivateTab(
   properties: z.infer<typeof updatePropertiesSchema>
 ): boolean {
   return (
-    Boolean(properties.active || properties.highlighted) &&
+    Boolean((properties.active ?? properties.selected) || properties.highlighted) &&
     !findBrowserExtensionCallerAgentPage(caller)
   )
 }

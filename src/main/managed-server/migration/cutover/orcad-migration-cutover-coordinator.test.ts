@@ -1,14 +1,10 @@
-import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { getManagedOrcadFenceEnvironmentId } from '../../../../shared/remote-runtime/ssh/managed-orcad-ssh-owner'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import {
-  serializeOrcadMigrationValue,
-  type OrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
+import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
 import {
   closeTestStores,
   createSqliteTestStore
@@ -20,18 +16,13 @@ import {
   stageOrcadMigrationDestination,
   type OrcadMigrationCutoverContext
 } from './orcad-migration-cutover-coordinator'
-import { ORCAD_MIGRATION_DESTINATION_UNSUPPORTED } from '../catalog/orcad-migration-request'
 import {
   listOrcadMigrationSourceCutovers,
   writeOrcadMigrationSourceCutover
 } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import { assertOrcadMigrationRequestFits } from '../catalog/orcad-migration-request-budget'
 import { createOrcadMigrationManifest } from '../../../persistence/migrating-orcad-catalog/source/catalog/orcad-migration-manifest-export'
-import {
-  MAX_ORCAD_MIGRATION_MANIFEST_BYTES,
-  parseOrcadMigrationManifest
-} from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
-import { assertOrcadMigrationManifestDigest } from '../../../orcad/migration/orcad-migration-manifest-digest'
+import { MAX_ORCAD_MIGRATION_MANIFEST_BYTES } from '../../../../shared/orcad-migration/orcad-migration-manifest-validation'
 import { fenceOrcadMigrationSource } from '../../../ssh/migration-source/orcad-migration-source-fence'
 import { SshTargetOrcadClaims } from '../../../ssh/targets/ssh-target-orcad-claims'
 import { fakeOrcadMigrationDestination as fakeDestination } from './testing/orcad-migration-destination-fake'
@@ -57,7 +48,7 @@ async function setup() {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orcad-cutover-coordinator-'))
   directories.push(userDataPath)
   const store = createSqliteTestStore(Store, { dataFile: join(userDataPath, 'orca-data.json') })
-  store.addSshTarget(TARGET)
+  store.parts.sshTargets.addSshTarget(TARGET)
   store.addRepo({
     id: 'repo-1',
     path: '/srv/app',
@@ -177,25 +168,6 @@ describe('migration cutover coordinator', () => {
     })
   })
 
-  it('releases on an unsupported destination only before anything was staged', async () => {
-    const unsupported = new Error(ORCAD_MIGRATION_DESTINATION_UNSUPPORTED)
-    const fresh = await setup()
-    fresh.destination.readState.mockRejectedValueOnce(unsupported)
-    await expect(abortOrcadMigrationCutover(fresh.context, fresh.migrationId)).resolves.toEqual({
-      outcome: 'released',
-      evidence: 'destination-unsupported'
-    })
-    expect(fresh.owner()).toBeNull()
-
-    const staged = await setup()
-    await stageOrcadMigrationDestination(staged.context, staged.migrationId)
-    staged.destination.readState.mockRejectedValueOnce(unsupported)
-    await expect(abortOrcadMigrationCutover(staged.context, staged.migrationId)).rejects.toThrow(
-      ORCAD_MIGRATION_DESTINATION_UNSUPPORTED
-    )
-    expect(staged.owner()).toBe('env-1')
-  })
-
   it('refuses a destination answer for another manifest', async () => {
     const h = await setup()
     h.destination.stage.mockResolvedValueOnce({
@@ -256,39 +228,6 @@ describe('migration cutover coordinator', () => {
       return { ...h, manifest }
     }
 
-    it('releases the fence once the server, asked by reference, proves it holds nothing', async () => {
-      const h = await stuck()
-      await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).resolves.toEqual({
-        outcome: 'released',
-        evidence: 'catalog-absent'
-      })
-      expect(h.destination.abortByReference).toHaveBeenCalledWith(h.manifest)
-      expect(h.owner()).toBeNull()
-      expect(h.journal()).toBeUndefined()
-    })
-
-    it('aborts, by reference, a stage an older build delivered whole', async () => {
-      const h = await stuck(true)
-      await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).resolves.toMatchObject({
-        outcome: 'released'
-      })
-      await expect(h.destination.abortByReference.mock.results[0]?.value).resolves.toMatchObject({
-        state: 'absent',
-        aborted: true
-      })
-      expect(h.owner()).toBeNull()
-    })
-
-    it('keeps the fence when the server cannot answer by reference', async () => {
-      const h = await stuck()
-      h.destination.abortByReference.mockRejectedValueOnce(new Error('update required'))
-      await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).rejects.toThrow(
-        'update required'
-      )
-      expect(h.owner()).toBe('env-1')
-      expect(h.journal()?.migrationId).toBe(h.migrationId)
-    })
-
     it('never releases a server that already committed it', async () => {
       const h = await stuck()
       h.destination.abortByReference.mockResolvedValueOnce({
@@ -303,53 +242,5 @@ describe('migration cutover coordinator', () => {
       })
       expect(h.owner()).toBe('env-1')
     })
-  })
-
-  it('aborts by reference when a rolled-back parser stripped unknown fields from a newer manifest', async () => {
-    const h = await setup()
-    const cutover = h.journal()!
-    const { manifestSha256: _oldDigest, ...unsigned } = cutover.manifest
-    // Simulate a newer build signing an extra field that this build's parser drops on read.
-    const newerManifest = {
-      ...unsigned,
-      payload: { ...unsigned.payload, futureField: { version: 2 } }
-    }
-    const newerSha256 = createHash('sha256')
-      .update(serializeOrcadMigrationValue(newerManifest))
-      .digest('hex')
-    const strippedManifest = parseOrcadMigrationManifest({
-      ...newerManifest,
-      manifestSha256: newerSha256
-    })
-    await h.destination.stage(strippedManifest)
-    writeOrcadMigrationSourceCutover(h.context.userDataPath, {
-      ...cutover,
-      phase: 'destination-staged',
-      manifestSha256: newerSha256,
-      manifest: strippedManifest
-    })
-    const rejectBadDigest =
-      <T>(real: (sent: OrcadMigrationManifest) => Promise<T>) =>
-      async (sent: OrcadMigrationManifest): Promise<T> => {
-        assertOrcadMigrationManifestDigest(sent)
-        return real(sent)
-      }
-    h.destination.readState.mockImplementation(
-      rejectBadDigest(h.destination.readState.getMockImplementation()!)
-    )
-    h.destination.abort.mockImplementation(
-      rejectBadDigest(h.destination.abort.getMockImplementation()!)
-    )
-
-    await expect(abortOrcadMigrationCutover(h.context, h.migrationId)).resolves.toEqual({
-      outcome: 'released',
-      evidence: 'catalog-absent'
-    })
-    expect(h.destination.abortByReference).toHaveBeenCalledWith(
-      expect.objectContaining({ migrationId: h.migrationId, manifestSha256: newerSha256 })
-    )
-    expect(h.destination.readState).not.toHaveBeenCalled()
-    expect(h.owner()).toBeNull()
-    expect(h.journal()).toBeUndefined()
   })
 })

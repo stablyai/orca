@@ -3,7 +3,7 @@ import { useGuestEscape } from '../../host-guest/input/use-guest-escape'
 import { interceptAnnotateEscape } from './annotate-escape-interceptor'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { isEditableKeyboardTarget } from '../../host-guest/input/browser-keyboard'
-import { annotateEscOwner } from './annotate-esc-ownership'
+import { annotateEscOwner, eventTargetInAnnotateEscapeOverlay } from './annotate-esc-ownership'
 import type { MarkupModeController } from '../capture/useMarkupMode'
 
 /**
@@ -40,6 +40,7 @@ export function usePendingDrawEscape({
         !event.isComposing &&
         event.keyCode !== 229 &&
         !isEditableKeyboardTarget(event.target) &&
+        !eventTargetInAnnotateEscapeOverlay(event.target) &&
         annotateEscOwner(event.target) === pageId
       ) {
         event.preventDefault()

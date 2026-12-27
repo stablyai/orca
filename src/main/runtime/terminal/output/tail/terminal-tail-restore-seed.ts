@@ -1,3 +1,4 @@
+import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { normalizeTerminalChunk } from '../terminal-ansi-normalization'
 import {
   EMPTY_TAIL_LINE_RING,
@@ -64,7 +65,8 @@ export function applyRestoredTerminalTailSeed(
   record.tailPendingAnsi = seed.pendingAnsi
   record.tailRedrawCursor = seed.redrawCursor
   record.tailTruncated = seed.truncated
-  record.tailLinesTotal = seed.linesTotal
+  // A terminal continuing a dormant pane's line cursors already counted these lines.
+  record.tailLinesTotal = Math.max(record.tailLinesTotal, seed.linesTotal)
   record.tailPreview = seed.preview
 }
 
@@ -96,7 +98,7 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
   let bounded = text
   let sliced = false
   if (bounded.length > MAX_RESTORE_TAIL_SEED_CHARS) {
-    bounded = bounded.slice(-MAX_RESTORE_TAIL_SEED_CHARS)
+    bounded = sliceTailAtCodeUnitLimit(bounded, MAX_RESTORE_TAIL_SEED_CHARS)
     // A sliced suffix may start mid-escape; restart after a whole line ending (CRs then LF) to avoid a phantom blank row.
     const anchor = /\r+\n?|\n/.exec(bounded)
     if (anchor) {

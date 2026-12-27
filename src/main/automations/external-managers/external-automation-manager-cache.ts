@@ -2,6 +2,7 @@
 
 import type { ExternalAutomationManager } from '../../../shared/automations/external/external-automation'
 import { isExternalAutomationProbeCancelled } from './external-automation-probe-scheduler'
+import { ellipsizeCodeUnits } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type ExternalAutomationManagerCacheKey = {
   ownerKey: string
@@ -25,9 +26,7 @@ export function describeExternalManagerFailure(error: unknown): string {
   if (!message) {
     return 'External automation manager could not be read.'
   }
-  return message.length > MAX_CACHED_ERROR_LENGTH
-    ? `${message.slice(0, MAX_CACHED_ERROR_LENGTH)}…`
-    : message
+  return ellipsizeCodeUnits(message, MAX_CACHED_ERROR_LENGTH)
 }
 
 export function externalAutomationManagerCacheKey(key: ExternalAutomationManagerCacheKey): string {

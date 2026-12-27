@@ -1,12 +1,19 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
-import type { DiffContent, FileContent, ReloadContentOptions } from './editor-panel-content-types'
+import type {
+  DiffContent,
+  EditorPanelFileContentLoader,
+  FileContent,
+  OutstandingDiffRead,
+  ReloadContentOptions
+} from './editor-panel-content-types'
 import {
   useEditorPanelExternalContentEvents,
   usePruneClosedEditorContent
 } from '../external-changes/useEditorPanelExternalContentEvents'
 import { useEditorPanelFileLoadRetry } from './useEditorPanelFileLoadRetry'
+import { useReadOfChosenFile } from './useReadOfChosenFile'
 import { useLocalLogTail } from './log-tail/useLocalLogTail'
 import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoader'
 import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
@@ -59,7 +66,7 @@ export function useEditorPanelContentState({
   const fileReadGenerationCounterRef = useRef(0)
   const diffReadGenerationCounterRef = useRef(0)
   const outstandingFileReadsRef = useRef<Record<string, number>>({})
-  const outstandingDiffReadsRef = useRef<Record<string, number>>({})
+  const outstandingDiffReadsRef = useRef<Record<string, OutstandingDiffRead>>({})
   const openFilesRef = useRef(openFiles)
   const editorViewModeRef = useRef(editorViewMode)
   const isVisibleRef = useRef(isVisible)
@@ -130,14 +137,19 @@ export function useEditorPanelContentState({
     [invalidateDiffContent, invalidateFileContent]
   )
 
+  const loadFileContentRef = useRef<EditorPanelFileContentLoader | null>(null)
   const loadFileContent = useEditorPanelFileContentLoader({
     fileLoadRetryAttemptsRef,
     fileReadGenerationCounterRef,
     fileReadGenerationRef,
+    loadFileContentRef,
     openFilesRef,
     outstandingFileReadsRef,
     setFileContents
   })
+  useLayoutEffect(() => {
+    loadFileContentRef.current = loadFileContent
+  }, [loadFileContent])
 
   const loadDiffContent = useEditorPanelDiffContentLoader({
     diffReadGenerationCounterRef,
@@ -204,12 +216,23 @@ export function useEditorPanelContentState({
   })
 
   useEditorPanelFileLoadRetry({
-    activeFile: isVisible ? activeFile : null,
+    activeFile,
+    isVisible,
     fileContents,
     fileLoadRetryAttemptsRef,
     loadFileContent,
     openFilesRef,
     setFileContents
+  })
+
+  useReadOfChosenFile({
+    activeContentFileIdRef,
+    fileContentsRef,
+    fileReadGenerationRef,
+    isVisibleRef,
+    openFilesRef,
+    outstandingFileReadsRef,
+    reloadContent
   })
 
   useEditorPanelContentReloadTriggers({

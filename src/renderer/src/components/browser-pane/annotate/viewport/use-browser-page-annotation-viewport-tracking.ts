@@ -1,6 +1,6 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react'
 import type { BrowserOverlayViewport } from '../../describe-page/browser-annotation-geometry'
-import { subscribeBrowserPageViewportScroll } from '../../host-guest/viewport/browser-page-viewport'
+import { subscribeBrowserPageViewportScroll } from '@/lib/browser/guest/browser-page-viewport'
 
 export function useBrowserPageAnnotationViewportTracking({
   isActive,

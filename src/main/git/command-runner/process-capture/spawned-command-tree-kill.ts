@@ -5,6 +5,7 @@ import {
   WINDOWS_TASKKILL_DEADLINE_MS
 } from '@orca/process-host/windows-tree-kill'
 import { endAbandonedWorkerGroup } from './abandoned-worker-group-termination'
+import { abandonedRootEndCheck } from './windows-abandoned-root-retirement'
 import {
   admitTreeKillPid,
   bindWorkerRootCreationTime,
@@ -14,7 +15,6 @@ import {
   killFallbackRoot,
   liveWorkerRootPid,
   matchesBoundWindowsIdentity,
-  processIsGone,
   processIsLive,
   readBoundCreationTime,
   type StoppedCommandChild,
@@ -75,25 +75,32 @@ export function killAbandonedWorkerChildTree(
 const ABANDONED_ROOT_FIRST_CHECK_MS = 1_000
 const ABANDONED_ROOT_MAX_CHECK_MS = 30_000
 
-/** Without a proven tree kill, the root's own end stands in for the close a dead worker can't deliver; a reused pid only delays it. */
+/** Without a proven tree kill, the root's own end stands in for the close a dead worker can't deliver,
+ * including a refused kill of its reused pid. */
 export function reportWhenAbandonedRootEnds(
-  pid: number | undefined,
+  child: Pick<ChildProcess, 'pid'>,
   proven: Promise<boolean>,
   onTerminated: () => void
 ): void {
-  void proven.then((ended) => {
-    if (ended || !pid || processIsGone(pid)) {
+  const pid = child.pid
+  // Bound at spawn only: after worker loss the pid may already name another process.
+  const creationTimeMs = readBoundCreationTime(child)
+  const rootEnded = pid ? abandonedRootEndCheck(pid, creationTimeMs) : async () => true
+  void proven.then(async (ended) => {
+    if (ended || (await rootEnded())) {
       onTerminated()
       return
     }
-    // Backs off: a root that outlives the first checks (or a reused pid) costs little while it lasts.
+    // Backs off: a root that outlives the first checks costs little while it lasts.
     const checkAfter = (delayMs: number): void => {
       setTimeout(() => {
-        if (processIsGone(pid)) {
-          onTerminated()
-        } else {
-          checkAfter(Math.min(delayMs * 2, ABANDONED_ROOT_MAX_CHECK_MS))
-        }
+        void rootEnded().then((gone) => {
+          if (gone) {
+            onTerminated()
+          } else {
+            checkAfter(Math.min(delayMs * 2, ABANDONED_ROOT_MAX_CHECK_MS))
+          }
+        })
       }, delayMs).unref?.()
     }
     checkAfter(ABANDONED_ROOT_FIRST_CHECK_MS)
@@ -119,13 +126,14 @@ export function endAbandonedWorkerChild(
     onTerminated()
     return
   }
-  reportWhenAbandonedRootEnds(child.pid, killed, onTerminated)
+  reportWhenAbandonedRootEnds(child, killed, onTerminated)
 }
 
 /** Resolves once the stop is done; a stopped child's own close still reports its termination. */
 export function killSpawnedCommandTree(child: StoppedCommandChild): Promise<void> {
   if (!(child instanceof WorkerThreadChildProcess)) {
-    return startTreeKill(child).wait
+    // A failed native spawn has no PID. On POSIX a kill before its error arrives can signal our group.
+    return child.pid ? startTreeKill(child).wait : Promise.resolve()
   }
   // Nothing reads a child being stopped; its remaining output stays on the worker.
   child.discardOutput()
@@ -235,7 +243,11 @@ function runTaskkill(
         liveRootPid !== null
           ? { pid: liveRootPid, creationTimeMs: readBoundCreationTime(root) }
           : null
+      const rootExited =
+        root !== undefined &&
+        (childHasExited(root) || (root instanceof WorkerThreadChildProcess && root.closed))
       if (
+        !rootExited &&
         (!killer.pid || rootTarget !== null) &&
         (rootTarget === null || canSignalNumericPid(rootTarget, 'git-command-tree-kill'))
       ) {

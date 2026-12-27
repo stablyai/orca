@@ -38,6 +38,9 @@ export async function admitAcpDispatch(
   }
   try {
     await admitStructuredAgentSessionInput(admit, () => {
+      if (!session.turns.running) {
+        session.lane.agentTurn.retireLostSession()
+      }
       if (!isCurrent()) {
         throw new StructuredAgentSessionInputNotAdmitted(rejectedAcpDispatch(session))
       }

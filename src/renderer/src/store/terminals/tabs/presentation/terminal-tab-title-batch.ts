@@ -1,103 +1,44 @@
-import { deriveGeneratedTabTitle } from '../../../../../../shared/agent-status/presentation/agent-tab-title'
-import { tabHasProtectedTitle } from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
 import { getDecorativeTitleGateKey } from '../../../../../../shared/agent-status/title/agent-decorative-title-signature'
-import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
 import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
+  isTitleClassificationChanged,
+  titleSemanticSignature
+} from './terminal-tab-title-classification'
+import type { LiveTabTitleStore } from '../../../keyed-subscriptions/live-tab-title-store'
+import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { getTerminalTabOwners } from '../../ownership/terminal-tab-owner-index'
 import {
-  replaceRecordEntries,
-  replaceTabBuckets
-} from '../../../record-transitions/keyed-record-transitions'
-import {
-  adoptTerminalTabOwnerMetadataOnlyBuckets,
-  getTerminalTabOwners
-} from '../../ownership/terminal-tab-owner-index'
-import {
+  finishTitleStages,
+  getFallbackTabTitle,
   getOwnerStage,
+  getTabIdFromPaneKey,
+  stageGeneratedTabTitleUpdates,
   updateStageTabs,
   updateStageUnifiedLabel,
+  type GeneratedTabTitleUpdate,
+  type LiveTitleUpdates,
   type OwnerStage,
+  type RuntimePaneTitleOptions,
+  type TerminalTabTitleUpdate,
   type TitlePatch,
   type TitleState,
   type TitleUpdateResult
 } from './terminal-tab-title-stage'
-import { buildUpdatedPaneTitleAuthoritativeRevisions } from './renderer-owned-pane-title'
 
-export type RuntimePaneTitleOptions = {
-  alsoTabTitle?: boolean
-  rawTitle?: string
-  /** Set true only for renderer-inferred clears main did not observe via OSC. */
-  syncRuntimeGraph?: boolean
+export {
+  getTabIdFromPaneKey,
+  type GeneratedTabTitleUpdate,
+  type RuntimePaneTitleOptions,
+  type TerminalTabTitleUpdate
 }
 
-export type TerminalTabTitleUpdate = {
-  tabId: string
-  title: string
-  paneId?: number
-  alsoTabTitle?: boolean
-  rawTitle?: string
-  syncRuntimeGraph?: boolean
-}
-
-export type GeneratedTabTitleUpdate = {
-  paneKey: string
-  prompt: string
-  options?: { replaceExistingGeneratedTitle?: boolean }
-}
-
-function getFallbackTabTitle(tab: TerminalTab): string {
-  return (
-    tab.customTitle?.trim() ||
-    tab.quickCommandLabel?.trim() ||
-    tab.defaultTitle?.trim() ||
-    tab.title ||
-    'Terminal 1'
-  )
-}
-
-export function getTabIdFromPaneKey(paneKey: string): string | null {
-  return parsePaneKey(paneKey)?.tabId ?? parseLegacyNumericPaneKey(paneKey)?.tabId ?? null
-}
-
-function finishTitleStages(
+function applyStagedTabBuckets(
   state: TitleState,
-  stages: Map<string, OwnerStage>,
-  options: {
-    stagedPaneTitlesByTabId?: Map<string, Record<number, string>> | null
-    paneTitleAuthoritativeWritesByTabId?: Map<string, Map<number, boolean>> | null
-    sortEpochIncrement?: number
-    runtimeGraphChanged?: boolean
-  } = {}
-): TitleUpdateResult {
-  const {
-    stagedPaneTitlesByTabId = null,
-    paneTitleAuthoritativeWritesByTabId = null,
-    sortEpochIncrement = 0
-  } = options
-  const tabsChanged = [...stages.values()].some((stage) => stage.tabsChanged)
-  const unifiedTabsChanged = [...stages.values()].some((stage) => stage.unifiedTabsChanged)
-  const paneTitlesChanged = stagedPaneTitlesByTabId !== null && stagedPaneTitlesByTabId.size > 0
-  if (!tabsChanged && !unifiedTabsChanged && !paneTitlesChanged) {
-    return { patch: null, runtimeGraphChanged: false }
-  }
-  const patch: TitlePatch = {}
-  const stageEntries = [...stages]
-  if (paneTitlesChanged && stagedPaneTitlesByTabId) {
-    const nextAuthoritativeRevisions = buildUpdatedPaneTitleAuthoritativeRevisions(
-      state.runtimePaneTitleAuthoritativeRevisionByTabId,
-      paneTitleAuthoritativeWritesByTabId
-    )
-    if (nextAuthoritativeRevisions) {
-      patch.runtimePaneTitleAuthoritativeRevisionByTabId = nextAuthoritativeRevisions
-    }
-    patch.runtimePaneTitlesByTabId = replaceRecordEntries(
-      state.runtimePaneTitlesByTabId,
-      stagedPaneTitlesByTabId.entries()
-    )
-  }
+  patch: TitlePatch,
+  stageEntries: readonly [string, OwnerStage][],
+  tabsChanged: boolean,
+  unifiedTabsChanged: boolean
+): void {
   if (tabsChanged) {
     patch.tabsByWorktree = replaceTabBuckets(
       state.tabsByWorktree,
@@ -114,161 +55,253 @@ function finishTitleStages(
       )
     )
   }
-  if (sortEpochIncrement > 0) {
-    patch.sortEpoch = state.sortEpoch + sortEpochIncrement
+}
+
+/** Titles to write to the live store; undefined clears one the committed state now carries. */
+type PendingLive<T> = Map<string, T | undefined> | null
+
+type TitleBatch = {
+  readonly state: TitleState
+  readonly live: LiveTabTitleStore | null
+  readonly ownerOf: (tabId: string) => string | undefined
+  readonly stages: Map<string, OwnerStage>
+  stagedPaneTitles: Map<string, Record<number, string>> | null
+  stagedTerminalTabIds: Set<string> | null
+  paneTitleAuthoritativeWrites: Map<string, Map<number, boolean>> | null
+  livePaneTitles: PendingLive<Record<number, string>>
+  liveTerminalTitles: PendingLive<string>
+  liveTabLabels: PendingLive<string>
+}
+
+function setPendingLive<T>(pending: PendingLive<T>, id: string, title: T): PendingLive<T> {
+  return (pending ?? new Map<string, T | undefined>()).set(id, title)
+}
+
+function clearPendingLive<T>(
+  pending: PendingLive<T>,
+  live: { has(id: string): boolean } | undefined,
+  id: string
+): PendingLive<T> {
+  if (live?.has(id)) {
+    return (pending ?? new Map<string, T | undefined>()).set(id, undefined)
   }
-  if (patch.tabsByWorktree) {
-    adoptTerminalTabOwnerMetadataOnlyBuckets(
-      state.tabsByWorktree,
-      patch.tabsByWorktree,
-      stages.keys()
-    )
+  pending?.delete(id)
+  return pending
+}
+
+const lazyGateKey = (title: string, rawTitle: string): (() => string) => {
+  let key: string | null = null
+  return () => (key ??= getDecorativeTitleGateKey(rawTitle, title))
+}
+
+const NO_PANE_CHANGE = { changed: false, classificationChanged: false }
+
+function applyPaneTitleUpdate(
+  batch: TitleBatch,
+  { tabId, title, syncRuntimeGraph }: TerminalTabTitleUpdate,
+  paneId: number,
+  nextGateKey: () => string
+): { changed: boolean; classificationChanged: boolean } {
+  const { state, live } = batch
+  const baselineByPane = state.runtimePaneTitlesByTabId[tabId]
+  const currentByPane =
+    batch.stagedPaneTitles?.get(tabId) ??
+    batch.livePaneTitles?.get(tabId) ??
+    live?.paneTitles.get(tabId) ??
+    baselineByPane
+  const prevTitle = currentByPane?.[paneId]
+  const isRendererOwnedClear = syncRuntimeGraph === true
+  const looksChanged =
+    prevTitle !== title &&
+    (prevTitle === undefined || getDecorativeTitleGateKey(prevTitle, prevTitle) !== nextGateKey())
+  if (!isRendererOwnedClear && !looksChanged) {
+    return NO_PANE_CHANGE
   }
-  return { patch, runtimeGraphChanged: options.runtimeGraphChanged ?? tabsChanged }
+  const nextByPane = { ...currentByPane, [paneId]: title }
+  const classificationChanged = isTitleClassificationChanged(prevTitle ?? '', title)
+  const needsCommit =
+    !live ||
+    isRendererOwnedClear ||
+    prevTitle === undefined ||
+    !baselineByPane ||
+    !(paneId in baselineByPane) ||
+    classificationChanged ||
+    titleSemanticSignature(prevTitle) !== titleSemanticSignature(title) ||
+    state.runtimePaneTitleAuthoritativeRevisionByTabId[tabId]?.[paneId] !== undefined ||
+    batch.stagedPaneTitles?.has(tabId) === true
+  if (needsCommit) {
+    batch.stagedPaneTitles ??= new Map()
+    batch.stagedPaneTitles.set(tabId, nextByPane)
+    batch.livePaneTitles = clearPendingLive(batch.livePaneTitles, live?.paneTitles, tabId)
+    batch.paneTitleAuthoritativeWrites ??= new Map()
+    const tabWrites = batch.paneTitleAuthoritativeWrites.get(tabId) ?? new Map<number, boolean>()
+    batch.paneTitleAuthoritativeWrites.set(tabId, tabWrites.set(paneId, isRendererOwnedClear))
+  } else {
+    batch.livePaneTitles = setPendingLive(batch.livePaneTitles, tabId, nextByPane)
+  }
+  return { changed: true, classificationChanged }
+}
+
+/** The title this tab shows now, counting earlier updates in the batch. */
+function shownTabTitle(batch: TitleBatch, tab: TerminalTab): string {
+  const pending = batch.liveTerminalTitles?.get(tab.id)
+  if (pending !== undefined) {
+    return pending
+  }
+  return batch.stagedTerminalTabIds?.has(tab.id)
+    ? tab.title
+    : (batch.live?.terminalTitles.get(tab.id) ?? tab.title)
+}
+
+const numberedTitle = (title: string): string | undefined =>
+  /^Terminal \d+$/.test(title) ? title : undefined
+
+/** `bumpsSort`: a background workspace's tab changed in a way that can reorder the sidebar. */
+function applyTabTitleUpdate(
+  batch: TitleBatch,
+  { tabId, title, syncRuntimeGraph }: TerminalTabTitleUpdate,
+  nextGateKey: () => string
+): { changed: boolean; bumpsSort: boolean } {
+  const unchanged = { changed: false, bumpsSort: false }
+  const { state, live } = batch
+  const ownerWorktreeId = batch.ownerOf(tabId)
+  if (!ownerWorktreeId) {
+    return unchanged
+  }
+  const stage = getOwnerStage(state, batch.stages, ownerWorktreeId)
+  const tabIndexes = stage.tabIndexesById.get(tabId)
+  const currentTab = tabIndexes ? stage.tabs[tabIndexes[0]] : undefined
+  if (!currentTab || !tabIndexes) {
+    return unchanged
+  }
+  const shownTitle = shownTabTitle(batch, currentTab)
+  const nextTitle = title.trim() || getFallbackTabTitle(currentTab)
+  const looksSame =
+    shownTitle === nextTitle ||
+    getDecorativeTitleGateKey(shownTitle, shownTitle) ===
+      (nextTitle === title ? nextGateKey() : getDecorativeTitleGateKey(nextTitle, nextTitle))
+  if (looksSame) {
+    if (!live?.terminalTitles.has(tabId)) {
+      updateStageUnifiedLabel(stage, tabId, 'label', currentTab.title)
+    }
+    return unchanged
+  }
+  const defaultTitle =
+    currentTab.defaultTitle ?? numberedTitle(currentTab.title) ?? numberedTitle(nextTitle)
+  const classificationChanged = isTitleClassificationChanged(shownTitle, nextTitle)
+  const needsCommit =
+    !live ||
+    syncRuntimeGraph === true ||
+    defaultTitle !== currentTab.defaultTitle ||
+    classificationChanged ||
+    titleSemanticSignature(shownTitle) !== titleSemanticSignature(nextTitle)
+  const unifiedIndex = stage.unifiedIndexByTabId.get(tabId)
+  const unifiedTabId = unifiedIndex === undefined ? undefined : stage.unifiedTabs[unifiedIndex]?.id
+  if (!needsCommit) {
+    batch.liveTerminalTitles = setPendingLive(batch.liveTerminalTitles, tabId, nextTitle)
+    if (unifiedTabId) {
+      batch.liveTabLabels = setPendingLive(batch.liveTabLabels, unifiedTabId, nextTitle)
+    }
+    return { changed: true, bumpsSort: false }
+  }
+  batch.stagedTerminalTabIds ??= new Set()
+  batch.stagedTerminalTabIds.add(tabId)
+  batch.liveTerminalTitles = clearPendingLive(batch.liveTerminalTitles, live?.terminalTitles, tabId)
+  if (unifiedTabId) {
+    batch.liveTabLabels = clearPendingLive(batch.liveTabLabels, live?.tabLabels, unifiedTabId)
+  }
+  updateStageUnifiedLabel(stage, tabId, 'label', nextTitle)
+  updateStageTabs(stage, tabIndexes, (tab) => ({ ...tab, title: nextTitle, defaultTitle }))
+  return {
+    changed: true,
+    bumpsSort: ownerWorktreeId !== state.activeWorktreeId && (classificationChanged || !live)
+  }
+}
+
+function pendingLiveUpdates({
+  livePaneTitles,
+  liveTerminalTitles,
+  liveTabLabels
+}: TitleBatch): LiveTitleUpdates | null {
+  if (!livePaneTitles?.size && !liveTerminalTitles?.size && !liveTabLabels?.size) {
+    return null
+  }
+  return {
+    ...(livePaneTitles?.size ? { paneTitles: livePaneTitles } : {}),
+    ...(liveTerminalTitles?.size ? { terminalTitles: liveTerminalTitles } : {}),
+    ...(liveTabLabels?.size ? { tabLabels: liveTabLabels } : {})
+  }
 }
 
 export function applyTerminalTabTitleUpdates(
   state: TitleState,
-  updates: readonly TerminalTabTitleUpdate[]
+  updates: readonly TerminalTabTitleUpdate[],
+  liveTitleStore?: LiveTabTitleStore | null
 ): TitleUpdateResult {
   let ownerByTabId: ReadonlyMap<string, string> | null = null
-  const getOwnerWorktreeId = (tabId: string): string | undefined => {
-    ownerByTabId ??= getTerminalTabOwners(state.tabsByWorktree)
-    return ownerByTabId.get(tabId)
+  const batch: TitleBatch = {
+    state,
+    live: liveTitleStore ?? null,
+    ownerOf: (tabId) => (ownerByTabId ??= getTerminalTabOwners(state.tabsByWorktree)).get(tabId),
+    stages: new Map(),
+    stagedPaneTitles: null,
+    stagedTerminalTabIds: null,
+    paneTitleAuthoritativeWrites: null,
+    livePaneTitles: null,
+    liveTerminalTitles: null,
+    liveTabLabels: null
   }
-  const stages = new Map<string, OwnerStage>()
-  let stagedPaneTitlesByTabId: Map<string, Record<number, string>> | null = null
-  let paneTitleAuthoritativeWritesByTabId: Map<string, Map<number, boolean>> | null = null
   let sortEpochBumped = false
   let runtimeGraphChanged = false
 
   for (const update of updates) {
     const { tabId, title, paneId, rawTitle } = update
-    const updateTabTitle = paneId === undefined || update.alsoTabTitle === true
-    let cachedNextGateKey: string | null = null
-    const getNextGateKey = (): string => {
-      cachedNextGateKey ??= getDecorativeTitleGateKey(rawTitle ?? title, title)
-      return cachedNextGateKey
+    const nextGateKey = lazyGateKey(title, rawTitle ?? title)
+    const pane =
+      paneId === undefined
+        ? NO_PANE_CHANGE
+        : applyPaneTitleUpdate(batch, update, paneId, nextGateKey)
+    const updatesTabTitle = paneId === undefined || update.alsoTabTitle === true
+    const tab = updatesTabTitle ? applyTabTitleUpdate(batch, update, nextGateKey) : null
+    if (tab?.bumpsSort) {
+      sortEpochBumped = true
     }
-
-    let paneChanged = false
-    let paneClassificationChanged = false
-    if (paneId !== undefined) {
-      const currentByPane =
-        stagedPaneTitlesByTabId?.get(tabId) ?? state.runtimePaneTitlesByTabId[tabId]
-      const prevPaneTitle = currentByPane?.[paneId]
-      const isRendererOwnedClear = update.syncRuntimeGraph === true
-      if (
-        isRendererOwnedClear ||
-        (prevPaneTitle !== title &&
-          (prevPaneTitle === undefined ||
-            getDecorativeTitleGateKey(prevPaneTitle, prevPaneTitle) !== getNextGateKey()))
-      ) {
-        paneChanged = true
-        stagedPaneTitlesByTabId ??= new Map()
-        stagedPaneTitlesByTabId.set(
-          tabId,
-          currentByPane ? { ...currentByPane, [paneId]: title } : { [paneId]: title }
-        )
-        paneTitleAuthoritativeWritesByTabId ??= new Map()
-        let tabWrites = paneTitleAuthoritativeWritesByTabId.get(tabId)
-        if (!tabWrites) {
-          tabWrites = new Map()
-          paneTitleAuthoritativeWritesByTabId.set(tabId, tabWrites)
-        }
-        tabWrites.set(paneId, isRendererOwnedClear)
-        paneClassificationChanged =
-          detectAgentStatusFromTitle(prevPaneTitle ?? '') !== detectAgentStatusFromTitle(title)
-      }
-    }
-
-    let tabChanged = false
-    if (updateTabTitle) {
-      const ownerWorktreeId = getOwnerWorktreeId(tabId)
-      if (ownerWorktreeId) {
-        const stage = getOwnerStage(state, stages, ownerWorktreeId)
-        const tabIndexes = stage.tabIndexesById.get(tabId)
-        const currentTab = tabIndexes ? stage.tabs[tabIndexes[0]] : undefined
-        if (currentTab && tabIndexes) {
-          const nextTitle = title.trim() || getFallbackTabTitle(currentTab)
-          const sameDecorativeKey =
-            currentTab.title === nextTitle ||
-            getDecorativeTitleGateKey(currentTab.title, currentTab.title) ===
-              (nextTitle === title
-                ? getNextGateKey()
-                : getDecorativeTitleGateKey(nextTitle, nextTitle))
-          if (sameDecorativeKey) {
-            updateStageUnifiedLabel(stage, tabId, 'label', currentTab.title)
-          } else {
-            updateStageUnifiedLabel(stage, tabId, 'label', nextTitle)
-            tabChanged = true
-            updateStageTabs(stage, tabIndexes, (tab) => ({
-              ...tab,
-              title: nextTitle,
-              defaultTitle:
-                tab.defaultTitle ??
-                (/^Terminal \d+$/.test(tab.title) ? tab.title : undefined) ??
-                (/^Terminal \d+$/.test(nextTitle) ? nextTitle : undefined)
-            }))
-            if (ownerWorktreeId !== state.activeWorktreeId) {
-              sortEpochBumped = true
-            }
-          }
-        }
-      }
-    }
-
-    if (paneClassificationChanged) {
-      const ownerWorktreeId = getOwnerWorktreeId(tabId)
+    if (pane.classificationChanged) {
+      const ownerWorktreeId = batch.ownerOf(tabId)
       if (ownerWorktreeId && ownerWorktreeId !== state.activeWorktreeId) {
         sortEpochBumped = true
       }
     }
-
-    if (update.syncRuntimeGraph === true && (paneChanged || tabChanged)) {
+    if (update.syncRuntimeGraph === true && (pane.changed || tab?.changed)) {
       runtimeGraphChanged = true
     }
   }
 
-  return finishTitleStages(state, stages, {
-    stagedPaneTitlesByTabId,
-    paneTitleAuthoritativeWritesByTabId,
-    sortEpochIncrement: sortEpochBumped ? 1 : 0,
-    runtimeGraphChanged
-  })
+  return finishTitleStages(
+    state,
+    batch.stages,
+    (patch, entries, tabsChanged, unifiedChanged) =>
+      applyStagedTabBuckets(state, patch, entries, tabsChanged, unifiedChanged),
+    {
+      stagedPaneTitlesByTabId: batch.stagedPaneTitles,
+      paneTitleAuthoritativeWritesByTabId: batch.paneTitleAuthoritativeWrites,
+      sortEpochIncrement: sortEpochBumped ? 1 : 0,
+      runtimeGraphChanged,
+      liveUpdates: pendingLiveUpdates(batch)
+    }
+  )
 }
 
 export function applyGeneratedTabTitleUpdates(
   state: TitleState,
   updates: readonly GeneratedTabTitleUpdate[]
 ): TitleUpdateResult {
-  const ownerByTabId = getTerminalTabOwners(state.tabsByWorktree)
   if (state.settings?.tabAutoGenerateTitle !== true) {
     return { patch: null, runtimeGraphChanged: false }
   }
   const stages = new Map<string, OwnerStage>()
-  for (const { paneKey, prompt, options } of updates) {
-    const tabId = getTabIdFromPaneKey(paneKey)
-    const ownerWorktreeId = tabId ? ownerByTabId.get(tabId) : undefined
-    if (!tabId || !ownerWorktreeId || prompt.length === 0) {
-      continue
-    }
-    const stage = getOwnerStage(state, stages, ownerWorktreeId)
-    const tabIndexes = stage.tabIndexesById.get(tabId)
-    const currentTab = tabIndexes ? stage.tabs[tabIndexes[0]] : undefined
-    if (!currentTab || !tabIndexes || tabHasProtectedTitle(currentTab)) {
-      continue
-    }
-    const existingGeneratedTitle = currentTab.generatedTitle?.trim()
-    if (existingGeneratedTitle && options?.replaceExistingGeneratedTitle !== true) {
-      continue
-    }
-    const generatedTitle = deriveGeneratedTabTitle(prompt)
-    if (!generatedTitle || existingGeneratedTitle === generatedTitle) {
-      continue
-    }
-    updateStageTabs(stage, tabIndexes, (tab) => ({ ...tab, generatedTitle }))
-    updateStageUnifiedLabel(stage, tabId, 'generatedLabel', generatedTitle)
-  }
-  return finishTitleStages(state, stages)
+  stageGeneratedTabTitleUpdates(state, stages, updates)
+  return finishTitleStages(state, stages, (patch, entries, tabsChanged, unifiedChanged) =>
+    applyStagedTabBuckets(state, patch, entries, tabsChanged, unifiedChanged)
+  )
 }

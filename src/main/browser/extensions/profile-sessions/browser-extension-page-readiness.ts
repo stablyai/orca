@@ -13,14 +13,21 @@ import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
  * when a webRequest extension loads is dropped by Electron, so the page must not exist before then.
  * Resolves at once when nothing is starting.
  */
-export function whenBrowserPartitionReadyForPage(partition: string): Promise<void> {
+export async function whenBrowserPartitionReadyForPage(
+  partition: string,
+  options?: { skipSessionInit?: boolean }
+): Promise<void> {
+  if (!options?.skipSessionInit) {
+    await browserSessionRegistry.ensureSessionInitialized?.(partition)
+  }
   if (!isBrowserExtensionSupportEnabled()) {
-    return Promise.resolve()
+    return
   }
   // Attached already (every page but a profile's first): no lookup over every saved profile.
   const attached = getAttachedBrowserExtensionProfileId(partition)
   if (attached) {
-    return whenBrowserExtensionsStartFor(attached) ?? Promise.resolve()
+    await whenBrowserExtensionsStartFor(attached)
+    return
   }
   const profileId =
     browserSessionRegistry.profileIdForPartition(partition) ??
@@ -29,8 +36,8 @@ export function whenBrowserPartitionReadyForPage(partition: string): Promise<voi
       ? linkBrowserExtensionsToRouteSession(session.fromPartition(partition))
       : null)
   if (!profileId) {
-    return Promise.resolve()
+    return
   }
-  browserSessionRegistry.attachExtensions(profileId)
-  return whenBrowserExtensionsStartFor(profileId) ?? Promise.resolve()
+  await browserSessionRegistry.attachExtensions(profileId)
+  await whenBrowserExtensionsStartFor(profileId)
 }

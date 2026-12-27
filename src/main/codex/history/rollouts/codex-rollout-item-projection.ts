@@ -95,6 +95,22 @@ function commandActions(value: unknown, cwd: unknown): Record<string, unknown>[]
   })
 }
 
+/** Rust serializes Duration as secs and nanos. */
+function durationMs(value: unknown): number | undefined {
+  const duration = readRecord(value)
+  if (
+    typeof duration.secs === 'number' &&
+    typeof duration.nanos === 'number' &&
+    duration.secs >= 0 &&
+    duration.nanos >= 0 &&
+    duration.nanos < 1e9
+  ) {
+    const ms = duration.secs * 1000 + Math.floor(duration.nanos / 1e6)
+    return Number.isSafeInteger(ms) ? ms : undefined
+  }
+  return undefined
+}
+
 export function codexRolloutItem(value: unknown): CodexThreadItem | null {
   const raw = readRecord(value)
   const id = readString(raw, 'id') ?? ''
@@ -127,21 +143,14 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
     item.processId = raw.process_id
     item.source = raw.source === 'unified_exec_startup' ? 'unifiedExecStartup' : raw.source
     item.exitCode = raw.exit_code
-    const duration = readRecord(raw.duration)
-    if (
-      typeof duration.secs === 'number' &&
-      typeof duration.nanos === 'number' &&
-      duration.secs >= 0 &&
-      duration.nanos >= 0 &&
-      duration.nanos < 1e9
-    ) {
-      const ms = duration.secs * 1000 + Math.floor(duration.nanos / 1e6)
-      if (Number.isSafeInteger(ms)) {
-        item.durationMs = ms
-      }
-    }
+    item.durationMs = durationMs(raw.duration)
     item.aggregatedOutput = raw.aggregated_output || undefined
     delete item.parsed_cmd
+  } else if (type === 'dynamicToolCall') {
+    // App Server drops the core error, which only a call cancelled before its result carries.
+    const error = readString(raw, 'error')
+    item.contentItems = error === null ? raw.content_items : [{ type: 'inputText', text: error }]
+    item.durationMs = durationMs(raw.duration)
   } else if (type === 'fileChange' && !Array.isArray(raw.changes)) {
     item.changes = Object.entries(readRecord(raw.changes))
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
@@ -150,9 +159,10 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
         const diff = change.unified_diff ?? change.content ?? ''
         return {
           path,
+          // Same kind shape as App Server's PatchChangeKind, whose fields stay snake_case.
           kind: {
             type: change.type,
-            ...(change.move_path == null ? {} : { movePath: change.move_path })
+            ...(change.move_path == null ? {} : { move_path: change.move_path })
           },
           diff: change.move_path ? `${String(diff)}\n\nMoved to: ${String(change.move_path)}` : diff
         }

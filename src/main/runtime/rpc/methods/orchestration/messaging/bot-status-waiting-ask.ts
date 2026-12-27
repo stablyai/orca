@@ -1,13 +1,15 @@
 // A status to a bot that is waiting on the sender is refused: the answer has to go as a reply,
 // which wakes it, never as a note it may not read. An ask waits for 24 hours after it was sent,
-// whatever was replied, unless the item it is about is closed.
+// whatever was replied, unless the item it is about is closed or a worker sent it: once answered,
+// a worker's ask no longer holds a status.
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/bot-item-note-runs'
-import { isOpenBotItemStatus } from '../../../../../../shared/bots/bot-items'
-import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/bot-request-card'
-import type { BotItemsRemote } from '../../../../../bots/bot-items-ops'
-import type { BotItemRecord } from '../../../../../bots/bot-items-schema'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
+import { isOpenBotItemStatus } from '../../../../../../shared/bots/items/bot-items'
+import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/requests/bot-request-card'
+import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
+import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 
@@ -23,9 +25,21 @@ export function itemUidOfRequest(messageId: string | null): string | null {
     : null
 }
 
-function chatHandles(sessionId: string): string[] {
+export function chatHandles(sessionId: string): string[] {
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   return [...new Set([sessionId, root])].map((id) => `orca_session_id:${id}`)
+}
+
+export function sessionMailboxes(db: OrchestrationDb, handles: readonly string[]): string[] {
+  const ids = handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
+  const runs = ids.flatMap((id) =>
+    isOrcaSessionId(id)
+      ? db.runs
+          .runsBoundToCoordinator({ orcaSessionId: id, paneKey: null, terminalHandle: null })
+          .map((run) => `run:${run.id}`)
+      : []
+  )
+  return [...handles, ...runs]
 }
 
 /** Asks from a peer bot to this chat or the Run it coordinates. */
@@ -73,14 +87,14 @@ function newestFirst(a: SiblingAskCursor, b: SiblingAskCursor): number {
   return a.createdAt > b.createdAt ? -1 : 1
 }
 
-/** Each chat has at most two addresses (current and /clear root), so at most four cursors. */
+/** Asks from a sibling chat to this chat or a Run it coordinates now: one index seek per asker address and mailbox. */
 function* siblingAsks(
   db: OrchestrationDb,
   botId: string,
   askerSessionId: string,
   sessionId: string
 ): Iterable<Ask> {
-  const targets = chatHandles(sessionId)
+  const targets = sessionMailboxes(db, chatHandles(sessionId))
   const cutoff = new Date(Date.now() - BOT_ASK_WAIT_HOURS * 60 * 60 * 1000).toISOString()
   const next = db.db.prepare(
     `SELECT m.id, m.created_at, m.sequence
@@ -144,6 +158,21 @@ function askItemUid(ask: Ask): string | null {
   }
 }
 
+/** The answer to a worker's ask goes to that worker, so once answered its bot's chat waits on nothing. */
+function askFromWorker(ask: Ask): boolean {
+  try {
+    const parsed: unknown = JSON.parse(ask.record)
+    return (
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      'fromWorker' in parsed &&
+      parsed.fromWorker === true
+    )
+  } catch {
+    return false
+  }
+}
+
 /** Refuses a status from the asked chat while the recipient's ask still waits. */
 export async function assertNoWaitingAsk(
   db: OrchestrationDb,
@@ -159,6 +188,9 @@ export async function assertNoWaitingAsk(
     ? siblingAsks(db, asker.id, asker.sessionId, sessionId)
     : recentAsks(db, asker.id, askedBotId, sessionId)
   for (const ask of asks) {
+    if (askFromWorker(ask) && db.botRequestOutcomes.getBotRequestOutcome(ask.id) === 'answered') {
+      continue
+    }
     const uid = askItemUid(ask)
     if (uid) {
       if (closedItems.has(uid) || (namedItem && namedItem.uid !== uid)) {
@@ -173,7 +205,7 @@ export async function assertNoWaitingAsk(
     }
     throw new OrchestrationError(
       'bot_ask_waiting',
-      `${asker.name} is waiting on your answer to its ${ask.purpose} ${ask.id}, so nothing was sent. If this answers ${asker.name}, reply with \`orca orchestration reply --id ${ask.id} --body "..."\`. If it asks ${asker.name} to do something, send it as a handoff (\`--type handoff\`). If it's only FYI, there's nothing to send.`
+      `${asker.name} is waiting on your answer to its ${ask.purpose} ${ask.id}, so nothing was sent. If this answers ${asker.name}, reply with \`orca orchestration reply --id ${ask.id} --body '...'\`. If it asks ${asker.name} to do something, send it as a handoff (\`--type handoff\`). If it's only FYI, there's nothing to send.`
     )
   }
 }

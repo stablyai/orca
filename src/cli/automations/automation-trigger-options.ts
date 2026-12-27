@@ -2,6 +2,7 @@
 import { GITHUB2_EVENT_KINDS } from '../../shared/automation-github-triggers'
 import {
   AUTOMATION_EVENT_KINDS,
+  isLocalChatTrigger,
   type AutomationEventSource
 } from '../../shared/automation-event-triggers'
 import {
@@ -10,6 +11,7 @@ import {
   type BotConnectors
 } from '../../shared/bot-event-sources'
 import { CONNECTOR_SOURCE_NAMES } from '../../shared/connectors/external-conversation-link'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { RuntimeClientError } from '../runtime/connection/types'
 import * as own from './automation-own-trigger-spec'
 import { offeredEvents } from './automation-offered-events'
@@ -23,13 +25,15 @@ import {
 } from './automation-event-words'
 import { WEBHOOK_TRIGGER_OPTIONS } from '../webhooks/webhook-trigger-spec'
 import { GOOGLE_TRIGGER_OPTIONS } from '../google/google-event-trigger-spec'
-import { GOOGLE_EVENT_SOURCES, isGoogleTrigger } from '../../shared/automation-google-triggers'
+import { GOOGLE_EVENT_SOURCES } from '../../shared/automation-google-triggers'
 
 // Offered only for a bot whose host's Orca Cloud takes webhooks.
 const ALL_SOURCES: readonly AutomationEventSource[] = [
   'slack',
   'github',
   'linear',
+  'lark',
+  'telegram',
   ...GOOGLE_EVENT_SOURCES,
   'webhook'
 ]
@@ -56,15 +60,18 @@ export function formatAutomationTriggerOptions(
     if (source === 'webhook') {
       return WEBHOOK_TRIGGER_OPTIONS
     }
-    if (isGoogleTrigger({ source })) {
+    if (source === 'gmail' || source === 'calendar') {
       return bot && !heard?.includes(source)
-        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot "${bot.name}" --on\`.`
+        ? `${source}: none of these start ${bot.name}: Google is off for it. Its owner can turn it on with \`orca google bot ${quoteCliCommandArgument(bot.name)} --on\`.`
         : GOOGLE_TRIGGER_OPTIONS[source]
     }
     const words: Record<string, string> = EVENT_WORDS[source]
     if (bot && !heard?.includes(source)) {
       const name = CONNECTOR_SOURCE_NAMES[source]
-      return `${source}: none of these start ${bot.name}, which has no ${name} connector (\`orca bot connectors --offer ${source}\` shows its owner a Connect card): ${AUTOMATION_EVENT_KINDS[source].map((event) => `${source}.${event}`).join(', ')}`
+      const add = isLocalChatTrigger({ source })
+        ? "its owner adds it under Connectors in the bot's settings"
+        : `\`orca bot connectors --offer ${source}\` shows its owner a Connect card`
+      return `${source}: none of these start ${bot.name}, which has no ${name} connector (${add}): ${AUTOMATION_EVENT_KINDS[source].map((event) => `${source}.${event}`).join(', ')}`
     }
     // GitHub's newer events and label=, and finished workflow runs, only where this bot's Orca Cloud
     // sends them.
@@ -74,9 +81,11 @@ export function formatAutomationTriggerOptions(
       `${source}:`,
       ...offeredEvents(source, bot).map((event) => `  ${source}.${event}  when ${words[event]}`),
       `  in=<places>  only in these ${PLACE_WORDS[source]}, comma-separated`,
-      `  subject=<one>  only ${SUBJECT_WORDS[source]}`,
+      ...(source === 'lark' ? [] : [`  subject=<one>  only ${SUBJECT_WORDS[source]}`]),
       '  contains="<text>"  only when the text contains this (any case)',
-      '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
+      source === 'slack'
+        ? "  from=<people>  only these people, bots or apps: @name or their id, comma-separated; any person by default (another bot's or app's posts start a rule only when from= names it)"
+        : '  from=<people>  only these people: @name or their id, comma-separated; anyone by default',
       '  except=<people>  never these people (a shared service account, say): @name or their id, comma-separated; with from=, those from= names but these',
       ...(source === 'github'
         ? [
@@ -107,13 +116,13 @@ export function formatAutomationTriggerOptions(
     '"You" below is the bot\'s owner.',
     ...(bot
       ? [
-          "First run `orca bot connectors`: it lists each workspace the bot is in (and each Linear workspace's teams) as refs for in=, and `orca slack find <name>` finds one Slack channel by name. A workspace ref listens anywhere in that workspace; when the bot is in more than one, ask which."
+          "First run `orca bot connectors`: it lists each workspace the bot is in (and each Linear workspace's teams) as refs for in=, and `orca slack find <name>` finds one Slack channel by name (if it isn't found, ask your owner for the channel or to invite you instead of creating with an unverified `#name`). A workspace ref listens anywhere in that workspace; when the bot is in more than one, ask which."
         ]
       : []),
     ...(bot?.cloudSignedOut ? [signedOutTriggerOptionsNote(bot)] : []),
     ...sources,
-    'Besides these, only a time starts one: `--trigger` for a schedule, or `--once --by <ISO time>` alone for a one-time reminder ("in 10 minutes"). For an event that isn\'t listed, tell your owner instead of polling for it on a schedule. This list grows as connectors and Orca update: run this again before saying an event can\'t start one.',
-    "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. `orca skills get orca-cli --reference automations` has each source's fields."
+    "Besides these, only a time starts one: `--trigger` for a schedule, or `--once --by <ISO time>` alone for a one-time reminder (\"in 10 minutes\"; take the time from `date` with the UTC offset in effect at the target time, as daylight saving may differ from today's). Without `--by`, an `--once` wait wakes on the event or once after 7 days if nothing came (tell whoever asked). When you create or edit an automation, tell whoever asked where it runs (a new conversation, this chat, or Home Chat) and where its results go. For an event that isn't listed, tell your owner instead of polling for it on a schedule. This list grows as connectors and Orca update: run this again before saying an event can't start one.",
+    "A run gets your prompt, then the event: its source, kind and time; for Slack, the channel id and message ts (and thread ts in a thread); for Feishu / Lark and Telegram, the message's ref; then, quoted, who did it, where, a link and the text. With --results-to thread (the default when only these events start it), the run answers in the event's thread: `orca bot reply` posts there, and so does its final message. `orca skills get orca-cli --reference automations` has each source's fields."
   ].join('\n\n')
 }
 

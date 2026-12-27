@@ -1,164 +1,68 @@
-import type { PaneExternalDropTarget } from '@/lib/pane-manager/pane-manager-types'
-import type { AppState } from '@/store/types'
+import { resolveGroupTabFromVisibleId } from '@/components/tab-group/workspace-model/tab-group-visible-id'
+import type { Tab, TabGroup } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 
-const TAB_GROUP_STRIP_SELECTOR = '[data-tab-group-strip-id][data-worktree-id]'
+type StripDrop =
+  | { kind: 'tab'; tab: Tab; element: HTMLElement; rect: DOMRect }
+  | { kind: 'insert'; index: number; rect: DOMRect }
 
-export type TerminalTabStripDropTarget = PaneExternalDropTarget & {
-  groupId: string
-  insertionIndex?: number
-  worktreeId: string
-}
-
-function pointWithinRect(clientX: number, clientY: number, rect: DOMRect): boolean {
-  return (
-    clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom
-  )
-}
-
-function rectFromBox(args: { left: number; top: number; width: number; height: number }): DOMRect {
-  return {
-    left: args.left,
-    top: args.top,
-    right: args.left + args.width,
-    bottom: args.top + args.height,
-    width: args.width,
-    height: args.height
-  } as DOMRect
-}
-
-function clampIndex(index: number, max: number): number {
-  return Math.min(Math.max(index, 0), max)
-}
-
-function getTabElements(strip: HTMLElement): HTMLElement[] {
-  return Array.from(strip.querySelectorAll<HTMLElement>('[data-tab-id]')).filter(
-    (element) => typeof element.dataset.tabId === 'string' && element.dataset.tabId.length > 0
-  )
-}
-
-function getInsertionMarkerRect(
-  tabRects: DOMRect[],
-  insertionIndex: number,
-  stripRect: DOMRect
-): DOMRect {
-  const markerWidth = 2
-  const clampedIndex = clampIndex(insertionIndex, tabRects.length)
-  const rawLeft =
-    clampedIndex < tabRects.length
-      ? (tabRects[clampedIndex]?.left ?? stripRect.left)
-      : (tabRects.at(-1)?.right ?? stripRect.left) - markerWidth
-  const left = Math.min(Math.max(rawLeft, stripRect.left), stripRect.right - markerWidth)
-  return rectFromBox({ left, top: stripRect.top, width: markerWidth, height: stripRect.height })
-}
-
-function resolveTabStripInsertion(args: {
-  clientX: number
-  clientY: number
-  groupTabOrderLength: number
-  strip: HTMLElement
-  stripRect: DOMRect
-}): { index: number; rect: DOMRect } | null {
-  const tabs = getTabElements(args.strip)
-  if (tabs.length === 0) {
-    return null
-  }
-  const tabRects = tabs.map((tab) => tab.getBoundingClientRect())
-
-  for (let index = 0; index < tabRects.length; index += 1) {
-    const tabRect = tabRects[index]
-    if (!tabRect) {
-      continue
+/** The middle of a label is a tab destination. Its edges and empty strip space create a tab. */
+export function resolveTerminalTabStripDropTarget(
+  strip: HTMLElement,
+  group: TabGroup,
+  tabs: readonly Tab[],
+  hit: Element,
+  x: number
+): StripDrop | null {
+  const bounds = strip.getBoundingClientRect()
+  const at = (index: number, left: number): StripDrop | null => {
+    const next = group.tabOrder[index]
+    if (next && tabs.some((tab) => tab.id === next && tab.isPinned)) {
+      return null
     }
-    if (args.clientX < tabRect.left) {
-      const insertionIndex = clampIndex(index, args.groupTabOrderLength)
-      return {
-        index: insertionIndex,
-        rect: getInsertionMarkerRect(tabRects, insertionIndex, args.stripRect)
-      }
-    }
-    if (pointWithinRect(args.clientX, args.clientY, tabRect)) {
-      const insertionIndex = clampIndex(
-        index + (args.clientX < tabRect.left + tabRect.width / 2 ? 0 : 1),
-        args.groupTabOrderLength
+    return {
+      kind: 'insert',
+      index,
+      rect: new DOMRect(
+        Math.min(bounds.right - 2, Math.max(bounds.left, left)),
+        bounds.top,
+        2,
+        bounds.height
       )
-      return {
-        index: insertionIndex,
-        rect: getInsertionMarkerRect(tabRects, insertionIndex, args.stripRect)
-      }
     }
   }
-
-  const insertionIndex = args.groupTabOrderLength
-  return {
-    index: insertionIndex,
-    rect: getInsertionMarkerRect(tabRects, insertionIndex, args.stripRect)
+  const create = hit.closest('[data-contextual-tour-target="tab-create-menu"]')
+  if (create) {
+    // Overflowing tabs can extend behind the new-tab button.
+    return at(group.tabOrder.length, create.getBoundingClientRect().left)
   }
-}
-
-function getElementsFromPoint(clientX: number, clientY: number): Element[] {
-  if (typeof document === 'undefined') {
-    return []
-  }
-  const elements = document.elementsFromPoint?.(clientX, clientY)
-  if (elements && elements.length > 0) {
-    return elements
-  }
-  const element = document.elementFromPoint?.(clientX, clientY)
-  return element ? [element] : []
-}
-
-export function resolveTerminalTabStripDropTarget(args: {
-  clientX: number
-  clientY: number
-  groupsByWorktree: AppState['groupsByWorktree']
-  worktreeId: string
-}): TerminalTabStripDropTarget | null {
-  const groups = args.groupsByWorktree[args.worktreeId] ?? []
-  const groupById = new Map(groups.map((group) => [group.id, group]))
-  const validGroupIds = new Set(groups.map((group) => group.id))
-  if (validGroupIds.size === 0) {
+  const label = hit.closest<HTMLElement>('[data-tab-id]')
+  if (!label && hit.closest('button')) {
     return null
   }
-
-  for (const element of getElementsFromPoint(args.clientX, args.clientY)) {
-    const strip = element.closest<HTMLElement>(TAB_GROUP_STRIP_SELECTOR)
-    const groupId = strip?.dataset.tabGroupStripId
-    const worktreeId = strip?.dataset.worktreeId
-    if (!strip || !groupId || worktreeId !== args.worktreeId || !validGroupIds.has(groupId)) {
+  let end = bounds.left
+  const candidates = label ? [label] : strip.querySelectorAll<HTMLElement>('[data-tab-id]')
+  for (const element of candidates) {
+    const rect = element.getBoundingClientRect()
+    if (rect.width === 0 || rect.height === 0) {
       continue
     }
-    const rect = strip.getBoundingClientRect()
-    if (!pointWithinRect(args.clientX, args.clientY, rect)) {
+    end = rect.right
+    if (x > rect.right) {
       continue
     }
-    const group = groupById.get(groupId)
-    const insertion = group
-      ? resolveTabStripInsertion({
-          clientX: args.clientX,
-          clientY: args.clientY,
-          groupTabOrderLength: group.tabOrder?.length ?? 0,
-          strip,
-          stripRect: rect
-        })
-      : null
-    return insertion
-      ? {
-          id: groupId,
-          groupId,
-          insertionIndex: insertion.index,
-          overlayKind: 'insertion',
-          rect: insertion.rect,
-          worktreeId
-        }
-      : { id: groupId, groupId, worktreeId, rect }
+    const tab = resolveGroupTabFromVisibleId(tabs, element.dataset.tabId ?? '')
+    if (!tab || tab.groupId !== group.id) {
+      return null
+    }
+    const edge = Math.min(14, rect.width * 0.2)
+    if (label && x >= rect.left + edge && x <= rect.right - edge) {
+      return { kind: 'tab', tab, element, rect }
+    }
+    const index = group.tabOrder.indexOf(tab.id)
+    if (index === -1) {
+      return null
+    }
+    return x < rect.left + rect.width / 2 ? at(index, rect.left) : at(index + 1, rect.right)
   }
-
-  return null
-}
-
-export function isTerminalTabStripDropTarget(
-  target: PaneExternalDropTarget
-): target is TerminalTabStripDropTarget {
-  const candidate = target as Partial<TerminalTabStripDropTarget>
-  return typeof candidate.groupId === 'string' && typeof candidate.worktreeId === 'string'
+  return at(group.tabOrder.length, end)
 }

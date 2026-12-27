@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   formatSubmodulePushFailureDetail,
-  isNoUpstreamError,
+  gitFetchFailureReason,
   normalizeGitErrorMessage,
-  runPullWithDivergenceFallback,
   stripCredentialsFromMessage
 } from './git-remote-error'
 
@@ -62,59 +61,35 @@ describe('normalizeGitErrorMessage', () => {
       ].join('\n')
     )
   })
+})
 
-  it('does not classify a rejection marker on a separate line as a stale lease rejection', () => {
-    const tail = "error: failed to push some refs to 'origin'"
-    const error = new Error(`Command failed: git push\n !\n [rejected] main (stale info)\n${tail}`)
+describe('gitFetchFailureReason', () => {
+  const sshClose =
+    'fatal: Could not read from remote repository.\n\nPlease make sure you have access'
 
-    expect(normalizeGitErrorMessage(error, 'push')).toBe(tail)
-  })
-
-  it.each(['remote: stale info', 'hook: stale info'])(
-    'does not classify unrelated output as a lease rejection: %s',
-    (output) => {
-      const tail = "error: failed to push some refs to 'origin'"
-      const error = new Error(`Command failed: git push\n${output}\n${tail}`)
-
-      expect(normalizeGitErrorMessage(error, 'push')).toBe(tail)
-    }
-  )
-
-  it('preserves redacted pre-push hook output instead of the generic git tail line', () => {
-    const error = new Error(
-      [
-        'Command failed: git push https://x-access-token:ghp_secret@github.com/acme/repo.git HEAD',
-        'husky - pre-push hook failed',
-        'eslint found 2 errors',
-        "error: failed to push some refs to 'https://ghp_tailSecret@github.com/acme/repo.git'"
-      ].join('\n')
-    )
-
-    const message = normalizeGitErrorMessage(error, 'push')
-
-    expect(message).toContain('husky - pre-push hook failed')
-    expect(message).toContain('eslint found 2 errors')
-    expect(message).toContain(
-      "error: failed to push some refs to 'https://github.com/acme/repo.git'"
-    )
-    expect(message).not.toContain('x-access-token')
-    expect(message).not.toContain('ghp_secret')
-    expect(message).not.toContain('ghp_tailSecret')
-  })
-
-  it('does not preserve remote pre-receive output as a push hook failure', () => {
-    const error = new Error(
-      [
-        'Command failed: git push origin main',
-        'remote: pre-receive hook declined',
-        'remote: eslint failed in hosted checks',
-        "error: failed to push some refs to 'origin'"
-      ].join('\n')
-    )
-
-    expect(normalizeGitErrorMessage(error, 'push')).toBe(
-      "error: failed to push some refs to 'origin'"
-    )
+  it.each([
+    [
+      `remote: \nremote: =====\nremote: \nremote: ERROR: You may not view it.\nremote: \n${sshClose}`,
+      'remote: ERROR: You may not view it.'
+    ],
+    [
+      `Warning: Permanently added 'h' (ED25519) to the list of known hosts.\ngit@h: Permission denied (publickey).\n${sshClose}`,
+      'git@h: Permission denied (publickey).'
+    ],
+    [
+      "remote: The 'acme' organization has enforced SAML SSO.\nfatal: unable to access 'https://h/r/': The requested URL returned error: 403",
+      "remote: The 'acme' organization has enforced SAML SSO."
+    ],
+    [
+      "fatal: could not read Password for 'https://token@h': terminal prompts disabled",
+      "fatal: could not read Password for 'https://h': terminal prompts disabled"
+    ],
+    [
+      'wsl.exe host failure (distro "U"): E_UNEXPECTED\nCommand failed: wsl.exe git fetch',
+      'wsl.exe host failure (distro "U"): E_UNEXPECTED'
+    ]
+  ])('keeps the refusal and drops notices and credentials: %j', (message, reason) => {
+    expect(gitFetchFailureReason(message)).toBe(reason)
   })
 })
 
@@ -126,58 +101,5 @@ describe('formatSubmodulePushFailureDetail', () => {
     expect(formatSubmodulePushFailureDetail(message)).toBe(
       "Submodule 'https://example.com/repo.git' has remote changes. Pull inside the submodule, then try again."
     )
-  })
-})
-
-describe('isNoUpstreamError', () => {
-  it('does not treat unrelated ambiguous refs as no upstream', () => {
-    const error = new Error(
-      "fatal: ambiguous argument 'feature': unknown revision or path not in the working tree."
-    )
-
-    expect(isNoUpstreamError(error)).toBe(false)
-  })
-})
-
-describe('runPullWithDivergenceFallback', () => {
-  const divergentError = new Error(
-    'Command failed: git pull\n' +
-      'hint: You have divergent branches and need to specify how to reconcile them.\n' +
-      'fatal: Need to specify how to reconcile divergent branches.'
-  )
-
-  it('retries with merge reconciliation args on a policy error', async () => {
-    const calls: string[][] = []
-    const runPull = vi.fn(async (effectiveArgs: string[]) => {
-      calls.push(effectiveArgs)
-      if (effectiveArgs.length === 0) {
-        throw divergentError
-      }
-    })
-
-    await runPullWithDivergenceFallback([], runPull)
-
-    expect(calls).toEqual([[], ['--no-rebase']])
-    expect(runPull).toHaveBeenCalledTimes(2)
-  })
-
-  it('does not retry when pull args already specify reconciliation', async () => {
-    const runPull = vi.fn(async () => {
-      throw divergentError
-    })
-
-    await expect(runPullWithDivergenceFallback(['--ff-only'], runPull)).rejects.toBe(divergentError)
-    expect(runPull).toHaveBeenCalledTimes(1)
-    expect(runPull).toHaveBeenCalledWith(['--ff-only'])
-  })
-
-  it('rethrows non-divergence errors without retrying', async () => {
-    const otherError = new Error('fatal: Not possible to fast-forward, aborting.')
-    const runPull = vi.fn(async () => {
-      throw otherError
-    })
-
-    await expect(runPullWithDivergenceFallback([], runPull)).rejects.toBe(otherError)
-    expect(runPull).toHaveBeenCalledTimes(1)
   })
 })

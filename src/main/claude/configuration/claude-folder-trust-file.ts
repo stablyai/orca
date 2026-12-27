@@ -1,28 +1,25 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, realpathSync } from 'node:fs'
 import { chmod, lstat, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, join, posix, resolve, win32 } from 'node:path'
-import { homedir } from 'node:os'
+import { posix, resolve, win32 } from 'node:path'
 import '../../filesystem/atomic-file-publication'
 import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
-import { lockClaudeConfig, runSerializedForClaudeConfig } from './claude-global-config-lock'
+import { runSerializedForClaudeConfig, underClaudeConfigLock } from './claude-global-config-lock'
+import { createClaudeGlobalConfig } from './claude-global-config-creation'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
-import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+
+export {
+  claudeGlobalConfigCandidates,
+  resolveClaudeGlobalConfigFile,
+  shouldPreferLegacyClaudeConfig
+} from './claude-folder-trust-file-async'
 
 export type ClaudeTrustPathStyle = 'posix' | 'win32'
 
-export type ClaudeFolderTrustOutcome =
-  | 'granted'
-  | 'unchanged'
-  | 'missing-config'
-  | 'locked'
-  | 'unreadable'
-
-type ClaudeConfigEnv = {
-  CLAUDE_CONFIG_DIR?: string
-  CLAUDE_CODE_CUSTOM_OAUTH_URL?: string
-}
+type ClaudeFolderTrustOutcome = 'granted' | 'unchanged' | 'missing-config' | 'locked' | 'unreadable'
 
 function pathApi(style: ClaudeTrustPathStyle): typeof posix {
   return style === 'win32' ? win32 : posix
@@ -34,59 +31,33 @@ export function toClaudeTrustKey(folderPath: string, style: ClaudeTrustPathStyle
   return style === 'win32' ? normalized.replaceAll('\\', '/') : normalized
 }
 
-/** Claude prefers legacy .config.json, then .claude.json under CLAUDE_CONFIG_DIR or home. */
-export function resolveClaudeGlobalConfigFile(args: {
-  env: ClaudeConfigEnv
-  homeDir: string
-  style: ClaudeTrustPathStyle
-  exists: (filePath: string) => boolean
-}): string {
-  const { join } = pathApi(args.style)
-  const legacyDir = (args.env.CLAUDE_CONFIG_DIR ?? join(args.homeDir, '.claude')).normalize('NFC')
-  const legacyFile = join(legacyDir, '.config.json')
-  if (args.exists(legacyFile)) {
-    return legacyFile
-  }
-  const suffix = args.env.CLAUDE_CODE_CUSTOM_OAUTH_URL ? '-custom-oauth' : ''
-  return join(args.env.CLAUDE_CONFIG_DIR || args.homeDir, `.claude${suffix}.json`)
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-export type ClaudeGlobalConfigChange =
+type ClaudeGlobalConfigChange =
   | { kind: 'unchanged' }
   | { kind: 'refuse' }
   | { kind: 'changed'; config: Record<string, unknown> }
 
-export function applyClaudeFolderTrust(
+function applyClaudeFolderTrust(
   config: Record<string, unknown>,
   folderKeys: readonly string[]
 ): ClaudeGlobalConfigChange {
-  if (config.projects !== undefined && !isPlainObject(config.projects)) {
+  if (config.projects !== undefined && !isPlainRecord(config.projects)) {
     return { kind: 'refuse' }
   }
   const projects: Record<string, unknown> = { ...config.projects }
-  const alreadyTrusted = folderKeys.some((key) => {
+  const alreadyTrusted = folderKeys.every((key) => {
     const entry = projects[key]
-    return isPlainObject(entry) && entry.hasTrustDialogAccepted === true
+    return isPlainRecord(entry) && entry.hasTrustDialogAccepted === true
   })
   if (alreadyTrusted) {
     return { kind: 'unchanged' }
   }
   for (const key of folderKeys) {
     const entry = projects[key]
-    projects[key] = isPlainObject(entry)
+    projects[key] = isPlainRecord(entry)
       ? { ...entry, hasTrustDialogAccepted: true }
       : { hasTrustDialogAccepted: true }
   }
   return { kind: 'changed', config: { ...config, projects } }
-}
-
-function isMissingFileError(error: unknown): boolean {
-  const code = error instanceof Error && 'code' in error ? error.code : undefined
-  return code === 'ENOENT' || code === 'ENOTDIR'
 }
 
 type ConfigTarget = { kind: 'file'; path: string } | { kind: 'missing' } | { kind: 'unreadable' }
@@ -98,7 +69,7 @@ async function resolveConfigTarget(configFile: string): Promise<ConfigTarget> {
     const path = entry.isSymbolicLink() ? await realpath(configFile) : configFile
     return (await stat(path)).isFile() ? { kind: 'file', path } : { kind: 'unreadable' }
   } catch (error) {
-    return { kind: isMissingFileError(error) ? 'missing' : 'unreadable' }
+    return { kind: isDefinitiveAbsence(error) ? 'missing' : 'unreadable' }
   }
 }
 
@@ -117,8 +88,8 @@ async function readConfigAt(
 
 async function readConfigObject(target: string): Promise<Record<string, unknown> | null> {
   try {
-    const parsed: unknown = JSON.parse(await readFile(target, 'utf-8'))
-    return isPlainObject(parsed) ? parsed : null
+    const parsed: unknown = parseJsonWithoutByteOrderMark(await readFile(target, 'utf-8'))
+    return isPlainRecord(parsed) ? parsed : null
   } catch {
     return null
   }
@@ -175,31 +146,41 @@ export async function grantClaudeFolderTrust(args: {
   configFile: string
   folderKeys: readonly string[]
 }): Promise<ClaudeFolderTrustOutcome> {
-  const outcome = await updateClaudeGlobalConfig(args.configFile, (config) =>
-    applyClaudeFolderTrust(config, args.folderKeys)
+  const outcome = await updateClaudeGlobalConfig(
+    args.configFile,
+    (config) => applyClaudeFolderTrust(config, args.folderKeys),
+    { createMissing: true }
   )
   return outcome === 'updated' ? 'granted' : outcome
 }
 
-export type ClaudeGlobalConfigUpdateOutcome =
-  | Exclude<ClaudeFolderTrustOutcome, 'granted'>
-  | 'updated'
+type ClaudeGlobalConfigUpdateOutcome = Exclude<ClaudeFolderTrustOutcome, 'granted'> | 'updated'
 
 /** Keep change pure: it runs before locking and again against the latest config under the lock. */
 export function updateClaudeGlobalConfig(
   configFile: string,
-  change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange
+  change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange,
+  options?: { createMissing?: boolean }
 ): Promise<ClaudeGlobalConfigUpdateOutcome> {
   return runSerializedForClaudeConfig(configFile, () =>
-    updateClaudeGlobalConfigNow({ configFile, change })
+    updateClaudeGlobalConfigNow({ configFile, change, createMissing: options?.createMissing })
   )
 }
 
 async function updateClaudeGlobalConfigNow(args: {
   configFile: string
   change: (config: Record<string, unknown>) => ClaudeGlobalConfigChange
+  createMissing?: boolean
 }): Promise<ClaudeGlobalConfigUpdateOutcome> {
   const probe = await readConfigAt(await resolveConfigTarget(args.configFile))
+  const seed = probe === 'missing-config' && args.createMissing ? args.change({}) : null
+  if (seed?.kind === 'changed') {
+    // Claude still runs its first-run setup for a config without hasCompletedOnboarding.
+    const created = await createClaudeGlobalConfig(args.configFile, seed.config)
+    return created === 'exists'
+      ? updateClaudeGlobalConfigNow({ ...args, createMissing: false })
+      : created
+  }
   if (typeof probe === 'string') {
     return probe
   }
@@ -210,13 +191,7 @@ async function updateClaudeGlobalConfigNow(args: {
 
   const replacement = await createReplacementFile(probe.path)
   try {
-    let release: () => Promise<void>
-    try {
-      release = await lockClaudeConfig(args.configFile)
-    } catch {
-      return 'locked'
-    }
-    try {
+    return await underClaudeConfigLock(args.configFile, async () => {
       const current = await readConfigAt(await resolveConfigTarget(args.configFile))
       if (typeof current === 'string') {
         return current
@@ -233,33 +208,10 @@ async function updateClaudeGlobalConfigNow(args: {
       }
       await replaceConfig(replacement, change.config)
       return 'updated'
-    } finally {
-      await release().catch(() => {})
-    }
+    })
   } finally {
     await rm(replacement.path, { force: true }).catch(() => {})
   }
-}
-
-export function claudeTrustKeysForHostPath(
-  workspacePath: string,
-  keyStyle: ClaudeTrustPathStyle,
-  toClaudePath: (hostPath: string) => string | null = (hostPath) => hostPath
-): string[] {
-  const forms = [resolve(workspacePath)]
-  try {
-    forms.push(realpathSync.native(workspacePath))
-  } catch {
-    // The resolved form alone still matches an unsymlinked path.
-  }
-  const keys = new Set<string>()
-  for (const form of forms) {
-    const claudePath = toClaudePath(form)
-    if (claudePath) {
-      keys.add(toClaudeTrustKey(claudePath, keyStyle))
-    }
-  }
-  return [...keys]
 }
 
 export type ClaudeTrustConfigTarget = {
@@ -269,62 +221,25 @@ export type ClaudeTrustConfigTarget = {
   toClaudePath?: (hostPath: string) => string | null
 }
 
-export function resolveLocalClaudeTrustConfig(args: {
-  workspacePath: string
-  env: Record<string, string | undefined>
-  claudeAuth: ClaudeRuntimeAuthPreparation | null
-  wslDistro: string | null
-}): ClaudeTrustConfigTarget | null {
-  const { claudeAuth } = args
-  if (claudeAuth?.runtime === 'wsl' || args.wslDistro || parseWslUncPath(args.workspacePath)) {
-    // Without guest auth preparation, configDir may name the Windows host's file.
-    if (
-      claudeAuth?.runtime !== 'wsl' ||
-      !claudeAuth.wslLinuxConfigDir ||
-      !parseWslUncPath(args.workspacePath)
-    ) {
-      return null
-    }
-    const legacyFile = join(claudeAuth.configDir, '.config.json')
-    return {
-      configFile: existsSync(legacyFile)
-        ? legacyFile
-        : claudeAuth.envPatch.CLAUDE_CONFIG_DIR
-          ? join(claudeAuth.configDir, '.claude.json')
-          : join(dirname(claudeAuth.configDir), '.claude.json'),
-      keyStyle: 'posix',
-      toClaudePath: (hostPath) => parseWslUncPath(hostPath)?.linuxPath ?? null
-    }
-  }
-  const style = process.platform === 'win32' ? 'win32' : 'posix'
-  const homeDir = (style === 'win32' ? args.env.USERPROFILE : args.env.HOME) || homedir()
-  return {
-    configFile: resolveClaudeGlobalConfigFile({
-      env: args.env,
-      homeDir,
-      style,
-      exists: existsSync
-    }),
-    keyStyle: style
-  }
-}
-
 export async function grantClaudeWorkspaceTrust(
   target: ClaudeTrustConfigTarget,
-  workspacePath: string
+  workspacePath: string,
+  extraPaths: readonly string[] = []
 ): Promise<ClaudeFolderTrustOutcome> {
-  const forms = [resolve(workspacePath)]
-  try {
-    forms.push(await realpath(workspacePath))
-  } catch {
-    // The resolved form alone still matches an unsymlinked path.
-  }
   const toClaudePath = target.toClaudePath ?? ((hostPath: string) => hostPath)
   const keys = new Set<string>()
-  for (const form of forms) {
-    const claudePath = toClaudePath(form)
-    if (claudePath) {
-      keys.add(toClaudeTrustKey(claudePath, target.keyStyle))
+  for (const candidate of [workspacePath, ...extraPaths]) {
+    const forms = [resolve(candidate)]
+    try {
+      forms.push(await realpath(candidate))
+    } catch {
+      // The resolved form alone still matches an unsymlinked path.
+    }
+    for (const form of forms) {
+      const claudePath = toClaudePath(form)
+      if (claudePath) {
+        keys.add(toClaudeTrustKey(claudePath, target.keyStyle))
+      }
     }
   }
   const folderKeys = [...keys]

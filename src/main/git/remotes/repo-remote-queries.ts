@@ -1,6 +1,11 @@
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
 import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
-import { buildHostedRemoteCommitUrl, buildHostedRemoteFileUrl } from './hosted-remote-url'
+import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
+import {
+  buildHostedRemoteCommitUrl,
+  buildHostedRemoteFileUrl,
+  parseHostedRemote
+} from './hosted-remote-url'
 import { getRemoteFileTarget } from './repo-remote-file-target'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
@@ -11,6 +16,9 @@ import {
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../repository-git-cause'
 import { readRemoteUrl } from './remote-url-read-cache'
+import { resolveFileRepository } from '../source-control/file-repository'
+import { gitReportedPath } from '../source-control/git-pathspec'
+import { readTrackedLetterCase } from '../source-control/tracked-letter-case'
 
 export async function getRemoteUrl(path: string): Promise<string | null> {
   try {
@@ -67,6 +75,7 @@ export async function getRecentDriftSubjects(
             'log',
             '--no-show-signature',
             '--no-color',
+            '--encoding=UTF-8',
             '--format=%s',
             '-n',
             String(limit),
@@ -154,19 +163,36 @@ export async function getDefaultRemote(
 }
 
 export async function getRemoteFileUrl(
-  repoPath: string,
+  worktreePath: string,
   relativePath: string,
   line: number,
   endLine?: number,
   options: LocalGitExecOptions = {}
 ): Promise<string | null> {
+  const { repoPath, filePath } = await resolveFileRepository(worktreePath, relativePath, options)
   const target = await getRemoteFileTarget(repoPath, options)
-  return target
-    ? buildHostedRemoteFileUrl(target.remoteUrl, relativePath, target.ref, line, endLine)
-    : null
+  if (!target) {
+    return null
+  }
+  // Hosted paths are case-sensitive even where this computer's are not.
+  const trackedPath = await readTrackedLetterCase(repoPath, filePath, options)
+  return buildHostedRemoteFileUrl(
+    target.remote,
+    trackedPath ?? gitReportedPath(filePath, repoPath, options),
+    target.ref,
+    line,
+    endLine,
+    target.atBranch
+  )
 }
 
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
-  const remoteUrl = await getRemoteUrl(repoPath)
-  return remoteUrl ? buildHostedRemoteCommitUrl(remoteUrl, sha) : null
+  const originUrl = await getRemoteUrl(repoPath)
+  const origin =
+    originUrl === null
+      ? null
+      : (parseHostedRemote(originUrl) ?? (await resolveEnterpriseGitHubRemote(repoPath, originUrl)))
+  // A repo can keep its web host under any other remote name.
+  const remote = origin ?? (await getRemoteFileTarget(repoPath, {}, sha))?.remote ?? null
+  return buildHostedRemoteCommitUrl(remote, sha)
 }

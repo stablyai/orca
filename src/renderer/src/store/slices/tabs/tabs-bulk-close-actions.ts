@@ -5,12 +5,13 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { editorTabsRetirement } from '../editor/tabs/editor-tab-retirement'
 import { editorTabWorkspace } from '../editor/tabs/workspace-editor-files'
-import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
+import type { TabsSlice } from './tabs-slice-contract'
 import { findGroupForTab, findTabAndWorktree } from './tab-group-state'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTabsBulkCloseActions(
-  set: TabsSliceSet,
-  get: TabsSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TabsSlice, 'closeUnifiedTabs' | 'closeOtherTabs' | 'closeTabsToRight' | 'closeTabsToLeft'> {
   return {
     closeUnifiedTabs: (tabIds) => {
@@ -27,12 +28,27 @@ export function createTabsBulkCloseActions(
           (tab) => selected.has(tab.id) && !isTabClosePending(tab.id)
         )
       )
-      const retire = editorTabsRetirement(set, get, before, tabs)
       for (const tab of tabs) {
         get().closeUnifiedTab(tab.id, { editorRetirementHandled: true })
       }
+      // Tabs closed here retire (and tell a mirrored host) now, as when none waits on main: a
+      // server tab closing on its layout beside them must not hold their host close until its frame
+      // redrew them (#68892). Retirement reads `before`, so building it after the closes is the same.
+      const waiting = tabs.filter((tab) => isPendingTab(tab.id))
+      if (waiting.length < tabs.length) {
+        editorTabsRetirement(
+          set,
+          get,
+          before,
+          tabs.filter((tab) => !waiting.includes(tab))
+        )()
+      }
+      if (waiting.length === 0) {
+        return
+      }
+      const retire = editorTabsRetirement(set, get, before, waiting)
       const retireAfterAnswers = (): void => {
-        const pending = tabs.filter((tab) => isPendingTab(tab.id)).map((tab) => tab.id)
+        const pending = waiting.filter((tab) => isPendingTab(tab.id)).map((tab) => tab.id)
         if (pending.length > 0) {
           afterPendingTabs(pending, retireAfterAnswers)
         } else {

@@ -6,6 +6,8 @@ import type {
   AiVaultSession
 } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import type {
+  AntigravitySummaryTitlesRequest,
+  AntigravitySummaryWorkspacesRequest,
   OpenCodeForkCoverageRequest,
   OpenCodeNativeChatReadRequest,
   OpenCodeNativeChatReadValue,
@@ -227,6 +229,44 @@ export class OpenCodeSqliteWorkerClient {
     return value as string[]
   }
 
+  async readAntigravitySummaryWorkspaces(
+    args: Omit<AntigravitySummaryWorkspacesRequest, 'id' | 'kind'>,
+    signal?: AbortSignal
+  ): Promise<[string, string][] | null> {
+    const value = await this.dispatch(
+      (id) => ({ ...args, id, kind: 'antigravity-summary-workspaces' }),
+      PARSE_TIMEOUT_MS,
+      signal,
+      'antigravity'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private [conversationId, path] pairs or null.
+    return value as [string, string][] | null
+  }
+
+  async readAntigravitySummaryTitles(
+    args: Omit<AntigravitySummaryTitlesRequest, 'id' | 'kind'>,
+    signal?: AbortSignal
+  ): Promise<[string, string][] | null> {
+    const value = await this.dispatch(
+      (id) => ({ ...args, id, kind: 'antigravity-summary-titles' }),
+      PARSE_TIMEOUT_MS,
+      signal,
+      'antigravity'
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: This build's bundled reader constructs the private [conversationId, title] pairs or null.
+    return value as [string, string][] | null
+  }
+
+  async closeAntigravitySummaryWorkspaces(dbPath: string): Promise<void> {
+    await this.dispatch(
+      (id) => ({ id, kind: 'antigravity-summary-workspaces-close', dbPath }),
+      PARSE_TIMEOUT_MS,
+      undefined,
+      'antigravity',
+      true
+    )
+  }
+
   dispose(): void {
     this.requests.dispose()
   }
@@ -235,7 +275,8 @@ export class OpenCodeSqliteWorkerClient {
     buildRequest: (id: number) => OpenCodeSqliteWorkerRequest,
     timeoutMs: number,
     signal?: AbortSignal,
-    agent?: SqliteReaderAgent | 'native-chat'
+    agent?: SqliteReaderAgent | 'native-chat' | 'antigravity',
+    onlyExistingWorker = false
   ): Promise<unknown> {
     const deadline = this.requestTimeoutMs ?? timeoutMs
     const response = await runOpenCodeSqliteScanRequest(
@@ -245,7 +286,9 @@ export class OpenCodeSqliteWorkerClient {
           (id) => ({ ...buildRequest(id), timeoutMs: deadline }),
           deadline,
           requestSignal,
-          owner
+          owner,
+          false,
+          onlyExistingWorker
         ),
       agent
     )

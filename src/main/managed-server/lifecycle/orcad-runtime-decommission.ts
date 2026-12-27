@@ -178,7 +178,13 @@ async function stopRemote(
     return { version: null, retirement: null }
   }
   const census = await collectManagedTerminalCensus(userDataPath, environment, record)
-  const result = await decommissionRemoteOrcad({ ...slot, record, census })
+  const result = await decommissionRemoteOrcad({
+    ...slot,
+    record,
+    census,
+    fencedCensus: (options) =>
+      collectManagedTerminalCensus(userDataPath, environment, record, undefined, options)
+  })
   if (result.outcome === 'refused') {
     return refuse(result.verdict, result.code, result.reason)
   }

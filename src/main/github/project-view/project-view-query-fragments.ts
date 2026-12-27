@@ -62,13 +62,34 @@ export function itemContentSelection(
 }
 
 // At 100 items × 100 fields, ten linked PRs add at most 100k nodes to the 500k query budget.
-export function fieldValuesSelection(includeLinkedPullRequests: boolean): string {
+export function fieldValuesSelection(
+  includeLinkedPullRequests: boolean,
+  includeIssueFields: boolean
+): string {
   const linkedPullRequestsFrag = includeLinkedPullRequests
     ? `
       ... on ProjectV2ItemFieldPullRequestValue {
         pullRequests(first:10) {
           totalCount
           nodes { number title url }
+        }
+      }
+    `
+    : ''
+  // GitHub crashes the items query when an issue-field single select is asked for options.
+  const issueFieldsFrag = includeIssueFields
+    ? `
+      ... on ProjectV2ItemIssueFieldValue {
+        field {
+          __typename
+          ... on ProjectV2FieldCommon { id name dataType }
+        }
+        issueFieldValue {
+          __typename
+          ... on IssueFieldDateValue { date: value }
+          ... on IssueFieldTextValue { text: value }
+          ... on IssueFieldNumberValue { number: value }
+          ... on IssueFieldSingleSelectValue { optionId name color }
         }
       }
     `
@@ -86,6 +107,7 @@ export function fieldValuesSelection(includeLinkedPullRequests: boolean): string
       ... on ProjectV2ItemFieldLabelValue        { field { ...FieldConfig } labels(first:10) { nodes { name color } } }
       ... on ProjectV2ItemFieldUserValue         { field { ...FieldConfig } users(first:5) { nodes { login name avatarUrl } } }
       ${linkedPullRequestsFrag}
+      ${issueFieldsFrag}
     }
   }
 `

@@ -34,7 +34,7 @@ export async function handleLegacyLifecycleSend(args: {
     if (params.type === 'worker_done' && !isWorkerOutcome(payload.outcome)) {
       throw new OrchestrationError(
         'invalid_argument',
-        'worker_done requires outcome=succeeded|failed for a current Dispatch.'
+        'worker_done requires --outcome succeeded or --outcome failed for a current Dispatch.'
       )
     }
     return undefined
@@ -45,7 +45,7 @@ export async function handleLegacyLifecycleSend(args: {
     throw new OrchestrationError('invalid_argument', 'Legacy lifecycle mail requires --to.')
   }
   const db = runtime.getOrchestrationDb()
-  if (!db.isLegacyCoordinatorDeliveryTarget(dispatch.run_id, params.to)) {
+  if (!db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(dispatch.run_id, params.to)) {
     throw new OrchestrationError(
       'request_mismatch',
       `Terminal ${params.to} is not a retained coordinator for this legacy Dispatch.`
@@ -72,7 +72,7 @@ export async function handleLegacyLifecycleSend(args: {
       : undefined
   const existingId =
     params.type === 'worker_done'
-      ? db.findLegacyWorkerCompletion({
+      ? db.legacyWorkerCompletions.findLegacyWorkerCompletion({
           principalId: principal.id,
           taskId: dispatch.task_id,
           recipientHandle: params.to,
@@ -81,7 +81,7 @@ export async function handleLegacyLifecycleSend(args: {
           payload: params.payload ?? null
         })?.id
       : undefined
-  const committed = db.commitLegacyLifecycleOperation({
+  const committed = db.legacyLifecycle.commitLegacyLifecycleOperation({
     principalId: principal.id,
     operationKey: operation.key,
     method: request.method,

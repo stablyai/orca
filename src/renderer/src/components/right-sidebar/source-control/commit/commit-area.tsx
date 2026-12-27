@@ -1,5 +1,13 @@
 import React, { useMemo } from 'react'
-import { ArrowDownUp, ArrowUp, Check, CloudUpload, GitPullRequestArrow, Plus } from 'lucide-react'
+import {
+  ArrowDownUp,
+  ArrowUp,
+  Check,
+  CloudUpload,
+  GitPullRequestArrow,
+  Plus,
+  TriangleAlert
+} from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -17,8 +25,7 @@ import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'
 import { CommitNotices } from './commit-notices'
 import { getCommitMessageTextareaRows } from './commit-message-rows'
-import type { PrimaryAction } from '../review/source-control-primary-action-types'
-import { getSourceControlRecoveryFailureKindLabel } from '../sync/push-recovery'
+import type { PrimaryAction } from '@/lib/source-control/actions/source-control-primary-action-types'
 
 // Omit Pull's icon because a down arrow reads as download/save; hoist the map to avoid render allocations.
 const PRIMARY_ICONS: Partial<
@@ -50,8 +57,10 @@ export function CommitArea({
   commitFailureRecoveryPrompt,
   pushRecovery,
   remoteActionError,
+  divergedTwinsNotice,
   createPrIntentNotice,
   isCommitting,
+  isStaging = false,
   isFixingCommitFailureWithAI,
   isFixingPushFailureWithAI,
   isCreatingPr = false,
@@ -92,9 +101,11 @@ export function CommitArea({
       ? isCreatingPr
       : primaryAction.kind === 'commit'
         ? isCommitting
-        : isRemoteOperationActive &&
-          primaryHostsRemoteOperation &&
-          !primaryAction.isWaitingForRemoteOperation
+        : primaryAction.kind === 'stage'
+          ? isStaging
+          : isRemoteOperationActive &&
+            primaryHostsRemoteOperation &&
+            !primaryAction.isWaitingForRemoteOperation
   // Spin the chevron for operations absent from the primary; otherwise no-op Fetch has no immediate feedback.
   const showChevronSpinner =
     (isCommitting || isCreatingPr || isRemoteOperationActive) &&
@@ -103,11 +114,6 @@ export function CommitArea({
   const commitFailureSummary = useMemo(
     () => (commitError ? summarizeCommitFailure(commitError) : null),
     [commitError]
-  )
-  const commitFailureKindLabel = useMemo(
-    () =>
-      commitFailureSummary ? getSourceControlRecoveryFailureKindLabel(commitFailureSummary) : null,
-    [commitFailureSummary]
   )
   const hasCommitFailureDetails = useMemo(
     () =>
@@ -131,6 +137,7 @@ export function CommitArea({
     commitError ? 'commit-area-error' : null,
     pushRecovery ? 'commit-area-push-error' : null,
     remoteActionError ? 'commit-area-remote-error' : null,
+    divergedTwinsNotice ? 'commit-area-diverged-twins' : null,
     createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
     generateError ? 'commit-area-generate-error' : null
   ]
@@ -243,6 +250,16 @@ export function CommitArea({
         dropdownMenuContent={dropdownMenuContent}
         onPrimaryAction={onPrimaryAction}
       />
+      {divergedTwinsNotice ? (
+        <p
+          id="commit-area-diverged-twins"
+          role="status"
+          className="mt-1 flex items-start gap-1 text-[11px] text-status-warning-text [overflow-wrap:anywhere]"
+        >
+          <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{divergedTwinsNotice}</span>
+        </p>
+      ) : null}
       <CommitNotices
         worktreeId={worktreeId}
         groupId={groupId}
@@ -251,7 +268,6 @@ export function CommitArea({
         launchPlatform={launchPlatform}
         commitError={commitError}
         commitFailureSummary={commitFailureSummary}
-        commitFailureKindLabel={commitFailureKindLabel}
         hasCommitFailureDetails={hasCommitFailureDetails}
         commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
         pushRecovery={pushRecovery}

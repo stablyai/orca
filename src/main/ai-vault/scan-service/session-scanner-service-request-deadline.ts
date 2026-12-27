@@ -1,10 +1,14 @@
+import { startSpan } from '../../observability/tracer'
 import {
+  armAiVaultServiceCancellationTimeout,
   clearAiVaultServiceCall,
+  rejectAiVaultServiceCall,
   type AiVaultServicePendingCall
 } from './session-scanner-service-client-state'
 import type {
   AiVaultServiceChildMessage,
-  AiVaultServiceRequest
+  AiVaultServiceOperation,
+  AiVaultServiceParentMessage
 } from './session-scanner-service-protocol'
 import type { AiVaultScanWork } from '../../../shared/ai-vault/scanning/ai-vault-scan-progress'
 import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
@@ -16,13 +20,29 @@ const scanSessionPages = new WeakMap<AiVaultServicePendingCall, AiVaultSession[]
 
 export type AiVaultServiceScanListener = {
   work: (work: AiVaultScanWork) => void
+  partialSessions?: (sessions: AiVaultSession[]) => void
 }
 
-// Large scans run until completion, cancellation, or child exit; history size must not time them out.
+type AiVaultServiceChannel = { send(message: AiVaultServiceParentMessage): unknown }
+
+// The child's readers for these never see its abort signal, so waiting for a cancel acknowledgement
+// would only hold the lane longer before the same retirement.
+const OPERATIONS_IGNORING_CANCEL: ReadonlySet<AiVaultServiceOperation> = new Set([
+  'subagents',
+  'firstPrompt'
+])
+
+/**
+ * An overdue request fails alone: a respawned child starts with cold caches and would time out the
+ * same way. The child is retired only when it does not acknowledge the cancel in time, or at once
+ * when the operation cannot be cancelled.
+ */
 function armAiVaultServiceRequestDeadline(
   call: AiVaultServicePendingCall,
-  onTimeout: (error: Error) => void
+  child: AiVaultServiceChannel,
+  onUnresponsive: (error: Error) => void
 ): void {
+  // Large scans run until completion, cancellation, or child exit; history size must not time them out.
   if (call.request.operation === 'scan') {
     return
   }
@@ -30,24 +50,36 @@ function armAiVaultServiceRequestDeadline(
   if (call.timer) {
     clearTimeout(call.timer)
   }
-  // Remote clients humanize this text, so a new wording would reach older ones as "stopped unexpectedly".
   call.timer = setTimeout(() => {
-    onTimeout(new Error(`AI Vault service timed out after ${timeoutMs}ms.`))
+    // Remote clients humanize this text, so a new wording would reach older ones as "stopped unexpectedly".
+    const error = new Error(`AI Vault service timed out after ${timeoutMs}ms.`)
+    startSpan('aiVault.service.requestTimeout', {
+      attributes: { operation: call.request.operation }
+    }).fail(error)
+    if (OPERATIONS_IGNORING_CANCEL.has(call.request.operation)) {
+      onUnresponsive(error)
+      return
+    }
+    rejectAiVaultServiceCall(call, error)
+    // Same contract as a caller's abort: the lane stays held until the child acknowledges.
+    call.cancelled = true
+    child.send({ type: 'cancel', id: call.request.id })
+    armAiVaultServiceCancellationTimeout(call, () => onUnresponsive(error))
   }, timeoutMs)
   call.timer.unref?.()
 }
 
 /** Startup time does not count toward request deadlines. */
 export function sendAiVaultServiceCall(
-  child: { send(request: AiVaultServiceRequest): unknown },
+  child: AiVaultServiceChannel,
   call: AiVaultServicePendingCall,
   isActive: () => boolean,
-  onTimeout: (error: Error) => void
+  onUnresponsive: (error: Error) => void
 ): void {
   if (call.cancelled || !isActive()) {
     return
   }
-  armAiVaultServiceRequestDeadline(call, onTimeout)
+  armAiVaultServiceRequestDeadline(call, child, onUnresponsive)
   scanSessionPages.delete(call)
   call.sent = true
   child.send(call.request)
@@ -68,11 +100,17 @@ export function answerAiVaultServiceCall(
   call: AiVaultServicePendingCall,
   message: Extract<
     AiVaultServiceChildMessage,
-    { type: 'result' | 'error' | 'progress' | 'sessions' }
+    { type: 'result' | 'error' | 'progress' | 'partialSessions' | 'sessions' }
   >
 ): boolean {
   if (message.type === 'progress') {
     noteAiVaultServiceScanProgress(call, message.work)
+    return false
+  }
+  if (message.type === 'partialSessions') {
+    if (!call.cancelled && call.sent && call.request.operation === 'scan') {
+      call.scanListener?.partialSessions?.(message.sessions)
+    }
     return false
   }
   if (message.type === 'sessions') {

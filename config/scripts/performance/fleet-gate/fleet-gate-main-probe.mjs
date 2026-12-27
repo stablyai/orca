@@ -44,6 +44,7 @@ function installMainProbe({ app, ipcMain, webContents }) {
   const state = {
     out: new Map(),
     in: new Map(),
+    chatStatusFrames: 0,
     lastFingerprint: new Map(),
     stalls100: 0,
     stalls500: 0,
@@ -135,6 +136,12 @@ function installMainProbe({ app, ipcMain, webContents }) {
     contents.send = (channel, ...args) => {
       const { bytes, noop } = describe(channel, args)
       bump(state.out, channel, bytes, noop)
+      if (channel.startsWith('runtime:subscription:')) {
+        const result = args[0]?.ok === true ? args[0]?.result : null
+        if (result?.type === 'status' && typeof result?.session?.sessionId === 'string') {
+          state.chatStatusFrames += 1
+        }
+      }
       return send(channel, ...args)
     }
     const countIncoming = (_event, channel, ...args) => {
@@ -196,6 +203,7 @@ function installMainProbe({ app, ipcMain, webContents }) {
     reset() {
       state.out.clear()
       state.in.clear()
+      state.chatStatusFrames = 0
       state.stalls100 = 0
       state.stalls500 = 0
       state.stallMaxMs = 0
@@ -259,6 +267,7 @@ function installMainProbe({ app, ipcMain, webContents }) {
           noop: sum(state.out, 'noop')
         },
         in: { n: sum(state.in, 'n'), bytes: sum(state.in, 'bytes') },
+        chatStatusFrames: state.chatStatusFrames,
         outByChannel: rows(state.out),
         inByChannel: rows(state.in),
         stalls100: state.stalls100,

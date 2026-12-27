@@ -5,15 +5,41 @@ import { CODEBUDDY_ACP_DIALECT } from '../acp/acp-dialects/codebuddy-dialect'
 import { directoryAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverCodeBuddyInstructions } from '../acp/launch/acp-instructions'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import {
+  resumeInvocationFromOptions,
+  type StructuredAgentResumeInvocation,
+  type StructuredAgentSessionHistory
+} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { parseClaudeResumeArgs } from '../claude/claude-cli-conversations'
 
-// Chats and terminals share CodeBuddy's session store, which Session History lists. Its resume and
-// fork flags are Claude Code's.
+// Chats and terminals share CodeBuddy's session store, which Session History lists.
 const CODEBUDDY_SESSION_HISTORY: StructuredAgentSessionHistory = {
   rowAgents: ['codebuddy'],
   rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: parseClaudeResumeArgs
+  parseResumeArgs: parseCodeBuddyResumeArgs
+}
+
+// Same flag names as Claude Code, but a fork without a --resume ID reads the --session-id
+// conversation and writes a random new one, and outside a fork --session-id wins over --resume.
+function parseCodeBuddyResumeArgs(args: readonly string[]): StructuredAgentResumeInvocation | null {
+  const folded = args.map((token) => token.toLowerCase())
+  const sessionId = resumeInvocationFromOptions(folded, {
+    targetless: [],
+    markers: ['--session-id']
+  })
+  if (!folded.includes('--fork-session')) {
+    if (sessionId) {
+      return sessionId
+    }
+    const parsed = parseClaudeResumeArgs(folded)
+    // CodeBuddy's lossy project-bucket layout differs from Claude's; keep targetless resumes global.
+    return parsed ? { target: parsed.target } : null
+  }
+  const resumeId = resumeInvocationFromOptions(folded, {
+    targetless: [],
+    markers: ['--resume', '-r']
+  })
+  return resumeId?.target ? sessionId : null
 }
 
 const configDirectory = directoryAccountBinding('CODEBUDDY_CONFIG_DIR', (homePath) =>
@@ -36,8 +62,7 @@ const CODEBUDDY_ACCOUNT: AcpAccountBinding = {
 export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'codebuddy',
   command: 'codebuddy',
-  args: ({ model }) => ['--acp', ...(model ? ['--model', model] : [])],
-  launchesWithModel: true,
+  args: () => ['--acp'],
   env: {},
   dialect: CODEBUDDY_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('codebuddy')?.loginCommand ?? [],
@@ -55,36 +80,10 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
       'full-access': 'fullAccess'
     }
   },
+  // Only a session lists models, and CodeBuddy cannot delete a listing session.
   modelDiscovery: {
-    kind: 'session',
-    listingNamesConfiguredModel: true,
-    listsOnDemand: true,
-    startsInChatFolder: true,
-    ephemeralSession: {
-      // An empty source list prevents SessionStart hooks from user and project settings.
-      args: ['--no-session-persistence', '--strict-mcp-config', '--setting-sources', ','],
-      minimumVersion: '2.125.5',
-      env: { CODEBUDDY_DISABLE_PRODUCT_CACHE: '1' },
-      configuredModel: async (env, runAgent) => {
-        if (env.CODEBUDDY_MODEL) {
-          return env.CODEBUDDY_MODEL
-        }
-        const lines = (await runAgent(['config', 'get', 'model'])).trim().split(/\r?\n/u)
-        const [model] = lines
-        return model && lines.every((line) => line === model) ? model : undefined
-      }
-    }
-  },
-  modelConfigFiles: ({ env, homePath, directory }) => {
-    const account = env.CODEBUDDY_CONFIG_DIR ?? join(homePath, '.codebuddy')
-    const project = join(directory, '.codebuddy')
-    return [
-      join(account, 'models.json'),
-      join(account, 'settings.json'),
-      join(project, 'models.json'),
-      join(project, 'settings.json'),
-      join(project, 'settings.local.json')
-    ]
+    kind: 'unavailable',
+    reason: 'CodeBuddy lists its models only inside a session it cannot delete'
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,

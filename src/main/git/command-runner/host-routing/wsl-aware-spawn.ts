@@ -33,6 +33,7 @@ export function wslAwareSpawn(
     useWslLoginShell,
     literalArgIndices,
     wslShellCommand,
+    env: options.env,
     ...(cwdFailureExitCode === undefined ? {} : { cwdFailureExitCode })
   })
   if (preparation && resolved.wsl) {

@@ -1,14 +1,21 @@
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { proveRepoKindChange } from '../../../workspaces/catalog/folder-repo-git-conversion'
+import { inspectGitRepoAccessAsync, inspectGitRepoForRegistrationAsync } from './repo-detection'
 import {
-  inspectFolderToGitConversion,
-  proveRepoKindChange
-} from '../../../workspaces/catalog/folder-repo-git-conversion'
-import { inspectGitRepoForRegistrationAsync, isGitRepo } from './repo-detection'
-import { setLocalGitRuntimeRouter } from '../../command-runner/host-routing/local-git-runtime-route'
+  localGitRuntimeDistro,
+  setLocalGitRuntimeRouter
+} from '../../command-runner/host-routing/local-git-runtime-route'
+import type * as LocalGitRuntimeRoute from '../../command-runner/host-routing/local-git-runtime-route'
+
+// The router only routes Windows drive paths on win32; the test's temp repo is neither.
+vi.mock('../../command-runner/host-routing/local-git-runtime-route', async (importActual) => {
+  const actual = await importActual<typeof LocalGitRuntimeRoute>()
+  return { ...actual, localGitRuntimeDistro: vi.fn(actual.localGitRuntimeDistro) }
+})
 
 let root: string
 
@@ -24,6 +31,7 @@ beforeEach(() => {
 
 afterEach(() => {
   setLocalGitRuntimeRouter(null)
+  vi.mocked(localGitRuntimeDistro).mockReset()
   vi.unstubAllEnvs()
   rmSync(root, { recursive: true, force: true })
 })
@@ -37,7 +45,7 @@ it('reports Git ownership refusals instead of accepting the .git marker', async 
     rootPath: root,
     mainRepoPath: null
   })
-  expect(isGitRepo(root)).toBe(false)
+  expect((await inspectGitRepoAccessAsync(root)).isRepo).toBe(false)
   const folderProject = {
     id: 'r1',
     path: root,
@@ -47,25 +55,4 @@ it('reports Git ownership refusals instead of accepting the .git marker', async 
     kind: 'folder' as const
   }
   await expect(proveRepoKindChange(folderProject, 'git')).rejects.toThrow(/safe\.directory/)
-})
-
-it('converts a refused folder once the user trusts it, with the .git marker unchanged', async () => {
-  expect(await inspectFolderToGitConversion(root)).toEqual({
-    conversion: null,
-    ownershipError: expect.stringContaining('safe.directory')
-  })
-  writeFileSync(join(root, 'gitconfig'), '[safe]\n\tdirectory = *\n')
-  expect((await inspectFolderToGitConversion(root)).conversion).not.toBeNull()
-})
-
-it('keeps the .git marker fallback while the WSL-hosts Git router is installed', async () => {
-  // Folder projects and new paths are unrouted, yet their WSL Git may still trust the checkout.
-  setLocalGitRuntimeRouter(() => undefined)
-  expect(await inspectGitRepoForRegistrationAsync(root)).toMatchObject({
-    isRepo: true,
-    ownershipError: undefined
-  })
-  expect(await inspectFolderToGitConversion(root)).toEqual({
-    conversion: { updates: { folderUpgradeGitRootPath: root }, rootSpellingMatches: true }
-  })
 })

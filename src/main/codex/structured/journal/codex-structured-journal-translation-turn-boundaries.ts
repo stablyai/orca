@@ -29,6 +29,7 @@ import {
   codexTurnUserItemId,
   publishCodexTurnLifecycle
 } from './codex-structured-journal-translation-turns'
+import type { CodexContextUsageTracker } from './codex-context-usage'
 import type { CodexPendingJournalPrompt } from './codex-structured-journal-settlement'
 import {
   readCodexTurnDurationMs,
@@ -75,6 +76,7 @@ export class CodexJournalTurnBoundaries {
       resetActivity: (threadId: string) => void
       attributionFor: CodexRowAttribution
       commands: CodexJournalCommandTurn
+      contextUsage?: Pick<CodexContextUsageTracker, 'withTurnUsage' | 'turnSettledForScope'>
       turnOpener?: CodexDispatchEchoes['turnOpener']
       now?: () => number
     }
@@ -220,6 +222,8 @@ export class CodexJournalTurnBoundaries {
             durationMs: readCodexTurnDurationMs(event.params)
           })
         : null
+    const settledTurnLifecycle =
+      this.deps.contextUsage?.withTurnUsage(event.sessionId, turnId, turnLifecycle) ?? turnLifecycle
     const requestOrigin = this.requestOrigin(event.threadId, turnId)
     const latestDispatchSequence = this.deps.activeTurns.latestDispatchSequence(
       event.threadId,
@@ -230,7 +234,7 @@ export class CodexJournalTurnBoundaries {
       sessionId: event.sessionId,
       threadId: event.threadId,
       turnId,
-      turnLifecycle,
+      turnLifecycle: settledTurnLifecycle,
       completedAt,
       turnEnd: codexTurnLifecycleState(status),
       streams: this.deps.items.streams,
@@ -250,6 +254,12 @@ export class CodexJournalTurnBoundaries {
           latestDispatchSequence
         )
       }
+      this.deps.contextUsage?.turnSettledForScope(
+        event.sessionId,
+        turnId,
+        this.deps.attributionFor(event.threadId, turnId).turnScope,
+        settledTurnLifecycle !== null
+      )
       this.deps.items.ordinals.forgetTurn(event.threadId, turnId)
       this.deps.activeTurns.forget(event.threadId, turnId)
       this.deps.commands.settled(event.threadId, turnId, completedAt)
@@ -289,11 +299,8 @@ export class CodexJournalTurnBoundaries {
   /** The earlier of the echoed and the replied opener; a reply read after turn/started counts too. */
   private requestOrigin(threadId: string, turnId: string): CodexJournalRequestOrigin | undefined {
     const echoed = this.deps.activeTurns.requestOrigin(threadId, turnId)
-    const latestDispatchSequence = this.deps.activeTurns.latestDispatchSequence(threadId, turnId)
-    const replied =
-      latestDispatchSequence === undefined
-        ? null
-        : this.replyOpener(threadId, turnId, latestDispatchSequence)
+    const seq = this.deps.activeTurns.latestDispatchSequence(threadId, turnId)
+    const replied = seq === undefined ? null : this.replyOpener(threadId, turnId, seq)
     return replied && earlierRequestOrigin(replied, echoed) ? replied : echoed
   }
 

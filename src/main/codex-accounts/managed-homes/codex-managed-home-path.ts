@@ -7,7 +7,10 @@ import { parseWslUncPath, toWindowsWslPath } from '../../../shared/file-access/w
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
-import { assertOwnedHostCodexManagedHomePath } from './host-codex-managed-home-ownership'
+import {
+  assertOwnedHostCodexManagedHomePath,
+  readOwnedHostCodexManagedHome
+} from './host-codex-managed-home-ownership'
 
 const WSL_MANAGED_HOME_TIMEOUT_MS = 5_000
 
@@ -42,6 +45,15 @@ export class CodexManagedHomePath {
 
   assertHostOwnership(candidatePath: string, expectedAccountId: string): string {
     return assertOwnedHostCodexManagedHomePath({
+      candidatePath,
+      managedAccountsRoot: join(getAppEnvironment().getPath('userData'), 'codex-accounts'),
+      systemCodexHomePath: getSystemCodexHomePath(),
+      expectedAccountId
+    })
+  }
+
+  readHostOwnership(candidatePath: string, expectedAccountId: string): Promise<string | null> {
+    return readOwnedHostCodexManagedHome({
       candidatePath,
       managedAccountsRoot: join(getAppEnvironment().getPath('userData'), 'codex-accounts'),
       systemCodexHomePath: getSystemCodexHomePath(),

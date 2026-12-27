@@ -7,7 +7,7 @@ import {
 } from '../../../shared/secure-storage/windows-security-addon'
 import type { PairedServerSavedPortForwards } from '../../../shared/remote-runtime/host-catalog/paired-server-saved-port-forwards'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { runtimeHostKeyFingerprint } from '../../ipc/runtime-environments/catalog/runtime-environment-host-key'
+import { runtimeHostKeyFingerprint } from '../../runtime/environments/catalog/runtime-environment-host-key'
 import {
   addPairedPortForward,
   closeAllPairedPortForwards,
@@ -43,7 +43,7 @@ function configureWithSaved(
 ): Map<string, unknown> {
   const saved = new Map<string, unknown>([['env-1', record]])
   configurePairedPortForwards({
-    resolveConnection: async () => connectionWithHostKey(currentHostKey),
+    resolveConnection: async () => ({ connection: connectionWithHostKey(currentHostKey) }),
     onChanged: () => {},
     saved: {
       all: () => Object.fromEntries(saved),
@@ -95,7 +95,7 @@ describe('paired port forward restore', () => {
       runtimeHostKeyFingerprint('server-key-a'),
       async () => {
         dialed = true
-        return connectionWithHostKey('server-key-b')
+        return { connection: connectionWithHostKey('server-key-b') }
       }
     )
     await expect(tunnel.open({ host: 'localhost', port: 5173 })).rejects.toThrow(

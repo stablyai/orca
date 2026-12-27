@@ -64,11 +64,15 @@ declare module 'mdast' {
   interface BlockquoteData {
     /** A GitHub alert (`> [!NOTE]`): drawn with its kind's colour, icon and title. */
     callout?: GitHubCalloutKind
+    /** Replaces the kind's own title (Note, Tip, ...). */
+    calloutTitle?: string
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ImageData {
     /** An HTML `<img width>`: the width GitHub draws it at. */
     width?: number
+    /** A document's HTML image inside `align="center"` or `<center>`. */
+    centered?: boolean
   }
   // oxlint-disable-next-line typescript/consistent-type-definitions -- Declaration merging registers the node.
   interface ListItemData {

@@ -1,10 +1,7 @@
 import type { BrowserGrabPayload } from '../../../../../shared/browser/element-grab/browser-grab-types'
 import { useHeldGrabAction } from './palette/use-held-grab-action'
 import { useCallback, useEffect, useState } from 'react'
-import {
-  interceptAnnotateEscape,
-  registerAnnotateEscapeInterceptor
-} from './palette/annotate-escape-interceptor'
+import { registerAnnotateEscapeInterceptor } from './palette/annotate-escape-interceptor'
 import { useAnnotateKeyPage } from './palette/use-annotate-key-page'
 import { useHeldGrabPick } from './palette/use-held-grab-pick'
 import { useNotesTrayPlacement } from './palette/use-notes-tray-placement'
@@ -17,17 +14,14 @@ import { MarkupOverlay } from './MarkupOverlay'
 import { ipcBrowserGuestToolsTransport } from './browser-guest-tools-transport'
 import type { MarkupModeController } from './capture/useMarkupMode'
 import type { GrabModeHook } from './grab/useGrabMode'
-import {
-  getBrowserOverlayAnchor,
-  type OverlayRectSource,
-  type BrowserOverlayViewport
+import type {
+  OverlayRectSource,
+  BrowserOverlayViewport
 } from '../describe-page/browser-annotation-geometry'
 import { BrowserPageAnnotationTray } from './browser-page-annotation-tray'
 import { BrowserPageGrabToast } from './grab/browser-page-grab-toast'
-import {
-  PendingBrowserAnnotationCard,
-  type BrowserAnnotationDraft
-} from './delivery/pending-browser-annotation-card'
+import type { BrowserAnnotationDraft } from './delivery/pending-browser-annotation-card'
+import { BrowserAnnotateSelectionOverlays } from './browser-annotate-selection-overlays'
 import {
   browserAnnotationDraftKey,
   useBrowserAnnotationDrafts
@@ -92,8 +86,8 @@ export function BrowserGuestAnnotateOverlays({
   const notesPlacement = useNotesTrayPlacement(containerRef, notesOpen)
   const {
     pendingAnnotationPayload,
-    handleAddBrowserAnnotation,
-    handleCancelPendingBrowserAnnotation,
+    selectedPayloads = [],
+    handleCopySelectedElements,
     grabIntent,
     grabMenuActionTakenRef,
     handleGrabCopy,
@@ -204,8 +198,10 @@ export function BrowserGuestAnnotateOverlays({
         grab,
         grabIntent,
         hasPendingAnnotation: pendingAnnotationPayload !== null,
+        selectedElementsCount: selectedPayloads.length,
         browserAnnotationsLength: browserAnnotations.length,
-        drawWaitingForPage: toolSwitch?.drawWaitingForPage ?? false
+        drawWaitingForPage: toolSwitch?.drawWaitingForPage ?? false,
+        canNavigateDom: Boolean(grabAnnotations.handleNavigateGrabSelection)
       })
     : null
 
@@ -269,11 +265,15 @@ export function BrowserGuestAnnotateOverlays({
           }
           // Copied belongs to the pick it copied; a new pick within the toast's 2 s starts fresh.
           grabCopyDone={grabToast?.copied === true && grabToast.payload === heldPayload}
-          grabPicked={heldPayload !== null}
+          grabPicked={heldPayload !== null || selectedPayloads.length > 0}
           grabCanScreenshot={Boolean(
             heldPayload?.screenshot?.dataUrl?.startsWith('data:image/png;')
           )}
           onGrabCopy={() => {
+            if (selectedPayloads.length > 0) {
+              handleCopySelectedElements?.()
+              return
+            }
             if (heldPayload) {
               runPaletteGrabAction(() => {
                 handleGrabCopy(heldPayload)
@@ -316,34 +316,20 @@ export function BrowserGuestAnnotateOverlays({
             markupTarget
           )
         : null}
-      {pendingAnnotationPayload ? (
-        <PendingBrowserAnnotationCard
-          key={pendingDraftKey ?? undefined}
-          initialDraft={drafts.get(pendingDraftKey)}
-          onDraftChange={onPendingDraftChange}
-          // An open notes list closes before the card (A8 order).
-          onEscape={() => interceptAnnotateEscape(notesPageId)}
-          payload={pendingAnnotationPayload}
-          worktreeId={worktreeId}
-          resolveAnchor={(cardHeight) =>
-            getBrowserOverlayAnchor(
-              pendingAnnotationPayload,
-              containerRef.current,
-              guestSurfaceRef.current,
-              browserOverlayViewport,
-              cardHeight
-            )
-          }
-          portalContainer={containerRef.current}
-          onAdd={(comment, intent, imagePaths) => {
-            if (pendingDraftKey !== null) {
-              drafts.remove(pendingDraftKey)
-            }
-            handleAddBrowserAnnotation(comment, intent, imagePaths)
-          }}
-          onCancel={handleCancelPendingBrowserAnnotation}
-        />
-      ) : null}
+      <BrowserAnnotateSelectionOverlays
+        activeTool={activeTool}
+        notesPageId={notesPageId}
+        worktreeId={worktreeId}
+        grabAnnotations={grabAnnotations}
+        containerRef={containerRef}
+        portalContainer={containerRef.current}
+        guestSurfaceRef={guestSurfaceRef}
+        browserOverlayViewport={browserOverlayViewport}
+        pendingDraftKey={pendingDraftKey}
+        initialDraft={drafts.get(pendingDraftKey)}
+        onDraftChange={onPendingDraftChange}
+        onClearDraft={drafts.remove}
+      />
       {browserAnnotations.length > 0 && (activeTool === null || notesOpen) ? (
         <BrowserPageAnnotationTray
           revealSignal={notesRevealSignal}

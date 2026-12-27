@@ -4,8 +4,10 @@ import {
   createGitObjectQuarantine,
   inheritedObjectStore,
   pathApiForGitPath,
-  type GitObjectsDirectory
+  type GitObjectsDirectory,
+  type ObserveQuarantinedTermination
 } from '../../../shared/git/objects/git-object-quarantine'
+import { offlineGitEnv } from '../command-runner/git-environment/git-process-env'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
 import { resolveWslGuestPath } from '../../wsl/filesystem/wsl-guest-drive-path'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -13,8 +15,14 @@ import { usesHostGitForWslLinkedWorktree } from '../command-runner/host-routing/
 import { readRepoCommonDirFromGit } from '../worktrees/catalog/worktree-list-reader'
 
 export type LocalGitObjectQuarantine = {
-  /** `env` is a full process env for `gitExecFileAsync`, or undefined to run unquarantined. */
-  run: <T>(command: (env: NodeJS.ProcessEnv | undefined) => Promise<T>) => Promise<T>
+  /** `env` is a full, offline process env for `gitExecFileAsync`, quarantined when bookkeeping succeeds.
+   * Pass `observeTermination` as `observeChildTermination` so a killed command's scratch store outlives its tree. */
+  run: <T>(
+    command: (
+      env: NodeJS.ProcessEnv,
+      observeTermination: ObserveQuarantinedTermination
+    ) => Promise<T>
+  ) => Promise<T>
 }
 
 /** `objects/` in Git's spelling and, for WSL Git, translated to one the main process can open. */
@@ -63,8 +71,12 @@ export function createLocalGitObjectQuarantine(
     signal?: AbortSignal
     admissionTier?: GitAdmissionTier
     spawnOnWorkerThread?: boolean
-  } = {}
+  } = {},
+  platform: NodeJS.Platform = process.platform
 ): LocalGitObjectQuarantine {
+  // Why: only native POSIX owned groups prove the whole tree exited; Windows and WSL termination can
+  // settle on the root alone, so there a killed command's scratch store stays for Git's gc.
+  const treeTerminationProven = platform !== 'win32'
   const wslDistro = parseWslPath(repoPath)?.distro ?? options.wslDistro
   const quarantine = createGitObjectQuarantine(async () => {
     const inherited = inheritedLocalObjectStore(wslDistro)
@@ -88,7 +100,13 @@ export function createLocalGitObjectQuarantine(
   })
   return {
     run: (command) =>
-      // The WSL runner injects these variables in the command, without WSLENV.
-      quarantine.run((env) => command(env ? { ...process.env, ...env } : undefined))
+      // Why offline: a lazy fetch inherits the alternate store and scans its refs, and a ref to a
+      // missing object makes each fetch start another. The WSL runner injects these in the command.
+      quarantine.run((env, observeTermination) =>
+        command(
+          offlineGitEnv(env ? { ...process.env, ...env } : process.env),
+          treeTerminationProven ? observeTermination : () => {}
+        )
+      )
   }
 }

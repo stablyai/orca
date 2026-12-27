@@ -17,6 +17,9 @@ export type AgentSessionRestartActivity = {
   state: AgentStatusState
   prompts: AgentSessionRestartPrompt[]
   tasks: AgentSessionRestartTask[]
+  /** A Claude question was pending at the cut, so its recorded rejection was not the user's. Older
+   *  offers lack it and keep their continuation text and send fingerprints. */
+  claudeQuestionInterrupted?: true
 }
 
 /** Its saved approval or question died with the agent; resuming only makes the agent ask again. */

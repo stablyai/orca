@@ -4,6 +4,7 @@ import { runWithRequestedPageUrl } from '../../browser/cdp/input/browser-expecte
 import type { RuntimeBrowserCommandHost } from '../browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../browser/commands/browser-commands'
 import type { RuntimeEmulatorCommands } from '../emulator/runtime-emulator-commands'
+import { EmulatorViewers } from '../emulator/emulator-viewers'
 import type { RuntimeBrowserScreencastController } from '../browser/screencast/runtime-browser-screencast-controller'
 import { createRuntimeBrowserCommands } from '../browser/installation/runtime-browser-commands-factory'
 import type { RuntimeJiraCommands } from '../integrations/jira/runtime-jira-commands'
@@ -22,6 +23,7 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       connectionId?: string
       pairedDeviceId?: string
       clientKind?: 'mobile' | 'runtime'
+      isBotShare?: boolean
       sendBinary?: RpcBinarySender
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
@@ -30,9 +32,16 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
   ): Promise<void>
 }
 
+type ViewedEmulatorCommand =
+  | 'emulatorAttach'
+  | 'emulatorShutdown'
+  | 'emulatorKill'
+  | 'emulatorCloseTab'
+
 export type RuntimeEdgeCommandSurface = BrowserSurface &
   PublicMethods<RuntimeJiraCommands> &
-  PublicMethods<RuntimeEmulatorCommands>
+  Omit<PublicMethods<RuntimeEmulatorCommands>, ViewedEmulatorCommand> &
+  Pick<EmulatorViewers, ViewedEmulatorCommand>
 
 type ScreencastDependencies = ConstructorParameters<typeof RuntimeBrowserScreencastController>[0]
 type EmulatorHost = ConstructorParameters<typeof RuntimeEmulatorCommands>[0]
@@ -50,6 +59,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserZoom',
   'browserSiteDisplay',
   'browserSetSiteColorScheme',
+  'browserSetSiteFitWidth',
   'browserStop',
   'browserFindInPage',
   'browserStopFindInPage',
@@ -62,6 +72,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserScreencast',
   'browserEval',
   'browserTabList',
+  'browserOwnListTabs',
   'browserProceedCertificate',
   'browserTabShow',
   'browserTabCurrent',
@@ -118,6 +129,7 @@ const BROWSER_COMMAND_NAMES = [
   'browserGrabPickedPresent',
   'browserGrabCaptureSelection',
   'browserGrabExtractHover',
+  'browserGrabNavigate',
   'browserGrabViewportBridge',
   'browserGrabWatch',
   'browserStorageLocalGet',
@@ -137,9 +149,13 @@ const BROWSER_COMMAND_NAMES = [
   'browserProfileList',
   'browserProfileCreate',
   'browserProfileDelete',
+  'browserProfileSetDefault',
   'browserCloseServerPagesOfMissingProfiles',
   'browserProfileDetectBrowsers',
   'browserProfileImportFromBrowser',
+  'browserProfileListSourceSites',
+  'browserProfileCookieRefreshSource',
+  'browserProfileRefreshCookies',
   'browserProfileClearGoogleCookies',
   'browserProfileClearDefaultCookies',
   'browserProfileClearCookies',
@@ -167,6 +183,7 @@ export class RuntimeEdgeCommandController {
   private emulatorInstance: RuntimeEmulatorCommands | null = null
   private emulatorPromise: Promise<RuntimeEmulatorCommands> | null = null
   private readonly emulatorHost: EmulatorHost
+  private readonly emulatorViewers: EmulatorViewers
   private readonly browser: RuntimeBrowserCommands
   private screencasts: RuntimeBrowserScreencastController | null = null
   private screencastsPromise: Promise<RuntimeBrowserScreencastController> | null = null
@@ -182,6 +199,7 @@ export class RuntimeEdgeCommandController {
   }) {
     this.jiraHost = args.jiraHost
     this.emulatorHost = args.emulatorHost
+    this.emulatorViewers = new EmulatorViewers(args.emulatorHost, () => this.loadEmulator())
     this.browser = createRuntimeBrowserCommands(args.browserHost)
     this.screencastDeps = {
       ...args.screencast,
@@ -196,6 +214,11 @@ export class RuntimeEdgeCommandController {
           : { ok: true },
       ...bindBrowserMethods(this.browser, BROWSER_COMMAND_NAMES),
       ...bindLazyAsyncMethods(() => this.loadEmulator(), EMULATOR_COMMAND_NAMES),
+      // Attaches and pane closes are counted per viewer, so one person's close keeps another's stream.
+      emulatorAttach: this.emulatorViewers.emulatorAttach.bind(this.emulatorViewers),
+      emulatorShutdown: this.emulatorViewers.emulatorShutdown.bind(this.emulatorViewers),
+      emulatorKill: this.emulatorViewers.emulatorKill.bind(this.emulatorViewers),
+      emulatorCloseTab: this.emulatorViewers.emulatorCloseTab.bind(this.emulatorViewers),
       browserScreencast: async (params, options) =>
         (await this.loadScreencasts()).start(params, options)
     } as RuntimeEdgeCommandSurface
@@ -265,6 +288,18 @@ export class RuntimeEdgeCommandController {
 
   publishBrowserDriver(browserPageId: string, driver: RuntimeTerminalDriverState): void {
     this.screencasts?.publishDriver(browserPageId, driver)
+  }
+
+  emulatorPortsWatchedBy(device: string): ReadonlySet<number> {
+    return this.emulatorViewers.portsWatchedBy(device)
+  }
+
+  emulatorWorktreeIds(): string[] {
+    return this.emulatorViewers.attachedWorktrees()
+  }
+
+  releaseRemovedWorkspaceEmulator(worktreeId: string): Promise<void> {
+    return this.emulatorViewers.releaseRemovedWorkspace(worktreeId)
   }
 
   getBrowserRemoteViewerPages(): string[] {

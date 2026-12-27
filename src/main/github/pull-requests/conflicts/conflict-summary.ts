@@ -1,26 +1,29 @@
+import { GIT_MERGE_PREVIEW_TIMEOUT_MS } from '../../../../shared/git/commands/git-command-timeout'
 import type { PRConflictSummary } from '../../../../shared/github/pull-requests/pull-request-types'
 import {
   isUnsupportedMergeTreeMergeBaseError,
   isUnsupportedMergeTreeWriteTreeError
 } from '../../../../shared/git/branches/git-merge-tree-capability'
+import type { GitHubRepositoryIdentity } from '../../../../shared/github/repositories/repository-identity'
+import { findGitHubRemoteNameForRepository } from '../../repositories/github-api-repository-remote-probe'
 import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import { offlineGitEnv } from '../../../git/command-runner/git-environment/git-process-env'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
 } from '../../../git/command-runner/git-runtime-options'
 import { createLocalGitObjectQuarantine } from '../../../git/objects/local-git-object-quarantine'
+import { exitedWithStatus } from '../../../../shared/git/objects/git-object-quarantine'
 import { RuntimeRemoteFetchController } from '../../../runtime/repositories/runtime-remote-fetch-controller'
 import { withLocalGitCapabilityCacheForExecution } from '../../../git/command-runner/host-routing/git-capability-state'
 import {
   buildConflictSummaryCacheKey,
   dedupeBaseOidResolve,
-  dedupeSummaryDerivation,
+  cachedConflictSummary,
   getConflictSummaryGitRuntimeKey,
-  readCachedSummary,
   readFreshBaseTipResolution,
   rememberUnresolvedBaseTip,
-  storeResolvedBaseTip,
-  storeCachedSummary
+  storeResolvedBaseTip
 } from './conflict-summary-cache'
 
 type LocalGitExecOptions = Pick<GitRuntimeOptions, 'wslDistro' | 'admissionTier'>
@@ -35,16 +38,28 @@ export function setPRConflictSummaryRemoteFetches(controller: BaseRefreshControl
   remoteFetches = controller
 }
 
+// Why offline: a background preview must not lazy-fetch a partial clone's missing objects.
+function backgroundReadOptions(repoPath: string, localGitOptions: LocalGitExecOptions) {
+  return { ...gitOptionsForWorktree(repoPath, localGitOptions), env: offlineGitEnv() }
+}
+
 export async function getPRConflictSummary(
   repoPath: string,
   baseRefName: string,
   baseRefOid: string,
   headRefOid: string,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  baseRepository: GitHubRepositoryIdentity | null = null
 ): Promise<PRConflictSummary | undefined> {
+  // From a fork, origin is the contributor's copy and its base branch can be far behind.
+  const remoteName =
+    (baseRepository &&
+      (await findGitHubRemoteNameForRepository(repoPath, baseRepository, localGitOptions))) ||
+    'origin'
   // Use GitHub's head OID when no local branch exists, and refresh the live base to match current mergeability.
   const latestBaseOid = await resolveLatestBaseOidThrottled(
     repoPath,
+    remoteName,
     baseRefName,
     baseRefOid,
     localGitOptions
@@ -54,71 +69,42 @@ export async function getPRConflictSummary(
   const summaryKey = buildConflictSummaryCacheKey(
     runtimeKey,
     repoPath,
+    remoteName,
     baseRefName,
     headRefOid,
     latestBaseOid
   )
-  const cached = readCachedSummary(summaryKey)
-  if (cached) {
-    return cached.value
-  }
+  return cachedConflictSummary(
+    summaryKey,
+    localGitOptions.admissionTier === 'background',
+    async () => {
+      const mergeBase = await resolveMergeBase(repoPath, headRefOid, latestBaseOid, localGitOptions)
+      const [commitsBehind, files] = await Promise.all([
+        countCommits(repoPath, `${headRefOid}..${latestBaseOid}`, localGitOptions),
+        loadConflictingFiles(repoPath, mergeBase, headRefOid, latestBaseOid, localGitOptions)
+      ])
 
-  // Distinct pinned base snapshots can resolve to one live tip; dedupe by the actual commit pair.
-  return dedupeSummaryDerivation(summaryKey, () =>
-    derivePRConflictSummary(
-      repoPath,
-      baseRefName,
-      headRefOid,
-      latestBaseOid,
-      summaryKey,
-      localGitOptions
-    )
-  )
-}
-
-async function derivePRConflictSummary(
-  repoPath: string,
-  baseRefName: string,
-  headRefOid: string,
-  latestBaseOid: string,
-  summaryKey: string,
-  localGitOptions: LocalGitExecOptions
-): Promise<PRConflictSummary | undefined> {
-  const cached = readCachedSummary(summaryKey)
-  if (cached) {
-    return cached.value
-  }
-
-  try {
-    const mergeBase = await resolveMergeBase(repoPath, headRefOid, latestBaseOid, localGitOptions)
-    const [commitsBehind, files] = await Promise.all([
-      countCommits(repoPath, `${headRefOid}..${latestBaseOid}`, localGitOptions),
-      loadConflictingFiles(repoPath, mergeBase, headRefOid, latestBaseOid, localGitOptions)
-    ])
-
-    const summary = {
-      baseRef: baseRefName,
-      baseCommit: latestBaseOid.slice(0, 7),
-      commitsBehind,
-      files,
-      ...(files.length === 0 ? { localMergeState: 'clean' as const } : {})
+      return {
+        baseRef: baseRefName,
+        ...(remoteName === 'origin' ? {} : { baseRemote: remoteName }),
+        baseCommit: latestBaseOid.slice(0, 7),
+        commitsBehind,
+        files,
+        ...(files.length === 0 ? { localMergeState: 'clean' as const } : {})
+      }
     }
-    storeCachedSummary(summaryKey, summary)
-    return summary
-  } catch {
-    storeCachedSummary(summaryKey, undefined)
-    return undefined
-  }
+  )
 }
 
 async function resolveLatestBaseOidThrottled(
   repoPath: string,
+  remoteName: string,
   baseRefName: string,
   fallbackBaseOid: string,
   localGitOptions: LocalGitExecOptions
 ): Promise<string> {
   const runtimeKey = getConflictSummaryGitRuntimeKey(localGitOptions.wslDistro)
-  const baseKey = buildConflictSummaryCacheKey(runtimeKey, repoPath, baseRefName)
+  const baseKey = buildConflictSummaryCacheKey(runtimeKey, repoPath, remoteName, baseRefName)
   const cachedResolution = readFreshBaseTipResolution(baseKey)
   if (cachedResolution) {
     return cachedResolution.kind === 'resolved' ? cachedResolution.oid : fallbackBaseOid
@@ -129,7 +115,7 @@ async function resolveLatestBaseOidThrottled(
     if (freshResolution) {
       return freshResolution
     }
-    const oid = await resolveLatestBaseOid(repoPath, baseRefName, localGitOptions)
+    const oid = await resolveLatestBaseOid(repoPath, remoteName, baseRefName, localGitOptions)
     if (oid) {
       storeResolvedBaseTip(baseKey, oid)
       return { kind: 'resolved', oid }
@@ -142,10 +128,10 @@ async function resolveLatestBaseOidThrottled(
 
 async function resolveLatestBaseOid(
   repoPath: string,
+  remoteName: string,
   baseRefName: string,
   localGitOptions: LocalGitExecOptions
 ): Promise<string | null> {
-  const remoteName = 'origin'
   const trackingRef = `refs/remotes/${remoteName}/${baseRefName}`
   remoteFetches ??= new RuntimeRemoteFetchController()
   // Keep cards available offline: failed refreshes fall back to local refs, then GitHub's base OID.
@@ -163,7 +149,7 @@ async function resolveLatestBaseOid(
   for (const ref of [trackingRef, `${remoteName}/${baseRefName}`]) {
     try {
       const { stdout } = await gitExecFileAsync(['rev-parse', '--verify', ref], {
-        ...gitOptionsForWorktree(repoPath, localGitOptions)
+        ...backgroundReadOptions(repoPath, localGitOptions)
       })
       const oid = stdout.trim()
       if (oid) {
@@ -184,7 +170,7 @@ async function resolveMergeBase(
   localGitOptions: LocalGitExecOptions
 ): Promise<string> {
   const { stdout } = await gitExecFileAsync(['merge-base', headOid, baseOid], {
-    ...gitOptionsForWorktree(repoPath, localGitOptions)
+    ...backgroundReadOptions(repoPath, localGitOptions)
   })
   return stdout.trim()
 }
@@ -195,7 +181,7 @@ async function countCommits(
   localGitOptions: LocalGitExecOptions
 ): Promise<number> {
   const { stdout } = await gitExecFileAsync(['rev-list', '--count', range], {
-    ...gitOptionsForWorktree(repoPath, localGitOptions)
+    ...backgroundReadOptions(repoPath, localGitOptions)
   })
   return Number.parseInt(stdout.trim(), 10) || 0
 }
@@ -234,15 +220,20 @@ async function loadConflictingFiles(
     { cwd: repoPath, wslDistro: localGitOptions.wslDistro },
     (capabilities) => {
       const runMergeTree = (args: string[]): Promise<{ stdout: string }> => {
-        const run = (env: NodeJS.ProcessEnv | undefined) =>
+        const run = (
+          env?: NodeJS.ProcessEnv,
+          observeChildTermination?: (terminated: Promise<void>) => void
+        ) =>
           gitExecFileAsync(args, {
-            ...gitOptionsForWorktree(repoPath, localGitOptions),
-            ...(env ? { env } : {})
+            ...backgroundReadOptions(repoPath, localGitOptions),
+            ...(localGitOptions.admissionTier === 'background'
+              ? { timeout: GIT_MERGE_PREVIEW_TIMEOUT_MS }
+              : {}),
+            ...(env ? { env } : {}),
+            ...(observeChildTermination ? { observeChildTermination } : {})
           })
         // Probe support before creating a quarantine that older Git cannot prune.
-        return capabilities.isKnownSupported('merge-tree-write-tree')
-          ? quarantine.run(run)
-          : run(undefined)
+        return capabilities.isKnownSupported('merge-tree-write-tree') ? quarantine.run(run) : run()
       }
       return capabilities.runWithFallback(
         'merge-tree-write-tree',
@@ -258,9 +249,9 @@ async function loadConflictingFiles(
                   throw error
                 }
                 // Conflicts exit 1 but still provide the file list; option rejection alone triggers fallback.
-                const stdoutFromError = getGitErrorOutput(error, 'stdout')
-                if (stdoutFromError) {
-                  return parseMergeTreeNameOnlyOutput(stdoutFromError)
+                const conflictOutput = conflictListOutput(error)
+                if (conflictOutput) {
+                  return parseMergeTreeNameOnlyOutput(conflictOutput)
                 }
                 throw error
               }
@@ -286,12 +277,24 @@ async function loadConflictingFilesWithLegacyMergeTree(
     const result = await runMergeTree(legacyArgs)
     return parseMergeTreeNameOnlyOutput(result.stdout)
   } catch (fallbackError) {
-    const fallbackStdout = getGitErrorOutput(fallbackError, 'stdout')
-    if (fallbackStdout) {
-      return parseMergeTreeNameOnlyOutput(fallbackStdout)
+    const fallbackOutput = conflictListOutput(fallbackError)
+    if (fallbackOutput) {
+      return parseMergeTreeNameOnlyOutput(fallbackOutput)
     }
     throw fallbackError
   }
+}
+
+/** Only a merge-tree that exited 1 printed a complete conflict list; a killed, failed or
+ * overflowed run can leave partial stdout that must not read as a clean or partial list. */
+function conflictListOutput(error: unknown): string {
+  if (!exitedWithStatus(error) || typeof error !== 'object' || error === null) {
+    return ''
+  }
+  if (!('code' in error) || error.code !== 1 || !('stdout' in error)) {
+    return ''
+  }
+  return typeof error.stdout === 'string' ? error.stdout : ''
 }
 
 function parseMergeTreeNameOnlyOutput(stdout: string): string[] {
@@ -302,12 +305,4 @@ function parseMergeTreeNameOnlyOutput(stdout: string): string[] {
 
   const [, ...files] = entries
   return files
-}
-
-function getGitErrorOutput(error: unknown, key: 'stdout' | 'stderr'): string {
-  if (typeof error !== 'object' || error === null) {
-    return ''
-  }
-  const output = (error as Partial<Record<'stdout' | 'stderr', unknown>>)[key]
-  return typeof output === 'string' ? output : ''
 }

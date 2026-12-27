@@ -31,6 +31,14 @@ export function isCodexAppServerRequestError(error: unknown): error is CodexAppS
   return error instanceof Error && error.name === 'CodexAppServerRequestError'
 }
 
+/** Codex refuses every goal method this way while its config sets `[features] goals = false`. */
+export function isCodexGoalsDisabledError(error: unknown): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    /(?:^|: )goals feature is disabled[.!]?$/i.test(error.message)
+  )
+}
+
 /** Missing app-server subcommand or RPC method; only this class marks capability caches unsupported. */
 export class CodexAppServerUnsupportedError extends Error {
   constructor(message: string) {

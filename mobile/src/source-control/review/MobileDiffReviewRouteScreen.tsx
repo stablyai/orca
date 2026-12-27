@@ -11,7 +11,12 @@ import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
 import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
+import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
+import { useRouteOpenIntent } from '../../navigation/use-route-open-intent'
+import { gitStatusOpenKey } from '../changes/mobile-git-status-query'
+import { reviewDiffOpenKey } from './diff-loading/mobile-diff-review-open-intent'
+import { commitReviewOpenKey } from './diff-loading/mobile-diff-review-commit-loader'
 
 // Keep the screen importable by the page: native route modules mount the shell.
 export function MobileDiffReviewRouteScreen() {
@@ -32,6 +37,11 @@ export function MobileDiffReviewRouteScreen() {
   const initialFilter = initialArea ? scopeForTargetArea(initialArea) : 'all'
   const commitOid = firstReviewParam(params.commit) || null
   const lineParam = Number.parseInt(firstReviewParam(params.line), 10)
+  // A commit review reads no status, so it notes its commit read; either way the first diff is the tap's.
+  useRouteOpenIntent([
+    commitOid ? commitReviewOpenKey(worktreeId, commitOid) : gitStatusOpenKey(worktreeId),
+    reviewDiffOpenKey(worktreeId)
+  ])
   const initialLine = Number.isInteger(lineParam) && lineParam > 0 ? lineParam : null
   const initialTarget = useMemo(
     () => (initialFile && initialArea ? { filePath: initialFile, area: initialArea } : null),
@@ -44,9 +54,12 @@ export function MobileDiffReviewRouteScreen() {
   const hostConnection = useHostConnectionInputs(hostId)
 
   const openSession = useCallback(() => {
-    const query = name ? `?${new URLSearchParams({ name }).toString()}` : ''
+    const query = new URLSearchParams({
+      ...(name ? { name } : {}),
+      [BRIDGE_OPEN_INTENT_ROUTE_PARAM]: '1'
+    })
     router.replace(
-      `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}${query}`
+      `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(worktreeId)}?${query}`
     )
   }, [hostId, name, router, worktreeId])
 

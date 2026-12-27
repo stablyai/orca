@@ -3,8 +3,6 @@ import type { JournalReceiptRowBinding } from '../../agent-session-journal/journ
 // Command receipts prove acceptance; other plans use ledger rows and journal replay.
 
 import { readNoChoiceOptionResult } from '../options/structured-agent-session-option-observation'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   AGENT_MESSAGE_SOURCE,
@@ -23,8 +21,8 @@ import {
   agentSessionConversationCommandFields,
   type AgentSessionConversationCommandResult
 } from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import '../../agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING as DISPATCH_DOUBT_SUBMISSION_MISSING } from '../../../../shared/agent-session/requests/structured-agent-session-send-evidence'
+import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import type { StructuredAgentSessionBackgroundStopInput } from '../termination/structured-agent-session-background-stop'
 import {
   agentSessionSendBodyFingerprint,
@@ -200,6 +198,7 @@ export function conversationCommandPlan(params: {
   envelope: AgentSessionMutationEnvelope
   instructions?: string
   delivery?: 'queue-if-active'
+  idle?: true
   priorRecord: () => AgentSessionConversationCommandResult | null
 }): MutationPlan<ConversationCommandAcceptance> {
   const clientMessageId = params.envelope.clientOperationId
@@ -213,10 +212,9 @@ export function conversationCommandPlan(params: {
     run: async (ctx) => {
       const sent = await performSend(ctx, {
         clientMessageId,
-        origin: 'client',
-        source: USER_MESSAGE_SOURCE,
+        ...(params.idle ? { origin: 'host' } : { origin: 'client', source: USER_MESSAGE_SOURCE }),
         payloadFingerprint: params.envelope.payloadFingerprint,
-        body: structuredAgentSessionCompactBody(params.instructions)
+        body: structuredAgentSessionCompactBody(params.instructions, params.idle)
       })
       return sent.ok ? { ok: true, value: { clientMessageId } } : sent
     },
@@ -236,17 +234,21 @@ export function conversationCommandPlan(params: {
   }
 }
 
-export function cancelPlan(params: {
+export type CancelRequest = {
   envelope: AgentSessionMutationEnvelope
   turnId?: string
   scope?: 'background-tasks'
+  commandsOnly?: true
   taskId?: string
   prompt?: { itemId: string; expectedRevision: number }
-  childWork?: () => readonly AgentChildWorkView[] | undefined
-  acknowledgeStops?: (evidence: AgentChildWorkEvidence[]) => void
-  captureStops?: StructuredAgentSessionBackgroundStopInput['captureStops']
-  unlisted?: StructuredAgentSessionBackgroundStopInput['unlisted']
-}): MutationPlan<AgentSessionCancelResult> {
+}
+
+export function cancelPlan(
+  params: CancelRequest &
+    StructuredAgentSessionBackgroundStopInput & {
+      commandContext?: StructuredAgentSessionMutationContext
+    }
+): MutationPlan<AgentSessionCancelResult> {
   const named = params.turnId !== undefined ? { turnId: params.turnId } : {}
   return {
     method: 'agentSession.cancel',
@@ -257,6 +259,7 @@ export function cancelPlan(params: {
     fields: {
       ...named,
       ...(params.scope ? { scope: params.scope } : {}),
+      ...(params.commandsOnly ? { commandsOnly: true } : {}),
       ...(params.taskId ? { taskId: params.taskId } : {}),
       ...(params.prompt ? { prompt: params.prompt } : {})
     },
@@ -265,6 +268,32 @@ export function cancelPlan(params: {
       runTargetedCancel(ctx, { ...params, clientOperationId: params.envelope.clientOperationId }),
     // Retry must not interrupt again and accidentally cut a later turn.
     replay: () => ({ ...named, cancelled: false })
+  }
+}
+
+export function setTargetSelectionPlan(
+  params: {
+    targetSelection: {
+      agent: string
+      options?: Readonly<Record<string, string>>
+      permissionMode?: string
+    } | null
+  },
+  readCurrent?: () => {
+    agent: string
+    options?: Readonly<Record<string, string>>
+    permissionMode?: string
+  } | null
+) {
+  return {
+    method: 'agentSession.setTargetSelection',
+    conversationWrite: true as const,
+    fields: { targetSelection: params.targetSelection },
+    run: async () => ({ ok: true as const, value: { stagedTargetSelection: null } }),
+    replay: (_ctx: AgentSessionReplayContext, outcome: AgentSessionOperationOutcome) =>
+      outcome.status === 'succeeded'
+        ? { stagedTargetSelection: readCurrent ? readCurrent() : params.targetSelection }
+        : null
   }
 }
 

@@ -109,9 +109,14 @@ export async function authorizeUnregisteredWindowsRemoval(
   repo: string,
   root: string,
   force: boolean,
-  options: RemoveWorktreeOptions
+  options: RemoveWorktreeOptions,
+  hasPersistedMetadata = false
 ): Promise<void> {
   if (!registered && usesNativeWindowsRemoval(root, options)) {
+    // Metadata-backed markerless folders use metadata-only + empty-rmdir cleanup without deleting files.
+    if (hasPersistedMetadata && (await readCheckoutMarkerState(root, options)).kind === 'absent') {
+      return
+    }
     await authorizeWindowsCheckout(
       repo,
       root,
@@ -270,7 +275,7 @@ async function authorizeWindowsCheckoutReads(
       throw error
     }
   }
-  if (checkClean && !force) {
+  if (checkClean && (!force || (beforeTeardown && current && !options.discardSubmoduleWork))) {
     await assertWorktreeCleanForRemoval(root, force, options, admin)
     checkStopped()
     return authorizeWindowsCheckoutReads(repo, root, force, options, beforeTeardown, false)

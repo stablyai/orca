@@ -6,19 +6,20 @@ import { hashDaemonHostFileAsync } from './daemon-host-file-hash-cache'
 import { DAEMON_HOST_FS_CONCURRENCY, listDaemonHostTree } from './daemon-host-tree-walk'
 import {
   inventoryRootsAsync,
-  isRecord,
   isSafeRelativePath,
   type CodeFileSource
 } from './daemon-host-inventory-roots'
 import {
   daemonHostExeName,
   daemonHostProcessPackageDir,
+  daemonHostRustPtyBinPath,
   daemonHostWindowsRegistryDir,
   WINDOWS_REGISTRY_REQUIRED,
   destPath,
   toPosixRelative,
   type DaemonHostSources
 } from './daemon-host-manifest'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export const DAEMON_HOST_MARKER_NAME = '.materialized.json'
 
@@ -86,7 +87,7 @@ export async function collectDaemonHostBuildInventoryAsync(
 
 function isBuildFile(value: unknown): value is DaemonHostBuildFile {
   return (
-    isRecord(value) &&
+    isPlainRecord(value) &&
     isSafeRelativePath(value.path) &&
     typeof value.sha256 === 'string' &&
     /^[a-f0-9]{64}$/.test(value.sha256)
@@ -99,7 +100,7 @@ export async function readDaemonHostBuildMarker(
   try {
     const parsed: unknown = JSON.parse(await readFile(join(root, DAEMON_HOST_MARKER_NAME), 'utf8'))
     if (
-      !isRecord(parsed) ||
+      !isPlainRecord(parsed) ||
       typeof parsed.version !== 'string' ||
       typeof parsed.completedAt !== 'string' ||
       typeof parsed.fingerprint !== 'string' ||
@@ -160,13 +161,15 @@ export function daemonHostBuildRuntimeMatches(
   // Compute expected paths once, not once per inventory file.
   const registryRel = toPosixRelative(sources.appDir, daemonHostWindowsRegistryDir(sources))
   const processHostManifest = `${toPosixRelative(sources.appDir, daemonHostProcessPackageDir(sources))}/package.json`
+  const rustPtyBinRel = toPosixRelative(sources.appDir, daemonHostRustPtyBinPath(sources))
   const hasFile = (path: string): boolean => inventory.files.some((file) => file.path === path)
   return (
     inventory.runtimeVersion === runtimeVersion() &&
     inventory.executableName === daemonHostExeName(sources.execPath) &&
     inventory.entryRelPath === sources.entryRelPath &&
     WINDOWS_REGISTRY_REQUIRED.every((relative) => hasFile(`${registryRel}/${relative}`)) &&
-    hasFile(processHostManifest)
+    hasFile(processHostManifest) &&
+    hasFile(rustPtyBinRel)
   )
 }
 

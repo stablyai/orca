@@ -3,7 +3,7 @@ import {
   BACKEND_PORT_REQUEST,
   type BackendConnectionPurpose,
   type BackendPortDelivery
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-constants'
 
 export class BackendPortAcquisitionError extends Error {
   constructor(

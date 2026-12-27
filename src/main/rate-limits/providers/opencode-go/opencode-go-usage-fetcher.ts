@@ -1,5 +1,4 @@
 import type { Session } from 'electron'
-import { randomUUID } from 'node:crypto'
 import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
 import type {
   ExtraUsageBalance,
@@ -13,26 +12,27 @@ import {
 } from './opencode-go-request-session'
 import {
   isOpenCodeGoExplicitNoAccessPayload,
+  isOpenCodeWorkspaceId,
   makeOpenCodeGoZenBalance,
   parseOpenCodeGoBillingStatusPayload,
-  parseOpenCodeGoStatusPayload
+  parseOpenCodeGoStatusPayload,
+  parseOpenCodeGoWorkspaceIds
 } from './opencode-go-status-parsing'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 
-const OPENCODE_SERVER_URL = 'https://opencode.ai/_server'
+const OPENCODE_WORKSPACES_URL = `${OPENCODE_BASE_URL}/console/api/orgs`
 const OPENCODE_GO_STATUS_URL = `${OPENCODE_BASE_URL}/console/api/go/status`
 const OPENCODE_BILLING_STATUS_URL = `${OPENCODE_BASE_URL}/console/api/billing/status`
 const API_TIMEOUT_MS = 15_000
 const OPTIONAL_BILLING_TIMEOUT_MS = 5_000
+const CONSOLE_SESSION_REJECTED_ERROR =
+  'Usage fetch failed (401) — paste the full Cookie header including __Host-console_session (auth alone is not enough)'
 
-// SST/TanStack workspaces server-function routing id.
-const WORKSPACES_SERVER_ID = 'def39973159c7f0483d8793a822b8dbb10d067e12c65455fcb4608459ba0234f'
-
-// Send only known auth cookies: console usage needs __Host-console_session; workspace discovery uses auth.
+// Send only known auth cookies: console usage and workspace lookup use __Host-console_session (legacy auth kept for older accounts).
 const AUTH_COOKIE_NAMES = new Set(['auth', '__Host-auth', '__Host-console_session'])
 
-// Accept pasted token values without requiring the auth= header syntax.
+// Accept pasted token values without requiring the cookie name.
 export function normalizeCookieInput(raw: string): string {
   const trimmed = raw.trim()
   if (!trimmed) {
@@ -41,9 +41,12 @@ export function normalizeCookieInput(raw: string): string {
   if (trimmed.includes(';') || /^(?:auth|__Host-auth|__Host-console_session)=/i.test(trimmed)) {
     return trimmed
   }
-  // Wrap only seal/structured token shapes; malformed values must fail predictably.
-  if (trimmed.startsWith('Fe26.2**') || /^[a-zA-Z0-9.\-_]+$/.test(trimmed)) {
+  // Fe26.2 seals are legacy auth values; malformed values must fail predictably.
+  if (trimmed.startsWith('Fe26.2**')) {
     return `auth=${trimmed}`
+  }
+  if (/^[a-zA-Z0-9.\-_]+$/.test(trimmed)) {
+    return `__Host-console_session=${trimmed}`
   }
   return trimmed
 }
@@ -62,19 +65,6 @@ function parseAuthCookies(raw: string): { name: string; value: string }[] {
       return AUTH_COOKIE_NAMES.has(name) && value ? { name, value } : null
     })
     .filter((pair): pair is { name: string; value: string } => pair !== null)
-}
-
-function parseWorkspaceIds(text: string): string[] {
-  // Console uses org_/wrk_; wk_ remains accepted for older workspace responses.
-  const ids: string[] = []
-  const workspaceIdRegex = /\bid\s*:\s*["']((?:org|wrk|wk)_[a-zA-Z0-9]+)["']/g
-  for (const match of text.matchAll(workspaceIdRegex)) {
-    const id = match[1]
-    if (id && !ids.includes(id)) {
-      ids.push(id)
-    }
-  }
-  return ids
 }
 
 export async function fetchOpenCodeGoRateLimits(
@@ -194,7 +184,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
   const override = workspaceIdOverride?.trim()
 
   if (override) {
-    if (!/^(org|wrk|wk)_[A-Za-z0-9]+$/.test(override)) {
+    if (!isOpenCodeWorkspaceId(override)) {
       return makeOpenCodeError(
         'Invalid workspace ID format: must match ^(org|wrk|wk)_[A-Za-z0-9]+$'
       )
@@ -202,27 +192,27 @@ async function fetchOpenCodeGoRateLimitsWithSession(
     ids = [override]
   } else {
     try {
-      // SST server functions route by query hash plus X-Server-Id/X-Server-Instance.
-      const instanceId = `server-fn:${randomUUID()}`
-      const workspacesUrl = `${OPENCODE_SERVER_URL}?id=${WORKSPACES_SERVER_ID}`
-      const workspacesRes = await openCodeSession.fetch(workspacesUrl, {
+      // User-level list, so no x-org-id is needed.
+      const workspacesRes = await openCodeSession.fetch(OPENCODE_WORKSPACES_URL, {
         method: 'GET',
         headers: {
-          'X-Server-Id': WORKSPACES_SERVER_ID,
-          'X-Server-Instance': instanceId,
-          Accept: 'text/javascript, application/json;q=0.9, */*;q=0.8',
+          Accept: 'application/json',
           Origin: OPENCODE_BASE_URL,
-          Referer: OPENCODE_BASE_URL
+          Referer: `${OPENCODE_BASE_URL}/console`
         },
+        redirect: 'error',
         signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
       })
 
       if (!workspacesRes.ok) {
-        return makeOpenCodeError(`Workspaces fetch failed (${workspacesRes.status})`)
+        return makeOpenCodeError(
+          workspacesRes.status === 401
+            ? CONSOLE_SESSION_REJECTED_ERROR
+            : `Workspaces fetch failed (${workspacesRes.status})`
+        )
       }
 
-      const workspacesText = await workspacesRes.text()
-      ids = parseWorkspaceIds(workspacesText)
+      ids = parseOpenCodeGoWorkspaceIds(await workspacesRes.text())
     } catch (err) {
       if (signal?.aborted) {
         return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
@@ -264,7 +254,7 @@ async function fetchOpenCodeGoRateLimitsWithSession(
         await billingTask.promise
         lastFailure = makeOpenCodeError(
           statusRes.status === 401
-            ? 'Usage fetch failed (401) — paste the full Cookie header including __Host-console_session (auth alone is not enough)'
+            ? CONSOLE_SESSION_REJECTED_ERROR
             : `Usage fetch failed (${statusRes.status})`
         )
         continue
@@ -281,6 +271,9 @@ async function fetchOpenCodeGoRateLimitsWithSession(
       }
 
       const balance = await billingTask.promise
+      if (signal?.aborted) {
+        return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
+      }
       if (parsed) {
         return {
           provider: 'opencode-go',
@@ -320,8 +313,9 @@ async function fetchOpenCodeGoRateLimitsWithSession(
     }
   }
 
-  if (balanceOnlyResult) {
-    return balanceOnlyResult
+  if (signal?.aborted) {
+    return makeOpenCodeUnavailable('OpenCode Go usage request cancelled')
   }
-  return lastFailure ?? makeOpenCodeError('Could not parse usage data from any available workspace')
+  const settled = balanceOnlyResult ?? lastFailure
+  return settled ?? makeOpenCodeError('Could not parse usage data from any available workspace')
 }

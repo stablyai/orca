@@ -46,6 +46,7 @@ function resolveUnknownMergeState(
     case 'discussions_not_resolved':
       return 'unresolved_threads'
     case 'ci_must_pass':
+    case 'security_policy_pipeline_check':
       return 'checks_must_pass'
     case 'ci_still_running':
       return 'checks_running'
@@ -56,6 +57,7 @@ function resolveUnknownMergeState(
     case 'checking':
     case 'unchecked':
     case 'preparing':
+    case 'approvals_syncing':
       return 'checking'
     case 'blocked_status':
     case 'policies_denied':
@@ -66,6 +68,10 @@ function resolveUnknownMergeState(
     case 'jira_association_missing':
     case 'title_regex':
     case 'not_open':
+    case 'merge_request_blocked':
+    case 'status_checks_must_pass':
+    case 'commits_status':
+    case 'merge_time':
       return 'blocked'
     default:
       // Without a usable merge reason, surface the actionable failed pipeline instead of Checking.

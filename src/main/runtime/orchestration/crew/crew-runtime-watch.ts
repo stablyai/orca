@@ -1,5 +1,5 @@
 import type { OrchestrationCompatibilityTerminalAuthority } from '../terminal-authority/orchestration-compatibility-authority'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
+import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import { mainTerminalSourceInputs } from '../../terminal/surface/pty-pane-query'
 import { runtimeLayoutLoadContext } from '../../terminal/surface/workspace-layout-projection'
 import type {
@@ -56,8 +56,8 @@ export function watchCrewRuntimeSources(
   relevance: () => CrewRelevance | null = () => null,
   idle: () => boolean = () => false
 ): (() => void) & { resume: () => void } {
-  const hostIds = () => deps.store?.getWorkspaceSessionHostIds?.() ?? (['local'] as const)
-  type HostId = ReturnType<typeof hostIds>[number]
+  type HostId = WorkspaceSessionPartitionId
+  const hostIds = (): readonly HostId[] => deps.store?.getWorkspaceSessionHostIds() ?? ['local']
   // Per scope and host, where the scope's tabs live.
   const locations = new WeakMap<CrewRelevance, Map<HostId, CrewWorktreeLocations>>()
   const locatedFor = (id: HostId, scope: CrewRelevance | null) => {
@@ -79,14 +79,14 @@ export function watchCrewRuntimeSources(
   const names = (id: HostId, scope = relevance()) => ({
     scope,
     value: crewWorkspaceNames(
-      deps.store?.getWorkspaceSession?.(id),
+      deps.store?.getWorkspaceSession(id),
       scope ?? undefined,
       locatedFor(id, scope)
     )
   })
   const namesByHost = new Map(hostIds().map((hostId) => [hostId, names(hostId)]))
   const topology = (id: HostId, scope = relevance()) => {
-    const session = deps.store?.getWorkspaceSession?.(id)
+    const session = deps.store?.getWorkspaceSession(id)
     const context = runtimeLayoutLoadContext(deps.store, id)
     return {
       scope,
@@ -95,12 +95,10 @@ export function watchCrewRuntimeSources(
         : mainTerminalSourceInputs(session, context)
     }
   }
-  const topologyByHost = new Map(
-    ORCA_LAYOUT_OWNER_IS_MAIN ? hostIds().map((id) => [id, topology(id)]) : []
-  )
+  const topologyByHost = new Map(hostIds().map((id) => [id, topology(id)]))
   const written = new Set<HostId>()
   const compareSession = (id: HostId) => {
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
+    {
       const previous = topologyByHost.get(id)
       const next = topology(id)
       topologyByHost.set(id, next)
@@ -121,7 +119,7 @@ export function watchCrewRuntimeSources(
     sessionCrewChanges.subscribe(wake),
     // A hook observation names its pane: one for a pane no crew row shows wakes nothing.
     deps.watchTransitions((change) => wake(scoped(['status', 'names'], change.paneKey))),
-    deps.store?.onWorkspaceSessionWritten?.((hostId) => {
+    deps.store?.onWorkspaceSessionWritten((hostId) => {
       for (const id of hostId === null ? hostIds() : [hostId]) {
         if (idle()) {
           written.add(id)

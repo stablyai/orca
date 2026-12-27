@@ -1,8 +1,10 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
 
@@ -10,10 +12,10 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     // An empty --session must not fall back to this chat; the injected id is local-only.
-    const sessionId =
-      getPresentStringFlag(flags, 'session') ??
+    const rawSessionId =
+      getPresentNonBlankStringFlag(flags, 'session') ??
       (client.isRemote ? undefined : readInjectedAgentSessionId())
-    if (!sessionId) {
+    if (!rawSessionId) {
       throw new RuntimeClientError(
         'invalid_argument',
         client.isRemote
@@ -21,6 +23,9 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
           : 'Missing required --session: this is not running inside a chat, so name the chat by its session id.'
       )
     }
+    // Accept copied chat tab IDs and the `orca_session_id:` address `orca agent list` prints.
+    const reference = normalizeAgentReference(rawSessionId)
+    const sessionId = parseOrcaSessionAddress(reference) ?? reference
     const result = await client
       .call<ChatRenameResult>('agentSession.rename', { sessionId, name })
       .catch((error: unknown) => {

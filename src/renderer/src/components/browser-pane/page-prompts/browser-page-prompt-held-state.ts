@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type KeyedPresenceCounter = {
   add: (key: string) => void
@@ -132,11 +133,17 @@ export function useBrowserPagesHaveHeldPrompt(
   return useSyncExternalStore(subscribe, getSnapshot, () => false)
 }
 
-export function useWorktreeHasHeldBrowserPrompt(worktreeId: string): boolean {
+const getFalse = (): boolean => false
+
+export function useWorktreeHasHeldBrowserPrompt(worktreeId: string, enabled = true): boolean {
   const subscribe = useCallback(
     (listener: () => void) => heldWorktrees.subscribe(worktreeId, listener),
     [worktreeId]
   )
   const getSnapshot = useCallback(() => heldWorktrees.has(worktreeId), [worktreeId])
-  return useSyncExternalStore(subscribe, getSnapshot, () => false)
+  return useSyncExternalStore(
+    enabled ? subscribe : subscribeToNothing,
+    enabled ? getSnapshot : getFalse,
+    getFalse
+  )
 }

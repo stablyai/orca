@@ -1,4 +1,5 @@
 import { getVersionChannel, hasDedicatedReleaseRepo } from './release-channel'
+import { updaterCodedMessage, type UpdaterCodedMessage } from './updater-failure-copy'
 
 /** Update manifests carry it as `vendor.daemonProtocolVersion` (electron-builder `releaseInfo.vendor`). */
 export function readManifestDaemonProtocolVersion(manifest: unknown): number | null {
@@ -33,9 +34,11 @@ export function isDaemonProtocolDowngrade(transition: DaemonProtocolTransition):
   return runningChannel === null || hasDedicatedReleaseRepo(runningChannel)
 }
 
-export function daemonProtocolDowngradeError(transition: DaemonProtocolTransition): string | null {
+export function daemonProtocolDowngradeError(
+  transition: DaemonProtocolTransition
+): UpdaterCodedMessage | null {
   if (!isDaemonProtocolDowngrade(transition)) {
     return null
   }
-  return 'This build may run an older terminal service than this copy of Orca, so installing it here could cut off your open terminals and chats. To use it anyway, close your terminals and chats, quit Orca, and install it manually from its release page.'
+  return updaterCodedMessage('daemonProtocolDowngrade')
 }

@@ -3,10 +3,32 @@ type PartitionRetirementSlot = {
   done: Promise<void>
   resolveDone: () => void
   count: number
-  lastCleanupSucceeded: boolean | null
+  attemptedCleanup: boolean
+  onReleased?: () => void
 }
 
 const slots = new Map<string, PartitionRetirementSlot>()
+let startupCleanup: Promise<void> | undefined
+
+// Queued folders have no binding yet. No route may claim one while cold cleanup can delete it.
+export function startBrowserRoutePartitionCleanup(collect: () => Promise<unknown>): void {
+  startupCleanup ??= collect().then(
+    () => {},
+    (error: unknown) => console.warn('[browser-route-partition] orphan collection failed:', error)
+  )
+}
+
+export function whenBrowserRoutePartitionsReady(): Promise<void> | undefined {
+  return startupCleanup
+}
+
+export function hasRetiringBrowserRoutePartitions(): boolean {
+  return slots.size > 0
+}
+
+export function listRetiringBrowserRoutePartitions(): string[] {
+  return [...slots.keys()]
+}
 
 export function isBrowserRoutePartitionRetiring(partition: string): boolean {
   return slots.has(partition)
@@ -14,6 +36,7 @@ export function isBrowserRoutePartitionRetiring(partition: string): boolean {
 
 /** Waits until every active or queued retirement for `partition` has settled. */
 export async function waitForBrowserRoutePartitionRetirement(partition: string): Promise<void> {
+  await startupCleanup
   for (;;) {
     const slot = slots.get(partition)
     if (!slot) {
@@ -23,11 +46,11 @@ export async function waitForBrowserRoutePartitionRetirement(partition: string):
   }
 }
 
-export type RoutePartitionRetirementOutcome = 'live' | 'cleared' | 'failed'
+export type RoutePartitionRetirementOutcome = 'live' | 'cleared' | 'failed' | 'aborted'
 
 /**
  * Serializes retirements of `partition` and holds `onReleased` until every overlapping retirement
- * has finished and the latest cleanup succeeded.
+ * has finished whenever any retirement attempted cleanup.
  */
 export function runSerializedRoutePartitionRetirement(
   partition: string,
@@ -45,20 +68,21 @@ export function runSerializedRoutePartitionRetirement(
       done,
       resolveDone,
       count: 0,
-      lastCleanupSucceeded: null
+      attemptedCleanup: false
     }
     slots.set(partition, slot)
   }
   const activeSlot = slot
   activeSlot.count += 1
+  if (onReleased) {
+    activeSlot.onReleased = onReleased
+  }
 
   const execution = activeSlot.tail.then(async (): Promise<RoutePartitionRetirementOutcome> => {
     try {
       const outcome = await run()
-      if (outcome === 'cleared') {
-        activeSlot.lastCleanupSucceeded = true
-      } else if (outcome === 'failed') {
-        activeSlot.lastCleanupSucceeded = false
+      if (outcome !== 'live') {
+        activeSlot.attemptedCleanup = true
       }
       return outcome
     } finally {
@@ -68,8 +92,8 @@ export function runSerializedRoutePartitionRetirement(
           slots.delete(partition)
         }
         try {
-          if (activeSlot.lastCleanupSucceeded === true) {
-            onReleased?.()
+          if (activeSlot.attemptedCleanup) {
+            activeSlot.onReleased?.()
           }
         } finally {
           activeSlot.resolveDone()

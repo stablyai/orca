@@ -4,11 +4,11 @@ import {
   readBrowserScreencastFrameSeq
 } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RemoteBrowserDialogPage } from './remote-browser-javascript-dialog'
-import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 import { remoteBrowserStreamUnsupportedError } from './remote-browser-stream-errors'
 import type { RemoteBrowserViewportSize } from './remote-browser-stream-tokens'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 const ACK_COALESCE_FRAMES = 2
 const ACK_COALESCE_MS = 32
@@ -16,7 +16,12 @@ const ACK_COALESCE_MS = 32
 export async function assertRemoteBrowserScreencastSupported(args: {
   environmentId: string
   supportsScreencast?: (environmentId: string) => boolean | undefined
-  callRpc: RemoteBrowserRpcCall
+  callRpc: (
+    target: RuntimeClientTarget,
+    method: 'status.get',
+    params?: unknown,
+    options?: RuntimeRpcCallOptions
+  ) => Promise<RuntimeStatus>
 }): Promise<void> {
   const cached = args.supportsScreencast?.(args.environmentId)
   if (cached === true) {
@@ -25,7 +30,7 @@ export async function assertRemoteBrowserScreencastSupported(args: {
   if (cached === false) {
     throw remoteBrowserStreamUnsupportedError()
   }
-  const status = await args.callRpc<RuntimeStatus>(
+  const status = await args.callRpc(
     { kind: 'environment', environmentId: args.environmentId },
     'status.get',
     undefined,
@@ -38,9 +43,16 @@ export async function assertRemoteBrowserScreencastSupported(args: {
 
 export type RemoteBrowserScreencastControlChannel = {
   onReady: (ackSubscriptionId: string | null, binaryControl: boolean) => void
-  attachBinarySender: (sendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void) => void
+  attachBinarySender: (
+    sendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => void,
+    trySendBinary?: (bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>
+  ) => void
   noteFrame: (bytes: Uint8Array<ArrayBufferLike>) => void
-  updateViewport: (viewportSize: RemoteBrowserViewportSize, deviceScaleFactor: number) => boolean
+  updateViewport: (
+    viewportSize: RemoteBrowserViewportSize,
+    deviceScaleFactor: number,
+    requestId?: number
+  ) => Promise<boolean> | null
   dispose: () => void
 }
 
@@ -52,13 +64,18 @@ export function createRemoteBrowserScreencastControlChannel(args: {
   let ackSubscriptionId: string | null = null
   let hostEchoedBinaryControl = false
   let sendBinaryControl: ((bytes: Uint8Array<ArrayBufferLike>) => void) | undefined
+  let trySendBinaryControl: ((bytes: Uint8Array<ArrayBufferLike>) => Promise<boolean>) | undefined
   let sentFirstAck = false
   let pendingAckSeq: number | null = null
   let unackedFrames = 0
   let ackFlushTimer: ReturnType<typeof setTimeout> | null = null
 
-  const canSendBinaryControl = (): boolean =>
+  const canSendBinaryAck = (): boolean =>
     hostEchoedBinaryControl && typeof sendBinaryControl === 'function'
+
+  const canSendBinaryViewportUpdate = (): boolean =>
+    hostEchoedBinaryControl &&
+    (typeof trySendBinaryControl === 'function' || typeof sendBinaryControl === 'function')
 
   const clearAckTimer = (): void => {
     if (ackFlushTimer !== null) {
@@ -75,7 +92,7 @@ export function createRemoteBrowserScreencastControlChannel(args: {
     if (seq === null || !args.isCurrent()) {
       return
     }
-    if (canSendBinaryControl()) {
+    if (canSendBinaryAck()) {
       sendBinaryControl!(encodeBrowserScreencastAck(seq))
       return
     }
@@ -94,12 +111,13 @@ export function createRemoteBrowserScreencastControlChannel(args: {
       ackSubscriptionId = nextAckSubscriptionId
       hostEchoedBinaryControl = binaryControl
     },
-    attachBinarySender(sendBinary) {
+    attachBinarySender(sendBinary, trySendBinary) {
       sendBinaryControl = sendBinary
+      trySendBinaryControl = trySendBinary
     },
     noteFrame(bytes) {
       const seq = readBrowserScreencastFrameSeq(bytes)
-      if ((!canSendBinaryControl() && !ackSubscriptionId) || seq === null || !args.isCurrent()) {
+      if ((!canSendBinaryAck() && !ackSubscriptionId) || seq === null || !args.isCurrent()) {
         return
       }
       pendingAckSeq = seq
@@ -111,21 +129,24 @@ export function createRemoteBrowserScreencastControlChannel(args: {
         ackFlushTimer = setTimeout(flushAck, ACK_COALESCE_MS)
       }
     },
-    updateViewport(viewportSize, deviceScaleFactor) {
-      if (!canSendBinaryControl()) {
-        return false
+    updateViewport(viewportSize, deviceScaleFactor, requestId) {
+      if (!canSendBinaryViewportUpdate()) {
+        return null
       }
-      sendBinaryControl!(
-        encodeBrowserScreencastUpdateViewport({
-          viewportWidth: viewportSize.width,
-          viewportHeight: viewportSize.height,
-          deviceScaleFactor: viewportSize.device?.deviceScaleFactor ?? deviceScaleFactor,
-          mobile: viewportSize.device?.mobile === true,
-          maxWidth: 3840,
-          maxHeight: 2160
-        })
-      )
-      return true
+      const payload = encodeBrowserScreencastUpdateViewport({
+        viewportWidth: viewportSize.width,
+        viewportHeight: viewportSize.height,
+        deviceScaleFactor: viewportSize.device?.deviceScaleFactor ?? deviceScaleFactor,
+        mobile: viewportSize.device?.mobile === true,
+        maxWidth: 3840,
+        maxHeight: 2160,
+        ...(requestId !== undefined ? { requestId } : {})
+      })
+      if (trySendBinaryControl) {
+        return trySendBinaryControl(payload).catch(() => false)
+      }
+      sendBinaryControl!(payload)
+      return Promise.resolve(true)
     },
     dispose: clearAckTimer
   }

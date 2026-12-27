@@ -1,23 +1,26 @@
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getOptionalPositiveIntegerFlag, getRequiredStringFlag } from '../arguments/flags'
+import { getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
+import { isReplyLost, isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
+import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
+import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
   type AgentSendResult,
   type AgentWaitResult
-} from '../../shared/agent-conversations/agent-conversation-contracts'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
   'agent send': async ({ flags, client, json }) => {
     const retryRequest = readRetryRequestFlag(flags)
     const params = {
-      id: getRequiredStringFlag(flags, 'id'),
+      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
       text: getRequiredStringFlag(flags, 'text'),
       ...(flags.get('now') === true ? { now: true } : {})
     }
@@ -29,7 +32,7 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
         retryRequest ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true } : {}
       )
       .catch((error: unknown) => {
-        throw agentSendError(error, client)
+        throw agentSendError(error, client, retryRequest !== undefined)
       })
     const result = response.result
     if (result.status === 'refused') {
@@ -40,7 +43,7 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'agent wait': async ({ flags, client, json }) => {
-    const seconds = getOptionalPositiveIntegerFlag(flags, 'timeout')
+    const seconds = getOptionalPositiveIntegerValueFlag(flags, 'timeout')
     if (seconds !== undefined && seconds * 1000 > AGENT_WAIT_MAX_MS) {
       throw new RuntimeClientError(
         'invalid_argument',
@@ -66,11 +69,10 @@ export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
 }
 
 // The send may have been admitted before these; any other failure is the host's own answer.
-const SEND_OUTCOME_UNKNOWN_CODES = new Set([
-  'runtime_timeout',
-  'runtime_unavailable',
-  'operation_unknown'
-])
+const SEND_OUTCOME_UNKNOWN_CODES = new Set(['runtime_unavailable', 'operation_unknown'])
+
+// Rerunning can get past these; a refused pairing fails the same way again.
+const HOST_UNREACHED_CODES = new Set(['runtime_timeout', 'remote_runtime_unavailable'])
 
 // The host answers just after its own deadline; the client waits that much longer.
 const AGENT_WAIT_CLIENT_GRACE_MS = 10_000
@@ -96,7 +98,7 @@ function agentMethodMissing(
     : error
 }
 
-function agentSendError(error: unknown, client: RuntimeClient): unknown {
+function agentSendError(error: unknown, client: RuntimeClient, isReplay: boolean): unknown {
   const missing = agentMethodMissing(error, client, 'send', ' Nothing was sent.')
   if (missing !== error || !(error instanceof RuntimeClientError)) {
     return missing
@@ -110,7 +112,11 @@ function agentSendError(error: unknown, client: RuntimeClient): unknown {
       ? data.orchestrationRequestId
       : undefined
   // The reply was lost or unknown: only a replay of this request can say what happened.
-  return requestId && SEND_OUTCOME_UNKNOWN_CODES.has(error.code)
+  // An unsent replay leaves the first send just as unknown.
+  return requestId &&
+    (isRequestUnsent(error)
+      ? isReplay && HOST_UNREACHED_CODES.has(error.code)
+      : SEND_OUTCOME_UNKNOWN_CODES.has(error.code) || isReplyLost(error))
     ? new RuntimeClientError(
         error.code,
         `${error.message.replace(/ Orchestration mutation request ID: \S+$/, '')} The message may have been accepted. Rerun the exact command with \`--retry-request ${requestId}\`; it only replays this send and never sends twice.`,

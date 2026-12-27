@@ -29,6 +29,11 @@ export function useBrowserPageAnnotateTools({
     startGrabIntent: ToolSwitchArgs['startGrabIntent']
     cancelPendingBrowserCapture: ToolSwitchArgs['cancelPendingBrowserCapture']
     handleGrabActionShortcut: ShortcutArgs['handleGrabActionShortcut']
+    selectedPayloads?: readonly unknown[]
+    pendingAnnotationPayload?: unknown
+    handleCopySelectedElements?: ShortcutArgs['onCopySelection']
+    handleCutSelectedElements?: ShortcutArgs['onCutSelection']
+    handleNavigateGrabSelection?: ShortcutArgs['onNavigateSelection']
   }
   markup: ToolSwitchArgs['markup']
   browserTab: { id: string; loading: boolean; loadError?: unknown }
@@ -69,6 +74,12 @@ export function useBrowserPageAnnotateTools({
     toolsDisabled: !resolvedCanPickElements,
     startGrabIntent: toolSwitch.toggleTool,
     handleGrabActionShortcut: grabAnnotations.handleGrabActionShortcut,
+    hasSelectedElements:
+      (grabAnnotations.selectedPayloads?.length ?? 0) > 0 ||
+      Boolean(grabAnnotations.pendingAnnotationPayload),
+    onCopySelection: grabAnnotations.handleCopySelectedElements,
+    onCutSelection: grabAnnotations.handleCutSelectedElements,
+    onNavigateSelection: grabAnnotations.handleNavigateGrabSelection,
     grabIsInteractive: grab.state !== 'idle' && grab.state !== 'error',
     palette: {
       isActive,

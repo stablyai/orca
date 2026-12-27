@@ -1,31 +1,12 @@
+import { homedir } from 'node:os'
 import {
   expandWindowsEnvironmentVariables,
   expandWindowsPathEnvironmentVariables
 } from '../../../shared/shell/launch/windows-environment-expansion'
-
-export function resolvePathEnvKey(
-  env: NodeJS.ProcessEnv | Record<string, string | undefined>,
-  platform: NodeJS.Platform,
-  hostEnv: NodeJS.ProcessEnv = process.env
-): string {
-  if (platform !== 'win32') {
-    return 'PATH'
-  }
-  // Match the daemon env-block spelling so merging cannot resurrect a shadow PATH key.
-  return firstWindowsPathEnvKey(env) ?? firstWindowsPathEnvKey(hostEnv) ?? 'Path'
-}
-
-// Object order preserves the first case-insensitive Win32 env-block match.
-function firstWindowsPathEnvKey(
-  env: NodeJS.ProcessEnv | Record<string, string | undefined>
-): string | undefined {
-  for (const key of Object.keys(env)) {
-    if (key.toLowerCase() === 'path' && env[key] !== undefined) {
-      return key
-    }
-  }
-  return undefined
-}
+import { getWindowsAppendOnlySeedDirectories } from '../../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+import { normalizeWindowsPathSegmentKey } from '../../../shared/shell/launch/windows-path-budget'
+import { resolvePathEnvKey, applyWindowsAppPath, windowsAppPathOwner } from './windows-app-path'
+export { resolvePathEnvKey } from './windows-app-path'
 
 function normalizeSegmentKey(segment: string): string {
   const trimmed = segment.replace(/[\\/]+$/, '')
@@ -33,10 +14,13 @@ function normalizeSegmentKey(segment: string): string {
   return (/^[a-z]:$/i.test(trimmed) && trimmed !== segment ? `${trimmed}\\` : trimmed).toLowerCase()
 }
 
-function dedupeSegments(segments: string[]): string[] {
+function dedupeSegments(
+  segments: readonly string[],
+  segmentKey: (segment: string) => string
+): string[] {
   const seen = new Set<string>()
   return segments.filter((segment) => {
-    const key = normalizeSegmentKey(segment)
+    const key = segmentKey(segment)
     if (seen.has(key)) {
       return false
     }
@@ -58,26 +42,37 @@ export function mergeWindowsPathSegments(
   platform: NodeJS.Platform,
   sourceEnv: NodeJS.ProcessEnv
 ): void {
+  const owner = platform === 'win32' ? (windowsAppPathOwner(env) ?? null) : null
   expandWindowsPathEnvironmentVariables(env, platform)
   const pathKey = resolvePathEnvKey(env, platform, sourceEnv)
   const pathDelimiter = platform === 'win32' ? ';' : ':'
+  const segmentKey = platform === 'win32' ? normalizeWindowsPathSegmentKey : normalizeSegmentKey
   const currentPath =
     env[pathKey] ?? expandWindowsEnvironmentVariables(sourceEnv[pathKey] ?? '', sourceEnv)
   const currentSegments = splitPathSegments(currentPath, pathDelimiter)
-
-  if (persistedSegments.length === 0) {
+  if (persistedSegments.length === 0 && platform !== 'win32') {
     return
   }
-
-  const persisted = dedupeSegments(persistedSegments)
-  const persistedKeys = new Set(persisted.map(normalizeSegmentKey))
-  // Why: keep launch-time and Orca-injected entries that have no persisted position.
+  const appendOnlyKeys = new Set(getWindowsAppendOnlySeedDirectories(homedir()).map(segmentKey))
+  const isAppendOnly = (segment: string): boolean => appendOnlyKeys.has(segmentKey(segment))
+  const persisted = dedupeSegments(persistedSegments, segmentKey)
+  const persistedKeys = new Set(persisted.map(segmentKey))
   const injected = dedupeSegments(
-    currentSegments.filter((segment) => !persistedKeys.has(normalizeSegmentKey(segment)))
+    currentSegments.filter((segment) => !persistedKeys.has(segmentKey(segment))),
+    segmentKey
   )
-  const merged = [...injected, ...persisted].join(pathDelimiter)
-
-  if (merged !== currentPath) {
-    env[pathKey] = merged
-  }
+  const appended = injected.filter(isAppendOnly)
+  const merged =
+    persistedSegments.length === 0
+      ? env[pathKey]
+      : [...injected.filter((segment) => !isAppendOnly(segment)), ...persisted, ...appended].join(
+          pathDelimiter
+        )
+  applyWindowsAppPath(env, merged === currentPath ? env[pathKey] : merged, {
+    platform,
+    owner,
+    sourceEnv,
+    authoritativeSegments: persistedSegments,
+    lowPrioritySegments: persistedSegments.length === 0 ? [] : appended
+  })
 }

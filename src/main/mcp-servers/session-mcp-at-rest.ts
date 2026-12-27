@@ -3,11 +3,8 @@
 // and the agent's own servers from its config files.
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { onBotToolSignInChanged } from '../bots/bot-tool-sign-in-changed'
-import {
-  isLegacyAgentSessionAccountHome,
-  type AgentSessionAccountHome
-} from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { onBotToolSignInChanged } from '../bots/tools/bot-tool-sign-in-changed'
+import type { AgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type {
   AgentSessionMcpOrcaServer,
   AgentSessionMcpResult,
@@ -16,14 +13,18 @@ import type {
 } from '../../shared/agent-session/options/protocol/agent-session-mcp'
 import { ORCA_MCP_SOURCE } from '../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { mcpServerWorkspaceKeyOf } from '../../shared/mcp-servers/mcp-servers'
-import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
-import { botOwnTools } from '../bots/bot-tools-file'
-import { claudeConfigDirEnvPatch } from '../claude/structured/launch/claude-config-dir-pin'
-import { readOmpMcpServers } from '../omp/omp-mcp-servers'
+import {
+  overlayEnvironmentVariables,
+  readEnvironmentVariable
+} from '../../shared/shell/launch/environment-overlay'
+import { acpLaunchSpecFor } from '../agent-acp/acp-launch-registry'
+import { botOwnTools } from '../bots/tools/bot-tools-file'
+import { ompDefaultAgentDir, readOmpMcpServers } from '../omp/omp-mcp-servers'
+import { agentAccountHomeEnv } from './agent-account-home-env'
 import { agentOwnMcpConfig } from './agent-own-mcp-server-names'
 import type { AgentMcpConfigName } from './agent-configs/agent-mcp-config-read'
 import { isMcpAgentBlocked } from './mcp-agent-problems'
-import { botToolsEpoch } from '../bots/bot-tools-revision'
+import { botToolsEpoch } from '../bots/tools/bot-tools-revision'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { mcpHostListAtEpoch, mcpServerEntriesForLaunch } from './mcp-host-list-launch'
 import { peekSessionHostMcpDelivered, sessionHostMcpDelivered } from './session-host-mcp-delivery'
@@ -75,39 +76,6 @@ export async function withKnownSessionMcpServers(
   return answer
 }
 
-function accountHomeEnv(
-  agent: string,
-  accountHome: AgentSessionAccountHome | null
-): NodeJS.ProcessEnv {
-  if (!accountHome) {
-    return process.env
-  }
-  if (isLegacyAgentSessionAccountHome(accountHome)) {
-    return agent === 'claude'
-      ? { ...process.env, ...claudeConfigDirEnvPatch(accountHome.path) }
-      : { ...process.env, [accountHome.variable]: accountHome.path }
-  }
-  const spec = acpLaunchSpecFor(agent)
-  if (!spec) {
-    return process.env
-  }
-  try {
-    const base: Record<string, string> = {}
-    for (const [key, value] of Object.entries(process.env)) {
-      if (value !== undefined) {
-        base[key] = value
-      }
-    }
-    const env = spec.account.environment(accountHome, base)
-    for (const key of spec.scrubEnvironment?.(env, process.env) ?? []) {
-      delete env[key]
-    }
-    return env
-  } catch {
-    return process.env
-  }
-}
-
 async function readOmpOwnMcpNames(env: NodeJS.ProcessEnv, cwd: string | null): Promise<string[]> {
   const defined: Record<string, string> = {}
   for (const [key, value] of Object.entries(env)) {
@@ -115,12 +83,16 @@ async function readOmpOwnMcpNames(env: NodeJS.ProcessEnv, cwd: string | null): P
       defined[key] = value
     }
   }
-  if (!defined.PI_CODING_AGENT_DIR) {
-    defined.PI_CODING_AGENT_DIR = join(homedir(), '.omp', 'agent')
-  }
+  const agentDir =
+    readEnvironmentVariable(defined, 'PI_CODING_AGENT_DIR') ||
+    ompDefaultAgentDir(homedir(), defined)
   // A non-existent folder avoids reading relative `.omp/mcp.json` when the chat's cwd is unknown.
-  const projectDir = cwd ?? join(defined.PI_CODING_AGENT_DIR, '__orca_no_project__')
-  const servers = await readOmpMcpServers({ cwd: projectDir, env: defined, version: '18.12.6' })
+  const projectDir = cwd ?? join(agentDir, '__orca_no_project__')
+  const servers = await readOmpMcpServers({
+    cwd: projectDir,
+    env: overlayEnvironmentVariables(defined, { PI_CODING_AGENT_DIR: agentDir }, process.platform),
+    version: '18.12.6'
+  })
   return servers.map((server) => server.name)
 }
 
@@ -128,15 +100,23 @@ async function knownRows(
   launch: KnownMcpLaunch,
   status: RowStatus
 ): Promise<AgentSessionMcpServer[]> {
-  const env = accountHomeEnv(launch.agent, launch.accountHome)
+  const env = agentAccountHomeEnv(launch.agent, launch.accountHome)
   const cwd = await launch.cwd()
   const config = await agentOwnMcpConfig(launch.agent, env, cwd)
   const ompNames = launch.agent === 'omp' ? await readOmpOwnMcpNames(env, cwd) : []
+  const directBridged = acpLaunchSpecFor(launch.agent)?.directBridgedMcp === true
+  const suppressed: ReadonlyMap<string, AgentSessionMcpServerStatus> = directBridged
+    ? new Map([
+        ...config.restrictedBridged.map((name) => [name, status] as const),
+        ...config.disabledBridged.map((name) => [name, 'disabled'] as const)
+      ])
+    : new Map()
   const orca = await orcaRows(
     launch,
     new Set([...config.names, ...ompNames]),
-    new Set(config.bridged),
-    status
+    new Set(directBridged ? [] : config.bridged),
+    status,
+    suppressed
   )
   // One row per file entry, Orca's own bridges left out (they show under Orca).
   const own = new Map<string, AgentSessionMcpServer>()
@@ -164,13 +144,14 @@ async function orcaRows(
   launch: KnownMcpLaunch,
   taken: ReadonlySet<string>,
   bridged: ReadonlySet<string> = new Set(),
-  status: RowStatus = 'not-started'
+  status: RowStatus = 'not-started',
+  suppressed: ReadonlyMap<string, AgentSessionMcpServerStatus> = new Map()
 ): Promise<AgentSessionMcpServer[]> {
   const delivered = launch.running ? sessionHostMcpDelivered(launch.sessionId) : undefined
   // Its settings refuse them, it ignores a session's servers, or its launch got none.
   if (
     delivered === 'ignored' ||
-    (delivered?.size === 0 && bridged.size === 0) ||
+    (delivered?.size === 0 && bridged.size === 0 && suppressed.size === 0) ||
     isMcpAgentBlocked(launch.agent) ||
     acpLaunchSpecFor(launch.agent)?.botToolsOff
   ) {
@@ -181,24 +162,28 @@ async function orcaRows(
   const { entries } = await mcpServerEntriesForLaunch(launch.agent, { key }, folder)
   const servers = entries.map(({ server }) => server)
   // A running agent keeps what it launched with until it restarts, whatever the list says now.
+  const heldNames = delivered
+    ? servers.flatMap(({ name }) => (!taken.has(name) && suppressed.has(name) ? [name] : []))
+    : []
   const names = delivered
-    ? [...new Set([...delivered, ...bridged])]
+    ? [...new Set([...delivered, ...bridged, ...heldNames])]
     : servers.flatMap(({ name }) => (!taken.has(name) || bridged.has(name) ? [name] : []))
   const shown = new Set(names)
-  // Sign-ins read for the rows shown only: each one opens a sealed entry.
+  const heldStatus = (name: string): AgentSessionMcpServerStatus | undefined =>
+    delivered?.has(name) || bridged.has(name) ? undefined : suppressed.get(name)
+  // Sign-ins read for active rows only: each one opens a sealed entry.
   const signIns = readSignInsByName(
-    servers.filter(({ name }) => shown.has(name)),
+    servers.filter(({ name }) => shown.has(name) && !heldStatus(name)),
     folder
   )
   // The client checks at-rest rows and signs in to Orca-OAuth rows (at rest or running), by id.
   const orcaMeta = orcaMetaByName(entries, signIns)
   return names.map((name) => {
+    const held = heldStatus(name)
     const signIn = signIns.get(name)
-    const orca = orcaMeta.get(name)
-    return {
-      ...row(name, ORCA_MCP_SOURCE, signIn && signIn.state !== 'signed-in' ? 'needs-auth' : status),
-      ...(orca ? { orca } : {})
-    }
+    const orca = held ? undefined : orcaMeta.get(name)
+    const rowStatus = held ?? (signIn && signIn.state !== 'signed-in' ? 'needs-auth' : status)
+    return { ...row(name, ORCA_MCP_SOURCE, rowStatus), ...(orca ? { orca } : {}) }
   })
 }
 

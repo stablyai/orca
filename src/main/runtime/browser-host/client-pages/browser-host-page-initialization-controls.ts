@@ -1,7 +1,10 @@
 import { BrowserHostPagePartitionPreparation } from './browser-host-page-partition-preparation'
 import { BrowserHostInitializationCompletion } from './browser-host-page-initialization-completion'
 import type { RuntimeBrowserClientPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
-import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
+import {
+  browserHostLeaseKey,
+  type BrowserHostLeaseState
+} from '../leases/browser-host-lease-records'
 import {
   sameInitializationPlacement,
   initializationCleanupServesCurrentDemand,
@@ -19,7 +22,7 @@ export abstract class BrowserHostPageInitializationControls {
   protected readonly records = new Map<string, InitializationRecord>()
   constructor(
     protected readonly requireState: (state: BrowserHostLeaseState) => void,
-    protected readonly changed: (workspaceId: string) => void
+    protected readonly changed: (page: { browserPageId: string; workspaceId: string }) => void
   ) {}
   protected removeRecord(record: InitializationRecord, affected?: Set<string>): void {
     if (this.records.get(record.browserPageId) !== record) {
@@ -54,7 +57,8 @@ export abstract class BrowserHostPageInitializationControls {
         !operation &&
         record.closed &&
         record.target &&
-        record.browserHostClientId === state.lease.browserHostClientId
+        record.browserHostClientId === state.lease.browserHostClientId &&
+        record.pairedDeviceId === state.lease.pairedDeviceId
       ) {
         this.startClosedCleanup(record, state)
       }
@@ -200,7 +204,7 @@ export abstract class BrowserHostPageInitializationControls {
       this.cancelOperation(record.operation)
       this.resume(record.operation.admission.state)
     }
-    this.changed(record.workspaceId)
+    this.changed(record)
     return true
   }
 
@@ -227,7 +231,7 @@ export abstract class BrowserHostPageInitializationControls {
       this.cancelOperation(record.operation)
       this.resume(record.operation.admission.state)
     } else {
-      const state = this.attachments.get(record.browserHostClientId)
+      const state = this.attachments.get(browserHostLeaseKey(record))
       if (state && record.target) {
         this.startClosedCleanup(record, state)
       } else if (!record.target) {
@@ -239,17 +243,17 @@ export abstract class BrowserHostPageInitializationControls {
   }
 
   fence(state: BrowserHostLeaseState): void {
-    const changed = new Set<string>()
+    const changed: InitializationRecord[] = []
     for (const record of this.records.values()) {
       if (record.operation?.admission.state === state) {
         if (this.presentation(record)) {
-          changed.add(record.workspaceId)
+          changed.push(record)
         }
         this.cancelOperation(record.operation)
       }
     }
-    for (const workspace of changed) {
-      this.changed(workspace)
+    for (const record of changed) {
+      this.changed(record)
     }
   }
 

@@ -1,52 +1,20 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { acpLaunchPermission } from '../launch/acp-launch-permission-modes'
+import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'
 
-type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args'>
+type Spec = Pick<AcpLaunchSpec, 'permissionModeConfig' | 'args' | 'fullAccessEnv'>
 
 const FULL_ACCESS_NOTE = 'full-access'
+const FULL_ACCESS_ENV_NOTE = 'full-access-env'
 const ASK_NOTE = 'ask'
 
 const TOOLS_KEY = ' tools='
-const ACCOUNT = ' account='
-const AUTH = ' auth='
-/** A launch on a login no saved account names (another home, a key). */
-const NO_SAVED_ACCOUNT = '-'
 
-/** What the spawning app tells the daemon about its launch, read back at a reattach: its access;
- *  for an agent whose launches record a saved account, the one it launched on (null: a login no
- *  saved account names); a digest of the sign-in settings it launched with; and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`),
- *  last. */
-export function acpLaunchNote(
-  fullAccess: boolean,
-  toolsKey = '',
-  extra: { account?: string | null; auth?: string } = {}
-): string {
-  const account =
-    extra.account === undefined ? '' : `${ACCOUNT}${extra.account ?? NO_SAVED_ACCOUNT}`
-  const auth = extra.auth === undefined ? '' : `${AUTH}${extra.auth}`
-  return `${fullAccess ? FULL_ACCESS_NOTE : ASK_NOTE}${account}${auth}${TOOLS_KEY}${toolsKey}`
-}
-
-/** The kept agent signed in another way than this launch would (its saved key or project
- *  changed while Orca was closed), so only a fresh agent uses the current one. */
-export function acpKeptAuthDiffers(note: string | undefined, auth: string | undefined): boolean {
-  return (noteField(note, AUTH) ?? undefined) !== auth
-}
-
-function noteField(note: string | undefined, field: string): string | null {
-  const at = note?.indexOf(field) ?? -1
-  return note !== undefined && at !== -1 ? note.slice(at + field.length).split(' ')[0] : null
-}
-
-/** The saved account a kept agent launched on ('' when none was selected; null: a login no saved
- *  account names). A note that doesn't say counts as another account than any: its exit puts the
- *  selected login back and its chat moves at the next send. */
-export function acpKeptLaunchAccount(note: string | undefined): string | null {
-  const account = noteField(note, ACCOUNT)
-  return account === NO_SAVED_ACCOUNT ? null : (account ?? 'unsaid')
-}
+/** What the spawning app tells the daemon about its launch, read back at a reattach: its access,
+ *  and the key of the MCP servers Orca gave it (`AcpStructuredLaunch.toolsKey`). */
+export const acpLaunchNote = (fullAccess: boolean, toolsKey = '', envGrant = false): string =>
+  `${fullAccess ? (envGrant ? FULL_ACCESS_ENV_NOTE : FULL_ACCESS_NOTE) : ASK_NOTE}${TOOLS_KEY}${toolsKey}`
 
 /** The kept agent was launched with other MCP servers than this launch's (or by a build that
  *  didn't say), so only a fresh agent has this launch's tools. */
@@ -62,23 +30,30 @@ export function acpKeptToolsDiffer(
   return kept !== toolsKey
 }
 
-/** Whether the kept process's own arguments grant full access; null when arguments can't carry it.
- *  Read from the note its app left, else (a relay an older build spawned) from its command line;
- *  an unreadable one counts as granted, so a chat that says Ask never runs unprompted. */
+/** Whether the kept process's launch args or env grant full access; null when neither carries it.
+ *  Read from the note its app left, else (a relay an older build spawned) from its command line
+ *  (an unreadable one counts as granted, so a chat that says Ask never runs unprompted);
+ *  an env-only grant is read from the note alone. */
 async function keptLaunchFullAccess(
   spec: Spec,
   pid: number,
   note: string | undefined,
   readCommandLine: (pid: number) => Promise<string | undefined>
 ): Promise<boolean | null> {
-  const plain = new Set(spec.args({ fullAccess: false, pluginDirs: [] }))
-  const flags = spec.args({ fullAccess: true, pluginDirs: [] }).filter((arg) => !plain.has(arg))
-  if (flags.length === 0) {
+  const flags = acpLaunchGrantArgs(spec)
+  const hasEnvGrant = spec.fullAccessEnv !== undefined
+  if (flags.length === 0 && !hasEnvGrant) {
     return null
   }
-  const access = note?.split(' ')[0]
-  if (access === FULL_ACCESS_NOTE || access === ASK_NOTE) {
-    return access === FULL_ACCESS_NOTE
+  const access = note?.split(TOOLS_KEY)[0]
+  if (flags.length === 0) {
+    return access === FULL_ACCESS_ENV_NOTE
+  }
+  if (access === FULL_ACCESS_NOTE || access === FULL_ACCESS_ENV_NOTE) {
+    return true
+  }
+  if (access === ASK_NOTE) {
+    return false
   }
   const commandLine = await readCommandLine(pid).catch(() => undefined)
   if (commandLine === undefined) {
@@ -112,7 +87,11 @@ export async function keptAcpLaunchPermission(
       )
     : null
   const permission = acquire.permissionMode
+  const downgraded =
+    permission === 'own' || (permission === 'full-access' && spec.fullAccessEnv !== undefined)
+      ? 'ask'
+      : permission
   return kept === null || kept === launch.fullAccess
     ? acpLaunchPermission(spec, launch.fullAccess, permission)
-    : acpLaunchPermission(spec, kept, kept ? 'full-access' : permission)
+    : acpLaunchPermission(spec, kept, kept ? 'full-access' : downgraded)
 }

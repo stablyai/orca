@@ -1,3 +1,4 @@
+import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from './activity-marks-runtime-capabilities'
 import {
   PROJECT_GROUP_UPDATE_MANY_RUNTIME_CAPABILITY,
   PROJECT_ROOT_ORDER_RUNTIME_CAPABILITY
@@ -93,6 +94,7 @@ export const RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     ...SKILL_RUNTIME_CAPABILITIES,
     ...AUTOMATION_RUNTIME_CAPABILITIES,
     ...WORKTREE_RUNTIME_CAPABILITIES,
+    AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY,
     PROJECT_ROOT_ORDER_RUNTIME_CAPABILITY,
     PROJECT_GROUP_UPDATE_MANY_RUNTIME_CAPABILITY,
     ...PREFLIGHT_RUNTIME_CAPABILITIES,
@@ -109,8 +111,3 @@ export const RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
   ] as const)()
 
 export type RuntimeCapability = (typeof RUNTIME_CAPABILITIES)[number] | (string & {})
-
-// COMPAT(mobileProtocolAliases): added 2026-05-15 for mobile builds that
-// still read desktop/mobile names; remove once mobile reads runtime names.
-export const DESKTOP_PROTOCOL_VERSION = RUNTIME_PROTOCOL_VERSION
-export const MIN_COMPATIBLE_MOBILE_VERSION = MIN_COMPATIBLE_RUNTIME_CLIENT_VERSION

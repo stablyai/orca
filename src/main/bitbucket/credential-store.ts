@@ -1,6 +1,5 @@
 import { inCredentialFileOrder, credentialFileExists } from '../credentials/credential-file-io'
-import { mkdir, readFile, unlink } from 'node:fs/promises'
-import { homedir } from 'node:os'
+import { readFile, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   CredentialDecryptionError,
@@ -12,6 +11,7 @@ import {
 import type { BitbucketAuthMode } from '../../shared/bitbucket/bitbucket-credentials'
 import { readCredentialFileProtection } from '../credentials/credential-file-protection'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
+import { ensureOrcaUserDir, orcaUserDir } from '../credentials/orca-user-directory'
 
 // Plaintext display metadata lets status reads avoid keychain prompts.
 export type BitbucketStoredMetadata = {
@@ -46,23 +46,12 @@ let metadataLoadedFromDisk = false
 let cachedSecret: BitbucketStoredSecret | null = null
 let credentialError: string | null = null
 
-function getOrcaDir(): string {
-  return join(homedir(), '.orca')
-}
-
 function getMetadataPath(): string {
-  return join(getOrcaDir(), 'bitbucket-credential.json')
+  return join(orcaUserDir(), 'bitbucket-credential.json')
 }
 
 export function getSecretPath(): string {
-  return join(getOrcaDir(), 'bitbucket-credential.enc')
-}
-
-async function ensureOrcaDir(): Promise<void> {
-  const dir = getOrcaDir()
-  if (!(await credentialFileExists(dir))) {
-    await mkdir(dir, { recursive: true })
-  }
+  return join(orcaUserDir(), 'bitbucket-credential.enc')
 }
 
 function asOptionalString(value: unknown): string | null {
@@ -116,13 +105,6 @@ export function getStoredBitbucketCredentialError(): string | null {
   return credentialError
 }
 
-// Without force, read memory only; forced decryption can throw CredentialDecryptionError.
-export async function loadStoredBitbucketSecret(
-  options: { force?: boolean } = {}
-): Promise<BitbucketStoredSecret | null> {
-  return inCredentialFileOrder(`${getSecretPath()}.mutation`, () => loadSecret(options))
-}
-
 export async function loadStoredBitbucketCredential(options: { force?: boolean } = {}): Promise<{
   secret: BitbucketStoredSecret | null
   metadata: BitbucketStoredMetadata | null
@@ -145,7 +127,7 @@ async function loadSecret(options: { force?: boolean }): Promise<BitbucketStored
     return null
   }
   try {
-    const token = readStoredCredentialToken('Bitbucket', await readFile(path))
+    const token = await readStoredCredentialToken('Bitbucket', await readFile(path))
     if (!token) {
       return null
     }
@@ -176,7 +158,7 @@ export async function getBitbucketCredentialProtection(): Promise<SecretAtRestPr
 
 export async function saveBitbucketCredential(input: BitbucketCredentialSaveInput): Promise<void> {
   return inCredentialFileOrder(`${getSecretPath()}.mutation`, async () => {
-    await ensureOrcaDir()
+    await ensureOrcaUserDir()
     const secret: BitbucketStoredSecret = {
       accessToken: input.accessToken,
       apiToken: input.apiToken,
@@ -225,12 +207,4 @@ export async function clearStoredBitbucketCredential(): Promise<void> {
       credentialError = null
     }
   })
-}
-
-/** @internal - tests need a clean in-memory cache between cases. */
-export function _resetBitbucketCredentialCache(): void {
-  cachedMetadata = null
-  metadataLoadedFromDisk = false
-  cachedSecret = null
-  credentialError = null
 }

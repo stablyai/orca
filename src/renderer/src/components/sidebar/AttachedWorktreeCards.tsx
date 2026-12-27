@@ -8,19 +8,36 @@ import {
 import { LineageGuides } from '@/components/sidebar/worktree-list/rows/lineage-guides'
 import { buildLineageRowProjection } from '@/components/sidebar/worktree-list/listing/lineage-row-projection'
 import { useAppStore } from '@/store'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
+import {
+  getSidebarWorkspaceMarkerWindowKey,
+  useWindowOwnershipIndex
+} from '@/lib/workspace/ownership/window-ownership-index'
+import {
+  getWorktreeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../shared/worktree/types'
+import type { BotWorkerTaskOf } from '../../../../shared/bots/work/bot-worker-title'
 import type { WorktreeRow } from '../../../../shared/sidebar-list/row-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { isActiveSidebarWorkspace } from '../../../../shared/sidebar-list/selection/active-workspace'
 import { getWorktreeLineageGroupKey } from '../../../../shared/sidebar-list/sections/group-keys'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import {
+  selectSidebarCycleOrigin,
+  useRowKeyboardPreview
+} from '@/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import { botWorkerLineRowKey } from '../../../../shared/sidebar-list/sidebar-reveal-target'
-import { botLineLanes, lanesNeedingYouFirst } from '../../../../shared/bots/bot-line-lanes'
+import { botLineLanes, walkVisibleBotLines } from '../../../../shared/bots/work/bot-line-lanes'
 import { useWorktreeActivityStatuses } from './workspace-card/activity/use-worktree-activity-statuses'
+import { lineageChildRef } from '../../../../shared/sidebar-list/sections/row-builders'
+import { createHostScopedRepoOf } from '../../../../shared/sidebar-list/feed/sidebar-feed-index'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { appStoreActions } from '@/store/actions'
 
-const COMPACT_LINES = { compactLine: true }
+const COMPACT_LINES = { compactLine: true, v2: true }
 const CHILDREN_INLINE_STYLE = getLineageChildrenInlineStyle(LINEAGE_CHILDREN_INLINE_OFFSET)
 
 /** Worktree cards attached to a folder workspace, each with its own child worktrees folded beneath it. */
@@ -32,6 +49,7 @@ export function AttachedWorktreeCards({
   lineOwnerHostId,
   affiliateListMode = false,
   lineNotes,
+  lineTaskOf,
   onOpen
 }: {
   roots: readonly Worktree[]
@@ -46,26 +64,29 @@ export function AttachedWorktreeCards({
   affiliateListMode?: boolean
   /** A muted note after a line's name, by worktree id, as under a bot's chat. */
   lineNotes?: ReadonlyMap<string, string>
+  /** What a line's worker was asked to do, which names the line. */
+  lineTaskOf?: BotWorkerTaskOf
   /** Runs when a card is opened, as a sidebar card closes the workspace board. */
   onOpen?: () => void
 }): React.JSX.Element {
   // Full-page Tasks/Activity views have no selected workspace card, as in the workspace list.
-  const activeWorktreeId = useAppStore((s) =>
-    s.activeView === 'tasks' || s.activeView === 'activity'
-      ? null
-      : getActiveSidebarWorkspaceId(s.activeWorkspaceKey, s.activeWorktreeId)
+  const openWorktreeId = useAppStore(selectSidebarCycleOrigin)
+  const openHostId = useAppStoreKey(
+    'activeWorkspaceExecutionHostId',
+    (activeWorkspaceExecutionHostId) => activeWorkspaceExecutionHostId ?? null
   )
-  const activeHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId ?? null)
-  const repos = useAppStore((s) => s.repos)
-  const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
+  const repos = useAppStoreKey('repos')
+  const ownershipIndex = useWindowOwnershipIndex()
+  const collapsedGroups = useAppStoreKey('collapsedGroups')
+  const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const stableRoots = useSameItems(roots)
-  const { lanes, childLaneIds } = useMemo(() => {
+  const { lanes, childLaneIds, byId } = useMemo(() => {
     const found: Worktree[] = []
+    const byId = new Map<string, Worktree[]>()
     // Lines listed as some line's child: only their waiting state reorders siblings.
     const childIds: string[] = []
     if (!compactLine) {
-      return { lanes: found, childLaneIds: childIds }
+      return { lanes: found, childLaneIds: childIds, byId }
     }
     const seen = new Set<string>()
     const visit = (line: Worktree) => {
@@ -75,6 +96,9 @@ export function AttachedWorktreeCards({
       }
       seen.add(identity)
       found.push(line)
+      const copies = byId.get(line.id) ?? []
+      copies.push(line)
+      byId.set(line.id, copies)
       for (const child of lineageChildrenByParentIdentity.get(identity) ?? []) {
         childIds.push(child.id)
         visit(child)
@@ -83,35 +107,60 @@ export function AttachedWorktreeCards({
     for (const root of stableRoots) {
       visit(root)
     }
-    return { lanes: found, childLaneIds: childIds }
+    return { lanes: found, childLaneIds: childIds, byId }
   }, [compactLine, stableRoots, lineageChildrenByParentIdentity])
-  const laneIdsKey = useMemo(() => lanes.map((line) => line.id).join('\n'), [lanes])
-  const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\n') : []), [laneIdsKey])
+  const preview = useRowKeyboardPreview(
+    compactLine
+      ? (current) =>
+          byId.get(current.worktreeId)?.some((line) =>
+            isActiveSidebarWorkspace(line, {
+              worktreeId: current.worktreeId,
+              hostId: current.executionHostId
+            })
+          ) ?? false
+      : null
+  )
+  const activeWorktreeId = preview ? preview.worktreeId : openWorktreeId
+  const activeHostId = preview ? preview.executionHostId : openHostId
+  // Filesystem paths can include newlines, but no workspace path can contain NUL.
+  const laneIdsKey = useMemo(() => lanes.map((line) => line.id).join('\0'), [lanes])
+  const laneIds = useMemo(() => (laneIdsKey ? laneIdsKey.split('\0') : []), [laneIdsKey])
   const laneStatuses = useWorktreeActivityStatuses(laneIds)
   // Only these lines' own collapsed and waiting states reshape their layout.
-  const layoutStates = useMemo(
+  const collapsedKey = useMemo(
     () =>
-      JSON.stringify({
-        collapsed: lanes.map(getWorktreeLineageGroupKey).filter((key) => collapsedGroups.has(key)),
-        waiting: childLaneIds.filter((id) => laneStatuses.get(id) === 'permission')
-      }),
-    [lanes, childLaneIds, collapsedGroups, laneStatuses]
+      lanes
+        .map(getWorktreeLineageGroupKey)
+        .filter((key) => collapsedGroups.has(key))
+        .join('\0'),
+    [lanes, collapsedGroups]
   )
+  const waitingKey = useMemo(
+    () => childLaneIds.filter((id) => laneStatuses.get(id) === 'permission').join('\0'),
+    [childLaneIds, laneStatuses]
+  )
+  const repoOf = useMemo(() => createHostScopedRepoOf(repos, getIndexedRepoMap(repos)), [repos])
   const families = useMemo(() => {
     if (!compactLine) {
       return []
     }
-    const { collapsed, waiting }: { collapsed: string[]; waiting: string[] } =
-      JSON.parse(layoutStates)
     return buildBotLineFamilies(stableRoots, lineageChildrenByParentIdentity, {
-      collapsedGroups: new Set(collapsed),
-      waitingIds: new Set(waiting),
-      repoById: new Map(repos.map((repo) => [repo.id, repo]))
+      collapsedGroups: new Set(collapsedKey ? collapsedKey.split('\0') : []),
+      waitingIds: new Set(waitingKey ? waitingKey.split('\0') : []),
+      repoOf
     })
-  }, [compactLine, stableRoots, lineageChildrenByParentIdentity, layoutStates, repos])
+  }, [compactLine, stableRoots, lineageChildrenByParentIdentity, collapsedKey, waitingKey, repoOf])
 
   const isActive = (worktree: Worktree) =>
     isActiveSidebarWorkspace(worktree, { worktreeId: activeWorktreeId, hostId: activeHostId })
+  const markerOf = (worktree: Worktree, repo: Repo | undefined) => {
+    const resolvedHostId = getWorktreeExecutionHostId(worktree, repo, lineOwnerHostId)
+    const ownerKey = getSidebarWorkspaceMarkerWindowKey(worktree.id, resolvedHostId, ownershipIndex)
+    return {
+      windowMarkerOwnerKey: ownerKey,
+      windowMarkerLabel: ownerKey ? formatWindowLabel(ownerKey, ownershipIndex.snapshot) : null
+    }
+  }
   const lineageToggle = (groupKey: string) => (event: React.MouseEvent) => {
     event.preventDefault()
     event.stopPropagation()
@@ -122,15 +171,23 @@ export function AttachedWorktreeCards({
     // One block per root keeps a flex list's gap from opening between a line's stem and its children.
     return (
       <>
-        {families.map(({ rows, projection }) => (
-          <div key={rows[0].worktree.id}>
-            {rows.map((row, index) => {
-              const frame = projection.frames[index]
-              return (
+        {families.map(({ rows, projection }) => {
+          const drawLine = (index: number): React.JSX.Element => {
+            const row = rows[index]
+            const frame = projection.frames[index]
+            const children: React.JSX.Element[] = []
+            for (let at = index + 1; at <= frame.end; at = projection.frames[at].end + 1) {
+              children.push(drawLine(at))
+            }
+            const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(row.worktree, row.repo)
+            const isWindowMarker = windowMarkerOwnerKey !== null
+            const rowActive = !isWindowMarker && isActive(row.worktree)
+            return (
+              <React.Fragment key={row.rowKey}>
                 <div
-                  key={row.rowKey}
                   // A bot's lines carry their identity, so "Reveal current" can find the open one.
                   data-bot-sidebar-line={row.rowKey}
+                  data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
                   data-worktree-lineage-row={frame.guides ? '' : undefined}
                   data-worktree-lineage-compact={frame.guides ? '' : undefined}
                   className="relative"
@@ -143,8 +200,10 @@ export function AttachedWorktreeCards({
                   <WorktreeCard
                     worktree={row.worktree}
                     repo={row.repo}
-                    isActive={isActive(row.worktree)}
-                    isActiveSurface={isActive(row.worktree)}
+                    isActive={rowActive}
+                    isActiveSurface={rowActive}
+                    windowMarkerLabel={windowMarkerLabel}
+                    windowMarkerOwnerKey={windowMarkerOwnerKey}
                     onWorktreeCardClick={onOpen}
                     hideRepoBadge={false}
                     showProjectName={showProjectName}
@@ -153,12 +212,14 @@ export function AttachedWorktreeCards({
                     renameRowKey={botWorkerLineRowKey(row.rowKey)}
                     lineOwnerHostId={lineOwnerHostId}
                     lineNote={lineNotes?.get(row.worktree.id)}
+                    lineTask={lineTaskOf?.(row.worktree)}
                     nativeDragEnabled={false}
                     flushSurface
                     contentIndent={frame.contentIndent}
                     lineageChildCount={row.lineageChildCount}
-                    lineageChildWorktreeIds={row.lineageChildWorktreeIds}
+                    lineageChildRefs={row.lineageChildRefs}
                     lineageCollapsed={row.lineageCollapsed}
+                    lineageDescendantIdentities={row.lineageDescendantIdentities}
                     onLineageToggle={
                       row.lineageChildCount > 0 && row.lineageGroupKey
                         ? lineageToggle(row.lineageGroupKey)
@@ -169,15 +230,16 @@ export function AttachedWorktreeCards({
                     <LineageGuides guides={frame.guides} before={frame.before} hidden={false} />
                   )}
                 </div>
-              )
-            })}
-          </div>
-        ))}
+                {children.length > 0 && <div data-line-children="">{children}</div>}
+              </React.Fragment>
+            )
+          }
+          return <div key={rows[0].rowKey}>{drawLine(0)}</div>
+        })}
       </>
     )
   }
 
-  const repoById = new Map(repos.map((repo) => [repo.id, repo]))
   const ancestors = new Set<string>()
   const childrenOf = (line: Worktree) =>
     (lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? []).filter(
@@ -190,13 +252,19 @@ export function AttachedWorktreeCards({
     const groupKey = getWorktreeLineageGroupKey(worktree)
     const collapsed = collapsedGroups.has(groupKey)
     const hasChildren = children.length > 0
+    const repo = repoOf(worktree)
+    const { windowMarkerOwnerKey, windowMarkerLabel } = markerOf(worktree, repo)
+    const isWindowMarker = windowMarkerOwnerKey !== null
+    const rowActive = !isWindowMarker && isActive(worktree)
     const card = (
       <WorktreeCard
-        key={worktree.id}
+        key={identity}
         worktree={worktree}
-        repo={repoById.get(worktree.repoId)}
-        isActive={isActive(worktree)}
-        isActiveSurface={!affiliateListMode && isActive(worktree)}
+        repo={repo}
+        isActive={rowActive}
+        isActiveSurface={!affiliateListMode && rowActive}
+        windowMarkerLabel={windowMarkerLabel}
+        windowMarkerOwnerKey={windowMarkerOwnerKey}
         onWorktreeCardClick={onOpen}
         hideRepoBadge={false}
         showProjectName={showProjectName}
@@ -211,7 +279,7 @@ export function AttachedWorktreeCards({
           hasChildren && !collapsed
             ? children.map((child) => (
                 <div
-                  key={child.id}
+                  key={getWorktreeHostIdentity(child)}
                   onClick={stopNestedWorktreeCardBubble}
                   onDoubleClick={stopNestedWorktreeCardBubble}
                   onDragStart={stopNestedWorktreeCardBubble}
@@ -251,55 +319,54 @@ function buildBotLineFamilies(
   {
     collapsedGroups,
     waitingIds,
-    repoById
+    repoOf
   }: {
     collapsedGroups: ReadonlySet<string>
     waitingIds: ReadonlySet<string>
-    repoById: ReadonlyMap<string, Repo>
+    repoOf: (worktree: Worktree) => Repo | undefined
   }
 ) {
-  const ancestors = new Set<string>()
-  const childrenOf = (line: Worktree) =>
-    (childrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? []).filter(
-      (child) => !ancestors.has(getWorktreeHostIdentity(child))
-    )
   return roots.map((root) => {
     const rows: WorktreeRow[] = []
-    const visit = (line: Worktree, depth: number) => {
-      const identity = getWorktreeHostIdentity(line)
-      ancestors.add(identity)
-      const children = lanesNeedingYouFirst(childrenOf(line), (child) => waitingIds.has(child.id))
-      const lineageGroupKey = getWorktreeLineageGroupKey(line)
-      const lineageCollapsed = collapsedGroups.has(lineageGroupKey)
-      const summaryChildren =
-        lineageCollapsed && children.length > 0
-          ? botLineLanes(line, childrenOf, getWorktreeHostIdentity)
-          : children
-      rows.push({
-        type: 'item',
-        rowKey: identity,
-        sectionKey: '',
-        worktree: line,
-        repo: repoById.get(line.repoId),
-        depth,
-        groupDepth: 0,
-        isLastLineageChild: false,
-        lineageChildCount: children.length,
-        lineageChildWorktreeIds: summaryChildren.map((child) => child.id),
-        lineageGroupKey,
-        lineageCollapsed
-      })
-      if (!lineageCollapsed) {
-        for (const child of children) {
-          visit(child, depth + 1)
+    walkVisibleBotLines(
+      [root],
+      (line) => childrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
+      getWorktreeHostIdentity,
+      {
+        isCollapsed: (line) => collapsedGroups.has(getWorktreeLineageGroupKey(line)),
+        needsYou: (child) => waitingIds.has(child.id),
+        onVisit: (line, depth, children, lineageCollapsed) => {
+          const identity = getWorktreeHostIdentity(line)
+          const lineageGroupKey = getWorktreeLineageGroupKey(line)
+          const summaryChildren =
+            lineageCollapsed && children.length > 0
+              ? botLineLanes(
+                  line,
+                  (parent) => childrenByParentIdentity.get(getWorktreeHostIdentity(parent)) ?? [],
+                  getWorktreeHostIdentity
+                )
+              : children
+          rows.push({
+            type: 'item',
+            rowKey: identity,
+            sectionKey: '',
+            worktree: line,
+            repo: repoOf(line),
+            depth,
+            groupDepth: 0,
+            isLastLineageChild: false,
+            lineageChildCount: children.length,
+            lineageChildRefs: summaryChildren.map((child) => lineageChildRef(child, repoOf(child))),
+            lineageGroupKey,
+            lineageCollapsed,
+            lineageDescendantIdentities: summaryChildren.map(getWorktreeHostIdentity)
+          })
         }
       }
-      ancestors.delete(identity)
-    }
-    visit(root, 0)
+    )
     return {
       rows,
-      projection: buildLineageRowProjection(rows, 'none', false, false, COMPACT_LINES)
+      projection: buildLineageRowProjection(rows, 'none', true, false, COMPACT_LINES)
     }
   })
 }

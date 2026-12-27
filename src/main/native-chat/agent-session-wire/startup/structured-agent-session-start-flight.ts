@@ -10,21 +10,32 @@ import type { StructuredAgentSessionEndedEvent } from '../providers/structured-a
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
+import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+
+/** A child the start published, with the account home it launched under when its adapter told. */
+export type StructuredAgentSessionStartFlightChild = StructuredAgentSessionProviderChildIdentity & {
+  accountHome?: AgentSessionAccountHome
+}
 
 export type StructuredAgentSessionStartFlight = {
   readonly abort: () => void
   readonly attemptId: string
   signal?: AbortSignal
-  children?: StructuredAgentSessionProviderChildIdentity[]
+  children?: StructuredAgentSessionStartFlightChild[]
   /** Settles once the logical start is ready, refused, or aborted. */
   readonly outcome: Promise<StructuredAgentSessionResumeOutcome>
 }
+
+const MAX_LOST_SESSIONS = 64
+const MAX_LOST_KEYS_PER_SESSION = 4
 
 export class StructuredAgentSessionStartFlights {
   constructor(private readonly workChanged?: (sessionId: string) => void) {}
   private readonly flying = new Map<string, StructuredAgentSessionStartFlight>()
   /** Buffer exits before child publication. */
   private readonly exits = new Map<string, StructuredAgentSessionEndedEvent[]>()
+  /** Record lost-outcome marks observed before child publication (while recoveryChain lags). */
+  private readonly lost = new Map<string, Set<string>>()
   /** Attempts still unwinding: a decided start's provider work may still be acquiring. */
   private readonly attempts = new Map<string, Set<Promise<unknown>>>()
 
@@ -79,10 +90,11 @@ export class StructuredAgentSessionStartFlights {
     this.workChanged?.(sessionId)
   }
 
-  published(sessionId: string, child: StructuredAgentSessionProviderChildIdentity): void {
+  published(sessionId: string, child: StructuredAgentSessionStartFlightChild): void {
     const flight = this.get(sessionId)
     if (flight && !this.ownsChild(sessionId, child)) {
-      ;(flight.children ??= []).push({ generation: child.generation, fence: child.fence })
+      const { generation, fence, accountHome } = child
+      ;(flight.children ??= []).push({ generation, fence, ...(accountHome ? { accountHome } : {}) })
     }
   }
 
@@ -101,6 +113,42 @@ export class StructuredAgentSessionStartFlights {
       this.exits.delete(sessionId)
       this.workChanged?.(sessionId)
     }
+  }
+
+  noteLost(sessionId: string, fence: number, generation: string): void {
+    const key = `${fence}:${generation}`
+    let entries = this.lost.get(sessionId)
+    if (entries) {
+      this.lost.delete(sessionId)
+    } else {
+      if (this.lost.size >= MAX_LOST_SESSIONS) {
+        const oldest = this.lost.keys().next().value
+        if (oldest !== undefined) {
+          this.lost.delete(oldest)
+        }
+      }
+      entries = new Set()
+    }
+    if (!entries.has(key) && entries.size >= MAX_LOST_KEYS_PER_SESSION) {
+      const oldestKey = entries.values().next().value
+      if (oldestKey !== undefined) {
+        entries.delete(oldestKey)
+      }
+    }
+    entries.add(key)
+    this.lost.set(sessionId, entries)
+  }
+
+  takeLost(sessionId: string, child: { generation: string | null; fence: number }): boolean {
+    const entries = this.lost.get(sessionId)
+    if (!entries || child.generation === null) {
+      return false
+    }
+    const found = entries.delete(`${child.fence}:${child.generation}`)
+    if (entries.size === 0) {
+      this.lost.delete(sessionId)
+    }
+    return found
   }
 
   deferExit(event: StructuredAgentSessionEndedEvent): boolean {

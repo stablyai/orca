@@ -14,11 +14,19 @@ import { chatPaneKey } from '../../../../shared/agent-session/view/structured-ag
 import { mintFleetAgentStatusEvidence } from '../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
 import type { WorkerDockEntry } from '../../../../shared/orchestration/dock/worker-dock'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { agentBackgroundWait } from '../../../../shared/agent-status/lifecycle/agent-background-wait'
+import { sessionWorkerActivityBadge } from '../../../../shared/orchestration/workers/worker-activity-badge'
 
 export type WorkerDockActivity = {
   episode: string
   state: WorkerDockEntry['state']
   changedAt: number
+  /** A fresh status's turn start, or its state's start when the agent reports no turn. */
+  startedAt?: number
+  /** The pane a fresh status was read from. */
+  paneKey?: string
+  /** When a clean idle eviction stopped it; it ages out of the dock from then. */
+  exitedAt?: number
 }
 type WorkerDockActivityStore = {
   revision: number
@@ -80,10 +88,24 @@ export function paneStatuses(runtime: ActivityRuntime, pane: string): AgentStatu
   return runtime.readAgentStatusOfPanes([pane]).filter((row) => row.paneKey === pane)
 }
 
+/** Antigravity restamps its turn at every model call, so its row keeps the dispatch's start. */
+function statusStartedAt(status: AgentStatusIpcPayload): number | undefined {
+  return status.agentType === 'antigravity'
+    ? undefined
+    : (status.turnStartedAt ?? status.stateStartedAt)
+}
+
 /** What one pane's status adds to the dock's look; a heartbeat leaves it the same. */
 export function paneSignature(rows: readonly AgentStatusIpcPayload[], now: number): string {
   return JSON.stringify(
-    rows.map((row) => [row.state, row.stateStartedAt, row.structuredHost, statusFresh(row, now)])
+    rows.map((row) => [
+      row.state,
+      row.stateStartedAt,
+      statusStartedAt(row),
+      row.structuredHost,
+      statusFresh(row, now),
+      Boolean(agentBackgroundWait(row))
+    ])
   )
 }
 
@@ -122,6 +144,31 @@ export function workerDockActivitySource(
         seen.set(pane, next)
         wake()
       })
+  }
+}
+
+type DatedEpisode = Pick<WorkerDockActivity, 'episode' | 'changedAt' | 'startedAt'>
+
+/** What a fresh status shows, dated by the clocks the host keeps with it. */
+function statusEpisode(
+  status: AgentStatusIpcPayload,
+  incarnation: unknown,
+  state: WorkerDockEntry['state'],
+  kept: WorkerDockActivity | undefined,
+  now: number
+): DatedEpisode {
+  const wait = agentBackgroundWait(status)
+  const since = wait?.since ?? status.stateStartedAt
+  const episode = JSON.stringify([incarnation, since, state])
+  // A relayed agent dates its wait on its own computer's clock.
+  const datedHere = !wait || status.connectionId === null
+  const startedAt = statusStartedAt(status)
+  // One dated no later than the look it replaces began when it was seen.
+  const usable = datedHere && since <= now && (!kept || since > kept.changedAt)
+  return {
+    episode,
+    changedAt: kept?.episode === episode ? kept.changedAt : usable ? since : now,
+    ...(startedAt === undefined ? {} : { startedAt: Math.min(startedAt, now) })
   }
 }
 
@@ -204,23 +251,47 @@ export function deriveActivity(
       }
     }
     // A session the host proved exited (e.g. Orca quit mid-turn) stopped; it is not unavailable.
+    const badge = fresh
+      ? sessionWorkerActivityBadge({
+          state: 'working',
+          activity: status.state,
+          backgroundWait: agentBackgroundWait(status) ?? undefined
+        })
+      : null
+    const evictedIdle = !fresh && session?.status === 'exited' && session.evictedIdle === true
+    const exitedAt = evictedIdle ? session.exitedAt : undefined
     const state = !fresh
       ? session?.status === 'exited'
-        ? 'unexpected'
-        : 'unavailable'
-      : status.state === 'working'
-        ? 'running'
-        : status.state === 'done'
+        ? evictedIdle
           ? 'idle'
-          : 'coordinator'
-    const episode = fresh
-      ? JSON.stringify([row.process_incarnation, status.stateStartedAt, state])
-      : state
+          : 'unexpected'
+        : 'unavailable'
+      : badge === 'working'
+        ? 'running'
+        : (badge ??
+          // Clients label both alike; only `waiting` means it asked its coordinator something.
+          (db.questions.listPendingQuestionIdsForDispatch(id).length ? 'waiting' : 'coordinator'))
     const kept = previous?.get(id)
-    if (kept?.episode === episode) {
+    const { episode, changedAt, startedAt }: DatedEpisode = fresh
+      ? statusEpisode(status, row.process_incarnation, state, kept, now)
+      : { episode: state, changedAt: kept?.episode === state ? kept.changedAt : now }
+    const paneKey = fresh && pane ? pane : undefined
+    if (
+      kept?.episode === episode &&
+      kept.paneKey === paneKey &&
+      kept.startedAt === startedAt &&
+      kept.exitedAt === exitedAt
+    ) {
       next.set(id, kept)
     } else {
-      next.set(id, { episode, state, changedAt: now })
+      next.set(id, {
+        episode,
+        state,
+        changedAt,
+        ...(startedAt !== undefined ? { startedAt } : {}),
+        ...(paneKey ? { paneKey } : {}),
+        ...(exitedAt === undefined ? {} : { exitedAt })
+      })
       changed = true
     }
   }

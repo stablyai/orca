@@ -11,6 +11,7 @@ import {
 } from '../execution/browser-client-page-command-failure'
 import type { BrowserClientPageCommandExecutorDependencies } from '../execution/browser-client-page-command-executor-dependencies'
 import { createReservedBrowserClientPage } from './browser-client-page-creation'
+import { pickPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import type { BrowserClientRetainedPage } from './browser-client-page-retained-state'
 import { updateBrowserClientPageInventoryCurrentUrl } from './browser-client-page-inventory'
 import { markBrowserClientPageUnavailable } from './browser-client-page-availability'
@@ -67,6 +68,11 @@ export async function switchBrowserClientPageProfile(input: {
     await createReservedBrowserClientPage(
       {
         ...dependencies,
+        // Keep the replacement guest in the window currently displaying this page when it is still live.
+        selectRenderer: () =>
+          old.renderer.isCurrent()
+            ? old.renderer
+            : pickPageRenderer(dependencies.selectRenderer, old.renderer.rendererWebContentsId),
         retainFailedCleanup: (cleanup) => {
           stagedCleanup = cleanup
         },

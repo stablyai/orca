@@ -1,6 +1,7 @@
 import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionTurnActivity } from '../../../../../shared/agent-session/agent-session-wire'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { AgentSessionContextUsage } from '../../../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up'
 import {
   SubscriberLiveTextCapReached,
@@ -27,16 +28,23 @@ export type SubscriberLiveText = {
   hostNow: number
 }
 
+export type SubscriberContextUsage = {
+  contextUsage: AgentSessionContextUsage | null
+  hostNow: number
+}
+
 type LaneEntry =
   | { kind: 'ordered'; since: number; run: () => Promise<unknown> }
   | { kind: 'catch-up'; since: number; catchUp: SubscriberCatchUp }
   | { kind: 'background-tasks'; since: number }
+  | { kind: 'context-usage'; since: number; contextUsage: SubscriberContextUsage }
   | { kind: 'live-text'; since: number; liveText: SubscriberLiveText }
 
 export type SubscriberDeliveryLaneRunners = {
   catchUp: (catchUp: SubscriberCatchUp) => Promise<unknown>
   /** Reads fence and roster together when it runs. */
   backgroundTasks: () => Promise<unknown>
+  contextUsage: (contextUsage: SubscriberContextUsage) => Promise<unknown>
   liveText: (liveText: SubscriberLiveText) => Promise<unknown>
   /** Undefined when the two cannot be one delivery. */
   mergeCatchUp: (
@@ -44,7 +52,7 @@ export type SubscriberDeliveryLaneRunners = {
     next: SubscriberCatchUp
   ) => SubscriberCatchUp | undefined
   runnable: () => boolean
-  failed: (error: unknown) => void
+  failed: (error: unknown, catchUpWaiting: boolean) => void
   now: () => number
 }
 
@@ -99,6 +107,20 @@ export class SubscriberDeliveryLane {
     this.add({ kind: 'background-tasks', since: this.runners.now() })
   }
 
+  /** Replaceable latest live context reading; never blocks catch-up coalescing or grows unbounded. */
+  contextUsage(contextUsage: SubscriberContextUsage): void {
+    if (this.stopped.aborted) {
+      return
+    }
+    const index = this.openIndex('context-usage')
+    const entry = index === undefined ? undefined : this.pending[index]
+    if (entry?.kind === 'context-usage') {
+      entry.contextUsage = contextUsage
+      return
+    }
+    this.add({ kind: 'context-usage', since: this.runners.now(), contextUsage })
+  }
+
   /**
    * Each snapshot replaces the whole live text, so only the newest still waiting is kept, even
    * across ordered work: an opening or snapshot republishes the current live text itself.
@@ -148,7 +170,7 @@ export class SubscriberDeliveryLane {
 
   private refuse(): void {
     noteLiveTextCapReached()
-    this.runners.failed(new SubscriberLiveTextCapReached())
+    this.runners.failed(new SubscriberLiveTextCapReached(), false)
     this.clear()
   }
 
@@ -214,7 +236,10 @@ export class SubscriberDeliveryLane {
           await this.run(entry)
         }
       } catch (error) {
-        this.runners.failed(error)
+        this.runners.failed(
+          error,
+          this.pending.some(({ kind }) => kind === 'catch-up')
+        )
       } finally {
         this.active = undefined
         this.delivering = undefined
@@ -230,6 +255,8 @@ export class SubscriberDeliveryLane {
         return this.runners.catchUp(entry.catchUp)
       case 'background-tasks':
         return this.runners.backgroundTasks()
+      case 'context-usage':
+        return this.runners.contextUsage(entry.contextUsage)
       case 'live-text':
         return this.runners.liveText(entry.liveText)
     }

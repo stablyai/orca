@@ -1,5 +1,6 @@
 import type * as z from 'zod'
 import { collectSalvageDrops } from '../../../../src/shared/validation/zod-salvage'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import type { RpcCompatibleReader, RpcDecodeIssue } from './rpc-operation-contract'
 
 const MAX_REPORTED_DECODE_ISSUES = 20
@@ -29,7 +30,7 @@ export function rpcResultVariant<Variant extends string, Schema extends z.ZodTyp
         salvage: { droppedPaths: parsed.droppedPaths, droppedCount: parsed.droppedCount }
       }
     } catch (error) {
-      return { compatible: false, issues: [{ path: '', message: describeThrow(error) }] }
+      return { compatible: false, issues: [{ path: '', message: errorMessage(error) }] }
     }
   }
   return Object.assign(read, { variant })
@@ -79,8 +80,4 @@ function boundIssues(issues: readonly RpcDecodeIssue[]): RpcDecodeIssue[] {
 
 function joinPath(variant: string, path: string): string {
   return path ? `${variant}.${path}` : variant
-}
-
-function describeThrow(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

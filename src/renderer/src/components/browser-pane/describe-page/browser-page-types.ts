@@ -1,5 +1,6 @@
 import type { RuntimeBrowserClientPlacement } from '../../../../../shared/browser/client-hosting/runtime-browser-placement'
 import type { Dispatch, MutableRefObject, RefObject, SetStateAction } from 'react'
+import type { BrowserDomNavDirection } from '../../../../../shared/browser/element-grab/browser-dom-navigation'
 import type {
   BrowserAnnotationIntent,
   BrowserGrabPayload,
@@ -89,6 +90,15 @@ export type BrowserPageGrabAnnotations = {
   startGrabIntent: (nextIntent: GrabIntent) => void
   pendingAnnotationPayload: BrowserGrabPayload | null
   setPendingAnnotationPayload: Dispatch<SetStateAction<BrowserGrabPayload | null>>
+  /** Elements accumulated via multi-selection (Shift/Cmd/Ctrl+click or + Add element). */
+  selectedPayloads: BrowserGrabPayload[]
+  handleOpenPendingFromSelection: () => void
+  handlePickMoreElements: () => void
+  handleRemoveSelectedElement: (index: number) => void
+  handleClearSelectedElements: () => void
+  handleCopySelectedElements: () => boolean
+  handleCutSelectedElements: () => boolean
+  handleNavigateGrabSelection?: (direction: BrowserDomNavDirection) => void
   grabToast: BrowserPageGrabToastState | null
   setGrabToast: Dispatch<SetStateAction<BrowserPageGrabToastState | null>>
   grabToastTimerRef: MutableRefObject<ReturnType<typeof setTimeout> | undefined>

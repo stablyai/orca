@@ -14,6 +14,7 @@ import {
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import { configuredAdditionalCodexHomePaths } from '../discovery/ai-vault-scan-roots'
 import { listHostCodexRolloutHomeSources } from '../../codex/history/cleanup/codex-host-rollout-homes'
+import { codexRolloutThreadId } from '../../codex/history/cleanup/codex-rollout-names'
 import { hasCodexWriterLock } from '../../codex/history/cleanup/codex-rollout-writer-lock'
 import {
   LINKED_MANAGED_HOME_MARKER,
@@ -28,8 +29,6 @@ import {
 } from './session-delete-command'
 
 const ROLLOUT_FILE = /^rollout-.+\.jsonl(?:\.zst)?$/i
-const ROLLOUT_THREAD_ID =
-  /([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:_[0-9a-f-]{36})?\.jsonl(?:\.zst)?$/i
 const WSL_CODEX_HOME_SEGMENTS = [['.codex'], WSL_CODEX_RUNTIME_HOME_SEGMENTS] as const
 
 export type CodexHostSessionDeleteArgs = {
@@ -82,7 +81,7 @@ export async function deleteHostCodexSession(
 
 /** Reverted rollouts append a rollout id; the thread id is the UUID before it. */
 export function codexThreadIdFromRolloutPath(filePath: string): string | null {
-  return (filePath.split(/[\\/]/).at(-1) ?? '').match(ROLLOUT_THREAD_ID)?.[1] ?? null
+  return codexRolloutThreadId(filePath.split(/[\\/]/).at(-1) ?? '')
 }
 
 async function resolveCodexDeleteTarget(

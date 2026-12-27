@@ -1,4 +1,3 @@
-import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 
 import type { AgentHookSource } from './transport/agent-hook-relay'
@@ -9,8 +8,13 @@ import {
   GROK_SESSION_ID_MAX_LENGTH,
   isSafeGrokSessionId,
   resolveGrokChatHistoryPathSync,
-  resolveGrokSessionsDir
+  resolveGrokHomeDir
 } from './providers/grok/grok-session-paths'
+import {
+  findGrokAgentHostTranscriptBySessionId,
+  getCachedGrokAgentHostTranscriptBySessionId,
+  grokAgentHostProjectsDir
+} from './providers/grok/grok-agent-host-paths'
 import { readFirstString } from './interactive-tool'
 import { parseAgentHookJson } from './request-body'
 import { GROK_HOME_ENVELOPE_MAX_LENGTH, GROK_SESSION_CWD_MAX_LENGTH } from './listener-limits'
@@ -66,6 +70,7 @@ type GrokSessionMetadata = {
   sessionId: string
   cwd?: string
   sessionsDir: string
+  agentHostProjectsDir: string
 }
 
 export function readGrokSessionMetadata(
@@ -86,10 +91,13 @@ export function readGrokSessionMetadata(
     GROK_SESSION_CWD_MAX_LENGTH
   )
   // Prefer effective per-PTY/remote Grok home; older scripts fall back to the runtime home.
-  const sessionsDir = grokHome
-    ? join(grokHome, 'sessions')
-    : resolveGrokSessionsDir(process.env, homedir())
-  return { sessionId, cwd, sessionsDir }
+  const effectiveGrokHome = grokHome || resolveGrokHomeDir()
+  return {
+    sessionId,
+    cwd,
+    sessionsDir: join(effectiveGrokHome, 'sessions'),
+    agentHostProjectsDir: grokAgentHostProjectsDir(effectiveGrokHome)
+  }
 }
 
 export function getGrokChatHistoryPath(
@@ -108,7 +116,9 @@ export function getGrokChatHistoryPath(
   if (resolved) {
     return resolved
   }
-  const cached = getCachedGrokChatHistoryBySessionId(metadata.sessionsDir, metadata.sessionId)
+  const cached =
+    getCachedGrokChatHistoryBySessionId(metadata.sessionsDir, metadata.sessionId) ??
+    getCachedGrokAgentHostTranscriptBySessionId(metadata.agentHostProjectsDir, metadata.sessionId)
   if (cached) {
     return cached
   }
@@ -220,6 +230,13 @@ export function preparePendingGrokResultDiscovery(
   }
   // Let callers await discovery without synchronous filesystem work during normalization.
   return findGrokChatHistoryBySessionId(metadata.sessionsDir, metadata.sessionId).then(
-    () => undefined
+    async (legacy) => {
+      if (!legacy) {
+        await findGrokAgentHostTranscriptBySessionId(
+          metadata.agentHostProjectsDir,
+          metadata.sessionId
+        )
+      }
+    }
   )
 }

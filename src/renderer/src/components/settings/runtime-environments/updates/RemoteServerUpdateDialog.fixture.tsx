@@ -99,3 +99,21 @@ export const offlineServerDetailsOpen = defineFixture({
     document.querySelector<HTMLButtonElement>('[aria-expanded="false"]')?.click()
   }
 })
+
+const manyServers = [
+  ...entries,
+  ...Array.from({ length: 6 }, (_, index): RemoteServerUpdateEntry => {
+    const name = `build-box-${index + 1}`
+    return { ...manual(name, null), phase: 'available', liveTabCount: 1, liveLeafCount: 1 }
+  })
+]
+
+export const manyServersWithUpdates = defineFixture({
+  width: 640,
+  store: {
+    remoteServerUpdateDialogOpen: true,
+    remoteServerUpdates: new Map(manyServers.map((entry) => [entry.environmentId, entry])),
+    refreshRemoteServerUpdates: async () => undefined
+  },
+  render: () => <RemoteServerUpdateDialog />
+})

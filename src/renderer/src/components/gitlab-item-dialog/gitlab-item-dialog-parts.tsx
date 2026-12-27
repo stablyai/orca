@@ -13,10 +13,14 @@ import type {
   MRComment
 } from '../../../../shared/gitlab/gitlab-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { gitLabEmojiMarkdown } from './gitlab-emoji-shortcodes'
 
 export type JobTraceState = {
   loading: boolean
   trace?: string
+  /** The job's `finishedAt` when the trace was requested. */
+  finishedAt?: string
   error?: string
 }
 
@@ -53,7 +57,7 @@ export function jobStatusTone(status: string): string {
 }
 
 export function showGitLabMutationError(error: unknown): void {
-  const message = error instanceof Error && error.message ? error.message : String(error)
+  const message = readIpcErrorDetail(error) ?? String(error)
   toast.error(
     message === 'undefined' || message === 'null'
       ? translate('auto.components.GitLabItemDialog.gitlabActionFailed', 'GitLab action failed.')
@@ -182,6 +186,7 @@ export function CommentCard({
       ) : null}
       <CommentMarkdown
         content={comment.body}
+        extension={gitLabEmojiMarkdown}
         variant="document"
         className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
       />
@@ -276,7 +281,9 @@ export function PipelineJobRow({
               {t('auto.components.GitLabItemDialog.d600c2619a', 'Loading log')}
             </div>
           ) : traceState?.error ? (
-            <div className="px-2.5 py-3 text-xs text-destructive">{traceState.error}</div>
+            <div className="px-2.5 py-3 text-xs text-destructive wrap-anywhere">
+              {traceState.error}
+            </div>
           ) : (
             <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words px-2.5 py-2 font-mono text-[11px] leading-4 text-foreground scrollbar-sleek">
               {traceState?.trace?.trim()
