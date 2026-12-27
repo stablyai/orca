@@ -12,7 +12,7 @@ import { WORKER_DRAINS } from './push-worker-concurrency.js'
 export const DELIVERY_LEASE_MS = 30_000
 // Every peer drain can hold one head, so a page this long always reaches past them.
 const CANDIDATES_PER_PAGE = WORKER_DRAINS
-const CANDIDATE_PAGES = 2
+const SCANS_PER_CLAIM = WORKER_DRAINS
 export const SWEEP_INTERVAL_MS = 1000
 const RECENT_MS = 1000
 
@@ -26,6 +26,22 @@ export type QueuedPushDelivery = {
   attempts: number
   // Since its registration could first be served, so a phone's own queue does not count.
   waitedMs: number
+}
+
+// Reads a page of runnable rows and locks the first registration nobody else holds. Claims that run
+// together all start at the same oldest rows, so trying one lock per round trip made each wait out
+// the others. `free` must not sort: it stops at the first lock it gets only while reading in order.
+function scanSql(tx: PushDatabase): string {
+  const lock =
+    tx.dialect === 'postgres'
+      ? `pg_try_advisory_xact_lock(hashtext('${registrationLockKey('')}' || registration_id))`
+      : 'TRUE'
+  return `WITH ready AS MATERIALIZED (
+    SELECT registration_id, runnable_at, batch_id FROM push_delivery_batches
+    WHERE runnable_at IS NOT NULL AND (runnable_at, batch_id) > (?, ?) AND runnable_at <= ? AND lease_until <= ? AND expires_at > ?
+    ORDER BY runnable_at, batch_id LIMIT ${CANDIDATES_PER_PAGE}
+  ), free AS MATERIALIZED (SELECT batch_id FROM ready WHERE ${lock} LIMIT 1)
+  SELECT ready.*, free.batch_id AS locked_id FROM ready LEFT JOIN free ON TRUE ORDER BY runnable_at, batch_id`
 }
 
 // Leases runnable rows. A finished row leaves dead index entries that every scan re-reads until no
@@ -43,25 +59,19 @@ export class PushQueueClaims {
     }
     const floor = this.floor
     let after = { runnableAt: sweep ? now - DELIVERY_TTL_MS : floor, id: '' }
-    for (let page = 0; page < CANDIDATE_PAGES; page++) {
-      const candidates = await tx.query(
-        `SELECT registration_id, runnable_at, batch_id FROM push_delivery_batches
-        WHERE runnable_at IS NOT NULL AND (runnable_at, batch_id) > (?, ?) AND runnable_at <= ? AND lease_until <= ? AND expires_at > ?
-        ORDER BY runnable_at, batch_id LIMIT ${CANDIDATES_PER_PAGE}`,
-        [after.runnableAt, after.id, now, now, now]
-      )
+    for (let scan = 0; scan < SCANS_PER_CLAIM; scan++) {
+      const candidates = await tx.query(scanSql(tx), [after.runnableAt, after.id, now, now, now])
       // Another scan moving the floor meanwhile may know of older rows than this one read.
-      if (page === 0 && (sweep || this.floor === floor)) {
+      if (scan === 0 && (sweep || this.floor === floor)) {
         this.floor = Math.min(Number(candidates[0]?.runnable_at ?? Infinity), now - RECENT_MS)
       }
-      for (const candidate of candidates) {
-        const row = await this.lockFirstRow(tx, String(candidate.registration_id), now)
-        if (row) {
-          return await this.lease(tx, row, now)
-        }
+      const locked = candidates.find((candidate) => candidate.batch_id === candidate.locked_id)
+      const row = locked && (await this.firstRow(tx, String(locked.registration_id), now))
+      if (row) {
+        return await this.lease(tx, row, now)
       }
-      const last = candidates.at(-1)
-      if (!last || candidates.length < CANDIDATES_PER_PAGE) {
+      const last = locked ?? candidates.at(-1)
+      if (!last || (!locked && candidates.length < CANDIDATES_PER_PAGE)) {
         return null
       }
       after = { runnableAt: Number(last.runnable_at), id: String(last.batch_id) }
@@ -69,16 +79,13 @@ export class PushQueueClaims {
     return null
   }
 
-  // The mark only says where to look. The row to send is read again under the registration lock,
-  // where committed leases are visible, including one the previous revision took on an unmarked row.
-  private async lockFirstRow(
+  // The mark only says where to look. The row to send is read again in a statement that starts with
+  // the registration lock held, so it sees every committed lease, marked or not.
+  private async firstRow(
     tx: PushDatabase,
     registrationId: string,
     now: number
   ): Promise<SqlRow | null> {
-    if (!(await tx.tryLockScope(registrationLockKey(registrationId)))) {
-      return null
-    }
     const [first] = await tx.query(
       `SELECT queued.*, EXISTS (SELECT 1 FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending' AND lease_until > 0 AND lease_until > ?) AS busy
       FROM push_delivery_batches queued WHERE batch_id = (SELECT batch_id FROM push_delivery_batches WHERE registration_id = ? AND state = 'pending' AND expires_at > ? AND due_at > ? ORDER BY due_at, created_at, batch_id LIMIT 1)`,
