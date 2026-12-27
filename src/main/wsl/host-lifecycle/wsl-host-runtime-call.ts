@@ -4,6 +4,7 @@ import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/hos
 import { deferUntilWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 import { noteWslHostFailure } from './wsl-host-failure-note'
 import {
+  notConnectedYetFailure,
   rethrowRetryable,
   retryableConnectFailure,
   settlingConnectFailure
@@ -13,7 +14,7 @@ import {
   WslDistroNotRunningError
 } from '../orcad/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
-import { wslHostNotConnectedMessage, wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
+import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import {
   wslHostConnectByHandMessage,
   wslHostStoppedMessage
@@ -120,7 +121,7 @@ export async function ensureWslHostForRuntimeCall(
   // Unconfirmed (running list unreadable, or possibly stale right after an exit) or not
   // visible: refuse rather than risk a boot; liveness publishes the verdict.
   if (reachability !== 'unreachable' || nothingOpen) {
-    throw wslHostRuntimeCallGuard(wslHostNotConnectedMessage(record.distro), 'unavailable')
+    throw notConnectedYetFailure(record.distro)
   }
   if (connector.isSettling(record.distro)) {
     throw settlingConnectFailure(record.distro)
