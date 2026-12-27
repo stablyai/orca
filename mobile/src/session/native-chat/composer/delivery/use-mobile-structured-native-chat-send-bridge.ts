@@ -11,6 +11,7 @@ import type {
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+import { returnMobileNativeChatDraftAttachments } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   readMobileNativeChatPickedSkills,
   restoreMobileNativeChatPickedSkills,
@@ -113,6 +114,13 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                     command: intent?.goal === true || isSlashCommandDraft(text),
                     intent
                   })
+            const returnedText = () =>
+              returnMobileNativeChatDraftAttachments(
+                origin.draftDestination,
+                intent?.carried?.images ?? [],
+                intent?.carried?.files ?? [],
+                text
+              )
             const created: { clientMessageId?: string } = {}
             const outcome = await sendStructured(text, images, deadline, attachments, skills, {
               ...intent,
@@ -122,12 +130,11 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 intent?.onCreated?.(id)
               }
             })
-            const handBack = (
-              draft: string,
-              unconfirmed: boolean,
-              preserveConversationCommands = false
-            ) => {
+            const handBack = (unconfirmed: boolean, preserveConversationCommands = false) => {
               if (!cleared) {
+                if (!queued && inFlightId) {
+                  returnedText()
+                }
                 return
               }
               if (intent?.originalReplyDraft !== undefined && inFlightId) {
@@ -138,13 +145,13 @@ export function useMobileStructuredNativeChatSendBridge(args: {
                 intent.onReplyHandBack?.()
                 return
               }
-              restoreRejectedDraft(origin, draft, { preserveConversationCommands })
+              restoreRejectedDraft(origin, returnedText(), { preserveConversationCommands })
               restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
             }
             if (outcome === 'unknown' && created.clientMessageId) {
               // Uncertain input stays an ordinary bubble until the journal records its id, else it returns to the composer.
               holdUnconfirmed(created.clientMessageId, () => {
-                handBack(text, true)
+                handBack(true)
                 if (intent?.originalReplyDraft === undefined) {
                   intent?.onHandBack?.()
                 }
@@ -162,7 +169,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               if (queued) {
                 intent?.onHandBack?.()
               } else {
-                handBack(text, true, true)
+                handBack(true, true)
               }
               settleMobileNativeChatInFlightSend(inFlightId)
               return outcome
@@ -171,7 +178,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               if (queued?.sessionId && inFlightId) {
                 returnMobileNativeChatInFlightSend(inFlightId, 'failed')
               } else {
-                handBack(text, false)
+                handBack(false)
               }
             }
             settleMobileNativeChatInFlightSend(inFlightId, outcome === 'rejected' ? 'kept' : 'sent')

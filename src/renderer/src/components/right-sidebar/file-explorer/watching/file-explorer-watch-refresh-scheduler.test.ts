@@ -14,6 +14,9 @@ describe('a dir wave with more reads than slots', () => {
         started.push(dirPath)
         return new Promise<void>((resolve) => held.push(resolve))
       },
+      refreshDirGroup: async (dirPaths) => {
+        started.push(...dirPaths)
+      },
       isCoveredByFullRefresh: () => false,
       dirConcurrency: 1,
       getLoadSession: () => 1,
@@ -24,6 +27,8 @@ describe('a dir wave with more reads than slots', () => {
     for (const dirPath of ['/r/a', '/r/b/x', '/r/c']) {
       scheduler.requestDirRefresh(dirPath)
     }
+    scheduler.requestDirRefresh('/r/b/link', true)
+    scheduler.requestDirRefresh('/r/link', true)
     await vi.advanceTimersByTimeAsync(0)
     expect(started).toEqual(['/r/a'])
 
@@ -33,7 +38,7 @@ describe('a dir wave with more reads than slots', () => {
     held[1]?.()
     await vi.advanceTimersByTimeAsync(0)
 
-    expect(started).toEqual(['/r/a', '/r/c'])
+    expect(started).toEqual(['/r/a', '/r/c', '/r/link'])
   })
 })
 
@@ -47,6 +52,7 @@ describe('a full refresh cancelled before its turn', () => {
         return 'refreshed'
       },
       refreshDir: async () => undefined,
+      refreshDirGroup: async () => undefined,
       isCoveredByFullRefresh: () => false,
       dirConcurrency: 1,
       getLoadSession: () => 7,

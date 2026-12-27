@@ -15,6 +15,7 @@ import { formatLarkWorkspaceRef } from './lark-action-refs'
 import { appDisplayName, findLarkCandidates, resolveLarkTarget } from './lark-action-target'
 import { handleLarkAttach } from './lark-action-attach'
 import { handleLarkPost } from './lark-action-writes'
+import { larkTriggerRef } from './lark-message-triggers'
 import { larkConnectorOn } from './lark-switch'
 
 export const larkChatActions: LocalChatActions = {
@@ -70,6 +71,8 @@ export const larkChatActions: LocalChatActions = {
       )
     }
   },
+
+  triggerRef: larkTriggerRef,
 
   async act({ verb, ref, args }, context): Promise<ConnectorActionResponse> {
     const aborted = abortedLarkAction(context.signal)
