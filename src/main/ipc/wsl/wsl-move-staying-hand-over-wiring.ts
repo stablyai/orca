@@ -91,7 +91,7 @@ export function registerWslMoveStayingHandOver(store: Store, runtime: OrcaRuntim
   const following = followStayingWorkspaces({
     handOver: (listing) =>
       handOverStayingWorkspaces(
-        { ...ports, overlay: runtime.remoteServerLayouts.partitions.overlay },
+        { ...ports, overlay: runtime.parts.layout.remoteServerLayouts.partitions.overlay },
         listing
       ),
     askHost: async (environmentId, repoId) =>
