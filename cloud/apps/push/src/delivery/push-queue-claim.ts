@@ -4,7 +4,7 @@ import type {
   CloudDatabase as PushDatabase,
   SqlRow
 } from '@orca-cloud/cloud-database/cloud-database'
-import { TEXT_HOLDER_FIRST_MS, type AlertTextMemory } from './alert-text-memory.js'
+import { otherTextHolder, TEXT_HOLDER_FIRST_MS, type AlertTextMemory } from './alert-text-memory.js'
 import { parsePushDeliveryPayload } from './push-delivery-payload.js'
 import { isDismissedAlert } from './push-queued-dismissal.js'
 import { DELIVERY_TTL_MS, registrationLockKey, seatHead } from './push-queue-heads.js'
@@ -111,7 +111,10 @@ export class PushQueueClaims {
     if (!due || first.runnable_at === null) {
       await seatHead(tx, registrationId, now)
     }
-    return due ? first : null
+    // Again, since this may not be the row the scan saw.
+    const early = Number(first?.runnable_at ?? now) > now - TEXT_HOLDER_FIRST_MS
+    const left = due && early && otherTextHolder(first, this.texts?.holder)
+    return due && !left ? first : null
   }
 
   private async lease(
@@ -127,6 +130,7 @@ export class PushQueueClaims {
         "DELETE FROM push_delivery_batches WHERE batch_id = ? AND state = 'pending' AND lease_until <= ?",
         [row.batch_id, now]
       )
+      this.texts?.forget(String(row.batch_id))
       await seatHead(tx, registrationId, now)
       return null
     }
@@ -141,11 +145,19 @@ export class PushQueueClaims {
     if (Number(leased?.changes ?? 0) === 0) {
       return null
     }
+    const lateHolder = otherTextHolder(row, this.texts?.holder)
+    if (lateHolder) {
+      // Or each alert behind this one would wait for it again.
+      await tx.query(
+        'UPDATE push_delivery_batches SET lease_token = NULL WHERE registration_id = ? AND lease_token = ?',
+        [registrationId, lateHolder]
+      )
+    }
     return {
       id: String(row.batch_id),
       registrationId,
       hostFingerprint: String(row.host_fingerprint),
-      notification: this.texts?.restore(String(row.batch_id), notification) ?? notification,
+      notification: this.texts?.take(String(row.batch_id), notification) ?? notification,
       expiresAt: Number(row.expires_at),
       lease,
       attempts: Number(row.attempts) + 1,

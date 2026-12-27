@@ -42,7 +42,7 @@ export class DurablePushWorker {
     }, 1000)
     this.timer.unref()
     this.heldTimer = setInterval(() => {
-      if (this.store.holdsText()) {
+      if (this.store.holdsDueText()) {
         this.wake()
       }
     }, HELD_TEXT_POLL_MS)
@@ -156,11 +156,12 @@ export class DurablePushWorker {
 
   async stop(): Promise<void> {
     const giveUpAt = performance.now() + HELD_TEXT_STOP_MS
-    while (this.timer && this.store.holdsText() && performance.now() < giveUpAt) {
+    while (this.timer && this.store.holdsDueText() && performance.now() < giveUpAt) {
       await new Promise((resolve) => setTimeout(resolve, 50))
     }
     this.stopped = true
     clearInterval(this.heldTimer)
+    await this.store.releaseTexts().catch(() => {})
     this.wakePending = false
     if (this.timer) {
       clearInterval(this.timer)

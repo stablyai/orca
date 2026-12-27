@@ -124,7 +124,7 @@ it('leaves no word of an alert in any table, statement or log line', async () =>
   expect(seen.length).toBeGreaterThan(50)
   expect(JSON.stringify(seen)).toContain('orca_push_delivery_failed')
   expect(JSON.stringify(seen)).not.toMatch(SECRET)
-  expect(store.holdsText()).toBe(false)
+  expect(store.holdsDueText()).toBe(false)
 })
 
 it('leaves an alert to the instance that holds its text, also behind another one and on a retry', async () => {
@@ -163,6 +163,71 @@ it('sends the general text, once and soon, after the holding instance is gone', 
   await crashed.claim()
   f.advance(DELIVERY_LEASE_MS)
   expect((await other.claim())?.notification).toMatchObject(GENERAL)
+})
+
+it('waits for a lost holder once per phone, and loses no old alert to it', async () => {
+  const f = await fixture()
+  const [holder, other] = [instance(f), instance(f)]
+  for (let seq = 1; seq <= 4; seq++) {
+    await holder.accept(
+      'host',
+      'phone',
+      alert(seq, { expiresAt: f.clock() + TEXT_HOLDER_FIRST_MS + 2_000 })
+    )
+    f.advance(1)
+  }
+  f.advance(TEXT_HOLDER_FIRST_MS + SWEEP_INTERVAL_MS)
+  for (let seq = 1; seq <= 3; seq++) {
+    const delivery = (await other.claim())!
+    expect(delivery.notification).toMatchObject({ ...GENERAL, notificationSeq: seq })
+    await other.finish(delivery)
+  }
+  // It was only slow, so what is left still goes out with its text.
+  expect((await holder.claim())?.notification).toMatchObject(words(4))
+})
+
+it('gives a retry back to the instance with the text, not to the one that stepped in', async () => {
+  const f = await fixture()
+  const [holder, other] = [instance(f), instance(f)]
+  await holder.accept('host', 'phone', alert(1))
+  f.advance(TEXT_HOLDER_FIRST_MS)
+  await other.finish((await other.claim())!, 1000)
+  f.advance(1000)
+  expect((await holder.claim())?.notification).toMatchObject(words(1))
+})
+
+it('respects the holder of a row that moved to the front after the scan', async () => {
+  const f = await fixture()
+  await instance(f).accept('host', 'phone', alert(1))
+  f.advance(1)
+  await instance(f, f.db, new AlertTextMemory(0)).accept('host', 'phone', alert(2))
+  await f.db.query('UPDATE push_delivery_batches SET runnable_at = NULL')
+  await f.db.query(
+    'UPDATE push_delivery_batches SET runnable_at = due_at WHERE lease_token IS NULL'
+  )
+  expect(await instance(f).claim()).toBeNull()
+})
+
+it('neither polls nor waits for a retry that is not due, or for an alert that was not saved', async () => {
+  const f = await fixture()
+  const store = instance(f)
+  await store.accept('host', 'phone', alert(1))
+  expect(store.holdsDueText()).toBe(true)
+  await store.finish((await store.claim())!, 10_000)
+  expect(store.holdsDueText()).toBe(false)
+  f.advance(10_000)
+  expect(store.holdsDueText()).toBe(true)
+  await store.finish((await store.claim())!)
+  const failing = instance(
+    f,
+    watchQueries(f.db, (sql) => {
+      if (sql.includes('INSERT INTO push_delivery_batches')) {
+        throw new Error('save_failed')
+      }
+    })
+  )
+  await expect(failing.accept('host', 'phone', alert(2))).rejects.toThrow('save_failed')
+  expect(failing.holdsDueText()).toBe(false)
 })
 
 it('never lets two instances take the same alert when the wait for its holder ends', async () => {
@@ -237,4 +302,20 @@ it('waits on shutdown for the alerts it holds', async () => {
   await worker.stop()
   expect(sendOnce).toHaveBeenCalledOnce()
   expect(sendOnce.mock.calls[0]?.[0]).toMatchObject({ notification: words(1) })
+})
+
+it('leaves no row to itself after shutdown', async () => {
+  const f = await fixture()
+  const [store, other] = [instance(f), instance(f)]
+  const worker = new DurablePushWorker(store, {} as PushDispatcher, { now: f.clock })
+  await store.accept('host', 'phone-a', alert(1))
+  const running = (await store.claim())!
+  await store.accept('host', 'phone-b', alert(2))
+  await worker.stop()
+  expect((await other.claim())?.registrationId).toBe('phone-b')
+  await store.finish(running, 1000)
+  await store.accept('host', 'phone-c', alert(3))
+  f.advance(1000)
+  const left = [await other.claim(), await other.claim()].map((claim) => claim?.registrationId)
+  expect(left.sort()).toEqual(['phone-a', 'phone-c'])
 })

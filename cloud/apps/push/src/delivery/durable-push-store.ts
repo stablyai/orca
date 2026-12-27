@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { withoutText, type AlertTextMemory } from './alert-text-memory.js'
 import { acceptNotification } from './push-queue-accept.js'
 import { lockRegistration, reapExpiredHeads, seatHead } from './push-queue-heads.js'
@@ -44,9 +45,14 @@ export class DurablePushStore {
     hint?: string
   ): Promise<PushSendResult> {
     const now = this.now()
-    return this.database.transaction((tx) =>
-      acceptNotification(tx, { host, registrationId, notification, hint, now, texts: this.texts })
-    )
+    const batchId = randomUUID()
+    const input = { batchId, host, registrationId, notification, hint, now, texts: this.texts }
+    try {
+      return await this.database.transaction((tx) => acceptNotification(tx, input))
+    } catch (error) {
+      this.texts?.forget(batchId)
+      throw error
+    }
   }
 
   async claim(canClaim?: () => boolean): Promise<QueuedPushDelivery | null> {
@@ -58,8 +64,19 @@ export class DurablePushStore {
     })
   }
 
-  holdsText(): boolean {
-    return this.texts?.holdsAny(this.now()) ?? false
+  holdsDueText(): boolean {
+    return this.texts?.hasDue(this.now()) ?? false
+  }
+
+  // For shutdown: from here on every instance may send what this one leaves.
+  async releaseTexts(): Promise<void> {
+    if (this.texts) {
+      this.texts.close()
+      await this.background.query(
+        "UPDATE push_delivery_batches SET lease_token = NULL WHERE lease_token = ? AND state = 'pending'",
+        [this.texts.holder]
+      )
+    }
   }
 
   // Ungated: a keyed one-row write must not queue behind claims, or a lease can lapse mid-send.
@@ -87,9 +104,8 @@ export class DurablePushStore {
   ): Promise<void> {
     const now = this.now()
     const retryAt = retryAfterMs === undefined ? Infinity : now + Math.max(1000, retryAfterMs)
-    const retries = retryAt < delivery.expiresAt && !recipient
-    const holder =
-      (retries && this.texts?.hold(delivery.id, delivery.notification, delivery.expiresAt)) || null
+    const over = Boolean(recipient) || retryAt >= delivery.expiresAt
+    const holder = (!over && this.texts?.waitUntil(delivery.id, retryAt)) || null
     await this.background.transaction(async (tx) => {
       await lockRegistration(tx, delivery.registrationId)
       const owned = "WHERE batch_id = ? AND lease_token = ? AND state = 'pending'"
@@ -118,7 +134,7 @@ export class DurablePushStore {
         await seatHead(tx, delivery.registrationId, now)
       }
     })
-    if (!holder) {
+    if (over) {
       this.texts?.forget(delivery.id)
     }
   }

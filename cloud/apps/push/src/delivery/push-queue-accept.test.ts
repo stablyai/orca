@@ -53,7 +53,7 @@ it('adds a second phone to an event, once, without counting it against the quota
 })
 
 it('at the quota, refuses new events but still answers for saved ones', async () => {
-  const { store } = await fixture()
+  const { db, store } = await fixture()
   for (let seq = 1; seq <= PUSH_LIMITS.hostEventsPerWindow; seq++) {
     await store.accept('host', 'phone', notification(seq))
   }
@@ -63,6 +63,15 @@ it('at the quota, refuses new events but still answers for saved ones', async ()
   expect(await store.accept('host', 'other-phone', notification(1))).toMatchObject({
     status: 'queued'
   })
+  // An event the previous revision saved has another ID, but its phone already has the alert.
+  await db.query(
+    "UPDATE push_events SET event_id = 'previous' WHERE event_id = (SELECT MIN(event_id) FROM push_events)"
+  )
+  for (let seq = 1; seq <= PUSH_LIMITS.hostEventsPerWindow; seq++) {
+    expect(await store.accept('host', 'phone', notification(seq))).toMatchObject({
+      status: 'queued'
+    })
+  }
   expect(await store.accept('other-host', 'phone', over)).toMatchObject({ status: 'queued' })
 })
 

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract/push-limits'
 import type { PushNotification, PushSendResult } from '@orca-cloud/push-contract/send-messages'
 import type {
@@ -18,6 +18,7 @@ import {
 } from './push-queue-heads.js'
 
 type Queued = {
+  batchId: string
   host: string
   registrationId: string
   notification: PushNotification
@@ -29,7 +30,7 @@ type Queued = {
 // A host's saves run one at a time, so each round trip here delays every send behind it in a burst.
 // Reads that one lock protects therefore share a statement, and so do the inserts.
 export async function acceptNotification(tx: PushDatabase, input: Queued): Promise<PushSendResult> {
-  const { host, registrationId, notification, hint, now } = input
+  const { batchId, host, registrationId, notification, hint, now } = input
   const kind = notification.kind ?? 'alert'
   const identity = [host, kind, notification.notificationEpoch, notification.notificationSeq]
   const recipientEventId = sha256(identity)
@@ -58,7 +59,11 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
   if (expiresAt <= now) {
     return { registrationId, status: 'error' }
   }
-  if (isNew && Number(saved?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow) {
+  if (
+    isNew &&
+    !Number(saved?.received) &&
+    Number(saved?.total ?? 0) >= PUSH_LIMITS.hostEventsPerWindow
+  ) {
     return { registrationId, status: 'rate_limited' }
   }
   const event = isNew ? [eventId, host, kind, fingerprint, now, expiresAt] : null
@@ -82,7 +87,6 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
     }
     return { registrationId, status: 'queued' }
   }
-  const batchId = randomUUID()
   const receipt =
     kind === 'alert' && notification.source === 'agent-task-complete' ? hint : undefined
   const receiptId = receipt === 'request' ? batchId : null
@@ -95,7 +99,7 @@ export async function acceptNotification(tx: PushDatabase, input: Queued): Promi
     JSON.stringify(receipt ? { ...stored, receipt } : stored),
     now,
     expiresAt,
-    input.texts?.hold(batchId, notification, expiresAt) ?? null,
+    input.texts?.hold(batchId, notification, expiresAt, now) ?? null,
     now,
     place === 'alone' ? now : null
   ]
