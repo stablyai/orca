@@ -29,7 +29,7 @@ it.each([
 
   const adapter = new DaemonPtyAdapter(harness.options)
   const runtime = new OrcaRuntimeService()
-  const live = new Map(ids.map((id) => [id, [] as { data: string; seq: number }[]]))
+  const live = new Map<string, { data: string; seq: number }[]>(ids.map((id) => [id, []]))
   adapter.onData(({ id, data }) => {
     live.get(id)!.push({ data, seq: runtime.parts.ingestion.onPtyData(id, data, Date.now()) })
   })
@@ -40,18 +40,21 @@ it.each([
         runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(id, providerSequence!, 0)
       }
     }
-    // The last four panes hold no slot yet when this line arrives, so none of them may save it twice.
     const client: { request: (method: string, params?: unknown) => Promise<unknown> } = Reflect.get(
       adapter,
       'client'
     )
     const request = client.request.bind(client)
+    let attached = 0
     vi.spyOn(client, 'request').mockImplementation(async (method, params) => {
       if (method === 'takePendingOutput') {
-        await vi.waitFor(() => expect(live.get(ids[7])).not.toEqual([]))
+        await printed.promise
       }
-      return request(method, params)
+      const reply = await request(method, params)
+      attached += method === 'createOrAttach' ? 1 : 0
+      return reply
     })
+    const printed = Promise.withResolvers<void>()
     const adopting = ids.map((ptyId, index) =>
       completePaneAdoption({
         runtime,
@@ -67,10 +70,13 @@ it.each([
         worktreeId: 'repo-1::/workspace'
       })
     )
-    await vi.waitFor(() =>
-      expect(client.request).toHaveBeenCalledWith('takePendingOutput', expect.anything())
-    )
+    // Every pane has its first image, the last four hold no slot, and no later image is taken yet.
+    await vi.waitFor(() => expect(attached).toBe(ids.length))
     printers.slice(4).forEach((print) => print('printed while waiting.\r\n'))
+    await vi.waitFor(() =>
+      expect(ids.slice(4).map((id) => live.get(id)!.length)).toEqual([1, 1, 1, 1])
+    )
+    printed.resolve()
     const results = (await Promise.all(adopting)).map((adopted) => adopted!.result)
 
     const shown = results.map(({ snapshot, snapshotSeq }, index) => {
