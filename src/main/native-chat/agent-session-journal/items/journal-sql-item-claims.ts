@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
+import { sentFilesInFrame } from '#shared/bots/connectors/bot-sent-files'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from '../writing/journal-writer-command'
 import type { JournalWriterPublication } from '../writing/journal-writer-changes'
@@ -82,7 +82,7 @@ export function claimJournalSqlItemInputs(
             }
           : (body.kind === 'tool-call' &&
                 (body.outputImagePaths?.length || body.readImagePaths?.length || body.mcpApp)) ||
-              (body.kind === 'status' && botSentFilesOf(body))
+              (body.kind === 'status' && sentFilesInFrame(body.providerFrame))
             ? body
             : null
       if (!imageBody || (imageBody.kind === 'message' && imageBody.blocks.length === 0)) {

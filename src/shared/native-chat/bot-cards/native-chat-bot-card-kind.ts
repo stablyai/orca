@@ -7,7 +7,7 @@ import {
   BotCreateOfferSchema,
   type BotCreateOfferRecord
 } from '../../bots/create/bot-proposal'
-import { botSentFilesOf } from '../../bots/connectors/bot-sent-files'
+import { botSentFilesOf } from '../../bots/connectors/bot-sent-files-card'
 import type { NativeChatTextBlock } from '../native-chat-types'
 import type {
   NativeChatBotCardFieldValues,

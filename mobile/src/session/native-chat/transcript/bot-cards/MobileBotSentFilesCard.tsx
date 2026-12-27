@@ -3,7 +3,7 @@ import { FileText } from 'lucide-react-native'
 import {
   botSentFileKinds,
   type BotSentFiles
-} from '../../../../../../src/shared/bots/connectors/bot-sent-files'
+} from '../../../../../../src/shared/bots/connectors/bot-sent-files-card'
 import { nativeChatFileType } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'

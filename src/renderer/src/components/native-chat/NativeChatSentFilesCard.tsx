@@ -1,4 +1,4 @@
-import { botSentFileKinds, type BotSentFiles } from '#shared/bots/connectors/bot-sent-files'
+import { botSentFileKinds, type BotSentFiles } from '#shared/bots/connectors/bot-sent-files-card'
 import { nativeChatFileType } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useContext } from 'react'
 import { NativeChatFileCard } from './files/NativeChatFileCard'
