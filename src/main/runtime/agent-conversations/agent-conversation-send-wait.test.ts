@@ -667,6 +667,10 @@ it('agent.read skips a refused send returned to a waiting card after a restart w
 
   expect(await current.resume()).toMatchObject({ ok: true })
   const handoff = await handoffOf(current, recovered.chat.operationId)
+  // The handoff is saved before the new agent starts; only a handed-over one can be answered.
+  await eventually(async () =>
+    expect((await current.submission(handoff))?.handedOverAt).toBeDefined()
+  )
   await answer(handoff, 'turn-2', 'two')
   expect(await read(4)).toMatchObject({
     entries: [

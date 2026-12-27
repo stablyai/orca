@@ -9,9 +9,10 @@ import type {
 import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
-  clearSessionCommitDraftForWorktree,
-  loadSessionCommitDrafts,
-  saveSessionCommitDrafts,
+  clearCommitDraft,
+  readCommitDraft,
+  saveCommitDraft,
+  subscribeCommitDraft,
   subscribeWorktreeCommitDraftRetirement
 } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 import {
@@ -116,6 +117,7 @@ type Entry = {
   worktreeId: string
   hostId: ExecutionHostId | null
   instanceId: string | undefined
+  stopDraftSync: () => void
 }
 
 const entries = new Map<string, Entry>()
@@ -134,7 +136,7 @@ function commitDraftKey(worktreeId: string, hostId: ExecutionHostId | null): str
 function createRecord(draftKey: string): WorktreeOperationRecord {
   return {
     draftKey,
-    draft: loadSessionCommitDrafts()[draftKey] ?? '',
+    draft: readCommitDraft(draftKey),
     createReviewDraft: null,
     commitError: null,
     sentCommit: null,
@@ -167,7 +169,8 @@ function retire(key: string, entry: Entry): void {
   retiredStores.add(entry.store)
   // A late finally on the detached store can no longer claim the run or resurrect the draft.
   entry.store.setState({ createPrIntentRun: null })
-  clearSessionCommitDraftForWorktree(entry.store.getState().draftKey)
+  entry.stopDraftSync()
+  clearCommitDraft(entry.store.getState().draftKey)
 }
 
 function hostRows(entry: Entry, worktreesByRepo: AppState['worktreesByRepo']) {
@@ -254,14 +257,19 @@ export function getWorktreeOperationStore(
     }
     retire(key, existing)
   }
-  const store = createStore<WorktreeOperationRecord>(() =>
-    createRecord(commitDraftKey(worktreeId, hostId))
-  )
-  entries.set(key, { store, worktreeId, hostId, instanceId })
+  const draftKey = commitDraftKey(worktreeId, hostId)
+  const store = createStore<WorktreeOperationRecord>(() => createRecord(draftKey))
+  const stopDraftSync = subscribeCommitDraft(draftKey, () => {
+    const draft = readCommitDraft(draftKey)
+    if (draft !== store.getState().draft) {
+      store.setState({ draft })
+    }
+  })
+  entries.set(key, { store, worktreeId, hostId, instanceId, stopDraftSync })
   return store
 }
 
-/** Draft writes update the session cache at the boundary so remounts read the latest text. */
+/** Draft writes also reach the saved copy, which remounts and the next run read. */
 export function writeWorktreeCommitDraft(
   store: WorktreeOperationStore,
   update: string | ((draft: string) => string)
@@ -273,7 +281,7 @@ export function writeWorktreeCommitDraft(
   }
   store.setState({ draft: next })
   if (store !== UNOWNED_STORE && !retiredStores.has(store)) {
-    saveSessionCommitDrafts({ ...loadSessionCommitDrafts(), [draftKey]: next })
+    saveCommitDraft(draftKey, next)
   }
 }
 

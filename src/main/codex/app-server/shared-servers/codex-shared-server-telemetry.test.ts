@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearHostQuitPending } from '../../../host/host-shutdown-state'
+import { Store } from '../../../persistence/loading-store/store'
 import { installProviderRelayRoute } from '../../../provider-relay/app-provider-relays'
+import { registerCodexServerTelemetry } from '../../../startup/main-process-observers'
+import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
 import {
   setCodexServerLaunchTelemetry,
   setCodexServerStartedTelemetry,
@@ -8,7 +11,35 @@ import {
 } from '../codex-server-launch-telemetry'
 import { chat, fakeCodex, launch } from './codex-shared-server-pool-fixture'
 
-afterEach(() => {
+type CapturedTelemetry = { event: string; properties: Record<string, unknown> }
+const { capturedTelemetry } = vi.hoisted(() => {
+  Object.assign(globalThis, {
+    ORCA_BUILD_IDENTITY: 'stable',
+    ORCA_POSTHOG_WRITE_KEY: 'phc_test_key'
+  })
+  const list: CapturedTelemetry[] = []
+  return { capturedTelemetry: list }
+})
+
+vi.mock('posthog-node', () => ({
+  PostHog: class {
+    optedOut = false
+    capture(msg: CapturedTelemetry) {
+      capturedTelemetry.push(msg)
+    }
+    optIn = () => Promise.resolve()
+    optOut = () => Promise.resolve()
+    on = () => () => {}
+    flush = () => Promise.resolve()
+    shutdown = () => Promise.resolve()
+  }
+}))
+
+afterEach(async () => {
+  await shutdownTelemetry()
+  capturedTelemetry.length = 0
+  vi.unstubAllEnvs()
+  vi.restoreAllMocks()
   vi.useRealTimers()
   clearHostQuitPending()
   installProviderRelayRoute(null)
@@ -32,5 +63,73 @@ describe('shared Codex server isolation and telemetry', () => {
       { sessionId: 'api-b', skillRoots: [] }
     )
     expect(servers).toHaveLength(2)
+  })
+
+  it('still reports an unexpected stop when the matching server start is sampled out', async () => {
+    for (const envVar of [
+      'DO_NOT_TRACK',
+      'ORCA_TELEMETRY_DISABLED',
+      'CI',
+      'GITHUB_ACTIONS',
+      'GITLAB_CI',
+      'CIRCLECI',
+      'TRAVIS',
+      'BUILDKITE',
+      'JENKINS_URL',
+      'TEAMCITY_VERSION'
+    ]) {
+      vi.stubEnv(envVar, '')
+    }
+    const store = new Store({
+      serializedState: JSON.stringify({
+        settings: {
+          telemetry: {
+            installId: '11111111-1111-4111-8111-111111111111',
+            optedIn: true,
+            existedBeforeTelemetryRelease: false,
+            sharingWasOff: false
+          }
+        }
+      })
+    })
+    let startClient: (() => void) | undefined
+    initTelemetry(store, (fn) => {
+      startClient = fn
+      return () => {}
+    })
+    startClient?.()
+    registerCodexServerTelemetry()
+
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    const { servers, pool } = fakeCodex()
+    await pool.open(launch('/home/sampled-out/.codex'), chat().handlers, {
+      sessionId: 'sampled-out',
+      skillRoots: []
+    })
+    servers[0]!.crash()
+
+    await vi.waitFor(() =>
+      expect(
+        capturedTelemetry.filter((entry) => entry.event === 'codex_shared_server_problem')
+      ).toHaveLength(1)
+    )
+    expect(
+      capturedTelemetry.filter((entry) => entry.event === 'codex_server_started')
+    ).toHaveLength(0)
+    expect(
+      capturedTelemetry.find((entry) => entry.event === 'codex_shared_server_problem')?.properties
+    ).toMatchObject({ reason: 'crashed', stage: 'running', mode: 'shared' })
+
+    random.mockReturnValue(0.005)
+    await pool.open(launch('/home/sampled-in/.codex'), chat().handlers, {
+      sessionId: 'sampled-in',
+      skillRoots: []
+    })
+    expect(
+      capturedTelemetry.filter((entry) => entry.event === 'codex_server_started')
+    ).toHaveLength(1)
+    expect(
+      capturedTelemetry.find((entry) => entry.event === 'codex_server_started')?.properties
+    ).toMatchObject({ mode: 'shared', relayed: false, sample_rate: 0.01 })
   })
 })

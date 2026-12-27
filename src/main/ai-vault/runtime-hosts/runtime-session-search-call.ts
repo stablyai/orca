@@ -1,5 +1,5 @@
-import type { AiVaultSearchTarget } from '../../../shared/ai-vault/search/ai-vault-search-types'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import type { AiVaultSearchTarget } from '#shared/ai-vault/search/ai-vault-search-types'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 
 /**
  * Settings polls a host's index status while it is open; a poll is no use of an idle host, so it

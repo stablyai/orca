@@ -91,6 +91,7 @@ export function cacheAiVaultSessionList(
     executionHostScope: request.executionHostScope,
     limit: request.sessionLimit,
     scopePaths: request.scopePaths,
+    scopeOnly: request.scopeOnly,
     result,
     replaceHostEntries: options.replaceHostEntries
   })
@@ -125,5 +126,10 @@ export async function refreshAiVaultSessionList(
     }
     return full
   }
-  return { ...previous.result, scannedAt: result.scannedAt, fingerprint: result.fingerprint }
+  return {
+    ...previous.result,
+    scannedAt: result.scannedAt,
+    fingerprint: result.fingerprint,
+    remoteScanIds: result.remoteScanIds
+  }
 }

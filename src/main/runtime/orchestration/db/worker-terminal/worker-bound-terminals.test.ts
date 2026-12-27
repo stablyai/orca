@@ -122,16 +122,20 @@ describe('terminals bound to a worker', () => {
         panes.delete(handle)
       },
       runtime: {
-        ...setupTerminals,
         getExistingOrchestrationDb: () => db,
         getTerminalPaneKey: (handle: string) => panes.get(handle) ?? null,
         getTerminalHandleForPaneKey: (paneKey: string) =>
           [...panes].find(([, pane]) => pane === paneKey)?.[0] ?? null,
-        closeTerminal: async (handle: string) => {
-          closed.push(handle)
-          panes.delete(handle)
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test never reads the close receipt.
-          return {} as never
+        parts: {
+          workers: setupTerminals,
+          tabClose: {
+            closeTerminal: async (handle: string) => {
+              closed.push(handle)
+              panes.delete(handle)
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test never reads the close receipt.
+              return {} as never
+            }
+          }
         }
       }
     }

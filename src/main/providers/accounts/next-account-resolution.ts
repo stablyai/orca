@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import * as order from '../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
+  defaultProviderAccountOrder,
   normalizeProviderAccountOrder,
   type OrderedAccountProvider
 } from '../../../shared/agent-accounts/provider-account-order'
@@ -133,6 +134,7 @@ export async function resolveNextHostAccount(input: {
   cooldowns: Readonly<Record<string, number>> | undefined
   launchEnv: NodeJS.ProcessEnv
   activeAccount: { id: string | null; home: string; coveredBySystemDefault?: boolean }
+  refused?: (id: string | null) => boolean
   affectedChats: readonly RecoveryHistorySubject[]
   skipHistoryCheck?: boolean
   /** Set once the caller records `renewed` when it selects; otherwise those accounts stay cooling down. */
@@ -143,7 +145,10 @@ export async function resolveNextHostAccount(input: {
   const { provider, settings, observations, cooldowns, launchEnv, activeAccount, now } = input
   const roster: readonly (ClaudeManagedAccount | CodexManagedAccount)[] =
     (provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts) ?? []
-  const ordered = normalizeProviderAccountOrder(roster, settings.providerAccountOrder?.[provider])
+  const ordered = normalizeProviderAccountOrder(
+    defaultProviderAccountOrder(roster),
+    settings.providerAccountOrder?.[provider]
+  )
   const candidates = order.accountsAfterInOrder(ordered, activeAccount.id)
   if (!candidates.length) {
     return { reason: 'no-other-account' }
@@ -276,9 +281,9 @@ export async function resolveNextHostAccount(input: {
     const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
-    if (usage === 'spent') {
+    if (usage === 'spent' || input.refused?.(login.covered ? null : account.id)) {
       skip(account, 'coolingDown')
-      coolingDown.push({ payers, reading: latest })
+      coolingDown.push({ payers, reading: usage === 'spent' ? latest : null })
       continue
     }
     if (usage === 'unknown') {

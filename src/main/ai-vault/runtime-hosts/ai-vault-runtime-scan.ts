@@ -32,6 +32,8 @@ export type RuntimeAiVaultScanner = (
   options?: RuntimeAiVaultScanOptions
 ) => Promise<AiVaultListResult>
 
+let nextRemoteScanId = 0
+
 /** Degrade host failures to issues; cancellation still propagates. */
 export async function scanRuntimeAiVaultSessions(args: {
   hostInfo: RuntimeAiVaultHostInfo
@@ -48,7 +50,7 @@ export async function scanRuntimeAiVaultSessions(args: {
     )
   }
   try {
-    return await abandonRemoteSessionScanOnCancel(
+    const result = await abandonRemoteSessionScanOnCancel(
       args.scanner(
         args.hostInfo.environmentId,
         runtimeScanArgs(args.hostInfo, args.listArgs),
@@ -57,6 +59,8 @@ export async function scanRuntimeAiVaultSessions(args: {
       ),
       signal
     )
+    // Stamp the reply after the RPC so cache hits keep their identity without changing fingerprints.
+    return { ...result, remoteScanIds: { [args.hostInfo.executionHostId]: ++nextRemoteScanId } }
   } catch (error) {
     // RPC rejections keep the message but lose Error.name, so classify on both.
     if (isAiVaultScanCancelledError(error)) {

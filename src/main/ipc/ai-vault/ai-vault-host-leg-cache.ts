@@ -150,7 +150,11 @@ function rememberFullHostLeg(
       previous.result.fingerprint === result.fingerprint
     ) {
       previous.expiresAt = Date.now() + LAST_FULL_HOST_LEGS_TTL_MS
-      return { ...previous.result, scannedAt: result.scannedAt }
+      return {
+        ...previous.result,
+        scannedAt: result.scannedAt,
+        remoteScanIds: result.remoteScanIds
+      }
     }
     return result
   }

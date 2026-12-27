@@ -111,6 +111,8 @@ async function runPass({
         String(CODEX_CONFIG_SYNC_WSL_PROTOCOL)
       ],
       timeoutMs: HELPER_TIMEOUT_MS,
+      // Every write replaces a whole file and the baseline moves last, so a pass cut short can repeat.
+      task: { name: 'codex-config-sync', succeeded: isCleanPass },
       requireRunning: forLaunch
         ? undefined
         : () => assertWslUncPathRunning('', distro, { fresh: true })
@@ -151,6 +153,15 @@ async function runPass({
       result.error === null ? undefined : new Error(result.error)
     )
   }
+}
+
+/** A stall is about the user's files; any other incomplete home could be the runtime's doing. */
+function isCleanPass(stdout: string): boolean {
+  return (
+    parseOutput(stdout)?.every(
+      (home) => home.error === null && (home.complete || home.status.state === 'stalled')
+    ) ?? false
+  )
 }
 
 // Login scripts may print before the helper, so only the last line is its result.

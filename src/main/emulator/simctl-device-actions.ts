@@ -22,6 +22,42 @@ export async function openSimulatorUrl(udid: string, link: string): Promise<void
 
 export function captureSimulatorScreenshot(udid: string): Promise<Buffer> {
   return withEmulatorCaptureFile('png', async (path) => {
-    await runSimctl(['io', udid, 'screenshot', '--type=png', path])
+    const args = ['io', udid, 'screenshot', '--type=png']
+    try {
+      await runSimctl([...args, path])
+    } catch (error) {
+      if (!(error instanceof EmulatorError) || !error.message.includes('(primary-1)')) {
+        throw error
+      }
+      const display = await duoScreenshotDisplay(udid).catch(() => undefined)
+      if (!display) {
+        throw error
+      }
+      await runSimctl([...args, `--display=${display}`, path])
+    }
   })
+}
+
+// Xcode keeps calling the cover "primary" even when unfolded. Follow SpringBoard's
+// latest panel selection, as serve-sim does when starting the live view.
+async function duoScreenshotDisplay(udid: string): Promise<string | undefined> {
+  const predicate =
+    'process == "SpringBoard" AND category == "DisplayContentMode" AND (eventMessage CONTAINS ".cover:pri" OR eventMessage CONTAINS ".inner:pri")'
+  const log = await runSimctl([
+    'spawn',
+    udid,
+    'log',
+    'show',
+    '--last',
+    'boot',
+    '--style',
+    'compact',
+    '--predicate',
+    predicate
+  ])
+  const panel = log.match(/\.(?:cover|inner):pri\b/g)?.at(-1)
+  if (panel) {
+    return panel === '.inner:pri' ? 'primary-1' : 'primary'
+  }
+  return undefined
 }

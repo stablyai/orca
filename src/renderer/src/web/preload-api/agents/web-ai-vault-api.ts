@@ -46,6 +46,8 @@ import { requireActiveEnvironment } from '../../runtime/client/web-runtime-sessi
 import { noopUnsubscribe } from '../web-storage'
 import { translate } from '@/i18n/i18n'
 
+let nextRemoteScanId = 0
+
 export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault']> {
   const search = createSessionSearchClient(
     (method, params) => callRuntimeResult(method, params),
@@ -108,15 +110,13 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
         scopePaths: args?.scopePaths,
         ...(args?.scopeOnly === true ? { scopeOnly: true } : {}),
         executionHostId
-      }).then((result) =>
+      }).then((result) => ({
+        ...result,
+        // Each call checks titles again, even when the host reuses a scan or replies unchanged.
+        remoteScanIds: { [executionHostId]: ++nextRemoteScanId },
         // Fence later host mutations on these rows to the pairing that listed them.
-        result.sessions
-          ? {
-              ...result,
-              sessions: result.sessions.map((session) => ({ ...session, hostPairingRevision }))
-            }
-          : result
-      )
+        sessions: result.sessions?.map((session) => ({ ...session, hostPairingRevision }))
+      }))
     },
     resolveSessionTitles: (args: AiVaultSessionTitlesArgs) => {
       const environment = requireActiveEnvironment()

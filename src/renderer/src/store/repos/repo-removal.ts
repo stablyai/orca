@@ -26,6 +26,7 @@ import { twinSelectionPatch } from './repo-removal-host-twin-attribution'
 import * as chatDrafts from '../slices/worktrees/teardown/removed-worktree-chat-drafts'
 import {
   flushPurgedWorkspaceEdits,
+  holdConfirmedDiscards,
   noticeRemovedUnsavedFiles
 } from '../slices/worktrees/teardown/removed-workspace-unsaved-files'
 import { worktreePurgeClosedFileIds } from '../slices/worktrees/teardown/worktree-purge-closed-files'
@@ -36,6 +37,7 @@ import {
 import { toastProjectRemovalFailure } from './repo-removal-failure-toast'
 import { replayPendingRuntimeRepoRemovalsIfReady } from './pending-runtime-repo-removal-replay'
 import { isRuntimeEnvironmentRegistered } from './runtime-environment-registration'
+import { replaceKeptWorktreeIdsOfHost } from '../slices/worktrees/listing/kept-worktree-ids-by-host'
 import { getKnownRepoWorktreeIds } from './repo-worktree-ids'
 
 /** removeProject body; createRepoSlice keeps the enclosing-removal scope eager and loads this on first use. */
@@ -47,6 +49,7 @@ export function createRemoveProjectBody(
   const actions: Pick<RepoSlice, 'removeProject'> = {
     removeProject: async (projectId, options) => {
       let hostUnreachable = false
+      const releaseDiscards = holdConfirmedDiscards(options.confirmedDiscards)
       try {
         // Why: exact host match only; the unique-candidate/focused fallbacks could pick another host's row (#13071).
         const ownerRepo = get().repos.find((repo) =>
@@ -224,7 +227,11 @@ export function createRemoveProjectBody(
               (worktree) => !worktreeBelongsToHost(worktree, ownerHostId)
             )
             if (remainingDetected.length > 0) {
-              nextDetectedWorktrees[projectId] = { ...detected, worktrees: remainingDetected }
+              nextDetectedWorktrees[projectId] = {
+                ...detected,
+                ...replaceKeptWorktreeIdsOfHost(detected, ownerHostId, null),
+                worktrees: remainingDetected
+              }
             } else {
               delete nextDetectedWorktrees[projectId]
             }
@@ -294,6 +301,8 @@ export function createRemoveProjectBody(
               void get().removeProject(projectId, { ...options, localOnly: true })
           })
         }
+      } finally {
+        releaseDiscards()
       }
     }
   }

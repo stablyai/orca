@@ -69,11 +69,13 @@ export function mergeAiVaultListResults(
   const depth = requestedAiVaultSessionDepth({ limit: rawLimit, unlimited })
   const byId = new Map<string, AiVaultSession>()
   const issues: AiVaultScanIssue[] = []
+  const remoteScanIds: AiVaultListResult['remoteScanIds'] = {}
   let hiddenRowCount = 0
   for (const result of results) {
     for (const session of result.sessions) {
       byId.set(session.id, session)
     }
+    Object.assign(remoteScanIds, result.remoteScanIds)
     issues.push(...result.issues)
     hiddenRowCount += result.hiddenRowCount ?? 0
   }
@@ -82,6 +84,7 @@ export function mergeAiVaultListResults(
       sessions: [...byId.values()].sort(
         (left, right) => sessionSortTime(right) - sessionSortTime(left)
       ),
+      ...(Object.keys(remoteScanIds).length ? { remoteScanIds } : {}),
       ...(hiddenRowCount > 0 ? { hiddenRowCount } : {}),
       issues,
       // Reuse accepted scan times so unchanged host results cannot fabricate freshness.

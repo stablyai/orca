@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import {
+  typedPathForHost,
+  typedPathForHostOrRefuse
+} from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { getCloneDestinationAutoFill } from '../create/clone-defaults'
 import { rememberCloneParentFolder } from '../create/clone-parent-memory'
@@ -12,7 +16,10 @@ import {
   resolveAddRepoRuntimeTarget,
   worktreeRefreshOptions
 } from '../host-selection/add-repo-runtime-owner'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import {
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
 import {
   useCloneFolderOverride,
   type CloneFolderOverride
@@ -62,8 +69,11 @@ export function useAddRepoCloneFlow({
   const [cloneDestination, setCloneDestination] = useState('')
   const [isCloning, setIsCloning] = useState(false)
   const [cloneError, setCloneError] = useState<string | null>(null)
+  const ownerHostId = activeRuntimeEnvironmentId?.trim()
+    ? toRuntimeExecutionHostId(activeRuntimeEnvironmentId)
+    : null
   const { cloneFolder, cloneArgs, setCloneFolderName, resetCloneFolder, checkCloneFolderTaken } =
-    useCloneFolderOverride(cloneUrl, cloneDestination)
+    useCloneFolderOverride(cloneUrl, typedPathForHost(cloneDestination.trim(), ownerHostId))
   const [cloneProgress, setCloneProgress] = useState<{
     phase: string
     percent: number
@@ -152,6 +162,9 @@ export function useAddRepoCloneFlow({
     if (!cloneArgs.url || !cloneArgs.destination || hostId === null) {
       return
     }
+    if (typedPathForHostOrRefuse(cloneArgs.destination, ownerHostId) === null) {
+      return
+    }
     const requestHostToken = hostTokenRef.current
     const gen = ++cloneGenRef.current
     const isCurrent = (): boolean =>
@@ -208,6 +221,7 @@ export function useAddRepoCloneFlow({
     cloneArgs,
     fetchWorktrees,
     hostId,
+    ownerHostId,
     onGitRepoReady
   ])
 

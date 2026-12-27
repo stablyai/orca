@@ -11,7 +11,8 @@ export function trackGuestHelperOnce(hostKey: string, event: GuestHelperEvent): 
     hostKey,
     event.phase,
     'helper' in event ? event.helper : '',
-    'runtime' in event ? event.runtime : 'reason' in event ? event.reason : ''
+    'runtime' in event ? event.runtime : 'reason' in event ? event.reason : '',
+    'ok' in event ? event.ok : ''
   ])
   if (!reported.has(key)) {
     reported.add(key)
