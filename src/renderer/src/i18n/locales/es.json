@@ -3184,9 +3184,9 @@
             "5e0d489fe1": "Entregar una tarea activa",
             "handoffSummary": "Mover la propiedad a otro agente con suficiente contexto para continuar.",
             "worktreeHandoffSummary": "Mover el trabajo a un agente que ya se está ejecutando en una rama diferente.",
-            "childSequenceSummary": "Utilice agentes secundarios uno tras otro cuando cada fase depende de la última.",
-            "childParallelSummary": "Divida las tareas de investigación o implementación que no se superponen entre los agentes secundarios.",
-            "prSplitSummary": "Dé a cada agente secundario su propio árbol de trabajo para que la implementación paralela se mantenga revisable."
+            "childSequenceSummary": "Usa subagentes uno tras otro cuando cada fase dependa de la anterior.",
+            "childParallelSummary": "Divide entre subagentes las tareas de investigación o implementación que no se superponen.",
+            "prSplitSummary": "Da a cada subagente su propio worktree para que la implementación en paralelo se pueda revisar."
           }
         }
       },
@@ -3443,7 +3443,7 @@
             "unsupportedType": "{{fileName}} no es un tipo de imagen compatible.",
             "empty": "{{fileName}} is empty.",
             "tooLarge": "{{fileName}} es mayor que {{maxSize}}.",
-            "tooMany": "Puede adjuntar hasta {{maxCount}} imágenes.",
+            "tooMany": "Puedes adjuntar hasta {{maxCount}} imágenes.",
             "dimensionsTooLarge": "{{fileName}} tiene dimensiones demasiado grandes para obtener una vista previa segura.",
             "invalidImage": "{{fileName}} no es una imagen compatible válida.",
             "additionalErrors_one": "No se pudo adjuntar {{count}} imagen adicional.",
@@ -4800,7 +4800,7 @@
         "8ff6fdc368": "Creando…",
         "919a20dd5b": "Ingresa {{value0}}",
         "56cdb413a2": "Valores separados por comas",
-        "1f0fce91e3": "Selecciona {{value0}}",
+        "1f0fce91e3": "Seleccionar {{value0}}",
         "cbcdcbe244": "Cargando campos obligatorios de Jira...",
         "34d97ca682": "¿Qué está sucediendo?",
         "f161bf9ede": "Descripción (opcional)",
@@ -5735,7 +5735,7 @@
         },
         "cleanup": {
           "WorkspaceCleanupDialog": {
-            "bbb1ab6a6f": "Selecciona {{value0}}",
+            "bbb1ab6a6f": "Seleccionar {{value0}}",
             "7eee951968": "Verificando seguridad del espacio de trabajo",
             "191f0bc98e": "Cerrar",
             "662b8ec3f8": "Falló el escaneo de limpieza del espacio de trabajo",
@@ -5875,7 +5875,7 @@
             "1e5c8b7d43": "Restaurar",
             "6a3d9f2c71": "Restaurar todo",
             "8c1a5e9f36": "La escritura en el escritorio está en pausa. La salida continúa transmitiéndose.",
-            "2f7b4d1e95": "recuperar todo",
+            "2f7b4d1e95": "Recuperar todo",
             "3a9c5f7e12": "Minimizar"
           },
           "TerminalAgentSessionForkDialog": {
@@ -8495,8 +8495,8 @@
           "7a46c228b8": "Gracias por el feedback.",
           "f2e42e1307": "Enviar",
           "69969ba364": "Envío…",
-          "imageReadFailed": "No se pudieron leer las imágenes adjuntas. Intente adjuntarlos nuevamente.",
-          "attachWhileSending": "Espere a que terminen de enviarse los comentarios actuales antes de adjuntar más imágenes.",
+          "imageReadFailed": "No se pudieron leer las imágenes adjuntas. Vuelve a adjuntarlas.",
+          "attachWhileSending": "Espera a que terminen de enviarse los comentarios actuales antes de adjuntar más imágenes.",
           "imagesNotDelivered": "Comentarios enviados, pero no se pudo confirmar la entrega de la imagen.",
           "imagesNotIncluded": "Comentarios enviados. No se pudieron subir tus capturas de pantalla y no se incluyeron.",
           "imagesRejected": "Comentarios enviados. Tus capturas de pantalla eran demasiado grandes para subirlas y no se incluyeron.",
@@ -10734,7 +10734,7 @@
           "ae79504732": "Cómo usarlo",
           "9bedd2a6e5": "Permite a los agentes transferir contexto y coordinar el trabajo a través de Orca.",
           "07641b9768": "Skill de orquestación",
-          "2aacdb0517": "Coordina agentes de programación en transferencias de trabajo, traspasos de worktrees y trabajo de agentes secundarios.",
+          "2aacdb0517": "Coordina agentes de programación en transferencias de trabajo, traspasos de worktrees y trabajo de subagentes.",
           "nestedWorkerDepthTitle": "Límite de anidamiento de trabajadores",
           "nestedWorkerDepthDescription": "Define cuántos niveles de trabajadores pueden ejecutarse. Con 1, solo el coordinador puede iniciar trabajadores.",
           "7bc082f4de": "Copiar comando de instalación",
@@ -12927,7 +12927,7 @@
               "671eb4173c": "Controla terminales y agentes desde tu teléfono.",
               "ffd52a96e4": "Móvil",
               "682293cadf": "Mostrar el botón de Orca Mobile en la parte superior de la barra lateral izquierda.",
-              "e4f4daea0e": "relé",
+              "e4f4daea0e": "Relay",
               "5d5af8e041": "iPhone",
               "74618577c7": "móvil",
               "5e5b8878bf": "teléfono",
@@ -12997,7 +12997,7 @@
         },
         "orchestration": {
           "search": {
-            "f5d39af41e": "agentes secundarios",
+            "f5d39af41e": "subagentes, agentes secundarios",
             "c766a01978": "handoff",
             "08c65b12a2": "ejemplos",
             "f278fd04db": "codex",
@@ -14207,10 +14207,10 @@
           "reconnecting": "Reconectando",
           "unavailable": "No disponible",
           "signIn": "Iniciar sesión para Relay",
-          "localDescription": "El teléfono debe estar en esta Wi‑Fi o conectado por Tailscale. No se necesita cuenta.",
+          "localDescription": "El teléfono debe estar en esta red Wi‑Fi o conectado por Tailscale. No se necesita cuenta.",
           "pathGroup": "Cómo llega el teléfono a este ordenador",
           "anywhereTitle": "Orca Relay",
-          "anywhereDescription": "El teléfono puede estar en datos móviles o cualquier Wi‑Fi. El inicio de sesión solo es necesario para Relay.",
+          "anywhereDescription": "El teléfono puede usar datos móviles o cualquier red Wi‑Fi. El inicio de sesión solo es necesario para Relay.",
           "relayUnavailable": "Orca Relay no está disponible en esta compilación. Usa LAN.",
           "signInAgain": "Iniciar sesión nuevamente",
           "localTitle": "LAN",
@@ -14843,7 +14843,7 @@
           "benefitsTitle": "Incluido con tu cuenta",
           "artifactsTitle": "Compartir artefactos",
           "artifactsDescription": "Publica archivos HTML y Markdown como enlaces que cualquiera puede abrir.",
-          "relayTitle": "Relevo de Orca",
+          "relayTitle": "Orca Relay",
           "relayDescription": "Accede a este equipo desde tu teléfono en cualquier red.",
           "skillsTitle": "Compartir habilidades",
           "skillsDescription": "Envía habilidades por enlace e instálalas en otros dispositivos.",
@@ -14851,7 +14851,7 @@
           "keywordLogout": "cerrar sesión",
           "keywordSignIn": "iniciar sesión",
           "keywordSignOut": "desconectar",
-          "keywordRelay": "relé",
+          "keywordRelay": "Relay",
           "mdmManaged": "Tu organización exige iniciar sesión en este dispositivo."
         },
         "automations": {
@@ -17399,7 +17399,7 @@
                   "640f6fdb36": "Nada por delante de {{value0}}",
                   "8deb86bbec": "base",
                   "978eba351e": "El texto de búsqueda es demasiado grande",
-                  "0bce43409f": "Utilice un filtro de archivos más corto.",
+                  "0bce43409f": "Usa un filtro de archivos más corto.",
                   "1b6caf533d": "No hay archivos coincidentes",
                   "00c07771b7": "Ningún archivo modificado coincide con \"{{value0}}\""
                 }
@@ -17959,12 +17959,12 @@
         "NotificationStep": {
           "3bede04483": "Enviar notificación de prueba",
           "dc897423e1": "Elige sonido de notificación",
-          "0fe570690c": "Elija la alerta que Orca reproduce después de que se envía una notificación de escritorio.",
+          "0fe570690c": "Elige la alerta que Orca reproduce después de que se entregue una notificación de escritorio.",
           "0af746e41f": "Elige un sonido",
           "e52aacf380": "Cargando configuración de notificaciones…",
           "3cd5374e22": "La configuración de notificaciones aún se está cargando",
           "b6a994e36e": "No se pudo reproducir el sonido de notificación",
-          "c0692baa52": "Elija un archivo personalizado",
+          "c0692baa52": "Elegir archivo personalizado",
           "ac80d97e02": "Cambiar archivo personalizado",
           "56b836215c": "Comprobando el permiso de notificaciones…",
           "fd84d3e9b8": "Las notificaciones están activadas",
@@ -17975,16 +17975,16 @@
         },
         "OnboardingFlow": {
           "1b5e182e9f": "Bienvenido a Orca",
-          "adaa0aa627": "Vaya al paso de incorporación {{value0}}: {{value1}}",
+          "adaa0aa627": "Ir al paso {{value0}} de la configuración inicial: {{value1}}",
           "a249f81538": "Orca",
-          "277ba45540": "Incorporación de Orca",
-          "97c42cda00": "Instale la CLI de GitHub para:",
+          "277ba45540": "Configuración inicial de Orca",
+          "97c42cda00": "Instala la CLI de GitHub para:",
           "ae3b00ca82": "Configurar tareas de GitHub",
           "ff92d15436": "Orca te notificará cuando los agentes terminen o necesiten ayuda.",
           "b054332836": "Configurar notificaciones",
-          "f396db9f20": "Haz que te sientas como en casa",
-          "198b148b3c": "Elija su agente predeterminado",
-          "windowsTerminalTitle": "Configura los valores predeterminados de la terminal de Windows",
+          "f396db9f20": "Personalizar Orca a tu gusto",
+          "198b148b3c": "Elegir tu agente predeterminado",
+          "windowsTerminalTitle": "Configurar los valores predeterminados de la terminal de Windows",
           "windowsTerminalSubtitle": "Elige la Shell predeterminada para los paneles nuevos y cómo se comporta el clic derecho en la terminal.",
           "stepOfTotal": "{{current}} de {{total}}"
         },
@@ -17997,7 +17997,7 @@
         },
         "OnboardingSkipConfirmationDialog": {
           "9f47f345a4": "¡No tardará mucho!",
-          "e4726b2d50": "¿Saltar la incorporación?"
+          "e4726b2d50": "¿Omitir la configuración inicial?"
         },
         "ThemeStep": {
           "a4b254779d": "Tecla de opción de macOS",
@@ -18537,7 +18537,7 @@
             "a26a68d30c": "Encabezado 2",
             "722170663a": "Encabezado 1",
             "1fb29ad710": "Encabezados",
-            "4426aab46f": "Actualice el índice de documentos una vez que aparezca el nuevo mosaico.",
+            "4426aab46f": "Actualiza el índice de la documentación cuando se incorpore el nuevo mosaico.",
             "95f0c3a46f": "Haz un smoke test del flujo de instalación en una máquina nueva.",
             "22ae7b4d9d": "Una breve nota para el equipo: reunir lo que queda antes del envío.",
             "5a55c00a81": "Plan de lanzamiento",
@@ -19309,7 +19309,7 @@
           "6e2e6c04ad": "Markdown en blanco",
           "df667919ca": "No hay plantillas que coincidan.",
           "22fd4890ad": "Buscar plantillas...",
-          "7b458e0b7f": "Elija una plantilla de Markdown.",
+          "7b458e0b7f": "Elige una plantilla de Markdown.",
           "1829437fce": "Nuevo Markdown",
           "newDocumentHeading": "Nuevo documento",
           "templatesHeading": "Plantillas"
@@ -19414,7 +19414,7 @@
         },
         "RichMarkdownErrorBoundary": {
           "aad0998127": "Reintentar",
-          "4a5de9f2f0": "Cambie al modo fuente o haga clic en Reintentar para recargar la vista enriquecida.",
+          "4a5de9f2f0": "Cambia al modo fuente o haz clic en «Reintentar» para recargar la vista enriquecida.",
           "dfdf1cacd4": "El editor Markdown enriquecido encontró un error inesperado y se restableció para que el resto de Orca siguiera respondiendo."
         },
         "RichMarkdownLinkBubble": {
@@ -19503,7 +19503,7 @@
           "30099dca46": "Carpeta",
           "c8ac7868e6": "Nombre del archivo",
           "b6ed807cc6": "Nombre",
-          "description": "Asigne un nombre a su archivo y elija una carpeta.",
+          "description": "Pon un nombre a tu archivo y elige una carpeta.",
           "674b046582": "Guardar como",
           "nameEmpty": "El nombre no puede estar vacío",
           "nameHasSeparators": "El nombre no puede contener separadores de ruta",
@@ -19547,15 +19547,15 @@
                 "572be8e524": "Imagen",
                 "ae7d0f3f37": "Insertar pantalla matemática LaTeX.",
                 "6993a38ad1": "Bloque matemático",
-                "565907cf7a": "Inserte matemáticas LaTeX en línea.",
+                "565907cf7a": "Inserta una expresión matemática en línea con LaTeX.",
                 "2bf5544faf": "Matemáticas en línea",
-                "0ed9a7b38c": "Inserta un bloque vallado de sirena.",
-                "e516d3f6e3": "Diagrama de sirena",
-                "67faab829b": "Inserte una tabla de markdowns de 3x3.",
+                "0ed9a7b38c": "Inserta un bloque delimitado de Mermaid.",
+                "e516d3f6e3": "Diagrama de Mermaid",
+                "67faab829b": "Inserta una tabla Markdown de 3x3.",
                 "19ea597868": "Mesa",
                 "fae45ef4d3": "Inserta una regla horizontal.",
                 "ae8377cf6b": "Divisor",
-                "89e327e054": "Inserte un bloque de código vallado.",
+                "89e327e054": "Inserta un bloque de código delimitado.",
                 "624b50cf25": "Bloque de código",
                 "972ef9aeea": "Crea una sección de texto plegable.",
                 "f82c78a2ee": "Alternar texto",
@@ -19567,13 +19567,13 @@
                 "56ff3237e7": "Lista de viñetas",
                 "8e00aba296": "Crea una lista ordenada.",
                 "ed4cf0ebce": "Lista numerada",
-                "6a3def14de": "Inserte una cita en bloque.",
+                "6a3def14de": "Inserta una cita en bloque.",
                 "c4c775778b": "Cita",
                 "4920740259": "Título de sección pequeña.",
                 "30566ee962": "Título 3",
                 "45cf7ceb3f": "Encabezado de sección media.",
                 "c209a116b7": "Título 2",
-                "3294a2c0cc": "Cree una sección plegable con un resumen de encabezado grande.",
+                "3294a2c0cc": "Crea una sección plegable con un encabezado grande como resumen.",
                 "41482b15ce": "Alternar título 1",
                 "570611864e": "Encabezado de sección grande.",
                 "e66e7f04c6": "Título 1",
@@ -19582,13 +19582,13 @@
                 "8440fa4acf": "Título 5",
                 "b287b93c66": "Encabezado de sección profunda.",
                 "7a2c1f9b04": "Alternar título 2",
-                "b3e5d8a1c6": "Cree una sección plegable con un resumen de encabezado mediano.",
+                "b3e5d8a1c6": "Crea una sección plegable con un encabezado mediano como resumen.",
                 "2f9d6b4e10": "Alternar título 3",
-                "8c1a3e7d52": "Cree una sección plegable con un resumen de encabezado pequeño.",
+                "8c1a3e7d52": "Crea una sección plegable con un encabezado pequeño como resumen.",
                 "5e0b9c2a71": "Alternar título 4",
-                "d4f16a8b39": "Cree una sección plegable con un resumen de encabezado anidado.",
+                "d4f16a8b39": "Crea una sección plegable con un encabezado anidado como resumen.",
                 "21d8c463e5": "Alternar título 5",
-                "dc239b41ad": "Cree una sección plegable con un resumen de encabezado profundo."
+                "dc239b41ad": "Crea una sección plegable con un encabezado de un nivel más profundo como resumen."
               }
             }
           }
@@ -19954,7 +19954,7 @@
           "de136f1199": "Error de voz: {{value0}}",
           "55127a3706": "Dictado fallido: {{value0}}",
           "bb7f599ee7": "Abrir ajustes",
-          "2d5b9fabf9": "Acceso al micrófono denegado. Conceda acceso en la configuración del sistema, luego reinicie Orca.",
+          "2d5b9fabf9": "Acceso al micrófono denegado. Concede acceso en la configuración del sistema y reinicia Orca.",
           "noModel": "No hay ningún modelo de voz seleccionado. Descarga uno en Ajustes > Chat y voz > Voz.",
           "disabled": "El dictado por voz está desactivado. Actívalo en Ajustes > Chat y voz > Voz.",
           "notReady": "El modelo de voz no está listo. Descárgalo en Ajustes > Chat y voz > Voz.",
@@ -19994,12 +19994,12 @@
       },
       "dashboard": {
         "DashboardAgentChildDisclosure": {
-          "hideChildAgents_one": "Ocultar {{count}} agente secundario",
-          "hideChildAgents_other": "Ocultar {{count}} agentes secundarios",
-          "hideChildAgents_many": "Ocultar {{count}} agentes secundarios",
-          "showChildAgents_one": "Mostrar {{count}} agente secundario",
-          "showChildAgents_other": "Mostrar {{count}} agentes secundarios",
-          "showChildAgents_many": "Mostrar {{count}} agentes secundarios"
+          "hideChildAgents_one": "Ocultar {{count}} subagente",
+          "hideChildAgents_other": "Ocultar {{count}} subagentes",
+          "hideChildAgents_many": "Ocultar {{count}} subagentes",
+          "showChildAgents_one": "Mostrar {{count}} subagente",
+          "showChildAgents_other": "Mostrar {{count}} subagentes",
+          "showChildAgents_many": "Mostrar {{count}} subagentes"
         },
         "DashboardAgentRow": {
           "912e136cd9": "Enviar",
@@ -20035,8 +20035,8 @@
             "notice": {
               "unknownError": "La solicitud del informe de fallos falló antes de devolver un motivo.",
               "ticketUploaded": "El ticket de diagnóstico {{value0}} se cargó pero no se vinculó.",
-              "uncheckDiagnostics": "Desmarque \"Adjuntar registros de diagnóstico recientes\" e inténtelo nuevamente o copie los detalles.",
-              "checkConnection": "Verifique su conexión e inténtelo nuevamente o copie los detalles.",
+              "uncheckDiagnostics": "Desmarca «Incluir registros recientes (anonimizados)» y vuelve a intentarlo, o copia los detalles.",
+              "checkConnection": "Comprueba tu conexión y vuelve a intentarlo, o copia los detalles.",
               "notSent": "No se envió el informe de fallo",
               "copyDetails": "Copy Details",
               "sentWithoutDiagnostics": "Informe de fallo enviado sin registros de diagnóstico",
@@ -20286,11 +20286,11 @@
             "4f5ffaa6a1": "Importar datos del navegador"
           },
           "BrowserMobileDriverOverlay": {
-            "a6914ee43f": "Devolver",
-            "f4ecd61552": "Esta pestaña se controla desde su teléfono. Vuelva a usarlo en el escritorio.",
+            "a6914ee43f": "Recuperar control",
+            "f4ecd61552": "Esta pestaña se controla desde tu teléfono. Recupera el control para usarla en el escritorio.",
             "d9768ec642": "La entrada del navegador está en pausa",
-            "20539eca03": "El móvil impulsa este navegador",
-            "7c31b0da94": "No se pudo recuperar esta pestaña. Revisa la sesión del teléfono e inténtalo de nuevo."
+            "20539eca03": "El teléfono controla este navegador",
+            "7c31b0da94": "No se pudo recuperar el control de esta pestaña. Revisa la sesión del teléfono e inténtalo de nuevo."
           },
           "BrowserPane": {
             "addToDictionary": "Agregar al diccionario",
@@ -20339,7 +20339,7 @@
             "efb0e8f7f3": "Copiar dirección de enlace",
             "8ce4f6b12e": "Abrir enlace en el navegador predeterminado",
             "b5b87d6cbb": "Abrir enlace en el navegador de Orca",
-            "87eb75f7d2": "Introduzca una URL http(s) o localhost válida.",
+            "87eb75f7d2": "Introduce una URL http(s) o localhost válida.",
             "27d863542c": "Anotaciones del navegador",
             "e48569ac6d": "No se pudo acceder a este sitio.",
             "bbe8f15e83": "Este panel se representa desde el servidor de ejecución activo.",
@@ -20441,7 +20441,7 @@
                       "0c7b9b2b7a": "Copiado",
                       "c937229f19": "Captura tomada",
                       "1f5cb19034": "Anotación añadida",
-                      "limitReached": "Se alcanzó el límite de {{limit}} anotaciones. Envíe, elimine o borre algunas para añadir más."
+                      "limitReached": "Se alcanzó el límite de {{limit}} anotaciones. Envía, elimina o borra algunas para añadir más."
                     }
                   }
                 }
@@ -21167,7 +21167,7 @@
           "none": "Ninguno",
           "search": "Buscar",
           "showUnreadOnly": "Mostrar solo no leídos",
-          "showChildAgents": "Mostrar agentes secundarios",
+          "showChildAgents": "Mostrar subagentes",
           "activityOptions": "Opciones de actividad",
           "interrupted": "Interrumpido",
           "state": {
@@ -21868,15 +21868,15 @@
         "3e8f5c2a91": "Descartar",
         "c5b3e8a17d": "Iniciar sesión en Orca",
         "8d2e4f7a1b": "Compartir artefactos",
-        "6e3f1a9c5b": "Relevo de Orca",
-        "4b7d2e8f1a": "Conecte Orca Mobile a esta computadora de escritorio a través de celular o cualquier Wi-Fi.",
+        "6e3f1a9c5b": "Orca Relay",
+        "4b7d2e8f1a": "Conecta Orca Mobile a este equipo mediante datos móviles o cualquier red Wi-Fi.",
         "9a4c6b2d7e": "Compartir habilidades",
         "9f2c1a4b7d": "Se cerró tu sesión",
-        "7b4d9e1f2a": "Inicia sesión de nuevo como {{value0}} para restaurar el uso compartido de artefactos, Orca Relay y el uso compartido de skills.",
-        "5a1c8d3e6f": "Inicia sesión de nuevo para restaurar el uso compartido de artefactos, Orca Relay y el uso compartido de skills.",
+        "7b4d9e1f2a": "Inicia sesión de nuevo como {{value0}} para volver a compartir artefactos, usar Orca Relay y compartir habilidades.",
+        "5a1c8d3e6f": "Inicia sesión de nuevo para volver a compartir artefactos, usar Orca Relay y compartir habilidades.",
         "1f6b2c9d4e": "Lo que recuperas",
         "2c9a5b6e8d": "Publica archivos HTML y Markdown y gestiona todos los enlaces compartidos desde Orca.",
-        "3d8e5f1b9c": "Comparte skills mediante un enlace no listado e instálalos en cualquier máquina que uses."
+        "3d8e5f1b9c": "Comparte habilidades mediante un enlace no listado e instálalas en cualquier equipo que uses."
       },
       "linear-issue-attribute-filter-coverage-notice": {
         "statusPartialTeamCoverage": "Filtrando {{value0}} de {{value1}} estados de equipo; las incidencias de los equipos restantes no se incluyen.",
@@ -22427,10 +22427,10 @@
         "historyInOtherAccount": "El historial de este chat está en otra cuenta de Claude. Vuelve a esa cuenta para continuarlo.",
         "claudeAccountFolderMissing": "Falta la carpeta de la cuenta de Claude seleccionada. Vuelve a iniciar sesión en ella o elige otra cuenta.",
         "claudeAccountSetupFailed": "No se pudo configurar la cuenta de Claude seleccionada. Vuelve a intentarlo o elige otra cuenta.",
-        "agentCommandNotRunnable": "El Comando de {{agent}} en Configuración → Agentes debe empezar con un programa que Orca pueda encontrar. No se admiten variables, tuberías ni otra sintaxis de shell; usa el ajuste Entorno para las variables. Cámbialo o restablécelo.",
-        "agentCommandFailed": "El Comando de {{agent}} en Configuración → Agentes no inició {{agent}}: {{detail}}. Cámbialo o restablécelo.",
+        "agentCommandNotRunnable": "El Comando de {{agent}} en Ajustes → Agentes debe empezar con un programa que Orca pueda encontrar. No se admiten variables, tuberías ni otra sintaxis de shell; usa el ajuste Entorno para las variables. Cámbialo o restablécelo.",
+        "agentCommandFailed": "El Comando de {{agent}} en Ajustes → Agentes no inició {{agent}}: {{detail}}. Cámbialo o restablécelo.",
         "runtimeNotInstalled": "{{agent}} no está instalado en el equipo que ejecuta este chat. Instálalo desde el chat en una versión actual de Orca.",
-        "fullAccessAsRoot": "{{agent}} no usará Acceso total mientras se ejecute como root. Elija otro permiso para {{agent}} en Configuración → Agentes para el equipo que ejecuta este chat y luego inicie un chat nuevo.",
+        "fullAccessAsRoot": "{{agent}} no usará Acceso total mientras se ejecute como root. Elige otro permiso para {{agent}} en Ajustes → Agentes para el equipo que ejecuta este chat y luego inicia un chat nuevo.",
         "botToolsNeedStatusHooks": "Los bots de {{agent}} necesitan los Hooks de estado del agente: son lo que permite que las herramientas de un bot actúen como el bot. Actívalos para {{agent}} en Ajustes → Agentes y luego inicia un chat nuevo.",
         "botToolsGatewayOutdated": "El gateway de {{agent}} todavía ejecuta una versión anterior del plugin de Orca, así que las herramientas de este bot no pueden actuar como el bot. Ejecuta `hermes gateway stop` y luego inicia un chat nuevo.",
         "launchPreparationFailed": "Orca no pudo preparar el inicio de {{agent}} en el equipo que ejecuta este chat.",
@@ -22768,7 +22768,7 @@
           "medium": "Medio",
           "xhigh": "Muy alto"
         },
-        "sessionAttachmentsFailed": "El chat {{agent}} no se pudo abrir. Utilice Reintentar en el chat y luego adjunte los archivos nuevamente.",
+        "sessionAttachmentsFailed": "No se pudo abrir el chat de {{agent}}. Usa «Reintentar» en el chat y vuelve a adjuntar los archivos.",
         "sessionAttachmentsStarting": "El chat de {{agent}} aún se está abriendo. Espera a que se abra y vuelve a adjuntar los archivos.",
         "moreControls": "Más controles de chat",
         "exitPlanMode": "Salir del modo de planificación",
@@ -26180,7 +26180,7 @@
       }
     },
     "jiraUserPicker": {
-      "select": "Seleccione {{value0}}",
+      "select": "Seleccionar {{value0}}",
       "search": "Buscar usuarios",
       "empty": "No se encontraron usuarios",
       "useKnownId": "Usar el ID de usuario conocido \"{{value0}}\""
@@ -26230,7 +26230,7 @@
     },
     "agentCombobox": {
       "clearSelection": "Borrar selección de agente",
-      "startInTerminal": "Inicie {{value0}} en una terminal"
+      "startInTerminal": "Iniciar {{value0}} en una terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
@@ -27718,7 +27718,7 @@
     "saveFailed": "No se pudo guardar el preajuste. Inténtalo de nuevo.",
     "loading": "Cargando preajustes...",
     "details": "¿Qué archivos se extraen?",
-    "pathInstructions": "Elija carpetas del repositorio o escriba cualquier ruta relativa al repositorio.",
+    "pathInstructions": "Elige carpetas del repositorio o escribe cualquier ruta relativa al repositorio.",
     "retryLoad": "Reintentar cargar los ajustes predefinidos",
     "fullCheckout": "Checkout completo",
     "checkoutPreset": "Ajuste predefinido de checkout",
@@ -27730,10 +27730,10 @@
     "noPathMatches": "No se encontraron carpetas.",
     "repositoryRoot": "Raíz del repositorio",
     "loadingPaths": "Leyendo carpetas…",
-    "pathsUnavailable": "No se pudo leer esta carpeta. En su lugar, escriba la ruta.",
+    "pathsUnavailable": "No se pudo leer esta carpeta. Escribe la ruta en su lugar.",
     "pathAdded": "Agregada",
     "openFolder": "Abrir {{name}}",
-    "findOrTypePath": "Busque una carpeta o escriba cualquier ruta...",
+    "findOrTypePath": "Busca una carpeta o escribe cualquier ruta…",
     "noDirectories": "Aún no se han agregado carpetas.",
     "removePath": "Quitar {{name}}",
     "addTypedPathCode": "Agregar <path/>",
@@ -28495,8 +28495,8 @@
         "needsAttention_many": "Todos los {{count}} agentes requieren atención"
       },
       "idleChildCount": "Inactivos: {{count}}",
-      "hideIdleChildren": "Ocultar agentes hijos inactivos ({{count}})",
-      "showIdleChildren": "Mostrar agentes hijos inactivos ({{count}})"
+      "hideIdleChildren": "Ocultar subagentes inactivos ({{count}})",
+      "showIdleChildren": "Mostrar subagentes inactivos ({{count}})"
     },
     "cardProperties": {
       "agentModel": "Modelo del agente",
@@ -28924,7 +28924,7 @@
     },
     "claudeDiffPanelNotice": {
       "gotIt": "Entendido",
-      "body": "Para ocultarlo, escriba /diff en Claude Code. Claude recuerda esa elección para sesiones posteriores.",
+      "body": "Para ocultarlo, escribe /diff en Claude Code. Claude recuerda esa elección para sesiones posteriores.",
       "title": "Claude Code puede abrir su propio panel de diferencias al lado del chat en terminales anchas. Ese panel es de Claude, no de Orca."
     },
     "recentImages": {
