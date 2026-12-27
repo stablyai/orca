@@ -40,6 +40,9 @@
     "refreshingDetails": "체크 세부 정보 새로고침 중…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "메모를 보냈지만 전송 상태를 저장할 수 없습니다.",
+    "keepSentReviewNotesDescription": "전송 후 Markdown 및 변경 사항 메모를 유지합니다. 전송한 메모를 수정하면 다음 전송에 포함됩니다.",
+    "keepSentReviewNotes": "전송한 검토 메모 유지",
     "pages": {
       "groups": {
         "agents": "에이전트",

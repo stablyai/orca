@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { createStore, host, note, OWNER, shown, WT } from './diff-comment-host.test-fixture'
 
 type ToastOptions = { action?: { label: string; onClick: () => void } }
@@ -13,6 +14,32 @@ describe('removing delivered review notes', () => {
     vi.clearAllMocks()
     host.ignoresCleanup = false
     host.gate = null
+  })
+
+  it('keeps delivered notes on the host without marking edits made during the send', async () => {
+    const first = note('a')
+    const second = note('b')
+    const store = createStore([first, second])
+    store.setState({ settings: { ...getDefaultSettings('/work'), keepSentReviewNotes: true } })
+    await store.getState().updateDiffComment(OWNER, 'b', 'Revised before delivery')
+    expect(await store.getState().clearDeliveredDiffComments(OWNER, [first, second])).toBe(true)
+    expect(host.notes).toMatchObject([
+      { id: 'a', body: 'Sample note a', sentAt: expect.any(Number) },
+      { id: 'b', body: 'Revised before delivery' }
+    ])
+    expect(host.notes[1].sentAt).toBeUndefined()
+    await store.getState().updateDiffComment(OWNER, 'a', 'Revised after delivery')
+    expect(host.notes[0].sentAt).toBeUndefined()
+  })
+
+  it('does not replace a newer host revision when saving a sent mark', async () => {
+    const submitted = note('a')
+    const store = createStore([submitted])
+    store.setState({ settings: { ...getDefaultSettings('/work'), keepSentReviewNotes: true } })
+    host.notes = [note('a', 'Revised in a second window')]
+    await store.getState().clearDeliveredDiffComments(OWNER, [submitted])
+    expect(host.notes[0].body).toBe('Revised in a second window')
+    expect(host.notes[0].sentAt).toBeUndefined()
   })
 
   it('leaves a note edited after delivery sendable when removal fails', async () => {

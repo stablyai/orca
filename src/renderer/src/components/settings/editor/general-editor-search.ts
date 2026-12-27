@@ -12,6 +12,20 @@ import { getEditorKeybindingsSearchEntry } from './EditorKeybindingsSetting'
 import { getJsonSchemasSearchEntry } from './EditorJsonSchemasSetting'
 import { getDiffEncodingSearchEntries } from './DiffFileEncodingSettings'
 
+export const getKeepSentReviewNotesEntry = createLocalizedCatalog(() => ({
+  title: translate('settings.keepSentReviewNotes', 'Keep sent review notes'),
+  description: translate(
+    'settings.keepSentReviewNotesDescription',
+    'Keep Markdown and diff notes after sending. Edit a sent note to include it in the next batch.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.general.search.4dd5684836', 'review'],
+    ['auto.components.settings.general.search.1ff67ba40c', 'notes'],
+    ['auto.components.settings.general.search.22572e99c1', 'annotations'],
+    ['auto.components.settings.general.search.baa263d6d8', 'agents']
+  ])
+}))
+
 export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
   generalSetting(GENERAL_SETTING_ANCHORS.formatOnSave, getFormatOnSaveSearchEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.finalNewline, getInsertFinalNewlineSearchEntry()),
@@ -176,6 +190,7 @@ export const getGeneralEditorSearchDescriptors = createLocalizedCatalog(() => [
       ['auto.components.settings.general.search.d755962089', 'red underline']
     ])
   }),
+  generalSetting(GENERAL_SETTING_ANCHORS.keepSentReviewNotes, getKeepSentReviewNotesEntry()),
   generalSetting(GENERAL_SETTING_ANCHORS.reviewNotes, {
     title: translate('auto.components.settings.general.search.728a309ce1', 'Markdown review notes'),
     description: translate(

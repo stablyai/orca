@@ -40,6 +40,9 @@
     "refreshingDetails": "チェックの詳細を更新中…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "メモを送信しましたが、送信状態を保存できませんでした。",
+    "keepSentReviewNotesDescription": "送信後も Markdown と差分のメモを残します。送信済みのメモを編集すると次回の送信に含まれます。",
+    "keepSentReviewNotes": "送信済みのレビューコメントを保持",
     "sidebarSections": {
       "title": "サイドバーのセクション",
       "hide": "このセクションを非表示",

@@ -40,6 +40,9 @@
     "refreshingDetails": "Actualizando los detalles de la comprobación…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "Se enviaron las notas, pero no se pudo guardar el estado del envío.",
+    "keepSentReviewNotesDescription": "Conserva las notas de Markdown y diferencias tras enviarlas. Edita una nota enviada para incluirla en el próximo envío.",
+    "keepSentReviewNotes": "Conservar las notas de revisión enviadas",
     "sidebarSections": {
       "title": "Secciones de la barra lateral",
       "hide": "Ocultar esta sección",

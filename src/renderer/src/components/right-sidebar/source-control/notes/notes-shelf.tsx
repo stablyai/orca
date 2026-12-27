@@ -142,6 +142,7 @@ export function SourceControlNotesShelf({
       </div>
       {diffCommentsExpanded && (
         <DiffCommentsInlineList
+          key={activeWorktreeId}
           comments={diffCommentsForActive}
           worktreeId={activeWorktreeId}
           onDelete={(id) => void (owner && deleteDiffComment(owner, id))}

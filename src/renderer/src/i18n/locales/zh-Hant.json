@@ -1160,6 +1160,9 @@
     "refreshingDetails": "正在重新整理檢查詳情…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "筆記已傳送，但無法儲存傳送狀態。",
+    "keepSentReviewNotesDescription": "傳送後保留 Markdown 和差異檢視中的筆記。編輯已傳送的筆記後，下次會再次傳送。",
+    "keepSentReviewNotes": "保留已傳送的審閱筆記",
     "sidebarSections": {
       "title": "側邊欄區塊",
       "hide": "隱藏此區塊",

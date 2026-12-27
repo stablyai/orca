@@ -36,7 +36,8 @@ export type DiffCommentsSlice = {
   updateDiffComment: (owner: DiffCommentOwner, commentId: string, body: string) => Promise<boolean>
   clearDeliveredDiffComments: (
     owner: DiffCommentOwner,
-    comments: readonly DiffCommentDeliverySnapshot[]
+    comments: readonly DiffCommentDeliverySnapshot[],
+    action?: 'remove'
   ) => Promise<boolean>
   markDiffCommentsSent: (
     owner: DiffCommentOwner,
@@ -181,19 +182,37 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
     }
   },
 
-  clearDeliveredDiffComments: async (owner, comments) => {
+  clearDeliveredDiffComments: async (owner, comments, action) => {
     const shown = readOwnedDiffComments(get(), owner)
     if (!shown) {
       reportLostDiffCommentOwner('clear')
       return false
     }
+    // The explicit Remove action on a failed cleanup must still work after a preference change.
+    const retain = action !== 'remove' && get().settings?.keepSentReviewNotes === true
     // Why: some launch paths report one success twice; only unchanged notes not already being removed need the host.
     const pending = filterRevisionsStillListed(
       comments.filter((snapshot) => !cleanupsInFlight.has(diffCommentSendKey(owner, snapshot))),
-      shown
+      retain ? shown.filter((note) => !note.sentAt) : shown
     )
     if (pending.length === 0) {
       return true
+    }
+    if (retain) {
+      // Match the submitted revision above and mark it before yielding. A newer edit stays sendable.
+      const saved = await get().markDiffCommentsSent(
+        owner,
+        pending.map((note) => note.id)
+      )
+      if (!saved) {
+        toast.error(
+          translate(
+            'settings.sentReviewNotesSaveError',
+            'Notes sent, but the sent status could not be saved.'
+          )
+        )
+      }
+      return saved
     }
     const keys = pending.map((note) => diffCommentSendKey(owner, note))
     for (const key of keys) {
@@ -209,7 +228,9 @@ export const createDiffCommentsSlice: StateCreator<AppState, [], [], DiffComment
         // Why: the recipient already has these notes. Mark them sent before the hold releases so they never
         // return to Send; an edit clears the mark, and Remove asks the host again.
         markDeliveredDiffCommentsSent(set, get, owner, pending)
-        showSentNotesStillListedToast(() => void get().clearDeliveredDiffComments(owner, pending))
+        showSentNotesStillListedToast(
+          () => void get().clearDeliveredDiffComments(owner, pending, 'remove')
+        )
         return false
       }
     )

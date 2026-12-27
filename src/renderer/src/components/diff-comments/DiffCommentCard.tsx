@@ -351,7 +351,9 @@ export function DiffCommentCard({
             </div>
           </div>
         ) : (
-          <div className="orca-diff-comment-body">{body}</div>
+          <div className="orca-diff-comment-body">
+            {sentAt ? <span className="text-muted-foreground">{body}</span> : body}
+          </div>
         )}
       </div>
     </div>

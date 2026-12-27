@@ -697,6 +697,9 @@
     "refreshingDetails": "Actualisation des détails de la vérification…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "Notes envoyées, mais impossible d’enregistrer le statut d’envoi.",
+    "keepSentReviewNotesDescription": "Conserver les notes Markdown et de comparaison après envoi. Modifiez une note envoyée pour la renvoyer avec les suivantes.",
+    "keepSentReviewNotes": "Conserver les notes de révision envoyées",
     "sidebarSections": {
       "title": "Sections de la barre latérale",
       "hide": "Masquer cette section",

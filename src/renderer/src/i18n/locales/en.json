@@ -1174,6 +1174,9 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
+    "sentReviewNotesSaveError": "Notes sent, but the sent status could not be saved.",
+    "keepSentReviewNotesDescription": "Keep Markdown and diff notes after sending. Edit a sent note to include it in the next batch.",
+    "keepSentReviewNotes": "Keep sent review notes",
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",

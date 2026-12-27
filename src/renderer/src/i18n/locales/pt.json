@@ -2177,6 +2177,9 @@
     }
   },
   "settings": {
+    "sentReviewNotesSaveError": "Notas enviadas, mas não foi possível salvar o status do envio.",
+    "keepSentReviewNotesDescription": "Mantém as notas de Markdown e de diferenças após o envio. Edite uma nota enviada para incluí-la no próximo envio.",
+    "keepSentReviewNotes": "Manter notas de revisão enviadas",
     "pages": {
       "groups": {
         "agents": "Agentes",

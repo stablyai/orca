@@ -98,6 +98,14 @@ export function mergeDiffCommentMutation(
     if (!after) {
       return []
     }
+    // Saving a delivery receipt must never replace an edit that arrived from a different window.
+    if (after.sentAt && !before.sentAt && matchesDeliveredDiffComment(before, after)) {
+      return [
+        !comment.sentAt && matchesDeliveredDiffComment(comment, before)
+          ? { ...comment, sentAt: after.sentAt }
+          : comment
+      ]
+    }
     return [JSON.stringify(before) === JSON.stringify(after) ? comment : after]
   })
   const currentIds = new Set(current.map((comment) => comment.id))
