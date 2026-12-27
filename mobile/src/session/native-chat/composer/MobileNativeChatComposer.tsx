@@ -56,6 +56,26 @@ export type MobileNativeChatSendProps = Pick<Props, 'onSend' | 'sendFollowUp'>
 
 const FOLDED_MODE_ROW = { display: 'none' } as const
 
+/** The mode row reads a staged agent's models as it mounts. Once opened for that pick, folding hides the row, so
+ *  opening it again reads nothing; a new agent, model, chat or connection drops it until the next open. */
+function useShowsModeRow(
+  collapsed: boolean,
+  surfaceId: string,
+  sessionOptions: Props['sessionOptions']
+): boolean {
+  const staged = sessionOptions?.harnessSwitchContext?.connected
+    ? sessionOptions.harnessSwitch?.pendingSwitch
+    : null
+  const stagedRow = staged ? `${surfaceId}\n${staged.agent}\n${staged.model ?? ''}` : null
+  const [openedRow, setOpenedRow] = useState<string | null>(null)
+  const shows = !collapsed || (stagedRow !== null && stagedRow === openedRow)
+  const nextRow = shows ? stagedRow : null
+  if (openedRow !== nextRow) {
+    setOpenedRow(nextRow)
+  }
+  return shows
+}
+
 export function MobileNativeChatComposer({
   roomReplies,
   inputRef,
@@ -262,18 +282,7 @@ export function MobileNativeChatComposer({
   // Idle and empty, the composer is one pill; focus, a draft, an attachment, or an open picker keeps it whole.
   const collapsed = composerIdle && !focused && !dictationFailed && pickerState[0] == null
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
-  // The mode row reads a staged agent's models as it mounts. Once opened for that agent, folding hides the row, so
-  // opening it again reads nothing; a new agent, chat or connection drops it until the next open.
-  const stagedAgent = sessionOptions?.harnessSwitchContext?.connected
-    ? sessionOptions.harnessSwitch?.pendingSwitch?.agent
-    : undefined
-  const stagedRow = stagedAgent ? `${sendSurfaceId}\n${stagedAgent}` : null
-  const [openedStagedRow, setOpenedStagedRow] = useState<string | null>(null)
-  const showsModeRow = !collapsed || (stagedRow !== null && stagedRow === openedStagedRow)
-  const nextStagedRow = showsModeRow ? stagedRow : null
-  if (openedStagedRow !== nextStagedRow) {
-    setOpenedStagedRow(nextStagedRow)
-  }
+  const showsModeRow = useShowsModeRow(collapsed, sendSurfaceId, sessionOptions)
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
