@@ -74,9 +74,6 @@ export class DaemonPtyPendingSpawns {
     if (!matchingExit) {
       return null
     }
-    if (result.incarnationId) {
-      this.parts.sessions.incarnations.set(sessionId, result.incarnationId)
-    }
     // An exit whose host is still being asked clears its session once that is known.
     if (this.parts.sessions.undecidedExits.get(sessionId) !== matchingExit) {
       this.parts.exits.clearExitedSessionState(sessionId, matchingExit.code, result.incarnationId, {

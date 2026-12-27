@@ -121,6 +121,10 @@ export class DaemonPtySpawnResult {
     let providerWslDistro = result.wslDistro
     const publishSpawnReply = (): PtySpawnResult | null => {
       sessions.inventory.spawned(sessionId, result.incarnationId, result.wslDistro)
+      // Only here, as the reply lands: a later exit check may find the terminal already restarted.
+      if (result.incarnationId) {
+        sessions.incarnations.set(sessionId, result.incarnationId)
+      }
       const exited = pendingSpawns.resultForExitBeforeSpawnReply(sessionId, result, operation)
       if (exited) {
         return exited

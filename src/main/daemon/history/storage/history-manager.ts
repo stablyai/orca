@@ -287,6 +287,11 @@ export class HistoryManager {
     return this.writers.has(sessionId)
   }
 
+  /** Compared by identity only: each opening of a session's history has its own. */
+  currentWriter(sessionId: string): object | undefined {
+    return this.writers.get(sessionId)
+  }
+
   hasHistory(sessionId: string): boolean {
     return existsSync(join(this.sessionDir(sessionId), 'meta.json'))
   }

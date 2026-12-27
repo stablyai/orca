@@ -18,7 +18,7 @@ type CheckpointPersistenceParts = {
   historyManager: HistoryManager | null
   historyReader: HistoryReader | null
   needs: CheckpointNeeds
-  sessions: Pick<DaemonPtySessions, 'wslDistros'>
+  sessions: Pick<DaemonPtySessions, 'incarnations' | 'wslDistros'>
   markSessionDirty: (sessionId: string) => void
 }
 
@@ -63,6 +63,7 @@ export class DaemonPtyCheckpointPersistence {
       this.parts.needs.continuity.delete(sessionId)
       return 'done'
     }
+    const isReplaced = this.watchForReplacement(sessionId)
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',
       {
@@ -71,6 +72,10 @@ export class DaemonPtyCheckpointPersistence {
     )
     if (!take) {
       return 'done'
+    }
+    if (isReplaced()) {
+      this.dropReplacedSave(sessionId)
+      return 'deferred'
     }
     if (take.overflowed) {
       // Dropped records leave a log gap; re-anchor with a full snapshot.
@@ -117,7 +122,7 @@ export class DaemonPtyCheckpointPersistence {
     }
     if (!this.parts.sessions.wslDistros.has(sessionId)) {
       const probedCwd = await readDaemonLiveSleepCwd(this.parts.client, sessionId)
-      if (probedCwd) {
+      if (probedCwd && !isReplaced()) {
         await this.parts.historyManager.recordProbedCwd(sessionId, probedCwd)
       }
     }
@@ -180,6 +185,31 @@ export class DaemonPtyCheckpointPersistence {
     this.parts.needs.live.add(sessionId)
   }
 
+  /** Answers later whether another process has since taken over the session's history. */
+  private watchForReplacement(sessionId: string): () => boolean {
+    const { historyManager, sessions } = this.parts
+    const writer = historyManager?.currentWriter(sessionId)
+    const incarnationId = sessions.incarnations.get(sessionId)
+    return () => {
+      const currentWriter = historyManager?.currentWriter(sessionId)
+      if (!currentWriter) {
+        return false
+      }
+      if (incarnationId) {
+        const currentIncarnationId = sessions.incarnations.get(sessionId)
+        return currentIncarnationId !== undefined && currentIncarnationId !== incarnationId
+      }
+      // Daemons before v26 name no process; an adopted session may not be named yet either.
+      return writer !== undefined && writer !== currentWriter
+    }
+  }
+
+  // The successor may have been the one drained, so it owes a full save; its other needs stand.
+  private dropReplacedSave(sessionId: string): void {
+    this.parts.needs.full.add(sessionId)
+    this.parts.markSessionDirty(sessionId)
+  }
+
   async takeSnapshotAndCheckpoint(
     sessionId: string,
     opts: {
@@ -189,6 +219,7 @@ export class DaemonPtyCheckpointPersistence {
       keepLogUnlessDurable?: boolean
     }
   ): Promise<SnapshotCheckpointResult> {
+    const isReplaced = this.watchForReplacement(sessionId)
     const take = await this.parts.client.request<TakePendingOutputResult | null>(
       'takePendingOutput',
       {
@@ -210,7 +241,12 @@ export class DaemonPtyCheckpointPersistence {
                 : {})
             })
       // Every failed rebuild returns the live snapshot itself.
-      if (opts.keepLogUnlessDurable && !take.overflowed && durable === take.snapshot) {
+      if (
+        opts.keepLogUnlessDurable &&
+        !take.overflowed &&
+        durable === take.snapshot &&
+        !isReplaced()
+      ) {
         return await this.keepHistoryLog(sessionId, { ...take, snapshot: take.snapshot })
       }
       const probedCwd =
@@ -219,6 +255,10 @@ export class DaemonPtyCheckpointPersistence {
           ? await readDaemonLiveSleepCwd(this.parts.client, sessionId)
           : null)
       const snapshot = probedCwd ? { ...durable, cwd: probedCwd } : durable
+      if (isReplaced()) {
+        this.dropReplacedSave(sessionId)
+        return { checkpoint: 'retryable', snapshot: take.snapshot }
+      }
       const checkpoint = await this.parts.historyManager.checkpoint(sessionId, snapshot, {
         pendingOutputSeq: take.seq
       })
