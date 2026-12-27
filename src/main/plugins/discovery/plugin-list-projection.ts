@@ -32,7 +32,7 @@ import {
   customEditorContentKind,
   customEditorFrame
 } from '../../../shared/plugins/contributions/plugin-custom-editor-contribution'
-import { projectPluginPage } from '../../../shared/plugins/pages/plugin-pages'
+import { projectPluginPage } from '#shared/plugins/pages/plugin-pages'
 import { pluginExecutionProfile } from '../../../shared/plugins/contributions/plugin-execution-profile'
 import { isRequiredTeamPluginInstall } from '../installation/plugin-team-install-policy'
 import { installedPluginReleasePolicyError } from '../activation/plugin-activation-policy'

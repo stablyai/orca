@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
+import { isPluginPanelTabKey } from '#shared/plugins/frames/plugin-tab-key'
 
 const STORAGE_KEY = 'orca.openPluginPage'
 const KEEPS_LIST_KEY = 'orca.openPluginPage.keepsWorkspaceList'

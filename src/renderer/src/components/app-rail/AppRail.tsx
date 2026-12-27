@@ -43,7 +43,7 @@ import { AppRailCustomizeMenu, type AppRailCustomizeRow } from './AppRailCustomi
 import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { railItemOwningFocus } from './app-rail-focus-ownership'
 import { useWorkspaceListRegionPresent } from './workspace-list-region-presence'
-import { usePluginRail, usePluginRailFocusOwner } from '../plugins/rail-pages/PluginRailPages'
+import { usePluginRail, usePluginRailFocusOwner } from './PluginRailPages'
 import {
   APP_RAIL_DESTINATION_IDS,
   activateRailDestination,

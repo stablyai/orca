@@ -1,4 +1,4 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import {
   isLivePlugin,
   type PluginPanelsFetchStatus

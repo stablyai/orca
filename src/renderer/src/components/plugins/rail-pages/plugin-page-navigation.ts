@@ -1,4 +1,4 @@
-import { navigateFromRail } from '@/components/app-rail/app-rail-navigation'
+import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
@@ -10,7 +10,10 @@ export function openPluginPage(tabKey: string): void {
     routeAppViewToMainWindow({ view: 'plugins', pluginPage: tabKey })
     return
   }
-  navigateFromRail(() => showPluginPage(tabKey))
+  void leaveSettingsThen(
+    () => useAppStore.getState().activeView === 'settings',
+    () => showPluginPage(tabKey)
+  )
 }
 
 /** Shows the page at once, leaving Settings as `orca plugin open` does for a panel. */

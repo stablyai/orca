@@ -8,8 +8,8 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { setPluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { PluginHostListEntry } from '../../../../shared/plugins/plugin-list-entry'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type * as AppRailMoreMenu from './AppRailMoreMenu'
 
 const rail = vi.hoisted(() => ({ capacity: Number.POSITIVE_INFINITY }))

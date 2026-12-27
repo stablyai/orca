@@ -3,7 +3,7 @@ import {
   type PluginViewCapture,
   type PluginViewReply,
   type PluginViewRequest
-} from '../../../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/view/plugin-view-protocol'
 import { useAppStore } from '@/store/index'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { usePluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'

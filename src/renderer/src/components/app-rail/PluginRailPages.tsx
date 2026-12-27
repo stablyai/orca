@@ -1,29 +1,15 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
-import { railItemOwningFocus } from '@/components/app-rail/app-rail-focus-ownership'
+import { openPluginPage } from '@/components/plugins/rail-pages/plugin-page-navigation'
 import {
-  APP_RAIL_ICON_SIZE,
-  AppRailButton,
-  RailItem,
-  type AppRailItemId
-} from '@/components/app-rail/AppRailButton'
-import type { AppRailMoreDestination } from '@/components/app-rail/AppRailMoreMenuContent'
-import { partitionAppRail, type AppRailPartition } from '@/components/app-rail/app-rail-overflow'
-import {
-  pluginPanelAccessibleTitle,
-  resolvePluginPanelIcon
-} from '@/components/right-sidebar/plugin-panels/plugin-panel-activity-items'
-import {
-  collectActivePluginPanels,
-  usePluginPanels,
-  usePluginPanelsStore,
-  type ActivePluginPanel
-} from '@/store/plugins/catalog/plugin-contribution-catalog'
-import { usePluginPageRoute } from '@/store/plugins/navigation/plugin-page-route'
-import { useAppStore } from '@/store/index'
-import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
-import { useTranslate } from '@/i18n/use-translate'
-import { isOrcaRailName } from './orca-rail-names'
-import { openPluginPage } from './plugin-page-navigation'
+  readPluginRailPagesKey,
+  usePluginRailPages
+} from '@/components/plugins/rail-pages/use-plugin-rail-pages'
+import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { railItemOwningFocus } from './app-rail-focus-ownership'
+import { partitionAppRail, type AppRailPartition } from './app-rail-overflow'
+import { APP_RAIL_ICON_SIZE, AppRailButton, RailItem, type AppRailItemId } from './AppRailButton'
+import type { AppRailMoreDestination } from './AppRailMoreMenuContent'
 
 type PluginRail<Id> = {
   /** Orca's own current page; null while the Plugins view shows a plugin's page instead. */
@@ -51,12 +37,6 @@ type PluginRail<Id> = {
 const pagesShown = (partition: AppRailPartition, builtIns: readonly unknown[]): number =>
   Math.max(0, partition.shownDestinations - builtIns.length)
 
-const pluginPagesKey = (panels: readonly ActivePluginPanel[]): string =>
-  panels
-    .filter((panel) => panel.page)
-    .map((panel) => panel.tabKey)
-    .join()
-
 /** The rail item that had focus before a change was drawn. Noted here when the plugin pages change:
  *  turning a plugin off can remove its focused button, or the last reason for More. */
 export function usePluginRailFocusOwner(
@@ -64,13 +44,9 @@ export function usePluginRailFocusOwner(
 ): React.RefObject<AppRailItemId | null> {
   const ownerRef = useRef<AppRailItemId | null>(null)
   useLayoutEffect(() => {
-    const read = (): string =>
-      useAppStore.getState().settings?.pluginSystemEnabled === true
-        ? pluginPagesKey(collectActivePluginPanels(usePluginPanelsStore.getState().plugins))
-        : ''
-    let key = read()
+    let key = readPluginRailPagesKey()
     const sample = (): void => {
-      const next = read()
+      const next = readPluginRailPagesKey()
       if (next !== key && toolbarRef.current) {
         ownerRef.current = railItemOwningFocus(toolbarRef.current) ?? ownerRef.current
       }
@@ -88,30 +64,10 @@ export function usePluginRailFocusOwner(
 
 /** The enabled plugins' pages for the app rail, in install order below Orca's own. */
 export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
-  const t = useTranslate()
-  const pluginSystemEnabled = useAppStoreKey(
-    'settings',
-    (settings) => settings?.pluginSystemEnabled === true
-  )
-  const panels = usePluginPanels()
-  const route = usePluginPageRoute((state) => state.tabKey)
-  const shown = useAppStoreKey('activeView', (view) => view === 'plugins') ? route : null
+  const { pages, key, pageShown } = usePluginRailPages()
   const rail = useMemo(() => {
-    const pages = (pluginSystemEnabled ? panels : [])
-      .filter((panel) => panel.page)
-      .map((panel) => {
-        const name = panel.pluginName.trim() || panel.pluginKey
-        const label = pluginPanelAccessibleTitle(name, panel.title)
-        return {
-          tabKey: panel.tabKey,
-          // As in the sidebar, a plugin's entry never reads as one of Orca's own.
-          label: isOrcaRailName(label, t) ? `${label} (${panel.pluginKey})` : label,
-          Icon: resolvePluginPanelIcon(panel.icon, panel.iconPath),
-          current: panel.tabKey === shown
-        }
-      })
     return {
-      key: pluginSystemEnabled ? pluginPagesKey(panels) : '',
+      key,
       partition: (builtIns: readonly unknown[], capacity: number) =>
         partitionAppRail(builtIns.length + pages.length, Math.max(0, capacity)),
       items: <Item,>(partition: AppRailPartition, builtIns: readonly Item[]) => [
@@ -148,6 +104,6 @@ export function usePluginRail<Id>(builtIn: Id | null): PluginRail<Id> {
           onSelect: () => openPluginPage(tabKey)
         }))
     }
-  }, [panels, pluginSystemEnabled, shown, t])
-  return { ...rail, currentDestination: shown === null ? builtIn : null }
+  }, [key, pages])
+  return { ...rail, currentDestination: pageShown ? null : builtIn }
 }

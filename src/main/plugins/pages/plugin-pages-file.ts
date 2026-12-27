@@ -1,13 +1,13 @@
 import { readdir } from 'node:fs/promises'
-import { isFileMissing } from '../../../shared/errors/errno-code'
-import { errorMessage } from '../../../shared/errors/error-message'
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '../../../shared/plugins/frames/plugin-frame-entry-limits'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { PLUGIN_PANEL_ENTRY_MAX_BYTES } from '#shared/plugins/frames/plugin-frame-entry-limits'
 import {
   mergePluginPages,
   PLUGIN_PAGES_FILENAME,
   PLUGIN_PAGES_MAX_BYTES
-} from '../../../shared/plugins/pages/plugin-pages'
+} from '#shared/plugins/pages/plugin-pages'
 import {
   readContainedPluginArtifactText,
   resolveContainedPluginArtifact
