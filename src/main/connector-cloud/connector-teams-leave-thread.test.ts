@@ -6,10 +6,11 @@ import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { leaveEligibleBatch } from '../external-conversations/external-conversation-leave-eligibility'
 import { leaveLines } from '../external-conversations/external-conversation-leave-lines'
-import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
-import { findLink, writeLink } from '../external-conversations/external-conversation-links'
+import {
+  readThreadMute,
+  writeChatLink
+} from '../external-conversations/external-conversation-link-writes'
 import type { ConversationKey } from '../external-conversations/external-conversation-types'
-import { SlackMirror } from '../external-conversations/slack-mirror'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../runtime/rpc/methods/connectors/connector-leave-thread'
 import { handleThreadMute } from './connector-thread-mute'
@@ -87,24 +88,13 @@ async function chat(
   })
   const workspace = { worktreeId: folderWorkspaceKey(folder.id), sshHostId: null }
   const bot = { kind: 'bot' as const, botId: 'bot1' }
-  writeLink(store, workspace, {
-    ...KEY,
+  const written = {
+    worktreeId: workspace.worktreeId,
     sessionId: 'sess-1',
     agent: 'claude',
-    paneKey: 'pane-1',
-    bot,
-    createdAt: 1
-  })
-  if (asker) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recording who began a chat reads only these.
-    const mirror = new SlackMirror({
-      store,
-      cloud: () => null,
-      botSetting: () => undefined,
-      signal: new AbortController().signal
-    } as unknown as ConstructorParameters<typeof SlackMirror>[0])
-    mirror.opened(findLink(store, KEY), asker, true)
-  }
+    bot
+  } as const
+  writeChatLink(store, KEY, written, 'hello', asker?.place)
   await store.flushPendingOrThrowAsync()
   const said = { kind: 'message', role: 'user', text: 'please stop following' }
   const messages = {
@@ -161,7 +151,7 @@ async function chat(
         orchestrationCaller: { sessionId: 'sess-1' }
       } as unknown as Parameters<typeof CONNECTOR_LEAVE_THREAD_METHOD.handler>[1]
     )
-  return { store, leave, cloud }
+  return { store, leave, cloud, written }
 }
 
 /** What the mute makes of a message there; null when it goes on to the assistant. */
@@ -224,6 +214,17 @@ it.each(WAYS)('leaves a channel’s thread when asked by way of %s', async (via)
   const { store, leave } = await chat(askedIn('public_channel'), ['teams'], via)
   await expect(leave()).resolves.toEqual({ ok: true })
   expect(readThreadMute(store, KEY)).toMatchObject({ muted: true })
+})
+
+it('learns from the first person who writes there that a chat it had is in a channel', async () => {
+  const { store, leave, written } = await chat(null, ['teams'], 'orca')
+  writeChatLink(store, KEY, written, 'hi', askedIn('group_message').place)
+  await expect(leave()).rejects.toMatchObject({ code: 'not_a_thread' })
+  writeChatLink(store, KEY, written, 'hi', askedIn('channel').place)
+  // Moved to another chat by a run nobody wrote.
+  writeChatLink(store, KEY, { ...written, sessionId: 'sess-2' })
+  expect(readThreadMute(store, KEY)).toMatchObject({ teamsChannel: true })
+  await expect(leave()).resolves.toEqual({ ok: true })
 })
 
 it.each(

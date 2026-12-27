@@ -9,6 +9,7 @@ import {
   slackPlaceOfConversation
 } from '../../shared/connectors/slack-mirror-state'
 import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import { chatLink, type LinkableChat } from './external-conversation-chat-delivery'
@@ -24,6 +25,7 @@ import {
   type ExternalConversationLinkStore,
   type LinkedConversation
 } from './external-conversation-links'
+import { isTeamsChannelPlace } from './external-conversation-leave-eligibility'
 import type { ConversationKey } from './external-conversation-types'
 
 function sameSlackPlace(a: SlackPlace | undefined, b: SlackPlace | undefined): boolean {
@@ -47,6 +49,7 @@ export function writeLinkFact(
     | Pick<ExternalConversationLink, 'pendingAgentSwitch'>
     | Pick<ExternalConversationLink, 'place'>
     | Pick<ExternalConversationLink, 'slackPlace'>
+    | Pick<ExternalConversationLink, 'teamsChannel'>
     | Pick<ExternalConversationLink, 'lastTurn'>
     | Pick<ExternalConversationLink, 'adoptedTurn'>
     | Pick<ExternalConversationLink, 'muted' | 'leaveLine'>
@@ -78,6 +81,7 @@ export function writeLinkFact(
     next.pendingAgentSwitch?.baseFence === linked.link.pendingAgentSwitch?.baseFence &&
     next.place === linked.link.place &&
     sameSlackPlace(next.slackPlace, linked.link.slackPlace) &&
+    next.teamsChannel === linked.link.teamsChannel &&
     next.lastTurn === linked.link.lastTurn &&
     next.adoptedTurn === linked.link.adoptedTurn &&
     next.muted === linked.link.muted &&
@@ -221,11 +225,17 @@ export function writeChatLink(
   key: ConversationKey,
   chat: LinkableChat,
   /** The text that started the conversation; a relink keeps the title it already had. */
-  text?: string
+  text?: string,
+  /** Where the message that brings it was written. */
+  place?: ConnectorAsker['place']
 ): LinkedConversation | null {
   const { worktreeId, sessionId } = chat
   const found = findLink(store, key)
   if (found?.link.sessionId === sessionId && found.workspace.worktreeId === worktreeId) {
+    // A chat an automation began, or an older Orca, learns it from the first person who writes there.
+    if (key.source === 'teams' && isTeamsChannelPlace(place)) {
+      writeLinkFact(store, key, { teamsChannel: true })
+    }
     return null
   }
   const movedBot = Boolean(found?.link.bot && chat.bot && found.link.bot.botId !== chat.bot.botId)
@@ -249,6 +259,9 @@ export function writeChatLink(
   const link: ExternalConversationLink = {
     ...base,
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),
+    ...(found?.link.teamsChannel || (key.source === 'teams' && isTeamsChannelPlace(place))
+      ? { teamsChannel: true as const }
+      : {}),
     // A rebind changes the recipient, never custody of the running turn's private opener.
     ...(adoptedTurn ? { adoptedTurn } : {}),
     // The thread's own facts go with it to its new chat.
