@@ -5,10 +5,6 @@ import {
 } from '#shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import {
-  currentUnsavedText,
-  lastViewUnsavedFiles
-} from '@/components/editor/save/flush/removal-unsaved-editor-files'
 import { translate } from '@/i18n/i18n'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { basename } from '@/lib/path'
@@ -18,6 +14,7 @@ import { useAppStore } from '@/store/index'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { workspaceName } from './text-opened-out-of-view-notice'
 import { listUnsavedFileNames } from './unsaved-file-name-list'
+import { currentUnsavedText, lastViewUnsavedFiles } from './removal-unsaved-editor-files'
 
 const TOAST_ID = 'kept-worktree-text-only-here'
 /** The files the warning named, and whether the user closed it. */
