@@ -152,22 +152,24 @@ export function CsvGrid({
     if (!active || scrolledFocusVersion.current === interaction?.focusVersion) {
       return
     }
-    if (interaction?.editing) {
-      scrolledFocusVersion.current = interaction.focusVersion
-      return
-    }
+    // While editing, only scroll when the edit starts (focusVersion bumped by
+    // edit()); caret-visibility reflows during typing must not scroll the grid.
+    const editingPosition = interaction?.editing?.position
+    const targetRow = editingPosition ? editingPosition.row : active.row
     const targetWindow =
-      Math.floor(Math.max(0, active.row - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
+      Math.floor(Math.max(0, targetRow - 1) / SCROLL_WINDOW_ROWS) * SCROLL_WINDOW_ROWS
     if (targetWindow !== windowStart) {
       setWindowStart(targetWindow)
       return
     }
-    if (active.row > 0) {
-      rows.scrollToIndex(active.row - 1 - windowStart, { align: 'auto' })
+    if (targetRow > 0) {
+      rows.scrollToIndex(targetRow - 1 - windowStart, { align: 'auto' })
     } else {
       scrollRef.current?.scrollTo({ top: 0 })
     }
-    columns.scrollToIndex(active.column, { align: 'auto' })
+    columns.scrollToIndex(editingPosition ? editingPosition.column : active.column, {
+      align: 'auto'
+    })
     scrolledFocusVersion.current = interaction?.focusVersion ?? -1
   }, [active, interaction?.editing, interaction?.focusVersion, rows, columns, windowStart])
   useEffect(() => {

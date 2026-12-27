@@ -194,6 +194,9 @@ export function useCsvTableEditor({
       return
     }
     setSelected(moveCsvSelection(null, row, column, false))
+    // Bumping focusVersion lets CsvGrid scroll the grid back to this cell, even
+    // though its scroll effect would otherwise defer while an edit is active.
+    setFocusVersion((previous) => previous + 1)
     setCellEditing({
       position: { row, column },
       sourceRow,
