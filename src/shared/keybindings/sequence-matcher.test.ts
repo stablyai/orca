@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { findKeybindingConflicts, formatKeybindingChords, formatKeybindingList } from './formatting'
+import { keybindingContinuationFromInput } from './input'
 import { normalizeKeybinding, normalizeKeybindingArrayWithOptions } from './normalization'
 import { isKeybindingSequence, parseKeybinding, parseKeybindingSequence } from './parser'
+import { omitRivalKeybindingOverrides, settleKeybindingConflicts } from './profile-defaults'
 import { KeybindingSequenceMatcher, collectActiveKeybindingSequences } from './sequence-matcher'
-import type { KeybindingOverrides } from './types'
+import type { KeybindingFileDiagnostic, KeybindingOverrides } from './types'
 
 describe('multi-key keybinding sequence parsing and normalization', () => {
   it('parses and canonicalizes multi-chord sequences while preserving single-chord behavior', () => {
@@ -33,6 +35,21 @@ describe('multi-key keybinding sequence parsing and normalization', () => {
     expect(normalizeKeybinding('Ctrl+X A B C D E F')).toMatchObject({
       ok: false,
       errorCode: 'sequenceTooLong'
+    })
+    expect(normalizeKeybindingArrayWithOptions(['Ctrl+X', 'Ctrl+X H'])).toMatchObject({
+      ok: false,
+      errorCode: 'selfPrefixConflict'
+    })
+  })
+
+  it('preserves spaced DoubleTap bindings and captures bare accented continuations', () => {
+    expect(normalizeKeybinding('DoubleTap + Shift')).toEqual({
+      ok: true,
+      value: 'DoubleTap+Shift'
+    })
+    expect(keybindingContinuationFromInput({ key: 'é', code: 'Digit2' }, 'darwin')).toEqual({
+      ok: true,
+      value: 'É'
     })
   })
 
@@ -71,6 +88,22 @@ describe('prefix-aware conflict detection', () => {
     expect(singleConflicts[0]?.actionIds).toEqual(
       expect.arrayContaining(['workspace.create', 'workspace.rename'])
     )
+  })
+
+  it('keeps sibling sequences separate when settling a conflict against a built-in prefix default', () => {
+    const overrides: KeybindingOverrides = {
+      'workspace.create': ['Ctrl+K N'],
+      'workspace.rename': ['Ctrl+K R']
+    }
+    const diagnostics: KeybindingFileDiagnostic[] = []
+    const retained = omitRivalKeybindingOverrides('linux', overrides, diagnostics, [])
+    expect(diagnostics).toEqual([])
+    expect(retained).toEqual(overrides)
+
+    const conflicts = findKeybindingConflicts('linux', retained)
+    const { ignored, yielded } = settleKeybindingConflicts('linux', conflicts, retained)
+    expect(ignored.size).toBe(0)
+    expect(yielded['worktree.palette']).toEqual([])
   })
 })
 

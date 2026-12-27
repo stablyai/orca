@@ -1924,7 +1924,8 @@
         "stringArrayRequired": "Use a string array.",
         "fileNotObject": "Keybindings file must contain a JSON object.",
         "sequenceEscapeReserved": "Escape cancels a key sequence and cannot be used as a follow-up key.",
-        "sequenceTooLong": "Key sequences can have at most 6 steps."
+        "sequenceTooLong": "Key sequences can have at most 6 steps.",
+        "selfPrefixConflict": "A shortcut cannot also be the prefix of another sequence for the same action."
       },
       "diagnostics": {
         "sectionNotObject": "{{section}} must be an object.",
@@ -1950,8 +1951,9 @@
         "terminalPanes": "Terminal Panes",
         "bots": "Bots"
       },
+      "undoRecordedChord": "Remove last key",
       "saveRecordedShortcut": "Save shortcut",
-      "recordingSequenceExtraHint": "Press another key to chain a sequence, Enter to save, or Backspace to undo."
+      "recordingSequenceExtraHint": "Press more keys to chain a sequence, then click Save."
     },
     "mcp": {
       "inspectFailed": "Unable to inspect {{directory}}.",

@@ -2,12 +2,26 @@ import { useSyncExternalStore } from 'react'
 import type { KeybindingSequencePendingSnapshot } from '#shared/keybindings/sequence-matcher'
 import type { KeybindingActionId } from '#shared/keybindings/types'
 
-export type SequenceActionRunner = (actionId: KeybindingActionId) => boolean
+export type SequenceActionContext = {
+  target: EventTarget | null
+  floatingWorkspaceFocused: boolean
+}
+
+export type SequenceActionRegistration = {
+  canRun: (actionId: KeybindingActionId, context: SequenceActionContext) => boolean
+  run: (actionId: KeybindingActionId, context: SequenceActionContext) => boolean
+}
+
+const DEFAULT_ACTION_CONTEXT: SequenceActionContext = {
+  target: null,
+  floatingWorkspaceFocused: false
+}
 
 let pendingSnapshot: KeybindingSequencePendingSnapshot | null = null
+let pendingContext: SequenceActionContext = DEFAULT_ACTION_CONTEXT
 let cancelCallback: (() => void) | null = null
 const listeners = new Set<() => void>()
-const actionRunners = new Map<string, SequenceActionRunner>()
+const actionRegistrations = new Map<string, SequenceActionRegistration>()
 
 function notifyListeners(): void {
   for (const listener of listeners) {
@@ -30,17 +44,23 @@ export function usePendingKeybindingSequence(): KeybindingSequencePendingSnapsho
 
 export function setPendingKeybindingSequence(
   next: KeybindingSequencePendingSnapshot | null,
-  onCancel?: () => void
+  onCancel?: () => void,
+  context: SequenceActionContext = DEFAULT_ACTION_CONTEXT
 ): void {
   const wasPending = pendingSnapshot !== null
   const isPending = next !== null
   pendingSnapshot = next
+  pendingContext = isPending ? context : DEFAULT_ACTION_CONTEXT
   cancelCallback = isPending ? (onCancel ?? null) : null
   if (wasPending !== isPending) {
     // Suspend main-process single-chord interception while waiting for follow-up chords.
     window.api?.ui?.setShortcutRecorderFocused?.(isPending)
   }
   notifyListeners()
+}
+
+export function getPendingKeybindingSequenceContext(): SequenceActionContext {
+  return pendingContext
 }
 
 export function cancelPendingKeybindingSequence(): void {
@@ -54,19 +74,34 @@ export function cancelPendingKeybindingSequence(): void {
 
 export function registerSequenceActionRunner(
   scopeKey: string,
-  runner: SequenceActionRunner
+  registration: SequenceActionRegistration
 ): () => void {
-  actionRunners.set(scopeKey, runner)
+  actionRegistrations.set(scopeKey, registration)
   return () => {
-    if (actionRunners.get(scopeKey) === runner) {
-      actionRunners.delete(scopeKey)
+    if (actionRegistrations.get(scopeKey) === registration) {
+      actionRegistrations.delete(scopeKey)
     }
   }
 }
 
-export function runSequenceAction(actionId: KeybindingActionId): boolean {
-  for (const runner of actionRunners.values()) {
-    if (runner(actionId)) {
+export function hasSequenceActionRunner(
+  actionId: KeybindingActionId,
+  context: SequenceActionContext = DEFAULT_ACTION_CONTEXT
+): boolean {
+  for (const registration of actionRegistrations.values()) {
+    if (registration.canRun(actionId, context)) {
+      return true
+    }
+  }
+  return false
+}
+
+export function runSequenceAction(
+  actionId: KeybindingActionId,
+  context: SequenceActionContext = pendingContext
+): boolean {
+  for (const registration of actionRegistrations.values()) {
+    if (registration.canRun(actionId, context) && registration.run(actionId, context)) {
       return true
     }
   }

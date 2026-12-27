@@ -3,6 +3,7 @@ import {
   keybindingContinuationFromInput,
   keybindingFromInputForAction
 } from '#shared/keybindings/input'
+import { keybindingValidationFailure } from '#shared/keybindings/keybinding-diagnostic-copy'
 import { MAX_KEYBINDING_SEQUENCE_LENGTH } from '#shared/keybindings/normalization'
 import {
   type ModifierDoubleTapDetector,
@@ -10,6 +11,7 @@ import {
   toModifierDoubleTapEvent
 } from '#shared/keybindings/modifier-double-tap-detector'
 import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
+import { keybindingValidationErrorText } from './keybinding-diagnostic-text'
 
 export function processShortcutRecorderKeyDown(args: {
   event: React.KeyboardEvent<HTMLButtonElement>
@@ -19,10 +21,9 @@ export function processShortcutRecorderKeyDown(args: {
   recordedChords: readonly string[]
   doubleTapDetector: ModifierDoubleTapDetector | null
   setRecordedChords: React.Dispatch<React.SetStateAction<string[]>>
-  commitRecordedChords: (chords: readonly string[]) => void
   onCancelRecording: () => void
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
-  onCaptureSequence?: (actionId: KeybindingActionId, binding: string) => void
+  onReportError?: (actionId: KeybindingActionId, message: string) => void
   onClearError: (actionId: KeybindingActionId) => void
 }): void {
   const {
@@ -33,10 +34,9 @@ export function processShortcutRecorderKeyDown(args: {
     recordedChords,
     doubleTapDetector,
     setRecordedChords,
-    commitRecordedChords,
     onCancelRecording,
     onCapture,
-    onCaptureSequence,
+    onReportError,
     onClearError
   } = args
 
@@ -51,20 +51,6 @@ export function processShortcutRecorderKeyDown(args: {
     onClearError(actionId)
     onCancelRecording()
     return
-  }
-
-  if (supportsSequenceRecording && recordedChords.length > 0 && noModifiers) {
-    if (event.key === 'Enter') {
-      doubleTapDetector?.reset()
-      commitRecordedChords(recordedChords)
-      return
-    }
-    if (event.key === 'Backspace') {
-      doubleTapDetector?.reset()
-      onClearError(actionId)
-      setRecordedChords((prev) => prev.slice(0, -1))
-      return
-    }
   }
 
   // Modifiers capture only when the detector completes a double-tap as the first step; regular chords wait for their key.
@@ -90,6 +76,11 @@ export function processShortcutRecorderKeyDown(args: {
       onCapture(actionId, { doubleTapModifier: detected.modifier })
       doubleTapDetector?.reset()
     }
+    return
+  }
+
+  // Ignore auto-repeat so holding a key never appends unintended repeated chords to a sequence.
+  if (event.repeat) {
     return
   }
 
@@ -123,13 +114,16 @@ export function processShortcutRecorderKeyDown(args: {
   }
 
   if (recordedChords.length >= MAX_KEYBINDING_SEQUENCE_LENGTH) {
-    commitRecordedChords(recordedChords)
+    onReportError?.(
+      actionId,
+      keybindingValidationErrorText(keybindingValidationFailure('sequenceTooLong'))
+    )
     return
   }
 
   const continuation = keybindingContinuationFromInput(keyInput, platform)
   if (!continuation.ok) {
-    onCaptureSequence?.(actionId, `${recordedChords.join(' ')} ${event.key}`)
+    onReportError?.(actionId, keybindingValidationErrorText(continuation))
     return
   }
   onClearError(actionId)

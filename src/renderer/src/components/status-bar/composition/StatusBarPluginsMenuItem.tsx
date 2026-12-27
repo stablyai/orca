@@ -19,6 +19,7 @@ export function StatusBarPluginsMenuItem(): React.JSX.Element {
               <ShortcutKeyCombo
                 key={`${combo.doubleTap}:${combo.keys.join('+')}`}
                 keys={combo.keys}
+                chords={combo.chords}
                 doubleTap={combo.doubleTap}
               />
             ))}

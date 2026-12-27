@@ -5,6 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type ShortcutRowMessageProps = {
   platform: NodeJS.Platform
   isRecording: boolean
+  supportsSequenceRecording?: boolean
   error?: string
   warnings: readonly string[]
 }
@@ -13,6 +14,7 @@ type ShortcutRowMessageProps = {
 export function ShortcutRowMessage({
   platform,
   isRecording,
+  supportsSequenceRecording = true,
   error,
   warnings
 }: ShortcutRowMessageProps): React.JSX.Element | null {
@@ -25,7 +27,7 @@ export function ShortcutRowMessage({
   )
   const sequenceRecordingHint = t(
     'settings.shortcuts.recordingSequenceExtraHint',
-    'Press another key to chain a sequence, Enter to save, or Backspace to undo.'
+    'Press more keys to chain a sequence, then click Save.'
   )
   // A rejected chord keeps the recorder listening, so pair the error with a retry hint.
   const recordingHint = isRecording
@@ -34,7 +36,9 @@ export function ShortcutRowMessage({
           'auto.components.settings.ShortcutCommandBlock.retryAfterError',
           'Press another shortcut, or Esc to cancel.'
         )
-      : `${recordingMessage} ${sequenceRecordingHint}`
+      : supportsSequenceRecording
+        ? `${recordingMessage} ${sequenceRecordingHint}`
+        : recordingMessage
     : ''
   const warningMessage = !error && !isRecording ? warnings.join(' ') : ''
 

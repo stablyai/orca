@@ -209,7 +209,10 @@ const sequenceParseCache = new Map<string, ParsedKeybindingSequence | null>()
 function endsWithModifierSegment(chord: string): boolean {
   const lastPlus = chord.lastIndexOf('+')
   const segment = (lastPlus === -1 ? chord : chord.slice(lastPlus + 1)).trim()
-  return segment.length > 0 && parseModifierToken(segment) !== null
+  return (
+    segment.length > 0 &&
+    (parseModifierToken(segment) !== null || segment.toLowerCase() === 'doubletap')
+  )
 }
 
 /**

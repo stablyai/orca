@@ -18,6 +18,28 @@ import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
 export const MAX_KEYBINDING_SEQUENCE_LENGTH = 6
 
+function hasSelfPrefixConflict(bindings: readonly string[]): boolean {
+  if (bindings.length < 2) {
+    return false
+  }
+  const sequences = bindings.map((binding) => binding.split(' '))
+  for (let i = 0; i < sequences.length; i++) {
+    const left = sequences[i]!
+    for (let j = i + 1; j < sequences.length; j++) {
+      const right = sequences[j]!
+      if (left.length === right.length) {
+        continue
+      }
+      const shorter = left.length < right.length ? left : right
+      const longer = left.length < right.length ? right : left
+      if (shorter.every((chord, idx) => longer[idx] === chord)) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
 function validateSingleChord(
   parsed: ParsedKeybinding,
   options: NormalizeKeybindingOptions,
@@ -140,6 +162,9 @@ export function normalizeKeybindingListWithOptions(
       normalized.push(result.value)
     }
   }
+  if (hasSelfPrefixConflict(normalized)) {
+    return keybindingValidationFailure('selfPrefixConflict')
+  }
   return normalized
 }
 
@@ -158,6 +183,9 @@ export function normalizeKeybindingArrayWithOptions(
         normalized.push(normalizedBinding)
       }
     }
+  }
+  if (hasSelfPrefixConflict(normalized)) {
+    return keybindingValidationFailure('selfPrefixConflict')
   }
   return normalized
 }

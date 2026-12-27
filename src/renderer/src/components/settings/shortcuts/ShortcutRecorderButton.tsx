@@ -1,5 +1,5 @@
 import React, { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Check } from 'lucide-react'
+import { Check, Undo2 } from 'lucide-react'
 import { formatKeybinding, formatKeybindingChords } from '#shared/keybindings/formatting'
 import { isDoubleTapBinding } from '#shared/keybindings/normalization'
 import type { KeybindingActionId, KeybindingInput } from '#shared/keybindings/types'
@@ -30,7 +30,8 @@ type ShortcutRecorderButtonProps = {
   onStartRecording: (actionId: KeybindingActionId, index: number) => void
   onCancelRecording: () => void
   onCapture: (actionId: KeybindingActionId, input: KeybindingInput) => void
-  onCaptureSequence?: (actionId: KeybindingActionId, binding: string) => void
+  onCaptureSequence?: (actionId: KeybindingActionId, binding: string) => Promise<boolean> | void
+  onReportError?: (actionId: KeybindingActionId, message: string) => void
   onClearError: (actionId: KeybindingActionId) => void
 }
 
@@ -41,6 +42,54 @@ function toDigitRangeKeys(keys: string[]): string[] {
     return keys
   }
   return [...keys.slice(0, -1), `${last}–9`]
+}
+
+function RecorderDraftActions({
+  onUndo,
+  onSave
+}: {
+  onUndo: () => void
+  onSave: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t('settings.shortcuts.undoRecordedChord', 'Remove last key')}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onUndo}
+          >
+            <Undo2 className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {t('settings.shortcuts.undoRecordedChord', 'Remove last key')}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="secondary"
+            aria-label={t('settings.shortcuts.saveRecordedShortcut', 'Save shortcut')}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={onSave}
+          >
+            <Check className="size-3.5" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {t('settings.shortcuts.saveRecordedShortcut', 'Save shortcut')}
+        </TooltipContent>
+      </Tooltip>
+    </>
+  )
 }
 
 export function ShortcutRecorderButton({
@@ -58,6 +107,7 @@ export function ShortcutRecorderButton({
   onCancelRecording,
   onCapture,
   onCaptureSequence,
+  onReportError,
   onClearError
 }: ShortcutRecorderButtonProps): React.JSX.Element {
   const t = useTranslate()
@@ -100,13 +150,18 @@ export function ShortcutRecorderButton({
     return () => window.removeEventListener('click', cancelIfClickedAway, true)
   }, [recording])
 
-  const commitRecordedChords = (chords: readonly string[]): void => {
+  const commitRecordedChords = async (chords: readonly string[]): Promise<void> => {
     if (chords.length === 0 || !onCaptureSequence) {
       return
     }
-    setRecordedChords([])
     onClearError(actionId)
-    onCaptureSequence(actionId, chords.join(' '))
+    const saved = await onCaptureSequence(actionId, chords.join(' '))
+    if (saved === false) {
+      // Keep the draft and restore focus to the recorder so Escape and follow-up keys keep working.
+      recordButtonRef.current?.focus()
+      return
+    }
+    setRecordedChords([])
   }
 
   const handleRecordKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>): void => {
@@ -126,10 +181,9 @@ export function ShortcutRecorderButton({
       recordedChords: activeRecordedChords,
       doubleTapDetector: doubleTapDetectorRef.current,
       setRecordedChords,
-      commitRecordedChords,
       onCancelRecording,
       onCapture,
-      onCaptureSequence,
+      onReportError,
       onClearError
     })
   }
@@ -192,8 +246,7 @@ export function ShortcutRecorderButton({
   const keys = displayedBinding === null ? [] : formatKeybinding(displayedBinding, platform)
   const chords =
     displayedBinding === null ? undefined : formatKeybindingChords(displayedBinding, platform)
-  const showSaveDraftButton =
-    recording && supportsSequenceRecording && activeRecordedChords.length > 0
+  const showDraftActions = recording && supportsSequenceRecording && activeRecordedChords.length > 0
 
   return (
     <div ref={containerRef} className="inline-flex items-center gap-1">
@@ -260,23 +313,15 @@ export function ShortcutRecorderButton({
           {tooltipLabel}
         </TooltipContent>
       </Tooltip>
-      {showSaveDraftButton ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="secondary"
-              aria-label={t('settings.shortcuts.saveRecordedShortcut', 'Save shortcut')}
-              onClick={() => commitRecordedChords(activeRecordedChords)}
-            >
-              <Check className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top" sideOffset={4}>
-            {t('settings.shortcuts.saveRecordedShortcut', 'Save shortcut')}
-          </TooltipContent>
-        </Tooltip>
+      {showDraftActions ? (
+        <RecorderDraftActions
+          onUndo={() => {
+            onClearError(actionId)
+            setRecordedChords((prev) => prev.slice(0, -1))
+            recordButtonRef.current?.focus()
+          }}
+          onSave={() => void commitRecordedChords(activeRecordedChords)}
+        />
       ) : null}
     </div>
   )

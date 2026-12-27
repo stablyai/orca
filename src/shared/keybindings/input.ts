@@ -12,7 +12,7 @@ import {
   normalizeKeybindingWithOptions,
   normalizeOptionsForAction
 } from './normalization'
-import { hasModifier } from './parser'
+import { accentedLetterKeyToken, hasModifier } from './parser'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
 export * from './input-key-identities'
@@ -105,14 +105,19 @@ export function keybindingContinuationFromInput(
   if (input.doubleTapModifier) {
     return keybindingValidationFailure('invalidFormat')
   }
-  const key = keyTokenFromInput(input, platform)
+  const meta = hasModifier(input, 'meta')
+  const control = hasModifier(input, 'control')
+  const alt = hasModifier(input, 'alt')
+  const shift = hasModifier(input, 'shift')
+  // Bare or Shift-only accented letters (e.g. é) are valid sequence continuations; keep Option/AltGr excluded.
+  const key =
+    keyTokenFromInput(input, platform) ??
+    (!meta && !control && !alt ? accentedLetterKeyToken(input.key ?? '') : null)
   if (!key) {
     return keybindingValidationFailure('modifierOnly')
   }
   const isMac = getKeybindingPlatform(platform) === 'darwin'
   const parts: string[] = []
-  const meta = hasModifier(input, 'meta')
-  const control = hasModifier(input, 'control')
   if (meta && control) {
     parts.push('Cmd', 'Ctrl')
   } else if (isMac ? meta : control) {
@@ -122,10 +127,10 @@ export function keybindingContinuationFromInput(
   } else if (control) {
     parts.push('Ctrl')
   }
-  if (hasModifier(input, 'alt')) {
+  if (alt) {
     parts.push('Alt')
   }
-  if (hasModifier(input, 'shift')) {
+  if (shift) {
     parts.push('Shift')
   }
   parts.push(key)

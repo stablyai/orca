@@ -262,19 +262,26 @@ export function findKeybindingConflictsForDefinitions(
     }
   }
 
-  // Merge strict prefix conflicts into the matching complete-binding owner entry.
+  const conflictCandidates: { binding: string; actionIds: Set<KeybindingActionId> }[] = Array.from(
+    owners.values()
+  )
+
+  // Keep each complete-binding-to-sequence prefix collision separate so sibling sequences
+  // sharing a prefix (e.g. `Ctrl+K N` and `Ctrl+K R` against default `Ctrl+K`) are not treated as rivals.
   for (const [prefixKey, sequenceActionIds] of sequencePrefixOwners) {
     const completeOwner = owners.get(prefixKey)
     if (!completeOwner) {
       continue
     }
-    for (const actionId of sequenceActionIds) {
-      completeOwner.actionIds.add(actionId)
+    for (const sequenceActionId of sequenceActionIds) {
+      const pair = new Set<KeybindingActionId>(completeOwner.actionIds)
+      pair.add(sequenceActionId)
+      conflictCandidates.push({ binding: completeOwner.binding, actionIds: pair })
     }
   }
 
   const seenConflictKeys = new Set<string>()
-  return Array.from(owners.values())
+  return conflictCandidates
     .filter(
       ({ actionIds }) =>
         actionIds.size > 1 &&
