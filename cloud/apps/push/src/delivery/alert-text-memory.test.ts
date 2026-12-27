@@ -181,6 +181,15 @@ it('sends the general text at once when memory is full', async () => {
   expect((await instance(f).claim())?.notification).toMatchObject(GENERAL)
 })
 
+it('keeps a text it already holds for a retry when memory is full', async () => {
+  const f = await fixture()
+  const store = instance(f, f.db, new AlertTextMemory(1))
+  await store.accept('host', 'phone', alert(1))
+  await store.finish((await store.claim())!, 1000)
+  f.advance(1000)
+  expect((await store.claim())?.notification).toMatchObject(words(1))
+})
+
 // The release that saves the text and hashes it into the fingerprint, under the event ID that the
 // recipients still use.
 async function acceptedByPreviousRevision(f: Fixture, phone: string): Promise<void> {

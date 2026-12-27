@@ -18,7 +18,8 @@ export class AlertTextMemory {
   constructor(private readonly capacity = MAX_HELD_TEXTS) {}
 
   hold(id: string, notification: PushNotification, expiresAt: number): string | null {
-    if (notification.kind === 'dismiss' || this.texts.size >= this.capacity) {
+    const full = this.texts.size >= this.capacity && !this.texts.has(id)
+    if (notification.kind === 'dismiss' || full) {
       return null
     }
     this.texts.set(id, { title: notification.title, body: notification.body, expiresAt })
