@@ -31832,6 +31832,15 @@
       "handOver": "Übergeben",
       "menu": "An Bot übergeben…"
     },
+    "sendTask": {
+      "menu": "An Bot senden…",
+      "title": "In einem neuen Chat an Bot senden",
+      "note": "Was soll er tun?",
+      "send": "Senden",
+      "moreWorkspaceActions": "Weitere Arbeitsbereich-Aktionen",
+      "notSent": "Das konnte nicht an {{bot}} gesendet werden. Versuche es erneut.",
+      "unavailable": "{{bot}} kann das gerade nicht übernehmen. Wähle einen anderen Bot."
+    },
     "palette": {
       "description": "Bots, Chats, Terminals, Arbeitsbereiche, Aufgaben, Einstellungen und Aktionen suchen",
       "scopedPlaceholder": "Bots suchen…",
