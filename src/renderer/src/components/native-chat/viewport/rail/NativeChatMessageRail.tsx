@@ -16,6 +16,12 @@ import { railKeyStep, useNativeChatRailInput } from './use-native-chat-rail-inpu
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
 import { useNativeChatTranscriptInteractive } from '../../conversation/projection/NativeChatContextClearFade'
 
+function isRailSearchShortcut(event: React.KeyboardEvent): boolean {
+  return (
+    event.altKey && event.key === 'ArrowDown' && !event.ctrlKey && !event.metaKey && !event.shiftKey
+  )
+}
+
 type Preview = {
   id: string
   slot: number
@@ -211,6 +217,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
     setTarget(null)
     onPreview(null)
   }
+  const dismissPreview = search?.hovering ? endSearch : close
   const returnToRail = (): void => {
     // Restore focus while the opener is still pinned in the sampled overview.
     railRef.current
@@ -232,7 +239,7 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   return (
     <div
       className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
-      onPointerLeave={search?.hovering ? endSearch : close}
+      onPointerLeave={dismissPreview}
       onWheel={browse}
     >
       <div
@@ -255,20 +262,13 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
           if (event.key === 'Escape') {
             cancelHover()
           }
-          if (event.key === 'Escape' && open) {
+          if (event.key === 'Escape' && (open || search?.hovering)) {
             event.preventDefault()
             event.stopPropagation()
-            close()
+            dismissPreview()
             return
           }
-          if (
-            event.altKey &&
-            event.key === 'ArrowDown' &&
-            !event.ctrlKey &&
-            !event.metaKey &&
-            !event.shiftKey &&
-            enabled
-          ) {
+          if (enabled && isRailSearchShortcut(event)) {
             event.preventDefault()
             startSearch(tabId, true)
             return
@@ -279,11 +279,20 @@ export const NativeChatMessageRail = memo(function NativeChatMessageRail({
             stepTo(index + (event.key === 'ArrowDown' ? 1 : -1))
             return
           }
-          const next = railKeyStep(event.key, positions.get(tabId) ?? 0, items.length)
+          const next = search?.hovering
+            ? railKeyStep(event.key, resultIndex, results.length)
+            : railKeyStep(event.key, positions.get(tabId) ?? 0, items.length)
           if (next === null) {
             return
           }
           event.preventDefault()
+          // A hover search leaves focus on the tick until the user navigates the results.
+          if (search?.hovering) {
+            event.stopPropagation()
+            setSearch({ ...search, keyboard: true, hovering: false })
+            stepTo(next)
+            return
+          }
           const item = items[next]
           if (item) {
             close()
