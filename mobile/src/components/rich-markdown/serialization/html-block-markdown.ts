@@ -16,7 +16,7 @@ const BLOCK = /^(h[1-6]|blockquote|pre|ul|ol|table|hr)$/i
 function paragraphMarkdown(
   nodes: Iterable<Node>,
   escapeBlockStarts = true,
-  followsList = false
+  followsBlock = false
 ): string {
   const indentOffsets: number[] = []
   let shift = 0
@@ -24,15 +24,15 @@ function paragraphMarkdown(
   let line = 0
   const markdown = inlineNodesMarkdown(nodes)
   const trimmed = escapeBlockStarts ? markdown.trim() : trimQuoteText(markdown)
-  // Two columns in, a marker below a list would nest in it; without that indent the lines under it cannot be placed.
-  const losesIndent = followsList && trimmed.startsWith('  ')
+  // Below another block an indented marker would nest or read as text on reload; once trimmed, the lines under it cannot be placed.
+  const losesIndent = followsBlock && trimmed.startsWith(' ')
   const source = (losesIndent ? trimmed.trim() : trimmed).replace(
     /(\r\n|\r(?!\n)|\n)[ \t]+(?=\r|\n)/g,
     '$1'
   )
   const itemLines = escapeBlockStarts || losesIndent ? null : quotedItemLines(source)
   const text = source.replace(
-    /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t]+)(?=[^\r\n]*\S)/g,
+    /((?:\r\n|\r(?!\n)|\n)[^\S\r\n]*(?:\r\n|\r(?!\n)|\n))([ \t])(?=[^\r\n]*\S)/g,
     (match, gap: string, indent: string, offset: number) => {
       if (itemLines) {
         line += source.slice(read, offset + gap.length).match(/\r\n?|\n/g)!.length
@@ -41,10 +41,10 @@ function paragraphMarkdown(
           return match
         }
       }
-      const entity = indent[0] === '\t' ? '&#9;' : '&#32;'
+      const entity = indent === '\t' ? '&#9;' : '&#32;'
       indentOffsets.push(offset + shift + gap.length)
       shift += entity.length - 1
-      return `${gap}${entity}${indent.slice(1)}`
+      return `${gap}${entity}`
     }
   )
   return escapeParagraphLines(text, escapeBlockStarts, indentOffsets, itemLines)
@@ -153,7 +153,12 @@ export function blocksMarkdown(
       const nodes = inline
       const parent = nodes[0]!.parentElement
       const write = () =>
-        paragraphMarkdown(nodes, context !== 'quote', /^[ou]l$/.test(previous?.localName ?? ''))
+        // Text below a code block reloads on its own, so its indent stays readable.
+        paragraphMarkdown(
+          nodes,
+          context !== 'quote',
+          previous !== null && previous.localName !== 'pre'
+        )
       const wholeParagraph =
         cache &&
         parent?.localName === 'p' &&

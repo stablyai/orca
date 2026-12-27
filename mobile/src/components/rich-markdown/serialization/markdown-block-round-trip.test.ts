@@ -75,10 +75,10 @@ describe('rich-markdown block round-trip boundaries', () => {
         '> - [ ] \n> b\n>\n> &#32;   c\n\n> <!-- c -->\n> 10. a\n>\n> &#32;   b\n\n> a\n>     - b\n> 10. c\n>\n> &#32;   d'
       ],
       [
-        // A marker typed below a list stays at its level, however often the note is saved
-        '<blockquote><ul><li><p>a</p></li></ul><p>   - b</p></blockquote>',
-        '> - a\n>\n> - b',
-        '<blockquote><ul><li><p>a</p></li></ul>\n<ul><li><p>b</p></li></ul></blockquote>'
+        // A marker typed below a list or text stays a marker at its level, however often the note is saved
+        '<blockquote><ul><li><p>a</p></li></ul><p>   - b</p></blockquote>\n<blockquote><p>c</p><p> - d</p></blockquote>',
+        '> - a\n>\n> - b\n\n> c\n>\n> - d',
+        '<blockquote><ul><li><p>a</p></li></ul>\n<ul><li><p>b</p></li></ul></blockquote>\n<blockquote><p>c</p>\n<ul><li><p>d</p></li></ul></blockquote>'
       ],
       [
         blockStarts,
