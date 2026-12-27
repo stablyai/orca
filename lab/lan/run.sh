@@ -48,9 +48,9 @@ cd "$W" || exit 1; ssh-keygen -q -t ed25519 -N '' -C "$MARK" -f "$W/key"
 ARMED=1; ( umask 077; echo "from=\"127.0.0.1\",no-pty,no-port-forwarding,no-agent-forwarding,no-X11-forwarding $(cat "$W/key.pub")" >> "$K" )
 S=(ssh -F /dev/null -i "$W/key" -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "$(id -un)@127.0.0.1")
 "${S[@]}" true || { echo "SSH login with the test key failed. Stopping."; exit 10; }
-T0=$(date '+%Y-%m-%d %H:%M:%S'); GW=$(route -n get default | awk '/gateway/{print $2}')
+T0=$(date '+%Y-%m-%d %H:%M:%S'); GW=${LAN_HOST:-$(route -n get default | awk '/gateway/{print $2}')}
 # Asked over SSH, so that Orca's own entry in the Local Network list is never touched.
-PORT=$("${S[@]}" "for p in 53 80 443; do nc -z -G 3 $GW \$p 2>/dev/null && { echo \$p; break; }; done")
+PORT=$("${S[@]}" "for p in ${LAN_PORT:-53 80 443}; do nc -z -G 3 $GW \$p 2>/dev/null && { echo \$p; break; }; done")
 [ -n "$PORT" ] || { echo "the router answers on none of 53, 80, 443. Stopping."; exit 11; }
 waitfor() { for _ in $(seq "${2:-60}"); do [ -s "$1" ] && return 0; sleep 0.5; done; echo "missing $(basename "$1")"; return 1; }
 short() { "$W/bin/node" -e 'const o=JSON.parse(require("fs").readFileSync(process.argv[1]));const d=Object.entries(o.decisions);const n=(v)=>d.filter((x)=>x[1]===v).map((x)=>x[0]).join(" ")||"none";console.log("   asker:",o.probe.path.replace(process.env.HOME,"~"),"| server:",o.server.path.replace(process.env.HOME,"~"),"held responsible:",o.server.responsiblePath.replace(process.env.HOME,"~"),"\n   granted:",n("granted"),"| denied:",n("denied"),"| undecided:",d.filter((x)=>x[1]==="undecided").length)' "$1" 2>&1; }
