@@ -20,12 +20,21 @@ type Pan = {
   update: (event: { translationY: number }) => void
   end: (event: { velocityY: number }) => void
 }
-type Phone = { ends: ((finished: boolean) => void)[]; scrolledTo: number[]; spoken: string[] }
+type Phone = {
+  ends: ((finished: boolean) => void)[]
+  scrolledTo: number[]
+  canSpeak: boolean
+  spoken: string[]
+}
 
-const phone = vi.hoisted<Phone>(() => ({ ends: [], scrolledTo: [], spoken: [] }))
+const phone = vi.hoisted<Phone>(() => ({
+  ends: [],
+  scrolledTo: [],
+  canSpeak: true,
+  spoken: []
+}))
 
 vi.mock('react-native', () => ({
-  AccessibilityInfo: { announceForAccessibility: (message: string) => phone.spoken.push(message) },
   Keyboard: { dismiss: () => {} },
   Modal: 'Modal',
   Platform: { OS: 'ios', select: (choices: { ios?: unknown }) => choices.ios },
@@ -75,7 +84,6 @@ vi.mock('react-native-gesture-handler', () => {
     GestureHandlerRootView: 'GestureHandlerRootView'
   }
 })
-vi.mock('expo-localization', () => ({ getLocales: () => [] }))
 vi.mock('lucide-react-native', () => ({ Check: 'Check' }))
 vi.mock('../../components/motion/AutoHeight', () => ({ AutoHeight: 'AutoHeight' }))
 vi.mock('../../layout/responsive-layout', () => ({
@@ -85,6 +93,15 @@ vi.mock('../../layout/side-safe-area', () => ({
   useWindowSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 })
 }))
 vi.mock('../../navigation/use-back-claim', () => ({ useBackClaim: () => {} }))
+vi.mock('../../platform/accessibility/accessibility-announcer', () => {
+  const announce = async (message: string) => {
+    if (phone.canSpeak) {
+      phone.spoken.push(message)
+    }
+    return phone.canSpeak
+  }
+  return { useAccessibilityAnnouncer: () => announce }
+})
 vi.mock('../../platform/accessibility/use-reduced-motion', () => ({ useReduceMotion: () => false }))
 vi.mock('../../platform/keyboard/keyboard-occlusion', () => ({
   currentSoftKeyboardHeight: () => 0,
@@ -140,6 +157,7 @@ const drag = (distance: number) =>
 beforeEach(async () => {
   phone.ends = []
   phone.scrolledTo = []
+  phone.canSpeak = true
   phone.spoken = []
   rowTaken = []
   fake = createFakeRpcClient()
@@ -237,4 +255,27 @@ it('shows and announces every changed script from its top', async () => {
     "marlin's archive script changed"
   ])
   expect(sent()).not.toContain('worktree.rm')
+})
+
+it('gives every changed script a fresh live region when the phone cannot speak', async () => {
+  phone.canSpeak = false
+  const regions = () =>
+    screen.root.findAll(
+      ({ type, props }) => String(type) === 'View' && props.accessibilityLiveRegion === 'polite'
+    )
+  const textIn = (region: ReactTestInstance) =>
+    region.find(({ type }) => String(type) === 'Text').props.children
+  expect(regions()).toHaveLength(0)
+  await press('Run hooks')
+  await reply(2, script('B'))
+  await reply(3, { ui: { trustedOrcaHooks: {} } })
+  const [first] = regions()
+  expect(textIn(first)).toBe("marlin's archive script changed")
+  await press('Run hooks')
+  await reply(4, script('C'))
+  await reply(5, { ui: { trustedOrcaHooks: {} } })
+  const [second] = regions()
+  expect(textIn(second)).toBe("marlin's archive script changed")
+  // Unchanged text in the same region would go unheard.
+  expect(second === first).toBe(false)
 })
