@@ -1,4 +1,4 @@
-import { INDENTED_CODE } from './markdown-code-span-scanner'
+import { BLANK_LINE, INDENTED_CODE } from './markdown-code-span-scanner'
 import {
   createMarkdownFenceTracker,
   getMarkdownFenceRanges,
@@ -8,6 +8,8 @@ import { createMarkdownIndentedCodeCursor } from './markdown-indented-code-curso
 import { findHtmlCommentEnd, indexCodeSpans } from './markdown-plain-delimiters'
 import { stripInlineMarkdown } from './markdown-plain-inline'
 
+const HTML_BLOCK_START =
+  /^ {0,3}<((?:pre|script|style|textarea)(?=[\s>]|$)|\?|!\[CDATA\[|![a-z]|\/?[a-z])/i
 const THEMATIC_BREAK = /^(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const SETEXT_UNDERLINE = /^(?:=+|-+)$/
 const LINK_REF_DEF =
@@ -82,6 +84,7 @@ function collectBlockLines(markdown: string): BlockLine[] {
   let fenceQuoteDepth = 0
   let inHtmlComment = false
   let commentQuoteDepth = 0
+  let htmlBlockEnd: RegExp | undefined
   let isIndentedCode: ReturnType<typeof createMarkdownIndentedCodeCursor> | undefined
   let nextLineStart = 0
   for (let lineIndex = 0; lineIndex < rawLines.length; lineIndex += 1) {
@@ -110,6 +113,15 @@ function collectBlockLines(markdown: string): BlockLine[] {
     if (inHtmlComment && depth !== commentQuoteDepth) {
       inHtmlComment = false
     }
+    // Indented lines inside a raw HTML block are not code.
+    if ((!htmlBlockEnd || htmlBlockEnd === BLANK_LINE) && !fence.insideFence && !inHtmlComment) {
+      htmlBlockEnd = findHtmlBlockEnd(rawLines[lineIndex]) ?? htmlBlockEnd
+    }
+    const isHtmlBlock = htmlBlockEnd !== undefined
+    if (htmlBlockEnd?.test(rawLines[lineIndex])) {
+      // Another tag may still be open around the closed one, up to the next blank line.
+      htmlBlockEnd = htmlBlockEnd === BLANK_LINE ? undefined : BLANK_LINE
+    }
     if (inHtmlComment) {
       const close = line.indexOf('-->')
       if (close === -1) {
@@ -135,7 +147,7 @@ function collectBlockLines(markdown: string): BlockLine[] {
       blocks.push({ text: line.trim(), isCode: true })
       continue
     }
-    if (depth === 0 && line.trim() && INDENTED_CODE.test(line)) {
+    if (depth === 0 && !isHtmlBlock && line.trim() && INDENTED_CODE.test(line)) {
       isIndentedCode ??= createMarkdownIndentedCodeCursor(
         markdown,
         getMarkdownFenceRanges(markdown)
@@ -166,6 +178,26 @@ function collectBlockLines(markdown: string): BlockLine[] {
     }
   }
   return blocks
+}
+
+/** The pattern that closes the raw HTML block opened by a line; most tags close at a blank line. */
+function findHtmlBlockEnd(line: string): RegExp | undefined {
+  const start = HTML_BLOCK_START.exec(line)?.[1].toLowerCase()
+  switch (start) {
+    case undefined:
+      return undefined
+    case 'pre':
+    case 'script':
+    case 'style':
+    case 'textarea':
+      return new RegExp(`</${start}>`, 'i')
+    case '?':
+      return /\?>/
+    case '![cdata[':
+      return /\]\]>/
+    default:
+      return start.startsWith('!') ? />/ : BLANK_LINE
+  }
 }
 
 function findUnescapedPipes(text: string): number[] {
