@@ -237,6 +237,7 @@ export async function stageNodeRuntimeArchive(args: {
   target: NodeRuntimeTarget
   stageDir: string
   archivePath: () => Promise<string>
+  onHostNodeDownloadEnd?: () => void
   offlineArchivePath?: string
   /** See hostDownloadNodeRuntimeCommand. */
   hostConnectTimeoutSeconds?: number
@@ -276,7 +277,7 @@ export async function stageNodeRuntimeArchive(args: {
         ...args,
         desktopError,
         timeoutMs: HOST_NODE_DOWNLOAD_TIMEOUT_MS
-      })
+      }).finally(args.onHostNodeDownloadEnd)
     }
   }
   const uploadDir = await mkdtemp(join(dirname(archivePath), '.runtime-upload-'))

@@ -1,6 +1,6 @@
 import { throwIfSignalAborted } from '../../concurrency/abort-signal-reason'
 import type { SharedControlRawRequest } from '../control/remote-runtime-shared-control-types'
-import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import { RemoteRuntimeClientError, stripRequestSentData } from '../remote-runtime-client-error'
 import type { RuntimeRequestPreparation, RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import * as staged from '../rpc/runtime-rpc-staged-reply'
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
@@ -89,7 +89,15 @@ export async function readStagedReplyWithBudget<TResult>(
     const aborted = signal?.aborted || (error instanceof Error && error.name === 'AbortError')
     const codeKey = error instanceof RemoteRuntimeClientError ? CODE_OUTCOME[error.code] : undefined
     onOutcome?.(aborted ? 'aborted' : (codeKey ?? 'disconnected'))
-    throw error
+    if (!(error instanceof RemoteRuntimeClientError)) {
+      throw error
+    }
+    // The host already answered the call; only reading a part of that answer went unsent.
+    throw new RemoteRuntimeClientError(error.code, error.message, {
+      pairingStage: error.pairingStage,
+      closeCode: error.closeCode,
+      data: stripRequestSentData(error.data)
+    })
   }
 }
 

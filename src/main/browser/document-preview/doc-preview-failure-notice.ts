@@ -2,7 +2,7 @@ import { webContents } from 'electron'
 import {
   DOC_PREVIEW_LOAD_FAILURE_CHANNEL,
   type DocPreviewFailure
-} from '../../../shared/document-preview/doc-preview-scheme'
+} from '#shared/document-preview/doc-preview-scheme'
 import { sendToSenderWindow } from '../../window/app-window-routing'
 import { getDocPreviewGrantOwnerWebContentsId } from './doc-preview-grant-owners'
 

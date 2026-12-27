@@ -10,7 +10,7 @@ export function hasKimiEndedTurn(
   source: Pick<TuiIdleEvidenceSource, 'getHookTurn'>
 ): boolean {
   const turn = source.getHookTurn?.(pty.ptyId, 'kimi')
-  return turn?.state === 'done' && turn.blockedReason === null && !isShellInFront(pty)
+  return turn?.state === 'done' && !isShellInFront(pty) && turn.readBlockedReason() === null
 }
 
 /** Ended its turn with its composer in front and empty; one that is covered or can't be read holds mail. */

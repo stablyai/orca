@@ -15,6 +15,7 @@ import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-processes'
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { CrewActivityPart } from '../../runtime/orchestration/crew/crew-activity-part'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
@@ -39,9 +40,11 @@ type RuntimeDelegateSource = Omit<
   PluginRuntimeDelegate,
   'listAgentStatuses' | 'listAgentTaskTitles' | 'callRuntime' | 'resolveActiveWorktreeContext'
 > & {
-  parts: { workers: Pick<AgentWorkersPart, 'resolveActiveWorktreeContext'> }
-  listAgentTasksByPaneKey(): Readonly<Record<string, PluginAgentTask>>
   requireStore(): { getSettings(): { notifications?: NotificationSettings } }
+  parts: {
+    crew: Pick<CrewActivityPart, 'listAgentTasksByPaneKey'>
+    workers: Pick<AgentWorkersPart, 'resolveActiveWorktreeContext'>
+  }
 }
 
 type PluginAgentTask = Pick<AgentStatusOrchestrationContext, 'taskTitle' | 'dispatchStatus'>
@@ -97,7 +100,7 @@ export function pluginRuntimeDelegate(
         ? { delivered: false }
         : runtime.dispatchPluginNotification(input),
     listAgentStatuses: agentStatuses,
-    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.listAgentTasksByPaneKey())
+    listAgentTaskTitles: pluginAgentTaskTitles(() => runtime.parts.crew.listAgentTasksByPaneKey())
   }
 }
 
@@ -140,7 +143,7 @@ export function bindPluginRuntime(
   const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(service, runtime)
   registerCleanup?.(stopAutomationOwnershipEnd)
   const stopMcpServerSync = installPluginMcpServerSync(service, () => {
-    runtime.notifyMcpServersChanged()
+    runtime.parts.events.notifyMcpServersChanged()
     void sharedMcpProcesses.reconcile(mcpHostListFolder()).catch(() => {})
   })
   registerCleanup?.(stopMcpServerSync)

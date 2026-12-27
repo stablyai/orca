@@ -24,7 +24,7 @@ import {
   type AbsentPaneBinding,
   type PaneSpawnOperation
 } from './pane-spawn-operation'
-import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { ReplacedPaneOwner } from './replaced-pane-owner'
 
 /** Owns attachment through publication, including the lazy fresh path, under one reservation. */

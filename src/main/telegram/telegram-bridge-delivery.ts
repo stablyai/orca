@@ -40,9 +40,18 @@ export {
 function callbackExternalId(botId: string, msg: TelegramMessage, store?: TelegramStateStore) {
   const { id: chatId } = msg.chat
   if (isPrivateTelegramChatId(chatId)) {
-    return telegramConversationExternalId({ telegramBotId: botId, chatId, kind: 'dm' })
+    const threadId =
+      msg.is_topic_message && msg.message_thread_id !== undefined && msg.message_thread_id !== 1
+        ? msg.message_thread_id
+        : undefined
+    return telegramConversationExternalId(
+      threadId !== undefined
+        ? { telegramBotId: botId, chatId, kind: 'topic', threadId }
+        : { telegramBotId: botId, chatId, kind: 'dm' }
+    )
   }
-  if (msg.message_thread_id !== undefined) {
+  const chain = store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+  if (!chain && msg.message_thread_id !== undefined) {
     return (
       store?.findThreadByTopic(botId, chatId, msg.message_thread_id)?.conversationId ??
       telegramConversationExternalId({
@@ -53,7 +62,7 @@ function callbackExternalId(botId: string, msg: TelegramMessage, store?: Telegra
       })
     )
   }
-  return store?.findThreadByReply(botId, chatId, msg.message_id)?.conversationId ?? null
+  return chain
 }
 
 export async function resolveTelegramCallback(params: {
@@ -210,11 +219,11 @@ export async function deliverTelegramAnswer(p: {
     : `
 
 <i>${escapeTelegramHtml(p.botName)}${dur}</i>`
-  const chunks = chunkTelegramHtml(
-    `${markdownToTelegramHtml(p.markdown)}${footer}`,
-    TELEGRAM_MAX_MESSAGE_CHARS
-  )
-  const messageThreadId = p.target.kind === 'topic' ? p.target.threadId : undefined
+  const formatted = markdownToTelegramHtml(p.markdown)
+  // Why: Markdown can format to nothing (a bare `>`), and a reply never sent must not count as sent.
+  const body = stripTelegramHtml(formatted).trim() ? formatted : escapeTelegramHtml(p.markdown)
+  const chunks = chunkTelegramHtml(`${body}${footer}`, TELEGRAM_MAX_MESSAGE_CHARS)
+  const messageThreadId = p.target.threadId
   let chatId = p.target.chatId
   let replyId =
     p.replyToMessageId ?? (p.target.kind === 'chain' ? p.target.rootMessageId : undefined)

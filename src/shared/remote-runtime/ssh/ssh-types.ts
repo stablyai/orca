@@ -37,6 +37,8 @@ export type SshTarget = {
   /** Host alias to resolve through OpenSSH config (ssh -G). */
   configHost?: string
   host: string
+  /** Main-owned: the user changed Host after saving, so it outranks the alias's HostName. Unknown on older saves. */
+  hostPinned?: true
   port: number
   username: string
   /** Path to private key file, if using key-based auth. */
@@ -108,6 +110,7 @@ export type SshTarget = {
 export type SshTargetCreateInput = Omit<
   SshTarget,
   | 'id'
+  | 'hostPinned'
   | 'generation'
   | 'pendingWorkspaceCleanup'
   | 'orcadProvisioning'
@@ -275,6 +278,7 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
   'deferred',
   'failed',
   'rolled-back',
+  'start-failed',
   'no-template',
   'migrating',
   'check-failed'

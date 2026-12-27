@@ -1,6 +1,6 @@
 // Bounded, cancellable, non-promoting cold usage-limit wait hold for workspace cleanup.
 // Runs ONLY for workspaces that have already passed all cheaper checks and would otherwise be removed.
-import { access } from 'node:fs/promises'
+import { lstat } from 'node:fs/promises'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
@@ -74,7 +74,8 @@ export function resolveCandidateChatWslDistros(
 
 async function databaseHoldsChats(databasePath: string, signal?: AbortSignal): Promise<boolean> {
   try {
-    await access(databasePath)
+    // Not following a link: a missing target then fails the read below, which holds the workspace.
+    await lstat(databasePath)
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
     if (code === 'ENOENT' || code === 'ENOTDIR') {
