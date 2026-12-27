@@ -15,7 +15,6 @@ import { useNativeChatQuestionReceipts } from './conversation/projection/use-nat
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
-import { NativeChatLiveStepScope } from './conversation/turns/NativeChatLiveClock'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
 import { NativeChatTurnActivityLine } from './messages/reasoning/NativeChatTurnActivityLine'
 import {
@@ -389,34 +388,33 @@ export function NativeChatMessageList({
               <NativeChatTranscriptColumn
                 ref={measureContent}
                 botFindUnfolded={botChat ? unfoldedForFind : undefined}
+                liveStep={liveStep}
               >
                 <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
-                  <NativeChatLiveStepScope step={liveStep}>
-                    {scope.lead}
-                    <NativeChatTranscriptItems
-                      transcriptKey={transcriptKey}
-                      navigationRequest={navigationRequest}
-                      slots={slots}
-                      timedRows={timedRows}
-                      loadedMessageIds={loadedMessageIds}
+                  {scope.lead}
+                  <NativeChatTranscriptItems
+                    transcriptKey={transcriptKey}
+                    navigationRequest={navigationRequest}
+                    slots={slots}
+                    timedRows={timedRows}
+                    loadedMessageIds={loadedMessageIds}
+                    context={rowContext}
+                    window={transcriptWindow}
+                    isFollowingEnd={transcriptScroll.isFollowingEnd}
+                    newRowsMarker={newRows.marker}
+                  />
+                  {barLine ? null : liveLine ? (
+                    <NativeChatTurnActivityLine
+                      line={liveLine}
                       context={rowContext}
-                      window={transcriptWindow}
-                      isFollowingEnd={transcriptScroll.isFollowingEnd}
-                      newRowsMarker={newRows.marker}
+                      above={slots.at(-1)}
                     />
-                    {barLine ? null : liveLine ? (
-                      <NativeChatTurnActivityLine
-                        line={liveLine}
-                        context={rowContext}
-                        above={slots.at(-1)}
-                      />
-                    ) : tail.tailRow === 'awaiting-input' ? (
-                      <NativeChatAwaitingInputRow subject={null} pending />
-                    ) : subagentId === null ? (
-                      <NativeChatSwitchingAccountsLine agent={session.agent} />
-                    ) : null}
-                    <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
-                  </NativeChatLiveStepScope>
+                  ) : tail.tailRow === 'awaiting-input' ? (
+                    <NativeChatAwaitingInputRow subject={null} pending />
+                  ) : subagentId === null ? (
+                    <NativeChatSwitchingAccountsLine agent={session.agent} />
+                  ) : null}
+                  <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
                 </NativeChatBotFindUnfoldedContext>
               </NativeChatTranscriptColumn>
             </div>

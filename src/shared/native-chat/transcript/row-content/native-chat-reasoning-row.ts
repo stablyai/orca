@@ -49,6 +49,25 @@ export function selectNativeChatLiveReasoning(
   return null
 }
 
+/** One disclosure for the thoughts of one pause, keyed by the first so it stays open as more arrive. */
+export function nativeChatPauseReasoning(
+  thoughts: readonly NativeChatMessage[]
+): NativeChatLiveReasoning | null {
+  const words = thoughts.map((row) => deriveNativeChatRowContent(row.blocks).markdown)
+  const markdown = words.filter((text) => text.trim()).join('\n\n')
+  const [message] = thoughts
+  if (!message || !markdown) {
+    return null
+  }
+  // A save of any of them is a save of the whole.
+  const journalRevision = thoughts.reduce((sum, row) => sum + (row.journalRevision ?? 0), 0)
+  return {
+    message: thoughts.length === 1 ? message : { ...message, journalRevision },
+    markdown,
+    rowIds: thoughts.map(({ id }) => id)
+  }
+}
+
 /** One key per reasoning block, read by the live line and the finished row alike. */
 export function nativeChatReasoningDisclosureKey(messageId: string): string {
   return `reasoning:${messageId}`

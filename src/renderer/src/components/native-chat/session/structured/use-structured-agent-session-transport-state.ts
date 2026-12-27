@@ -58,19 +58,12 @@ export function useStructuredAgentSessionTransportState(
   )
   const retryHostClock =
     enabled && state.activity?.retry?.retryAt !== undefined ? state.hostClock : null
-  const said = enabled ? state.activity : null
-  const stands = agent !== 'codex' || !said || codexActivityStands(said)
-  // Walks the turn, so only words that depend on it ask, once per saved change.
-  const asksThinking = stands === 'while-thinking'
-  const thinking = useMemo(
-    () => asksThinking && isStructuredAgentSessionThinking({ items: rows, latestTurn }),
-    [asksThinking, rows, latestTurn]
-  )
-  const activity = stands === true || thinking ? said : null
-  const turnActivity = useMemo(
-    () => selectStructuredAgentTurnActivity(rows, turnId, activity, retryHostClock),
-    [activity, retryHostClock, rows, turnId]
-  )
+  const activity = enabled ? state.activity : null
+  const turnActivity = useMemo(() => {
+    const thinking = () => isStructuredAgentSessionThinking({ items: rows, latestTurn })
+    const stands = agent !== 'codex' || !activity || codexActivityStands(activity, thinking)
+    return selectStructuredAgentTurnActivity(rows, turnId, stands ? activity : null, retryHostClock)
+  }, [activity, agent, latestTurn, retryHostClock, rows, turnId])
   const turnTiming = useStructuredAgentTurnTiming(
     {
       items: journalItems,

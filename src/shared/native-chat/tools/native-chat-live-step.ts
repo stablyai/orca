@@ -1,7 +1,6 @@
 // What a running turn is doing at its live end, read from its newest rows.
 
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
-import type { NativeChatLiveReasoning } from '../transcript/row-content/native-chat-reasoning-row'
 import { isAgentSessionReplyBoundary } from '../../agent-session/journal/agent-session-reply-boundary'
 import type {
   NativeChatBlock,
@@ -128,45 +127,24 @@ export function nativeChatLiveTail(
   return { kind: 'quiet', ...lastStep, thoughts }
 }
 
-/** One disclosure for a pause's thoughts, keyed by the first so it stays open as more arrive. */
-export function nativeChatPauseReasoning(
-  thoughts: readonly NativeChatMessage[]
-): NativeChatLiveReasoning | null {
-  const words = thoughts
-    .map((row) => deriveNativeChatRowContent(row.blocks).markdown)
-    .filter((markdown) => markdown.trim().length > 0)
-  const [message] = thoughts
-  if (!message || words.length === 0) {
-    return null
-  }
-  return {
-    // Any of their saves is a save of the whole.
-    message:
-      thoughts.length === 1 ? message : { ...message, journalRevision: sumRevisions(thoughts) },
-    markdown: words.join('\n\n'),
-    rowIds: thoughts.map(({ id }) => id)
-  }
-}
-
-function sumRevisions(rows: readonly NativeChatMessage[]): number {
-  return rows.reduce((sum, { journalRevision = 0 }) => sum + journalRevision, 0)
-}
-
 /** Codex's own pause, as its host words it. */
 function isWaitActivity(text: string): boolean {
   return /^Waiting( for \d|$)/.test(text)
 }
 
 /** Codex leaves an item's words up after it ends, and each item draws a row of its own: only what
- *  holds up the turn says anything more, or, while a thought is open, its headline. */
-export function codexActivityStands({
-  retry,
-  text
-}: AgentSessionTurnActivity): boolean | 'while-thinking' {
-  if (retry || text === NATIVE_CHAT_COMPACTING_ACTIVITY || isWaitActivity(text)) {
-    return true
-  }
-  return text === 'Thinking through the request' ? false : 'while-thinking'
+ *  holds up the turn, or the headline of a thought still open, says anything more. `thinking` walks
+ *  the turn, so it is asked only where the answer matters. */
+export function codexActivityStands(
+  { retry, text }: AgentSessionTurnActivity,
+  thinking: () => boolean
+): boolean {
+  return (
+    retry !== undefined ||
+    text === NATIVE_CHAT_COMPACTING_ACTIVITY ||
+    isWaitActivity(text) ||
+    (text !== 'Thinking through the request' && thinking())
+  )
 }
 
 /** Nothing is drawn below a running call or a growing reply, except what stops or holds up the turn.

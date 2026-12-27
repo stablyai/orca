@@ -7,11 +7,7 @@ import type {
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { useMemo, useState } from 'react'
-import {
-  nativeChatLiveTail,
-  type NativeChatLiveTail
-} from '#shared/native-chat/tools/native-chat-live-step'
-import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
+import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { NativeChatLiveStep } from '../turns/NativeChatLiveClock'
 import {
@@ -156,33 +152,6 @@ export function useNativeChatTranscriptTail(
   return { ...tail, waitingFor, turnBars }
 }
 
-const NOT_WORKING: NativeChatLiveTail = { kind: 'quiet', thoughts: [] }
-
-/** What the live turn is doing at its end. It reads the saved rows, which hold while a reply's words
- *  grow, so a streamed frame reads none. */
-export function useNativeChatLiveTail(
-  structureRows: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[],
-  liveTurnKey: string | undefined,
-  working: boolean,
-  unresolvedRowIds: ReadonlySet<string> | undefined
-): NativeChatLiveTail {
-  return useMemo(
-    () =>
-      working
-        ? nativeChatLiveTail(structureRows, (index) =>
-            isNativeChatRowInLiveWorkingTurn(
-              turnKeys[index],
-              liveTurnKey,
-              working,
-              unresolvedRowIds?.has(structureRows[index]!.id)
-            )
-          )
-        : NOT_WORKING,
-    [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds]
-  )
-}
-
 type SeenStep = { key: string; startedAt: number }
 
 type LiveStepSource = {
@@ -194,25 +163,21 @@ type LiveStepSource = {
   heldUp: boolean
 }
 
-/** The host's time for the step on the turn's latched clock, else when this chat first saw it. */
+/** The host's time for the step on the turn's latched clock, else when this chat first saw it. Outside
+ *  the hook, where the React Compiler would keep the first clock it read. */
 function seeStep(
   seen: SeenStep | null,
   tail: NativeChatLiveTail,
-  source: LiveStepSource,
-  readClock: () => number
+  { transcriptKey, liveTurnKey, journalItems, hostClockOffsetMs, heldUp }: LiveStepSource
 ): SeenStep {
-  const { transcriptKey, journalItems, hostClockOffsetMs, heldUp } = source
-  const turnKey = `${transcriptKey}:${source.liveTurnKey ?? ''}`
+  const turnKey = `${transcriptKey}:${liveTurnKey ?? ''}`
   const holdKey = `${turnKey}:held`
-  const key =
-    tail.kind === 'quiet' && heldUp
-      ? holdKey
-      : `${turnKey}:${tail.kind}:${tail.kind === 'reply' ? '' : (tail.id ?? '')}`
+  const id = tail.kind === 'reply' ? '' : (tail.id ?? '')
+  const key = tail.kind === 'quiet' && heldUp ? holdKey : `${turnKey}:${tail.kind}:${id}`
   if (seen?.key === key) {
     return seen
   }
-  const now = readClock()
-  let hostStart: number | undefined
+  let hostStart = tail.kind === 'quiet' && seen?.key !== holdKey ? tail.startedAt : undefined
   if (tail.kind === 'running') {
     hostStart = journalItems?.findLast(
       (item) =>
@@ -221,16 +186,12 @@ function seeStep(
         // Agents number their calls on their own, so two can use one id.
         agentJournalItemSubagentId(item) === tail.agentId
     )?.observedAt
-  } else if (tail.kind === 'quiet' && seen?.key !== holdKey) {
-    hostStart = tail.startedAt
   }
-  return {
-    key,
-    startedAt:
-      hostStart !== undefined && hostClockOffsetMs !== undefined
-        ? Math.min(now, hostStart + hostClockOffsetMs)
-        : now
+  const now = Date.now()
+  if (hostStart === undefined || hostClockOffsetMs === undefined) {
+    return { key, startedAt: now }
   }
+  return { key, startedAt: Math.min(now, hostStart + hostClockOffsetMs) }
 }
 
 /** The live step and when it began. */
@@ -240,7 +201,7 @@ export function useNativeChatLiveStep(
 ): NativeChatLiveStep {
   const [seen, setSeen] = useState<SeenStep | null>(null)
   // Derive during render so a step's first paint already has its start.
-  const step = seeStep(seen, tail, source, Date.now)
+  const step = seeStep(seen, tail, source)
   if (step !== seen) {
     setSeen(step)
   }
