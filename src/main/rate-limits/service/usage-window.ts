@@ -1,5 +1,5 @@
 import type { BrowserWindow } from 'electron'
-import type { RateLimitState } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { RateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { bindRateLimitWindowListeners } from './service-window-lifecycle'
 
 /** The desktop window usage is shown in. */

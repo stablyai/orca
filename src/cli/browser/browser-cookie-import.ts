@@ -15,7 +15,7 @@ import {
   getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-reference'
@@ -104,7 +104,7 @@ export function formatCookieRefreshOutput(
 export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
   'cookie sources': async ({ client, json }) => {
     const result = await client.call('browser.profileDetectBrowsers')
-    printResult(result, json, formatCookieSources)
+    printBrowserResult(result, json, formatCookieSources)
   },
   'cookie import': async ({ flags, client, cwd, json }) => {
     const browserFamily = resolveBrowserFamilyInput(getRequiredStringFlag(flags, 'from'))
@@ -142,7 +142,7 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('runtime_error', result.result.reason)
     }
     const { summary } = result.result
-    printResult(result, json, () => {
+    printBrowserResult(result, json, () => {
       const noun = summary.importedCookies === 1 ? 'cookie' : 'cookies'
       const sites = summary.domains.length > 0 ? summary.domains : domains
       return `Imported ${summary.importedCookies} ${noun} for ${sites.join(', ')}`
@@ -169,7 +169,7 @@ export const BROWSER_COOKIE_IMPORT_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('runtime_error', result.result.reason)
     }
     const okResult = result.result
-    printResult(result, json, () =>
+    printBrowserResult(result, json, () =>
       formatCookieRefreshOutput(okResult, sourceResp?.result.source ?? null)
     )
   }

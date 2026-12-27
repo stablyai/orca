@@ -1,7 +1,7 @@
 import type { z } from 'zod'
-import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { botItemEventId, parseBotItemEventId } from '../../../../../../shared/bots/items/bot-items'
-import { BotItemsOwnerComment } from '../../../../../../shared/rpc-contract/bots-items-params'
+import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '#shared/agent-session/agent-session-attachments'
+import { botItemEventId, parseBotItemEventId } from '#shared/bots/items/bot-items'
+import { BotItemsOwnerComment } from '#shared/rpc-contract/bots-items-params'
 import { admitBotItemCommentAttachments } from '../../../../../bots/items/bot-item-comment-attachments'
 import { rememberAdmittedCommentClaim } from '../../../../../bots/items/bot-item-comment-admitted-claims'
 import type { BotItemOwnerActor } from '../../../../../bots/items/bot-items-input'
@@ -13,7 +13,7 @@ import {
   getAgentSessionAttachmentStore
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { defineMethod, type RpcContext } from '../../../core'
-import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { assertItemsOfBot, ownerActor } from './owner-person'
 import { resolveItem } from './write-support'
 
