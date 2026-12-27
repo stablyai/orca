@@ -11,6 +11,7 @@ import {
 } from './mobile-native-chat-draft-store'
 import {
   answerInMobileNativeChatBox,
+  dropMobileNativeChatDrafts,
   readMobileNativeChatDraft
 } from './mobile-native-chat-draft-table'
 import {
@@ -68,6 +69,17 @@ it('never mixes an answer with the words the chat holds', () => {
   closeSecond()
   answerInMobileNativeChatBox(chat, 'first')
   expect(readMobileNativeChatDraftText(chat)).toBe('to the question, spoken')
+})
+
+it('reports a deleted answer draft when closing the chat', () => {
+  const scope = 'host\0workspace\0answer-only'
+  const returnToChat = answerInMobileNativeChatBox(scope, 'first')
+  editMobileNativeChatDraft(scope, 'answer to the question')
+  returnToChat()
+  expect(readMobileNativeChatDraft(scope, 'first')?.text).toBe('answer to the question')
+
+  expect(dropMobileNativeChatDrafts(scope)).toBe(true)
+  expect(readMobileNativeChatDraft(scope, 'first')).toBeUndefined()
 })
 
 it('takes the outgoing photo before delivery and restores only that photo after a lost reply', () => {

@@ -154,9 +154,13 @@ export function takeMobileNativeChatDrafts(scope: string): {
 }
 
 export function dropMobileNativeChatDrafts(scope: string): boolean {
+  const hadAnswers = (answers.get(scope)?.size ?? 0) > 0
+  const hadParkedSkills = (parkedSkills.get(scope)?.size ?? 0) > 0
   parkedSkills.delete(scope)
   answers.delete(scope)
-  return [messages.delete(scope), inBox.delete(scope)].includes(true)
+  const droppedMessage = messages.delete(scope)
+  const droppedBox = inBox.delete(scope)
+  return droppedMessage || droppedBox || hadAnswers || hadParkedSkills
 }
 
 /** The draft unless it is prefilled words nobody touched. */
