@@ -85,7 +85,13 @@ afterEach(() => {
   }
 })
 
-async function setup(o: PaneRestartOptions) {
+async function setup(
+  o: PaneRestartOptions & {
+    agyReadings?: Record<string, Parameters<typeof agyFixture.storedAccount>[2]>
+    extraFb?: Record<string, number>
+    startedAt?: readonly number[]
+  }
+) {
   const { provider } = o
   const isAgy = provider === 'antigravity'
   const host = o.host === undefined ? 'b' : o.host
@@ -110,7 +116,9 @@ async function setup(o: PaneRestartOptions) {
   if (isAgy) {
     agy = await agyFixture.createAgyHarness(root, {
       selectedAccountId: host ?? undefined,
-      accounts: order.map((id, i) => agyFixture.storedAccount(id, AGY_CREDS[i]!)),
+      accounts: order.map((id, i) =>
+        agyFixture.storedAccount(id, AGY_CREDS[i]!, o.agyReadings?.[id])
+      ),
       onVaultRead: o.onSelect,
       now
     })
@@ -158,8 +166,11 @@ async function setup(o: PaneRestartOptions) {
     }
   }
   settings.accountCooldowns = { [provider]: { ...cd, ...o.extraCd } }
+  if (o.extraFb) {
+    settings.accountFallbackCooldowns = { [provider]: { ...o.extraFb } }
+  }
 
-  const at = (i: number) => NOW - 1000 + i * 5
+  const at = (i: number) => o.startedAt?.[i] ?? NOW - 1000 + i * 5
   const n = o.paneCount ?? 1
   const paneAccts = new Map<string, string | null | undefined>()
   const rows = new Map<string, ReturnType<typeof makeRow>>()
@@ -189,7 +200,14 @@ async function setup(o: PaneRestartOptions) {
     paneAccts.set(pty.ptyId, acct)
     const model = isAgy ? 'gemini-4-neon-high' : o.models?.[i]
     const paneFailure =
-      o.resets?.[i] !== undefined ? { ...failure, resetsAt: o.resets[i] } : failure
+      o.resets?.[i] !== undefined
+        ? isAgy
+          ? {
+              ...failure,
+              message: `Individual quota reached. Resets in ${Math.round((o.resets[i]! - at(i)) / HOUR)}h0m0s.`
+            }
+          : { ...failure, resetsAt: o.resets[i] }
+        : failure
     rows.set(
       paneKey,
       makeRow({
@@ -245,7 +263,19 @@ async function setup(o: PaneRestartOptions) {
           cachedUsageRevision: () => 1,
           cachedAntigravityAccounts: () => []
         }
-      : null
+      : o.agyReadings && isAgy
+        ? {
+            cachedAccountUsage: () => new Map(),
+            cachedUsageRevision: () => 1,
+            cachedAntigravityAccounts: () =>
+              order.map((accountId) => ({
+                accountId,
+                email: `${accountId}@example.invalid`,
+                active: hostAccount() === accountId,
+                rateLimits: o.agyReadings?.[accountId] ?? null
+              }))
+          }
+        : null
   const baseDeps = { settings: getSettings, saveState: updateSettings, now }
   const switchSpy = vi.fn<AutomaticSwitchAdapter['switch']>(async (input) => {
     await o.onSwitchStart?.()
@@ -533,3 +563,96 @@ it.each([
     expect(h.paneAccount()).toBe(expected)
   }
 )
+
+it('continues an Antigravity terminal once on A after an early quota return, including after reopen with old stop', async () => {
+  const day = 24 * HOUR
+  const end = NOW + 4 * day
+  const refusedAt = NOW - 48 * HOUR
+  const readingAt = NOW - 24 * HOUR
+  const reading = {
+    provider: 'antigravity' as const,
+    session: {
+      id: 'gemini-5h',
+      name: 'Gemini · 5h',
+      group: 'Gemini',
+      usedPercent: 0,
+      windowMinutes: 300,
+      resetsAt: readingAt + 5 * HOUR,
+      resetDescription: null
+    },
+    weekly: {
+      id: 'gemini-weekly',
+      name: 'Gemini · Weekly',
+      group: 'Gemini',
+      usedPercent: 64,
+      windowMinutes: 10_080,
+      resetsAt: end,
+      resetDescription: null
+    },
+    buckets: [
+      {
+        id: 'gemini-5h',
+        name: 'Gemini · 5h',
+        group: 'Gemini',
+        usedPercent: 0,
+        windowMinutes: 300,
+        resetsAt: readingAt + 5 * HOUR,
+        resetDescription: null
+      },
+      {
+        id: 'gemini-weekly',
+        name: 'Gemini · Weekly',
+        group: 'Gemini',
+        usedPercent: 64,
+        windowMinutes: 10_080,
+        resetsAt: end,
+        resetDescription: null
+      }
+    ],
+    updatedAt: readingAt,
+    error: null,
+    status: 'ok' as const
+  }
+
+  const h1 = await setup({
+    provider: 'antigravity',
+    order: ['a', 'b'],
+    host: 'b',
+    spent: [],
+    accounts: ['b'],
+    agyReadings: { a: reading }
+  })
+  h1.noteOffHostLimit('a', end, NOW, 'gemini', { resetsAt: end }, refusedAt)
+  const savedCd = h1.settings().accountCooldowns?.antigravity
+  const savedFb = h1.settings().accountFallbackCooldowns?.antigravity
+  expect(await h1.stop(0)).toEqual(MOVED)
+  expect([h1.hostAccount(), h1.paneAccount(0)]).toEqual(['a', 'a'])
+  expect(h1.switchSpy).toHaveBeenCalledTimes(1)
+
+  const h2 = await setup({
+    provider: 'antigravity',
+    order: ['a', 'b'],
+    host: 'b',
+    spent: [],
+    paneCount: 2,
+    accounts: ['a', 'b'],
+    startedAt: [refusedAt, NOW - 1000],
+    resets: [end, end + day],
+    extraCd: savedCd,
+    extraFb: savedFb,
+    agyReadings: { a: reading }
+  })
+  // Reopened terminal reports A's old stop with its old timestamp before B hits its limit.
+  await h2.stop(0)
+  expect(h2.noteOffHostLimit).toHaveBeenCalledWith(
+    'a',
+    end,
+    NOW,
+    'gemini',
+    expect.objectContaining({ resetsAt: end }),
+    refusedAt
+  )
+  expect(await h2.stop(1)).toEqual(MOVED)
+  expect([h2.hostAccount(), h2.paneAccount(1)]).toEqual(['a', 'a'])
+  expect(h2.switchSpy).toHaveBeenCalledTimes(1)
+})

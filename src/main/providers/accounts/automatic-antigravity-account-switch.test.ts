@@ -33,13 +33,15 @@ import type * as telemetryClient from '../../telemetry/client'
 import { validate } from '../../telemetry/validator'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import {
   DESTINATION,
   RESET,
   SOURCE,
   THIRD,
   createAgyHarness as createHarness,
-  stopAgyHarnessRateLimits
+  stopAgyHarnessRateLimits,
+  storedAccount
 } from './automatic-antigravity-account-switch.test-fixture'
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
@@ -410,4 +412,291 @@ it('stays on B with zero vault inventories or sends when B fails an option write
 
 it('writes no selection when the original reset is reached while preparing the move off B', async () => {
   await runModelRefusalFallback('reset-during-prepare')
+})
+
+const HOUR = 60 * 60_000
+const DAY = 24 * HOUR
+
+const agyReading = (
+  updatedAt: number,
+  h5: number,
+  weekly: number,
+  h5Reset: number,
+  weeklyReset: number
+) => {
+  const b = (
+    id: string,
+    name: string,
+    usedPercent: number,
+    windowMinutes: number,
+    resetsAt: number
+  ) => ({
+    id,
+    name,
+    group: 'Gemini',
+    usedPercent,
+    windowMinutes,
+    resetsAt,
+    resetDescription: null
+  })
+  const session = b('gemini-5h', 'Gemini · 5h', h5, 300, h5Reset)
+  const wk = b('gemini-weekly', 'Gemini · Weekly', weekly, 10_080, weeklyReset)
+  return {
+    provider: 'antigravity' as const,
+    session,
+    weekly: wk,
+    buckets: [session, wk],
+    updatedAt,
+    error: null,
+    status: 'ok' as const
+  }
+}
+
+async function saveAgyReading(
+  h: Awaited<ReturnType<typeof createAgyHarness>>,
+  accountId: string,
+  rateLimits: ReturnType<typeof agyReading>
+) {
+  await h.service.runPromptFreeUsageOp(async ({ store }) => {
+    const vault = await store.read()
+    const acc = vault.accounts.find((a) => a.id === accountId)
+    if (acc) {
+      acc.usage = [{ target: { runtime: 'host', wslDistro: null }, rateLimits, source: 'active' }]
+      await store.write(vault)
+    }
+  })
+  await h.rateLimits?.syncAntigravityAccountsSnapshot()
+}
+
+it('continues once on A when a day-old reading after A refusal shows 0/64 with the same end', async () => {
+  let now = NOW
+  const end = NOW + 4 * DAY
+  const h = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)],
+    selectedAccountId: 'a',
+    now: () => now,
+    withRateLimits: true,
+    onSwitched: () => AGY_HOST_SELECTION.note(h.vault())
+  })
+  AGY_HOST_SELECTION.note(h.vault())
+  const cutA = await h.makeCut('chat-a', 'a', MODEL, end)
+  expect(await h.runSwitch([cutA], now)).toMatchObject({ movedTo: 'b@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('b')
+  await saveAgyReading(h, 'a', agyReading(NOW + 12 * HOUR, 0, 64, NOW + 17 * HOUR, end))
+
+  const { home } = cutA
+  const baseAgents = claudeAndCodexDeclared()
+  const agents = new StructuredAgentRegistry([
+    ...baseAgents.registrations(),
+    {
+      definition: acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC),
+      adapter: baseAgents.registration('codex')!.adapter
+    }
+  ])
+  const selectedId = () => h.vault().selectedAccountId ?? undefined
+  const delivered: { id: string; account: string | undefined }[] = []
+  const adapter: AutomaticSwitchAdapter = {
+    provider: 'antigravity',
+    label: 'Antigravity',
+    after: () => automaticAccountSwitchAfter(h.settings(), 'antigravity'),
+    idle: () => true,
+    stateKey: () => selectedId() ?? '',
+    targetHold: switchTargetHold('antigravity', h.settings, () => h.rateLimits),
+    ...onwardAdapterMethods('antigravity', h.settings, selectedId),
+    switch: (request) => h.switchRequest(request, now)
+  }
+  const rig = await createQueuedMessageTestRig({
+    restartable: true,
+    reportsModel: MODEL,
+    accountKey: () => selectedId() ?? '',
+    acquiredAccountHome: () => home,
+    now: () => now,
+    attach: {
+      agent: 'antigravity',
+      provider: 'antigravity',
+      accountHome: home,
+      options: { model: MODEL },
+      providerHandle: undefined
+    },
+    hostDeps: { agents, launchAccountHome: async () => home },
+    wrapAdapter: (scripted) => ({
+      ...scripted,
+      acquire: async (input) => {
+        const res = await scripted.acquire(input)
+        const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
+        return res.link
+          ? { ...res, link: { ...res.link, handle: { ...res.link.handle, resumeCursor: cursor } } }
+          : res
+      },
+      dispatch: async (input) => {
+        delivered.push({ id: input.clientMessageId, account: selectedId() })
+        return scripted.dispatch(input)
+      }
+    }),
+    usageLimitAutoContinue: {
+      accountWitness: () => selectedId() ?? '',
+      launchAccountId: () => selectedId(),
+      isAccountSwitchingEnabled: () => true,
+      isEnabled: () => true,
+      isAutomaticAccountSwitchingOn: () => h.settings().automaticAccountSwitching === true,
+      isWorkspaceAsleep: () => false,
+      subscribe: () => () => {},
+      automaticSwitchAdapters: new Map([['antigravity', adapter]])
+    }
+  })
+  try {
+    const { host, store } = rig
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await host.tabs.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    const fence = store.getRecord(SESSION)!.lease.runtimeFence
+    now = NOW + 36 * HOUR
+    const turn = {
+      provider: 'legacy' as const,
+      agent: 'antigravity',
+      sessionId: SESSION,
+      recordId: 'turn-b'
+    }
+    const turnItemId = agentJournalItemKey(turn)
+    now += 10
+    await journal.appendItem(
+      turn,
+      {
+        kind: 'turn',
+        turnId: 'turn-b',
+        providerTurnId: 'turn-b',
+        state: 'completed',
+        outcome: 'failure',
+        startedAt: now - 10,
+        completedAt: now - 5
+      },
+      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'turn-b-limit' },
+      {
+        kind: 'status',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: end + DAY } }),
+          { surface: 'row' }
+        )
+      },
+      { fence, turnScope: { kind: 'turn', turnItemId } }
+    )
+    await host.usageLimitContinue.tick()
+    expect(h.vault().selectedAccountId).toBe('a')
+    now += 100
+    await host.usageLimitContinue.tick()
+    await eventually(() => expect(delivered).toHaveLength(1))
+    await rig.settleAccepted(delivered[0]!.id, delivered[0]!.id)
+    now += 100
+    await host.usageLimitContinue.tick()
+    expect(delivered.map((d) => d.account)).toEqual(['a'])
+  } finally {
+    await rig.dispose()
+  }
+})
+
+it.each(['direct', 'after-switch'] as const)(
+  'skips A on the next message after A refuses again with the same end (%s)',
+  async (mode) => {
+    let now = NOW
+    const end = NOW + 4 * DAY
+    const h = await createAgyHarness({ now: () => now })
+    const cutA = await h.makeCut('chat-a', 'a', MODEL, end)
+    expect(await h.runSwitch([cutA], now)).toMatchObject({ movedTo: 'b@example.invalid' })
+
+    now = NOW + 1_000
+    const cutB = await h.makeCut('chat-b', 'b', MODEL, NOW + 2 * HOUR)
+    cutB.cut.turnEndedAt = now - 1
+    expect(await h.runSwitch([cutB], now)).toMatchObject({ movedTo: 'c@example.invalid' })
+
+    await saveAgyReading(h, 'a', agyReading(NOW + 12 * HOUR, 0, 64, NOW + 17 * HOUR, end))
+
+    now = NOW + 36 * HOUR
+    const cutC = await h.makeCut('chat-c', 'c', MODEL, NOW + 5 * DAY)
+    cutC.cut.turnEndedAt = now - 1
+    expect(await h.runSwitch([cutC], now)).toMatchObject({ movedTo: 'a@example.invalid' })
+    expect(h.vault().selectedAccountId).toBe('a')
+
+    now += 2_000
+    const repeatCut =
+      mode === 'direct'
+        ? {
+            ...(await h.makeCut('chat-a2', 'a', MODEL, end)),
+            cut: {
+              ...(await h.makeCut('chat-a2', 'a', MODEL, end)).cut,
+              turnEndedAt: now - 1
+            }
+          }
+        : {
+            ...cutC,
+            onward: {
+              accountId: 'a',
+              signedOutAt: now - 1,
+              cause: 'quota' as const,
+              resetsAt: end
+            }
+          }
+    expect(await h.runSwitch([repeatCut], now)).toMatchObject({ movedTo: 'b@example.invalid' })
+
+    now += 2_000
+    const nextB = await h.makeCut('chat-b2', 'b', MODEL, NOW + 5 * DAY)
+    nextB.cut.turnEndedAt = now - 1
+    expect(await h.runSwitch([nextB], now)).toMatchObject({
+      reasons: [expect.objectContaining({ reason: 'all-cooling-down' })]
+    })
+    expect(h.vault().selectedAccountId).toBe('b')
+  }
+)
+
+it('keeps A blocked when 5h is full, reading predates refusal, or the same message already left A', async () => {
+  const end = NOW + 4 * DAY
+  for (const kind of ['5h-full', 'before-refusal', 'same-message'] as const) {
+    let now = NOW
+    const h = await createAgyHarness({
+      accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)],
+      selectedAccountId: 'a',
+      now: () => now
+    })
+    const cutA = await h.makeCut(`chat-${kind}`, 'a', MODEL, end)
+    expect(await h.runSwitch([cutA], now)).toMatchObject({ movedTo: 'b@example.invalid' })
+    const reading =
+      kind === '5h-full'
+        ? agyReading(NOW + 12 * HOUR, 100, 64, NOW + 40 * HOUR, end)
+        : kind === 'before-refusal'
+          ? agyReading(NOW - 10_000, 0, 64, NOW + 40 * HOUR, end)
+          : agyReading(NOW + 12 * HOUR, 0, 64, NOW + 17 * HOUR, end)
+    await saveAgyReading(h, 'a', reading)
+
+    now = NOW + 36 * HOUR
+    const cutB =
+      kind === 'same-message'
+        ? {
+            ...cutA,
+            onward: {
+              accountId: 'b',
+              signedOutAt: now - 1,
+              cause: 'quota' as const,
+              resetsAt: end + DAY
+            }
+          }
+        : {
+            ...(await h.makeCut(`chat-b-${kind}`, 'b', MODEL, end + DAY)),
+            cut: {
+              ...(await h.makeCut(`chat-b-${kind}`, 'b', MODEL, end + DAY)).cut,
+              turnEndedAt: now - 1
+            }
+          }
+    expect(await h.runSwitch([cutB], now)).toMatchObject({
+      reasons: [
+        expect.objectContaining({
+          reason: kind === 'same-message' ? 'no-other-account' : 'all-cooling-down'
+        })
+      ]
+    })
+    expect(h.vault().selectedAccountId).toBe('b')
+  }
 })

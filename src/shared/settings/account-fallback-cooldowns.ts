@@ -1,18 +1,24 @@
 import * as cdCodec from '../agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../agent-accounts/host-system-default-usage'
+import { demandReadingShowsRoom } from '../agent-accounts/next-account-in-order'
 import {
   getObservedAccountUsage,
   type AccountUsageObservations
 } from '../agent-usage/rate-limits/account-usage-observations'
 import * as rlWin from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
-import { withoutResetWindows } from '../agent-usage/rate-limits/without-reset-windows'
+import {
+  usageResetTimes,
+  withoutResetWindows
+} from '../agent-usage/rate-limits/without-reset-windows'
 import type { AccountCooldowns, AutomaticAccountSwitchProvider as P } from './host-owned-settings'
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
 type CS = { accountCooldowns?: AccountCooldowns; accountFallbackCooldowns?: AccountCooldowns }
 type UsageObs = AccountUsageObservations<ProviderRateLimits> | undefined
 type Reading = ProviderRateLimits | null | undefined
 type MP = 'claude' | 'codex'
+type EP = MP | 'antigravity'
+type AgyReading = { accountId: string; rateLimits: ProviderRateLimits | null }
 export const cutCooldownResetAt = (cut: { resetsAt?: number; turnEndedAt: number }, now: number) =>
   cut.resetsAt ?? Math.min(cut.turnEndedAt, now) + DEFAULT_ACCOUNT_COOLDOWN_MS
 const isActive = (u: number | undefined, now: number): u is number =>
@@ -68,15 +74,31 @@ export const createProviderRecoveryCheck =
     Boolean(
       tr?.(rKey(p, raw), s, now) || (d?.bucket === 'all' && tr?.(hostKey(p, raw, d), s, now))
     ) || roomReadingAt(obs, p, raw, s, now) !== undefined
+const agyRoom = (r: ProviderRateLimits, now: number, b?: string) => {
+  if (r.error !== null) {
+    return false
+  }
+  const g = /^a\.(?:id\.)?(gemini|3p)(?:\.|$)/.exec(b ?? '')?.[1]
+  const scopes = g === 'gemini' || g === '3p' ? ([g] as const) : (['gemini', '3p', 'all'] as const)
+  return scopes.every((scope) => demandReadingShowsRoom(r, { provider: 'antigravity', scope }, now))
+}
 /** A mark blocks until its end, or until a reading newer than the refusal shows room in its limit. */
 export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) => {
   const [cd, fb] = [s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k]]
+  if (!isActive(cd, now)) {
+    return false
+  }
+  const bucket = decodeKey(p, k)?.bucket
+  if (p === 'antigravity') {
+    return (
+      !fin(fb) || !r || r.updatedAt <= fb - DEFAULT_ACCOUNT_COOLDOWN_MS || !agyRoom(r, now, bucket)
+    )
+  }
   // Marks saved by older versions have no refusal time, and every reading held is newer than those.
   const since = (fb ?? 0) - DEFAULT_ACCOUNT_COOLDOWN_MS
-  const bucket = decodeKey(p, k)?.bucket
   // Paid usage says nothing about a dated limit without a meter, such as an Opus week.
   const unmetered = cd !== fb && r && bucket && bucket !== 'all' && !cooldownBucketWindow(r, bucket)
-  return isActive(cd, now) && (Boolean(unmetered) || !showsRoomAfter(r, since, now, bucket))
+  return Boolean(unmetered) || !showsRoomAfter(r, since, now, bucket)
 }
 export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
@@ -85,6 +107,7 @@ export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
 type CM = Record<string, number>
 type UsageSource = {
   cachedAccountUsage(p: MP, f?: boolean): UsageObs
+  cachedAntigravityAccounts?(): readonly AgyReading[]
   cachedUsageRevision?(): number
 }
 type IndexedUsage = {
@@ -92,9 +115,30 @@ type IndexedUsage = {
   revision?: number
   observations: UsageObs
 }
-type ObsArg = UsageObs | UsageSource | null
+type ObsArg = UsageObs | UsageSource | readonly AgyReading[] | null | undefined
 type Shared = { raw: CM; fb?: CM; rev?: number; at: number; until: number; cd: CM }
-const shared = new WeakMap<object, Partial<Record<MP, Shared>>>()
+const shared = new WeakMap<object, Partial<Record<EP, Shared>>>()
+const agyReadings = (source: ObsArg): ReadonlyMap<string, ProviderRateLimits> | undefined => {
+  if (!source || source instanceof Map) {
+    return source ?? undefined
+  }
+  const list = Array.isArray(source)
+    ? source
+    : 'cachedAntigravityAccounts' in source
+      ? source.cachedAntigravityAccounts?.()
+      : undefined
+  if (!list?.length) {
+    return undefined
+  }
+  const map = new Map<string, ProviderRateLimits>()
+  for (const { accountId, rateLimits } of list) {
+    const id = rateLimits && cdCodec.canonicalCooldownPayerId('antigravity', accountId)
+    if (id && (map.get(id)?.updatedAt ?? -Infinity) < rateLimits.updatedAt) {
+      map.set(id, rateLimits)
+    }
+  }
+  return map
+}
 export const effectiveProviderCooldowns = (
   s: CS,
   p: P,
@@ -103,11 +147,12 @@ export const effectiveProviderCooldowns = (
   indexed?: IndexedUsage
 ) => {
   const raw = s.accountCooldowns?.[p]
-  if (!raw || (p !== 'claude' && p !== 'codex')) {
+  if (!raw || (p !== 'claude' && p !== 'codex' && p !== 'antigravity')) {
     return raw
   }
   const fb = s.accountFallbackCooldowns?.[p]
-  const svc = source && 'cachedAccountUsage' in source ? source : undefined
+  const svc =
+    source && typeof source === 'object' && 'cachedAccountUsage' in source ? source : undefined
   const rev = svc?.cachedUsageRevision?.()
   const hit = svc && shared.get(svc)?.[p]
   if (hit?.raw === raw && hit.fb === fb && hit.rev === rev && now >= hit.at && now < hit.until) {
@@ -126,24 +171,23 @@ export const effectiveProviderCooldowns = (
     return raw
   }
   const prebuilt =
-    svc && indexed && indexed.service === svc && indexed.revision === rev
+    p !== 'antigravity' && svc && indexed && indexed.service === svc && indexed.revision === rev
       ? indexed.observations
       : undefined
   const obs =
-    prebuilt ??
-    (source && 'cachedAccountUsage' in source
-      ? source.cachedAccountUsage(p, true)
-      : (source ?? undefined))
+    p === 'antigravity'
+      ? agyReadings(source)
+      : (prebuilt ??
+        (svc ? svc.cachedAccountUsage(p, true) : source instanceof Map ? source : undefined))
   const cd = !obs?.size
     ? raw
     : Object.fromEntries(
         entries.filter(([k, markUntil]) => {
-          const reading = hostReading(obs, p, k)
+          const reading = p === 'antigravity' ? obs.get(hostKey(p, k)) : hostReading(obs, p, k)
           if (reading && isActive(markUntil, now)) {
-            const { session, weekly, monthly, fableWeekly } = reading
-            for (const w of [session, weekly, monthly, fableWeekly]) {
-              if (fin(w?.resetsAt) && w.resetsAt > now) {
-                until = Math.min(until, w.resetsAt)
+            for (const resetAt of usageResetTimes(reading)) {
+              if (fin(resetAt) && resetAt > now) {
+                until = Math.min(until, resetAt)
               }
             }
           }
@@ -208,8 +252,9 @@ export function applyManagedCooldownUpdates(
       const end = replace ? u : prior
       const stamp = Math.max(nextM[k] ?? 0, refusedAt[k] + DEFAULT_ACCOUNT_COOLDOWN_MS)
       const mark = isGuess && wasGuess ? end : stamp === end ? stamp + 1 : stamp
-      // Antigravity saves no refusal time, so an unchanged end changes nothing.
-      if (prior === end && (nextM[k] === mark || p === 'antigravity')) {
+      // Coalesce burst Antigravity refusals on an unchanged end while still saving later repeats.
+      const agySoon = p === 'antigravity' && nextM[k] !== undefined && mark - nextM[k] < 60_000
+      if (prior === end && (nextM[k] === mark || agySoon)) {
         continue
       }
       nextC[k] = end

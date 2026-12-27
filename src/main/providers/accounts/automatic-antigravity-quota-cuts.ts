@@ -6,8 +6,8 @@ import {
   readHandledSwitchRoot,
   readAutomaticAccountSwitchHandledCuts
 } from '../../../shared/settings/host-owned-settings'
+import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
-  agyCooldownKey,
   agyReadingVetoesGroup,
   isAgyAccountCoolingDown,
   parseEligibleAgySwitchCut,
@@ -38,6 +38,7 @@ import {
   type AutomaticAccountSwitchSkip,
   type HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
+import { agyQuotaCut } from './automatic-switch-source-recording'
 export { agyCutAccount }
 
 export const agyCutId = ({ id, cut }: AutomaticAccountSwitchCut) =>
@@ -108,14 +109,13 @@ export function queuedAgyChanges(
   home: AutomaticAccountSwitchCut['home'],
   settings: AccountSwitchSettings,
   now: number,
-  scanned: Set<QueuedCuts>,
-  prepared?: Readonly<Record<string, number>>
+  scanned: Set<QueuedCuts>
 ) {
   const walkUpdates: string[] = []
   const handled = readAutomaticAccountSwitchHandledCuts(settings, 'antigravity')
-  const resets = { ...prepared }
+  const cooldowns = codec.emptyCooldownUpdates()
   const after = automaticAccountSwitchAfter(settings, 'antigravity')
-  const existing = settings.accountCooldowns?.antigravity
+  const payer = codec.hostCooldownPayer('antigravity', source)
   for (const request of waiting) {
     if (scanned.has(request)) {
       continue
@@ -132,13 +132,7 @@ export function queuedAgyChanges(
       ) {
         continue
       }
-      const quotaCut = trigger.onward
-        ? trigger.onward.cause === 'quota'
-          ? { resetsAt: trigger.onward.resetsAt, turnEndedAt: trigger.onward.signedOutAt }
-          : null
-        : trigger.cut.switchOnly
-          ? null
-          : trigger.cut
+      const quotaCut = agyQuotaCut(trigger)
       const at = quotaCut ? cutCooldownResetAt(quotaCut, now) : 0
       if (!trigger.onward && quotaCut && at <= now) {
         continue
@@ -148,16 +142,16 @@ export function queuedAgyChanges(
         continue
       }
       walkUpdates.push(cutId)
-      if (!quotaCut || !isProvenChargeCut(trigger)) {
+      if (!quotaCut || !payer || !isProvenChargeCut(trigger) || quotaCut.turnEndedAt > now) {
         continue
       }
-      const key = agyCooldownKey(source, group)
-      if (Number.isFinite(at) && at > Math.max(now, existing?.[key] ?? 0, resets[key] ?? 0)) {
-        resets[key] = at
-      }
+      codec.mergeCooldownUpdates(
+        cooldowns,
+        codec.cooldownUpdatesFromCut('antigravity', payer, quotaCut, now, `a.${group}`)
+      )
     }
   }
-  return { resets, walkUpdates }
+  return { cooldowns, walkUpdates }
 }
 
 export type AgySwitchCandidateResolution =

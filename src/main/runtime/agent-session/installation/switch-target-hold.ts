@@ -74,14 +74,13 @@ export function switchTargetHold(
   }
   const hold = (account: string | null | undefined, group: Grp, now: number) => {
     const [service, s] = [rateLimits(), settings()]
-    const raw = s.accountCooldowns?.[provider]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
     const demand =
       typeof group === 'object' ? group : dE.deriveAccountQuotaDemand({ provider, ...dIn(group) })
     const evalHold = (
       selected: string | null,
       reading: ProviderRateLimits | null,
-      cd = raw,
+      cd: Readonly<Record<string, number>> | undefined,
       auth?: { lastAuthenticatedAt: number }
     ) => {
       const payers = [codec.hostCooldownPayer(provider, selected)]
@@ -106,7 +105,7 @@ export function switchTargetHold(
         const reading = accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
         agy = { accounts, id: account, reading }
       }
-      return evalHold(account, agy.reading)
+      return evalHold(account, agy.reading, effectiveProviderCooldowns(s, provider, service, now))
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
     const { auth, reading } = managedReading(selected, service, s)
