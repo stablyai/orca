@@ -66,6 +66,7 @@ export function useBrowserGuestAnnotateTools({
   trackingContainer,
   trackingScroller,
   currentDocumentUrl,
+  previewFilePath,
   transport = ipcBrowserGuestToolsTransport,
   shortcuts
 }: {
@@ -84,6 +85,7 @@ export function useBrowserGuestAnnotateTools({
   trackingScroller?: HTMLDivElement | null
   /** Web pages also check the current route. Previews have no public URL. */
   currentDocumentUrl?: string
+  previewFilePath?: string
   transport?: BrowserGuestToolsTransport
   /** Wires the grab/annotate chords and C/S picks; doc previews leave the chords to the editor. */
   shortcuts?: {
@@ -158,7 +160,8 @@ export function useBrowserGuestAnnotateTools({
       annotations: state.browserAnnotationsByPageId[browserPageId] ?? EMPTY_BROWSER_ANNOTATIONS,
       currentDocument: {
         markerIds: state.browserAnnotationMarkerIdsByPageId[browserPageId] ?? [],
-        url: documentUrl
+        url: documentUrl,
+        filePath: previewFilePath
       },
       pendingPayload: pendingAnnotationPayloadRef.current,
       selectedPayloads: selectedPayloadsRef.current,
@@ -166,7 +169,7 @@ export function useBrowserGuestAnnotateTools({
       token: tokenRef.current,
       transport
     })
-  }, [browserPageId, toolTargetId, transport])
+  }, [browserPageId, previewFilePath, toolTargetId, transport])
 
   const invalidateDocument = useCallback((): void => {
     useAppStore.getState().invalidateBrowserPageAnnotationGeometry(browserPageId)

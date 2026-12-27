@@ -4,6 +4,7 @@ import {
   type BrowserPageAnnotation
 } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { BROWSER_ANNOTATION_VIEWPORT_BRIDGE_MAX_MARKERS } from '../../../../../../shared/browser/annotations/browser-annotation-viewport-bridge-contract'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { browserAnnotationMatchesPageUrl } from './browser-annotation-page-url'
 import {
   ipcBrowserGuestToolsTransport,
@@ -23,7 +24,11 @@ export function syncGuestAnnotationViewportBridge({
 }: {
   toolTargetId: string
   annotations: BrowserPageAnnotation[]
-  currentDocument: { markerIds: readonly string[]; url: string | undefined }
+  currentDocument: {
+    markerIds: readonly string[]
+    url: string | undefined
+    filePath?: string
+  }
   pendingPayload: BrowserGrabPayload | null
   selectedPayloads?: readonly BrowserGrabPayload[]
   surfaceActive: boolean
@@ -32,10 +37,15 @@ export function syncGuestAnnotationViewportBridge({
 }): void {
   // Why: existing badges render in-guest for smooth scroll; only the pending dialog needs viewport messages.
   const eligibleIds = new Set(currentDocument.markerIds)
+  const filePath =
+    currentDocument.filePath && normalizeRuntimePathForComparison(currentDocument.filePath)
   // Keep tray numbering even when earlier notes belong to retired documents.
   const annotationMarkers = annotations.flatMap((annotation, index) => {
     if (
-      !eligibleIds.has(annotation.id) ||
+      // Session restore drops marker IDs, but a preview can still match the captured file.
+      (!eligibleIds.has(annotation.id) &&
+        (!filePath ||
+          normalizeRuntimePathForComparison(annotation.payload.page.sanitizedUrl) !== filePath)) ||
       (currentDocument.url !== undefined &&
         !browserAnnotationMatchesPageUrl(annotation.payload.page.sanitizedUrl, currentDocument.url))
     ) {

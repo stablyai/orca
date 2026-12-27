@@ -137,6 +137,7 @@ export function HtmlDocPreview({
   const guestTools = useDocPreviewGuestTools({
     documentGeneration,
     previewId,
+    filePath,
     browserWorkspaceId,
     worktreeId,
     grantId,
