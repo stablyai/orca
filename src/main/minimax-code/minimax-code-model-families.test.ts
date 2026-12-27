@@ -199,3 +199,15 @@ it('starts another family switch on its default instead of keeping the running o
   expect(writes).toEqual([{ configId: 'model', value: `${BAR}#thinking` }])
   expect(options.read().current).toMatchObject({ model: BAR, effort: 'on' })
 })
+
+it('names the running variant as the concrete model, an id the session lists', () => {
+  const off = start(`${M3}#none-thinking`, 'new').options
+  expect(off.concreteModelId()).toBe(`${M3}#none-thinking`)
+  expect(off.runningModelId(`${M3}#none-thinking`)).toBe(`${M3}#none-thinking`)
+  // The bare family the picker shows still names the running variant.
+  expect(off.runningModelId(M3)).toBe(`${M3}#none-thinking`)
+
+  expect(start(`${M3}#thinking`, 'new').options.concreteModelId()).toBe(`${M3}#thinking`)
+  // A model that always thinks is its own concrete id.
+  expect(start(FLASH, 'new').options.concreteModelId()).toBe(FLASH)
+})

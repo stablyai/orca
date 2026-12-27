@@ -323,5 +323,16 @@ export function acpConcreteModelId(
       return hyphenVariant
     }
   }
+  // A dialect whose variants are neither `:level` nor `-level` (mcode's `#thinking`) names them itself.
+  if (dialect?.modelVariantFamilies && hasAvailable && !hyphenPool.includes(model)) {
+    const variant = dialect.modelVariantFamilies.resolveModelId(
+      model,
+      effort,
+      available!.map((entry) => ({ id: entry.modelId, label: entry.name }))
+    )
+    if (variant && hyphenPool.includes(variant)) {
+      return variant
+    }
+  }
   return model
 }
