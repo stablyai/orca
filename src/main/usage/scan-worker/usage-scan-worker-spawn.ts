@@ -1,5 +1,6 @@
 import type { Worker } from 'node:worker_threads'
 import { spawnWorkerThread } from '../../worker-threads/worker-thread-spawn'
+import { settleAllOrThrowFirst } from '../../../shared/concurrency/map-with-concurrency'
 import {
   currentWorkerEntryLayout,
   resolveWorkerThreadEntryPath
@@ -131,5 +132,5 @@ export async function stopUsageScanWorker(): Promise<void> {
   const clients = [sharedClient, kiroClient].filter((client) => client !== null)
   sharedClient = null
   kiroClient = null
-  await Promise.all(clients.map((client) => client.dispose()))
+  await settleAllOrThrowFirst(clients.map((client) => client.dispose()))
 }

@@ -190,11 +190,20 @@ export function createUsageService(host: UsageStoreHost) {
       store.stopScanAdmission()
     }
     await ready
-    await stopUsageScanWorker()
+    // A failed retirement must not skip the drain or flushes; rethrowing keeps the host's fence.
+    const retirementFailures: unknown[] = []
+    const stopWorkers = (): Promise<void> =>
+      stopUsageScanWorker().catch((error: unknown) => {
+        retirementFailures.push(error)
+      })
+    await stopWorkers()
     await Promise.allSettled(active)
     await Promise.all(all.map((store) => store.settleScansForShutdown()))
     await Promise.all(all.map((store) => store.flush()))
-    await stopUsageScanWorker()
+    await stopWorkers()
+    if (retirementFailures.length > 0) {
+      throw retirementFailures[0]
+    }
   }
   const ready = Promise.resolve()
   const dispatch = async (
