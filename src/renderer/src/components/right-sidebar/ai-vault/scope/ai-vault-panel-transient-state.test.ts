@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { act, renderHook } from '@testing-library/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   hasMultipleExecutionHosts,
@@ -27,17 +27,21 @@ function group(
 }
 
 function renderPanelCollapse(initialGroups: readonly AiVaultCollapsibleGroup[], local = false) {
-  return renderHook(
+  const renderedCollapsedGroups: ReadonlySet<string>[] = []
+  const hook = renderHook(
     ({ groups }: { groups: readonly AiVaultCollapsibleGroup[] }) => {
       const panelScope = useAiVaultPanelScope({
         activeProjectKey: null,
         activeWorktreePath: null,
         local
       })
-      return useAiVaultPanelCollapsedGroups(panelScope, groups)
+      const collapse = useAiVaultPanelCollapsedGroups(panelScope, groups)
+      renderedCollapsedGroups.push(new Set(collapse.collapsedGroups))
+      return collapse
     },
     { initialProps: { groups: initialGroups } }
   )
+  return { ...hook, renderedCollapsedGroups }
 }
 
 describe('hasMultipleExecutionHosts', () => {
@@ -66,6 +70,8 @@ describe('useAiVaultPanelCollapsedGroups', () => {
     window.localStorage.clear()
   })
 
+  afterEach(cleanup)
+
   it('keeps single-host sidebar groups expanded by default and toggles them normally', () => {
     const groups = [group('single:a', 'Repo A', ['local']), group('single:b', 'Repo B', ['local'])]
     const { result } = renderPanelCollapse(groups)
@@ -86,8 +92,10 @@ describe('useAiVaultPanelCollapsedGroups', () => {
       group('multi:a', 'Repo A', ['local']),
       group('multi:b', 'Repo B', ['ssh:devbox'])
     ]
-    const { result } = renderPanelCollapse(groups)
+    const { result, renderedCollapsedGroups } = renderPanelCollapse(groups)
 
+    expect(renderedCollapsedGroups[0]?.has('multi:a')).toBe(true)
+    expect(renderedCollapsedGroups[0]?.has('multi:b')).toBe(true)
     expect(result.current.collapsedGroups.has('multi:a')).toBe(true)
     expect(result.current.collapsedGroups.has('multi:b')).toBe(true)
 
@@ -343,19 +351,37 @@ describe('useAiVaultPanelCollapsedGroups', () => {
   it('preserves previously persisted collapsedGroups and expands them on first click across multiple hosts', () => {
     window.localStorage.setItem(
       AI_VAULT_VIEW_OPTIONS_STORAGE_KEY,
-      JSON.stringify({ collapsedGroups: ['legacy:a'] })
+      JSON.stringify({ collapsedGroups: ['legacy:a', 'legacy:stay'] })
     )
-    const groups = [
+    const multiHostGroups = [
       group('legacy:a', 'Repo A', ['local']),
+      group('legacy:stay', 'Repo Stay', ['local']),
       group('legacy:b', 'Repo B', ['ssh:devbox'])
     ]
-    const { result } = renderPanelCollapse(groups)
+    const { result, rerender } = renderPanelCollapse(multiHostGroups)
 
     expect(result.current.collapsedGroups.has('legacy:a')).toBe(true)
+    expect(result.current.collapsedGroups.has('legacy:stay')).toBe(true)
     expect(result.current.collapsedGroups.has('legacy:b')).toBe(true)
 
     act(() => result.current.toggleGroup('legacy:a'))
     expect(result.current.collapsedGroups.has('legacy:a')).toBe(false)
+    expect(result.current.collapsedGroups.has('legacy:stay')).toBe(true)
     expect(result.current.collapsedGroups.has('legacy:b')).toBe(true)
+
+    const stored = readAiVaultViewOptions()
+    expect(stored.collapsedGroups).toEqual(['legacy:stay'])
+    expect(stored.expandedGroups).toEqual(['legacy:a'])
+
+    rerender({
+      groups: [
+        group('legacy:a', 'Repo A', ['local']),
+        group('legacy:stay', 'Repo Stay', ['local']),
+        group('legacy:untouched', 'Repo Untouched', ['local'])
+      ]
+    })
+    expect(result.current.collapsedGroups.has('legacy:a')).toBe(false)
+    expect(result.current.collapsedGroups.has('legacy:stay')).toBe(true)
+    expect(result.current.collapsedGroups.has('legacy:untouched')).toBe(false)
   })
 })
