@@ -34,6 +34,7 @@ import {
   type AppImageGenerationDaemonLaunch
 } from '../executable-host/linux/daemon-appimage-generation-launch'
 import { daemonLogArgs } from './daemon-launch-paths'
+import { aotRuntimeCopyGap } from './daemon-aot-runtime-copy'
 import {
   isWindowsBundledInstallTreeAotPath,
   resolveAotDaemonExecutablePath,
@@ -189,7 +190,7 @@ function resolveEffectiveDesktopAotDaemonRuntime(options: DaemonAotRuntimeOption
     if (resolveOrcaInternalChildName(options.forkEntryPath) === 'daemon-entry') {
       setBunAotHelperSwitch(
         resolveTerminalDaemonJitRuntimePath(options.forkEntryPath) ? 'jit_daemon' : 'daemon',
-        'copy_not_ready'
+        aotRuntimeCopyGap()
       )
     }
     return null

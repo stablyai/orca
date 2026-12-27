@@ -11,7 +11,8 @@ const BUN_AOT_HELPER_SWITCH_STATES = [
   'opted_out',
   'not_in_rollout',
   'no_binary',
-  'copy_not_ready'
+  'copy_not_ready',
+  'copy_unusable'
 ] as const
 export type BunAotHelperSwitchState = (typeof BUN_AOT_HELPER_SWITCH_STATES)[number]
 
