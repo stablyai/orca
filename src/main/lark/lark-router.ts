@@ -163,8 +163,10 @@ export class LarkRouter {
     hasAttachments: boolean
   ): Promise<void> {
     const { onUnaskedMessage } = this.deps
-    // Each app sees other open_ids, so a mention of the bot's other app is told by its name.
-    const names = botLarkApps(bot).map((each) => each.botName)
+    // Each app sees other open_ids, so only a mention of the bot's other app is told by its name.
+    const names = botLarkApps(bot)
+      .filter((each) => each.appId !== app.appId || !app.botOpenId)
+      .map((each) => each.botName)
     if (
       !onUnaskedMessage ||
       (!text && !hasAttachments) ||
