@@ -21,6 +21,7 @@ export async function inspectSkillCanonicalState(input: {
   canonicalPath: string
   manifest: SkillPackageManifestV1
   receipt: SkillInstallReceiptV1 | null
+  knownDigests?: readonly string[]
   filesystem?: SkillInstallFilesystem
 }): Promise<SkillCanonicalState> {
   const filesystem = input.filesystem ?? nativeSkillInstallFilesystem
@@ -61,6 +62,9 @@ export async function inspectSkillCanonicalState(input: {
   const requestedDigest = await observe(input.manifest.files)
   if (requestedDigest === input.manifest.packageDigest) {
     return { kind: 'unchanged', digest: requestedDigest }
+  }
+  if (requestedDigest && input.knownDigests?.includes(requestedDigest)) {
+    return { kind: 'clean-update', digest: requestedDigest }
   }
   if (!input.receipt) {
     return requestedDigest ? { kind: 'unowned', digest: requestedDigest } : { kind: 'unowned' }

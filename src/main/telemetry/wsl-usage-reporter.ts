@@ -29,13 +29,17 @@ import { isTelemetryEnabled, track } from './client'
 import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { wslBridgeHoldReasons } from '../wsl/host-lifecycle/wsl-host-setup-failures'
-import { wslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
+import {
+  wslBridgeOfflineState,
+  wslBridgeStaysOnReason
+} from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   buildWslUsageSnapshot,
   classifyLocalWslProject,
   isOnUnknownDrive,
   type WslUsageSnapshotInput
 } from './wsl-usage-snapshot'
+import { wasProfileServedByOrcaServe } from '../wsl/host-lifecycle/orca-serve-profile-marker'
 import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
 import { countUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
@@ -179,7 +183,9 @@ export async function gatherWslUsageSnapshotInput(
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
+    bridgeStaysOnReason: wslBridgeStaysOnReason(),
     bridgeHoldReasons: await wslBridgeHoldReasons(),
+    servedByOrcaServe: await wasProfileServedByOrcaServe(userDataPath),
     codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
     unprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
     moveState: await gatherWslUsageMoveState(

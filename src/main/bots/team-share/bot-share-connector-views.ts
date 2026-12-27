@@ -31,7 +31,10 @@ import {
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED
 } from '#shared/connectors/local-connector-host-contract'
-import type { ConnectorBotTeamsCompany } from '#shared/connector-bot-teams-contract'
+import {
+  BOT_TEAMS_ERRORS,
+  type ConnectorBotTeamsCompany
+} from '#shared/connector-bot-teams-contract'
 import type {
   GoogleAccountView,
   GoogleStatusView
@@ -227,6 +230,7 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
   BOT_TELEGRAM_TOKEN_REJECTED,
   LOCAL_CONNECTOR_CREDENTIALS_UNREADABLE,
   LOCAL_CONNECTOR_HOST_START_FAILED,
+  ...BOT_TEAMS_ERRORS,
   'app_already_linked',
   'app_id_mismatch',
   'app_not_found',
@@ -239,10 +243,10 @@ const ERROR_CODES: ReadonlySet<string> = new Set([
   'signed_out'
 ])
 
-/** Only a code Orca knows passes; other words are the host's, Telegram's or the SDK's own. */
+/** Only a code Orca knows passes; other words are the host's, a service's or the SDK's own. */
 const errorCode = (error: string): string => (ERROR_CODES.has(error) ? error : 'connect_failed')
 
-/** A Telegram or Lark call's answer, with its Lark app seen as in the state and no raw error text. */
+/** A Telegram, Lark or Teams call's answer, with its Lark app seen as in the state and no raw error text. */
 export function botShareLocalConnectorAnswer<T>(
   answer: { ok: true; value: T } | { ok: false; error: string }
 ): { ok: true; value: T } | { ok: false; error: string } {

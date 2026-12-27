@@ -493,11 +493,10 @@
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-disposal.ts
 1 src/main/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 6 src/main/gemini/hook-service.ts
-4 src/main/git/command-runner/host-routing/git-command-resolution.ts
+2 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
 2 src/main/git/command-runner/host-routing/wsl-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-drive-checkout-git-routing.ts
-2 src/main/git/command-runner/host-routing/wsl-git-read-environment.ts
 1 src/main/git/command-runner/hosted-cli/default-wsl-cli-fallback.ts
 1 src/main/git/command-runner/hosted-cli/gh-exec-file.ts
 1 src/main/git/command-runner/hosted-cli/glab-exec-file.ts
@@ -682,6 +681,8 @@
 1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/muse/hook-service.ts
+1 src/main/muse/msp/msp-connection.ts # one-shot: spawns one muse serve process per session via spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
+1 src/main/muse/msp/msp-launch.ts # one-shot: Windows process start-time availability check during session launch (cached readFileSync once per process)
 4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
