@@ -2,6 +2,6 @@
   "modes": ["node-ab", "bun-ab", "bun-daemon-ab"],
   "parts": [1, 2],
   "trace": false,
-  "app": { "base": 52085050264, "patched": 52085474818 },
-  "server": { "base": 52085050253, "patched": 52085474926 }
+  "app": { "base": 52114992417, "patched": 52114992417 },
+  "server": { "base": 52114992341, "patched": 52114992341 }
 }

@@ -31,7 +31,9 @@ jobs:
             id=$(j ".$kind.$side")
             until s=$(gh run view "$id" -R "$R" --json status,conclusion -q '.status+" "+.conclusion'); [[ $s == completed* ]]; do sleep 60; done
             echo "$kind $side $id: $s"; [ "$s" = "completed success" ]
-            gh run view "$id" -R "$R" --log > "$side-$kind.log"
+            # Both sides can come from one run, so only this side's own job counts, also after a re-run.
+            job=$(gh api "repos/$R/actions/runs/$id/jobs?filter=all&per_page=100" --jq "[.jobs[]|select((.name|endswith(\"($side)\")) and .conclusion==\"success\")]|sort_by(.run_attempt)|first.id")
+            gh api --allow-escape-sequences "repos/$R/actions/jobs/$job/logs" > "$side-$kind.log" || gh api "repos/$R/actions/jobs/$job/logs" > "$side-$kind.log"
             grep -q "$commit" "$side-$kind.log"; grep -q "side $side" "$side-$kind.log"
             n=$(grep -c 'Applied patch .* cleanly' "$side-$kind.log" || true); echo "  files patched: $n"
             if [ $side = base ]; then [ "$n" = 0 ]; else [ "$n" = "$(grep -c '^diff --git' lab/sides.patch)" ]; fi
@@ -53,6 +55,7 @@ jobs:
     needs: [plan, packages]
     strategy:
       fail-fast: false
+      max-parallel: 5
       matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}', part: '${{ fromJSON(needs.plan.outputs.parts) }}' }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
