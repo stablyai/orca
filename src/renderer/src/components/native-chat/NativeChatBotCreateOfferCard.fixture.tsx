@@ -3,13 +3,16 @@ import { stubBots, stubServerBots } from '../../component-fixtures/fixture-bots'
 import { publishBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import type { Bot } from '../../../../shared/bot-types'
-import type { BotCreateOffer, BotCreateOfferRecord } from '../../../../shared/bots/bot-proposal'
+import type {
+  BotCreateOffer,
+  BotCreateOfferRecord
+} from '../../../../shared/bots/create/bot-proposal'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_REMOTE_OFFER_ACCEPT_RUNTIME_CAPABILITY
 } from '../../../../shared/bot-runtime-capabilities'
 import type { BotOfferSourceState } from '../../../../shared/rpc-contract/bot-remote-offer-params'
-import { NewBotDialog } from '../bots/NewBotDialog'
+import { NewBotDialog } from '../bots/create/NewBotDialog'
 import { NativeChatBotCreateOfferCard } from './NativeChatBotCreateOfferCard'
 
 function makeBot(id: string, name: string, createdAt: number, avatar: string | null = null): Bot {

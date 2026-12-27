@@ -11,24 +11,19 @@ import type {
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 import { getCachedTerminalGroupIdForWorktree } from '../controller/tab-state/terminal-unified-tab-lookup'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TerminalPaneStoreController } from '../controller/use-terminal-pane-store-bindings'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 export function useTerminalQuickCommandEditor({
-  worktreeId,
-  tabId,
-  setQuickCommandDraft,
-  setQuickCommandEditorHostId,
-  setQuickCommandEditorOpen,
-  quickCommandEditorHostId
-}: Pick<
-  TerminalPaneStoreController,
-  | 'worktreeId'
-  | 'tabId'
-  | 'setQuickCommandDraft'
-  | 'setQuickCommandEditorHostId'
-  | 'setQuickCommandEditorOpen'
-  | 'quickCommandEditorHostId'
->) {
+  tabSurface,
+  dialogs
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'dialogs'>) {
+  const { worktreeId, tabId } = tabSurface
+  const {
+    setQuickCommandDraft,
+    setQuickCommandEditorHostId,
+    setQuickCommandEditorOpen,
+    quickCommandEditorHostId
+  } = dialogs
   const quickCommandRepoId =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID ? null : getRepoIdFromWorktreeId(worktreeId)
   const quickCommandRepo = useRepoById(quickCommandRepoId)

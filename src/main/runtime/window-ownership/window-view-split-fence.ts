@@ -1,4 +1,4 @@
-// §3.3/J4: in a split workspace each window writes the view of its own groups only. Main applies a view
+// In a split workspace each window writes the view of its own groups only. Main applies a view
 // record by replacing a workspace's entries, so a split workspace's record is merged here: the sender's
 // entries for its groups' tabs, files and panes, and main's current entries for every other window's.
 
@@ -252,7 +252,7 @@ export function fenceSplitWorkspaceViews(
 }
 
 /** Fence a WindowViewRecord so a sender only writes view/facts for workspaces it owns, or in a split
- * workspace for the groups it draws (§3.3). */
+ * workspace for the groups it draws. */
 export function fenceWindowViewRecord(
   stored: WorkspaceSessionState,
   record: WindowViewRecord | undefined,

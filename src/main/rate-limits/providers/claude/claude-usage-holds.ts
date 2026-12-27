@@ -57,7 +57,7 @@ let [nextRateExp, rand, hostDenialSeq] = [Infinity, Math.random, 0]
 export const hashClaudeUsageToken = (t: string) => createHash('sha256').update(t).digest('hex')
 export const getClaudeRateLimitSeq = (k: string) => byHome.get(k)?.rate?.seq ?? 0
 export const getClaudeUsageHostDenialSeq = () => hostDenialSeq
-export const clearClaudeUsageHomeHolds = (k: string) => {
+const clearClaudeUsageHomeHolds = (k: string) => {
   const h = byHome.get(k)
   if (h) {
     void ((h.rate = null), h.blk.clear(), syncHome(k, h))
@@ -80,8 +80,6 @@ export function clearUnsharedClaudeHomeHolds<T>(
     clearClaudeUsageHomeHolds(k)
   }
 }
-export const setClaudeUsageAdmissionRandomForTests = (fn: (() => number) | null) =>
-  void (rand = fn ?? Math.random)
 const normP = (p: string) => path.posix.normalize(p).replace(/\/+$/, '') || '/'
 export function resolveClaudeUsageHomeKey(i?: ClaudeHomeIn): string {
   const raw = i?.configDir?.trim() ? i.configDir : path.join(homedir(), '.claude')
@@ -147,10 +145,20 @@ const pickBk = (b: Map<string, Blk>, ep: Ep, d: string) => {
   return b.has(k1) ? k1 : ep === 'reset-post' && b.has(`grant\0${d}`) ? `grant\0${d}` : null
 }
 const mkHome = (): Home => ({ rate: null, blk: new Map(), res: 0, resBlk: 0 })
+/** Rejected tokens never expire here, so without this a long-lived host locks out every later login. */
+const evictOldestBlk = (h: Home) => {
+  let oldest: [string, Blk] | null = null
+  for (const entry of h.blk) {
+    oldest = !oldest || entry[1].at < oldest[1].at ? entry : oldest
+  }
+  void (oldest && h.blk.delete(oldest[0]))
+}
 export function reserveClaudeHoldCapacity(k: string, d: string, ep: Ep, ex: boolean, now?: number) {
   const [t, hold] = [now ?? Date.now(), checkClaudeEndpointHold(k, d, ep, ex, now)]
   const h = hold ? undefined : byHome.get(k)
   const k4 = h ? pickBk(h.blk, ep, d) : null
+  // In-flight reads may own a block, so only an idle home gives one up.
+  void (h && !k4 && !h.res && h.blk.size >= MAX_BLK && evictOldestBlk(h))
   const full = !h ? (prune(t), byHome.size >= MAX_HOMES) : !k4 && h.blk.size + h.resBlk >= MAX_BLK
   if (hold || full) {
     return { ok: false as const, hold: hold ?? capHold() }

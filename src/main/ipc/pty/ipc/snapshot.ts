@@ -1,7 +1,7 @@
 import { getPtyIpc } from '../pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyMainBufferSnapshot } from '../../../../shared/terminal/replay/pty-main-buffer-snapshot'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { providerSnapshotRequiredPtys } from '../delivery/visibility-state'
 import type { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
 import {
@@ -82,7 +82,20 @@ export function installPtySnapshotIpcHandlers(deps: {
     }
   )
 
-  // Restore title only; replay must not repeat historical attention effects (terminal-side-effect-authority.md).
+  ipcMain.handle(
+    'pty:getPlaceholderImages',
+    (_event, args: { id?: unknown; imageIds?: unknown }): string[] => {
+      if (!runtime || typeof args?.id !== 'string' || !Array.isArray(args.imageIds)) {
+        return []
+      }
+      return runtime.readPlaceholderImageCommands(
+        args.id,
+        new Set(args.imageIds.filter((imageId) => Number.isInteger(imageId)))
+      )
+    }
+  )
+
+  // Restore title only; replay must not repeat historical attention effects.
   ipcMain.handle('pty:sideEffectSnapshot', (_event, args: { id: string }) => {
     if (!runtime || typeof args?.id !== 'string' || args.id.length === 0) {
       return null

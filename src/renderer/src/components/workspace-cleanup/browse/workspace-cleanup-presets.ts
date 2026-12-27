@@ -26,7 +26,7 @@ export type WorkspaceCleanupPickRow = {
   presets: ReadonlySet<WorkspaceCleanupPreset>
   /** The one tag the row shows: unsaved files, then merged, idle, no changes. */
   reason: Exclude<WorkspaceCleanupPreset, 'all'> | null
-  /** Listed but never selectable: a Git-locked worktree, or a stopped WSL distro's last-known row (E9). */
+  /** Listed but never selectable: a Git-locked worktree, or a stopped WSL distro's last-known row. */
   locked: boolean
 }
 

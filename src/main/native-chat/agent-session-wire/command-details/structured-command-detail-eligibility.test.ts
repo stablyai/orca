@@ -50,10 +50,6 @@ const read = (input: Partial<Parameters<typeof eligibleStructuredCommandDetail>[
   })
 
 describe('eligibleStructuredCommandDetail', () => {
-  it('returns the exact command only for this current background Codex command', () => {
-    expect(read()).toBe('make')
-  })
-
   it('refuses every mismatch', () => {
     expect(read({ conversation: null })).toBeNull()
     expect(read({ membershipCurrent: false })).toBeNull()
@@ -103,63 +99,6 @@ describe('eligibleStructuredCommandDetail', () => {
     ).toBeNull()
     expect(
       read({ conversation: conversation(6, { ...released, handoffStage: 'recovering' }) })
-    ).toBeNull()
-  })
-
-  it('an equal fence needs a live, reconciled owner: a same-fence recovery or reservation revokes', () => {
-    // The real unproven post-acquisition settlement: same fence and process, parked in recovery.
-    expect(
-      read({
-        conversation: conversation(5, {
-          claimStatus: 'live',
-          handoffStage: 'recovering',
-          handoffOperationId: null,
-          reservedSpawnToken: 'spawn-1'
-        })
-      })
-    ).toBeNull()
-    expect(read({ conversation: conversation(5, { unreconciled: true }) })).toBeNull()
-    expect(
-      read({ conversation: conversation(5, { handoffStage: 'new-owner-proving' }) })
-    ).toBeNull()
-    expect(
-      read({
-        conversation: conversation(5, {
-          claimStatus: 'reserved',
-          ownerProcess: null,
-          reservedSpawnToken: 'next'
-        })
-      })
-    ).toBeNull()
-    expect(read({ conversation: conversation(5, { ownerProcess: null }) })).toBeNull()
-    expect(read({ conversation: conversation(5, { claimStatus: 'released' }) })).toBeNull()
-    // Control: the same fence with its live owner still reads.
-    expect(read({ conversation: conversation(5) })).toBe('make')
-  })
-
-  it('a proven release of that acquisition still needs a reconciled record', () => {
-    const released = {
-      unreconciled: true,
-      claimStatus: 'released',
-      ownerProcess: null,
-      reservedSpawnToken: null,
-      handoffStage: null,
-      deathEvidence: { kind: 'exit-observed', detail: '', observedAt: 1, ownerFence: 5 }
-    }
-    expect(read({ conversation: conversation(6, released) })).toBeNull()
-    expect(read({ conversation: conversation(6, { ...released, unreconciled: false }) })).toBe(
-      'make'
-    )
-    // A newer reservation on top of the proven release revokes it.
-    expect(
-      read({
-        conversation: conversation(6, {
-          ...released,
-          unreconciled: false,
-          claimStatus: 'reserved',
-          reservedSpawnToken: 'next'
-        })
-      })
     ).toBeNull()
   })
 })

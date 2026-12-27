@@ -16,6 +16,8 @@ export const TS_COMMON_DEFINITIONS = `
   (type_alias_declaration value: (object_type [(method_signature name: (property_identifier) @outline_name) (property_signature name: (property_identifier) @outline_name)]))
   (public_field_definition name: (property_identifier) @name)
   (public_field_definition name: (private_property_identifier) @name)
+  (required_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
+  (optional_parameter [(accessibility_modifier) (override_modifier) "readonly"] pattern: (identifier) @name)
   (variable_declarator name: (identifier) @name)
   (variable_declarator name: (object_pattern (shorthand_property_identifier_pattern) @name))
   (variable_declarator name: (object_pattern (pair_pattern value: (identifier) @name)))
@@ -53,6 +55,19 @@ export const JS_DEFINITIONS = `
   (variable_declarator name: (array_pattern (identifier) @name))
   (variable_declarator name: (array_pattern (rest_pattern (identifier) @name)))
   (variable_declarator name: (array_pattern (assignment_pattern left: (identifier) @name)))
+  (assignment_expression
+    left: (member_expression
+      object: [(identifier) (member_expression)] @_exports
+      property: (property_identifier) @name)
+    right: [(arrow_function) (function_expression) (generator_function) (class) (call_expression function: (_) @_callee) (new_expression) (object) (array) (string) (number)]
+    (#any-of? @_exports "exports" "module.exports")
+    (#not-eq? @_callee "require"))
+  (assignment_expression
+    left: (member_expression) @_exports
+    right: (object (pair
+      key: (property_identifier) @name
+      value: [(arrow_function) (function_expression) (generator_function) (call_expression arguments: (arguments [(arrow_function) (function_expression)]))]))
+    (#eq? @_exports "module.exports"))
   (import_statement) @import
 `
 
@@ -101,6 +116,7 @@ export const RUST_DEFINITIONS = `
   (macro_invocation) @import
   (macro_definition) @import
   (struct_item (field_declaration_list (field_declaration name: (field_identifier) @outline_name)))
+  (enum_variant name: (identifier) @outline_name)
 `
 
 export const JAVA_DEFINITIONS = `
@@ -115,6 +131,7 @@ export const JAVA_DEFINITIONS = `
   (compact_constructor_declaration name: (identifier) @outline_name)
   (field_declaration declarator: (variable_declarator name: (identifier) @name))
   (constant_declaration declarator: (variable_declarator name: (identifier) @name))
+  (enum_constant name: (identifier) @outline_name)
 `
 
 export const CPP_DEFINITIONS = `
@@ -170,6 +187,7 @@ export const CSHARP_DEFINITIONS = `
   (conversion_operator_declaration type: (_) @outline_name)
   (namespace_declaration name: (_) @outline_name)
   (file_scoped_namespace_declaration name: (_) @outline_name)
+  (enum_member_declaration name: (identifier) @outline_name)
 `
 
 export const RUBY_DEFINITIONS = `
@@ -199,6 +217,7 @@ export const PHP_DEFINITIONS = `
   (property_promotion_parameter name: (variable_name) @outline_name)
   (namespace_use_declaration) @import
   (use_declaration) @import
+  (enum_case name: (name) @outline_name)
 `
 
 export const BASH_DEFINITIONS = `

@@ -8,13 +8,20 @@ export const RelayHostIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16}$/)
 export const OpaqueIdSchema = z.string().min(1).max(128)
 export const EpochMsSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
 export const GenerationSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER)
-export const PositiveDurationMsSchema = z.number().int().positive().max(24 * 60 * 60 * 1000)
+export const PositiveDurationMsSchema = z
+  .number()
+  .int()
+  .positive()
+  .max(24 * 60 * 60 * 1000)
 
-export const CanonicalHttpsOriginSchema = z.string().max(2048).refine((value) => {
-  try {
-    const url = new URL(value)
-    return url.protocol === 'https:' && url.origin === value && url.pathname === '/'
-  } catch {
-    return false
-  }
-}, 'must be a canonical HTTPS origin')
+export const CanonicalHttpsOriginSchema = z
+  .string()
+  .max(2048)
+  .refine((value) => {
+    try {
+      const url = new URL(value)
+      return url.protocol === 'https:' && url.origin === value && url.pathname === '/'
+    } catch {
+      return false
+    }
+  }, 'must be a canonical HTTPS origin')

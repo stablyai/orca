@@ -1,6 +1,6 @@
 import type React from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
+import type { BotSearchRange } from '../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { pressFeedbackStyle } from '../components/controls/press-feedback'
 import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { MotionView } from '../components/motion/css-transition'
@@ -9,7 +9,7 @@ import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { BOT_LANE } from './BotFace'
+import { BOT_LANE } from './avatars/BotFace'
 import { BoldMatches } from './MobileBotPreviewMatches'
 
 /** The Bots list's row, a bot's or a group's: picture, name, then its newest line and how long ago. */
@@ -97,9 +97,16 @@ export function MobileBotRowView({
         <Text numberOfLines={1} style={styles.preview}>
           {previewBold ? <BoldMatches text={line} ranges={previewBold} /> : line}
         </Text>
-        {more ? <Text style={styles.more}>{more}</Text> : null}
-        <View style={styles.fill} />
-        {age ? <Text style={styles.age}>{age}</Text> : null}
+        {more ? (
+          <Text numberOfLines={1} style={styles.more}>
+            {more}
+          </Text>
+        ) : null}
+        {age ? (
+          <Text numberOfLines={1} style={styles.age}>
+            {age}
+          </Text>
+        ) : null}
       </View>
     </View>
   )
@@ -180,9 +187,21 @@ const stylesSheet = themedStyleSheet((colors) => ({
   strong: { fontWeight: '500' },
   // Paused or offline: greyer text at full opacity, the line naming the state.
   titleDimmed: { color: colors.textSecondary },
-  activity: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginTop: spacing.xxs },
-  preview: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  activity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginTop: spacing.xxs,
+    minWidth: 0
+  },
+  preview: {
+    ...type.rowSubtitle,
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: '80%',
+    color: colors.textMuted
+  },
   more: { ...type.rowSubtitle, flexShrink: 0, color: colors.textMuted },
-  age: { ...type.meta, color: colors.textMuted },
+  age: { ...type.meta, flexShrink: 0, marginLeft: 'auto', color: colors.textMuted },
   active: { backgroundColor: colors.bgPanel }
 }))

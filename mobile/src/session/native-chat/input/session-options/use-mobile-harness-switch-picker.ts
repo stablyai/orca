@@ -17,7 +17,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
   useHostTargetModelChoices,
   type HostModelChoices
-} from '../../../../bots/use-bot-model-choices'
+} from '../../../../bots/settings/use-bot-model-choices'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { useMobileAgentLaunchQueries } from '../../../agent-launch/mobile-agent-launch-queries'
 import { newTabAgentOptionsFrom } from '../../../agent-launch/mobile-new-tab-agent-loader'

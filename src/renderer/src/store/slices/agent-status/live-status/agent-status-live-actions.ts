@@ -26,6 +26,7 @@ import {
   generatedTitleReplacesExisting,
   generatedTitleSourceText
 } from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
+import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export function createAgentStatusLiveActions(
   runtime: AgentStatusRuntime
@@ -104,8 +105,11 @@ export function createAgentStatusLiveActions(
       }
       const reduction = reduceAgentStatusLiveUpdate(state, built, updatedAt, projectConversation)
       changedPaneKeys.add(built.entry.paneKey)
+      const projection = state.agentStatusByPaneKey.projection
+      projection.clearForgotten(built.entry.paneKey)
       for (const evicted of reduction.evictedEntries) {
         changedPaneKeys.add(evicted.paneKey)
+        projection.noteForgotten(evicted.paneKey, chatPaneKeySessionId(evicted.paneKey) !== null)
       }
       if (retirement !== undefined) {
         // The host confirmed this retired group’s surviving owner; preserve that route for its next retirement.

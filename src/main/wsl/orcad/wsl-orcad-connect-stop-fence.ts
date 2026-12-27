@@ -1,8 +1,9 @@
 /**
- * E9 for a no-boot connect: its running check passes once, then deploy and launch run many guest
- * commands. A stop proven meanwhile (a running list omits the distro) fences every later spawn, so
- * the connect fails instead of booting the distro again. A stop note that proves nothing (a holder,
- * link or loop ended) only makes the next spawn prove the distro runs first, like an unasked death.
+ * Keeps a no-boot connect from booting the distro: its running check passes once, then deploy and
+ * launch run many guest commands. A stop proven meanwhile (a running list omits the distro) fences
+ * every later spawn, so the connect fails instead of booting the distro again. A stop note that
+ * proves nothing (a holder, link or loop ended) only makes the next spawn prove the distro runs
+ * first, like an unasked death.
  */
 import { onWslDistroGateNote } from '../discovery/wsl-background-distro-gate'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'

@@ -2,17 +2,17 @@ import {
   copyJournalWorkAuthority,
   copyJournalCurrentWorkAuthority,
   sameJournalWorkAuthority
-} from '../../agent-session-journal/journal-observer-read'
+} from '../../agent-session-journal/status/journal-observer-read'
 import {
   assertJournalPositionReachable,
   journalPosition,
   journalSqlWorkAnswerIsCurrent,
   readJournalSqlWorkFrame
-} from '../../agent-session-journal/journal-sql-work-answer'
-import type { JournalSqlWorkResult } from '../../agent-session-journal/journal-work-read'
-import type { JournalDomainHistoryWork } from '../../agent-session-journal/journal-domain-history-page'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
-import type { JournalWorkAuthority } from '../../agent-session-journal/journal-observer-read'
+} from '../../agent-session-journal/current-work/journal-sql-work-answer'
+import type { JournalSqlWorkResult } from '../../agent-session-journal/current-work/journal-work-read'
+import type { JournalDomainHistoryWork } from '../../agent-session-journal/history/journal-domain-history-page'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
+import type { JournalWorkAuthority } from '../../agent-session-journal/status/journal-observer-read'
 import { sameJournalCursor } from '../../agent-session-journal/replay/journal-cursor'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLatestStop } from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
@@ -27,12 +27,7 @@ import {
   StructuredAgentSessionWorkReadGate
 } from './structured-agent-session-work-read-gate'
 
-export {
-  withHostTurnEnd,
-  type StructuredAgentSessionJournalProjection,
-  type StructuredAgentSessionStatusState,
-  type StructuredAgentSessionTurnEndPolicy
-}
+export type { StructuredAgentSessionJournalProjection, StructuredAgentSessionStatusState }
 
 type ProjectionEntry =
   | {

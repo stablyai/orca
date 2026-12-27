@@ -15,7 +15,7 @@ import {
   trackContextualTourOutcome,
   trackContextualTourShown
 } from '@/diagnostics/telemetry/feature-education-telemetry'
-import { isContextualTourAllowedForModal } from './contextual-tour-gate'
+import { isContextualTourAllowedForModal } from '@/lib/contextual-tours/contextual-tour-gate'
 import {
   areContextualTourRenderStatesEqual,
   getContextualTourCleanupOutcome,

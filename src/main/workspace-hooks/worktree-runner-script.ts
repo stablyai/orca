@@ -7,7 +7,10 @@ import {
 } from '../../shared/agent-launch/startup/setup-runner-command'
 import { scriptDeclaresPosixShell } from '../../shared/workspace-setup/setup-script-shebang'
 import { resolveWindowsShellStartupFamily } from '../../shared/shell/launch/windows-terminal-shell'
-import { resolveWindowsGitBashShellPathAsync } from '../pty/shell-startup/git-bash'
+import {
+  resolveWindowsGitBashShellPathAsync,
+  type SetupGitBashProbe
+} from '../pty/shell-startup/git-bash'
 import { gitExecFileAsync } from '../git/command-runner/git-exec-file'
 import { withRepositoryGitCause } from '../git/repository-git-cause'
 import { isLocalGitRuntimeRouterInstalled } from '../git/command-runner/host-routing/local-git-runtime-route'
@@ -180,7 +183,7 @@ async function resolveGitRunnerScriptPath(
   const wslWorktree = isWslPath(worktreePath) || Boolean(runtimeTarget?.wslDistro)
   // Linked worktrees have .git files; resolve the per-worktree gitdir through Git.
   const gitRelPath = `orca/${runnerBaseName}.${runnerExtension}`
-  // Read the link with the D1c Git router (if WSL Git made the worktree, host Git can't). A worktree
+  // Read the link with the project-runtime Git router (if WSL Git made the worktree, host Git can't). A worktree
   // inside a distro never runs synchronous Git: that would be a synchronous wsl.exe on the main thread.
   const fromLink = isWslPath(worktreePath)
     ? await resolveWslWorktreeGitPath(worktreePath, gitRelPath)
@@ -203,6 +206,7 @@ export async function resolveSetupRunnerShellAsync(
   settings: SetupRunnerShellSettings,
   platform: NodeJS.Platform = process.platform,
   options: {
+    gitBashProbe?: SetupGitBashProbe
     resolveGitBashShellPath?: (shell: string) => string | null | Promise<string | null>
   } = {}
 ): Promise<SetupRunnerShell | undefined> {
@@ -222,7 +226,12 @@ export async function resolveSetupRunnerShellAsync(
     const resolveGitBashShellPath =
       options.resolveGitBashShellPath ??
       ((shell: string) => resolveWindowsGitBashShellPathAsync(shell, { platform }))
-    if (await resolveGitBashShellPath(configuredShell)) {
+    const probe = options.gitBashProbe
+    // A miss still goes through the cache, so a create that outlives it searches again.
+    if (
+      (probe?.shell === configuredShell && probe.path) ||
+      (await resolveGitBashShellPath(configuredShell))
+    ) {
       // A POSIX terminal can launch bash; each script's shebang still decides its runner format.
       return { family: 'posix' }
     }

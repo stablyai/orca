@@ -8,8 +8,8 @@ import {
   isAgentOwnItemStatusNote,
   type BotItemNoteEntry,
   type BotItemNoteView
-} from '../../../bots/bot-item-note'
-import { botAct } from '../../../bots/bot-item-note-acts'
+} from '../../../bots/items/bot-item-note'
+import { botAct } from '../../../bots/items/bot-item-note-acts'
 import {
   nativeChatBotCardOf,
   nativeChatBotMessageCardOf,

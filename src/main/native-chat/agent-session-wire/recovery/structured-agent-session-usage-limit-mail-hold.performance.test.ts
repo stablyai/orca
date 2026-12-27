@@ -170,9 +170,11 @@ function createMailHoldSweepHarness(
   const host = {
     conversation: openConversation,
     send: async () => ({ ok: true as const }),
-    wakeQueuedMessages: (id: string) => {
-      wakes.push(id)
-      busy.add(id)
+    queued: {
+      refresh: (id: string) => {
+        wakes.push(id)
+        busy.add(id)
+      }
     }
   }
 

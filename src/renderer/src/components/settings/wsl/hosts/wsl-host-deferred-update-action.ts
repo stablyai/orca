@@ -15,7 +15,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   forceUpdateMessage,
   managedServerOutcomeLabel
-} from '../../runtime-environments/managed-servers/managed-server-copy'
+} from '@/runtime/hosts/updates/managed-server-copy'
 
 /** Only counted terminals can proceed directly. A legacy chat handoff needs confirmation. */
 export type WslHostDeferredUpdateAction =

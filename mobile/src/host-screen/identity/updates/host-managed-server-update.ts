@@ -6,6 +6,7 @@ import {
 } from '../../../../../src/shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
+import { errorMessage } from '../../../../../src/shared/errors/error-message'
 import {
   managedServerStatusRead,
   managedServerUpdate,
@@ -165,7 +166,7 @@ export async function runManagedServerUpdate(
     }
   } catch (error) {
     // A lost reply proves nothing: the desktop may still have updated it, so the read below decides.
-    lost = { phase: 'failed', reason: error instanceof Error ? error.message : String(error) }
+    lost = { phase: 'failed', reason: errorMessage(error) }
     const failed = lost
     write(key, owner, (update) => ({ ...update, run: failed }))
   }

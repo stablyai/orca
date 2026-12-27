@@ -14,7 +14,8 @@ import {
 import { managedOrcadSlot } from '../../lifecycle/orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../../install/orcad-remote-context'
 import { orcadStopFreedTheHost } from '../../install/orcad-remote-process-control'
-import { orcadSlotDir, stopOrcadSlot } from '../../activation/orcad-recovery-slot'
+import { orcadSlotDir } from '../../activation/orcad-recovery-slot'
+import { stopOrcadSlot } from '../../activation/orcad-slot-stop'
 
 import {
   getSshConnectionManager,

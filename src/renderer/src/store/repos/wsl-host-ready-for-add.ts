@@ -3,7 +3,7 @@ import { translate } from '@/i18n/i18n'
 import {
   getWslHostServerFilesMissingLabel,
   getWslHostsTurnedOffLabel
-} from '@/components/sidebar/host-admission/wsl/wsl-host-row-status'
+} from '@/runtime/hosts/wsl/wsl-host-row-status'
 import type { WslHostUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
 import type { WslHostStatus } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { ERROR_TOAST_DURATION } from './repo-state'

@@ -1,14 +1,13 @@
 // Slack-specific formatting (mention hints and native pin/canvas/list/scheduled); core verbs delegate to chat-app-cli.
 import {
   formatCoreActionResult,
-  formatSaved,
   refViewLine,
   type ActionResult,
   type RefView
 } from '../chat-apps/chat-app-cli'
 import type { SlackVerb } from './slack-action-args'
 
-export { formatSaved, type ActionResult }
+export type { ActionResult }
 
 // A Slack person ref also shows how a post mentions them and that posting to the ref DMs them.
 const PERSON_REF = /^slack:[^:]+:user:([UW][A-Z0-9]+)$/

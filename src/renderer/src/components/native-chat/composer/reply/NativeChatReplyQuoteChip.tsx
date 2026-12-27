@@ -1,7 +1,7 @@
 import { Reply } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { nativeChatReplyQuoteOf } from './native-chat-reply-quote'
+import type { nativeChatReplyQuoteOf } from '@/store/native-chat/replies/native-chat-reply-quote'
 
 export type NativeChatReplyQuote = NonNullable<ReturnType<typeof nativeChatReplyQuoteOf>>
 

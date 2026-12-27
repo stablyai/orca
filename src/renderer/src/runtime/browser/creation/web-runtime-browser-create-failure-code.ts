@@ -1,6 +1,7 @@
 // Store-free so link routing can name a failure without importing browser creation.
 import { BROWSER_CLIENT_HOST_PREPARE_FAILURE_CODES } from '../../../../../shared/browser/client-hosting/browser-client-host-prepare-error-code'
 import { readRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 
 export const DEFINITIVE_BROWSER_CREATE_FAILURE_CODES = [
   'browser_error',
@@ -42,5 +43,5 @@ export function browserCreateErrorForLog(
   if (failureLogMode === 'operation-only') {
     return browserCreateFailureCode(error) ?? 'no code'
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }

@@ -4,6 +4,7 @@ import type { LoadHookSync, ResolveHookSync } from 'node:module'
 import { relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isPluginWorkerSourcePath } from '../../../../shared/plugins/frames/plugin-frame-source-modules'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { pluginModuleCandidatePaths } from '../../source-loading/plugin-module-candidate-paths'
 import type { transformPluginSource as TransformPluginSource } from '../../source-loading/plugin-source-sucrase-transform'
 import { isOrcaSpecifier, pluginWorkerOrcaImportMessage } from './plugin-worker-orca-import'
@@ -101,7 +102,7 @@ export function createPluginWorkerSourceHooks(
         shortCircuit: true
       }
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       throw new Error(`cannot transpile ${relativePath}: ${message}`, { cause: error })
     }
   }
@@ -128,7 +129,7 @@ type BunPluginApi = {
 }
 
 function getBunPluginApi(): BunPluginApi | null {
-  const globalBun = 'Bun' in globalThis ? globalThis.Bun : undefined
+  const globalBun: unknown = 'Bun' in globalThis ? Reflect.get(globalThis, 'Bun') : undefined
   if (typeof globalBun === 'object' && globalBun !== null && 'plugin' in globalBun) {
     const pluginFn = globalBun.plugin
     if (typeof pluginFn === 'function') {

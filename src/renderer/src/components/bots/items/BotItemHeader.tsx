@@ -23,14 +23,14 @@ import {
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
-} from '../../../../../shared/bots/bot-items'
-import { BotItemLinkChips } from './BotItemLinkChips'
-import { BotItemStatusIcon } from './BotItemStatusIcon'
-import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './BotItemSnooze'
-import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
-import { botItemPickName, botItemStatusName } from './bot-item-status-name'
-import { botHostTakes } from '../bot-host-capability'
-import { botErrorMessage } from '../bot-presentation'
+} from '../../../../../shared/bots/items/bot-items'
+import { BotItemLinkChips } from './links/BotItemLinkChips'
+import { BotItemStatusIcon } from './status/BotItemStatusIcon'
+import { BotItemSnoozeMenuItems, type BotItemSnoozing } from './status/BotItemSnooze'
+import { formatBotItemSnoozeTime } from './status/bot-item-snooze-time'
+import { botItemPickName, botItemStatusName } from './status/bot-item-status-name'
+import { botHostTakes } from '../hosts/bot-host-capability'
+import { botErrorMessage } from '../core/bot-presentation'
 import {
   BOTS_ITEM_EDIT_RUNTIME_CAPABILITY,
   BOTS_ITEM_WAITING_CAPABILITY
@@ -38,7 +38,7 @@ import {
 import { NativeChatMessageTimestamp } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
 import { cn } from '@/lib/class-names'
 import { toast } from 'sonner'
-import { renameBotItem } from './bot-item-bulk-writes'
+import { renameBotItem } from './list/bot-item-bulk-writes'
 import { BOT_ITEM_GUTTER } from './bot-item-gutter'
 import { useBotItemOffline } from './bot-item-offline-context'
 

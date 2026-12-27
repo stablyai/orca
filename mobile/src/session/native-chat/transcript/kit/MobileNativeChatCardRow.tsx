@@ -44,6 +44,8 @@ export function MobileNativeChatCardRow({
       accessibilityRole={ticks ? 'checkbox' : onPress ? 'button' : undefined}
       accessibilityLabel={[title, detail, action].filter(Boolean).join(', ')}
       accessibilityState={{ disabled, ...(ticks ? { checked } : {}) }}
+      // The page reads only the aria form.
+      aria-checked={ticks ? checked : undefined}
       disabled={disabled || !onPress}
       onPress={onPress}
       style={({ pressed }) => [

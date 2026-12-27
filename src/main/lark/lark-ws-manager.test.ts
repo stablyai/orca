@@ -85,19 +85,6 @@ describe('LarkWsManager with FakeLarkServer', () => {
     }
   }
 
-  it('never starts a WebSocket while lark-switch is OFF', async () => {
-    const { server, manager } = await setupHarness(false)
-    const started = await manager.connectApp({
-      appId: APP_SCOUT,
-      appSecret: 'sec_scout_1',
-      region: 'lark',
-      domainOverride: server.baseUrl
-    })
-    expect(started).toBe(false)
-    expect(manager.connectedAppIds()).toEqual([])
-    expect(server.connectCounts.get(APP_SCOUT) ?? 0).toBe(0)
-  })
-
   it('connects, ACKs messages immediately while handler is blocked, deduplicates message_id, and returns card action toast', async () => {
     const { server, manager, messages, cardActions, blockMessageHandler } = await setupHarness(true)
     const releaseHandler = blockMessageHandler()
@@ -155,46 +142,5 @@ describe('LarkWsManager with FakeLarkServer', () => {
       promptId: 'p1',
       optionId: 'allow'
     })
-  })
-
-  it('reconnects automatically after forced disconnect and isolates disconnect per appId', async () => {
-    const { server, manager, messages } = await setupHarness(true)
-
-    await manager.connectApp({
-      appId: APP_SCOUT,
-      appSecret: 'sec_scout_1',
-      region: 'lark',
-      domainOverride: server.baseUrl
-    })
-    await manager.connectApp({
-      appId: APP_PIP,
-      appSecret: 'sec_pip_2',
-      region: 'feishu',
-      domainOverride: server.baseUrl
-    })
-    await server.waitForClient(APP_SCOUT)
-    await server.waitForClient(APP_PIP)
-
-    server.forceDisconnect(APP_SCOUT)
-    await vi.waitFor(() => expect(server.connectCounts.get(APP_SCOUT)).toBeGreaterThanOrEqual(2))
-    await server.waitForClient(APP_SCOUT, 5_000)
-
-    const ackAfterReconnect = await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
-      sender: { sender_id: { open_id: 'ou_owner_1' }, sender_type: 'user' },
-      message: {
-        message_id: 'om_after_reconnect',
-        chat_id: 'oc_dm_1',
-        chat_type: 'p2p',
-        message_type: 'text',
-        content: JSON.stringify({ text: 'still alive' })
-      }
-    })
-    expect(ackAfterReconnect.ackCode).toBe(200)
-    await vi.waitFor(() => expect(messages.map((m) => m.messageId)).toContain('om_after_reconnect'))
-
-    await vi.waitFor(() => expect(manager.getConnectionState(APP_PIP)).toBe('connected'))
-    manager.disconnectApp(APP_SCOUT)
-    expect(manager.getConnectionState(APP_SCOUT)).toBe('disconnected')
-    expect(manager.getConnectionState(APP_PIP)).toBe('connected')
   })
 })

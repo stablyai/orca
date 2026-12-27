@@ -21,7 +21,11 @@ import {
   composioConnect
 } from './mobile-composio-operations'
 import { rereadMobileComposio } from './mobile-composio-store'
-import { useComposioCall, type MobileComposioScope } from './MobileComposioCardParts'
+import {
+  MobileComposioCardLink,
+  useComposioCall,
+  type MobileComposioScope
+} from './MobileComposioCardParts'
 import { MobileGoogleSetupNotes } from './MobileGoogleSetupCardParts'
 import { MobileSetupSheet } from './MobileGoogleSetupSheet'
 
@@ -152,6 +156,12 @@ export function MobileComposioConnectCard({
             ]}
             fontScale={fontScale}
           />
+          <MobileComposioCardLink
+            label={t('chat.botCards.composio.appGuide', '{{app}} page', { app: app.name })}
+            hint={t('chat.botCards.composio.appGuideDoes', 'How to make the developer app')}
+            onPress={() => openExternalLink(composioAppGuideUrl(app.slug))}
+            fontScale={fontScale}
+          />
         </MobileNativeChatCard>
         <MobileSetupSheet
           sheet={sheet}
@@ -169,78 +179,66 @@ export function MobileComposioConnectCard({
     )
   }
   return (
-    <>
-      <MobileNativeChatCard
-        icon={logo(CHAT_CARD_ICON)}
-        title={t('chat.botCards.composio.connectTitle', 'Connect {{app}}', { app: app.name })}
-        text={
-          pending
-            ? t('chat.botCards.composio.finishInBrowser', 'Finish in your browser')
-            : keyMissing
-              ? t('chat.botCards.composio.keyFirst', 'Add your Composio key first.')
-              : t('chat.botCards.composio.connectKept', 'Composio keeps the sign-in, not Orca.')
-        }
-        problem={problem}
-        // Folded, a cancel that was refused would go unseen.
-        later={{ ...later, disabled: busy }}
-        onOpen={pending ? sheet.show : undefined}
-        quiet={pending !== undefined}
-        actions={
-          pending
-            ? [
+    <MobileNativeChatCard
+      icon={logo(CHAT_CARD_ICON)}
+      title={t('chat.botCards.composio.connectTitle', 'Connect {{app}}', { app: app.name })}
+      text={
+        pending
+          ? t('chat.botCards.composio.finishInBrowser', 'Finish in your browser')
+          : keyMissing
+            ? t('chat.botCards.composio.keyFirst', 'Add your Composio key first.')
+            : t('chat.botCards.composio.connectKept', 'Composio keeps the sign-in, not Orca.')
+      }
+      problem={problem}
+      // Folded, a cancel that was refused would go unseen.
+      later={{ ...later, disabled: busy }}
+      quiet={pending !== undefined}
+      actions={
+        pending
+          ? [
+              {
+                label: t('chat.botCards.composio.openAgain', 'Open again'),
+                disabled: busy,
+                onPress: () => openExternalLink(pending.url)
+              },
+              {
+                // Orca stops waiting; the page already open in the browser is Composio's.
+                label: t('chat.botCards.composio.stopWaiting', 'Stop waiting'),
+                pending: busy,
+                onPress: cancel
+              }
+            ]
+          : keyMissing
+            ? []
+            : [
                 {
-                  label: t('chat.botCards.composio.openAgain', 'Open again'),
-                  disabled: busy,
-                  onPress: () => openExternalLink(pending.url)
+                  label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
+                  pending: busy,
+                  disabled: view.status === null,
+                  onPress: connect
+                },
+                error !== null && {
+                  label: t('chat.botCards.composio.byHandOpen', 'Open Composio'),
+                  accessibilityLabel: t(
+                    'chat.botCards.composio.openAuthConfigs',
+                    'Open Auth Configs'
+                  ),
+                  onPress: () => openExternalLink(COMPOSIO_PAGES.authConfigs)
                 }
               ]
-            : keyMissing
-              ? []
-              : [
-                  {
-                    label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
-                    pending: busy,
-                    disabled: view.status === null,
-                    onPress: connect
-                  },
-                  error !== null && {
-                    label: t('chat.botCards.composio.byHandOpen', 'Open Composio'),
-                    accessibilityLabel: t(
-                      'chat.botCards.composio.openAuthConfigs',
-                      'Open Auth Configs'
-                    ),
-                    onPress: () => openExternalLink(COMPOSIO_PAGES.authConfigs)
-                  }
-                ]
-        }
-        settled={
-          connected ? (
-            <MobileNativeChatSettledLine
-              icon={logo(NOTIFICATION_MARK)}
-              label={t('chat.botCards.composio.capsule.connected', '{{app}} connected', {
-                app: app.name
-              })}
-              fontScale={fontScale}
-            />
-          ) : null
-        }
-        fontScale={fontScale}
-      />
-      {pending ? (
-        <MobileSetupSheet
-          sheet={sheet}
-          title={t('chat.card.moreOptions', 'More options')}
-          // Orca stops waiting; the page already open in the browser is Composio's.
-          choices={[
-            {
-              label: t('chat.botCards.composio.stopWaiting', 'Stop waiting'),
-              destructive: true,
-              disabled: busy,
-              onPress: cancel
-            }
-          ]}
-        />
-      ) : null}
-    </>
+      }
+      settled={
+        connected ? (
+          <MobileNativeChatSettledLine
+            icon={logo(NOTIFICATION_MARK)}
+            label={t('chat.botCards.composio.capsule.connected', '{{app}} connected', {
+              app: app.name
+            })}
+            fontScale={fontScale}
+          />
+        ) : null
+      }
+      fontScale={fontScale}
+    />
   )
 }

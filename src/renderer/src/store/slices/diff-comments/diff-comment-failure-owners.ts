@@ -4,9 +4,10 @@ import type { StoreObserverHost } from '../../store-observer-installers'
 import { findCopyRows } from './worktree-diff-comments-selector'
 import { findOwnedFolder, type DiffCommentOwner } from './diff-comment-owner'
 import { readDiffCommentsFromHost } from './diff-comment-host-write'
-import { diffCommentSendKey } from '@/components/notes/delivery/notes-send-in-flight'
+import { diffCommentSendKey } from '@/store/slices/diff-comments/notes-send-in-flight'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
+  selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../../workspaces/catalog/workspace-record-fields'
@@ -167,11 +168,17 @@ export function installDiffCommentFailureOwnerRetirement(store: StoreObserverHos
     }
     const rowsByRepo = selectWorktreesByRepo(state)
     const rowsByRepoBefore = selectWorktreesByRepo(previous)
-    if (rowsByRepo === rowsByRepoBefore) {
+    const detectedByRepo = selectDetectedWorktreesByRepo(state)
+    const detectedByRepoBefore = selectDetectedWorktreesByRepo(previous)
+    if (rowsByRepo === rowsByRepoBefore && detectedByRepo === detectedByRepoBefore) {
       return
     }
     for (const [repoId, keys] of trackedKeysByRepo) {
-      if (lengthOf(rowsByRepo?.[repoId]) < lengthOf(rowsByRepoBefore?.[repoId])) {
+      if (
+        lengthOf(rowsByRepo?.[repoId]) < lengthOf(rowsByRepoBefore?.[repoId]) ||
+        lengthOf(detectedByRepo?.[repoId]?.worktrees) <
+          lengthOf(detectedByRepoBefore?.[repoId]?.worktrees)
+      ) {
         sweepDiffCommentFailureOwners(state, keys)
       }
     }

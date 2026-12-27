@@ -40,6 +40,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
   })
 
   private readonly authority: mailCustody.StructuredMailAuthority
+  private readonly sends = () => this.deps.getDb()?.structuredMailSends
   private readonly settledState = new StructuredMailSettledState()
   private readonly overdue: StructuredMailOverdue
   private readonly startRetry: StructuredMailStartRetry
@@ -149,9 +150,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
     this.startRetry.forgetSession(sessionId)
     // Settlement can end the Dispatch a card still waits for: this session's mailboxes, by its index.
     try {
-      this.withdrawStale(
-        this.deps.getDb()?.getStructuredMailSendMailboxesForSession(sessionId) ?? []
-      )
+      this.withdrawStale(this.sends()?.getStructuredMailSendMailboxesForSession(sessionId) ?? [])
     } catch {
       // A database closing under shutdown has no cards left to settle.
     }
@@ -162,7 +161,7 @@ export class OrchestrationStructuredMailboxPointerDelivery<
    *  Only the mailboxes the action touched; every one only at startup and reset. */
   withdrawStale(mailboxes?: Iterable<string>): void {
     try {
-      for (const handle of mailboxes ?? this.deps.getDb()?.getStructuredMailSendMailboxes() ?? []) {
+      for (const handle of mailboxes ?? this.sends()?.getStructuredMailSendMailboxes() ?? []) {
         this.settledState.invalidate(handle)
         // Cleanup can hand mail back as undelivered, older than any wait has read past.
         this.burst.end(handle)
@@ -292,9 +291,9 @@ export class OrchestrationStructuredMailboxPointerDelivery<
         this.parkIfStillOwned(mailboxHandle, selectedFor, currentReservedTypes)
         return
       }
-      const batch = selectOwnedMail(this.deps, selection)
-      if (batch.length === 0) {
-        if (this.settledState.needsSettling(mailboxHandle, target.sessionId)) {
+      const batch = await selectOwnedMail(this.deps, selection)
+      if (!batch?.length) {
+        if (!batch || this.settledState.needsSettling(mailboxHandle, target.sessionId)) {
           continue
         }
         this.burst.end(mailboxHandle)

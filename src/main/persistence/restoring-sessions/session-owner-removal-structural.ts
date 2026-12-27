@@ -13,15 +13,12 @@ import type {
   RemovedOwnerFileIds,
   WorkspaceSessionOwnerRemovalOptions
 } from './session-owner-fields'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const OWNER_KEYED_FIELDS = sessionFieldsRemovedWithWorkspace('ownerKey')
 const OWNER_TAB_KEYED_FIELDS = sessionFieldsRemovedWithWorkspace('ownerTabKey')
 const OWNER_PANE_KEYED_FIELDS = sessionFieldsRemovedWithWorkspace('ownerPaneKey')
 const OWNER_ROW_FIELDS = sessionFieldsRemovedWithWorkspace('ownerRow')
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function sessionRowWorktreeId(row: unknown): string | null {
   if (!isPlainRecord(row)) {

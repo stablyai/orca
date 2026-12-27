@@ -5,6 +5,7 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from './mobile-native-chat-draft-inputs'
+import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
 
 // Picks behave like desktop chips: user edits drop skills the text stops naming and an origin that stops leading.
 export type MobileNativeChatDraft = {
@@ -26,17 +27,12 @@ const parkedSkills = new Map<
   string,
   Map<MobileNativeChatDraftQuestion, readonly AgentJournalSkillRef[]>
 >()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
-export function subscribeMobileNativeChatDrafts(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => void listeners.delete(listener)
-}
+export const subscribeMobileNativeChatDrafts = listeners.subscribe
 
 export function notifyMobileNativeChatDrafts(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 export function mobileNativeChatMessageScopes(): string[] {
@@ -131,6 +127,30 @@ export function answerInMobileNativeChatBox(scope: string, question: string): ()
       showInBox(scope, null)
     }
   }
+}
+
+/** Empties a chat that moves to another tab; its own message leaves with the picks it names, as each answer does. */
+export function takeMobileNativeChatDrafts(scope: string): {
+  question: MobileNativeChatDraftQuestion
+  draft: MobileNativeChatDraft
+  skills: readonly AgentJournalSkillRef[]
+}[] {
+  if (readMobileNativeChatBoxQuestion(scope) !== null) {
+    showInBox(scope, null)
+  }
+  const message = messages.get(scope)
+  const drafts = new Map<MobileNativeChatDraftQuestion, MobileNativeChatDraft>(answers.get(scope))
+  if (message) {
+    drafts.set(null, message)
+  }
+  const taken = [...drafts].map(([question, draft]) => ({
+    question,
+    draft,
+    skills: readMobileNativeChatDraftSkills(scope, question)
+  }))
+  writeMobileNativeChatDraftSkills(scope, null, [])
+  dropMobileNativeChatDrafts(scope)
+  return taken
 }
 
 export function dropMobileNativeChatDrafts(scope: string): boolean {

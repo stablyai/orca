@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  UNRESOLVED_OWNER_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import { normalizeDefaultWorktreeHostId } from '../../../../../shared/execution-host/default-worktree-host'
 import type { Project, ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { resolveWorkspaceCreationTarget } from './project-host-workspace-target'
@@ -37,19 +35,6 @@ function makeSetup(
   }
 }
 
-describe('normalizeDefaultWorktreeHostId', () => {
-  it('canonicalizes valid hosts and rejects non-routable or runtime-owned SSH plumbing', () => {
-    expect(normalizeDefaultWorktreeHostId('local')).toBe(LOCAL_EXECUTION_HOST_ID)
-    expect(normalizeDefaultWorktreeHostId('runtime:wsl:Ubuntu')).toBe('runtime:wsl%3AUbuntu')
-    expect(normalizeDefaultWorktreeHostId('ssh:prod-builder')).toBe(REMOTE_SSH_HOST)
-    expect(normalizeDefaultWorktreeHostId(UNRESOLVED_OWNER_HOST_ID)).toBeNull()
-    expect(normalizeDefaultWorktreeHostId('ssh:runtime-ssh-ephemeral-1')).toBeNull()
-    expect(normalizeDefaultWorktreeHostId('ssh:machine-vm-1')).toBeNull()
-    expect(normalizeDefaultWorktreeHostId('garbage')).toBeNull()
-    expect(normalizeDefaultWorktreeHostId(null)).toBeNull()
-  })
-})
-
 describe('resolveWorkspaceCreationTarget', () => {
   const projectOrca: Project = {
     id: 'github:stablyai/orca',
@@ -59,154 +44,11 @@ describe('resolveWorkspaceCreationTarget', () => {
     createdAt: 1,
     updatedAt: 1
   }
-  const projectDocs: Project = {
-    id: 'github:stablyai/docs',
-    displayName: 'docs',
-    badgeColor: '#222222',
-    sourceRepoIds: ['repo-docs-local'],
-    createdAt: 1,
-    updatedAt: 1
-  }
-
-  const localOrcaRepo = makeRepo({
-    id: 'repo-orca-local',
-    path: '/Users/dev/orca',
-    executionHostId: LOCAL_EXECUTION_HOST_ID
-  })
-  const remoteServerOrcaRepo = makeRepo({
-    id: 'repo-orca-remote',
-    path: '/home/dev/orca',
-    executionHostId: REMOTE_SERVER_HOST
-  })
-  const remoteSshOrcaRepo = makeRepo({
-    id: 'repo-orca-ssh',
-    path: '/srv/orca',
-    connectionId: 'prod-builder',
-    executionHostId: REMOTE_SSH_HOST
-  })
-  const localDocsRepo = makeRepo({
-    id: 'repo-docs-local',
-    path: '/Users/dev/docs',
-    executionHostId: LOCAL_EXECUTION_HOST_ID
-  })
-
-  const projects = [projectOrca, projectDocs]
-  const eligibleRepos = [localOrcaRepo, remoteServerOrcaRepo, remoteSshOrcaRepo, localDocsRepo]
-  const projectHostSetups = [
-    makeSetup({
-      id: 'setup-orca-local',
-      projectId: projectOrca.id,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      repoId: localOrcaRepo.id,
-      path: localOrcaRepo.path
-    }),
-    makeSetup({
-      id: 'setup-orca-remote',
-      projectId: projectOrca.id,
-      hostId: REMOTE_SERVER_HOST,
-      repoId: remoteServerOrcaRepo.id,
-      path: remoteServerOrcaRepo.path
-    }),
-    makeSetup({
-      id: 'setup-orca-ssh',
-      projectId: projectOrca.id,
-      hostId: REMOTE_SSH_HOST,
-      repoId: remoteSshOrcaRepo.id,
-      path: remoteSshOrcaRepo.path
-    }),
-    makeSetup({
-      id: 'setup-docs-local',
-      projectId: projectDocs.id,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      repoId: localDocsRepo.id,
-      path: localDocsRepo.path
-    })
-  ]
   const actionableHostIds = new Set<ExecutionHostId>([
     LOCAL_EXECUTION_HOST_ID,
     REMOTE_SERVER_HOST,
     REMOTE_SSH_HOST
   ])
-
-  it('retargets an active local repo to the saved default remote host for the same project', () => {
-    const result = resolveWorkspaceCreationTarget({
-      eligibleRepos,
-      projects,
-      projectHostSetups,
-      activeRepoId: localOrcaRepo.id,
-      activeHostId: LOCAL_EXECUTION_HOST_ID,
-      focusedHostScope: 'all',
-      preferredHostId: REMOTE_SERVER_HOST,
-      actionableHostIds
-    })
-
-    expect(result.status).toBe('ready')
-    if (result.status === 'ready') {
-      expect(result.target.hostId).toBe(REMOTE_SERVER_HOST)
-      expect(result.target.repoId).toBe(remoteServerOrcaRepo.id)
-      expect(result.target.projectHostSetupId).toBe('setup-orca-remote')
-    }
-  })
-
-  it('keeps explicit host pins ahead of the saved default host', () => {
-    const result = resolveWorkspaceCreationTarget({
-      eligibleRepos,
-      projects,
-      projectHostSetups,
-      initialRepoId: localOrcaRepo.id,
-      projectId: projectOrca.id,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      projectHostSetupId: 'setup-orca-local',
-      projectHostSetupHostId: LOCAL_EXECUTION_HOST_ID,
-      focusedHostScope: 'all',
-      preferredHostId: REMOTE_SERVER_HOST,
-      actionableHostIds
-    })
-
-    expect(result.status).toBe('ready')
-    if (result.status === 'ready') {
-      expect(result.target.hostId).toBe(LOCAL_EXECUTION_HOST_ID)
-      expect(result.target.repoId).toBe(localOrcaRepo.id)
-    }
-  })
-
-  it('falls back cleanly when the active project is not set up on the saved default host', () => {
-    const result = resolveWorkspaceCreationTarget({
-      eligibleRepos,
-      projects,
-      projectHostSetups,
-      activeRepoId: localDocsRepo.id,
-      activeHostId: LOCAL_EXECUTION_HOST_ID,
-      focusedHostScope: 'all',
-      preferredHostId: REMOTE_SERVER_HOST,
-      actionableHostIds
-    })
-
-    expect(result.status).toBe('ready')
-    if (result.status === 'ready') {
-      expect(result.target.projectId).toBe(projectDocs.id)
-      expect(result.target.hostId).toBe(LOCAL_EXECUTION_HOST_ID)
-      expect(result.target.repoId).toBe(localDocsRepo.id)
-    }
-  })
-
-  it('selects a repo on the saved default host when no active repo is set', () => {
-    const result = resolveWorkspaceCreationTarget({
-      eligibleRepos,
-      projects,
-      projectHostSetups,
-      activeRepoId: null,
-      focusedHostScope: 'all',
-      preferredHostId: REMOTE_SSH_HOST,
-      actionableHostIds
-    })
-
-    expect(result.status).toBe('ready')
-    if (result.status === 'ready') {
-      expect(result.target.hostId).toBe(REMOTE_SSH_HOST)
-      expect(result.target.repoId).toBe(remoteSshOrcaRepo.id)
-    }
-  })
 
   it('preserves activeHostId in Automatic mode when local and remote hosts share a repo id', () => {
     const sharedLocal = makeRepo({

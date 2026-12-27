@@ -85,5 +85,9 @@ export function readHookLiveProviderSettings(
     const permissionMode = readClaudeLivePermissionMode(hookPayload, continued?.permissionMode)
     return { ...(effort ? { effort } : {}), ...(permissionMode ? { permissionMode } : {}) }
   }
+  if (source === 'muse') {
+    // Muse's hooks never name the effort; its session log does.
+    return continued?.effort ? { effort: continued.effort } : {}
+  }
   return {}
 }

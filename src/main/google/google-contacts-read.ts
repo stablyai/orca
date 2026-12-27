@@ -3,6 +3,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type { ContactSource, ContactsFindView } from '../../shared/google/google-read-types'
+import { errorMessage } from '../../shared/errors/error-message'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 
 const PEOPLE = 'https://people.googleapis.com/v1'
@@ -93,7 +94,7 @@ export async function findContacts(api: GoogleApi, query: string): Promise<Conta
         return { source, people: await search(api, source, wanted) }
       } catch (error) {
         // A personal account has no directory; one source failing never hides the others.
-        return { source, reason: error instanceof Error ? error.message : String(error) }
+        return { source, reason: errorMessage(error) }
       }
     })
   )

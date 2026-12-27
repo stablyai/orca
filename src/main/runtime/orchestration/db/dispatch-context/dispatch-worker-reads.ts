@@ -17,6 +17,7 @@ import {
   batchResolveWorkerLineages,
   type BatchedDispatchWorkerRows
 } from './batch-worker-lineage'
+import { listDispatchesCreatedByAny } from './dispatches-created-by-any-read'
 import type { WorkerLineage } from './worker-follow-up-lineage'
 
 export type DispatchWorkerSelector =
@@ -28,18 +29,14 @@ function sessionDispatchIds(
   session: string,
   connectorOnly: boolean
 ): string[] {
-  // Connector workers share the same recent window as every other worker.
-  return connection.db
-    .prepare(
-      `SELECT id, creator_turn_source FROM dispatch_contexts
-       WHERE creator_orca_session_id = ? ORDER BY rowid DESC LIMIT ?`
-    )
-    .all(session, ORCHESTRATION_SESSION_WORKERS_LIMIT)
-    .flatMap((row) =>
-      typeof row.id === 'string' && (!connectorOnly || row.creator_turn_source === 'connector')
-        ? [row.id]
-        : []
-    )
+  // Every open Dispatch plus the recent limit; filter connector workers after so an open one is never cut.
+  return listDispatchesCreatedByAny(
+    connection,
+    { orcaSessionIds: [session], paneKeys: [] },
+    ORCHESTRATION_SESSION_WORKERS_LIMIT
+  ).flatMap((dispatch) =>
+    !connectorOnly || dispatch.creatorTurnSource === 'connector' ? [dispatch.id] : []
+  )
 }
 
 export type DispatchWorkerListing = {
@@ -61,7 +58,7 @@ export function readDispatchWorkerListing(
       : sessionDispatchIds(connection, selector.session, selector.connectorOnly)
   const rows =
     dispatchIds.length > 0
-      ? listWorkerTerminalResources.call(connection, { dispatchIds: [...dispatchIds] })
+      ? listWorkerTerminalResources(connection, { dispatchIds: [...dispatchIds] })
       : []
   if (rows.length === 0) {
     return {
@@ -82,9 +79,8 @@ export function readDispatchWorkerListing(
       readWorkerAttentionInputs(connection, rowIds),
       selector.now
     ),
-    federatedDispatches: listFederatedDispatchesByIds.call(connection, rowIds),
-    chatParties:
-      chatSessionIds.length > 0 ? readSessionPartyRows.call(connection, chatSessionIds) : []
+    federatedDispatches: listFederatedDispatchesByIds(connection, rowIds),
+    chatParties: chatSessionIds.length > 0 ? readSessionPartyRows(connection, chatSessionIds) : []
   }
 }
 
