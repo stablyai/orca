@@ -25,7 +25,7 @@ import { DaemonSessionBackgroundRouting } from './daemon-session-background-rout
 import type { DaemonSessionAttachments } from './daemon-session-attachments'
 import type { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import type { DaemonTerminalAdmission } from './daemon-terminal-admission'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export function createDaemonServerRequestRouter(deps: {
   host: TerminalHost

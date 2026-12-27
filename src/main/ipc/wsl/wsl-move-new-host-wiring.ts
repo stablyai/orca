@@ -175,7 +175,7 @@ export function releaseWslMovesForNewHostNow(
             throw error
           }
           const host = await driverDeps().connectHost(distro)
-          return host
+          return host && host !== 'no-answer'
             ? { environmentId: host.environmentId, holding: await host.readHolding() }
             : null
         },

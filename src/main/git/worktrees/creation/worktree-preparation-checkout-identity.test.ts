@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createWorktreePreparationLockReason,
   WORKTREE_CREATE_PREPARATION_LOCK_PREFIX
-} from '../../../../shared/worktree/creation/create-preparation'
+} from '#shared/worktree/creation/create-preparation'
 import { profileStateAccessMachineIdentity } from '../../../persistence/profile-state/access/profile-state-access-identity'
 import {
   resetStalePreparationCleanupForTests,

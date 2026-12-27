@@ -1,5 +1,5 @@
 import { stat } from 'node:fs/promises'
-import { googleSetupAwaitsKey, type GoogleSetupRun } from '../../shared/google/google-setup-run'
+import { googleSetupAwaitsKey, type GoogleSetupRun } from '#shared/google/google-setup-run'
 import { googleKeyFileStamp } from './google-key-download-watch'
 
 export const ENGINE_UNWATCHABLE_REASON =
