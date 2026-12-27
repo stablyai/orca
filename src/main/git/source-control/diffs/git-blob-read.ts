@@ -156,7 +156,8 @@ async function readGitBlob(
   const gitPath = gitReportedPath(filePath, worktreePath, options)
   // Peeling reads the tree, so "path does not exist in <rev>" cannot come from a missing commit.
   const rev = oid === undefined ? undefined : `${oid}^{tree}`
-  const spec = `${rev ?? ''}:${gitPath}`
+  // Without the stage, Git reads a file named '1:a' as stage 1 of 'a'.
+  const spec = `${rev ?? ':0'}:${gitPath}`
   const readOptions = {
     ...gitReadOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
@@ -248,7 +249,7 @@ async function verifyMissingBlobPath(
     !('code' in error) ||
     error.code !== 128 ||
     readGitCommandFailureStderr(error)?.replace(/\r?\n$/, '') !==
-      `fatal: Not a valid object name ${rev ?? ''}:${gitPath}` ||
+      `fatal: Not a valid object name ${rev ?? ':0'}:${gitPath}` ||
     options.signal?.aborted
   ) {
     return false
