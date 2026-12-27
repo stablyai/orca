@@ -1,23 +1,33 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, test, type Page } from '@stablyai/playwright-test'
-import {
-  attachRepoAndOpenTerminal,
-  createRestartSession
-} from '../desktop/electron-fixtures/orca-restart'
+import { expect, type Locator, type Page } from '@stablyai/playwright-test'
+import { test } from '../desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,
   waitForActiveWorktree,
   waitForSessionReady
 } from '../desktop/renderer-probes/store'
-import { cleanupTestRepository } from '../global-teardown'
-import { createSeededTestRepo } from '../workspaces/repository-fixtures/seeded-test-repo'
+import {
+  activateGoldenWorktree,
+  cleanupGoldenWorktree,
+  createGoldenWorktree
+} from './golden-source-control'
 import { installClaudeStubForGolden } from './multi-window/multi-window-bot-golden-setup'
 
 const SLOW = { timeout: 30_000 }
+const VIDEO = 'short-video.webm'
 
-async function openClaudeChat(page: Page, wrapperPath: string) {
+const stubRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-image-notes-e2e-'))
+const stub = installClaudeStubForGolden(stubRoot)
+
+test.use({
+  orcaAppExtraEnv: { PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}` }
+})
+
+test.afterAll(() => rmSync(stubRoot, { recursive: true, force: true }))
+
+async function openClaudeChat(page: Page): Promise<Locator> {
   await page.evaluate(async (claude) => {
     await window.__store?.getState().updateSettings({
       nativeChatProviders: { claude: true, codex: true },
@@ -25,7 +35,7 @@ async function openClaudeChat(page: Page, wrapperPath: string) {
       claudeCodeThemeSyncOffer: 'settled',
       agentCmdOverrides: { claude }
     })
-  }, wrapperPath)
+  }, stub.wrapperPath)
   await page.getByRole('button', { name: 'New tab', exact: true }).last().click({ force: true })
   const claudeItem = page.getByRole('menuitem', { name: /^Claude(?:\s|$)/i }).first()
   await expect(claudeItem).toBeVisible(SLOW)
@@ -51,79 +61,154 @@ async function pastePicture(page: Page): Promise<void> {
   })
 }
 
-test('@golden half-typed image notes survive every way out of a note and reach the message', async (// oxlint-disable-next-line no-empty-pattern -- owns its app launch through a restart session
-{}, testInfo) => {
-  test.setTimeout(180_000)
-  const repoPath = createSeededTestRepo({ publishPath: false })
-  const stubRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-image-notes-e2e-'))
-  const stub = installClaudeStubForGolden(stubRoot)
-  const session = createRestartSession(testInfo, {
-    PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}`
-  })
-  let app: Awaited<ReturnType<typeof session.launch>>['app'] | undefined
-  try {
-    const launched = await session.launch()
-    app = launched.app
-    const { page } = launched
-    await waitForSessionReady(page)
-    await attachRepoAndOpenTerminal(page, repoPath)
-    await waitForActiveWorktree(page)
-    await ensureTerminalVisible(page)
-    const chat = await openClaudeChat(page, stub.wrapperPath)
-    const messageBox = chat.getByRole('textbox')
-    await messageBox.click()
-    await pastePicture(page)
-    await chat.getByRole('button', { name: /View image/ }).click(SLOW)
-
-    const viewer = page.getByRole('dialog')
-    await viewer.getByRole('button', { name: 'Annotate', exact: true }).click(SLOW)
-    const picture = viewer.locator('[data-native-chat-note-layer]')
-    const newNote = viewer.getByRole('textbox', { name: 'New note' })
-    const row = (number: number, text: string) =>
-      viewer.getByRole('button', { name: `Edit note ${number}: ${text}`, exact: true })
-    const pin = async (x: number, y: number): Promise<void> => {
+/** The open notes viewer: its parts, and a click that starts a new, empty note. */
+function notesViewer(page: Page) {
+  const viewer = page.getByRole('dialog')
+  const picture = viewer.locator('[data-native-chat-note-layer]')
+  const newNote = viewer.getByRole('textbox', { name: 'New note' })
+  const button = (name: string): Locator => viewer.getByRole('button', { name, exact: true })
+  return {
+    viewer,
+    picture,
+    newNote,
+    button,
+    row: (number: number, text: string): Locator => button(`Edit note ${number}: ${text}`),
+    pin: async (x: number, y: number): Promise<void> => {
+      await expect(picture).toBeVisible(SLOW)
       const box = (await picture.boundingBox())!
       await picture.click({ position: { x: box.width * x, y: box.height * y } })
       await expect(newNote).toBeFocused()
       await expect(newNote).toHaveValue('')
     }
-
-    await pin(0.2, 0.2)
-    await page.keyboard.type('First')
-
-    // A new spot.
-    await pin(0.4, 0.2)
-    await expect(row(1, 'First')).toBeVisible()
-    await page.keyboard.type('Second')
-
-    // Another note's pin.
-    await picture.getByRole('button', { name: 'Note 1: First', exact: true }).click()
-    await expect(row(2, 'Second')).toBeVisible()
-    await expect(viewer.getByRole('textbox', { name: 'Note 1' })).toHaveValue('First')
-    await page.keyboard.type(' changed')
-
-    // The saved note's X.
-    await viewer.getByRole('button', { name: 'Close editor', exact: true }).click()
-    await expect(row(1, 'First changed')).toBeVisible()
-
-    // Esc closes only the note.
-    await pin(0.6, 0.2)
-    await page.keyboard.type('Third')
-    await page.keyboard.press('Escape')
-    await expect(row(3, 'Third')).toBeVisible()
-    await expect(newNote).toBeHidden()
-
-    // Done puts every note in the message, the open one too.
-    await pin(0.2, 0.4)
-    await page.keyboard.type('Fourth')
-    await viewer.getByRole('button', { name: 'Done', exact: true }).click()
-    await expect(viewer).toBeHidden(SLOW)
-    for (const line of ['1. First changed', '2. Second', '3. Third', '4. Fourth']) {
-      await expect(messageBox).toContainText(line)
-    }
-  } finally {
-    await session.dispose(app)
-    cleanupTestRepository(repoPath)
-    rmSync(stubRoot, { recursive: true, force: true })
   }
+}
+
+test('@golden half-typed image notes survive every way out of a note and reach the message', async ({
+  orcaPage: page
+}) => {
+  await waitForSessionReady(page)
+  await waitForActiveWorktree(page)
+  await ensureTerminalVisible(page)
+  const chat = await openClaudeChat(page)
+  const messageBox = chat.getByRole('textbox')
+  await messageBox.click()
+  await pastePicture(page)
+  await chat.getByRole('button', { name: /View image/ }).click(SLOW)
+
+  const { viewer, picture, newNote, button, row, pin } = notesViewer(page)
+  await button('Annotate').click(SLOW)
+  await pin(0.2, 0.2)
+  await page.keyboard.type('First')
+
+  // A new spot.
+  await pin(0.4, 0.2)
+  await expect(row(1, 'First')).toBeVisible()
+  await page.keyboard.type('Second')
+
+  // Another note's pin.
+  await picture.getByRole('button', { name: 'Note 1: First', exact: true }).click()
+  await expect(row(2, 'Second')).toBeVisible()
+  await expect(viewer.getByRole('textbox', { name: 'Note 1' })).toHaveValue('First')
+  await page.keyboard.type(' changed')
+
+  // A saved note's X.
+  await button('Close editor').click()
+  await expect(row(1, 'First changed')).toBeVisible()
+
+  // Esc closes only the note.
+  await pin(0.6, 0.2)
+  await page.keyboard.type('Third')
+  await page.keyboard.press('Escape')
+  await expect(row(3, 'Third')).toBeVisible()
+  await expect(newNote).toBeHidden()
+
+  // A new note's X discards it, and Undo brings its words back.
+  await pin(0.2, 0.4)
+  await page.keyboard.type('Fourth')
+  await button('Discard note 4').click()
+  await expect(newNote).toBeHidden()
+  await expect(row(4, 'Fourth')).toBeHidden()
+  await button('Undo').click()
+  await expect(row(4, 'Fourth')).toBeVisible()
+
+  // Clear asks about unsaved words; Esc closes only the question.
+  await pin(0.4, 0.4)
+  await page.keyboard.type('Fifth')
+  await button('Clear').click()
+  const question = viewer.getByRole('alertdialog')
+  await expect(question).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(question).toBeHidden()
+  await expect(newNote).toHaveValue('Fifth')
+
+  // Answered with Add note, Undo brings back every note.
+  await button('Clear').click()
+  await question.getByRole('button', { name: 'Add note', exact: true }).click()
+  await expect(row(1, 'First changed')).toBeHidden()
+  await button('Undo').click()
+  await expect(row(1, 'First changed')).toBeVisible()
+  await expect(row(5, 'Fifth')).toBeVisible()
+
+  // Done puts every note in the message, the open one too.
+  await pin(0.6, 0.4)
+  await page.keyboard.type('Sixth')
+  await button('Done').click()
+  await expect(viewer).toBeHidden(SLOW)
+  for (const [index, text] of [
+    'First changed',
+    'Second',
+    'Third',
+    'Fourth',
+    'Fifth',
+    'Sixth'
+  ].entries()) {
+    await expect(messageBox).toContainText(`${index + 1}. ${text}`)
+  }
+})
+
+test('@golden half-typed video notes survive play and seek', async ({
+  orcaPage: page,
+  testRepoPath,
+  registerPostElectronShutdownCleanup
+}) => {
+  const fixture = createGoldenWorktree(testRepoPath, 'video-notes')
+  registerPostElectronShutdownCleanup(async () => cleanupGoldenWorktree(testRepoPath, fixture))
+  copyFileSync(
+    path.join(process.cwd(), 'tests', 'e2e', 'fixtures', VIDEO),
+    path.join(fixture.worktreePath, VIDEO)
+  )
+  await waitForSessionReady(page)
+  await activateGoldenWorktree(page, testRepoPath, fixture.worktreePath)
+  await page.evaluate(() => {
+    const state = window.__store?.getState()
+    state?.setRightSidebarTab('source-control')
+    state?.setRightSidebarOpen(true)
+  })
+  await page.getByRole('button', { name: 'Explorer' }).click()
+  await page
+    .locator('[data-orca-explorer-shell] [data-file-explorer-row]')
+    .filter({ has: page.getByText(VIDEO, { exact: true }) })
+    .click(SLOW)
+  await page
+    .locator('[data-orca-media-viewer]')
+    .getByRole('button', { name: 'Annotate', exact: true })
+    .click(SLOW)
+
+  const { viewer, newNote, button, row, pin } = notesViewer(page)
+  await pin(0.3, 0.3)
+  await page.keyboard.type('Before play')
+  await button('Play').click()
+  await expect(button('Pause')).toBeVisible()
+  await expect(row(1, 'Before play')).toBeVisible()
+  await expect(newNote).toBeHidden()
+
+  // Pinning pauses; a seek then keeps this note too.
+  await pin(0.6, 0.3)
+  await page.keyboard.type('Before seek')
+  const position = viewer.getByRole('slider', { name: 'Position' })
+  const before = await position.inputValue()
+  await position.press('ArrowRight')
+  await expect(position).not.toHaveValue(before)
+  await expect(row(2, 'Before seek')).toBeVisible()
+  await expect(newNote).toBeHidden()
 })
