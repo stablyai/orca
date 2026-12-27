@@ -3,7 +3,7 @@ import {
   decodeClaudeChatTranscriptLine,
   decodeClaudeTranscriptLine
 } from './transcript-line-decoders-claude'
-import { isNativeChatProviderTurnStart } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { isNativeChatProviderTurnStart } from '#shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 
 function compactBoundaryLine(isSidechain: boolean): string {
   return JSON.stringify({

@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { decodeClaudeChatTranscriptLine } from './transcript-line-decoders-claude'
-import { isNativeChatProviderTurnStart } from '../../../shared/native-chat/transcript/turns/native-chat-provider-turn-start'
+import { isNativeChatProviderTurnStart } from '#shared/native-chat/transcript/turns/native-chat-provider-turn-start'
 
 const TS = '2026-12-27T10:00:00.000Z'
 
