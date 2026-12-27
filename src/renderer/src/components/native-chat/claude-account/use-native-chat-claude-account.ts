@@ -4,6 +4,7 @@ import type {
   AgentSessionClaudePin
 } from '#shared/agent-session/lifecycle/accounts/agent-session-claude-account'
 import { AGENT_SESSION_CLAUDE_ACCOUNT_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
@@ -23,6 +24,12 @@ export type NativeChatClaudePin = AgentSessionClaudePin | 'unknown' | 'pending' 
 
 // Without another read, a chat whose host briefly failed to answer would keep no Sign in.
 const RETRY_DELAYS_MS = [1_000, 3_000, 10_000, 30_000]
+
+/** The accounts and selection, and the folder Settings gives System default's launches. */
+function localClaudeAccountsKey(settings: GlobalSettings | null): string {
+  const configDir = settings?.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR ?? ''
+  return `${getClaudeAccountRosterSyncKey(settings)}:${configDir}`
+}
 
 const noSubscription = (): (() => void) => () => {}
 
@@ -60,7 +67,7 @@ export function useNativeChatClaudeAccount(args: {
   )
   const remoteAnswers = remoteCapability === 'supported'
   const readable = enabled && (local || remoteAnswers)
-  const localKey = useAppStoreKeyWhen(local, 'settings', getClaudeAccountRosterSyncKey, '')
+  const localKey = useAppStoreKeyWhen(local, 'settings', localClaudeAccountsKey, '')
   // A paired host's selection lives in its own settings; follow it on the host's shared stream.
   const environmentId = readable && target.kind === 'environment' ? target.environmentId : null
   const remoteKey = useSyncExternalStore(
