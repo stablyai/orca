@@ -1,4 +1,4 @@
-import { getChangedRanges, getExtensionField } from '@tiptap/core'
+import { getExtensionField } from '@tiptap/core'
 import { CodeBlock, type CodeBlockOptions } from '@tiptap/extension-code-block'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
@@ -10,6 +10,7 @@ import {
   isPierreHighlightsReady,
   subscribePierreHighlightsReady
 } from '@/lib/syntax-highlighting/pierre-highlights-loader'
+import { getChangedRangesOrBounds } from '../clipboard/rich-markdown-bulk-edit'
 
 type RichMarkdownCodeBlockOptions = CodeBlockOptions & {
   defaultLanguage: string | null | undefined
@@ -136,7 +137,7 @@ function updateDecorations(
     return decorationSet
   }
 
-  const changedRanges = getChangedRanges(transaction)
+  const changedRanges = getChangedRangesOrBounds(transaction)
   if (changedRanges.length === 0) {
     return createDecorations(transaction.doc, name, options)
   }
@@ -156,8 +157,13 @@ function updateDecorations(
   }
 
   // Mapping over replaced code drops its old colors in one pass; DecorationSet.remove is quadratic.
+  // Skip fully deleted blocks: the transaction drops their colors, and a step for each is quadratic.
+  const survivingBlocks = oldBlocks.filter(
+    ({ node, pos }) =>
+      transaction.mapping.map(pos, 1) < transaction.mapping.map(pos + node.nodeSize, -1)
+  )
   const mapping = new Mapping(
-    oldBlocks.map(({ node, pos }) => new StepMap([pos, node.nodeSize, node.nodeSize]))
+    survivingBlocks.map(({ node, pos }) => new StepMap([pos, node.nodeSize, node.nodeSize]))
   )
   mapping.appendMapping(transaction.mapping)
   const cleaned = decorationSet.map(mapping, transaction.doc)

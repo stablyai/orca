@@ -104,7 +104,7 @@ describe('agent mail between paired Orca servers', () => {
     vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation(
       (handle) => panes[handle] ?? null
     )
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     return {
       db,
       runtime,
