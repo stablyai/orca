@@ -35,6 +35,7 @@ import { forgetPreviewRevision } from '../../../media/preview-grant-registry'
 import { windowsFsPath } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { explainRefusedReadDir } from './refused-read-dir-error'
 import { authorizePastStoppedDistro } from './stopped-distro-unchecked-path'
+import { guardWslFileRead } from './filesystem-guarded-read'
 import {
   assertWslUncPathRunning,
   guardWslUncPathAccess
@@ -216,7 +217,7 @@ export function registerFilesystemReadHandlers(
   ipc.handle(
     'fs:stat',
     async (
-      _event,
+      event,
       args: {
         filePath: string
         connectionId?: string
@@ -228,10 +229,10 @@ export function registerFilesystemReadHandlers(
       if (args.connectionId) {
         throw new SshHostNotServedError(args.connectionId)
       }
-      return guardWslUncPathAccess(
+      return guardWslFileRead(
         args.filePath,
-        async () => {
-          const filePath = await resolveLocalFileRequestPath(args.filePath, args.access, store)
+        (refresh) => resolveLocalFileRequestPath(args.filePath, args.access, store, refresh),
+        async (filePath) => {
           if (process.platform === 'darwin' && args.includeFileIdentity === true) {
             const entry = await stat(filePath, { bigint: true })
             return {
@@ -253,7 +254,7 @@ export function registerFilesystemReadHandlers(
             mode: stats.mode & 0o777
           }
         },
-        { wake: args.wakeWslDistro === true }
+        { wake: args.wakeWslDistro === true, sender: event.sender, store }
       )
     }
   )

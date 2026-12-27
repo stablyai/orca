@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
   wslDistroStoppedMessage,
@@ -11,11 +12,13 @@ import {
   noteWslDistroWoken,
   wasWslDistroMayHaveStoppedSince
 } from '../discovery/wsl-background-distro-gate'
+import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
 import { releaseWslDistroWorkAfterAct } from '../discovery/wsl-distro-act-release'
 import { wslMappedDriveDistroForPath } from './wsl-mapped-drive-last-known-read'
 import {
   recheckWslMappedDriveFromGate,
-  refreshWslMappedDriveFromGate
+  refreshWslMappedDriveFromGate,
+  type WslDriveWake
 } from './wsl-mapped-drive-gate-checks'
 import { blockedWslDistroForPath, type BlockedWslDistro } from './wsl-path-blocked-distro'
 import { localGitRuntimeDistro } from '../../git/command-runner/host-routing/local-git-runtime-route'
@@ -41,9 +44,10 @@ export {
  */
 export function runAsWslUserAct<T>(
   distro: string | null | readonly (string | null)[],
-  act: () => Promise<T>
+  act: () => Promise<T>,
+  didStart?: () => boolean
 ): Promise<T> {
-  return runScopedWslUserAct(distro, act, { onSettled: noteWslDistroWoken })
+  return runScopedWslUserAct(distro, act, { onSettled: noteWslDistroWoken, didStart })
 }
 
 export class WslDistroStoppedError extends Error {
@@ -127,17 +131,47 @@ export function blockedWslGitForPath(
 export async function guardWslUncPathAccess<T>(
   path: string,
   access: () => Promise<T>,
-  options: { wake?: boolean; wslDistro?: string | null } = {}
+  options: {
+    wake?: boolean
+    wslDistro?: string | null
+    admission?: WslDriveWake
+    didStart?: () => boolean
+  } = {}
 ): Promise<T> {
   assertWslBridgePathOnline(path)
   if (options.wake) {
-    await refreshWslMappedDriveFromGate(path)
-    const actStartedAt = performance.now()
-    const result = await runAsWslUserAct(wslDistrosForPath(path, options.wslDistro), access)
-    noteWslDistroWokenForPath(path, options.wslDistro, actStartedAt)
-    return result
+    const wake = options.admission
+    try {
+      await refreshWslMappedDriveFromGate(path, wake)
+      const actStartedAt = performance.now()
+      const result = await runAsWslUserAct(
+        wslDistrosForPath(path, options.wslDistro),
+        access,
+        options.didStart
+      )
+      noteWslDistroWokenForPath(path, options.wslDistro, actStartedAt)
+      return result
+    } finally {
+      // A drive lookup can boot WSL even when cancellation prevents the subsequent read.
+      if (wake?.lookup && options.didStart?.() === false) {
+        void wake.lookup
+          .then(
+            (real) => parseWslUncPath(real)?.distro,
+            () => wslMappedDriveDistroForPath(path)
+          )
+          .then((distro) => {
+            if (distro) {
+              noteWslDistroWoken(distro)
+              signalWslDistroLaunched(distro)
+            }
+          })
+      }
+    }
   }
-  await assertWslUncPathRunning(path, options.wslDistro)
+  await waitForPromiseWithSignal(
+    assertWslUncPathRunning(path, options.wslDistro),
+    options.admission?.signal
+  )
   return access()
 }
 

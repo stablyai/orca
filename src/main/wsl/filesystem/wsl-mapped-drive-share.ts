@@ -4,6 +4,10 @@
  */
 import { realpath } from 'node:fs'
 import { win32 } from 'node:path'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '#shared/concurrency/abort-signal-reason'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
 import {
@@ -14,6 +18,8 @@ import {
   wslMappedDriveLastKnownShare
 } from './wsl-mapped-drive-last-known'
 import { blockedWslDistroForPath } from './wsl-path-blocked-distro'
+import type { WslDriveWake } from './wsl-mapped-drive-gate-checks'
+import { withWslReadPermit, wslFileDistro } from './wsl-unc-read-limit'
 
 const RESOLVE_TIMEOUT_MS = 2_000
 const CACHE_TTL_MS = 60_000
@@ -21,6 +27,7 @@ const DRIVE_PATH = /^([A-Za-z]):(?:[\\/](.*))?$/
 
 export type WslMappedDriveShareDeps = {
   platform: NodeJS.Platform
+  wake?: WslDriveWake
   /** The drive root's final path; a mapped network drive answers with its UNC share. */
   realpathRoot: (root: string) => Promise<string>
   /** Whether reading `root` now would boot a stopped distro (or WSL can't say it won't). */
@@ -133,14 +140,30 @@ type FreshLookup = { serial: number; settled: Promise<WslMappedDriveRead> }
 let freshSerial = 0
 const freshLookups = new Map<string, FreshLookup>()
 
-function startFreshLookup(key: string, deps: WslMappedDriveShareDeps): FreshLookup {
+function startFreshLookup(
+  key: string,
+  deps: WslMappedDriveShareDeps,
+  signal: AbortSignal
+): FreshLookup {
+  const root = `${key}:\\`
+  const lookup = () => {
+    const pending = deps.realpathRoot(root)
+    if (deps.wake) {
+      deps.wake.lookup = pending
+    }
+    return pending
+  }
   const entry: FreshLookup = {
     serial: ++freshSerial,
-    settled: deps.realpathRoot(`${key}:\\`).then(
+    settled: withWslReadPermit(wslFileDistro(root), signal, lookup, 'lookup').then(
       (real) => ({ share: rememberWslMappedDriveRead(key, real, deps.now()) }),
-      // No such drive, or not one Windows can resolve: nowhere, unless last known in WSL.
-      (): WslMappedDriveRead =>
-        rememberWslMappedDriveFailure(key, deps.now()) ? 'disconnected' : { share: null }
+      (error): WslMappedDriveRead => {
+        // A queue timeout says nothing about Windows' drive mapping.
+        if (isAbortSignalReason(signal, error)) {
+          return 'unverifiable'
+        }
+        return rememberWslMappedDriveFailure(key, deps.now()) ? 'disconnected' : { share: null }
+      }
     )
   }
   freshLookups.set(key, entry)
@@ -156,17 +179,16 @@ function startFreshLookup(key: string, deps: WslMappedDriveShareDeps): FreshLook
 async function freshAnswer(
   key: string,
   deps: WslMappedDriveShareDeps,
-  after: number
+  after: number,
+  signal: AbortSignal
 ): Promise<WslMappedDriveRead> {
   for (;;) {
-    const current = freshLookups.get(key)
-    if (!current) {
-      return startFreshLookup(key, deps).settled
+    signal.throwIfAborted()
+    const current = freshLookups.get(key) ?? startFreshLookup(key, deps, signal)
+    const answer = await waitForPromiseWithSignal(current.settled, signal)
+    if (current.serial > after && answer !== 'unverifiable') {
+      return answer
     }
-    if (current.serial > after) {
-      return current.settled
-    }
-    await current.settled
   }
 }
 
@@ -178,17 +200,26 @@ async function freshAnswer(
 export async function readWslMappedDriveShareNow(
   letter: string,
   deps: WslMappedDriveShareDeps = defaultDeps,
-  timeoutMs: number = deps.timeoutMs
+  timeoutMs: number = deps.timeoutMs,
+  signal?: AbortSignal
 ): Promise<WslMappedDriveRead> {
   if (deps.platform !== 'win32' || !/^[A-Za-z]$/.test(letter)) {
     return { share: null }
   }
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<'unverifiable'>((resolve) => {
-    timer = setTimeout(() => resolve('unverifiable'), timeoutMs)
-  })
-  const answer = freshAnswer(letter.toUpperCase(), deps, freshSerial)
-  return Promise.race([answer, timeout]).finally(() => clearTimeout(timer))
+  const queued = new AbortController()
+  const timer = setTimeout(() => queued.abort(), timeoutMs)
+  const waiting = signal ? AbortSignal.any([signal, queued.signal]) : queued.signal
+  try {
+    return await freshAnswer(letter.toUpperCase(), deps, freshSerial, waiting)
+  } catch (error) {
+    signal?.throwIfAborted()
+    if (isAbortSignalReason(queued.signal, error)) {
+      return 'unverifiable'
+    }
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /**
@@ -240,10 +271,15 @@ export function wslMappedDriveMatches(
  */
 export async function refreshWslMappedDriveForUserAct(
   path: string,
-  deps: WslMappedDriveShareDeps = defaultDeps
+  deps: WslMappedDriveShareDeps = defaultDeps,
+  wake?: WslDriveWake
 ): Promise<void> {
   const letter = DRIVE_PATH.exec(path)?.[1]
   if (deps.platform === 'win32' && letter && isWslMappedDriveLastKnownInWsl(letter)) {
-    await readWslMappedDriveShareNow(letter, deps)
+    const tracked = wake ? { ...deps, wake } : deps
+    const answer = await readWslMappedDriveShareNow(letter, tracked, deps.timeoutMs, wake?.signal)
+    if (wake && typeof answer === 'object' && answer.share) {
+      wake.confirmed = answer.share
+    }
   }
 }

@@ -16,11 +16,24 @@ export type CachedAllowedRoots = {
   platform: NodeJS.Platform
   cwd: string
   wslRevision: number
-  wslHomes: readonly (readonly [string, string])[]
+  wslHomes: readonly (readonly [string, string | undefined])[]
   roots: readonly string[]
 }
 
+export type AllowedRootsBatch = {
+  scope: string
+  pending?: Promise<unknown>
+  cached?: CachedAllowedRoots
+}
+
+export type DeferredRootsRefresh = {
+  batch: AllowedRootsBatch
+  homes: number
+  listings: number
+}
+
 export type AllowedRootsStoreCache = {
+  batch?: AllowedRootsBatch
   revision: number
   cached: CachedAllowedRoots | null
 }
@@ -48,10 +61,21 @@ export function getStoreAllowedRootsCache(store: RuntimeStore): AllowedRootsStor
       ) {
         state.revision += 1
         state.cached = null
+        state.batch = undefined
       }
     })
   }
   return entry
+}
+
+// Share a missing home only among already queued reads with the same wake permission.
+export function deferRootsRefresh(store: RuntimeStore, scope: string): DeferredRootsRefresh {
+  const cache = getStoreAllowedRootsCache(store)
+  const batch = cache?.batch?.scope === scope ? cache.batch : { scope }
+  if (cache) {
+    cache.batch = batch
+  }
+  return { batch, homes: 0, listings: 0 }
 }
 
 export function readValidCachedAllowedRoots(
@@ -59,9 +83,9 @@ export function readValidCachedAllowedRoots(
   settings: ReturnType<RuntimeStore['getSettings']>,
   platform: NodeJS.Platform,
   cwd: string,
-  wslRevision: number
+  wslRevision: number,
+  cached = cache?.cached
 ): readonly string[] | null {
-  const cached = cache?.cached
   if (
     !cache ||
     !cached ||
@@ -86,9 +110,10 @@ export function storeCachedAllowedRoots(
     platform: NodeJS.Platform
     cwd: string
     wslRevision: number
-    wslHomes: ReadonlyMap<string, string>
+    wslHomes: ReadonlyMap<string, string | undefined>
     roots: readonly string[]
-  }
+  },
+  batch?: AllowedRootsBatch
 ): void {
   if (
     !cache ||
@@ -100,7 +125,8 @@ export function storeCachedAllowedRoots(
   ) {
     return
   }
-  cache.cached = {
+  const target = batch ?? cache
+  target.cached = {
     revision: snapshot.startRevision,
     settings: snapshot.settings,
     platform: snapshot.platform,

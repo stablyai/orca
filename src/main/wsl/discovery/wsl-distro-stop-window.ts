@@ -48,6 +48,10 @@ export function wslDistroMayHaveStoppedAt(distro: string): number {
   return mayHaveStoppedAt.get(wslStopWindowKey(distro)) ?? -Infinity
 }
 
+export function wasWslDistroConfirmedStoppedSince(distro: string, since: number): boolean {
+  return (stopSeenAt.get(wslStopWindowKey(distro)) ?? -Infinity) >= since
+}
+
 /** A confirmed list probed after a possible stop that omits the distro: that stop is over. */
 export function recordWslRunningListObserved(
   distros: readonly string[],
