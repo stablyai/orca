@@ -121,7 +121,7 @@ export function BotMemoryList({
   const noWords = t('settings.bots.memoryNoFact', 'Add some words first.')
   const editError = useFieldError(editAttempted && !botMemoryFactHasWords(draft) && noWords)
   const addError = useFieldError(addAttempted && !botMemoryFactHasWords(quickAdd) && noWords)
-  const openEdit = (fact: BotMemoryFact): void => {
+  const showEditor = (fact: BotMemoryFact): void => {
     setEditAttempted(false)
     setEditing(fact)
     setDraft(fact.text)
@@ -154,6 +154,14 @@ export function BotMemoryList({
     botMemoryFactHasWords(draft) &&
     draft !== editing.text
   const unsavedQuickAdd = !running.includes('add') && botMemoryFactHasWords(quickAdd)
+  // Moving on to another fact saves the open edit too, before its editor gives way.
+  const openEdit = (fact: BotMemoryFact): void => {
+    if (unsavedEdit) {
+      void run('edit', sendEdit, () => showEditor(fact))
+    } else {
+      showEditor(fact)
+    }
+  }
   useSaveOnClose(
     unsavedEdit || unsavedQuickAdd
       ? () => {
