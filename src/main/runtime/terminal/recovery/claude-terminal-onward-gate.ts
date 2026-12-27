@@ -1,3 +1,10 @@
+import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
+import {
+  agentPaneWorkspace,
+  type AgentPaneChange
+} from '../../../agent-hooks/observations/agent-transition-detector'
+import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
+import type { TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { classifyClaudeTerminalAuthFailure } from '../../../claude/structured/journal/claude-auth-error-classification'
@@ -70,4 +77,29 @@ export function takeClaudeTerminalOnward(
     : auth
       ? ({ refused: auth, hop: pending.hop } as const)
       : null
+}
+
+// A token-only stop after a foreign stop has no semantic row mutation.
+export function pendingClaudeStop(
+  pending: ReadonlyMap<string, PendingTerminalOnward>,
+  event: EnrichedAgentHookEventPayload,
+  deps: Pick<TerminalUsageLimitDeps, 'phaseOf'>
+): AgentPaneChange | undefined {
+  if (
+    !pending.size ||
+    event.payload.agentType !== 'claude' ||
+    !event.launchToken ||
+    (event.hookEventName !== 'Stop' && event.hookEventName !== 'StopFailure')
+  ) {
+    return
+  }
+  const { paneKey, launchToken } = event
+  if (
+    pending.get(paneIdentityKey(paneKey))?.opening?.launchToken !== launchToken ||
+    deps.phaseOf(paneKey) !== 'done'
+  ) {
+    return
+  }
+  const workspace = agentPaneWorkspace(event.worktreeId ?? '', event.connectionId)
+  return { kind: 'observed', phase: 'done', paneKey, workspace, at: event.receivedAt }
 }
