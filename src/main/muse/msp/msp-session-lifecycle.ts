@@ -3,7 +3,8 @@
 import { readFile } from 'node:fs/promises'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
-  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
+  AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
 } from '#shared/agent-session/agent-session-attachments'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -20,6 +21,7 @@ import type {
   StructuredAgentSessionLifecycleEvent
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
+import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import type { MspConnection } from './msp-connection'
 import { buildMuseSessionConfig, type MuseMspResolvedLaunch } from './msp-launch'
 import { buildMuseReportedOptions, parseMuseModelCatalog } from './msp-options'
@@ -27,6 +29,7 @@ import type { MuseMspPrompts } from './msp-prompts'
 import {
   MSP_ERROR_CODES,
   MspRpcError,
+  isMspAuthError,
   mspSessionResumeResultSchema,
   mspSessionStartResultSchema,
   type MspSessionConfig,
@@ -42,6 +45,7 @@ export async function buildMspTurnInputParts(
 ): Promise<MspTurnInputPart[]> {
   const parts: MspTurnInputPart[] = []
   let imageCount = 0
+  let totalImageBytes = 0
   for (const block of body.blocks) {
     if (block.type === 'text') {
       if (block.text.length > 0) {
@@ -63,6 +67,10 @@ export async function buildMspTurnInputParts(
       const bytes = await readFile(block.path)
       if (bytes.byteLength > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
         throw new Error('Image attachment exceeds maximum size for Muse')
+      }
+      totalImageBytes += bytes.byteLength
+      if (totalImageBytes > AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES) {
+        throw new Error('Image attachments exceed maximum total size for Muse')
       }
       parts.push({
         type: 'image',
@@ -261,7 +269,13 @@ export async function initializeAndOpenMuseSession(input: {
       sessionConfig,
       signal
     })
+    noteProfileSignIn('muse', launch.env, true)
     return { ...opened, catalog }
+  } catch (error) {
+    if (isMspAuthError(error)) {
+      noteProfileSignIn('muse', launch.env, false)
+    }
+    throw error
   } finally {
     if (startingMcp.length > 0) {
       onStartingMcpServers?.([])

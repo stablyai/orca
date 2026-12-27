@@ -17967,6 +17967,7 @@
           "executable_many": "{{count}} executáveis"
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Host {{distro}}",
           "8e6a972229": "Nenhum espaço de trabalho conhecido nesta máquina.",
           "7a366323e7": "Pasta",
           "d628c416a2": "Worktree Git",
@@ -37598,7 +37599,8 @@
       "pathTooLong": "O novo caminho ficaria longo demais para o Windows: {{path}}.",
       "targetNotOnDrive": "Os novos espaços de trabalho deste projeto não vão para uma unidade do Windows. Altere a pasta nas configurações do projeto primeiro.",
       "noFreeFolder": "O Orca não encontrou nenhum nome de pasta disponível.",
-      "checkFailed": "O Orca não conseguiu concluir a verificação."
+      "checkFailed": "O Orca não conseguiu concluir a verificação.",
+      "checkFailedGit": "O Orca não conseguiu concluir a verificação. Mensagem do Git: {{detail}}"
     },
     "closeChatsFirst": "Feche estes chats primeiro: {{names}}.",
     "untitledChat": "Chat sem título",
