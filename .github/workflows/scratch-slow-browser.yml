@@ -1,0 +1,46 @@
+# SCRATCH, never merged: a browser that starts late, on a Node and on a Bun server
+name: scratch slow browser
+on:
+  push:
+    branches: [nwparker/scratch-slow-browser]
+permissions:
+  contents: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ORCAD_OMIT_AGENT_BROWSER: '0'
+  TARGET: linux-x64-glibc
+jobs:
+  slow:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runtime: node, bun: '0' }
+          - { runtime: standalone-bun, bun: '1' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build and pack the server
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add x86_64-unknown-linux-musl)
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+          if [ ${{ matrix.bun }} = 1 ]; then export ORCA_ORCAD_STANDALONE_BUN=1
+          else node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$TARGET; fi
+          pnpm build:orcad-template --targets "$TARGET"
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime ${{ matrix.runtime }}
+      - run: bash lab/slow/run.sh out/orca-server/*.tar.gz
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'slow-${{ matrix.runtime }}', path: '~/slow/*.txt', retention-days: 30 }
