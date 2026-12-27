@@ -257,6 +257,9 @@ export function AntigravityAccountsSection({
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
+  const expiredText = t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
+    date: new Date(view.currentExpiredAt ?? 0).toLocaleDateString(locale)
+  })
   const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
@@ -314,20 +317,20 @@ export function AntigravityAccountsSection({
         />
       }
       signInAgain={
-        expired && launch && signInControls && !state?.agyAdcAuth ? (
+        !expired || state?.agyAdcAuth ? null : signInControls ? (
           <SignInAgainButton
             identity={joinAccountDetails([name, current])}
-            problem={{
-              lines: [
-                t('accounts.antigravity.expiredOn', 'Expired {{date}}', {
-                  date: new Date(view.currentExpiredAt ?? 0).toLocaleDateString(locale)
-                })
-              ]
-            }}
+            problem={{ lines: [expiredText] }}
             disabled={busy || signIn.signInDisabled}
-            onSignIn={signIn.addAccount}
+            onSignIn={() => {
+              // The link, the pasted code and Cancel show inside the open provider.
+              directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+              signIn.addAccount()
+            }}
           />
-        ) : null
+        ) : (
+          <span className="text-xs text-muted-foreground">{expiredText}</span>
+        )
       }
       signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
       finishingSignIn={finishingSignIn}

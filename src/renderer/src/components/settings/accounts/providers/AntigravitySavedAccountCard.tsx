@@ -13,7 +13,7 @@ import { antigravityUnreadReason } from '../../../status-bar/accounts/Antigravit
 import { formatTimeAgo } from '../../../status-bar/usage/provider-usage-labels'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
-import { accountDetailLine, joinAccountDetails } from '../scope/accounts-pane-runtime'
+import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 
 export type AntigravityAccountRename = {
   editingId: string | null
@@ -84,8 +84,9 @@ export function AntigravitySavedAccountCard({
           time: formatTimeAgo(limits.updatedAt, t)
         })
       : null
-  const detail = accountDetailLine([namedEmail, note])
   const expired = expiredOn !== null
+  // Without a button to say it, the row itself says the login has expired.
+  const detail = joinAccountDetails([note, signInAgain ? null : expiredOn])
   // An inactive account's host says when its login no longer reads usage.
   const heldOut = !active && unreadStatus === 'sign-in-hold'
   const unreadReason = unreadStatus == null ? null : antigravityUnreadReason(unreadStatus, t)
@@ -169,6 +170,7 @@ export function AntigravitySavedAccountCard({
       editing={isEditing}
       renaming={renaming}
       notes={[lastRead]}
+      facts={namedEmail ? [namedEmail] : undefined}
       detail={
         cardError || (expired && signInAlert) ? (
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">

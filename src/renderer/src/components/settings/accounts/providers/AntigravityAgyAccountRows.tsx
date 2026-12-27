@@ -236,14 +236,16 @@ export function AntigravityAgyAccountRows({
           currentError ??
           (expired && signInAlert
             ? signInAlert
-            : changed && !expired
-              ? changedNote
-              : email || expired
-                ? t('accounts.antigravity.currentNotSaved', 'Current agy login · not saved')
-                : t(
-                    'accounts.antigravity.noEmailNotSaved',
-                    "agy didn't report an email · not saved"
-                  ))
+            : problem && !(signIn && !adc)
+              ? problem.lines[0]
+              : changed && !expired
+                ? changedNote
+                : email || expired
+                  ? t('accounts.antigravity.currentNotSaved', 'Current agy login · not saved')
+                  : t(
+                      'accounts.antigravity.noEmailNotSaved',
+                      "agy didn't report an email · not saved"
+                    ))
         }
         action={
           problem ? (
