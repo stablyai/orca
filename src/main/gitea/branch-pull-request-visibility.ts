@@ -17,6 +17,7 @@ export type BranchLookupOptions = HostedReviewExecutionOptions & {
   // The inspected checkout HEAD scopes implicit merged-PR visibility.
   currentHeadOid?: string | null
   userRefresh?: boolean
+  active?: boolean
 }
 
 const COMMITS_PAGE_LIMIT = 50

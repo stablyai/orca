@@ -8,7 +8,8 @@ import type { WorkspaceStatusDefinition } from '../../../../src/shared/worktree/
 import { DEFAULT_WORKSPACE_STATUSES } from '../../../../src/shared/workspace/status/workspace-status-defaults'
 import {
   getMobileOccurrenceRows,
-  getMobileWorkspaceLineageChildren
+  getMobileWorkspaceLineageChildren,
+  type MobileLineageScope
 } from '../agent-lineage/mobile-workspace-lineage'
 import { prStatusLanes, workspaceStatusLanes } from './workspace-list-status-lanes'
 import type { FilterState, Section, SectionRepo, Worktree } from './workspace-list-types'
@@ -87,6 +88,7 @@ type MobileWorkspacePlanOptions = {
   showPinnedInGroups?: boolean
   repoHostIdByRepoId?: ReadonlyMap<string, ExecutionHostId>
   lineageStores?: Parameters<typeof getMobileWorkspaceLineageChildren>[1]
+  lineageScopeOf?: (row: Worktree) => MobileLineageScope | undefined
 }
 
 export function buildMobileWorkspacePlan({
@@ -101,7 +103,8 @@ export function buildMobileWorkspacePlan({
   workspaceStatuses = DEFAULT_WORKSPACE_STATUSES,
   showPinnedInGroups = false,
   repoHostIdByRepoId = new Map(),
-  lineageStores
+  lineageStores,
+  lineageScopeOf
 }: MobileWorkspacePlanOptions) {
   const groupLabels = workspaceGroupLabels(t)
   const query = search.trim().toLowerCase()
@@ -112,7 +115,9 @@ export function buildMobileWorkspacePlan({
   const childrenByParentIdentity = getMobileWorkspaceLineageChildren(
     worktrees,
     lineageStores,
-    listedFilterIds
+    listedFilterIds,
+    undefined,
+    lineageScopeOf
   )
   const listRows = (rowFilters: FilterState, rowSearch = '') =>
     rowFiltering.filterWorktreesForSearch(

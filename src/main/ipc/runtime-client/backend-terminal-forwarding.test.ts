@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { MessageChannel } from 'node:worker_threads'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BackendPortRpc, type BackendPort } from '../../../shared/backend/backend-port-rpc'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS,
@@ -10,7 +10,7 @@ import {
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema
-} from '../../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 
 const ipcState = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
@@ -51,11 +51,11 @@ vi.mock('electron', () => ({
   }
 }))
 
-import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
-import type { PtyRendererDelivery } from '../pty/session'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { ResourceViewAdmission } from '#shared/diagnostics/resource-view-admission'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { createBackendTerminalIpcHost } from '../../backend/backend-terminal-ipc-host'
-import { getPtyIpc } from '../pty/pty-host-bindings'
+import { getPtyIpc } from '../../runtime/terminal/pty/pty-host-bindings'
 import {
   declarePendingPaneSerializer,
   deletePendingPtyIdIfUnowned,

@@ -10,11 +10,6 @@ export type WorktreeDrift = {
 } | null
 
 export type CoordinatorRuntime = {
-  sendTerminalAgentPrompt(
-    handle: string,
-    prompt: string,
-    options: DispatchPreambleSendOptions
-  ): Promise<unknown>
   listTerminals(
     worktreeSelector?: string,
     limit?: number,
@@ -22,14 +17,21 @@ export type CoordinatorRuntime = {
   ): Promise<{
     terminals: { handle: string; worktreeId: string; connected: boolean; writable: boolean }[]
   }>
-  createTerminal(
-    worktreeSelector?: string,
-    opts?: { command?: string; title?: string }
-  ): Promise<{ handle: string; worktreeId: string }>
-  waitForTerminal(
-    handle: string,
-    options?: { condition?: string; timeoutMs?: number }
-  ): Promise<{ handle: string; condition: string }>
+  parts: {
+    input: {
+      sendTerminalAgentPrompt(
+        handle: string,
+        prompt: string,
+        options: DispatchPreambleSendOptions
+      ): Promise<unknown>
+    }
+    launches: {
+      createTerminal(
+        worktreeSelector?: string,
+        opts?: { command?: string; title?: string }
+      ): Promise<{ handle: string; worktreeId: string }>
+    }
+  }
   // The runtime resolves repositories and fetches; the coordinator only knows handles and specs.
   probeWorktreeDrift(worktreeSelector: string): Promise<WorktreeDrift>
   // Pane-only fallback retains reservation identity in lightweight fakes.

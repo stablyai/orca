@@ -1,6 +1,7 @@
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimeTerminalWait } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { TerminalInputPart } from '../input/terminal-input-part'
 import { hasAntigravityAnnouncementBanner } from './antigravity-readiness-screen'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 
@@ -9,34 +10,25 @@ export const ANNOUNCEMENT_DISMISS_KEY = '\x1b'
 const POST_ESC_OUTPUT_WAIT_MS = 750
 const POST_ESC_REPAINT_SETTLE_MS = 150
 
-export type AntigravityAnnouncementDismissRuntime = Pick<
-  OrcaRuntimeService,
-  'readTerminal' | 'sendTerminal'
-> &
+export type LaunchTuiIdleRuntime = Pick<OrcaRuntimeService, 'readTerminal'> &
   Partial<Pick<OrcaRuntimeService, 'subscribeToTerminalData' | 'getTerminalPtyIdForHandle'>> & {
+    parts: { input: Pick<TerminalInputPart, 'waitForTerminal' | 'sendTerminal'> }
     readLaunchedAgentForeground?: (
       ptyId: string,
       agent: 'antigravity'
     ) => Promise<LaunchedAgentForeground>
   }
 
-function canDismissAntigravityAnnouncement(
-  runtime: Partial<AntigravityAnnouncementDismissRuntime>
-): runtime is AntigravityAnnouncementDismissRuntime {
-  return typeof runtime.readTerminal === 'function' && typeof runtime.sendTerminal === 'function'
-}
-
 /** Wait for fresh worker TUI readiness; if Antigravity stops on a dismissible startup announcement card, dismiss it with Esc and re-verify readiness. */
 export async function waitForLaunchTuiIdle(
-  runtime: Pick<OrcaRuntimeService, 'waitForTerminal'> &
-    Partial<AntigravityAnnouncementDismissRuntime>,
+  runtime: LaunchTuiIdleRuntime,
   handle: string,
   agent: TuiAgent,
   timeoutMs: number,
   signal?: AbortSignal
 ): Promise<RuntimeTerminalWait> {
   const wait = (ms: number): Promise<RuntimeTerminalWait> =>
-    runtime.waitForTerminal(handle, {
+    runtime.parts.input.waitForTerminal(handle, {
       condition: 'tui-idle',
       timeoutMs: ms,
       launchReadiness: true,
@@ -47,8 +39,7 @@ export async function waitForLaunchTuiIdle(
   if (
     agent !== 'antigravity' ||
     result.satisfied ||
-    result.blockedReason !== 'agent-startup-menu-prompt' ||
-    !canDismissAntigravityAnnouncement(runtime)
+    result.blockedReason !== 'agent-startup-menu-prompt'
   ) {
     return result
   }
@@ -65,7 +56,7 @@ export async function waitForLaunchTuiIdle(
 
 /** Dismiss stacked Antigravity startup announcement cards (`esc to dismiss`) on a fresh worker launch before typing its brief. */
 export async function dismissAntigravityAnnouncementBanners(args: {
-  runtime: AntigravityAnnouncementDismissRuntime
+  runtime: LaunchTuiIdleRuntime
   handle: string
   ptyId: string | null
   initialResult: RuntimeTerminalWait
@@ -95,7 +86,7 @@ export async function dismissAntigravityAnnouncementBanners(args: {
     }
     const waitBudget = Math.min(POST_ESC_OUTPUT_WAIT_MS, Math.max(1, deadline - Date.now()))
     const repaint = waitForOutputOrDelay(runtime, ptyId, waitBudget, signal)
-    const sent = await runtime
+    const sent = await runtime.parts.input
       .sendTerminal(
         handle,
         { text: ANNOUNCEMENT_DISMISS_KEY },

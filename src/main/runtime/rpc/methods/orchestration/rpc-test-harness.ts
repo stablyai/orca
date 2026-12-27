@@ -36,7 +36,7 @@ export function createOrchestrationRpcHarness() {
     db = new OrchestrationDb(path)
     dbOpen = true
     runtime = new OrcaRuntimeService(store)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     vi.spyOn(runtime.parts.records, 'getTerminalPaneKey').mockImplementation((handle) =>
       handle === 'term_coord' ? coordinatorPaneKey : null
     )
@@ -111,7 +111,7 @@ export function createOrchestrationRpcHarness() {
   function reopenDatabase(): OrchestrationDb {
     db.close()
     db = new OrchestrationDb(databasePath)
-    runtime.setOrchestrationDb(db)
+    runtime.parts.crew.setOrchestrationDb(db)
     return db
   }
 

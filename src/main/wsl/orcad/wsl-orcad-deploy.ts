@@ -191,7 +191,10 @@ async function launchOverTransport(
       appVersion,
       recordedNodeRuntimeProbe: true,
       localWslHost: true,
-      nodeRuntimeDownload: WSL_NODE_RUNTIME_DOWNLOAD_BUDGET,
+      nodeRuntimeDownload: {
+        ...WSL_NODE_RUNTIME_DOWNLOAD_BUDGET,
+        onDownload: options.onNodeDownload
+      },
       onInstallLockWait: options.onInstallLockWait,
       ...extra
     }

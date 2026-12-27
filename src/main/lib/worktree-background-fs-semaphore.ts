@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { canonicalWorktreePath } from '../git/worktrees/catalog/worktree-path-comparison'
 
 /**

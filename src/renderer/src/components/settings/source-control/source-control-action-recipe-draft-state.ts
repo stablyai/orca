@@ -247,7 +247,7 @@ export function useSourceControlActionRecipeDraftState({
         // Menu edits replay against this write's settings and hosts; without them the saved model stays.
         const modelChoice =
           textAction && replayEdits
-            ? replayGlobalTextModelEdits(current, textAction, replayEdits)
+            ? replayGlobalTextModelEdits(current, textAction, replayEdits, nextValue.modelChoice)
             : choices[actionId]
         savedValue = { ...recipeValue, modelChoice }
         return {

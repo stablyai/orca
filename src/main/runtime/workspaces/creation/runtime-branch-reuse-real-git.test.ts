@@ -404,13 +404,14 @@ describe('refused worktree add with real Git', () => {
     await git(f.repoPath, 'config', 'core.hooksPath', hooks)
     const fetches = new RuntimeRemoteFetchController()
     const left: string[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a create that fails in its git add reads only the settings.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a create that fails in its git add reads only the settings and host setups.
     const store = {
       getSettings: () => ({
         workspaceDir: f.workspaceRoot,
         nestWorkspaces: false,
         branchPrefix: 'none'
-      })
+      }),
+      getProjectHostSetups: () => []
     } as unknown as RuntimeStore
 
     await expect(
