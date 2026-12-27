@@ -22,7 +22,8 @@ export function classifyGhError(stderr: string): ClassifiedError {
   if (s.includes('http 422') || s.includes('validation failed')) {
     return classified('validation_error', 'invalidUpdate', trimmed)
   }
-  if (unavailable === 'network') {
+  // A 504 gateway timeout is a server error to the shared classifier but reads as a network error here.
+  if (unavailable === 'network' || s.includes('timeout')) {
     return classified('network_error', 'networkError')
   }
   return classified('unknown', 'issueUpdateFailed', trimmed)

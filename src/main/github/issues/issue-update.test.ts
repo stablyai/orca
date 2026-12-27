@@ -39,6 +39,27 @@ it('passes a label holding a comma or quote to gh as one CSV field', async () =>
   ])
 })
 
+it.each([
+  ['gh: Too Many Requests (HTTP 429)', 'GitHub rate limit hit. Try again in a few minutes.'],
+  [
+    'gh: You have triggered an abuse detection mechanism. (HTTP 403)',
+    'GitHub rate limit hit. Try again in a few minutes.'
+  ],
+  ['error connecting to api.github.com', 'Network error — check your connection.'],
+  ['gh: HTTP 504: 504 Gateway Timeout', 'Network error — check your connection.'],
+  [
+    'gh: could not edit acme/network-sdk#7: state locked',
+    'Failed to update issue: gh: could not edit acme/network-sdk#7: state locked'
+  ]
+])('reads the gh failure "%s"', async (stderr, error) => {
+  vi.mocked(ghExecFileAsync).mockReset().mockRejectedValue(new Error(stderr))
+  const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
+
+  await expect(
+    updateIssue('/repo', 7, { addLabels: ['bug'] }, null, {}, undefined, repository)
+  ).resolves.toMatchObject({ ok: false, error })
+})
+
 describe('saving a description others edited meanwhile', () => {
   const repository = { owner: 'acme', repo: 'project', host: 'github.com' }
   let onGitHub = ''
