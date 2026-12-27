@@ -1,5 +1,6 @@
 // Share single-line previews and multiline bodies with surrogate-safe cuts; agent-status-types.ts owns payload shapes and caps.
 
+import { chatPromptTextWithoutAttachments } from '../../native-chat/attachments/native-chat-text-attachment-references'
 import { flattenRetainedSlice } from '../../text/flatten-retained-slice'
 import { compactDispatchPromptForStatus } from '../../orchestration/workers/orca-dispatch-status-prompt'
 import { BOT_CREATED_STATUS_LABEL, isBotCreatedKickoff } from '../../bot-created-kickoff'
@@ -49,23 +50,26 @@ export function normalizePromptField(value: unknown): string {
   }
   const tookOver = tookOverStatusLabel(value)
   if (tookOver !== null) {
-    return normalizeSingleLinePreview(tookOver, AGENT_STATUS_MAX_FIELD_LENGTH)
+    return normalizePromptPreview(tookOver, AGENT_STATUS_MAX_FIELD_LENGTH)
   }
   return (
-    compactDispatchPromptForStatus(
-      value,
-      AGENT_STATUS_MAX_FIELD_LENGTH,
-      normalizeSingleLinePreview
-    ) ?? normalizeSingleLinePreview(value, AGENT_STATUS_MAX_FIELD_LENGTH)
+    compactDispatchPromptForStatus(value, AGENT_STATUS_MAX_FIELD_LENGTH, normalizePromptPreview) ??
+    normalizePromptPreview(value, AGENT_STATUS_MAX_FIELD_LENGTH)
   )
 }
 
+function normalizePromptPreview(value: string, maxLength: number): string {
+  const source = value.slice(0, previewScanLimit(maxLength))
+  return normalizeSingleLinePreview(chatPromptTextWithoutAttachments(source), maxLength)
+}
+
+// Bound attachment scans and whitespace folding even for paste-sized prompts.
+function previewScanLimit(maxLength: number): number {
+  return maxLength * SINGLE_LINE_FIELD_SCAN_MULTIPLIER + SINGLE_LINE_FIELD_SCAN_OVERHEAD
+}
+
 function normalizeSingleLinePreview(value: string, maxLength: number): string {
-  // Bound source scans before folding previews so paste-sized text cannot force full regex passes for a short label.
-  const scanEnd = Math.min(
-    value.length,
-    maxLength * SINGLE_LINE_FIELD_SCAN_MULTIPLIER + SINGLE_LINE_FIELD_SCAN_OVERHEAD
-  )
+  const scanEnd = Math.min(value.length, previewScanLimit(maxLength))
   let index = 0
   while (index < scanEnd && isWhitespaceCode(value.charCodeAt(index))) {
     index++

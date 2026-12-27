@@ -63,6 +63,28 @@ export function nativeChatTextAttachmentParts(
   return parts.length ? parts : [{ text }]
 }
 
+export function chatPromptTextWithoutAttachments(text: string, forNaming = false): string {
+  if (!text.includes('@')) {
+    return text
+  }
+  let result = ''
+  for (const part of nativeChatTextAttachmentParts(text, true, () => true)) {
+    if (!part.path || !/[\\/]/.test(part.path)) {
+      result += part.text
+    } else if (!isAbsoluteChatPath(part.path) && !/^(?:file:|~\/)/i.test(part.path)) {
+      // Naming CLIs can expand relative @ paths even with tools disabled.
+      result += forNaming ? part.path : part.text
+    } else {
+      // A status preview can end inside a quoted path containing spaces.
+      const quote = part.text[1]
+      if ((quote === '"' || quote === "'") && !part.text.endsWith(quote)) {
+        break
+      }
+    }
+  }
+  return result
+}
+
 export function chatTextAttachmentName(path: string, pastedText = 'Pasted text'): string {
   const name = path.split(/[\\/]/).at(-1) ?? path
   return /^orca-paste-.*\.txt$/.test(name) ? pastedText : name
