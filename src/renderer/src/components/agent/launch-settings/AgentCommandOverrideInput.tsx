@@ -4,7 +4,10 @@ import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { useResetUndo } from '@/lib/notifications/reset-undo'
-import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
+import {
+  useAgentLaunchFieldWrite,
+  useSaveLaunchFieldBeforeWindowClose
+} from './use-agent-launch-field-write'
 
 export function AgentCommandOverrideInput({
   defaultCmd,
@@ -25,7 +28,7 @@ export function AgentCommandOverrideInput({
   const t = useTranslate()
   const draftSeed = cmdOverride ?? defaultCmd
   const [cmdDraft, setCmdDraft] = useState(draftSeed)
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
   const noteId = useId()
   const commandLabel = t('auto.components.settings.AgentsPane.2e45ca29b6', 'Command')
   const offerUndo = useResetUndo({
@@ -57,6 +60,7 @@ export function AgentCommandOverrideInput({
       resetCmd()
     }
   }
+  useSaveLaunchFieldBeforeWindowClose(cmdDraft, commitCmd, settled)
 
   return (
     <div className="flex flex-col gap-1">

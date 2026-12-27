@@ -287,3 +287,38 @@ it.each([
   )
   expect(nativeAnswers).toEqual(['close'])
 })
+
+// Lost data: the first save would stay on disk after the text was changed back.
+it('saves an issue command changed back while its earlier save is still running', async () => {
+  const writes: PromiseWithResolvers<void>[] = []
+  const writeIssueCommand = vi.fn(() => {
+    writes.push(Promise.withResolvers<void>())
+    return writes.at(-1)?.promise
+  })
+  vi.stubGlobal('api', {
+    ...window.api,
+    hooks: {
+      readIssueCommand: () => Promise.resolve({ status: 'ok', localContent: 'old' }),
+      writeIssueCommand
+    }
+  })
+  const { result } = renderHook(() =>
+    useRepositoryIssueCommand({
+      repoId: 'repo-1',
+      repoHostIdentity: 'local repo-1',
+      selectedHostId: 'local'
+    })
+  )
+  await settled(() => {})
+  await settled(() => result.current.setIssueCommandDraft('typed'))
+  await settled(() => void result.current.commitIssueCommand())
+  await settled(() => result.current.setIssueCommandDraft('old'))
+
+  await settled(() => void dispatchWindowCloseRequest({ isQuitting: true }))
+  expect(nativeAnswers).toEqual([])
+  await act(async () => writes[0].resolve())
+  expect(writeIssueCommand).toHaveBeenLastCalledWith(expect.objectContaining({ content: 'old' }))
+  expect(nativeAnswers).toEqual([])
+  await settled(() => writes[1].resolve())
+  expect(nativeAnswers).toEqual(['close'])
+})

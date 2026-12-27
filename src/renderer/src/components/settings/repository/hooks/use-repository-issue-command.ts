@@ -35,7 +35,9 @@ export function useRepositoryIssueCommand({
   const [issueCommandReadOnly, setIssueCommandReadOnly] = useState(false)
   const [issueCommandStoppedDistro, setIssueCommandStoppedDistro] = useState<string | null>(null)
   const issueCommandDraftRef = useRef(issueCommandDraft)
-  const lastCommittedIssueCommandRef = useRef('')
+  /** The text the last write is saving or saved; null after a failed write, so the next commit retries. */
+  const lastCommittedIssueCommandRef = useRef<string | null>('')
+  const lastWriteRef = useRef(Promise.resolve())
   // Unknown content must never be saved over: an empty draft would delete the hidden override.
   const contentUnknownRef = useRef(true)
   const readAnsweredRef = useRef(Promise.resolve())
@@ -51,6 +53,8 @@ export function useRepositoryIssueCommand({
     setIssueCommandReadOnly(false)
     setIssueCommandStoppedDistro(null)
     contentUnknownRef.current = true
+    // A write stuck on the last project's host must not hold up this one's.
+    lastWriteRef.current = Promise.resolve()
     const readAnswered = Promise.withResolvers<void>()
     readAnsweredRef.current = readAnswered.promise
     // A refused read is re-asked once its distro runs: main's signal here, a bounded re-poll for a paired host.
@@ -90,14 +94,16 @@ export function useRepositoryIssueCommand({
       const draft = issueCommandDraftRef.current.trim()
       if (!contentUnknownRef.current && draft !== lastCommittedIssueCommandRef.current) {
         // Saving the user's own edit is a user act: it may start the repo's stopped WSL distro.
-        void writeRuntimeIssueCommand(selectedHostId, repoId, draft, { wakeWslDistro: true }).catch(
-          (error) => {
+        void lastWriteRef.current
+          .then(() =>
+            writeRuntimeIssueCommand(selectedHostId, repoId, draft, { wakeWslDistro: true })
+          )
+          .catch((error) => {
             console.error(
               '[RepositoryHooksSection] Failed to save issue command on unmount:',
               error
             )
-          }
-        )
+          })
       }
     }
   }, [repoHostIdentity, repoId, selectedHostId, updateIssueCommandDraft])
@@ -110,23 +116,33 @@ export function useRepositoryIssueCommand({
     updateIssueCommandDraft(trimmed)
     // A blur with no edit saves nothing, so it never starts a stopped distro.
     if (trimmed === lastCommittedIssueCommandRef.current) {
-      return
+      return lastWriteRef.current
     }
-    try {
-      await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true })
-      lastCommittedIssueCommandRef.current = trimmed
-      setIssueCommandSaveError(null)
-    } catch (error) {
-      console.error('[RepositoryHooksSection] Failed to write issue command:', error)
-      const message =
-        readIpcErrorDetail(error) ??
-        translate(
-          'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
-          'Failed to save GitHub issue command.'
-        )
-      setIssueCommandSaveError(message)
-      toast.error(message)
+    const read = readAnsweredRef.current
+    lastCommittedIssueCommandRef.current = trimmed
+    const write = async (): Promise<void> => {
+      try {
+        await writeRuntimeIssueCommand(selectedHostId, repoId, trimmed, { wakeWslDistro: true })
+        setIssueCommandSaveError(null)
+      } catch (error) {
+        // Another project's box has its own read, and its own committed text.
+        if (readAnsweredRef.current === read && lastCommittedIssueCommandRef.current === trimmed) {
+          lastCommittedIssueCommandRef.current = null
+        }
+        console.error('[RepositoryHooksSection] Failed to write issue command:', error)
+        const message =
+          readIpcErrorDetail(error) ??
+          translate(
+            'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
+            'Failed to save GitHub issue command.'
+          )
+        setIssueCommandSaveError(message)
+        toast.error(message)
+      }
     }
+    // In order, so an older save can't land over a newer one.
+    lastWriteRef.current = lastWriteRef.current.then(write)
+    return lastWriteRef.current
   }, [repoId, selectedHostId, updateIssueCommandDraft])
   useSaveBeforeWindowClose(issueCommandDraft, async () => {
     // Text typed before the first read answers cannot be saved until it does.

@@ -9,7 +9,10 @@ import {
   stringifyAgentDefaultEnvDraft,
   type AgentDefaultEnvDraftInvalidReason
 } from './agent-default-env-draft'
-import { useAgentLaunchFieldWrite } from './use-agent-launch-field-write'
+import {
+  useAgentLaunchFieldWrite,
+  useSaveLaunchFieldBeforeWindowClose
+} from './use-agent-launch-field-write'
 import { AgentArgsChoiceChips } from './AgentArgsChoiceChips'
 import type { AgentArgsChoice } from './agent-args-choice'
 
@@ -51,7 +54,7 @@ export function AgentDefaultArgsInput({
   const chipRef = useRef<HTMLSpanElement>(null)
   const chipButtonRef = useRef<HTMLButtonElement>(null)
   const argsDraft = onDraftChange ? argsOverride : (draft ?? argsOverride)
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
   const argumentsLabel = t('auto.components.settings.AgentsPane.cfb3f35775', 'Arguments')
   const offerUndo = useResetUndo({
     field: undoField,
@@ -93,6 +96,7 @@ export function AgentDefaultArgsInput({
       () => setDraft((current) => (current === draft ? null : current))
     )
   }
+  useSaveLaunchFieldBeforeWindowClose(argsDraft, commitArgs, settled)
 
   return (
     <div className="flex min-w-0 flex-col gap-1">
@@ -236,7 +240,7 @@ export function AgentDefaultEnvInput({
   const draftSeed = stringifyAgentDefaultEnvDraft(envOverride)
   const [draft, setDraft] = useState<string | null>(null)
   const envDraft = draft ?? draftSeed
-  const { pending, write } = useAgentLaunchFieldWrite()
+  const { pending, settled, write } = useAgentLaunchFieldWrite()
   const [envDraftError, setEnvDraftError] = useState<AgentDefaultEnvDraftInvalidReason | null>(null)
   const envDraftErrorId = useId()
   const commitEnv = (): void => {
@@ -258,6 +262,8 @@ export function AgentDefaultEnvInput({
       )
     }
   }
+
+  useSaveLaunchFieldBeforeWindowClose(envDraft, commitEnv, settled)
 
   const environmentLabel = t('auto.components.settings.AgentsPane.8fbe1f37c1', 'Environment')
   const offerUndo = useResetUndo({

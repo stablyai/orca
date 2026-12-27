@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 
 export function useAgentLaunchFieldWrite(): {
   pending: boolean
+  /** Resolves when every write started so far has settled. */
+  settled: () => Promise<void>
   write: (value: string, save: () => void | Promise<void>, onSaved?: () => void) => void
 } {
   const tail = useRef<Promise<void> | null>(null)
@@ -34,5 +37,20 @@ export function useAgentLaunchFieldWrite(): {
       })
     tail.current = completion
   }
-  return { pending, write }
+  const settled = async (): Promise<void> => {
+    await tail.current
+  }
+  return { pending, settled, write }
+}
+
+/** Runs the save a blur would have made when the window closes on a focused field. */
+export function useSaveLaunchFieldBeforeWindowClose(
+  draft: string | null,
+  commit: () => void,
+  settled: () => Promise<void>
+): void {
+  useSaveBeforeWindowClose(draft, async () => {
+    commit()
+    await settled()
+  })
 }
