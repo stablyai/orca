@@ -38,12 +38,6 @@ export function resolveUsageLimitReadState(args: {
     cut,
     // Keep the stored reset on published state: the one unnamed early try never frees queued sends.
     hold: holds.verdict(id, { ...cut, chain: Math.max(cut.chain, 1) }, now),
-    spentHost:
-      holds.spentHost(id, cut, now) &&
-      !!record &&
-      cut.turnEndedAt >
-        (deps.host.usageLimitAutoContinue?.automaticSwitchAdapters?.get(record.provider)?.after() ??
-          Infinity),
     cancel: record?.usageLimitContinueCancel,
     attempt: attempts.get(id),
     isEligible: () => eligible(id, cut),

@@ -82,6 +82,26 @@ it.each(['claude', 'codex'] as const)(
   }
 )
 
+it('moves the selected chat even when its backup cannot serve a late follower’s model', async () => {
+  const t = await start('claude', ['a', 'b', 'c'], 'b', { 'v1:m:c:c.fableWeekly': UNTIL })
+  await t.attachOn('session-b', 'b')
+  const { store } = t.host.deps
+  const read = store.getRecord.bind(store)
+  vi.spyOn(store, 'getRecord').mockImplementation((id) => {
+    const record = read(id)
+    const model = id === SESSION ? 'claude-fable-5' : 'claude-sonnet-5'
+    return record && { ...record, options: { ...record.options, model } }
+  })
+  t.readLive(100, UNTIL)
+  t.readInactive('c', 5, UNTIL)
+  await t.stop(SESSION, NOW + HOUR, NOW + 10)
+  await t.stop('session-b', UNTIL, NOW + 20, true)
+  t.enable()
+  await t.sweep()
+  expect(t.moves).toEqual(['c'])
+  await eventually(() => expect(t.sends('session-b')).toBe(1))
+})
+
 it('continues after a full reading taken after the refusal goes stale', async () => {
   const key = 'v1:m:b:all'
   const t = await start('codex', ['a', 'b'], 'a', { [key]: NOW + 5 * DAY })

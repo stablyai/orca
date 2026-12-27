@@ -210,7 +210,9 @@ export function createAccountSwitchController(
                 if (current !== true) {
                   return current
                 }
-                return attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'
+                return attributionCurrent(c.id)
+                  ? !c.spentHost && isMovedBySwitch(c.id, c.cut)
+                  : 'defer'
               },
               deferredKeys,
               processedKeys,

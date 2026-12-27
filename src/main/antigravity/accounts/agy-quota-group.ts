@@ -222,7 +222,7 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     cut.chain !== 0 ||
     cut.turnEndedAt <= after ||
     cut.turnEndedAt > now ||
-    (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now && !trigger.spentHost?.()) ||
+    (!onward && !cut.switchOnly && cutCooldownResetAt(cut, now) <= now && !trigger.spentHost) ||
     !handledOk ||
     !deps.source ||
     !deps.sameHome ||
