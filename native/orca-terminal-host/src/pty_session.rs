@@ -123,7 +123,7 @@ pub enum HostEvent {
     InputClosed { pty_id: u32, reason: String },
 }
 
-pub type DataCallback = Arc<dyn Fn(u32, i32, &[u8]) + Send + Sync>;
+pub type DataCallback = Arc<dyn Fn(&PtySession, i32, &[u8]) + Send + Sync>;
 pub type EventCallback = Arc<dyn Fn(HostEvent) + Send + Sync>;
 
 #[cfg(unix)]
@@ -982,6 +982,10 @@ impl PtySession {
         Ok(())
     }
 
+    pub fn can_pause_reader(&self) -> bool {
+        self.is_alive.load(Ordering::Acquire) && !self.disposed.load(Ordering::Acquire)
+    }
+
     pub fn set_paused(&self, paused: bool) {
         let (lock, condvar) = &self.pause_gate;
         let mut state = lock.lock().unwrap_or_else(|e| e.into_inner());
@@ -1634,7 +1638,7 @@ impl PtySession {
                             let fg_pgid =
                                 process_inspect::foreground_pgrp(Some(read_fd)).unwrap_or(0);
                             if pending > 0 && pgid != fg_pgid {
-                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                emit_data(self, pgid, &buf[..pending]);
                                 buf.copy_within(pending..pending + n, 0);
                                 pending = 0;
                             }
@@ -1659,7 +1663,7 @@ impl PtySession {
                                     self.pause_gate.0.lock().unwrap_or_else(|e| e.into_inner());
                                 gate.paused || gate.closed
                             } {
-                                emit_data(self.pty_id, pgid, &buf[..pending]);
+                                emit_data(self, pgid, &buf[..pending]);
                                 pending = 0;
                                 if !self.wait_while_paused() {
                                     eof = true;
@@ -1676,7 +1680,7 @@ impl PtySession {
                     }
                 }
                 if pending != 0 {
-                    emit_data(self.pty_id, pgid, &buf[..pending]);
+                    emit_data(self, pgid, &buf[..pending]);
                 }
                 if eof {
                     break;
@@ -1708,7 +1712,7 @@ impl PtySession {
                         }
                     }
                     if !self.disposed.load(Ordering::Acquire) {
-                        emit_data(self.pty_id, 0, &buf[..n]);
+                        emit_data(self, 0, &buf[..n]);
                     }
                 }
                 Err(ref err) if err.kind() == io::ErrorKind::Interrupted => continue,
