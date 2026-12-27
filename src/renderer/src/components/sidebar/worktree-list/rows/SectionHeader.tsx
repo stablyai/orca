@@ -10,12 +10,17 @@ import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-t
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { getWorkspaceStatusFromGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { translateWorkspaceStatusHeaderLabel } from '../../workspace-status/presentation/workspace-board-status-label'
-import { getStickyHeaderRowProps, type StickyPushRange } from '../viewport/virtual-rows'
+import {
+  getStickyHeaderRowProps,
+  HOST_STICKY_PINNED_HEIGHT,
+  type StickyPushRange
+} from '../viewport/virtual-rows'
 import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visuals'
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { SectionHeaderActions } from './SectionHeaderActions'
 import { sectionHeaderDragModel } from './section-header-drag-model'
 import { SectionHeaderIcon } from './SectionHeaderIcon'
+import { groupHeaderHeight } from './group-header-detail-lines'
 import * as GroupClaudeAccount from './ProjectGroupClaudeAccount'
 import * as Indentation from './indentation'
 import { FolderPathStatusIndicator } from './FolderPathStatusIndicator'
@@ -127,7 +132,12 @@ export function renderWorktreeSectionHeaderRow(
             )
           : 'absolute top-0'
       )}
-      {...getStickyHeaderRowProps(vItem, isActiveStickyHeader, args.stickyPush)}
+      {...getStickyHeaderRowProps(
+        vItem,
+        isActiveStickyHeader,
+        args.stickyPush,
+        (args.hasStickyHost ? HOST_STICKY_PINNED_HEIGHT : 0) + groupHeaderHeight(row)
+      )}
     >
       <ProjectHeaderHostTooltip label={label} context={hostContext}>
         <RepoHeaderMenuScope

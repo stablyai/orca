@@ -46,7 +46,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     next?: AgentJournalSubmission
   ) => Promise<unknown>
   /** Re-check account selection at handover so a switch after prepare moves the send. */
-  childOnOtherAccount?: (sessionId: string) => Promise<boolean>
+  childOnOtherAccount?: (sessionId: string, next: AgentJournalSubmission) => Promise<boolean>
   /** A pending account pick for the chat: even input joining owed work leaves the old account. */
   owesAccountPick?: (sessionId: string) => boolean
   /** Switches the chat to a submission's picked agent before handing it over. */
@@ -60,7 +60,8 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
   stopPermissionTransitionChild?: (
     sessionId: string,
-    evictedBy: StructuredAgentSessionEvictedBy
+    evictedBy: StructuredAgentSessionEvictedBy,
+    next: AgentJournalSubmission
   ) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see

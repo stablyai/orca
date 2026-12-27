@@ -60,7 +60,8 @@ export type AdmissionDecision =
       kind: 'admit'
       role: SenderRole
       reopenedLeftThread?: true
-      teammateContext: LocalConnectorContextLine[]
+      /** Empties the buffer: called once the message is sure to carry the lines. */
+      takeTeammateContext: () => LocalConnectorContextLine[]
       restoreTeammateContext: () => void
     }
 
@@ -278,18 +279,17 @@ export class LocalConnectorAdmission {
     threadId: string | undefined,
     role: SenderRole
   ): Extract<AdmissionDecision, { kind: 'admit' }> {
-    if (!threadId) {
-      return { kind: 'admit', role, teammateContext: [], restoreTeammateContext: () => {} }
-    }
     const key = `${accountId}:${threadId}`
-    // Ordering invariant: read and delete buffered teammate lines synchronously before any await.
-    const taken = this.teammateLines.get(key) ?? []
-    this.teammateLines.delete(key)
+    let taken: LocalConnectorContextLine[] = []
     let restored = false
     return {
       kind: 'admit',
       role,
-      teammateContext: taken,
+      takeTeammateContext: () => {
+        taken = this.teammateLines.get(key) ?? []
+        this.teammateLines.delete(key)
+        return taken
+      },
       restoreTeammateContext: () => {
         if (restored || taken.length === 0) {
           return

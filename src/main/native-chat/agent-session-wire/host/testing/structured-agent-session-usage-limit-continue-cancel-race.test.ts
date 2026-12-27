@@ -1,5 +1,10 @@
 import { afterEach, expect, it } from 'vitest'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
+  usageLimitStopWithdrawal
+} from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   HOST_TEST_NOW as NOW,
@@ -21,10 +26,9 @@ afterEach(async () => rig?.dispose())
 
 /** A visible chat stopped by a usage limit whose reset has passed, with auto-continue on. The card
  *  then offers Continue and "Don't auto-continue" together while the sweep is due too. */
-async function dueChat() {
-  let clock = NOW
+async function dueChat(resetsAt: number | null = RESET) {
   rig = await createQueuedMessageTestRig({
-    now: () => clock,
+    now: () => RESET + 20_000,
     usageLimitAutoContinue: {
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
@@ -38,16 +42,19 @@ async function dueChat() {
   )
   await store.setSessionTabVisibility(SESSION, true)
   const { journal } = await host.conversation(SESSION)
-  await appendUsageLimitedTurn(journal, {
-    fence: store.getRecord(SESSION)!.lease.runtimeFence,
-    resetsAt: RESET
-  })
+  const fence = store.getRecord(SESSION)!.lease.runtimeFence
+  await appendUsageLimitedTurn(journal, { fence, resetsAt })
   const cut = (await journal.reads.usageLimitCut())!
-  // Past the reset and the sweep's grace after it.
-  clock = RESET + 20_000
-  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'scheduled' })
+  if (resetsAt !== null) {
+    // Past the reset and the sweep's grace after it.
+    expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'scheduled' })
+  }
   return {
     host,
+    store,
+    journal,
+    fence,
+    cut,
     continuations: async () =>
       (await journal.reads.pendingSubmissions()).map(({ origin }) => origin),
     // As the card's Continue sends it: the continue message, naming the cut's turn.
@@ -127,4 +134,21 @@ it('still continues by the person when cancel lands first and the sweep races th
   expect(await continuations()).toEqual(['client'])
   await host.usageLimitContinue.tick()
   expect(await continuations()).toEqual(['client'])
+})
+
+it('sends nothing when Stop recorded reset 0 before the reset time filled in', async () => {
+  const { host, store, journal, fence, cut, continuations } = await dueChat(null)
+  const withdrawal = usageLimitStopWithdrawal(cut)
+  expect(withdrawal).toEqual({ turnItemId: cut.turnItemId, resetsAt: 0 })
+  await store.cancelUsageLimitContinue(SESSION, withdrawal!)
+  const fact = agentSessionFailureFact('usageLimitReached', { usageLimit: { resetsAt: RESET } })
+  await journal.appendItem(
+    { provider: 'orca', clientMessageId: 'usage-limited-limit' },
+    { kind: 'status', ...agentSessionFailureWords(fact, { surface: 'row' }) },
+    { fence, turnScope: { kind: 'turn', turnItemId: cut.turnItemId } }
+  )
+  expect(await host.readUsageLimitContinue(SESSION)).toMatchObject({ state: 'cancelled' })
+  expect(await host.usageLimitContinue.disposition(SESSION, cut.turnItemId)).toBe('ended')
+  await host.usageLimitContinue.tick()
+  expect(await continuations()).toEqual([])
 })

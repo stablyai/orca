@@ -12,12 +12,16 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { createTelegramPairingClient } from './telegram-pairing-client'
+import { applyInitialTelegramText } from './telegram-initial-text'
 import {
   clearActiveTelegramPairings,
   pollTelegramPairing,
   startTelegramPairing
 } from './telegram-setup-service'
 import { TelegramStateStore } from './telegram-state-store'
+
+// Runs the real code; only lets a test await the background step.
+vi.mock('./telegram-initial-text', { spy: true })
 
 const FIXED_NOW_MS = 1_700_000_000_000
 const FIXED_NOW_SEC = Math.floor(FIXED_NOW_MS / 1000)
@@ -328,6 +332,81 @@ describe('Telegram connector offline E2E', () => {
     }
   })
 
+  it('fills only empty profile text, and only on a newly created bot', async () => {
+    const cloud = makeFakeCloud(fake.baseUrl)
+    const pairingClient = createTelegramPairingClient({ cloud: () => cloud })
+    const pair = async (
+      ownText: { description?: string; short_description?: string },
+      replaceTelegramBotId?: string
+    ) => {
+      const started = await startTelegramPairing(
+        pairingClient,
+        bots.find((b) => b.id === 'bot-scout')!,
+        replaceTelegramBotId,
+        FIXED_NOW_MS
+      )
+      if (!started.ok) {
+        throw new Error(started.error)
+      }
+      const { pairingId, suggestedUsername: username } = started.value
+      fake.registerBot(SCOUT_TOKEN, {
+        id: 800101,
+        is_bot: true,
+        first_name: 'Scout',
+        username
+      })
+      Object.assign(fake.profileText(SCOUT_TOKEN), ownText)
+      fake.completePairing(pairingId, {
+        token: SCOUT_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001'
+      })
+      const calls: string[] = []
+      const res = await pollTelegramPairing({
+        pairingClient,
+        host,
+        updateBot,
+        pairingId,
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: (input, init) => {
+          calls.push(String(input))
+          return fetch(input, init)
+        },
+        now: FIXED_NOW_MS
+      })
+      expect(res.status).toBe('connected')
+      return calls
+    }
+
+    const textStep = () => vi.mocked(applyInitialTelegramText).mock.results.at(-1)?.value
+
+    await pair({ description: 'Ask Maya’s Scout.' })
+    await textStep()
+    expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+      description: 'Ask Maya’s Scout.',
+      short_description: 'An Orca bot'
+    })
+
+    // The same Telegram bot again: its owner may have cleared the text on purpose.
+    const again = await pair({})
+    expect(again.some((url) => url.endsWith('/getMe'))).toBe(true)
+    expect(again.filter((url) => url.includes('Description'))).toEqual([])
+
+    // Reconnect replaces an existing link, so it leaves the text alone too.
+    await host.detachBot('800101')
+    const replaced = await pair({}, '800101')
+    expect(replaced.some((url) => url.endsWith('/getMe'))).toBe(true)
+    expect(replaced.filter((url) => url.includes('Description'))).toEqual([])
+
+    await host.detachBot('800101')
+    await pair({ short_description: 'Maya’s helper' })
+    await textStep()
+    expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+      description: 'An Orca bot. It works on its owner’s computer and answers here.',
+      short_description: 'Maya’s helper'
+    })
+  })
+
   it('retries an update whose handling failed instead of ignoring it as already seen', async () => {
     await attachScoutAndPip()
     failStartsLeft = 1
@@ -487,6 +566,46 @@ describe('Telegram connector offline E2E', () => {
         )
       ).toBe(true)
     })
+  })
+
+  it('sends only the working status without a sound: a silent answer would be missed', async () => {
+    await attachScoutAndPip()
+    fake.pushUpdate(SCOUT_TOKEN, {
+      update_id: 1,
+      message: {
+        message_id: 40,
+        date: FIXED_NOW_SEC,
+        chat: { id: 5001, type: 'private' },
+        from: { id: 5001, is_bot: false, first_name: 'Maya', username: 'mayalin' },
+        text: 'Is the build green?'
+      }
+    })
+    await vi.waitFor(() =>
+      expect(fake.recordedCalls.some((c) => c.method === 'sendMessage')).toBe(true)
+    )
+    const reply = (deliveryId: string, answerDeliveryId: string, prose: string) => ({
+      account: 'telegram:800101',
+      deliveryId,
+      answerDeliveryId,
+      externalId: 'telegram:800101:5001:dm',
+      prose
+    })
+    owedReplies = [
+      reply('report:1', 'report:1', 'Checking CI.'),
+      reply('tg:800101:5001:40', 'tg:800101:5001:40', 'The build is green.')
+    ]
+    await host.bridge.drainReplies('800101')
+    // The status is deleted, never edited into the answer: an edit might not notify anyone.
+    expect(
+      fake.recordedCalls
+        .filter((c) => /^(sendMessage|editMessageText|deleteMessage)$/.test(c.method))
+        .map((c) => [c.method, c.body.text, c.body.disable_notification])
+    ).toEqual([
+      ['sendMessage', 'Working on it…', true],
+      ['sendMessage', 'Checking CI.', undefined],
+      ['deleteMessage', undefined, undefined],
+      ['sendMessage', 'The build is green.', undefined]
+    ])
   })
 
   describe('Reconnect', () => {

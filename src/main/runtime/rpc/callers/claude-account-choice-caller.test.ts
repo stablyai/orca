@@ -21,7 +21,7 @@ function setUp() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused calls stop before the runtime; repo.update calls only updateRepo.
     runtime: {
       getRuntimeId: () => 'runtime-test',
-      answerLayoutWrite: (write: () => unknown) => write(),
+      parts: { layout: { answerLayoutWrite: (write: () => unknown) => write() } },
       updateRepo
     } as unknown as OrcaRuntimeService,
     methods: [...REPO_METHODS, ...STRUCTURED_AGENT_SESSION_METHODS]

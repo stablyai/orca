@@ -7,6 +7,7 @@ export type RegisteredUpdaterService = {
   isQuittingForUpdate: () => boolean
   isNativeUpdateInstallUnderWay: () => boolean
   applyTeamPolicyBeforeQuit: () => void
+  recordInstallOnQuit: () => Promise<void>
   applyAutomaticUpdatesSetting: () => void
 }
 
@@ -39,6 +40,13 @@ export function isNativeUpdateInstallUnderWay(): boolean {
 
 export function applyTeamPolicyBeforeQuit(): void {
   registered?.applyTeamPolicyBeforeQuit()
+}
+
+/** Only for a normal quit: an update restart leaves the restart marker instead. */
+export async function recordInstallOnNormalQuit(): Promise<void> {
+  if (!isQuittingForUpdate()) {
+    await registered?.recordInstallOnQuit()
+  }
 }
 
 export function applyAutomaticUpdatesSetting(): void {
