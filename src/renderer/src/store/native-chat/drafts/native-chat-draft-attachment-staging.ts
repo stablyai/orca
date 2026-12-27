@@ -29,7 +29,7 @@ type StagedFiles = {
   scope: string
   paths: Set<string>
   draftPaths: Set<string>
-  /** Files a draft edit removed; undo can bring their references back. */
+  /** Files a draft edit removed, for the editor's undo to bring back. */
   removedPaths: Set<string>
   heldInputs: Set<Set<string>>
   leases: Set<Set<string>>
@@ -179,14 +179,33 @@ export function reconcileNativeChatStagedDraft(
   const images = new Set(draft?.images.map(({ path }) => path))
   const pasted = new Set(Object.values(draft?.pastedTextFiles ?? {}))
   files.draftPaths = new Set(
-    [...known].filter((path) => images.has(path) || pasted.has(path) || references.has(path))
+    [...files.paths].filter((path) => images.has(path) || pasted.has(path) || references.has(path))
   )
-  const restored = [...files.draftPaths].filter((path) => files.removedPaths.delete(path))
-  if (restored.length) {
-    restored.forEach((path) => queue.adjustTrackedPath(files.paths, path, true))
-    queue.syncStagedScopePaths(scope, files.paths)
-  }
+  // The same path written again can name the host's own file.
+  references.forEach((path) => files.removedPaths.delete(path))
   pruneFiles(files, true)
+}
+
+/** Track files whose references the editor's undo or redo brought back. */
+export function restoreUndoneNativeChatStagedFiles(
+  scope: string,
+  draft: Pick<NativeChatComposerDraft, 'text' | 'pastedTextFiles'>
+): void {
+  const removed = staged.get(scope)?.removedPaths
+  if (!removed?.size) {
+    return
+  }
+  const pasted = Object.values(draft.pastedTextFiles ?? {})
+  const references = knownChatAttachmentParts(draft.text, removed).map(({ path }) => path)
+  for (const path of [...pasted, ...references]) {
+    if (path && removed.delete(path)) {
+      stageNativeChatDraftFile(scope, path)
+    }
+  }
+}
+
+export function forgetRemovedNativeChatStagedFiles(scope: string): void {
+  staged.get(scope)?.removedPaths.clear()
 }
 
 /** `keepEarlier` adds a held message behind the ones already held, instead of replacing them. */

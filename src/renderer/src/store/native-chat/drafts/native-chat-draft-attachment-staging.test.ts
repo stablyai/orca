@@ -6,6 +6,7 @@ import {
   noteRestoredNativeChatDraft,
   reconcileNativeChatStagedDraft,
   releaseNativeChatStagedFiles,
+  restoreUndoneNativeChatStagedFiles,
   stageNativeChatDraftFile,
   startNativeChatStagedUploads
 } from './native-chat-draft-attachment-staging'
@@ -144,6 +145,8 @@ describe('native-chat staged remote uploads', () => {
     reconcileNativeChatStagedDraft(scope, { text, images: [] })
     reconcileNativeChatStagedDraft(scope)
     expect(isNativeChatStagedFileInScope(scope, '/tmp/a.txt')).toBe(false)
+    // Only undo brings a removed file back: the same path typed again can be the host's own file.
+    restoreUndoneNativeChatStagedFiles(scope, { text })
     reconcileNativeChatStagedDraft(scope, { text, images: [] })
 
     const captured = captureNativeChatStagedInput(scope, { text })
@@ -152,7 +155,11 @@ describe('native-chat staged remote uploads', () => {
       { sessionId: 'session-1', runtimeEnvironmentId: 'env-1' }
     )
     captured.release()
-    expect(sent.text).toBe('(@/host/tmp/a.txt), @/host/tmp/a.txt.bak.')
+    expect(sent.text).toBe('(@"/host/tmp/a.txt"), @"/host/tmp/a.txt.bak".')
+
+    reconcileNativeChatStagedDraft(scope)
+    reconcileNativeChatStagedDraft(scope, { text, images: [] })
+    expect(isNativeChatStagedFileInScope(scope, '/tmp/a.txt')).toBe(false)
   })
 
   it('stages restored files under the moved scope when the draft moves during restore resolution', async () => {
