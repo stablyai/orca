@@ -92,7 +92,7 @@ function room() {
   return { groups, store, groupId, append, restart }
 }
 
-it('replays an ordinary reply at its original place and hands it off once on veto', async () => {
+it('replays an ordinary reply below what came since and hands it off once on veto', async () => {
   const { groups, store, groupId, append } = room()
   await resumeBotGroupReplies(groups, () => true)
   append('original')
@@ -113,11 +113,11 @@ it('replays an ordinary reply at its original place and hands it off once on vet
   store.setLatest(groupId, { authorName: null, text: later.text, at: 30 }, { post: later.sequence })
   clearHostQuitPending()
   await vi.waitFor(() => {
-    expect(store.message('original')?.turns[0].handedOff).toEqual(['bot-1'])
+    expect(store.message('reply:original')?.turns[0].handedOff).toEqual(['bot-1'])
     expect(groups.deliveries.size).toBe(0)
   })
   expect(store.messages(groupId).filter((line) => line.mentioned)).toHaveLength(1)
-  expect(store.listing()[0].latest?.text).toBe('Newer post')
+  expect(store.listing()[0].latest?.text).toBe('@Bob finish')
 })
 
 it('recovers a completed owner turn and both peer handoffs once after restart', async () => {
@@ -128,7 +128,10 @@ it('recovers a completed owner turn and both peer handoffs once after restart', 
   await noteBotGroupMemberReply(groups.runtime, SESSION, 'original')
   const restored = restart()
   clearHostQuitPending()
-  journal.mockResolvedValueOnce({
+  onTestFinished(() => {
+    journal.mockReset()
+  })
+  journal.mockResolvedValue({
     snapshot: snapshot('original', 'success', say('@Bob @Eve finish'))
   })
   await resumeBotGroupReplies(restored, () => true)
@@ -156,10 +159,13 @@ it('keeps a recovered mention replayable if ownership ends while the room queue 
     text: 'Worker done',
     createdAt: 5,
     mailFollowUp: true,
-    turns: [{ ...TURN, operationId: 'report', mailbox: true }]
+    turns: [{ ...TURN, operationId: 'report', mailbox: true, placed: true }]
   })
   const end = { snapshot: snapshot('report', 'success', say('@Bob finish')) }
-  journal.mockResolvedValueOnce(end)
+  journal.mockResolvedValue(end)
+  onTestFinished(() => {
+    journal.mockReset()
+  })
   const lock = Promise.withResolvers<void>()
   groups.queues.set(groupId, lock.promise)
   let current = true
@@ -170,7 +176,6 @@ it('keeps a recovered mention replayable if ownership ends while the room queue 
   await recovery
   expect(store.message('mail:report')?.turns[0].handedOff).toBeUndefined()
   expect(store.pendingReplyIntents(0)).toMatchObject([{ turnId: 'report' }])
-  journal.mockResolvedValueOnce(end)
   await resumeBotGroupReplies(groups, () => true)
   expect(store.message('mail:report')?.turns[0].handedOff).toEqual(['bot-1'])
   expect(store.pendingReplyIntents(0)).toEqual([])
