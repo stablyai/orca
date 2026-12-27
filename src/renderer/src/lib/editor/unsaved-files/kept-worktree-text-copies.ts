@@ -62,7 +62,7 @@ async function copyTexts(
   const keptIds = Object.values(selectDetectedWorktreesByRepo(useAppStore.getState())).flatMap(
     (listing) => listing.keptWorktreeIds ?? []
   )
-  noteListedAgain(copied, listedAgain)
+  noteListedAgain(copied, listedAgain, keptIds)
   if (!useAppStore.getState().workspaceSessionReady || keptIds.length === 0) {
     if (keptIds.length === 0) {
       warnOfTextsOnlyInWindow(() => false)
@@ -158,12 +158,21 @@ function openCopyOf(
   )?.id
 }
 
-function noteListedAgain(copied: ReadonlyMap<string, Copy>, listedAgain: Set<string>): void {
+function noteListedAgain(
+  copied: ReadonlyMap<string, Copy>,
+  listedAgain: Set<string>,
+  keptIds: readonly string[]
+): void {
   const state = useAppStore.getState()
+  // Git may list `C:/w/a` while `C:\w\a` is still kept: that is no return.
+  const kept = new Set(keptIds.map(windowsDriveSeparatorKey))
   for (const key of copied.keys()) {
     const worktreeId = worktreeIdOfKey(key)
     const rows = selectWorktreesByRepo(state)[getRepoIdFromWorktreeId(worktreeId)]
-    if (rows?.some(({ id }) => windowsDriveSeparatorKey(id) === worktreeId)) {
+    if (
+      !kept.has(worktreeId) &&
+      rows?.some(({ id }) => windowsDriveSeparatorKey(id) === worktreeId)
+    ) {
       listedAgain.add(worktreeId)
     }
   }
