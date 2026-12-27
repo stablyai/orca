@@ -136,6 +136,10 @@ export const CONNECTOR_ITEM_ASK_CARD_REFRESH_FEATURE = 'item.ask.card.refresh'
 /** The cloud reads `source` on `/v1/connector/actions` to scope resolution strictly to that app. */
 export const CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE = 'actions.source'
 
+/** Listed only for an account Teams is switched on for: without it this Orca asks, sends and shows
+ *  nothing of Teams. Its own constant, as the cloud's contract keeps it. */
+export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
+
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
 

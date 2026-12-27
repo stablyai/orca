@@ -8,6 +8,8 @@ import {
   ensureFixtureServer,
   stopFixtureServer
 } from './fixture-server-client.mjs'
+import { matchFixtureIds } from './fixture-paths.mjs'
+import { listSourceFixtures } from './fixture-source-list.mjs'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -35,17 +37,22 @@ async function main() {
     process.exitCode = 2
     return
   }
-  const startedAt = performance.now()
-  const server = await ensureFixtureServer({
-    onStart: () => console.error('[fixtures] starting server (first run takes a few seconds)…')
-  })
   if (values.list) {
-    const { fixtures } = await callFixtureServer(server.url, 'list')
-    for (const fixture of fixtures) {
+    for (const fixture of listSourceFixtures()) {
       console.log(values.json ? JSON.stringify(fixture) : `${fixture.id}\t${fixture.file}`)
     }
     return
   }
+  const knownIds = listSourceFixtures().map((entry) => entry.id)
+  if (!positionals.some((pattern) => matchFixtureIds(knownIds, pattern).length > 0)) {
+    console.error(`No fixture matches ${positionals.join(', ')}. Use --list to find ids.`)
+    process.exitCode = 1
+    return
+  }
+  const startedAt = performance.now()
+  const server = await ensureFixtureServer({
+    onStart: () => console.error('[fixtures] starting server (first run takes a few seconds)…')
+  })
   const payload = await callFixtureServer(server.url, 'shot', {
     ids: positionals,
     theme: values.theme,
@@ -64,7 +71,6 @@ async function main() {
   }
   if (payload.error) {
     console.error(payload.error)
-    console.error(`Known fixtures: ${payload.knownIds?.join(', ')}`)
     process.exitCode = 1
     return
   }

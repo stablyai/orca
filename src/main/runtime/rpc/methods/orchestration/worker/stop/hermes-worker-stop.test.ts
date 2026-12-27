@@ -61,7 +61,7 @@ beforeEach(async () => {
     runtime.terminalRunFacts.recordInput(ptyId, 'orchestration', '\x03')
     return { handle, accepted: true, bytesWritten: 1 }
   })
-  runtime.registerPty(ptyId, 'repo::worktree', null, {
+  runtime.parts.registry.registerPty(ptyId, 'repo::worktree', null, {
     tabId,
     leafId,
     incarnationId: workerIncarnation,
