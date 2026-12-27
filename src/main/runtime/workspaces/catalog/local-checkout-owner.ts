@@ -3,9 +3,11 @@ import path from 'node:path'
 import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
+  type ExecutionHostId,
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   readGitAdminFile,
@@ -32,8 +34,11 @@ import {
   guardWslUncPathAccess,
   wslStopTripwireForPath
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { assertPassiveReadEntersNoStoppedDistro } from '../../../wsl/filesystem/wsl-passive-link-read'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { runtimePathsEqual } from './runtime-worktree-path-identity'
 import { parseExactWorktreeIdSelector } from './runtime-worktree-selection'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from './workspace-selector-candidates'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { hasErrorCode } from '#shared/errors/errno-code'
 
@@ -306,6 +311,61 @@ const readCommonDirectory = oneReadPerDirectory(
     return commonDirectory && touch(commonDirectory, () => realpath(commonDirectory))
   }
 )
+
+const readRealPath = oneReadPerDirectory((typedPath) =>
+  guardWslUncPathAccess(typedPath, async () => {
+    await assertPassiveReadEntersNoStoppedDistro(typedPath)
+    return realpath(typedPath)
+  })
+)
+
+type RegisteredPaths = Pick<RuntimeStore, 'getRepos' | 'getFolderWorkspaces'>
+
+/** Matches a path selector as typed. Git registers physical paths, so a miss is matched once more at
+ *  the typed path's real location, against this machine's rows only. */
+export async function matchTypedOrRealPath<T>(
+  store: RegisteredPaths | null,
+  selector: string,
+  requiredHostId: ExecutionHostId | undefined,
+  match: (selector: string, requiredHostId?: ExecutionHostId) => Promise<T>
+): Promise<T> {
+  try {
+    return await match(selector, requiredHostId)
+  } catch (error) {
+    const missed =
+      error instanceof Error &&
+      [WORKSPACE_SELECTOR_NOT_FOUND, 'repo_not_found'].includes(error.message)
+    const local = (requiredHostId ?? LOCAL_EXECUTION_HOST_ID) === LOCAL_EXECUTION_HOST_ID
+    const real = missed && local && store ? await selectorAtRealPath(store, selector) : null
+    if (real === null) {
+      throw error
+    }
+    return match(real, LOCAL_EXECUTION_HOST_ID)
+  }
+}
+
+async function selectorAtRealPath(store: RegisteredPaths, selector: string) {
+  const prefix = selector.startsWith('path:') ? 'path:' : ''
+  const typedPath = selector.slice(prefix.length)
+  const share = uncShareOf(typedPath)
+  const usesShare = (repo: Repo) =>
+    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID && uncShareOf(repo.path) === share
+  // `worktree rm` deletes the folder a path finds, so a link neither finds one nor looks behind it.
+  const isFolderWorkspacePath = (file: string) =>
+    store.getFolderWorkspaces?.().some((row) => runtimePathsEqual(row.folderPath, file)) ?? false
+  if (
+    !isRuntimePathAbsolute(typedPath) ||
+    isFolderWorkspacePath(typedPath) ||
+    // Reading a share contacts its host, so only a share a local project uses may be read.
+    (share !== null && !store.getRepos().some(usesShare))
+  ) {
+    return null
+  }
+  const real = await withTimeout(readRealPath(typedPath), CHECKOUT_OWNER_READ_BUDGET_MS, null)
+  return real === null || runtimePathsEqual(real, typedPath) || isFolderWorkspacePath(real)
+    ? null
+    : `${prefix}${real}`
+}
 
 /** The host and share a UNC path contacts when read; null for a path on this machine. */
 function uncShareOf(file: string): string | null {
