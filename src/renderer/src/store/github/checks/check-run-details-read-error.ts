@@ -8,6 +8,7 @@ import {
 import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { readIpcErrorDetail } from '../../../runtime/errors/ipc-error'
 
+/** The error a failed check-details read surfaces: a timeout, an abort, a denied GitLab job log, a stopped WSL distro, or generic. */
 export function checkRunDetailsReadError(error: unknown): Error {
   const timeoutMessage = translate(
     'auto.runtime.githubCheckDetailsTimeout.timedOut',
