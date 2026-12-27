@@ -710,7 +710,8 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
     if (unchanged && !shared) return source;
 
     const canvas = new OffscreenCanvas(canvasW, canvasH);
-    const ctx = canvas.getContext('2d');
+    // Orca: keep placed pixels out of GPU memory, where a GPU process restart would blank them for good.
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) {
       throw new Error('Failed to create placement canvas context');
     }
