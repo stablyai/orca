@@ -12,6 +12,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotRef } from '@/lib/bot-hosts'
 import { googleAccountApp } from '../../../../../../shared/google/google-account-app'
+import type { GoogleStatusView } from '#shared/google/google-connect-types'
 import { googleSetupAccount } from '#shared/google/google-setup-blocker'
 import type { GoogleSetupRun } from '../../../../../../shared/google/google-setup-run'
 import {
@@ -203,6 +204,18 @@ function GoogleSetupAccountsStep({
   )
 }
 
+function setupAccountReadiness(run: GoogleSetupRun, google: GoogleStatusView | null) {
+  const account = googleSetupAccount(run, google?.accounts ?? [])
+  const ready = account ? googleReadyChoices(account) : google ? [] : (run.services ?? [])
+  const problems =
+    account?.status === 'connected'
+      ? googleReadinessRows(account).filter(
+          (row) => row.key !== 'contacts' && row.readiness.state !== 'ready'
+        )
+      : []
+  return { account, ready, problems }
+}
+
 /** What the bot can now use. A service gets a label only when something's wrong with it. */
 export function GoogleSetupConnectedCard({
   bot,
@@ -217,16 +230,11 @@ export function GoogleSetupConnectedCard({
   const host = useGoogleHost(botTarget(bot))
   const signIn = useGoogleSignIn(botTarget(bot), `setup-ready:${run.id}`)
   const google = host.status === 'ready' ? host.google : null
-  const account = googleSetupAccount(run, google?.accounts ?? [])
+  const { account, ready, problems } = setupAccountReadiness(run, google)
   const disconnected = google !== null && account?.status !== 'connected'
   const email = account?.email ?? run.account
   const choices = account ? googleAccountChoices(account) : []
   const canReconnect = account?.status === 'reconnect' && choices.length > 0
-  const rows =
-    account?.status === 'connected'
-      ? googleReadinessRows(account).filter((row) => row.key !== 'contacts')
-      : []
-  const ready = account ? googleReadyChoices(account) : google ? [] : (run.services ?? [])
   const app = account ? googleAccountApp(account, google?.client ?? null) : null
   const admin = useGoogleAdminCopy(app?.clientId ?? null)
   const fix = account
@@ -238,7 +246,6 @@ export function GoogleSetupConnectedCard({
         onAllowAgain: (choices) => void signIn.connect(choices, account.email)
       })
     : null
-  const problems = rows.filter((row) => row.readiness.state !== 'ready')
   const [adding, setAdding] = useState(false)
   return (
     <GoogleSetupCardFrame
