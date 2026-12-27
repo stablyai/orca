@@ -32,6 +32,9 @@ const BLOCK_END = /^(?:p|div|li|tr|h[1-6]|blockquote)$/
 const OWN_LINE =
   /^(?:address|article|aside|caption|center|dd|details|dl|dt|fieldset|figcaption|figure|footer|form|header|main|nav|pre|section|summary|table)$/
 
+// Only end tags up to a cell edge on the same source line, where a line break would split the row.
+const CELL_ENDS_NEXT = /^(?:[ \t]*<\/[a-z][^<>]*>)*?[ \t]*<\/?t[dh][\s>]/i
+
 function tagToText(tagName: string, isEndTag: boolean): string {
   if (tagName === 'br' || tagName === 'hr') {
     return '\n'
@@ -135,6 +138,10 @@ function readTextRuns(html: string): TextRun[] {
       inPre = !slash
     }
     const ownLine = midLine && OWN_LINE.test(tagName)
+    if (ownLine && CELL_ENDS_NEXT.test(html.slice(last))) {
+      midLine = false
+      continue
+    }
     const breaksLine = ownLine || (midLine && !slash && tagName !== 'li' && BLOCK_END.test(tagName))
     if (ownBreak && slash && BLOCK_END.test(tagName)) {
       ownBreak = dropNewline = false
