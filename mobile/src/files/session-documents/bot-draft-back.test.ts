@@ -10,12 +10,18 @@ import { useMobileSessionFileActions } from './use-mobile-session-file-actions'
 vi.mock('react-native', () => ({
   Platform: { OS: 'android' },
   BackHandler: {
-    addEventListener: (_event: string, handler: () => boolean) => ({ remove: shell.claim(handler) })
+    addEventListener(_event: string, handler: () => boolean) {
+      return { remove: shell.claim(handler) }
+    }
   }
 }))
 vi.mock('../../components/sheets/ConfirmModal', () => ({ ConfirmModal: () => null }))
-vi.mock('../../i18n/use-mobile-translation', () => ({ useMobileTranslation: () => () => '' }))
-vi.mock('../../session/session-screen-handlers', () => ({ useProvideSessionScreenHandlers() {} }))
+vi.mock('../../i18n/use-mobile-translation', () => ({
+  useMobileTranslation: () => (_key: string, fallback: string) => fallback
+}))
+vi.mock('../../session/session-screen-handlers', () => ({
+  useProvideSessionScreenHandlers() {}
+}))
 vi.mock('./use-mobile-file-tap-handlers', () => ({ useMobileFileTapHandlers: () => ({}) }))
 
 const shell = createPageBackConsumers({
@@ -67,17 +73,15 @@ function mount(only: boolean) {
   })
   function Session() {
     session = useMobileSessionFileActions(scope)
-    return createElement(
-      BotDraftBackContext.Provider,
-      { value: session.botDraftBack },
-      createElement(Editor)
-    )
+    const provider = BotDraftBackContext.Provider
+    return createElement(provider, { value: session.botDraftBack }, createElement(Editor))
   }
   act(() => {
     renderer = create(createElement(Session))
   })
   act(() => {
-    session.itemReturn.rememberItemChat(chat, { only, reopen: () => history.push('item') })
+    const reopen = () => history.push('item')
+    session.itemReturn.rememberItemChat(chat, { only, reopen })
     session.itemReturn.endDockedItemChats()
     memory.setQuickAdd('basil')
   })
@@ -88,7 +92,7 @@ afterEach(() => {
   act(() => renderer.unmount())
 })
 
-it.each([true, false])('guards tablet Activity and widened chat Back (only=%s)', (only) => {
+it.each([true, false])('guards Back after docking (Activity=%s)', (only) => {
   const history = mount(only)
   act(() => {
     session.handleBack()
@@ -112,7 +116,9 @@ it.each([true, false])('guards tablet Activity and widened chat Back (only=%s)',
   })
   expect(history).toEqual(only ? ['item'] : ['session prompt'])
   if (only) {
-    session.closeActivityItem(() => history.push('pop'), () => history.push('exit'))
+    const pop = () => history.push('pop')
+    const leave = () => history.push('exit')
+    session.closeActivityItem(pop, leave)
     expect(history).toEqual(['item', 'pop', 'draft'])
   }
 })
