@@ -101,8 +101,8 @@ const itemsRead: BotHostRead<BotItemsRead> = createBotHostRead<BotItemsRead>(
         show,
         live,
         waiting,
-        pause: ask.staleCheck ? documentHidden : undefined,
-        pageUnmoved: ask.background ? !ask.staleCheck : !itemsRead.landed(botRefKey(bot))
+        pause: ask.background && !ask.pageUnmoved ? documentHidden : undefined,
+        pageUnmoved: ask.pageUnmoved
       }),
     compactForKeep: compactBotItemsForKeep,
     compactKeepLimit: KEPT_COMPACT_ITEM_LISTS

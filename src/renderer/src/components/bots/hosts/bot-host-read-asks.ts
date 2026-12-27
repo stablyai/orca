@@ -37,7 +37,7 @@ export type BotHostReadLoadAsk = {
   parts: readonly string[]
   more: boolean
   background: boolean
-  staleCheck?: boolean
+  pageUnmoved?: boolean
 }
 
 /** The ask a read covers, from the asks waiting and whether a good value is there to build on. */

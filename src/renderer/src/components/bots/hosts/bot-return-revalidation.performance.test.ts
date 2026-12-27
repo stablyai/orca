@@ -33,8 +33,7 @@ type RpcHandler = (
 ) => Promise<unknown>
 
 let rpcHandler: RpcHandler = async () => ({ items: [], counts: {} })
-let resumeListenerCount = 0
-let activeResumeCallbacks = new Set<() => void>()
+const activeResumeCallbacks = new Set<() => void>()
 
 vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
   ...(await importOriginal<typeof BotHosts>()),
@@ -63,10 +62,7 @@ function makeBot(id: string, hostId: ExecutionHostId): Bot {
 }
 
 function setVisibility(state: 'visible' | 'hidden'): void {
-  Object.defineProperty(document, 'visibilityState', {
-    configurable: true,
-    value: state
-  })
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
 }
 
 function fireReturn(kind: 'focus' | 'visibility' | 'resume'): void {
@@ -75,9 +71,7 @@ function fireReturn(kind: 'focus' | 'visibility' | 'resume'): void {
   } else if (kind === 'visibility') {
     document.dispatchEvent(new Event('visibilitychange'))
   } else {
-    for (const callback of Array.from(activeResumeCallbacks)) {
-      callback()
-    }
+    activeResumeCallbacks.forEach((callback) => callback())
   }
 }
 
@@ -87,6 +81,11 @@ async function settle(): Promise<void> {
       await Promise.resolve()
     }
   })
+}
+
+async function returnToPanel(kind: Parameters<typeof fireReturn>[0]): Promise<void> {
+  act(() => fireReturn(kind))
+  await settle()
 }
 
 async function advance(ms: number): Promise<void> {
@@ -107,20 +106,14 @@ describe('bot return revalidation perf contract', () => {
     })
     vi.setSystemTime(1_000_000)
     setVisibility('visible')
-    resumeListenerCount = 0
-    activeResumeCallbacks = new Set()
+    activeResumeCallbacks.clear()
     Object.defineProperty(window, 'api', {
       configurable: true,
       value: {
         ui: {
           onSystemResumed: (cb: () => void) => {
-            resumeListenerCount += 1
             activeResumeCallbacks.add(cb)
-            return () => {
-              if (activeResumeCallbacks.delete(cb)) {
-                resumeListenerCount -= 1
-              }
-            }
+            return () => activeResumeCallbacks.delete(cb)
           }
         }
       }
@@ -182,30 +175,19 @@ describe('bot return revalidation perf contract', () => {
           return { visibleBot: bots[0], visibleView: views[0] }
         },
         async ({ visibleBot }) => {
-          const triggerKinds: ('focus' | 'visibility' | 'resume')[] = [
-            'focus',
-            'visibility',
-            'resume',
-            'focus',
-            'resume'
-          ]
-          // 5 eligible >=30s returns + 15 rapid bursts within 30s = 20 focus changes across 10 simulated minutes.
-          for (let round = 0; round < 5; round += 1) {
-            // Advance 99s so each round spans 120s (5 * 120s = 600s = 10 minutes).
+          // Five two-minute rounds, each with one eligible return and three rapid ones.
+          for (const kind of ['focus', 'visibility', 'resume', 'focus', 'resume'] as const) {
             await advance(99_000)
-            act(() => fireReturn(triggerKinds[round]))
-            await settle()
+            await returnToPanel(kind)
 
-            // 3 rapid focus/visibility/resume bursts within <30s must fire 0 extra RPCs.
-            await advance(1_000)
-            act(() => fireReturn('focus'))
-            await settle()
-            await advance(5_000)
-            act(() => fireReturn('visibility'))
-            await settle()
-            await advance(15_000)
-            act(() => fireReturn('resume'))
-            await settle()
+            for (const [ms, event] of [
+              [1000, 'focus'],
+              [5000, 'visibility'],
+              [15000, 'resume']
+            ] as const) {
+              await advance(ms)
+              await returnToPanel(event)
+            }
           }
 
           // Hidden window returns and 10 idle minutes fire 0 RPCs (0 idle wakeups/s).
@@ -219,13 +201,7 @@ describe('bot return revalidation perf contract', () => {
           setVisibility('visible')
           await advance(600_000)
 
-          expect(calledBots).toEqual([
-            visibleBot.id,
-            visibleBot.id,
-            visibleBot.id,
-            visibleBot.id,
-            visibleBot.id
-          ])
+          expect(calledBots).toEqual(Array(5).fill(visibleBot.id))
         },
         {
           n: 10,
@@ -239,7 +215,7 @@ describe('bot return revalidation perf contract', () => {
       )
 
       // Zero lingering DOM/IPC listeners after all panels unmount.
-      expect(resumeListenerCount).toBe(0)
+      expect(activeResumeCallbacks.size).toBe(0)
       const visAdds = docAdd.mock.calls.filter(([type]) => type === 'visibilitychange').length
       const visRemoves = docRemove.mock.calls.filter(([type]) => type === 'visibilitychange').length
       const focusAdds = winAdd.mock.calls.filter(([type]) => type === 'focus').length
@@ -288,8 +264,7 @@ describe('bot return revalidation perf contract', () => {
     // Becoming visible immediately recovers the missed notice even within 1s (<30s).
     await advance(1_000)
     setVisibility('visible')
-    act(() => fireReturn('visibility'))
-    await settle()
+    await returnToPanel('visibility')
     expect(calls).toBe(2)
 
     // Fail the next refresh so refreshFailed becomes true.
@@ -303,13 +278,11 @@ describe('bot return revalidation perf contract', () => {
     shouldFail = false
     resolveInFlight = () => {}
     await advance(2_000)
-    act(() => fireReturn('focus'))
-    await settle()
+    await returnToPanel('focus')
     expect(calls).toBe(4)
 
     // Back-to-back focus while that recovery read is still in flight adds 0 extra RPCs.
-    act(() => fireReturn('focus'))
-    await settle()
+    await returnToPanel('focus')
     const finish = resolveInFlight
     resolveInFlight = null
     finish()
@@ -317,7 +290,7 @@ describe('bot return revalidation perf contract', () => {
     expect(calls).toBe(4)
 
     unmount()
-    expect(resumeListenerCount).toBe(0)
+    expect(activeResumeCallbacks.size).toBe(0)
   })
 
   it('keeps a hidden notice for b through a queued partial read of a', async () => {
@@ -345,7 +318,7 @@ describe('bot return revalidation perf contract', () => {
     setVisibility('visible')
     act(() => fireReturn('visibility'))
     await advance(500)
-    expect(reads).toEqual(['whole', 'a', 'whole'])
+    expect(reads).toEqual(['whole', 'a', 'b'])
   })
 
   it('never retries failed inbox readers or offline panels on focus', async () => {
@@ -389,8 +362,7 @@ describe('bot return revalidation perf contract', () => {
         async () => {
           for (let i = 0; i < 5; i++) {
             await advance(1000)
-            act(() => fireReturn('focus'))
-            await settle()
+            await returnToPanel('focus')
           }
         },
         { n: 10, ceiling: { fs: 0, rpc: 0, sql: 0 }, io, cleanup: () => cleanup() }
@@ -400,7 +372,7 @@ describe('bot return revalidation perf contract', () => {
     }
   })
 
-  async function loadedList(pages: number, hostId: ExecutionHostId, whole = false) {
+  async function loadedList(pages: number, hostId: ExecutionHostId, whole = false, linked = true) {
     const bot = makeBot(`closed-${pages}-${whole}`, hostId)
     const data = { title: 'old', hide: false, seenEventId: 'e0', state: 'working' }
     const calls: string[] = []
@@ -411,7 +383,7 @@ describe('bot return revalidation perf contract', () => {
       lastActivityAt: number,
       status: 'done',
       title: number === 2 || (data.hide && number === depth) ? data.title : '',
-      links: number === 2 ? [{ kind: 'dispatch', state: data.state }] : []
+      links: linked && number === 2 ? [{ kind: 'dispatch', state: data.state }] : []
     })
     rpcHandler = async (_, _method, { chatId, closedCursor, uids }, options) => {
       calls.push(options?.background ? (uids?.join() ?? chatId ?? 'whole') : 'interactive')
@@ -466,8 +438,7 @@ describe('bot return revalidation perf contract', () => {
                 data.seenEventId = `e${i}`
               }
               await advance(30_000)
-              act(() => fireReturn('focus'))
-              await settle()
+              await returnToPanel('focus')
               expect(calls).toHaveLength(i)
               expect(read()?.seenEventId).toBe(data.seenEventId)
               if (!move) {
@@ -486,8 +457,7 @@ describe('bot return revalidation perf contract', () => {
               data.hide = true
               await advance(30_000)
               calls.length = 0
-              act(() => fireReturn('resume'))
-              await settle()
+              await returnToPanel('resume')
               expect(calls).toEqual(['chat'])
               expect(read()?.items[0].title).toBe('new')
               expect(read()?.items).toHaveLength(depth!)
@@ -524,26 +494,33 @@ describe('bot return revalidation perf contract', () => {
     }
   )
 
-  it.each([10, 100])('recovers the linked worker on page %i and retains it', async (pages) => {
-    const { data, read, calls } = await loadedList(pages, remoteHostId)
-    setVisibility('hidden')
-    data.state = 'completed'
-    act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'], namesItems: true }))
-    await advance(500)
-    expect(calls).toEqual([])
-    setVisibility('visible')
-    act(() => fireReturn('visibility'))
-    await settle()
-    expect(read()?.items.at(-2)?.links[0]).toMatchObject({ state: 'completed' })
-    expect(calls).toEqual(expect.arrayContaining(['2', 'whole']))
-    calls.length = 0
-    const fresh = read()
-    await advance(30_000)
-    act(() => fireReturn('resume'))
-    await settle()
-    expect(calls).toEqual(['chat'])
-    expect(read()).toBe(fresh)
-  })
+  for (const mode of ['scoped', 'linked', 'unlinked']) {
+    it.each([10, 100])(`recovers hidden workers (${mode}) at %i pages`, async (pages) => {
+      const whole = mode !== 'scoped'
+      const linked = mode !== 'unlinked'
+      const { data, read, calls } = await loadedList(pages, remoteHostId, whole, linked)
+      const before = read()
+      setVisibility('hidden')
+      data.state = 'completed'
+      act(() => emitBotsChangedWindowEvent(remoteHostId, { kinds: ['workers'], namesItems: true }))
+      await advance(500)
+      expect(calls).toEqual([])
+      setVisibility('visible')
+      await returnToPanel('visibility')
+      expect(calls).toEqual(linked ? ['2'] : [])
+      if (linked) {
+        expect(read()?.items.at(-2)?.links[0]).toMatchObject({ state: 'completed' })
+      } else {
+        expect(read()).toBe(before)
+      }
+      calls.length = 0
+      const fresh = read()
+      await advance(30_000)
+      await returnToPanel('resume')
+      expect(calls).toEqual([whole ? 'whole' : 'chat'])
+      expect(read()).toBe(fresh)
+    })
+  }
 
   it('leaves no catch-up tags when cycling through direct hosts', async () => {
     rpcHandler = async () => ({ items: [], counts: {} })
@@ -557,8 +534,7 @@ describe('bot return revalidation perf contract', () => {
         const bot = makeBot(id, `runtime:${id}`)
         const view = renderHook(() => useBotItems(bot))
         await advance(30_000)
-        act(() => fireReturn('focus'))
-        await settle()
+        await returnToPanel('focus')
         expect(isRelayedHostCatchUpRead(id, 'bots.items.owner.list')).toBe(false)
         view.unmount()
       }
@@ -595,8 +571,7 @@ describe('bot return revalidation perf contract', () => {
       configurable: true,
       value: { isActive: true }
     })
-    act(() => fireReturn('focus'))
-    await settle()
+    await returnToPanel('focus')
     expect(requests).toEqual([{ background: true, wake: false }])
     expect(view.result.current.refreshFailed).toBe(true)
     act(() => view.result.current.retry())

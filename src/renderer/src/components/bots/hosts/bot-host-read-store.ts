@@ -61,8 +61,8 @@ export type BotHostRead<T> = {
   pending: (key: string) => boolean
   /** Told when this bot's `pending` flips, separately from its value. */
   subscribePending: (key: string, listener: () => void) => () => void
-  /** A notice the window deferred while hidden; pending until the next read starts. */
-  noteMissed: (bot: BotRef) => void
+  /** A notice the window deferred while hidden; pending until a covering read starts. */
+  noteMissed: (bot: BotRef, parts: readonly string[] | null) => void
 }
 
 export type BotHostReadState = 'loading' | 'ready' | 'failed'
@@ -113,19 +113,24 @@ export function createBotHostRead<T>(
     entry.startedAt = Date.now()
     // Parts only onto a good value: after a failed read, what it missed is unknown.
     const previous = entry.value
+    const waiting = whole ? 'whole' : entry.parts
+    const returning = waiting === 'background'
     const ask = botReadLoadAsk(
-      whole ? 'whole' : entry.parts,
+      returning && entry.landed && entry.missed instanceof Set ? entry.missed : waiting,
       entry.more.length > 0,
       Boolean(previous && !entry.failure)
     )
-    ask.staleCheck =
-      ask.background &&
-      entry.parts === 'background' &&
-      entry.landed &&
-      !entry.failure &&
-      !entry.missed
+    ask.background ||= returning && !ask.more
+    ask.pageUnmoved = !entry.landed || !!entry.failure || !!entry.missed || waiting === 'recovery'
     if (ask.whole) {
-      entry.missed = false
+      entry.missed = null
+    } else if (entry.missed instanceof Set) {
+      for (const part of ask.parts) {
+        entry.missed.delete(part)
+      }
+      if (!entry.missed.size) {
+        entry.missed = null
+      }
     }
     const reportWholeRead = ask.whole ? options?.watchWholeRead?.(key) : undefined
     const waiters = entry.more
@@ -355,7 +360,7 @@ export function createBotHostRead<T>(
     lastLandedAt: (key) => entries.get(key)?.lastLandedAt ?? 0,
     reading: (key) => Boolean(entries.get(key)?.inFlight || entries.get(key)?.scheduled),
     hasMissed: (key) => Boolean(entries.get(key)?.missed),
-    ...botReadPendingApi(entries, pendingListeners),
+    ...botReadPendingApi(entries, pendingListeners, options?.maxParts ?? 0),
     refreshFailed: (key) => {
       const entry = entries.get(key)
       return Boolean(entry?.value) && entry?.failure === 'failed'

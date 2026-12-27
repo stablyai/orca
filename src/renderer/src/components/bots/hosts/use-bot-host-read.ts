@@ -194,10 +194,11 @@ export function useBotHostRead<T, S = T>(
     const ref = { hostId, id: botId }
     const entryKey = botRefKey(ref)
     const onChanged = (_host: unknown, scope: BotChangeScope | undefined): void => {
+      const parts = read.partsOf(scope, ref)
       if (document.visibilityState === 'visible') {
-        read.request(ref, read.partsOf(scope, ref))
+        read.request(ref, parts)
       } else {
-        read.noteMissed(ref)
+        read.noteMissed(ref, parts)
       }
     }
     const remote = hostId !== LOCAL_EXECUTION_HOST_ID
