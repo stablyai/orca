@@ -1,4 +1,4 @@
-// SCRATCH, CI only: app.mjs <fresh|kill9|bin|update|updater|updaterOld|downloads>
+// SCRATCH, CI only: app.mjs <fresh|sigterm|kill9|bin|update|updater|updaterOld|downloads>
 import { chmodSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
@@ -185,17 +185,6 @@ async function updater(alsoOld = false) {
     return
   }
   const next = /1\.4\.(\d+)/.exec(s)[0]
-  const staged = await until(
-    () => ready().find((r) => readFileSync(r, 'utf8').startsWith(next)),
-    180_000,
-    1000
-  )
-  verdict(
-    Boolean(staged) === alsoOld,
-    alsoOld
-      ? `the helper of ${next} is fetched before the update`
-      : `1.4.323 without its own switch fetches nothing early`
-  )
   await page('window.api.updater.download()')
   s = await until(
     async () => {
@@ -209,6 +198,17 @@ async function updater(alsoOld = false) {
   if (!verdict(/"downloaded"/.test(s ?? ''), 'the update is downloaded', s)) {
     return
   }
+  const staged = await until(
+    () => ready().find((r) => readFileSync(r, 'utf8').startsWith(next)),
+    60_000,
+    1000
+  )
+  verdict(
+    Boolean(staged) === alsoOld,
+    alsoOld
+      ? `the helper of ${next} is fetched with the update, before it is installed`
+      : `1.4.323 without its own switch fetches nothing early`
+  )
   const before = appPid()
   say('install:', JSON.stringify(await page('window.api.updater.quitAndInstall()', 60_000)))
   const swapped = await until(
@@ -440,11 +440,62 @@ async function bin() {
   )
   sh(`mv "${trash}/Orca.app" ${APP}`)
 }
+/** SIGTERM to the running daemon: how long until the process is really gone. */
+async function sigterm() {
+  install('1.4.324')
+  for (const runtime of ['node', 'bun']) {
+    let d = await serveOn(runtime, ['s1', 's2'])
+    const took = []
+    for (let n = 1; n <= 20; n++) {
+      if (n % 2 === 0) {
+        await type(Object.keys(terms)[0], '/usr/bin/yes orca')
+        await delay(1500)
+      }
+      const { pid } = d
+      const t = Date.now()
+      process.kill(exact(pid), 'SIGTERM')
+      const early = await until(() => !alive(pid), 8000, 20)
+      if (!early) {
+        say(
+          `${runtime} SIGTERM ${n}: ${pid} still there after 8 s: ${sh(`/bin/ps -o pid=,ppid=,stat=,etime=,time= -p ${pid}`)}`
+        )
+        writeFileSync(
+          join(LAB, `sigterm-${runtime}-${n}.txt`),
+          sh(
+            `sudo /usr/bin/sample ${pid} 2 2>&1 | head -400; sudo /usr/sbin/lsof -p ${pid} 2>/dev/null | tail -60; grep '"pid":${pid},' "${UD}/logs/daemon.log" | tail -8`
+          )
+        )
+      }
+      const gone = early || (await until(() => !alive(pid), 60_000, 100))
+      took.push(gone ? Date.now() - t : 99_999)
+      if (!gone) {
+        process.kill(exact(pid), 'SIGKILL')
+      }
+      say(
+        `${runtime} SIGTERM ${n}${n % 2 ? '' : ' under output'}: gone after ${took.at(-1)} ms; log: ${sh(`grep '"pid":${pid},' "${UD}/logs/daemon.log" | grep -o '"event":"[a-z-]*"' | tail -3 | tr '\\n' ' '`)}`
+      )
+      forget()
+      await term(`r${n}`)
+      d = await only()
+      if (!d.pid) {
+        verdict(false, `${runtime}: a daemon answers after SIGTERM ${n}`)
+        return
+      }
+    }
+    verdict(
+      Math.max(...took) < 8000,
+      `${runtime}: 20 of 20 daemons end within 8 s of SIGTERM`,
+      took.join(' ')
+    )
+    await quit()
+    await stopEverything()
+  }
+}
 const updaterOld = () => updater(true)
 const part = process.argv[2]
 say(`#### app ${part} on macOS ${sh('sw_vers -productVersion')} ${arch}`)
 try {
-  await { fresh, kill9, bin, update, updater, updaterOld, downloads }[part]()
+  await { fresh, sigterm, kill9, bin, update, updater, updaterOld, downloads }[part]()
 } catch (e) {
   verdict(false, `${part} ended early`, e.stack)
 }

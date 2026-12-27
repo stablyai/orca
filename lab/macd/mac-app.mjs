@@ -370,7 +370,10 @@ async function same(why) {
 async function heavy(name, tag) {
   rmSync(file('n'), { force: true })
   const t = Date.now()
-  await type(name, `/usr/bin/seq 1 3000000; echo END-${tag}-$((40+2)) ; echo done > ${file('n')}`)
+  await type(
+    name,
+    `/usr/bin/seq -f %.0f 1 3000000; echo END-${tag}-$((40+2)) ; echo done > ${file('n')}`
+  )
   const ok = await until(() => got('n'), 240_000)
   await delay(2000)
   const text = JSON.stringify(
