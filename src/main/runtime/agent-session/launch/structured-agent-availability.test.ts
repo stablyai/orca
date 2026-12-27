@@ -2,9 +2,17 @@
 // check can take up to 5 s. The list must go out once the installed agents are known, while
 // `bots.agentChoices` still waits for the version-checked answer so a too-old CLI is not offered.
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentSessionAgentAvailability } from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
+import {
+  AGENT_SESSION_AVAILABILITY_METHOD,
+  type AgentSessionAgentAvailability,
+  type AgentSessionAvailabilityFrame
+} from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
+import { AGENT_SESSION_PROVISIONAL_AVAILABILITY_CLIENT_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { hostBotAgentChoices } from '../../rpc/methods/bots-agent-choices'
+import { RpcDispatcher } from '../../rpc/dispatcher'
+import { hostBotAgentChoices } from '../../rpc/methods/bots/roster/agent-choices'
+import { STRUCTURED_AGENT_SESSION_AGENTS_METHODS } from '../../rpc/methods/structured-sessions/catalog/structured-agent-session-agents'
 import { notifyAgentsRefreshedOnHost } from '../../../preflight/agents-refreshed-on-host'
 import { installStructuredAgentAvailability } from './structured-agent-availability'
 
@@ -121,4 +129,49 @@ it('replays the last settled roster to bots.agentChoices while a later refresh i
   releaseLate()
   release()
   refreshCodex.resolve({ status: 'ready' })
+})
+
+it('sends provisional frames only to clients that declared they read them', async () => {
+  const codex = Promise.withResolvers<{ status: 'ready' | 'tooOld' }>()
+  versions.held.set('codex', codex.promise)
+  const dispatcher = new RpcDispatcher({
+    runtime: runtime(),
+    methods: STRUCTURED_AGENT_SESSION_AGENTS_METHODS
+  })
+  const olderCapabilities = ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES.filter(
+    (capability) => capability !== AGENT_SESSION_PROVISIONAL_AVAILABILITY_CLIENT_CAPABILITY
+  )
+  const subscribe = async (
+    connectionId: string,
+    clientKind: 'runtime' | 'mobile',
+    clientCapabilities: readonly string[]
+  ) => {
+    const frames: AgentSessionAvailabilityFrame[] = []
+    await dispatcher.dispatchStreaming(
+      { id: connectionId, authToken: '', method: AGENT_SESSION_AVAILABILITY_METHOD, params: {} },
+      (reply) => frames.push(JSON.parse(reply).result),
+      { connectionId, clientKind, clientCapabilities }
+    )
+    return frames
+  }
+
+  const updated = await subscribe('updated', 'runtime', ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES)
+  const older = await subscribe('older', 'runtime', olderCapabilities)
+  await vi.waitFor(() => expect(updated[0]?.versionsPending).toBe(true))
+  // This one joins while the host holds nothing but the provisional snapshot.
+  const olderPhone = await subscribe('older-phone', 'mobile', olderCapabilities)
+  await flush()
+  expect(older).toEqual([])
+  expect(olderPhone).toEqual([])
+
+  codex.resolve({ status: 'tooOld' })
+  await vi.waitFor(() => expect(updated.at(-1)?.versionsPending).toBeUndefined())
+  for (const frames of [older, olderPhone]) {
+    expect(frames).toHaveLength(1)
+    expect(frames[0].versionsPending).toBeUndefined()
+    expect(frames[0].agents.find((entry) => entry.agent === 'codex')).toMatchObject({
+      state: 'refused',
+      reason: 'too-old'
+    })
+  }
 })

@@ -16,7 +16,10 @@ import {
   AgentsParams,
   AvailabilityParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
+import {
+  clientReadsProvisionalAvailability,
+  clientReadsStructuredSessionAgent
+} from '../structured-agent-session-policy'
 import { bindStructuredAgentSessionStream } from '../subscriptions/structured-agent-session-status-stream'
 import { structuredAgentSessionAvailabilitySubscriptionId } from '../subscriptions/structured-agent-session-subscription-id'
 
@@ -61,7 +64,12 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
       if (stream.isClosed()) {
         return
       }
+      const readsProvisional = clientReadsProvisionalAvailability(ctx)
       release = ctx.runtime.subscribeStructuredAgentAvailability((agents, publication) => {
+        // The settled snapshot that ends this pass, or the one superseding it, still reaches them.
+        if (publication?.versionsPending && !readsProvisional) {
+          return
+        }
         const frame: AgentSessionAvailabilityFrame = {
           type: 'availability',
           // Expose only agents the client can open.

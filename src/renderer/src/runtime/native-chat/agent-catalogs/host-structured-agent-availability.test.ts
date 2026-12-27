@@ -4,6 +4,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { acquireAgentLaunchChoices } from '@/lib/agent-session/launch/inventory/host-chat-program-acquisition'
+import { subscribeRuntimeRpc } from '../../rpc/subscriptions/runtime-rpc-subscribe'
 import {
   acquireHostStructuredAgentAvailability,
   firstHostStructuredAgentAvailability,
@@ -154,5 +155,35 @@ it('keeps provisional display data on stream loss without exposing it as settled
   expect(readSettledHostStructuredAgentAvailability('loss-host', null, undefined).state).toBe(
     'unavailable'
   )
+  release()
+})
+
+it('settles on the unmarked frame of an older host, whose strict params accept no new key', async () => {
+  vi.mocked(subscribeRuntimeRpc).mockImplementationOnce(async (_target, _method, params, host) => {
+    if (JSON.stringify(params) === '{}') {
+      host.onEvent({
+        type: 'availability',
+        agents: [{ agent: 'codex', state: 'available', chatProgram: 'available' }]
+      })
+    } else {
+      host.onError({ code: 'invalid_argument' })
+    }
+    return { unsubscribe: () => {} }
+  })
+  const owner = {
+    target: { kind: 'environment' as const, environmentId: 'older' },
+    executionHostId: 'runtime:older',
+    runtimeId: 'older-runtime',
+    pairingRevision: 1
+  }
+  const release = acquireHostStructuredAgentAvailability(owner)
+  await firstHostStructuredAgentAvailability(owner)
+
+  const settled = readSettledHostStructuredAgentAvailability('runtime:older', 'older-runtime', 1)
+  expect(settled.state === 'received' && settled.byAgent.get('codex')).toEqual({
+    agent: 'codex',
+    state: 'available',
+    chatProgram: 'available'
+  })
   release()
 })

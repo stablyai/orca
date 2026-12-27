@@ -102,7 +102,9 @@ export function useSavedSourceControlActionStart() {
                 useAppStore.getState(),
                 workspace,
                 choices.detected,
-                projection.preferredSurface ? agent : undefined
+                projection.preferredSurface ? agent : undefined,
+                // The menus' snapshot may be a provisional refresh whose stream dropped before settling.
+                true
               )
           const plan = buildSourceControlAgentDeliveryPlan({
             agentLaunchPreferences,
