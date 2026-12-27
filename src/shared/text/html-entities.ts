@@ -39,10 +39,13 @@ export function decodeHtmlEntity(entity: string, strict = false): string {
     : String.fromCodePoint(c)
 }
 
+const HTML_ENTITY_RE = /&(?:#x[0-9a-f]+|#\d+|[a-z]+);/gi
+const STRICT_ENTITY_RE = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{1,10});/gi
+
 /** Decodes numeric references and the common named entities; any other entity stays literal. */
 export function decodeHtmlEntities(text: string, strict = false): string {
   return text.includes('&')
-    ? text.replace(/&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{1,10});/gi, (entity) =>
+    ? text.replace(strict ? STRICT_ENTITY_RE : HTML_ENTITY_RE, (entity) =>
         decodeHtmlEntity(entity, strict)
       )
     : text

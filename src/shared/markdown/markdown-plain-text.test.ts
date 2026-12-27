@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { decodeHtmlEntities } from '../text/html-entities'
 import { markdownPlainText } from './markdown-plain-text'
 
 describe('markdownPlainText HTML comments', () => {
@@ -69,5 +70,12 @@ describe('markdownPlainText HTML entities', () => {
     ['&notanentity; &Amp; and a & b;', '&notanentity; &Amp; and a & b;']
   ])('preserves literal entities in %j', (markdown, expected) => {
     expect(markdownPlainText(markdown)).toBe(expected)
+  })
+
+  it('keeps non-strict HTML numeric decoding unlimited for HTML callers', () => {
+    expect(decodeHtmlEntities('Priority &#00000065; &#x0000042; &#12345678;')).toBe(
+      'Priority A B \ufffd'
+    )
+    expect(decodeHtmlEntities('&#00000065; &#x0000042;', true)).toBe('&#00000065; &#x0000042;')
   })
 })
