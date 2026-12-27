@@ -84,7 +84,7 @@ export function useMobileSessionFileActions(
     Platform.OS !== 'web' ||
     scope.dictationControls.dictationLeaveHold.holdsLeave ||
     scope.markdownActions.getDirtyMarkdownDrafts().length > 0
-  const returns = canReturnToChat || itemReturn.canReturnToItem
+  const returns = canReturnToChat || itemReturn.holdsBack
   useBackClaim(guardExit || returns ? handleBack : null, 'screen-guard')
 
   const { handleFileTap, handleNativeChatFileTap } = useMobileFileTapHandlers<MobileSessionTab>({

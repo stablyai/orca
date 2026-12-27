@@ -39,6 +39,9 @@ export function useItemChatReturn(
     setSteps([])
   }
   useLayoutEffect(() => {
+    if (!step) {
+      return
+    }
     // A chat a partial list lacks keeps its step, unused, until it shows again or a tab is picked.
     seen.current = canReturnToItem
       ? { switches: tabSwitchSeqRef.current, away: false }
@@ -58,6 +61,8 @@ export function useItemChatReturn(
   }
   return {
     canReturnToItem,
+    /** Only a chat on screen may hold native Back: a blank one that froze would have no way out. */
+    holdsBack: canReturnToItem && shown !== null,
     returnToItem,
     /** Called as `chat` is about to show; one still opening, or refused, leaves no step. */
     rememberItemChat: (chat: ItemChat, item: ItemReturn) => {
@@ -66,6 +71,7 @@ export function useItemChatReturn(
       setSteps((held) => [...held, { ...item, fromTabId, chat }].slice(-MAX_STEPS))
     },
     /** Items now shows beside its chats, so only a full-page item is still behind one. */
-    endDockedItemChats: () => setSteps((held) => held.filter(({ only }) => only))
+    endDockedItemChats: () =>
+      setSteps((held) => (held.every(({ only }) => only) ? held : held.filter(({ only }) => only)))
   }
 }

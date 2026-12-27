@@ -229,9 +229,10 @@ it('keeps the item when its chat shows before the tab list has it', () => {
   reopened.length = 0
   act(() => screen.setTabs([TABS[0]!]))
   openChat('item', 'second')
-  expect(screen.canReturnToItem).toBe(true)
+  // Still blank: the step is kept, but a freeze must leave native Back free.
+  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([true, false])
   act(() => screen.setTabs(TABS))
-  expect(screen.canReturnToItem).toBe(true)
+  expect([screen.canReturnToItem, screen.holdsBack]).toEqual([true, true])
   back()
   expect([reopened, screen.active]).toEqual([['item'], 'first'])
 
