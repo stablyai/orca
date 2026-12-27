@@ -71,16 +71,13 @@ function pruneOlderEffortOnModelAccept(
 function shouldSupersedePendingPick(
   previous: SelectionOperation,
   key: string,
-  clearsEffortOnModelChange: boolean,
   offers?: (key: string, value: string) => boolean
 ): boolean {
   return (
     !previous.transmitted &&
     !previous.outcome &&
     (previous.key === key ||
-      (key === 'model' &&
-        ((clearsEffortOnModelChange && previous.key === 'effort') ||
-          (offers !== undefined && !offers(previous.key, previous.value)))))
+      (key === 'model' && offers !== undefined && !offers(previous.key, previous.value)))
   )
 }
 
@@ -121,6 +118,16 @@ export function createStructuredSessionSelectionController(
   const pendingCounts = new Map<string, number>()
   let pendingTail: SelectionOperation | undefined
   const currentOperations = () => [...latest.values()].flatMap((id) => operations.get(id) ?? [])
+  const pendingModelAfter = (op: SelectionOperation) => {
+    if (clearsEffortOnModelChange && op.key === 'effort') {
+      for (let next = op.nextPending; next; next = next.nextPending) {
+        if (next.key === 'model') {
+          return next
+        }
+      }
+    }
+    return undefined
+  }
   const listeners = new Set<() => void>()
   const notify = () => {
     revision += 1
@@ -161,6 +168,12 @@ export function createStructuredSessionSelectionController(
     if (outcome.kind === 'accepted' || outcome.kind === 'unknown') {
       terminal.add(operation.identity)
       terminalRevision = revision + 1
+      if (clearsEffortOnModelChange && operation.key === 'model') {
+        const effort = operations.get(latest.get('effort') ?? -1)
+        if (effort && !effort.transmitted && effort.identity < operation.identity) {
+          settle(effort, { kind: 'superseded' })
+        }
+      }
     }
     if (outcome.kind === 'accepted') {
       if (clearsEffortOnModelChange) {
@@ -212,6 +225,16 @@ export function createStructuredSessionSelectionController(
     if (!isCurrent() || operation.outcome || operation.transmitted) {
       return operation.request ?? operation.result
     }
+    // Only a definite refusal leaves the original model available for its queued effort.
+    const model = pendingModelAfter(operation)
+    if (model) {
+      void model.result.then((outcome) => {
+        if (outcome.kind === 'refused') {
+          void transmit(operation, send)
+        }
+      })
+      return operation.result
+    }
     operation.transmitted = true
     pendingCounts.set(operation.key, (pendingCounts.get(operation.key) ?? 0) + 1)
     inFlight.add(operation.result)
@@ -255,7 +278,7 @@ export function createStructuredSessionSelectionController(
         }
       }
       for (const previous of currentOperations()) {
-        if (shouldSupersedePendingPick(previous, key, clearsEffortOnModelChange, offers)) {
+        if (shouldSupersedePendingPick(previous, key, offers)) {
           settle(previous, { kind: 'superseded' })
         }
       }
@@ -320,7 +343,9 @@ export function createStructuredSessionSelectionController(
           }
         }
       }
-      const frozen = currentOperations().filter((op) => !op.transmitted && !op.outcome)
+      const frozen = currentOperations().filter(
+        (op) => !op.transmitted && !op.outcome && !pendingModelAfter(op)
+      )
       for (const op of frozen) {
         op.transmitted = true
         pendingCounts.set(op.key, (pendingCounts.get(op.key) ?? 0) + 1)
