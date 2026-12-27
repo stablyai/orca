@@ -624,7 +624,8 @@ it("stays online after the user's own move failed, until one leaves nothing", as
 
   // Too large to move: Move can't even be clicked. Only a check of the whole distro ends it.
   failCheck('wsl_move_export_incomplete')
-  fail('wsl_move_manifest_too_large')
+  // As does a host that couldn't be set up, once a check reaches it.
+  fail('wsl_move_host_unavailable', 'disk')
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
   notingLeftBehind('Ubuntu', ready('Ubuntu'), false)
   await launch()
@@ -634,7 +635,8 @@ it("stays online after the user's own move failed, until one leaves nothing", as
   await launch()
   expect(wslBridgeOfflineState()).toBe('on')
 
-  fail('wsl_move_pause_failed')
+  // Also refused after the terminals were paused, which a check doesn't try.
+  fail('wsl_move_manifest_too_large')
   await vi.waitFor(() => expect(wslBridgeOfflineState()).toBe('setup_hold'))
   notingLeftBehind('Ubuntu', ready('Ubuntu'))
   expect(await wslBridgeHoldReasons()).toEqual(['user_move_failed'])
@@ -692,7 +694,15 @@ it('stays online for a drive project refused for good, until it is converted or 
   projects = [other]
   await launch()
   expect(wslBridgeOfflineState()).toBe('setup_hold')
-  await noteWslDriveConversion('Ubuntu', [other, `${other}2`], false)
+  // One that passes at the same moment doesn't take the other's refusal along.
+  await noteWslDriveConversion('Ubuntu', [drive, `${other}2`], false)
+  await Promise.all([
+    noteWslDriveConversion('Ubuntu', [other], false),
+    noteWslDriveConversion('Ubuntu', [drive], true)
+  ])
+  projects = [drive]
+  await launch()
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
 
   projects = [drive]
   answer({ outcome: 'confirm-worktree-links', paths: [] })
