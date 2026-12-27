@@ -16,8 +16,19 @@ const noBrowserServer: RuntimeEnvironmentStatus = {
   checkedAt: 1
 }
 
-function noticeFixture(width: number, openDetails: boolean, noBrowser = false, height = 320) {
+function noticeFixture(
+  width: number,
+  openDetails: boolean,
+  noBrowser = false,
+  height = 320,
+  hostsHere = false
+) {
   return defineFixture({
+    setup: hostsHere
+      ? () => {
+          window.api.browser.readClientHostId = () => 'this-desktop'
+        }
+      : undefined,
     width,
     store: noBrowser
       ? { runtimeStatusByEnvironmentId: new Map([['env-1', noBrowserServer]]) }
@@ -30,6 +41,7 @@ function noticeFixture(width: number, openDetails: boolean, noBrowser = false, h
           worktreeId="wt-1"
           reopenUrl="https://example.com/dashboard"
           placementHostClientId={null}
+          onRetry={async () => {}}
         />
       </div>
     ),
@@ -54,3 +66,5 @@ export const narrowDetailsOpen = noticeFixture(272, true)
 export const narrowNoBrowser = noticeFixture(272, false, true)
 // A short split pane: the open Details box must stay reachable by scrolling.
 export const shortDetailsOpen = noticeFixture(272, true, false, 200)
+// A WSL host has no browser; its page lives on this desktop, so only the connection is gone.
+export const connectionLost = noticeFixture(640, false, true, 320, true)

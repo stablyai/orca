@@ -26363,6 +26363,8 @@
       "details": "詳細",
       "noBrowserTitle": "このタブはここでは開けません",
       "noBrowserBody": "このサーバーにはブラウザがありません。",
+      "connectionLostTitle": "このページへの接続が切れました",
+      "connectionLostBody": "接続が回復すると、もう一度開きます。",
       "download": {
         "started": "{{filename}}をダウンロード中…",
         "completed": "{{filename}}をダウンロードしました",

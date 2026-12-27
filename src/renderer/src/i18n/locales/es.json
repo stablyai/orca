@@ -26847,6 +26847,8 @@
       "details": "Detalles",
       "noBrowserTitle": "No se puede abrir esta pestaña aquí",
       "noBrowserBody": "Este servidor no tiene navegador.",
+      "connectionLostTitle": "Se perdió la conexión con esta página",
+      "connectionLostBody": "Se abrirá de nuevo cuando vuelva la conexión.",
       "download": {
         "started": "Descargando {{filename}}…",
         "completed": "{{filename}} descargado",

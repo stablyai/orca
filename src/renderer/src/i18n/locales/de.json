@@ -517,6 +517,8 @@
       "details": "Details",
       "noBrowserTitle": "Dieser Tab kann hier nicht geöffnet werden",
       "noBrowserBody": "Dieser Server hat keinen Browser.",
+      "connectionLostTitle": "Verbindung zu dieser Seite verloren",
+      "connectionLostBody": "Sie wird wieder geöffnet, sobald die Verbindung zurück ist.",
       "download": {
         "started": "{{filename}} wird heruntergeladen…",
         "completed": "{{filename}} heruntergeladen",

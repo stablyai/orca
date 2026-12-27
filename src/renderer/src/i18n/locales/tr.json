@@ -524,6 +524,8 @@
       "details": "Ayrıntılar",
       "noBrowserTitle": "Bu sekme burada açılamıyor",
       "noBrowserBody": "Bu sunucuda tarayıcı yok.",
+      "connectionLostTitle": "Bu sayfayla bağlantı kesildi",
+      "connectionLostBody": "Bağlantı geri geldiğinde yeniden açılır.",
       "download": {
         "started": "{{filename}} indiriliyor…",
         "completed": "{{filename}} indirildi",

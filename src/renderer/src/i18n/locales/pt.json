@@ -1612,6 +1612,8 @@
       "details": "Detalhes",
       "noBrowserTitle": "Não é possível abrir esta aba aqui",
       "noBrowserBody": "Este servidor não tem navegador.",
+      "connectionLostTitle": "A conexão com esta página foi perdida",
+      "connectionLostBody": "Ela será aberta novamente quando a conexão voltar.",
       "download": {
         "started": "Baixando {{filename}}…",
         "completed": "{{filename}} baixado",
