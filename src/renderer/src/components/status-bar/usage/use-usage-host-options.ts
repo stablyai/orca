@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { usePublishedMachineName } from '@/components/machine-identity/use-published-machine-name'
 import { useShallow } from '@/store/shallow'
 import { visibleAccountHostId } from '@/lib/workspace/ownership/visible-account-surface'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
@@ -39,68 +40,31 @@ export type UsageMachineOption = {
   unreachable: boolean
 }
 
-let cachedLocalHostname: string | null = null
-let pendingLocalHostname: Promise<string> | null = null
-
-function loadLocalHostname(): Promise<string> {
-  if (cachedLocalHostname !== null) {
-    return Promise.resolve(cachedLocalHostname)
-  }
-  if (!pendingLocalHostname) {
-    const read = typeof window !== 'undefined' ? window.api?.app?.getLocalHostname : undefined
-    pendingLocalHostname = read
-      ? read()
-          .then((name) => {
-            cachedLocalHostname = name?.trim() ?? ''
-            return cachedLocalHostname
-          })
-          .catch(() => {
-            cachedLocalHostname = ''
-            return ''
-          })
-      : Promise.resolve('')
-  }
-  return pendingLocalHostname
-}
-
-function useLocalHostname(enabled: boolean): string {
-  const [hostname, setHostname] = useState(() => cachedLocalHostname ?? '')
-  useEffect(() => {
-    if (!enabled || cachedLocalHostname !== null) {
-      return
-    }
-    let active = true
-    void loadLocalHostname().then((resolved) => {
-      if (active) {
-        setHostname(resolved)
-      }
-    })
-    return () => {
-      active = false
-    }
-  }, [enabled])
-  return cachedLocalHostname ?? hostname
-}
-
-/** Prefer the real local machine name over a generic label; fall back cleanly on web. */
+/** Prefer this computer's own name over a generic label. */
 export function selectUsageMachineLabel(
   state: AppState,
   hostId: ExecutionHostId,
-  localHostname?: string
+  localName?: string | null
 ): string {
   if (hostId !== LOCAL_EXECUTION_HOST_ID) {
     return selectExecutionHostDisplayLabel(state, hostId)
   }
-  return selectLocalMachineLabel(state.settings, localHostname)
+  return selectLocalMachineLabel(state.settings, localName)
 }
 
-function selectLocalMachineLabel(settings: AppState['settings'], localHostname?: string): string {
+function selectLocalMachineLabel(
+  settings: AppState['settings'],
+  localName?: string | null
+): string {
   const override = settings
     ? getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
     : undefined
-  const configured = settings?.machineName?.trim()
-  const host = localHostname?.trim().replace(/\.local$/i, '')
-  return override || configured || host || translateLocalExecutionHostLabel('Local')
+  return (
+    override ||
+    settings?.machineName?.trim() ||
+    localName ||
+    translateLocalExecutionHostLabel('This computer')
+  )
 }
 
 /** `withLabels` false skips the label selectors, for an always-mounted caller that needs only ids. */
@@ -130,7 +94,7 @@ export function useUsageMachine(withLabels = true): UsageMachineView {
     'runtimeEnvironments',
     (runtimeEnvironments) => runtimeEnvironments.length > 0
   )
-  const needsHostname = useAppStoreKey(
+  const needsName = useAppStoreKey(
     'settings',
     (settings) =>
       withLabels &&
@@ -138,12 +102,12 @@ export function useUsageMachine(withLabels = true): UsageMachineView {
       !settings?.machineName?.trim() &&
       !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
   )
-  const localHostname = useLocalHostname(needsHostname)
+  const localName = usePublishedMachineName('', needsName)
   const followLabel = useAppStore((s) =>
-    withLabels && followHostId ? selectUsageMachineLabel(s, followHostId, localHostname) : null
+    withLabels && followHostId ? selectUsageMachineLabel(s, followHostId, localName) : null
   )
   const shownLabel = useAppStore((s) =>
-    withLabels && shownHostId ? selectUsageMachineLabel(s, shownHostId, localHostname) : null
+    withLabels && shownHostId ? selectUsageMachineLabel(s, shownHostId, localName) : null
   )
   return useMemo(
     () => ({ pickedHostId, followHostId, followLabel, shownHostId, shownLabel, hasOtherMachines }),
@@ -152,7 +116,7 @@ export function useUsageMachine(withLabels = true): UsageMachineView {
 }
 
 export function useLocalMachineLabel(enabled: boolean): string {
-  const needsHostname = useAppStoreKeyWhen(
+  const needsName = useAppStoreKeyWhen(
     enabled,
     'settings',
     (settings) =>
@@ -160,11 +124,11 @@ export function useLocalMachineLabel(enabled: boolean): string {
       !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel'),
     false
   )
-  const localHostname = useLocalHostname(needsHostname)
+  const localName = usePublishedMachineName('', needsName)
   return useAppStoreKeyWhen(
     enabled,
     'settings',
-    (settings) => selectLocalMachineLabel(settings, localHostname),
+    (settings) => selectLocalMachineLabel(settings, localName),
     ''
   )
 }
@@ -178,19 +142,19 @@ export function useUsageMachineOptions(
     ['runtimeEnvironments'],
     useShallow((s) => s.runtimeEnvironments.map((environment) => environment.id))
   )
-  const needsHostname = useAppStoreKey(
+  const needsName = useAppStoreKey(
     'settings',
     (settings) =>
       !settings?.machineName?.trim() &&
       !getHostSettingOverride(settings, LOCAL_EXECUTION_HOST_ID, 'displayLabel')
   )
-  const localHostname = useLocalHostname(needsHostname)
+  const localName = usePublishedMachineName('', needsName)
   const hostIds = useMemo<ExecutionHostId[]>(
     () => [LOCAL_EXECUTION_HOST_ID, ...environmentIds.map(toRuntimeExecutionHostId)],
     [environmentIds]
   )
   const labels = useAppStore(
-    useShallow((s) => hostIds.map((hostId) => selectUsageMachineLabel(s, hostId, localHostname)))
+    useShallow((s) => hostIds.map((hostId) => selectUsageMachineLabel(s, hostId, localName)))
   )
   const statuses = useRuntimeStatusByEnvironmentId()
   return useMemo(

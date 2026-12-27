@@ -2,13 +2,16 @@ import { useEffect, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { normalizeMachineName } from '../../../../shared/remote-runtime/host-metadata/machine-name'
 
+// Shown at once by the next reader, which still asks again.
+let lastDetectedName: string | null = null
+
 /** Saved overrides already reached main; query runtime only for the detected name to avoid stale echoes. */
-export function usePublishedMachineName(savedOverride: string): string | null {
+export function usePublishedMachineName(savedOverride: string, enabled = true): string | null {
   const override = normalizeMachineName(savedOverride)
-  const [detectedName, setDetectedName] = useState<string | null>(null)
+  const [detectedName, setDetectedName] = useState(lastDetectedName)
 
   useEffect(() => {
-    if (override) {
+    if (override || !enabled) {
       return
     }
     let cancelled = false
@@ -19,8 +22,11 @@ export function usePublishedMachineName(savedOverride: string): string | null {
     void getRuntimeStatus()
       .then((status) => {
         const detected = normalizeMachineName(status.machineName)
-        if (!cancelled && detected) {
-          setDetectedName(detected)
+        if (detected) {
+          lastDetectedName = detected
+          if (!cancelled) {
+            setDetectedName(detected)
+          }
         }
       })
       .catch(() => {
@@ -29,7 +35,7 @@ export function usePublishedMachineName(savedOverride: string): string | null {
     return () => {
       cancelled = true
     }
-  }, [override])
+  }, [override, enabled])
 
   return override || detectedName
 }
