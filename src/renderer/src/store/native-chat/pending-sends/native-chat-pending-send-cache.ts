@@ -38,7 +38,11 @@ export function writePendingSendCache(
   scope: NativeChatPendingSendScope,
   pending: NativeChatPendingSend[]
 ): void {
-  const next = pending.slice(-NATIVE_CHAT_PENDING_SEND_LIMIT)
+  // An unanswered composer send is the only copy of that text, so outside sends are dropped first.
+  let excess = pending.length - NATIVE_CHAT_PENDING_SEND_LIMIT
+  const next = pending
+    .filter((entry) => !(entry.outsideChat && excess-- > 0))
+    .slice(-NATIVE_CHAT_PENDING_SEND_LIMIT)
   const key = pendingSendScopeKey(scope)
   if (next.length === 0) {
     pendingSendCache.delete(key)
