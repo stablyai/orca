@@ -140,7 +140,20 @@ export function folderGroupDraftRoster(
   canMix: boolean
 ): { botCount: number; eligibleKeys: string[] } {
   const draft = uncappedFolderGroupDraftRoster(folderKeys, availableBots, canMix)
-  return { ...draft, eligibleKeys: draft.eligibleKeys.slice(0, FOLDER_DRAFT_MAX_BOTS) }
+  if (draft.eligibleKeys.length <= FOLDER_DRAFT_MAX_BOTS) {
+    return draft
+  }
+  const hostOf = (key: string) => availableBots.find((bot) => botRefKey(bot) === key)?.hostId
+  const capped = draft.eligibleKeys.slice(0, FOLDER_DRAFT_MAX_BOTS)
+  const cappedHosts = new Set(capped.map(hostOf))
+  // A room spanning computers needs a local bot, so keep one past the cap in the last slot.
+  if (cappedHosts.size > 1 && !cappedHosts.has(LOCAL_EXECUTION_HOST_ID)) {
+    const local = draft.eligibleKeys.find((key) => hostOf(key) === LOCAL_EXECUTION_HOST_ID)
+    if (local) {
+      capped[capped.length - 1] = local
+    }
+  }
+  return { ...draft, eligibleKeys: capped }
 }
 
 function uncappedFolderGroupDraftRoster(

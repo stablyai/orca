@@ -255,4 +255,15 @@ describe('folder group draft roster', () => {
       [paired[0], local[0], ...paired.slice(1, 31)].map(botRefKey)
     )
   })
+
+  it('keeps the local bot when capping a draft that spans computers', () => {
+    const hostA = toRuntimeExecutionHostId('paired-a')
+    const hostB = toRuntimeExecutionHostId('paired-b')
+    const pairedA = Array.from({ length: 16 }, (_, index) => bot(hostA, `a-${index}`))
+    const pairedB = Array.from({ length: 16 }, (_, index) => bot(hostB, `b-${index}`))
+    const local = bot(LOCAL_EXECUTION_HOST_ID, 'local')
+    const folder = [...pairedA, ...pairedB, local]
+    const draft = folderGroupDraftRoster(folder.map(botSidebarEntryKey), folder, true)
+    expect(draft.eligibleKeys).toEqual([...pairedA, ...pairedB.slice(0, 15), local].map(botRefKey))
+  })
 })
