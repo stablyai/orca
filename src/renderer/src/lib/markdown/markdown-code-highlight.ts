@@ -16,7 +16,8 @@ export type MarkdownCodeSpan = {
 
 const PLAIN_LANGUAGES = new Set(['', 'plain', 'plaintext', 'text', 'txt'])
 const CACHE_MAX_ENTRIES = 256
-const CACHE_MAX_CODE_LENGTH = 32_768
+// Every token is a DOM node, so longer blocks stay plain: 8 KB adds about 14 ms to a preview render, 16 KB about 25 ms.
+const MAX_HIGHLIGHTED_BLOCK_LENGTH = 8192
 const MAX_TOKENIZED_LINE_LENGTH = 20_000
 const highlightCache = new BoundedMap<string, readonly MarkdownCodeSpan[]>({
   maxEntries: CACHE_MAX_ENTRIES
@@ -82,19 +83,17 @@ export function highlightMarkdownCodeSpans(
   code: string
 ): readonly MarkdownCodeSpan[] | null {
   const lang = normalizeLanguage(language)
-  if (!lang || !code) {
+  if (!lang || !code || code.length > MAX_HIGHLIGHTED_BLOCK_LENGTH) {
     return null
   }
   if (!isPierreHighlightsReady()) {
     void ensurePierreHighlightsLoaded().catch(() => {})
     return null
   }
-  const cacheKey = code.length <= CACHE_MAX_CODE_LENGTH ? `${lang}\0${code}` : null
-  if (cacheKey) {
-    const cached = highlightCache.get(cacheKey)
-    if (cached) {
-      return cached
-    }
+  const cacheKey = `${lang}\0${code}`
+  const cached = highlightCache.get(cacheKey)
+  if (cached) {
+    return cached
   }
 
   let spans: MarkdownCodeSpan[]
@@ -130,9 +129,7 @@ export function highlightMarkdownCodeSpans(
     return null
   }
 
-  if (cacheKey) {
-    highlightCache.set(cacheKey, spans)
-  }
+  highlightCache.set(cacheKey, spans)
   return spans
 }
 
