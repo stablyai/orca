@@ -65,20 +65,20 @@ export class CreatedWorktreeTerminals {
         ? { terminalImageViewerSupported: args.terminalImageViewerSupported }
         : {})
     }
+    const controller = this.host.getPtyController()
     return {
-      canSpawn: Boolean(this.host.getPtyController()?.spawn),
+      canSpawn: typeof controller?.spawn === 'function',
       provisionInBackground: () => this.provisionsInBackground(args.navigation),
       createTerminal: (selector, options) =>
         worktree
           ? this.host.createTerminal(selector, { ...options, ...launchContext, signal }, worktree)
           : this.host.createTerminal(selector, { ...options, ...launchContext, signal }),
       pasteDraft: (handle, draft) => this.host.pasteStartupDraft(handle, draft),
-      sendFollowup: (handle, followup, terminal) => {
-        void this.host.deliverStartupFollowup(handle, followup, {
+      sendFollowup: (handle, followup, terminal) =>
+        this.host.deliverStartupFollowup(handle, followup, {
           terminalCreation: terminal,
           signal
-        })
-      },
+        }),
       provision: (options) =>
         this.host.provisionTerminals({ ...options, ...launchContext, signal }, worktree),
       activate

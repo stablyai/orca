@@ -133,6 +133,7 @@ export async function startRuntimeFolderWorktreeSetupTerminals(args: {
             ...(started.startupTerminalTabId ? { tabId: started.startupTerminalTabId } : {}),
             ...(started.startupTerminalPaneKey ? { paneKey: started.startupTerminalPaneKey } : {}),
             ...(started.startupTerminalPtyId ? { ptyId: started.startupTerminalPtyId } : {}),
+            ...(started.startupTerminalPromptNotSubmitted ? { promptNotSubmitted: true } : {}),
             surface: 'background' as const
           }
         }

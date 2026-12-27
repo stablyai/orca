@@ -49,6 +49,14 @@ export type CreateWorktreeBody = (
   call: CreateWorktreeCall
 ) => ReturnType<WorktreeSlice['createWorktree']>
 
+function createdWorktreeStartupPrompt(call: CreateWorktreeCall): string | undefined {
+  const creationLaunch = call.options?.creationAgentLaunch
+  if (creationLaunch) {
+    return creationLaunch.draft ? undefined : creationLaunch.prompt
+  }
+  return call.options?.hostAgentLaunch?.prompt
+}
+
 export function createCreateWorktree(
   set: AppStoreSet,
   get: AppStoreGet,
@@ -173,7 +181,7 @@ export function createCreateWorktree(
             holdCreatedSidebarWorkspace({ worktree: created })
           }
           const { result } = outcome
-          showWorktreeCreateWarningToast(result)
+          showWorktreeCreateWarningToast(result, createdWorktreeStartupPrompt(call))
           reviewSetupTrustMismatch(
             get,
             repoId,

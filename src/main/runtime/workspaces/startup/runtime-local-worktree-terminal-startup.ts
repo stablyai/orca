@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import { formatTerminalStartFailure } from '../../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import { readableWslDistroHoldText } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { paneIdentity } from '../../terminal/identity/runtime-terminal-pane-identity'
@@ -34,7 +36,7 @@ export type RuntimeLocalWorktreeTerminalPorts = {
     handle: string,
     followup: WorktreeStartupFollowup,
     terminal: RuntimeTerminalCreate
-  ) => void
+  ) => Promise<boolean>
   provision: (
     options: WorktreeTerminalProvisioningArgs
   ) => Promise<{ setupSpawned: boolean; setupTerminalHandle: string | null }>
@@ -59,6 +61,38 @@ export type RuntimeLocalWorktreeTerminalStartupResult = {
   startupTerminalTabId: string | null
   startupTerminalPaneKey: string | null
   startupTerminalPtyId: string | null
+  startupTerminalPromptNotSubmitted?: true
+}
+
+function startupFollowupWarning(agent: TuiAgent): string {
+  const name = TUI_AGENT_DISPLAY_NAMES[agent] ?? 'The agent'
+  return `${name} started but Orca could not confirm prompt submission. Check the terminal for pasted text before retrying.`
+}
+
+/** Begin delivery immediately; only verified-only agents are observed after activation. */
+export function startStartupFollowup(
+  agent: TuiAgent,
+  send: () => Promise<boolean>
+): (warning?: string) => Promise<{ warning?: string; promptNotSubmitted?: true }> {
+  let delivery: Promise<boolean>
+  try {
+    delivery = Promise.resolve(send()).catch(() => false)
+  } catch {
+    delivery = Promise.resolve(false)
+  }
+  return async (warning) => {
+    if (!requiresVerifiedForegroundAgent(agent)) {
+      return warning ? { warning } : {}
+    }
+    if (await delivery) {
+      return warning ? { warning } : {}
+    }
+    const failure = startupFollowupWarning(agent)
+    return {
+      warning: warning ? `${warning} Also ${failure}` : failure,
+      promptNotSubmitted: true
+    }
+  }
 }
 
 export async function startRuntimeLocalWorktreeTerminals(args: {
@@ -88,6 +122,8 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
   let startupTerminalTabId: string | null = null
   let startupTerminalPaneKey: string | null = null
   let startupTerminalPtyId: string | null = null
+  let startupTerminalPromptNotSubmitted = false
+  let finishStartupFollowup: ReturnType<typeof startStartupFollowup> | undefined
   let sequencedStartup = startup
   let wrappedSetup: WorktreeTerminalProvisioningArgs['wrappedSetup']
   if (startup && setup?.waitForAgentStartup === true) {
@@ -146,7 +182,10 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
         ports.pasteDraft(terminal.handle, args.draftPaste)
       }
       if (args.startupFollowup) {
-        ports.sendFollowup(terminal.handle, args.startupFollowup, terminal)
+        const followup = args.startupFollowup
+        finishStartupFollowup = startStartupFollowup(followup.agent, () =>
+          ports.sendFollowup(terminal.handle, followup, terminal)
+        )
       }
       didSpawnStartup = true
       startupTerminalHandle = terminal.handle
@@ -219,6 +258,11 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
       warning = appendFailure(warning, worktree.path, 'initial', error)
     }
   }
+  if (finishStartupFollowup) {
+    const followup = await finishStartupFollowup(warning)
+    warning = followup.warning
+    startupTerminalPromptNotSubmitted = followup.promptNotSubmitted === true
+  }
   const returnedSetup = didSpawnSetup
     ? undefined
     : setup
@@ -236,7 +280,8 @@ export async function startRuntimeLocalWorktreeTerminals(args: {
     startupTerminalHandle,
     startupTerminalTabId,
     startupTerminalPaneKey,
-    startupTerminalPtyId
+    startupTerminalPtyId,
+    ...(startupTerminalPromptNotSubmitted ? { startupTerminalPromptNotSubmitted: true } : {})
   }
 }
 

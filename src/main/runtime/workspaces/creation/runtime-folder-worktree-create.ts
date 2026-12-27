@@ -24,7 +24,10 @@ import type {
   WorktreeStartupFollowup
 } from '../startup/runtime-worktree-agent-startup'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
-import type { RuntimeLocalWorktreeTerminalPorts } from '../startup/runtime-local-worktree-terminal-startup'
+import {
+  startStartupFollowup,
+  type RuntimeLocalWorktreeTerminalPorts
+} from '../startup/runtime-local-worktree-terminal-startup'
 import {
   isPreparedFolderSetup,
   prepareFolderWorktreeSetup,
@@ -212,6 +215,7 @@ export async function createRuntimeFolderWorktree(args: {
   const shouldActivate = request.activate === true || request.runHooks === true
   let warning: string | undefined = setupResult?.warning
   let startupTerminal: CreateWorktreeResult['startupTerminal']
+  let finishStartupFollowup: ReturnType<typeof startStartupFollowup> | undefined
   // Main owns failed agent startup too, so its pane can show the reason without a terminal service.
   if (args.startup) {
     try {
@@ -242,7 +246,10 @@ export async function createRuntimeFolderWorktree(args: {
         deps.terminals.pasteDraft(terminal.handle, args.draftPaste)
       }
       if (args.startupFollowup) {
-        deps.terminals.sendFollowup(terminal.handle, args.startupFollowup, terminal)
+        const followup = args.startupFollowup
+        finishStartupFollowup = startStartupFollowup(followup.agent, () =>
+          deps.terminals.sendFollowup(terminal.handle, followup, terminal)
+        )
       }
       startupTerminal = {
         spawned: true,
@@ -294,6 +301,13 @@ export async function createRuntimeFolderWorktree(args: {
       undefined,
       ...(args.promisedAgentChat && !args.startup ? ([true] as const) : [])
     )
+  }
+  if (finishStartupFollowup) {
+    const followup = await finishStartupFollowup(warning)
+    warning = followup.warning
+    if (followup.promptNotSubmitted && startupTerminal) {
+      startupTerminal = { ...startupTerminal, promptNotSubmitted: true }
+    }
   }
   return {
     worktree: folderCreateResultWorktree(worktree),
