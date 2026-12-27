@@ -34,14 +34,10 @@ describe.skipIf(process.platform !== 'linux')('agents in another Linux PID names
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
+  const post = (payload: Record<string, unknown>, agentProcess: Record<string, unknown>) =>
+    postHookEvent(server, buildBody(payload, { agentProcess: JSON.stringify(agentProcess) }))
   const prompt = (session: string, text: string, agentProcess: Record<string, unknown>) =>
-    postHookEvent(
-      server,
-      buildBody(
-        { hook_event_name: 'UserPromptSubmit', session_id: session, prompt: text },
-        { agentProcess: JSON.stringify(agentProcess) }
-      )
-    )
+    post({ hook_event_name: 'UserPromptSubmit', session_id: session, prompt: text }, agentProcess)
   const shownPrompt = () => server.getStatusSnapshotForPane(PANE)[0]?.prompt
 
   it('revives a sandboxed agent an older build saved as ended', async () => {
@@ -58,6 +54,30 @@ describe.skipIf(process.platform !== 'linux')('agents in another Linux PID names
     expect(server.hasVerifiableAgentProcess(PANE)).toBe(false)
     expect(await server.checkAgentPresence(PANE)).toBeNull()
     expect(server.paneAgentIdentity(PANE)?.ended).toBe(false)
+  })
+
+  it('ends a sandboxed agent on its own quit, not on a nested run finishing or a late hook', async () => {
+    const sandboxed = { ...SANDBOXED, ...SANDBOX_NAMESPACE }
+    const nested = { ...sandboxed, pid: 9 }
+    const ended = () => server.paneAgentIdentity(PANE)?.ended
+    await prompt('owner', 'run a nested claude -p', sandboxed)
+    await prompt('nested', 'nested', nested)
+    await post({ hook_event_name: 'SessionEnd', session_id: 'nested', reason: 'other' }, nested)
+    expect(ended()).toBe(false)
+
+    await post(
+      { hook_event_name: 'SessionEnd', session_id: 'owner', reason: 'prompt_input_exit' },
+      sandboxed
+    )
+    expect(ended()).toBe(true)
+    await post({ hook_event_name: 'Stop', session_id: 'owner' }, sandboxed)
+    expect(ended()).toBe(true)
+
+    await post(
+      { hook_event_name: 'SessionStart', session_id: 'owner', source: 'resume' },
+      sandboxed
+    )
+    expect(ended()).toBe(false)
   })
 
   it('keeps a saved host agent as owner once its hooks report their PID namespace', async () => {
