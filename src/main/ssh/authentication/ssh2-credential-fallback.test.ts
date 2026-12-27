@@ -92,6 +92,7 @@ type FallbackScenario = {
   answers?: Partial<Record<SshCredentialKind, string | null>>
   cachedPassword?: string
   skippedIdentityFiles?: SkippedIdentityFiles
+  gssapiProbeError?: Error
   host?: Partial<Ssh2CredentialFallbackHost>
 }
 
@@ -118,7 +119,8 @@ async function connectWithPrompts(
         config,
         resolved: null,
         effectiveProxy: undefined,
-        skippedIdentityFiles: scenario.skippedIdentityFiles
+        skippedIdentityFiles: scenario.skippedIdentityFiles,
+        gssapiProbeError: scenario.gssapiProbeError
       },
       {
         target,
@@ -178,6 +180,30 @@ describe('recoverFailedSsh2Attempt with a passphrase-protected key', () => {
       ).rejects.toThrow(expectedError)
       expect(prompts).toEqual(['passphrase'])
       expect(receivedMethods).toContain('none')
+      expect(receivedMethods).not.toContain('password')
+    }
+  )
+
+  it.each([
+    ['timed out, after agent', withAgent, 'System SSH connection timed out'],
+    ['timed out, no agent', noAgent, 'System SSH connection timed out'],
+    [
+      'was refused, no agent',
+      noAgent,
+      'System SSH probe failed (exit 255). stderr: dev@host: Permission denied (gssapi-keyex,gssapi-with-mic).'
+    ]
+  ])(
+    'asks a Kerberos-only host for nothing when the probe %s',
+    async (_name, auth, probeMessage) => {
+      // @ts-expect-error ssh2's types leave out the GSSAPI methods a host can list.
+      listedMethods = ['gssapi-keyex', 'gssapi-with-mic']
+      const gssapiProbeError = new Error(probeMessage)
+      const prompts: SshCredentialKind[] = []
+      const answers = { passphrase: 'key-passphrase', password: REMOTE_PASSWORD }
+      await expect(
+        connectWithPrompts({ ...baseTarget, ...auth, port }, { answers, gssapiProbeError }, prompts)
+      ).rejects.toBe(gssapiProbeError)
+      expect(prompts).toEqual([])
       expect(receivedMethods).not.toContain('password')
     }
   )
