@@ -34,8 +34,10 @@ import { useWorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import type { WorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 import { EMPTY_PROJECT_GROUPS, type VirtualizedWorktreeViewportProps } from './viewport-props'
 import { useWorktreeDropCommitContext } from '../drag/use-drop-commit-context'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
 import { buildWorktreeVirtualRowContext } from './virtual-row-context'
 import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
+import { useProjectFrames } from '../rows/project-frame'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
@@ -90,7 +92,9 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     repoMap,
     projectGrouping: props.projectGrouping
   })
-  const cardStyle = useAppStore(selectDrawnWorktreeCardStyle)
+  const drawnCardStyle = useAppStore(selectDrawnWorktreeCardStyle)
+  // The project tree draws every workspace as a one-line Minimal card.
+  const cardStyle = showsProjectChats(settings, groupBy) ? 'v2' : drawnCardStyle
   const newCardStyle = cardStyle !== 'classic'
   const newCardStyleV2 = cardStyle === 'v2'
   const projectActions = useRepoHeaderProjectActions(props, settings)
@@ -109,6 +113,8 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     newCardStyle,
     newCardStyleV2
   })
+
+  const projectFrames = useProjectFrames(rows, activeWorktreeId)
 
   const headerDrag = useWorktreeSidebarHeaderDrag({
     rows,
@@ -306,6 +312,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
         ? rowGeometry.getRanges(draggingWorktreeId).byRow
         : EMPTY_DRAG_UNITS_BY_ROW,
     hiddenDragRanges,
+    projectFrames,
     props: rowProps,
     projection,
     activeFamilyRoots,

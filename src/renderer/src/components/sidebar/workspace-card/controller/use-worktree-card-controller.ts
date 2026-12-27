@@ -29,6 +29,7 @@ export function useWorktreeCardController(props: ResolvedWorktreeCardProps) {
   })
   const linked = useWorktreeCardLinkedDetails({
     worktree,
+    titleOverride: props.titleOverride,
     lineTask: props.lineTask,
     newCardStyle: foundation.newCardStyle,
     deleteState: foundation.deleteState,

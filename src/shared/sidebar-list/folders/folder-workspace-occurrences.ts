@@ -109,6 +109,7 @@ export function getSidebarFolderOccurrences(
       rows: EMPTY_WORKTREES,
       pairByIdentity: EMPTY_FOLDER_PAIR_MAP,
       isFolder: returnFalse,
+      isHiddenRow: hiddenProjects.isRowHidden,
       withPlacedRows: (
         worktrees: readonly Worktree[],
         childrenByParentIdentity: ReadonlyMap<string, readonly Worktree[]>
@@ -135,6 +136,8 @@ export function getSidebarFolderOccurrences(
     rows: folderRows,
     pairByIdentity,
     isFolder,
+    /** The row's project is hidden, so it shows only in a folder's lane. */
+    isHiddenRow: hiddenProjects.isRowHidden,
     /** The rows the plan places, then every folder row. */
     withPlacedRows: (
       worktrees: readonly Worktree[],

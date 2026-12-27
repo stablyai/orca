@@ -25,6 +25,9 @@ export function getRenderRowKey(row: RenderRow): string {
   if (row.type === 'project-window-marker') {
     return row.key
   }
+  if (row.type === 'project-chats') {
+    return `chats:${row.key}`
+  }
   return `wt:${row.rowKey}`
 }
 

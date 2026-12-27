@@ -350,7 +350,7 @@ export function WorktreeCardIdentityHover({
       branchName={branchName}
       workspaceTitle={workspaceTitle}
       identityNotes={card.compactLine ? lineIdentityNotes(card) : undefined}
-      renameFrom={card.lineTask ? worktree.displayName : undefined}
+      renameFrom={card.lineTask || card.titleOverride ? worktree.displayName : undefined}
       workspaceTitleRenameDisabled={card.isDeleting || affiliateListMode}
       detailsAfter={
         card.compactLine || workspacePorts.length > 0 ? (

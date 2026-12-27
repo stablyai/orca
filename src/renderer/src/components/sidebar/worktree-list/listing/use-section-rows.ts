@@ -155,6 +155,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         lineageParentIdentities,
         worktreeMap: args.worktreeMap,
         nestLineage: true,
+        nestAcrossProjects: args.nestAcrossProjects,
         projectGroups: args.visibleProjectGroupsForRows,
         placeholderRepoIds,
         importedWorktreesByRepo: args.importedWorktreesByRepo,
@@ -199,6 +200,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.pinnedDisplayPolicy,
       args.filterRepoIds,
       args.ignoreHiddenProjects,
+      args.nestAcrossProjects,
       args.activityOnlyWorktrees,
       hostScopedGroups
     ]

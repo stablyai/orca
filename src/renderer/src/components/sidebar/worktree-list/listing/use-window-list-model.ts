@@ -10,6 +10,7 @@ import {
   scopeWorktreesForProjectWindow,
   shouldSkipBotHiddenFilter
 } from '../../../../../../shared/sidebar-list/project-window-scope'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { Repo } from '#shared/repository/repo-types'
 import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-model'
@@ -188,6 +189,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
     ignoreHiddenProjects: isTabScope,
+    nestAcrossProjects: !showsProjectChats(args.settings, args.groupBy),
     activityOnlyWorktrees
   })
   // Live and held stamps only rank projects; cards show the records.

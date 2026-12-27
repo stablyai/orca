@@ -20,6 +20,7 @@ import { forwardOptionPressToCardSurface, getWorktreeOptionId } from './option-d
 import { formatWindowLabel } from '@/lib/workspace/ownership/window-label'
 import { getSidebarWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { WorktreeRowDragState } from '../drag/row-state'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
 
 export type WorktreeItemRowContext = {
   settings: AppState['settings']
@@ -145,6 +146,7 @@ export function renderWorktreeItemRow(
         isLineageDropTarget={Boolean(isLineageDropTarget)}
         contentIndent={cardContentIndent}
         flushSurface
+        compactLine={showsProjectChats(ctx.settings, ctx.groupBy)}
         activationRowKey={itemRow.rowKey}
         onImmediateActivate={ctx.onImmediateActivate}
         onSelectionGesture={ctx.onSelectionGesture}

@@ -88,7 +88,7 @@ function CardTitle({
   return (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
-      renameFrom={card.lineTask ? card.worktree.displayName : undefined}
+      renameFrom={card.lineTask || card.titleOverride ? card.worktree.displayName : undefined}
       disabled={card.isDeleting || affiliateListMode}
       showUnreadEmphasis={unread}
       dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}

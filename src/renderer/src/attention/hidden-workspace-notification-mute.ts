@@ -8,6 +8,8 @@ import { sidebarHasActiveFilters } from '@/lib/workspace/sidebar-visibility/side
 import { computeVisibleWorktreeIds } from '@/lib/workspace/sidebar-visibility/compute-visible-worktrees'
 import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
 import { NO_HIDDEN_PROJECTS } from '../../../shared/project/catalog/hidden-projects'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
+import { isDefaultBranchWorkspace } from '#shared/worktree/visibility/workspace-kinds'
 import { isFolderWorkspaceFromOtherDevice } from '../../../shared/workspace-view/workspace-creator-visibility'
 import {
   selectFolderWorkspaces,
@@ -40,15 +42,22 @@ export function isWorkspaceNotificationMutedBySidebarFilters(
       isFolderWorkspaceFromOtherDevice(folder, inputs.pairedDeviceIdsByEnvironment)
     )
   }
-  const known = getIndexedAllWorktrees(selectWorktreesByRepo(state)).some(
+  const known = getIndexedAllWorktrees(selectWorktreesByRepo(state)).find(
     (worktree) => worktree.id === workspaceId && !worktree.isArchived
   )
   if (!known) {
     return false
   }
+  // The project tree lists a main checkout's agents as the project's Chats on any branch, so they stay audible.
+  const listedAsChats =
+    showsProjectChats(state.settings, state.groupBy) &&
+    isDefaultBranchWorkspace(known, repoMap.get(known.repoId))
   // Use the full sidebar pass (~0.2–0.3ms/1,000 workspaces) to preserve every rule that adds rows back.
   const visibleIds = computeVisibleWorktreeIds(selectWorktreesByRepo(state), [], {
     ...inputs,
+    ...(listedAsChats
+      ? { hideDefaultBranchWorkspace: false, hideDetachedHeadWorkspaces: false }
+      : {}),
     // Hiding a project or popped-out marker is a view choice, never a mute: its workspaces notify as if listed.
     hiddenProjects: NO_HIDDEN_PROJECTS,
     hidePoppedOutWorkspaces: false,

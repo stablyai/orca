@@ -16,6 +16,8 @@ import {
   getFolderWorkspaceHostIdentity
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
+import { FolderWorkspaceTopicCard, hasDefaultFolderWorkspaceName } from './folder-workspace-topic'
+import { showsProjectChats } from '#shared/sidebar-list/project-tree-settings'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
 import { getVirtualRowTransform } from '../viewport/virtual-rows'
 import {
@@ -93,6 +95,11 @@ export function renderFolderWorkspaceOption(args: {
   const { ctx, row, vItem, lineage, frame } = args
   const folderWorktree = getFolderWorkspaceWorktree(row.folderWorkspace)
   const folderWorktreeIdentity = getWorktreeHostIdentity(folderWorktree)
+  const projectTree = showsProjectChats(ctx.settings, ctx.groupBy)
+  const FolderCard =
+    projectTree && hasDefaultFolderWorkspaceName(row.folderWorkspace.name, row.projectGroup.name)
+      ? FolderWorkspaceTopicCard
+      : WorktreeCard
   const rowKey = workspaceRowKey(row)
   const pinned = isPinnedWorktreeRow(row)
   const windowMarkerOwnerKey = getSidebarWorkspaceMarkerWindowKey(
@@ -163,7 +170,7 @@ export function renderFolderWorkspaceOption(args: {
       onPointerDown={(event) => ctx.onRowPointerDown(event, folderWorktree, rowKey)}
     >
       <div className="relative" style={{ paddingLeft: surfaceInset, paddingRight: frame?.right }}>
-        <WorktreeCard
+        <FolderCard
           worktree={folderWorktree}
           repo={undefined}
           offlineMarkInHeader={
@@ -181,6 +188,7 @@ export function renderFolderWorkspaceOption(args: {
           windowMarkerOwnerKey={windowMarkerOwnerKey}
           contentIndent={cardContentIndent}
           flushSurface
+          compactLine={projectTree}
           nativeDragEnabled={false}
           onImmediateActivate={activationDisabled ? undefined : ctx.onImmediateActivate}
           activationRowKey={rowKey}

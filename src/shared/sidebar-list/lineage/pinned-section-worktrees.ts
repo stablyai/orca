@@ -1,6 +1,7 @@
 import type { WorktreeLineage } from '../../worktree/lineage-types'
 import type { Worktree } from '../../worktree/types'
 import type { WorktreeWithInlineLineage } from '../../worktree/lineage/workspace-lineage-graph'
+import { projectGroupIdFromRepoId } from '../../folder-workspaces/folder-workspace-worktree'
 import { getWorktreeHostIdentity } from '../../worktree/host-qualified-identity'
 import {
   getSidebarLineageParentsByIdentity,
@@ -49,6 +50,15 @@ function getSidebarLineageRowsByIdentityReadonly(
   return rowsByIdentity ?? baseRows
 }
 
+function addChild(children: Map<string, Worktree[]>, parent: string, child: Worktree): void {
+  const siblings = children.get(parent)
+  if (siblings) {
+    siblings.push(child)
+  } else {
+    children.set(parent, [child])
+  }
+}
+
 function hasAnyLineageSource(
   worktrees: readonly Worktree[],
   worktreeMap: ReadonlyMap<string, Worktree>,
@@ -78,18 +88,23 @@ function hasAnyLineageSource(
   return false
 }
 
-/** Children by parent identity. Folder workspace rows parent only through resolved identities, and a
- * shown folder is never hidden by the project filter, which names repos. */
+/** Children by parent identity: `all` of them, and those drawn `nested` under that parent. Folder
+ * workspace rows parent only through resolved identities, and a shown folder is never hidden by the
+ * project filter, which names repos. */
 export function getSidebarLineageChildren(
   worktrees: readonly Worktree[],
   lineageById: Readonly<Record<string, WorktreeLineage>>,
   worktreeMap: ReadonlyMap<string, Worktree>,
   filterRepoIds: readonly string[] = [],
   lineageParentIdentities?: SidebarLineageParentIdentities,
-  folderRows: readonly Worktree[] = []
-): Map<string, Worktree[]> {
+  folderRows: readonly Worktree[] = [],
+  /** Tree style: which children may nest under this parent; omitted, all may. */
+  mayNest?: (child: Worktree, parent: Worktree) => boolean
+): { nested: Map<string, Worktree[]>; all: Map<string, Worktree[]> } {
+  const all = new Map<string, Worktree[]>()
+  const nested = mayNest ? new Map<string, Worktree[]>() : all
   if (!hasAnyLineageSource(worktrees, worktreeMap, lineageById, lineageParentIdentities)) {
-    return new Map<string, Worktree[]>()
+    return { nested, all }
   }
   const rowsByIdentity = getSidebarLineageRowsByIdentityReadonly(
     worktrees,
@@ -101,9 +116,8 @@ export function getSidebarLineageChildren(
     rowsByIdentity,
     lineageParentIdentities
   )
-  const childrenByParentIdentity = new Map<string, Worktree[]>()
   if (parentByIdentity.size === 0) {
-    return childrenByParentIdentity
+    return { nested, all }
   }
   const allowedRepoIds = filterRepoIds.length > 0 ? new Set(filterRepoIds) : null
   let folderIdentities: Set<string> | null = null
@@ -125,12 +139,11 @@ export function getSidebarLineageChildren(
       continue
     }
     const identity = getWorktreeHostIdentity(parent)
-    const children = childrenByParentIdentity.get(identity)
-    if (children) {
-      children.push(child)
-    } else {
-      childrenByParentIdentity.set(identity, [child])
+    addChild(all, identity, child)
+    // A group's folder workspace spans its projects, so it still nests any of theirs.
+    if (mayNest && (projectGroupIdFromRepoId(parent.repoId) || mayNest(child, parent))) {
+      addChild(nested, identity, child)
     }
   }
-  return childrenByParentIdentity
+  return { nested, all }
 }

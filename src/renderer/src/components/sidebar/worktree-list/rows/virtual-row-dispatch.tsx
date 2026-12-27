@@ -31,7 +31,8 @@ import type { LineageToggleHandler } from '../../workspace-card/identity/worktre
 import {
   renderImportedWorktreesVirtualRow,
   renderNewExternalWorktreesInboxVirtualRow,
-  renderPendingCreationVirtualRow
+  renderPendingCreationVirtualRow,
+  renderProjectChatsVirtualRow
 } from './notice-rows'
 import { renderWorktreeItemRow, type WorktreeItemRowContext } from './item-row'
 import { LineageGuides } from './lineage-guides'
@@ -41,6 +42,13 @@ import { getCollapsibleSectionHeaderKeys } from './header-event-guards'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 import type { WorktreeRowDragState } from '../drag/row-state'
 import type { Translate } from '@/i18n/use-translate'
+import {
+  getTreeFamilyShift,
+  getTreeRowFrame,
+  getTreeRowLane,
+  type ProjectFramePiece
+} from './project-frame'
+import { getItemPreviewOffset, renderWorkspaceRowFrames } from './project-frame-layer'
 
 export type WorktreeVirtualRowContext = {
   dragUnitsByRow: ReadonlyMap<number, { identity: string }>
@@ -49,6 +57,8 @@ export type WorktreeVirtualRowContext = {
   newCardStyleV2: boolean
   activeFamilyRoots: ReadonlySet<number>
   renderRows: RenderRow[]
+  /** Project tree only: each row's piece of its open project's frame. */
+  projectFrames?: ReadonlyMap<number, ProjectFramePiece>
   firstHeaderIndex: number
   activeStickyRef: React.MutableRefObject<ActiveStickyIndexes>
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
@@ -135,6 +145,7 @@ export function renderWorktreeVirtualRow(
   if (row.type === 'host-header') {
     return renderHostHeaderVirtualRow(ctx, row, vItem)
   }
+  const projectFrame = ctx.projectFrames?.get(vItem.index)
 
   if (row.type === 'header') {
     return renderWorktreeSectionHeaderRow(
@@ -151,7 +162,8 @@ export function renderWorktreeVirtualRow(
           firstHeaderIndex: ctx.firstHeaderIndex
         }),
         collapsibleHeaderKeys: getCollapsibleSectionHeaderKeys(ctx.renderRows),
-        measureVirtualRowElement: ctx.measureVirtualRowElement
+        measureVirtualRowElement: ctx.measureVirtualRowElement,
+        projectFrame
       },
       t
     )
@@ -164,7 +176,8 @@ export function renderWorktreeVirtualRow(
       measureVirtualRowElement: ctx.measureVirtualRowElement,
       actionStateByProjectId: ctx.importedWorktreeCardActionState,
       onShow: ctx.onShowImportedWorktrees,
-      onKeepHidden: ctx.onKeepImportedWorktreesHidden
+      onKeepHidden: ctx.onKeepImportedWorktreesHidden,
+      projectFrame
     })
   }
 
@@ -175,7 +188,8 @@ export function renderWorktreeVirtualRow(
       measureVirtualRowElement: ctx.measureVirtualRowElement,
       actionState: ctx.newExternalWorktreeInboxActionState.get(getRepoHostIdentity(row.repo)),
       onReview: ctx.onOpenWorktreeVisibility,
-      onSuppress: ctx.onOpenSuppressExternalWorktreeInbox
+      onSuppress: ctx.onOpenSuppressExternalWorktreeInbox,
+      projectFrame
     })
   }
 
@@ -183,7 +197,19 @@ export function renderWorktreeVirtualRow(
     return renderPendingCreationVirtualRow({
       row,
       vItem,
-      measureVirtualRowElement: ctx.measureVirtualRowElement
+      measureVirtualRowElement: ctx.measureVirtualRowElement,
+      projectFrame
+    })
+  }
+
+  if (row.type === 'project-chats') {
+    return renderProjectChatsVirtualRow({
+      row,
+      vItem,
+      measureVirtualRowElement: ctx.measureVirtualRowElement,
+      onCreateForRepo: ctx.header.projectActions.onCreateForRepo,
+      onCreateFolderWorkspace: ctx.header.onCreateFolderWorkspace,
+      projectFrame
     })
   }
 
@@ -191,11 +217,15 @@ export function renderWorktreeVirtualRow(
     return renderProjectWindowMarkerVirtualRow({
       row,
       vItem,
-      measureVirtualRowElement: ctx.measureVirtualRowElement
+      measureVirtualRowElement: ctx.measureVirtualRowElement,
+      projectFrame
     })
   }
 
   const frame = ctx.projection.frames[vItem.index]
+  const lane = getTreeRowLane(projectFrame)
+  const shift = getTreeFamilyShift(lane, ctx.projection.frames[frame.root])
+  const rowFrame = lane ? getTreeRowFrame(frame, lane, shift) : frame
   const folder = row.type === 'folder-workspace'
   const itemWorkspaceStatus =
     !folder && ctx.groupBy === 'workspace-status'
@@ -205,12 +235,7 @@ export function renderWorktreeVirtualRow(
   const sourceHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => vItem.index >= start && vItem.index <= end
   )
-  const itemPreviewOffset =
-    (itemKey
-      ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
-          ctx.dragUnitsByRow.get(vItem.index)?.identity ?? itemKey
-        )
-      : 0) ?? 0
+  const itemPreviewOffset = getItemPreviewOffset(ctx, vItem.index, itemKey)
   const activeFamily = ctx.activeFamilyRoots.has(frame.root)
   const familyHidden = ctx.hiddenDragRanges.some(
     ({ start, end }) => frame.root >= start && frame.root <= end
@@ -251,28 +276,31 @@ export function renderWorktreeVirtualRow(
       <div
         className="relative"
         data-worktree-lineage-row={frame.guides ? '' : undefined}
+        data-worktree-lineage-compact={ctx.header.projectTree ? '' : undefined}
         style={{ paddingTop: frame.before, paddingBottom: frame.closing + frame.after }}
       >
         {frame.guides && (
-          <LineageGuides
-            guides={frame.guides}
-            before={frame.before}
-            height={vItem.size}
-            hidden={sourceHidden || familyHidden}
-          />
+          <div className="absolute inset-y-0 right-0" style={{ left: shift }}>
+            <LineageGuides
+              guides={frame.guides}
+              before={frame.before}
+              height={vItem.size}
+              hidden={sourceHidden || familyHidden}
+            />
+          </div>
         )}
         <div className={cn('relative', sourceHidden && 'pointer-events-none opacity-0')}>
           {folder
             ? renderFolderWorkspaceOption({
                 ctx: ctx.folderWorkspace,
                 row,
-                frame,
+                frame: rowFrame,
                 lineage: { onToggle: folderLineageToggle(ctx, row), childIsActive: activeFamily }
               })
             : renderWorktreeItemRow(
                 ctx.item,
                 row,
-                frame,
+                rowFrame,
                 activeFamily && frame.root === vItem.index
               )}
         </div>
@@ -313,6 +341,7 @@ export function renderActiveFamilyBackdrops(
     if (!first || !last) {
       continue
     }
+    const lane = getTreeRowLane(ctx.projectFrames?.get(root))
     const isClosed = rootFrame.end === root
     const includesTop = first.index === root
     const includesBottom = last.index === rootFrame.end
@@ -321,12 +350,7 @@ export function renderActiveFamilyBackdrops(
     const height = Math.max(0, last.end - top - (includesBottom ? lastFrame.after : 0))
     const familyHidden = ctx.hiddenDragRanges.some(({ start, end }) => root >= start && root <= end)
     const rootKey = rootRow.type === 'item' ? getWorktreeHostIdentity(rootRow.worktree) : null
-    const rootPreviewOffset =
-      (rootKey
-        ? ctx.worktreeDragState.previewOffsetsByWorktreeId.get(
-            ctx.dragUnitsByRow.get(root)?.identity ?? rootKey
-          )
-        : 0) ?? 0
+    const rootPreviewOffset = getItemPreviewOffset(ctx, root, rootKey)
     const familyVariant =
       isWorkspaceItemRow(rootRow) &&
       isActiveSidebarWorkspace(
@@ -356,8 +380,8 @@ export function renderActiveFamilyBackdrops(
             'transition-transform duration-150 ease-out will-change-transform'
         )}
         style={{
-          left: rootFrame.left + 4,
-          right: rootFrame.right,
+          left: rootFrame.left + 4 + getTreeFamilyShift(lane, rootFrame),
+          right: lane?.right ?? rootFrame.right,
           height,
           transform: getWorktreeVirtualRowTransform(top, rootPreviewOffset)
         }}
@@ -374,6 +398,7 @@ export function renderWorktreeVirtualRows(
 ): React.JSX.Element {
   return (
     <>
+      {renderWorkspaceRowFrames(ctx, virtualItems)}
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]

@@ -78,5 +78,6 @@ export type SectionRowsArgs = {
   visibleWorkspaceHostIds: readonly ExecutionHostId[] | null
   workspaceHostScope: AppState['workspaceHostScope']
   ignoreHiddenProjects?: boolean
+  nestAcrossProjects?: boolean
   activityOnlyWorktrees?: readonly Worktree[]
 }
