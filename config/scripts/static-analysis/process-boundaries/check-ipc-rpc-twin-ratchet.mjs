@@ -53,7 +53,7 @@ export function main(root = process.cwd()) {
     return 0
   }
   const added = now.filter((twin) => !before.includes(twin))
-  console.error(`::error::${growth} more IPC channel(s) now exist as an RPC method too: ${added.join(', ')}
+  console.error(`::error::${growth} more IPC channel(s) share a name with an RPC method than before. New in this change: ${added.join(', ')}.
 Keep only the RPC method and call it from the window with callRuntimeRpc.
 docs/ARCHITECTURE.md has the steps, under "Moving an IPC copy onto its RPC method".
 If the two must do different things, give the new one a name that says what is different.`)
