@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { browserPageAttachFailureReason } from '../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { browserPageAttachFailureReason } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import {
   holdWebviewFirstLoadForExtensionsIfLoaded,
   observeBrowserExtensionGuestIfLoaded
