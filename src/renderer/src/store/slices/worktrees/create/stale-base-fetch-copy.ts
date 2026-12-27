@@ -66,13 +66,13 @@ export function staleBaseFailedCopy(stale: StaleWorktreeBase): StaleBaseCardCopy
           'Choose another base branch next time.'
         )
       }
-    // `default`: a newer host may name a cause this app does not know.
     case 'other':
-    default:
-      return stale.reason
-        ? { title, impact, gitOutput: stale.reason }
-        : { title, impact, nextStep: checkBoth }
+      break
   }
+  // Also reached when a newer host names a cause this app does not know.
+  return stale.reason
+    ? { title, impact, gitOutput: stale.reason }
+    : { title, impact, nextStep: checkBoth }
 }
 
 export function staleBaseUpdatedCopy(base: string): StaleBaseCardCopy {
