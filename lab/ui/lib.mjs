@@ -223,8 +223,14 @@ export async function start() {
     APP,
     [
       '--ozone-platform=x11',
-      '--disable-gpu',
-      '--disable-gpu-compositing',
+      ...(process.env.FRAMES === 'on'
+        ? [
+            '--use-gl=angle',
+            '--use-angle=swiftshader',
+            '--enable-unsafe-swiftshader',
+            '--ignore-gpu-blocklist'
+          ]
+        : ['--disable-gpu', '--disable-gpu-compositing']),
       '--disable-dev-shm-usage',
       '--in-process-gpu',
       '--remote-debugging-port=0',

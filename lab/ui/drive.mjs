@@ -719,6 +719,25 @@ if (MODE.endsWith('-drop')) {
   await quit()
   process.exit(0)
 }
+if (process.env.FRAMES) {
+  const { floodFrames } = await import('./frames.mjs')
+  await row(G)
+  await api('window.api.settings.set(arg)', { terminalGpuAcceleration: process.env.FRAMES })
+  await sleep(1000)
+  await ui.newTerminal()
+  await step('flood frames: what the user really sees', async (n) => {
+    n.arm = process.env.ARM
+    n.host = brief(hostState('h1'))
+    await floodFrames(
+      p(),
+      n,
+      ui,
+      (f) => hx('h1', `test -e /tmp/${f} && echo yes || echo no`) === 'yes'
+    )
+  })
+  await quit()
+  process.exit(0)
+}
 if (MODE.endsWith('-ab')) {
   await row(G)
   await ui.newTerminal()

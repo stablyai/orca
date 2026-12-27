@@ -1,0 +1,72 @@
+# SCRATCH, never merged: which blank frames of the flood test reach the user, see lab/frames-rule.txt
+name: scratch flood frames
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/frames.json]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { gpu: '${{ steps.m.outputs.gpu }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "gpu=$(jq -c .gpu lab/frames.json)"  >> "$GITHUB_OUTPUT"
+  frames:
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: { gpu: '${{ fromJSON(needs.plan.outputs.gpu) }}' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env: { GH_TOKEN: '${{ github.token }}', MODE: node-ab, PART: '1', FRAMES: '${{ matrix.gpu }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Get both builds
+        run: |
+          set -euo pipefail
+          VERSION=$(jq -r .version lab/sides.json); echo "VERSION=$VERSION" >> "$GITHUB_ENV"; R="$GITHUB_REPOSITORY"
+          mkdir -p "$HOME"/{old,new,rel-old,rel-new,out}
+          gh run download "$(jq -r .app.base lab/paired.json)" -R "$R" -n app-base -D "$HOME/old"
+          gh run download "$(jq -r .app.patched lab/paired.json)" -R "$R" -n app-patched -D "$HOME/new"
+          if [[ "$MODE" == bun* ]]; then
+            gh run download "$(jq -r .server.base lab/paired.json)" -R "$R" -n bun-server-base -D "$HOME/rel-old"
+            gh run download "$(jq -r .server.patched lab/paired.json)" -R "$R" -n bun-server-patched -D "$HOME/rel-new"
+          fi
+      - name: Prepare the runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb openbox python3-pil python3-numpy "$HOME"/old/*.deb > "$HOME/out/apt.log" 2>&1
+          dpkg -L orca-ide | grep -E 'orca-ide$|apparmor' | tee "$HOME/out/pkg.txt"
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p "$HOME/lab/run"; chmod 700 "$HOME/lab/run"; ssh-keygen -q -t ed25519 -N '' -f "$HOME/lab/key"
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
+      - name: Take turns
+        run: |
+          set -euo pipefail
+          mkdir "$HOME/newapp"; dpkg-deb -x "$HOME"/new/*.deb "$HOME/newapp"
+          old=/opt/Orca; new="$HOME/newapp/opt/Orca"; test -x "$old/orca-ide"; test -x "$new/orca-ide"
+          # The builds must really differ, in the app and in the Node server it installs.
+          { for d in "$old" "$new"; do echo "$d app $(grep -rl coveredThroughSeq "$d/resources/app.asar.unpacked/out/renderer" | wc -l) server $(cat "$d"/resources/orcad-template/*.js "$d"/resources/orcad-template/targets/linux-x64-glibc/*.js 2>/dev/null | grep -o 'ackPendingOutputOverflowed *= *\(true\|!0\)' | wc -l)"; done; sha256sum "$HOME"/rel-*/* 2>/dev/null || true; } | tee "$HOME/out/builds.txt"
+          cd lab/ui
+          order="old new new old"; [ $((PART % 2)) = 0 ] && order="new old old new"; i=0
+          for arm in $order; do
+            i=$((i+1)); L="$HOME/lab-$i"; mkdir -p "$L/run" "$HOME/out/$i-$arm"; chmod 700 "$L/run"; cp "$HOME"/lab/key* "$L/"
+            [ $arm = old ] && app=$old || app=$new
+            PW_TEST_SCREENSHOT_NO_FONTS_READY=1 DISPLAY=:99 ARM=$arm LABHOME="$L" OUT="$HOME/out/$i-$arm" REL="$HOME/rel-$arm" APPBIN="$app/orca-ide" timeout 1500 node drive.mjs || echo "session $i $arm ended with $?"
+            python3 frames.py "$HOME/out/$i-$arm" || echo "no pixels for $i $arm"
+            pkill -f orca-ide || true; sleep 3; rm -rf "$L"
+          done
+          test "$(cat "$HOME"/out/*/results.json | grep -c 'flood frames')" = 4; test "$(ls "$HOME"/out/*/pixels.json | wc -l)" = 4
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'frames-${{ matrix.gpu }}', path: ~/out, retention-days: 14 }

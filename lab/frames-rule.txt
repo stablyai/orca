@@ -1,0 +1,13 @@
+QUESTION: does the user see the blank frames that the flood test counts? Written before any frame was looked at.
+The test counts an animation frame as blank when xterm's own rows hold no text. While the app paints a picture it hides
+that layer (opacity 0) behind a copy of the last screen, so a counted blank need not be on screen.
+
+Per arm (old = main without the PRs, new = with both), Node server, 30 floods a session, sessions old new new old,
+once with the DOM renderer and once with the WebGL renderer (the default for users):
+  layer  animation frames whose hidden or shown xterm rows are blank (the count used so far, DOM renderer only)
+  shown  of those, frames where the user's layer is blank: rows shown, or the copy missing or itself without text
+  pixels frames that the browser really presented (screencast), cropped to the terminal, with almost no text pixels
+Control: twice per session the screen is hidden on purpose without a copy for 300 ms. pixels must catch both, else the
+session proves nothing.
+Read out: shown and pixels at 0 with layer above 0 means that the counted blanks never reach the user, and the counter
+was wrong. Any pixels frame that is blank outside the control is a real blank and is looked at one by one.
