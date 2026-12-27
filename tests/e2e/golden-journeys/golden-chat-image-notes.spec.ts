@@ -129,7 +129,10 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await pastePicture(page)
   await chat.getByRole('button', { name: /View image/ }).click(SLOW)
 
-  const { viewer, picture, newNote, button, row, pin } = notesViewer(page)
+  const { viewer, picture, newNote, button, row: listed, pin } = notesViewer(page)
+  // A saved note's number on the picture, which says its words.
+  const row = (number: number, text: string): Locator =>
+    picture.getByRole('button', { name: `Note ${number}: ${text}`, exact: true })
   await button('Annotate').click(SLOW)
   await pin(0.2, 0.2)
   await page.keyboard.type('First')
@@ -138,11 +141,10 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   // A new spot.
   await pin(0.2, 0.6)
   await page.keyboard.type('Second')
-  await button('Show notes (1)').click()
   await expect(row(1, 'First')).toBeVisible()
 
   // Another note's pin.
-  await picture.getByRole('button', { name: 'Note 1: First', exact: true }).click()
+  await row(1, 'First').click()
   await expect(row(2, 'Second')).toBeVisible()
   await expect(viewer.getByRole('textbox', { name: 'Note 1' })).toHaveValue('First')
   await page.keyboard.type(' changed')
@@ -164,8 +166,6 @@ test('@golden half-typed image notes survive every way out of a note and reach t
 
   // A saved note's trash, and Undo brings it back with the words just typed.
   await row(2, 'Second').click()
-  // Clicked again while open, its row goes back to the words.
-  await row(2, 'Second').click()
   await page.keyboard.type(' edited')
   const second = viewer.getByRole('group', { name: 'Note 2', exact: true })
   await second.getByRole('button', { name: 'Remove note 2', exact: true }).click()
@@ -186,28 +186,34 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Discard note 4').click()
   await expect(newNote).toBeHidden()
   await expect(row(4, 'Fourth')).toBeHidden()
-  await button('Hide notes').click()
   await button('Undo').click()
-  await button('Show notes (4)').click()
   await expect(row(4, 'Fourth')).toBeVisible()
 
-  // Clear asks about unsaved words; Esc closes only the question.
+  // Pointed at, a number shows its words beside it, until the pointer leaves.
+  await row(1, 'First changed').hover()
+  await expect(viewer.getByText('First changed', { exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(row(1, 'First changed')).toHaveClass(/ring-media-note-selected/)
+  await button('Done').hover()
+  await expect(viewer.getByText('First changed', { exact: true })).toBeHidden()
+  await expect(row(1, 'First changed')).not.toHaveClass(/ring-media-note-selected/)
+
+  // The list opens from the toolbar, and gives way to the note picked in it.
+  await button('Show notes (4)').click()
+  await listed(4, 'Fourth').click()
+  await expect(listed(4, 'Fourth')).toBeHidden()
+  await expect(viewer.getByRole('textbox', { name: 'Note 4' })).toBeFocused()
+  await page.keyboard.press('Enter')
+
+  // Opening the list keeps the words being typed, and Undo brings back what Clear removes.
   await pin(0.4, 0.4)
   await page.keyboard.type('Fifth')
+  await button('Show notes (4)').click()
+  await expect(listed(5, 'Fifth')).toBeVisible()
   await button('Clear').click()
-  const question = viewer.getByRole('alertdialog')
-  await expect(question).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(question).toBeHidden()
-  await expect(newNote).toHaveValue('Fifth')
-
-  // Answered with Add note, Undo brings back every note.
-  await button('Clear').click()
-  await question.getByRole('button', { name: 'Add note', exact: true }).click()
   await expect(row(1, 'First changed')).toBeHidden()
   await button('Undo').click()
-  await expect(row(1, 'First changed')).toBeVisible()
-  await expect(row(5, 'Fifth')).toBeVisible()
+  await expect(listed(1, 'First changed')).toBeVisible()
+  await expect(listed(5, 'Fifth')).toBeVisible()
 
   // Done puts every note in the message, the open one too.
   await pin(0.6, 0.4)
@@ -237,6 +243,7 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Annotate').click(SLOW)
   // Narrow, with a tall picture, the message's buttons are fully in view.
   await page.setViewportSize({ width: 480, height: 800 })
+  await expect(viewer.getByText('Done', { exact: true })).toBeVisible()
   await pin(0.2, 0.2)
   await page.keyboard.type('Seventh')
   await button('Done').click()
@@ -266,6 +273,14 @@ test('@golden half-typed image notes survive every way out of a note and reach t
   await button('Annotate').click(SLOW)
   await pin(0.2, 0.2)
   await page.keyboard.type('Eighth')
+  await page.keyboard.press('Enter')
+
+  // Beside a tall picture, the box never lies over the list: the list gives way to it.
+  await button('Show notes (1)').click()
+  await listed(7, 'Eighth').click()
+  await expect(listed(7, 'Eighth')).toBeHidden()
+  const seventh = viewer.getByRole('group', { name: 'Note 7', exact: true })
+  await expect(seventh).toBeInViewport({ ratio: 1 })
   await button('Done').click()
   await expect(discard).toBeVisible(SLOW)
   await allowImageSaves(electronApp)
@@ -317,6 +332,7 @@ test('@golden half-typed video notes survive seek and play', async ({
   await page.keyboard.type('Before play')
   await button('Play').click()
   await expect(button('Pause')).toBeVisible()
+  await button('Show notes (2)').click()
   await expect(row(2, 'Before play')).toBeVisible()
   await expect(newNote).toBeHidden()
 })
