@@ -10,10 +10,27 @@ import {
 import {
   localGitOptionsForTarget,
   requireLocalRuntimeGitRoute,
-  type RuntimeGitCommandHost
+  type RuntimeGitCommandHost,
+  type RuntimeGitTarget
 } from './runtime-git-command-target'
 
 const WSL_UNSUPPORTED: JjWorkspaceState = { kind: 'unverified', reason: 'unsupported-host' }
+
+function runsInWsl(target: RuntimeGitTarget): boolean {
+  return Boolean(localGitOptionsForTarget(target).wslDistro) || isWslUncPath(target.worktree.path)
+}
+
+/** Same host, workspace, path and, when Orca recorded one, the same instance of that workspace. */
+function sameWorkspace(selected: RuntimeGitTarget, now: RuntimeGitTarget): boolean {
+  return (
+    now.executionHostId === selected.executionHostId &&
+    now.worktree.id === selected.worktree.id &&
+    now.worktree.path === selected.worktree.path &&
+    (selected.worktree.instanceId === undefined ||
+      now.worktree.instanceId === selected.worktree.instanceId) &&
+    !runsInWsl(now)
+  )
+}
 
 export class RuntimeJjCommands {
   constructor(private readonly host: RuntimeGitCommandHost) {}
@@ -22,17 +39,10 @@ export class RuntimeJjCommands {
   private async request(
     worktreeSelector: string,
     signal: AbortSignal | undefined
-  ): Promise<{ path: string; options: JjWorkspaceRequestOptions } | null> {
+  ): Promise<{ target: RuntimeGitTarget; options: JjWorkspaceRequestOptions } | null> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     requireLocalRuntimeGitRoute(target)
-    const { wslDistro } = localGitOptionsForTarget(target)
-    if (wslDistro || isWslUncPath(target.worktree.path)) {
-      return null
-    }
-    return {
-      path: target.worktree.path,
-      options: { gitExec: gitExecFileAsync, signal }
-    }
+    return runsInWsl(target) ? null : { target, options: { gitExec: gitExecFileAsync, signal } }
   }
 
   async getRuntimeJjWorkspaceState(
@@ -40,7 +50,9 @@ export class RuntimeJjCommands {
     signal?: AbortSignal
   ): Promise<JjWorkspaceState> {
     const request = await this.request(worktreeSelector, signal)
-    return request ? readJjWorkspaceState(request.path, request.options) : WSL_UNSUPPORTED
+    return request
+      ? readJjWorkspaceState(request.target.worktree.path, request.options)
+      : WSL_UNSUPPORTED
   }
 
   /** Writes to the jj repo; only for an explicit user refresh, and only if this host allows jj writes. */
@@ -55,8 +67,22 @@ export class RuntimeJjCommands {
       return { kind: 'writes-disabled' }
     }
     const request = await this.request(worktreeSelector, signal)
-    return request
-      ? refreshJjWorkspace(request.path, { ...request.options, mayWrite })
-      : WSL_UNSUPPORTED
+    if (!request) {
+      return WSL_UNSUPPORTED
+    }
+    const { target } = request
+    // A queued Refresh writes later; by then Orca must still have the workspace this caller picked.
+    const stillSelected = async (): Promise<boolean> => {
+      try {
+        return sameWorkspace(target, await this.host.resolveRuntimeGitTarget(worktreeSelector))
+      } catch {
+        return false
+      }
+    }
+    return refreshJjWorkspace(target.worktree.path, {
+      ...request.options,
+      mayWrite,
+      stillSelected
+    })
   }
 }

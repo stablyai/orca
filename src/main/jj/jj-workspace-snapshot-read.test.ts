@@ -355,6 +355,22 @@ describe.skipIf(!hasSupportedJj())('jj workspace reads with real jj', () => {
     expect(snapshots).toBe(1)
   })
 
+  it('writes nothing once Orca no longer has the workspace a caller selected', async () => {
+    writeFileSync(join(repo, 'unselected.txt'), 'unselected\n')
+    const operationsBefore = operationCount(repo)
+
+    await expect(
+      refreshJjWorkspace(repo, { ...refreshRequest, stillSelected: async () => false })
+    ).resolves.toEqual({ kind: 'target-changed' })
+    expect(operationCount(repo)).toBe(operationsBefore)
+
+    // Nothing is held after the refusal, so asking again for a selected workspace records the file.
+    await expect(
+      refreshJjWorkspace(repo, { ...refreshRequest, stillSelected: async () => true })
+    ).resolves.toMatchObject({ kind: 'jj', read: { status: 'ok' } })
+    expect(operationCount(repo)).toBeGreaterThan(operationsBefore)
+  })
+
   it('starts the next refresh only after a timed-out snapshot process has exited', async () => {
     let snapshots = 0
     let secondCalls = 0

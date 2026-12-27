@@ -32,4 +32,8 @@ export type JjWorkspaceState =
  * `experimentalJujutsu`, so it refused to write to the jj repo; that is not the same as a host too
  * old to know the method, which fails as an unknown method.
  */
-export type JjRefreshResult = JjWorkspaceState | { kind: 'writes-disabled' }
+export type JjRefreshResult =
+  | JjWorkspaceState
+  | { kind: 'writes-disabled' }
+  /** Orca no longer has the workspace the caller selected; nothing was written. Safe to ask again. */
+  | { kind: 'target-changed' }

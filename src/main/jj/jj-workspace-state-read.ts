@@ -28,6 +28,11 @@ export type JjRefreshOptions = JjWorkspaceRequestOptions & {
    * before jj records the files, so a host that turns jj writes off stops a queued Refresh.
    */
   mayWrite: () => boolean
+  /**
+   * Whether Orca still has the workspace this caller selected, checked just before jj records the
+   * files. False ends the shared Refresh with `target-changed`; asking again starts a new one.
+   */
+  stillSelected?: () => Promise<boolean>
 }
 
 function requestBudget(): AbortSignal {
@@ -122,6 +127,8 @@ type QueuedRefresh = {
   callers: (AbortSignal | null)[]
   /** Each caller's write check; the shared write happens only if every one still allows it. */
   mayWrite: (() => boolean)[]
+  /** Each caller's check that Orca still has the workspace it selected. */
+  stillSelected: (() => Promise<boolean>)[]
   /** One deadline for the shared work, counted from when it was queued. */
   budget: AbortSignal
   work: Promise<JjRefreshResult>
@@ -164,6 +171,16 @@ async function runRefresh(
     return unverifiedState(classification)
   }
   const { workspaceName } = classification
+  const selected = await waitForPromiseWithSignal(
+    Promise.all(queued.stillSelected.map((stillSelected) => stillSelected())),
+    signal
+  )
+  if (abandoned()) {
+    throw createAbortError()
+  }
+  if (!selected.every(Boolean)) {
+    return { kind: 'target-changed' }
+  }
   // Asked again at the last moment: the host may have turned jj writes off while this waited.
   if (!queued.mayWrite.every((mayWrite) => mayWrite())) {
     return { kind: 'writes-disabled' }
@@ -219,6 +236,7 @@ export function refreshJjWorkspace(
     const created: QueuedRefresh = {
       callers: [],
       mayWrite: [],
+      stillSelected: [],
       budget: requestBudget(),
       work: Promise.resolve({ kind: 'not-jj' }),
       childExited: Promise.resolve()
@@ -243,5 +261,8 @@ export function refreshJjWorkspace(
   }
   queued.callers.push(options.signal ?? null)
   queued.mayWrite.push(options.mayWrite)
+  if (options.stillSelected) {
+    queued.stillSelected.push(options.stillSelected)
+  }
   return settleWithin(queued.work, queued.budget, options.signal)
 }
