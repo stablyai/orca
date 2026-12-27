@@ -185,11 +185,14 @@ export function botGroupCompletedReply(
 export function botGroupContext(
   posts: readonly BotGroupMessage[],
   completed: ReadonlyMap<string, string>,
-  member: Pick<BotGroupMember, 'botId' | 'sessionId'> | { remoteKey: string },
+  member:
+    | Pick<BotGroupMember, 'botId' | 'sessionId'>
+    | { remoteKey: string; maskLocalReferences: (text: string) => string },
   {
     neverReached,
-    briefHistory
-  }: { neverReached?: ReadonlySet<string>; briefHistory?: boolean } = {}
+    briefHistory,
+    forHandoff
+  }: { neverReached?: ReadonlySet<string>; briefHistory?: boolean; forHandoff?: boolean } = {}
 ): string {
   const local = 'sessionId' in member ? member : null
   const remoteKey = 'remoteKey' in member ? member.remoteKey : null
@@ -225,7 +228,46 @@ export function botGroupContext(
     }),
     ...remoteAnswerLines(message, remoteKey)
   ])
+  const latest = lines.at(-1)
+  // A hand-off gets its own excerpt around the name, which may be far from the end.
+  if (briefHistory && latest && !forHandoff) {
+    const excerpt = briefHistoryExcerpt(
+      latest,
+      'remoteKey' in member ? member.maskLocalReferences : undefined
+    )
+    if (excerpt) {
+      lines[lines.length - 1] = excerpt
+    }
+  }
   return fitBotGroupContext(lines, 0, briefHistory)
+}
+
+/** Keep the end of a report that would otherwise displace the whole unread history. */
+function briefHistoryExcerpt(
+  latest: { author: BotGroupMessage['author']; text: string; images?: readonly unknown[] },
+  mask?: (text: string) => string
+) {
+  const limit = botGroupContextLimit(true)
+  const fits = (line: { text: string }) =>
+    line.text.length <= limit && JSON.stringify([line]).length <= limit
+  if (fits(latest)) {
+    return
+  }
+  // Cutting through a local path first could leave a suffix the remote mask no longer recognizes.
+  const text = mask ? mask(latest.text) : latest.text
+  const line = { author: latest.author, text, omittedImages: latest.images?.length }
+  if (fits(line)) {
+    return line
+  }
+  // Leave room for shorter preceding messages. Escaped text can cost more than one unit per character.
+  for (let size = Math.floor(limit / 2); size > 0; size = Math.floor(size / 2)) {
+    const excerpt = { ...line, text: sliceTailAtCodeUnitLimit(text, size), truncated: 'start' }
+    if (fits(excerpt)) {
+      return excerpt
+    }
+  }
+  // If even the author won't fit, leave the omission to the normal fitter.
+  return undefined
 }
 
 const BRIEF_HISTORY_LINES = 8

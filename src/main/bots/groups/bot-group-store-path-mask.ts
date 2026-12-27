@@ -6,6 +6,7 @@ import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../../shared/agent-sessio
 
 const STORE_ENTRY = new RegExp(`${AGENT_SESSION_ATTACHMENTS_DIR_NAME}[\\\\/]+[0-9a-f-]{36}`, 'gi')
 const PATH_END = /[\s"]/
+const QUOTED_PATH_END = /["\r\n]/
 const ROOT_BOUNDARY = /[\s"'([]/
 const SLASH = /[\\/]/
 
@@ -23,6 +24,16 @@ export function maskStorePaths(words: string, mask: string): string {
     let end = entry.index + entry[0].length
     while (end < words.length && !PATH_END.test(words[end])) {
       end++
+    }
+    // A quoted filename may contain spaces. An unmatched quote must not swallow the rest of the line.
+    if (words[start - 1] === '"') {
+      let close = end
+      while (close < words.length && !QUOTED_PATH_END.test(words[close])) {
+        close++
+      }
+      if (words[close] === '"') {
+        end = close
+      }
     }
     masked += words.slice(last, start) + mask
     last = end

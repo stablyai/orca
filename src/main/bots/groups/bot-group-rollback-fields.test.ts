@@ -138,22 +138,38 @@ describe('a rollback to a build that predates these fields', () => {
   })
 })
 
-it('keeps remote history valid JSON when masking a quoted attachment path', () => {
+it('masks quoted paths before excerpting the newest remote history entry', () => {
   const { group, posted } = room()
-  const path =
-    '/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab/a.png'
+  const store = '/Users/A B/.orca/agent-session-attachments/0b5c6f0e-8e8e-4f0e-9a9a-0123456789ab'
+  const windows = `C:${store.replaceAll('/', '\\')}`
+  // Cutting the text first would leave part of the path without its identifying store prefix.
+  const report = `${'progress '.repeat(700)}See @"${store}/${'private/'.repeat(600)}budget confidential Q4.png" for results`
   const request = remoteAsksFor(
     { ...group, briefHistory: true },
     [botGroupRemoteKey(ATLAS)],
-    [{ ...posted, sequence: 1, text: `See "${path}" for details`, remoteAsks: [] }],
+    [
+      {
+        ...posted,
+        sequence: 1,
+        text: `See "${windows}\\budget confidential Q4.png" for details`,
+        remoteAsks: []
+      },
+      { ...posted, id: 'post-2', sequence: 2, text: report, remoteAsks: [] }
+    ],
     new Map(),
-    { id: 'post-2', text: '@Atlas status?' },
+    { id: 'post-3', text: '@Atlas status?' },
     group.name
   )!
   const body = request.bodies.get(request.asks[0].requestId)!
   const history = body.split('<quoted_room_history>\n')[1].split('\n</quoted_room_history>')[0]
+  expect(history).not.toContain('private/')
   expect(JSON.parse(history)).toEqual([
-    { author: { kind: 'owner' }, text: 'See "[image]" for details' }
+    { author: { kind: 'owner' }, text: 'See "[image]" for details' },
+    {
+      author: { kind: 'owner' },
+      truncated: 'start',
+      text: expect.stringContaining('See @"[image]" for results')
+    }
   ])
 })
 

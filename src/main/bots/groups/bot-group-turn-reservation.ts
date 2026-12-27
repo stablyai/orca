@@ -20,13 +20,14 @@ export async function reserveGroupTurns(
   botIds: readonly string[],
   /** A turn's own operation id, such as an automation run's derived message id. */
   operationIdOf: (botId: string) => string | undefined = () => undefined,
-  isCurrent: () => boolean = () => true
+  handoff?: { isCurrent: () => boolean }
 ): Promise<{
   turns: BotGroupTurn[]
   contexts: Map<string, string>
   history: BotGroupMessage[]
   completed: Awaited<ReturnType<typeof completedGroupReplies>>
 }> {
+  const isCurrent = handoff?.isCurrent ?? (() => true)
   const page = groups.store.roomMessages(group.id, threadId, 40)
   const neverReached = new Set<string>()
   const completed = await completedGroupReplies(
@@ -53,7 +54,8 @@ export async function reserveGroupTurns(
       operationId,
       botGroupContext(history, completed, member, {
         neverReached,
-        briefHistory: group.briefHistory
+        briefHistory: group.briefHistory,
+        forHandoff: handoff !== undefined
       })
     )
     const { name: botName, avatar, avatarColor, avatarOutfit, agent } = bot

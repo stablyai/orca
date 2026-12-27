@@ -65,7 +65,7 @@ function remoteQuestionBody(
   const quoted = botGroupContext(
     remoteVisibleHistory(history, member).map(({ images: _images, ...message }) => message),
     completed,
-    { remoteKey: botGroupRemoteKey(member) },
+    { remoteKey: botGroupRemoteKey(member), maskLocalReferences },
     { briefHistory }
   )
   // Mask only retained values. A path in escaped quotes can swallow the closing quote's backslash.
