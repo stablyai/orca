@@ -40,6 +40,10 @@ import { ActivityInboxEmpty } from './ActivityInboxEmpty'
 import { ActivityInboxHeaderCount } from './ActivityInboxHeaderCount'
 import { ActivityInboxMarkAllRead } from './ActivityInboxMarkAllRead'
 import { ActivityInboxToolbar } from './ActivityInboxToolbar'
+import { ActivityInboxSourceChips } from './ActivityInboxSourceChips'
+import { ActivityInboxSourceMenu } from './ActivityInboxSourceMenu'
+import { activityEntryOrigin } from './activity-source-filter'
+import { useActivitySourceFilter } from './use-activity-source-filter'
 import { filterActivityInboxEntries } from './activity-inbox-filters'
 import { ActivityInboxRowHandlersContext } from './ActivityInboxRowControls'
 import { useActivityInboxActions } from './use-activity-inbox-actions'
@@ -202,7 +206,7 @@ export default function ActivityInbox({
     setSearchQuery('')
     setUnreadsOnly(false)
   }, [setStatusFilter, setUnreadsOnly])
-  const shownEntries = useMemo(
+  const filteredEntries = useMemo(
     () =>
       filterActivityInboxEntries(orderedEntries, {
         unreadsOnly,
@@ -211,6 +215,12 @@ export default function ActivityInbox({
         searchQuery
       }),
     [orderedEntries, unreadsOnly, openedKey, statusFilter, searchQuery]
+  )
+  const sourceFilter = useActivitySourceFilter(filteredEntries, bots, agentEntryCache)
+  const applySources = sourceFilter.apply
+  const shownEntries = useMemo(
+    () => applySources(filteredEntries, activityEntryOrigin),
+    [applySources, filteredEntries]
   )
 
   // Crossing back to natural flow remounts the open reply and rereads it from the host.
@@ -229,14 +239,25 @@ export default function ActivityInbox({
   }, [selection, pickableEntries])
   const pickedKeys = useActivityInboxPickedKeys(selection)
 
-  const agentThreads = useMemo(() => agentEntries.map((entry) => entry.thread), [agentEntries])
+  // Mark all read leaves hidden sources alone.
+  const sourceAgentEntries = useMemo(
+    () => applySources(agentEntries, activityEntryOrigin),
+    [applySources, agentEntries]
+  )
+  const agentThreads = useMemo(
+    () => sourceAgentEntries.map((entry) => entry.thread),
+    [sourceAgentEntries]
+  )
   // To-dos are left alone: an agent blocked on you stays unread until you open it or answer it.
   const markAllReadThreads = useMemo(
     () => [
-      ...agentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
-      ...hiddenUnread
+      ...sourceAgentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
+      ...applySources(hiddenUnread, (thread) => ({
+        worktreeId: thread.worktree.id,
+        hostId: thread.worktree.hostId
+      }))
     ],
-    [agentEntries, hiddenUnread]
+    [sourceAgentEntries, hiddenUnread, applySources]
   )
   const threadActions = useActivityThreadActionBindings({
     visibleThreads: agentThreads,
@@ -246,11 +267,11 @@ export default function ActivityInbox({
   })
   const unreadItemRows = useMemo(
     () =>
-      entries.filter(
+      applySources(entries, activityEntryOrigin).filter(
         (entry): entry is ItemEntry =>
           entry.kind === 'item' && !entry.gone && !entry.todo && !entry.read
       ),
-    [entries]
+    [entries, applySources]
   )
   // To-dos (access requests, an older host's items) are left alone by Mark all read, so they never keep it enabled.
   const hasUnread = threadActions.hasUnreadThreads || unreadItemRows.length > 0
@@ -366,7 +387,8 @@ export default function ActivityInbox({
   const pickedEntries = pickableEntries.filter((entry) => pickedKeys.has(entry.key))
   const readCount = pickableEntries.filter((entry) => entry.kind !== 'access' && entry.read).length
   // With no rows at all, a saved filter is not what hides them: say caught up, not "no match".
-  const filtersApplied = statusFilter !== 'all' || searchQuery.trim().length > 0
+  const filtersApplied =
+    statusFilter !== 'all' || searchQuery.trim().length > 0 || sourceFilter.narrowed
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {headerActions}
@@ -379,7 +401,7 @@ export default function ActivityInbox({
       {sources.bots.map(({ bot }) => (
         <ActivityInboxBotItemsReader key={botRefKey(bot)} bot={bot} onItems={onItems} />
       ))}
-      {hasRows || statusFilter !== 'all' ? (
+      {hasRows || statusFilter !== 'all' || sourceFilter.hidden.size > 0 ? (
         <ActivityInboxToolbar
           pickedCount={pickedEntries.length}
           pickableCount={pickableEntries.length}
@@ -391,6 +413,14 @@ export default function ActivityInbox({
           onUnreadsOnlyChange={setUnreadsOnly}
           statusFilter={statusFilter}
           onStatusFilterChange={setStatusFilter}
+          sourceFilter={
+            <ActivityInboxSourceMenu
+              tree={sourceFilter.tree}
+              hidden={sourceFilter.hidden}
+              onShownChange={sourceFilter.setShown}
+              onShowAll={sourceFilter.showAll}
+            />
+          }
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           onPickAll={actions.pickAll}
@@ -398,6 +428,12 @@ export default function ActivityInbox({
           onBulk={bulk}
         />
       ) : null}
+      <ActivityInboxSourceChips
+        chips={sourceFilter.chips}
+        total={sourceFilter.chipTotal}
+        selected={sourceFilter.selected}
+        onSelect={sourceFilter.setSelected}
+      />
       <div
         ref={attachScrollElement}
         data-activity-inbox-scroll={readFilter}
@@ -432,7 +468,16 @@ export default function ActivityInbox({
           </ActivityInboxRowHandlersContext.Provider>
         ) : itemsPending ? null : (
           <ActivityInboxEmpty
-            onClearFilters={hasRows && filtersApplied ? clearFilters : undefined}
+            onClearFilters={
+              hasRows && filtersApplied
+                ? () => {
+                    clearFilters()
+                    if (sourceFilter.narrowed) {
+                      sourceFilter.showAll()
+                    }
+                  }
+                : undefined
+            }
             onShowRead={unreadsOnly && hasRows ? () => setUnreadsOnly(false) : undefined}
           />
         )}

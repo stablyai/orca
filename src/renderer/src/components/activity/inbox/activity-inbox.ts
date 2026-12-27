@@ -127,7 +127,9 @@ type AgentAttentionSource = Pick<
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
+  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
+  /** A workspace Activity leaves out lights nothing. */
+  isHiddenRow: ((worktreeId: string) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration =
@@ -136,9 +138,11 @@ export function hasActivityInboxAgentAttention(
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
+    const worktreeId = paneKey ? projection.rowWorktree(paneKey) : null
     if (
       paneKey &&
-      projection.rowWorktree(paneKey) &&
+      worktreeId &&
+      !isHiddenRow?.(worktreeId) &&
       !isChildWorkerEntry(source.agentStatusByPaneKey.get(paneKey)) &&
       runtimeOrchestration?.[paneKey] === undefined
     ) {
@@ -158,9 +162,10 @@ export function hasActivityInboxAgentAttention(
     const kind = paneAttention(entry, mutedAt, now)
     // The bot check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.
     if (
-      kind === 'ask' ||
-      kind === 'failed' ||
-      (kind === 'outcome' && !isBotRow?.(worktreeId, entry))
+      (kind === 'ask' ||
+        kind === 'failed' ||
+        (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&
+      !isHiddenRow?.(worktreeId)
     ) {
       return true
     }
@@ -204,8 +209,12 @@ export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] 
 }
 
 /** The counted bots' `botRefKey`s as one primitive, so a store selector can key on it. */
-export function readActivityInboxBotKeys(botsEnabled: boolean): string {
+export function readActivityInboxBotKeys(
+  botsEnabled: boolean,
+  isHidden: (bot: Bot) => boolean = () => false
+): string {
   return readActivityInboxBots(botsEnabled)
+    .filter(({ bot }) => !isHidden(bot))
     .map(({ bot }) => botRefKey(bot))
     .join('\u0001')
 }
@@ -250,8 +259,11 @@ export function botHasNewNeedingYou(bot: Bot): boolean {
 }
 
 /** Whether some bot's Needs you holds something new to you. */
-export function hasActivityInboxBotAttention(botsEnabled: boolean): boolean {
-  return botsEnabled && readBots().some(botHasNewNeedingYou)
+export function hasActivityInboxBotAttention(
+  botsEnabled: boolean,
+  isHidden: (bot: Bot) => boolean = () => false
+): boolean {
+  return botsEnabled && readBots().some((bot) => !isHidden(bot) && botHasNewNeedingYou(bot))
 }
 
 /**

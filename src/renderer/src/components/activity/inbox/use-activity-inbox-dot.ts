@@ -18,6 +18,7 @@ import {
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
+import { hiddenActivityWorkspaces, isHiddenBot } from './activity-source-hidden-rows'
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 const createAgentAttentionSelector = () =>
@@ -32,7 +33,8 @@ const createAgentAttentionSelector = () =>
       _rowOwnersRevision: number,
       ptyIdsByTabId: AppState['ptyIdsByTabId'],
       // Empty without bots. Only changes when the set of bot-owned workspaces changes.
-      botWorkspaceKey: string
+      botWorkspaceKey: string,
+      hiddenSources: readonly string[]
     ) =>
       hasActivityInboxAgentAttention(
         {
@@ -44,7 +46,8 @@ const createAgentAttentionSelector = () =>
           ptyIdsByTabId
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
-        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null
+        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
+        hiddenActivityWorkspaces(state, readBots(), hiddenSources)
       )
   )
 
@@ -79,18 +82,25 @@ export type ActivityInboxAttention = {
 export function readActivityInboxAttention(state: AppState): boolean {
   const enabled = selectBotsEnabled(state)
   const bots = enabled ? readBots() : []
+  const hidden = state.activityInboxHiddenSources
+  const hiddenBot = isHiddenBot(hidden)
   return (
     hasActivityInboxAgentAttention(
       state,
       getAgentStatusEpochNow(state.agentStatusEpoch),
-      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null
+      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
+      hiddenActivityWorkspaces(state, bots, hidden)
     ) ||
     (enabled &&
-      (hasActivityInboxBotAttention(enabled) ||
-        readRequests().some((request) => isLiveAccessRequest(request)) ||
+      (hasActivityInboxBotAttention(enabled, hiddenBot) ||
+        readRequests().some(
+          (request) =>
+            isLiveAccessRequest(request) &&
+            !hiddenBot({ hostId: request.hostId, id: request.botId })
+        ) ||
         createMarkedUnreadSelector()(
           state.botItemActivityMarks,
-          readActivityInboxBotKeys(enabled)
+          readActivityInboxBotKeys(enabled, hiddenBot)
         ) !== ''))
   )
 }
@@ -105,6 +115,8 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const botWorkspaceKey = useAppStoreWithHostStatuses((s, statuses) =>
     bots ? selectBotWorkspaceIdsKey(s, statuses, bots) : ''
   )
+  const hiddenSources = useAppStoreKey('activityInboxHiddenSources')
+  const hiddenBot = isHiddenBot(hiddenSources)
   const agents = useAppStore((state) =>
     selectAgentAttention(
       state,
@@ -114,24 +126,27 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
       state.runtimeAgentOrchestrationByPaneKey,
       state.agentStatusByPaneKey.projection.rowOwnersRevision(),
       state.ptyIdsByTabId,
-      botWorkspaceKey
+      botWorkspaceKey,
+      hiddenSources
     )
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.
   const botTasks = useSyncExternalStore(subscribeToBotsAndSeen, () =>
-    hasActivityInboxBotAttention(botsEnabled)
+    hasActivityInboxBotAttention(botsEnabled, hiddenBot)
   )
   // An item you re-marked unread is news again, though the bot's seen cursor has passed it; only for a bot
   // the inbox lists, as botTasks counts.
   const [selectMarkedUnread] = useState(createMarkedUnreadSelector)
   const countedBotKeys = useSyncExternalStore(subscribeToBotChanges, () =>
-    readActivityInboxBotKeys(botsEnabled)
+    readActivityInboxBotKeys(botsEnabled, hiddenBot)
   )
   const unreadMarkBotKeys = useAppStoreKey('botItemActivityMarks', (botItemActivityMarks) =>
     selectMarkedUnread(botItemActivityMarks, countedBotKeys)
   )
   // A request is a to-do: it lights the dot until it is decided or expires.
-  const access = useLiveAccessRequests().length > 0
+  const access = useLiveAccessRequests().some(
+    (request) => !hiddenBot({ hostId: request.hostId, id: request.botId })
+  )
   return {
     agents,
     bots: botsEnabled && (botTasks || unreadMarkBotKeys !== '' || access),

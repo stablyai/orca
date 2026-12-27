@@ -5,6 +5,7 @@ import {
   DEFAULT_AGENTS_READ_FILTER
 } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
 import { normalizeVisibleExecutionHostIds } from '../../../../../shared/execution-host/execution-host'
+import { normalizeActivityHiddenSources } from '../../../../../shared/agent-status/presentation/activity-hidden-sources'
 import { toggleCollapsedGroupSet } from './collapsed-group-toggle'
 import type { AppStoreSet } from '../../types'
 
@@ -80,6 +81,12 @@ export function createAgentsViewPreferenceActions(set: AppStoreSet): Partial<UIS
     setActivityInboxStatusFilter: (v) => {
       set({ activityInboxStatusFilter: v })
       window.api.ui.set({ activityInboxStatusFilter: v }).catch(console.error)
+    },
+    activityInboxHiddenSources: [],
+    setActivityInboxHiddenSources: (keys) => {
+      const activityInboxHiddenSources = normalizeActivityHiddenSources(keys)
+      set({ activityInboxHiddenSources })
+      window.api.ui.set({ activityInboxHiddenSources }).catch(console.error)
     }
   }
 }

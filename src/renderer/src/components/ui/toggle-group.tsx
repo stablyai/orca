@@ -13,6 +13,8 @@ type ToggleGroupVariantProps = Omit<VariantProps<typeof toggleVariants>, 'varian
     | 'segmented-card'
     | 'segmented-pill'
     | 'underline'
+    // One row of single-select filter chips; the caller scrolls it when it overflows.
+    | 'filter-pill'
 }
 
 const ToggleGroupContext = React.createContext<
@@ -57,6 +59,9 @@ function ToggleGroup({
         variant === 'segmented-pill' && 'shrink-0 bg-foreground/7 p-0.5',
         // A rail page's view row: flush tabs sharing the toolbar's bottom hairline.
         variant === 'underline' && 'h-full shrink-0 items-stretch gap-4.5 rounded-none',
+        // One joined strip of filter chips at its natural width.
+        variant === 'filter-pill' &&
+          'h-7 w-max flex-nowrap border border-sidebar-border bg-sidebar-accent/35 shadow-xs',
         className
       )}
       {...props}
@@ -87,7 +92,8 @@ function ToggleGroupItem({
           variant:
             selectedVariant === 'segmented-card' ||
             selectedVariant === 'segmented-pill' ||
-            selectedVariant === 'underline'
+            selectedVariant === 'underline' ||
+            selectedVariant === 'filter-pill'
               ? 'default'
               : selectedVariant,
           size: context.size || size
@@ -102,6 +108,9 @@ function ToggleGroupItem({
         selectedVariant === 'segmented-pill' &&
           'h-5 rounded-sm border-0 bg-transparent px-2 text-xs font-normal text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground data-[state=on]:bg-card data-[state=on]:text-card-foreground data-[state=on]:inset-ring-1 data-[state=on]:inset-ring-foreground/12',
         selectedVariant === 'underline' && RAIL_UNDERLINE_ITEM_CLASS,
+        // Filter chip: natural width, a hairline between neighbours but not beside the selected one.
+        selectedVariant === 'filter-pill' &&
+          'h-7 min-h-7 min-w-0 shrink-0 gap-1.5 border border-transparent bg-transparent px-2.5 text-2xs font-medium leading-none whitespace-nowrap text-foreground shadow-none [:not([data-state=on])+&:not([data-state=on])]:border-l-sidebar-border focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[state=on]:border-foreground/20 data-[state=on]:bg-foreground/10 data-[state=on]:text-foreground data-[state=on]:shadow-xs data-[state=on]:hover:bg-foreground/15 data-[state=on]:hover:text-foreground',
         className
       )}
       {...props}

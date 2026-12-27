@@ -36372,7 +36372,16 @@
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}",
     "rowCount_one": "{{count}} item",
-    "rowCount_other": "{{count}} items"
+    "rowCount_other": "{{count}} items",
+    "sources": {
+      "chips": "Projects",
+      "labelHiding": "Show projects and sessions, some hidden",
+      "label": "Show projects and sessions",
+      "show": "Show",
+      "none": "Nothing to filter yet.",
+      "showAll": "Show all",
+      "unknown": "No longer in Orca"
+    }
   },
   "orchestration": {
     "progressNote": {

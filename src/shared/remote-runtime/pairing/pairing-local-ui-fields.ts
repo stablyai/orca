@@ -47,6 +47,7 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'agentsGroupBy',
   'agentsCollapsedGroups',
   'activityInboxStatusFilter',
+  'activityInboxHiddenSources',
   'activityClearedAtByPaneKey',
   'manuallyUnreadTurnsByPaneKey',
   // Teammates' own marks stay on the host; the owner's devices have no use for them.

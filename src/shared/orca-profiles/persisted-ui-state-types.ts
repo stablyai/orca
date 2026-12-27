@@ -147,6 +147,8 @@ export type PersistedUIState = {
   agentsCollapsedGroups?: string[]
   /** Activity inbox status filter (rail on). Absent means 'all'. */
   activityInboxStatusFilter?: ActivityInboxStatusFilter
+  /** Projects and sessions Activity leaves out, as source keys. */
+  activityInboxHiddenSources?: string[]
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number

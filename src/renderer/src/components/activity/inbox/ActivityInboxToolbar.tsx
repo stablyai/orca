@@ -23,6 +23,7 @@ export function ActivityInboxToolbar({
   onUnreadsOnlyChange,
   statusFilter = 'all',
   onStatusFilterChange,
+  sourceFilter,
   searchQuery = '',
   onSearchQueryChange,
   onPickAll,
@@ -40,6 +41,8 @@ export function ActivityInboxToolbar({
   onUnreadsOnlyChange: (on: boolean) => void
   statusFilter?: ActivityInboxStatusFilter
   onStatusFilterChange?: (filter: ActivityInboxStatusFilter) => void
+  /** The Show menu, which keeps its own state. */
+  sourceFilter?: React.ReactNode
   searchQuery?: string
   onSearchQueryChange?: (query: string) => void
   /** The checkbox: picks every pickable row, or none once all are picked. */
@@ -153,6 +156,8 @@ export function ActivityInboxToolbar({
                 onChange={onStatusFilterChange}
               />
             ) : null}
+
+            {sourceFilter}
 
             {onSearchQueryChange ? (
               <div className="ml-auto shrink-0">

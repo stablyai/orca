@@ -1,3 +1,4 @@
+import { normalizeActivityHiddenSources } from '../../../../../shared/agent-status/presentation/activity-hidden-sources'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { AppState } from '../../types'
 import type { ManualRepoOrderEntry } from '../../../../../shared/ui-chrome/ui-chrome-types'
@@ -21,7 +22,13 @@ import {
 
 export function hydrateWorkspaceFilters(
   ui: PersistedUIState,
-  s: Pick<AppState, 'agentsVisibleHostIds' | 'agentsFilterRepoIds' | 'botsVisibleHostIds'>,
+  s: Pick<
+    AppState,
+    | 'agentsVisibleHostIds'
+    | 'activityInboxHiddenSources'
+    | 'agentsFilterRepoIds'
+    | 'botsVisibleHostIds'
+  >,
   validRepoIds: ReadonlySet<string>,
   {
     persistedFilterRepoIds,
@@ -83,6 +90,10 @@ export function hydrateWorkspaceFilters(
     agentsReadFilter: normalizeThreadReadFilter(ui.agentsReadFilter),
     agentsGroupBy: normalizeActivityGroupBy(ui.agentsGroupBy),
     agentsCollapsedGroups: new Set(ui.agentsCollapsedGroups ?? []),
-    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter)
+    activityInboxStatusFilter: normalizeActivityInboxStatusFilter(ui.activityInboxStatusFilter),
+    activityInboxHiddenSources: preserveStringArrayIdentity(
+      s.activityInboxHiddenSources,
+      normalizeActivityHiddenSources(ui.activityInboxHiddenSources)
+    )
   }
 }
