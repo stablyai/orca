@@ -1,22 +1,37 @@
 /**
- * Distros whose WSL host last failed to set up, kept across launches. While one still has bridge
- * projects the bridge stays online: offline, they would have no files, no Git and no way to move.
+ * Distros whose WSL host last failed to set up or to take their move, kept across launches. While
+ * one still has bridge projects the bridge stays online: offline, they would have no files, no Git
+ * and no way to move.
  */
-import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type { WslHostFailureReason } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import type { WslHostAddResult } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
-import { isPlainRecord } from '#shared/validation/plain-record'
+import {
+  WSL_BRIDGE_HOLD_REASON_VALUES,
+  type WslBridgeHoldReason,
+  type WslMoveLeftReason,
+  type WslMoveStoppedReason
+} from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
-import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
-import { readSettledConfirmedRunningWslDistros } from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
-import { readWslDistroRegistrations } from '../discovery/wsl-distro-registry-id'
 import { WslDistroVersion1Error } from '../discovery/wsl-distro-unsupported'
 import { wslHostAddFailureReason } from './wsl-host-failure-note'
 import { wslHostFailureReason } from './wsl-host-failure-reason'
-import { bridgeDistroOf, wslBridgeOffline, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
+import { wslBridgeOffline, type WslBridgeOfflineRoot } from './wsl-bridge-offline'
+import { confirmedRunning, onlyRegistered } from './wsl-host-setup-distro-checks'
+import {
+  ALL_MOVES,
+  heldProjectDistros,
+  isMoveKey,
+  knownIn,
+  leftKey,
+  lostKey,
+  moveKey,
+  openWorkKey,
+  reasonsOf,
+  UNREADABLE
+} from './wsl-host-setup-hold-entries'
+import { readWslHostSetupFailures, writeWslHostSetupFailures } from './wsl-host-setup-failures-file'
 import { holdWslBridgeOnlineForSetup } from './wsl-bridge-offline-rollout'
 
 const FILE_NAME = 'wsl-host-setup-failures.json'
@@ -45,7 +60,7 @@ const NEVER_HOLDS: ReadonlySet<WslHostFailureReason> = new Set([
 ])
 
 /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
-type WslHostSetupFailure = { at: number; reason: WslHostFailureReason }
+type Hold = { reason: WslBridgeHoldReason } | { reasons: readonly WslMoveLeftReason[] }
 
 export type WslHostSetupAttempt = {
   /** An Add: no host is saved yet, even if its server came up. */
@@ -59,8 +74,6 @@ class WslHostSetupFailures {
   private failed = new Map<string, unknown>()
   /** Hosts that came up this run: losing the connection later is no failed setup. */
   private readonly cameUp = new Set<string>()
-  /** Which distros failed is unknown: online is the safe side. */
-  private unreadable = false
   private readonly latest = new Map<string, object>()
   private writing: Promise<void> = Promise.resolve()
   private readonly loaded: Promise<void>
@@ -75,11 +88,17 @@ class WslHostSetupFailures {
 
   async holdBridge(): Promise<boolean> {
     await this.loaded
-    if (this.unreadable) {
-      return true
-    }
-    const keys = new Set(this.failed.keys())
-    return this.haveBridgeProjects(keys) && this.haveBridgeProjects(await onlyRegistered(keys))
+    return this.holds([...this.failed.keys()])
+  }
+
+  /** For telemetry: closed-list reasons only. */
+  holdReasons(): WslBridgeHoldReason[] {
+    const reasons = new Set(
+      [...this.failed].flatMap(([key, entry]) =>
+        this.projectDistros([key]).size > 0 ? reasonsOf(entry) : []
+      )
+    )
+    return WSL_BRIDGE_HOLD_REASON_VALUES.filter((reason) => reasons.has(reason))
   }
 
   async noteFailed(
@@ -98,12 +117,86 @@ class WslHostSetupFailures {
     if (!counted || !isLatest()) {
       return
     }
-    const failure: WslHostSetupFailure = { at: Date.now(), reason }
-    this.failed.set(key, failure)
-    if (wslBridgeOffline() && this.haveBridgeProjects(new Set([key]))) {
+    await this.keep(key, { reason })
+  }
+
+  /** `unread`: the distros whose saved move this build can't read, or every one. */
+  async noteMovesRead(unread: ReadonlySet<string> | 'all'): Promise<void> {
+    if (unread === 'all') {
+      await this.keep(ALL_MOVES, { reason: 'move_state_unreadable' })
+      return
+    }
+    await this.loaded
+    const newer = new Set([...unread].map(moveKey))
+    await this.drop(
+      [...this.failed].flatMap(([key, entry]) =>
+        key === ALL_MOVES || (!newer.has(key) && reasonsOf(entry).includes('move_state_newer'))
+          ? [key]
+          : []
+      )
+    )
+    for (const key of newer) {
+      await this.keep(key, { reason: 'move_state_newer' })
+    }
+  }
+
+  async drop(keys: readonly string[]): Promise<void> {
+    await this.loaded
+    if (keys.filter((key) => this.failed.delete(key)).length > 0) {
+      await this.save()
+    }
+  }
+
+  /** Whether the distro still has bridge projects a move could take. */
+  hasProjects(distro: string): boolean {
+    return this.projectDistros([wslDistroHolderKey(distro)]).size > 0
+  }
+
+  async keep(key: string, hold: Hold): Promise<void> {
+    await this.loaded
+    // A saved move is told again after its last project left another way.
+    if (isMoveKey(key) && this.projectDistros([key]).size === 0) {
+      return
+    }
+    // Told again with every change to any distro's move: only news is written.
+    const told = JSON.stringify(reasonsOf(this.failed.get(key))) === JSON.stringify(reasonsOf(hold))
+    if (!told) {
+      this.failed.set(key, { at: Date.now(), ...hold })
+    }
+    const saved = told ? null : this.save()
+    // The registry read takes a moment: the hold may have ended meanwhile.
+    if (wslBridgeOffline() && (await this.holds([key])) && this.failed.has(key)) {
       holdWslBridgeOnlineForSetup()
     }
+    await saved
+  }
+
+  /** A result for the whole distro says anew what a damaged file no longer can. */
+  async noteKnown(distro: string): Promise<void> {
+    await this.loaded
+    const unreadable = this.failed.get(UNREADABLE)
+    const known = knownIn(unreadable)
+    const key = wslDistroHolderKey(distro)
+    if (unreadable === undefined || known.includes(key)) {
+      return
+    }
+    this.failed.set(UNREADABLE, { ...unreadable, known: [...known, key] })
+    if (!(await this.holds([UNREADABLE]))) {
+      this.failed.delete(UNREADABLE)
+    }
     await this.save()
+  }
+
+  async dropReason(key: string, passed: WslBridgeHoldReason): Promise<void> {
+    await this.loaded
+    const reasons = reasonsOf(this.failed.get(key))
+    const left = reasons.filter((reason) => reason !== passed)
+    if (left.length === 0) {
+      await this.drop([key])
+    } else if (left.length < reasons.length) {
+      this.failed.set(key, { at: Date.now(), reasons: left })
+      await this.save()
+    }
   }
 
   async noteSetUp(distro: string): Promise<void> {
@@ -111,7 +204,7 @@ class WslHostSetupFailures {
     this.cameUp.add(key)
     const isLatest = this.begin(key)
     await this.loaded
-    if (isLatest() && (this.failed.delete(key) || this.unreadable)) {
+    if (isLatest() && this.failed.delete(key)) {
       await this.save()
     }
   }
@@ -123,48 +216,24 @@ class WslHostSetupFailures {
     return () => this.latest.get(key) === mine
   }
 
-  private haveBridgeProjects(keys: ReadonlySet<string>): boolean {
-    if (keys.size === 0) {
-      return false
-    }
-    try {
-      return this.projectRoots().some((root) => {
-        // No move takes a Windows drive or a drive project's worktree, whatever the host does.
-        const bridge = typeof root === 'string' ? bridgeDistroOf(root) : null
-        return bridge !== null && !bridge.drive && keys.has(wslDistroHolderKey(bridge.distro))
-      })
-    } catch (error) {
-      console.warn('[wsl-hosts] Could not read the projects of a failed WSL host:', error)
-      return true
-    }
+  private projectDistros(keys: readonly string[]): ReadonlySet<string> {
+    return heldProjectDistros(this.failed, keys, this.projectRoots)
+  }
+
+  private async holds(keys: readonly string[]): Promise<boolean> {
+    const held = this.projectDistros(keys)
+    return held.size > 0 && (await onlyRegistered(held)).size > 0
   }
 
   private save(): Promise<void> {
-    this.unreadable = false
-    this.writing = this.writing.then(async () => {
-      try {
-        const text = JSON.stringify(Object.fromEntries(this.failed))
-        await writeFileDurable(durableWriteTempPath(this.path), this.path, text, 0o600)
-      } catch (error) {
-        console.warn('[wsl-hosts] Could not save which WSL hosts failed to set up:', error)
-      }
-    })
+    this.writing = this.writing.then(() => writeWslHostSetupFailures(this.path, this.failed))
     return this.writing
   }
 
   private async load(): Promise<void> {
-    try {
-      const saved: unknown = JSON.parse(await readFile(this.path, 'utf8'))
-      if (!isPlainRecord(saved)) {
-        throw new Error('not a record')
-      }
-      this.failed = new Map(Object.entries(saved))
-    } catch (error) {
-      this.unreadable = !isDefinitiveAbsence(error)
-      if (this.unreadable) {
-        console.warn('[wsl-hosts] Could not read which WSL hosts failed to set up:', error)
-      }
-    }
+    const saved = await readWslHostSetupFailures(this.path)
+    this.failed =
+      saved ?? new Map([[UNREADABLE, { at: Date.now(), reason: 'failures_unreadable' }]])
   }
 }
 
@@ -181,26 +250,61 @@ export function loadWslHostSetupFailures(
   return () => loading.holdBridge()
 }
 
-/** An uninstalled distro's projects don't work online either. Reads the registry only. */
-async function onlyRegistered(keys: ReadonlySet<string>): Promise<ReadonlySet<string>> {
-  const registered = await readWslDistroRegistrations().catch(() => null)
-  const names = registered && new Set(registered.map(({ distro }) => wslDistroHolderKey(distro)))
-  return names ? new Set([...keys].filter((key) => names.has(key))) : keys
-}
-
-/** Only a distro confirmed running failed anything: else it was stopped, or WSL hangs. Starts none. */
-async function confirmedRunning(distro: string): Promise<boolean> {
-  const read = await readSettledConfirmedRunningWslDistros(distro, performance.now()).catch(
-    () => null
-  )
-  const key = wslDistroHolderKey(distro)
-  return (
-    read?.status === 'confirmed' && read.distros.some((name) => wslDistroHolderKey(name) === key)
-  )
-}
-
 export async function noteWslHostSetUp(distro: string): Promise<void> {
   await failures?.noteSetUp(distro)
+}
+
+/** Orca's own move of this distro doesn't get through, though its host may be up. */
+export async function noteWslMoveStopped(
+  distro: string,
+  reason: WslMoveStoppedReason
+): Promise<void> {
+  await failures?.keep(moveKey(distro), { reason })
+}
+
+export async function noteWslMoveLeftBehind(
+  distro: string,
+  reasons: readonly WslMoveLeftReason[]
+): Promise<void> {
+  await failures?.keep(leftKey(distro), { reasons: reasons.toSorted() })
+  await failures?.noteKnown(distro)
+}
+
+/** Nothing of the distro is left for a move to take; without `whole`, only if no project is. */
+export async function noteWslMoveFinished(distro: string, whole = true): Promise<void> {
+  if (!whole && failures?.hasProjects(distro)) {
+    return
+  }
+  await failures?.drop([moveKey(distro), leftKey(distro), lostKey(distro), openWorkKey(distro)])
+  await failures?.noteKnown(distro)
+}
+
+/** Null once a newer check finds none that only the user could end. */
+export async function noteWslMoveOpenWork(
+  distro: string,
+  reason: WslMoveStoppedReason | null
+): Promise<void> {
+  const key = openWorkKey(distro)
+  await (reason ? failures?.keep(key, { reason }) : failures?.drop([key]))
+}
+
+/** Git answers again: the project that stayed for it moves now. */
+export async function noteWslMoveGitReadable(distro: string): Promise<void> {
+  await failures?.dropReason(leftKey(distro), 'left_git_unreadable')
+}
+
+/** Apart from the others, as only this one ends once the user declines the move themselves. */
+export async function noteWslMoveStateLost(distro: string, lost: boolean): Promise<void> {
+  const key = lostKey(distro)
+  await (lost ? failures?.keep(key, { reason: 'move_state_lost' }) : failures?.drop([key]))
+}
+
+export async function noteWslMovesRead(unread: ReadonlySet<string> | 'all'): Promise<void> {
+  await failures?.noteMovesRead(unread)
+}
+
+export function wslBridgeHoldReasons(): WslBridgeHoldReason[] {
+  return failures?.holdReasons() ?? []
 }
 
 /** A connect's or an Add's final error, after its own second tries. */

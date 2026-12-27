@@ -13,7 +13,7 @@ export function createHeadlessScreenReads(
   { headlessRetention, providerBuffers, terminalScreens }: HeadlessScreenModels
 ) {
   const getModel = (ptyId: string) => state.live.get(ptyId)
-  const prefersProvider = (ptyId: string) => state.providerPreferred.has(ptyId)
+  const { prefersProvider } = state
   const getController = () => ptyHost.ptyController
   const getOutputSequence = (ptyId: string) => output.getPtyOutputSequence(ptyId)
   const getLifecycleGeneration = (ptyId: string) => records.ptyGenerations.of(ptyId)
