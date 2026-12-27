@@ -28,7 +28,7 @@ export class BotWorkspaces {
   ) {}
 
   wiredBots(): readonly WiredBot[] {
-    return this.deps.host.store?.getBots?.() ?? []
+    return this.deps.host.store?.getBots() ?? []
   }
 
   placeOf(workspaceId: string, executionHostId: ExecutionHostId): BotWorkspacePlace {
