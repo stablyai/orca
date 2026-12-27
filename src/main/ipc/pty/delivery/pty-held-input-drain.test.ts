@@ -39,7 +39,8 @@ describe('pty-held-input-drain', () => {
         }
       },
       noteRemoteDesktopHostInput: () => {},
-      claimStartupDialogChoice: () => true
+      claimStartupDialogChoice: () => true,
+      parts: { output: { observeClaudeTerminalEvidence: () => {} } }
     } as unknown as OrcaRuntimeService
     const { fakeProvider } = setupHarness([windowB], { runtime })
     ptyOwnership.set('pty-1', LOCAL_EXECUTION_HOST_ID)

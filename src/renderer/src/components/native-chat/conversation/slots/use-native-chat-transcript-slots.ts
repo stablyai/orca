@@ -28,6 +28,7 @@ import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-cha
 import { useUsageLimitContinueClock } from '../../usage/use-usage-limit-continue-clock'
 import {
   NO_LEAVING_TURNS,
+  createNativeChatTurnWatch,
   useNativeChatQuietTurnLeave
 } from '../turns/use-native-chat-quiet-turn-leave'
 
@@ -214,7 +215,8 @@ export function useNativeChatTranscriptSlots(
     ]
   )
   const liveReasoningId = liveLine?.reasoning?.message.id ?? null
-  const [leavingTurnKeys, setLeavingTurnKeys] = useState(NO_LEAVING_TURNS)
+  const [leavingTurns, setLeavingTurns] = useState(NO_LEAVING_TURNS)
+  const [turnWatch] = useState(createNativeChatTurnWatch)
   // Built from the saved rows, so a live window that only grows a reply rebuilds no structure.
   const saved = structureRows
   const buildInput = useMemo(
@@ -237,7 +239,8 @@ export function useNativeChatTranscriptSlots(
       liveReasoningId,
       forkOffer,
       workers,
-      leavingTurnKeys,
+      leavingTurns,
+      turnWatch,
       botAnswers,
       botChat,
       usageLimitNoticeDraws,
@@ -255,7 +258,8 @@ export function useNativeChatTranscriptSlots(
       foldedRequestMail,
       resolvedAskMessageIds,
       timedRows,
-      leavingTurnKeys,
+      leavingTurns,
+      turnWatch,
       usageLimitNoticeDraws,
       workers,
       expandedTurnKeys,
@@ -285,11 +289,13 @@ export function useNativeChatTranscriptSlots(
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
+    liveLine,
+    watch: turnWatch,
     working: isWorking || lifecycleWorking,
-    leaving: leavingTurnKeys,
-    setLeaving: setLeavingTurnKeys
+    leaving: leavingTurns,
+    setLeaving: setLeavingTurns
   })
-  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind }
+  return { slots, foldedTurnOf, forkPoint, liveLine, botChat, unfoldedForFind, quietTurnKeys }
 }
 
 function liveTurnRowsForReasoning(

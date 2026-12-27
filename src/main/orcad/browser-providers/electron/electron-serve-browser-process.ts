@@ -287,6 +287,10 @@ export class ElectronServeBrowserProcess {
       })
     }
     const result = await send()
+    // The sidecar's session registry notifies its own process, not desktops paired with orcad.
+    if (method === 'browserProfileSetDefault' && this.metadata === metadata) {
+      host.notifyBrowserDefaultProfileSet?.()
+    }
     if (method === 'browserTabList') {
       return reconcileSidecarTabList(host, this.tabs, result, worktreeId, this.canStream(), (p) =>
         this.retirePage(host, p)

@@ -1,11 +1,11 @@
 import type {
   ClaudeResetGrantsState,
   ClaudeResetLimitType
-} from '../../../shared/agent-usage/rate-limits/claude-reset-grants'
+} from '#shared/agent-usage/rate-limits/claude-reset-grants'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
 type LiveClaudeWindows = Record<'session' | 'weekly' | 'fableWeekly', RateLimitWindow | null>
 

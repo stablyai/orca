@@ -2,7 +2,7 @@ import type { ClientPageList } from './runtime-browser-client-page'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 
 export type RuntimeBrowserClientPageReleaseHost = {
