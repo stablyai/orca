@@ -202,8 +202,7 @@ export const ORCHESTRATION_ASK_METHODS = [
         if (!created) {
           throw new OrchestrationError(
             'recipient_unreachable',
-            `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`,
-            { effectsApplied: false }
+            `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`
           )
         }
         question = created.question
