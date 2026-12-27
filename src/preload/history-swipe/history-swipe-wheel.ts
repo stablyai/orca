@@ -3,7 +3,7 @@ import {
   HISTORY_SWIPE_LOCK_CHANNEL,
   HISTORY_SWIPE_WHEEL_CHANNEL,
   type HistorySwipeWheel
-} from '../../shared/history-swipe/history-swipe-gesture'
+} from '#shared/history-swipe/history-swipe-gesture'
 
 type HistorySwipeIpc = {
   on: (channel: string, listener: (payload: unknown) => void) => void
@@ -113,6 +113,17 @@ function effectiveViewportOverflow(
     return getComputedStyle(document.body)[axis]
   }
   return style[axis]
+}
+
+/** Whether the page keeps the user, though not a script, from scrolling its viewport on an axis. */
+export function isViewportScrollLocked(axis: 'overflowX' | 'overflowY'): boolean {
+  const html = document.documentElement
+  const htmlStyle = getComputedStyle(html)
+  const style =
+    htmlStyle.overflowX === 'visible' && htmlStyle.overflowY === 'visible'
+      ? viewportOriginStyle(html, htmlStyle)
+      : htmlStyle
+  return HIDDEN_OVERFLOW.test(style[axis])
 }
 
 function isHistorySwipeIgnored(path: EventTarget[]): boolean {

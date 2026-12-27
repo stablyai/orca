@@ -7,10 +7,10 @@ import {
   answerBotOffer,
   BOT_OFFER_DISMISS_ANSWER,
   type BotOfferAnswer
-} from '../../../../../../src/shared/bots/bot-offer-answers'
+} from '../../../../../../src/shared/bots/requests/bot-offer-answers'
 import { errorMessage } from '../../../../../../src/shared/errors/error-message'
-import { botUpdate } from '../../../../bots/bot-sheet-operations'
-import { publishHostBot, useHostBotById } from '../../../../bots/host-bot-store'
+import { botUpdate } from '../../../../bots/core/bot-sheet-operations'
+import { publishHostBot, useHostBotById } from '../../../../bots/core/host-bot-store'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'

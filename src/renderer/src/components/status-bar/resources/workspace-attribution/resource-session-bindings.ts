@@ -6,10 +6,7 @@ import {
   mayDestroyWithoutOwnerEvidence,
   type PtyListedSession as DaemonSession
 } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export type ResourceSessionBindingInputs = {
   tabsByWorktree: Record<string, TerminalTab[]>
@@ -44,6 +41,7 @@ export function buildResourceSessionBindingIndex(
   inputs: ResourceSessionBindingInputs
 ): ResourceSessionBindingIndex {
   const ptyIdToTabId = new Map<string, string>()
+  const paneKeyByPtyId = new Map<string, string>()
   const tabIdToWorktreeId = new Map<string, string>()
   const tabsByIdByWorktree: ResourceSessionBindingIndex['tabsByIdByWorktree'] = new Map()
 
@@ -77,8 +75,15 @@ export function buildResourceSessionBindingIndex(
     if (!tabIdToWorktreeId.has(tabId)) {
       continue
     }
-    for (const ptyId of Object.values(layout.ptyIdsByLeafId ?? {})) {
+    for (const [leafId, ptyId] of Object.entries(layout.ptyIdsByLeafId ?? {})) {
       addBinding(ptyIdToTabId, tabId, ptyId)
+      if (
+        ptyIdToTabId.get(ptyId) === tabId &&
+        isTerminalLeafId(leafId) &&
+        !paneKeyByPtyId.has(ptyId)
+      ) {
+        paneKeyByPtyId.set(ptyId, makePaneKey(tabId, leafId))
+      }
     }
   }
 
@@ -88,21 +93,6 @@ export function buildResourceSessionBindingIndex(
       continue
     }
     addBinding(ptyIdToTabId, tabId, sessionId)
-  }
-
-  // Runs after every binding source so a leaf only names a PTY's pane when its final tab agrees.
-  const paneKeyByPtyId = new Map<string, string>()
-  for (const [tabId, layout] of Object.entries(inputs.terminalLayoutsByTabId ?? {})) {
-    for (const [leafId, ptyId] of Object.entries(layout.ptyIdsByLeafId ?? {})) {
-      if (
-        ptyId &&
-        ptyIdToTabId.get(ptyId) === tabId &&
-        isTerminalLeafId(leafId) &&
-        !paneKeyByPtyId.has(ptyId)
-      ) {
-        paneKeyByPtyId.set(ptyId, makePaneKey(tabId, leafId))
-      }
-    }
   }
 
   return {

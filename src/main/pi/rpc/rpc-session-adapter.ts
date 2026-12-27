@@ -1,7 +1,6 @@
 import { stopAgentSessionProviderRoot } from '../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { randomUUID } from 'node:crypto'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import * as provider from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import * as acquisition from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition-errors'
 import type {
@@ -16,6 +15,7 @@ import { compactPiRpcSession } from './rpc-compaction'
 import type { PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { PiRpcSession, type PiRpcSessionDeps, type PiRpcConnection } from './rpc-session'
 import { dispatchPiRpcMessage } from './rpc-message-dispatch'
+import { piExitedBeforeDispatch } from './prompts/rpc-prompt-delivery'
 import { piAcquireFailure } from './rpc-startup-outcome'
 import * as piStart from './rpc-startup-open'
 import { AgentSessionStartEndings } from '../../native-chat/agent-session-wire/startup/structured-agent-session-start-failure'
@@ -157,6 +157,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
     piStart.openPiStart(this.sessions, this.endings, input)
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
+    if (this.sessions.get(input.sessionId)?.rootExited) {
+      return piExitedBeforeDispatch()
+    }
     const session = this.session(input.sessionId, input.fence)
     return dispatchPiRpcMessage(
       session,
@@ -246,7 +249,9 @@ export class PiRpcSessionAdapter implements StructuredAgentSessionAdapter {
   retireStartup = (id: string, generation: string) => this.endings.retire(id, generation)
   holdsLiveProviderProcess = (id: string, generation: string): boolean => {
     const s = this.sessions.get(id)
-    return s?.generation === generation && !s.endedBeforeAcquire && !s.connection.closed
+    return (
+      s?.generation === generation && !s.endedBeforeAcquire && !s.rootExited && !s.connection.closed
+    )
   }
   closeSession: NonNullable<StructuredAgentSessionAdapter['closeSession']> = (id, observeClose) => {
     this.endings.retire(id)

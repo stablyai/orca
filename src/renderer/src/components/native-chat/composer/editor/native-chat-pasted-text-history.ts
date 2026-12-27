@@ -1,6 +1,6 @@
 import type { Node } from '@tiptap/pm/model'
-import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
-import { nativeChatPastedTextId } from '../../paste/native-chat-pasted-text-reference'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { nativeChatPastedTextId } from '@/store/native-chat/drafts/native-chat-pasted-text-reference'
 
 /** A grouped Undo can cross a reconstructed atom; its intermediate documents retain the path. */
 export function createNativeChatPastedTextHistory(scope: string) {

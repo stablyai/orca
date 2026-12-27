@@ -11,7 +11,7 @@ import {
 import type { AccountsSnapshot, ProviderRateLimits } from '../../accounts/accounts-snapshot'
 import { getActiveCodexAccountIdForRateLimitTarget } from '../../accounts/usage/codex-reset-credit'
 import { getCodexAccountDisplayDetail } from '../../../../src/shared/agent-accounts/codex-account-display-label'
-import { hasUsageData } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
+import { hasWindowsOrPrepaidBalance } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
 
 export type HomeUsageCard = {
   /** Usage provider id rendered by this card (e.g. 'claude', 'codex', 'grok', 'cursor'). */
@@ -138,7 +138,7 @@ export function selectHomeUsageSections(snapshot: AccountsSnapshot): HomeUsageSe
       id: 'other',
       updatedAt: null,
       cards: otherProviders.map((limits) => {
-        const metered = hasUsageData(limits)
+        const metered = hasWindowsOrPrepaidBalance(limits)
         return {
           provider: limits.provider,
           key: limits.provider,

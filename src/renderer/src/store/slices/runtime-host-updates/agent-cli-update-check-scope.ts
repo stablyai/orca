@@ -1,3 +1,4 @@
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   AGENT_CLI_UPDATE_AGENTS,
@@ -109,9 +110,9 @@ export function agentCliCheckScopeAskedWithin(
   )
 }
 
-/** '' is this computer; otherwise the paired server's environment id. */
+/** '' is this computer, or a browser's one server; otherwise the paired server's environment id. */
 export function agentCliUpdateHostKey(target: RuntimeClientTarget): string {
-  return target.kind === 'local' ? '' : target.environmentId
+  return target.kind === 'local' || isPairedWebClientWindow() ? '' : target.environmentId
 }
 
 export function agentCliUpdateHostTarget(key: string): RuntimeClientTarget {

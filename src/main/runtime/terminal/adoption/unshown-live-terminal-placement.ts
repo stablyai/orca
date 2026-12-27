@@ -9,6 +9,7 @@ import type {
   LayoutApplyReply
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { PtyPaneOf, PtyPaneSource } from '../surface/pty-pane-query'
 
@@ -26,7 +27,7 @@ export type LiveTerminalPlacementPorts = {
     workspaceIds: ReadonlySet<string>
   } | null>
   ptys: () => Iterable<PlacementPty>
-  /** A spawn still binding its pane (its workspace's spawn lock is held): not proven to have none. */
+  /** A spawn still binding its pane (its workspace's spawn lock is held), or a close still stopping it: not proven to have none. */
   isStillBinding: (pty: PlacementPty) => boolean
   paneOf: PtyPaneOf
   hostIds: () => readonly ExecutionHostId[]
@@ -91,7 +92,7 @@ export async function placeUnshownLiveTerminals(
   const placement: LiveTerminalPlacement = { placed: [], declined: [] }
   const failures: string[] = []
   const inventory = await ports.refreshInventory().catch((error: unknown) => {
-    failures.push(`census: ${reasonOf(error)}`)
+    failures.push(`census: ${errorMessage(error)}`)
     return null
   })
   // An unanswered census proves nothing unshown.
@@ -121,7 +122,7 @@ export async function placeUnshownLiveTerminals(
         await applyPlacement(ports, pty, recordedPaneKey, placement)
       } catch (error) {
         placement.declined.push(pty.ptyId)
-        failures.push(`${pty.ptyId}: ${reasonOf(error)}`)
+        failures.push(`${pty.ptyId}: ${errorMessage(error)}`)
       }
     }
   }
@@ -155,16 +156,12 @@ async function applyPlacement(
       try {
         ports.recordPane(pty.ptyId, reply.result.paneKey)
       } catch (error) {
-        console.warn('[layout] placed terminal kept its old pane record:', reasonOf(error))
+        console.warn('[layout] placed terminal kept its old pane record:', errorMessage(error))
       }
     }
   } else if (reply.code !== 'host_not_owned') {
     placement.declined.push(pty.ptyId)
   }
-}
-
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 /** Placement failures must never block startup or client attachment. */
@@ -174,7 +171,7 @@ export async function placeUnshownLiveTerminalsBestEffort(
   try {
     await runtime?.placeUnshownLiveTerminals?.()
   } catch (error) {
-    console.warn('[layout] showing live terminals failed:', reasonOf(error))
+    console.warn('[layout] showing live terminals failed:', errorMessage(error))
   }
 }
 

@@ -16,7 +16,6 @@ import type {
   ProfileStateDomainReplacement
 } from './profile-state-authority'
 import { Store } from '../store'
-import { toSshExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { profileStateWriterPatching } from '../../profile-state/documents/profile-state-patched-domains'
 
 export function deferred<T>() {
@@ -219,37 +218,4 @@ export async function fixture(
     }
   }
   return { store, authority, readState }
-}
-
-export async function withReopenedProfileStore(
-  saved: { settings: { workspaceDir: string } },
-  filename: string,
-  inspect: (store: Store) => void | Promise<void>
-) {
-  const store = new Store({
-    serializedState: JSON.stringify(saved),
-    dataFile: join(saved.settings.workspaceDir, filename)
-  })
-  try {
-    await inspect(store)
-  } finally {
-    await store.freezeWritesAsync()
-  }
-}
-
-// Runtime spawns bind only a pane admitted before the process starts.
-export async function admitRuntimeSpawnPane(
-  store: Store,
-  pane: { worktreeId: string; tabId: string; leafId: string },
-  connectionId?: string | null
-): Promise<void> {
-  await store.admitTerminalPane(
-    {
-      type: 'createTerminalTab',
-      workspace: pane.worktreeId,
-      tabId: pane.tabId,
-      leafId: pane.leafId
-    },
-    connectionId ? toSshExecutionHostId(connectionId) : undefined
-  )
 }

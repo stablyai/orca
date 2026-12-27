@@ -1,5 +1,5 @@
 /**
- * R38: the user's Connect (or Move to host) on a local WSL host whose distro the registry shows
+ * The user's Connect (or Move to host) on a local WSL host whose distro the registry shows
  * replaced. The saved pairing is tried first, so a restored backup keeps its grant; an unpinned
  * host then searches its accounts (#49180); only after both refuse, and only when no SSH host
  * shares the distro's server (Add's check), does the new server pair from its startup offer. Every attempt must verify the server's identity: nothing,

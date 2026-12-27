@@ -35,6 +35,11 @@ function byRepo(items: readonly GitHubTaskItem[]): Map<string, GitHubTaskItem[]>
   return repos
 }
 
+/** GitHub's rows grouped by repo, highest number first within each repo. */
+export function orderGitHubTasksByRepo(items: readonly GitHubTaskItem[]): GitHubTaskItem[][] {
+  return [...byRepo(items).values()].map(newestFirst)
+}
+
 /**
  * GitHub's rows, newest created first, as each repo's pages arrive. A page holds some rows of every
  * repo, so a quiet repo's can reach months back while a busy one's stop at yesterday. Rows past the
@@ -47,27 +52,16 @@ export function orderGitHubTasks(
     perRepoLimit: number
     /** Another page can still be asked for. */
     more: boolean
-    /** Null for one list; else each repo's place among the repo sections. */
-    compareRepos: ((a: GitHubTaskItem, b: GitHubTaskItem) => number) | null
   }
 ): GitHubTaskItem[] {
-  // A repo whose last page came back full may have more.
-  const unfinished = loading.more
-    ? [...byRepo(loading.lastPage)].filter(([, rows]) => rows.length >= loading.perRepoLimit)
-    : []
-  if (loading.compareRepos) {
-    const compare = loading.compareRepos
-    const sections = [...byRepo(items).values()]
-      .map(newestFirst)
-      .sort((a, b) => compare(a[0]!, b[0]!))
-    const open = new Set(unfinished.map(([repo]) => repo))
-    const next = sections.findIndex((rows) => open.has(repoOf(rows[0]!)))
-    return (next === -1 ? sections : sections.slice(0, next + 1)).flat()
-  }
   if (byRepo(items).size > 1 && items.some((item) => Number.isNaN(createdAt(item)))) {
     // An older host sends no dates to merge repos by, so its pages stay as they came.
     return [...items]
   }
+  // A repo whose last page came back full may have more.
+  const unfinished = loading.more
+    ? [...byRepo(loading.lastPage)].filter(([, rows]) => rows.length >= loading.perRepoLimit)
+    : []
   const ordered = newestFirst(items)
   if (unfinished.length === 0) {
     return ordered

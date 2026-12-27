@@ -19,7 +19,7 @@ export function pendingWslDriveCheckoutGitRouting(
     admissionTier?: GitAdmissionTier
   }
 ): Promise<void> | null {
-  // Every Git entry point settles routing first: an offline bridge project refuses before any wsl.exe probe (E9).
+  // Every Git entry point settles routing first: an offline bridge project refuses before any wsl.exe probe.
   assertWslBridgePathOnline(options.cwd)
   if (!isWslLinkedWorktreeGitRoutingCandidate(options.cwd, options.wslDistro)) {
     return null

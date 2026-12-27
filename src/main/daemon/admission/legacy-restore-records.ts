@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { unlink } from 'node:fs/promises'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
 import type { LegacyRestoreRecord } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { DEFAULT_MAX_HOST_TERMINALS } from './host-terminal-ledger'
 
 // COMPAT(legacy-restore-intent): added 2026-10-11 (v1.4.214) for clients that predate
@@ -140,7 +141,7 @@ export class LegacyRestoreRecords {
       )
     } catch (error) {
       this.logger.log('legacy-restore-record-write-failed', {
-        error: error instanceof Error ? error.message : String(error)
+        error: errorMessage(error)
       })
     }
   }

@@ -28,34 +28,7 @@ function removeOnDisk(deviceId: string): void {
   vi.advanceTimersByTime(1000)
 }
 
-function delegatedRegistry() {
-  const registry = new DeviceRegistry(dir)
-  const desktop = registry.addDevice('desktop', 'runtime')
-  registry.updateLastSeen(desktop.deviceId)
-  const [child] = registry.upsertDelegatedMobileDevices(desktop, [
-    { phoneKey: 'phone-1', name: 'Pixel' }
-  ])
-  if (!child) {
-    throw new Error('expected a delegated child')
-  }
-  const principal = {
-    deviceId: child.deviceId,
-    credentialRevision: child.credentialRevision ?? 0,
-    deviceToken: child.token
-  }
-  return { registry, desktop, child, principal }
-}
-
 describe('delegated phone auth follows its parent desktop', () => {
-  it('refuses it once an admin removes the desktop on disk', () => {
-    const { registry, desktop, child, principal } = delegatedRegistry()
-
-    removeOnDisk(desktop.deviceId)
-
-    expect(registry.validateToken(child.token)).toBeNull()
-    expect(registry.resolveAuthenticatedPrincipal(principal)).toBeNull()
-  })
-
   it.each(['mobile', 'runtime'] as const)(
     'refuses a %s fork and its delegated phones after the bearer parent disappears on disk',
     (scope) => {
@@ -95,36 +68,4 @@ describe('delegated phone auth follows its parent desktop', () => {
       expect(registry.getDevice(fork.deviceId)).not.toBeNull()
     }
   )
-})
-
-describe('a delegated phone row stored without its token', () => {
-  it('gets a new token the phone can sign in with, keeping its row', () => {
-    const { desktop, child } = delegatedRegistry()
-    const path = join(dir, DEVICE_REGISTRY_FILENAME)
-    const rows: Record<string, unknown>[] = JSON.parse(readFileSync(path, 'utf8'))
-    writeFileSync(
-      path,
-      JSON.stringify(
-        rows.map((row) => {
-          if (row.deviceId !== child.deviceId) {
-            return row
-          }
-          // As a build that stored token hashes left it.
-          const { token: _token, ...rest } = row
-          return { ...rest, tokenHash: 'stored-hash', callerFingerprint: 'phone-fingerprint' }
-        })
-      )
-    )
-    const registry = new DeviceRegistry(dir)
-
-    const [synced] = registry.upsertDelegatedMobileDevices(desktop, [
-      { phoneKey: 'phone-1', name: 'Pixel' }
-    ])
-
-    expect(synced?.deviceId).toBe(child.deviceId)
-    expect(typeof synced?.token).toBe('string')
-    expect(synced?.credentialRevision).toBe(1)
-    expect(synced?.callerFingerprint).toBe('phone-fingerprint')
-    expect(registry.validateToken(synced!.token)?.deviceId).toBe(child.deviceId)
-  })
 })

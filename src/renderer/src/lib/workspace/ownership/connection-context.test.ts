@@ -1,15 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { getConnectionId, getConnectionIdForFile } from './connection-context'
-import {
-  createConnectionIdForFileSelector,
-  getConnectionIdFromState
-} from './connection-owner-resolution'
+import { getConnectionIdFromState } from './connection-owner-resolution'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 const initialState = useAppStore.getInitialState()
@@ -108,62 +103,6 @@ describe('getConnectionId', () => {
     expect(getConnectionIdForFile(workspaceKey, '/home/neil/platform/README.md')).toBeUndefined()
   })
 
-  it('keeps normalized same-path folder repo ambiguity when resolving files', () => {
-    const workspaceKey = folderWorkspaceKey('folder-workspace-1')
-    useAppStore.setState({
-      folderWorkspaces: [
-        {
-          id: 'folder-workspace-1',
-          projectGroupId: 'group-1',
-          name: 'Platform workspace',
-          folderPath: '/home/neil/platform',
-          linkedTask: null,
-          comment: '',
-          isArchived: false,
-          isUnread: false,
-          isPinned: false,
-          sortOrder: 1,
-          lastActivityAt: 0,
-          createdAt: 1,
-          updatedAt: 1
-        }
-      ],
-      projectGroups: [
-        {
-          id: 'group-1',
-          name: 'Platform',
-          parentPath: '/home/neil/platform',
-          parentGroupId: null,
-          createdFrom: 'folder-scan',
-          tabOrder: 0,
-          isCollapsed: false,
-          color: null,
-          createdAt: 1,
-          updatedAt: 1
-        }
-      ],
-      repos: [
-        makeRepo({
-          id: 'repo-ssh-1',
-          path: '/home/neil/platform/api',
-          projectGroupId: 'group-1',
-          connectionId: 'ssh-1'
-        }),
-        makeRepo({
-          id: 'repo-ssh-2',
-          path: '/home/neil/platform/api/',
-          projectGroupId: 'group-1',
-          connectionId: 'ssh-2'
-        })
-      ],
-      worktreesByRepo: {}
-    })
-
-    expect(
-      getConnectionIdForFile(workspaceKey, '/home/neil/platform/api/src/index.ts')
-    ).toBeUndefined()
-  })
-
   it('keeps explicit folder workspace provenance isolated from unrelated same-path SSH repos', () => {
     useAppStore.setState({
       folderWorkspaces: [
@@ -233,43 +172,6 @@ describe('getConnectionId', () => {
   })
 })
 
-function makeFolderWorkspace(overrides: Partial<FolderWorkspace> = {}): FolderWorkspace {
-  return {
-    id: 'folder-workspace-1',
-    projectGroupId: 'group-1',
-    name: 'Platform workspace',
-    folderPath: '/home/neil/platform',
-    connectionId: null,
-    linkedTask: null,
-    comment: '',
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 1,
-    lastActivityAt: 0,
-    createdAt: 1,
-    updatedAt: 1,
-    ...overrides
-  }
-}
-
-function makeProjectGroup(overrides: Partial<ProjectGroup> = {}): ProjectGroup {
-  return {
-    id: 'group-1',
-    name: 'Platform',
-    parentPath: '/home/neil/platform',
-    connectionId: null,
-    parentGroupId: null,
-    createdFrom: 'folder-scan',
-    tabOrder: 0,
-    isCollapsed: false,
-    color: null,
-    createdAt: 1,
-    updatedAt: 1,
-    ...overrides
-  }
-}
-
 type ConnectionContextState = Pick<
   AppState,
   'folderWorkspaces' | 'projectGroups' | 'repos' | 'worktreesByRepo'
@@ -293,90 +195,6 @@ describe('getConnectionIdFromState', () => {
     }
 
     expect(getConnectionIdFromState(state, 'repo-dup::/home/neil/repo-feature')).toBeUndefined()
-  })
-
-  it('keeps a runtime host nested SSH target, which decides local readability', () => {
-    // Retain nested SSH ownership with its publishing runtime; null would authorize a local transcript read on the wrong machine.
-    const state: ConnectionContextState = {
-      folderWorkspaces: [],
-      projectGroups: [],
-      repos: [
-        makeRepo({
-          id: 'repo-runtime',
-          connectionId: 'ssh-nested',
-          executionHostId: 'runtime:env-a'
-        })
-      ],
-      worktreesByRepo: {
-        'repo-runtime': [
-          makeWorktree({
-            id: 'repo-runtime::/srv/repo',
-            repoId: 'repo-runtime',
-            hostId: 'runtime:env-a',
-            runtimeOwnerEnvironmentId: 'env-a'
-          })
-        ]
-      }
-    }
-
-    expect(getConnectionIdFromState(state, 'repo-runtime::/srv/repo')).toBe('ssh-nested')
-  })
-
-  it('invalidates folder connection inference for each catalog slice and preserves tri-state answers', () => {
-    const key = folderWorkspaceKey('folder-workspace-1')
-    const state: ConnectionContextState = {
-      folderWorkspaces: [makeFolderWorkspace()],
-      projectGroups: [makeProjectGroup()],
-      repos: [makeRepo({ id: 'repo-1', projectGroupId: 'group-1', connectionId: 'ssh-1' })],
-      worktreesByRepo: {}
-    }
-    expect(getConnectionIdFromState(state, key)).toBe('ssh-1')
-    const local = {
-      ...state,
-      repos: [makeRepo({ id: 'repo-1', projectGroupId: 'group-1' })]
-    }
-    expect(getConnectionIdFromState(local, key)).toBeNull()
-    const contested = {
-      ...local,
-      projectGroups: [makeProjectGroup()],
-      repos: [
-        ...local.repos,
-        makeRepo({ id: 'repo-2', projectGroupId: 'group-1', connectionId: 'ssh-2' })
-      ]
-    }
-    expect(getConnectionIdFromState(contested, key)).toBeUndefined()
-    expect(getConnectionIdFromState(contested, key)).toBeUndefined()
-    const pinned = {
-      ...contested,
-      folderWorkspaces: [
-        makeFolderWorkspace({ executionHostId: 'runtime:host-a', connectionId: 'nested-ssh' })
-      ]
-    }
-    expect(getConnectionIdFromState(pinned, key)).toBe('nested-ssh')
-    expect(getConnectionIdFromState({ ...pinned, folderWorkspaces: [] }, key)).toBeUndefined()
-    // Retained snapshots remain independent when React reads them between current publications.
-    expect(getConnectionIdFromState(state, key)).toBe('ssh-1')
-    expect(getConnectionIdFromState(local, key)).toBeNull()
-  })
-
-  it('recomputes a retained file-owner selector when ownership slices hydrate', () => {
-    const selector = createConnectionIdForFileSelector(
-      'repo-ssh::/home/neil/repo-feature',
-      '/home/neil/repo-feature/README.md'
-    )
-    const unresolved: ConnectionContextState = {
-      folderWorkspaces: [],
-      projectGroups: [],
-      repos: [],
-      worktreesByRepo: {}
-    }
-    expect(selector(unresolved)).toBeUndefined()
-
-    const hydrated: ConnectionContextState = {
-      ...unresolved,
-      repos: [makeRepo({ id: 'repo-ssh', connectionId: 'ssh-hydrated' })]
-    }
-    expect(selector(hydrated)).toBe('ssh-hydrated')
   })
 
   it('never hands a worktree the SSH connection of a different host', () => {

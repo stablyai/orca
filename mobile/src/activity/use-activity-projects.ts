@@ -59,10 +59,15 @@ function catalogProjects(
   )
   const projects = new Map<string, ActivityProject>()
   for (const repo of catalog) {
-    const key = repoMarkKey({ id: repo.id, executionHostId: getRepoExecutionHostId(repo) })
-    const mark = marks.get(key)
+    const place = { id: repo.id, executionHostId: getRepoExecutionHostId(repo) }
+    const mark = marks.get(repoMarkKey({ ...place, connectionId: repo.connectionId }))
     if (mark) {
-      projects.set(key, { name: repo.displayName, color: mark.color, icon: mark.icon })
+      // Agent rows name no SSH connection, so they look projects up without it.
+      projects.set(repoMarkKey(place), {
+        name: repo.displayName,
+        color: mark.color,
+        icon: mark.icon
+      })
     }
   }
   return projects

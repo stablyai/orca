@@ -2,8 +2,8 @@ import { AlertTriangle, ChevronDown } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import { Badge } from '../../ui/badge'
-import type { PluginTrust } from '../presentation/plugin-access-profile'
-import { pluginTrustLabel } from '../presentation/plugin-consent-copy'
+import type { PluginTrust } from '@/store/plugins/installation/plugin-access-profile'
+import { pluginTrustLabel } from '@/store/plugins/installation/plugin-consent-copy'
 import { PLUGIN_CONSENT_ANCHOR_ID } from '../review/PluginInstallConsent'
 
 /** The header's access level; jumps to the consent, which says what it means. */

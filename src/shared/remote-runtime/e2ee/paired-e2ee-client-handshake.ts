@@ -3,6 +3,7 @@ import type { TeammateViewAuth } from '../pairing/teammate-view-auth'
 import type { MobileE2EETransport, MobileE2EEV2Cipher } from './mobile-e2ee-v2-contract'
 import type { PairedE2EEKeyPair, PairedE2EEPrimitives } from './paired-e2ee-primitives'
 import { PairedE2EEV2ClientSession } from './paired-e2ee-v2-client-session'
+import { isRecord } from '../../validation/record'
 
 export type PairedE2EEFraming = 'legacy' | 'v2'
 
@@ -315,10 +316,6 @@ function parseJsonOrUndefined(text: string, parseJson: (text: string) => unknown
   } catch {
     return undefined
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function readStringField(value: unknown, field: string): string | null {

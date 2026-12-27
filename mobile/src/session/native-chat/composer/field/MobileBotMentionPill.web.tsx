@@ -1,9 +1,9 @@
 import { memo, useSyncExternalStore, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Image as ImageIcon } from 'lucide-react-native'
-import { botChatIdLabel } from '../../../../../../src/shared/bots/bot-mention-context'
-import { botInitial } from '../../../../../../src/shared/bots/bot-avatar-fallback'
-import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
+import { botChatIdLabel } from '../../../../../../src/shared/bots/turns/bot-mention-context'
+import { botInitial } from '../../../../../../src/shared/bots/avatars/bot-avatar-fallback'
+import { MobileBotAvatar } from '../../../../bots/avatars/MobileBotAvatar'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { radii, type MobilePalette } from '../../../../theme/mobile-theme'
@@ -122,9 +122,13 @@ export const MobileBotMentionPill = memo(function MobileBotMentionPill({
 }) {
   const id = text(attrs.id)
   const chatId = text(attrs.chatId)
-  // The listed bots are this host's own; one on another computer is never one of them.
-  const local = !text(attrs.server) && !text(attrs.client)
-  const row = local ? bots?.bots.find((bot) => bot.id === id) : undefined
+  const server = text(attrs.server) || undefined
+  const client = text(attrs.client) || undefined
+  const row = bots?.findPillBot
+    ? bots.findPillBot(id, server, client)
+    : !server && !client
+      ? bots?.bots.find((bot) => bot.id === id && !bot.server && !bot.client)
+      : undefined
   const name = row?.name ?? text(attrs.name)
   const detail = chatId ? `› ${botChatIdLabel(chatId)}` : ''
   const paused = row?.paused === true

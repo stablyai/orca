@@ -1,26 +1,11 @@
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { queuedByTerminal } from '../terminal-output/pane-terminal-output-queue-registry'
+import { readPendingXtermWrites } from '../terminal-output/xterm-pending-writes'
 import { isTerminalWebglBackingReleased } from './terminal-webgl-hidden-canvas-release'
 
 export const frameEvictionOrder = ['idle', 'pending', 'synchronized'] as const
 type FrameState = (typeof frameEvictionOrder)[number]
 export type GetFrameState = (pane: ManagedPaneInternal) => FrameState
-
-function hasPendingXtermWriteBuffer(terminal: object): boolean {
-  const core = '_core' in terminal ? terminal._core : null
-  if (!core || typeof core !== 'object' || !('_writeBuffer' in core)) {
-    return false
-  }
-  const wb = core._writeBuffer
-  if (!wb || typeof wb !== 'object' || !('_writeBuffer' in wb) || !Array.isArray(wb._writeBuffer)) {
-    return false
-  }
-  const offset =
-    '_bufferOffset' in wb && typeof wb._bufferOffset === 'number' && wb._bufferOffset > 0
-      ? wb._bufferOffset
-      : 0
-  return offset < wb._writeBuffer.length
-}
 
 function getFrameState(pane: ManagedPaneInternal): FrameState {
   if (!pane.webglAddon || isTerminalWebglBackingReleased(pane.terminal)) {
@@ -31,7 +16,7 @@ function getFrameState(pane: ManagedPaneInternal): FrameState {
   }
   const queued = queuedByTerminal.get(pane.terminal)
   return (queued && queued.chunkIndex < queued.chunks.length) ||
-    hasPendingXtermWriteBuffer(pane.terminal)
+    readPendingXtermWrites(pane.terminal).length > 0
     ? 'pending'
     : 'idle'
 }

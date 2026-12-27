@@ -1,7 +1,6 @@
 import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser/browser-observation-params'
 import type {
   BrowserBackResult,
-  BrowserEvalResult,
   BrowserGotoResult,
   BrowserPdfResult,
   BrowserReloadResult,
@@ -91,8 +90,13 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   eval: async ({ flags, client, cwd, json }) => {
     const expression = getRequiredStringFlag(flags, 'expression')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserEvalResult>('browser.eval', { expression, ...target })
-    printResult(result, json, (v) => v.result)
+    // Why: server-hosted Chromium returns native JSON values; only Electron pre-serializes them.
+    const result = await client.call<{ result: unknown }>('browser.eval', { expression, ...target })
+    printResult(result, json, (v) =>
+      typeof v.result === 'object' && v.result !== null
+        ? JSON.stringify(v.result)
+        : String(v.result)
+    )
   },
   scroll: async ({ flags, client, cwd, json }) => {
     const direction = getRequiredStringFlag(flags, 'direction')

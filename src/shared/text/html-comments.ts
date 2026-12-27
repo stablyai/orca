@@ -6,11 +6,29 @@ export function stripHtmlComments(text: string): string {
   let open = text.indexOf('<!--')
   while (open !== -1) {
     kept.push(text.slice(from, open), ' ')
-    const close = text.indexOf('-->', open + 4)
-    if (close === -1) {
-      return kept.join('')
+    const after = open + 4
+    // `<!-->`, `<!--->` and `--!>` are parse errors but still close the comment.
+    if (text[after] === '>') {
+      from = after + 1
+    } else if (text[after] === '-' && text[after + 1] === '>') {
+      from = after + 2
+    } else {
+      let close = -1
+      for (let dash = text.indexOf('--', after); dash !== -1; dash = text.indexOf('--', dash + 1)) {
+        if (text[dash + 2] === '>') {
+          close = dash + 3
+          break
+        }
+        if (text[dash + 2] === '!' && text[dash + 3] === '>') {
+          close = dash + 4
+          break
+        }
+      }
+      if (close === -1) {
+        return kept.join('')
+      }
+      from = close
     }
-    from = close + 3
     open = text.indexOf('<!--', from)
   }
   kept.push(text.slice(from))

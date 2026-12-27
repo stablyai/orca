@@ -2,7 +2,7 @@ import { View } from 'react-native'
 import {
   BOT_WORKSPACE_LINE_LOGO,
   type BotWorkspaceLineAgent
-} from '../../../../src/shared/bots/bot-sidebar-workspaces'
+} from '../../../../src/shared/bots/sidebar/bot-sidebar-workspaces'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -13,7 +13,7 @@ export function BotLineAgentLogos({
   agent,
   ringColor
 }: {
-  agent: BotWorkspaceLineAgent
+  agent: Pick<BotWorkspaceLineAgent, 'agentTypes'>
   /** The row's surface, which the gap between logos shows, as MobileBotFaceStack does. */
   ringColor?: string
 }) {

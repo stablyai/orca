@@ -2,7 +2,6 @@ import type { Root } from 'hast'
 import { isPierreHighlightsReady } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 import { yieldToEventLoop } from '../../../../../../shared/concurrency/event-loop-yield'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
-import '../search/markdown-preview-search'
 import {
   findTextMatchRanges,
   isTextSearchQueryTooLarge as isMarkdownPreviewSearchQueryTooLarge
@@ -28,13 +27,16 @@ import {
   type MarkdownPreviewDocumentMatch
 } from './markdown-preview-document-types'
 
+function hasMermaidLabel(classes: string): boolean {
+  return classes.includes('language-mermaid') || /^language-mermaid(?:,|$)/i.test(classes)
+}
+
 function collectTextNodes(node: Root | Root['children'][number], values: string[]): void {
   if (
     node.type === 'element' &&
     (node.tagName === 'math' ||
       node.tagName === 'svg' ||
-      (node.tagName === 'code' &&
-        node.properties.className?.toString().includes('language-mermaid')))
+      (node.tagName === 'code' && hasMermaidLabel(node.properties.className?.toString() ?? '')))
   ) {
     return
   }
@@ -208,7 +210,7 @@ export class MarkdownPreviewDocumentEngine {
       const values = this.searchableText(blockIndex)
       let occurrence = 0
       for (const value of values) {
-        for (const _range of findTextMatchRanges(value, query)) {
+        for (const _range of findTextMatchRanges(value, query, { foldFinalSigma: true })) {
           if (matches.length >= MARKDOWN_PREVIEW_MAX_SEARCH_MATCHES) {
             return { matches, truncated: true }
           }
