@@ -292,11 +292,14 @@ export function findInDocument(
   return found
 }
 
-/** `quote` as `docs read` shows it in a table cell, where at least one `<br>` is a line break. */
+/**
+ * `quote` as `docs read` shows it in a table cell, where at least one `<br>` is a line break. Group 1
+ * is the passage; the match itself is empty, so overlapping passages are found too.
+ */
 export function quoteAcrossBreaks(quote: string): RegExp | undefined {
   const parts = quote.split('<br>').map(escapeRegex)
   return parts.length > 1
-    ? new RegExp(`(?!${parts.join('<br>')})${parts.join(`(?:<br>|${VERTICAL_TAB})`)}`, 'g')
+    ? new RegExp(`(?!${parts.join('<br>')})(?=(${parts.join(`(?:<br>|${VERTICAL_TAB})`)}))`, 'g')
     : undefined
 }
 
@@ -313,7 +316,7 @@ export function findQuote(texts: DocText[], quote: string): ReturnType<typeof fi
       [...text.text.matchAll(acrossBreaks)].map((match) => ({
         text,
         start: match.index,
-        end: match.index + match[0].length
+        end: match.index + match[1].length
       }))
     )
   return literal.concat(inCells)
