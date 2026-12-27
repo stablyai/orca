@@ -2849,7 +2849,7 @@
                       "suppression": "Actualiza el entorno de ejecución remoto para desvincular los pull requests de GitHub"
                     }
                   },
-                  "dismissRenameError": "Actualiza el runtime remoto para descartar los errores de nombre automático"
+                  "dismissRenameError": "Actualiza el entorno de ejecución remoto para descartar los errores de nombre automático"
                 }
               }
             }
@@ -9093,7 +9093,7 @@
           "f34a286c0d": "No se pudo agregar la carpeta soltada.",
           "451a4638db": "Suelta una carpeta para agregarla como proyecto.",
           "5ccb56c7be": "Usa Agregar proyecto para introducir una ruta del host.",
-          "849ef13dc0": "No se pueden soltar carpetas locales en runtimes de servidor.",
+          "849ef13dc0": "No se pueden soltar carpetas locales en entornos de ejecución de servidor.",
           "c0315153d1": "Suelta una carpeta a la vez.",
           "windowsDriveOnWslHost": "Las carpetas de una unidad de Windows se quedan en este equipo, no en {{value0}}.",
           "windowsDriveOnWslHostDescription": "Git en WSL es lento en las unidades de Windows. Cambia el host a este equipo para agregarla, o suelta una carpeta desde \\\\wsl.localhost\\{{value0}}."
@@ -10693,7 +10693,7 @@
           "05f5c5ab50": "El agente necesita tu respuesta"
         },
         "OpenAiTranscriptionKeyDialog": {
-          "d246b2bdb3": "Las claves del runtime local se almacenan en ~/.orca mediante el almacenamiento cifrado de Electron cuando está disponible.",
+          "d246b2bdb3": "Las claves del entorno de ejecución local se almacenan en ~/.orca mediante el almacenamiento cifrado de Electron cuando está disponible.",
           "c3380e4ca5": "sk-...",
           "2f797018f0": "Clave de API configurada",
           "07ed3e512e": "El audio se envía a OpenAI solo cuando se selecciona un modelo de voz de OpenAI.",
@@ -10978,7 +10978,7 @@
           "externalWorktreesGlobal": "Valor global predeterminado: {{value0}}",
           "useGlobal": "Usar valor global",
           "07deadaa00": "Nombre para mostrar",
-          "41ccd99b57": "Runtime del proyecto",
+          "41ccd99b57": "Entorno de ejecución del proyecto",
           "38df44846b": "Base de worktree predeterminada",
           "077dc18a4a": "Usar global",
           "5ff7788414": "Ubicación del worktree",
@@ -11050,10 +11050,10 @@
           "b07070ed3c": "Ningún servidor conectado",
           "99ac81fb43": "Cambiado a {{value0}}.",
           "b5b5114cb0": "Se eliminó {{value0}}.",
-          "6cb6eae14f": "No se pudo guardar el runtime.",
+          "6cb6eae14f": "No se pudo guardar el entorno de ejecución.",
           "serverAlreadyPaired": "Este servidor ya está emparejado como {{value0}}; se actualizó su conexión.",
           "0c55a47480": "Se requieren nombre y código de emparejamiento.",
-          "e6410d72c3": "No se pudieron cargar los runtimes.",
+          "e6410d72c3": "No se pudieron cargar los entornos de ejecución.",
           "6ef71985da": "Sin punto final",
           "ed3e3f069d": "Esto elimina el servidor guardado de Orca. No cambia el host predeterminado para proyectos nuevos.",
           "d25f0688b1": "Eliminar",
@@ -11117,7 +11117,7 @@
           "2ed55c841a": "No se pudo generar la URL de emparejamiento.",
           "11d5248e62": "URL de emparejamiento generada.",
           "6dd594a507": "URL del cliente web generada.",
-          "2752126f3e": "El emparejamiento de runtime no está disponible.",
+          "2752126f3e": "El emparejamiento del entorno de ejecución no está disponible.",
           "95b8be4cea": "No se pudieron actualizar las interfaces de red.",
           "1b4e0bbcc5": "No se pudieron cargar las concesiones de acceso compartido.",
           "custom-option": "{{address}} (personalizada)",
@@ -11962,7 +11962,7 @@
             "manual": "manual",
             "skip": "saltar",
             "checks": "comprobaciones",
-            "1523c4190f": "Runtime del agente",
+            "1523c4190f": "Entorno de ejecución de agentes",
             "788559d398": "Permisos de agentes"
           }
         },
@@ -12623,7 +12623,7 @@
             "7887a2c262": "carpeta",
             "7baf524b04": "espacio de trabajo",
             "d0bc793689": "Donde Orca crea las carpetas de los espacios de trabajo.",
-            "defaultProjectRuntimeDescription": "Elige el runtime que heredarán los proyectos locales de Windows.",
+            "defaultProjectRuntimeDescription": "Elige el entorno de ejecución que heredarán los proyectos locales de Windows.",
             "4497e2e2bb": "Muestra errores y sugerencias ortográficas en el editor enriquecido.",
             "005be5c699": "Ajusta las líneas largas en editores de archivos en lugar de requerir desplazamiento horizontal.",
             "editorFontFamilyDesc": "Se aplica a editores, diferencias y código Markdown. Déjalo vacío para usar la fuente del terminal.",
@@ -12670,7 +12670,7 @@
             "b8e1e1ac68": "Árbol de archivos de diff predeterminado",
             "0e030ce4e3": "Directorio de espacio de trabajo",
             "11003cbcbd": "Espacios de trabajo anidados",
-            "a361519c97": "Runtime de proyecto predeterminado",
+            "a361519c97": "Entorno de ejecución predeterminado del proyecto",
             "e2947b3723": "Ajustar líneas en el editor",
             "aa367d753d": "Contraer líneas sin cambios",
             "b180c1041b": "Orden de pestañas",
@@ -13195,7 +13195,7 @@
             "2e216fbad2": "Ubicación del worktree",
             "ea22e2187e": "Rutas compartidas del worktree",
             "aced2fc1be": "Comando de Issue personalizado de GitHub",
-            "7a89e2dc09": "Runtime del proyecto",
+            "7a89e2dc09": "Entorno de ejecución del proyecto",
             "b1b5a4139d": "Configuraciones de MCP",
             "7f380f89ea": "Nombre para mostrar",
             "88d466b2e3": "Base predeterminada del worktree",
@@ -13691,20 +13691,20 @@
           "off": "Desactivado"
         },
         "RepositoryGitHubAccountSection": {
-          "unsupported": "La CLI de GitHub de este runtime es demasiado antigua para vincular cuentas (necesita gh ≥ 2.40).",
-          "capabilityUnknown": "No se pudo determinar si la CLI de GitHub de este runtime admite la vinculación de cuentas. Reintenta.",
+          "unsupported": "La CLI de GitHub de este entorno de ejecución es demasiado antigua para vincular cuentas (necesita gh ≥ 2.40).",
+          "capabilityUnknown": "No se pudo determinar si la CLI de GitHub de este entorno de ejecución admite la vinculación de cuentas. Reintenta.",
           "envToken": "Las cuentas con token de entorno no se pueden vincular. Usa un inicio de sesión del llavero.",
           "invalidBinding": "Esa vinculación de cuenta de GitHub no es válida.",
-          "unavailable": "Esa cuenta de GitHub no está disponible en este runtime.",
+          "unavailable": "Esa cuenta de GitHub no está disponible en este entorno de ejecución.",
           "saveFailed": "No se pudo guardar la vinculación de la cuenta de GitHub.",
           "description": "Usa un inicio de sesión de gh específico para las llamadas de issues y pull requests de GitHub de este proyecto.",
           "longDescription": "Cada llamada a gh usa un token temporal del inicio de sesión del llavero seleccionado. Vista de proyecto conserva su inicio de sesión habitual.",
           "selectLabel": "Cuenta",
           "ambient": "Predeterminado (sesión de gh activa)",
           "unavailableOption": "{{user}} @ {{host}} (no disponible)",
-          "capabilityBlocked": "La vinculación no está disponible hasta que la CLI de GitHub de este runtime admita `gh auth token --user` (gh ≥ 2.40).",
-          "capabilityUnknownHint": "No se pudo determinar si la CLI de GitHub de este runtime admite la vinculación de cuentas. Borra la vinculación o reintenta.",
-          "notEnforced": "Guardado, pero este runtime no lo aplica (host de versión mixta).",
+          "capabilityBlocked": "La vinculación no está disponible hasta que la CLI de GitHub de este entorno de ejecución admita `gh auth token --user` (gh ≥ 2.40).",
+          "capabilityUnknownHint": "No se pudo determinar si la CLI de GitHub de este entorno de ejecución admite la vinculación de cuentas. Borra la vinculación o reintenta.",
+          "notEnforced": "Guardado, pero este entorno de ejecución no lo aplica (host de versión mixta).",
           "refreshAccounts": "Actualizar cuentas de GitHub",
           "b3249d1abc": "Cuenta de GitHub"
         },
@@ -13772,13 +13772,13 @@
                   "8cbc39f862": "Más información",
                   "707180d09c": "glab auth login",
                   "54a640af7a": "Instalar la CLI de GitLab",
-                  "faddeb763d": "El estado de la CLI de GitLab aún no está disponible en este runtime.",
+                  "faddeb763d": "El estado de la CLI de GitLab aún no está disponible en este entorno de ejecución.",
                   "a47f71e357": "CLI.",
                   "2a6b359e75": "glab",
                   "1f2b347bd3": "Merge requests, issues, todos y pipelines mediante la",
                   "8d90249d22": "gh auth login",
                   "7755c28af5": "Instalar la CLI de GitHub",
-                  "6f30fc4216": "El estado de la CLI de GitHub aún no está disponible en este runtime.",
+                  "6f30fc4216": "El estado de la CLI de GitHub aún no está disponible en este entorno de ejecución.",
                   "6b2cfb52b4": "gh",
                   "b4d900e7f1": "Pull requests, issues y checks mediante la",
                   "account_scope_prefix": "Alcance de la cuenta",
@@ -13829,7 +13829,7 @@
                   "793a06e899": "Volver a comprobar",
                   "1a9475dace": "Más información",
                   "19fb419c12": "Las credenciales de Gitea están configuradas, pero no se pudo autenticar. Comprueba el token, la URL base de la API y los permisos del repositorio; después reinicia Orca si cambiaron las variables de entorno.",
-                  "0613928cb3": "El estado de Gitea aún no está disponible en este runtime.",
+                  "0613928cb3": "El estado de Gitea aún no está disponible en este entorno de ejecución.",
                   "05863d2599": "Pull requests y estados de commit mediante la API REST de Gitea.",
                   "52f75876be": "Pull requests y estados de commit para los repositorios detectados",
                   "0b5242f8a2": "{{value0}} · Pull requests y estados de commit",
@@ -13841,12 +13841,12 @@
                   "087feb92f1": ", o configura",
                   "48842720d2": "ORCA_AZURE_DEVOPS_TOKEN",
                   "7bbc9c64f0": "Configura",
-                  "f3f47dc7de": "El estado de Azure DevOps aún no está disponible en este runtime.",
+                  "f3f47dc7de": "El estado de Azure DevOps aún no está disponible en este entorno de ejecución.",
                   "0eb50d5593": "Pull requests y estados de build mediante tokens de la API REST de Azure DevOps.",
                   "54636c65d4": "Pull requests y estados de build para Azure Repos detectados",
                   "ea204f5e03": "{{value0}} · Pull requests y estados de build",
                   "6154b02093": "Las credenciales de Bitbucket están configuradas, pero no se pudo autenticar. Comprueba el token y los permisos del repositorio; después reinicia Orca si cambiaron las variables de entorno.",
-                  "24ac1c69dc": "El estado de Bitbucket aún no está disponible en este runtime.",
+                  "24ac1c69dc": "El estado de Bitbucket aún no está disponible en este entorno de ejecución.",
                   "0fa5629dad": "Pull requests y estados de build",
                   "statusConnected": "Conectado",
                   "statusUnavailable": "Indisponible",
@@ -13922,7 +13922,7 @@
           "1b00dcc746": "Mantener el fork actualizado"
         },
         "DefaultWindowsProjectRuntimeSetting": {
-          "defaultRuntime": "Runtime predeterminado del proyecto",
+          "defaultRuntime": "Entorno de ejecución predeterminado del proyecto",
           "windows": "Windows",
           "wsl": "WSL",
           "selectDistro": "Seleccionar distro",
@@ -13932,7 +13932,7 @@
           "wslDescription": "Los proyectos heredan {{value0}} mediante WSL, a menos que un proyecto lo anule."
         },
         "ProjectWindowsRuntimeSetting": {
-          "projectRuntime": "Runtime del proyecto",
+          "projectRuntime": "Entorno de ejecución del proyecto",
           "defaultRuntime": "Predeterminado ({{value0}})",
           "windows": "Windows",
           "wsl": "WSL",
@@ -13950,12 +13950,12 @@
           "activeTaskSingular": "{{count}} tarea activa",
           "activeTaskPlural": "{{count}} tareas activas",
           "runtimeSessionJoin": "{{value0}} y {{value1}}",
-          "runtimeSessionWarning": "Lo siguiente seguirá ejecutándose en el runtime actual: {{value0}}. Deja que las tareas terminen o reinicia las terminales antes de continuar.",
-          "pendingRuntimeChange": "Cambio de runtime pendiente. El nuevo trabajo del proyecto usará el runtime seleccionado después de aplicar.",
+          "runtimeSessionWarning": "Lo siguiente seguirá ejecutándose en el entorno de ejecución actual: {{value0}}. Deja que las tareas terminen o reinicia las terminales antes de continuar.",
+          "pendingRuntimeChange": "Cambio de entorno de ejecución pendiente. El nuevo trabajo del proyecto usará el entorno de ejecución seleccionado cuando apliques el cambio.",
           "cancel": "Cancelar",
-          "applyRuntimeChange": "Aplicar cambio de runtime",
+          "applyRuntimeChange": "Aplicar cambio de entorno de ejecución",
           "distroMissingUnnamed": "La distribución WSL de este proyecto no está instalada. Elige una distribución instalada o cambia este proyecto a Windows.",
-          "followsGlobalDefault": "Este proyecto usa el valor definido en Ajustes > General > Runtime predeterminado del proyecto."
+          "followsGlobalDefault": "Este proyecto usa el valor definido en Ajustes > General > Entorno de ejecución predeterminado del proyecto."
         },
         "PrivacyDiagnosticsRows": {
           "5a7cbe069a": "DO_NOT_TRACK=1 está configurado: crear y enviar archivos de diagnóstico está deshabilitado.",
@@ -14000,7 +14000,7 @@
           "1af20fbf51": "Etiquetas de worktree para localhost"
         },
         "AgentRuntimeSetting": {
-          "label": "Runtime de agentes",
+          "label": "Entorno de ejecución de agentes",
           "wsl": "WSL",
           "loadingWsl": "Cargando WSL",
           "selectDistro": "Seleccionar distro",
@@ -14019,7 +14019,7 @@
           "8c52684db8": "Borrar",
           "76eb88b88e": "iOS Simulator (Xcode)",
           "c6f3ea4f12": "Listo",
-          "e4f14b50d7": "Instala Xcode y agrega un runtime de iOS Simulator.",
+          "e4f14b50d7": "Instala Xcode y agrega un entorno de ejecución de iOS Simulator.",
           "63fe73a1ea": "No se pudo actualizar la carpeta SDK de Android."
         },
         "AppearanceAdvancedDisclosure": {
@@ -14082,11 +14082,11 @@
           "copyCleanup": "Copiar comando",
           "retry": "Reintentar limpieza",
           "cleanup": "Limpiar",
-          "cloudVmLoadFailed": "No se pudieron cargar los runtimes de VM en la nube.",
-          "cloudVmCleanupFailedToast": "No se pudo limpiar el runtime de VM en la nube.",
-          "cloudVmMarkedCleaned": "El runtime de VM en la nube se marcó como limpiado.",
-          "cloudVmCleaned": "Se limpió el runtime de VM en la nube.",
-          "cloudVmRefresh": "Actualizar runtimes de VM en la nube",
+          "cloudVmLoadFailed": "No se pudieron cargar los entornos de ejecución de VM en la nube.",
+          "cloudVmCleanupFailedToast": "No se pudo limpiar el entorno de ejecución de VM en la nube.",
+          "cloudVmMarkedCleaned": "La limpieza del entorno de ejecución de VM en la nube se marcó como completada.",
+          "cloudVmCleaned": "Se limpió el entorno de ejecución de VM en la nube.",
+          "cloudVmRefresh": "Actualizar entornos de ejecución de VM en la nube",
           "stoppingCleanup": "Deteniendo…",
           "stopCleanup": "detener la limpieza",
           "cleanupStopped": "Limpieza detenida",
@@ -14095,7 +14095,7 @@
           "provisioning": "Aprovisionando",
           "untrackedRuntimeHint": "Orca nunca recibió los detalles de esta VM. La limpieza ejecuta destroy solo con el ID de instancia {{instanceId}}; si falla, elimina la VM en tu proveedor y luego quítala de esta lista.",
           "removeFromList": "Quitar de la lista",
-          "removeFromListFailed": "No se pudo quitar el runtime de VM en la nube de la lista."
+          "removeFromListFailed": "No se pudo quitar el entorno de ejecución de VM en la nube de la lista."
         },
         "ephemeralVms": {
           "search": {
@@ -15216,8 +15216,8 @@
             "unsupportedHost": "Orca no tiene una compilación de servidor para este sistema",
             "artifactsUnavailable": "esta compilación de Orca no incluye el servidor",
             "libcUnidentified": "Orca no pudo identificar las bibliotecas del sistema del host",
-            "runtimeSelfTest": "el runtime del servidor no superó su autocomprobación",
-            "securitySoftware": "el software de seguridad modificó el runtime del servidor",
+            "runtimeSelfTest": "el entorno de ejecución del servidor no superó su autocomprobación",
+            "securitySoftware": "el software de seguridad modificó el entorno de ejecución del servidor",
             "nativePreflight": "al host le faltan bibliotecas del sistema que el servidor necesita"
           },
           "updateDeferredLater": "Ejecuta el servidor de Orca; se actualizará en una conexión posterior.",
@@ -22242,7 +22242,7 @@
         "thisComputer": "este equipo"
       },
       "remoteTerminal": {
-        "connectionClosed": "Se cerró la conexión con el runtime remoto.",
+        "connectionClosed": "Se cerró la conexión con el entorno de ejecución remoto.",
         "streamClosed": "Se cerró el flujo del terminal remoto.",
         "streamEnded": "Terminó el flujo del terminal remoto.",
         "streamStopped": "El flujo del terminal remoto dejó de responder."
@@ -26303,7 +26303,7 @@
       "readFailed": "No se pudo comprobar {{agent}} en este host. Reintentando.",
       "reinstall": "Reinstalar {{agent}}",
       "reinstallShort": "Reinstalar",
-      "remove": "Quitar el runtime descargado",
+      "remove": "Quitar el entorno de ejecución descargado",
       "moreActions": "Más acciones para {{agent}}",
       "removeConfirm": "Quitar",
       "removeDescription": "Los chats de {{agent}} en curso se detienen. Su historial se conserva.",
@@ -30615,7 +30615,7 @@
     "confirm": "Usar Git para Windows",
     "blocker": {
       "notWsl": "Este proyecto ya ejecuta Git en Windows.",
-      "repair": "Arregla primero el runtime de WSL de este proyecto: falta su distribución o WSL no está disponible.",
+      "repair": "Arregla primero el entorno de ejecución de WSL de este proyecto: falta su distribución o WSL no está disponible.",
       "notWindowsDrive": "Una carpeta de este proyecto no está en una unidad de Windows.",
       "gitMissing": "Git para Windows no está instalado. Instálalo desde git-scm.com y vuelve a intentarlo.",
       "wslWorktrees": "Git de WSL creó estos espacios de trabajo y Git for Windows no puede leerlos: {{paths}}. Selecciona «Repair» para que apunten a rutas de Windows. Después, git no podrá usarlos desde las terminales de WSL, tal como ocurre con los espacios de trabajo que crea Git for Windows. También puedes quitarlos o seguir usando Git de WSL para este proyecto.",
@@ -31453,7 +31453,7 @@
       "cannotMoveWhy": "Orca ya no abre proyectos de WSL desde Windows, y este no puede moverse al host {{distro}} tal como está. Mira por qué y qué puedes hacer, o quítalo de Orca. Tus archivos se quedan donde están.",
       "triesFailed": "Los últimos intentos de mover proyectos al host {{distro}} no funcionaron.",
       "moveToDrive": "Mover a tu unidad de Windows…",
-      "workspaceMoveInSettings": "Orca ya no abre carpetas dentro de WSL desde Windows. Para seguir usando este espacio de trabajo, muévelo a tu unidad de Windows en la configuración del proyecto, en «Runtime del proyecto». También puedes abrir la carpeta en un terminal WSL o quitar el espacio de trabajo de Orca (sus archivos permanecen en WSL)."
+      "workspaceMoveInSettings": "Orca ya no abre carpetas dentro de WSL desde Windows. Para seguir usando este espacio de trabajo, muévelo a tu unidad de Windows en la configuración del proyecto, en «Entorno de ejecución del proyecto». También puedes abrir la carpeta en un terminal WSL o quitar el espacio de trabajo de Orca (sus archivos permanecen en WSL)."
     },
     "typingLock": {
       "title": "Finalizando el traslado del proyecto…",
@@ -33306,7 +33306,7 @@
         "waiting": "Esperando a {{distro}}…",
         "installing": "Instalando el servidor de Orca en ~/.orca-remote",
         "connecting": "Conectando",
-        "installingHint": "La primera vez también descarga su runtime de Node para Linux.",
+        "installingHint": "La primera vez también descarga su entorno de ejecución de Node para Linux.",
         "failedTitle": "No se pudo configurar {{distro}}",
         "details": "Detalles",
         "retry": "Reintentar",
@@ -37613,7 +37613,7 @@
       "noBranchOnWindowsGit": "Orca no pudo deshacer por completo el traslado de {{path}} porque una carpeta cambió mientras tanto."
     },
     "first": {
-      "distroMissing": "Orca no encuentra {{distro}}, así que no puede mover estos espacios de trabajo: {{paths}}. Vuelve a hacer que {{distro}} esté disponible. Si desapareció definitivamente, establece «Runtime del proyecto» de arriba en Windows.",
+      "distroMissing": "Orca no encuentra {{distro}}, así que no puede mover estos espacios de trabajo: {{paths}}. Vuelve a hacer que {{distro}} esté disponible. Si desapareció definitivamente, establece «Entorno de ejecución del proyecto» de arriba en Windows.",
       "paused": "Mover espacios de trabajo fuera de WSL está en pausa por ahora. No se cambió nada: {{paths}}",
       "text": "Estos espacios de trabajo están dentro de {{distro}}, donde Git para Windows no puede usarlos: {{paths}}",
       "check": "Comprobar si se pueden mover"
