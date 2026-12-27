@@ -37,13 +37,16 @@ import {
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
 import { extractString } from '../../../../shared/text/trimmed-string'
-import { readJsonObjectMembers } from '../../parsing/session-json-object'
 import {
-  CLAUDE_SYNTHETIC_METADATA_FIELDS,
   CLAUDE_SYNTHETIC_MODEL,
-  CLAUDE_SYNTHETIC_PRESENCE_FIELDS,
   claudeMessageWithoutSyntheticText
 } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import { readClaudeSessionRecordLine } from './claude-session-record-line'
+import {
+  nextClaudeAccountCopyFacts,
+  type AiVaultScannedSession,
+  type ClaudeAccountCopyFacts
+} from './claude-account-copy-facts'
 
 type ParserSessionOptions = {
   signal?: AbortSignal
@@ -60,6 +63,7 @@ export type ClaudeSessionParseState = {
   pendingBucket: string | null
   // Usage already counted per recent response; one response spans several lines.
   responseUsage: Map<string, ClaudeUsageTokens>
+  copyFacts: ClaudeAccountCopyFacts
 }
 
 export function createClaudeSessionParseState(
@@ -78,7 +82,8 @@ export function createClaudeSessionParseState(
     firstUserTitle: null,
     afterLocalCommandCaveat: false,
     pendingBucket: claudeTranscriptBucketName(file.path),
-    responseUsage: new Map()
+    responseUsage: new Map(),
+    copyFacts: {}
   }
 }
 
@@ -92,62 +97,11 @@ export function cloneClaudeSessionParseState(
   }
 }
 
-// Every top-level field consumeClaudeSessionRecord reads; keep in sync when it reads another.
-const CLAUDE_RECORD_FIELDS: ReadonlySet<string> = new Set([
-  'type',
-  'sessionId',
-  'timestamp',
-  'cwd',
-  'gitBranch',
-  'customTitle',
-  'aiTitle',
-  'agentName',
-  'operation',
-  'content',
-  'lastPrompt',
-  'isMeta',
-  'requestId',
-  'message',
-  ...CLAUDE_SYNTHETIC_METADATA_FIELDS
-])
-
-// Tool results and attachments can parse to ~20x their size; listing never reads them (#42921).
 export function consumeClaudeSessionLine(state: ClaudeSessionParseState, line: string): void {
-  const members = readJsonObjectMembers(line, CLAUDE_RECORD_FIELDS)
-  if (!members) {
-    return
+  const record = readClaudeSessionRecordLine(line)
+  if (record) {
+    consumeClaudeSessionRecord(state, record)
   }
-  const record: Record<string, unknown> = {}
-  try {
-    for (const [key, raw] of members) {
-      if (key !== 'message' && !CLAUDE_SYNTHETIC_METADATA_FIELDS.has(key)) {
-        record[key] = JSON.parse(raw)
-      }
-    }
-    const message = members.get('message')
-    // Other record types, such as api-request-blob, carry whole API requests here.
-    if (message !== undefined && (record.type === 'user' || record.type === 'assistant')) {
-      record.message = JSON.parse(message)
-    }
-    // Only `<synthetic>` assistant rows need error/command flags; avoid parsing large payloads on ordinary rows.
-    if (record.type === 'assistant' && asRecord(record.message)?.model === CLAUDE_SYNTHETIC_MODEL) {
-      for (const key of CLAUDE_SYNTHETIC_METADATA_FIELDS) {
-        const raw = members.get(key)
-        if (raw !== undefined) {
-          record[key] = CLAUDE_SYNTHETIC_PRESENCE_FIELDS.has(key)
-            ? raw !== 'null'
-              ? true
-              : null
-            : raw.length > 256
-              ? true
-              : JSON.parse(raw)
-        }
-      }
-    }
-  } catch {
-    return
-  }
-  consumeClaudeSessionRecord(state, record)
 }
 
 export function consumeClaudeSessionRecord(
@@ -167,6 +121,7 @@ export function consumeClaudeSessionRecord(
     }
   }
   updateLatestLocation(accumulator, record)
+  state.copyFacts = nextClaudeAccountCopyFacts(state.copyFacts, record)
 
   if (record.type === 'custom-title') {
     accumulator.title = normalizeTitleText(extractString(record.customTitle) ?? '')
@@ -251,7 +206,7 @@ export async function finalizeClaudeSessionParseState(
   state: ClaudeSessionParseState,
   platform: NodeJS.Platform,
   options: ParserSessionOptions = {}
-): Promise<AiVaultSession | null> {
+): Promise<AiVaultScannedSession | null> {
   // Detach previews so later appends cannot mutate a published session.
   const snapshot = cloneClaudeSessionParseState(state)
   // Explicit custom titles win, then generated names, real prompts and injected-context fallbacks.
@@ -271,7 +226,9 @@ export async function finalizeClaudeSessionParseState(
   }
   // A rename (custom-title) or Claude's generated name is the session's own; prompts and metadata are stand-ins.
   const titleKind = snapshot.accumulator.title || snapshot.generatedTitle ? 'named' : 'fallback'
-  return finalizeSession(snapshot.accumulator, platform, { ...options, titleKind })
+  const session = finalizeSession(snapshot.accumulator, platform, { ...options, titleKind })
+  // Qoder shares this fold; only Claude makes account copies.
+  return session && session.agent === 'claude' ? { ...session, ...snapshot.copyFacts } : session
 }
 
 export function createClaudeSessionResumeState(

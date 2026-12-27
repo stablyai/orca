@@ -136,6 +136,14 @@ export function SessionMetadata({
                 : t('aiVault.antigravity2ToCli', '2.0 → CLI')}
           </Badge>
         ) : null}
+        {session.accountCopyCount ? (
+          <span className="min-w-0 truncate tabular-nums">
+            {t('aiVault.accountCopies', '{{count}} earlier account copies', {
+              count: session.accountCopyCount,
+              defaultValue_one: '{{count}} earlier account copy'
+            })}
+          </span>
+        ) : null}
       </div>
     </div>
   )

@@ -5,11 +5,12 @@ import {
   sessionAccumulatorSnapshot
 } from '../../parsing/session-accumulator-snapshot'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
+import { readClaudeAccountCopyFacts } from './claude-account-copy-facts'
 import { CLAUDE_RECENT_RESPONSES, type ClaudeUsageTokens } from './claude-response-usage'
 import type { ClaudeSessionParseState } from './session-scanner-primary-parsers'
 
 // Bump when the Claude fold changes meaning, so older snapshots fall back to one full parse.
-const CLAUDE_SNAPSHOT_VERSION = 1
+const CLAUDE_SNAPSHOT_VERSION = 2
 
 export function claudeParseStateSnapshot(state: ClaudeSessionParseState): unknown {
   return {
@@ -20,7 +21,8 @@ export function claudeParseStateSnapshot(state: ClaudeSessionParseState): unknow
     firstUserTitle: state.firstUserTitle,
     afterLocalCommandCaveat: state.afterLocalCommandCaveat,
     pendingBucket: state.pendingBucket,
-    responseUsage: [...state.responseUsage]
+    responseUsage: [...state.responseUsage],
+    copyFacts: state.copyFacts
   }
 }
 
@@ -39,11 +41,13 @@ export function readClaudeParseStateSnapshot(
     messages
   )
   const responseUsage = readResponseUsage(value.responseUsage)
+  const copyFacts = readClaudeAccountCopyFacts(value.copyFacts)
   const { metaTitle, generatedTitle, firstUserTitle, afterLocalCommandCaveat, pendingBucket } =
     value
   if (
     !accumulator ||
     !responseUsage ||
+    !copyFacts ||
     !isNullableString(metaTitle) ||
     !isNullableString(generatedTitle) ||
     !isNullableString(firstUserTitle) ||
@@ -59,7 +63,8 @@ export function readClaudeParseStateSnapshot(
     firstUserTitle,
     afterLocalCommandCaveat,
     pendingBucket,
-    responseUsage
+    responseUsage,
+    copyFacts
   }
 }
 

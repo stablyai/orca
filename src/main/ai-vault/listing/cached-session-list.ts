@@ -9,6 +9,10 @@ import {
   startAiVaultWslSessionScan
 } from './ai-vault-wsl-session-carryover'
 import {
+  collapseAccountCopiesInListResult,
+  withoutClaudeAccountCopyFacts
+} from './claude-account-copy-collapse'
+import {
   isAiVaultScanCancelledError,
   type AiVaultListArgs,
   type AiVaultListResult
@@ -118,7 +122,7 @@ export async function listAiVaultSessions(
         ...scanProgress,
         partialSessions: (sessions) => {
           const aliased = attachAiVaultScopeCwdAliases(
-            { sessions, issues: [], scannedAt: '' },
+            { sessions: sessions.map(withoutClaudeAccountCopyFacts), issues: [], scannedAt: '' },
             scope
           ).sessions
           scanProgress.partialSessions?.(aliased)
@@ -139,11 +143,14 @@ export async function listAiVaultSessions(
         scanSignal,
         scanProgressWithAliases
       )
-      const result = carryOverUnconfirmedWslSessions(
-        key,
-        { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
-        wslConfirmed,
-        wslScan
+      // Collapsed here because only now is the whole list, including carried rows, known.
+      const result = collapseAccountCopiesInListResult(
+        carryOverUnconfirmedWslSessions(
+          key,
+          { ...attachAiVaultScopeCwdAliases(scanned, scope), scanId },
+          wslConfirmed,
+          wslScan
+        )
       )
       // Return pre-invalidation results to their caller, but never repopulate the cache with them.
       const preparingWslReader =
