@@ -15,6 +15,7 @@ import { HistoryReader } from '../../daemon/history/restoration/history-reader'
 import type { Store } from '../../persistence/loading-store/store'
 import { exportWslMoveManifest } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-manifest-export'
 import { runGatedWslMoveDesktopRewritePass } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-desktop-rewrite'
+import { wslMovedChatSource } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { setWslMoveSavedTextKeeper } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-rewrite-step'
 import type { WslMoveCutover } from '../../../shared/wsl-move/wsl-move-cutover'
 import { keepWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
@@ -228,7 +229,7 @@ export function createWslMoveDriverDeps(
       holdsUnsavedText(store.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID), file),
     quiesce: {
       sleepWorkspaces: async (workspaceIds, pausedIds) => {
-        const sleepOf = (id: string) => runtime.wslMoveTerminals.sleepGeneration(id)
+        const sleepOf = (id: string) => wslMoveTerminals.sleepGeneration(id)
         const notByUser = workspaceIds.filter((id) =>
           [undefined, sleepsByMoves.get(id)].includes(sleepOf(id))
         )
@@ -302,9 +303,12 @@ export function createWslMoveDriverDeps(
     // The pass reloads the window it held at commit (wsl-move-window-write-hold.ts).
     finishOnDesktop: async () => {
       await runGatedWslMoveDesktopRewritePass({ userDataPath })
-      for (const id of pausedByThisRun) {
-        runtime.wslMoveTerminals.forgetSleep(id, sleepsByMoves.get(id))
-        sleepsByMoves.delete(id)
+      for (const [id, generation] of sleepsByMoves) {
+        // An earlier run may have paused a workspace whose move this one finishes.
+        if (pausedByThisRun.has(id) || wslMovedChatSource(id) !== null) {
+          wslMoveTerminals.forgetSleep(id, generation)
+          sleepsByMoves.delete(id)
+        }
       }
       // A step the host could not take yet (automations back on) retries in this run too.
       scheduleWslMoveRewriteRetry(userDataPath)
