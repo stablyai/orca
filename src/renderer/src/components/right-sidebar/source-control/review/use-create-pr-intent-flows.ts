@@ -43,9 +43,10 @@ export function useSourceControlCreatePrIntentFlows(
     updateWorktreeGitIdentity,
     worktreePath
   } = foundation
-  const { generateCommitMessageForCreatePrIntent, handleCommit, isGenerating, runRemoteAction } =
-    commitFlows
-  const { handlePullRequestCreated, prBase, prBody, prGenerating } = reviewFlows
+  const { generateCommitMessageForCreatePrIntent, handleCommit, runRemoteAction } = commitFlows
+  const { isGenerating } = commitFlows.commitMessageGeneration
+  const { handlePullRequestCreated } = reviewFlows
+  const { base: prBase, body: prBody, generating: prGenerating } = reviewFlows.reviewForm
 
   const createPrIntentReview = useSourceControlCreatePrIntentReview({
     activeRepo,

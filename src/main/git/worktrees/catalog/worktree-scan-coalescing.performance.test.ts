@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as WorktreeListing from './worktree-listing'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
 
 const { readTranslatedWorktreeGraph, annotateSparseCheckoutStatus } = vi.hoisted(() => ({
   readTranslatedWorktreeGraph: vi.fn(),
@@ -175,7 +175,7 @@ describe('worktree scan coalescing & catalog head-patching contract', () => {
           },
           notifyGitStatusChangedForRemoteClients: () => {}
         },
-        enrichMissingRepoGitRemoteIdentities: () => {}
+        projects: { enrichMissingRepoGitRemoteIdentities: () => {} }
       })
       let scans = 0
       const read = () =>

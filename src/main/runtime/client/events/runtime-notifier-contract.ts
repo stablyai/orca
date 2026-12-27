@@ -57,7 +57,9 @@ export type ActivateWorktreeContext = {
   creatorWindowKey?: string
 }
 
-export type FocusEditorTabOptions = { userInitiated: true } | { inPlace: true }
+export type FocusEditorTabOptions =
+  | { userInitiated: true; roomMemberSessionId?: string }
+  | { inPlace: true }
 export type RuntimeNotifier = {
   /** CLI hooks a launch in this terminal set up, for the window showing it. */
   agentHookNotice?(ptyId: string, notice: AgentHookNotice): void

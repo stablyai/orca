@@ -149,4 +149,64 @@ describe('browser-session-file-protocol-guard', () => {
     }
     expect(resolved).toEqual([])
   })
+
+  it('blocks dotfiles, data files, and symlinks to them in subframes/scripts while allowing web assets', async () => {
+    tempRoot = await mkdtemp(join(tmpdir(), 'orca-file-guard-assets-'))
+    const gitDir = join(tempRoot, '.git')
+    await mkdir(gitDir, { recursive: true })
+
+    const indexPath = join(tempRoot, 'index.html')
+    const panelPath = join(tempRoot, 'panel.html')
+    const scriptPath = join(tempRoot, 'app.js')
+    const envPath = join(tempRoot, '.env')
+    const gitConfigPath = join(gitDir, 'config')
+    const txtPath = join(tempRoot, 'notes.txt')
+    const jsonPath = join(tempRoot, 'secrets.json')
+    const symlinkToEnv = join(tempRoot, 'fake.html')
+
+    await Promise.all([
+      writeFile(indexPath, '<html></html>'),
+      writeFile(panelPath, '<html></html>'),
+      writeFile(scriptPath, 'console.log(1)'),
+      writeFile(envPath, 'API_KEY="secret"'),
+      writeFile(gitConfigPath, '[core]'),
+      writeFile(txtPath, 'secret text'),
+      writeFile(jsonPath, '{"secret":true}')
+    ])
+    await symlink(envPath, symlinkToEnv)
+
+    const pageUrl = pathToFileURL(indexPath).href
+    expect(
+      await isAllowedBrowserFileRequest({
+        url: pathToFileURL(panelPath).href,
+        resourceType: 'subFrame',
+        pageUrl
+      })
+    ).toBe(true)
+    expect(
+      await isAllowedBrowserFileRequest({
+        url: pathToFileURL(scriptPath).href,
+        resourceType: 'script',
+        pageUrl
+      })
+    ).toBe(true)
+
+    for (const [target, resourceType] of [
+      [envPath, 'subFrame'],
+      [envPath, 'script'],
+      [gitConfigPath, 'subFrame'],
+      [txtPath, 'subFrame'],
+      [jsonPath, 'subFrame'],
+      [jsonPath, 'script'],
+      [symlinkToEnv, 'subFrame']
+    ] as const) {
+      expect(
+        await isAllowedBrowserFileRequest({
+          url: pathToFileURL(target).href,
+          resourceType,
+          pageUrl
+        })
+      ).toBe(false)
+    }
+  })
 })

@@ -150,24 +150,3 @@ export type TerminalInputDeps = {
   resume: Late<AgentResume, 'sleptAgentWakes' | 'sleptAgents'>
   workers: Late<AgentWorkers, 'hasOpenApproval' | 'workerStopInput'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_INPUT_API = [
-  'assertTerminalPromptBinding',
-  'composerHoldsUnsentText',
-  'evaluateLaunchDraftPluginHook',
-  'forgetTerminalAgentPromptRequest',
-  'getTerminalInteractiveWait',
-  'getTerminalPromptRequestBinding',
-  'noteRuntimeTerminalInput',
-  'observeTerminalAgentPrompt',
-  'readOpenCodeStartupPromptOwner',
-  'readTerminalPersonHold',
-  'readUnsentText',
-  'registerCarriedLaunchPromptDelivery',
-  'sendTerminal',
-  'sendTerminalAgentPrompt',
-  'terminalLimit',
-  'waitForTerminal',
-  'writeTerminalPreviewInput'
-] as const

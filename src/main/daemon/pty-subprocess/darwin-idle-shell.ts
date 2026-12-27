@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
-import { isShellProcess } from '../../../shared/agent-status/process/shell-process-detection'
-import { readShellProcessReadiness } from '../../../shared/terminal/pty/native-process/shell-process-readiness'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { readShellProcessReadiness } from '#shared/terminal/pty/native-process/shell-process-readiness'
 import { readPtsName } from '../../pty/process-retirement/node-pty-pts-name'
 import { readPtyTerminalRows } from '../../pty/process-retirement/terminal-process-rows'
 import { commandExecutable } from '../../providers/foreground/agent-process'

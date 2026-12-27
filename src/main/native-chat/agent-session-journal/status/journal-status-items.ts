@@ -1,4 +1,4 @@
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 export type JournalStatusPosition = { sequence: number; sequenceIndex: number; ordinal: number }
 export type JournalStatusItem = { item: AgentJournalRenderItem; position: JournalStatusPosition }

@@ -76,15 +76,11 @@ export async function resolveChatProjectEnv(
   ) {
     return {}
   }
-  const meta = store.peekWorktreeMetaForHost
-    ? store.peekWorktreeMetaForHost(location.workspaceId, location.executionHostId)
-    : store.getWorktreeMeta(location.workspaceId)
+  const meta = store.peekWorktreeMetaForHost(location.workspaceId, location.executionHostId)
   if (meta?.botOwner && !meta.botOwner.released) {
     return {}
   }
-  const repo = store.getRepoForHost
-    ? store.getRepoForHost(repoId, location.executionHostId)
-    : store.getRepo(repoId)
+  const repo = store.getRepoForHost(repoId, location.executionHostId)
   if (
     !repo ||
     setup.path !== repo.path ||

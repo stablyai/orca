@@ -1,6 +1,6 @@
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { withSnapshotCoverage } from './daemon-pty-provider-sequence'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 

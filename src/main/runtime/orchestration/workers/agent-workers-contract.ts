@@ -2,6 +2,7 @@ import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-
 import type { AgentUsageLimits } from '../../agent-session/agent-usage-limits-contract'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
+import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
 import type { Late } from '../../parts/late'
 import type { SessionTabLists } from '../../session-tabs/publication/session-tab-lists-contract'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
@@ -85,6 +86,7 @@ export type AgentWorkersDeps = {
   mail: AgentMail
   tabs: SessionTabLists
   queries: TerminalQueries
+  launches: TerminalLaunches
 
   recovery: Late<
     WorkerRecovery,
@@ -97,27 +99,3 @@ export type AgentWorkersDeps = {
   usageLimits: Late<AgentUsageLimits, 'terminalUsageLimit'>
   ingestion: Late<PtyOutputIngestion, 'applyTrackedPtyTitle' | 'clearAgentTitleAtShell'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const AGENT_WORKERS_API = [
-  'activeWorkspaceContext',
-  'disposeChatWorkerModelWaits',
-  'getExactWorkerProviderSession',
-  'interruptTerminalWorkerAndNudge',
-  'isSetupTerminalRunning',
-  'isWorkerAgentInTurn',
-  'observeWorkerAgentExit',
-  'observeWorkerModelWait',
-  'probeOrchestrationOpenCodeModelLaunchSupport',
-  'releaseUsageLimitStalls',
-  'reportUnconfirmedWorkerStart',
-  'resolveActiveWorktreeContext',
-  'resolveOrchestrationAgentLauncher',
-  'resolveOrchestrationAgentLauncherForTarget',
-  'startsOrchestrationAgentOnNativeHost',
-  'stopLegacyWorkerTerminalRecovery',
-  'terminalWorkerApprovals',
-  'terminalWorkerTurnStops',
-  'validateOrchestrationAgentLauncher',
-  'workerStopInput'
-] as const

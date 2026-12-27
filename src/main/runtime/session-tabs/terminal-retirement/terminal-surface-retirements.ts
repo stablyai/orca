@@ -54,7 +54,7 @@ export class TerminalSurfaceRetirements {
     const kept: RetiredTerminalSurface[] = []
     for (const surface of retiredSurfaces) {
       const hostId = this.host.getSessionHostId(surface.worktreeId) ?? LOCAL_EXECUTION_HOST_ID
-      const current = this.host.getStore()?.getWorkspaceSession?.(hostId)
+      const current = this.host.getStore()?.getWorkspaceSession(hostId)
       if (!current) {
         unpersisted.push(surface)
         continue
@@ -88,13 +88,10 @@ export class TerminalSurfaceRetirements {
         refs: new Set([rowShareRef(surface.parentTabId)])
       }
       try {
-        // The existing catch handles a missing store setter.
         if (
-          !this.host.getStore()!.parts!.sessionSnapshots!.retireTerminalSurfaceRows!(
-            retire,
-            written,
-            hostId
-          )
+          !this.host
+            .getStore()!
+            .parts.sessionSnapshots.retireTerminalSurfaceRows(retire, written, hostId)
         ) {
           continue
         }
@@ -114,7 +111,7 @@ export class TerminalSurfaceRetirements {
   // No rollback: failed writes retry retirement later, but the process is already gone.
   private async persistStaged(): Promise<void> {
     const store = this.host.getStore()
-    if (!store?.runDurableMutation) {
+    if (!store) {
       return
     }
     try {
