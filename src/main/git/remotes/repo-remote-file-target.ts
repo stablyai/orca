@@ -87,29 +87,39 @@ export async function getRemoteFileTarget(
     }
     fallback = select()
 
-    const known = publishedRemote()
-    const candidates = preference.slice(0, known ? preference.indexOf(known) : undefined)
-    const unresolved = candidates.filter((name) => urls.has(name) && !clone.hostedRemotes.has(name))
-    const probes = unresolved.filter((name) => published.has(name))
-    if (!known) {
-      for (const name of unresolved) {
-        const branch =
-          !commit &&
-          (name === upstream.remote ||
-            name === 'origin' ||
-            clone.refs.get(`refs/remotes/${name}/HEAD`)?.symref)
-        if (!published.has(name) && (name === onlyRemote || branch)) {
-          probes.push(name)
-        }
-      }
+    // A stalled ssh or gh lookup must not cost a link that needs neither, so ask only where the answer could change it.
+    const contenders = () => {
+      const known = publishedRemote()
+      return preference
+        .slice(0, known ? preference.indexOf(known) : undefined)
+        .filter(
+          (name) =>
+            urls.has(name) &&
+            !clone.hostedRemotes.has(name) &&
+            (published.has(name) ||
+              (!known &&
+                (commit
+                  ? name === onlyRemote
+                  : !fallback || name === upstream.remote || name === 'origin')))
+        )
     }
-    // Probe published candidates first. Sequential probes reuse the first complete gh inventory.
-    for (const remote of probes) {
+    await git.waitFor(
+      Promise.all(
+        contenders().map(async (remote) => {
+          const hosted = await resolveSshAliasRemote(repoPath, urls.get(remote) ?? '', options)
+          if (hosted) {
+            clone.hostedRemotes.set(remote, hosted)
+          }
+        })
+      )
+    )
+    fallback = select()
+
+    for (const remote of contenders()) {
       git.checkpoint()
-      const url = urls.get(remote)!
-      const hosted =
-        (await git.waitFor(resolveSshAliasRemote(repoPath, url, options))) ??
-        (await git.waitFor(resolveEnterpriseGitHubRemote(repoPath, url, options, authBatch)))
+      const hosted = await git.waitFor(
+        resolveEnterpriseGitHubRemote(repoPath, urls.get(remote) ?? '', options, authBatch)
+      )
       if (hosted) {
         clone.hostedRemotes.set(remote, hosted)
         fallback = select()
