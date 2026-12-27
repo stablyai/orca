@@ -198,6 +198,8 @@ export class AcpSubagents {
         subagent.ended = update.state
         subagent.calls = undefined
         this.openCount -= 1
+      } else if (ending && subagent.ended === 'unverifiable' && update.state !== 'unverifiable') {
+        subagent.ended = update.state
       }
       if (update.result && subagent.ended === 'completed') {
         replies.push(...this.reply(update.id, subagent, update.result))

@@ -20,8 +20,9 @@ import type {
   AcpDialectNotification
 } from '../acp-dialects/acp-dialect'
 import type { SessionNotification } from '../generated/acp-protocol.generated'
-import { acpNotificationEnvelopeSchema } from '../protocol/acp-session-events'
+import { acpNotificationEnvelopeSchema, readAcpSessionEvent } from '../protocol/acp-session-events'
 import { AcpChildActiveCalls } from './acp-child-active-calls'
+import { parseAcpSubagentUpdate } from './acp-subagent-update'
 import { acpSubagentOutcome, type AcpSubagents } from './acp-subagents'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import { acpNamedTextKey } from './acp-turn-messages'
@@ -39,6 +40,8 @@ export class AcpChildSessions {
   private readonly running = new Set<string>()
   /** The run each live child is executing, so closing its session interrupts it; a rerun gets its own. */
   private readonly executing = new Map<string, symbol>()
+  /** Children announced via standard ACP `subagent_update` (RFD #1992), mapped to their parent child id. */
+  private readonly acpAnnounced = new Map<string, string | undefined>()
   private readonly activeCalls: AcpChildActiveCalls
 
   constructor(
@@ -93,6 +96,7 @@ export class AcpChildSessions {
     this.replies.clear()
     this.running.clear()
     this.executing.clear()
+    this.acpAnnounced.clear()
     this.activeCalls.clear()
   }
 
@@ -106,14 +110,73 @@ export class AcpChildSessions {
     turn: string | undefined,
     at: number
   ): ProviderTimelineEvent[] | undefined {
+    const subagentUpdate = parseAcpSubagentUpdate(method, params)
+    if (subagentUpdate) {
+      if (loading || subagentUpdate.replay) {
+        return []
+      }
+      const { outerSessionId, childSessionId, label, state, error, tool } = subagentUpdate
+      if (childSessionId === this.rootSessionId || childSessionId === outerSessionId) {
+        return []
+      }
+      const parentAgentId =
+        outerSessionId === this.rootSessionId
+          ? undefined
+          : this.subagents.has(outerSessionId)
+            ? outerSessionId
+            : null
+      // Never guess parentage for an unannounced parent session (RFD #1992).
+      if (parentAgentId === null) {
+        return []
+      }
+      this.acpAnnounced.set(childSessionId, parentAgentId)
+      const restarted = state === 'working' && this.subagents.isEnded(childSessionId)
+      const events = this.report(
+        {
+          rootSessionId: this.rootSessionId,
+          agentId: childSessionId,
+          ...(parentAgentId ? { parentAgentId } : {}),
+          ...(label ? { label } : {}),
+          ...(state ? { state } : {}),
+          ...(restarted ? { started: true as const } : {}),
+          ...(error ? { error } : {})
+        },
+        turn,
+        at
+      )
+      if (tool && (!state || acpSubagentOutcome(state) === undefined)) {
+        this.subagents.toolCalled(
+          childSessionId,
+          tool.callKey,
+          { name: tool.name, input: undefined },
+          at
+        )
+      }
+      return events
+    }
     const session = sessionSchema.safeParse(params)
     if (session.success && session.data.sessionId !== this.rootSessionId) {
-      // A child that notifies on its own session supplies only its outcome.
       const id = session.data.sessionId
       const child = acpNotificationEnvelopeSchema.safeParse(params)
       if (loading || !this.subagents.has(id) || !child.success || child.data._meta?.isReplay) {
         return []
       }
+      if (this.acpAnnounced.has(id)) {
+        const parsed = readAcpSessionEvent(params)
+        if (parsed?.kind === 'known') {
+          const parentAgentId = this.acpAnnounced.get(id)
+          return this.frame(
+            { ...parsed.notification, sessionId: this.rootSessionId },
+            {
+              agentId: id,
+              producerKind: 'agent',
+              ...(parentAgentId ? { parentAgentId } : {})
+            },
+            at
+          )
+        }
+      }
+      // A child that notifies on its own session supplies only its outcome.
       const state = this.dialect.subagentSessionEnd?.(method, params)
       if (state) {
         this.activeCalls.clearChild(id)
