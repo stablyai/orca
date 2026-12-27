@@ -98,7 +98,7 @@ function readTextRuns(html: string): TextRun[] {
   let last = 0
   for (let match = markup.exec(html); match; match = markup.exec(html)) {
     const source = html.slice(last, match.index)
-    const between = ownBreak ? source.replace(/^[ \t\r]*\n/, '') : source
+    const between: string = ownBreak ? source.replace(/^[ \t\r]*\n/, '') : source
     text += between
     if (between) {
       ownBreak &&= !/\S/.test(between)
