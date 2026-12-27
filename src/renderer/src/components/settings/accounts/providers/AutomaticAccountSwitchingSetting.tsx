@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState, useTransition } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { indexPausedAccounts } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { onAutomaticAccountSwitchChanged } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -63,22 +64,27 @@ export function useAutomaticAccountSwitching({
   const [localPendingPaused, setLocalPendingPaused] = useState<PausedAccounts | null>(null)
   const localGenerationRef = useRef(0)
 
+  const pausedValue = owner
+    ? setting.state === 'ready'
+      ? setting.value.pausedAccounts
+      : undefined
+    : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
+  // Every row and its handle ask, so each answer must not scan the list.
+  const pausedLookup = useMemo(
+    () => (pausedValue ? indexPausedAccounts(pausedValue) : undefined),
+    [pausedValue]
+  )
+
   if (!available || (owner && setting.state !== 'ready')) {
     return null
   }
   const enabled = owner
     ? setting.state === 'ready' && setting.value.enabled
     : settings.automaticAccountSwitching === true
-  const pausedValue = owner
-    ? setting.state === 'ready'
-      ? setting.value.pausedAccounts
-      : undefined
-    : (localPendingPaused ?? settings.pausedAccounts ?? EMPTY_PAUSED_ACCOUNTS)
-
   const pausedAccounts: AccountsPanePaused | undefined =
     enabled && pausedValue !== undefined
       ? {
-          isPaused: (provider, id) => pausedValue[provider]?.includes(id) === true,
+          isPaused: (provider, id) => pausedLookup?.[provider]?.has(id) === true,
           toggle: (provider: AutomaticAccountSwitchProvider, id: string) => {
             const current = pausedValue[provider] ?? []
             const nextIds = current.includes(id)
