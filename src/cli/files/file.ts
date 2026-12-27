@@ -15,8 +15,10 @@ import {
   type OpenChangedMode
 } from './file-open-changed-format'
 import { resolveFilePath } from './file-open-path'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   getOptionalWorktreeSelector,
+  isCallerInFloatingWorkspace,
   resolveCurrentWorktreeSelector
 } from '../workspace-selection/workspace-selector'
 
@@ -36,6 +38,29 @@ async function getFileWorktreeSelector({ flags, cwd, client }: HandlerContext): 
     )
   }
   return await resolveCurrentWorktreeSelector(cwd, client)
+}
+
+/** Only `file open` takes the Floating Workspace: diffs need a Git checkout. */
+async function getFileOpenWorktreeSelector(ctx: HandlerContext): Promise<string> {
+  const floating = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
+  const typed = ctx.flags.get('worktree')
+  if (typed === 'floating') {
+    return floating
+  }
+  try {
+    return await getFileWorktreeSelector(ctx)
+  } catch (error) {
+    const isCurrent = typed === undefined || typed === 'active' || typed === 'current'
+    if (
+      isCurrent &&
+      error instanceof RuntimeClientError &&
+      error.code === 'selector_not_found' &&
+      (await isCallerInFloatingWorkspace(ctx.client))
+    ) {
+      return floating
+    }
+    throw error
+  }
 }
 
 function getOpenChangedMode(flags: Map<string, string | boolean>): OpenChangedMode {
@@ -153,7 +178,7 @@ export const FILE_HANDLERS: Record<string, CommandHandler> = {
   'file open': async (ctx) => {
     const path = getRequiredStringFlag(ctx.flags, 'path')
     const position = getFileOpenPosition(ctx.flags)
-    const worktree = await getFileWorktreeSelector(ctx)
+    const worktree = await getFileOpenWorktreeSelector(ctx)
     const relativePath = await resolveFilePath(ctx, worktree, path)
     const result = await callFileOpen(ctx, 'files.open', {
       worktree,

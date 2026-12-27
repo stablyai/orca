@@ -7,6 +7,8 @@ import {
 import { isWslUncPath, toWindowsWslPath } from '../../shared/file-access/wsl-paths'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
 import { resolveRealPathSync } from '../../shared/file-access/real-path-sync'
+import { isFloatingWorkspaceSelector } from '#shared/workspace/identity/floating-workspace-worktree'
+import type { RuntimeTerminalPathResolution } from '#shared/terminal/runtime-terminal-file-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { getCallerExecutionHostId } from '../workspace-selection/caller-host-worktree-selection'
 import type { HandlerContext } from '../dispatch/dispatch'
@@ -72,6 +74,17 @@ export async function resolveFilePath(
   const path = cwdRelative ? resolvePath(ctx.cwd, typedPath) : typedPath
   if (!isRuntimePathAbsolute(path)) {
     return path
+  }
+  if (isFloatingWorkspaceSelector(worktree)) {
+    // worktree.show has no row for it; the host resolves the path against its configured folder.
+    const { result } = await ctx.client.call<RuntimeTerminalPathResolution>(
+      'files.resolveTerminalPath',
+      { worktree, pathText: path }
+    )
+    if (result.relativePath === '') {
+      throw worktreeRootTargetError()
+    }
+    return result.relativePath ?? path
   }
   // Relativize only paths inside the worktree; leave others for the runtime guard.
   const result = await ctx.client.call<{ worktree: RuntimeWorktreeRecord }>('worktree.show', {
