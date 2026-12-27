@@ -386,7 +386,7 @@ function BotActivityTab({
           bot={bot}
           list={isHeld ? { ...list, loadMoreClosed: null } : list}
           listKey={botItemsListKey(bot, botItemsWhoseOfPick(shownPick, bot), filter)}
-          asksRead={activityRead.read !== null}
+          ready={activityRead.read !== null && !isHeld}
           seenEventId={seenAtOpen}
           filter={filter}
           onFilter={setFilter}

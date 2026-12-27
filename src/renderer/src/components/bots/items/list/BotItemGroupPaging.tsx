@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -15,6 +15,7 @@ export function useBotItemGroupPaging({
   revealTo,
   loaded,
   total,
+  ready,
   settled,
   onReadMore,
   folded
@@ -24,7 +25,9 @@ export function useBotItemGroupPaging({
   revealTo: number
   loaded: number
   total: number
-  /** `total` is the group's real count: read, online and not a search's. */
+  /** The list is its view's own: not loading, nor held up while another view loads. */
+  ready: boolean
+  /** `total` is the group's real count: ready, online and not a search's. */
   settled: boolean
   onReadMore: (() => Promise<unknown>) | null
   folded: boolean
@@ -54,9 +57,15 @@ export function useBotItemGroupPaging({
       shownBotItemGroupRows.delete(memoryKey)
     }
   }, [memoryKey, shown])
-  // The one read out, let go with the list.
+  // The one read out, let go with the list or once another view replaces it.
   const pending = useRef<Promise<unknown> | null>(null)
-  useEffect(() => () => void (pending.current = null), [])
+  useLayoutEffect(() => () => void (pending.current = null), [])
+  useLayoutEffect(() => {
+    if (!ready) {
+      pending.current = null
+      setReading(false)
+    }
+  }, [ready])
   const listed = Math.min(loaded, shownRowCount(total, shown))
   const moreReady = !reading && (onReadMore !== null || listed < loaded)
   /** `from`: the rows showing now, when not `listed`. */

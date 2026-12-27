@@ -31,6 +31,7 @@ function open(over: Partial<Paging> = {}) {
     revealTo: 0,
     loaded: 29,
     total: 29,
+    ready: true,
     settled: true,
     onReadMore: null,
     folded: false,
@@ -110,6 +111,36 @@ it('reads Closed only when pressed, one page at a time, silent once its list is 
   left.unmount()
   await act(async () => reads[1]!.reject(new Error('cancelled')))
   expect(error).not.toHaveBeenCalled()
+})
+
+it('drops a running read once its list is only held for another view', async () => {
+  const error = vi.spyOn(toast, 'error').mockReturnValue('')
+  const read = Promise.withResolvers<void>()
+  const closed = {
+    memoryKey: key('closed'),
+    loaded: 50,
+    total: 200,
+    onReadMore: () => read.promise
+  }
+  open({ ...closed, loaded: 90, revealTo: 45 }).unmount()
+
+  const list = open(closed)
+  act(() => void list.result.current.showMore())
+  list.rerender({ ready: false, settled: false, onReadMore: null })
+  await act(async () => read.reject(new Error('cancelled')))
+  expect(error).not.toHaveBeenCalled()
+  list.rerender({})
+  expect([list.result.current.listed, list.result.current.moreReady]).toEqual([45, true])
+
+  // A list still up says that its read failed.
+  await act(async () => list.result.current.showMore())
+  expect(error).toHaveBeenCalledTimes(1)
+})
+
+it('takes ids picked in another order as the same filter', () => {
+  const picked = (botIds: string[]): string => botItemsListKey(botA, 'group', { botIds })
+  expect(picked(['b', 'a'])).toBe(picked(['a', 'b']))
+  expect(picked(['a'])).not.toBe(picked(['b']))
 })
 
 const NOW = 1_800_000_000_000

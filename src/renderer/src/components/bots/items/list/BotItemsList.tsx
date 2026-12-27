@@ -55,7 +55,7 @@ type BotItemsListProps = {
   groups: BotItemGroups
   /** `botItemsListKey`: another list starts its groups over, each as far open as it was left. */
   listKey?: string
-  /** The groups and asks are read, not still loading. */
+  /** The groups and asks are this view's, read: not still loading, nor held for another view. */
   ready?: boolean
   /** One bot's seen mark; a group's list reads its members'. */
   seenEventId: string
@@ -282,6 +282,7 @@ function BotItemGroup({
     revealTo: searching || focusIndex < 0 ? 0 : askRows + focusIndex + 1,
     loaded: askRows + items.length,
     total: askRows + total,
+    ready,
     settled: ready && !offline && !searching,
     onReadMore: !searching && closed ? onMoreClosed : null,
     folded: !savedOpen
