@@ -176,10 +176,44 @@ export function extractManagedUnixLauncherTarget(content: string): string | null
     : null
 }
 
+function unquotePosixSingleQuoted(raw: string): string | null {
+  let out = ''
+  let i = 0
+  while (i < raw.length) {
+    if (raw[i] === "'") {
+      const close = raw.indexOf("'", i + 1)
+      if (close === -1) {
+        return null
+      }
+      out += raw.slice(i + 1, close)
+      i = close + 1
+    } else if (raw.startsWith('"\'"', i)) {
+      out += "'"
+      i += 3
+    } else if (raw.startsWith("\\'", i)) {
+      out += "'"
+      i += 2
+    } else {
+      return null
+    }
+  }
+  return out
+}
+
 export function extractShellAssignment(content: string, name: string): string | null {
-  const match = new RegExp(`^${name}=('([^']*)'|"([^"]*)"|([^\\n]+))$`, 'm').exec(content)
+  const match = new RegExp(`^${name}=([^\\r\\n]+)$`, 'm').exec(content)
   if (!match) {
     return null
   }
-  return (match[2] ?? match[3] ?? match[4] ?? '').trim()
+  const raw = match[1]!.trim()
+  if (raw.startsWith("'")) {
+    const unquoted = unquotePosixSingleQuoted(raw)
+    if (unquoted !== null) {
+      return unquoted.trim()
+    }
+  }
+  if (raw.startsWith('"') && raw.endsWith('"') && raw.length >= 2) {
+    return raw.slice(1, -1).trim()
+  }
+  return raw
 }

@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ensureDevLauncher } from './cli-dev-launcher'
+import {
+  buildUnixCliLauncher,
+  ensureDevLauncher,
+  extractManagedUnixLauncherTarget,
+  extractShellAssignment
+} from './cli-dev-launcher'
 
 describe.skipIf(process.platform === 'win32')('cli-dev-launcher POSIX shims', () => {
   let root = ''
@@ -65,5 +70,16 @@ describe.skipIf(process.platform === 'win32')('cli-dev-launcher POSIX shims', ()
         devInvocation: '1'
       })
     }
+  })
+
+  it('extracts CLI assignment when path contains apostrophes escaped with single-quote splicing', () => {
+    const cliPath = "/Users/o'brien/dev/orca/out/cli/index.js"
+    const script = buildUnixCliLauncher(
+      "/Users/o'brien/Electron",
+      cliPath,
+      "/Users/o'brien/userData"
+    )
+    expect(extractShellAssignment(script, 'CLI')).toBe(cliPath)
+    expect(extractManagedUnixLauncherTarget(script)).toBe(cliPath)
   })
 })
