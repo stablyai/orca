@@ -147,10 +147,13 @@ export function claudeListingRows<
   const addAliases = (aliases: readonly T[]) => {
     for (const entry of aliases) {
       if (!rows.some((row) => row.id === entry.id)) {
+        // A raw route names the model the alias runs, even when the model row has a custom label.
+        const label =
+          entry.label === entry.resolvedModel ? claudeListedModelLabel(entry.id) : entry.label
         rows.push({
           entry,
           id: entry.id,
-          label: claudeAliasLabel(entry.id, entry.label, rows),
+          label: claudeAliasLabel(entry.id, label, rows),
           isDefault: false
         })
       }
