@@ -11,6 +11,7 @@ import {
 } from '../../../../components/composer-input/composer-input-styles'
 import { useKeyboardOcclusion } from '../../../../platform/keyboard/keyboard-occlusion'
 import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
+import { isAndroidUserAgent } from '../../../../platform/text-input/live-input-composing-range'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatPasteText } from '../attachments/mobile-native-chat-composer-paste'
 import { useMobileNativeChatComposerAllocation } from './MobileNativeChatComposerAllocation'
@@ -139,8 +140,18 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
         (key !== undefined && nativeChatPromptPillKey(view, key)))
     if (block) {
       event.preventDefault()
+      return true
     }
-    return block
+    if (
+      key === 'Backspace' &&
+      isAndroidUserAgent() &&
+      document.getSelection()?.isCollapsed === false
+    ) {
+      // Gboard can retype a selected word unchanged, fooling ProseMirror's delayed Backspace retry.
+      flushDomObserver(view, 'flushSoon')
+      return true
+    }
+    return false
   })
   const handleFocus = useEffectEvent((view: EditorView, focused: boolean): boolean => {
     if (!composition.resetting) {
