@@ -7,6 +7,7 @@ import {
 import {
   PLUGIN_EVENT_CAPABILITY,
   PLUGIN_EVENT_NAMES,
+  PLUGIN_FRAME_EVENT_NAMES,
   PLUGIN_V1_EVENT_ALIASES,
   pluginEventCapabilityGranted,
   type PluginEventName
@@ -84,9 +85,14 @@ export async function resolveDevPlugin(
   })
 }
 
-function capabilityNote(event: PluginEventName): string {
+function listenerHint(event: PluginEventName): string {
   const required = PLUGIN_EVENT_CAPABILITY[event]
-  return required ? ` Either needs the ${required} capability.` : ''
+  const reachesPanels = PLUGIN_FRAME_EVENT_NAMES.some((name) => name === event)
+  const panel = reachesPanels ? `; an open panel hears it once it calls orca.on('${event}', …)` : ''
+  const capability = required
+    ? ` ${reachesPanels ? 'Either' : 'It'} needs the ${required} capability.`
+    : ''
+  return `A worker hears it with { "on": "${event}" } in contributes.events${panel}.${capability}`
 }
 
 function skipError(
@@ -107,9 +113,7 @@ function skipError(
     case 'no-worker':
     case 'not-subscribed':
       return new PluginCliError('invalid_argument', `Nothing in ${key} listens for ${event}.`, {
-        nextSteps: [
-          `A worker hears it with { "on": "${event}" } in contributes.events; an open panel hears it once it calls orca.on('${event}', …).${capabilityNote(event)}`
-        ]
+        nextSteps: [listenerHint(event)]
       })
     case 'not-approved':
       return new PluginCliError(
