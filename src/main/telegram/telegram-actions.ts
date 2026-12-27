@@ -351,7 +351,10 @@ export const telegramChatActions: LocalChatActions = {
     }
     const people = listPeople(host, context.bot, links)
     const known = knownGroups(host, context.bot, links)
-    const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
+    const signal = AbortSignal.any([
+      AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
+      ...(context.signal ? [context.signal] : [])
+    ])
     if (verb === 'find') {
       const wanted = ref?.trim().startsWith('@') ? [] : known.slice(0, MAX_GROUPS)
       const checked = await mapSettledWithConcurrency(wanted, LOOKUPS_AT_ONCE, (group) =>
@@ -360,9 +363,17 @@ export const telegramChatActions: LocalChatActions = {
       const groups = checked.flatMap((each) =>
         each.status === 'fulfilled' && !('ok' in each.value) ? [each.value] : []
       )
-      const missed = checked.find((each) => each.status === 'rejected')
-      const missing = missed
-        ? ` Some groups are left out: ${uncheckedGroup(missed.reason).message}`
+      const stopped = abortedLocalAction(context.signal)
+      if (stopped) {
+        return stopped
+      }
+      const missed = checked.flatMap((each) =>
+        each.status === 'rejected'
+          ? [uncheckedGroup(each.reason).message.replace(' Nothing sent.', '')]
+          : []
+      )
+      const missing = missed.length
+        ? ` Some groups are left out: ${[...new Set(missed)].join(' ')}`
         : ''
       const matches = matchDestinations([...people, ...groups], ref, true).map((m) => ({
         ref: m.ref,

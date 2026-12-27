@@ -361,12 +361,19 @@ describe('orca telegram actions via connector.act', () => {
     // One group without an answer is left out of the list, and holds up nobody else.
     await host.stateStore.recordGroupChat(SCOUT, UNSEEN_GROUP)
     fake.setGroup(SCOUT_TOKEN, UNSEEN_GROUP, 'Sam', both)
-    fault('getChat', 500)
+    fault('getChat', 429)
     const found = JSON.stringify(await act('find', undefined))
-    expect(found).toContain('Some groups are left out')
+    expect(found).toContain('Some groups are left out: Telegram rate-limited')
+    expect(found).not.toContain('Nothing sent')
     expect(found.match(/Telegram group\)/g)).toHaveLength(1)
     expect(await say('Sam')).toContain('"target"')
-    expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }])
+    // `find` checks 50 groups; a ref still reaches an older one.
+    for (let id = 1; id <= 50; id += 1) {
+      await host.stateStore.recordGroupChat(SCOUT, -id)
+    }
+    expect(JSON.stringify(await act('find', undefined))).not.toContain('Telegram group)')
+    expect(await say(ref)).toContain('"target"')
+    expect(sendCalls()).toMatchObject([{ chat_id: GROUP }, { chat_id: SAM }, { chat_id: GROUP }])
   })
 
   it('enforces waking-conversation guard, look-around reads, and non-bot session checks', async () => {
