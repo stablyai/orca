@@ -10,6 +10,7 @@ import {
   storedTabChatTranscriptIdentity
 } from './native-chat/transcript/persistence/mobile-native-chat-transcript-store'
 import { useOwnsShellRequest } from './session-shell-request'
+import { BRIDGE_STORE_VERB } from '../mobile-web-shell/bridge/native-capabilities/bridge-store-verb'
 
 /**
  * A relaunch opens on the chat the stored strip had active when the phone holds a copy of it, until the
@@ -88,12 +89,17 @@ export function useMobileSessionStoredChatTab(
             open(value)
             return
           }
-          // Still unread: the store was not available. A finished miss is null and is not retried.
-          if (peekStoredChatTranscript(storedChat) === undefined) {
-            timer = setTimeout(attempt, 50)
+          // A finished miss is null and is not retried. Unread stays undefined.
+          if (peekStoredChatTranscript(storedChat) !== undefined) {
+            open(null)
             return
           }
-          open(null)
+          // An older shell never gets the store grant. Stop instead of polling forever.
+          const session = client.getShellSession()
+          if (session && !session.grants.native.includes(BRIDGE_STORE_VERB)) {
+            return
+          }
+          timer = setTimeout(attempt, 50)
         })
         return
       }
@@ -112,6 +118,7 @@ export function useMobileSessionStoredChatTab(
     appliedSnapshotMarkerRef,
     pendingSelectionRef,
     setActiveSessionTabId,
+    client,
     storedChat,
     storedChatTabId,
     storedChatTabType

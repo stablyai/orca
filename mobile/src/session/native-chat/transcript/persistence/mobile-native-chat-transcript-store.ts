@@ -132,11 +132,18 @@ export function primeStoredChatTranscripts(identities: readonly string[]): Promi
     return Promise.resolve()
   }
   const read = store.read('cache', unread.map(chatTranscriptStoreKey)).then(
-    (result) => (result.status === 'ok' ? result.values : unread.map(() => null)),
-    () => unread.map(() => null)
+    (result) => (result.status === 'ok' ? result.values : null),
+    () => null
   )
   unread.forEach((identity, at) => {
     const value = read.then((values) => {
+      if (values === null) {
+        // Unavailable is unread, not a miss. Forget this read so the next attempt tries again.
+        if (known.get(identity) === value) {
+          known.delete(identity)
+        }
+        return null
+      }
       const raw = values[at]
       const stored = raw ? readStoredValue(raw) : null
       // A write that landed meanwhile is newer than this read.

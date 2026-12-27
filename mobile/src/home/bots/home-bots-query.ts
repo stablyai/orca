@@ -49,7 +49,11 @@ function isStoredComputerAnswer(value: unknown): value is BotComputerAnswer {
   ) {
     return false
   }
-  return isRecord(value.answer) && typeof value.answer.kind === 'string'
+  if (!isRecord(value.answer) || typeof value.answer.kind !== 'string') {
+    return false
+  }
+  // A bots answer with no array crashes the row that maps it. Drop the record.
+  return value.answer.kind !== 'bots' || Array.isArray(value.answer.bots)
 }
 
 /** Live counts must not paint from disk. A row that fails the stored shape is dropped. */
@@ -64,7 +68,9 @@ function storedHomeComputerBots(value: HomeComputerBots): HomeComputerBots {
     }),
     groupsByKey: value.groupsByKey,
     accessRequests: {},
-    epoch: value.epoch,
+    // A reload can keep the native connection. The stored epoch would then look live
+    // before a new read, and Home would show the stripped list as current.
+    epoch: '',
     readAt: value.readAt
   }
 }
