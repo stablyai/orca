@@ -236,7 +236,7 @@ export function SessionRowTrailingActions({
             type="button"
             variant="ghost-muted"
             size="icon-xs"
-            className="inline-grid w-auto min-w-6 grid-flow-col place-items-center gap-1"
+            className="w-auto min-w-6"
             aria-describedby={descriptionId}
             aria-label={t(
               'auto.components.right.sidebar.AiVaultSessionRow.toggleSessionDetails',
@@ -253,24 +253,26 @@ export function SessionRowTrailingActions({
             data-testid="ai-vault-session-toggle-details"
           >
             {/* Keep the timestamp's hit area when the chevron replaces it under the pointer. */}
-            <span
-              id={`${detailsId}-time`}
-              className={cn(
-                'col-start-1 row-start-1 font-normal tabular-nums',
-                !actionsHidden &&
-                  'can-hover:group-hover/session-row:opacity-0 can-hover:group-focus-within/session-row:opacity-0'
-              )}
-            >
-              <SessionTime value={session.updatedAt ?? session.modifiedAt} />
+            <span className="inline-grid grid-flow-col place-items-center gap-1">
+              <span
+                id={`${detailsId}-time`}
+                className={cn(
+                  'col-start-1 row-start-1 font-normal tabular-nums',
+                  !actionsHidden &&
+                    'can-hover:group-hover/session-row:opacity-0 can-hover:group-focus-within/session-row:opacity-0'
+                )}
+              >
+                <SessionTime value={session.updatedAt ?? session.modifiedAt} />
+              </span>
+              <ChevronDown
+                className={cn(
+                  'size-3.5 transition-transform motion-reduce:transition-none',
+                  detailsExpanded && 'rotate-180',
+                  !actionsHidden &&
+                    'can-hover:col-start-1 can-hover:row-start-1 can-hover:opacity-0 can-hover:group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100'
+                )}
+              />
             </span>
-            <ChevronDown
-              className={cn(
-                'size-3.5 transition-transform motion-reduce:transition-none',
-                detailsExpanded && 'rotate-180',
-                !actionsHidden &&
-                  'can-hover:col-start-1 can-hover:row-start-1 can-hover:opacity-0 can-hover:group-hover/session-row:opacity-100 can-hover:group-focus-within/session-row:opacity-100'
-              )}
-            />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>

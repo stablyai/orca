@@ -88,6 +88,8 @@
     "searchModels": "Search models"
   },
   "aiVault": {
+    "childSessions_one": "{{count}} child session",
+    "childSessions_other": "{{count}} child sessions",
     "scanIssues": {
       "invalidResultsSkipped_one": "Skipped {{count}} invalid Agent Session History result entry.",
       "invalidResultsSkipped_other": "Skipped {{count}} invalid Agent Session History result entries.",

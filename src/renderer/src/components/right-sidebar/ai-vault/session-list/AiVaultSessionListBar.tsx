@@ -101,7 +101,7 @@ export function AiVaultSessionListBar<Value extends string>({
           <Button
             variant="ghost"
             size="xs"
-            className="min-w-0 shrink @max-[300px]/ai-vault:gap-0.5"
+            className="min-w-0 shrink"
             aria-label={`${labels[sessionKind]}, ${countLabel}`}
           >
             <span className="truncate">{labels[sessionKind]}</span>
@@ -151,7 +151,7 @@ export function AiVaultSessionListBar<Value extends string>({
           <Button
             variant="ghost-muted"
             size="xs"
-            className="min-w-0 max-w-[46%] shrink font-normal @max-[300px]/ai-vault:gap-0.5"
+            className="min-w-0 max-w-[46%] shrink"
             aria-label={menu.ariaLabel(selected?.label ?? '')}
           >
             <span className="truncate">{selected?.label}</span>

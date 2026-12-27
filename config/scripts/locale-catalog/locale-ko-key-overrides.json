@@ -1202,9 +1202,6 @@
   "auto.components.right.sidebar.AiVaultPanel.resumeCommandCopied": {
     "ko": "재개 명령이 복사됨"
   },
-  "auto.components.right.sidebar.AiVaultPanel.resumePastSessions": {
-    "ko": "이전 세션 재개"
-  },
   "auto.components.right.sidebar.AiVaultPanel.searchSessions": {
     "ko": "세션 검색"
   },
