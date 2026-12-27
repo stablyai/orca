@@ -40,6 +40,7 @@ type Shown = Parameters<typeof botActiveWorkSection>[0][number]
 export type BotActiveWorkItemOptions = {
   order?: 'desc' | 'asc'
   activeAtMost?: number
+  unsnoozedAt?: number
   skipCounts?: boolean
 }
 
@@ -154,15 +155,18 @@ export function createBotActiveWorkReader() {
     let nextPlannedCursor: PlannedCursor | undefined
     const section = (async () => {
       const needsYou: R[] = []
-      let page = await reads.items('needs_you', PAGE)
+      const visible = { unsnoozedAt: startedAt }
+      let page = await reads.items('needs_you', PAGE, undefined, visible)
       const needsYouComments = page.recentComments
       needsYou.push(...page.items)
       while (page.items.length === PAGE) {
         const last = page.items.at(-1)!
-        page = await reads.items('needs_you', PAGE, {
-          at: last.lastActivityAt,
-          number: last.number
-        })
+        page = await reads.items(
+          'needs_you',
+          PAGE,
+          { at: last.lastActivityAt, number: last.number },
+          visible
+        )
         needsYou.push(...page.items)
       }
       const staleDays =
@@ -333,14 +337,16 @@ export function readBotActiveWork(
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
-    revision: () => runtime.botItems.activeWorkRevision,
+    revision: () => (scope.owner ? runtime.botItems.activeWorkRevision : 0),
     items: (status, limit, cursor, options) =>
       runtime.botItems.store().list({
         botId,
         statuses: [status],
         ...(status === 'working' ? { withStatusEvents: true } : {}),
         // The first page carries comment references, and the oldest asks are shown first.
-        ...(scope.owner && status === 'needs_you' ? { order: 'asc' } : {}),
+        ...(scope.owner && status === 'needs_you'
+          ? { order: 'asc', unsnoozedAt: options?.unsnoozedAt, skipCounts: true }
+          : {}),
         ...(scope.owner && status !== 'planned' && !cursor
           ? { recentCommentItems: BOT_ACTIVE_WORK.rows }
           : {}),

@@ -4,6 +4,7 @@
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
+import { BOT_OWNER_ITEM_CHECK } from '../items/bot-item-activity-note'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
 import { lookAroundIdleItemFacts } from '../look-around/bot-look-around-prompt'
 import type { BotActiveWorkScope, BotActiveWorkTurn } from '../work/bot-active-work-read'
@@ -102,17 +103,20 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           : undefined,
         activeWorkSlot(botId, audience, { agent, cliCommand })
       ])
-      const current =
-        work ??
-        (audience.kind === 'owner'
-          ? {
-              key: 'work-unavailable',
-              text: '[Orca: Current item and worker status unavailable. Verify the item before relying on an earlier reminder.]'
-            }
-          : undefined)
+      let current = work?.key === NOTHING_LIVE_KEY ? null : work
+      // A quoted reminder can refer to a closed item, even in a chat with no previous work receipt.
+      if (audience.kind === 'owner' && !current) {
+        const status = work
+          ? 'No live work to show.'
+          : 'Current item and worker status unavailable.'
+        current = {
+          key: work ? 'owner-no-live-work' : 'work-unavailable',
+          text: `[Orca: ${status} ${BOT_OWNER_ITEM_CHECK}]`
+        }
+      }
       return {
         chats,
-        work: current?.key === NOTHING_LIVE_KEY ? null : current,
+        work: current,
         scope: botItemPeopleOfAudience(audience)?.toSorted()
       }
     },

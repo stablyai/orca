@@ -1,6 +1,9 @@
 import { botItemEventId, botItemLinksOnePerChain, type BotItem } from '#shared/bots/items/bot-items'
 
 export const BOT_ITEM_RECENT_EVENTS = 10
+export const BOT_OWNER_ITEM_CHECK =
+  "For old reminders, first confirm the item belongs to this bot and its owner in `orca bot item list --all`. Only then check `orca bot item show <n> --json` (--after for more) for the latest decision, reply and worker state. Cite sources and times. Say what you can't verify."
+
 type CommentStamp = { id: number; at: number }
 export type BotItemRecentComments = Record<string, { owner: CommentStamp; bot?: CommentStamp }>
 
