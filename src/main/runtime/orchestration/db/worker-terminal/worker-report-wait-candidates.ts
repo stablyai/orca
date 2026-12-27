@@ -1,6 +1,6 @@
-import { fleetWorkerIdentity } from '../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { SETTLED_WORKER_STATES } from '../../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
+import { fleetWorkerIdentity } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import { ORCHESTRATION_FLEET_PAGE_MAX } from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { SETTLED_WORKER_STATES } from '#shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { WORKER_TERMINAL_HANDED_ON_SQL } from './worker-terminal-inventory-counts'
 

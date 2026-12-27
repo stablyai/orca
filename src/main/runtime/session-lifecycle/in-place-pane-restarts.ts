@@ -1,6 +1,6 @@
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { personWorkspacePartition } from '#shared/workspace-session/teammate-homes-session-partition'
-import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../ipc/pty/host-env/codex-restart-runtime'
+import { stopAgentPaneWithOptionalCodexAccountPrep } from '../../pty/host-env/codex-restart-runtime'
 import { retireReplacedPaneBinding } from '../../ipc/pty/pane/pane-owner-replacement'
 import { SPLIT_PANE_START_TIMEOUT_MS } from '../terminal/launch/terminal-split-wait-timeout'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
@@ -39,18 +39,15 @@ export class InPlacePaneRestarts {
    *  manual move. `stillCurrent` confirms, last before the stop, that the pane still runs `session`
    *  and should move. A null `providerSession` starts the agent afresh. */
   async restart(
-    ptyId: string,
+    inspected: Extract<ReturnType<PaneRestartAdmission['inspect']>, { ok: true }>,
     session: PaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
     const { host, restoredPanes, launches, resume, mobileTerminals } = this.deps
     const manual = session.manualMove
-    const inspected = this.admission.inspect(ptyId, !!manual)
-    if (!inspected.ok) {
-      return inspected
-    }
-    const { pty, paneRef, key } = inspected
+    const { pty, paneRef } = inspected
+    const { ptyId } = pty
     const attempt = new PaneRestartAttempt(
       this.deps,
       this.admission,
@@ -58,7 +55,6 @@ export class InPlacePaneRestarts {
       session,
       beforeStop
     )
-    this.admission.restarting.add(key)
     try {
       const starter = restoredPanes.paneStarter()
       const opening = starter.pending(paneRef)
@@ -124,6 +120,9 @@ export class InPlacePaneRestarts {
         )
         releaseRestart = stop.release
         attempt.stopped = stop.stopped
+        if (stop.stopped) {
+          restoredPanes.forgetRestoredPaneStart(ptyId)
+        }
         if (!stop.ok) {
           attempt.settleFailure(false)
           return stop.stopped ? await leaveSlept() : attempt.stopRefused(stop.refusal)
@@ -188,7 +187,6 @@ export class InPlacePaneRestarts {
         reason: manual && !manual.stopBegan ? 'preflight_failed' : 'create_failed'
       }
     } finally {
-      this.admission.restarting.delete(key)
       attempt.releasePane()
     }
   }

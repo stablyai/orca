@@ -58,6 +58,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     const state = {
       live: this.headlessTerminals,
       providerPreferred: this.providerSnapshotPreferredPtys,
+      prefersProvider: (ptyId: string) => this.prefersProviderSnapshot(ptyId),
       hydration: this.headlessHydrationState
     }
     const models = createHeadlessScreenModels(deps, state)
@@ -89,7 +90,10 @@ export class HeadlessScreensPart implements HeadlessScreens {
   }
 
   prefersProviderSnapshot(ptyId: string): boolean {
-    return this.providerSnapshotPreferredPtys.has(ptyId)
+    return (
+      this.providerSnapshotPreferredPtys.has(ptyId) ||
+      this.headlessTerminals.get(ptyId)?.emulator.hasWriteGap === true
+    )
   }
 
   forgetSnapshotPreference(ptyId: string): void {

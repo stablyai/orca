@@ -14,8 +14,8 @@ import {
   type WslDistroRegistration
 } from '../../wsl/discovery/wsl-distro-registry-id'
 import type { LegacyWslAuthFinding } from './legacy-wsl-auth-look'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const DistroIdsSchema = lazyZodSchema(() => z.array(z.string().max(64)).max(1024))
 const LooksSchema = lazyZodSchema(() =>

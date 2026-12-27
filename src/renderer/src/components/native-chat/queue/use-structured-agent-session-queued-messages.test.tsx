@@ -86,7 +86,7 @@ it('sends one full ordered snapshot, preserves cards on a lost reply and retries
       capable: false,
       write: dropped
     },
-    admit: () => ({ target: { kind: 'local' }, write, mutate }),
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write, mutate }),
     capturePresentation: () => () => false,
     mutate
   }
@@ -170,7 +170,7 @@ function pendingQueueArgs(
       capable: false,
       write: dropped
     },
-    admit: () => ({ target: { kind: 'local' }, write: dropped, mutate: mutateFn }),
+    admit: () => ({ target: { kind: 'local' }, fence: 1, write: dropped, mutate: mutateFn }),
     capturePresentation: () => () => true,
     mutate: mutateFn
   }
@@ -324,4 +324,23 @@ it('keeps Send all waiting behind a send of unknown outcome even when it could j
   })
   expect(view.result.current.sendAll).toBeDefined()
   expect(view.result.current.sendAll?.block).toBeUndefined()
+})
+
+it('keeps a queued send drawn between the host reply and the list that holds its card', () => {
+  const sessionId = 'reply-before-list'
+  const entry = startPendingQueuedSend(sessionId, 'next', true)
+  const view = renderHook(useStructuredAgentSessionQueuedMessages, {
+    initialProps: pendingQueueArgs(sessionId, mutate)
+  })
+  const drawn = () => view.result.current.cards.map((card) => card.messageId)
+
+  finish(entry, 'recorded', { phase: 'recorded', recordedDisposition: 'queued' }, 'queued')
+  view.rerender(pendingQueueArgs(sessionId, mutate))
+  expect(drawn()).toEqual([entry.clientMessageId])
+
+  view.rerender({
+    ...pendingQueueArgs(sessionId, mutate),
+    queuedMessages: [{ ...messages[1], messageId: entry.clientMessageId }]
+  })
+  expect(drawn()).toEqual([entry.clientMessageId])
 })

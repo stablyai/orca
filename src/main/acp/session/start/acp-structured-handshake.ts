@@ -30,6 +30,7 @@ import { settleAcpSteering, startAcpSteering } from '../../turns/acp-steering-su
 import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifier'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
+import { readAcpUsageLimitReset } from '../../turns/acp-usage-limit-reset'
 import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
@@ -281,6 +282,7 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
+  readAcpUsageLimitReset(child, now)
   child.turns = new AcpStructuredTurns({
     connection,
     withdrawRequests: () => prompts.withdrawAll(),

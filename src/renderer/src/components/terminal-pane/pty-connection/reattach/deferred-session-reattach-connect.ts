@@ -94,7 +94,6 @@ function connectDeferredSessionReattach(
   // Why: while this attach runs, a fallback that would ask main to start again is refused instead.
   const mainStartAttach = options.afterMainStart ? {} : null
   session.mainStartAttach = mainStartAttach
-  session.allowInitialIdleCacheSeed = true
   recordPtyConnectDiagnostic(`pane=${session.pane.id} -> REATTACH ${deferredReattachSessionId}`)
 
   const pendingSerializer = declareReattachPendingSerializer(session, deferredReattachSessionId)
@@ -141,7 +140,7 @@ function connectDeferredSessionReattach(
     toProcessExitStartup(resumeStartup ?? session.paneStartup),
     resumeStartup ?? session.paneStartup
   )
-  session.beginReattachLiveDataDeferral(outputCallbacks.generation)
+  session.reattachDeferral.begin(outputCallbacks.generation)
   session.transportConnectInFlightSince = Date.now()
   session.pendingSpawnDeferral = null
   const requestedUserResume = session.deps.isVisibleRef.current === true || options.userAct === true
@@ -274,7 +273,7 @@ function connectDeferredSessionReattach(
       if (accepted && isCurrentReattach()) {
         writeStartupCwdFallbackNotice(session, result)
       }
-      session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
+      session.reattachDeferral.finish(accepted, outputCallbacks.generation)
       await pendingSerializer.settle(accepted, result)
       return {
         reopened: accepted,

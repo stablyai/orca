@@ -1,5 +1,8 @@
 import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
+import {
+  AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+  type AgentModelCatalogFailures
+} from './agent-model-catalog-failures'
 import type { AgentModelCatalogEntry } from './agent-model-catalog-entry'
 import { withoutAgentModelCatalogConfiguredDefault } from './agent-model-catalog-inputs'
 
@@ -72,10 +75,26 @@ export function hydratePersistedAgentModelCatalogEntries(
     if (configuredChanged || (discoveryChanged && saved.configured === null)) {
       state.noteInputChange?.(entry.fingerprint)
     }
+    const age = clock - entry.fetchedAt
+    const fallback =
+      entry.inputStamp && !entry.unavailable && age >= 0 && age < state.persistenceTtlMs
+        ? entry.startupFallback
+        : undefined
+    // Give a recovered provider one chance on restart. A stalled plugin must not launch on every boot.
+    if (fallback && !fallback.restarted) {
+      entry = {
+        ...entry,
+        startupFallback: {
+          retryAt: fallback.retryAt ?? entry.fetchedAt + AGENT_MODEL_CATALOG_FAILURE_TTL_MS,
+          restarted: true
+        }
+      }
+    }
     invalidated ||= entry !== saved
     state.entries.set(entry.fingerprint, entry)
     if (
-      !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs) ||
+      (!fallback &&
+        !isPersistedAgentModelCatalogEntryFresh(entry, clock, state.persistenceTtlMs)) ||
       (observedStamp !== undefined && observedStamp !== entry.inputStamp)
     ) {
       state.dueEntries.add(entry.fingerprint)

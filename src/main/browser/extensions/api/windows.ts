@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   BrowserExtensionApiError,
   defineBrowserExtensionMethod,
@@ -111,13 +111,20 @@ function applyWindowUpdate(
     if (!byAgent || info.state === 'minimized') {
       applyWindowState(window, info.state)
     }
-    const bounds = window.getBounds()
-    window.setBounds({
-      x: info.left ?? bounds.x,
-      y: info.top ?? bounds.y,
-      width: info.width ?? bounds.width,
-      height: info.height ?? bounds.height
-    })
+    if (
+      info.left !== undefined ||
+      info.top !== undefined ||
+      info.width !== undefined ||
+      info.height !== undefined
+    ) {
+      const bounds = window.getBounds()
+      window.setBounds({
+        x: info.left ?? bounds.x,
+        y: info.top ?? bounds.y,
+        width: info.width ?? bounds.width,
+        height: info.height ?? bounds.height
+      })
+    }
   }
   if (info.drawAttention !== undefined) {
     window.flashFrame(info.drawAttention)

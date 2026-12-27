@@ -3,7 +3,7 @@ import type { getAntigravityAccountService } from '../../../../antigravity/accou
 import type {
   AntigravityAccountSelectResult,
   AntigravityAccountTarget
-} from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+} from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import { withAntigravityChatBackend } from './antigravity-chat-backend'
 
 /** Answers the Ask a switch to `accountId` left on the host's agy terminals. It selects nothing, so
@@ -15,7 +15,9 @@ export async function answerAntigravityTerminalsAsk(
   service: Awaited<ReturnType<typeof getAntigravityAccountService>>
 ): Promise<AntigravityAccountSelectResult> {
   const moved =
-    target.runtime === 'host' ? await runtime.answerAntigravityAsk(accountId) : undefined
+    target.runtime === 'host'
+      ? await runtime.parts.usageLimits.answerAntigravityAsk(accountId)
+      : undefined
   return {
     ...(await withAntigravityChatBackend(runtime, target, await service.listAccounts())),
     ...(moved ? { runningSessions: moved } : {})

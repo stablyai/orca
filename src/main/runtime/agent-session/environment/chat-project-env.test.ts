@@ -1,8 +1,8 @@
 import { expect, it, onTestFinished } from 'vitest'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { projectHostSetupProjectionFromRepos } from '../../../../shared/project/host-setup/project-host-setup-projection'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { projectHostSetupProjectionFromRepos } from '#shared/project/host-setup/project-host-setup-projection'
+import { composeWorktreeId } from '#shared/worktree/id'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
 import {
   mintStructuredWorkerHandle,
@@ -17,6 +17,7 @@ it('keeps project defaults out of other users and workers in the same checkout',
   const { projects, setups } = projectHostSetupProjectionFromRepos([repo])
   const store = partialRuntimeStore({
     getRepo: () => repo,
+    getRepos: () => [repo],
     getProjects: () =>
       projects.map((project) => ({ ...project, config: { envVars: { API_TOKEN: 'fixture' } } })),
     getProjectHostSetups: () => [...setups]
