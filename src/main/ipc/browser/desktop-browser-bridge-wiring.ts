@@ -9,7 +9,7 @@ import {
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import { DesktopBrowserBridgeHostFiles } from '../../browser/desktop-browser-bridge/desktop-browser-bridge-host-files'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { subscribePreparedRemoteRuntimeTransport } from '../runtime-environments/shared-host-folder-scope'
+import { subscribePreparedRemoteRuntimeTransport } from '../../runtime/environments/shared-host-folder-scope'
 import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
@@ -26,22 +26,22 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RpcDispatcher } from '../../runtime/rpc/dispatcher'
 import { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
-import { isRuntimeEnvironmentManuallyDisconnected } from '../runtime-environments/connectivity/runtime-environment-manual-disconnect'
+import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
+import { isRuntimeEnvironmentManuallyDisconnected } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import {
   isDesktopBrowserBridgeHostStopped,
   setDesktopBrowserBridgeControl
-} from './desktop-browser-bridge-reconcile'
+} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-reconcile'
 import {
   noticeDesktopBrowserBridgeHostControl,
   registerDesktopBrowserBridgeHostControlIpc,
   type DesktopBrowserBridgeHostControlDeps
 } from './desktop-browser-bridge-host-control'
-import { persistedStore } from '../ssh/ssh-ipc-context'
+import { persistedStore } from '../../ssh/application/ssh-application-context'
 import { isTeamBrowserUseBlocked } from '../../browser/browser-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active-team-capabilities'
-import { pairedDesktopInstanceId } from '../runtime-environments/connections/paired-desktop-instance-id'
+import { pairedDesktopInstanceId } from '../../runtime/environments/connections/paired-desktop-instance-id'
 import {
   clearDesktopBrowserBridgeUnroutedStatusCache,
   isSshTargetBrowsingRouted,

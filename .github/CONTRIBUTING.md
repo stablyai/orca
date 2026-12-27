@@ -53,7 +53,7 @@ It runs the checks your changed files need. CI runs the full lint, typecheck, te
 
 Give each concept one file, up to 500 code lines, and keep a helper with a single user in the file that uses it.
 
-If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks.
+If you move or re-import main-process modules, `pnpm build:main-bundle` builds the Electron main and preload bundles as CI does, including the chunk checks. Local desktop builds reuse a target's output from any worktree of the clone when nothing it is built from changed; `ORCA_BUILD_OUTPUT_CACHE=0` forces a rebuild.
 
 While iterating, run only what you touched. For typechecks use `pnpm tc` (or `pnpm tc:node`, `pnpm tc:web`, `pnpm tc:cli`); run `pnpm tc:node` after editing shared tests.
 
@@ -78,6 +78,21 @@ pnpm test --changed=origin/main --maxWorkers=2      # also commits since the mer
 ```
 
 Affected tests follow Vitest's static import graph, so run suites explicitly for dynamic imports, fixtures, or subprocess inputs. Local affected tests do not replace CI. If a file passes alone but fails after others, add `// @orca-isolated-worker` to it.
+
+### Cross-Version Wire Tests
+
+The cross-version wire tests load source from older Orca releases, and an affected run can include them. Without full history and release tags they fail with `could not resolve ref`. If your clone is shallow, fetch its history from the remote you cloned, usually `origin`.
+
+```bash
+git fetch --unshallow origin
+```
+
+Fetch Orca's upstream tags before running the tests.
+
+```bash
+git fetch --tags https://github.com/stablyai/orca.git
+pnpm test tests/e2e/cross-version-wire
+```
 
 ## Pull Requests
 

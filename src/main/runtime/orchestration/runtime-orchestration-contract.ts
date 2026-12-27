@@ -158,8 +158,6 @@ export const RUNTIME_ORCHESTRATION_API = [
   'allowOrchestrationDbConversion',
   'callOrchestrationWorkerServer',
   'coordinatorApprovalsEnabled',
-  'crewChanges',
-  'crewStatusFreshness',
   'ensureOrchestrationFederationRelay',
   'getExistingOrchestrationDb',
   'getExistingOrchestrationDbForReceipts',
@@ -179,6 +177,5 @@ export const RUNTIME_ORCHESTRATION_API = [
   'stopOrchestrationFederationRelay',
   'syncOrchestrationFederatedDispatch',
   'syncOrchestrationFederatedDispatchAfterCurrent',
-  'verifyOrchestrationCompatibilityCaller',
-  'withOrchestrationDb'
+  'verifyOrchestrationCompatibilityCaller'
 ] as const

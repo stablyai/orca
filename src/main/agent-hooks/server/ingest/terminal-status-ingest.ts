@@ -293,7 +293,7 @@ export class TerminalStatusIngest {
 
   private apply(report: TerminalReport): void {
     const { paneKey, tabId, worktreeId, connectionId, terminalHandle, payload } = report
-    const { providerSession, mainAgent } = preservedRowIdentity(report)
+    const { providerSession, mainAgent, composerDraft } = preservedRowIdentity(report)
     // Terminal observations cannot establish prompt-sent telemetry.
     this.parts.applier.apply(
       {
@@ -301,9 +301,13 @@ export class TerminalStatusIngest {
         tabId,
         worktreeId,
         connectionId,
-        ...(providerSession ? { providerSession } : {}),
+        ...(providerSession ? { providerSession, launchToken: report.previous?.launchToken } : {}),
         ...(terminalHandle ? { terminalHandle } : {}),
-        payload: mainAgent ? { ...payload, mainAgent } : payload
+        payload: {
+          ...payload,
+          ...(mainAgent ? { mainAgent } : {}),
+          ...(composerDraft === undefined ? {} : { composerDraft })
+        }
       },
       {
         origin: report.event.origin ?? 'osc',

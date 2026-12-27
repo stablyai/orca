@@ -18,7 +18,9 @@ export async function readLeftOpenHold({
   terminalHandle,
   reusedProcess
 }: ReusedTerminalStart): Promise<TerminalPersonHold | null> {
-  return reusedProcess ? runtime.readTerminalPersonHold(terminalHandle).catch(() => null) : null
+  return reusedProcess
+    ? runtime.parts.input.readTerminalPersonHold(terminalHandle).catch(() => null)
+    : null
 }
 
 /** What only a person can clear that keeps a reused terminal's running agent from taking the brief: the
@@ -32,7 +34,7 @@ export async function readReusedTerminalPersonHold(
     return null
   }
   try {
-    runtime.assertTerminalPromptBinding(terminalHandle, reusedProcess)
+    runtime.parts.input.assertTerminalPromptBinding(terminalHandle, reusedProcess)
     const agent = await runtime.getTerminalAgentStatus(terminalHandle)
     // An exited agent's last dialog can stay on screen, so the shell in front outranks the status.
     if (
@@ -44,7 +46,7 @@ export async function readReusedTerminalPersonHold(
     }
     return (
       shown ??
-      (await runtime.readTerminalPersonHold(terminalHandle)) ??
+      (await runtime.parts.input.readTerminalPersonHold(terminalHandle)) ??
       (agent.status === 'permission' ||
       runtime.readTerminalMailHold(terminalHandle)?.kind === 'prompt'
         ? 'agent-interactive-prompt'

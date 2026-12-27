@@ -162,6 +162,9 @@ export async function applyAntigravityParentDirective(
       child.workStartedAt = sentAt
       if (child.state !== 'working') {
         startWorking(ctx, child)
+      } else if (child.turnEnded) {
+        // Held open by its own work: its earlier reply does not answer this message.
+        child.repliedToParent = false
       }
     }
     return

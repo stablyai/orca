@@ -5,15 +5,16 @@ import { nativeChatQuietTurns } from '../../../../../../src/shared/native-chat/t
 import { nativeChatEventPlan } from '../../../../../../src/shared/native-chat/transcript/events/native-chat-event-plan'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
 
-/** What the phone leaves out, as on desktop: the rows and the bar of a quiet turn (one with a diff
- *  or a PR stays), gone at once when it settles, and rows merged into a later row about the same
- *  Dispatch or run (`shown` carries the merges). The phone reads no worker list, so only rows that
- *  name their Dispatch or run merge. */
+/** What the phone leaves out, as on desktop: the rows and the bar of a quiet turn (one with a diff,
+ *  a PR or unloaded rows stays), gone at once when it settles, and rows merged into a later row about
+ *  the same Dispatch or run (`shown` carries the merges). The phone reads no worker list, so only
+ *  rows that name their Dispatch or run merge. */
 export function mobileNativeChatQuietTurns(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>,
   turnDiffs: ReadonlyMap<string, unknown>,
+  partialTurnKey: string | undefined,
   botChat = false
 ): {
   ids: ReadonlySet<string>
@@ -23,9 +24,13 @@ export function mobileNativeChatQuietTurns(
   const changed = new Set(
     rows.flatMap((row, index) => (turnDiffs.get(row.id) !== undefined ? [turnKeys[index]] : []))
   )
-  const quiet = nativeChatQuietTurns(rows, turnKeys, completedByTurn, (key) => changed.has(key), {
-    botChat
-  })
+  const quiet = nativeChatQuietTurns(
+    rows,
+    turnKeys,
+    completedByTurn,
+    (key) => key === partialTurnKey || changed.has(key),
+    { botChat }
+  )
   const shown = nativeChatEventPlan(rows, {
     turnKeys,
     workers: [],
@@ -46,14 +51,22 @@ export function useMobileNativeChatQuietTurns(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   completedByTurn: Readonly<Record<string, NativeChatTurnStatus>>,
-  turnDiffs: ReadonlyMap<string, unknown>
+  turnDiffs: ReadonlyMap<string, unknown>,
+  partialTurnKey: string | undefined
 ): ReturnType<typeof mobileNativeChatQuietTurns> | null {
   const botChat = useContext(MobileNativeChatInBotChatContext)
   return useMemo(
     () =>
       enabled
-        ? mobileNativeChatQuietTurns(rows, turnKeys, completedByTurn, turnDiffs, botChat)
+        ? mobileNativeChatQuietTurns(
+            rows,
+            turnKeys,
+            completedByTurn,
+            turnDiffs,
+            partialTurnKey,
+            botChat
+          )
         : null,
-    [botChat, completedByTurn, enabled, rows, turnDiffs, turnKeys]
+    [botChat, completedByTurn, enabled, partialTurnKey, rows, turnDiffs, turnKeys]
   )
 }

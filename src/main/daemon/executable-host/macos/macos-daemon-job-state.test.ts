@@ -123,6 +123,18 @@ describe('on macOS', () => {
       )
     }
 
+    it('waits for a slow running Node host instead of losing its terminals at the next quit', async () => {
+      const readyAtMs = Date.now() + 40_000
+      const result = await launch(
+        () => RUNNING,
+        () => Date.now() >= readyAtMs
+      )
+
+      expect(result.kind).toBe('launched')
+      expect(callsTo('bootstrap')).toHaveLength(1)
+      expect(callsTo('bootout')).toHaveLength(0)
+    })
+
     it('kills a hung Bun job by its own nonce, then starts Node with a full startup budget', async () => {
       const runtimes: string[] = []
       setStagedBunAotHelperResolver(() => join(directory, 'host'))

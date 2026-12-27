@@ -105,4 +105,44 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
       readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
     ).resolves.toMatchObject({ paths: ['assumed é.json', 'skipped.json'], complete: true })
   })
+
+  it('keeps the deletion warning when Git cannot list the autostash that removal would lose', async () => {
+    const gitDir = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
+      cwd: worktreePath,
+      encoding: 'utf8'
+    }).trim()
+    // The worktree has a stash pointer, but its object is unavailable.
+    await writeFile(join(gitDir, 'MERGE_AUTOSTASH'), `${'1'.repeat(40)}\n`)
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({ count: 0, complete: false })
+  })
+
+  it('names edits a paused rebase set aside, which leave git status clean', async () => {
+    const readme = join('tools', 'README.md')
+    await writeFile(join(worktreePath, 'conflict.txt'), 'feature\n')
+    git(['add', '.'], worktreePath)
+    git(['commit', '-qm', 'feature'], worktreePath)
+    await writeFile(join(mainPath, 'conflict.txt'), 'main\n')
+    git(['add', '.'], mainPath)
+    git(['commit', '-qm', 'main'], mainPath)
+    const base = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: mainPath, encoding: 'utf8' })
+    await writeFile(join(worktreePath, readme), 'unsaved\n')
+    const stagedOnly = join(worktreePath, 'src', 'App', 'App.csproj')
+    await writeFile(stagedOnly, 'staged\n')
+    git(['add', '.'], worktreePath)
+    await writeFile(stagedOnly, '<Project />\n')
+    expect(() => git(['rebase', '--autostash', base.trim()], worktreePath)).toThrow()
+    await writeFile(join(worktreePath, 'conflict.txt'), 'main\n')
+    git(['add', '.'], worktreePath)
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toMatchObject({
+      count: 2,
+      paths: ['tools/README.md', 'src/App/App.csproj'],
+      complete: true
+    })
+  })
 })
