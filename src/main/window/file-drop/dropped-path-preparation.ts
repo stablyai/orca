@@ -1,15 +1,15 @@
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 import { basename } from 'node:path'
-import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
-import { isAgentInlineImagePath } from '../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { readImageFileSignature } from '../../filesystem/local-file-io/local-regular-file-read'
 import type { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
-import type { NativeFileDropCopyFailureReason } from '../../../shared/file-import/native-file-drop'
+import type { NativeFileDropCopyFailureReason } from '#shared/file-import/native-file-drop'
 import {
   DRAG_TEMP_COPY_TIMEOUT_MS,
   type PrepareDroppedPathsRequest,
   type PreparedDroppedPaths
-} from '../../../shared/file-import/native-file-drop-preparation'
+} from '#shared/file-import/native-file-drop-preparation'
 import {
   DragTempCopyBatch,
   closeDragTempSource,

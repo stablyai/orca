@@ -224,7 +224,7 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (!writeResult.ok) {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
       // Explicit saves request conversion rather than suspending autosave.
-      if (writeResult.diskConflict === 'not-utf8' && trigger === 'user') {
+      if (writeResult.diskConflict === 'not-utf8' && (trigger === 'user' || trigger === 'stage')) {
         return 'not-utf8'
       }
       const current = store.getState()

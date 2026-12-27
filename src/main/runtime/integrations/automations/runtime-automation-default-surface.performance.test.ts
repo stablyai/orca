@@ -9,7 +9,7 @@ import {
   testState
 } from '../../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 afterEach(async () => {
   vi.restoreAllMocks()

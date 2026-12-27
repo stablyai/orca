@@ -57,6 +57,7 @@ function freshSpawnState() {
       parts: {
         registry: { beginPtyRegistration: () => ({}), cancelPendingPtyRegistration: () => {} },
         resume: {},
+        output: { getPtyOutputSequence: () => 0 },
         ptyHost: { ptyExecutionContexts: { prepare: () => undefined } }
       }
     },

@@ -169,6 +169,7 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} zaten ana makine olarak ekli.",
         "distroStopped": "Liste okunduktan sonra {{distro}} durdu. Başlatmak için “Başlat ve ekle” seçeneğini seçin.",
+        "distroStoppedInSetUp": "{{distro}}, Orca onu kurarken durdu. Başlatmak için yeniden ekleyin.",
         "distroUnverifiable": "WSL, {{distro}} dağıtımının çalışıp çalışmadığını yanıtlamadı. Listeyi yenileyin veya iletişim kutusundan ekleyin; gerekirse başlatılır.",
         "distroListUnavailable": "Windows, yüklü WSL dağıtımlarının listesini Orca’ya vermedi. Biraz sonra yeniden deneyin.",
         "wsl1": "{{distro}}, Orca'nın artık desteklemediği WSL 1'i kullanıyor. Windows terminalinde şu komutla WSL 2'ye dönüştürün: {{command}}",
@@ -9966,7 +9967,8 @@
               "unstoppedPtyLive": "Bu çalışma alanında hâlâ çalışan terminaller var, bu nedenle Orca herhangi bir dosya silmeden önce durdu. Zorla Sil bunları sonlandırır ve içerdikleri commit'lenmemiş çalışmaları siler.",
               "runningAgentSession": "Orca, bu çalışma alanındaki tüm ajan oturumlarının kapandığını doğrulayamadı. Yine de kaldırmak için Zorla Sil'i kullanın.",
               "runningAgentSessionLive": "Bu çalışma alanında Orca'nın kapatamadığı hâlâ çalışan ajan oturumları var. Zorla Sil, içerdikleri tüm çalışmaları siler.",
-              "submodules": "Bu çalışma alanı alt modüller içerdiğinden Git onu yalnızca Zorla Sil ile siler. Zorla Sil, bu alt modüllerdeki hiç gönderilmemiş commit'leri, yerel branch'leri ve stash'leri de kalıcı olarak kaldırır."
+              "submodules": "Bu çalışma alanı alt modüller içerdiğinden Git onu yalnızca Zorla Sil ile siler. Zorla Sil, bu alt modüllerdeki hiç gönderilmemiş commit'leri, yerel branch'leri ve stash'leri de kalıcı olarak kaldırır.",
+              "unchecked": "Orca bu çalışma alanında commit edilmemiş değişiklik veya alt modül olup olmadığını denetleyemedi. Zorla Sil, commit edilmemiş değişiklikler ve alt modüllerde hiç push edilmemiş çalışmalar dahil klasöründeki her şeyi kalıcı olarak siler."
             },
             "failure": {
               "archive": {
@@ -21623,7 +21625,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Geçersiz zamanlama",
-              "ba20c92073": "Özel zamanlama",
               "a95afb7483": "Saat başı :{{minute}}'de",
               "280ccd2701": "Her gün {{time}}'de",
               "3f1422adc1": "Hafta içi {{time}}'de",
@@ -27184,7 +27185,8 @@
         "adoptedTitle": "Çalışan terminal hizmeti yeniden başlatılsın mı?",
         "adoptedDescription": "Orca mevcut bir terminal hizmetine bağlandı. Hizmeti yeniden başlatmak, açık sekmesi olmayanlar da dahil olmak üzere bu hizmete bağlı tüm terminalleri ve ajanları sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
         "killAllSessionsDescription": "Açık sekmesi olmayanlar dahil her terminal oturumunu ve ajanlarını sonlandırır. Kaydedilmemiş çalışmalar kaybolur.",
-        "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi."
+        "someSessionsUnchecked": "Bazı oturumlar kontrol edilemedi.",
+        "restartDescription": "Yeniden başlatmak, açık terminallerinizde çalışan her şeyi (ajanlar dahil) sonlandırır. Kaydedilmemiş çalışmalar kaybolur. Uzak sunuculardaki terminaller etkilenmez."
       }
     },
     "sidebar": {
@@ -28434,6 +28436,12 @@
       "runHere": "Geçerli terminalde hemen çalıştır.",
       "insertHere": "Geçerli terminale ekle ve Enter tuşuna basılmasını bekle.",
       "newTabRun": "Sekme çubuğu bu komutu her zaman yeni bir terminalde çalıştırır."
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Orca kapanınca yeni terminaller de sonlanır",
+      "body": "Bu bilgisayardaki terminal hizmeti bunları çalışır durumda tutamıyor. Düzeltmek için hizmeti yeniden başlatın. Yeniden başlatmak açık terminallerinizi ve ajanlarınızı da sonlandırır.",
+      "restart": "Hizmeti yeniden başlat",
+      "dismiss": "Kapat"
     }
   },
   "fileExplorer": {
@@ -29076,7 +29084,8 @@
       "lockedWithReason": "Git tarafından kilitli ({{reason}}). git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
       "lockedNoReason": "Git tarafından kilitli. git worktree unlock <worktree-path> komutunu çalıştırıp yeniden deneyin.",
       "reason": {
-        "submodulesNoForce": "Bu çalışma alanında alt modüller var."
+        "submodulesNoForce": "Bu çalışma alanında alt modüller var.",
+        "uncheckedNoForce": "Orca bu çalışma alanında commit edilmemiş değişiklik veya alt modül olup olmadığını denetleyemedi."
       },
       "notCheckedCount": "{{count}} kontrol edilmedi",
       "notDeletedChildrenChanged": "Çalışma alanı silinmedi: bu pencere açıkken alt çalışma alanları değişti. Yeniden deneyin.",
