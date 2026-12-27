@@ -146,6 +146,9 @@ export function BotFolderProvider({
           'Groups can add bots only from paired computers.'
         )
       }
+      if (eligibleKeys.length < 2) {
+        return t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+      }
       return null
     },
     [bots, canMixNewGroup, t]

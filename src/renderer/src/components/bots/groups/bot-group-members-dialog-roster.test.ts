@@ -127,4 +127,37 @@ describe('folder group draft roster', () => {
       eligibleKeys: [botRefKey(localA), botRefKey(localB)]
     })
   })
+
+  it('drops paired bots spread over computers when no computer has two and keeps a relayed WSL pair', () => {
+    const hostA1 = bot(toRuntimeExecutionHostId('paired-a'), 'pa-1')
+    const hostB1 = bot(toRuntimeExecutionHostId('paired-b'), 'pb-1')
+    expect(
+      folderGroupDraftRoster(
+        [botSidebarEntryKey(hostA1), botSidebarEntryKey(hostB1)],
+        [hostA1, hostB1],
+        true
+      )
+    ).toEqual({ botCount: 2, eligibleKeys: [] })
+
+    const relayedHost = toRuntimeExecutionHostId(
+      toRelayedWslHostEnvironmentId({
+        pairedEnvironmentId: 'paired-env',
+        hostEnvironmentId: WSL_ENVIRONMENT_ID
+      })
+    )
+    const relayedA = bot(relayedHost, 'wsl-a')
+    const relayedB = bot(relayedHost, 'wsl-b')
+    expect(
+      folderGroupDraftRoster(
+        [
+          botSidebarEntryKey(relayedA),
+          botSidebarEntryKey(relayedB),
+          botSidebarEntryKey(hostA1),
+          botSidebarEntryKey(hostB1)
+        ],
+        [relayedA, relayedB, hostA1, hostB1],
+        true
+      )
+    ).toEqual({ botCount: 4, eligibleKeys: [botRefKey(relayedA), botRefKey(relayedB)] })
+  })
 })

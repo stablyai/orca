@@ -185,6 +185,14 @@ export function folderGroupDraftRoster(
     if (!mixable(bot.hostId)) {
       continue
     }
+    // A bot on a paired computer joins a room that spans computers only once its chat was opened.
+    if (
+      bot.hostId !== LOCAL_EXECUTION_HOST_ID &&
+      !bot.chatSessionId &&
+      folderBots.some((other) => other.hostId !== bot.hostId)
+    ) {
+      continue
+    }
     if (!mixableBots) {
       mixableBots = []
       clusters.push([])
@@ -203,9 +211,8 @@ export function folderGroupDraftRoster(
         byHost.set(bot.hostId, keys)
       }
       const singleHostReady = [...byHost.values()].find((keys) => keys.length >= 2)
-      if (singleHostReady) {
-        mixKeys = singleHostReady
-      }
+      // Paired bots on different computers can't share a room without a local bot, so keep none of them.
+      mixKeys = singleHostReady ?? []
     }
     const slot = clusters.find((cluster) => cluster.length === 0)
     if (slot) {
