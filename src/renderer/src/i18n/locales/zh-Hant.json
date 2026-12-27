@@ -23712,7 +23712,7 @@
           "low": "Low",
           "medium": "Medium",
           "high": "High",
-          "xhigh": "極高",
+          "xhigh": "Extra high",
           "max": "Max",
           "ultra": "極致",
           "persistent": "持續",
@@ -23753,7 +23753,7 @@
         "optionValueShort": {
           "minimal": "最小",
           "medium": "Med",
-          "xhigh": "極高"
+          "xhigh": "XHigh"
         },
         "imageUnavailable": "無法預覽",
         "agents": "代理程式",
@@ -27757,7 +27757,7 @@
       "medium": "Medium",
       "minimal": "最小",
       "off": "關閉",
-      "xhigh": "極高"
+      "xhigh": "Extra High"
     },
     "variables": {
       "assistantMessage": "代理程式的初次回應，僅在 Orca 可取得時提供。",
