@@ -30,6 +30,7 @@ import {
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import {
   hostFileLinkTargetExists,
+  hostTableCellFileExists,
   isHostPathOutsideWorkspace
 } from './terminal-host-file-link-existence'
 
@@ -175,7 +176,8 @@ export async function fileLinkTargetExists(
   target: FileLinkTarget,
   cache: TerminalPathExistsCache,
   pathExists: FileLinkPathExistence,
-  terminalHandle?: string | null
+  terminalHandle?: string | null,
+  { fromTableCell = false }: { fromTableCell?: boolean } = {}
 ): Promise<boolean> {
   // Known workspace roots remain clickable even when SSH/stale local probing reports missing.
   if (target.isKnownWorktreeRoot) {
@@ -187,7 +189,9 @@ export async function fileLinkTargetExists(
   }
   if (isHostPathOutsideWorkspace(target)) {
     // Why: a local stat here would answer for this computer, not the server that printed the path.
-    return hostFileLinkTargetExists(target, cache, terminalHandle)
+    return fromTableCell
+      ? hostTableCellFileExists(target, cache)
+      : hostFileLinkTargetExists(target, cache, terminalHandle)
   }
   const cached = readTerminalPathExistence(cache, target.cacheKey)
   if (cached !== undefined) {

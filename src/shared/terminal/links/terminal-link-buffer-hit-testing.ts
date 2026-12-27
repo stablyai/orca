@@ -83,15 +83,15 @@ export function buildCandidateLogicalLinesForBufferPosition(
   buffer: TerminalLinkBuffer,
   bufferLineNumber: number
 ): WrappedLogicalLine[] {
-  const hardWrappedCandidates = [
-    ...buildTableCellPathLogicalLineCandidates(buffer, bufferLineNumber),
-    ...buildHardWrappedPathLogicalLineCandidates(buffer, bufferLineNumber)
-  ]
+  const hardWrappedCandidates = buildHardWrappedPathLogicalLineCandidates(buffer, bufferLineNumber)
   const softWrappedLogicalLine = buildWrappedLogicalLine(buffer, bufferLineNumber)
   const candidates = softWrappedLogicalLine
     ? [...hardWrappedCandidates, softWrappedLogicalLine]
     : hardWrappedCandidates
-  return dedupeLogicalLines(candidates)
+  return dedupeLogicalLines([
+    ...candidates,
+    ...buildTableCellPathLogicalLineCandidates(buffer, bufferLineNumber)
+  ])
 }
 
 export function extractLogicalLineFileLinkReadings(

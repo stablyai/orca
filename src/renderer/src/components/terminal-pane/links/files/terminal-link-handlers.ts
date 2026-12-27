@@ -206,6 +206,19 @@ export function createFilePathLinkProvider(
         pathExists,
         terminalHandle
       )
+      const checks = new Map<string, { fromTableCell: boolean; exists: Promise<boolean> }>()
+      const targetExists = (target: FileLinkTarget, fromTableCell: boolean): Promise<boolean> => {
+        const shared = checks.get(target.cacheKey)
+        // Why: a table cell's batched answer is narrower than the check other readings need.
+        if (shared && (fromTableCell || !shared.fromTableCell)) {
+          return shared.exists
+        }
+        const exists = fileLinkTargetExists(target, pathExistsCache, pathExists, terminalHandle, {
+          fromTableCell
+        })
+        checks.set(target.cacheKey, { fromTableCell, exists })
+        return exists
+      }
       // A rejected wrapped-path guess must not hide verified sibling paths.
       void Promise.allSettled(
         rowLinks.map(async ({ logicalLine, parsed, range, fromRepoRoot }) => {
@@ -216,7 +229,7 @@ export function createFilePathLinkProvider(
           if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null
           }
-          if (!(await fileLinkTargetExists(target, pathExistsCache, pathExists, terminalHandle))) {
+          if (!(await targetExists(target, logicalLine.rowScopedLinks === true))) {
             return null
           }
           return {

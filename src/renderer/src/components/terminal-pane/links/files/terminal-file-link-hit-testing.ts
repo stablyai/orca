@@ -46,6 +46,7 @@ type ClickedFileLink = FileLinkTarget & {
   hasOscLink: boolean
   /** Opens only once the host has found its file. */
   guess: boolean
+  fromTableCell: boolean
 }
 
 // Why: a slow probe from an earlier click must not open its file after a later click.
@@ -107,6 +108,7 @@ export function openFilePathLinkAtBufferPosition(
       pathText: parsed.pathText,
       cachedExists,
       guess,
+      fromTableCell: parsed.logicalLine.rowScopedLinks === true,
       hasOscLink: terminalLogicalLinkHasOscLink(
         buffer,
         parsed.logicalLine,
@@ -150,8 +152,13 @@ export function openFilePathLinkAtBufferPosition(
     link.cachedExists === true ||
     link.isKnownWorktreeRoot ||
     (link.cachedExists === undefined && !mayCheckFileLinkTargetUnprompted(link, host))
-  const unique = links.filter(
-    (link, index) => links.findIndex((other) => other.cacheKey === link.cacheKey) === index
+  // Why: a path also read outside the table keeps that reading's own host check.
+  const tableCellsLast = [
+    ...links.filter((link) => !link.fromTableCell),
+    ...links.filter((link) => link.fromTableCell)
+  ]
+  const unique = tableCellsLast.filter(
+    (link, index) => tableCellsLast.findIndex((other) => other.cacheKey === link.cacheKey) === index
   )
   const best = longestPath(unique.filter(settled))
   // Why longer only: a cached `foo.ts` must not win over an unchecked hard-wrapped `foo.ts.map`.
@@ -217,7 +224,7 @@ async function probeClickedFileLinks(
   const exists = await Promise.all(
     links.map((link) =>
       // Why: a guess the host cannot answer must not hide a sibling.
-      fileLinkTargetExists(link, cache, pathExists, deps.terminalHandle).catch(() => false)
+      fileLinkTargetExists(link, cache, pathExists, deps.terminalHandle, link).catch(() => false)
     )
   )
   return links.filter((_, index) => exists[index])

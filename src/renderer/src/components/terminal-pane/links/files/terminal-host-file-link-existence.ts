@@ -108,3 +108,24 @@ export async function hostFileLinkTargetExists(
   writeTerminalPathExistence(cache, target.cacheKey, exists, probe)
   return exists
 }
+
+/** For a path only a table-cell reading names: one row can yield hundreds, so they share batched stats. */
+export async function hostTableCellFileExists(
+  target: FileLinkTarget,
+  cache: TerminalPathExistsCache
+): Promise<boolean> {
+  if (target.hostWorkspaceRootOnly) {
+    return false
+  }
+  const cached = readTerminalPathExistence(cache, target.cacheKey)
+  if (cached !== undefined) {
+    return cached
+  }
+  const probe = startTerminalPathExistsProbe()
+  const exists = await checkHostFileLinkTargetExistsBatched(target, { filesOnly: true })
+  // Why: false can also mean a folder or an older server, which the single check may still link.
+  if (exists) {
+    writeTerminalPathExistence(cache, target.cacheKey, exists, probe)
+  }
+  return exists
+}
