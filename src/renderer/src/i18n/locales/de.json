@@ -26059,6 +26059,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Folgenachrichten einreihen",
+        "effortButtonsTitle": "Schaltflächen für den Denkaufwand anzeigen",
+        "effortButtonsCopy": "Den Regler durch beschriftete Schaltflächen für die unterstützten Stufen des Modells ersetzen.",
         "scrollToLatestOnSendTitle": "Beim Senden zur neuesten Nachricht scrollen",
         "scrollToLatestOnSendCopy": "Nach dem Senden einer Nachricht der Antwort folgen, auch wenn du hochgescrollt hast.",
         "scrollToLatestOnSendSearchPosition": "Position",

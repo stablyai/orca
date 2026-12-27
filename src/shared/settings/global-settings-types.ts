@@ -216,6 +216,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatComposerSpellcheck?: boolean
   /** A card under a chat turn that opened a pull request; absent means on. */
   nativeChatOpenedPullRequests?: boolean
+  /** Display all effort levels in the desktop model picker; absent keeps the slider. */
+  nativeChatEffortButtons?: boolean
   /** Structured Codex/Claude chats inherit the login-shell env; off limits it to nativeChatShellEnvironmentVariables plus PATH/locale. */
   nativeChatInheritShellEnvironment?: boolean
   /** Login-shell variable names structured chat inherits while the whole environment is off. */

@@ -101,6 +101,17 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.queueSearchSteer', 'steer']
     ])
   },
+  effortButtons: {
+    targetSectionId: 'chat-effort-buttons',
+    title: translate(
+      'components.settings.nativeChat.effortButtonsTitle',
+      'Show reasoning effort buttons'
+    ),
+    description: translate(
+      'components.settings.nativeChat.effortButtonsCopy',
+      'Replace the slider with labeled buttons for the levels each model supports.'
+    )
+  },
   scrollToLatestOnSend: {
     targetSectionId: 'chat-scroll-to-latest-on-send',
     title: translate(

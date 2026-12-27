@@ -25171,6 +25171,8 @@
     "settings": {
       "nativeChat": {
         "followUpBehaviorTitle": "Poner mensajes de seguimiento en cola",
+        "effortButtonsTitle": "Mostrar botones de esfuerzo de razonamiento",
+        "effortButtonsCopy": "Sustituye el control deslizante por botones con los niveles que admite cada modelo.",
         "scrollToLatestOnSendTitle": "Desplazar a lo último al enviar",
         "scrollToLatestOnSendCopy": "Sigue la respuesta al enviar un mensaje, incluso si te has desplazado hacia arriba.",
         "scrollToLatestOnSendSearchPosition": "posición",

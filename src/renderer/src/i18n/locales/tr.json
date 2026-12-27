@@ -25923,6 +25923,8 @@
       },
       "nativeChat": {
         "followUpBehaviorTitle": "Takip mesajlarını sıraya al",
+        "effortButtonsTitle": "Akıl yürütme düzeyi düğmelerini göster",
+        "effortButtonsCopy": "Kaydırıcı yerine her modelin desteklediği düzeyler için etiketli düğmeler gösterir.",
         "scrollToLatestOnSendTitle": "Gönderirken en son mesaja kaydır",
         "scrollToLatestOnSendCopy": "Yukarı kaydırmış olsanız bile mesaj gönderdiğinizde yanıtı takip edin.",
         "scrollToLatestOnSendSearchPosition": "konum",
