@@ -254,6 +254,13 @@ describe('follow-up dispatch preamble (#45461)', () => {
     expect(text).not.toContain('orchestration brief')
     expect(text).toContain('end your turn (never a local question prompt such as AskUserQuestion)')
     expect(text).toContain('finish with exactly one worker_done, then return to an idle prompt.')
+    // The one rule whose loss costs other people's work stays, in case the agent comes back without
+    // the earlier text (a tools refresh whose resume opened a new conversation).
+    const stashRule = first.text
+      .split('\n')
+      .find((line) => line.startsWith('Every worktree of a repository shares one `git stash`'))
+    expect(stashRule).toContain('Never run a bare `git stash pop`')
+    expect(text.split('\n')).toContain(stashRule)
     expect(text.endsWith('=== TASK ===\nsecond task')).toBe(true)
     expect(text.length).toBeLessThan(first.text.length / 2)
     // Status previews still read it as a dispatch with its task ID and body.
@@ -433,6 +440,48 @@ describe('follow-up dispatch preamble (#45461)', () => {
     await steady.dispatch('first task')
     steady.duringJournalRead(() => {})
     expect((await steady.dispatch('second task')).form).toBe('short')
+  })
+
+  it('lets the send ask again, inside its admission write, whether the chat is still in the runtime that held the preamble', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const chat = setup()
+    await chat.dispatch('first task')
+    const second = await chat.dispatch('second task')
+    expect(second.form).toBe('short')
+    const held = chat.record()
+    expect(second.fallback?.stillHeld()).toBe(true)
+
+    // None of these writes a journal row, so the cursor guard cannot see them; the record does.
+    chat.setRecord({
+      ...held,
+      lease: agentSessionLeaseFixture({ runtimeFence: held.lease.runtimeFence + 1 })
+    })
+    expect(second.fallback?.stillHeld()).toBe(false)
+    chat.setRecord({
+      ...held,
+      lease: agentSessionLeaseFixture({ claimStatus: 'released', ownerProcess: null })
+    })
+    expect(second.fallback?.stillHeld()).toBe(false)
+    chat.setRecord({
+      ...held,
+      providerHandleChain: [
+        ...held.providerHandleChain,
+        {
+          linkId: 'link-2',
+          origin: 'created',
+          mintedAtFence: held.lease.runtimeFence,
+          observedAt: 2_000,
+          handle: codexProviderHandle('thread-beta')
+        }
+      ]
+    })
+    expect(second.fallback?.stillHeld()).toBe(false)
+    chat.failRecord(true)
+    expect(second.fallback?.stillHeld()).toBe(false)
+
+    chat.failRecord(false)
+    chat.setRecord(held)
+    expect(second.fallback?.stillHeld()).toBe(true)
   })
 
   it('sends the full preamble when the chat turns busy while the journal is read', async () => {

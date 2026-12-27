@@ -10,19 +10,24 @@ import {
   agentSessionSendSubmission,
   type AgentSessionQueuedSendReceipt
 } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import {
+  AgentSessionRefusalError,
+  type AgentSessionWireRefusal
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { ORCHESTRATION_READINESS_TIMEOUT_MS } from '../../../../shared/orchestration/orchestration-timing-budgets'
 import {
   structuredAgentSessionMessageSendMutation,
   type StructuredAgentSessionTargetSelection
 } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { sendAdmissionSupersededRefusal } from '../../../native-chat/agent-session-journal/journal-send-admission'
 import {
   dispatchPreambleSendOptions,
   type DispatchPreambleSendOptions
 } from '../workers/launch/worker-dispatch-preamble'
 import {
   normalizeSessionDispatchPreamble,
+  type ChosenSessionDispatchPreambleFallback,
   type SessionDispatchPreamble
 } from '../workers/launch/held-dispatch-preamble'
 import type { RuntimeAgentPromptWriteOptions } from '../../terminal/input/agent-prompt-write-options'
@@ -241,8 +246,18 @@ export async function sendChosenDispatchPreambleTurn(args: {
   admitting?: () => void
 }): Promise<StructuredSessionTurnOutcome> {
   const { text, fallback } = normalizeSessionDispatchPreamble(args.chosen)
-  const sendBody = (value: string, immediateAtCursor?: AgentJournalCursor) =>
-    sendAgentTurn({
+  const sendBody = (value: string, held?: ChosenSessionDispatchPreambleFallback) => {
+    // A stop, idle release or restart changes the chat's record and writes no journal row, so the
+    // cursor guard cannot see it. The short form asks again inside the admission write.
+    const admitting = held
+      ? () => {
+          args.admitting?.()
+          if (!held.stillHeld()) {
+            throw new AgentSessionRefusalError(sendAdmissionSupersededRefusal())
+          }
+        }
+      : args.admitting
+    return sendAgentTurn({
       kind: 'structured-session',
       host: args.host,
       sessionId: args.sessionId,
@@ -258,11 +273,12 @@ export async function sendChosenDispatchPreambleTurn(args: {
         delivery: args.delivery,
         operationId: args.operationId,
         expectedRuntimeFence: args.expectedRuntimeFence,
-        ...(immediateAtCursor ? { immediateAtCursor } : {}),
-        ...(args.admitting ? { admitting: args.admitting } : {})
+        ...(held ? { immediateAtCursor: held.cursor } : {}),
+        ...(admitting ? { admitting } : {})
       }
     })
-  const first = await sendBody(text, fallback?.cursor)
+  }
+  const first = await sendBody(text, fallback)
   if (
     first.kind === 'refused' &&
     fallback &&

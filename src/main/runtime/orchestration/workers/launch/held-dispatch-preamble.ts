@@ -41,14 +41,19 @@ export type ChosenSessionDispatchPreambleFallback = {
   /** Committed journal cursor where the short form was proven idle and retained. */
   cursor: AgentJournalCursor
   fullText: string
+  /** Whether the chat is still in the runtime and conversation that held the earlier preamble when
+   *  this was chosen. A pure read of the record, so it can run inside the admission write. A stop,
+   *  idle release or restart changes the record without a journal row, so `cursor` cannot see it. */
+  stillHeld: () => boolean
   /** Records that admission fell back to `fullText`, so replays and later follow-ups see it. */
   replaceReceipt: () => void
 }
 
 export type ChosenSessionDispatchPreamble = {
   text: string
-  /** Present only when `text` is the short form: if the atomic admission write would queue or sees
-   *  the journal moved past `cursor`, retry once with `fullText` after calling `replaceReceipt()`. */
+  /** Present only when `text` is the short form: if the atomic admission write would queue, sees
+   *  the journal moved past `cursor`, or finds `stillHeld()` false, retry once with `fullText` after
+   *  calling `replaceReceipt()`. */
   fallback?: ChosenSessionDispatchPreambleFallback
 }
 
@@ -223,6 +228,17 @@ export async function chooseSessionDispatchPreamble(args: {
       const fallback: ChosenSessionDispatchPreambleFallback = {
         cursor: matched.cursor,
         fullText,
+        stillHeld: () => {
+          try {
+            return sameRuntime(host, sessionId, fence, matched.held)
+          } catch (error) {
+            console.warn(
+              '[orchestration] checking the chat still holds the worker preamble:',
+              error
+            )
+            return false
+          }
+        },
         replaceReceipt: () => {
           let holds: HeldPreamble | undefined
           try {

@@ -767,3 +767,45 @@ it('falls back to the full preamble when an idle chat has a staged switch to ano
   const block = item?.body.kind === 'message' ? item.body.blocks[0] : undefined
   expect(block?.type === 'text' ? block.text.split('\n')[0] : '').toBe(FULL)
 })
+
+// A stop, idle release or restart changes the chat's record and writes no journal row, so the cursor
+// guard sees an unmoved journal. The check inside the admission write is what catches it.
+it.each([
+  { stillHeld: true, sent: 'SHORT BODY', replaced: 0 },
+  { stillHeld: false, sent: 'FULL BODY', replaced: 1 }
+])(
+  'with the journal unmoved, a chat that still holds the earlier preamble: $stillHeld sends $sent',
+  async ({ stillHeld, sent, replaced }) => {
+    const chat = await createQueuedMessageTestRig()
+    rig = chat
+    const replaceReceipt = vi.fn()
+    let operationId = ''
+    await sendStructuredWorkerPreamble({
+      host: chat.host,
+      sessionId: SESSION,
+      dispatchId: 'ctx_runtime_released',
+      preamble: async (operation) => {
+        operationId = operation
+        return {
+          text: 'SHORT BODY',
+          fallback: {
+            cursor: await chat.journal().reads.cursor(),
+            fullText: 'FULL BODY',
+            stillHeld: () => stillHeld,
+            replaceReceipt
+          }
+        }
+      },
+      from: { kind: 'agent', senders: [], orchestration: null },
+      budgetMs: 250
+    })
+    const history = await chat.host.history({ sessionId: SESSION, direction: 'tail' })
+    expect(history.ok).toBe(true)
+    const item = history.ok
+      ? history.page.items.find((entry) => entry.itemId === agentJournalSubmissionKey(operationId))
+      : undefined
+    const block = item?.body.kind === 'message' ? item.body.blocks[0] : undefined
+    expect(block?.type === 'text' ? block.text : '').toBe(sent)
+    expect(replaceReceipt).toHaveBeenCalledTimes(replaced)
+  }
+)

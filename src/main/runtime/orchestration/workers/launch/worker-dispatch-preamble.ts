@@ -138,6 +138,12 @@ function workerDoneCommand(cli: string, params: PreambleParams): string {
   return `${cli} orchestration send --from ${params.workerHandle} --type worker_done --subject '<short status>' --body '<3-sentence summary: what you did, what you found, what remains>' --task-id ${params.taskId} --dispatch-id ${params.dispatchId} --outcome succeeded`
 }
 
+// The one rule whose loss costs other people's work, so the short form repeats it for a worker that
+// came back without the earlier text (#45461). Both forms print it from here.
+function gitStashRule(): string {
+  return 'Every worktree of a repository shares one `git stash`: set work aside with a WIP commit instead. Never run a bare `git stash pop`, `drop` or `clear`; restore your own entry with `git stash apply <sha>`.'
+}
+
 // Place behavior rules beside CLI examples, where agent readers use them.
 export function buildDispatchPreamble(params: PreambleParams): string {
   // Dev agents must reach the dev socket through orca-dev.
@@ -160,7 +166,7 @@ the task asks. An unthreaded status to your own coordinator is recorded passivel
 Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
 Unless the task asks you to keep waiting, if your work is waiting on CI or a review, send worker_done now and say what is still pending; task waiting instructions override this rule.
 ${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself unless the task or your agent's own settings or instructions call for subagents. Start no Orca helper workers unless the task asks.
-Every worktree of a repository shares one \`git stash\`: set work aside with a WIP commit instead. Never run a bare \`git stash pop\`, \`drop\` or \`clear\`; restore your own entry with \`git stash apply <sha>\`.
+${gitStashRule()}
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
 === CLI COMMANDS ===
@@ -206,9 +212,10 @@ ${params.taskSpec}`
 }
 
 /** A follow-up for a chat that still holds an earlier full preamble (#45461): its rules stand from
- *  there, so only the new IDs, a recap of the key rules, the commands that carry the IDs and the
- *  task go. It prints the same command and sandbox lines as `buildDispatchPreamble`, and keeps the
- *  prefix, task ID and TASK markers status previews read. */
+ *  there, so only the new IDs, a recap of the key rules (ask, finish, the shared `git stash`), the
+ *  commands that carry the IDs and the task go. It prints the same command, sandbox and `git stash`
+ *  lines as `buildDispatchPreamble`, and keeps the prefix, task ID and TASK markers status previews
+ *  read. */
 export function buildHeldDispatchPreamble(params: PreambleParams): string {
   const cli = params.devMode ? 'orca-dev' : (params.cliCommand ?? 'orca')
   const chat = isSessionHandle(params.workerHandle)
@@ -221,6 +228,7 @@ The worker instructions Orca gave you earlier in this ${surface} still apply; on
 and its IDs are new. In short: the coordinator cannot see this ${surface}, so ask it with the
 first command below and end your turn (never a local question prompt such as AskUserQuestion),
 and finish with exactly one worker_done, then return to an idle prompt.
+${gitStashRule()}
 ${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}
 ${antigravitySandboxLine(cli, params.runsInAntigravity)}\`\`\`sh
 ${checkLines({ chat, unreadMail: params.unreadMail, cli, workerHandle: params.workerHandle })}  ${askCommand(cli, params)}
