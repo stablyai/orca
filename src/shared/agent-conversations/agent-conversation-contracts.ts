@@ -142,3 +142,10 @@ export type AgentWaitVerdict =
     }
   | { status: 'fenced'; reason: string }
   | { status: 'refused'; reason: string; message?: string }
+
+/** `orca agent unsend`: whether the caller's own queued send was taken back, or why not. */
+export type AgentUnsendResult =
+  | { status: 'removed'; requestId: string; orcaSessionId: string }
+  | { status: 'already_started'; requestId: string; orcaSessionId: string }
+  | { status: 'already_finished'; requestId: string; orcaSessionId: string }
+  | { status: 'unknown'; requestId: string; orcaSessionId?: string; reason: string }

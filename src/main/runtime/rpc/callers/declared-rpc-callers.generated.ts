@@ -75,6 +75,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agent.read': { phone: 'execution-host', teammate: 'refused' },
   'agent.send': { phone: 'execution-host', teammate: 'refused' },
   'agent.show': { phone: 'execution-host', teammate: 'refused' },
+  'agent.unsend': { phone: 'execution-host', teammate: 'refused' },
   'agent.wait': { phone: 'execution-host', teammate: 'refused' },
   'agentActivity.clear': {
     phone: 'execution-host',

@@ -151,6 +151,7 @@ import {
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
+  AgentUnsendParams,
   AgentWaitParams
 } from './agent-conversation-params'
 import { AgentLaunch, AgentLaunchReplay } from './agent-launch/agent-launch-params'
@@ -1393,6 +1394,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.read': AgentReadParams,
   'agent.send': AgentSendParams,
   'agent.show': AgentShowParams,
+  'agent.unsend': AgentUnsendParams,
   'agent.wait': AgentWaitParams,
   'agentActivity.clear': AgentActivityClearParams,
   'agentActivity.mark': AgentActivityMarkParams,

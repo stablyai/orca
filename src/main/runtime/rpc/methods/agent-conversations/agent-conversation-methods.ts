@@ -4,6 +4,7 @@ import {
   AgentReadParams,
   AgentSendParams,
   AgentShowParams,
+  AgentUnsendParams,
   AgentWaitParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
 import type {
@@ -11,6 +12,7 @@ import type {
   AgentReadResult,
   AgentSendResult,
   AgentShowResult,
+  AgentUnsendResult,
   AgentWaitResult
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import {
@@ -20,13 +22,15 @@ import {
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
+import { unsendToAgentConversation } from '../../../agent-conversations/agent-conversation-unsend'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
 
-/** `orca agent list/show/read/send/wait`: agents by their Orca session ID. Only `send` writes: one
- *  message into a chat, kept under its request ID; the rest never send to, start or wake an agent. */
+/** `orca agent list/show/read/send/unsend/wait`: agents by their Orca session ID. `send` writes
+ *  one message into a chat, kept under its request ID; `unsend` only removes that caller's own
+ *  still-waiting card; the rest never send to, start or wake an agent. */
 export const AGENT_CONVERSATION_METHODS = [
   defineMethod({
     name: 'agent.list',
@@ -80,6 +84,15 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentSendParams,
     handler: async (params, ctx): Promise<AgentSendResult> => sendToAgentConversation(ctx, params)
+  }),
+  defineMethod({
+    name: 'agent.unsend',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: AgentUnsendParams,
+    handler: async (params, ctx): Promise<AgentUnsendResult> =>
+      unsendToAgentConversation(ctx, params)
   }),
   defineMethod({
     name: 'agent.wait',

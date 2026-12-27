@@ -64,11 +64,27 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
       'Sends <text> to the chat <id> names, on the host it runs on; add `--environment <host>` for a chat on a paired host. Terminal agents are refused; message one with `orca orchestration send` to its terminal handle, which `orca agent show` lists.',
       "A busy chat queues the message behind its current turn, as a person's message would; --now steers the running turn instead.",
       '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',
+      'While the message is still queued, `orca agent unsend <request-id>` can take it back.',
       'If the reply is lost, rerun the exact command with `--retry-request <request-id>`: it only replays the earlier send, never sends twice, and refuses when the host no longer has its receipt. Replay is available while the host still retains the receipt (normally up to about 30 days), only on the same host and from the same caller.'
     ],
     examples: [
       'orca agent send orca_session_id:3540ecf3-47c3-4876-b825-81bf5d6b3595 "Run the tests again" --json'
     ]
+  },
+  {
+    path: ['agent', 'unsend'],
+    summary: 'Remove one queued `agent send` message by its request ID',
+    rootHelp: { section: 'Agents', summary: 'Take back a queued agent send message' },
+    usage: 'orca agent unsend <request-id> [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'request-id'],
+    positionalArgs: ['request-id'],
+    notes: [
+      '<request-id> is the one `orca agent send` printed. Run it against the same host as the send (the same `--environment`) and from the same caller.',
+      'Removes the message only while it is still waiting in the queue; the running turn and other waiting messages stay as they are.',
+      'The result says which case applied: removed, already_started, already_finished, or unknown. Running it twice is safe: a message already removed before any turn still reports removed.',
+      'Exits 0 only for removed; 1 otherwise. Read the chat with `orca agent read <id>`.'
+    ],
+    examples: ['orca agent unsend 0d6f3f0e-6b0d-4b8e-9d4c-3f2a1b0c9d8e --json']
   },
   {
     path: ['agent', 'wait'],
