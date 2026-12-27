@@ -26304,6 +26304,7 @@
       "explanationUpdated": "Orca는 기기에 연결된 Google 쿠키를 건너뜁니다. 로그인에 문제가 있으면 현재 프로필의 Google 쿠키를 지우고 다시 로그인하세요. 다른 사이트는 로그인 상태를 유지합니다."
     },
     "loadFailure": {
+      "addressNotConfirmed": "서버가 이 주소를 열었는지 확인할 수 없습니다.",
       "connectionNotSecure": "연결이 안전하지 않습니다",
       "cantReachHost": "{{value0}}에 연결할 수 없습니다",
       "cantLoadPage": "이 페이지를 불러올 수 없습니다",
@@ -26369,6 +26370,8 @@
       "details": "세부 정보",
       "noBrowserTitle": "여기에서 이 탭을 열 수 없습니다",
       "noBrowserBody": "이 서버에는 브라우저가 없습니다.",
+      "connectionLostTitle": "이 페이지와의 연결이 끊어졌습니다",
+      "connectionLostBody": "서버가 다시 연결되면 다시 시도하세요.",
       "download": {
         "started": "{{filename}} 다운로드 중…",
         "completed": "{{filename}}을(를) 다운로드했습니다.",

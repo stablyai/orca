@@ -1583,6 +1583,7 @@
       "showMore": "Mostrar mais (a exibir: {{count}})"
     },
     "loadFailure": {
+      "addressNotConfirmed": "O Orca não conseguiu confirmar se o servidor abriu este endereço.",
       "connectionNotSecure": "A conexão não é segura",
       "cantReachHost": "Não é possível acessar {{value0}}",
       "cantLoadPage": "Não é possível carregar esta página",
@@ -1648,6 +1649,8 @@
       "details": "Detalhes",
       "noBrowserTitle": "Não é possível abrir esta aba aqui",
       "noBrowserBody": "Este servidor não tem navegador.",
+      "connectionLostTitle": "A conexão com esta página foi perdida",
+      "connectionLostBody": "Tente novamente quando o servidor estiver conectado de novo.",
       "download": {
         "started": "Baixando {{filename}}…",
         "completed": "{{filename}} baixado",

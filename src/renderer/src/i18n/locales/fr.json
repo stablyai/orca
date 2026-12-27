@@ -68,6 +68,7 @@
       "runningElsewhere": "{{count}} en cours d’exécution dans d’autres espaces de travail"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca n’a pas pu confirmer que le serveur a ouvert cette adresse.",
       "connectionNotSecure": "La connexion n'est pas sécurisée",
       "cantReachHost": "Impossible d'accéder à {{value0}}",
       "cantLoadPage": "Impossible de charger cette page",
@@ -133,6 +134,8 @@
       "details": "Détails",
       "noBrowserTitle": "Impossible d’ouvrir cet onglet ici",
       "noBrowserBody": "Ce serveur n’a pas de navigateur.",
+      "connectionLostTitle": "Connexion à cette page perdue",
+      "connectionLostBody": "Réessayez lorsque le serveur sera de nouveau connecté.",
       "download": {
         "started": "Téléchargement de {{filename}}…",
         "completed": "Téléchargé {{filename}}",
