@@ -6,6 +6,8 @@ import { WORKER_DRAINS } from './push-worker-concurrency.js'
 // Long enough for a database restart or failover, short enough that a lasting fault frees the drain.
 export const SAVE_WINDOW_MS = 60_000
 const SAVE_RETRY_MS = 200
+// An idle gateway claims within its one-second poll, so waits this long mean delivery is behind.
+export const LATE_CLAIM_MS = 10_000
 const SAVE_RETRY_MAX_MS = 1000
 
 export class DurablePushWorker {
@@ -16,7 +18,11 @@ export class DurablePushWorker {
   constructor(
     private readonly store: DurablePushStore,
     private readonly dispatcher: PushDispatcher,
-    private readonly options: { now?: () => number; onRetry?: () => void } = {}
+    private readonly options: {
+      now?: () => number
+      onRetry?: () => void
+      onLate?: () => void
+    } = {}
   ) {}
 
   start(): void {
@@ -68,6 +74,7 @@ export class DurablePushWorker {
     for (let count = 0; count < 25 && !this.stopped; count++) {
       const queued = await this.store.claim(() => !this.stopped)
       if (!queued) return
+      if (queued.waitedMs > LATE_CLAIM_MS) this.options.onLate?.()
       const delivery = buildPushDelivery({
         expiresAt: queued.expiresAt,
         registrationId: queued.registrationId,

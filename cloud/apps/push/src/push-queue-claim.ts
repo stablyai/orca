@@ -21,6 +21,8 @@ export type QueuedPushDelivery = {
   expiresAt: number
   lease: string
   attempts: number
+  // Since its registration could first be served, so a phone's own queue does not count.
+  waitedMs: number
 }
 
 // Leases runnable rows. A finished row leaves dead index entries that every scan re-reads until no
@@ -103,7 +105,8 @@ export class PushQueueClaims {
       notification,
       expiresAt: Number(row.expires_at),
       lease,
-      attempts: Number(row.attempts) + 1
+      attempts: Number(row.attempts) + 1,
+      waitedMs: Math.max(0, now - Number(row.runnable_at ?? now))
     }
   }
 }

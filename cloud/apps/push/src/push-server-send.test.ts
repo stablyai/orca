@@ -2,6 +2,7 @@ import { PushNotificationSchema } from '@orca-cloud/push-contract'
 import { PUSH_LIMITS } from '@orca-cloud/push-contract'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPushHostKeypair } from './host-challenge-answering.test-fixture.js'
+import { LATE_CLAIM_MS } from './durable-push-worker.js'
 import { HostTurnsFull } from './host-turns.js'
 import {
   APNS_TOKEN,
@@ -116,6 +117,32 @@ describe('push gateway send route', () => {
     expect(harness.server.observability.consume()).toMatchObject({
       delivery_sent: 1,
       delivery_retry: 1
+    })
+  })
+
+  it('counts deliveries that waited too long to be picked up', async () => {
+    const token = await harness.signIn(createPushHostKeypair(27))
+    const registrationId = await harness.registerAndroid(token)
+    let seq = 0
+    const send = async (notificationId: string) => {
+      const alert = notification({ notificationId, notificationSeq: ++seq })
+      const body = { v: 1, registrationIds: [registrationId], notification: alert }
+      await harness.post('/v1/send', body, token)
+    }
+    harness.setFcmResponse({ status: 200, body: '{}' })
+    await send('on-time')
+    harness.advanceClock(LATE_CLAIM_MS)
+    await harness.server.worker.runDue()
+    expect(harness.server.observability.consume()).toMatchObject({
+      delivery_sent: 1,
+      delivery_late: 0
+    })
+    await send('late')
+    harness.advanceClock(LATE_CLAIM_MS + 1)
+    await harness.server.worker.runDue()
+    expect(harness.server.observability.consume()).toMatchObject({
+      delivery_sent: 1,
+      delivery_late: 1
     })
   })
 

@@ -94,7 +94,8 @@ export function createPushServer(
   })
   const worker = new DurablePushWorker(deliveryStore, dispatcher, {
     now,
-    onRetry: () => observability.record('delivery_retry')
+    onRetry: () => observability.record('delivery_retry'),
+    onLate: () => observability.record('delivery_late')
   })
   const ready = createPushReadiness(database, { now })
   const unauthenticatedIps = new ClientIpRateLimiter({ now })

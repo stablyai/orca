@@ -16,7 +16,8 @@ const COUNTER_NAMES = [
   'delivery_sent',
   'delivery_dead',
   'delivery_error',
-  'delivery_retry'
+  'delivery_retry',
+  'delivery_late'
 ] as const
 
 type PushCounterName = (typeof COUNTER_NAMES)[number]

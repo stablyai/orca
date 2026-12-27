@@ -53,7 +53,8 @@ it('parses each leased row once and preserves its complete serialized payload', 
     notification: input,
     expiresAt: 1_300_000,
     lease: expect.any(String),
-    attempts: 1
+    attempts: 1,
+    waitedMs: 0
   })
   expect(JSON.stringify(delivery?.notification)).toBe(payload)
   expect(parse.mock.calls.filter(([value]) => value === payload)).toHaveLength(1)
