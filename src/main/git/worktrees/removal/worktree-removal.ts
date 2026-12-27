@@ -35,7 +35,7 @@ import { bumpWorktreeScanGeneration, listWorktreeGraph } from '../catalog/worktr
 import { invalidateSparseCheckoutState } from '../sparse-checkout/worktree-sparse-checkout-cache'
 import { runUnderWorktreeDeleteLimit } from './worktree-delete-limit'
 import {
-  REMOVAL_STAT_ARGS,
+  UNFORCED_WORKTREE_REMOVE_ARGS,
   recheckSubmoduleCheckoutBeforeForce
 } from './worktree-removal-preflight'
 import { removeUnusedSharedLinkExcludes } from '../content-paths/shared-link-excludes'
@@ -138,7 +138,7 @@ async function performRemoveWorktree(
   }
   const args = force
     ? ['worktree', 'remove', '--force', '--', worktreePath]
-    : [...REMOVAL_STAT_ARGS, 'worktree', 'remove', '--', worktreePath]
+    : [...UNFORCED_WORKTREE_REMOVE_ARGS, '--', worktreePath]
   const targetPath =
     removedWorktree && 'path' in removedWorktree && typeof removedWorktree.path === 'string'
       ? removedWorktree.path

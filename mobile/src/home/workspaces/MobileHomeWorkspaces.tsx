@@ -19,6 +19,7 @@ import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
 import type { useHomeWorkspaceView } from './use-home-workspace-view'
+import { withoutTakenRows, type useHomeWorkspaceSheets } from './use-home-workspace-sheets'
 import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
 
 const COMPUTER_GROUP = 'computer'
@@ -42,17 +43,21 @@ export function MobileHomeWorkspaces(props: {
   contentContainerStyle: StyleProp<ViewStyle>
   onCoveredHeightChange: (height: number) => void
   onNewWorkspace?: () => void
+  rowPresses: Pick<ReturnType<typeof useHomeWorkspaceSheets>, 'taken' | 'pressRow'>
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { data, search } = props
+  const { taken, pressRow } = props.rowPresses
   const hosts = data.sortedHosts
   const liveInfo = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(data.worktreeInfo).filter(([id]) => data.hostStates[id] === 'connected')
+        Object.entries(data.worktreeInfo)
+          .filter(([id]) => data.hostStates[id] === 'connected')
+          .map(([id, info]) => [id, taken[id] ? withoutTakenRows(info, taken[id]) : info])
       ),
-    [data.worktreeInfo, data.hostStates]
+    [data.worktreeInfo, data.hostStates, taken]
   )
   const worktreeInfo = useWhileActive(liveInfo, props.active)
   const { value, settings } = props.workspaceView
@@ -85,8 +90,7 @@ export function MobileHomeWorkspaces(props: {
     [mixesComputers, computerOf, computerTitles]
   )
   const open = useCallback(
-    (row: Worktree, paneKey?: string) => {
-      const hostId = computerOf.get(row)
+    (row: Worktree, hostId?: string, paneKey?: string) => {
       if (!hostId) {
         return
       }
@@ -103,8 +107,19 @@ export function MobileHomeWorkspaces(props: {
         ...(paneKey ? { paneKey } : {})
       })
     },
-    [computerOf, openMobileSession, data.allClients]
+    [openMobileSession, data.allClients]
   )
+  const press = useCallback(
+    (row: Worktree, hostId: string | undefined, swiped: boolean) => {
+      if (hostId) {
+        const computer = mixesComputers ? computerTitles.get(hostId) : undefined
+        pressRow({ row, hostId, swiped, computer })
+      }
+    },
+    [mixesComputers, computerTitles, pressRow]
+  )
+  const openMenu = useCallback((row: Worktree, id?: string) => press(row, id, false), [press])
+  const askDelete = useCallback((row: Worktree, id?: string) => press(row, id, true), [press])
 
   const { visibleComputerIds } = listed
   const optionHosts = useMemo(
@@ -224,6 +239,8 @@ export function MobileHomeWorkspaces(props: {
         computerOf={computerOfRow}
         tabTitle={props.tabTitle}
         onOpen={open}
+        onOpenMenu={openMenu}
+        onDelete={askDelete}
         onToggleCollapsed={settings.toggleCollapsed}
         onToggleLineage={settings.toggleWorktreeLineage}
         empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}

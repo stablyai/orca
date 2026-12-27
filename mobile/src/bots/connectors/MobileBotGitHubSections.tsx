@@ -14,11 +14,14 @@ export function GitHubAccountSection({
   account,
   hostBots,
   online,
+  teammate,
   onPickDefault
 }: {
   account: ReturnType<typeof gitHubLinkedAccounts>[number]
   hostBots: readonly PhoneBot[]
   online: boolean
+  /** The default is the owner's. */
+  teammate: boolean
   onPickDefault: () => void
 }) {
   const t = useMobileTranslation()
@@ -29,13 +32,15 @@ export function GitHubAccountSection({
   return (
     <SettingsSection title={t('bots.connect.account', 'Account')}>
       <ListRow title={t('bots.connect.linkedAs', 'Linked as')} value={`@${account.login}`} />
-      <ListRow
-        title={t('bots.connect.defaultBot', 'Default bot for my requests')}
-        value={defaultBot}
-        navigates
-        disabled={!online}
-        onPress={onPickDefault}
-      />
+      {teammate ? null : (
+        <ListRow
+          title={t('bots.connect.defaultBot', 'Default bot for my requests')}
+          value={defaultBot}
+          navigates
+          disabled={!online}
+          onPress={onPickDefault}
+        />
+      )}
     </SettingsSection>
   )
 }
@@ -44,10 +49,13 @@ export function GitHubAccountSection({
 export function GitHubRepositoriesSection({
   installation,
   online,
+  teammate,
   onAdd
 }: {
   installation: ConnectorGitHubInstallation
   online: boolean
+  /** GitHub's page is the owner's. */
+  teammate: boolean
   onAdd: () => void
 }) {
   const colors = useMobileColors()
@@ -72,14 +80,16 @@ export function GitHubRepositoriesSection({
           title={name}
         />
       ))}
-      <ListRow
-        leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-        accent
-        title={t('bots.github.addMore', 'Add repositories or an organization')}
-        accessibilityRole="link"
-        disabled={!online}
-        onPress={onAdd}
-      />
+      {teammate ? null : (
+        <ListRow
+          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
+          accent
+          title={t('bots.github.addMore', 'Add repositories or an organization')}
+          accessibilityRole="link"
+          disabled={!online}
+          onPress={onAdd}
+        />
+      )}
     </SettingsSection>
   )
 }
