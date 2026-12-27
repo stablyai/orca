@@ -24,7 +24,9 @@ export async function pdfText(data: Uint8Array): Promise<{ text: string; pages: 
         const line = content.items
           .map((item) => ('str' in item ? `${item.str}${item.hasEOL ? '\n' : ''}` : ''))
           .join('')
-        pages.push(`--- page ${number} ---\n${line.trim()}`)
+        // Without this a scan reads as an empty document.
+        const text = line.trim() || '[no text on this page: a scan, a picture or blank]'
+        pages.push(`--- page ${number} ---\n${text}`)
       } finally {
         page.cleanup()
       }
