@@ -1,5 +1,13 @@
 import { Settings } from 'lucide-react-native'
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
 import Animated, {
   FadeIn,
@@ -32,6 +40,7 @@ import {
   useWaitOver
 } from '../feed-preview-layout'
 import { HOME_EASE_OUT } from './home-tabs'
+import { FEED_REFRESH_TIMEOUT_MS, withRefreshTimeout } from './feed-refresh-timeout'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { FeedSearch, type FeedSearchProps } from '../search/FeedSearch'
@@ -56,6 +65,17 @@ export function MobileHomeFeedTab(
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { data } = props
   const [refreshing, setRefreshing] = useState(false)
+  const refreshInFlightRef = useRef(false)
+  const refreshTokenRef = useRef(0)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+      refreshInFlightRef.current = false
+      refreshTokenRef.current += 1
+    }
+  }, [])
   const animate = useFeedMotion(props.active)
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.feed', 'Feed')
@@ -140,8 +160,27 @@ export function MobileHomeFeedTab(
   }
   // Pull to refresh reads every connected computer's agents, workspaces, and bots again.
   const refresh = () => {
+    if (refreshInFlightRef.current) {
+      return
+    }
+    refreshInFlightRef.current = true
+    const token = ++refreshTokenRef.current
     setRefreshing(true)
-    void data.refreshFeed().finally(() => setRefreshing(false))
+    let task: Promise<unknown>
+    try {
+      task = Promise.resolve(data.refreshFeed())
+    } catch (error) {
+      task = Promise.reject(error)
+    }
+    void withRefreshTimeout(task, FEED_REFRESH_TIMEOUT_MS).finally(() => {
+      if (refreshTokenRef.current !== token) {
+        return
+      }
+      refreshInFlightRef.current = false
+      if (mountedRef.current) {
+        setRefreshing(false)
+      }
+    })
   }
   const hasBots = botsTotal > 0 || botPlaceholders > 0
   return (
