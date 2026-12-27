@@ -268,7 +268,7 @@ export class RelayedProviderOutput {
     }
   }
 
-  /** `now`: the daemon reads no more from the agent until this ack, so it skips the cadence. */
+  /** `now`: the daemon asked for this ack and may have paused the agent, so it skips the cadence. */
   scheduleAck(now = false): void {
     const { signal } = this.ackEpoch
     if (
