@@ -126,7 +126,7 @@ export async function isTaskFolderLinkedDocument(
   ) {
     return false
   }
-  const repo = store.getRepoForHost?.(worktree.repoId, executionHostId)
+  const repo = store.getRepoForHost(worktree.repoId, executionHostId)
   const sourcePath = owner?.sourcePath ?? (repo?.kind === 'folder' ? repo.path : undefined)
   if (!sourcePath || !(await lstat(sourcePath)).isDirectory() || !(await lstat(entry)).isFile()) {
     return false

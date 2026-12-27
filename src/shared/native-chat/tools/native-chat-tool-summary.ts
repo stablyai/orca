@@ -16,6 +16,7 @@ const PRIMARY_ARG_KEYS = [
   'query',
   'pattern',
   'directory',
+  'target_directory',
   'command',
   'cmd',
   'url',
@@ -130,6 +131,7 @@ function normalizedToolFilePath(input: unknown): string | null {
   const path =
     input.file_path ??
     input.filePath ??
+    input.target_file ??
     directory ??
     input.notebook_path ??
     firstPatchChangePath(input)

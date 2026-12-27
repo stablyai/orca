@@ -2,11 +2,11 @@ import {
   classifyPRCheckRollupResult,
   normalizeRollupCheck,
   type PRCheckRollupResult
-} from '../../../shared/source-control/checks/pr-check-status'
+} from '#shared/source-control/checks/pr-check-status'
 import {
   classifyCheckOutcome,
   type CheckOutcome
-} from '../../../shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
 import { isRecord } from '#shared/validation/record'
 
 /** One check context on one head as of the last occurrence recorded for it. */

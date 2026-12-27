@@ -45,7 +45,7 @@ export async function deliverFederatedWorkerBrief(args: {
     (write) =>
       sendAgentTurn({
         kind: 'terminal',
-        runtime,
+        input: runtime.parts.input,
         handle: terminalHandle,
         ...write,
         refuseComposerDraft: Boolean(params.terminal),

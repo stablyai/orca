@@ -9,6 +9,7 @@ import { applyStalePolicy } from './service-result-policy'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   INACTIVE_FETCH_DEBOUNCE_MS,
+  STALE_THRESHOLD_MS,
   type InactiveCodexAccountInfo,
   type InactiveCodexHome
 } from './service-types'
@@ -21,7 +22,9 @@ export class InactiveCodexUsage {
   private accountsResolver: (() => InactiveCodexAccountInfo[]) | null = null
   private generation = 0
   private lastFetchAt = 0
-  private inFlight: { generation: number; done: Promise<void> } | null = null
+  /** When a switch's read last got a 429, per account: it often names no wait time. */
+  private readonly refusedAt = new Map<string, number>()
+  private inFlight: { generation: number; plain: boolean; done: Promise<void> } | null = null
 
   constructor(
     private readonly deps: {
@@ -44,17 +47,28 @@ export class InactiveCodexUsage {
     this.prune()
   }
 
-  async fetch(force = false): Promise<void> {
+  /** `only` is a switch's plain read of those accounts; without it the menu reads them all. */
+  async fetch(force = false, only?: ReadonlySet<string>): Promise<void> {
+    const plain = only !== undefined
     const { gate, isStopped, cycles, push } = this.deps
     if (!gate.isEnabled('codex')) {
       return
     }
     const active = this.inFlight
-    if (!force && !active && Date.now() - this.lastFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
+    const joiningMenuRead = !plain && active && !active.plain
+    if (!force && !joiningMenuRead && Date.now() - this.lastFetchAt < INACTIVE_FETCH_DEBOUNCE_MS) {
       return
     }
     this.prune()
     if (active) {
+      if (plain) {
+        return active.done
+      }
+      if (active.plain) {
+        // A switch's plain read has no credits or renewal, so it never stands in for the menu's own.
+        await active.done
+        return isStopped() ? undefined : this.fetch(force)
+      }
       const requestedGeneration = this.generation
       // Mobile refresh keeps its retry window open for the current pass, even during cooldown.
       if (active.generation === requestedGeneration) {
@@ -71,7 +85,11 @@ export class InactiveCodexUsage {
       return
     }
     const accounts = (this.accountsResolver?.() ?? []).filter(
-      (account) => !isRetryAfterActive(this.cache.get(account.id) ?? null)
+      (account) =>
+        !isRetryAfterActive(this.cache.get(account.id) ?? null) &&
+        (!only ||
+          (only.has(account.id) &&
+            Date.now() - (this.refusedAt.get(account.id) ?? 0) >= STALE_THRESHOLD_MS))
     )
     if (accounts.length === 0) {
       return
@@ -82,10 +100,10 @@ export class InactiveCodexUsage {
     const signal = gate.fetchSignal('codex', controller.signal)
     const isCancelled = (): boolean => signal.aborted || fetchGeneration !== this.generation
     const done = Promise.withResolvers<void>()
-    this.inFlight = { generation: fetchGeneration, done: done.promise }
+    this.inFlight = { generation: fetchGeneration, plain, done: done.promise }
 
     let staggerNextProbe = false
-    const concurrentReads: Promise<void>[] = []
+    const concurrentReads: Promise<unknown>[] = []
     try {
       for (const account of accounts) {
         if (isCancelled()) {
@@ -109,14 +127,17 @@ export class InactiveCodexUsage {
         if (home.kind === 'skip' || !this.isCurrent(account.id)) {
           continue
         }
-        const read = this.readAccount(account, home, isCancelled, signal)
-        // HTTP-only reads start no app-server, so they run beside the probes instead of delaying them.
-        if (home.backendUsageOnly) {
+        const read = this.readAccount(account, home, isCancelled, signal, plain)
+        // The menu can overlap probes. Switch reads wait for each response in case of a 429.
+        if (home.backendUsageOnly && !plain) {
           concurrentReads.push(read)
           continue
         }
-        staggerNextProbe = true
-        await read
+        staggerNextProbe = !home.backendUsageOnly
+        if ((await read) === 'rate-limited' && plain) {
+          this.refusedAt.set(account.id, Date.now())
+          break
+        }
       }
     } finally {
       await Promise.all(concurrentReads)
@@ -124,7 +145,7 @@ export class InactiveCodexUsage {
       done.resolve()
       cycles.finish(controller)
     }
-    if (!isCancelled()) {
+    if (!isCancelled() && !plain) {
       this.lastFetchAt = Date.now()
     }
   }
@@ -148,7 +169,7 @@ export class InactiveCodexUsage {
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
     signal: AbortSignal,
-    backendUsageOnly = false
+    plain: boolean
   ): Promise<ProviderRateLimits | null> {
     const { fetchCodexRateLimits } = await import('../providers/codex/codex-fetcher')
     if (signal.aborted) {
@@ -157,7 +178,7 @@ export class InactiveCodexUsage {
     return fetchCodexRateLimits({
       codexHomePath: home.managedHomePath,
       readingAccount: account.readingAccount,
-      ...(backendUsageOnly ? { backendUsageOnly: true } : {}),
+      backendUsageOnly: plain ? 'plain' : home.backendUsageOnly,
       networkProxySettings: this.deps.networkProxySettings(),
       signal
     })
@@ -167,14 +188,15 @@ export class InactiveCodexUsage {
     account: InactiveCodexAccountInfo,
     home: Extract<InactiveCodexHome, { kind: 'ready' }>,
     isCancelled: () => boolean,
-    signal: AbortSignal
-  ): Promise<void> {
+    signal: AbortSignal,
+    plain: boolean
+  ): Promise<'rate-limited' | void> {
     const { push, history } = this.deps
     this.fetching.add(account.id)
     push()
     try {
       // Read the managed home directly; do not materialize credentials in the shared runtime.
-      const fresh = await this.fetchForHome(account, home, signal, home.backendUsageOnly)
+      const fresh = await this.fetchForHome(account, home, signal, plain)
       if (!fresh || isCancelled()) {
         return
       }
@@ -184,8 +206,14 @@ export class InactiveCodexUsage {
       }
       const cached = this.cache.get(account.id) ?? null
       const applied = applyStalePolicy(fresh, cached)
+      if (plain && fresh.status === 'ok' && fresh.rateLimitResetCredits === undefined) {
+        applied.rateLimitResetCredits = cached?.rateLimitResetCredits
+      }
       this.cache.set(account.id, applied)
       history.record(applied, account.id)
+      if (fresh.usageMetadata?.failureKind === 'rate-limited') {
+        return 'rate-limited'
+      }
     } catch {
       // Isolate per-account failures so sibling previews continue.
     } finally {

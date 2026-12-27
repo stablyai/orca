@@ -107,15 +107,12 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     isWslOwner: remoteOwner?.wslDistro !== undefined,
     detectedAgentIds
   })
-  // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
-  const rosterProviders = selectRosterProviders(
+  const { availableUsageProviders, rosterProviders } = selectRosterProviders(
     rateLimits,
     usageSettings,
     statusBarItems,
     detectedAgentIds
   )
-  const showClaude = rosterProviders.some((p) => p.provider === 'claude')
-  const showCodex = rosterProviders.some((p) => p.provider === 'codex')
   const showSsh = statusBarItems.includes('ssh')
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
@@ -147,7 +144,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       return
     }
     const displayedAccounts = (['claude', 'codex'] as const).filter((provider) =>
-      provider === 'claude' ? showClaude : showCodex
+      rosterProviders.some((entry) => entry.provider === provider)
     )
     setIsRefreshing(true)
     await runWithFinally(
@@ -202,6 +199,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   return {
     anyFetching,
     anyVisible,
+    availableUsageProviders,
     canSignInFromUsageRow,
     detectedAgentIds,
     floatingTerminalActionLabel,

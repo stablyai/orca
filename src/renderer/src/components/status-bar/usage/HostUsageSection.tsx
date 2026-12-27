@@ -166,7 +166,7 @@ export function HostUsageSection({
           localUsageDistro(local, id)?.toLowerCase() === localDistro.toLowerCase()
       )
     : statusBarItems
-  const providers = selectRosterProviders(
+  const { rosterProviders: providers } = selectRosterProviders(
     usage.rateLimits,
     buildStatusBarUsageSettings({
       rateLimits: usage.rateLimits,
@@ -212,7 +212,7 @@ export function HostUsageSection({
     ...providers,
     ...cached.flatMap((entry) => (entry.rateLimits ? [entry.rateLimits] : []))
   ]
-  const now = useResetCountdownClock(hostUsageClockTimes(clockReadings))
+  const now = useResetCountdownClock(hostUsageClockTimes(clockReadings), true, true)
   // An unreachable or still-connecting host has no readings it can vouch for yet.
   const rows = status
     ? []

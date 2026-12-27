@@ -122,6 +122,18 @@ That means:
 - creating a workspace on a remote host does not pull other connected desktops to it;
 - projects you delete on the server disappear from every paired client's sidebar (no permanent ghost rows).
 
+### Run a bot on the server
+
+A paired server can host a bot. The bot's folder, memory and agent stay on the server, so it keeps working while your laptop sleeps.
+
+1. In the sidebar's **Bots** section, select **+**, then **New bot**.
+1. Under **Host**, pick the server. Under **Agent**, pick an agent that is signed in there.
+1. Name the bot and select **Create**.
+
+If the server is listed as unavailable, select **Reconnect** when Orca can't reach it, or **Update** when its Orca is too old to run bots.
+
+An SSH host can host a bot too, once Orca has set up its [managed server](/docs/ssh#managed-orca-server) there. Until then the host shows **Needs Orca server** and can't be picked.
+
 ## Access and security
 
 Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote Orca Servers → Share this computer** to see them under **Active links**.

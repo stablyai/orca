@@ -21,6 +21,7 @@ import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
 import { isConsentDesktop } from './agent-cli-consent-desktop'
 import { agentCliConsentOwner } from '../../../host-runtime-capabilities'
+import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import {
   prepareAgentCliConsent,
   readAgentCliConsent
@@ -85,7 +86,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: AgentCliAutoPlanParams,
     handler: async (_params, { runtime }) => {
       const fence = captureAgentCliPolicy()
-      return (await runtime.agentCliAutoUpdate().get()).autoPlan(fence)
+      return (await agentCliAutoUpdate(runtime).get()).autoPlan(fence)
     }
   }),
   defineMethod({
@@ -96,7 +97,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: AgentCliAutoRunParams,
     handler: async (params, { runtime }) => {
       const fence = captureAgentCliPolicy()
-      return (await runtime.agentCliAutoUpdate().get()).autoRun(params, fence)
+      return (await agentCliAutoUpdate(runtime).get()).autoRun(params, fence)
     }
   }),
   defineMethod({
@@ -107,7 +108,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     params: null,
     handler: async (_params, context) => {
       consentOwner(context)
-      return (await context.runtime.agentCliAutoUpdate().get()).receipts()
+      return (await agentCliAutoUpdate(context.runtime).get()).receipts()
     }
   }),
   defineMethod({
@@ -117,7 +118,7 @@ export const AGENT_CLI_UPDATE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: AgentCliAutoResultParams,
     handler: async (params, { runtime }) =>
-      (await runtime.agentCliAutoUpdate().get()).autoResult(params.requestId)
+      (await agentCliAutoUpdate(runtime).get()).autoResult(params.requestId)
   }),
   defineMethod({
     name: 'agentCliUpdate.check',
@@ -126,10 +127,9 @@ export const AGENT_CLI_UPDATE_METHODS = [
     // Phones gate their agent CLI rows on agent-cli-update.mobile.v1. A run joins one already going.
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentCliUpdateCheckParams,
-    handler: (
-      { agents, refreshModelList },
-      { runtime, clientKind, pairedDeviceParentId, clientCapabilities, capabilitySource, signal }
-    ) => {
+    handler: ({ agents, refreshModelList }, context) => {
+      const { runtime, clientKind, pairedDeviceParentId, clientCapabilities } = context
+      const { capabilitySource, signal } = context
       const hasFinishEvent = (capabilities: readonly string[] | undefined) =>
         capabilities?.includes(AGENT_CLI_UPDATE_FINISH_EVENT_CLIENT_CAPABILITY) === true
       // Relayed phones have runtime.clientEvents.subscribe intercepted by their parent desktop, so
@@ -166,7 +166,19 @@ export const AGENT_CLI_UPDATE_METHODS = [
                 : {})
             }
           : undefined
-      )
+      ).then(async (answer) => {
+        // Only a client that can choose Auto-update in Settings is told to.
+        const owner =
+          answer.updates.length > 0 && isConsentDesktop(context)
+            ? agentCliConsentOwner(runtime)
+            : undefined
+        if (!owner) {
+          return answer
+        }
+        const { markAutomaticOnceChosen } =
+          await import('../../../../agent-cli-update/agent-cli-automatic-once-chosen')
+        return { ...answer, updates: await markAutomaticOnceChosen(owner, answer.updates) }
+      })
       return stopObserving ? check.finally(stopObserving) : check
     }
   }),
