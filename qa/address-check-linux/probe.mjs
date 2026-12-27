@@ -39,13 +39,13 @@ function check({ home, root }) {
     })
     let out = ''
     child.stdout.on('data', (chunk) => (out += chunk))
-    child.stderr.on('data', (chunk) => (out += `[stderr ${chunk}]`))
+    child.stderr.on('data', (chunk) => (out += ` [${/ERR_\w+/.exec(String(chunk))?.[0] ?? 'stderr'}]`))
     child.stdin.end('{}')
-    child.on('close', () => resolve(`${out} ${((performance.now() - started) / 1000).toFixed(1)}s`))
+    child.on('close', (code) => resolve(`${out}${code ? ` EXIT ${code}` : ''} ${((performance.now() - started) / 1000).toFixed(1)}s`))
   })
 }
 
-const say = (name, text) => console.log(`${label.padEnd(7)}${shell.padEnd(14)}${name.padEnd(24)}${text}`)
+const say = (name, text) => console.log(`${label.padEnd(7)}${shell.padEnd(14)}${name.padEnd(26)}${text}`)
 const homes = []
 const setup = (text) => {
   const made = profileHome(text)
@@ -59,6 +59,22 @@ try {
   const answer = await check(late)
   await wait(4500)
   say('job writes after 3 s', `${answer}, file ${existsSync(join(late.home, 'wrote'))}`)
+
+  for (const [name, away] of [
+    ['only stderr held', '>/dev/null'],
+    ['only stdout held', '2>/dev/null']
+  ]) {
+    const one = setup(`(sleep 3; echo x; echo x >&2; echo ok > "$HOME/wrote") ${away} &\n`)
+    const oneAnswer = await check(one)
+    await wait(4500)
+    say(name, `${oneAnswer}, file ${existsSync(join(one.home, 'wrote'))}`)
+    const oneNever = setup(`sleep 3007 ${away} &\n`)
+    const neverAnswer = await check(oneNever)
+    await wait(500)
+    const during = `${pids(NEVER).length} jobs ${pids(WATCHER).length} watchers`
+    await wait(5500)
+    say(`${name}, no end`, `${neverAnswer}; ${during}; after 6 s ${pids(NEVER).length} jobs ${pids(WATCHER).length} watchers`)
+  }
 
   const never = setup('sleep 3007 &\n')
   const first = performance.now()

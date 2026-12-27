@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v6
         with:
-          ref: dda5f49098b35de089cea023d7015d93329be068
+          ref: 1c42b8fd5ce5e0d28cad29423313ed26329b79b5
           path: orca
           persist-credentials: false
       - uses: ./orca/.github/actions/setup-pnpm
@@ -47,5 +47,5 @@ jobs:
         run: |
           bash --version | head -1; zsh --version; node --version
           for v in before main fix; do for s in /bin/bash /usr/bin/zsh; do
-            env -i PATH=/usr/bin:/bin HOME=/tmp TMPDIR=/tmp timeout -k 5 110 $(command -v node) qa/qa/address-check-linux/probe.mjs $v $PWD/$v.js $s < /dev/null
+            env -i PATH=/usr/bin:/bin HOME=/tmp TMPDIR=/tmp timeout -k 5 200 $(command -v node) qa/qa/address-check-linux/probe.mjs $v $PWD/$v.js $s < /dev/null
           done; done
