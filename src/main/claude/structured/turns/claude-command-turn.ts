@@ -121,7 +121,8 @@ export function absorbClaudeCommandFrame(
 /** Another reply ended while the command waits: what was gathered so far belongs to that reply. */
 export function releaseClaudeCommandEvidence(
   sink: StructuredAgentSessionEventSink,
-  turn: ClaudeOpenTurn
+  turn: ClaudeOpenTurn,
+  usageLimits: Pick<ClaudeUsageLimits, 'forgetAttempt'>
 ): void {
   const { command } = turn
   if (!command) {
@@ -136,6 +137,7 @@ export function releaseClaudeCommandEvidence(
   }
   command.compacted = command.compactedRow = command.failed = command.notice = null
   turn.usageLimitEvidence = null
+  usageLimits.forgetAttempt(turn.usageLimitAttempt)
 }
 
 /** Frames without an input UUID predate correlation; one naming another input is not this command's. */

@@ -475,3 +475,14 @@ it("keeps a compact's success when Claude never reports its lifecycle", async ()
   expect(h.turnWrites().map((t) => t.outcome)).toEqual(['success'])
   expect(statusTexts(h)).toEqual(['Context compacted'])
 })
+
+it("shows a compact's own failure after another reply hit a usage limit", async () => {
+  const { h, uuid, lifecycle } = await openQueuedCompact({
+    type: 'rate_limit_event',
+    rate_limit_info: { status: 'rejected', rateLimitType: 'five_hour', resetsAt: 4_102_444_800 }
+  })
+  lifecycle('started')
+  h.emit(9, { type: 'system', subtype: 'status', compact_result: 'failed', compact_error: 'boom' })
+  h.emit(10, { ...result, uuid: 'own', user_message_uuids: [uuid] })
+  expect(statusTexts(h)).toEqual(['Compaction failed: boom.'])
+})
