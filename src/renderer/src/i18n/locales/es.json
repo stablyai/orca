@@ -19790,8 +19790,9 @@
           "allowDirectories": "Permitir {{count}} carpetas",
           "editAddressControl": "Editar dirección",
           "networkBlockedHostsOverflow": "{{hosts}} y {{count}} más",
-          "networkBlockedNotice_one": "Se bloqueó {{count}} solicitud a {{hosts}}. Los previsualizadores solo cargan archivos del espacio de trabajo, así que es posible que parte de esta página no funcione.",
-          "networkBlockedNotice_other": "Se bloquearon {{count}} solicitudes a {{hosts}}. Los previsualizadores solo cargan archivos del espacio de trabajo, así que es posible que parte de esta página no funcione.",
+          "networkBlockedNotice_one": "Se bloqueó {{count}} solicitud a {{hosts}}. Las vistas previas solo cargan archivos del espacio de trabajo, así que es posible que parte de esta página no funcione.",
+          "networkBlockedNotice_other": "Se bloquearon {{count}} solicitudes a {{hosts}}. Las vistas previas solo cargan archivos del espacio de trabajo, así que es posible que parte de esta página no funcione.",
+          "networkBlockedNotice_many": "Se bloquearon {{count}} solicitudes a {{hosts}}. Las vistas previas solo cargan archivos del espacio de trabajo, así que es posible que parte de esta página no funcione.",
           "openInSystemBrowser": "Abrir en el navegador del sistema"
         },
         "CheckRunAnnotations": {
@@ -25170,10 +25171,13 @@
         "lostTexts": {
           "chatDrafts_one": "Se eliminará {{count}} mensaje de chat sin enviar.",
           "chatDrafts_other": "Se eliminarán {{count}} mensajes de chat sin enviar.",
+          "chatDrafts_many": "Se eliminarán {{count}} mensajes de chat sin enviar.",
           "savedTerminals_one": "Se eliminará el texto guardado de {{count}} terminal.",
           "savedTerminals_other": "Se eliminará el texto guardado de {{count}} terminales.",
+          "savedTerminals_many": "Se eliminará el texto guardado de {{count}} terminales.",
           "keptFiles_one": "Se eliminarán las ediciones sin guardar de {{count}} archivo, conservadas de un espacio de trabajo que ya no existe: {{files}}",
-          "keptFiles_other": "Se eliminarán las ediciones sin guardar de {{count}} archivos, conservadas de un espacio de trabajo que ya no existe: {{files}}"
+          "keptFiles_other": "Se eliminarán las ediciones sin guardar de {{count}} archivos, conservadas de un espacio de trabajo que ya no existe: {{files}}",
+          "keptFiles_many": "Se eliminarán las ediciones sin guardar de {{count}} archivos, conservadas de un espacio de trabajo que ya no existe: {{files}}"
         }
       },
       "atRiskLocalFiles": {
@@ -28528,7 +28532,8 @@
       "existingAccept": "Añadir en el host",
       "foldersNotAdded_one": "No se añadió {{count}} carpeta WSL",
       "foldersNotAdded_other": "No se añadieron {{count}} carpetas WSL",
-      "foldersNotAddedWhy": "Añádelos de uno en uno. Orca ofrecerá entonces el host para cada uno.",
+      "foldersNotAdded_many": "No se añadieron {{count}} carpetas WSL",
+      "foldersNotAddedWhy": "Añádelas de una en una. Orca ofrecerá entonces el host para cada una.",
       "hostOnlyExistingTitle": "Añadir esta carpeta en el host {{distro}}",
       "hostOnlyExistingWhy": "Orca ya no abre carpetas de WSL desde Windows.",
       "hostOnlyTitle": "Ejecuta {{distro}} como host para añadir esta carpeta",
@@ -31234,7 +31239,7 @@
       "unsavedTextNotKept": "No se movió nada, porque el traslado no podía conservar los cambios sin guardar de los archivos siguientes. Guarda o deshaz esos cambios e inténtalo de nuevo. Si un archivo no está abierto, vuelve a abrir la vista de cambios donde lo editaste, como Todos los cambios. Reiniciar Orca también permite volver a iniciar el traslado, pero puede descartar estos cambios.",
       "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo.",
       "windowNotPaused": "No se movió nada, porque Orca no pudo pausar su ventana «{{window}}». Inténtalo de nuevo. Si sigue ocurriendo, cierra antes esa ventana.",
-      "distroReplaced": "{{distro}} se reemplazó, restauró o volvió a importar desde la última vez que Orca la usó, así que no se movió nada. Para seguir con ella tal como está ahora, elige Mover al host en el host {{distro}} dentro de Configuración.",
+      "distroReplaced": "{{distro}} se reemplazó, restauró o volvió a importar desde la última vez que Orca la usó, así que no se movió nada. Para seguir con ella tal como está ahora, elige Mover al host en el host {{distro}} en Ajustes.",
       "distroUnverified": "Orca no pudo comprobar con Windows si {{distro}} sigue siendo la misma distribución, así que no se movió nada. Vuelve a intentarlo."
     },
     "step": {
