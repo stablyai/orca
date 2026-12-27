@@ -16,11 +16,14 @@ import { stampBotLinkOwners } from '#shared/bot-link-owners'
 import { applyBotUpdates, type BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { botAccountSwitchBlocker } from '../bots/chats/bot-account-switch-blocker'
 import type { RpcContext } from '../runtime/rpc/core'
+import { ConnectorBotTeamsSetupRequestSchema } from '../../../cloud/packages/connector-contract/src/teams-messages'
+import { BOT_CONNECT_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-connect'
 import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-teams'
 import { ConnectorCloud } from './connector-cloud'
 import { connectorHello, connectorHelloSaid } from './connector-hello'
 import { connectorBots } from './connector-places'
 import { base, SERVER_NOW } from './connector-poll-client.test-fixture'
+import { DeepLinkState } from '../startup/deep-link-state'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { FakeConnectorCloud } from './fake-connector-cloud.test-fixture'
 import { fakeMachine, fakeSeam } from './fake-connector-seam.test-fixture'
@@ -97,7 +100,9 @@ function call(name: string, params: object): Promise<unknown> {
       }
     }
   }
-  const method = BOT_TEAMS_METHODS.find((entry) => entry.name === name)!
+  const method = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS].find(
+    (entry) => entry.name === name
+  )!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params!.parse(params) as never
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only this much of the context.
@@ -342,6 +347,176 @@ describe('Teams on this computer', () => {
   it('reads “teams:” as a Teams ref only with a company after it', () => {
     expect(refSourceOf('teams: rollout')).toBeNull()
     expect(refSourceOf(`teams:${ACME}:channel-1`)).toBe('teams')
+  })
+})
+
+it('removes a company on any success, and passes on what only its admin can delete', async () => {
+  fake.features = ['teams']
+  const adminUrl = 'https://admin.example/identity'
+  for (const [reply, value] of [
+    [{ status: 200, body: { adminUrl, newer: true } }, { adminUrl }],
+    [{ status: 200, body: {} }, undefined],
+    [{ status: 200, body: { adminUrl: 'not a url' } }, undefined],
+    [{ status: 200, body: ['newer'] }, undefined],
+    [{ status: 204 }, undefined]
+  ] as const) {
+    bot = savedBot({ teamsCompanies: [company(ACME, 'installed', 5)] })
+    fake.forced.set(`${STATE_PATH}/${ACME}`, reply)
+    const removed = await call('bots.teams.disconnect', { botId: 'scout', companyId: ACME })
+    expect(removed).toEqual({ ok: true, value })
+    expect(bot.teamsCompanies).toEqual([])
+  }
+})
+
+describe('a Teams setup’s sign-in', () => {
+  const SETUP = `${STATE_PATH}/setup`
+  const REDEEM = `${CONNECTOR_PATHS.teams}/connect/redeem`
+  const RESULT = 'r'.repeat(43)
+  const PAGE = { authorizeUrl: 'https://sign-in.example/start', expiresAt: 9 }
+  const LINKED = { identity: { userId: guid(7), name: '', handle: '' }, install: 'none' }
+
+  beforeEach(() => {
+    fake.features = ['teams']
+    fake.forced.set(SETUP, { status: 200, body: PAGE })
+    fake.forced.set(REDEEM, { status: 200, body: LINKED })
+  })
+  afterEach(() => call('bots.connect.cancel', { source: 'teams' }))
+
+  /** Sets up Scout, and answers the trip with what the cloud was told of its return. */
+  async function setUp(options: object = {}) {
+    const started = await call('bots.teams.setUp', { botId: 'scout', ...options })
+    const said = ConnectorBotTeamsSetupRequestSchema.parse(fake.requestsTo(SETUP).at(-1)?.body)
+    expect(started).toMatchObject({ ok: true, value: { tripId: expect.any(String) } })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matched just above.
+    const { value } = started as { value: { tripId: string } }
+    const comeBack = (nonce = said.loopbackNonce) =>
+      fetch(`http://127.0.0.1:${said.loopbackPort}/connector/done?r=${RESULT}&n=${nonce}`)
+    return { value, said, comeBack, ended: () => call('bots.connect.wait', value) }
+  }
+
+  it('asks nothing for an orca://teams/link clicked by hand, whether Teams is on or off', async () => {
+    const links = new DeepLinkState()
+    links.capture([`orca://teams/link?t=${RESULT}`])
+    const { source, token } = links.consumeConnectorLink()!
+    expect(source).toBe('teams')
+    for (const features of [['slack.teams'], ['teams']]) {
+      fake.features = features
+      fake.requests.length = 0
+      expect(await call('bots.connect.redeem', { source, result: token })).toEqual({
+        ok: false,
+        error: 'expired'
+      })
+      expect(fake.requests).toEqual([])
+    }
+    // Nor is there a sign-in without an assistant to set up.
+    expect(() => call('bots.connect.start', { source, switchAccount: false })).toThrow()
+  })
+
+  it('comes back to this computer, and redeems only its own return, once', async () => {
+    const allowUrl = 'https://admin.example/allow'
+    fake.forced.set(SETUP, { status: 200, body: { ...PAGE, allowUrl } })
+    const trip = await setUp({ switchAccount: true })
+    expect(trip.value).toEqual({ ...PAGE, allowUrl, tripId: expect.any(String) })
+    expect(trip.said).toEqual({
+      v: 1,
+      loopbackPort: expect.any(Number),
+      loopbackNonce: expect.any(String),
+      switchAccount: true
+    })
+    await trip.comeBack('n'.repeat(43))
+    expect(fake.requestsTo(REDEEM)).toEqual([])
+
+    const ended = {
+      ...LINKED,
+      workspace: { id: ACME, name: '', urlKey: '', domain: 'acme.example' },
+      teamsSetup: {
+        botId: 'scout',
+        company: { ...company(ACME, 'a_newer_state', 5), actionUrl: 'not a url' }
+      }
+    }
+    fake.forced.set(REDEEM, { status: 200, body: { ...ended, newer: true } })
+    await trip.comeBack()
+    const teamsSetup = { botId: 'scout', company: company(ACME, 'unknown', 5) }
+    expect(await trip.ended()).toEqual({
+      state: 'done',
+      result: { ok: true, value: { ...ended, teamsSetup } }
+    })
+    expect(fake.requestsTo(REDEEM).map(({ body }) => body)).toEqual([{ v: 1, result: RESULT }])
+  })
+
+  it('redeems nothing once the account changed or Teams went off', async () => {
+    const other = await setUp()
+    account = 'sam'
+    fake.signedIn.add('sam')
+    fake.features = ['slack.teams']
+    const before = fake.hellos.length
+    await other.comeBack()
+    expect(await other.ended()).toEqual({
+      state: 'done',
+      result: { ok: false, error: 'account_changed' }
+    })
+    expect(fake.hellos).toHaveLength(before)
+
+    fake.features = ['teams']
+    cloud.accountChanged()
+    const off = await setUp()
+    fake.features = ['slack.teams']
+    const hellos = fake.hellos.length
+    bot = savedBot({ name: 'Renamed' })
+    cloud.helloInputsChanged()
+    await off.comeBack()
+    expect(await off.ended()).toEqual({
+      state: 'done',
+      result: { ok: false, error: 'teams_off' }
+    })
+    expect(fake.hellos.length).toBeGreaterThan(hellos)
+
+    fake.features = ['teams']
+    bot = savedBot()
+    cloud.helloInputsChanged()
+    await setUp({ returnTo: 'client' })
+    fake.features = ['slack.teams']
+    bot = savedBot({ name: 'Renamed' })
+    cloud.helloInputsChanged()
+    expect(await call('bots.connect.redeem', { source: 'teams', result: RESULT })).toEqual({
+      ok: false,
+      error: 'teams_off'
+    })
+    expect(fake.requestsTo(REDEEM)).toEqual([])
+  })
+
+  it('redeems a link where another device opened the page, and says why the cloud refused', async () => {
+    const clientLoopback = { port: 45_123, nonce: 'n'.repeat(43) }
+    const trip = await setUp({ returnTo: 'client', clientLoopback })
+    expect(trip.said).toEqual({ v: 1, loopbackPort: 45_123, loopbackNonce: clientLoopback.nonce })
+    const redeem = () => call('bots.connect.redeem', { source: 'teams', result: RESULT })
+    for (const error of ['wrong_account', 'not_the_maker', 'a_newer_error']) {
+      fake.forced.set(REDEEM, { status: 409, body: { error } })
+      expect(await redeem()).toEqual({ ok: false, error })
+    }
+    // A cloud from before setups names no assistant.
+    fake.forced.set(REDEEM, { status: 200, body: LINKED })
+    expect(await redeem()).toEqual({ ok: true, value: LINKED })
+    expect(await redeem()).toEqual({ ok: false, error: 'expired' })
+    expect(fake.requestsTo(REDEEM)).toHaveLength(4)
+  })
+
+  it('keeps a newer setup’s return when an older one is redeemed late', async () => {
+    const redeem = () => call('bots.connect.redeem', { source: 'teams', result: RESULT })
+    await setUp({ returnTo: 'client' })
+    fake.holdAfter.add(REDEEM)
+    const older = redeem()
+    await vi.waitFor(() => expect(fake.requestsTo(REDEEM)).toHaveLength(1))
+    await setUp({ returnTo: 'client' })
+    fake.release(REDEEM)
+    expect(await older).toEqual({ ok: true, value: LINKED })
+    expect(await redeem()).toEqual({ ok: true, value: LINKED })
+  })
+
+  it('keeps that the company’s admin said yes over a restart', async () => {
+    answerState(company(ACME, 'allowed', 5))
+    await readState()
+    expect(savedBot({ ...bot }).teamsCompanies).toMatchObject([company(ACME, 'allowed', 5)])
   })
 })
 

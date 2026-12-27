@@ -38,11 +38,6 @@ export function useNativeChatVideoNotes({
   showPanel: () => void
 }) {
   const t = useTranslate()
-  // Playing or seeking was refused: the note on this frame is asked about where it is.
-  const onMoveRefused = (): void => {
-    showPanel()
-    editor.setConfirm({ reason: 'replace' })
-  }
   // A failed capture is said where the notes are: the panel open and the error focused.
   const onCaptureFailed = (result: Exclude<NativeChatVideoCaptureResult, 'held'>): void => {
     editor.setStatus({ kind: 'error', message: nativeChatVideoCaptureFailedText(t, result) })
@@ -90,18 +85,14 @@ export function useNativeChatVideoNotes({
     latest.current = { editor, place, onCaptureFailed }
   })
 
-  /** Whether the video may play or move now. A note being written is on the frame shown: words in
-   *  it must be added or discarded first; an empty one, or one just being read, closes. */
+  /** Whether the video may play or move now. The open note is on the frame shown, so it closes first,
+   *  its words kept. */
   const canMove = (): boolean => {
     if (frames.capturing || editor.locked) {
       return false
     }
-    if (editor.hasUnadded) {
-      onMoveRefused()
-      return false
-    }
     if (editor.pending || editor.editing) {
-      editor.closeEditor()
+      editor.keepDraft()
     }
     return true
   }
@@ -110,16 +101,11 @@ export function useNativeChatVideoNotes({
    *  starts, unless it is already held. */
   const placeOnFrameNow = async (mark: NativeChatNoteMark): Promise<void> => {
     const video = player.videoRef.current
-    if (!video || frames.capturing) {
+    if (!video || frames.capturing || latest.current.editor.locked) {
       return
     }
     video.pause()
     const at = nativeChatVideoNoteTime(video.currentTime)
-    // A note with words waits to be added first: placing asks, and nothing is captured meanwhile.
-    if (latest.current.editor.hasUnadded || latest.current.editor.locked) {
-      latest.current.place(mark, at)
-      return
-    }
     const capture = await frames.ensure(at)
     // Where the playhead is now: the picture captured, at its own time, or, for a capture that
     // failed after moving it, wherever it was left. Said when that is far from where it was.
@@ -172,7 +158,7 @@ export function useNativeChatVideoNotes({
             devicePixelRatio: window.devicePixelRatio
           })
         : null,
-    /** Space's Play/Pause, refused like the button while a note on this frame isn't added. */
+    /** Space's Play/Pause, refused like the button while a frame is captured or notes are added. */
     togglePlay: loaded ? (): void => void (canMove() && player.togglePlay()) : null,
     capturing: frames.capturing,
     /** What the picture needs to show the video and its marks. */
