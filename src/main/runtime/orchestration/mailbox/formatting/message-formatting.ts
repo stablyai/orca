@@ -19,7 +19,7 @@ import {
 import {
   formatBotItemReportHint,
   type BotItemReportFact
-} from '../../../../../shared/bots/bot-item-report-hint'
+} from '../../../../../shared/bots/items/bot-item-report-hint'
 
 // The fields of this host's own bot-request record that name a paired sender, in every shape it
 // has saved them.
@@ -32,8 +32,11 @@ const RecordedBotRequest = lazyZodSchema(() =>
   })
 )
 
-function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOptions['peerMail']) {
-  const row = peerMail?.getBotRequest(msg.id)
+function readBotRequestRecord(
+  msg: MessageRow,
+  senderRecords: MessageFormattingOptions['senderRecords']
+) {
+  const row = senderRecords?.botRequests.getBotRequest(msg.id)
   if (!row) {
     return null
   }
@@ -47,7 +50,7 @@ function readBotRequestRecord(msg: MessageRow, peerMail: MessageFormattingOption
 
 function pairedSenderOf(
   msg: MessageRow,
-  peerMail: MessageFormattingOptions['peerMail'],
+  senderRecords: MessageFormattingOptions['senderRecords'],
   record: ReturnType<typeof readBotRequestRecord>
 ): string | null {
   const paired = record ? savedPairedSender(record) : null
@@ -55,7 +58,10 @@ function pairedSenderOf(
     return pairedSenderName(paired, msg.from_handle)
   }
   const computer = pairedLabelComputer(msg.from_handle)
-  if (!computer || peerMail?.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle) {
+  if (
+    !computer ||
+    senderRecords?.peerMail.getPeerMailMessage(msg.id)?.sender_label !== msg.from_handle
+  ) {
     return null
   }
   const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
@@ -79,9 +85,9 @@ export type MessageFormattingOptions = {
   authority?: MessageFormattingAuthority
   /** Recorded links distinguish peer mail from local messages with similar sender labels; a bot
    *  request's own record names a paired sender. */
-  peerMail?: {
-    getPeerMailMessage(id: string): { sender_label: string } | undefined
-    getBotRequest(id: string): { record: string } | undefined
+  senderRecords?: {
+    peerMail: { getPeerMailMessage(id: string): { sender_label: string } | undefined }
+    botRequests: { getBotRequest(id: string): { record: string } | undefined }
   }
   supportedActionHints?: readonly string[]
   /** The CLI name the recipient runs; a chat's reply line must name the one it has. */
@@ -151,8 +157,8 @@ export function formatMessageBannerWithContent(
         : authority === 'legacy_read_only'
           ? ' [LEGACY READ-ONLY]'
           : ''
-  const botRequest = readBotRequestRecord(msg, options.peerMail)
-  const paired = pairedSenderOf(msg, options.peerMail, botRequest)
+  const botRequest = readBotRequestRecord(msg, options.senderRecords)
+  const paired = pairedSenderOf(msg, options.senderRecords, botRequest)
   const from =
     paired ??
     (isTerminalHandle(msg.from_handle)
@@ -197,19 +203,15 @@ export function formatMessageBannerWithContent(
   }
 }
 
-// One wrapper marks the message block boundary while leaving each banner independently parseable.
-export function formatMessagesForInjection(messages: MessageRow[]): string {
-  if (messages.length === 0) {
-    return ''
+/** A `check` must name its mailbox: a plain check reads only the terminal's newest Run. */
+export function orchestrationCheckMailboxFlag(mailboxHandle: string | undefined): string {
+  if (mailboxHandle?.startsWith('run:')) {
+    return ` --run ${mailboxHandle.slice('run:'.length)}`
   }
-
-  const banners = messages.map(formatMessageBanner).join('\n\n')
-  return `\n--- Orchestration Messages (${messages.length}) ---\n${banners}\n---\n`
-}
-
-/** A Run mailbox's `check` must name its Run: a plain check reads only the terminal's newest Run. */
-export function orchestrationCheckRunFlag(mailboxHandle: string | undefined): string {
-  return mailboxHandle?.startsWith('run:') ? ` --run ${mailboxHandle.slice('run:'.length)}` : ''
+  if (mailboxHandle?.startsWith('dispatch:')) {
+    return ` --dispatch ${mailboxHandle.slice('dispatch:'.length)}`
+  }
+  return ''
 }
 
 export function formatMessagePointer(
@@ -222,8 +224,8 @@ export function formatMessagePointer(
   messageIds?: readonly string[]
 ): string {
   const noun = `${count === 1 ? 'message' : 'messages'}${messageIds?.length ? ` (${messageIds.join(', ')})` : ''}`
-  const runFlag = orchestrationCheckRunFlag(mailboxHandle)
-  const checkCommand = `${cliCommand} orchestration check${runFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
+  const mailboxFlag = orchestrationCheckMailboxFlag(mailboxHandle)
+  const checkCommand = `${cliCommand} orchestration check${mailboxFlag}${terminalHandle ? ` --terminal ${terminalHandle}` : ''}`
   if (heldDeliveryId) {
     return `\nYou have ${count} new orchestration ${noun} after delivery ${heldDeliveryId}, which you have not acknowledged. If you no longer have it, run \`${checkCommand}\` to see it again; once it is handled, run \`${checkCommand} --ack ${heldDeliveryId}\`, then \`${checkCommand}\` for the new mail.\n`
   }

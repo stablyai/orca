@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PendingAgentPrompt } from '../../../shared/rpc-contract/agent-prompt-params'
+import type { PendingAgentPrompt } from '#shared/rpc-contract/agent-prompt-params'
 import { AgentPromptService, type AgentPromptDirectory } from './agent-prompt-service'
 
 const prompt: PendingAgentPrompt = {

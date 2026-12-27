@@ -1,3 +1,4 @@
+import { OrchestrationStore } from '../orchestration-store'
 // The two rows naming a session's party, for many sessions in one query: a chat list asks for every
 // chat at once, and a chat is no worker, so one lookup per chat would all miss.
 import type { OrchestrationDbConnection } from '../orchestration-db'
@@ -31,7 +32,7 @@ const SESSION_PARTY_ROWS_SQL = `
 /** For each session, what `getWorkerTerminalResourceByProcessIncarnation` and
  *  `hasRecordedStructuredWorkerSession` read for it. */
 export function readSessionPartyRows(
-  this: OrchestrationDbConnection,
+  connection: OrchestrationDbConnection,
   sessionIds: readonly string[]
 ): SessionPartyRows[] {
   const sessions = [...new Set(sessionIds)]
@@ -40,7 +41,7 @@ export function readSessionPartyRows(
   }
   const pairs = sessions.map((id) => [id, structuredWorkerProcessIncarnation(id)])
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: session_id and recorded_worker are added to the worker_terminal_resources columns.
-  const rows = this.db.prepare(SESSION_PARTY_ROWS_SQL).all(JSON.stringify(pairs)) as (Record<
+  const rows = connection.db.prepare(SESSION_PARTY_ROWS_SQL).all(JSON.stringify(pairs)) as (Record<
     string,
     unknown
   > & { session_id: string; recorded_worker: number; id: string | null })[]
@@ -52,8 +53,8 @@ export function readSessionPartyRows(
   }))
 }
 
-export type SessionPartyRowsMethods = { readSessionPartyRows: typeof readSessionPartyRows }
-
-export function attachSessionPartyRows(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, { readSessionPartyRows })
+export class SessionPartyStore extends OrchestrationStore {
+  readSessionPartyRows(sessionIds: readonly string[]): SessionPartyRows[] {
+    return readSessionPartyRows(this.orchestration, sessionIds)
+  }
 }

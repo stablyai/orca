@@ -14,7 +14,7 @@ import type { NativeChatComposerGoalMode } from './composer/submit/use-native-ch
 import type { NativeChatFollowUpBehavior } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { NativeChatSteerChordPreview } from '../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import type { NativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
-import type { NativeChatComposerImageAttachment } from './attachments/chips/native-chat-image-attachment'
+import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import type { NativeChatOptionPickerRequest } from './session/options/controls/native-chat-option-picker-request'
 import type { NativeChatHarnessSwitchControl } from './session/options/structured/use-native-chat-harness-switch'
 

@@ -112,10 +112,10 @@ export const openPage = async (r: Rig, deviceId: string) =>
 /** All the owner has in the Home, byte for byte: their devices' lists, the host's list with its
  *  version and exit proofs, the owner's devices' picks, and the page pageless commands go to. */
 export async function ownersSide(r: Rig): Promise<string> {
-  const picks = r.runtime['clientSessionTabSelections'].serialize()
+  const picks = r.runtime.parts.tabs.clientSessionTabSelections.serialize()
   return JSON.stringify({
     view: await r.ownerView(),
-    hostList: r.runtime['mobileSessionTabsByWorktree'].get(r.workspace) ?? null,
+    hostList: r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(r.workspace) ?? null,
     picks: Object.entries(picks).filter(([device]) => device.startsWith('owner-')),
     page: getRuntimeBrowserPageRegistry(r.runtime)
       .everyPage(r.workspace)

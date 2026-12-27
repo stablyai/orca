@@ -9,29 +9,29 @@ import {
   BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY
 } from '../../../../../../src/shared/bot-runtime-capabilities'
-import type { BotChatRow } from '../../../../../../src/shared/bots/bot-chat-row'
-import { botHostKey } from '../../../../../../src/shared/bots/bot-host-key'
-import { botMentionOffersChat } from '../../../../../../src/shared/bots/bot-mention-context'
+import type { BotChatRow } from '../../../../../../src/shared/bots/chats/bot-chat-row'
+import { botHostKey } from '../../../../../../src/shared/bots/hosts/bot-host-key'
+import { botMentionOffersChat } from '../../../../../../src/shared/bots/turns/bot-mention-context'
 import {
   createScopedBotLookup,
   orderActiveHostMentionBots
-} from '../../../../../../src/shared/bots/bot-mention-targets'
-import { botTemplateText } from '../../../../../../src/shared/bots/bot-template-text'
+} from '../../../../../../src/shared/bots/chats/bot-mention-targets'
+import { botTemplateText } from '../../../../../../src/shared/bots/create/bot-template-text'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { useListedHostBots } from '../../../../bots/host-bot-store'
-import { botChatsRead } from '../../../../bots/host-bots-operations'
-import { botClientId, botListSource, readHostBots } from '../../../../bots/host-bots-read'
+import { useListedHostBots } from '../../../../bots/core/host-bot-store'
+import { botChatsRead } from '../../../../bots/core/host-bots-operations'
+import { botClientId, botListSource, readHostBots } from '../../../../bots/core/host-bots-read'
 import {
   mobileBotAvatarSource,
   type MobileBotAvatarSource
 } from '../../../../bots/host-bot-row-facts'
-import { useMobileCrossHostMentions } from '../../../../bots/use-mobile-cross-host-mentions'
+import { useMobileCrossHostMentions } from '../../../../bots/hosts/use-mobile-cross-host-mentions'
 import {
   botPurposesQuery,
   mobileMentionReadLimiter,
   readHostBotPurposesRaw,
   useBotPurposes
-} from '../../../../bots/use-bot-purposes'
+} from '../../../../bots/create/use-bot-purposes'
 import { readHostMethodReply } from '../../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { hostQueryOptions } from '../../../../query/host-query'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-route-capability'

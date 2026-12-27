@@ -9,46 +9,18 @@ import {
 import { agentPermissionArgs } from './tui-agent-permission-choice'
 import { analyzeAgentChoiceWords } from './agent-permission-args'
 import { permissionEnvNameMatches } from './agent-permission-env'
+import { EXTRA_FULL_ACCESS_FORMS, type FullAccessForm } from './agent-full-access-flags'
 import { isAgentFullAccessBlocked } from './agent-full-access-policy'
 import { YOLO_TUI_AGENT_ARGS, YOLO_TUI_AGENT_ENV } from './tui-agent-permissions'
 
-/** A bare switch, or an option and the value that makes it full access. */
-type FullAccessForm = readonly [flag: string, value?: string]
-
-const CLAUDE_FORMS: readonly FullAccessForm[] = [
-  ['--dangerously-skip-permissions'],
-  ['--allow-dangerously-skip-permissions'],
-  ['--permission-mode', 'bypassPermissions']
-]
-
-// Other spellings of each agent's bypass, beside the one Orca itself passes.
-const EXTRA_FORMS: Partial<Record<TuiAgent, readonly FullAccessForm[]>> = {
-  claude: CLAUDE_FORMS,
-  'claude-agent-teams': CLAUDE_FORMS,
-  openclaude: CLAUDE_FORMS,
-  codebuddy: CLAUDE_FORMS,
-  qoder: CLAUDE_FORMS,
-  'qoder-cn': CLAUDE_FORMS,
-  opencode: [['--dangerously-skip-permissions']],
-  kilo: [['--dangerously-skip-permissions']],
-  codex: [['--yolo'], ['-s', 'danger-full-access'], ['--sandbox', 'danger-full-access']],
-  grok: [['--always-approve'], ['--yolo'], ['--dangerously-skip-permissions']],
-  gemini: [['-y'], ['--approval-mode', 'yolo']],
-  'qwen-code': [['--yolo'], ['-y']],
-  antigravity: [['-dangerously-skip-permissions']],
-  cursor: [['--force'], ['-f']],
-  copilot: [['--allow-all'], ['--allow-all-tools'], ['--allow-all-paths'], ['--allow-all-urls']],
-  devin: [['--permission-mode', 'dangerous']],
-  kiro: [['-a']],
-  crush: [['-y']]
-}
-
+// OpenCode 2 reads all of these as true.
+const TRUE_SWITCH_VALUE = /^(?:true|yes|on|1|y)$/
 const CODEX_SANDBOX_CONFIG = /^sandbox_mode\s*=\s*["']?danger-full-access["']?$/
 
 function fullAccessForms(agent: TuiAgent): readonly FullAccessForm[] {
   const parsed = tokenizeStartupCommand(YOLO_TUI_AGENT_ARGS[agent] ?? '', 'posix')
   const tokens = parsed.ok ? parsed.tokens : []
-  const forms: FullAccessForm[] = [...(EXTRA_FORMS[agent] ?? [])]
+  const forms: FullAccessForm[] = [...(EXTRA_FULL_ACCESS_FORMS[agent] ?? [])]
   for (let index = 0; index < tokens.length; index += 1) {
     const next = tokens[index + 1]
     forms.push(
@@ -71,7 +43,10 @@ function fullAccessLength(
   const next = tokens[index + 1]
   for (const [flag, value] of forms) {
     if (value === undefined) {
-      if (token === flag || token === `${flag}=true`) {
+      if (
+        token === flag ||
+        (token.startsWith(`${flag}=`) && TRUE_SWITCH_VALUE.test(token.slice(flag.length + 1)))
+      ) {
         return 1
       }
     } else if (token === flag && next === value) {

@@ -25,7 +25,8 @@ export function reserveTerminalSendInput(
   runtime: Pick<OrcaRuntimeService, 'beginMobileInputFloor'>,
   claim: MobileInputFloorClaimHolder,
   mobileClientId: string | null | undefined,
-  reserveReply?: (ptyId: string) => void
+  reserveReply?: (ptyId: string) => void,
+  requireMobileFloor = true
 ): ((ptyId: string) => void) | undefined {
   if (!reserveReply && !mobileClientId) {
     return undefined
@@ -34,7 +35,7 @@ export function reserveTerminalSendInput(
     reserveReply?.(ptyId)
     if (mobileClientId) {
       const next = runtime.beginMobileInputFloor(ptyId, mobileClientId)
-      if (!next) {
+      if (!next && requireMobileFloor) {
         throw new Error('mobile_input_floor_unavailable')
       }
       claim.current = next

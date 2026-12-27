@@ -55,6 +55,8 @@ export const cardMedium = at(608, 'dev-linux')
 export const cardNarrow = at(340, 'dev-linux')
 export const info = at(760, 'dev-linux', openInfo)
 export const infoNarrow = at(340, 'dev-linux', openInfo)
+export const longName = at(760, LONG_NAME)
+export const longNameMedium = at(608, LONG_NAME)
 export const longNameNarrow = at(340, LONG_NAME, openInfo)
 const both = ['dev-linux', 'build-box']
 export const twoPrompts = defineFixture({ width: 640, render: () => lane(both) })

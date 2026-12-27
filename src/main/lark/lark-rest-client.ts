@@ -1,7 +1,6 @@
 // Typed Feishu/Lark Open API client built on plain fetch transport.
 import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
 import { larkIdempotencyUuid } from './lark-message-text'
-export { larkIdempotencyUuid }
 import {
   asLarkNumber,
   asLarkRecord,
@@ -16,13 +15,8 @@ import { decodeListedLarkMessage, type LarkListedMessage } from './lark-ws-event
 
 export type { LarkListedMessage } from './lark-ws-events'
 
-export {
-  isLarkAuthError,
-  isLarkPermissionPendingError,
-  isLarkTokenExpiredError,
-  LarkApiError
-} from './lark-http-transport'
-export type { LarkApiErrorRecord, LarkRestClientOptions } from './lark-http-transport'
+export { LarkApiError } from './lark-http-transport'
+export type { LarkApiErrorRecord } from './lark-http-transport'
 
 export type LarkBotInfo = { openId: string; appName: string; activateStatus: number }
 export type LarkMessageResult = {
@@ -30,6 +24,7 @@ export type LarkMessageResult = {
   threadId?: string
   rootId?: string
   chatId?: string
+  createTime?: string
 }
 export type LarkChatSummary = { chatId: string; name: string; avatar?: string }
 export type LarkChatMember = { openId: string; name: string }
@@ -59,7 +54,8 @@ const parseMessageResult = (data: LarkRawRecord | null): LarkMessageResult => ({
   messageId: asLarkString(data?.message_id) ?? '',
   threadId: asLarkString(data?.thread_id),
   rootId: asLarkString(data?.root_id),
-  chatId: asLarkString(data?.chat_id)
+  chatId: asLarkString(data?.chat_id),
+  createTime: asLarkString(data?.create_time)
 })
 
 function mapPageItems<T>(
@@ -153,10 +149,17 @@ export class LarkRestClient {
     )
   }
 
-  async patchCardMessage(messageId: string, card: string | LarkRawRecord): Promise<void> {
-    await this.transport.authedJson('PATCH', `/open-apis/im/v1/messages/${enc(messageId)}`, {
-      content: toContent(card)
-    })
+  async patchCardMessage(
+    messageId: string,
+    card: string | LarkRawRecord,
+    options?: { maxRateLimitRetries?: number }
+  ): Promise<void> {
+    await this.transport.authedJson(
+      'PATCH',
+      `/open-apis/im/v1/messages/${enc(messageId)}`,
+      { content: toContent(card) },
+      options
+    )
   }
 
   async deleteMessage(messageId: string): Promise<void> {
@@ -221,7 +224,7 @@ export class LarkRestClient {
 
   async uploadFile(input: {
     fileName: string
-    fileType: 'stream' | 'opus' | 'mp4' | 'pdf' | 'doc' | 'xls' | 'ppt'
+    fileType: 'stream' | 'pdf' | 'doc' | 'xls' | 'ppt'
     bytes: Buffer | Blob
   }): Promise<{ fileKey: string }> {
     const form = new FormData()

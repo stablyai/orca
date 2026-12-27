@@ -40,6 +40,8 @@ type MobileNativeChatSendArgs = {
   // Share this deadline across all heal/paste/text or selector writes in one user action.
   deadline?: number
   requireWriteSettlement?: true
+  /** An empty text's Enter submits what earlier writes left in the prompt. */
+  submitsPrompt?: true
   /** A startup-dialog card's choice: the host refuses it unless its screen still reads as this card. */
   requireStartupDialog?: string
 }
@@ -152,6 +154,7 @@ export async function sendMobileNativeChatMessageWithOutcome(
         enter: args.enter ?? true,
         ...(args.agentPrompt ? { agentPrompt: true as const } : {}),
         ...(args.requireWriteSettlement ? { requireWriteSettlement: true as const } : {}),
+        ...(args.submitsPrompt ? { submitsPrompt: true as const } : {}),
         ...(args.requireStartupDialog !== undefined
           ? { requireStartupDialog: args.requireStartupDialog }
           : {}),
@@ -180,12 +183,6 @@ export async function sendMobileNativeChatMessageWithOutcome(
       ? 'unknown'
       : 'rejected'
   }
-}
-
-export async function sendMobileNativeChatMessage(
-  args: MobileNativeChatSendArgs
-): Promise<boolean> {
-  return (await sendMobileNativeChatMessageWithOutcome(args)) === 'accepted'
 }
 
 export async function typeMobileNativeChatCommandWithOutcome(args: {

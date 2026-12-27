@@ -3,7 +3,7 @@ import {
   type AgentSessionTurnActivity
 } from '../../../../../shared/agent-session/agent-session-wire'
 import { sameJournalCursor } from '../../../agent-session-journal/replay/journal-cursor'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import {
   withPublishedWork,

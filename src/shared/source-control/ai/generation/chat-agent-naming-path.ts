@@ -14,12 +14,14 @@ const SKIPPED = new Set([
   'aug',
   'kilo',
   'mimo-code',
+  'minimax-code',
   'gemini',
   'droid',
   'qwen-code',
   'cline',
   'devin',
   'codebuddy',
+  'muse',
   'dsh',
   'qoder-cn'
 ])

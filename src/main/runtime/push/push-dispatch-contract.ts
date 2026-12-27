@@ -1,9 +1,9 @@
-import type { MobilePushRegistration } from '../../../shared/notifications/mobile-push-contract'
+import type { MobilePushRegistration } from '#shared/notifications/mobile-push-contract'
 import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
 import type { PushGatewayClient } from './push-gateway-client'
 import type { MobilePushDeliveryMode } from './mobile-push-delivery-policy'
 import type { ExecutionHostPushCoverage } from './push-burst-slots'
-import type { NotificationReplyTarget } from '../../../shared/notifications/notification-reply'
+import type { NotificationReplyTarget } from '#shared/notifications/notification-reply'
 import type { PushReplyCategoryGate } from './push-reply-category-gate'
 import type { DesktopPushPrompt } from './desktop-push-prompt'
 

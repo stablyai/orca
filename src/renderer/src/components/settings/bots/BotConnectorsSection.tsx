@@ -1,14 +1,17 @@
 import { BotIMessageCard } from '@/components/bots/imessage/BotIMessageCard'
 import React from 'react'
 import { Plus } from 'lucide-react'
-import { AddConnectorButton } from '@/components/bots/AddConnectorButton'
+import { AddConnectorButton } from '@/components/bots/connectors/AddConnectorButton'
 import { BotAppBrandLogo } from '@/components/bots/apps/BotAppBrandLogo'
 import { BotToolAppRow } from '@/components/bots/apps/BotToolAppRow'
 import {
   type BotConnectorEntry,
   useBotConnectorInventory
-} from '@/components/bots/bot-connector-entries'
-import { ACCOUNT_CONNECTORS, useBotConnectorAvailable } from '@/components/bots/bot-connectors'
+} from '@/components/bots/connectors/bot-connector-entries'
+import {
+  ACCOUNT_CONNECTORS,
+  useBotConnectorAvailable
+} from '@/components/bots/connectors/bot-connectors'
 import {
   BotComposioAppRow,
   BotComposioProblemRow
@@ -24,15 +27,15 @@ import { BotLarkCard } from '@/components/bots/lark/BotLarkCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
-import { BotCloudSignInNotice } from '@/components/bots/BotCloudSignInNotice'
-import { BotConnectorsHostNotice } from '@/components/bots/BotConnectorsHostNotice'
+import { BotCloudSignInNotice } from '@/components/bots/connectors/BotCloudSignInNotice'
+import { BotConnectorsHostNotice } from '@/components/bots/connectors/BotConnectorsHostNotice'
 import {
   BotConnectorPageShown,
   BotConnectorRowKey,
   botConnectorRowKey,
   openBotConnectorPage,
   useBotConnectorPage
-} from '@/components/bots/bot-connector-page'
+} from '@/lib/bots/settings/bot-connector-page'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
 

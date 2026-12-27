@@ -12,6 +12,8 @@ export function MobileNativeChatSettledLine({
   declined = false,
   label,
   detail,
+  action,
+  wraps = false,
   onPress,
   accessibilityLabel,
   fontScale,
@@ -23,6 +25,10 @@ export function MobileNativeChatSettledLine({
   declined?: boolean
   label: string
   detail?: string | null
+  /** One quiet action at the end of the line. */
+  action?: { label: string; onPress: () => void } | null
+  /** Wraps onto extra lines instead of cutting the detail short. */
+  wraps?: boolean
   /** Opens the full story, or the choice again. */
   onPress?: () => void
   accessibilityLabel?: string
@@ -36,6 +42,8 @@ export function MobileNativeChatSettledLine({
       leading={icon ?? <Mark size={NOTIFICATION_MARK} strokeWidth={2} color={colors.textMuted} />}
       title={label}
       preview={detail}
+      action={action}
+      wraps={wraps}
       onPress={onPress}
       accessibilityLabel={accessibilityLabel}
       fontScale={fontScale}

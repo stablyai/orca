@@ -1,6 +1,6 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
-import type { TreeNode } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export type PendingExplorerReveal = {
   worktreeId: string
@@ -41,7 +41,7 @@ export type ExplorerDirState = {
   clearPendingExplorerReveal: (expected?: PendingExplorerReveal) => void
 }
 
-export function createExplorerDirState(set: EditorSet, _get: EditorGet): ExplorerDirState {
+export function createExplorerDirState(set: AppStoreSet, _get: AppStoreGet): ExplorerDirState {
   return {
     expandedDirs: {},
     linkedExplorerFolder: null,

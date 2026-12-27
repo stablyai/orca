@@ -142,52 +142,6 @@ export function readManifestActionDefaults(
   }
 }
 
-const HEX_COLOR = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
-const RGB_COLOR = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i
-
-function clampByte(value: number): number {
-  return Math.max(0, Math.min(255, Math.round(value)))
-}
-
-/** Accepts a ColorArray or a hex / rgb() / rgba() string, as chrome.action does. */
-export function parseBrowserExtensionColor(input: unknown): BrowserExtensionColor | null {
-  if (Array.isArray(input)) {
-    if (input.length !== 4 || !input.every((part) => typeof part === 'number')) {
-      return null
-    }
-    const [r, g, b, a] = input.map(clampByte)
-    return [r, g, b, a]
-  }
-  if (typeof input !== 'string') {
-    return null
-  }
-  const text = input.trim()
-  const hex = HEX_COLOR.exec(text)?.[1]
-  if (hex) {
-    const full =
-      hex.length <= 4
-        ? hex
-            .split('')
-            .map((digit) => digit + digit)
-            .join('')
-        : hex
-    const parts = full.match(/../g)?.map((pair) => Number.parseInt(pair, 16)) ?? []
-    const [r, g, b, a = 255] = parts
-    return [r, g, b, a]
-  }
-  const rgb = RGB_COLOR.exec(text)
-  if (rgb) {
-    const alpha = rgb[4] === undefined ? 1 : Number(rgb[4])
-    return [
-      clampByte(Number(rgb[1])),
-      clampByte(Number(rgb[2])),
-      clampByte(Number(rgb[3])),
-      clampByte(alpha * 255)
-    ]
-  }
-  return null
-}
-
 export function browserExtensionColorToCss(color: BrowserExtensionColor | null): string | null {
   if (!color) {
     return null

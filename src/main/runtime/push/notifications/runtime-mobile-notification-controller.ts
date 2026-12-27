@@ -232,6 +232,9 @@ export class RuntimeMobileNotificationController {
     return this.replay.epoch
   }
 
+  /** What was announced and nothing has retired yet; survives a restart. */
+  liveDeliveries = () => this.dismissalStore?.liveDeliveries() ?? []
+
   dismiss(notificationId: string): void {
     // Reads rebuild ids for alerts that never went out (chat panes, silenced workers); each would cost a silent push.
     if (this.dismissalStore && !this.dismissalStore.hasLiveDelivery(notificationId)) {
@@ -240,7 +243,7 @@ export class RuntimeMobileNotificationController {
     this.dispatch({ type: 'dismiss', notificationId })
   }
 
-  private retireDelivery(delivery: DeliveredNotificationIdentity): void {
+  retireDelivery(delivery: DeliveredNotificationIdentity): void {
     this.dispatch({
       type: 'dismiss',
       notificationId: delivery.notificationId,
@@ -257,7 +260,7 @@ export class RuntimeMobileNotificationController {
     executionHost?: MobileNotificationDispatchEvent['executionHost']
   ): void {
     this.attentionReads.accept(acknowledgement, executionHost)
-    for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
+    for (const delivery of this.liveDeliveries()) {
       if (
         notificationWasAcknowledged(
           { ...delivery, origin: delivery.structuredOrigin },
@@ -276,7 +279,7 @@ export class RuntimeMobileNotificationController {
       workspaceId === state.scope.workspaceId
         ? state
         : { ...state, scope: { ...state.scope, workspaceId } }
-    for (const delivery of this.dismissalStore?.liveDeliveries() ?? []) {
+    for (const delivery of this.liveDeliveries()) {
       if (
         structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
       ) {
@@ -316,21 +319,14 @@ export class RuntimeMobileNotificationController {
     ) {
       return
     }
-    const { id, title, body, worktreeId, paneKey, botId } = notice
+    const { id, title, body, worktreeId, paneKey } = notice
     if (notice.desktop !== false) {
       const sound = settings && {
         id: getEffectiveNotificationSoundId(settings),
         volume: settings.customSoundVolume
       }
       try {
-        getRuntimeDesktopSurface().showNotification({
-          title,
-          body,
-          sound,
-          worktreeId,
-          paneKey,
-          botId
-        })
+        getRuntimeDesktopSurface().showNotification({ ...notice, sound })
       } catch {
         // Headless runtimes still relay the notice to phones.
       }
