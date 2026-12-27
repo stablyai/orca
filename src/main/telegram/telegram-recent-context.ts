@@ -1,7 +1,7 @@
 // In-memory bounded ring buffer of recent seen group/topic messages (Telegram has no history API).
-import type { Bot } from '../../shared/bot-types'
-import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { Bot } from '#shared/bot-types'
+import type { ConnectorContextItem } from '#shared/connectors/connector-cloud-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { localConnectorContextItem } from '../local-connectors/admission'
 import { canIncludeLocalGroupAttachments } from '../local-connectors/sender-role'
 import { formatTelegramMessageRef } from './telegram-action-refs'

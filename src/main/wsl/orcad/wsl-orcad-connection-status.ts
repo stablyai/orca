@@ -1,11 +1,11 @@
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import type {
   WslHostAddStage,
   WslHostUpdateIntent,
   WslHostDeferredUpdate,
   WslHostPastLiveTerminals
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-import type { WslHostCopyParams } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostCopyParams } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslLivenessUnverifiableReason } from './wsl-orcad-liveness-verdict'
 import type { RuntimeDownload } from '../../node-runtime/pinned-runtime-materializer'
 import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'

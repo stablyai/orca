@@ -1,4 +1,4 @@
-import { getRuntimePathBasename } from '../../../shared/file-access/cross-platform-path'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
 
 const MOBILE_BINARY_EXTENSIONS = new Set([
   '.avif',

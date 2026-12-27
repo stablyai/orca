@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   repo,
   terminalTab,
@@ -11,8 +11,8 @@ import {
   convertedFileViewPreferenceKey,
   convertedQuickOpenHistoryScope,
   wslDriveUncRendererKeys
-} from '../../../shared/wsl-move/wsl-drive-unc-renderer-store-keys'
-import { movedFolderPath, movedFolderUrl } from '../../../shared/wsl-move/moved-folder-path'
+} from '#shared/wsl-move/wsl-drive-unc-renderer-store-keys'
+import { movedFolderPath, movedFolderUrl } from '#shared/wsl-move/moved-folder-path'
 import { rekeyMovedWorktrees } from './moved-worktree-rekey'
 
 describe('rekeyMovedWorktrees', () => {

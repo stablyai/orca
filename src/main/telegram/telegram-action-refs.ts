@@ -1,9 +1,9 @@
 // Canonical Telegram ref parsing/formatting, waking-target guard, outbound post, and error mapping.
-import { botTelegramHandle, type Bot } from '../../shared/bot-types'
+import { botTelegramHandle, type Bot } from '#shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import {
   abortedLocalAction,
   resolveLocalActionHost,
