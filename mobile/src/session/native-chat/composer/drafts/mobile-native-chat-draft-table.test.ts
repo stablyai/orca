@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest'
+import { createElement } from 'react'
+import { act, create } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
 import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
@@ -11,11 +13,10 @@ import {
   answerInMobileNativeChatBox,
   readMobileNativeChatDraft
 } from './mobile-native-chat-draft-table'
-
 import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
-  returnMobileNativeChatDraftImages,
+  returnMobileNativeChatDraftAttachments,
   updateMobileNativeChatDraftInputs
 } from './mobile-native-chat-draft-inputs'
 import {
@@ -23,6 +24,15 @@ import {
   countMobileNativeChatDraftImagesWithRecoverableSends,
   settleMobileNativeChatInFlightSend
 } from '../delivery/mobile-native-chat-in-flight-sends'
+import type { MobileNativeChatSendOutcome } from '../delivery/mobile-native-chat-send'
+import { useMobileStructuredNativeChatSendBridge } from '../delivery/use-mobile-structured-native-chat-send-bridge'
+import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
+
+vi.mock('@react-native-async-storage/async-storage', async () => {
+  const { createInMemoryAsyncStorage } =
+    await import('../../../../test-support/in-memory-async-storage')
+  return { default: createInMemoryAsyncStorage() }
+})
 
 const chat = 'host\0workspace\0tab'
 
@@ -122,10 +132,57 @@ it('reserves a full pending photo batch only in its own composer until delivery 
   expect(readMobileNativeChatDraftInputs(scope).images).toEqual([])
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(chat)).toBe(0)
-  returnMobileNativeChatDraftImages(draftDestination, images, '')
+  returnMobileNativeChatDraftAttachments(draftDestination, images, [])
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
   settleMobileNativeChatInFlightSend(id, 'kept')
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(20)
   updateMobileNativeChatDraftInputs(draftDestination, (draft) => ({ ...draft, images: [] }))
   expect(countMobileNativeChatDraftImagesWithRecoverableSends(scope)).toBe(0)
+})
+
+it('returns the photos and files of a rejected send once each, after ones attached meanwhile', async () => {
+  const scope = 'host\0workspace\0rejected-send'
+  const photo = (id: string) => ({ id, path: `/tmp/${id}.png`, previewUri: '' })
+  const file = { id: 'notes', name: 'notes.txt', mime: 'text/plain', byteLength: 1, path: '/tmp/n' }
+  const reply = Promise.withResolvers<MobileNativeChatSendOutcome>()
+  let bridge!: ReturnType<typeof useMobileStructuredNativeChatSendBridge>
+  function Harness(): null {
+    const drafts = useMobileNativeChatDrafts({
+      hostId: 'host',
+      worktreeId: 'workspace',
+      tabId: 'rejected-send',
+      sessionId: 'session',
+      messages: [],
+      transcriptSettled: true
+    })
+    bridge = useMobileStructuredNativeChatSendBridge({
+      ...drafts,
+      agent: 'claude',
+      sendStructured: () => reply.promise,
+      holdUnconfirmed: () => {},
+      onSendError: () => {}
+    })
+    return null
+  }
+  let renderer!: ReturnType<typeof create>
+  await act(async () => {
+    renderer = create(createElement(Harness))
+  })
+  const carried = { images: [photo('a'), photo('b')], files: [file] }
+  editMobileNativeChatDraft(scope, 'compare [Image #2]')
+  updateMobileNativeChatDraftInputs(scope, (draft) => ({ ...draft, ...carried }))
+
+  const outcome = bridge.sendWithOutcome('compare [Image #2]', [], undefined, [], undefined, {
+    carried
+  })
+  expect(readMobileNativeChatDraftInputs(scope)).toMatchObject({ images: [], files: [] })
+  updateMobileNativeChatDraftInputs(scope, (draft) => ({ ...draft, images: [photo('c')] }))
+  reply.resolve('rejected')
+  await outcome
+
+  const { images, files } = readMobileNativeChatDraftInputs(scope)
+  expect(images.map(({ id }) => id)).toEqual(['c', 'a', 'b'])
+  expect(files).toEqual([file])
+  expect(readMobileNativeChatDraftText(scope)).toBe('compare [Image #3]')
+  act(() => renderer.unmount())
 })

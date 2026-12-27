@@ -11,7 +11,7 @@ import type {
 import type { MobileNativeChatSendOrigin } from '../../transcript/sending/mobile-native-chat-pending-echo'
 import type { StructuredMobileSendAttachment } from './use-mobile-structured-send-with-outcome'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { returnMobileNativeChatDraftImages } from '../drafts/mobile-native-chat-draft-inputs'
+import { returnMobileNativeChatDraftAttachments } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   readMobileNativeChatPickedSkills,
   restoreMobileNativeChatPickedSkills
@@ -102,9 +102,10 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               intent
             })
             const returnedText = () =>
-              returnMobileNativeChatDraftImages(
+              returnMobileNativeChatDraftAttachments(
                 origin.draftDestination,
-                inFlightId ? (intent?.carried?.images ?? []) : [],
+                intent?.carried?.images ?? [],
+                intent?.carried?.files ?? [],
                 text
               )
             const created: { clientMessageId?: string } = {}

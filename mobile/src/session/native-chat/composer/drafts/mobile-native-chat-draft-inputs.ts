@@ -90,44 +90,32 @@ export function removeMobileNativeChatDraftImages(
     images: current.images.filter((image) => !removed.has(image.id))
   }))
 }
-/** Puts back the chips an unconfirmed send carried, after any attached since. */
+function withReturned<T extends { id: string }>(held: readonly T[], returned: readonly T[]): T[] {
+  return [...held, ...returned.filter(({ id }) => !held.some((chip) => chip.id === id))]
+}
+/** Puts back the chips a send carried, after any attached since; returns `text` renumbered to match. */
 export function returnMobileNativeChatDraftAttachments(
   destination: MobileNativeChatDraftDestination,
   images: readonly PendingNativeChatImage[],
-  files: readonly PendingNativeChatFile[]
-): void {
-  updateMobileNativeChatDraftInputs(destination, (current) => ({
-    ...current,
-    images: [...current.images, ...images],
-    files: [...current.files, ...files]
-  }))
-}
-export function returnMobileNativeChatDraftImages(
-  destination: MobileNativeChatDraftDestination,
-  images: readonly PendingNativeChatImage[],
-  text: string
+  files: readonly PendingNativeChatFile[],
+  text = ''
 ): string {
-  if (images.length === 0) {
+  if (images.length + files.length === 0) {
     return text
   }
-  const held = readMobileNativeChatDraftInputs(destination.scope).images
-  const byId = new Map(held.map((image) => [image.id, image]))
-  for (const image of images) {
-    if (!byId.has(image.id)) {
-      byId.set(image.id, image)
-    }
-  }
+  const held = readMobileNativeChatDraftInputs(destination.scope)
+  const allImages = withReturned(held.images, images)
   updateMobileNativeChatDraftInputs(destination, (current) => ({
     ...current,
-    images: [...byId.values()]
+    images: allImages,
+    files: withReturned(current.files, files)
   }))
   return queuedEditTextForKeptImages(
     text,
     images.map((image) => image.id),
-    [...byId.keys()]
+    allImages.map((image) => image.id)
   )
 }
-
 export function subscribeMobileNativeChatDraftInputs(
   scope: string | null,
   listener: () => void

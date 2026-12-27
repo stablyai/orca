@@ -6,7 +6,6 @@ import { appendReturnedDraftText } from '../../../../../../src/shared/native-cha
 import { isNativeChatPickedSkillDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-side-chat-command'
 import {
   returnMobileNativeChatDraftAttachments,
-  returnMobileNativeChatDraftImages,
   removeMobileNativeChatDraftImages,
   closeMobileNativeChatEditInputs,
   mobileNativeChatDraftDestination,
@@ -237,12 +236,16 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
     settleMobileNativeChatInFlightSend(id)
     return false
   }
-  const returnedText = returnMobileNativeChatDraftImages(destination, restoredImages(images), text)
+  const returnedText = returnMobileNativeChatDraftAttachments(
+    destination,
+    restoredImages(images),
+    restoredFiles(files),
+    text
+  )
   setMobileNativeChatDraftText(destination, (current) =>
     appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
   )
   restoreMobileNativeChatPickedSkills(destination, skills)
-  returnMobileNativeChatDraftAttachments(destination, [], restoredFiles(files))
   settleMobileNativeChatInFlightSend(id)
   return true
 }
