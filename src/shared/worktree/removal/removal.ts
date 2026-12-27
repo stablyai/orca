@@ -125,6 +125,10 @@ export const DIRTY_WORKTREE_REMOVAL_DETAIL = 'Worktree has uncommitted or untrac
 export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
   'Worktree has uncommitted or untracked changes, and it contains submodules.'
 
+// The check itself failed, so force is no answer: nobody knows what it would discard.
+export const SUBMODULE_CHECK_FAILED_REMOVAL_PREFIX =
+  'Orca could not check this workspace for submodules, so it deleted nothing.'
+
 // Hook output, status lines and paths can quote other refusals. Only the leading verdict selects recovery.
 export function worktreeRemovalDiagnostic(message: string): string {
   if (message.startsWith(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)) {
@@ -135,6 +139,9 @@ export function worktreeRemovalDiagnostic(message: string): string {
     message.startsWith(`fatal: ${GIT_WORKTREE_LOCK_MESSAGE}`)
   ) {
     return LOCKED_WORKTREE_REMOVAL_PREFIX
+  }
+  if (message.startsWith(SUBMODULE_CHECK_FAILED_REMOVAL_PREFIX)) {
+    return SUBMODULE_CHECK_FAILED_REMOVAL_PREFIX
   }
   if (message.startsWith(DIRTY_WORKTREE_REMOVAL_DETAIL)) {
     return DIRTY_WORKTREE_REMOVAL_DETAIL
