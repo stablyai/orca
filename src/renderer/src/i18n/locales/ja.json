@@ -3774,7 +3774,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。"
+        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。",
+        "managementUnsupported": "接続されているランタイムは、ワークスペースのポート管理にまだ対応していません。"
       }
     },
     "hooks": {
@@ -7602,6 +7603,7 @@
           "placementsChecked_other": "{{count}} 件の配置先を確認しました。"
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} ホスト",
           "8e6a972229": "このマシンにはワークスペースがありません。",
           "7a366323e7": "フォルダー",
           "d628c416a2": "Git ワークツリー",
@@ -7849,6 +7851,7 @@
           "incomplete": "インストールが完了しませんでした。"
         },
         "managedRemoval": {
+          "hostOwns": "このスキルは現在 {{distro}} ホストが管理しています。そちらで削除してください。",
           "removed": "{{removed}} 件を削除しました。",
           "removedPreserved_other": "{{removed}} 件を削除 · 変更済みのスキル {{count}} 件を保持しました。",
           "removedPreserved_one": "{{removed}} 個を削除 · 変更済みの {{count}} 個のスキルを保持しました。"
@@ -28651,7 +28654,7 @@
   },
   "terminal": {
     "codexRestart": {
-      "sharedWindowsHistory": "Windows では履歴を共有している Codex を安全に再起動できません。もう一度「再起動」を選ぶか、選択中のアカウントで新しい Codex ペインを開いてください。",
+      "sharedWindowsHistory": "選択中のアカウントで Codex を安全に再起動できません。もう一度「再起動」を選ぶか、新しい Codex ペインを開いてください。",
       "title": "Codex アカウントを切り替えました",
       "keepOld": "以前のまま",
       "cancel": "キャンセル",
@@ -31335,7 +31338,9 @@
       "listDevicesFailed": "エミュレータのデバイス一覧を取得できませんでした。",
       "noDevices": "エミュレータのデバイスが見つかりません。Xcode で iOS シミュレーターを追加するか、Android Studio で Android 仮想デバイスを追加してください。",
       "startFailed": "エミュレータを起動できませんでした。Xcode（iOS）または Android Studio（Android）が設定されていることを確認してから、別のデバイスを試してください。",
-      "shutdownFailed": "エミュレータを終了できませんでした。再試行するか、エミュレータマネージャーから停止してください。"
+      "shutdownFailed": "エミュレータを終了できませんでした。再試行するか、エミュレータマネージャーから停止してください。",
+      "retry": "再試行",
+      "loading": "読み込み中…"
     },
     "settings": {
       "availabilityCheckFailed": "エミュレータが利用可能か確認できませんでした。"
@@ -31353,9 +31358,7 @@
       "missing": "保存されたデバイスはこのコンピュータにはもう存在しません。別のデバイスを選択してください。",
       "unavailable": "保存されたデバイスのランタイムを使用できません。別のデバイスを選択するか、ランタイムをインストールしてください。",
       "askPrompt": "開くデバイスを選択してください。",
-      "firstUse": "最初のデバイスを選択してください。Orca はこのコンピューターで正常に選択されたデバイスを記憶します。",
-      "missingOnServer": "保存されたデバイスは {{host}} にはもう存在しません。別のデバイスを選んでください。",
-      "firstUseOnServer": "最初のデバイスを選んでください。選択に成功すると、Orca は {{host}} での選択を記憶します。"
+      "missingOnServer": "保存されたデバイスは {{host}} にはもう存在しません。別のデバイスを選んでください。"
     },
     "menu": {
       "chooseDevice": "エミュレーターのデバイスを選択…"
@@ -35818,6 +35821,10 @@
       "activity": "アクティビティを表示",
       "loadFailed": "保留中の決定を読み込めませんでした。"
     },
+    "offlineSkills": {
+      "inWsl": "オフラインの WSL プロジェクトからスキルを読み込みませんでした：{{projects}}。使用するには、スキルのフォルダーを {{bot}} の設定内の自身のスキルにコピーしてください。",
+      "onDrive": "Windows ドライブ上のオフラインのプロジェクトからスキルを読み込みませんでした：{{projects}}。各プロジェクトの開き方はサイドバーで確認し、新しいチャットを開始してください。"
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "このチャットのみ",
       "defaultStays": "{{name}} のデフォルトは {{agent}} のままです。変更するにはホームチャットで切り替えてください。"
@@ -36635,6 +36642,9 @@
     "orcaAccountCertificateFailed": "Orca はサインインサーバーの証明書を検証できませんでした（{{code}}）。ネットワークまたはプロキシの設定を確認してください。",
     "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者に連絡してください。",
     "orcaAccountOrgNotApproved": "このデバイスは組織によって管理されています。承認された組織に属するアカウントでサインインしてください。",
+    "claudeLoginAlreadyUsed": "{{login}} としてサインインしましたが、このログインは別の Claude アカウントですでに使用されています。{{account}} としてもう一度サインインしてください。",
+    "claudeLoginMismatch": "{{login}} としてサインインしましたが、{{account}} ではありません。{{account}} としてもう一度サインインするか、新しいアカウントとして追加してください。",
+    "claudeAccountAlreadyAdded": "この Claude アカウントはすでに追加されています。",
     "gitAmInProgress": "コミットする前に、進行中の git am を完了するか中止してください。",
     "noMergeInProgress": "進行中のマージはありません。",
     "rebaseStateChanged": "確認中にリベースの状態が変更されました。",
@@ -36663,7 +36673,17 @@
     "googleReadinessUnreachable": "Google に接続できませんでした。",
     "claudeUnrenderableContent": "Claude が Orca でまだ表示できないコンテンツを送信しました",
     "commandNotStarted": "コマンドはまだ開始されていません。",
-    "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超えるダイアログを要求したため、Orca がキャンセルしました。"
+    "piDialogTooLarge": "Pi が大きすぎるダイアログ、または同時に開けるダイアログの上限を超えるダイアログを要求したため、Orca がキャンセルしました。",
+    "workspacePortInvalidTarget": "プロセスまたはポートが無効です。",
+    "workspacePortCannotStopSelf": "Orca は自身のプロセスを停止できません。",
+    "workspacePortOwnershipTimeout": "ポートの所有権の確認がタイムアウトしました。再スキャンして再試行してください。",
+    "workspacePortNotListening": "このポートはすでに待ち受けを終了しています。",
+    "workspacePortLocalOwnedOnly": "ここでは、ワークスペースが所有するローカルプロセスのみ停止できます。",
+    "workspacePortOwnershipChanged": "ワークスペースの所有権が変更されました。プロセスを停止する前に再スキャンしてください。",
+    "workspacePortStopFailed": "プロセスを停止できませんでした。",
+    "workspacePortHostMismatch": "このポートは、ワークスペースが実行されているホストとは別のホストで見つかりました。先に再スキャンしてください。",
+    "workspacePortSshStopUnsupported": "SSH ホスト上のプロセス停止はまだサポートされていません。",
+    "workspacePortNotOnServer": "このワークスペースはこのサーバーでは実行されていません。"
   },
   "ports": {
     "relayedForwards": {
@@ -36868,7 +36888,8 @@
       "pathTooLong": "新しいパスは Windows には長すぎます: {{path}}。",
       "targetNotOnDrive": "このプロジェクトの新しいワークスペースは Windows ドライブには作成されません。先にプロジェクト設定でフォルダーを変更してください。",
       "noFreeFolder": "Orca は利用可能なフォルダー名を見つけられませんでした。",
-      "checkFailed": "Orca は確認を完了できませんでした。"
+      "checkFailed": "Orca は確認を完了できませんでした。",
+      "checkFailedGit": "Orca は確認を完了できませんでした。Git のメッセージ: {{detail}}"
     },
     "closeChatsFirst": "先にこれらのチャットを閉じてください: {{names}}。",
     "untitledChat": "無題のチャット",
