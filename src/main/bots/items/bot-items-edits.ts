@@ -1,4 +1,4 @@
-// Making an item and changing its fields or status. A status move can carry a comment (Needs you
+// Making an item and changing its fields or status. An edit or status move can carry a comment (Needs you
 // must: it is the question); any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
@@ -279,10 +279,16 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   if (changes.ask !== undefined && changes.status !== 'needs_you') {
     throw new BotItemError('invalid_argument', '--ask goes with --status needs-you.')
   }
-  if (changes.comment !== undefined && changes.status === undefined) {
+  if (
+    changes.comment !== undefined &&
+    changes.status === undefined &&
+    changes.title === undefined &&
+    changes.description === undefined &&
+    changes.doneMeans === undefined
+  ) {
     throw new BotItemError(
       'invalid_argument',
-      '--comment goes with --status; otherwise use `orca bot item comment`.'
+      '--comment goes with a field or status change; otherwise use `orca bot item comment`.'
     )
   }
   if (changes.title !== undefined && !changes.title.trim()) {
