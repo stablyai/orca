@@ -94,8 +94,8 @@ export type WslMoveTerminalScope = {
 export type WslMoveDriverDeps = {
   userDataPath: string
   readCatalog: () => WslMoveCatalogRows
-  /** Null when the distro has no connected host. */
-  connectHost: (distro: string) => Promise<WslMoveHost | null>
+  /** Null when the distro has no connected host; `no-answer` when its server didn't answer. */
+  connectHost: (distro: string) => Promise<WslMoveHost | 'no-answer' | null>
   /**
    * From the distro registrations: false only when the name is gone and so is the recorded GUID
    * (a rename keeps it, and the renamed host may hold the commit); null when unreadable.

@@ -3,8 +3,8 @@ import {
   normalizeBrowserNavigationUrl,
   normalizeExternalBrowserUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
-import type { BrowserContextMenuTarget } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
+} from '#shared/browser/navigation/browser-url'
+import type { BrowserContextMenuTarget } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import { readContextMenuSpelling } from '../../../window/editing/editable-context-menu'
 import { readGuestNavigationState } from '../navigation/browser-guest-navigation-state'
 

@@ -149,6 +149,7 @@
       "showDetails": "Mostrar detalles",
       "loading": "Cargando sesiones de agente…",
       "showAllAgents": "Mostrar todos los agentes",
+      "showAllSessions": "Mostrar todos los tipos de sesión",
       "needsNewerOrca": "El historial de agentes necesita una versión más reciente."
     },
     "resumeTarget": {
@@ -161,6 +162,8 @@
     },
     "sessionHistoryList": {
       "messages_many": "{{count}} mensajes",
+      "orcaWorker": "Worker de Orca",
+      "subagent": "Subagente",
       "messages_one": "{{count}} mensaje",
       "messages_other": "{{count}} mensajes",
       "resumeSession": "Reanudar sesión de agente",
@@ -197,6 +200,10 @@
       "agents": "Agentes"
     },
     "filterSheet": {
+      "sessionType": "Tipo de sesión",
+      "allSessions": "Todas las sesiones",
+      "mainSessions": "Solo sesiones principales",
+      "subagents": "Solo subagentes",
       "title": "Filtrar y ordenar",
       "activeLabel": "Filtrar y ordenar, activos: {{count}}",
       "reset": "Restablecer",
@@ -710,7 +717,7 @@
       "compactionTokensAfter": "ahora {{after}} tokens",
       "idleCompaction": "Contexto compactado en inactividad",
       "automaticSwitchMoved": "Movido a {{account}}",
-      "automaticSwitchOnwardMoved": "{{from}} no tiene sesión iniciada. Se cambió a {{to}}",
+      "automaticSwitchOnwardMoved": "{{from}} tiene la sesión cerrada. Se cambió a {{to}}",
       "permissionNextMessage": "{{mode}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarlo ahora.",
       "permissionOwnNextMessage": "La configuración de {{agent}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarla ahora.",
       "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}.",
@@ -802,7 +809,11 @@
       "couldNotSend": "No se pudo enviar",
       "couldNotSendRetryAfterTurn": "No se pudo enviar · Vuelve a intentarlo después de este turno",
       "sendFailedWaitForAgent": "No se pudo enviar: toca Enviar para reintentar cuando el agente termine",
-      "stoppedBeforeSent": "Se detuvo antes de enviarse"
+      "stoppedBeforeSent": "Se detuvo antes de enviarse",
+      "stopCommands": "Detener todos los comandos para cambiar a {{agent}}",
+      "stopCommandsTitle": "¿Detener todos los comandos en segundo plano de {{from}} para que este chat cambie a {{agent}}?",
+      "stopCommandsWarning": "Incluye todos los comandos que se ejecutan mientras Codex procesa la solicitud, incluso los que se inicien después de que confirmes. Los servidores de desarrollo pueden detenerse y no se reiniciarán solos. Tu mensaje permanece en cola.",
+      "stopCommandsConfirm": "Detener todos los comandos"
     },
     "offlineQueue": {
       "failed": "No se pudo enviar: toca Enviar para reintentar",
@@ -2595,6 +2606,7 @@
         "permissionFullAccess": "Acceso total",
         "permissionAskDescription": "Pregunta antes de ediciones y comandos que tu configuración no permite",
         "permissionAskSharedDescription": "Pregunta antes de ediciones o comandos que aún no tiene permitidos",
+        "permissionAskMiniMaxDescription": "Edita archivos del proyecto sin preguntar; pregunta antes de otras ediciones y de comandos más arriesgados",
         "permissionAcceptEditsAntigravityDescription": "Aprueba ediciones de archivos; pregunta por lo demás",
         "permissionAcceptEditsDescription": "Aprueba ediciones y comandos de archivos; pregunta por lo demás",
         "permissionAutoDescription": "Revisa las solicitudes de aprobación por ti",
@@ -4492,8 +4504,13 @@
       "commandRefused": "Este comando no se ejecutó.",
       "commandRefusedTryAgain": "Este comando no se ejecutó. Vuelva a intentarlo.",
       "commandUnavailable": "Este comando no está disponible en los chats de {{agent}}, así que no se envió.",
+      "contextFull": "El contexto está lleno.",
+      "contextFullNotFreed": "El contexto está lleno y la compactación no pudo liberar suficiente espacio. Inicie un chat nuevo o acorte los archivos de instrucciones grandes, como CLAUDE.md.",
       "compactionFailed": "La compactación falló.",
       "compactionFailedQuoted": "La compactación falló: {{detail}}.",
+      "compactionTooFewMessages": "La compactación falló: hay muy pocos mensajes anteriores para compactar.",
+      "compactionNotEnoughFreed": "La compactación falló: no pudo liberar suficiente espacio.",
+      "compactionMediaTooLarge": "La compactación falló: las imágenes o los archivos adjuntos son demasiado grandes.",
       "compactionUnconfirmed": "No se confirmó que la compactación haya terminado.",
       "conversationOpenInTerminal": "{{agent}} ya está ejecutando esta conversación en otra terminal. Sal de {{agent}} allí o cierra esa terminal para continuar aquí.",
       "couldNotRestart": "{{agent}} no pudo reiniciarse.",
@@ -8803,6 +8820,7 @@
       "sent": "Enviado «{{answer}}»",
       "answer": "Responder…",
       "changed": "Cambió antes de que se enviara tu respuesta. Vuelve a revisarlo.",
+      "outsideSandbox": "Se ejecuta fuera del sandbox",
       "alreadySent": "Ya se envió.",
       "questionWithCount": "{{question}} · {{count}} preguntas"
     },
@@ -9376,7 +9394,13 @@
       "githubFallback": "En un evento de GitHub",
       "linearFallback": "En un evento de Linear",
       "webhookFallback": "Cuando se llama a su webhook",
-      "anyFallback": "En un evento"
+      "anyFallback": "En un evento",
+      "lark": {
+        "message": "En un mensaje de Feishu / Lark"
+      },
+      "telegram": {
+        "message": "En un mensaje de Telegram"
+      }
     },
     "chatStartFailed": "No se pudo iniciar el chat",
     "chats": {
