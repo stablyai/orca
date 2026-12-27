@@ -1,0 +1,142 @@
+# SCRATCH, never merged: does an update delete the folder an older live terminal daemon runs from?
+name: scratch orcad gc proof
+on:
+  push:
+    branches: [nwparker/scratch-orcad-gc-proof]
+permissions:
+  contents: read
+  actions: read
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  driver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Bundle the drivers with and without the fix
+        run: |
+          set -euo pipefail
+          X=(--external cpu-features --external electron --external '*.node' --target node)
+          bundle() { mkdir -p out/src out/lab; sed "s#'@@/#'$PWD/src/#" "$1" > out/src/$(basename "$1"); }
+          for f in lab/win/host.ts lab/win/driver.ts lab/win/remote.ts lab/gc/posix.ts lab/gc/wsl.ts; do bundle $f; done
+          bun build out/src/driver.ts --format esm "${X[@]}" --outfile out/lab/driver.mjs
+          bun build out/src/remote.ts --format cjs "${X[@]}" --outfile out/lab/remote.cjs
+          bun build out/src/wsl.ts --format esm "${X[@]}" --outfile out/lab/wsl.mjs
+          bun build out/src/posix.ts --format esm "${X[@]}" --outfile out/lab/posix-after.mjs
+          BASE=$(git merge-base HEAD origin/main); git checkout -q $BASE -- src
+          bun build out/src/posix.ts --format esm "${X[@]}" --outfile out/lab/posix-before.mjs
+          grep -c ORCAD_SLOT_PROCESSES_DONE out/lab/posix-after.mjs; ! grep -q ORCAD_SLOT_PROCESSES_DONE out/lab/posix-before.mjs
+      - uses: actions/upload-artifact@v7
+        with: { name: driver, path: out/lab, retention-days: 3 }
+  posix:
+    needs: driver
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, target: linux-x64-glibc }
+          - { os: macos-15, target: darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { native-runtime: node }
+      - uses: ./.github/actions/prepare-orcad-prebuilds
+      - uses: actions/download-artifact@v8
+        with: { name: mobile-web, path: out/mobile-web, run-id: '52032335901', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: driver, path: out/lab }
+      - name: Build three server versions, the later two with a newer daemon protocol
+        shell: bash
+        run: |
+          set -euo pipefail
+          T=out/lab/tpl; mkdir -p $T; P=src/main/daemon/protocol/daemon-protocol-version.ts
+          for v in 1.4.990 1.4.993 1.4.994; do
+            node -e "const f=require('fs');f.writeFileSync('package.json',f.readFileSync('package.json','utf8').replace(/\"version\": \"[^\"]*\"/,'\"version\": \"$v\"'))"
+            if [ $v = 1.4.993 ]; then node -e "const f=require('fs');f.writeFileSync('$P',f.readFileSync('$P','utf8').replace('PROTOCOL_VERSION = 75\n','PROTOCOL_VERSION = 76\n').replace('73, 74\n','73, 74, 75\n'))"; fi
+            grep -nE "^export const PROTOCOL_VERSION|73, 74" $P
+            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets ${{ matrix.target }}
+            mv out/orcad-template $T/$v-node
+          done
+          grep -q "PROTOCOL_VERSION = 76" $P && grep -q "73, 74, 75" $P
+      - name: Real SSH server
+        shell: bash
+        run: |
+          set -euo pipefail
+          D=$RUNNER_TEMP/ssh; mkdir -p $D; ssh-keygen -q -t ed25519 -N '' -f $D/host; ssh-keygen -q -t ed25519 -N '' -f $D/id
+          SFTP=$(ls /usr/lib/openssh/sftp-server /usr/libexec/sftp-server 2>/dev/null | head -1)
+          printf '%s\n' 'Port 2222' "HostKey $D/host" "AuthorizedKeysFile $D/id.pub" 'PasswordAuthentication no' 'UsePAM yes' 'StrictModes no' 'MaxSessions 100' "PidFile $D/pid" "Subsystem sftp $SFTP" > $D/cfg
+          sudo mkdir -p /run/sshd 2>/dev/null || true; sudo /usr/sbin/sshd -f $D/cfg -E $D/log; sleep 1
+          ssh -p 2222 -i $D/id -o StrictHostKeyChecking=no -o IdentitiesOnly=yes -o BatchMode=yes 127.0.0.1 'echo LOGIN_$(id -un)' | tee $D/who; grep -q "LOGIN_$(id -un)" $D/who || { sudo cat $D/log; exit 1; }
+      - name: Before and after the fix
+        shell: bash
+        run: |
+          bad=0
+          for l in before after; do
+            LABEL=$l LAB=$PWD/out/lab SSH_PORT=2222 SSH_KEY=$RUNNER_TEMP/ssh/id node out/lab/posix-$l.mjs 2>&1 | cut -c1-1800 | tee out/lab/$l.log
+            [ ${PIPESTATUS[0]} = 0 ] || bad=1
+            grep -q "$l SSH_LOGIN_OK" out/lab/$l.log || bad=1
+            rm -rf "$HOME/.orca" "$HOME/.orca-remote" "$HOME/proj"
+          done
+          echo "accepted logins: $(sudo grep -c 'Accepted publickey' $RUNNER_TEMP/ssh/log)"
+          grep -q 'after RESULT good=1[4-9] bad=0' out/lab/after.log || bad=1
+          grep -q 'before FAIL its folder is kept' out/lab/before.log || bad=1
+          exit $bad
+  windows:
+    needs: driver
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, shell: bash, defender: 'off', cases: 'gcsame gcolder gcdamaged' }
+          - { os: windows-2025, shell: powershell, defender: 'on', cases: 'gcolder' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: lab }
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: lab-x64, path: 'C:\lab', run-id: '52032335901', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: nodevariants, path: 'C:\lab', run-id: '52045214937', github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@v8
+        with: { name: driver, path: 'C:\lab' }
+      - name: Cases over a real SSH server
+        shell: pwsh
+        run: |
+          $bad=0; $i=0
+          foreach ($c in '${{ matrix.cases }}'.Split(' ')) {
+            $i++; $u="labuser$i"
+            "##### $c as $u"
+            pwsh -NoProfile -File lab\win\setup.ps1 -User $u -Shell ${{ matrix.shell }} -Defender ${{ matrix.defender }}
+            if ($LASTEXITCODE) { "SETUP FAILED"; $bad=1; continue }
+            $env:LABUSER=$u
+            node C:\lab\driver.mjs $c 2>&1 | % { "$_".Substring(0,[Math]::Min(1800,"$_".Length)) } | Tee-Object C:\lab\$c.log
+            if (-not (Select-String -Quiet "RESULT $c .* PASS" C:\lab\$c.log)) { $bad=1 }
+            Get-Process -IncludeUserName -EA 0 | ? UserName -like "*\$u" | Stop-Process -Force -EA 0
+          }
+          exit $bad
+  wsl:
+    needs: driver
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: .github/actions }
+      - uses: ./.github/actions/setup-wsl-test-runtime
+      - uses: actions/setup-node@v6
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v8
+        with: { name: driver, path: lab }
+      - run: node lab/wsl.mjs
