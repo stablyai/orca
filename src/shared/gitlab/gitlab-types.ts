@@ -318,6 +318,8 @@ export type GitLabMRUpdate = {
   readyForReview?: true
   draft?: true
   approval?: 'approve' | 'unapprove'
+  /** With `approve`: the head the reviewer saw. */
+  expectedHeadSha?: string
 }
 
 export type GitLabMRUpdateResult =

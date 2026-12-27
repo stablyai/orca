@@ -1,36 +1,51 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { GITLAB_MR_APPROVAL_UPDATE_REQUIRED_MESSAGE } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { beforeEach, expect, it, vi } from 'vitest'
 
-const { callRuntimeResult, getRemoteRuntimeStatus } = vi.hoisted(() => ({
-  callRuntimeResult: vi.fn(),
-  getRemoteRuntimeStatus: vi.fn()
-}))
+const { callEnvironmentEnvelope } = vi.hoisted(() => ({ callEnvironmentEnvelope: vi.fn() }))
 
 vi.mock('../../runtime/client/web-runtime-calls', () => ({
   assertEnvironmentPairing: vi.fn(),
-  callEnvironmentEnvelope: vi.fn(),
-  callRuntimeResult,
-  getRemoteRuntimeStatus
+  callEnvironmentEnvelope,
+  callRuntimeResult: vi.fn(),
+  getRemoteRuntimeStatus: vi.fn()
+}))
+vi.mock('../../runtime/client/web-runtime-session', () => ({
+  requireActiveEnvironment: () => ({ id: 'env-1', createdAt: 7 })
 }))
 
 import { createGitLabApi } from './web-gitlab-api'
 
-describe('web GitLab API routing', () => {
-  beforeEach(() => {
-    callRuntimeResult.mockReset().mockResolvedValue(null)
-    getRemoteRuntimeStatus.mockReset()
+function approveOn(capabilities: string[]) {
+  callEnvironmentEnvelope.mockImplementation(async (_environment: string, method: string) => ({
+    ok: true,
+    result: method === 'status.get' ? { runtimeId: 'runtime-1', capabilities } : { ok: true }
+  }))
+  return createGitLabApi().updateMR({
+    repoPath: '/r',
+    repoId: 'repo-1',
+    iid: 7,
+    updates: { approval: 'approve' }
   })
+}
 
-  it('refuses approval when the runtime lacks the approval capability', async () => {
-    getRemoteRuntimeStatus.mockResolvedValue({ capabilities: [] })
-    await expect(
-      createGitLabApi().updateMR({
-        repoPath: '/r',
-        repoId: 'repo-1',
-        iid: 7,
-        updates: { approval: 'approve' }
-      })
-    ).resolves.toEqual({ ok: false, error: GITLAB_MR_APPROVAL_UPDATE_REQUIRED_MESSAGE })
-    expect(callRuntimeResult).not.toHaveBeenCalled()
+function approvalWrites() {
+  return callEnvironmentEnvelope.mock.calls.filter(([, method]) => method === 'gitlab.updateMR')
+}
+
+beforeEach(() => {
+  callEnvironmentEnvelope.mockReset()
+})
+
+// An older server drops the approval field and still reports success.
+it('never sends an approval to a server without the approval capability', async () => {
+  await expect(approveOn([])).resolves.toEqual({
+    ok: false,
+    error:
+      'Approving a merge request requires a newer Orca server. Update the server and try again.'
   })
+  expect(approvalWrites()).toEqual([])
+})
+
+it('pins an approval to the server that proved it supports approvals', async () => {
+  await expect(approveOn(['gitlab.updateMR.approval.v1'])).resolves.toEqual({ ok: true })
+  expect(approvalWrites().map((call) => call.slice(4))).toEqual([[7, 'runtime-1']])
 })

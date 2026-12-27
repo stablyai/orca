@@ -50,6 +50,8 @@ export const CODE_HOST_FAILURE_COPY = {
   'gitlab.discussionIdRequired': 'Discussion id is required',
   'gitlab.readyTitleConflict': 'Cannot update the title while marking a merge request ready',
   'gitlab.mergeRequestTitleUnreadable': 'Could not read the current merge request title',
+  'gitlab.approvalHeadChanged':
+    'This merge request has new commits. Review them, then approve again.',
   'gitlab.rateLimited': 'GitLab rate limit hit. Try again in a few minutes.',
   'gitlab.issuePermissionDenied':
     "You don't have permission to edit this issue. Check your GitLab token scopes.",

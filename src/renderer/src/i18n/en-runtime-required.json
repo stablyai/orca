@@ -2385,6 +2385,7 @@
         "unexpectedResponse": "Unexpected response from GitHub"
       },
       "gitlab": {
+        "approvalHeadChanged": "This merge request has new commits. Review them, then approve again.",
         "approvalUpdateRequired": "Approving a merge request requires a newer Orca server. Update the server and try again.",
         "commentBodyRequired": "Comment body is required",
         "discussionIdRequired": "Discussion id is required",

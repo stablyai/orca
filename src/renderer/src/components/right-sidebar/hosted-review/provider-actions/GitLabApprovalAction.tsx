@@ -2,7 +2,7 @@ import React from 'react'
 import { LoaderCircle, ThumbsUp, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { HostedReviewApproval } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewApproval } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { GitLabApprovalChange } from './hosted-review-gitlab-actions'
 
 function approvalProgressLabel(approval: HostedReviewApproval, t: Translate): string | null {

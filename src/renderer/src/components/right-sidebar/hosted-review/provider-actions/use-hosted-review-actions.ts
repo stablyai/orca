@@ -105,9 +105,8 @@ export function useHostedReviewActions({
     actionState
   })
   const { handleApproval } = useGitLabApprovalAction({
-    reviewNumber: review.number,
+    review,
     repo,
-    projectRef: review.gitlabProject,
     onRefreshReview,
     actionState
   })

@@ -132,6 +132,8 @@ const COPY: Record<CodeHostFailureCode, (detail: string | null) => string | null
     translate('codeHost.errors.gitlab.discussionIdRequired', EN['gitlab.discussionIdRequired']),
   'gitlab.readyTitleConflict': () =>
     translate('codeHost.errors.gitlab.readyTitleConflict', EN['gitlab.readyTitleConflict']),
+  'gitlab.approvalHeadChanged': () =>
+    translate('codeHost.errors.gitlab.approvalHeadChanged', EN['gitlab.approvalHeadChanged']),
   'gitlab.mergeRequestTitleUnreadable': () =>
     translate(
       'codeHost.errors.gitlab.mergeRequestTitleUnreadable',

@@ -31887,6 +31887,7 @@
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
         "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
+        "approvalHeadChanged": "This merge request has new commits. Review them, then approve again.",
         "approvalUpdateRequired": "Approving a merge request requires a newer Orca server. Update the server and try again."
       }
     },

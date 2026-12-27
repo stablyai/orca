@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { Repo } from '#shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -12,15 +12,13 @@ import {
 import type { HostedReviewActionState } from './use-hosted-review-action-state'
 
 export function useGitLabApprovalAction({
-  reviewNumber,
+  review,
   repo,
-  projectRef,
   onRefreshReview,
   actionState
 }: {
-  reviewNumber: number
+  review: Pick<HostedReviewInfo, 'number' | 'headSha' | 'gitlabProject'>
   repo: Repo
-  projectRef?: GitLabProjectRef | null
   onRefreshReview: () => Promise<boolean | void>
   actionState: Pick<HostedReviewActionState, 'setApproving' | 'setActionError' | 'writeLock'>
 }): {
@@ -37,9 +35,10 @@ export function useGitLabApprovalAction({
       try {
         const result = await setGitLabHostedReviewApproval({
           repo,
-          mrNumber: reviewNumber,
+          mrNumber: review.number,
           approval,
-          projectRef
+          expectedHeadSha: review.headSha,
+          projectRef: review.gitlabProject
         })
         if (!result.ok) {
           const message = codeHostErrorText(result)
@@ -61,7 +60,16 @@ export function useGitLabApprovalAction({
       setApproving(false)
       writeLock.release()
     },
-    [onRefreshReview, projectRef, repo, reviewNumber, setActionError, setApproving, writeLock]
+    [
+      onRefreshReview,
+      repo,
+      review.gitlabProject,
+      review.headSha,
+      review.number,
+      setActionError,
+      setApproving,
+      writeLock
+    ]
   )
   return { handleApproval }
 }

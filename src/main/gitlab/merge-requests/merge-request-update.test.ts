@@ -511,3 +511,12 @@ it('keeps unrelated branch-cache entries warm after successful and rejected GitL
     }
   }
 })
+
+it('never lets an approval value pick another GitLab endpoint', async () => {
+  const updates = JSON.parse('{"approval":"../../../projects/1/merge_requests/2/approve"}')
+
+  await expect(
+    updateMR('/repo', 1, updates, undefined, null, { host: 'git.internal', path: 'g/p' })
+  ).resolves.toEqual({ ok: false, error: 'Unknown merge request approval action' })
+  expect(glabExecFileAsync).not.toHaveBeenCalled()
+})

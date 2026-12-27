@@ -122,7 +122,8 @@ export const UpdateMr = lazyZodSchema(() =>
       removeLabels: z.array(z.string()).optional(),
       readyForReview: z.literal(true).optional(),
       draft: z.literal(true).optional(),
-      approval: z.enum(['approve', 'unapprove']).optional()
+      approval: z.enum(['approve', 'unapprove']).optional(),
+      expectedHeadSha: FullGitObjectId.optional()
     }),
     projectRef: GitLabProjectRef
   })

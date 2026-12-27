@@ -9,7 +9,7 @@ import type { ProjectRef } from '../projects/project-ref-parser'
 import { encodedProject } from '../projects/project-path-encoding'
 import { stripGitLabDraftTitlePrefix } from './merge-request-draft-title'
 import { resolveExactGitLabReviewProject, withProjectRef } from './merge-request-project-resolution'
-import { refreshGitLabApprovals } from './mr-approval-batch'
+import { setMRApproval } from './merge-request-approval'
 import { mergeRequestSetDraft } from './merge-request-ready'
 import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
 import { errorMessage } from '#shared/errors/error-message'
@@ -28,6 +28,17 @@ export async function updateMR(
   projectRef?: ProjectRef | null,
   localGitOptions: LocalGitExecOptions = {}
 ): Promise<GitLabMRUpdateResult> {
+  if (updates.approval !== undefined) {
+    return setMRApproval(
+      repoPath,
+      iid,
+      updates,
+      preference,
+      connectionId,
+      projectRef,
+      localGitOptions
+    )
+  }
   if (updates.draft) {
     if (
       updates.readyForReview ||
@@ -56,7 +67,6 @@ export async function updateMR(
     async (projectRef) => {
       if (
         !updates.draft &&
-        !updates.approval &&
         !updates.readyForReview &&
         updates.title === undefined &&
         updates.body === undefined &&
@@ -86,26 +96,6 @@ export async function updateMR(
           localGitOptions
         )
         const endpoint = `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
-        if (updates.approval) {
-          if (
-            updates.readyForReview ||
-            updates.title !== undefined ||
-            updates.body !== undefined ||
-            (updates.addLabels ?? []).length > 0 ||
-            (updates.removeLabels ?? []).length > 0
-          ) {
-            return {
-              ok: false,
-              error: 'Approval cannot be combined with other merge request updates'
-            }
-          }
-          // Why: explicit -X POST keeps this out of glab's transient-retry path (gh-idempotency.ts).
-          await glabExecFileAsync(
-            [...apiArgs, '-X', 'POST', `${endpoint}/${updates.approval}`],
-            execOptions
-          )
-          return { ok: true }
-        }
         const { baseBody, unconfirmedBodies } = updates
         let { body } = updates
         let result: GitLabMRUpdateResult = { ok: true }
@@ -204,9 +194,6 @@ export async function updateMR(
         }
         // Even a failed write may have landed; later reads must not reuse an answer from before it.
         invalidateReviewLookupsAfterPRMutation(repoPath, connectionId)
-        if (updates.approval) {
-          await refreshGitLabApprovals(repoPath)
-        }
       }
     },
     codeHostFailure('gitlab.projectUnresolved'),

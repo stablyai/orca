@@ -1,18 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { HostedReviewInfo } from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 const { glabExecFileAsyncMock } = vi.hoisted(() => ({ glabExecFileAsyncMock: vi.fn() }))
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: glabExecFileAsyncMock
 }))
-vi.mock('../projects/gitlab-project-slug', () => ({
-  getProjectSlug: async () => ({ host: 'git.internal', path: 'g/p' })
-}))
 
 import { refreshGitLabApprovals, withCachedGitLabApproval } from './mr-approval-batch'
 
-function attach(repoPath: string, number: number): HostedReviewInfo {
+const project = { host: 'git.internal', path: 'g/p' }
+
+function attach(
+  repoPath: string,
+  number: number,
+  gitlabProject = project,
+  connectionId: string | null = null
+): HostedReviewInfo {
   return withCachedGitLabApproval(
     {
       provider: 'gitlab',
@@ -22,10 +26,11 @@ function attach(repoPath: string, number: number): HostedReviewInfo {
       url: `https://git.internal/g/p/-/merge_requests/${number}`,
       status: 'success',
       updatedAt: '2026-10-30T00:00:00Z',
-      mergeable: 'UNKNOWN'
+      mergeable: 'UNKNOWN',
+      gitlabProject
     },
     repoPath,
-    null,
+    connectionId,
     {}
   )
 }
@@ -64,7 +69,7 @@ describe('GitLab approval batch', () => {
     )
     attach('/parse', 4)
     attach('/parse', 9)
-    await refreshGitLabApprovals('/parse')
+    await refreshGitLabApprovals('/parse', null, project)
 
     expect(attach('/parse', 4).approval).toEqual({
       approvalsRequired: 2,
@@ -82,7 +87,7 @@ describe('GitLab approval batch', () => {
       .mockReturnValueOnce(new Promise((resolve) => (finishOldRead = resolve)))
       .mockResolvedValueOnce(response(approvedByMe))
     attach('/race', 4)
-    const refreshed = refreshGitLabApprovals('/race')
+    const refreshed = refreshGitLabApprovals('/race', null, project)
     finishOldRead(response(awaitingMe))
     await refreshed
 
@@ -92,11 +97,29 @@ describe('GitLab approval batch', () => {
   it('drops the previous approval when the next read fails', async () => {
     glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
     attach('/failure', 4)
-    await refreshGitLabApprovals('/failure')
+    await refreshGitLabApprovals('/failure', null, project)
     expect(attach('/failure', 4).approval?.userCanApprove).toBe(true)
 
     glabExecFileAsyncMock.mockRejectedValue(new Error('HTTP 502'))
-    await refreshGitLabApprovals('/failure')
+    await refreshGitLabApprovals('/failure', null, project)
     expect(attach('/failure', 4).approval).toBeUndefined()
+  })
+  it("never shows one project's approval on the same MR number in another", async () => {
+    glabExecFileAsyncMock.mockResolvedValue(response(awaitingMe))
+    attach('/moved', 4)
+    await refreshGitLabApprovals('/moved', null, project)
+    expect(attach('/moved', 4).approval?.userCanApprove).toBe(true)
+
+    expect(attach('/moved', 4, { host: 'git.internal', path: 'g/other' }).approval).toBeUndefined()
+  })
+
+  it('does not wait for the same path on another connection', async () => {
+    glabExecFileAsyncMock.mockReturnValueOnce(new Promise(() => {}))
+    attach('/shared', 4, project, 'ssh-1')
+    glabExecFileAsyncMock.mockResolvedValue(response(approvedByMe))
+    attach('/shared', 4)
+    await refreshGitLabApprovals('/shared', null, project)
+
+    expect(attach('/shared', 4).approval?.userHasApproved).toBe(true)
   })
 })

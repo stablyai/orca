@@ -1,23 +1,24 @@
 import type {
   HostedReviewApproval,
   HostedReviewInfo
-} from '../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from '../../source-control/hosted-review-git-options'
 import { acquire, release } from '../requests/glab-request-admission'
-import { glabHostnameArgs, glabRepoExecOptions } from '../projects/gitlab-project-ref-resolution'
+import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
-import { getProjectSlug } from '../projects/gitlab-project-slug'
+import type { ProjectRef } from '../projects/project-ref-parser'
 
-/** One GraphQL read per repo refreshes approval for every open MR shown, at most this often. */
+/** One GraphQL read per project refreshes approval for every open MR shown, at most this often. */
 const MR_APPROVAL_REFRESH_INTERVAL_MS = 30_000
-// shortcut: tracks the 100 most recently shown MRs per repo (one GraphQL page); page if more are shown.
+// shortcut: tracks the 100 most recently shown MRs per project (one GraphQL page); page if more are shown.
 const MAX_TRACKED_IIDS = 100
 
-type RepoApprovals = {
+type ProjectApprovals = {
   repoPath: string
+  projectRef: ProjectRef
   connectionId: string | null
   options: HostedReviewExecutionOptions
   iids: Set<number>
@@ -26,7 +27,12 @@ type RepoApprovals = {
   refreshing: Promise<void> | null
 }
 
-const repos = new Map<string, RepoApprovals>()
+const projects = new Map<string, ProjectApprovals>()
+
+// Keyed by project too, so a checkout whose origin changed never shows the old project's approvals.
+function projectKey(repoPath: string, connectionId: string | null, projectRef: ProjectRef): string {
+  return [connectionId ?? '', repoPath, projectRef.host, projectRef.path].join('\0')
+}
 
 type RawApprovalNode = {
   iid?: unknown
@@ -72,11 +78,9 @@ function parseApprovals(stdout: string): Map<number, HostedReviewApproval> {
   return approvals
 }
 
-async function fetchApprovals(entry: RepoApprovals): Promise<Map<number, HostedReviewApproval>> {
-  const projectRef = await getProjectSlug(entry.repoPath, entry.connectionId, entry.options)
-  if (!projectRef || entry.iids.size === 0) {
-    return new Map()
-  }
+async function fetchApprovals(entry: ProjectApprovals): Promise<Map<number, HostedReviewApproval>> {
+  const { repoPath, projectRef, connectionId } = entry
+  const localGitOptions = getHostedReviewLocalGitOptions(entry.options)
   const iids = JSON.stringify([...entry.iids].map(String))
   const query = `query { currentUser { id } project(fullPath: ${JSON.stringify(projectRef.path)}) { mergeRequests(iids: ${iids}, first: ${MAX_TRACKED_IIDS}) { nodes { iid approvalsRequired approvalsLeft approvedBy { nodes { id } } userPermissions { canApprove } } } } }`
   await acquire()
@@ -84,16 +88,12 @@ async function fetchApprovals(entry: RepoApprovals): Promise<Map<number, HostedR
     const { stdout } = await glabExecFileAsync(
       [
         'api',
-        ...glabHostnameArgs(projectRef, entry.connectionId),
+        ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
         'graphql',
         '-f',
         `query=${query}`
       ],
-      glabRepoExecOptions(
-        entry.repoPath,
-        entry.connectionId,
-        getHostedReviewLocalGitOptions(entry.options)
-      )
+      glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
     )
     return parseApprovals(stdout)
   } finally {
@@ -101,7 +101,7 @@ async function fetchApprovals(entry: RepoApprovals): Promise<Map<number, HostedR
   }
 }
 
-function refresh(entry: RepoApprovals): Promise<void> {
+function refresh(entry: ProjectApprovals): Promise<void> {
   entry.refreshing ??= (async () => {
     let approvals = new Map<number, HostedReviewApproval>()
     try {
@@ -123,14 +123,16 @@ export function withCachedGitLabApproval(
   connectionId: string | null,
   options: HostedReviewExecutionOptions
 ): HostedReviewInfo {
-  if (review.provider !== 'gitlab' || review.state !== 'open') {
+  const projectRef = review.gitlabProject
+  if (review.provider !== 'gitlab' || review.state !== 'open' || !projectRef) {
     return review
   }
-  const key = `${connectionId ?? ''}\0${repoPath}`
-  let entry = repos.get(key)
+  const key = projectKey(repoPath, connectionId, projectRef)
+  let entry = projects.get(key)
   if (!entry) {
     entry = {
       repoPath,
+      projectRef,
       connectionId,
       options,
       iids: new Set(),
@@ -138,7 +140,7 @@ export function withCachedGitLabApproval(
       fetchedAt: 0,
       refreshing: null
     }
-    repos.set(key, entry)
+    projects.set(key, entry)
   }
   entry.options = options
   entry.iids.delete(review.number)
@@ -154,13 +156,15 @@ export function withCachedGitLabApproval(
 }
 
 /** After approve/revoke, re-read now so the sidebar's follow-up refresh shows the change. */
-export async function refreshGitLabApprovals(repoPath: string): Promise<void> {
-  const matching = [...repos.values()].filter((entry) => entry.repoPath === repoPath)
-  await Promise.all(
-    matching.map(async (entry) => {
-      // Why: an in-flight read may predate the mutation.
-      await entry.refreshing
-      await refresh(entry)
-    })
-  )
+export async function refreshGitLabApprovals(
+  repoPath: string,
+  connectionId: string | null,
+  projectRef: ProjectRef
+): Promise<void> {
+  const entry = projects.get(projectKey(repoPath, connectionId, projectRef))
+  if (entry) {
+    // Why: an in-flight read may predate the mutation.
+    await entry.refreshing
+    await refresh(entry)
+  }
 }
