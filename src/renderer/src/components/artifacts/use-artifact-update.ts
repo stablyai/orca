@@ -13,8 +13,11 @@ import { artifactAccountIdentity } from './useArtifactPagination'
 
 const LOCAL_RUNTIME = { kind: 'local' } as const
 
+type MenuKind = 'context' | 'dropdown'
+
 type Lookup = {
   item: ArtifactListItem
+  kind: MenuKind
   identity: string
   source?: ArtifactUpdateSource | null
 }
@@ -24,7 +27,7 @@ function matchesRow(lookup: Lookup | null, item: ArtifactListItem): lookup is Lo
 }
 
 export type ArtifactUpdateMenu = {
-  onOpenChange: (item: ArtifactListItem, open: boolean) => void
+  onOpenChange: (item: ArtifactListItem, open: boolean, kind: MenuKind) => void
   disabledReason: (item: ArtifactListItem) => string | undefined
   select: (item: ArtifactListItem) => void
 }
@@ -62,9 +65,9 @@ export function useArtifactUpdate({
     }
   }, [accountIdentity])
 
-  const resolve = async (item: ArtifactListItem, open: boolean): Promise<void> => {
+  const resolve = async (item: ArtifactListItem, open: boolean, kind: MenuKind): Promise<void> => {
     if (!open) {
-      if (matchesRow(activeLookup.current, item)) {
+      if (activeLookup.current?.kind === kind && matchesRow(activeLookup.current, item)) {
         activeLookup.current = null
         setLookup(null)
       }
@@ -73,7 +76,7 @@ export function useArtifactUpdate({
     if (!accountIdentity || !isCurrent(accountIdentity) || blocked) {
       return
     }
-    const request: Lookup = { item, identity: accountIdentity }
+    const request: Lookup = { item, identity: accountIdentity, kind }
     activeLookup.current = request
     setLookup(request)
     let source: ArtifactUpdateSource | null = null
@@ -174,7 +177,7 @@ export function useArtifactUpdate({
   }
 
   const menu: ArtifactUpdateMenu = {
-    onOpenChange: (item, open) => void resolve(item, open),
+    onOpenChange: (item, open, kind) => void resolve(item, open, kind),
     disabledReason: (item) => {
       if (mutating) {
         return t('auto.components.artifacts.updateBusy', 'An artifact action is in progress.')

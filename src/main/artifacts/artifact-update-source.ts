@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { constants, type BigIntStats } from 'node:fs'
-import { lstat, open } from 'node:fs/promises'
+import { access, lstat, open } from 'node:fs/promises'
 import { basename, isAbsolute, resolve } from 'node:path'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
@@ -16,6 +16,7 @@ import {
 } from '../filesystem/access/automatic-load-path-text'
 import { isWindowsReservedDeviceName } from '../filesystem/windows-entry-name'
 import type { ArtifactAuthContext } from './artifact-cloud-auth-context'
+import { hasArtifactCreateIntent } from './artifact-create-intent-store'
 import { findArtifactUpdateSource } from './artifact-share-record-store'
 import type { ArtifactShareRecord } from './artifact-share-record-retention'
 
@@ -68,7 +69,7 @@ export async function inspectArtifactSource(
     isDeviceNamespacePath(path) ||
     isWindowsReservedDeviceName(path) ||
     (process.platform === 'win32' && path.slice(2).includes(':')) ||
-    !/\.(html?|md|markdown)$/i.test(path)
+    !/\.(html?|mdx?|markdown)$/i.test(path)
   ) {
     return null
   }
@@ -78,6 +79,14 @@ export async function inspectArtifactSource(
   }
   const stat = await lstat(path, { bigint: true }).catch(() => null)
   if (!stat?.isFile() || stat.size === 0n || stat.size > ARTIFACT_MAX_CONTENT_BYTES) {
+    return null
+  }
+  try {
+    await access(path, constants.R_OK)
+  } catch {
+    return null
+  }
+  if (await hasArtifactCreateIntent(auth.profileId, userDataPath, path, auth.scope)) {
     return null
   }
   const revision = sourceRevision(target, path, stat, auth, lifecycle)

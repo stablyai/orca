@@ -1,4 +1,5 @@
 import { loadStoredBotGroups } from '../../bots/groups/bot-group-runtime-registry'
+import { resolveAuthorizedPath } from '../../filesystem/access/filesystem-auth'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { Store } from '../../persistence/loading-store/store'
@@ -29,6 +30,7 @@ export function installOrcadDaemonProviderRelayRoute(
 export async function attachOrcadRuntimeServices(args: {
   runtime: OrcaRuntimeService
   store: Store
+  desktop: boolean
   userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   attachAccounts: () => void
@@ -68,6 +70,9 @@ export async function attachOrcadRuntimeServices(args: {
   const { configureSharedCloudServices } = await import('../../backend/shared-runtime-construction')
   configureSharedCloudServices(runtime, {
     userDataPath,
+    authorizeArtifactSource: args.desktop
+      ? (path) => resolveAuthorizedPath(path, store)
+      : undefined,
     isPackaged: getAppEnvironment().isPackaged(),
     getSettings: () => store.getSettings()
   })

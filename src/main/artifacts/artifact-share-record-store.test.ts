@@ -10,6 +10,10 @@ import {
   saveArtifactShareRecord,
   type ArtifactShareScope
 } from './artifact-share-record-store'
+import {
+  getOrCreateArtifactCreateIntent,
+  removeArtifactCreateIntent
+} from './artifact-create-intent-store'
 import { inspectArtifactSource, readConfirmedArtifact } from './artifact-update-source'
 
 const createdPaths: string[] = []
@@ -65,9 +69,9 @@ describe('artifact share record store', () => {
     expect(await lookup()).toBeNull()
   })
 
-  it('refuses to publish bytes saved after the user confirmed the source', async () => {
+  async function confirmedShare(fileName = 'report.html') {
     const directory = await userDataPath()
-    const path = join(directory, 'report.html')
+    const path = join(directory, fileName)
     const target = { slug: 'first', shareUrl: 'https://example.invalid/a/first' }
     const auth = {
       profileId: 'local-profile',
@@ -90,7 +94,43 @@ describe('artifact share record store', () => {
       throw new Error('Expected the saved file to be eligible for update')
     }
     const read = () => readConfirmedArtifact(confirmed.source, auth, directory, authorize)
-    expect((await read()).request.content).toBe('<p>reviewed</p>')
+    return {
+      directory,
+      path,
+      auth,
+      read,
+      inspect: () => inspectArtifactSource(target, auth, directory, authorize)
+    }
+  }
+
+  it('blocks a confirmed update until the workspace publisher finishes recovering its create', async () => {
+    const { directory, path, auth, read, inspect } = await confirmedShare()
+    const key = 'interrupted-create'
+    await getOrCreateArtifactCreateIntent(
+      auth.profileId,
+      directory,
+      path,
+      auth.scope,
+      key,
+      { content: '<p>old</p>', contentType: 'text/html', fileName: 'report.html' },
+      auth.assertCurrent
+    )
+    await expect(read()).rejects.toThrow('The saved file or shared link changed')
+    expect(await inspect()).toBeNull()
+    await removeArtifactCreateIntent(auth.profileId, directory, path, auth.scope, key)
+    expect((await inspect())?.source.sourceKey).toBe(path)
+  })
+
+  it.each([
+    ['report.html', 'text/html'],
+    ['report.mdx', 'text/markdown']
+  ])('refuses to publish bytes saved after confirmation of %s', async (fileName, contentType) => {
+    const { path, read } = await confirmedShare(fileName)
+    expect((await read()).request).toMatchObject({
+      content: '<p>reviewed</p>',
+      contentType,
+      fileName
+    })
     await writeFile(path, '<p>private draft</p>')
     await expect(read()).rejects.toThrow('The saved file or shared link changed')
   })

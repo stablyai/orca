@@ -144,7 +144,6 @@ export function ArtifactListRow({
   const expiryLabel = formatArtifactExpiryCompact(item.artifact.expiresAt, t, intlLocale)
   const sizeLabel = formatBytesOneDecimal(item.artifact.byteSize)
   const rowActions = artifactRowActions(item, deleteDisabled, deleteArtifact, updateMenu, t)
-  const onMenuOpenChange = (open: boolean): void => updateMenu.onOpenChange(item, open)
   // Why: the checkbox shows on hover, focus-within or while selecting; it joins the tab order only
   // while shown from the keyboard, so Shift+Tab from the focused name reaches it and Tab skips it otherwise.
   const [focusWithin, setFocusWithin] = useState(false)
@@ -153,7 +152,7 @@ export function ArtifactListRow({
 
   return (
     // Non-modal, so scrolling is never blocked: windowing unmounting an open menu mid-scroll reads as dismissal.
-    <ContextMenu onOpenChange={onMenuOpenChange}>
+    <ContextMenu onOpenChange={(open) => updateMenu.onOpenChange(item, open, 'context')}>
       <ContextMenuTrigger asChild>
         {/* Not itself a button: the checkbox, the name and the actions menu are sibling controls,
             so none is nested in another; a click anywhere on the row still opens it. */}
@@ -276,7 +275,7 @@ export function ArtifactListRow({
           >
             {expiryLabel}
           </span>
-          <DropdownMenu onOpenChange={onMenuOpenChange}>
+          <DropdownMenu onOpenChange={(open) => updateMenu.onOpenChange(item, open, 'dropdown')}>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
