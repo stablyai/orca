@@ -22,7 +22,7 @@ it('styles bold, italic and code inside a link label without writing their marke
 it('writes an image as a link on its alt text, and a linked image as its outer link', async () => {
   expect(
     await markdownToDocText(
-      '[![CI](https://example.com/ci.svg)](https://example.com/runs) ![Chart](https://example.com/q3.png)'
+      "[![CI](https://example.com/ci_(1).svg 'CI')](https://example.com/runs) ![Chart](https://example.com/q3.png)"
     )
   ).toMatchObject({
     text: 'CI Chart',

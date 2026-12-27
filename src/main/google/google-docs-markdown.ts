@@ -3,7 +3,7 @@
 
 import { createMarkdownFenceTracker } from '../../shared/markdown/markdown-fence-scanner'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
-import { codeSpanEnds, matchLinkDestination } from './google-docs-markdown-scan'
+import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
 
 type Span = { start: number; end: number; bold?: true; italic?: true; code?: true; link?: string }
@@ -18,7 +18,7 @@ const ESCAPED_PUNCTUATION = new RegExp(String.raw`\\(${PUNCTUATION})`, 'g')
 const ESCAPE_OR_BACKTICKS = new RegExp(`${ESCAPED_PUNCTUATION.source}|(\`+)`, 'g')
 const LABEL = String.raw`((?:\\.|[^[\]\\])+)`
 // An image goes in as a link on its alt text; a linked image keeps only its outer link.
-const LINK_LABEL = String.raw`\[!\[${LABEL}\]\([^()\s]+(?:\s+"[^"]*")?\)\]\(|!?\[${LABEL}\]\(`
+const LINK_LABEL = String.raw`\[!\[${LABEL}\]${IMAGE_DESTINATION}\]\(|!?\[${LABEL}\]\(`
 const emphasisPattern = ({
   opener = '',
   closer = '',
