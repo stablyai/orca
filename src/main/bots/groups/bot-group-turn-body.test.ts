@@ -103,6 +103,7 @@ const turnOn = (message: BotGroupMessage, original: BotGroupMessage) =>
     original,
     botName: 'Forge',
     roomName: 'Release',
+    peerNames: ['Scout'],
     context: 'Scout: @Forge take this one'
   })
 
