@@ -1,7 +1,7 @@
 import { Agent } from 'node:http'
 import { connect as netConnect, isIP, type LookupFunction } from 'node:net'
 import type { Duplex } from 'node:stream'
-import { connect as tlsConnect } from 'node:tls'
+import { connect as tlsConnect, type SecureContext } from 'node:tls'
 import {
   formatHostForAuthority,
   HttpConnectProxyAgent,
@@ -51,6 +51,17 @@ function tlsSessionKey(
 export type WebSocketRoute = { proxy: URL; directFallback: boolean }
 export type WebSocketProxyResolver = (target: URL) => Promise<WebSocketRoute | null>
 
+/** A context replaces the dial's own credentials, so dials that bring any keep them. */
+function withTrust(
+  options: ConnectRequestOptions,
+  secureContext: SecureContext | undefined
+): ConnectRequestOptions {
+  const bringsCredentials = [options.ca, options.cert, options.key, options.pfx].some(
+    (value) => value !== undefined
+  )
+  return secureContext && !bringsCredentials ? { ...options, secureContext } : options
+}
+
 type ConnectCallback = (err: Error | null, stream: Duplex) => void
 
 /**
@@ -67,11 +78,14 @@ export class RoutedWebSocketAgent extends Agent {
   private readonly now: () => number
   /** Resolves target and proxy hostnames; Node's dns.lookup when unset. */
   private readonly lookup: LookupFunction | undefined
+  /** The certificates wss dials trust; Node's default list when unset or undefined. */
+  private readonly resolveTrust: (() => Promise<SecureContext | undefined>) | undefined
 
   constructor(options: {
     secure: boolean
     resolveProxy: WebSocketProxyResolver
     lookup?: LookupFunction
+    resolveTrust?: () => Promise<SecureContext | undefined>
     now?: () => number
   }) {
     super({ keepAlive: false, maxSockets: Infinity })
@@ -80,18 +94,19 @@ export class RoutedWebSocketAgent extends Agent {
     this.resolveProxy = options.resolveProxy
     this.now = options.now ?? Date.now
     this.lookup = options.lookup
+    this.resolveTrust = options.resolveTrust
   }
 
   override createConnection(
-    options: ConnectRequestOptions,
+    requestOptions: ConnectRequestOptions,
     callback?: ConnectCallback
   ): Duplex | null | undefined {
     if (!callback) {
       return undefined
     }
     const secure = this.protocol === 'https:'
-    const host = unbracketHost(options.host || 'localhost')
-    const port = Number(options.port || (secure ? 443 : 80))
+    const host = unbracketHost(requestOptions.host || 'localhost')
+    const port = Number(requestOptions.port || (secure ? 443 : 80))
     let target: URL
     try {
       target = new URL(`${secure ? 'wss' : 'ws'}://${formatHostForAuthority(host)}:${port}`)
@@ -99,6 +114,7 @@ export class RoutedWebSocketAgent extends Agent {
       invokeConnectError(callback, toError(error))
       return undefined
     }
+    let options = requestOptions
     const openDirect = (): Duplex =>
       secure
         ? this.connectTls(options, host, port)
@@ -113,8 +129,10 @@ export class RoutedWebSocketAgent extends Agent {
       }
       callback(null, socket)
     }
-    void this.resolveProxy(target).then(
-      (route) => {
+    const trust = secure ? this.resolveTrust?.() : undefined
+    void Promise.all([this.resolveProxy(target), trust]).then(
+      ([route, secureContext]) => {
+        options = withTrust(requestOptions, secureContext)
         if (!route) {
           direct()
           return

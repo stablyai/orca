@@ -7,7 +7,15 @@ import { unrefTimer } from '../../timers/unref-timer'
 import { decodeURIComponentOrOriginal } from '../../text/lenient-uri-decoding'
 
 const DEFAULT_PROXY_CONNECT_TIMEOUT_MS = 15_000
-const TARGET_TLS_KEYS = ['ca', 'cert', 'key', 'passphrase', 'pfx', 'checkServerIdentity'] as const
+const TARGET_TLS_KEYS = [
+  'ca',
+  'cert',
+  'key',
+  'passphrase',
+  'pfx',
+  'checkServerIdentity',
+  'secureContext'
+] as const
 
 export type ConnectRequestOptions = ClientRequestArgs & {
   servername?: string
@@ -18,6 +26,7 @@ export type ConnectRequestOptions = ClientRequestArgs & {
   passphrase?: TlsConnectionOptions['passphrase']
   pfx?: TlsConnectionOptions['pfx']
   checkServerIdentity?: TlsConnectionOptions['checkServerIdentity']
+  secureContext?: TlsConnectionOptions['secureContext']
 }
 
 export type HttpConnectTunnelParams = {
