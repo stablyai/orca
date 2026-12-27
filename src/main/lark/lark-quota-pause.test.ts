@@ -10,6 +10,7 @@ import {
   type TopicHarnessTracker
 } from './__tests__/lark-topic-test-harness'
 import { larkReplyAccount } from './lark-message-text'
+import { LarkQuotaPause } from './lark-quota-pause'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
@@ -243,6 +244,35 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       warnSpy.mockRestore()
       drainer.stop()
       store.close()
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports a call that works again at once, also when sleep held the timer back', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      let clock = 0
+      const reported: boolean[] = []
+      const pause = new LarkQuotaPause(
+        'cli_sleep_app',
+        () => clock,
+        () => reported.push(pause.delayMs() !== null)
+      )
+      const refuse = () =>
+        pause.run(() => Promise.reject(Object.assign(new Error('quota'), { code: 99991403 })))
+      await expect(refuse()).rejects.toThrow('quota')
+      clock = 2 * HOUR_MS
+      await expect(refuse()).rejects.toThrow('quota')
+      expect(reported).toEqual([true, true])
+
+      clock = 5 * HOUR_MS
+      await pause.run(async () => 'sent')
+      expect(reported).toEqual([true, true, false])
+      await pause.run(async () => 'sent')
+      await vi.advanceTimersByTimeAsync(3 * HOUR_MS)
+      expect(reported).toEqual([true, true, false])
+    } finally {
       vi.useRealTimers()
     }
   })

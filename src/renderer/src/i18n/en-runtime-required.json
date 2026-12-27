@@ -1411,6 +1411,7 @@
         "tooLarge": "Too large to upload to this host."
       },
       "dropSkipReason": {
+        "folder": "Folders cannot be uploaded. Attach the files in them instead.",
         "missing": "No longer at its original path.",
         "permissionDenied": "Permission denied.",
         "symlink": "Symbolic links cannot be attached.",
@@ -1607,7 +1608,11 @@
         "slackChannel_one": "a Slack channel",
         "slackChannel_other": "{{count}} Slack channels",
         "slackWorkspace_one": "a Slack workspace",
-        "slackWorkspace_other": "{{count}} Slack workspaces"
+        "slackWorkspace_other": "{{count}} Slack workspaces",
+        "telegramBot_one": "a Telegram bot",
+        "telegramBot_other": "{{count}} Telegram bots",
+        "telegramGroup_one": "a Telegram group",
+        "telegramGroup_other": "{{count}} Telegram groups"
       }
     },
     "extraAgentArgs": {
@@ -2476,6 +2481,7 @@
         "someMemberAccess": "Someone on Who can ask sent this when it ran.",
         "someoneWrote": "Someone wrote",
         "startError": "Error",
+        "telegram": "Telegram",
         "thenAt": "Runs once at {{time}}",
         "thenLine": "Then",
         "thenOnce": "Runs once, when it happens",
@@ -2530,6 +2536,9 @@
             "mentioned": "Mention",
             "message": "Message",
             "reaction": "Reaction"
+          },
+          "telegram": {
+            "message": "Message"
           }
         },
         "whatAt": "{{what}} · {{where}}",
@@ -2692,14 +2701,14 @@
         "commandRefused": "This command didn't run.",
         "commandRefusedTryAgain": "This command didn't run. Try it again.",
         "commandUnavailable": "This command isn't available in {{agent}} chats, so it was not sent.",
-        "contextFull": "Context is full.",
-        "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "compactionFailed": "Compaction failed.",
         "compactionFailedQuoted": "Compaction failed: {{detail}}.",
-        "compactionTooFewMessages": "Compaction failed: there are too few earlier messages to compact.",
-        "compactionNotEnoughFreed": "Compaction failed: it could not free enough space.",
         "compactionMediaTooLarge": "Compaction failed: the attached images or files are too large.",
+        "compactionNotEnoughFreed": "Compaction failed: it could not free enough space.",
+        "compactionTooFewMessages": "Compaction failed: there are too few earlier messages to compact.",
         "compactionUnconfirmed": "Compaction completion is unconfirmed.",
+        "contextFull": "Context is full.",
+        "contextFullNotFreed": "Context is full, and compacting could not free enough space. Start a new chat, or shorten large instruction files such as CLAUDE.md.",
         "conversationHeldByOrcaServer": "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
         "conversationOpenElsewhere": "Another Codex window, terminal or chat has this conversation open. Close it there and try again.",
         "conversationOpenInTerminal": "{{agent}} is already running this conversation in another terminal. Quit {{agent}} there or close that terminal to continue here.",
@@ -4057,6 +4066,10 @@
       "andMore_other": "and {{count}} more",
       "openCountInNewWindow_one": "Open {{count}} Workspace in New Window",
       "openCountInNewWindow_other": "Open {{count}} Workspaces in New Window"
+    },
+    "wslHostOffer": {
+      "foldersNotAdded_one": "{{count}} WSL folder wasn't added",
+      "foldersNotAdded_other": "{{count}} WSL folders weren't added"
     },
     "wslHosts": {
       "addErrors": {

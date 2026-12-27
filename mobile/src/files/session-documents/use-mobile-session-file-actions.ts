@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from '../../session/mobile-session-groups'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Platform } from 'react-native'
-import { useBackClaim } from '../../navigation/use-back-claim'
+import { useBackClaim, type BackClaim } from '../../navigation/use-back-claim'
 import { useMobileFileTapHandlers } from './use-mobile-file-tap-handlers'
 import { resolveMobileNativeChatSessionId } from '../../session/native-chat/conversation/mobile-native-chat-eligibility'
 import { useProvideSessionScreenHandlers } from '../../session/session-screen-handlers'
@@ -59,8 +59,18 @@ export function useMobileSessionFileActions(
     setChatFile(null)
   }
   const canReturnToChat = Boolean(chat && onFile)
-  const itemReturn = useItemChatReturn(scope, chat && onFile ? chat : null)
-  // Returning to a tab keeps all drafts. Only leaving the workspace needs the exit guard.
+  const itemReturn = useItemChatReturn(scope, chat && onFile ? chat : null, setChatFile)
+  const botDraftBack = useRef<BackClaim>(null)
+  const closeActivityItem = (popItem: () => void, leave: () => void) => {
+    const drafts = scope.markdownActions.getDirtyMarkdownDrafts()
+    if (drafts.length === 0) {
+      leave()
+      return
+    }
+    // Uncover the session so its Save changes sheet is visible.
+    popItem()
+    scope.markdownActions.requestLeaveSession(drafts)
+  }
   const handleBack = () => {
     if (chat && onFile) {
       setChatFile(null)
@@ -73,6 +83,8 @@ export function useMobileSessionFileActions(
           }
         }
       })
+    } else if (botDraftBack.current?.()) {
+      return true
     } else if (itemReturn.canReturnToItem) {
       itemReturn.returnToItem()
     } else {
@@ -129,6 +141,8 @@ export function useMobileSessionFileActions(
     handleFileTap,
     handleNativeChatFileTap,
     handleBack,
+    botDraftBack,
+    closeActivityItem,
     canReturnToChat,
     itemReturn
   }
