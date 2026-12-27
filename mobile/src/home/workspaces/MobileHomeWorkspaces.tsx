@@ -230,6 +230,7 @@ export function MobileHomeWorkspaces(props: {
         refreshControl={props.refreshControl}
         contentContainerStyle={props.contentContainerStyle}
         allRows={listed.rows}
+        lineageScopeOf={listed.lineageScopeOf}
         computerTitle={computerTitle}
       />
       {props.active ? (
