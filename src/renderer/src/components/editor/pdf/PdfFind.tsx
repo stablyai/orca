@@ -24,11 +24,6 @@ export default function PdfFind({
   const [activeMatch, setActiveMatch] = useState(0)
   const [totalMatches, setTotalMatches] = useState(0)
   const requestQuery = getFindRequestQuery(query)
-  const canStep = Boolean(eventBus && requestQuery && totalMatches > 0)
-  const inputLabel = t('auto.components.editor.PdfFind.2fc3ba0ea8', 'Find in page...')
-  const previousLabel = t('auto.components.editor.PdfFind.30de726ad0', 'Previous match')
-  const nextLabel = t('auto.components.editor.PdfFind.eeba2547a1', 'Next match')
-  const closeLabel = t('auto.components.editor.PdfFind.cd65b1d6b0', 'Close')
 
   const dispatchFind = useCallback(
     (type: string, findPrevious = false): void => {
@@ -114,7 +109,7 @@ export default function PdfFind({
   // Why: stepping only from the input leaves Enter on a focused bar button to its native click.
   const handleInputKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
-      if (e.key !== 'Enter' || !canStep) {
+      if (e.key !== 'Enter') {
         return
       }
       if (e.shiftKey) {
@@ -123,7 +118,7 @@ export default function PdfFind({
         findNext()
       }
     },
-    [canStep, findNext, findPrevious]
+    [findNext, findPrevious]
   )
 
   // Reset before the next commit so reopening the same query cannot flash stale counts.
@@ -148,33 +143,27 @@ export default function PdfFind({
         type="text"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        placeholder={inputLabel}
-        aria-label={inputLabel}
+        placeholder={t('auto.components.editor.PdfFind.2fc3ba0ea8', 'Find in page...')}
         className="min-w-0 flex-1 border-none bg-transparent text-sm text-popover-foreground outline-none placeholder:text-muted-foreground"
       />
-      <span
-        aria-live="polite"
-        aria-atomic="true"
-        className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
-      >
-        {query &&
-          (totalMatches > 0
+      {query ? (
+        <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
+          {totalMatches > 0
             ? t('auto.components.editor.PdfFind.db56fcd6d2', '{{value0}} of {{value1}}', {
                 value0: activeMatch,
                 value1: totalMatches
               })
-            : t('auto.components.editor.PdfFind.d080ab37d6', 'No matches'))}
-      </span>
+            : t('auto.components.editor.PdfFind.d080ab37d6', 'No matches')}
+        </span>
+      ) : null}
       <div className="mx-0.5 h-4 w-px bg-border" />
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         onClick={findPrevious}
-        disabled={!canStep}
         className="shrink-0"
-        title={previousLabel}
-        aria-label={previousLabel}
+        title={t('auto.components.editor.PdfFind.30de726ad0', 'Previous match')}
       >
         <ChevronUp size={14} />
       </Button>
@@ -183,10 +172,8 @@ export default function PdfFind({
         variant="ghost"
         size="icon-xs"
         onClick={findNext}
-        disabled={!canStep}
         className="shrink-0"
-        title={nextLabel}
-        aria-label={nextLabel}
+        title={t('auto.components.editor.PdfFind.eeba2547a1', 'Next match')}
       >
         <ChevronDown size={14} />
       </Button>
@@ -197,8 +184,7 @@ export default function PdfFind({
         size="icon-xs"
         onClick={onClose}
         className="shrink-0"
-        title={closeLabel}
-        aria-label={closeLabel}
+        title={t('auto.components.editor.PdfFind.cd65b1d6b0', 'Close')}
       >
         <X size={14} />
       </Button>
