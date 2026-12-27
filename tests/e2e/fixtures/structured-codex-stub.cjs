@@ -47,8 +47,12 @@ function runTurn(id, params) {
   notify('turn/started', { threadId, turn })
   const echo = { type: 'userMessage', id: `user-${turn.id}`, clientId: clientUserMessageId }
   item({ ...echo, content: input })
-  item({ type: 'agentMessage', id: `reply-${turn.id}`, text: `Stub reply ${count}.` })
-  notify('turn/completed', { threadId, turn: { ...turn, status: 'completed' } })
+  const text = `Stub reply ${count}.`
+  // Long enough for the app to see the turn run, which is when it re-reads the level.
+  setTimeout(() => {
+    item({ type: 'agentMessage', id: `reply-${turn.id}`, text })
+    notify('turn/completed', { threadId, turn: { ...turn, status: 'completed' } })
+  }, 1_500)
 }
 
 const answers = {
