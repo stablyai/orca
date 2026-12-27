@@ -48,11 +48,6 @@ import {
   type NativeChatUploadNoticeHandler
 } from './native-chat-session-attachment-drop'
 import {
-  AttachmentReadTimeout,
-  isWslDocument,
-  readBeforeDeadline
-} from './native-chat-wsl-attachment-read'
-import {
   recordRemoteUploadOutcome,
   remoteUploadRefusalCategory
 } from '@/diagnostics/telemetry/remote-outcome-telemetry'
