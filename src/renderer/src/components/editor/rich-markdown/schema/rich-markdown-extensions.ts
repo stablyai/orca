@@ -48,6 +48,7 @@ import { RichMarkdownOrderedList } from '../lists/rich-markdown-ordered-list'
 import { starterKitWithEmphasisShortcuts } from './rich-markdown-emphasis-shortcuts'
 import { RichMarkdownParagraph, RichMarkdownUnindentedParagraph } from './rich-markdown-paragraph'
 import { RichMarkdownUnderline } from './rich-markdown-underline'
+import { RichMarkdownSpaceAfterCode } from './rich-markdown-space-after-code'
 import { RichMarkdownHeading } from './rich-markdown-heading'
 import { RichMarkdownCodeBlockLowlight } from '../code-blocks/rich-markdown-lowlight'
 import { RichMarkdownTaskList } from '../lists/rich-markdown-task-list'
@@ -108,6 +109,7 @@ export function createRichMarkdownExtensions({
     RichMarkdownHeading,
     RichMarkdownTrailingParagraph,
     RichMarkdownCode,
+    RichMarkdownSpaceAfterCode,
     RichMarkdownCodeBlockLowlight.extend({
       addNodeView() {
         // This component never reads getPos; earlier typing must not rerender it merely by shifting its position.

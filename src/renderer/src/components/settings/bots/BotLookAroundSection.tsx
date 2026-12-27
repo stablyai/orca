@@ -1,5 +1,5 @@
 import { botCodedText } from '../../../../../shared/bots/core/bot-failure-copy'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { lookNow } from '@/components/bots/automations/bot-up-next-actions'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
@@ -35,7 +35,8 @@ import {
   SettingsSubsectionHeader,
   SettingsSwitchRow
 } from '../form-controls/SettingsFormControls'
-import { useSaveOnClose } from './use-save-on-close'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 function isEvery(value: string): value is LookAroundEvery {
   return LOOK_AROUND_EVERY_CHOICES.some((choice) => choice === value)
@@ -85,11 +86,19 @@ export function BotLookAroundSection({
       setFocus(setting.focus)
     }
   }
+  const lastChange = useRef<Promise<unknown>>(null)
   // Only the changed field, so quick edits and the bot's own chat edits never undo each other.
   const change = (next: Partial<BotLookAround>): void => {
-    void update({ lookAround: next })
+    lastChange.current = update({ lookAround: next })
   }
   const typedFocus = focus.trim()
+  useSaveBeforeWindowClose(focus, async () => {
+    if (typedFocus !== setting.focus) {
+      change({ focus: typedFocus })
+    }
+    // The setting shows a change before the host has it.
+    await lastChange.current
+  })
   useSaveOnClose(typedFocus !== setting.focus ? () => change({ focus: typedFocus }) : null)
 
   if (!lookAroundSupported(bot.agent)) {

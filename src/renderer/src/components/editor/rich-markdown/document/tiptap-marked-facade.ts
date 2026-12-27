@@ -63,6 +63,8 @@ const INLINE_HTML_ENVELOPE = /\[(\[ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^\]]*\
 const INLINE_HTML_LINK_LABEL =
   /^\[(?:\[\[ORCA_RICH_MD:[a-f0-9]{32}:inline-html:[^\]]*\]\]|\[(?:\\[\s\S]|[^[\]\\])*\]|\\[\s\S]|[^[\]\\])*\]/
 
+const TRANSPORT_ENVELOPE = /\[\[ORCA_RICH_MD:[a-f0-9]{32}:/
+
 function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
   return token?.type === 'list' && Array.isArray(token.items)
 }
@@ -90,6 +92,21 @@ const RICH_MARKDOWN_BLOCK_RULES = {
 
 class RichMarkdownTokenizer extends Tokenizer {
   private paragraphEnd: ParagraphEnd | undefined
+  private readonly envelopePrefix: string
+  private readonly targetEnvelope: RegExp
+  private readonly urlBeforeEnvelope: RegExp
+
+  constructor(transportKey: string) {
+    super()
+    this.envelopePrefix = `[[ORCA_RICH_MD:${transportKey}:`
+    this.targetEnvelope = new RegExp(
+      String.raw`\[\[ORCA_RICH_MD:${transportKey}:(inline-html|block-html|document-link):([^\]]*)\]\]`,
+      'g'
+    )
+    this.urlBeforeEnvelope = new RegExp(
+      String.raw`^(?:[hH][tT][tT][pP][sS]?:\/\/|[fF][tT][pP]:\/\/|www\.)[^\s<[]*(?:\[(?!\[ORCA_RICH_MD:${transportKey}:)[^\s<[]*)*`
+    )
+  }
 
   /** Run one blockTokens call, whose sources are ever shorter suffixes of the same text. */
   withFreshParagraphEnd<T>(run: () => T): T {
@@ -151,23 +168,73 @@ class RichMarkdownTokenizer extends Tokenizer {
     const token = super.link(source)
     const label = token ? undefined : INLINE_HTML_LINK_LABEL.exec(source)?.[0]
     if (!label?.includes('[[')) {
-      return token
+      return token && this.withSourceTarget(token, source)
     }
     const escapedLabel = label.replace(INLINE_HTML_ENVELOPE, '\\[$1\\]')
     const escaped = super.link(escapedLabel + source.slice(label.length))
+    // Rich mode rejects a file whose `<…>` target is respelled, so the link stays text and saves as written.
+    if (!escaped || TRANSPORT_ENVELOPE.test(`${escaped.href} ${escaped.title ?? ''}`)) {
+      return undefined
+    }
     const added = escapedLabel.length - label.length
-    return escaped && { ...escaped, raw: source.slice(0, escaped.raw.length - added) }
+    return { ...escaped, raw: source.slice(0, escaped.raw.length - added) }
   }
 
-  // GFM ends a bare url only at whitespace; end it at CJK prose punctuation as chat does.
+  // An envelope in a target was saved as the link's address; read the target from its source instead.
+  private withSourceTarget(
+    token: Tokens.Link | Tokens.Image,
+    source: string
+  ): Tokens.Link | Tokens.Image | undefined {
+    if (!`${token.href} ${token.title ?? ''}`.includes(this.envelopePrefix)) {
+      return token
+    }
+    const label = this.rules.inline.link.exec(source)?.[1] ?? ''
+    const targetStart = token.raw.indexOf('[') + 1 + label.length
+    const target = this.decodeEnvelopes(token.raw.slice(targetStart))
+    if (target === undefined) {
+      return undefined
+    }
+    const decoded = token.raw.slice(0, targetStart) + target
+    const link = super.link(decoded)
+    return link?.raw === decoded ? { ...link, raw: token.raw } : undefined
+  }
+
+  private decodeEnvelopes(source: string): string | undefined {
+    const decoded = source.replace(this.targetEnvelope, (_, kind: string, body: string) =>
+      kind === 'document-link' ? `[[${decodeURIComponent(body)}]]` : decodeURIComponent(body)
+    )
+    return decoded.includes(this.envelopePrefix) ? undefined : decoded
+  }
+
+  def(source: string): Tokens.Def | undefined {
+    const token = super.def(source)
+    if (!token?.raw.includes(this.envelopePrefix)) {
+      return token
+    }
+    const decoded = this.decodeEnvelopes(token.raw)
+    const definition = decoded && super.def(decoded)
+    return definition && definition.raw === decoded ? { ...definition, raw: token.raw } : undefined
+  }
+
+  autolink(source: string): Tokens.Link | undefined {
+    const token = super.autolink(source)
+    if (!token?.raw.includes(this.envelopePrefix)) {
+      return token
+    }
+    const decoded = this.decodeEnvelopes(token.raw)
+    const link = decoded && super.autolink(decoded)
+    return link && link.raw === decoded ? { ...link, raw: token.raw } : undefined
+  }
+
+  // GFM ends a bare url at whitespace or `<`; end it at an envelope, and at CJK prose punctuation as chat does.
   url(source: string): Tokens.Link | undefined {
-    const token = super.url(source)
+    const token = super.url(this.urlBeforeEnvelope.exec(source)?.[0] ?? source)
     const end = token ? findProseUrlEnd(token.raw) : -1
     return end === -1 ? token : super.url(source.slice(0, end))
   }
 }
 
-export function createTiptapMarkedFacade(): typeof marked {
+export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   const registry = new Marked()
 
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
@@ -211,7 +278,10 @@ export function createTiptapMarkedFacade(): typeof marked {
       super({
         ...registry.defaults,
         ...options,
-        tokenizer: options?.tokenizer ?? registry.defaults.tokenizer ?? new RichMarkdownTokenizer(),
+        tokenizer:
+          options?.tokenizer ??
+          registry.defaults.tokenizer ??
+          new RichMarkdownTokenizer(transportKey),
         extensions: registry.defaults.extensions
       })
       const { tokenizer, gfm } = this.options

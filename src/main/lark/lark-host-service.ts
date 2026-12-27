@@ -21,6 +21,7 @@ import { LarkEndpointOverrideError } from './lark-endpoint-overrides'
 import { isLateLarkMessageGone } from './lark-recalled-message'
 import { LarkRestClient } from './lark-rest-client'
 import { resolveLarkOwnerPlace } from './lark-message-text'
+import { startLarkMessageRuns, type LarkUnaskedMessage } from './lark-message-triggers'
 import { openLarkAsyncQuestion } from './lark-prompt-delivery'
 import { invalidateLarkDirectory } from './lark-people-directory'
 import { LarkRouter } from './lark-router'
@@ -101,6 +102,8 @@ export class LarkHostService {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)
       },
+      onUnaskedMessage: (heard) => this.startMessageRuns(heard),
+      hasChat: this.hasChat,
       sendNotice: (app, event, text) =>
         replyLarkText(this.clients.get(app.appId), event.messageId, text),
       sendNote: (app, event, text) =>
@@ -158,6 +161,28 @@ export class LarkHostService {
     }
   }
 
+  private hasChat = (externalId: string): boolean =>
+    Boolean(this.deps.seam()?.linkedChat({ source: 'lark', externalId }))
+
+  private async startMessageRuns(heard: LarkUnaskedMessage): Promise<void> {
+    const client = this.clients.get(heard.app.appId)
+    const { messageTriggers: triggers, now = Date.now } = this.deps
+    if (client && triggers) {
+      await startLarkMessageRuns(
+        {
+          triggers,
+          client,
+          now,
+          stateStore: this.stateStore,
+          placeName: (externalId, id) =>
+            this.placeNames.resolve(externalId, { kind: 'channel', id }),
+          hasChat: this.hasChat
+        },
+        heard
+      )
+    }
+  }
+
   ownerPlace = (botId: string) =>
     this.closed || !this.isEnabled()
       ? Promise.resolve(null)
@@ -205,7 +230,11 @@ export class LarkHostService {
     const { appId, appSecret, region } = credential
     const baseUrl = this.deps.domainOverride
     const login = { appId, appSecret, region }
-    const client = new LarkRestClient({ ...login, ...(baseUrl ? { baseUrl } : {}) })
+    const client = new LarkRestClient({
+      ...login,
+      ...(baseUrl ? { baseUrl } : {}),
+      onQuotaChange: this.deps.onStateChanged
+    })
     this.clearRetryTimer(appId)
     this.appsCache.set(appId, credential)
     this.replies.bind(appId, credential.installationId)

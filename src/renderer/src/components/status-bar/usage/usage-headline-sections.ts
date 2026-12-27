@@ -26,7 +26,7 @@ import {
 } from '../../../../../shared/agent-usage/display/usage-provider-windows'
 import { getWindowSections } from './provider-usage-labels'
 import { USAGE_URGENT_PERCENT } from './usage-health-tone'
-import { formatPoolRosterLabel } from './usage-pool-label'
+import { formatPoolRosterLabel, formatShortPoolWindowName } from './usage-pool-label'
 
 export type UsageSection = { label: string; window: RateLimitWindow }
 
@@ -212,6 +212,20 @@ export function getUsageHeadlineSection(
     }
   }
   return getTightestUsageSection(p, t, scope)
+}
+
+/** Short length ("5h", "wk") naming a headline's window; null when its own name already tells it apart. */
+export function formatHeadlineWindowLabel(
+  p: ProviderRateLimits,
+  window: RateLimitWindow,
+  t?: Translate
+): string | null {
+  if (isGroupedUsagePool(window)) {
+    return formatShortPoolWindowName(window, t) || null
+  }
+  const isNamed =
+    isScopedUsageWindow(p, window) || (p.buckets?.some((bucket) => bucket === window) ?? false)
+  return isNamed || window.windowMinutes <= 0 ? null : formatWindowLabel(window.windowMinutes)
 }
 
 /** The most-used scoped (Fable/MCP) window at or above minUsedPercent, labeled for the roster. */

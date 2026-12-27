@@ -118,7 +118,7 @@ async function startRuntime(
     }
     const text = state === 'permission' ? `${agent} action required` : TITLES[agent][state]
     runtime.parts.ingestion.onPtyData(ptyId, `\x1b]0;${text}\x07`, 1)
-    await runtime.serializeMainTerminalBuffer(ptyId)
+    await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
   }
   const typed = (ptyId = PTY_ID) =>
     writes.filter((write) => write.ptyId === ptyId).map((write) => write.data)

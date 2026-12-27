@@ -41,7 +41,7 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     getForegroundProcess: async () => options.agent,
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  runtime.registerPty(ptyId, `wt-${options.agent}`)
+  runtime.parts.registry.registerPty(ptyId, `wt-${options.agent}`)
   const pty = records.ptysById.get(ptyId)!
   pty.launchAgent = options.agent
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
@@ -66,6 +66,6 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
         requestId: `req-${options.agent}-retry`,
         ...sendOptions
       }),
-    exit: () => runtime.onPtyExit(ptyId, 0)
+    exit: () => runtime.parts.exits.onPtyExit(ptyId, 0)
   }
 }

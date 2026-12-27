@@ -368,7 +368,7 @@
   --chat-strong-mix: 98%;
   --chat-faint-mix: 100%;
   --chat-hint-mix: 72%;
-  --chat-user-mix: 4%;
+  --chat-user-mix: 6%;
   --chat-user-border-mix: 7%;
   --chat-code-mix: 2%;
   --chat-code-base: var(--chat-canvas);
@@ -378,7 +378,7 @@
   --chat-inline-code-fill-mix: 6%;
   --chat-composer-mix: 0%;
   --chat-composer-base: var(--chat-canvas);
-  --chat-composer-border-mix: 11%;
+  --chat-composer-border-mix: 14%;
   --chat-selection-mix: 30%;
   --chat-content-max-width: 46rem;
   /* Why: unitless so each markdown surface multiplies it by its own font size; zoom keeps characters per line. */
@@ -573,8 +573,8 @@
   --chat-foreground-mix: 88%;
   --chat-strong-mix: 98%;
   --chat-faint-mix: 83%;
-  --chat-hint-mix: 67%;
-  --chat-user-mix: 7%;
+  --chat-hint-mix: 73%;
+  --chat-user-mix: 10%;
   --chat-user-border-mix: 6%;
   --chat-code-mix: 3.5%;
   --chat-code-base: transparent;
@@ -582,9 +582,9 @@
   --chat-inline-code-base: transparent;
   --chat-inline-code-border-mix: 8%;
   --chat-inline-code-fill-mix: 10%;
-  --chat-composer-mix: 4%;
+  --chat-composer-mix: 8%;
   --chat-composer-base: transparent;
-  --chat-composer-border-mix: 9%;
+  --chat-composer-border-mix: 15%;
   --chat-selection-mix: 40%;
   --chat-content-max-width: 46rem;
   --card: #171717;
@@ -3047,6 +3047,14 @@ html.native-shell body > .status-bar-change-notice-card {
   transition: background 150ms;
 }
 
+.titlebar-left-button {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  margin-right: 0;
+  padding: 4px;
+}
+
 .titlebar-icon-button:hover {
   background: var(--accent);
   color: var(--foreground);
@@ -3541,6 +3549,11 @@ html.native-shell body > .status-bar-change-notice-card {
     translate: 0 var(--worktree-sticky-push);
   }
 }
+@keyframes worktree-sticky-fade {
+  to {
+    opacity: 1;
+  }
+}
 @supports (animation-timeline: scroll()) {
   [data-worktree-sticky-push] {
     animation-name: worktree-sticky-push;
@@ -3548,6 +3561,20 @@ html.native-shell body > .status-bar-change-notice-card {
     animation-fill-mode: both;
     animation-timeline: scroll(nearest);
     animation-range: var(--worktree-sticky-push-range);
+  }
+  /* Rows scrolling under the lowest pinned header fade out; at rest nothing is under it, so nothing dims. */
+  [data-worktree-sticky-fade]::after {
+    content: '';
+    position: absolute;
+    inset: 100% 0 auto;
+    height: 16px;
+    opacity: 0;
+    pointer-events: none;
+    background: linear-gradient(var(--worktree-sidebar), transparent);
+    animation: worktree-sticky-fade linear both;
+    animation-timeline: scroll(nearest);
+    animation-range: var(--worktree-sticky-fade-start)
+      calc(var(--worktree-sticky-fade-start) + 16px);
   }
 }
 

@@ -943,6 +943,15 @@
   opacity: 1;
 }
 
+/* Size from the button so its hover border cannot shrink the hit area and toggle hover every frame. */
+.rich-markdown-table-axis-control::before {
+  inset: auto;
+  box-sizing: content-box;
+  width: inherit;
+  height: inherit;
+  padding: 8px;
+}
+
 .rich-markdown-table-axis-control::after {
   position: absolute;
   content: '';
