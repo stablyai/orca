@@ -17,6 +17,7 @@ import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-
 import type { CrossStoreWorkspaceLineage } from '#shared/worktree/lineage-types'
 import type { Worktree } from '#shared/worktree/types'
 import { loadedBotGroupHomeFolderIds } from '../../../bots/groups/bot-group-runtime-registry'
+import type { HostPRCacheRuntime } from '../../../github/pull-requests/refresh/host-pr-cache-backfill'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
@@ -40,13 +41,10 @@ import {
   collectWorktreePrItemRefs,
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
-import {
-  readWorkspaceCleanupPRVerifiedAt,
-  type WorkspaceCleanupPRBackfillRuntime
-} from './workspace-cleanup-pr-backfill'
+import { readWorkspaceCleanupPRVerifiedAt } from './workspace-cleanup-pr-backfill'
 import { throwIfWorkspaceCleanupScanAborted } from './workspace-cleanup-scan-primitives'
 
-export type WorkspaceCleanupBotHoldsRuntime = WorkspaceCleanupPRBackfillRuntime & {
+export type WorkspaceCleanupBotHoldsRuntime = HostPRCacheRuntime & {
   botItems?: OrcaRuntimeService['botItems']
   readStoreInstallationId?: OrcaRuntimeService['readStoreInstallationId']
   getExistingOrchestrationDb?: OrcaRuntimeService['getExistingOrchestrationDb']

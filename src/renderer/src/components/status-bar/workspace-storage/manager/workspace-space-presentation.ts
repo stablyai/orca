@@ -148,14 +148,11 @@ export function countWorkspaceSpaceActiveAgents({
   return count
 }
 
-export function getWorkspaceSpaceSearchText(worktree: WorkspaceSpaceWorktree): string {
-  return [
-    worktree.displayName,
-    worktree.repoDisplayName,
-    worktree.path,
-    worktree.branch,
-    worktree.status
-  ]
+export function getWorkspaceSpaceSearchText(
+  worktree: WorkspaceSpaceWorktree,
+  branch = worktree.branch
+): string {
+  return [worktree.displayName, worktree.repoDisplayName, worktree.path, branch, worktree.status]
     .join(' ')
     .toLowerCase()
 }
@@ -211,7 +208,8 @@ export function sortWorkspaceSpaceRows(
 export function filterWorkspaceSpaceRows(
   rows: readonly WorkspaceSpaceWorktree[],
   query: string,
-  onlyDeletable: boolean
+  onlyDeletable: boolean,
+  inspectedBranch?: (row: WorkspaceSpaceWorktree) => string | undefined
 ): WorkspaceSpaceWorktree[] {
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
@@ -225,7 +223,8 @@ export function filterWorkspaceSpaceRows(
     if (!composedQuery.lower) {
       return true
     }
-    return includesComposedSearchText(getWorkspaceSpaceSearchText(row), composedQuery)
+    const branch = row.isMainWorktree ? inspectedBranch?.(row) : undefined
+    return includesComposedSearchText(getWorkspaceSpaceSearchText(row, branch), composedQuery)
   })
 }
 

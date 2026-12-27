@@ -23,7 +23,7 @@ import {
   resetWslBridgeOfflineForTests,
   setWslBridgeOfflineProjectRoots
 } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
-import { setPtyHostBindings } from '../pty-host-bindings'
+import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { disposePtyIpc, installPtyIpc } from '../register-handlers'
 
 type Handler = (event: unknown, args: unknown) => Promise<unknown>

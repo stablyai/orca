@@ -204,7 +204,7 @@ async function openDaemonStream(serializeProviderBuffer = async () => null) {
   })
   const stream = await open(1)
   const exit = () => {
-    runtime.onPtyExit(stream.ptyId, 0)
+    runtime.parts.exits.onPtyExit(stream.ptyId, 0)
     state.detachStream(1, 'exited')
   }
   const paint = async () => {
@@ -248,7 +248,7 @@ it('waits for a busy host to finish the final screen, and only for a bounded tim
   vi.useFakeTimers()
   const { runtime, events, stream, exit } = await openDaemonStream()
   const screen = Promise.withResolvers<{ data: string; cols: number; rows: number }>()
-  vi.spyOn(runtime, 'serializeMainTerminalBuffer').mockReturnValue(screen.promise)
+  vi.spyOn(runtime.parts.screens, 'serializeMainTerminalBuffer').mockReturnValue(screen.promise)
   runtime.parts.ingestion.onPtyData(stream.ptyId, numberedLines(0, 10_500), Date.now())
   exit()
   await vi.advanceTimersByTimeAsync(3_000)
@@ -261,7 +261,9 @@ it('waits for a busy host to finish the final screen, and only for a bounded tim
   expect(events.at(-1)).toEqual(END)
 
   const stuck = await openDaemonStream()
-  vi.spyOn(stuck.runtime, 'serializeMainTerminalBuffer').mockReturnValue(new Promise(() => {}))
+  vi.spyOn(stuck.runtime.parts.screens, 'serializeMainTerminalBuffer').mockReturnValue(
+    new Promise(() => {})
+  )
   stuck.runtime.parts.ingestion.onPtyData(stuck.stream.ptyId, numberedLines(0, 10_500), Date.now())
   stuck.exit()
   await vi.advanceTimersByTimeAsync(5_000)
@@ -411,10 +413,10 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   stream.outputBatcher.push('abcdef')
   stream.outputBatcher.flush()
   runtime.parts.ingestion.onPtyData(ptyId, '\x1b[c', Date.now())
-  runtime.onPtyExit(ptyId, 0)
+  runtime.parts.exits.onPtyExit(ptyId, 0)
   state.detachStream(1, 'exited')
   runtime.parts.ingestion.onPtyData(ptyId, 'new shell', Date.now())
   state.detachStream(1, null)
-  await runtime.serializeMainTerminalBuffer(ptyId)
+  await runtime.parts.screens.serializeMainTerminalBuffer(ptyId)
   expect(replies).toEqual([])
 })

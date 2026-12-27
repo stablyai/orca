@@ -46,6 +46,11 @@ it.each([
     'Item;Price, EUR, incl. VAT;Qty, kg\nTea;1,25;0,5\nMilk;2;1\n',
     ';'
   ],
+  [
+    'decimal commas quoted only in the last column',
+    'Price, EUR;Net\n1,50;"1,20"\n2,00;"1,60"\n',
+    ';'
+  ],
   ['a ragged comma table', 'name,coords (lat;lon),notes\nA,1.2;3.4\nB,5;6\nC,7;8\n', ','],
   ['a numeric comma table', 'id,score,range (min;max)\n1,95,10;20\n2,80,5;15\n3,70,1;9\n', ','],
   ['a comma table that beats tab', 'a,b,c\td;e\n1,2,3\t4;5\n6,7,8\t9;0\n', ','],

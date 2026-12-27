@@ -415,16 +415,6 @@
     },
     "threadsSplit": {
       "resize": "İleti dizileri bölümünün yüksekliğini ayarla"
-    },
-    "hoverCard": {
-      "pullRequest": "Pull request {{reference}}",
-      "mergeRequest": "Merge request {{reference}}",
-      "issue": "Sorun {{reference}}",
-      "startedByAutomation": "Bir otomasyon tarafından başlatıldı",
-      "startedBy": "Başlatan: {{name}}",
-      "madeWithCli": "Orca CLI ile oluşturuldu",
-      "stopPort": "Durdur",
-      "stopNamedPort": "Durdur: {{name}}"
     }
   },
   "app": {
@@ -2191,6 +2181,12 @@
       }
     },
     "general": {
+      "ambiguousCharactersTitle": "Belirsiz karakterleri vurgula",
+      "ambiguousCharactersDescription": "Yaygın ASCII karakterlerine benzeyen harfleri, örneğin Türkçedeki noktasız ı harfini, kutu içine alır. Markdown hiçbir zaman kutu içine alınmaz.",
+      "ambiguousCharactersKeywordUnicode": "unicode",
+      "ambiguousCharactersKeywordAmbiguous": "belirsiz",
+      "ambiguousCharactersKeywordConfusable": "karıştırılabilir",
+      "ambiguousCharactersKeywordHighlight": "vurgula",
       "settingsFile": {
         "edit": "Dosyayı düzenle",
         "unreadable": "Orca bu dosyayı okuyamadığı için önceki ayarlarınızı kullanmaya devam ediyor.",
@@ -2474,7 +2470,7 @@
       "fileChangedOnDisk": "{{file}} diskte değişti.",
       "pictureCurrent": "Mevcut görsel",
       "agent": "Ajan",
-      "agentModelDescription": "Bot sohbetleri ve otomasyonlar için geçerlidir. Mevcut Ana sohbetler bir sonraki mesajda güncellenir.",
+      "agentModelDescription": "Bot sohbetleri ve otomasyonlar için geçerlidir. Mevcut Ana sohbetler ve gruplar bir sonraki mesajda güncellenir.",
       "permissions": "İzinler",
       "permissionsDescription": "Yeni sohbetlere ve mevcut Ana sohbetlere uygulanır.",
       "active": "Etkin",
@@ -3831,6 +3827,20 @@
           "localBaseRefNotUpdatedDirty": "{{value0}} içinde commit edilmemiş değişiklikler var.",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}} üzerinde yalnızca yerel commit'ler var.",
           "localBaseRefNotUpdatedError": "Git hatası.",
+          "staleBaseTitle": "{{value0}} getirilemedi",
+          "staleBaseTimedOutTitle": "{{value0}} getirilirken zaman aşımı oluştu",
+          "staleBaseMissingTitle": "{{value0}} artık mevcut değil",
+          "staleBaseImpact": "Bu çalışma alanı güncel olmayabilir.",
+          "staleBaseCheckNetwork": "Ağ bağlantınızı kontrol edin.",
+          "staleBaseCheckCredentials": "{{value0}} için Git kimlik bilgilerinizi kontrol edin.",
+          "staleBaseCheckNetworkAndCredentials": "Ağınızı ve Git kimlik bilgilerinizi kontrol edin.",
+          "staleBaseChooseAnother": "Bir dahaki sefere başka bir temel dal seçin.",
+          "staleBaseTryAgain": "Tekrar dene",
+          "staleBaseFetching": "Getiriliyor…",
+          "staleBaseUpdated": "En son {{value0}} sürümüne güncellendi",
+          "staleBaseFetched": "{{value0}} getirildi",
+          "staleBaseNotMoved": "Bu çalışma alanı değiştirilmedi.",
+          "staleBaseRebase": "Güncellemek için Kaynak Denetimi'nde {{value0}} üzerinden rebase yapın.",
           "localBaseRefShallowHistoryTitle": "Yerel {{value0}} güncellenemedi: sığ klon",
           "localBaseRefShallowHistoryNamed": "\"{{value0}}\", {{value1}} temel alınarak oluşturuldu ve bu durumdan etkilenmedi. Orca'da yerel {{value2}} branch'iniz de güncellenemedi çünkü bu klon yalnızca yakın geçmişi içeriyor ve Git, yerel {{value2}} branch'inin yalnızca geride kaldığını doğrulayamıyor. Bu sorunu tüm yeni çalışma alanları için gidermek üzere şu komutu bir kez çalıştırın:",
           "localBaseRefShallowHistory": "Çalışma alanınız {{value0}} temel alınarak oluşturuldu ve bu durumdan etkilenmedi. Orca'da yerel {{value1}} branch'iniz de güncellenemedi çünkü bu klon yalnızca yakın geçmişi içeriyor ve Git, yerel {{value1}} branch'inin yalnızca geride kaldığını doğrulayamıyor. Bu sorunu tüm yeni çalışma alanları için gidermek üzere şu komutu bir kez çalıştırın:",
@@ -18225,7 +18235,6 @@
             "agentSessionQueued": "{{value0}} oturumu kuyruğa alındı",
             "sessionHistory": "Ajan Oturum Geçmişi",
             "agents": "Ajanlar",
-            "resumePastSessions": "Geçmiş oturumlara devam et",
             "refreshSessionHistory": "Oturum Geçmişini Yenile",
             "searchSessions": "Oturumlarda ara",
             "clearSearch": "Aramayı temizle",
@@ -18293,11 +18302,6 @@
             "daysAgo": "{{value0}}g önce",
             "monthsAgo": "{{value0}}ay önce",
             "yearsAgo": "{{value0}}y önce",
-            "userRole": "Siz",
-            "agentRole": "Ajan",
-            "toolRole": "Araç",
-            "systemRole": "Sistem",
-            "sessionRole": "Oturum",
             "worktree": "Worktree",
             "prompt": "İstem",
             "firstPrompt": "İlk istem",
@@ -18322,7 +18326,6 @@
           },
           "AiVaultSessionRow": {
             "noPreviewAvailable": "Konuşma önizlemesi yok",
-            "recoverableBadge": "Kaydedilmedi",
             "dragToResume": "Yeni sekmede devam ettirmek için sürükleyin",
             "resumeInNewTab": "Yeni Sekmede Devam Ettir",
             "toggleSessionDetails": "{{value0}} oturum ayrıntıları",
@@ -18333,7 +18336,6 @@
             "revealArtifactsFolder": "Yapıt Klasörünü Göster",
             "copySessionId": "Oturum Kimliğini Kopyala",
             "copyLogPath": "Log Yolunu Kopyala",
-            "messageCount": "{{value0}} mesaj",
             "hideDetails": "Ayrıntıları Gizle",
             "showDetails": "Ayrıntıları Göster",
             "moreSessionActions": "Diğer Oturum İşlemleri",
@@ -18345,8 +18347,6 @@
             "sessionRole": "Oturum",
             "jumpToOriginalPane": "Orijinal Bölmeye Git",
             "jumpToWorktree": "Worktree'ye Git",
-            "subagentCountSingular": "1 alt ajan",
-            "subagentCountPlural": "{{value0}} alt ajan",
             "delete": "Sil",
             "deleteReasonNonLocalHost": "Yalnızca bu cihazdaki oturumlar silinebilir.",
             "deleteReasonHostUpdateRequired": "Oturumlarını buradan silmek için {{value0}} sürümünü güncelleyin.",
@@ -18407,7 +18407,6 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "Alt ajanlar ({{value0}})",
-            "messageCount": "{{value0}} mesaj",
             "viewLog": "Logu Görüntüle"
           },
           "aiVaultSessionLogOpen": {
@@ -23232,8 +23231,13 @@
         "notDeliveredSendAgain": "Bu mesaj iletilmedi. Devam etmek için yeniden gönderin.",
         "commandRefused": "Bu komut çalışmadı.",
         "commandRefusedTryAgain": "Bu komut çalışmadı. Yeniden deneyin.",
+        "contextFull": "Bağlam doldu.",
+        "contextFullNotFreed": "Bağlam doldu ve sıkıştırma yeterince yer açamadı. Yeni bir sohbet başlatın veya CLAUDE.md gibi büyük talimat dosyalarını kısaltın.",
         "compactionFailed": "Bağlam sıkıştırılamadı.",
         "compactionFailedQuoted": "Bağlam sıkıştırılamadı: {{detail}}.",
+        "compactionTooFewMessages": "Bağlam sıkıştırılamadı: sıkıştırılacak önceki ileti sayısı çok az.",
+        "compactionNotEnoughFreed": "Bağlam sıkıştırılamadı: yeterince yer açılamadı.",
+        "compactionMediaTooLarge": "Bağlam sıkıştırılamadı: ekli görseller veya dosyalar çok büyük.",
         "compactionUnconfirmed": "Bağlam sıkıştırmanın tamamlandığı doğrulanamadı.",
         "cancelUnconfirmed": "İptal işlemi doğrulanamadı.",
         "backgroundTaskNotStopped": "Arka plan görevi durdurulamadı.",
@@ -23917,7 +23921,6 @@
         "copied": "Kopyalandı",
         "copy": "Mesajı kopyala"
       },
-      "scrollMessageToTop": "Bu mesajı yukarı kaydır",
       "loadingEarlier": "Yükleniyor…",
       "loadEarlier": "Önceki mesajları yükle",
       "loadingEarlierMessages": "Önceki mesajlar yükleniyor…",
@@ -24954,7 +24957,13 @@
           "calendar": {
             "starting_soon": "Toplantı yakında başlıyor"
           },
-          "other": "Olay"
+          "other": "Olay",
+          "lark": {
+            "message": "Mesaj"
+          },
+          "telegram": {
+            "message": "Mesaj"
+          }
         },
         "afterThirtyDays": "30 gün sonra",
         "cancel": "İptal",
@@ -24976,7 +24985,9 @@
         "until": "{{time}} zamanına kadar",
         "updatedAutomation": "Otomasyon güncellendi",
         "waiting": "Bekliyor",
-        "waitsFor": "Şunu bekler"
+        "waitsFor": "Şunu bekler",
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "{{bot}} ile özel yazışmanıza da gönderilir",
@@ -27847,7 +27858,6 @@
   "sessionSearch": {
     "panel": {
       "loadMore": "Daha fazla eşleşme yükle",
-      "indexedHistory": "Dizinlenmiş geçmiş",
       "hostsSkipped": "Aranmadı: {{value0}}",
       "sortRelevance": "En alakalı",
       "sortNewest": "En yeni",
@@ -27943,6 +27953,8 @@
     }
   },
   "aiVault": {
+    "messageCount_one": "{{count}} mesaj",
+    "messageCount_other": "{{count}} mesaj",
     "antigravityReferenceDescription": "Bu konuşma dökümünü referans alarak yeni bir Antigravity CLI konuşmasında devam eder.",
     "searchHitSourceHost": "{{value0}} üzerinde bulundu",
     "antigravityIdeToCli": "IDE → CLI",
@@ -28586,6 +28598,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}} kullanım hakkı doldu. Kayıtlı yalnızca bir {{agent}} hesabınız var, bu yüzden geçiş yapılacak başka hesap yok.",
+      "noOtherCodexAccount": "{{agent}} kullanım hakkı doldu ve geçiş yapılacak başka kayıtlı {{agent}} hesabı yok. Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır, “Sistem varsayılanı” seçeneğine yapılmaz.",
       "allCoolingDown": "Kayıtlı tüm {{agent}} hesaplarının kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
       "allPaused": "{{agent}} kullanım hakkı doldu ve diğer hesaplarınız duraklatılmış. Geçiş yapmak için Ayarlar bölümünden birini sürdürün.",
       "notSignedIn": "{{agent}} kullanım hakkı doldu. Orca'nın geçiş yapabilmesi için diğer hesaplarınızda yeniden oturum açmanız gerekiyor.",
@@ -28599,7 +28612,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
-      "title": "Hesapları otomatik değiştir"
+      "title": "Hesapları otomatik değiştir",
+      "codexSystemDefaultNote": "Otomatik geçiş yalnızca Orca'da kayıtlı hesaplara yapılır."
     },
     "pause": {
       "pause": "Hesabı otomatik geçişten duraklat",
@@ -30594,12 +30608,21 @@
         "slackWorkspace_one": "bir Slack çalışma alanı",
         "slackWorkspace_other": "{{count}} Slack çalışma alanı",
         "linearWorkspace_one": "bir Linear çalışma alanı",
-        "linearWorkspace_other": "{{count}} Linear çalışma alanı"
+        "linearWorkspace_other": "{{count}} Linear çalışma alanı",
+        "larkGroup_one": "bir Feishu / Lark grubu",
+        "larkApp_one": "bir Feishu / Lark uygulaması",
+        "larkGroup_other": "{{count}} Feishu / Lark grubu",
+        "larkApp_other": "{{count}} Feishu / Lark uygulaması",
+        "telegramGroup_one": "bir Telegram grubu",
+        "telegramBot_one": "bir Telegram botu",
+        "telegramGroup_other": "{{count}} Telegram grubu",
+        "telegramBot_other": "{{count}} Telegram botu"
       },
       "newDraft": "Şu durumda çalışacak bir otomasyon kur: ",
       "addDraft": "“{{name}}” otomasyonunu şu durumda da çalışacak şekilde değiştir: ",
       "editDraft": "“{{name}}” otomasyonunu şöyle değiştir: ",
       "nextRun": "Olay gerçekleştiğinde çalışır",
+      "telegramTopic": "{{group}} grubundaki bir konuda",
       "except": "{{people}} hariç",
       "project": "{{projects}} projesinde"
     },
@@ -32505,7 +32528,9 @@
         "linearIssueMoved": "Bir Linear sorunu taşındığında",
         "webhookCall": "Botun webhook’u çağrıldığında",
         "gmailNewEmail": "Yeni bir e-posta geldiğinde",
-        "calendarStartingSoon": "Toplantı başlamadan önce"
+        "calendarStartingSoon": "Toplantı başlamadan önce",
+        "larkMessage": "Bir Feishu / Lark mesajı geldiğinde",
+        "telegramMessage": "Bir Telegram mesajı geldiğinde"
       },
       "google": {
         "minutesBefore": "{{count}} dakika önce",
@@ -33872,6 +33897,7 @@
       "hideBotWorkspaces": "Botların çalışma alanlarını gizle",
       "hideBotWorkspacesAria": "Botun oluşturduğu veya devraldığı çalışma alanlarını projelerinde gösterme; yalnızca botun altında listele",
       "madeBy": "Oluşturan: {{name}}",
+      "botHeader": "Bot",
       "moveToProject": "Projeye taşı",
       "heading": "Çalışma alanları · {{total}}"
     },
@@ -34951,7 +34977,10 @@
         "appNotEnabledDetail": "Doğrudan mesajların veya <code>@{{name}}</code> etiketlemelerinin çalışması için {{org}} içindeki bir kuruluş yöneticisinin {{name}} adlı botu etkinleştirmesi gerekir.",
         "cantSendReplies": "Yanıt gönderilemiyor",
         "cantSendRepliesDetail": "“Send messages as an app” izni etkinleştirilip değişiklikler yayımlanana kadar {{name}} botu {{service}} üzerinden yanıt veremez.",
-        "openPermissions": "{{service}} izinlerini aç"
+        "openPermissions": "{{service}} izinlerini aç",
+        "planLimitReached": "{{service}} plan sınırına ulaşıldı",
+        "planLimitDetail": "Şirketinizin {{service}} planında bu ay için uygulama kullanım hakkı kalmadı.",
+        "openAdmin": "{{service}} yönetim panelini aç"
       }
     },
     "toolOauth": {
@@ -35073,7 +35102,7 @@
       "title": "{{name}}, {{agent}} ajanına geçirilsin mi?",
       "titleWithModel": "{{name}}, {{agent}} · {{model}} modeline geçirilsin mi?",
       "action": "{{agent}} ajanına geç",
-      "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
+      "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Gruplar da geçiş yapar. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
     "followUpsChangeNotice": {
       "title": "Yeni: botlar mesajları erken okur",
@@ -35636,6 +35665,7 @@
     "loading": "Yükleniyor…",
     "choose": "Seç…",
     "automaticHelp": "Oturumlar arasında desteklenen CLI’ları güncelle",
+    "automaticOnceChosen": "Otomatik güncellemek için Ayarlar’da “{{mode}}” seçeneğini yeniden seçin: {{clis}}",
     "veto": "{{host}} üzerinde otomatik güncelleme kullanılamıyor",
     "saved": "Kaydedildi",
     "unchanged": "Değişmedi",

@@ -10,7 +10,7 @@ import type { Store } from '../../../persistence/loading-store/store'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { adoptStablePane } from './adopt-stable'
 import { takeReplacedPaneOwner } from './pane-spawn-operation'
-import type { AdoptStablePaneArgs } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs } from '../spawn/spawn-types'
 
 const WORKTREE_ID = 'repo-1::/workspace'
 const TAB_ID = 'tab-1'
