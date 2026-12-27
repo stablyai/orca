@@ -86,7 +86,7 @@ function buildTerminalFrameRestoreSequences(
   seqs.push(
     buildAbsoluteCursorRestoreSequence(terminal, savedCursor, {
       restoreModesWithoutCursor: true,
-      livePen
+      cursorSave: savedCursor ? serializer.serializeCursorSave() : undefined
     })
   )
   return seqs.join('')

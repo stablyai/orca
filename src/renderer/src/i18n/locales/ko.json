@@ -28492,6 +28492,7 @@
     },
     "automaticSwitchReason": {
       "noOtherAccount": "{{agent}}의 사용량이 모두 소진되었습니다. 저장된 {{agent}} 계정이 하나뿐이므로 전환할 계정이 없습니다.",
+      "noOtherCodexAccount": "{{agent}}의 사용량이 모두 소진되었으며 전환할 수 있는 저장된 다른 {{agent}} 계정이 없습니다. 자동 전환은 Orca에 저장된 계정으로만 이루어지며 '시스템 기본값'(으)로는 전환되지 않습니다.",
       "allCoolingDown": "저장된 모든 {{agent}} 계정의 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
       "allCoolingDownModel": "저장된 모든 {{agent}} 계정의 {{model}} 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
       "allCoolingDownUnnamedModel": "저장된 모든 {{agent}} 계정의 이 모델 사용량이 소진되었습니다. 하나가 초기화되면 이 채팅이 계속됩니다.",
@@ -28505,7 +28506,8 @@
     },
     "automaticSwitch": {
       "saveFailed": "계정 자동 전환 설정을 저장하지 못했습니다",
-      "title": "계정 자동 전환"
+      "title": "계정 자동 전환",
+      "codexSystemDefaultNote": "자동 전환은 Orca에 저장된 계정으로만 이루어집니다."
     },
     "pause": {
       "pause": "자동 전환에서 계정 일시 중지",
