@@ -2,7 +2,7 @@ import {
   getCommitMessageModelDiscoveryHostKeyForScope,
   getRepoCommitMessageModelDiscoveryHostKey,
   LOCAL_COMMIT_MESSAGE_HOST_KEY
-} from '../../../../../../shared/source-control/ai/generation/commit-message-host-key'
+} from '#shared/source-control/ai/generation/commit-message-host-key'
 
 type RepoHost = { connectionId?: string | null; executionHostId?: string | null }
 
@@ -10,9 +10,14 @@ type RepoHost = { connectionId?: string | null; executionHostId?: string | null 
 export function textActionModelDiscoveryHostKey(args: {
   repo?: RepoHost | null
   remoteEnvironmentId?: string
+  catalog: 'this-device' | 'host'
 }): string {
   if (args.repo) {
     return getRepoCommitMessageModelDiscoveryHostKey(args.repo)
+  }
+  // A host's own settings accept only its local discovery namespace; the runtime key is for catalogs stored here.
+  if (args.catalog === 'host') {
+    return LOCAL_COMMIT_MESSAGE_HOST_KEY
   }
   return args.remoteEnvironmentId
     ? getCommitMessageModelDiscoveryHostKeyForScope(`runtime:${args.remoteEnvironmentId}`)
@@ -23,7 +28,7 @@ export function textActionModelDiscoveryHostKey(args: {
 export function textActionModelDiscoveryPendingKey(args: {
   hostKey: string
   remoteEnvironmentId?: string
-  pairingRevision?: string
+  pairingRevision?: number
   agent: string
   catalog: 'this-device' | 'host'
 }): string {

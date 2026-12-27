@@ -106,9 +106,11 @@ const TextActionPicker = memo(
         ? toRuntimeExecutionHostId(props.remoteEnvironmentId)
         : 'local'
     const host = parseRoutableExecutionHostId(executionHostId)
+    const discoveryCatalog = props.modelDiscoveryCatalog ?? 'this-device'
     const hostKey = textActionModelDiscoveryHostKey({
       repo,
-      remoteEnvironmentId: props.remoteEnvironmentId
+      remoteEnvironmentId: props.remoteEnvironmentId,
+      catalog: discoveryCatalog
     })
     const scope = props.repoId ? 'repo' : 'global'
     const [menuOpen, setMenuOpen] = useState(false)
@@ -118,7 +120,7 @@ const TextActionPicker = memo(
       props.writeSourceControlAiSettings,
       props.remoteEnvironmentId,
       source,
-      props.modelDiscoveryCatalog
+      discoveryCatalog
     )
     const { hiddenOmpModelIds } = discovery
     const choice = props.draft.modelChoice
