@@ -22,6 +22,12 @@ describe('redactor — labeled key-value', () => {
       keep: ['harness unavailable tokenCount=4']
     },
     {
+      name: 'short password aliases in inline assignments and JSON',
+      text: 'connect DB_PASS=synthetic-pass DB_PASSWD=synthetic-passwd MYSQL_PWD=synthetic-pwd {"DB_PASS":"synthetic-json"} then retry',
+      secrets: ['synthetic-pass', 'synthetic-passwd', 'synthetic-pwd', 'synthetic-json'],
+      keep: ['connect', 'then retry']
+    },
+    {
       name: 'complete authorization schemes and standalone Bearer',
       text: 'denied Authorization: Basic c3ludGhldGlj next Authorization=Token synthetic-token next Bearer opaque~+/=; harness unavailable; token expired',
       secrets: ['c3ludGhldGlj', 'synthetic-token', 'opaque~+/='],
@@ -35,6 +41,28 @@ describe('redactor — labeled key-value', () => {
     for (const evidence of keep) {
       expect(out).toContain(evidence)
     }
+  })
+
+  it.each([
+    ['DB_PASS: Authorization: Basic abc123==', 'DB_PASS: [redacted:labeled-kv]'],
+    ['x DB_PASS: password: "hunter2 two"', 'x DB_PASS: [redacted:labeled-kv]'],
+    ['NOTE="first secret\nsecond DB_PASS=x"', 'NOTE=[redacted:env-value]'],
+    ['second pass: password: "hunter2 two"', 'second pass: [redacted:labeled-kv]'],
+    ['pwd: Authorization: Basic abc123==', 'pwd: [redacted:labeled-kv]']
+  ])('hides the whole secret behind a short password label %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+  })
+
+  it.each([
+    'tests pass: 5 fail: 2',
+    'first pass: 12 ok',
+    'pwd: /work/app not found',
+    'in PWD=/work/app OLDPWD=/home',
+    'render-pass=3 first_pass=4 old_pwd=/work',
+    'cat: /etc/passwd: Permission denied'
+  ])('keeps ordinary words readable: %s', (text) => {
+    expect(redactString(text)).toBe(text)
   })
 })
 
@@ -130,6 +158,9 @@ describe('redactor — attribute-key blocklist', () => {
       sessionToken: 'plain-session',
       githubToken: 'plain-github',
       DB_PASSWORD: 'plain-db',
+      DB_PASS: 'plain-db-pass',
+      DB_PASSWD: 'plain-db-passwd',
+      MYSQL_PWD: 'plain-mysql-pwd',
       serverSecretKey: 'plain-server',
       keep: 'ok'
     })
@@ -146,8 +177,16 @@ describe('redactor — attribute-key blocklist', () => {
     expect(out).not.toHaveProperty('sessionToken')
     expect(out).not.toHaveProperty('githubToken')
     expect(out).not.toHaveProperty('DB_PASSWORD')
+    expect(out).not.toHaveProperty('DB_PASS')
+    expect(out).not.toHaveProperty('DB_PASSWD')
+    expect(out).not.toHaveProperty('MYSQL_PWD')
     expect(out).not.toHaveProperty('serverSecretKey')
     expect(out).toHaveProperty('keep', 'ok')
+  })
+
+  it('keeps attributes that only look like short password names', () => {
+    const attributes = { pass: 5, pwd: '/work', oldPwd: '/home', stopWdMs: 3, bypass: 'yes' }
+    expect(redactValue(attributes)).toEqual(attributes)
   })
 })
 
