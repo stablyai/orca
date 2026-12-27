@@ -14,8 +14,13 @@ type Folder = {
   icon?: FolderIcon
   color?: string
 }
-export type BotFolderMirror = { folders: Folder[] }
+export type BotFolderMirror = {
+  folders: Folder[]
+  /** Desktop only. The phone has its own pins and gets just the normalized folders. */
+  manual?: { order: string[]; pins: string[] }
+}
 
+export const BOT_SIDEBAR_KEY_LIMIT = 2000
 export const BOT_FOLDER_FOLD_PREFIX = 'bot-folder:'
 
 /** A folder's fold in windows other than main, kept with that window's other folds. */
@@ -70,7 +75,7 @@ function readMirror(raw: unknown, pictureInitials: boolean): BotFolderMirror {
     ids.add(id)
     const members: string[] = []
     for (const key of Array.isArray(keys) ? keys : []) {
-      if (claimed.size >= 2000) {
+      if (claimed.size >= BOT_SIDEBAR_KEY_LIMIT) {
         break
       }
       if (validId(key) && !claimed.has(key)) {

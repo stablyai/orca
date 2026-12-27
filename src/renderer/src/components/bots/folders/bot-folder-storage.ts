@@ -1,16 +1,23 @@
 import { committedTransaction, indexedDbConnection } from '@/app-shell/storage/indexeddb-connection'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
+  BOT_SIDEBAR_KEY_LIMIT,
   botFolderFoldKey,
   botFolderMirrorOf
 } from '../../../../../shared/bots/folders/bot-folder-mirror'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '@/store'
+import { useShallow } from '@/store/shallow'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { readFolderLayout, type BotFolder, type FolderLayout } from './bot-sidebar-folders'
+import {
+  rootOrder,
+  readFolderLayout,
+  type BotFolder,
+  type FolderLayout
+} from './bot-sidebar-folders'
 import { isBotPin, readBotPins, saveBotPins } from '../sidebar/ordering/bot-pins'
 import {
   BOT_FOLDER_KEY as key,
@@ -47,12 +54,17 @@ function read(): Snapshot {
 }
 
 let requested: string | undefined
+// A fold is mirrored immediately, before its save completes. Keep the same order on that write.
+let manual: { order: string[]; pins: string[] } | undefined
 async function mirrorFolders(layout: FolderLayout): Promise<void> {
   const set = window.api?.ui?.set
   if (!set) {
     return
   }
   const botSidebarFolders = botFolderMirrorOf(layout)
+  if (manual) {
+    botSidebarFolders.manual = manual
+  }
   const signature = JSON.stringify(botSidebarFolders)
   if (signature === requested) {
     return
@@ -67,17 +79,43 @@ async function mirrorFolders(layout: FolderLayout): Promise<void> {
   }
 }
 
-export function useBotFolders(enabled: boolean): FolderLayout {
+const entryIds = (rows: readonly { id: string }[]) => rows.map(({ id }) => id)
+
+export function useBotFolders(
+  enabled: boolean,
+  entries: readonly { id: string }[],
+  pins: readonly string[]
+): FolderLayout {
   const snapshot = useSyncExternalStore(
     enabled ? subscribeBotFolders : subscribeToNothing,
     enabled ? read : readEmpty,
     readEmpty
   )
+  const selectIds = useShallow(entryIds)
+  const ids = useMemo(() => selectIds(entries), [entries, selectIds])
   useEffect(() => {
-    if (enabled && snapshot !== unavailable && !isWebClientLocation() && snapshot === read()) {
-      void mirrorFolders(snapshot.layout)
+    if (
+      !enabled ||
+      snapshot === unavailable ||
+      isWebClientLocation() ||
+      isSecondaryAppWindow() ||
+      pins !== readBotPins().keys ||
+      snapshot !== read()
+    ) {
+      return
     }
-  }, [enabled, snapshot])
+    const { layout } = snapshot
+    const placed = new Set([...layout.loose, ...layout.folders.flatMap((folder) => folder.keys)])
+    const order = rootOrder(
+      layout,
+      ids.filter((id) => !placed.has(id))
+    )
+    manual = {
+      order: order.slice(0, BOT_SIDEBAR_KEY_LIMIT),
+      pins: pins.slice(0, BOT_SIDEBAR_KEY_LIMIT)
+    }
+    void mirrorFolders(layout)
+  }, [enabled, snapshot, ids, pins])
   return snapshot.layout
 }
 

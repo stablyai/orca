@@ -59,7 +59,8 @@ export function useBotSidebarList(
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
   const sortSignals = new Map<string, BotPreviewSignal>()
   const factById = new Map<string, (typeof savedFacts)[number]>()
-  const sharedLayout = useBotFolders(foldersEnabled)
+  const pins = useBotPins(foldersEnabled)
+  const sharedLayout = useBotFolders(foldersEnabled, savedEntries, pins.keys)
   const ownFolds = useAppStoreKey('collapsedGroups', (s) => (isSecondaryAppWindow() ? s : null))
   const layout = useMemo(
     () => (ownFolds ? folderLayoutHere(sharedLayout, savedEntries, ownFolds) : sharedLayout),
@@ -76,7 +77,6 @@ export function useBotSidebarList(
   const manual = sortBy === 'manual'
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
   const pending = usePublishedPendingBots(hideSleeping)
-  const pins = useBotPins(foldersEnabled)
   const pinKeys = askSet(pins.keys)
   const permissions = new Map<string, readonly (string | null)[]>()
   const asleepIds = new Set<string>()

@@ -1,5 +1,6 @@
 // The bots on this computer as another bot sees them: what each is for, where it is linked, and the
 // address that mails it.
+import type { BotFolderMirror } from './bots/folders/bot-folder-mirror'
 import { AGENT_STATUS_RULE } from './orchestration/mailbox/agent-status-rule'
 import {
   botDiscordServers,
@@ -24,7 +25,17 @@ export const BOT_ADDRESS_PREFIX = 'bot:'
 
 export const BOT_SPECIALTY_MAX_LENGTH = 120
 
+export type BotRosterFolder = Omit<BotFolderMirror['folders'][number], 'keys' | 'folded'> & {
+  pinned: boolean
+  position: number
+  bots: Pick<BotRosterEntry, 'id' | 'server'>[]
+}
+
 export type BotRosterEntry = {
+  /** Saved manual position among siblings, independent of filtering and folding. */
+  position?: number
+  pinned?: boolean
+  folderId?: string
   id: string
   name: string
   agent: BotAgent

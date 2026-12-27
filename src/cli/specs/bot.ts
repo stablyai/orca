@@ -45,6 +45,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS],
     notes: [
       ...BOT_NOTES,
+      "With --json, a desktop that has saved its sidebar includes folders and manual positions. Positions start at 0 among siblings. Pinned rows lead the top level. A folder's bots use the same id and server as the list.",
       "What each is for is the first paragraph of its SOUL.md. `orca orchestration send --to bot:<name>` mails that bot's Chat.",
       "It also lists paired servers' bots (`--on <server>`) and, on a paired server, its connected paired computers with the bots each lets this Orca ask (`--on-client <computer>`)."
     ]

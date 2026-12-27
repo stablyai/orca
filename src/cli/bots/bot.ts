@@ -3,6 +3,7 @@ import {
   BOT_ROSTER_COMMANDS,
   type BotRosterClient,
   type BotRosterEntry,
+  type BotRosterFolder,
   formatBotRosterEntry,
   formatPairedClient,
   formatUnreachableBotServer
@@ -190,12 +191,14 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
     const callerTerminalHandle = process.env.ORCA_TERMINAL_HANDLE?.trim() || undefined
     const result = await client.call<{
       bots: BotRosterEntry[]
+      folders?: BotRosterFolder[]
       unreachable?: { name: string }[]
       clients?: BotRosterClient[]
     }>('bots.roster', {
       ...callerChat(),
       ...(callerTerminalHandle ? { callerTerminalHandle } : {}),
-      allComputers: true
+      allComputers: true,
+      ...(json ? { withSidebar: true } : {})
     })
     printResult(result, json, (value) => {
       const unreachable = (value.unreachable ?? []).map((server) =>
