@@ -85,8 +85,8 @@ export function NativeChatCodeBlock({
       {language ? (
         <div
           className={cn(
-              'flex items-center justify-between gap-2 px-3',
-              hasPreview ? 'h-8.5' : 'h-7.5'
+            'flex items-center justify-between gap-2 px-3',
+            hasPreview ? 'h-8.5' : 'h-7.5'
           )}
         >
           {hasPreview ? (
