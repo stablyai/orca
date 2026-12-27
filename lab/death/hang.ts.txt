@@ -1,0 +1,17 @@
+
+// LAB ONLY: this build hangs, or starts late by the given seconds, when the host's file names it.
+process.env.ORCA_LAB_BUILD = '@V@'
+if (process.argv.includes('--json') && process.argv.includes('--bind')) {
+  let wanted: string[] = []
+  try {
+    wanted = require('node:fs').readFileSync(process.env.HOME + '/lab-hang-start', 'utf8').trim().split(' ')
+  } catch {}
+  if (wanted[0] === ('bun' in process.versions ? 'bun' : 'node') && wanted[1] === '@V@') {
+    if (wanted[2]) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Number(wanted[2]) * 1000)
+    } else {
+      for (const s of ['SIGTERM', 'SIGHUP'] as const) process.on(s, () => {})
+      for (;;) {}
+    }
+  }
+}

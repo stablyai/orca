@@ -1,0 +1,117 @@
+# SCRATCH, never merged: the kill switch on hosts that run on Bun, both chips
+name: scratch bun kill switch
+on:
+  push:
+    branches: [nwparker/scratch-bun-kill-switch-go]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-bun-kill-switch
+  cancel-in-progress: true
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+  ORCAD_OMIT_AGENT_BROWSER: '0'
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: arm64, os: ubuntu-24.04-arm }
+          - { arch: x64, os: ubuntu-24.04 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env: { ARCH: '${{ matrix.arch }}', TARGET: 'linux-${{ matrix.arch }}-glibc' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 20 }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the native helpers (same steps as the publish workflow)
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build two versions of both servers
+        run: |
+          set -euo pipefail
+          export LAB=$HOME/lab; mkdir -p "$LAB"
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$TARGET
+          V1=$(node -p 'require("./package.json").version'); V2=${V1%.*}.$((${V1##*.}+1)); echo "V1=$V1" >> "$GITHUB_ENV"; echo "V2=$V2" >> "$GITHUB_ENV"; echo "LAB=$LAB" >> "$GITHUB_ENV"
+          for i in 1 2; do
+            v=V$i; npm pkg set version="${!v}"
+            # Two versions of one commit are otherwise the same program.
+            [ $i = 2 ] && printf '\n// %s\nprocess.env.ORCA_LAB_BUILD = "%s"\n' "${!v}" "${!v}" >> src/main/orcad/main.ts
+            pnpm build:orcad-template --targets "$TARGET"; cp -a out/orcad-template "$LAB/tpl$i"
+            ORCA_ORCAD_STANDALONE_BUN=1 pnpm build:orcad-template --targets "$TARGET"
+            [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+            rm -rf out/orca-server
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+            mkdir -p "$LAB/rel$i"; (cd out/orca-server; gunzip -c ./*.tar.gz > orca-server-bun-linux-$ARCH.tar; zstd -10 --check -T0 -q orca-server-bun-linux-$ARCH.tar; sha256sum orca-server-bun-linux-$ARCH.tar.zst orca-server-bun-linux-$ARCH.tar > orca-server-bun-linux-$ARCH.tar.zst.sha256; mv ./*.zst* "$LAB/rel$i/"; rm orca-server-bun-linux-$ARCH.tar)
+            ls -l out/orca-server "$LAB/rel$i"
+            [ $i = 1 ] && cp -r out/orca-server "$LAB/pack1"
+          done
+          git checkout -q -- package.json src
+      - run: bash lab/ssh/kill.sh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'kill-${{ matrix.arch }}', path: '~/lab/*.txt', retention-days: 30 }
+  # After the kill-switch jobs, so that this and the measurement stay within 8 machines.
+  death:
+    needs: checks
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04-arm, target: linux-arm64-glibc, floor: '--glibc-floor=server' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    env: { T: '${{ matrix.target }}', FLOOR: '${{ matrix.floor }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, fetch-depth: 0, filter: 'blob:none' }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the native helpers
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && if [ "$(uname)" = Linux ]; then rustup target add "$(uname -m)-unknown-linux-musl"; fi)
+          node config/scripts/native-build/build-orca-terminal-host.mjs $FLOOR
+          node config/scripts/native-build/build-orca-sidecar.mjs $FLOOR
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$T" --host-compiler
+          node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot=$T
+      - name: Build three Node servers and one Bun server
+        run: |
+          set -euo pipefail
+          export LAB=$HOME/lab; mkdir -p "$LAB/rel1"; A=orca-server-bun-$(echo $T | sed 's/-glibc//').tar
+          V1=$(node -p 'require("./package.json").version'); V2=${V1%.*}.$((${V1##*.}+1)); V3=${V1%.*}.$((${V1##*.}+2)); echo "$V1 $V2 $V3" > "$LAB/versions"
+          for i in 1 2 3; do
+            v=V$i; npm pkg set version="${!v}"; git checkout -q -- src/main/orcad/main.ts; sed "s/@V@/${!v}/g" lab/death/hang.ts.txt >> src/main/orcad/main.ts
+            pnpm build:orcad-template --targets "$T"; cp -a out/orcad-template "$LAB/tpl$i"
+          done
+          npm pkg set version="$V1"; git checkout -q -- src/main/orcad/main.ts; sed "s/@V@/$V1/g" lab/death/hang.ts.txt >> src/main/orcad/main.ts
+          ORCAD_OMIT_AGENT_BROWSER=0 ORCA_ORCAD_STANDALONE_BUN=1 pnpm build:orcad-template --targets "$T"
+          [ "$(cat "out/orcad-template/targets/$T/.aot")" = 1 ]
+          node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$T" --expected-runtime standalone-bun
+          cd out/orca-server; gunzip -c ./*.tar.gz > $A; zstd -10 --check -T0 -q $A; shasum -a 256 $A.zst $A > $A.zst.sha256; mv ./$A.zst* "$LAB/rel1/"; ls -l "$LAB/rel1"
+          cd ../..; git checkout -q -- package.json src
+      - name: Check
+        run: |
+          export LAB=$HOME/lab; read -r V1 V2 V3 < "$LAB/versions"; export V1 V2 V3
+          if [ "$(uname)" = Darwin ]; then sw_vers; sudo launchctl enable system/com.openssh.sshd; sudo launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>&1 || true
+          else cat /etc/os-release | head -2; echo 'MaxStartups 100' | sudo tee /etc/ssh/sshd_config.d/00-lab.conf; sudo systemctl restart ssh; fi
+          red=0; for part in bun-hang node-hang second-desktop bun-quit node-quit bun-slow node-slow node-slower; do bash lab/death/checks.sh $part || { red=1; echo "RED $part"; }; done; exit $red
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'interrupted-${{ matrix.os }}', path: '~/lab/*.txt', retention-days: 30 }
