@@ -7604,6 +7604,7 @@
           "placementsChecked_other": "설치 위치 {{count}}개를 확인했습니다."
         },
         "SkillInstallTargetFields": {
+          "wslHost": "{{distro}} 호스트",
           "8e6a972229": "이 머신에는 알려진 워크스페이스가 없습니다.",
           "7a366323e7": "폴더",
           "d628c416a2": "Git 워크트리",

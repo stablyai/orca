@@ -17967,6 +17967,7 @@
           "executable_many": "{{count}} executáveis"
         },
         "SkillInstallTargetFields": {
+          "wslHost": "Host {{distro}}",
           "8e6a972229": "Nenhum espaço de trabalho conhecido nesta máquina.",
           "7a366323e7": "Pasta",
           "d628c416a2": "Worktree Git",
