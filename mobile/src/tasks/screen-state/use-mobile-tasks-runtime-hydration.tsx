@@ -26,12 +26,8 @@ import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options
 
 export function useMobileTasksRuntimeHydration(
   model: ClientSettingsActionsModel,
-  workspaceCreation: Pick<
-    WorkspaceCreationState,
-    'resetWorkspaceCreateState' | 'setOrcaYamlTrustPrompt'
-  >
+  closeWorkspaceCreation: WorkspaceCreationState['closeWorkspaceCreation']
 ) {
-  const { resetWorkspaceCreateState, setOrcaYamlTrustPrompt } = workspaceCreation
   const {
     client,
     connState,
@@ -174,7 +170,7 @@ export function useMobileTasksRuntimeHydration(
       taskResumeRef.current = {}
       setRuntimeTaskSettings({})
       setTrustedOrcaHooks({})
-      setOrcaYamlTrustPrompt(null)
+      closeWorkspaceCreation({ keepForm: true })
       setGithubProjectHiddenFieldIdsByView({})
       setTaskStateHydrated(false)
       setTasksSupportState({ kind: 'unknown', client: null })
@@ -267,7 +263,7 @@ export function useMobileTasksRuntimeHydration(
         setPendingHostedStateChange(null)
         setMergeMethodTaskItem(null)
         setMergeMethodProjectRow(null)
-        resetWorkspaceCreateState()
+        closeWorkspaceCreation({ keepForm: false })
         setTaskStateHydrated(false)
         return
       }
