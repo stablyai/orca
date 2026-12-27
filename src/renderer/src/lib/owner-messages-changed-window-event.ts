@@ -2,7 +2,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { hostWindowEvent } from './host-window-event'
 
 /** An agent on this host wrote or removed a message for its owner, or the owner cleared one. */
