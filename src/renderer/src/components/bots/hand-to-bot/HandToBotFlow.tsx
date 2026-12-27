@@ -113,8 +113,7 @@ export function HandToBotFlow({
     agents.map((row) => row.agentType)
   )
   const shown = filterByName(bots, query, (bot) => bot.name)
-  const picked =
-    shown.find((bot) => botRefKey(bot) === pickedKey && (!owner || !isSameBot(bot, owner))) ?? null
+  const picked = shown.find((bot) => botRefKey(bot) === pickedKey) ?? null
   const name = worktree.displayName
 
   /** Moves the workspace, then tells the bot in `chat`. When either fails the picker stays open on
