@@ -1,4 +1,3 @@
-import { decodeHtmlEntities } from '../text/html-entities'
 import htmlNamedEntities from '../text/html-named-entities.json'
 import { isHighSurrogate, isLowSurrogate } from '../text/surrogate-safe-text-slice'
 
@@ -235,34 +234,54 @@ function findOpener(
 }
 
 const BR_TAG = /<br\s*\/?>/iy
-const AUTOLINK = /<((?:https?:\/\/|mailto:)[^\s<>]+)>/iy
+const URI_SCHEME = '[a-z][a-z0-9+.-]{1,31}'
+const AUTOLINK = new RegExp(`<(${URI_SCHEME}:[^\\s<>]+)>`, 'iy')
 const SLACK_LABELED_LINK = /<(?:https?:\/\/|mailto:)[^\s<>|]+\|([^<>]+)>/iy
-const BARE_URL_SCHEME = /https?:\/\/(?:\[[0-9a-f:.]+\])?/iy
+const BARE_URL_SCHEME = new RegExp(`${URI_SCHEME}:\\/\\/`, 'iy')
 // Bounded to CommonMark entity lengths so malformed `&...` never rescans long suffixes.
 const HTML_ENTITY = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/iy
 const HTML_ENTITY_GLOBAL = /&(?:#x[0-9a-f]{1,6}|#\d{1,7}|[a-z][a-z0-9]{0,31});/gi
 const HTML_NAMED_ENTITIES: Readonly<Record<string, string>> = htmlNamedEntities
 
+function isInvalidNumericCodePoint(code: number): boolean {
+  return (
+    code <= 0x08 ||
+    code === 0x0b ||
+    (code >= 0x0e && code <= 0x1f) ||
+    (code >= 0x7f && code <= 0x9f) ||
+    (code >= 0xd800 && code <= 0xdfff) ||
+    (code >= 0xfdd0 && code <= 0xfdef) ||
+    (code & 0xffff) === 0xfffe ||
+    (code & 0xffff) === 0xffff ||
+    code > 0x10ffff
+  )
+}
+
 function decodeMarkdownEntity(entity: string): string {
   if (entity[1] === '#') {
-    return decodeHtmlEntities(entity)
+    const code =
+      entity[2] === 'x' || entity[2] === 'X'
+        ? Number.parseInt(entity.slice(3, -1), 16)
+        : Number.parseInt(entity.slice(2, -1), 10)
+    return isInvalidNumericCodePoint(code) ? '\ufffd' : String.fromCodePoint(code)
   }
   const name = entity.slice(1, -1)
   return Object.hasOwn(HTML_NAMED_ENTITIES, name) ? HTML_NAMED_ENTITIES[name] : entity
 }
 
-/** Scans a bare `http(s)://` URL at `index`, keeping IPv6 hosts and balanced parentheses. */
+/** Scans a bare `scheme://...` URL at `index`, keeping balanced parentheses and brackets. */
 export function scanBareUrl(text: string, index: number): string {
   const scheme = execAt(BARE_URL_SCHEME, text, index)
   if (!scheme) {
     return ''
   }
-  const hostStart = index + (text[index + 4] === 's' || text[index + 4] === 'S' ? 8 : 7)
-  let end = index + scheme[0].length
+  const hostStart = index + scheme[0].length
+  let end = hostStart
   let openParens = 0
+  let openBrackets = 0
   while (end < text.length) {
     const ch = text[end]
-    if (/[\s<>[\]]/.test(ch)) {
+    if (/[\s<>]/.test(ch)) {
       break
     }
     if (ch === '(') {
@@ -272,6 +291,13 @@ export function scanBareUrl(text: string, index: number): string {
         break
       }
       openParens -= 1
+    } else if (ch === '[') {
+      openBrackets += 1
+    } else if (ch === ']') {
+      if (openBrackets === 0) {
+        break
+      }
+      openBrackets -= 1
     }
     end += 1
   }

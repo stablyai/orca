@@ -14,6 +14,7 @@ import {
 const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
+const ASCII_LETTER = /[A-Za-z]/
 const WINDOWS_PATH = /(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)[^\s<>()]*/y
 const TRUNCATED_URL_TAIL = /^(?:https?:\/\/|mailto:)[^\s)]*$/i
 const FLATTENED_FENCE_LANG = /^([a-z][a-z0-9_+.#-]{0,23})(?:\s+|$)/i
@@ -39,7 +40,7 @@ function scanRunEnd(text: string, start: number, ch: string): number {
 }
 
 /** Windows paths/globs (`C:\repo\*.ts`, `\\server\share`) and bare URLs stay verbatim. */
-function literalAt(text: string, index: number, prevCh: string): string {
+function literalAt(text: string, index: number, prevCh: string, hasBareUrl: boolean): string {
   const ch = text[index]
   const startsWindowsPath =
     (ch === '\\' && text[index + 1] === '\\' && (!prevCh || /[\s(*_~"'[=,:]/.test(prevCh))) ||
@@ -47,7 +48,7 @@ function literalAt(text: string, index: number, prevCh: string): string {
   if (startsWindowsPath) {
     return trimTrailingEmphasisMarks(execAt(WINDOWS_PATH, text, index)?.[0] ?? '')
   }
-  if ((ch === 'h' || ch === 'H') && !ASCII_ALNUM.test(prevCh)) {
+  if (hasBareUrl && ASCII_LETTER.test(ch) && !ASCII_ALNUM.test(prevCh)) {
     return trimTrailingEmphasisMarks(scanBareUrl(text, index))
   }
   return ''
@@ -155,6 +156,7 @@ function inlineTokens(
   // Soft line breaks arrive as `\n`; only angle link destinations need them (CommonMark forbids them inside).
   const text = source.includes('\n') ? source.split('\n').join(' ') : source
   const codeSpans = spans ?? indexCodeSpans(text)
+  const hasBareUrl = text.includes('://')
   const lastCommentClose = text.includes('<!--') ? text.lastIndexOf('-->') : -1
   const links = precomputeLinks(text, source, codeSpans, Boolean(refDefs?.size))
   const { closeBracket } = links
@@ -169,7 +171,7 @@ function inlineTokens(
   for (let index = 0; index < text.length;) {
     const ch = text[index]
     const prevCh = text[index - 1] ?? ''
-    const literal = literalAt(text, index, prevCh)
+    const literal = literalAt(text, index, prevCh, hasBareUrl)
     if (literal) {
       tokens.push(literal)
       index += literal.length
