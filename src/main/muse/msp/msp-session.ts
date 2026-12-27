@@ -237,6 +237,8 @@ export class MuseMspSession {
       sessionId: sessionSnapshot.sessionId,
       viewCursor,
       newConversation,
+      previous: this.launch.previous,
+      resumeSessionId: this.launch.resumeSessionId,
       fence: this.input.fence,
       model: this.currentModel,
       effort: this.currentEffort,
