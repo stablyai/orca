@@ -1,4 +1,4 @@
-import { continuedRequest } from './bot-group-late-answer'
+import { continuedRequest, quotedWords } from './bot-group-late-answer'
 import {
   botGroupOrcaContinue,
   botGroupSendOperation,
@@ -154,6 +154,19 @@ export function narrowGroupMailBatch<
   }
 }
 
+/** The asker's words from the mail that woke this turn, without status updates. */
+function peerQuestion(mails: MessageRow[]): string | undefined {
+  const parts = [
+    ...new Set(
+      mails
+        .flatMap((mail) => (mail.type === 'status' ? [] : [mail.subject, mail.body]))
+        .map((part) => part.trim())
+        .filter(Boolean)
+    )
+  ]
+  return parts.length ? quotedWords(parts.join('\n\n')) || undefined : undefined
+}
+
 /** Records a peer request's or owned worker's mail as the receiving member's turn, refusing mail
  *  that no active group request accounts for. */
 export function reserveGroupMailTurn(
@@ -235,6 +248,7 @@ export function reserveGroupMailTurn(
       )
   const requester = asker ? undefined : botOf(first.sourceSessionId)
   const told = mails.every((mail) => mail.type === 'status')
+  const question = told ? undefined : peerQuestion(mails)
   const answerer = roots
     .map((root, index) => mailAnswererSession(groups, mails[index]!, root))
     .find((sessionId) => sessionId !== null && sessionId !== member.sessionId)
@@ -262,7 +276,14 @@ export function reserveGroupMailTurn(
     ...(ownRequest ? {} : continuedRequest(first, source)),
     ...(parentOperationIds.length ? { parentOperationIds } : {}),
     ...(requester
-      ? { requester: { id: requester.id, name: requester.name, ...(told ? { told: true } : {}) } }
+      ? {
+          requester: {
+            id: requester.id,
+            name: requester.name,
+            ...(told ? { told: true } : {}),
+            ...(question ? { question } : {})
+          }
+        }
       : {}),
     ...(answeredBy ? { answeredBy: { id: answeredBy.id, name: answeredBy.name } } : {}),
     turns: [

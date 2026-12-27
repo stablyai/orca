@@ -213,12 +213,17 @@ it.each([
 )
 
 it("posts the reply to another member's answer where it ends, below the reply that asked", async () => {
-  const { post, workerMail, askWriter, answer, wake, finish, shown } = releaseRoom({
+  const { store, post, workerMail, askWriter, answer, wake, finish, shown } = releaseRoom({
     elsewhere: 'thread-notes'
   })
   const report = wake(SCOUT, 'report', workerMail('question'))
   const question = askWriter('report')
   const asked = wake(WRITER, 'writer-turn', question)
+  expect(store.message(asked)?.requester).toEqual({
+    id: 'scout',
+    name: 'Scout',
+    question: 'Notes ready?'
+  })
   await finish(SCOUT, 'report', 'Asking Writer for the notes')
   await finish(WRITER, 'writer-turn', 'Ready')
   const read = wake(SCOUT, 'read', answer(question), workerMail('status'))
