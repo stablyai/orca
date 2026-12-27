@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { useComposedRefs } from 'radix-ui/internal'
 import { registerOverlayFocusOwner } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import { keepScrollUnderDialogLock } from '@/lib/overlay-interaction/scroll-under-dialog-lock'
 
 export const OverlayFocusScope = createContext<RefObject<HTMLDivElement | null> | null>(null)
 
@@ -44,6 +45,7 @@ export function useOverlayFocusScope(forwardedRef?: Ref<HTMLDivElement>): {
     }
     return undefined
   }, [activityOwner, owner, parent])
+  useLayoutEffect(() => (owner ? keepScrollUnderDialogLock(owner) : undefined), [owner])
   const ref = useComposedRefs(forwardedRef, scope, setOwner)
   return { ref, scope }
 }
