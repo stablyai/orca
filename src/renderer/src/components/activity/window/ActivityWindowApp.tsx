@@ -23,9 +23,8 @@ import { Toaster } from '@/components/ui/sonner'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 
 import { receiveActivityWindowMirror } from './activity-window-mirror'
 
@@ -47,7 +46,8 @@ export default function ActivityWindowApp(): React.JSX.Element {
   const isFullScreen = useAppStoreKey('isFullScreen')
   const readFilter = useAppStoreKey('agentsReadFilter')
   // The main window shows the managed sign-in; nothing may be read here until then.
-  const activityOff = useAppStore(
+  const activityOff = useAppStoreFields(
+    ['orcaProfileAuthStatus', 'settings', 'appRailIntroStage'],
     (s) =>
       isManagedAuthBlocked(s.orcaProfileAuthStatus) ||
       (s.settings !== null && !selectActivityInboxEnabled(s))
