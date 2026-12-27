@@ -59,9 +59,8 @@ type ItemRead = Pick<
 
 export type BotItemInChat = { number: number; key: string; chatId: string }
 
-/** `since`: the event that put it In progress, 0 when it was added so. `about`: what mail on it names,
- *  its uid and its workers' Dispatches. */
-export type BotIdleItemInChat = BotItemInChat & { since: number; about: readonly string[] }
+/** `since`: the event that put it In progress, 0 when it was added so. */
+export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
@@ -211,16 +210,11 @@ export function botActiveWorkSection(
     item.chat && nothingRuns(item)
       ? [
           {
+            uid: item.uid,
             number: item.number,
             key: item.lastEventId,
             chatId: item.chat.id,
-            since: statusEvents?.[item.uid] ?? 0,
-            about: [
-              item.uid,
-              ...item.links.flatMap((link) =>
-                link.kind === 'dispatch' ? [link.ref, link.latest ?? link.ref] : []
-              )
-            ]
+            since: statusEvents?.[item.uid] ?? 0
           }
         ]
       : []

@@ -44,11 +44,11 @@ export function botItemOfReport(items: { store(): BotItemsRemote }): StructuredM
   }
 }
 
-/** What a message's mail is about: the uids of changed items, and the Dispatches that reported done. */
-export function mailSubjects(db: OrchestrationDb, from: AgentMessageSource): string[] {
+/** The uids of the items a message's mail is about: changed ones, and those a finished worker was started for. */
+export function mailItemUids(db: OrchestrationDb, from: AgentMessageSource): string[] {
   return (orchestrationMailNotice(from)?.messages ?? []).flatMap(({ messageId }) => {
     const mail = db.inbox.getMessageById(messageId)
     const reported = mail && currentCompletionReportDispatchId(db, mail)
-    return reported ? [reported] : parseBotItemMailUids(mail?.payload)
+    return reported ? (dispatchItemUid(db, reported) ?? []) : parseBotItemMailUids(mail?.payload)
   })
 }

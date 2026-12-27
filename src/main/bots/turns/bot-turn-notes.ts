@@ -43,8 +43,8 @@ export type BotTurnNoteSources = {
     sessionId: string,
     items: NonNullable<BotActiveWorkSection['idle']>
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
-  /** What this turn's mail is about (`mailSubjects`). */
-  mailSubjects?: (from: AgentMessageSource) => readonly string[]
+  /** The items this turn's mail is about (`mailItemUids`). */
+  mailItemUids?: (from: AgentMessageSource) => readonly string[]
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
@@ -138,10 +138,8 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         if (work) {
           // No idle items still routes, so the chat lineages drop what they watched.
           // Mail on an item is what gets the chat to act on it, so this turn isn't one that forgot it.
-          const told = message?.from && items?.length ? sources.mailSubjects?.(message.from) : null
-          const candidates = (items ?? []).filter(
-            ({ about }) => !told?.some((subject) => about.includes(subject))
-          )
+          const told = message?.from && items?.length ? sources.mailItemUids?.(message.from) : null
+          const candidates = (items ?? []).filter(({ uid }) => !told?.includes(uid))
           const route = sources.routeIdleItems(botId, sessionId, candidates)
           idle = route
             ? botIdleItemsNote(idleSaid, sessionId, candidates, route, recorded?.idleItems)
