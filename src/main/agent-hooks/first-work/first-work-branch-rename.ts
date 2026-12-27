@@ -1,4 +1,4 @@
-import { namingMessageText } from '../../../shared/source-control/ai/naming/naming-message-text'
+import { namingMessageText } from '#shared/source-control/ai/naming/naming-message-text'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
 import type { FirstWorkBranchRenameEvent } from './first-work-branch-rename-event'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
