@@ -16,7 +16,6 @@ export function wslAwareSpawn(
     literalArgIndices?: readonly number[]
     useWslLoginShell?: boolean
     wslShellCommand?: string
-    cwdFailureExitCode?: number
     preparation?: { script: string; args: string[] }
   }
 ): ChildProcess {
@@ -25,7 +24,6 @@ export function wslAwareSpawn(
     useWslLoginShell,
     literalArgIndices,
     wslShellCommand,
-    cwdFailureExitCode,
     preparation,
     ...spawnOptions
   } = options
@@ -33,8 +31,7 @@ export function wslAwareSpawn(
     useWslLoginShell,
     literalArgIndices,
     wslShellCommand,
-    env: options.env,
-    ...(cwdFailureExitCode === undefined ? {} : { cwdFailureExitCode })
+    env: options.env
   })
   if (preparation && resolved.wsl) {
     resolved = withWslPreparation(resolved, preparation)

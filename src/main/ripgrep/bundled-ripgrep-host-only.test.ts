@@ -1,5 +1,5 @@
 // rg never runs in a WSL distro. A bridge root (a `\\wsl.localhost` folder, or a drive letter
-// mapped to one) is refused as offline before wsl.exe, a spawn, or a stat of the share that would
+// mapped to one) is refused before wsl.exe, a spawn, or a stat of the share that would
 // boot the distro. A distro's drive mount is a Windows folder that host rg reads through its drive.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
@@ -23,7 +23,10 @@ import {
 } from '../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertBundledRipgrepRootDistroRunning } from './bundled-ripgrep-wsl-distro-gate'
 import { lastKnownWslMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
-import { classifySynchronousRipgrepSpawnFailure } from '../../shared/ripgrep/ripgrep-process-availability'
+import {
+  classifySynchronousRipgrepSpawnFailure,
+  WslSearchUnavailableError
+} from '../../shared/ripgrep/ripgrep-process-availability'
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -48,20 +51,20 @@ afterEach(() => {
 })
 
 describe('bundled rg on Windows', () => {
-  it('refuses a WSL share cwd as offline instead of routing rg into the distro', () => {
+  it('refuses a WSL share cwd instead of routing rg into the distro', () => {
     expect(() => spawnBundledRipgrep(['--files'], { cwd: BRIDGE_ROOT, stdio: [...PIPES] })).toThrow(
-      WslBridgeOfflineError
+      WslSearchUnavailableError
     )
     expect(spawned).not.toHaveBeenCalled()
   })
 
-  it('refuses a drive letter last known to map into a distro as offline', () => {
+  it('refuses a drive letter last known to map into a distro', () => {
     lastKnownWslMappedDrives.set('W', {
       share: '\\\\wsl.localhost\\Ubuntu\\home',
       at: 1,
       lookup: 'read'
     })
-    expect(() => bundledRipgrepHostRoot(MAPPED_ROOT)).toThrow(WslBridgeOfflineError)
+    expect(() => bundledRipgrepHostRoot(MAPPED_ROOT)).toThrow(WslSearchUnavailableError)
   })
 
   it("reads a distro's drive mount through its Windows drive, not the distro", () => {
@@ -91,17 +94,27 @@ describe('bundled rg on Windows', () => {
   })
 
   it('refuses a bridge markdown listing without probing the share for a missing root', async () => {
-    await expect(listMarkdownDocuments(BRIDGE_ROOT)).rejects.toBeInstanceOf(WslBridgeOfflineError)
+    await expect(listMarkdownDocuments(BRIDGE_ROOT)).rejects.toBeInstanceOf(
+      WslSearchUnavailableError
+    )
     expect(spawned).not.toHaveBeenCalled()
     expect(statted).not.toHaveBeenCalled()
   })
 
-  it('keeps an offline refusal typed instead of statting its cwd', async () => {
-    const offline = new WslBridgeOfflineError('Ubuntu')
-    await expect(classifySynchronousRipgrepSpawnFailure(offline, BRIDGE_ROOT)).resolves.toBe(
-      offline
-    )
-    expect(stat).not.toHaveBeenCalled()
+  it.each([new WslBridgeOfflineError('Ubuntu'), new WslSearchUnavailableError('Ubuntu')])(
+    'keeps a $name typed instead of statting its cwd',
+    async (refusal) => {
+      await expect(classifySynchronousRipgrepSpawnFailure(refusal, BRIDGE_ROOT)).resolves.toBe(
+        refusal
+      )
+      expect(stat).not.toHaveBeenCalled()
+    }
+  )
+
+  it('keeps the drive-project mark of an offline worktree, which no move takes', () => {
+    setWslBridgeOfflineProjectRoots(() => [{ path: BRIDGE_ROOT, driveProject: true }])
+    noteWslBridgeOffline(true)
+    expect(() => bundledRipgrepHostRoot(BRIDGE_ROOT)).toThrow('(drive-project-workspace)')
   })
 
   it('spawns host rg for a drive root, with no distro or guest command', () => {
