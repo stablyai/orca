@@ -27,9 +27,10 @@ const BOLD = new RegExp(
   'gs'
 )
 // Italics beside a quotation mark, dash or bracket: `"*Dune*"`. They hold no quotation mark and start
-// and end with a letter or digit, so quoted globs (`"*.ts" or "test*"`) stay text, as do URLs.
+// and end with a letter or digit, so quoted globs (`"*.ts" or "test*"`) stay text. An address is matched
+// first and whole, so nothing inside it is read as italics.
 const PUNCTUATED_ITALIC = new RegExp(
-  String.raw`(?<=^|[\s(["'“‘«„—–:,…（「『《【，。、：；！？])([*_])(?<!:\/\/[\w\-.~:/?#@!$&()*+,;=%[\]]*)(?=[\p{L}\p{N}])((?:(?!\1)[^"“”„'‘’«»「」『』]|(?<=\p{L})['’](?=\p{L})|(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'”’»“—–\-.,!?:;…）」』》】，。、：；！？])`,
+  String.raw`:\/\/[^\s<>"“”„«»「」『』《》【】（），。、；！？…]*|(?<=^|[\s(["'“‘«„—–:,…（「『《【，。、：；！？])([*_])(?=[\p{L}\p{N}])((?:(?!\1)[^"“”„'‘’«»「」『』]|(?<=\p{L})['’](?=\p{L})|(?=\1)(?<=[\p{L}\p{N}])_(?=[\p{L}\p{N}]))+)(?<=[\p{L}\p{N}])\1(?=$|[\s)\]"'”’»“—–\-.,!?:;…）」』》】，。、：；！？])`,
   'gu'
 )
 
@@ -86,7 +87,9 @@ function formatInlineEmphasis(raw: string): string {
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/gs, '<s>$1</s>')
   out = out.replace(/(^|[\s(])\*(?=\S)([^*]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   out = out.replace(/(^|[\s(])_(?=\S)([^_]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(PUNCTUATED_ITALIC, '<i>$2</i>')
+  out = out.replace(PUNCTUATED_ITALIC, (match, _mark, text?: string) =>
+    text ? `<i>${text}</i>` : match
+  )
   // Why: each pass above matches on its own, so their tags can overlap.
   const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
   return releaseMarkdownEscapes(nested, escapeTelegramHtml)
