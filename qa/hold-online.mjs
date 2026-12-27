@@ -101,6 +101,17 @@ async function floatTerminal(name, want) {
 const list = {
   // the project's diff tab in front at quit, as in the click rounds, then with a paired computer too
   async wakediff(tag, w) { await prepare(tag, w, false); const OFF = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }; await quietStart(tag, 'wsl-diff-in-front', OFF) },
+  // #86930: a restored file tab leaves the distro stopped and says so; it loads once the distro runs, and a click on it or on another file tab starts the distro
+  async wakefix(tag, w, pair = false) {
+    await prepare(tag, w, pair); const t = pair ? 'paired' : 'alone', OFF = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }
+    const seen = async () => { const m = await marks(); return { txt: m.txt, editor: m.editor, retry: await js(`return [...document.querySelectorAll('button')].filter(b=>b.getClientRects().length&&/^Retry$/.test(b.innerText.trim())).length`), runs: up() } }
+    const again = async (n, ms) => { if (n !== `${t}-start`) { await quit(); await q.killApp().catch(() => ''); await sleep(3000) } await quietStart(tag, n, OFF, ms); const x = await seen(); await q.shot(`${n}-shows`); verdict(`${n}: the tab says that the distro is not running, with Retry`, x.txt.some((y) => /is not running/.test(y)) && x.retry > 0, x); return x }
+    const loads = async (n, re, ms) => { const t0 = Date.now(); let x = null, at = null, ran = null; while (Date.now() - t0 < ms) { x = await seen(); if (ran === null && x.runs) ran = Date.now() - t0; if (x.editor.some((y) => re.test(y.replaceAll('\u00a0', ' ')))) { at = Date.now() - t0; break } await sleep(500) } await q.shot(n); return { shownAfterMs: at, runsAfterMs: ran, x } }
+    const files = () => js(`const s=g(),w=s.activeWorktreeId;return {all:(s.unifiedTabsByWorktree[w]||[]).filter(t=>t.contentType==='editor').map(t=>[t.id,t.label]),front:s.openFiles.find(f=>f.id===s.activeFileId)?.relativePath??null}`)
+    await again(`${t}-start`, 60000); const l = await files(); log('file tabs ' + J(l)); const front = l.all.find(([, n]) => n === l.front), other = l.all.find(([, n]) => n !== l.front), text = { 'a.txt': /base/, 'b.txt': /two/ }; if (!front || !other) throw new Error('SETUP: not two file tabs ' + J(l))
+    q.hold(D); const o = await loads(`${t}-started-outside`, text[front[1]], 90000); verdict(`${t}: started outside Orca, the tab loads without a click`, o.shownAfterMs !== null, o)
+    for (const [n, tab] of [['front', front], ['other', other]]) { await again(`${t}-start-${n}`, 25000); if (up()) { log('SETUP: the distro runs before the click'); continue } const at = await show(tab[0]), c = Array.isArray(at) ? await q.click(`return ${JSON.stringify(at)}`) : 'TAB NOT FOUND', r = await loads(`${t}-click-${n}`, text[tab[1]], 90000); verdict(`${t}: a click on the ${n === 'front' ? 'restored tab in front' : 'other file tab'} starts the distro and shows the file`, r.runsAfterMs !== null && r.shownAfterMs !== null, { c, tab: tab[1], ...r }) } },
+  async wakefixpaired(tag, w) { await list.wakefix(tag, w, true) },
   async wakepaired(tag, w) { await prepare(tag, w); const OFF = { ORCA_WSL_MOVE_AUTO: '0', ORCA_QA_WSL_BRIDGE_OFFLINE: 'off' }; await quietStart(tag, 'wsl-diff-in-front-paired', OFF) },
   // #86711: a floating folder inside the distro and nothing else of WSL in the profile
   async floatclean(tag) {
