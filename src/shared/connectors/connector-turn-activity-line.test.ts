@@ -78,6 +78,11 @@ describe('connectorTurnActivityLine', () => {
   it.each([
     ['view_file', { file_path: 'src/a.ts' }, 'Reading src/a.ts'],
     ['list_dir', { directory: 'src/connectors' }, 'Listing src/connectors'],
+    [
+      'list_dir',
+      { variant: 'ListDir', target_directory: 'src/connectors' },
+      'Listing src/connectors'
+    ],
     ['list_directory', { path: 'src/connectors' }, 'Listing src/connectors'],
     ['read_url_content', { url: 'https://example.com/docs' }, 'Reading https://example.com/docs'],
     ['write_to_file', { file_path: 'src/new.ts' }, 'Writing src/new.ts'],
@@ -90,8 +95,6 @@ describe('connectorTurnActivityLine', () => {
   })
 
   it.each([
-    // Grok's list_dir names its folder in a key the preview does not know.
-    ['list_dir', { variant: 'ListDir', target_directory: 'src/connectors' }, 'Using list_dir'],
     ['write_to_file', { content: 'private notes' }, 'Using write_to_file'],
     ['edit_file', [{ content: 'private notes' }], 'Using edit_file'],
     ['Read', { file_path: '[id].tsx' }, 'Reading [id].tsx']

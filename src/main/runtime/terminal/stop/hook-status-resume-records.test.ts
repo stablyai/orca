@@ -111,7 +111,7 @@ function reattachedDuringCheck(handoverPgid?: number) {
   })
   const command = commandFor(
     { state: 'working', providerSession: { key: 'session_id', id: 'session-a' } },
-    runtime.getLaunchStatementForPaneKey
+    runtime.parts.launches.getLaunchStatementForPaneKey
   )
   return { command, retired }
 }
