@@ -14,7 +14,8 @@ import {
 import { readProfileStateRevision } from './database/profile-state-revision'
 import {
   openWritableProfileStateDatabase,
-  openProfileStateDatabaseReadOnly
+  openProfileStateDatabaseReadOnly,
+  type OpenProfileStateDatabaseOptions
 } from './database/profile-state-database'
 import {
   writeProfileStateDomains,
@@ -324,14 +325,17 @@ export class ProfileStateSqliteAuthority implements ProfileStateAuthority {
       const stale = this.writableDatabase
       this.writableDatabase = undefined
       stale.db.close()
-      return write(this.openWritableDatabase())
+      // The replaced connection was already integrity-checked when this authority opened it.
+      return write(this.openWritableDatabase({ verifyIntegrity: false }))
     }
   }
 
-  private openWritableDatabase(): NonNullable<ProfileStateSqliteAuthority['writableDatabase']> {
+  private openWritableDatabase(
+    options?: OpenProfileStateDatabaseOptions
+  ): NonNullable<ProfileStateSqliteAuthority['writableDatabase']> {
     this.assertActive()
     if (!this.writableDatabase) {
-      const opened = openWritableProfileStateDatabase(this.databasePath, this.profileId)
+      const opened = openWritableProfileStateDatabase(this.databasePath, this.profileId, options)
       try {
         ensureProfileStateAuthorityMarker(this.databasePath)
         this.writableDatabase = opened
