@@ -37,8 +37,10 @@ export type JournalRequestStatus = {
   lastAssistantMessage?: string
   /** The newest answer is a bot's quiet marker. */
   quietAnswer?: true
-  /** The settled turn wrote no root assistant prose of its own. */
+  /** The newest turn, running or settled, wrote no root assistant prose of its own. */
   withoutAssistantMessage?: true
+  /** The row behind `lastAssistantMessage`; absent while the newest answer is a quiet marker. */
+  lastAssistantItemId?: string
   /** A bot's session: who sent its newest request, skipping Orca's own messages. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
 }
@@ -191,7 +193,6 @@ export function readJournalSqlRequestStatus(
   const assistantScope = assistantRow?.item.turnScope
   const withoutAssistantMessage =
     latestTurnOrdinal !== undefined &&
-    latestRequest?.turnState !== 'running' &&
     (assistantScope?.kind === 'turn'
       ? assistantScope.turnItemId !== latestTurnOrdinal.itemId
       : !assistantRow || assistantRow.position.ordinal < latestTurnOrdinal.ordinal)
@@ -219,7 +220,10 @@ export function readJournalSqlRequestStatus(
     latestRequest,
     ...(lastAssistantMessage ? { lastAssistantMessage } : {}),
     ...(resolved.quietAnswer ? { quietAnswer: true as const } : {}),
-    ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {})
+    ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
+    ...(assistantRow && !resolved.quietAnswer
+      ? { lastAssistantItemId: assistantRow.item.itemId }
+      : {})
   }
 }
 

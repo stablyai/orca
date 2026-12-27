@@ -139,6 +139,7 @@ export function readJournalSqlStatusState(
       : {}),
     ...(requests.quietAnswer ? { quietAnswer: true as const } : {}),
     ...(requests.withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
+    ...(requests.lastAssistantItemId ? { lastAssistantItemId: requests.lastAssistantItemId } : {}),
     owesWork: status !== 'idle' && owesWork,
     pendingPromptIds: status === 'attention' ? actionable.map((item) => item.itemId) : [],
     summary: {

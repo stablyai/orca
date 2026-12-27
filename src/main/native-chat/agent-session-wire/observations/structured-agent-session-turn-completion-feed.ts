@@ -62,8 +62,8 @@ type SessionBaseline = CompletionFeedCursor & {
   held: (RequestMark & { heard: Set<string> }) | null
   // Usage-limit cut held for an automatic switch; kept until the next turn starts so accepting the continuation does not expose the old failed turn.
   switchHeld?: (RequestMark & { cut: HostUsageLimitCut }) | null
-  /** A reply whose turn end was withheld, so no alert has carried it yet. */
-  unheardReply: boolean
+  /** The reply the last alert carried; a different one is still news, even from an earlier turn. */
+  announcedReplyId: string | null
   prompts: ReadonlySet<string>
   asksOnlyQuestions: boolean
   latestState: StructuredAgentSessionStatusState
@@ -72,6 +72,13 @@ type SessionBaseline = CompletionFeedCursor & {
 
 function settledMark(request: StructuredAgentSessionLatestRequest | null): RequestMark | null {
   return request && request.turnState !== 'running' ? { kind: request.kind, id: request.id } : null
+}
+
+/** Work found already done is never announced; a running turn's own reply still will be. */
+function baselineReplyId(state: StructuredAgentSessionStatusState): string | null {
+  return state.latestRequest?.turnState === 'running' && !state.withoutAssistantMessage
+    ? null
+    : (state.lastAssistantItemId ?? null)
 }
 
 export class StructuredAgentSessionTurnCompletionFeed {
@@ -187,7 +194,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
         ...cursor,
         settled: settledMark(request),
         held: null,
-        unheardReply: false,
+        announcedReplyId: baselineReplyId(state),
         prompts,
         asksOnlyQuestions,
         latestState: state,
@@ -220,7 +227,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.sequence = cursor.sequence
       baseline.settled = settledMark(request)
       baseline.held = null
-      baseline.unheardReply = false
+      baseline.announcedReplyId = baselineReplyId(state)
       baseline.prompts = prompts
       baseline.asksOnlyQuestions = asksOnlyQuestions
       baseline.latestState = state
@@ -276,15 +283,11 @@ export class StructuredAgentSessionTurnCompletionFeed {
       baseline.promptHolds.clearOwed()
       return null
     }
-    const unannounced = request !== null && !sameMark(baseline.settled, request)
-    if (unannounced && !state.withoutAssistantMessage && !state.quietAnswer) {
-      baseline.unheardReply = true
-    }
     if (state.owesWork) {
       baseline.promptHolds.clearOwed()
       return null
     }
-    if (!unannounced) {
+    if (!request || sameMark(baseline.settled, request)) {
       return null
     }
     const switchCut =
@@ -328,7 +331,9 @@ export class StructuredAgentSessionTurnCompletionFeed {
       request.outcome,
       baseline
     )
-    baseline.unheardReply = false
+    if (!state.quiet) {
+      baseline.announcedReplyId = state.lastAssistantItemId ?? null
+    }
     return {
       completion,
       ...(baseline.held && sameMark(baseline.held, request) ? { heard: baseline.held.heard } : {})
@@ -356,7 +361,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
           }
         : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
-      ...(state.withoutAssistantMessage && !baseline.unheardReply
+      ...(state.withoutAssistantMessage &&
+      (!state.lastAssistantItemId || state.lastAssistantItemId === baseline.announcedReplyId)
         ? { withoutAssistantMessage: true as const }
         : {}),
       ...(state.quiet ? { quiet: true as const } : {})

@@ -24,6 +24,12 @@ const turn = (id: string, userItemId: string): AgentJournalItemBody => ({
   outcome: 'success',
   completedAt: 1
 })
+const runningTurn = (id: string, userItemId: string): AgentJournalItemBody => ({
+  kind: 'turn',
+  turnId: id,
+  userItemId,
+  state: 'running'
+})
 const message = (role: 'user' | 'assistant', text: string): AgentJournalItemBody => ({
   kind: 'message',
   role,
@@ -155,6 +161,32 @@ it('alerts once with a reply whose own turn end was held', () => {
     expect(edges).toHaveLength(0)
 
     setChildWork(undefined)
+    expect(alertText()).toBe('CI green, merged')
+    expect(edges).toHaveLength(1)
+
+    write('turn-4', turn('agent:4', 'turn-4'))
+    write('tool-4', toolCall('call-4'), 'turn-4')
+    expect(alertText()).toBeUndefined()
+    expect(edges).toHaveLength(2)
+    close()
+  } finally {
+    db.close()
+  }
+})
+
+it('alerts with a reply whose turn end was never observed before the next turn ran', () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, edges, alertText, close } = openAlertedChat(db)
+
+    write('turn-2', turn('agent:2', 'turn-2'))
+    write('reply-2', message('assistant', 'CI green, merged'), 'turn-2')
+    write('turn-3', runningTurn('agent:3', 'turn-3'))
+    alertText()
+    expect(edges).toHaveLength(0)
+
+    write('turn-3', turn('agent:3', 'turn-3'))
+    write('tool-3', toolCall('call-3'), 'turn-3')
     expect(alertText()).toBe('CI green, merged')
     expect(edges).toHaveLength(1)
 
