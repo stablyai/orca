@@ -112,3 +112,19 @@ it.each([
     }
   }
 )
+
+it('finds only the exact name for an acronym-prefixed identifier the index has', async () => {
+  const index = await openIndexOf([
+    [['user', 'Restart MCPServer']],
+    [['user', 'mcp server mcp server']],
+    [['user', 'The server is down']]
+  ])
+  try {
+    const ids = (query: string): string[] =>
+      index.engine.search({ query, scope: 'all' }).hits.map((hit) => hit.sessionId)
+    expect(ids('MCPServer')).toEqual(['1'])
+    expect(ids('server').toSorted()).toEqual(['1', '2', '3'])
+  } finally {
+    await index.close()
+  }
+})
