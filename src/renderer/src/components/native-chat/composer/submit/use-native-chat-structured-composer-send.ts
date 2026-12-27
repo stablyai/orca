@@ -14,7 +14,8 @@ import type { NativeChatPickerState } from '../pickers/use-native-chat-picker-st
 import {
   hasNativeChatStagedFiles,
   hasRestoredNativeChatDraftPaths,
-  captureNativeChatStagedInput
+  captureNativeChatStagedInput,
+  forgetRemovedNativeChatStagedFiles
 } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { mayHoldAgentReferences } from '../../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
 import {
@@ -47,6 +48,7 @@ import {
   finishNativeChatComposerSubmission,
   readNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
 import { nativeChatComposerDraftLeftAfterSend } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import {
   admitNativeChatPastedText,
@@ -182,7 +184,7 @@ export function useNativeChatStructuredComposerSend({
       )
       const stagedInput =
         !hostCommand &&
-        !structuredTransport.attachmentStagingScope &&
+        (!structuredTransport.attachmentStagingScope || structuredTransport.sessionPending) &&
         (hasNativeChatStagedFiles(draftScopeKey) ||
           (structuredTransport.runtimeEnvironmentId !== null &&
             hasRestoredNativeChatDraftPaths(draftScopeKey)))
@@ -273,6 +275,7 @@ export function useNativeChatStructuredComposerSend({
             revealsTranscript && (!hostCommand || isCurrent()) ? revealAdmitted : undefined
           )
           handoff.accept()
+          forgetRemovedNativeChatStagedFiles(currentDraftScope(draftScopeKey))
           return true
         })
         .catch((error) => {

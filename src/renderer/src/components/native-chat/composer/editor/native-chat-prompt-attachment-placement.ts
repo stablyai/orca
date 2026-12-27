@@ -14,7 +14,8 @@ export function insertNativeChatPromptAttachments(
   point: AttachmentPoint,
   paths: readonly string[],
   placements: readonly AttachmentInsertion[],
-  inlinePosition: (position: number) => number
+  inlinePosition: (position: number) => number,
+  staged = false
 ): boolean {
   if (!placements.every((p) => p.active())) {
     return false
@@ -31,7 +32,10 @@ export function insertNativeChatPromptAttachments(
       runs.push(run)
     }
     run.last = at
-    run.nodes.push(editor.schema.nodeFromJSON(fileReferenceContent(path)), editor.schema.text(' '))
+    run.nodes.push(
+      editor.schema.nodeFromJSON(fileReferenceContent(path, staged)),
+      editor.schema.text(' ')
+    )
   }
   // Insert right to left so every point still addresses the original document.
   runs.reverse()

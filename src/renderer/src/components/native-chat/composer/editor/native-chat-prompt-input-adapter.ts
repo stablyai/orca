@@ -111,8 +111,8 @@ export function createNativeChatPromptInput({
         editor.view.dispatch(closeHistory(tr.setMeta(attachmentOrder, [point])).setTime(0))
         return true
       },
-      insert: (paths, placements = [insertion]) =>
-        insertNativeChatPromptAttachments(editor, point, paths, placements, inlinePosition)
+      insert: (paths, placements = [insertion], staged) =>
+        insertNativeChatPromptAttachments(editor, point, paths, placements, inlinePosition, staged)
     }
     return insertion
   }
@@ -294,10 +294,10 @@ export function createNativeChatPromptInput({
       )
       editor.view.dispatch(closeHistory(editor.state.tr))
     }),
-    insertFileReferences: whenLive((paths) => {
+    insertFileReferences: whenLive((paths, staged) => {
       editor.commands.insertContentAt(
         editor.state.selection.from,
-        paths.flatMap((path) => [fileReferenceContent(path), { type: 'text', text: ' ' }])
+        paths.flatMap((path) => [fileReferenceContent(path, staged), { type: 'text', text: ' ' }])
       )
     })
   }
