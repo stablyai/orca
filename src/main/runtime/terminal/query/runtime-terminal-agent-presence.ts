@@ -38,6 +38,7 @@ type RuntimeTerminalAgentPresenceDependencies = {
   getTabTitle(tabId: string): string | null
   getForegroundProcess(ptyId: string): Promise<string | null> | null
   confirmForegroundProcess(ptyId: string): Promise<string | null> | null
+  shellProvenInFront(ptyId: string): Promise<boolean>
   /** The stale-working timer's display-only clear of the PTY's own title, if one stands. */
   getTitleDisplayClear(ptyId: string): TitleDisplayClear | null
 }
@@ -99,7 +100,11 @@ export class RuntimeTerminalAgentPresence {
       }
       const markerTitle = paneTitle ?? tabTitle
       const waitText = readTerminalWaitText(leaf)
-      if (!isOpenCodeNativeTitle(markerTitle) && isKnownReadyPromptPreview(waitText)) {
+      if (
+        !isOpenCodeNativeTitle(markerTitle) &&
+        isKnownReadyPromptPreview(waitText) &&
+        !(leaf.ptyId && (await this.shellProvenInFront(leaf.ptyId, options)))
+      ) {
         return true
       }
       if (leaf.lastAgentStatus !== null && paneTitle === null && tabTitle === null) {
@@ -164,7 +169,12 @@ export class RuntimeTerminalAgentPresence {
       return true
     }
     const waitText = readTerminalWaitText(pty)
-    if (!isOpenCodeNativeTitle(markerTitle) && isKnownReadyPromptPreview(waitText)) {
+    // Why: a ready header an exited agent left in the tail must not outrank a shell the host proves in front.
+    if (
+      !isOpenCodeNativeTitle(markerTitle) &&
+      isKnownReadyPromptPreview(waitText) &&
+      !(await this.shellProvenInFront(pty.ptyId, options))
+    ) {
       return true
     }
     if (
@@ -203,6 +213,21 @@ export class RuntimeTerminalAgentPresence {
       return options.foregroundProcess
     }
     return await this.deps.getForegroundProcess(ptyId)
+  }
+
+  private async shellProvenInFront(
+    ptyId: string,
+    options: RuntimeTerminalAgentPresenceOptions
+  ): Promise<boolean> {
+    const foreground = await this.readForegroundProcess(ptyId, options)
+    if (!foreground || !isShellProcess(foreground)) {
+      return false
+    }
+    if (options.foregroundProcess !== undefined) {
+      return true
+    }
+    // Why: the cached read lags a fresh launch, so only the host's own read of the foreground counts.
+    return await this.deps.shellProvenInFront(ptyId)
   }
 
   private async isRecognizedForegroundAgentProcess(

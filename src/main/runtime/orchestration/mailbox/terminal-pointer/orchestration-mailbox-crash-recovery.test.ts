@@ -1,6 +1,6 @@
 import { settledWriteStub } from '../../../../providers/testing/settled-pty-write-stub'
 import { hasAutomaticInstallBlockingWork } from '../../../../updater/lifecycle/automatic-install-blocking-work'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -13,10 +13,15 @@ import {
   PANE_KEY,
   pointerCount,
   registerSecondPane,
+  SECOND_LEAF_ID,
+  SECOND_PTY_ID,
+  SECOND_TAB_ID,
   SECOND_TERMINAL_HANDLE,
   temporaryDirectories,
-  TERMINAL_HANDLE
+  TERMINAL_HANDLE,
+  WORKTREE_ID
 } from './orchestration-mailbox-notification-test-harness'
+import { registerBoundPty } from '../../../terminal/layout/bind-first-pane.test-fixture'
 import { checkBoundMailbox } from './orchestration-mailbox-check.test-fixture'
 
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -118,5 +123,54 @@ describe('orchestration mailbox crash recovery', () => {
     expect(restarted.write.mock.calls.filter(([, payload]) => payload === '\r')).toHaveLength(0)
     expect(checked.messages).toEqual([expect.objectContaining({ id: message.id })])
     restartedDb.close()
+  })
+
+  /** A bare shell whose tail still holds the real screen its exited agent left behind. */
+  async function bareShellAfter(capture: string) {
+    const db = new OrchestrationDb(':memory:')
+    const harness = await createRuntime(db, {
+      headless: true,
+      foregroundProcess: 'bash',
+      foregroundObservation: { foregroundKind: 'shell', processName: 'bash' }
+    })
+    registerBoundPty(harness.runtime, SECOND_PTY_ID, WORKTREE_ID, null, {
+      tabId: SECOND_TAB_ID,
+      leafId: SECOND_LEAF_ID,
+      incarnationId: 'second-pane-incarnation'
+    })
+    harness.runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
+    const screen = readFileSync(join(__dirname, '../../../__fixtures__', `${capture}.txt`), 'utf8')
+    harness.runtime.parts.ingestion.onPtyData(SECOND_PTY_ID, `${screen}\r\nbash-prompt$ `, 1)
+    return { db, ...harness }
+  }
+
+  it('refuses to inject a brief into the bare shell an exited Codex left its screen in', async () => {
+    const { db, runtime, write } = await bareShellAfter('codex-0-150-1-turn')
+    const run = createBoundRun(db, 'dispatch to a pane whose agent quit')
+    const task = db.tasks.createTask({ spec: 'work', runId: run.id })
+    const response = await new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+      id: 'req-dispatch-bare-shell',
+      authToken: 'test-auth-token',
+      method: 'orchestration.dispatch',
+      orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION,
+      orchestrationCompatibilityEvidence: {
+        terminalHandle: TERMINAL_HANDLE,
+        paneKey: PANE_KEY,
+        launchToken: LAUNCH_TOKEN
+      },
+      params: { task: task.id, to: SECOND_TERMINAL_HANDLE, from: TERMINAL_HANDLE, inject: true }
+    })
+    expect(response).toMatchObject({ ok: false, error: { code: 'inject_rejected' } })
+    expect(write).not.toHaveBeenCalled()
+    db.close()
+  })
+
+  it('reports no permission wait on a bare shell whose trust dialog was quit', async () => {
+    const { db, runtime } = await bareShellAfter('antigravity-dialog-trust-workspace')
+    expect(await runtime.getTerminalAgentStatus(SECOND_TERMINAL_HANDLE)).toMatchObject({
+      isRunningAgent: false,
+      status: null
+    })
+    db.close()
   })
 })
