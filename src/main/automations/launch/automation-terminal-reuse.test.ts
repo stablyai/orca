@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Repo } from '#shared/repository/repo-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
 import { createAutomationLaunchGate } from './automation-launch-gate'
@@ -104,13 +104,17 @@ function makeHarness(options: {
     getTerminalPtyIdForHandle: () => (live ? 'pty-1' : null),
     getPtyLivenessVerdict: () => ({ status: live ? 'live' : 'exited' }),
     getTerminalWorktreeIdForHandle: () => 'r1::wt1',
-    getPtyExecutionHostMetadata: () => ({ executionHostId: 'local' }),
     readLaunchedAgentForeground: vi.fn(async () => options.foreground ?? 'agent'),
     readCommandMarkForeground: vi.fn(async () => options.exactForeground ?? 'agent'),
     launchedAgentHostProvesAgent: () => options.provesAgent ?? true,
-    waitForTerminal,
-    launchAgentTerminal,
-    deliverStartupFollowup: vi.fn(async () => true),
+    parts: {
+      input: { waitForTerminal },
+      launches: {
+        launchAgentTerminal,
+        getPtyExecutionHostMetadata: () => ({ executionHostId: 'local' })
+      },
+      startupPrompts: { deliverStartupFollowup: vi.fn(async () => true) }
+    },
     requireStore: () => ({ getSettings: () => ({ activeCodexManagedAccountId: 'account-b' }) })
   }
 

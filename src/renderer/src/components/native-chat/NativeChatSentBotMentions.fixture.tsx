@@ -85,7 +85,6 @@ function SampleConversation({
               content={replyContent}
               run={undefined}
               rowRef={replyRef}
-              scrollToTop={() => undefined}
             />
             <NativeChatBotItemNoteRow
               note={{

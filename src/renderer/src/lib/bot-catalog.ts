@@ -11,7 +11,8 @@ import {
   type BotTakeOverParams,
   type BotUpdateParams
 } from '../../../shared/rpc-contract/bots-params'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -55,6 +56,7 @@ import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { NativeChatVisualOwnerContext } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { isBotHome, isHome, type BotHomeOwner } from '../../../shared/bots/workspaces/bot-homes'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export {
   openBotChat,
@@ -84,7 +86,6 @@ export { subscribe as subscribeToBotCatalog }
 
 const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
 
-const subscribeToNothing = (): (() => void) => () => {}
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
 /** Roster readers follow the bots in order and observe host availability and activity separately. */
@@ -284,7 +285,12 @@ export async function createBot(
   params: BotCreateParams,
   options?: BotRpcOptions
 ): Promise<Bot> {
-  const { bot } = await callRuntimeRpc(botHostTarget(hostId), 'bots.create', params, options)
+  const { bot } = await callRememberedRuntimeWrite<{ bot: Bot }>(
+    botHostTarget(hostId),
+    'bots.create',
+    params,
+    options
+  )
   // Why: "this computer" in Orca Web is its one server, and that server lists the bot.
   const serverId =
     hostId === LOCAL_EXECUTION_HOST_ID

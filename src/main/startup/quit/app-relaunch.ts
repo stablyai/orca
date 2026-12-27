@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { runWithLaunchPath } from '../shell-environment/hydrate-shell-path'
+import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
 import { getWindowsAdministratorRelaunchOptions } from '../../windows/windows-administrator-restart'
 import { relaunchWithoutNoNewPrivs } from './relaunch-without-no-new-privs'
 import { BACKGROUND_OPEN_ARG } from '../../../shared/app-lifecycle/launch/background-open-argv'
@@ -42,6 +42,7 @@ export type AppRelaunchReason =
   | 'renderer-request'
   | 'windows-administrator'
   | 'wsl-drive-conversion'
+  | 'distro-worktree-move'
 
 export function relaunchApp(
   reason: AppRelaunchReason,
@@ -67,15 +68,17 @@ export function relaunchApp(
   }
 }
 
-/** For restarts that quit either way: a failure is already recorded, so the caller quits without relaunching. */
+/** For restarts that quit either way; false when no relaunch is registered, which is already recorded. */
 export function relaunchAppIfPossible(
   reason: AppRelaunchReason,
   data?: CrashReportBreadcrumbData
-): void {
+): boolean {
   try {
     relaunchApp(reason, data)
+    return true
   } catch {
     // relaunchApp recorded app_relaunch_failed.
+    return false
   }
 }
 

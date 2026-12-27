@@ -34,8 +34,6 @@ export function armRuntimeCodexAccountRestart(
   }
 }
 
-/** Windows keeps the old account: moving its shared history needs the writer-lock proof. */
-export const canMoveReplacementCodexAccount = (): boolean => process.platform !== 'win32'
 export const takeRuntimeCodexAccountRestart = (paneKey: string | undefined) => {
   const key = paneKey && (parsePaneKey(paneKey)?.leafId ?? paneKey)
   const entry = key ? pendingRuntimeCodexAccountRestarts.get(key) : undefined
@@ -73,6 +71,7 @@ export async function prepareWindowsCodexAccountRestart(args: {
   launchEnv?: NodeJS.ProcessEnv
   shareHistoryAcrossAccounts: boolean
   prepareCodexResumeHome: (args: PrepareCodexResumeHomeArgs) => PreparedCodexResumeHome | null
+  pinDestination?: boolean
   beforeStop?: () => void
   stop: () => Promise<void>
   hasStopResult: () => boolean
@@ -84,7 +83,9 @@ export async function prepareWindowsCodexAccountRestart(args: {
   }
   const providerSession = normalizeAgentProviderSession(args.resumeProviderSession)
   const owner =
-    process.platform === 'win32' && args.shareHistoryAcrossAccounts && providerSession
+    (process.platform === 'win32' || args.pinDestination) &&
+    args.shareHistoryAcrossAccounts &&
+    providerSession
       ? await readCodexRestartOwner(args.replacesPtyId)
       : null
   if (!owner || owner.wsl || !providerSession) {
@@ -112,9 +113,13 @@ export async function prepareWindowsCodexAccountRestart(args: {
       useSelectedAccount,
       ...(accountRestart && { accountRestart })
     })
+  if (args.pinDestination) {
+    args.beforeStop?.()
+  }
   const prepared = prepareHome(true, {
     ptyId: args.replacesPtyId,
     homeRoute: owner.record?.homeRoute,
+    pinDestination: args.pinDestination,
     allowIdlePreStopCheck: windowsFallbackLockProvenPtyIds.has(args.replacesPtyId),
     stop: async () => {
       if (!owner.isCurrent()) {
@@ -170,6 +175,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
   launchEnv?: NodeJS.ProcessEnv
   worker?: { dispatched: boolean; acquire: () => boolean; stopped: () => void }
   manual?: { stopBegan: boolean }
+  pinDestination?: boolean
   claimReplacement?: () => boolean
   checkBeforeStop: () => Refusal | null
 }) {
@@ -183,7 +189,9 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     releaseCodexRestart?.()
     releasePaneCreate?.()
   }
-  const fail = (refusal: Refusal | 'busy' | 'stop_failed' | 'create_failed') => ({
+  const fail = (
+    refusal: Refusal | 'busy' | 'stop_failed' | 'create_failed' | 'account_preparation_failed'
+  ) => ({
     ok: false as const,
     refusal,
     stopped,
@@ -251,6 +259,7 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
       resumeProviderSession: providerSession,
       command: args.command,
       launchEnv: args.launchEnv,
+      pinDestination: args.pinDestination,
       beforeStop: () => {
         const refusal = checkBeforeStop()
         if (refusal) {
@@ -268,8 +277,9 @@ export async function stopAgentPaneWithOptionalCodexAccountPrep<Refusal extends 
     releaseCodexRestart = prepared.release
     return stopped ? okResult(prepared.keptOldAccount) : fail(preStopRefusal ?? 'stop_failed')
   } catch {
+    const refusal = args.pinDestination ? 'account_preparation_failed' : 'busy'
     return fail(
-      stopped ? 'create_failed' : (preStopRefusal ?? (stopAttempted ? 'stop_failed' : 'busy'))
+      stopped ? 'create_failed' : (preStopRefusal ?? (stopAttempted ? 'stop_failed' : refusal))
     )
   }
 }

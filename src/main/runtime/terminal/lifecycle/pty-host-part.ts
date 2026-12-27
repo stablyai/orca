@@ -63,8 +63,8 @@ export class PtyHostPart implements PtyHost {
     getLeavesForPty: (ptyId) => this.deps.records.getLeavesForPty(ptyId),
     watchLaunchComposer: (ptyId, agent) =>
       this.deps.startupPrompts().watchLaunchComposer(ptyId, agent),
-    readLaunchedAgentForeground: (ptyId, agent) =>
-      this.deps.agents().readLaunchedAgentForeground(ptyId, agent),
+    readLaunchedAgentForeground: (ptyId, agent, exact) =>
+      this.deps.agents().readLaunchedAgentForeground(ptyId, agent, exact),
     retireLaunchlessAgent: (paneKey) =>
       this.deps.orchestration.retireHookAuthority(paneKey, { launchRetired: true })
   })
@@ -165,7 +165,7 @@ export class PtyHostPart implements PtyHost {
     // Project-group folder workspaces are not in the worktree map; they resolve on their own.
     const workspaces = [
       ...(await catalog.getResolvedWorktreeMap()).values(),
-      ...(host.store?.getFolderWorkspaces?.() ?? []).map((folder) =>
+      ...(host.store?.getFolderWorkspaces() ?? []).map((folder) =>
         catalog.folderWorkspaceToResolvedWorktree(folder)
       )
     ]

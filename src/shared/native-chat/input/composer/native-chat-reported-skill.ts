@@ -41,7 +41,10 @@ type ReportedSkillCopy = Pick<
 >
 
 /** A provider display name, bounded for the row; the token keeps inserting the technical name. */
-function displayNameCopy(displayName: string | undefined, name: string): { displayName?: string } {
+export function displayNameCopy(
+  displayName: string | undefined,
+  name: string
+): { displayName?: string } {
   const display = displayName
     ? boundPickerText(toSafeDisplayLine(displayName), PICKER_DISPLAY_NAME_MAX_CHARS)
     : undefined

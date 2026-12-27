@@ -1,8 +1,8 @@
 // A stand-in Relay cell that speaks the cell's protocol: a client's relay-auth and hello, the host's
 // data socket for each admitted connection, then the same splicing and limits as the real cell.
 import { WebSocketServer, type WebSocket } from 'ws'
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../shared/remote-runtime/relay/mobile-relay-close-codes'
-import type { RelayPhoneHello } from '../../../../shared/remote-runtime/relay/mobile-relay-phone-protocol'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
+import type { RelayPhoneHello } from '#shared/remote-runtime/relay/mobile-relay-phone-protocol'
 import { createCellSplicer, type RelayCellStandIn } from './relay-cell-stand-in'
 
 const HOST_ATTACH_WAIT_MS = 5_000

@@ -14,6 +14,7 @@ import { attachBrowserClientPageToViewport } from '../../host-guest/client-pages
 import { useBrowserClientHostedPopupNotices } from '../../navigate/browser-client-hosted-popup-notices'
 import { useBrowserClientHostedPermissionNotices } from '../../navigate/browser-client-hosted-permission-notices'
 import { useClientHostedBrowserIntroTour } from './use-client-hosted-browser-intro-tour'
+import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import { ClientHostedBrowserPageStandIn } from './client-hosted-browser-page-stand-in'
 import { useClientHostedPageAttachment } from './use-client-hosted-page-attachment'
 import { watchBrowserClientPageGuestLoss } from '../../host-guest/recovery/browser-client-page-guest-loss'
@@ -310,6 +311,14 @@ export function ClientHostedBrowserPagePane(props: Props) {
     recoverLostGuest
   ])
 
+  const retryLostPage = async (): Promise<void> => {
+    await ensureBrowserClientHostOnRuntimeContact(useAppStore.getState(), runtimeEnvironmentId)
+    // Hosting again can already have brought the page back.
+    if (!webviewRef.current) {
+      reload.reloadWebviewOrRecoverGuest(false)
+    }
+  }
+
   return (
     <div
       ref={setPaneRoot}
@@ -380,6 +389,7 @@ export function ClientHostedBrowserPagePane(props: Props) {
               browserPageId={browserTab.id}
               reopenUrl={browserTab.url}
               placementHostClientId={browserHostClientId}
+              onRetry={retryLostPage}
               onOpenUrl={navigateToUrl}
             />
           </ClientHostedBrowserPageOverlays>

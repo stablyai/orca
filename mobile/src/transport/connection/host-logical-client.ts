@@ -20,6 +20,7 @@ import { createUndialableDirectClient, skipsDirectEndpoint } from './undialable-
 import { readvertiseOnPageChange } from './mobile-runtime-capability-negotiation'
 import { watchHostDeviceKeyMigration } from '../../pairing/mobile-host-device-key-migration'
 import { prepareMobileDeviceKeyAuthSession } from '../encryption/mobile-device-key-auth-session'
+import { keepPassShown, showPassOf } from '../../account/computers/phone-pass'
 
 export function openHostLogicalClient(
   host: HostProfile,
@@ -35,6 +36,7 @@ export function openHostLogicalClient(
           onLog,
           hostId: host.id,
           previouslyConnected: options?.previouslyConnected,
+          showPass: showPassOf(host),
           prepareDeviceKeyAuth:
             Platform.OS === 'web'
               ? undefined
@@ -74,6 +76,7 @@ export function openHostLogicalClient(
   // phone again; drafts stay until the host is removed.
   const stopPageCapabilities = readvertiseOnPageChange(host.id, logical)
   const stopDeviceKeyMigration = watchHostDeviceKeyMigration(host.id, logical)
+  const stopPass = keepPassShown(host, logical)
   const stopRevocationWipe = watchHostRevocation(logical, (revoked) => {
     const store = processDeviceStore()
     store.fenceHostCache(host.id, revoked)
@@ -87,6 +90,7 @@ export function openHostLogicalClient(
   const closeLogical = logical.close
   logical.close = () => {
     stopRevocationWipe()
+    stopPass()
     stopDeviceKeyMigration()
     stopPageCapabilities()
     appStateSubscription.remove()
