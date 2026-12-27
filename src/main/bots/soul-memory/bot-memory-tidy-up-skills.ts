@@ -17,7 +17,7 @@ export function ownSkillsText(skills: readonly BotOwnSkillText[]): string {
       const about = sliceAtCodeUnitLimit(description, Math.floor(room / 2))
       // A mark on every line, so text posing as Orca's label or a chat still reads as the skill's.
       const text = `## ${sliceAtCodeUnitLimit(name, 100)}\n${about}\n${body.replace(/^/gm, '| ')}\n\n`
-      const cut = CUT.length < room ? CUT : ''
+      const cut = CUT.length < room ? CUT : '\n\n'
       const shown =
         text.length <= room ? text : `${sliceAtCodeUnitLimit(text, room - cut.length)}${cut}`
       left -= shown.length

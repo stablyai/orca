@@ -163,6 +163,6 @@ describe("Tidy-up's own skills", () => {
     expect(text.split('(The rest of this skill is not shown.)')).toHaveLength(3)
     const crowd = ownSkillsText(Array.from({ length: 1_000 }, (_, at) => long(`s-${at}-end`)))
     expect(crowd.length).toBeLessThanOrEqual(40_000)
-    expect(crowd).toContain('## s-999-end\n')
+    expect(crowd).toContain('\n\n## s-999-end\n')
   })
 })
