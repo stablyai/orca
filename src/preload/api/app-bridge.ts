@@ -29,7 +29,7 @@ import {
 } from '../renderer/renderer-runtime'
 import type { PreloadApi } from '../api-types'
 
-import type { JavaEvent, JavaRequest, JavaResult } from '../../shared/java-lsp'
+import type { JavaEvent, JavaRequest, JavaResult } from '#shared/java-lsp'
 export const appApi = {
   java: (request: JavaRequest): Promise<JavaResult> => ipcRenderer.invoke('app:java', request),
   onJava: (listener: (e: JavaEvent) => void) =>

@@ -29,11 +29,53 @@ function monitor() {
   }
 }
 const round = (n: number) => Math.round(n * 100) / 100
+const source = 'src/main/java/demo/Example.java'
+const request = (root: string, type = 'String', prefix = 'toU') => {
+  const line = `  void check(${type} value) { value.${prefix}`
+  return {
+    method: 'completion' as const,
+    buffer: 'fixture',
+    file: join(root, source),
+    text: `package demo;\nclass Example {\n${line}\n  }\n}`,
+    version: 1,
+    position: { line: 2, character: line.length }
+  }
+}
+
+function createWorktrees(dir: string, main: string) {
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-C', main, '-c', 'core.hooksPath=disabled-hooks', ...args], {
+      stdio: 'pipe'
+    })
+  mkdirSync(join(main, 'src/main/java/demo'), { recursive: true })
+  git('init', '-q')
+  writeFileSync(
+    join(main, 'pom.xml'),
+    '<project><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>fixture</artifactId><version>1</version><properties><maven.compiler.release>25</maven.compiler.release></properties></project>'
+  )
+  writeFileSync(join(main, source), request(main).text)
+  git('add', 'pom.xml', source)
+  git(
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.invalid',
+    'commit',
+    '--no-gpg-sign',
+    '-qm',
+    'fixture'
+  )
+  const trees = Array.from({ length: 10 }, (_, i) => join(i === 9 ? main : dir, `linked-${i}`))
+  for (const tree of trees) {
+    git('worktree', 'add', '-q', '--detach', tree, 'HEAD')
+  }
+  return trees
+}
+
 async function measure() {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'orca-java-benchmark-')))
   const main = join(dir, 'Java fixture Ω')
   const observer = monitor()
-  const source = 'src/main/java/demo/Example.java'
   const idleMs = 12000
   let receivedDiagnostics = false
   let cached = false
@@ -58,21 +100,6 @@ async function measure() {
     },
     idleMs
   )
-  const git = (...args: string[]) =>
-    execFileSync('git', ['-C', main, '-c', 'core.hooksPath=disabled-hooks', ...args], {
-      stdio: 'pipe'
-    })
-  const request = (root: string, type = 'String', prefix = 'toU') => {
-    const line = `  void check(${type} value) { value.${prefix}`
-    return {
-      method: 'completion' as const,
-      buffer: 'fixture',
-      file: join(root, source),
-      text: `package demo;\nclass Example {\n${line}\n  }\n}`,
-      version: 1,
-      position: { line: 2, character: line.length }
-    }
-  }
   let peak = 0
   let maxProcesses = 0
   let samples = 0
@@ -98,28 +125,7 @@ async function measure() {
       })
   }, 250)
   try {
-    mkdirSync(join(main, 'src/main/java/demo'), { recursive: true })
-    git('init', '-q')
-    writeFileSync(
-      join(main, 'pom.xml'),
-      '<project><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>fixture</artifactId><version>1</version><properties><maven.compiler.release>25</maven.compiler.release></properties></project>'
-    )
-    writeFileSync(join(main, source), request(main).text)
-    git('add', 'pom.xml', source)
-    git(
-      '-c',
-      'user.name=Test',
-      '-c',
-      'user.email=test@example.invalid',
-      'commit',
-      '--no-gpg-sign',
-      '-qm',
-      'fixture'
-    )
-    const trees = Array.from({ length: 10 }, (_, i) => join(i === 9 ? main : dir, `linked-${i}`))
-    for (const tree of trees) {
-      git('worktree', 'add', '-q', '--detach', tree, 'HEAD')
-    }
+    const trees = createWorktrees(dir, main)
     assert.deepEqual(await owner.run(request(main)), {})
     assert.equal((await sample()).length, 0)
     await owner.select(main)

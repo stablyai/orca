@@ -4,7 +4,7 @@ import { Button } from '../../ui/button'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { translate } from '@/i18n/i18n'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 export function getJavaSearchEntry(t: Translate = translate) {
@@ -14,10 +14,8 @@ export function getJavaSearchEntry(t: Translate = translate) {
       'settings.java.trust',
       'Enable completion, diagnostics and quick fixes for one trusted local project. Gradle and Maven imports can execute project code. Requires jdtls.'
     ),
-    keywords: translateSearchKeyword(
-      'settings.java.keyword',
-      'autocomplete',
-      { aliases: ['java', 'jdtls', 'lsp', 'jdk'] },
+    keywords: searchKeywords(
+      [['settings.java.keyword', 'autocomplete', { aliases: ['java', 'jdtls', 'lsp', 'jdk'] }]],
       t
     )
   }

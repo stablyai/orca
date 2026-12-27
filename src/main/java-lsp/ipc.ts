@@ -1,14 +1,15 @@
 import { app, dialog, ipcMain, webContents, type WebContents } from 'electron'
 import { realpath } from 'node:fs/promises'
 import { resolve, join } from 'node:path'
-import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
-import type { JavaRequest, JavaResult } from '../../shared/java-lsp'
+import type { JavaRequest, JavaResult } from '#shared/java-lsp'
 import { translateMain } from '../i18n/main-i18n'
 import { JavaWorkspace } from './workspace'
 import { JavaOwner } from './owner'
 
-export function registerJava(): () => Promise<void> {
+export function registerJava(
+  isFullTrustRendererSender: (sender: WebContents) => boolean
+): () => Promise<void> {
   const owner = new JavaOwner('', join(app.getPath('userData'), 'java-index'), (event) => {
     if ('buffer' in event) {
       const [id, buffer] = event.buffer.split(':')

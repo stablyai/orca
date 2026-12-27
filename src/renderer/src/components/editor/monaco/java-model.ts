@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
 import * as m from 'monaco-editor'
 import { range, edit, description, kind, kinds } from './java-monaco-values'
-import { javaPathKey } from '../../../../../shared/java-path'
-import type { JavaResult } from '../../../../../shared/java-lsp'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { javaPathKey } from '#shared/java-path'
+import type { JavaResult } from '#shared/java-lsp'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 export function attach(model: m.editor.ITextModel, file: string) {
   const api = window.api.app
@@ -146,10 +146,41 @@ export function attach(model: m.editor.ITextModel, file: string) {
       clearTimeout(timer)
       timer = setTimeout(() => void run('sync'), 180)
     }),
+    ...registerProviders(model, run)
+  ]
+  void refresh()
+  return () => {
+    disposed = true
+    clearTimeout(timer)
+    unsubscribe()
+    subs.forEach((s) => s.dispose())
+    markers([])
+    if (!enabled) {
+      return
+    }
+    void request({
+      method: 'close',
+      file,
+      buffer,
+      version: 0,
+      text: '',
+      position: { line: 0, character: 0 }
+    }).catch((error: unknown) => console.warn('Could not close Java document', error))
+  }
+}
+
+function registerProviders(
+  model: m.editor.ITextModel,
+  run: (
+    method: 'completion' | 'signature' | 'hover' | 'fixes',
+    pos: m.Position
+  ) => Promise<JavaResult>
+) {
+  return [
     m.languages.registerCompletionItemProvider('java', {
       triggerCharacters: ['.', '@'],
       async provideCompletionItems(current, pos, _, token) {
-        if (current !== model || !enabled) {
+        if (current !== model) {
           return
         }
         const { completions } = await run('completion', pos)
@@ -249,23 +280,4 @@ export function attach(model: m.editor.ITextModel, file: string) {
       }
     })
   ]
-  void refresh()
-  return () => {
-    disposed = true
-    clearTimeout(timer)
-    unsubscribe()
-    subs.forEach((s) => s.dispose())
-    markers([])
-    if (!enabled) {
-      return
-    }
-    void request({
-      method: 'close',
-      file,
-      buffer,
-      version: 0,
-      text: '',
-      position: { line: 0, character: 0 }
-    }).catch((error: unknown) => console.warn('Could not close Java document', error))
-  }
 }

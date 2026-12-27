@@ -2,7 +2,7 @@ import { realpathSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join, delimiter } from 'node:path'
 import { expect, it } from 'vitest'
-import { javaPathKey } from '../../shared/java-path'
+import { javaPathKey } from '#shared/java-path'
 import { configuration, javaLaunch } from './runtime'
 
 it('maps Windows drive URIs without folding ordinary POSIX paths', () => {

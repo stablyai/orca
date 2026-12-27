@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import type { JavaEvent, JavaRequest, JavaResult } from '../../shared/java-lsp'
+import type { JavaEvent, JavaRequest, JavaResult } from '#shared/java-lsp'
 import { isAuthorizedJavaFile } from './authorized-file'
 import { javaLaunch } from './runtime'
 import { JavaSession } from './session'

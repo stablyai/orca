@@ -4,7 +4,7 @@ import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-f
 import { useAppStore } from '@/store/index'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
-import { javaPathKey } from '../../../../../shared/java-path'
+import { javaPathKey } from '#shared/java-path'
 import { attach } from './java-model'
 
 const bindings = new WeakMap<m.editor.ITextModel, { count: number; dispose: () => void }>()

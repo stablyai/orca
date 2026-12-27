@@ -1,4 +1,4 @@
-import { javaPathKey } from '../../shared/java-path'
+import { javaPathKey } from '#shared/java-path'
 import type { javaLaunch } from './runtime'
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { pathToFileURL, fileURLToPath } from 'node:url'
@@ -18,7 +18,7 @@ import type {
   SignatureHelp,
   CodeAction
 } from 'vscode-languageserver-types'
-import type { JavaEvent, JavaRequest, JavaResult } from '../../shared/java-lsp'
+import type { JavaEvent, JavaRequest, JavaResult } from '#shared/java-lsp'
 
 export class JavaSession {
   private readonly rpc: MessageConnection
