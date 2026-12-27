@@ -283,8 +283,9 @@ describe('worker fallback agents', () => {
     const fixture = createWorkerReleaseFixture()
     db = fixture.db
     workerHandles(fixture)
-    fixture.runtime.resolveOrchestrationAgentLauncher = (selector: string) =>
-      selector === 'mycodex' ? 'codex' : undefined
+    vi.spyOn(fixture.runtime.parts.workers, 'resolveOrchestrationAgentLauncher').mockImplementation(
+      (selector: string) => (selector === 'mycodex' ? 'codex' : undefined)
+    )
     const first = await startWithFallback(fixture, { fallbackAgents: ['mycodex', 'claude'] })
     expect(startOptions(fixture.db, first.dispatchId)).toMatchObject({
       agent: 'codex',
