@@ -9801,6 +9801,9 @@
       "anyFallback": "При событии",
       "lark": {
         "message": "При сообщении в Feishu / Lark"
+      },
+      "telegram": {
+        "message": "При сообщении в Telegram"
       }
     },
     "chatStartFailed": "Не удалось начать чат",

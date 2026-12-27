@@ -2747,6 +2747,20 @@
           "localBaseRefNotUpdatedDirty": "{{value0}}에 커밋되지 않은 변경 사항이 있습니다.",
           "localBaseRefNotUpdatedNotFastForward": "{{value0}}에 로컬 전용 커밋이 있습니다.",
           "localBaseRefNotUpdatedError": "Git 오류입니다.",
+          "staleBaseTitle": "{{value0}}을(를) 가져오지 못했습니다",
+          "staleBaseTimedOutTitle": "{{value0}} 가져오기 시간이 초과되었습니다",
+          "staleBaseMissingTitle": "{{value0}}이(가) 더 이상 없습니다",
+          "staleBaseImpact": "이 워크스페이스는 최신 상태가 아닐 수 있습니다.",
+          "staleBaseCheckNetwork": "네트워크 연결을 확인하세요.",
+          "staleBaseCheckCredentials": "{{value0}}의 Git 자격 증명을 확인하세요.",
+          "staleBaseCheckNetworkAndCredentials": "네트워크와 Git 자격 증명을 확인하세요.",
+          "staleBaseChooseAnother": "다음에는 다른 기준 브랜치를 선택하세요.",
+          "staleBaseTryAgain": "다시 시도",
+          "staleBaseFetching": "가져오는 중…",
+          "staleBaseUpdated": "최신 {{value0}}(으)로 업데이트했습니다",
+          "staleBaseFetched": "{{value0}}을(를) 가져왔습니다",
+          "staleBaseNotMoved": "이 워크스페이스는 변경되지 않았습니다.",
+          "staleBaseRebase": "업데이트하려면 소스 제어에서 {{value0}} 기준으로 리베이스하세요.",
           "5366d13eec": "워크스페이스가 삭제되었고 브랜치는 유지되었습니다",
           "2e17f825d4": "워크트리가 삭제되었고 브랜치는 유지되었습니다",
           "runtimeScopeForbiddenTitle": "이 연결은 제한된(모바일) 액세스입니다",
@@ -23968,6 +23982,9 @@
           "other": "이벤트",
           "lark": {
             "message": "메시지"
+          },
+          "telegram": {
+            "message": "메시지"
           }
         },
         "afterThirtyDays": "30일 후",
@@ -23991,7 +24008,8 @@
         "updatedAutomation": "자동화 업데이트됨",
         "waiting": "대기 중",
         "waitsFor": "대기 대상",
-        "lark": "Feishu / Lark"
+        "lark": "Feishu / Lark",
+        "telegram": "Telegram"
       },
       "slackMirror": {
         "ownDm": "{{bot}}과(와)의 내 DM에도 게시",
@@ -30988,12 +31006,17 @@
         "larkGroup_other": "Feishu / Lark 그룹 {{count}}개",
         "larkApp_other": "Feishu / Lark 앱 {{count}}개",
         "larkGroup_one": "Feishu / Lark 그룹",
-        "larkApp_one": "Feishu / Lark 앱"
+        "larkApp_one": "Feishu / Lark 앱",
+        "telegramGroup_other": "Telegram 그룹 {{count}}개",
+        "telegramBot_other": "Telegram 봇 {{count}}개",
+        "telegramGroup_one": "Telegram 그룹",
+        "telegramBot_one": "Telegram 봇"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
       "editDraft": "“{{name}}” 자동화를 이렇게 바꿔 주세요: ",
       "nextRun": "이벤트 발생 시 실행",
+      "telegramTopic": "{{group}}의 토픽에서",
       "except": "{{people}} 제외",
       "project": "{{projects}} 프로젝트에서",
       "orMore_one": "{{names}} 외 {{count}}개"
@@ -33667,7 +33690,8 @@
         "webhookCall": "웹훅이 호출될 때",
         "gmailNewEmail": "새 메일이 올 때",
         "calendarStartingSoon": "회의가 시작되기 전",
-        "larkMessage": "Feishu / Lark 메시지가 올 때"
+        "larkMessage": "Feishu / Lark 메시지가 올 때",
+        "telegramMessage": "Telegram 메시지가 올 때"
       },
       "google": {
         "minutesBefore": "{{count}}분 전",
