@@ -99,6 +99,7 @@ export async function ensureRemoteOrcadNodeRuntime(options: {
   slotDir: string
   target: NodeRuntimeTarget
   archivePath: () => Promise<string>
+  onHostNodeDownloadEnd?: () => void
   /** Name the offline archive location when every download fails. */
   offlineArchivePath?: string
   /** Per-source connect budget for the host's own download fallback. */

@@ -6,6 +6,7 @@ import { runWithFinally } from '@/lib/run-with-finally'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import type { Repo } from '#shared/repository/repo-types'
 import { useOfflineWorkspaceWayOut } from '../wsl-drive-project/use-offline-workspace-way-out'
+import { useWslHostAddProgressText } from '@/runtime/hosts/wsl/use-wsl-host-add-progress-text'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
@@ -51,6 +52,7 @@ export function WslBridgeOfflineStrip({
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
   const [busy, setBusy] = useState(false)
+  const progress = useWslHostAddProgressText(busy ? project.distro : null)
   useNoteWslBridgeOfflineStrip(worktreeId, project.distro)
   const title = wslBridgeOfflineTitle(project, t)
   const run = (action: (typeof actions)[number]): void => {
@@ -100,6 +102,7 @@ export function WslBridgeOfflineStrip({
     >
       <p>{why}</p>
       {moveStatus ? <p>{moveStatus}</p> : null}
+      {progress ? <p>{progress}</p> : null}
     </StripFrame>
   )
 }
