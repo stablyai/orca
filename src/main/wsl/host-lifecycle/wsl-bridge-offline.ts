@@ -27,6 +27,7 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '../../../shared/execution-host/execution-host'
 import { createListenerSet } from '#shared/collections/listener-set'
+import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
 
 let offline = false
 const backOnline = createListenerSet()
@@ -53,13 +54,20 @@ export function noteWslBridgeOffline(
 }
 
 /** Offline ended mid-run: what it refused is asked for again, never starting a distro. */
-export const onWslBridgeBackOnline = backOnline.subscribe
+export function onWslBridgeBackOnline(listener: () => void): () => void {
+  return backOnline.subscribe(() => {
+    try {
+      listener()
+    } catch (error) {
+      console.warn('[wsl] bridge back online:', error)
+    }
+  })
+}
 
-// Later, as a read deep inside other work can be what ends it.
+// Later, as a read deep inside other work can be what ends it; and never with that work's user act,
+// which would let a retry start the distro.
 function tellBackOnline(): void {
-  void Promise.resolve()
-    .then(backOnline.notify)
-    .catch((error: unknown) => console.warn('[wsl] bridge back online:', error))
+  void Promise.resolve().then(() => outsideWslUserAct(backOnline.notify))
 }
 
 /** This run's answer; always off away from Windows, where no bridge exists. */
