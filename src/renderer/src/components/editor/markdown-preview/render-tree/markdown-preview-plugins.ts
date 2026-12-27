@@ -174,7 +174,32 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   [rehypeSanitize, markdownPreviewSanitizeSchema],
   rehypeSlug
 ]
-function hasMathCodeClass(element: Element): boolean {
+function isHighlightedCodeElement(element: Element): boolean {
+  if (element.tagName !== 'code' || element.children.length === 0) {
+    return false
+  }
+  // rehypePierreHighlight replaces code children exclusively with plain text and span.orca-hl tokens.
+  let hasHighlightSpan = false
+  for (const child of element.children) {
+    if (child.type === 'text') {
+      continue
+    }
+    if (child.type !== 'element' || child.tagName !== 'span') {
+      return false
+    }
+    const className: unknown = child.properties?.className
+    const isOrcaHl = Array.isArray(className)
+      ? className.includes('orca-hl')
+      : typeof className === 'string' && className.split(/\s+/).includes('orca-hl')
+    if (!isOrcaHl) {
+      return false
+    }
+    hasHighlightSpan = true
+  }
+  return hasHighlightSpan
+}
+
+function hasMathClass(element: Element): boolean {
   const className: unknown = element.properties?.className
   const classes = Array.isArray(className)
     ? className.map(String)
@@ -188,35 +213,40 @@ function hasMathCodeClass(element: Element): boolean {
 
 type DetachedPreCode = { code: Element; children: ElementContent[] }
 
-function detachNonMathPreCodeChildren(node: Root | Element, saved: DetachedPreCode[]): void {
+function detachHighlightedCodeChildren(node: Root | Element, saved: DetachedPreCode[]): void {
   for (const child of node.children) {
     if (child.type !== 'element') {
       continue
     }
+    // Never detach inside an enclosing math scope; KaTeX replaces the scope using its descendant text.
+    if (hasMathClass(child)) {
+      continue
+    }
     if (child.tagName === 'pre') {
+      const preHasMathCode = child.children.some(
+        (entry) => entry.type === 'element' && entry.tagName === 'code' && hasMathClass(entry)
+      )
+      if (preHasMathCode) {
+        continue
+      }
       for (const entry of child.children) {
-        if (
-          entry.type === 'element' &&
-          entry.tagName === 'code' &&
-          !hasMathCodeClass(entry) &&
-          entry.children.length > 0
-        ) {
+        if (entry.type === 'element' && isHighlightedCodeElement(entry)) {
           saved.push({ code: entry, children: entry.children })
           entry.children = []
         }
       }
       continue
     }
-    detachNonMathPreCodeChildren(child, saved)
+    detachHighlightedCodeChildren(child, saved)
   }
 }
 
-// Run KaTeX before span-based fallback highlighting without expanding nested math tags inside non-math code blocks.
-function rehypeKatexOutsideCode() {
+// Keep rehypePierreHighlight before KaTeX for exact semantics, while skipping already-highlighted token spans during KaTeX's tree walk.
+function rehypeKatexSkipHighlightedCode() {
   const runKatex = rehypeKatex(MARKDOWN_MATH_KATEX_SETTINGS)
   return (tree: Root, file: Parameters<typeof runKatex>[1]): void => {
     const saved: DetachedPreCode[] = []
-    detachNonMathPreCodeChildren(tree, saved)
+    detachHighlightedCodeChildren(tree, saved)
     try {
       runKatex(tree, file)
     } finally {
@@ -228,8 +258,8 @@ function rehypeKatexOutsideCode() {
 }
 
 export const MARKDOWN_REHYPE_EXPANSION_PLUGINS: MarkdownPluginList = [
-  rehypeKatexOutsideCode,
-  rehypePierreHighlight
+  rehypePierreHighlight,
+  rehypeKatexSkipHighlightedCode
 ]
 
 // Sanitize raw HTML before math and syntax expansion.
