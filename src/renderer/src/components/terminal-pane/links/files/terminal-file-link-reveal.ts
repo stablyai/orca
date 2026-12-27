@@ -13,7 +13,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getTerminalFileSystemOpenOwnerHostId,
   type TerminalFileContext

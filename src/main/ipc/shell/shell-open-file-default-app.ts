@@ -1,5 +1,5 @@
-import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
-import type { ShellOpenFileResult } from '../../../shared/shell/opening/shell-open-types'
+import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
+import type { ShellOpenFileResult } from '#shared/shell/opening/shell-open-types'
 import {
   openInDefaultCodeEditor,
   openPathInDefaultApp

@@ -5,11 +5,8 @@ import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import { openRuntimeFileWithDefaultApp } from '@/runtime/files/reads/runtime-file-default-app-open'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import {
-  FileTreePath,
-  ResolveTerminalPath
-} from '../../../../../../shared/rpc-contract/filesystem/files-params'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { FileTreePath, ResolveTerminalPath } from '#shared/rpc-contract/filesystem/files-params'
 import { HostFileRefusal } from '@/lib/files/open/host-file-refusal'
 import {
   getTerminalFileContext,

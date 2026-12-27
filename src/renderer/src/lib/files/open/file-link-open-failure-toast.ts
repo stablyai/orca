@@ -1,5 +1,5 @@
 import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { isUncHostAccessCancelledError } from '../../../../../shared/file-access/local-file-access'
 import {
   showFileLinkFolderUnavailableToast,
