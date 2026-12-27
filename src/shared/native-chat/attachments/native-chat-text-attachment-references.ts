@@ -29,7 +29,8 @@ export type ChatAttachmentPart = { text: string; path?: string }
 export function nativeChatTextAttachmentParts(
   text: string,
   structured: boolean,
-  acceptPath: (path: string) => boolean = isCommittedChatAttachmentCandidate
+  acceptPath: (path: string) => boolean = isCommittedChatAttachmentCandidate,
+  maxTokenLength = 8192
 ): ChatAttachmentPart[] {
   if (!structured) {
     return [{ text }]
@@ -39,7 +40,7 @@ export function nativeChatTextAttachmentParts(
   let end = 0
   for (const match of text.matchAll(pattern)) {
     const token = match[0]
-    if (token.length > 8192) {
+    if (token.length > maxTokenLength) {
       continue
     }
     const quoted = token[1] === '"' || token[1] === "'"
@@ -69,26 +70,31 @@ export function chatPromptTextWithoutAttachments(text: string, forNaming = false
   }
   let result = ''
   let offset = 0
-  for (const part of nativeChatTextAttachmentParts(text, true, () => true)) {
+  // Oversized tokens must also be removed, otherwise they pass through as plain text.
+  for (const part of nativeChatTextAttachmentParts(text, true, () => true, text.length)) {
     const previous = text[offset - 1]
     offset += part.text.length
     if (!part.path) {
       result += part.text
       continue
     }
+    const path = part.path.replace(/^@+/, '')
     // A quoted import like '@/lib' is a module alias.
     const alias =
       previous &&
       /['"`]/.test(previous) &&
       part.text.startsWith('@/') &&
-      !isChatAttachmentStorePath(part.path)
-    if (alias || (!isAbsoluteChatPath(part.path) && !/^(?:file:|~\/)/i.test(part.path))) {
+      !isChatAttachmentStorePath(path)
+    if (alias || (!isAbsoluteChatPath(path) && !/^(?:file:|~\/)/i.test(path))) {
       // Naming CLIs can expand even a bare @README with tools disabled.
-      result += forNaming && !(previous && /\w/.test(previous)) ? part.path : part.text
+      result += forNaming && !(previous && /\w/.test(previous)) ? path : part.text
     } else {
       // A status preview can end inside a quoted path containing spaces.
       const quote = part.text[1]
-      if ((quote === '"' || quote === "'") && !part.text.endsWith(quote)) {
+      if (
+        (quote === '"' || quote === "'") &&
+        (!part.text.endsWith(quote) || part.text.endsWith('\\"'))
+      ) {
         break
       }
     }
