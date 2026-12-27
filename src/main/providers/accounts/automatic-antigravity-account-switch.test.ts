@@ -353,6 +353,7 @@ async function runModelRefusalFallback(
         previous: 'moved'
       })
       expect(onwardContinued).toEqual({
+        commands_running: false,
         provider: 'antigravity',
         surface: 'chat',
         hop: 2,

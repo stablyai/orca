@@ -146,13 +146,11 @@ export async function retireOutgrownStructuredAgentSessionChild(
     /** Read records only for child endings the lead has not answered. */
     work: StructuredAgentSessionChildWorkReads & {
       childWork: () => readonly AgentChildWorkView[] | undefined
-      commandsRunning?: () => boolean
     }
     launchPermission?: () => Promise<AgentChatPermissionChoice | null>
     launchAccountHome?: () => Promise<AgentSessionAccountHome | null>
     launchAccountKey?: () => string | null
     keepChild?: boolean
-    replacedAtLimit?: (id: string, turnId: string, running: boolean) => void
     accountReplaced?: (override?: 'spent') => void
     launchAuthRetired?: () => boolean
     launchAuthSwitched?: () => boolean
@@ -230,7 +228,7 @@ export async function retireOutgrownStructuredAgentSessionChild(
   const reason =
     child.phase !== 'starting' && !child.close && facts.signedOut
       ? 'signed-out'
-      : child.phase !== 'starting' && !child.close && facts.usageLimited
+      : child.phase !== 'starting' && !child.close && facts.limitedTurn
         ? 'usage-limit'
         : picksNewLaunchModel(facts.nextMessage, deps.next, deps.requiresModelTransitionRestart)
           ? 'model'
@@ -294,25 +292,13 @@ export async function retireOutgrownStructuredAgentSessionChild(
   }
   // Says why, so an agent replaced instead of changed live can be traced.
   deps.logger.warn('replacing an outgrown agent', { scope: 'outgrown-child', sessionId, reason })
-  let commandsRunning = false
   // A wake-up or provider write after the work read is new work the stop must not cut.
   await stopOutgrown(
     sessionId,
     deps,
-    () => {
-      if (!unchanged() || owes()) {
-        return false
-      }
-      commandsRunning = limitContinue && deps.work.commandsRunning?.() === true
-      return true
-    },
+    () => unchanged() && !owes(),
     reason === 'account' || switchedSpentAccount
-      ? () => {
-          if (limitContinue && facts.limitedTurn) {
-            deps.replacedAtLimit?.(sessionId, facts.limitedTurn.turnItemId, commandsRunning)
-          }
-          deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
-        }
+      ? () => deps.accountReplaced?.(reason === 'usage-limit' ? 'spent' : undefined)
       : undefined
   )
   return session.child === child ? 'deferred' : 'retired'

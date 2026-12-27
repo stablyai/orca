@@ -187,8 +187,9 @@ export class StructuredAgentSessionClientDelivery {
 
   childWorkOpen = (id: string, filter?: ChildWorkFilter) =>
     this.statusFeed.childWorkOpen(id, filter) ||
-    ((!filter || filter === 'blocks-limit-switch') &&
-      !!this.backgroundWork.taskAnswers?.(id)?.owedTo)
+    ((!filter || filter === 'blocks-limit-switch' || filter === 'non-command') &&
+      !!this.backgroundWork.taskAnswers?.(id)?.owedTo &&
+      (!filter || this.statusFeed.childWorkOpen(id, 'commands')))
 
   captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
     this.statusFeed.captureChildWorkStops(id, handleIds)

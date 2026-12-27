@@ -43,7 +43,6 @@ export function retainedStructuredAgentSessionWork(
         kind: 'child-work'
       }),
     childWork: () => source.readChildWork(id),
-    commandsRunning: () => source.childWorkOpen(id, 'commands'),
     childWorkOpen: () => source.childWorkOpen(id),
     nonAgentChildWorkOpen: (atLimit) => {
       if (atLimit && deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.()) {
@@ -150,7 +149,6 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
-  replacedAtLimit: (id: string, turnId: string, running: boolean) => void
   stopOutgrownAgent: RetirementDeps['stopAgent']
 }): StructuredAgentSessionOutgrownRetirement {
   const { deps, sessions } = input
@@ -170,7 +168,6 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
     let retired = false
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
-      replacedAtLimit: input.replacedAtLimit,
       keepChild: keepChild ?? policy?.keepChild,
       ...account,
       launchAuthRetired: () => {

@@ -276,6 +276,7 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
       }
     ])
     await appendUsageLimitedTurn(rig.journal(), { fence: 1, resetsAt: NOW + 3600000, at: NOW + 1 })
+    const { turnItemId } = (await rig.journal().reads.usageLimitCut())!
     if (scenario === 'owed wake-up') {
       host.publishChildWorkEvidence(id, [], undefined, { owedTo: new Set(['finished']) })
     }
@@ -284,6 +285,9 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
     if (scenario !== 'command') {
       if (scenario === 'owed wake-up') {
         await eventually(() => expect(selected).toBe('b'))
+        clock += 1000
+        await host.usageLimitContinue.tick()
+        expect(await host.usageLimitContinue.awaitLimitSwitch(id, turnItemId)).toBe('stays')
       }
       expect(await rig.journal().reads.pendingSubmissions()).toEqual([])
       expect(host.collaboratorsForTests().sessions.get(id)?.child).toBe(child)
@@ -292,9 +296,12 @@ it.each(['command', 'owed wake-up', 'no account'] as const)(
         return
       }
       host.publishChildWorkEvidence(id, [], undefined, {})
-      await host.usageLimitContinue.tick()
     }
-    await eventually(() => {
+    await eventually(async () => {
+      if (scenario === 'owed wake-up') {
+        clock += 16_000
+        await host.usageLimitContinue.tick()
+      }
       expect(store.requireWritableRecord(id).launchedAccount?.accountId).toBe('b')
       expect(rig.dispatch.mock.calls[1]?.[0].sessionId).toBe(id)
     })

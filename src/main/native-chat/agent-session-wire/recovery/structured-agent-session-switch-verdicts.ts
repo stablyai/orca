@@ -33,7 +33,7 @@ type CutRef = Pick<HostUsageLimitCut, 'turnItemId' | 'resetsAt' | 'signedOut'> |
 
 /** Owns in-memory per-cut switch verdicts, hold predicates, waiters, and release reconciliation. */
 export function createAccountSwitchVerdicts(
-  context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now'>,
+  context: Pick<StructuredAgentSessionMutationContext, 'deps' | 'now' | 'childWorkOpen'>,
   reobserveTurnEnd: (id: string) => void | Promise<void>,
   warn: (error: unknown) => void,
   defaultReadCut: (id: string) => Promise<HostUsageLimitCut | null>
@@ -109,14 +109,11 @@ export function createAccountSwitchVerdicts(
     return true
   }
 
-  const confirmContinued = (id: string, cut: NonNullable<CutRef>, live = false) => {
+  const confirmContinued = (id: string, cut: NonNullable<CutRef>) => {
     const key = cutKeyOf(id, cut)
     const existing = entries.get(key)
     if (existing && existing.verdict !== 'moved') {
-      // A live agent is replaced after admission. Its last stop check knows which commands ran.
-      if (!live) {
-        continued.emit(key, 'turn_started')
-      }
+      continued.emit(key, 'turn_started', context.childWorkOpen(id, 'commands'))
       record(key, existing.sessionId, existing.turnItemId, 'moved')
     }
   }
@@ -129,7 +126,7 @@ export function createAccountSwitchVerdicts(
     const released = new Set<string>()
     for (const key of keys) {
       const entry = key === keepKey ? undefined : entries.get(key)
-      if (entry && entry.verdict !== 'moved') {
+      if (entry) {
         continued.emit(key, result)
       }
       if (entry && entry.verdict === undefined && entry.switched) {
@@ -266,7 +263,7 @@ export function createAccountSwitchVerdicts(
       if (!shown.has(sessionId)) {
         for (const key of keys) {
           const entry = entries.get(key)
-          continued.emit(key, entry?.verdict === 'moved' ? 'turn_started' : 'not_continued')
+          continued.emit(key, 'not_continued')
           if (entry && entry.verdict === undefined) {
             resolveWaiters(entry, 'stays')
           }
@@ -310,12 +307,6 @@ export function createAccountSwitchVerdicts(
       isMoved(id, cut) || entryFor(id, cut)?.switchedAbandoned === true,
     tracking: (id: string, cut: NonNullable<CutRef>) => continued.has(cutKeyOf(id, cut)),
     confirmContinued,
-    replacedAtLimit: (id: string, turnId: string, commandsRunning: boolean) => {
-      const key = byTurn.get(turnKey(id, turnId))
-      if (key !== undefined) {
-        continued.emit(key, 'turn_started', commandsRunning)
-      }
-    },
     releaseSwitched,
     failSwitched,
     releaseSwitchedExcept,

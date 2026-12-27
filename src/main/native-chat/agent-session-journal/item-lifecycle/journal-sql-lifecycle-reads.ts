@@ -9,7 +9,11 @@ import {
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
-import { newestJournalDomainTurnOrClear } from '../history/journal-sql-item-reads'
+import { isStructuredAgentSessionCommandTurn } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import {
+  journalVisibleItem,
+  newestJournalDomainTurnOrClear
+} from '../history/journal-sql-item-reads'
 import { isJournalSqlNoWorkWakeTurn } from '../status/journal-sql-wake-turn'
 import type {
   JournalExecutionOutputProbe,
@@ -118,12 +122,15 @@ export function readJournalDomainLifecycle(
   )
   const newestTurnItem = newestJournalDomainTurnOrClear(db, prefix)
   const newestTurn = readAgentJournalTurn(newestTurnItem?.body)
-  const isNoWorkWake = (item: AgentJournalRenderItem) =>
-    isJournalSqlNoWorkWakeTurn({ db, prefix }, item)
-  // A no-work wake turn after the limit leaves the child just as spent, as the usage-limit cut reads it.
+  const skipForLimit = (item: AgentJournalRenderItem) =>
+    isJournalSqlNoWorkWakeTurn({ db, prefix }, item) ||
+    isStructuredAgentSessionCommandTurn(
+      readAgentJournalTurn(item.body),
+      (id) => journalVisibleItem(db, prefix, id)?.body
+    )
   const limitedTurnItem =
-    newestTurnItem && isNoWorkWake(newestTurnItem)
-      ? newestJournalDomainTurnOrClear(db, prefix, isNoWorkWake)
+    newestTurnItem && skipForLimit(newestTurnItem)
+      ? newestJournalDomainTurnOrClear(db, prefix, skipForLimit)
       : newestTurnItem
   // A live process that hit a usage limit keeps its in-memory login; replacing it on the next
   // send lets it pick up a fresh external login (e.g. `agy` in a terminal).
@@ -153,7 +160,6 @@ export function readJournalDomainLifecycle(
     kind: 'outgrown-child',
     child: {
       signedOut,
-      usageLimited: !!limit,
       ...(limit &&
         limitedTurnItem && {
           limitedTurn: {

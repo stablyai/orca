@@ -94,7 +94,7 @@ export class StructuredAgentSessionUsageLimitContinue {
       attempts: this.attempts,
       activeCut: this.activeCut,
       tick: this.tick,
-      available: (id) => !this.disposed && !deps.agentBusy?.(id)
+      available: (id) => !this.disposed && !deps.agentBusy?.(id, this.switchingOn())
     })
     this.schedule = new UsageLimitSweepSchedule({
       store: deps.host.store,
@@ -281,9 +281,6 @@ export class StructuredAgentSessionUsageLimitContinue {
       this.readState,
       this.eligible
     )
-
-  replacedAtLimit = (id: string, turnId: string, commandsRunning: boolean) =>
-    this.deps.accountSwitch?.replacedAtLimit(id, turnId, commandsRunning)
 
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
     this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false

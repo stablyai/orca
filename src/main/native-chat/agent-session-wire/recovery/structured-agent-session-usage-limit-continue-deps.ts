@@ -51,7 +51,7 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */
   resumeStoppedGoal?: (id: string, continueId: string) => Promise<void>
   /** True while the chat is starting or running a turn; when set, caps the chats a sweep restarts. */
-  agentBusy?: (id: string) => boolean
+  agentBusy?: (id: string, ignoreCommands?: boolean) => boolean
   /** True when the session already owns a live provider child (so continuing spawns no new process). */
   hasLiveAgent?: (id: string) => boolean
   /** True while the chat's WSL distro is stopped or its state unknown: Orca never starts one by itself. */

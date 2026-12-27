@@ -7,7 +7,6 @@ import type { UsageLimitSweepDeps } from './structured-agent-session-host-backgr
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
-  atQuota,
   attemptIdentity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -237,8 +236,7 @@ export function sendSwitchedUsageLimitContinue(args: {
       deps.host.store.getRecord(id)?.provider === 'antigravity' &&
       holds.isSwitchedMove(id, cut) &&
       (followMove(deps, id, cut, true) || deps.accountSwitch?.isMoved(id, switchCut) === true),
-    onAccepted: () =>
-      deps.accountSwitch?.confirmContinued(id, switchCut, deps.hasLiveAgent?.(id) && atQuota(cut)),
+    onAccepted: () => deps.accountSwitch?.confirmContinued(id, switchCut),
     onTerminalFailure: (r) => deps.accountSwitch?.failSwitched(id, switchCut, r)
   })
 }
