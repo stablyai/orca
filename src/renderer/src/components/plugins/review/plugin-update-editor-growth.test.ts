@@ -101,7 +101,7 @@ it('names each hostname an update newly routes, not just that links changed', ()
       name: 'Routes',
       version: '1.0.0',
       execution: 'declarative',
-      engines: { orca: '>=1.4.324' },
+      engines: { orca: '>=1.4.325' },
       capabilities: [],
       contributes: { linkRoutes }
     })

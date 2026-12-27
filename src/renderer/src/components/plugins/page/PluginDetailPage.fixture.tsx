@@ -256,7 +256,7 @@ const linkRoutesListing: PluginMarketplaceHostListing = {
   release: {
     ...communityListing('link-routes', '', ['instructions']).release!,
     execution: 'declarative',
-    minimumOrca: '1.4.324'
+    minimumOrca: '1.4.325'
   }
 }
 
@@ -267,7 +267,7 @@ const linkRoutesManifest = parsePluginManifest({
   name: 'Link Routes',
   publisher: 'octocat',
   version: '1.1.2',
-  engines: { orca: '>=1.4.324' },
+  engines: { orca: '>=1.4.325' },
   capabilities: [],
   contributes: {
     linkRoutes: [
@@ -292,7 +292,7 @@ function renderLinkRoutes(): React.JSX.Element {
     consentFingerprint: 'f',
     manifest: linkRoutesManifest.manifest
   }
-  return render([], entryFor(linkRoutesListing), '1.4.324', () =>
+  return render([], entryFor(linkRoutesListing), '1.4.325', () =>
     Promise.resolve({ ok: true, preview })
   )
 }
