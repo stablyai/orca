@@ -45,6 +45,7 @@ import {
   RemoveButton,
   SkillList,
   skillCount,
+  unreadDescription,
   type ListedSkill
 } from './BotSkillRowParts'
 
@@ -120,14 +121,20 @@ function ProjectRow(props: {
       <PlainRow
         icon={folderIcon}
         name={view.name}
-        description={t(
-          'settings.bots.skills.none',
-          'No skills in this project yet. Run your project’s setup to add its skills; they load in {{bot}}’s next chat.',
-          { bot: bot.name }
-        )}
+        description={
+          view.unread
+            ? unreadDescription(t, view.unread)
+            : t(
+                'settings.bots.skills.none',
+                'No skills in this project yet. Run your project’s setup to add its skills; they load in {{bot}}’s next chat.',
+                { bot: bot.name }
+              )
+        }
         trailing={
           <>
-            <span className="text-xs whitespace-nowrap text-muted-foreground">{skillCount(0)}</span>
+            <span className="text-xs whitespace-nowrap text-muted-foreground">
+              {view.unread ? t('settings.bots.skills.notYet', 'Not available yet') : skillCount(0)}
+            </span>
             <RemoveButton onRemove={onRemove} />
           </>
         }
@@ -223,7 +230,7 @@ function pickerDetail(view: BotSkillProjectView | undefined): string {
   if (!view) {
     return ''
   }
-  if (view.status === 'remote') {
+  if (view.status === 'remote' || view.unread) {
     return translate('settings.bots.skills.notYet', 'Not available yet')
   }
   return view.skills.length > 0

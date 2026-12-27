@@ -58,7 +58,7 @@ async function codexAskingWithMail() {
   })
   await driveToLiveIdle(runtime)
   await vi.advanceTimersByTimeAsync(4_000)
-  runtime.onPtyData(PTY_ID, '\x1b]0;⠋ Codex\x07', 2)
+  runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;⠋ Codex\x07', 2)
   row = codexRow(true, Date.now())
   const run = createBoundRun(db, 'Codex question')
   return {
@@ -79,7 +79,7 @@ it("types no mail over Codex's open async question, and delivers mid-turn once i
     codex.sendMail()
     // Longer than a hook row stays fresh: one command can run that long without another hook.
     for (let minute = 0; minute < 31; minute++) {
-      codex.runtime.onPtyData(PTY_ID, '\x1b]0;⠋ Codex\x07', 3)
+      codex.runtime.parts.ingestion.onPtyData(PTY_ID, '\x1b]0;⠋ Codex\x07', 3)
       await vi.advanceTimersByTimeAsync(60_000)
     }
     expect(codex.write).not.toHaveBeenCalled()
@@ -102,7 +102,7 @@ it.each([
     if (respawned) {
       codex.runtime.parts.input.agentPromptLifecycles.startGeneration(PTY_ID)
     }
-    codex.runtime.onPtyData(PTY_ID, `\x1b]0;${title}\x07`, 3)
+    codex.runtime.parts.ingestion.onPtyData(PTY_ID, `\x1b]0;${title}\x07`, 3)
     codex.sendMail()
     await vi.advanceTimersByTimeAsync(10_000)
     expect(pointerCount(codex.write)).toBe(1)

@@ -2,7 +2,7 @@ import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import type { LaunchedAgentExitRuntime } from '../../../terminal/wait/launched-agent-exit-watch'
-import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../../terminal/wait/launched-agent-foreground-verdict'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { MailWakeAttempts } from './mail-wake-attempts'
 import { MailWakeInvocations } from './mail-wake-invocations'

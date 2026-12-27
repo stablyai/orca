@@ -118,6 +118,8 @@ export class InputHandler extends Disposable implements IInputHandler {
   public readonly onRequestBell = this._onRequestBell.event;
   private readonly _onRequestRefreshRows = this._register(new Emitter<{ start: number, end: number } | undefined>());
   public readonly onRequestRefreshRows = this._onRequestRefreshRows.event;
+  private readonly _onWillSynchronizeOutput = this._register(new Emitter<void>());
+  public readonly onWillSynchronizeOutput = this._onWillSynchronizeOutput.event;
   private readonly _onRequestReset = this._register(new Emitter<void>());
   public readonly onRequestReset = this._onRequestReset.event;
   private readonly _onRequestSendFocus = this._register(new Emitter<void>());
@@ -2051,6 +2053,7 @@ export class InputHandler extends Disposable implements IInputHandler {
           this._coreService.decPrivateModes.bracketedPasteMode = true;
           break;
         case 2026: // synchronized output (https://github.com/contour-terminal/vt-extensions/blob/master/synchronized-output.md)
+          this._onWillSynchronizeOutput.fire(); // Orca: lets a finished frame paint before this one holds it back
           this._coreService.decPrivateModes.synchronizedOutput = true;
           break;
         case 2031: // color scheme updates (https://contour-terminal.org/vt-extensions/color-palette-update-notifications/)
@@ -2448,9 +2451,11 @@ export class InputHandler extends Disposable implements IInputHandler {
       accu[advance + cSpace] = params.params[pos + advance];
       if (params.hasSubParams(pos + advance)) {
         const subparams = params.getSubParams(pos + advance)!;
+        // Orca: `48:2:r:g:b` has no color space field; `48:2::r:g` has an empty one and lacks blue.
+        const omitsColorSpace = subparams.length + advance === 4 && subparams[1 - advance] !== -1;
         let i = 0;
         do {
-          if (accu[1] === 5) {
+          if (accu[1] === 5 || (accu[1] === 2 && omitsColorSpace)) {
             cSpace = 1;
           }
           accu[advance + i + 1 + cSpace] = subparams[i];

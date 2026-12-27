@@ -32,7 +32,6 @@ import {
   type MobileTerminalCommandOptions,
   type MobileTerminalResumeCommand
 } from './mobile-terminal-startup'
-import type { PtyExecutionContexts } from './pty-execution-contexts'
 import type { RemoteTerminalCreates } from './remote-terminal-creates'
 import type { RuntimeAgentLaunchPreparation } from './runtime-agent-launch-preparation'
 import { SavedTerminalLaunchResults } from './saved-terminal-launch-results'
@@ -266,10 +265,6 @@ export class TerminalLaunchesPart implements TerminalLaunches {
 
   clearSavedTerminalLaunchOnAgentHook(event: EnrichedAgentHookEventPayload): void {
     this.savedLaunchResults.clearOnAgentHook(event)
-  }
-
-  preparePtyExecutionContext(...args: Parameters<PtyExecutionContexts['prepare']>): boolean {
-    return this.deps.ptyHost.ptyExecutionContexts.prepare(...args)
   }
 
   getPtyExecutionHostMetadata(

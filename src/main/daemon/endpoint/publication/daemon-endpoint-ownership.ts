@@ -51,9 +51,6 @@ export function daemonEndpointUnavailableReasonForExit(
   return code === DAEMON_EXIT_ENDPOINT_UNAVAILABLE ? (current ?? 'lost') : current
 }
 
-/** Shared so the client's retry allowlist cannot drift from the server's refusal wording. */
-export const DAEMON_ENDPOINT_LOST_MESSAGE = 'Daemon no longer owns its endpoint; reconnect'
-
 export type DaemonEndpointPublishOutcome =
   | { status: 'published'; identity: DaemonSocketIdentity | null }
   /** Adopt the live owner; never fork beside it. */

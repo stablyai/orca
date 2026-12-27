@@ -1,13 +1,15 @@
 import {
   deriveGiteaCommitStatus,
   mapGiteaPullRequest,
-  mapGiteaPullRequestState,
   type GiteaPullRequestInfo,
   type RawGiteaCombinedStatus,
   type RawGiteaPullRequest
 } from './pull-request-mappers'
-import { shouldHideNonOpenReviewOnDefaultBranch } from '../source-control/repo-default-branch'
-import { findOwnedBranchPullRequest, matchesBranch } from './pull-request-head-ownership'
+import { matchesBranch } from './pull-request-head-ownership'
+import {
+  findVisibleBranchPullRequest,
+  type BranchLookupOptions
+} from './branch-pull-request-visibility'
 import { getGiteaRepoRef, type GiteaRepoRef } from './repository-ref'
 import { invalidateGiteaPullRequestScan, scanGiteaPullRequests } from './pull-request-scan-cache'
 import {
@@ -39,8 +41,6 @@ type GiteaAuthStatus = {
   /** The login shell was still starting, so its exports are missing here: ask again. */
   loginShellPending?: boolean
 }
-
-type BranchLookupOptions = HostedReviewExecutionOptions & { creationBaseBranch?: string }
 
 function encodedRepoPath(repo: GiteaRepoRef): string {
   return `${encodeURIComponent(repo.owner)}/${encodeURIComponent(repo.repo)}`
@@ -109,6 +109,10 @@ async function findPullRequestByHead(
   })
   // Servers without the filter ignore `head`. An empty list is authoritative either way.
   const first = list[0]
+  // A recent comment on an old merge can push the open PR past the one-item limit.
+  if (first?.merged) {
+    return undefined
+  }
   return first === undefined ? null : matchesBranch(first, branch) ? first : undefined
 }
 
@@ -212,20 +216,22 @@ export async function getGiteaPullRequestForBranch(
   // Snapshot the base once so a Settings change cannot mix lookups across servers.
   const apiBase = await giteaApiBaseUrlForRepo(repo)
   const pullsPath = `/repos/${encodedRepoPath(repo)}/pulls`
-  const findOwned = (pulls: readonly RawGiteaPullRequest[]) =>
-    findOwnedBranchPullRequest(pulls, {
+  const findVisible = (pulls: readonly RawGiteaPullRequest[]) =>
+    findVisibleBranchPullRequest(pulls, {
+      apiBase,
+      pullsPath,
       repoPath,
       branchName,
       linkedPRNumber,
       connectionId,
-      localGitOptions: getHostedReviewLocalGitOptions(options)
+      options
     })
   const byHead =
     creationBase && branchName
       ? await findPullRequestByHead(apiBase, pullsPath, branchName)
       : undefined
   // A stranger's fork PR can hide this branch's own one behind the one-item limit.
-  const direct = byHead ? await findOwned([byHead]) : byHead
+  const direct = byHead ? await findVisible([byHead]) : byHead
   const scanKey = giteaPullRequestScanKey(repo, apiBase)
   const scan =
     branchName && direct === undefined
@@ -251,26 +257,13 @@ export async function getGiteaPullRequestForBranch(
           MAX_PULL_REQUEST_PAGES
         )
       : null
-  const raw = direct === undefined ? await findOwned(scan?.pullRequests ?? []) : direct
+  const raw = direct === undefined ? await findVisible(scan?.pullRequests ?? []) : direct
   if (raw) {
-    const hideOnDefaultBranch =
-      !creationBase &&
-      (await shouldHideNonOpenReviewOnDefaultBranch({
-        state: mapGiteaPullRequestState(raw),
-        reviewNumber: raw.number ?? null,
-        linkedReviewNumber: linkedPRNumber,
-        branchName,
-        repoPath,
-        connectionId,
-        localGitOptions: getHostedReviewLocalGitOptions(options)
-      }))
-    if (!hideOnDefaultBranch) {
-      const review = await normalizePullRequest(repo, raw)
-      if (!review && creationBase) {
-        throw new Error('Gitea returned an invalid pull request')
-      }
-      return review
+    const review = await normalizePullRequest(repo, raw)
+    if (!review && creationBase) {
+      throw new Error('Gitea returned an invalid pull request')
     }
+    return review
   }
 
   if (typeof linkedPRNumber === 'number') {
@@ -302,9 +295,9 @@ export async function getGiteaPullRequestForBranch(
     if (!review || !matchesBranch(exact, branchName)) {
       throw new Error('Gitea returned an invalid pull request')
     }
-    return review
+    return (await findVisible([exact])) ? review : null
   }
-  if (throwOnFailure && scan && scan.status !== 'complete') {
+  if (throwOnFailure && raw === undefined && scan && scan.status !== 'complete') {
     throw new Error('Gitea pull request scan is incomplete')
   }
   return null

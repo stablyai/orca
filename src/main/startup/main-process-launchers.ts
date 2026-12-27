@@ -20,9 +20,11 @@ import {
   workerDisabled,
   WorkerThreadChildProcess,
   isAbandonedWorkerChildError,
+  isWorkerLossError,
   spawnProcessOnWorkerThread,
   queryWindowsDiscovery
 } from '../worker-thread-child-process/worker-thread-child-process'
+import { enableChildProcessHelper } from '../worker-thread-child-process/child-process-helper'
 import type { WorkerThreadChildSpec } from '../worker-thread-child-process/worker-thread-child-process-protocol'
 import { setWindowsDiscovery } from '../worker-thread-child-process/windows-discovery'
 import {
@@ -58,17 +60,11 @@ async function runVersion(spec: ProcessSpec): Promise<ProcessResult> {
   })
 }
 
-function isWorkerLossError(error: unknown): boolean {
-  return (
-    isAbandonedWorkerChildError(error) ||
-    (error instanceof Error && 'code' in error && error.code === 'ERR_ORCA_WORKER_UNAVAILABLE')
-  )
-}
-
 export function installMainProcessLaunchers(): void {
   setSyncSpawnBoundary({ enter: enterSyncCall, exit: exitSyncCall })
   if (process.platform !== 'win32') {
     if (!workerDisabled()) {
+      enableChildProcessHelper()
       setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
     }
     return

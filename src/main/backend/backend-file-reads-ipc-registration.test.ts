@@ -64,7 +64,7 @@ import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
-import * as localFileAccess from '../ipc/filesystem/access/local-file-access-resolution'
+import * as localFileAccess from '../filesystem/access/local-file-access-resolution'
 import { resetRendererReasksForTests } from '../ipc/preflight/wsl-renderer-reask-deferrals'
 import {
   BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD,

@@ -10,6 +10,7 @@ import {
   continuedOutsideNotice,
   continuedOutsideRecordId,
   HISTORY_CATCH_UP_MAX_OPERATIONS,
+  StaleHistoryError,
   type HistoryCatchUpBatchEntry,
   type HistoryCatchUpPlan
 } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
@@ -198,7 +199,7 @@ export async function planAntigravityReconcileBatches(input: {
         tombstoneView.physicalCursor.epoch !== baseline.physicalCursor.epoch ||
         tombstoneView.physicalCursor.sequence !== baseline.physicalCursor.sequence
       ) {
-        throw new Error('stale-history')
+        throw new StaleHistoryError()
       }
       if (toTombstone.length > 0) {
         // Group by turn descending (newest turn first), and reverse chronologically within each turn.

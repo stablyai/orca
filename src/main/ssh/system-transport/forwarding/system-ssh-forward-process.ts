@@ -38,12 +38,11 @@ export function spawnSystemSshPortForward(
       'No system ssh binary found. Install OpenSSH to use system SSH port forwarding.'
     )
   }
-  const args = buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options)
-  // Keep standalone forwards non-interactive so restoring saved forwards fails fast to the exec bridge instead of spamming PIN prompts.
   return spawnProcess({
     program: sshPath,
-    args,
-    env: createSystemSshEnv(),
+    args: buildSystemSshPortForwardArgs(target, localPort, remoteHost, remotePort, options),
+    // A forward that may ask keeps the desktop's askpass: its `options.env` is the command login's own.
+    env: createSystemSshEnv(options?.nonInteractive ? options.env : undefined),
     stdio: ['ignore', 'ignore', 'pipe']
   })
 }

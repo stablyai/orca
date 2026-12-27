@@ -33,14 +33,19 @@ export async function buildSubmodulePointerDiff(
   submodulePath: string,
   staged: boolean,
   compareAgainstHead: boolean,
-  options: GitRuntimeOptions,
+  options: GitRuntimeOptions & { oldPath?: string },
   // Default to the validated resolver to prevent submodule path escape.
   submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
 ): Promise<GitDiffResult> {
   let leftOid = ''
   let rightOid = ''
   if (staged) {
-    leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
+    leftOid = await readGitlinkOidFromTree(
+      worktreePath,
+      'HEAD',
+      options.oldPath ?? submodulePath,
+      options
+    )
     rightOid = await readGitlinkOidFromIndex(worktreePath, submodulePath, options)
   } else if (compareAgainstHead) {
     leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
@@ -67,20 +72,24 @@ export async function buildSubmoduleInnerDiff(
   fromOid: string,
   toOid: string,
   staged: boolean,
-  options: GitDiffReadOptions,
+  options: GitDiffReadOptions & { oldPath?: string },
   compareAgainstHead: boolean
 ): Promise<GitDiffResult> {
-  const conversion = blobConversion(
-    submoduleWorktreePath,
-    innerPath,
-    options,
-    // The unstaged side is editable, so show the Git side as checkout would write it.
-    staged ? 'textconv' : 'checkout'
-  )
-  const readCommit = (oid: string): Promise<GitBlobReadResult> =>
-    readComparedBlobAtOidPath(submoduleWorktreePath, oid, innerPath, options, conversion)
-  const left = await readCommit(fromOid)
+  // The unstaged side is editable, so show the Git side as checkout would write it.
+  const mode = staged ? 'textconv' : 'checkout'
+  const conversion = blobConversion(submoduleWorktreePath, innerPath, options, mode)
+  const readCommit = (oid: string, filePath: string): Promise<GitBlobReadResult> =>
+    readComparedBlobAtOidPath(
+      submoduleWorktreePath,
+      oid,
+      filePath,
+      options,
+      filePath === innerPath
+        ? conversion
+        : blobConversion(submoduleWorktreePath, filePath, options, mode)
+    )
   if (!staged) {
+    const left = await readCommit(fromOid, options.oldPath ?? innerPath)
     const working = await readSubmoduleWorkingSide(submoduleWorktreePath, innerPath, options)
     const isSparse =
       !working.exists &&
@@ -89,7 +98,7 @@ export async function buildSubmoduleInnerDiff(
       (await isSkipWorktreePath(submoduleWorktreePath, innerPath, options))
     const result = await buildReadableBlobDiffResult(
       left,
-      isSparse ? await readCommit(toOid) : working,
+      isSparse ? await readCommit(toOid, innerPath) : working,
       innerPath,
       options.maxContentBytes,
       compareAgainstHead
@@ -99,7 +108,9 @@ export async function buildSubmoduleInnerDiff(
     }
     return result
   }
-  const right = await readCommit(toOid)
+  const right = await readCommit(toOid, innerPath)
+  // A rename staged only in the child is on neither side here; its source alone would look deleted.
+  const left = await readCommit(fromOid, (right.exists && options.oldPath) || innerPath)
   return buildBlobDiffResult(
     left,
     right,

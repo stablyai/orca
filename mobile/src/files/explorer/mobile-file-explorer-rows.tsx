@@ -106,6 +106,9 @@ export function useMobileFileExplorerRows({
     connected
   })
   const contentFiles = content.result?.files
+  const hits = useMemo(() => (contentFiles ? contentSearchRows(contentFiles) : []), [contentFiles])
+  // Carry a previous warning through a new search only while its content rows are visible.
+  const showIncompleteNotice = content.incomplete && (!content.pending || hits.length > 0)
   const rows = useMemo<FileExplorerRow[]>(() => {
     if (!filtering) {
       return withUploadRows(
@@ -114,7 +117,6 @@ export function useMobileFileExplorerRows({
         expanded
       )
     }
-    const hits = contentFiles ? contentSearchRows(contentFiles) : []
     return [
       ...searchResultRows(searchPaths, directoryCache),
       ...(hits.length > 0
@@ -122,7 +124,7 @@ export function useMobileFileExplorerRows({
         : []),
       ...hits
     ]
-  }, [compactFolders, contentFiles, directoryCache, expanded, filtering, searchPaths, uploads])
+  }, [compactFolders, directoryCache, expanded, filtering, hits, searchPaths, uploads])
 
   // Subscribe to all newly discovered levels of open chains in the same render.
   if (compactFolders && !filtering) {
@@ -181,7 +183,7 @@ export function useMobileFileExplorerRows({
     rows,
     searchPending,
     contentPending: content.pending,
-    incompleteNotice: content.result?.truncated
+    incompleteNotice: showIncompleteNotice
       ? t(
           'files.fileExplorerPanel.contentSearchIncomplete',
           'Some matches inside files may be missing.'
