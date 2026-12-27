@@ -3183,7 +3183,7 @@
             "ab0e9803b7": "Transferir a otro worktree",
             "5e0d489fe1": "Transferir una tarea activa",
             "handoffSummary": "Transfiere la responsabilidad a otro agente con suficiente contexto para continuar.",
-            "worktreeHandoffSummary": "Mueve el trabajo a un agente que ya se está ejecutando en una rama diferente.",
+            "worktreeHandoffSummary": "Mover el trabajo a un agente que ya se está ejecutando en una rama diferente.",
             "childSequenceSummary": "Usa subagentes uno tras otro cuando cada fase dependa de la anterior.",
             "childParallelSummary": "Divide entre subagentes las tareas de investigación o implementación que no se superponen.",
             "prSplitSummary": "Da a cada subagente su propio worktree para que la implementación en paralelo se pueda revisar."
@@ -3346,7 +3346,7 @@
         "wakeEphemeralVmFailed": "No se pudo activar la VM"
       },
       "ephemeralVmWorkspaceTarget": {
-        "projectRootRegistrationFailed": "Error al registrar la raíz del proyecto creada por la receta en el entorno de ejecución.",
+        "projectRootRegistrationFailed": "Error al registrar la raíz del proyecto creada por la receta en el entorno de ejecución",
         "provisionedRootRequiresSsh": "Las recetas de raíz aprovisionada actualmente requieren una conexión SSH directa."
       },
       "blocked": {
@@ -25027,7 +25027,7 @@
           "scannedSecondsAgo": "Escaneado hace {{count}} s",
           "scannedMinutesAgo": "Escaneado hace {{count}} min",
           "scannedHoursAgo": "Escaneado hace {{count}} h",
-          "scannedWithSelections": "{{freshness}} · selección conservada",
+          "scannedWithSelections": "{{freshness}} · Selección conservada",
           "title": "Revisar espacios de trabajo",
           "refresh": "Actualizar",
           "checking": "Buscando cambios"
