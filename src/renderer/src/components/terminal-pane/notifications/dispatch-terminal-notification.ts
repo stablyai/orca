@@ -263,13 +263,9 @@ export function dispatchTerminalNotification(
         notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
-        ...(event.source === 'long-running-command'
-          ? {
-              commandExitCode: event.commandExitCode,
-              commandDurationMs: event.commandDurationMs,
-              ...(event.attentionKey ? { attentionKey: event.attentionKey } : {})
-            }
-          : {}),
+        commandExitCode: event.commandExitCode,
+        commandDurationMs: event.commandDurationMs,
+        attentionKey: event.attentionKey,
         ...agentSnapshot
       },
       sound,

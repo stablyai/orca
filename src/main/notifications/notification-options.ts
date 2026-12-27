@@ -7,7 +7,8 @@ import {
 import { markdownPlainText } from '../../shared/markdown/markdown-plain-text'
 import { quietBotResultText } from '../../shared/bot-quiet-result'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import { formatCommandDuration } from '#shared/notifications/long-running-command'
+import { englishTranslate, type CopyTranslate } from '#shared/i18n/english-translate'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import {
   buildAgentFailureNotificationText,
   type NotificationTranslator
@@ -75,24 +76,20 @@ function buildLongRunningCommandNotificationOptions(
   args: NotificationDispatchRequest,
   translate: NotificationTranslator
 ): { title: string; body: string } {
-  const duration = formatCommandDuration(args.commandDurationMs ?? 0)
+  const t: CopyTranslate = (key, fallback, values) =>
+    englishTranslate(key, translate(key, fallback), values)
+  const duration = formatNativeChatDuration((args.commandDurationMs ?? 0) / 1000, t)
   const title = normalizeNotificationText(args.terminalTitle, NOTIFICATION_TITLE_CONTEXT_MAX_LENGTH)
   const status =
     typeof args.commandExitCode === 'number'
-      ? fillNotificationPlaceholders(
-          translate(
-            'notifications.longRunningCommand.finishedWithExit',
-            'Command finished (exit {{exitCode}}) after {{duration}}'
-          ),
-          { exitCode: String(args.commandExitCode), duration }
+      ? t(
+          'notifications.longRunningCommand.finishedWithExit',
+          'Command finished (exit {{exitCode}}) after {{duration}}',
+          { exitCode: args.commandExitCode, duration }
         )
-      : fillNotificationPlaceholders(
-          translate(
-            'notifications.longRunningCommand.finished',
-            'Command finished after {{duration}}'
-          ),
-          { duration }
-        )
+      : t('notifications.longRunningCommand.finished', 'Command finished after {{duration}}', {
+          duration
+        })
   return {
     title: formatNotificationWorktreeContext(args, translate),
     body: title ? `${title} · ${status}` : status
