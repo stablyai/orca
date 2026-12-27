@@ -25386,7 +25386,9 @@
         "replyingToYouName": "<name>Kendi mesajınıza</name> yanıt veriliyor"
       },
       "notes": {
-        "add": "Ekle",
+        "saveNote": "Notu kaydet",
+        "keep": "Tut",
+        "discardAll": "Notlar silinsin mi?",
         "addNote": "Notu ekle",
         "annotate": "Not al",
         "annotateUnavailable": "Bu görsele not çizilemez.",
@@ -25395,7 +25397,6 @@
         "captureFailed": "Bu kare yakalanamadı. Yeniden denemek için tekrar işaretle.",
         "clear": "Temizle",
         "close": "Kapat",
-        "closeEditor": "Düzenleyiciyi kapat",
         "copied": "PNG olarak kopyalandı",
         "copy": "Görseli kopyala",
         "discard": "Sil",

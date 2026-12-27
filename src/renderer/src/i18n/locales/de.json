@@ -25512,7 +25512,9 @@
         "replyingToYouName": "Antwort auf <name>deine Nachricht</name>"
       },
       "notes": {
-        "add": "Hinzufügen",
+        "saveNote": "Notiz speichern",
+        "keep": "Behalten",
+        "discardAll": "Notizen verwerfen?",
         "addNote": "Notiz hinzufügen",
         "annotate": "Kommentieren",
         "annotateUnavailable": "Auf diesem Bild können keine Notizen gezeichnet werden.",
@@ -25521,7 +25523,6 @@
         "captureFailed": "Dieses Bild konnte nicht erfasst werden. Setze die Markierung erneut.",
         "clear": "Leeren",
         "close": "Schließen",
-        "closeEditor": "Editor schließen",
         "copied": "Als PNG kopiert",
         "copy": "Bild kopieren",
         "discard": "Verwerfen",
