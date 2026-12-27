@@ -169,7 +169,9 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
     id,
     omitRendererSshTargetGeneration(updates)
   )
-  if (updated && updated.execChannelTimeoutSeconds !== before?.execChannelTimeoutSeconds) {
+  const timeoutChanged =
+    updated && updated.execChannelTimeoutSeconds !== before?.execChannelTimeoutSeconds
+  if (timeoutChanged) {
     connectionManager?.getConnection(id)?.setExecChannelTimeout(updated.execChannelTimeoutSeconds)
   }
   // Revoke desktop-browser control immediately when permission is disabled.
@@ -179,10 +181,13 @@ function updateSshTarget(id: string, updates: SshTargetUpdateInput): SshTarget |
   }
   const environmentId = getManagedOrcadFenceEnvironmentId(updated ?? undefined)
   if (environmentId && updated) {
-    // Edited managed hosts need fresh tunnels and transports; unserved hosts have no managed route to redial.
-    const redial =
-      !allowsDirectSshRelay(updated) &&
-      (!before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated))
+    const connectionChanged =
+      !before || fingerprintRuntimeSshTarget(before) !== fingerprintRuntimeSshTarget(updated)
+    // A deadline for future channels must not close an active tunnel on the same transport.
+    if (timeoutChanged && !connectionChanged) {
+      return updated
+    }
+    const redial = !allowsDirectSshRelay(updated) && connectionChanged
     void runTargetLifecycle(id, async () => {
       await loadedManagedOrcadTunnels()?.close(environmentId)
       if (redial) {
