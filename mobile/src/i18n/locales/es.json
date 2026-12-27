@@ -7385,7 +7385,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "Programación no válida",
-              "ba20c92073": "Programación personalizada",
               "a95afb7483": "Cada hora en el minuto {{minute}}",
               "280ccd2701": "Todos los días a las {{time}}",
               "3f1422adc1": "Días laborables a las {{time}}",

@@ -3,13 +3,13 @@
 // socket: each stream is a connection of its own, its terminal bytes routed both ways as the RPC
 // server routes a socket's.
 import { randomUUID } from 'node:crypto'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../../shared/remote-runtime/remote-runtime-client-capabilities'
-import { isEndResult } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-protocol'
-import type { PersonWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { teammateViewKeyOf } from '../../../../shared/workspace/identity/teammate-view-owner-name'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
+import { isEndResult } from '#shared/remote-runtime/control/remote-runtime-shared-control-protocol'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { teammateViewKeyOf } from '#shared/workspace/identity/teammate-view-owner-name'
 import {
   homeAnswerToView,
   isTeammateViewSelector,
