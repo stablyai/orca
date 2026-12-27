@@ -2,6 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { unwrapLocalLinks } from './unwrap-local-links'
 
 describe('unwrapLocalLinks', () => {
+  it('unwraps bracketed route labels without exposing local paths', () => {
+    expect(
+      unwrapLocalLinks(
+        'The bug is in [app/blog/[slug]/page.tsx](/Users/ada/site/app/blog/[slug]/page.tsx:42).'
+      )
+    ).toBe('The bug is in app/blog/[slug]/page.tsx.')
+    expect(
+      unwrapLocalLinks('[app/[[...sign-in]]/page.tsx](/Users/ada/site/app/[[...sign-in]]/page.tsx)')
+    ).toBe('app/[[...sign-in]]/page.tsx')
+    expect(unwrapLocalLinks('[[WEB-12] Login button](https://linear.app/ada/issue/WEB-12)')).toBe(
+      '[[WEB-12] Login button](https://linear.app/ada/issue/WEB-12)'
+    )
+  })
+
   it('unwraps file://, absolute, relative, and Windows links to label or file name without host paths', () => {
     expect(unwrapLocalLinks('See [report.pdf](/Users/x/report.pdf).')).toBe('See report.pdf.')
     expect(unwrapLocalLinks('Open [Quarterly Report](/Users/x/report.pdf).')).toBe(

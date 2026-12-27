@@ -1,9 +1,5 @@
 // Inline Markdown link parsing; destinations follow CommonMark angle-bracket and balanced/escaped paren rules.
 
-// Why: a label stops at an unescaped `[`, and a `[` after an odd backslash run is escaped and
-// never opens one, so each bracket run is scanned once, not once per opener.
-const LINK_OPEN_RE = /\[(?<=(?:^|[^\\])(?:\\\\)*\[)((?:\\[^]|[^[\]\\])+)\]\(/g
-const ANY_LINK_OPEN_RE = /\[(?<=(?:^|[^\\])(?:\\\\)*\[)((?:\\[^]|[^[\]\\])*)\]\(/g
 // Code spans (\uE000 placeholders) or whitespace end a bare destination.
 const DESTINATION_STOP_RE = /[\s\uE000]/g
 // Angle-bracket destinations allow spaces and unbalanced parens, stopping on `<`, `>`, line breaks, or code spans.
@@ -11,6 +7,27 @@ const ANGLE_STOP_RE = /[<>\r\n\uE000]/g
 const PAREN_OR_ESCAPE_RE = /\\[^]|[()]/g
 // Only `\(`/`\)` are undone; other backslashes in hrefs stay literal, as before.
 const ESCAPED_PAREN_RE = /\\([()])/g
+
+function* linkOpens(text: string, allowEmptyLabel: boolean): Generator<[number, string, number]> {
+  const opens: number[] = []
+  for (let i = 0; i < text.length; i += 1) {
+    const char = text.charCodeAt(i)
+    if (char === 92) {
+      i += 1
+    } else if (char === 91) {
+      opens.push(i)
+    } else if (char === 93) {
+      const start = opens.pop()
+      if (
+        start !== undefined &&
+        text.charCodeAt(i + 1) === 40 &&
+        (allowEmptyLabel || i > start + 1)
+      ) {
+        yield [start, text.slice(start + 1, i), i + 2]
+      }
+    }
+  }
+}
 
 /** Maps each unescaped `(` to its balanced `)` in one pass. */
 function matchParens(text: string): Map<number, number> {
@@ -65,10 +82,8 @@ export function replaceInlineLinks(
   const parts: string[] = []
   let last = 0
   let stop = -1
-  const openRe = options?.allowEmptyLabel ? ANY_LINK_OPEN_RE : LINK_OPEN_RE
-  for (const match of text.matchAll(openRe)) {
-    const destStart = match.index + match[0].length
-    if (match.index < last) {
+  for (const [open, label, destStart] of linkOpens(text, options?.allowEmptyLabel ?? false)) {
+    if (open < last) {
       continue
     }
     // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
@@ -89,13 +104,11 @@ export function replaceInlineLinks(
         continue
       }
     }
-    const isImage = Boolean(
-      options?.includeImages && hasUnescapedBangBefore(text, match.index, last)
-    )
-    const start = isImage ? match.index - 1 : match.index
+    const isImage = Boolean(options?.includeImages && hasUnescapedBangBefore(text, open, last))
+    const start = isImage ? open - 1 : open
     const rawUrl = isAngle ? text.slice(destStart + 1, close - 1) : text.slice(destStart, close)
     const url = rawUrl.replace(ESCAPED_PAREN_RE, '$1')
-    parts.push(text.slice(last, start), onLink(match[1] ?? '', url, rawUrl, isImage))
+    parts.push(text.slice(last, start), onLink(label, url, rawUrl, isImage))
     last = close + 1
   }
   parts.push(text.slice(last))
