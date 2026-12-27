@@ -1,0 +1,67 @@
+# SCRATCH, never merged: drives the packaged Linux app's UI against SSH containers
+name: scratch bun server ui
+on:
+  push:
+    branches: [nwparker/scratch-bun-server-ui]
+    paths: [lab/ui/**, .github/workflows/scratch-bun-server-ui.yml]
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: scratch-bun-server-ui
+  cancel-in-progress: true
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { modes: '${{ steps.m.outputs.modes }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "modes=$(cat lab/ui/modes.json)" >> "$GITHUB_OUTPUT"
+  ui:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: { mode: '${{ fromJSON(needs.plan.outputs.modes) }}' }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env: { GH_TOKEN: '${{ github.token }}', MODE: '${{ matrix.mode }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - name: Get the packaged app and the Bun server of the same commit
+        run: |
+          set -euo pipefail
+          . lab/build.env; echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          mkdir -p "$HOME/pkg" "$HOME/rel" "$HOME/out"
+          gh release download "v$VERSION" -R stablyai/orca-hourly -p "orca-ide_${VERSION}_amd64.deb" -D "$HOME/pkg"
+          if [[ "$MODE" == bun* ]]; then
+            run=$(gh run list -R "$GITHUB_REPOSITORY" --workflow scratch-bun-server-ui-build.yml -s success -L 1 --json databaseId -q '.[0].databaseId')
+            gh run download "$run" -R "$GITHUB_REPOSITORY" -n bun-server -D "$HOME/rel"
+            (cd "$HOME/rel" && ls -l && head -n 1 *.sha256 | sha256sum --check --strict)
+          fi
+      - name: Prepare the runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq; sudo apt-get install -y -qq xvfb "$HOME"/pkg/*.deb > "$HOME/out/apt.log" 2>&1
+          dpkg -L orca-ide | grep -E 'orca-ide$|apparmor' | tee "$HOME/out/pkg.txt"
+          echo '127.0.0.1 raw.githubusercontent.com' | sudo tee -a /etc/hosts
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          mkdir -p "$HOME/lab/run"; chmod 700 "$HOME/lab/run"; ssh-keygen -q -t ed25519 -N '' -f "$HOME/lab/key"
+          docker network create --subnet 172.30.0.0/24 lab; docker build -q -t uihost lab/ui
+          cd lab/ui; npm init -y >/dev/null; npm install --no-audit --no-fund --silent playwright-core@1.64.1
+          (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &)
+      - name: Drive the app
+        run: |
+          set -euo pipefail
+          app=$(dpkg -L orca-ide | grep -E '/orca-ide$' | grep opt | head -1); test -x "$app"
+          cd lab/ui; DISPLAY=:99 LABHOME="$HOME/lab" OUT="$HOME/out" REL="$HOME/rel" APPBIN="$app" node drive.mjs
+      - name: Collect logs
+        if: always()
+        run: |
+          for h in h1 h2; do docker logs $h > "$HOME/out/sshd-$h.log" 2>&1 || true; docker exec $h bash -c 'cd /home/tester/.orca-remote 2>/dev/null && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > "$HOME/out/host-$h.tgz" || true; done
+          cp -r "$HOME/lab/.config/orca/logs" "$HOME/out/applogs" 2>/dev/null || true; ls "$HOME/lab/.config/orca" > "$HOME/out/userdata.txt" || true
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'ui-${{ matrix.mode }}', path: ~/out, retention-days: 14 }

@@ -1,0 +1,83 @@
+import { spawn, execFileSync, spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import http from 'node:http'
+import path from 'node:path'
+import { chromium } from 'playwright-core'
+export const MODE = process.env.MODE
+export const bunMode = MODE.startsWith('bun'), daemonMode = MODE === 'bun-daemon'
+export const OUT = process.env.OUT, HOME = process.env.LABHOME, UD = `${HOME}/.config/orca`
+export const APP = process.env.APPBIN, VERSION = process.env.VERSION, REL = process.env.REL
+export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+export const T0 = Date.now()
+export const log = (...a) => { const l = `${((Date.now() - T0) / 1000).toFixed(1).padStart(7)} ${a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}`; console.log(l); fs.appendFileSync(`${OUT}/driver.log`, l + '\n') }
+export async function until(what, f, ms = 30000, every = 250) { const end = Date.now() + ms; let last; for (;;) { try { const v = await f(); if (v) return v; last = v } catch (e) { last = e } if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${last instanceof Error ? last.message.slice(0, 300) : JSON.stringify(last)}`); await sleep(every) } }
+export function must(c, m) { if (!c) throw new Error(m) }
+
+export const hosts = { h1: '172.30.0.11', h2: '172.30.0.12' }
+export const hx = (h, cmd, { user = 'tester', ok = true } = {}) => { const r = spawnSync('docker', ['exec', '-u', user, h, 'bash', '-c', cmd], { encoding: 'utf8', timeout: 60000 }); if (ok && r.status !== 0) throw new Error(`host ${h}: exit ${r.status}: ${cmd.slice(0, 120)}: ${(r.stderr || '').slice(0, 300)}`); return r.stdout.trim() }
+export const sudo = (...a) => execFileSync('sudo', a, { encoding: 'utf8' })
+export function hostUp(h) {
+  spawnSync('docker', ['rm', '-f', h]); execFileSync('docker', ['run', '-d', '--name', h, '--hostname', h, '--init', '--privileged', '--network', 'lab', '--ip', hosts[h], 'uihost'])
+  execFileSync('docker', ['exec', '-i', h, 'bash', '-c', 'mkdir -p ~tester/.ssh; cat > ~tester/.ssh/authorized_keys; chown -R tester ~tester/.ssh; chmod 700 ~tester/.ssh'], { input: fs.readFileSync(`${HOME}/key.pub`) })
+}
+export const sshWorks = (h) => spawnSync('ssh', ['-i', `${HOME}/key`, '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=3', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null', `tester@${hosts[h]}`, 'true']).status === 0
+export const drop = (h, on) => { for (const [c, f] of [['OUTPUT', '-d'], ['INPUT', '-s']]) sudo('iptables', on ? '-I' : '-D', c, f, hosts[h], '-j', 'DROP') }
+/** What really runs on the host, read from /proc and not from the app. */
+export function hostState(h) {
+  const raw = hx(h, `for p in $(ls /proc | grep -E '^[0-9]+$'); do e=$(readlink /proc/$p/exe 2>/dev/null) || continue; [ -n "$e" ] || continue; printf '%s\\t%s\\t%s\\t%s\\n' "$p" "$e" "$(awk '/^Pss:/{print $2}' /proc/$p/smaps_rollup 2>/dev/null)" "$(tr '\\0' ' ' < /proc/$p/cmdline | cut -c1-260)"; done`, { ok: false })
+  const procs = raw.split('\n').filter(Boolean).map((l) => { const [pid, exe, kb, cmd] = l.split('\t'); return { pid: +pid, exe, kb: +kb, cmd } }).filter((p) => /\.orca|orcad|daemon-entry|orca-/.test(p.exe + p.cmd))
+  const kind = (p) => (p ? (/\/orcad( \(deleted\))?$/.test(p.exe) ? 'bun' : /node/.test(p.exe) ? 'node' : p.exe) : 'none')
+  const shell = (p) => /\/(ba|da)?sh$/.test(p.exe)
+  const server = procs.find((p) => !shell(p) && / --bind /.test(p.cmd + ' ')), daemon = procs.find((p) => !shell(p) && /daemon-entry/.test(p.cmd))
+  return { server: kind(server), serverPid: server?.pid, serverMb: Math.round((server?.kb ?? 0) / 1024), daemon: kind(daemon), daemonPid: daemon?.pid, daemonMb: Math.round((daemon?.kb ?? 0) / 1024), procs }
+}
+export const slots = (h) => hx(h, `cd ~/.orca-remote 2>/dev/null && for s in orcad-*/; do [ -d "$s" ] && echo "$s $([ -x "$s/orcad" ] && echo bun || echo node)"; done; ls ~/.orca-remote 2>/dev/null | tr '\\n' ' '`, { ok: false })
+
+/** The app reads these cached files at start; the live address is blocked on this runner. */
+export function policy(helpers, revision = 9000) {
+  fs.mkdirSync(UD, { recursive: true })
+  for (const c of ['next', 'stable']) fs.writeFileSync(`${UD}/bun-aot-staged-helpers-policy-${c}.json`, JSON.stringify({ revision, helpers }))
+}
+export const downloads = []
+export async function serveRelease() {
+  const s = http.createServer((q, r) => { const f = path.join(REL, path.basename(q.url)); downloads.push(q.url); if (!fs.existsSync(f)) { r.statusCode = 404; return r.end() } r.setHeader('content-length', fs.statSync(f).size); fs.createReadStream(f).pipe(r) })
+  await new Promise((ok) => s.listen(18080, '127.0.0.1', ok)); return s
+}
+export const app = { page: null, browser: null, child: null, launches: 0, console: [] }
+const errs = `${OUT}/console-errors.txt`
+export async function start() {
+  const n = ++app.launches; fs.rmSync(`${UD}/DevToolsActivePort`, { force: true })
+  const fd = fs.openSync(`${OUT}/app-${n}.log`, 'w'), t = Date.now()
+  app.child = spawn(APP, ['--ozone-platform=x11', '--disable-gpu', '--remote-debugging-port=0', '--password-store=basic'], { detached: true, stdio: ['ignore', fd, fd], cwd: HOME, env: { HOME, PATH: '/usr/local/bin:/usr/bin:/bin', LANG: 'en_US.UTF-8', SHELL: '/bin/bash', USER: process.env.USER, DISPLAY: process.env.DISPLAY, XDG_RUNTIME_DIR: `${HOME}/run`, ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', ORCA_BUN_LINUX_SERVER_URL: 'http://127.0.0.1:18080/orca-server-bun-linux-x64.tar.zst' } })
+  app.child.on('exit', (c, s) => log(`app ${n} exited`, c, s))
+  await attach(); log(`app started in ${Date.now() - t} ms`)
+}
+export async function attach() {
+  const port = await until('devtools port', () => fs.existsSync(`${UD}/DevToolsActivePort`) && fs.readFileSync(`${UD}/DevToolsActivePort`, 'utf8').split('\n')[0], 60000)
+  app.browser = await until('CDP', () => chromium.connectOverCDP(`http://127.0.0.1:${port}`), 30000, 1000)
+  app.page = await until('main window', async () => { for (const p of app.browser.contexts().flatMap((c) => c.pages())) if (await p.evaluate(() => typeof window.api?.settings?.get === 'function' && !!document.querySelector('#root')?.children.length).catch(() => false)) return p }, 60000, 500)
+  app.page.setDefaultTimeout(15000)
+  app.page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') fs.appendFileSync(errs, `[${app.launches}] ${m.type()} ${m.text().slice(0, 500)}\n`) })
+  app.page.on('pageerror', (e) => fs.appendFileSync(errs, `[${app.launches}] PAGEERROR ${String(e.stack ?? e).slice(0, 800)}\n`))
+}
+/** Closes the window the way a user does, and proves the whole app went away. */
+export async function quit() {
+  const pid = app.child.pid; await app.browser.close().catch(() => {}); process.kill(pid, 'SIGTERM')
+  await until('app exit', () => app.child.exitCode !== null || app.child.signalCode !== null, 30000); await sleep(1500)
+}
+export const api = (expr, arg) => app.page.evaluate(`(async (arg) => (${expr}))(${JSON.stringify(arg ?? null)})`)
+export async function rpc(sel, method, params = {}, timeoutMs = 30000) { const r = await app.page.evaluate((a) => window.api.runtimeEnvironments.call(a), { selector: sel, method, params, timeoutMs }); if (!r.ok) throw new Error(`${method}: ${r.error?.code} ${r.error?.message}`); return r.result }
+
+export const results = []
+const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null
+export async function shot(name) { await app.page?.screenshot({ path: `${OUT}/${name}.png`, timeout: 10000 }).catch((e) => log('no screenshot', e.message.slice(0, 100))); const a = await app.page?.locator('body').ariaSnapshot({ timeout: 5000 }).catch(() => ''); fs.writeFileSync(`${OUT}/${name}.aria.txt`, a ?? '') }
+export async function step(name, f, { fatal = false } = {}) {
+  if (only && !only.test(name) && !fatal) return
+  const t = Date.now(), r = { step: name, ok: false, notes: {} }; log(`--- ${name}`)
+  try { await f(r.notes); r.ok = true } catch (e) { r.error = String(e.message ?? e).slice(0, 900) }
+  r.ms = Date.now() - t; results.push(r); log(r.ok ? 'PASS' : 'FAIL', name, `${r.ms} ms`, r.notes, r.error ?? '')
+  await shot(`${String(results.length).padStart(2, '0')}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 50)}${r.ok ? '' : '-FAIL'}`)
+  fs.writeFileSync(`${OUT}/results.json`, JSON.stringify({ mode: MODE, results }, null, 1))
+  if (!r.ok && fatal) { log('stopping: later steps need this one'); process.exitCode = 2; throw new Error('fatal step failed') }
+  if (!r.ok) for (let i = 0; i < 2; i++) await app.page?.keyboard.press('Escape').catch(() => {})
+}
