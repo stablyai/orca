@@ -11,6 +11,7 @@ import type { UnconfirmedDraftChange } from './native-chat-composer-draft-memory
 import * as launches from './native-chat-launch-draft-checkpoint'
 import {
   parseLaunchAddition,
+  withIndependentNativeChatComposerDraft,
   withNativeChatComposerDraftAddition,
   type NativeChatComposerDraftAddition
 } from './native-chat-composer-draft-addition'
@@ -39,7 +40,11 @@ type DraftEntry = EntryBase & {
   readonly draft: StoredNativeChatComposerDraft | null
   readonly transfer?: PaneTransfer
 }
-type AdditionEntry = EntryBase & { readonly addition: NativeChatComposerDraftAddition }
+type AdditionEntry = EntryBase & {
+  readonly addition: NativeChatComposerDraftAddition
+  readonly baseAt?: number
+  readonly independent?: true
+}
 type JournalEntry = DraftEntry | AdditionEntry
 
 function isAddition(entry: JournalEntry): entry is AdditionEntry {
@@ -87,6 +92,8 @@ function parseEntry(entry: unknown, pane: boolean): JournalEntry[] {
           scopeKey,
           at,
           run,
+          baseAt: typeof entry.baseAt === 'number' ? entry.baseAt : undefined,
+          independent: entry.independent === true || undefined,
           addition: {
             ...parseLaunchAddition(addition),
             text: parsed.text,
@@ -165,7 +172,8 @@ export function replayNativeChatComposerDraftJournal(
     changed.add(scope)
   }
   const additions = entries.filter(isAddition).sort((left, right) => left.at - right.at)
-  for (const { scopeKey, at, addition } of additions) {
+  const rebased = new Set<string>()
+  for (const { scopeKey, at, addition, baseAt, independent } of additions) {
     // Launch additions replay with their source and receipt in one transaction, once the chat exists.
     if (addition.launchSource) {
       continue
@@ -175,8 +183,15 @@ export function replayNativeChatComposerDraftJournal(
       pruneNativeChatComposerDraftJournal(scopeKey, at)
       continue
     }
+    // Replaying over stale input keeps the addition's timestamp, but later additions no longer see their original draft.
+    if (base?.savedAt !== baseAt) {
+      rebased.add(scopeKey)
+    }
     const from = base ?? { text: '', images: [], savedAt: 0 }
-    const next = withNativeChatComposerDraftAddition(from, addition)
+    const next =
+      independent && !rebased.has(scopeKey)
+        ? withIndependentNativeChatComposerDraft(from, addition)
+        : withNativeChatComposerDraftAddition(from, addition)
     drafts.set(scopeKey, { ...from, ...next, savedAt: at })
     changed.add(scopeKey)
   }
@@ -292,10 +307,19 @@ export function journalNativeChatComposerDraftChanges(
 export function journalNativeChatComposerDraftAddition(
   scopeKey: string,
   addition: NativeChatComposerDraftAddition,
-  at: number
+  at: number,
+  baseAt: number | undefined,
+  independent: boolean
 ): boolean {
   const entries = readEntries(JOURNAL_KEY)
-  entries.push({ scopeKey, at, run: THIS_RUN, addition })
+  entries.push({
+    scopeKey,
+    at,
+    run: THIS_RUN,
+    addition,
+    baseAt,
+    independent: independent || undefined
+  })
   const additions = JSON.stringify(entries.filter(isAddition)).length
   return additions <= MAX_JOURNAL_ADDITIONS_CHARS && writeDraftJournal(JOURNAL_KEY, entries)
 }
