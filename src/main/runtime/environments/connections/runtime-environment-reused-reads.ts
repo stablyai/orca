@@ -254,12 +254,8 @@ export async function subscribeRemoteRuntimeReusingSocket<TResult>(
         return
       }
       closeIdleReadSockets(environmentId)
-      // The quiet socket stays in the race while the new one opens.
-      redial().catch((error) => {
-        sockets.forEach((socket) => socket.closer.abort())
-        sockets.clear()
-        failUnlessReading(error)
-      })
+      // The quiet socket may only be slow, so it keeps reading even if the new one is refused.
+      redial().catch(failUnlessReading)
     }, SIGN_OF_LIFE_MS)
   }
   quietTimer = setTimeout(askForSignOfLife, QUIET_READ_MS)

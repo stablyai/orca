@@ -31,6 +31,17 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('offers both the escaped and the Windows folder reading of a Markdown destination', () => {
+    expect(readingsAt(String.raw`[a](src\.config\#file.md)`, 6)).toEqual([
+      { pathText: 'src.config', line: null, column: null },
+      { pathText: String.raw`src\.config\#file.md`, line: null, column: null }
+    ])
+    expect(readingsAt(String.raw`[a](src\#x.md:12)`, 6)).toEqual([
+      { pathText: 'src#x.md', line: 12, column: null },
+      { pathText: String.raw`src\#x.md`, line: 12, column: null }
+    ])
+  })
+
   it('keeps worktree-relative paths for forward-slash Windows UNC paths', () => {
     expect(isPathInsideWorktree('//server/share/repo/src/file.ts', '\\\\server\\share\\repo')).toBe(
       true
