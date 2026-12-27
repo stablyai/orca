@@ -204,10 +204,5 @@ export function useNativeChatLiveStep(
   const call = tail.kind === 'running' ? tail.call : undefined
   const { startedAt } = step
   const [shownPauses] = useState<NativeChatShownPauses>(() => new Map())
-  const offset = source.hostClockOffsetMs
-  const hostStartedAt = offset === undefined ? undefined : startedAt - offset
-  return useMemo(
-    () => ({ call, startedAt, hostStartedAt, shownPauses }),
-    [call, startedAt, hostStartedAt, shownPauses]
-  )
+  return useMemo(() => ({ call, startedAt, shownPauses }), [call, startedAt, shownPauses])
 }
