@@ -218,6 +218,8 @@ export async function waitForWorkerAgentReady(
     creation?: TerminalReadinessCreation
     carriedPrompt?: Parameters<typeof waitForCarriedWorkerReady>[2]
     signal?: AbortSignal
+    /** Runs once the fresh or woken agent is ready, before the caller hands anything over. */
+    onStartedAgentReady?: () => void | Promise<void>
   }
 ): Promise<RuntimeTerminalWait> {
   const { agent, carriedPrompt } = args
@@ -242,9 +244,13 @@ export async function waitForWorkerAgentReady(
           acceptsMidTurnInput: true,
           ...(args.signal ? { signal: args.signal } : {})
         }))
-    return args.reusesTerminal
+    const ready = args.reusesTerminal
       ? result
       : requireFreshReadiness(runtime, handle, args.creation, result)
+    if (ready.satisfied && args.onStartedAgentReady) {
+      await args.onStartedAgentReady()
+    }
+    return ready
   } catch (error) {
     throw args.reusesTerminal ? error : readinessFailure(runtime, handle, args.creation, error)
   }

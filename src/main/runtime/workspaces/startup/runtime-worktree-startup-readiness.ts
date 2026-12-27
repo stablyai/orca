@@ -20,6 +20,7 @@ import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent
 import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
 import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
+import { AGENT_READY_TIMEOUT_MS } from '../../rpc/methods/agent-launch/agent-launch-readiness-budget'
 import {
   deliverTerminalAgentLaunchPrompt,
   writePrePastePrefix,
@@ -70,6 +71,9 @@ export async function deliverStartupFollowupPrompt(
     const ptyId = host.getPtyId(handle)
     // Verified-only agents pin the first verified process at readiness so a replacement during the wait cannot take the prompt.
     if (verifiedOnly) {
+      // Verified-only foreground acquisition shares the normal composer budget; it must not add a
+      // second 60s wait after this one.
+      const readinessDeadline = Date.now() + AGENT_READY_TIMEOUT_MS
       const binding = ptyId ? launchedAgentTerminalBinding(runtime, ptyId) : null
       if (
         !ptyId ||
@@ -83,10 +87,17 @@ export async function deliverStartupFollowupPrompt(
         return false
       }
       const proof: { verifiedProcessKey?: string } = {}
-      const returnedPtyId = await waitForWorktreeStartupFollowup(host, handle, agent, signal, proof)
-      if (!returnedPtyId) {
+      const returnedPtyId = await waitForWorktreeStartupFollowup(
+        host,
+        handle,
+        agent,
+        signal,
+        proof,
+        { deadline: readinessDeadline }
+      )
+      if (!returnedPtyId || Date.now() >= readinessDeadline) {
         console.warn(
-          '[agent-startup] agent did not come to the front; its prompt was not delivered'
+          '[agent-startup] agent did not come to the front in time; its prompt was not delivered'
         )
         return false
       }
@@ -123,7 +134,8 @@ export async function deliverStartupFollowupPrompt(
         unprovableHost: 'write-if-shell-provable',
         beforePaste,
         writeBeforePaste: write,
-        initialOwnership
+        initialOwnership,
+        readinessDeadline
       })
     }
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.

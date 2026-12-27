@@ -84,6 +84,46 @@ export function pinLaunchedAgentWriteOwnership(
   return { ptyId, ...launchedAgentTerminalBinding(runtime, ptyId), processKey: key }
 }
 
+export type LaunchedAgentForegroundPinRuntime = LaunchedAgentWriteGuardRuntime &
+  Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>
+
+/** Pins the exact verified process in front of a launched or woken agent, refusing a pane that
+ *  changes while the host reads it. Null when the host cannot name that process. */
+export async function pinVerifiedLaunchedAgentForeground(
+  runtime: LaunchedAgentForegroundPinRuntime,
+  terminalHandle: string,
+  agent: TuiAgent
+): Promise<LaunchedAgentWriteOwnership | null> {
+  try {
+    const ptyId = runtime.getTerminalPtyIdForHandle(terminalHandle)
+    if (!ptyId) {
+      return null
+    }
+    const before = launchedAgentTerminalBinding(runtime, ptyId)
+    if (!bindingIsKnown(before)) {
+      return null
+    }
+    const exact: ExactAgentName = { named: false }
+    const foreground = await runtime
+      .readLaunchedAgentForeground(ptyId, agent, exact)
+      .catch(() => 'unknown' as const)
+    const after = launchedAgentTerminalBinding(runtime, ptyId)
+    if (
+      foreground !== 'agent' ||
+      !exact.named ||
+      !verifiedProcessKeyValue(exact.foregroundProcessKey) ||
+      runtime.getTerminalPtyIdForHandle(terminalHandle) !== ptyId ||
+      after.identity !== before.identity ||
+      after.incarnation !== before.incarnation
+    ) {
+      return null
+    }
+    return pinLaunchedAgentWriteOwnership(runtime, ptyId, exact.foregroundProcessKey)
+  } catch {
+    return null
+  }
+}
+
 /** Require fresh agent foreground before the first prompt write; ready signals can be shell prompts.
  * Non-verified agents reuse that proof for Enter until terminal output signals shell return; verified-only agents keep one host process instance per delivery and re-prove every write. */
 export function createLaunchedAgentWriteGuard(

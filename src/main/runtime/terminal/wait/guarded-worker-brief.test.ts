@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import type { RuntimeTerminalWait } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
@@ -11,13 +11,23 @@ import {
   createLaunchedAgentWriteGuard,
   createWorkerBriefWriteGuard,
   pinLaunchedAgentWriteOwnership,
+  pinVerifiedLaunchedAgentForeground,
   sendGuardedWorkerBrief,
+  type LaunchedAgentForegroundPinRuntime,
   type LaunchedAgentWriteGuardRuntime
 } from './launched-agent-write-guard'
 import {
   deliverStartupFollowupPrompt,
+  waitForWorktreeStartupFollowup,
   type WorktreeStartupReadinessHost
 } from '../../workspaces/startup/runtime-worktree-startup-readiness'
+import { deliverWorkerDispatchPreamble } from '../../rpc/methods/orchestration/worker/start/readiness/deliver-worker-dispatch-preamble'
+import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
+import { waitForWorkerAgentReady } from './launched-agent-composer-readiness'
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 type WindowsController = Pick<
   RuntimePtyController,
@@ -299,12 +309,12 @@ it('reuses a proven non-verified agent between phases', async () => {
 })
 
 function stepGuardRuntime(options: { readKey: () => string | undefined }): {
-  runtime: LaunchedAgentWriteGuardRuntime
+  runtime: LaunchedAgentForegroundPinRuntime
   exactReads: () => number
 } {
   const identity = { incarnationId: 'inc-1' }
   let exactReads = 0
-  const runtime: LaunchedAgentWriteGuardRuntime = {
+  const runtime: LaunchedAgentForegroundPinRuntime = {
     readLaunchedAgentForeground: async (_ptyId, _agent, exact) => {
       if (!exact) {
         throw new Error('expected an exact read')
@@ -318,7 +328,8 @@ function stepGuardRuntime(options: { readKey: () => string | undefined }): {
       return 'agent'
     },
     parts: { output: { subscribeToTerminalData: () => () => {} } },
-    launchedAgentTerminalIdentity: () => identity
+    launchedAgentTerminalIdentity: () => identity,
+    getTerminalPtyIdForHandle: () => 'pty-1'
   }
   return { runtime, exactReads: () => exactReads }
 }
@@ -450,6 +461,85 @@ it('forwards the verified process key from observed local and remote owner evide
   expect(remoteExact).toMatchObject({ named: true, foregroundProcessKey: 'step-remote' })
 })
 
+it('writes nothing when a replacement Step takes the PTY after readiness pinned its process', async () => {
+  let key: string | undefined = 'step-a'
+  const { runtime } = stepGuardRuntime({ readKey: () => key })
+  const ownership = await pinVerifiedLaunchedAgentForeground(runtime, 'term-1', 'step')
+  expect(ownership).toMatchObject({ ptyId: 'pty-1', processKey: 'step-a' })
+
+  key = 'step-b'
+  const written: string[] = []
+  await expect(
+    sendGuardedWorkerBrief(
+      createWorkerBriefWriteGuard(runtime, 'step', true, ownership ?? undefined),
+      () => true,
+      async (write) => {
+        await write.beforeWrite('pty-1')
+        written.push('brief')
+        return 'sent'
+      }
+    )
+  ).rejects.toThrow('agent_not_in_foreground')
+  expect(written).toEqual([])
+})
+
+it('delivers a fresh Step brief while the readiness-pinned process stays in front', async () => {
+  const { runtime } = stepGuardRuntime({ readKey: () => 'step-a' })
+  const ownership = await pinVerifiedLaunchedAgentForeground(runtime, 'term-1', 'step')
+  const guard = createWorkerBriefWriteGuard(runtime, 'step', true, ownership ?? undefined)
+  const written: string[] = []
+  await expect(
+    sendGuardedWorkerBrief(
+      guard,
+      () => true,
+      async (write) => {
+        await write.beforeWrite('pty-1')
+        written.push('brief')
+        return 'sent'
+      }
+    )
+  ).resolves.toBe('sent')
+  expect(written).toEqual(['brief'])
+})
+
+it('refuses to pin a verified Step when the host supplies no process key', async () => {
+  const { runtime } = stepGuardRuntime({ readKey: () => undefined })
+  await expect(pinVerifiedLaunchedAgentForeground(runtime, 'term-1', 'step')).resolves.toBeNull()
+})
+
+it.each([
+  { launchedAgent: 'step', wokenAgent: null },
+  { launchedAgent: null, wokenAgent: 'step' }
+])(
+  'refuses a started Step brief without its readiness pin ($launchedAgent/$wokenAgent)',
+  async ({ launchedAgent, wokenAgent }) => {
+    const db = new OrchestrationDb(':memory:')
+    try {
+      await expect(
+        deliverWorkerDispatchPreamble({
+          runtime: new OrcaRuntimeService(partialRuntimeStore()),
+          db,
+          structuredSession: null,
+          terminalHandle: 'term-1',
+          dispatchId: 'dispatch-1',
+          dispatchDepth: 0,
+          runId: 'run-1',
+          taskId: 'task-1',
+          taskSpec: 'do the work',
+          coordinatorHandle: 'term-coordinator',
+          devMode: false,
+          requestId: 'request-1',
+          agent: 'step',
+          launchedAgent,
+          wokenAgent
+        })
+      ).rejects.toThrow('agent_not_in_foreground')
+    } finally {
+      db.close()
+    }
+  }
+)
+
 function stepFollowupFixture(options: {
   foregroundKey: () => string | undefined
   onBeforeSend?: () => void
@@ -526,4 +616,156 @@ it('delivers a Step followup when the pinned process stays the same through the 
   })
   expect(delivered).toBe(true)
   expect(fixture.written).toEqual([{ handle: 'term-1', prompt: 'run this', bytesWritten: 8 }])
+})
+
+it('gives a slow verified Step the normal readiness budget and sends once on the original PTY', async () => {
+  vi.useFakeTimers()
+  const startedAt = Date.now()
+  const fixture = stepFollowupFixture({ foregroundKey: () => 'step-a' })
+  const inspect = fixture.host.inspectProcess
+  if (!inspect) {
+    throw new Error('expected inspectProcess')
+  }
+  fixture.host.inspectProcess = async (ptyId) =>
+    Date.now() - startedAt >= 4_500
+      ? inspect(ptyId)
+      : { foregroundProcess: 'step', verifiedForegroundAgent: null }
+
+  const delivered = deliverStartupFollowupPrompt(fixture.runtime, fixture.host, 'term-1', {
+    agent: 'step',
+    prompt: 'run this'
+  })
+  await vi.advanceTimersByTimeAsync(4_500)
+
+  await expect(delivered).resolves.toBe(true)
+  expect(fixture.written).toEqual([{ handle: 'term-1', prompt: 'run this', bytesWritten: 8 }])
+})
+
+it('does not deliver a Step prompt when its composer readiness arrives after the shared deadline', async () => {
+  vi.useFakeTimers()
+  const startedAt = Date.now()
+  const fixture = stepFollowupFixture({ foregroundKey: () => 'step-a' })
+  const inspect = fixture.host.inspectProcess
+  if (!inspect) {
+    throw new Error('expected inspectProcess')
+  }
+  fixture.host.inspectProcess = async (ptyId) =>
+    Date.now() - startedAt >= 4_500
+      ? inspect(ptyId)
+      : { foregroundProcess: 'step', verifiedForegroundAgent: null }
+  const composer = Promise.withResolvers<RuntimeTerminalWait>()
+  vi.spyOn(fixture.runtime.parts.startupPrompts, 'waitForFreshWorkerComposer').mockReturnValue(
+    composer.promise
+  )
+
+  const delivered = deliverStartupFollowupPrompt(fixture.runtime, fixture.host, 'term-1', {
+    agent: 'step',
+    prompt: 'run this'
+  })
+  await vi.advanceTimersByTimeAsync(61_000)
+
+  // The foreground proof lands at 4.5s; this readiness lands after the 60s deadline.
+  composer.resolve({
+    handle: 'term-1',
+    condition: 'tui-idle',
+    satisfied: true,
+    status: 'running',
+    exitCode: null
+  })
+
+  await expect(delivered).resolves.toBe(false)
+  expect(fixture.written).toEqual([])
+})
+
+it('refuses a slow verified Step proof that arrives after the shared readiness deadline', async () => {
+  vi.useFakeTimers()
+  const fixture = stepFollowupFixture({ foregroundKey: () => 'step-a' })
+  const inspect = fixture.host.inspectProcess
+  if (!inspect) {
+    throw new Error('expected inspectProcess')
+  }
+  const inspection = Promise.withResolvers<Awaited<ReturnType<typeof inspect>>>()
+  fixture.host.inspectProcess = () => inspection.promise
+
+  const delivered = deliverStartupFollowupPrompt(fixture.runtime, fixture.host, 'term-1', {
+    agent: 'step',
+    prompt: 'run this'
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+
+  await expect(delivered).resolves.toBe(false)
+  expect(fixture.written).toEqual([])
+
+  inspection.resolve(await inspect('pty-1'))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fixture.written).toEqual([])
+})
+
+it.each([
+  { label: 'fresh', reusesTerminal: false },
+  { label: 'woken', reusesTerminal: true }
+])(
+  'pins a $label Step during readiness and refuses a later replacement before the first write',
+  async ({ reusesTerminal }) => {
+    let key = 'step-a'
+    const fixture = stepFollowupFixture({ foregroundKey: () => key })
+    vi.spyOn(fixture.runtime, 'getTerminalPtyIdForHandle').mockReturnValue('pty-1')
+    vi.spyOn(fixture.runtime.parts.input, 'waitForTerminal').mockResolvedValue({
+      handle: 'term-1',
+      condition: 'tui-idle',
+      satisfied: true,
+      status: 'running',
+      exitCode: null
+    })
+    if (reusesTerminal) {
+      vi.spyOn(fixture.runtime.parts.resume, 'wakeSleptAgentHandle').mockReturnValue(
+        Promise.resolve('term-1')
+      )
+    }
+    let ownership: Awaited<ReturnType<typeof pinVerifiedLaunchedAgentForeground>> = null
+    await waitForWorkerAgentReady(fixture.runtime, 'term-1', {
+      agent: 'step',
+      reusesTerminal,
+      timeoutMs: 60_000,
+      onStartedAgentReady: async () => {
+        ownership = await pinVerifiedLaunchedAgentForeground(fixture.runtime, 'term-1', 'step')
+        if (!ownership) {
+          throw new Error('expected readiness pin')
+        }
+      }
+    })
+    if (!ownership) {
+      throw new Error('expected readiness pin')
+    }
+    key = 'step-b'
+    const written: string[] = []
+    await expect(
+      sendGuardedWorkerBrief(
+        createWorkerBriefWriteGuard(fixture.runtime, 'step', true, ownership),
+        () => true,
+        async (write) => {
+          await write.beforeWrite('pty-1')
+          written.push('brief')
+          return 'sent'
+        }
+      )
+    ).rejects.toThrow('agent_not_in_foreground')
+    expect(written).toEqual([])
+  }
+)
+
+it('keeps a verified Step without a process key from passing worktree readiness', async () => {
+  vi.useFakeTimers()
+  const fixture = stepFollowupFixture({ foregroundKey: () => undefined })
+  const waiting = waitForWorktreeStartupFollowup(
+    fixture.host,
+    'term-1',
+    'step',
+    undefined,
+    undefined,
+    { deadline: Date.now() + 300 }
+  )
+  await vi.advanceTimersByTimeAsync(300)
+
+  await expect(waiting).resolves.toBeNull()
 })
