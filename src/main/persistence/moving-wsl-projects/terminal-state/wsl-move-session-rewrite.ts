@@ -4,27 +4,24 @@
  * shows the moved tabs before the host publishes. Native chats stay on this computer with their
  * records, and terminals restart on the host, so neither is seeded.
  */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { WslMoveFocusBeforePause } from '../../../../shared/wsl-move/wsl-move-cutover'
-import { filterWorkspaceSessionTabs } from '../../../../shared/workspace-session/workspace-session-tab-filter'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { WslMoveFocusBeforePause } from '#shared/wsl-move/wsl-move-cutover'
+import { filterWorkspaceSessionTabs } from '#shared/workspace-session/workspace-session-tab-filter'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   mergeWorkspaceSessionArrayField,
   mergeWorkspaceSessionRecordField
-} from '../../../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-host-records'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   filterWorkspaceRows,
   workspaceIdsNamedByPartition
-} from '../../../../shared/workspace-session/workspace-session-stranded-partition-adoption'
-import {
-  parseWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace-session/workspace-session-stranded-partition-adoption'
+import { parseWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { WslMoveRewriteScope } from '../desktop-state/wsl-move-rewrite-scope'
 
 type SessionGlobals = Pick<

@@ -26,6 +26,7 @@ import {
   MAX_SKILL_REFS,
   structuredAgentSessionBlocksTooLarge
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { offsetSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   pendingCreationHeldChatMessage,
   type PendingQueuedChatMessage,
@@ -87,11 +88,14 @@ export function batchPendingChatMessages(
   if (first === null) {
     return pending
   }
-  const text = [first, ...queued.map((message) => message.text)].filter(Boolean).join('\n\n')
-  const attachments = [
-    ...(pending.heldChatAttachments ?? []),
-    ...queued.flatMap((message) => message.attachments ?? [])
-  ]
+  const attachments = [...(pending.heldChatAttachments ?? [])]
+  const queuedTexts = queued.map((message) => {
+    const images = message.attachments ?? []
+    const numbered = offsetSentImagePromptMarkers(message.text, images.length, attachments.length)
+    attachments.push(...images)
+    return numbered
+  })
+  const text = [first, ...queuedTexts].filter(Boolean).join('\n\n')
   const skills = [
     ...(pending.heldChatSkills ?? []),
     ...queued.flatMap((message) => message.skills ?? [])
