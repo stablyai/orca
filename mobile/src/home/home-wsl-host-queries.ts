@@ -56,20 +56,27 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
       throw new ReadCrossedReconnectError()
     }
     const ownInstallationId = status?.hostDescriptor?.installationId
-    if (listed === null) {
-      return previous && previous.stores.ownInstallationId === ownInstallationId
-        ? { ...previous, hasRoster: false }
-        : { hasRoster: false, available: [], stores: { ownInstallationId, servers: [] } }
+    if (
+      listed === null &&
+      ownInstallationId &&
+      previous?.stores.ownInstallationId === ownInstallationId
+    ) {
+      return { ...previous, hasRoster: false }
+    }
+    // Without an installation ID only this connection’s snapshot is safe. The feed clears it on disconnect.
+    const available = listed ?? (!ownInstallationId ? feed?.getSnapshot() : null)
+    if (!available) {
+      return { hasRoster: false, available: [], stores: { ownInstallationId, servers: [] } }
     }
     // An older desktop re-reads a paired server's whole list per notice, or one too large for a reply,
     // so only its WSL hosts list.
     const servers =
       capabilities.includes(MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY) &&
       capabilities.includes(MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY)
-    const hosts = homeWslHosts(listed, servers)
+    const hosts = homeWslHosts(available, servers)
     homeWslRowSnapshots.retain(client, hosts)
     // Even a hidden or empty copy makes a parent installation ambiguous.
-    const allHosts = feed?.getAllSnapshot()
+    const allHosts = listed && feed?.getAllSnapshot()
     return {
       hasRoster: allHosts != null,
       available: hosts,
