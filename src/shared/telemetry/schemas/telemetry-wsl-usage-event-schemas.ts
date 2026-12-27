@@ -66,7 +66,7 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       wsl_bridge_offline: z
         .enum(['off', 'on', 'rollout_in', 'rollout_out', 'phone_hold', 'setup_hold'])
         .optional(),
-      /** With `setup_hold`: each reason once, however many distros or projects have it. */
+      /** What holds the bridge online, or would once a rollout reaches this install: each reason once. */
       wsl_bridge_hold_reasons: z
         .array(z.enum(WSL_BRIDGE_HOLD_REASON_VALUES))
         .min(1)

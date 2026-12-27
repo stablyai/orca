@@ -30687,6 +30687,7 @@
     "leaveDefault": "WSL no se puede volver a seleccionar; puedes añadir proyectos en su host de WSL en su lugar. Los proyectos que usan la opción predeterminada también dejan de usar WSL."
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Por ahora, Orca vuelve a abrir este proyecto a través de WSL.",
     "chatsBusy": "Algunos chats de este proyecto están trabajando. Deja que terminen o detenlos y vuelve a intentarlo.",
     "label": "Ubicación",
     "description": "Orca abre este proyecto a través de WSL. Ábrelo en {{drivePath}}: Git se ejecuta en Windows, que aquí es mucho más rápido, y los terminales y agentes se quedan en {{distro}}.",
@@ -31455,6 +31456,7 @@
       "pausedWhy": "Orca ya no abre proyectos de WSL desde Windows, y los traslados a hosts de WSL están en pausa por ahora. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
       "drivePausedWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL, y abrirlos en su ruta de unidad está en pausa por ahora. Puedes quitar este proyecto de Orca. Tus archivos se quedan donde están.",
       "wayBack": "Para abrir proyectos de WSL desde Windows por ahora, desactiva los hosts de WSL en Configuración y luego reinicia Orca.",
+      "wayBackDisconnects": "Esto también desconecta tus hosts de WSL y sus proyectos. Después de cada reinicio, conecta tú mismo un host para usar sus proyectos.",
       "restart": "Reiniciar Orca",
       "openSettings": "Abrir la configuración de hosts de WSL",
       "driveNoPathWhy": "Orca ya no abre proyectos de unidades de Windows a través de WSL, y este no tiene una ruta de unidad de Windows que Orca pueda abrir. Puedes quitarlo de Orca. Tus archivos se quedan donde están.",

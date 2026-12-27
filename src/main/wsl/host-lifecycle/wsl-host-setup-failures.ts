@@ -21,6 +21,7 @@ import { wslBridgeOffline, type WslBridgeOfflineRoot } from './wsl-bridge-offlin
 import { confirmedRunning, onlyRegistered } from './wsl-host-setup-distro-checks'
 import {
   ALL_MOVES,
+  driveKey,
   heldProjectDistros,
   isMoveKey,
   knownIn,
@@ -28,8 +29,10 @@ import {
   lostKey,
   moveKey,
   openWorkKey,
+  pathsOf,
   reasonsOf,
-  UNREADABLE
+  UNREADABLE,
+  userMoveKey
 } from './wsl-host-setup-hold-entries'
 import { readWslHostSetupFailures, writeWslHostSetupFailures } from './wsl-host-setup-failures-file'
 import { holdWslBridgeOnlineForSetup } from './wsl-bridge-offline-rollout'
@@ -60,7 +63,9 @@ const NEVER_HOLDS: ReadonlySet<WslHostFailureReason> = new Set([
 ])
 
 /** Why the host can't take its projects; a reason only a newer build knows holds as well. */
-type Hold = { reason: WslBridgeHoldReason } | { reasons: readonly unknown[] }
+type Hold =
+  | { reason: WslBridgeHoldReason; paths?: readonly string[] }
+  | { reasons: readonly unknown[] }
 
 export type WslHostSetupAttempt = {
   /** An Add: no host is saved yet, even if its server came up. */
@@ -159,7 +164,8 @@ class WslHostSetupFailures {
       return
     }
     // Told again with every change to any distro's move: only news is written.
-    const told = JSON.stringify(reasonsOf(this.failed.get(key))) === JSON.stringify(reasonsOf(hold))
+    const news = (entry: unknown): string => JSON.stringify([reasonsOf(entry), pathsOf(entry)])
+    const told = news(this.failed.get(key)) === news(hold)
     if (!told) {
       this.failed.set(key, { at: Date.now(), ...hold })
     }
@@ -186,6 +192,19 @@ class WslHostSetupFailures {
       this.failed.delete(UNREADABLE)
     }
     await this.save()
+  }
+
+  /** `refused`: can't be opened at their drive paths; else they passed that check. */
+  async noteDrivePaths(distro: string, paths: readonly string[], refused: boolean): Promise<void> {
+    await this.loaded
+    const key = driveKey(distro)
+    const known = pathsOf(this.failed.get(key))
+    const now = refused
+      ? [...new Set([...known, ...paths])]
+      : known.filter((path) => !paths.includes(path))
+    await (now.length > 0
+      ? this.keep(key, { reason: 'drive_not_convertible', paths: now })
+      : this.drop([key]))
   }
 
   async addReason(key: string, reason: WslBridgeHoldReason): Promise<void> {
@@ -272,6 +291,19 @@ export async function noteWslMoveStopped(
   await failures?.keep(moveKey(distro), { reason })
 }
 
+/** Orca never tries a distro the user answered, so nothing else would tell. */
+export async function noteWslUserMoveFailed(distro: string): Promise<void> {
+  await failures?.keep(userMoveKey(distro), { reason: 'user_move_failed' })
+}
+
+export async function noteWslDriveConversion(
+  distro: string,
+  paths: readonly string[],
+  refused: boolean
+): Promise<void> {
+  await failures?.noteDrivePaths(distro, paths, refused)
+}
+
 export async function noteWslMoveLeftBehind(
   distro: string,
   reasons: readonly WslMoveLeftReason[]
@@ -285,7 +317,8 @@ export async function noteWslMoveFinished(distro: string, whole = true): Promise
   if (!whole && failures?.hasProjects(distro)) {
     return
   }
-  await failures?.drop([moveKey(distro), leftKey(distro), lostKey(distro), openWorkKey(distro)])
+  const keys = [moveKey, leftKey, lostKey, openWorkKey, userMoveKey]
+  await failures?.drop(keys.map((key) => key(distro)))
   await failures?.noteKnown(distro)
 }
 
