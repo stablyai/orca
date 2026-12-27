@@ -80,7 +80,9 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
   ),
   ProjectNameBadge: () => <Badge variant="projectName">{PROJECT}</Badge>,
   Branch: () => branch,
-  IdentityLabel: () => branch,
+  IdentityLabel: () => (
+    <TruncatedSidebarLabel text={BRANCH} variant="identity" tooltipEnabled={false} />
+  ),
   Indicators: () => <ReviewIcon review={REVIEW} className="size-3.5" />,
   TitlePrSlot: ({ flushEnd }) => (
     <span

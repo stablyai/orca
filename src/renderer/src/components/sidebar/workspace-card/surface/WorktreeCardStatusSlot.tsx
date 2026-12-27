@@ -1,5 +1,5 @@
 import React from 'react'
-import { Bell, GitBranch, Moon } from 'lucide-react'
+import { Bell, Folder, GitBranch, Moon } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -40,8 +40,7 @@ type WorktreeCardStatusSlotProps = {
   prDisplay?: WorktreeCardPrDisplay | null
   reviewChecks?: WorkspaceReviewChecksSummary
   newCardStyle?: boolean
-  hasBranchIdentity?: boolean
-  branchIdentityLabel?: string
+  identity?: 'folder' | 'branch'
   /** The review status is the last known one (its WSL host is off). */
   reviewStale?: boolean
   className?: string
@@ -105,8 +104,7 @@ export function WorktreeCardStatusSlot({
   prDisplay = null,
   reviewChecks,
   newCardStyle = false,
-  hasBranchIdentity = false,
-  branchIdentityLabel,
+  identity,
   reviewStale = false,
   className
 }: WorktreeCardStatusSlotProps): React.JSX.Element | null {
@@ -130,10 +128,10 @@ export function WorktreeCardStatusSlot({
     isSleeping &&
     !canShowReviewStatus &&
     QUIET_REVIEW_REPLACEABLE_STATUSES.has(status)
-  const canShowBranchStatus =
+  const canShowIdentityStatus =
     newCardStyle &&
     showStatus &&
-    hasBranchIdentity &&
+    identity !== undefined &&
     prDisplay === null &&
     !collectionChecks &&
     !canShowSleepingStatus &&
@@ -144,8 +142,10 @@ export function WorktreeCardStatusSlot({
       ? workspaceReviewChecksLabel(collectionChecks, t)
       : canShowReviewStatus && prDisplay
         ? getReviewStatusLabel(prDisplay, t)
-        : canShowBranchStatus
-          ? (branchIdentityLabel ?? getDefaultBranchIdentityLabel(t))
+        : canShowIdentityStatus
+          ? identity === 'folder'
+            ? t('auto.components.sidebar.WorktreeCardStatusSlot.folderIdentity', 'Folder workspace')
+            : getDefaultBranchIdentityLabel(t)
           : statusLabel
   const reviewLabel =
     isReviewStale && canShowReviewStatus && (collectionChecks || prDisplay)
@@ -177,7 +177,10 @@ export function WorktreeCardStatusSlot({
     // Same last-known treatment as the hover card's reference rows.
     isReviewStale && STALE_REVIEW_SHIMMER
   )
-  const branchStatusIcon = <GitBranch className={branchStatusIconClassName} aria-hidden="true" />
+  const IdentityIcon = identity === 'folder' ? Folder : GitBranch
+  const identityStatusIcon = (
+    <IdentityIcon className={branchStatusIconClassName} aria-hidden="true" />
+  )
   const sleepingStatusIcon = <Moon className={sleepingStatusIconClassName} aria-hidden="true" />
   const passiveStatus = canShowSleepingStatus ? (
     <span className={cn('inline-flex size-5 items-center justify-center p-0.5', className)}>
@@ -199,9 +202,9 @@ export function WorktreeCardStatusSlot({
       ) : null}
       <span className="sr-only">{passiveStatusAnnouncement}</span>
     </span>
-  ) : canShowBranchStatus ? (
+  ) : canShowIdentityStatus ? (
     <span className={cn('inline-flex size-5 items-center justify-center p-0.5', className)}>
-      {branchStatusIcon}
+      {identityStatusIcon}
       <span className="sr-only">{passiveStatusAnnouncement}</span>
     </span>
   ) : newCardStyle && showStatus ? (
@@ -315,9 +318,9 @@ export function WorktreeCardStatusSlot({
                     variant="generic"
                   />
                 </span>
-              ) : showStatus && canShowBranchStatus ? (
+              ) : showStatus && canShowIdentityStatus ? (
                 <span className="inline-flex size-5 items-center justify-center p-0.5">
-                  {branchStatusIcon}
+                  {identityStatusIcon}
                 </span>
               ) : showStatus ? (
                 <StatusIndicator status={status} aria-hidden="true" showTooltip={false} />

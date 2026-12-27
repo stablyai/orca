@@ -10195,6 +10195,7 @@
         },
         "WorktreeCardStatusSlot": {
           "branchIdentity": "Branch",
+          "folderIdentity": "Folder workspace",
           "sleeping": "Sleeping",
           "markAsRead": "Mark as read",
           "markAsUnread": "Mark as unread"
