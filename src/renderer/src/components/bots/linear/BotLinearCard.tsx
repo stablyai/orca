@@ -74,10 +74,15 @@ export function BotLinearCard({
         linearWorkspaces: botLinearWorkspaces(bot).filter(
           (entry) => entry.workspaceId !== linear.workspaceId
         ),
-        members: bot.members.filter(
-          (member) =>
-            botMemberSource(member) !== 'linear' || member.workspaceId !== linear.workspaceId
-        )
+        // The host drops them itself for a teammate, who can't name people to remove.
+        ...(bot.shareViewer
+          ? {}
+          : {
+              members: bot.members.filter(
+                (member) =>
+                  botMemberSource(member) !== 'linear' || member.workspaceId !== linear.workspaceId
+              )
+            })
       }).catch((error: unknown) => toast.error(botErrorMessage(error)))
     }
   }
@@ -94,7 +99,7 @@ export function BotLinearCard({
       status={face.status}
       checking={view.status === 'loading'}
       fix={
-        face.status?.tone === 'attention'
+        face.status?.tone === 'attention' && !bot.shareViewer
           ? {
               label: t('bots.linear.connection.finishSetup', 'Finish setup'),
               onClick: () => setSetupOpen(true)
@@ -105,18 +110,18 @@ export function BotLinearCard({
       howToAsk={linearHowToAsk(bot)}
       people={people}
       defaultOpen={defaultOpen}
-      add={{ label: connectorAddAccessLabel('linear'), onClick: () => addAccess.start('linear') }}
-      // The host takes this change from the owner alone.
-      remove={
+      // Signs in as the owner.
+      add={
         bot.shareViewer
           ? undefined
-          : {
-              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
-                place: linear.workspaceName
-              }),
-              onSelect: () => void remove()
-            }
+          : { label: connectorAddAccessLabel('linear'), onClick: () => addAccess.start('linear') }
       }
+      remove={{
+        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
+          place: linear.workspaceName
+        }),
+        onSelect: () => void remove()
+      }}
     >
       <BotLinearSetupDialog
         bot={bot}

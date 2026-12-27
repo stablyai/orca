@@ -94,31 +94,34 @@ export function BotGitHubCard({
     ]
     const left = shown.filter((entry) => !removed.includes(entry.installationId))
     // The last org takes GitHub off the bot, as removing GitHub did before orgs had rows.
-    await updateBot(
-      bot,
-      installation && left.length > 0
-        ? {
-            github: { removedInstallationIds: removed },
+    const partial = installation && left.length > 0
+    await updateBot(bot, {
+      github: partial ? { removedInstallationIds: removed } : null,
+      // The host drops them itself for a teammate, who can't name people to remove.
+      ...(bot.shareViewer
+        ? {}
+        : {
             members: bot.members.filter(
               (member) =>
                 botMemberSource(member) !== 'github' ||
-                member.workspaceId !== installation.installationId
+                (partial && member.workspaceId !== installation.installationId)
             )
-          }
-        : {
-            github: null,
-            members: bot.members.filter((member) => botMemberSource(member) !== 'github')
-          }
-    ).catch((error: unknown) => toast.error(botErrorMessage(error)))
+          })
+    }).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }
 
   const installUrl = view.status === 'ready' ? view.github.installUrl : null
   // GitHub's install page, through the same setup as Add connector.
   const addAccess = useConnectorSetup(bot)
-  const notReady = view.status === 'ready' && !face.ready
+  // Setting GitHub up signs in as the owner.
+  const notReady = view.status === 'ready' && !face.ready && !bot.shareViewer
   // A cloud that links several logins lists them; a paired web client can't start a sign-in.
   const signsIn =
-    face.ready && view.status === 'ready' && !!view.github.accounts && !isPairedWebClientWindow()
+    !bot.shareViewer &&
+    face.ready &&
+    view.status === 'ready' &&
+    !!view.github.accounts &&
+    !isPairedWebClientWindow()
   return (
     <BotConnectorRow
       connector={{ id: 'github', Icon: GitHubIcon }}
@@ -143,7 +146,7 @@ export function BotGitHubCard({
       people={people}
       defaultOpen={defaultOpen}
       add={
-        face.ready && installUrl
+        face.ready && installUrl && !bot.shareViewer
           ? {
               label: connectorAddAccessLabel('github'),
               bot,
@@ -172,17 +175,10 @@ export function BotGitHubCard({
             }
           : null
       }
-      // The host takes this change from the owner alone.
-      remove={
-        bot.shareViewer
-          ? undefined
-          : {
-              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', {
-                place: face.place
-              }),
-              onSelect: () => void remove()
-            }
-      }
+      remove={{
+        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place: face.place }),
+        onSelect: () => void remove()
+      }}
     />
   )
 }

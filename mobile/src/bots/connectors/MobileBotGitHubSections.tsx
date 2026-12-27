@@ -48,7 +48,8 @@ export function GitHubRepositoriesSection({
 }: {
   installation: ConnectorGitHubInstallation
   online: boolean
-  onAdd: () => void
+  /** None for a teammate: GitHub's page is the owner's. */
+  onAdd: (() => void) | undefined
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -72,14 +73,16 @@ export function GitHubRepositoriesSection({
           title={name}
         />
       ))}
-      <ListRow
-        leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-        accent
-        title={t('bots.github.addMore', 'Add repositories or an organization')}
-        accessibilityRole="link"
-        disabled={!online}
-        onPress={onAdd}
-      />
+      {onAdd ? (
+        <ListRow
+          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
+          accent
+          title={t('bots.github.addMore', 'Add repositories or an organization')}
+          accessibilityRole="link"
+          disabled={!online}
+          onPress={onAdd}
+        />
+      ) : null}
     </SettingsSection>
   )
 }

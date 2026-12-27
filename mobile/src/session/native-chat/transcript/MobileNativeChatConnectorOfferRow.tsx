@@ -147,12 +147,16 @@ export function MobileNativeChatConnectorOfferRow({
     github.view.status === 'ready' &&
     ghSignedOut(github.view.value)
   const panel = useBotPanelOpener(offer.botId)
-  const openSetup = panel ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
+  // Linear and GitHub sign in as the owner.
+  const ownerOnly =
+    Boolean(bot?.shareViewer) && (offer.source === 'linear' || offer.source === 'github')
+  const openSetup =
+    panel && !ownerOnly ? () => panel.open({ settings: connectPage(offer.source, bot) }) : null
   const workspace = connectorOfferWorkspace(offer.source, offer.workspace)
   // As the desktop: a GitHub offer naming an org for a bot already on GitHub adds that org.
   const addsWorkspace =
     workspace !== undefined && connectorOfferConnected(bot, { ...offer, workspace: undefined })
-  const addsAccess = offer.addAccess === true && offer.source !== 'google'
+  const addsAccess = offer.addAccess === true && offer.source !== 'google' && !ownerOnly
   const mayAddWorkspace = !answer.dismissed && namesUnaddedWorkspace(bot, offer)
   const named = workspace ? `${name} · ${workspace}` : name
   const mark = <MobileConnectorLogo source={offer.source} size={NOTIFICATION_MARK} />
@@ -208,9 +212,10 @@ export function MobileNativeChatConnectorOfferRow({
     )
   }
   // Orca on the computer connects it where this phone has no page for it.
-  const elsewhere = openSetup
-    ? null
-    : t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
+  const elsewhere =
+    openSetup || ownerOnly
+      ? null
+      : t('chat.botCards.google.connect.inOrca', 'In Orca on your computer')
   if (connected && addsAccess) {
     return (
       <MobileNativeChatCard

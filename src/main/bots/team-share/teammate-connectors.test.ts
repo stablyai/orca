@@ -15,6 +15,7 @@ import type * as BotToolsHost from '../tools/bot-tools-host'
 import type * as BotToolsFile from '../tools/bot-tools-file'
 import type * as setupHomes from '../../composio/composio-setup-homes'
 import { makeTestBot } from '../core/bot.test-fixture'
+import { applyBotUpdates } from '#shared/rpc-contract/bots-params'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import {
   BOT_WAKE_CONNECTION_FIELDS,
@@ -254,9 +255,10 @@ it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors,
     { slack: { appId: 'A1', teamId: 'T-OTHER' } },
     { slackApps: [{ appId: 'A1', teamId: 'T-OTHER' }] },
     { linear: { workspaceId: 'W-OTHER', workspaceName: 'Other' } },
-    { linearWorkspaces: [{ workspaceId: 'W-OTHER', workspaceName: 'Other' }] },
-    { github: { removedInstallationIds: [] } },
-    { discordServers: [{ guildId: '123456789012345678', guildName: 'Other' }] },
+    { github: null, telegramBots: [] },
+    { github: null, addMembers: [{ id: 'U2', name: 'Eve' }] },
+    { telegramBots: [] },
+    { larkApps: [] },
     { larkApps: [{ appId: 'L1', region: 'lark' }] }
   ]
   for (const updates of forbidden) {
@@ -384,7 +386,7 @@ it('reads the shared agent’s Telegram and Lark links alone, with no key or err
   expect(seen).not.toMatch(/7002|cli_other|owners-other-agent/)
 })
 
-it('holds every Telegram, Lark and Teams call a teammate may make to the shared agent', async () => {
+it('holds every connector call a teammate may make to the shared agent', async () => {
   vi.mocked(runtime.bots.list).mockReturnValue([LINKED, OTHER])
   const pairingOf = async (bot: Bot): Promise<string> => {
     const pairingId = `pairing-${bot.id}`
@@ -407,8 +409,16 @@ it('holds every Telegram, Lark and Teams call a teammate may make to the shared 
   })
   type Ids = Awaited<ReturnType<typeof ids>>
   const manual = { region: 'lark', appSecret: 's', appId: 'cli_new' }
+  const update = (updates: object) => (of: Ids) => ({ ...of.agent, updates })
   // Every id each call takes: naming the other agent by any one of them is refused.
   const calls: Record<string, ((of: Ids) => object)[]> = {
+    // Which of its fields a teammate may change: the next test.
+    'bots.update': [
+      update({ linearWorkspaces: [] }),
+      update({ github: null }),
+      update({ github: { removedInstallationIds: [] } }),
+      update({ discordServers: [] })
+    ],
     'bots.telegram.startPairing': [(of) => of.agent],
     'bots.telegram.pollPairing': [(of) => of.pairing],
     'bots.telegram.cancelPairing': [(of) => of.pairing],
@@ -441,7 +451,7 @@ it('holds every Telegram, Lark and Teams call a teammate may make to the shared 
     ]
   }
   const open = Object.entries(DECLARED_RPC_CALLERS).flatMap(([name, { teammate }]) =>
-    /^bots\.(telegram|lark|teams)\./.test(name) &&
+    /^bots\.(?:(?:telegram|lark|teams)\.|update$)/.test(name) &&
     typeof teammate === 'object' &&
     teammate.class !== 'filtered'
       ? [name]
@@ -454,6 +464,69 @@ it('holds every Telegram, Lark and Teams call a teammate may make to the shared 
       expect([method, await refusalOf(method, params(other))]).toEqual([method, 'refused'])
       expect([method, await refusalOf(method, params(shared))]).toEqual([method, null])
     }
+  }
+})
+
+const GUILD = '123456789012345678'
+const PLACED: Bot = {
+  ...LINKED,
+  github: { removedInstallationIds: ['9'] },
+  members: [
+    { id: 'U1', name: 'Sam', source: 'slack', workspaceId: 'T1' },
+    { id: 'l1', name: 'Lin', source: 'linear', workspaceId: 'L1' },
+    { id: 'g7', name: 'Git', source: 'github', workspaceId: '7' },
+    { id: 'g8', name: 'Hub', source: 'github', workspaceId: '8' },
+    { id: 'd1', name: 'Dis', source: 'discord', workspaceId: GUILD }
+  ]
+}
+const without = (...ids: string[]) => PLACED.members.filter((member) => !ids.includes(member.id))
+
+/** The shared agent after a teammate's `bots.update`, applied as the host saves it; null when refused. */
+async function savedAfter(
+  updates: Record<string, unknown>,
+  botId = PLACED.id
+): Promise<Bot | null> {
+  let saved: Bot | null = null
+  vi.mocked(runtime.bots.list).mockReturnValue([PLACED, OTHER])
+  vi.spyOn(runtime.bots, 'update').mockImplementation(async (_id, edit) => {
+    const change = typeof edit === 'function' ? edit(PLACED) : edit
+    saved = change ? applyBotUpdates(PLACED, change) : PLACED
+    return saved
+  })
+  await call(TEAMMATE, 'bots.update', { botId, updates }).catch(() => {})
+  return saved
+}
+
+it('lets a teammate take the shared agent off Linear, GitHub or Discord, and change nothing else', async () => {
+  const allowed: [Record<string, unknown>, Partial<Bot>][] = [
+    [{ linearWorkspaces: [] }, { linear: null, linearWorkspaces: [], members: without('l1') }],
+    // A link kept is the saved one, whatever the call says of it.
+    [
+      { linearWorkspaces: [{ workspaceId: 'L1', workspaceName: 'Renamed', ownerUserId: 'mate' }] },
+      {}
+    ],
+    [
+      { github: { removedInstallationIds: ['9', '7'] } },
+      { github: { removedInstallationIds: ['9', '7'] }, members: without('g7') }
+    ],
+    [{ github: null }, { github: null, members: without('g7', 'g8') }],
+    [{ github: { removedInstallationIds: [] } }, { github: { removedInstallationIds: [] } }],
+    [{ discordServers: [] }, { discordServers: [], members: without('d1') }]
+  ]
+  for (const [updates, changed] of allowed) {
+    expect(await savedAfter(updates)).toEqual({ ...PLACED, ...changed })
+    expect(await savedAfter(updates, OTHER.id)).toBeNull()
+  }
+  const refused: Record<string, unknown>[] = [
+    { linearWorkspaces: [{ workspaceId: 'L2', workspaceName: 'Other' }] },
+    { discordServers: [{ guildId: '999999999999999999', guildName: 'Other' }] },
+    { linearWorkspaces: [], members: [] },
+    { github: null, removeMember: { id: 'U1', source: 'slack' } },
+    { github: null, name: 'Renamed' },
+    { linearWorkspaces: [], discordServers: [] }
+  ]
+  for (const updates of refused) {
+    expect([updates, await savedAfter(updates)]).toEqual([updates, null])
   }
 })
 

@@ -141,9 +141,12 @@ export function MobileBotLinearPage(props: {
           setBusy(true)
           void saveRemovingMembers(
             props.save,
+            // The host drops them itself for a teammate, who can't name people to remove.
             bot.members.filter(
               (member) =>
-                botMemberSource(member) === 'linear' && member.workspaceId === workspace.workspaceId
+                !bot.shareViewer &&
+                botMemberSource(member) === 'linear' &&
+                member.workspaceId === workspace.workspaceId
             ),
             {
               linearWorkspaces: botLinearWorkspaces(bot).filter(
@@ -202,15 +205,18 @@ export function MobileBotLinearPage(props: {
         title={BOT_CONNECTOR_NAMES.linear}
         subtitle={place}
         onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
+        // Every action in it signs in, or unlinks, as the owner.
         trailingButtons={
-          <NavBarButton
-            ref={menuAnchor}
-            icon={Ellipsis}
-            accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
-              name: BOT_CONNECTOR_NAMES.linear
-            })}
-            onPress={() => setMenuOpen(true)}
-          />
+          bot.shareViewer ? undefined : (
+            <NavBarButton
+              ref={menuAnchor}
+              icon={Ellipsis}
+              accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
+                name: BOT_CONNECTOR_NAMES.linear
+              })}
+              onPress={() => setMenuOpen(true)}
+            />
+          )
         }
       />
       {props.banner}
@@ -221,7 +227,7 @@ export function MobileBotLinearPage(props: {
           { handle: bot.folder }
         )}
       </SettingsNote>
-      {fix ? (
+      {fix && !bot.shareViewer ? (
         <SettingsSection>
           <ListRow
             title={t('bots.linear.connection.finishSetup', 'Finish setup')}
@@ -253,17 +259,15 @@ export function MobileBotLinearPage(props: {
         </SettingsSection>
       ) : null}
       {people.section}
-      {bot.shareViewer ? null : (
-        <SettingsSection>
-          <ListRow
-            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
-            destructive
-            disabled={!props.online || busy}
-            accessibilityRole="button"
-            onPress={() => setConfirmRemove(true)}
-          />
-        </SettingsSection>
-      )}
+      <SettingsSection>
+        <ListRow
+          title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
+          destructive
+          disabled={!props.online || busy}
+          accessibilityRole="button"
+          onPress={() => setConfirmRemove(true)}
+        />
+      </SettingsSection>
       <PullDownMenu
         visible={menuOpen}
         anchorRef={menuAnchor}
@@ -277,7 +281,7 @@ export function MobileBotLinearPage(props: {
               onPress: () => props.onSetUp(undefined)
             },
             // As GitHub's page: the host's link to this workspace, for every bot on it.
-            ...(linked && !bot.shareViewer
+            ...(linked
               ? [
                   {
                     label: t('bots.linear.account.reconnect', 'Reconnect'),

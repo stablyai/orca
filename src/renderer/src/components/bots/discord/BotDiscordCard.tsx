@@ -57,14 +57,20 @@ export async function removeDiscordServerFromBot(args: {
   guildId: string
   saveBot: (
     bot: Bot,
-    u: { discordServers: BotDiscordServer[]; members: Bot['members'] }
+    u: { discordServers: BotDiscordServer[]; members?: Bot['members'] }
   ) => Promise<unknown>
   disconnectGuild: (guildId: string) => Promise<{ ok: true } | { ok: false; error: string }>
   refresh: () => Promise<unknown>
 }): Promise<{ disconnected: boolean; keptOnOtherComputer: boolean; error: string | null }> {
   const { bot, accountBots, guildId, saveBot, disconnectGuild, refresh } = args
+  const discordServers = botDiscordServers(bot).filter((e) => e.guildId !== guildId)
+  if (bot.shareViewer) {
+    // A teammate takes off this bot alone; the server's connection is the owner's.
+    await saveBot(bot, { discordServers })
+    return { disconnected: false, keptOnOtherComputer: false, error: null }
+  }
   await saveBot(bot, {
-    discordServers: botDiscordServers(bot).filter((e) => e.guildId !== guildId),
+    discordServers,
     members: bot.members.filter(
       (m) => botMemberSource(m) !== 'discord' || m.workspaceId !== guildId
     )
@@ -121,17 +127,23 @@ export function BotDiscordCard(p: {
         name: bot.name,
         place
       }),
-      description: keepConnected
+      description: bot.shareViewer
         ? t(
-            'bots.discord.connection.removeSharedNote',
-            'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Discord if no other computer uses it.',
+            'bots.discord.connection.removeTeammateNote',
+            'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared.',
             vars
           )
-        : t(
-            'bots.discord.connection.removeLastNote',
-            'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Orca disconnects {{server}} from your account and stays in Discord if another Orca account still uses it.',
-            vars
-          ),
+        : keepConnected
+          ? t(
+              'bots.discord.connection.removeSharedNote',
+              'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Your account stays connected in {{server}}; disconnect it in Settings › Discord if no other computer uses it.',
+              vars
+            )
+          : t(
+              'bots.discord.connection.removeLastNote',
+              'People in {{server}} can no longer ask {{name}}, and its Discord people and roles here are cleared. Orca disconnects {{server}} from your account and stays in Discord if another Orca account still uses it.',
+              vars
+            ),
       confirmLabel: t('bots.discord.connection.removeConfirm', 'Remove'),
       confirmVariant: 'destructive'
     })
@@ -188,15 +200,10 @@ export function BotDiscordCard(p: {
           ? { label: connectorAddAccessLabel('discord'), onClick: () => addAccess.start('discord') }
           : undefined
       }
-      // The host takes this change from the owner alone.
-      remove={
-        bot.shareViewer
-          ? undefined
-          : {
-              label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place }),
-              onSelect: () => void remove()
-            }
-      }
+      remove={{
+        label: t('bots.connector.removeFrom', 'Remove from {{place}}…', { place }),
+        onSelect: () => void remove()
+      }}
       body={
         <>
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>

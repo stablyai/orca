@@ -35929,6 +35929,7 @@
         "installedBy": "instalado por {{name}}",
         "yourDefaultHere": "Tu opción predeterminada aquí: {{name}}",
         "removeSharedNote": "Las personas de {{server}} ya no podrán hacerle preguntas a {{name}}, y se borrarán sus personas y roles de Discord aquí. Tu cuenta seguirá conectada en {{server}}; desconéctala en Ajustes › Bots › Discord si ningún otro equipo la usa.",
+        "removeTeammateNote": "Las personas de {{server}} ya no podrán hacerle preguntas a {{name}}, y se borrarán sus personas y roles de Discord aquí.",
         "removeLastNote": "Las personas de {{server}} ya no podrán hacerle preguntas a {{name}}, y se borrarán sus personas y roles de Discord aquí. Orca desconecta {{server}} de tu cuenta y permanece en Discord si otra cuenta de Orca aún lo usa.",
         "removeConfirm": "Quitar",
         "disconnectRetryHint": "{{error}} Puedes volver a intentar desconectar {{server}} en Ajustes › Bots › Discord.",

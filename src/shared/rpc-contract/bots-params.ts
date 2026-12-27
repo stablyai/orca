@@ -313,7 +313,19 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
   }
-  // People go with their server, company or app, as Slack's go with their workspace.
+  // People go with their workspace, org, server, company or app, as Slack's do.
+  if (rest.linearWorkspaces) {
+    const workspaceIds = rest.linearWorkspaces.map((entry) => entry.workspaceId)
+    next.members = membersStillIn(next.members, 'linear', workspaceIds)
+  }
+  if (rest.github !== undefined) {
+    const removed = rest.github && new Set(rest.github.removedInstallationIds)
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'github' ||
+        (removed !== null && !removed.has(member.workspaceId ?? ''))
+    )
+  }
   if (rest.discordServers) {
     const guildIds = rest.discordServers.map((server) => server.guildId)
     next.members = membersStillIn(next.members, 'discord', guildIds)

@@ -172,8 +172,10 @@ export function MobileBotGitHubPage(props: {
           const partial = installation && left.length > 0
           void saveRemovingMembers(
             props.save,
+            // The host drops them itself for a teammate, who can't name people to remove.
             bot.members.filter(
               (member) =>
+                !bot.shareViewer &&
                 botMemberSource(member) === 'github' &&
                 (!partial || member.workspaceId === installation.installationId)
             ),
@@ -208,10 +210,10 @@ export function MobileBotGitHubPage(props: {
     })
   }
   // A cloud that links several logins lists them, and signs in again to add or refresh them.
-  const signsIn = ready && state?.accounts !== undefined
+  const signsIn = ready && state?.accounts !== undefined && !bot.shareViewer
   const menu = [
     // The org's page has its own Add row.
-    ...(state && ready && !installation
+    ...(state && ready && !installation && !bot.shareViewer
       ? [
           {
             label: t('bots.connectors.addGitHubAccess', 'Add repositories or organizations'),
@@ -288,7 +290,7 @@ export function MobileBotGitHubPage(props: {
           {connectorAccountErrorMessage('github', github.view.error, hostName, t)}
         </SettingsNote>
       ) : null}
-      {state && !ready ? (
+      {state && !ready && !bot.shareViewer ? (
         <SettingsSection>
           <ListRow
             title={t('bots.github.connection.finishSetup', 'Finish setup')}
@@ -315,7 +317,7 @@ export function MobileBotGitHubPage(props: {
         <GitHubRepositoriesSection
           installation={installation}
           online={props.online}
-          onAdd={addRepositories}
+          onAdd={bot.shareViewer ? undefined : addRepositories}
         />
       ) : null}
       {followOn ? (
@@ -324,7 +326,7 @@ export function MobileBotGitHubPage(props: {
         </SettingsNote>
       ) : null}
       {people.section}
-      {bot.github && !bot.shareViewer ? (
+      {bot.github ? (
         <SettingsSection>
           <ListRow
             title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}

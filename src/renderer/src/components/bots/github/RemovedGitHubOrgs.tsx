@@ -17,8 +17,7 @@ export function RemovedGitHubOrgs({ bot }: { bot: Bot }): React.JSX.Element | nu
     view.status === 'ready'
       ? view.github.installations.filter((entry) => removed.includes(entry.installationId))
       : []
-  // Adding one back is the owner's, as removing it is.
-  if (orgs.length === 0 || bot.shareViewer) {
+  if (orgs.length === 0) {
     return null
   }
   return (
