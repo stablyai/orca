@@ -1,6 +1,6 @@
 // Who may ask an assistant, answer its prompts or share files on a local connector.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+import { botMemberSource, type Bot } from '#shared/bot-types'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 
 export type SenderRole = 'owner' | 'member'
 

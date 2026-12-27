@@ -1,9 +1,9 @@
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   mergeExternalWorktreeInboxPaths,
   subtractExternalWorktreeInboxPaths
-} from '../../../shared/worktree/visibility/external-worktree-inbox'
+} from '#shared/worktree/visibility/external-worktree-inbox'
 
 export function forgottenPathUpdate(
   repo: Repo,

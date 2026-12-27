@@ -232,7 +232,7 @@ export const ORCHESTRATION_DISPATCH_METHODS = [
                 }
             prompt = await sendAgentTurn({
               kind: 'terminal',
-              runtime,
+              input: runtime.parts.input,
               handle: to,
               refuseComposerDraft: true,
               turn

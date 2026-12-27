@@ -3,15 +3,12 @@
  * started elsewhere). A committed run says so with `done`; without this, any other end left that
  * window's dialog on its last step until a reload.
  */
-import type {
-  WslMoveProgressStep,
-  WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveFocusBeforePause } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { ProjectMoveResumeWhen } from '../../../../shared/project/move/project-move-pause'
+import type { WslMoveProgressStep, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveFocusBeforePause } from '#shared/wsl-move/wsl-move-cutover'
+import type { ProjectMoveResumeWhen } from '#shared/project/move/project-move-pause'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 
 /** The pause clears only a focus inside the move's scope; one outside it was never the move's to give back. */
 export function wslMoveFocusInScope(
