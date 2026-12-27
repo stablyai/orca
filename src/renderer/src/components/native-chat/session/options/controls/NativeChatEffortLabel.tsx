@@ -1,9 +1,86 @@
+import { useState } from 'react'
+import { KNOWN_EFFORT_LEVELS } from '#shared/agent-session/options/view/effort-level-order'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionSelectChoice
+} from '#shared/native-chat/input/native-chat-session-options'
+import { nativeChatOptionValuesLabel } from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
+import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
+import type { NativeChatComposerPickedSwitch } from './native-chat-harness-switcher-options'
+import { effortSliderLevels, ULTRACODE_EFFORT } from './native-chat-effort-levels'
 import './native-chat-effort-label.css'
 
-export function createEffortStep(value: string, previous: string, direction: 1 | -1) {
+type EffortStep = { value: string; previous: string; direction: 1 | -1 }
+
+// Staged agents and partial reports may not supply the model's level list.
+const FALLBACK_LEVELS = [...KNOWN_EFFORT_LEVELS, 'persistent', ULTRACODE_EFFORT]
+
+function effortDirection(
+  from: string,
+  to: string,
+  choices: readonly SessionOptionSelectChoice[]
+): 1 | -1 {
+  const levels = effortSliderLevels(choices).stops.map((stop) => stop.value)
+  const order = levels.includes(from) && levels.includes(to) ? levels : FALLBACK_LEVELS
+  return order.indexOf(to) > order.indexOf(from) ? 1 : -1
+}
+
+export function useEffortLabel({
+  agent,
+  model,
+  modelPending,
+  effort,
+  pendingSwitch,
+  optionsLabel
+}: {
+  agent: string | undefined
+  model: SessionOptionDescriptor
+  modelPending: boolean
+  effort: SessionOptionDescriptor | undefined
+  pendingSwitch: NativeChatComposerPickedSwitch | null
+  optionsLabel: string
+}) {
+  const liveModel =
+    model.kind.type === 'select' && model.valueSource !== 'unknown'
+      ? model.kind.currentValue
+      : undefined
+  // A pending model can still carry the previous model's level until the agent replies.
+  const modelId = modelPending
+    ? undefined
+    : pendingSwitch
+      ? pendingSwitch.model
+      : (model.fallbackModel ?? liveModel)
+  const live = !pendingSwitch && effort?.kind.type === 'select' ? effort.kind : undefined
+  const label = pendingSwitch
+    ? optionsLabel
+    : effort
+      ? nativeChatOptionValuesLabel([effort], say)
+      : ''
+  const value = label ? (pendingSwitch?.effort ?? live?.currentValue) : undefined
+  const [seen, setSeen] = useState({ agent, modelId, value, label })
+  const [step, setStep] = useState<EffortStep | null>(null)
+  const sameModel = seen.agent === agent && seen.modelId === modelId
+  if (!sameModel || seen.value !== value || seen.label !== label) {
+    setSeen({ agent, modelId, value, label })
+    setStep(
+      sameModel && modelId && seen.value && value && seen.value !== value
+        ? {
+            value,
+            previous: seen.label,
+            direction: effortDirection(seen.value, value, live?.choices ?? [])
+          }
+        : null
+    )
+  }
+  return label && optionsLabel.startsWith(label)
+    ? { label, step, onEnd: () => setStep(null) }
+    : undefined
+}
+
+function createDust(direction: 1 | -1) {
   const up = direction === 1
   const count = up ? 11 : 5
-  const dust = Array.from({ length: count }, (_, i) => {
+  return Array.from({ length: count }, (_, i) => {
     const lane = (i + (Math.random() - 0.5) * 0.35) / (count - 1) - 0.5
     return {
       left: `${50 + lane * (up ? 70 : 42)}%`,
@@ -15,10 +92,18 @@ export function createEffortStep(value: string, previous: string, direction: 1 |
       '--dy': `${-direction * (0.16 + Math.random() * 0.44)}em`
     }
   })
-  return { value, previous, direction, dust }
 }
 
-export type EffortStep = ReturnType<typeof createEffortStep>
+function EffortDust({ direction }: { direction: 1 | -1 }): React.JSX.Element {
+  const [dust] = useState(() => createDust(direction))
+  return (
+    <>
+      {dust.map((style) => (
+        <span key={style.left} aria-hidden data-effort-dust style={style} />
+      ))}
+    </>
+  )
+}
 
 export function NativeChatEffortLabel({
   label,
@@ -41,9 +126,7 @@ export function NativeChatEffortLabel({
               {label}
             </span>
           </span>
-          {step.dust.map((style) => (
-            <span key={style.left} aria-hidden data-effort-dust style={style} />
-          ))}
+          <EffortDust direction={step.direction} />
         </span>
       ) : (
         label
