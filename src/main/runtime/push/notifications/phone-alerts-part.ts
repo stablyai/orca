@@ -1,6 +1,7 @@
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { onHostShutdown } from '../../../host/host-shutdown-state'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import type { PhoneAlerts, PhoneAlertsDeps } from './phone-alerts-contract'
 import { TerminalAgentPhonePush } from './terminal-agent-phone-push'
@@ -28,6 +29,7 @@ export class PhoneAlertsPart implements PhoneAlerts {
       dispatch: (event) => events.mobileNotifications.dispatch(event),
       onClientEvent: (listener, options) => events.clientEvents.on(listener, options),
       setTimer: startUnrefTimeout,
+      onHostStop: onHostShutdown,
       now: Date.now
     })
   }
@@ -44,7 +46,7 @@ export class PhoneAlertsPart implements PhoneAlerts {
     const { host, records, catalog, agents } = this.deps
     const tabId = parsePaneKey(paneKey)?.tabId
     const fallback =
-      (tabId ? records.tabs.get(tabId)?.title?.trim() : undefined) ||
+      (tabId ? records.windowTabs.get(tabId)?.title?.trim() : undefined) ||
       agents.agentTransitions.latestRow(paneKey)?.agentType ||
       'workspace'
     const listed = catalog.resolvedWorktrees.peek()?.worktrees

@@ -1,47 +1,28 @@
-import {
-  normalizeCompatibleAgentStatusEntryForOwner,
-  normalizeCompatibleAgentTitleForOwner
-} from '../../../../shared/agent-status/title/agent-title-owner'
-import { resolvePaneAgentOwnerRecord } from '../../../../shared/agent-status/identity/pane-agent-owner'
-import { agentStatusAuthorityObservedAt } from '../../../../shared/agent-status/contracts/agent-status-freshness'
+import { normalizeCompatibleAgentStatusEntryForOwner } from '#shared/agent-status/title/agent-title-owner'
 import {
   pickHostTurnEnd,
   type AgentStatusEntry,
   type HostTurnEndFacts
-} from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import {
   ptyStatusEvidenceAt,
   renewRuntimeMobileAgentStatusFromPtyTitle,
-  resolveRuntimeHookLiveAgentRow,
-  selectRuntimeHookAgentRowForPane
+  resolveRuntimeHookLiveAgentRow
 } from './runtime-mobile-agent-status-projection'
-import { publishedSessionFields } from './published-session-fields'
-import type {
-  RuntimeLeafRecord,
-  RuntimePtyWorktreeRecord
-} from '../../terminal/records/runtime-terminal-state-records'
+import {
+  readMobilePaneStatusInputs,
+  type MobilePaneStatusInputs,
+  type RuntimeMobileAgentStatusHost
+} from './mobile-pane-status-inputs'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { RuntimeAgentRowSnapshot } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { restatedShownDone } from './restated-shown-done'
 import { restatedSegmentAgentType } from './restated-segment-agent-type'
-import {
-  classifyAgentTitle,
-  getLatestAgentCandidate,
-  getLatestPtyTitle,
-  terminalTitleBlocksExplicitAgentStatus
-} from '../../workspaces/process-listing/runtime-worktree-status-projection'
+import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 
-export type RuntimeMobileAgentStatusHost = {
-  getPaneKey(tab: RuntimeMobileSessionTerminalTab): string
-  getLeaf(tab: RuntimeMobileSessionTerminalTab): RuntimeLeafRecord | null
-  getTrackedTitle(ptyId: string | null): string | null
-  /** Wall clock of the PTY's latest live OSC title; seeded restore titles leave it unset. */
-  getPtyTitleObservedAtEpochMs?(ptyId: string | null): number | null
-  /** When main started the PTY's current process; null when it attached to a running one. */
-  getPtyProcessStartedAtEpochMs?(ptyId: string): number | null
-}
-
+/** One pane's status, from the strongest evidence that still describes its current process. */
 export function buildRuntimeMobileAgentStatus(
   pty: RuntimePtyWorktreeRecord | null,
   tab: RuntimeMobileSessionTerminalTab,
@@ -50,218 +31,110 @@ export function buildRuntimeMobileAgentStatus(
   getHookRowsForPane: (paneKey: string) => AgentStatusIpcPayload[],
   host: RuntimeMobileAgentStatusHost
 ): { agentStatus: AgentStatusEntry } | Record<string, never> {
-  const paneKey = host.getPaneKey(tab)
-  // Only full hook payload carries provider session identity; headless has no renderer tab.agentStatus, so native chat needs this path.
-  const hookRows = getHookRowsForPane(paneKey)
-  const hookRow = selectRuntimeHookAgentRowForPane(hookRows)
-  // Check hook evidence even without PTY status: headless hook-only agents may never publish recognized titles.
-  if (!pty?.lastAgentStatus && !retained && !hookRow.agentType && !hookRow.providerSession) {
+  const inputs = readMobilePaneStatusInputs(
+    pty,
+    tab,
+    terminalHandle,
+    retained,
+    getHookRowsForPane,
+    host
+  )
+  if (!inputs) {
     return {}
   }
-  const providerSession = publishedSessionFields(hookRow.providerSession ? hookRow : retained)
-  const leaf = host.getLeaf(tab)
-  const trackerOnlyTitle = host.getTrackedTitle(pty?.ptyId ?? leaf?.ptyId ?? null)
-  // Pane titles win: a phone or CLI rename stamps pty.title with a name that says nothing of the agent.
-  const leafCandidate =
-    leaf && (pty === null || leaf.ptyId === pty.ptyId)
-      ? getLatestAgentCandidate(
-          { title: leaf.paneTitle, updatedAt: leaf.paneTitleUpdatedAt, observedAtEpochMs: null },
-          {
-            title: leaf.lastOscTitle,
-            updatedAt: leaf.lastOscTitleAt,
-            observedAtEpochMs: host.getPtyTitleObservedAtEpochMs?.(leaf.ptyId) ?? null
-          }
-        )
-      : null
-  const titleCandidate =
-    leafCandidate ??
-    (pty
-      ? getLatestAgentCandidate(
-          {
-            title: pty.title,
-            updatedAt: pty.titleUpdatedAt,
-            observedAtEpochMs: pty.titleObservedAtEpochMs ?? null
-          },
-          {
-            title: pty.lastOscTitle,
-            updatedAt: pty.lastOscTitleAt,
-            observedAtEpochMs: pty.lastOscTitleEpochMs
-          }
-        )
-      : null)
-  const ptyTitle = titleCandidate?.title?.trim() || null
-  const ptyTitleClassification = classifyAgentTitle(ptyTitle)
-  const nonAgentTitle = ptyTitle !== null && ptyTitleClassification !== 'agent'
-  if (nonAgentTitle) {
-    // Shell titles clear stuck spinners unless a live hook still proves agent activity (#1437).
-    const hasLiveHookSignal =
-      retained?.payload.interactivePrompt != null ||
-      retained?.payload.toolName != null ||
-      // Questions are never inherited between hook events, so one proves the agent is parked on a selector.
-      hookRow.live?.payload.interactivePrompt != null ||
-      // A first-turn hook can arrive while the pre-launch shell title is still painted.
-      (hookRow.live?.payload.agentType != null &&
-        titleCandidate?.observedAtEpochMs != null &&
-        agentStatusAuthorityObservedAt(hookRow.live) > titleCandidate.observedAtEpochMs) ||
-      // Headless hook-only agents need no recognized title. With PTY status, only shell/management proves release; Codex idle may use project name (#31136).
-      // Derive status below from the PTY title state.
-      ((!pty?.lastAgentStatus || !terminalTitleBlocksExplicitAgentStatus(ptyTitle)) &&
-        (hookRow.agentType != null || hookRow.providerSession != null))
-    if (!hasLiveHookSignal) {
-      return {}
-    }
+  return {
+    agentStatus:
+      earlierProcessStatus(inputs, host) ??
+      liveHookStatus(inputs) ??
+      restoredTurnStatus(inputs, host) ??
+      titleStatus(inputs)
   }
-  // Why: a retained OMP hook stays stable while wrapper foreground reads can report Pi.
-  const ownerRecord = resolvePaneAgentOwnerRecord({
-    launchAgent: tab.launchAgent ?? pty?.launchAgent ?? null,
-    hookAgent: retained?.payload.agentType ?? hookRow.agentType
-  })
-  const ownerAgent = ownerRecord?.agent ?? pty?.foregroundAgent ?? null
-  const ownerOptions = { ownerIsLaunch: ownerRecord?.ownerIsLaunch === true }
-  const terminalTitle = normalizeCompatibleAgentTitleForOwner(
-    trackerOnlyTitle ?? (pty ? getLatestPtyTitle(pty) : ptyTitle) ?? tab.title,
-    ownerAgent,
-    ownerOptions
-  )
-  // Why the superseded turn's segment: a client that saw it reads this as a replay, not a new
-  // completion to announce. Only updatedAt advances, so the client's copy cannot outrank it.
-  const identityOnly = (
-    updatedAt: number,
-    segment: { stateStartedAt: number } & HostTurnEndFacts
-  ): { agentStatus: AgentStatusEntry } => {
-    const agentType = ownerAgent ?? hookRow.agentType ?? hookRow.providerSessionAgentType
-    return {
-      agentStatus: normalizeCompatibleAgentStatusEntryForOwner(
-        {
-          state: 'done',
-          prompt: '',
-          updatedAt,
-          stateStartedAt: segment.stateStartedAt,
-          ...pickHostTurnEnd(segment),
-          // Why: clients render an unverifiable row as no status yet keep its identity, so native
-          // chat still finds the session; clients that cannot read it get the legacy `done`.
-          restoredUnconfirmed: true,
-          paneKey,
-          ...(terminalHandle ? { terminalHandle } : {}),
-          ...(agentType ? { agentType } : {}),
-          ...((pty?.worktreeId ?? leaf?.worktreeId)
-            ? { worktreeId: pty?.worktreeId ?? leaf?.worktreeId }
-            : {}),
-          tabId: tab.parentTabId,
-          terminalTitle,
-          stateHistory: [],
-          ...providerSession
-        },
-        ownerAgent,
-        ownerOptions
-      )
-    }
-  }
-  // Why: evidence from before main started this process describes an earlier one, so a fresh
-  // shell after a restore must not wear that turn's state. An attached process has no start here,
-  // and a relay replay that restamps receivedAt later only keeps the status as it was.
-  const processPtyId = pty?.ptyId ?? leaf?.ptyId
-  const processStartedAt = processPtyId ? host.getPtyProcessStartedAtEpochMs?.(processPtyId) : null
-  const newestEvidenceAt = Math.max(
-    retained?.updatedAt ?? -Infinity,
-    ...hookRows.map((row) => row.receivedAt)
-  )
-  // The segment is the turn a client was shown; a later resume-identity row is not a turn.
-  const shownSegment =
-    retained ??
-    hookRow.live ??
-    hookRow.restored ??
-    newestHookRow(hookRows.filter((row) => row.providerSessionOnly !== true)) ??
-    newestHookRow(hookRows)
-  if (
-    processStartedAt != null &&
-    shownSegment &&
-    newestEvidenceAt < processStartedAt &&
+}
+
+/** Why: evidence from before main started this process describes an earlier one, so a fresh
+ *  shell after a restore must not wear that turn's state. An attached process has no start here,
+ *  and a relay replay that restamps receivedAt later only keeps the status as it was. */
+function earlierProcessStatus(
+  inputs: MobilePaneStatusInputs,
+  host: RuntimeMobileAgentStatusHost
+): AgentStatusEntry | null {
+  const { pty, leaf, shownTurn } = inputs
+  const ptyId = pty?.ptyId ?? leaf?.ptyId
+  const processStartedAt = ptyId ? host.getPtyProcessStartedAtEpochMs?.(ptyId) : null
+  return processStartedAt != null &&
+    shownTurn &&
+    inputs.newestHookEvidenceAt < processStartedAt &&
     !pty?.lastAgentStatus &&
     !leaf?.lastAgentStatus
-  ) {
-    return identityOnly(processStartedAt, shownSegment)
+    ? identityOnlyStatus(inputs, processStartedAt, shownTurn)
+    : null
+}
+
+/** Prefer OSC 9999 state/prompt/agent so hook-only transitions surface (#7970). */
+function liveHookStatus(inputs: MobilePaneStatusInputs): AgentStatusEntry | null {
+  const { pty } = inputs
+  const row =
+    inputs.retained ??
+    resolveRuntimeHookLiveAgentRow(inputs.hookRow.live, pty, inputs.hasNonAgentTitle)
+  if (!row) {
+    return null
   }
-  // Prefer OSC 9999 state/prompt/agent so hook-only transitions surface (#7970).
-  const liveRow = retained ?? resolveRuntimeHookLiveAgentRow(hookRow.live, pty, nonAgentTitle)
-  if (liveRow) {
-    const liveStatus = normalizeCompatibleAgentStatusEntryForOwner(
-      {
-        ...liveRow.payload,
-        paneKey,
-        updatedAt: liveRow.updatedAt,
-        ...(liveRow.evidenceObservedAt !== undefined
-          ? { evidenceObservedAt: liveRow.evidenceObservedAt }
-          : {}),
-        stateStartedAt: liveRow.stateStartedAt,
-        ...pickHostTurnEnd(liveRow),
-        stateHistory: [],
-        ...(terminalHandle ? { terminalHandle } : {}),
-        ...((pty?.worktreeId ?? liveRow.worktreeId)
-          ? { worktreeId: pty?.worktreeId ?? liveRow.worktreeId }
-          : {}),
-        tabId: tab.parentTabId,
-        terminalTitle,
-        ...providerSession,
-        ...(liveRow.programStatus ? { programStatus: liveRow.programStatus } : {}),
-        ...(liveRow.paneSleep ? { paneSleep: liveRow.paneSleep } : {})
-      },
-      ownerAgent,
-      ownerOptions
-    )
-    if (liveRow.paneSleep) {
-      return { agentStatus: liveStatus }
-    }
-    // A live question outranks only the shell title that currently obscures it.
-    const renewedStatus = renewRuntimeMobileAgentStatusFromPtyTitle(liveStatus, pty, {
-      preserveQuestionUnderShellTitle: true
-    })
-    if (renewedStatus) {
-      return { agentStatus: renewedStatus }
-    }
+  const status = ownedStatus(inputs, {
+    ...row.payload,
+    updatedAt: row.updatedAt,
+    ...(row.evidenceObservedAt !== undefined ? { evidenceObservedAt: row.evidenceObservedAt } : {}),
+    stateStartedAt: row.stateStartedAt,
+    ...pickHostTurnEnd(row),
+    ...inputs.rowFields,
+    ...worktreeField(pty?.worktreeId ?? row.worktreeId),
+    ...(row.programStatus ? { programStatus: row.programStatus } : {}),
+    ...(row.paneSleep ? { paneSleep: row.paneSleep } : {})
+  })
+  // A live question outranks only the shell title that currently obscures it.
+  return row.paneSleep
+    ? status
+    : renewRuntimeMobileAgentStatusFromPtyTitle(status, pty, {
+        preserveQuestionUnderShellTitle: true
+      })
+}
+
+/** Restored turns are unverifiable: retain original date and omit question fields (#12346). */
+function restoredTurnStatus(
+  inputs: MobilePaneStatusInputs,
+  host: RuntimeMobileAgentStatusHost
+): AgentStatusEntry | null {
+  const { pty, leaf } = inputs
+  const { restored } = inputs.hookRow
+  if (!restored || pty?.lastAgentStatus) {
+    return null
   }
-  // Restored turns are unverifiable: retain original date and omit question fields (#12346).
-  // Later shell evidence keeps identity only; showing Done would claim an unseen completion.
   const titleObservedAt =
     pty?.lastOscTitleEpochMs ?? host.getPtyTitleObservedAtEpochMs?.(leaf?.ptyId ?? null) ?? 0
-  const shellTitleRetiredRestored =
-    hookRow.restored !== null &&
-    terminalTitleBlocksExplicitAgentStatus(ptyTitle) &&
-    titleObservedAt >= hookRow.restored.updatedAt
-  if (shellTitleRetiredRestored && hookRow.restored && !pty?.lastAgentStatus) {
-    return identityOnly(titleObservedAt, hookRow.restored)
+  if (
+    terminalTitleBlocksExplicitAgentStatus(inputs.paneTitle) &&
+    titleObservedAt >= restored.updatedAt
+  ) {
+    // Later shell evidence keeps identity only; showing Done would claim an unseen completion.
+    return identityOnlyStatus(inputs, titleObservedAt, restored)
   }
-  const restored = !pty?.lastAgentStatus && !shellTitleRetiredRestored ? hookRow.restored : null
-  if (restored) {
-    const restoredAgentType = ownerAgent ?? restored.payload.agentType
-    return {
-      agentStatus: normalizeCompatibleAgentStatusEntryForOwner(
-        {
-          state: restored.payload.state,
-          prompt: restored.payload.prompt,
-          updatedAt: restored.updatedAt,
-          stateStartedAt: restored.stateStartedAt,
-          restoredUnconfirmed: true,
-          paneKey,
-          ...(terminalHandle ? { terminalHandle } : {}),
-          ...(restoredAgentType ? { agentType: restoredAgentType } : {}),
-          ...((pty?.worktreeId ?? restored.worktreeId)
-            ? { worktreeId: pty?.worktreeId ?? restored.worktreeId }
-            : {}),
-          tabId: tab.parentTabId,
-          terminalTitle,
-          stateHistory: [],
-          ...providerSession
-        },
-        ownerAgent,
-        ownerOptions
-      )
-    }
-  }
-  // Rejected/stale/resume hook evidence proves identity only; title-derived done retires exited cards.
+  return ownedStatus(inputs, {
+    state: restored.payload.state,
+    prompt: restored.payload.prompt,
+    updatedAt: restored.updatedAt,
+    stateStartedAt: restored.stateStartedAt,
+    restoredUnconfirmed: true,
+    ...agentTypeField(inputs.ownerAgent ?? restored.payload.agentType),
+    ...inputs.rowFields,
+    ...worktreeField(pty?.worktreeId ?? restored.worktreeId)
+  })
+}
+
+/** Rejected/stale/resume hook evidence proves identity only; title-derived done retires exited cards. */
+function titleStatus(inputs: MobilePaneStatusInputs): AgentStatusEntry {
+  const { pty, hookRow, paneTitle, shownTurn } = inputs
   // Date it by title evidence, not lastOutputAt, or every output byte outranks clients' live status.
   const evidenceAt = pty?.lastOscTitleEpochMs ?? hookRow.providerSessionReceivedAt ?? Date.now()
-  const agentType = ownerAgent ?? undefined
+  const ownerAgent = inputs.ownerAgent ?? undefined
   const state =
     pty?.lastAgentStatus === 'working'
       ? 'working'
@@ -272,53 +145,75 @@ export function buildRuntimeMobileAgentStatus(
   // relaunching, not a new turn end (#46569); restate it so clients don't announce it again.
   const restatedDone =
     state === 'done'
-      ? restatedShownDone(shownSegment, pty?.lastAgentStatusWorkingStartedAtEpochMs ?? null)
+      ? restatedShownDone(shownTurn, pty?.lastAgentStatusWorkingStartedAtEpochMs ?? null)
       : null
-  const statedAgentType =
-    agentType ?? restatedSegmentAgentType(restatedDone ? shownSegment : null, ptyTitle)
   // Why: a title Done that no working status ended, title or hook, is an agent starting or leaving at rest; clients never announce a boundary.
   // A stale-spinner clear is no turn end either, as host push already treats it.
-  const shownState =
-    shownSegment && ('payload' in shownSegment ? shownSegment.payload.state : shownSegment.state)
+  const shownState = shownTurn && ('payload' in shownTurn ? shownTurn.payload : shownTurn).state
   const atRest =
     state === 'done' &&
     !restatedDone &&
     pty?.lastAgentStatusEndedTurn !== true &&
     (!shownState || shownState === 'done')
+  // An idle session outlives hook freshness, but a shell title means the agent has quit (#26191).
+  const model =
+    ownerAgent &&
+    hookRow.model?.agentType === ownerAgent &&
+    !terminalTitleBlocksExplicitAgentStatus(paneTitle)
+      ? hookRow.model
+      : null
   return {
-    agentStatus: {
-      state,
-      prompt: '',
-      updatedAt: pty ? ptyStatusEvidenceAt(pty, evidenceAt) : evidenceAt,
-      stateStartedAt: pty?.lastAgentStatusStartedAtEpochMs ?? evidenceAt,
-      ...restatedDone,
-      ...(atRest ? { sessionBoundary: true } : {}),
-      paneKey,
-      ...(terminalHandle ? { terminalHandle } : {}),
-      ...(statedAgentType ? { agentType: statedAgentType } : {}),
-      // An idle session outlives hook freshness, but a shell title means the agent has quit (#26191).
-      ...(agentType &&
-      hookRow.model?.agentType === agentType &&
-      !terminalTitleBlocksExplicitAgentStatus(ptyTitle)
-        ? {
-            model: hookRow.model.model,
-            ...(hookRow.model.modelSwitchCommand
-              ? { modelSwitchCommand: hookRow.model.modelSwitchCommand }
-              : {})
-          }
-        : {}),
-      ...(pty?.worktreeId ? { worktreeId: pty.worktreeId } : {}),
-      tabId: tab.parentTabId,
-      terminalTitle,
-      stateHistory: [],
-      ...providerSession
-    }
+    state,
+    prompt: '',
+    updatedAt: pty ? ptyStatusEvidenceAt(pty, evidenceAt) : evidenceAt,
+    stateStartedAt: pty?.lastAgentStatusStartedAtEpochMs ?? evidenceAt,
+    ...restatedDone,
+    ...(atRest ? { sessionBoundary: true } : {}),
+    ...agentTypeField(
+      ownerAgent ?? restatedSegmentAgentType(restatedDone ? shownTurn : null, paneTitle)
+    ),
+    ...(model
+      ? {
+          model: model.model,
+          ...(model.modelSwitchCommand ? { modelSwitchCommand: model.modelSwitchCommand } : {})
+        }
+      : {}),
+    ...inputs.rowFields,
+    ...worktreeField(pty?.worktreeId)
   }
 }
 
-function newestHookRow(rows: readonly AgentStatusIpcPayload[]): AgentStatusIpcPayload | null {
-  return rows.reduce<AgentStatusIpcPayload | null>(
-    (newest, row) => (!newest || row.receivedAt > newest.receivedAt ? row : newest),
-    null
-  )
+/** Why the superseded turn's own start: a client that saw it reads this as a replay, not a new
+ *  completion to announce. Only updatedAt advances, so the client's copy cannot outrank it. */
+function identityOnlyStatus(
+  inputs: MobilePaneStatusInputs,
+  updatedAt: number,
+  supersededTurn: { stateStartedAt: number } & HostTurnEndFacts
+): AgentStatusEntry {
+  const { pty, leaf, hookRow } = inputs
+  return ownedStatus(inputs, {
+    state: 'done',
+    prompt: '',
+    updatedAt,
+    stateStartedAt: supersededTurn.stateStartedAt,
+    ...pickHostTurnEnd(supersededTurn),
+    // Why: clients render an unverifiable row as no status yet keep its identity, so native
+    // chat still finds the session; clients that cannot read it get the legacy `done`.
+    restoredUnconfirmed: true,
+    ...agentTypeField(inputs.ownerAgent ?? hookRow.agentType ?? hookRow.providerSessionAgentType),
+    ...inputs.rowFields,
+    ...worktreeField(pty?.worktreeId ?? leaf?.worktreeId)
+  })
+}
+
+function ownedStatus(inputs: MobilePaneStatusInputs, status: AgentStatusEntry): AgentStatusEntry {
+  return normalizeCompatibleAgentStatusEntryForOwner(status, inputs.ownerAgent, inputs.ownerOptions)
+}
+
+function agentTypeField(agentType: AgentStatusEntry['agentType'] | null) {
+  return agentType ? { agentType } : {}
+}
+
+function worktreeField(worktreeId: string | undefined) {
+  return worktreeId ? { worktreeId } : {}
 }

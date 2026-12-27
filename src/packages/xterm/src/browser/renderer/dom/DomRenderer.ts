@@ -567,11 +567,18 @@ export class DomRenderer extends Disposable implements IRenderer {
   }
 
   private _handleLinkHover(e: ILinkifierEvent): void {
-    this._setCellUnderline(e.x1, e.x2, e.y1, e.y2, e.cols, true);
+    this._setLinkUnderline(e, true);
   }
 
   private _handleLinkLeave(e: ILinkifierEvent): void {
-    this._setCellUnderline(e.x1, e.x2, e.y1, e.y2, e.cols, false);
+    this._setLinkUnderline(e, false);
+  }
+
+  private _setLinkUnderline(e: ILinkifierEvent, enabled: boolean): void {
+    this._setCellUnderline(e.x1, e.x2, e.y1, e.y2, e.cols, enabled);
+    for (const { y, x1, x2 } of e.siblings ?? []) {
+      this._setCellUnderline(x1, x2, y, y, e.cols, enabled);
+    }
   }
 
   private _setCellUnderline(x: number, x2: number, y: number, y2: number, cols: number, enabled: boolean): void {

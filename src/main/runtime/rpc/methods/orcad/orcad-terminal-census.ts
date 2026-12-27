@@ -20,6 +20,7 @@ export const ORCAD_TERMINAL_CENSUS_METHODS = [
     name: ORCAD_TERMINAL_CENSUS_METHOD,
     permission: 'host-admin',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: OrcadTerminalCensusParamsSchema,
     handler: async (params, { runtime }) => {
       if (params.closeAdmissionForMs === undefined) {

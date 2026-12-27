@@ -843,15 +843,18 @@ function Find-OrcaProcess([string]$Query) {
         $processNeedle = $processNeedle.Substring(0, $processNeedle.Length - 4)
     }
 
-    $match = $processes | Where-Object {
-        $_.ProcessName -ieq $processNeedle -or
-        "$($_.ProcessName).exe" -ieq $needle -or
-        $_.MainWindowTitle -ieq $needle -or
-        $_.MainWindowTitle -ilike "*$needle*"
-    } | Select-Object -First 1
-    if ($null -ne $match) {
-        Assert-OrcaProcessAllowed $match
-        return $match
+    # Why: any window title can mention another app, so the process name beats every title.
+    $matchers = @(
+        { $_.ProcessName -ieq $processNeedle -or "$($_.ProcessName).exe" -ieq $needle },
+        { $_.MainWindowTitle -ieq $needle },
+        { ([string]$_.MainWindowTitle).IndexOf($needle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }
+    )
+    foreach ($matcher in $matchers) {
+        $match = $processes | Where-Object $matcher | Select-Object -First 1
+        if ($null -ne $match) {
+            Assert-OrcaProcessAllowed $match
+            return $match
+        }
     }
 
     throw "appNotFound(`"$Query`")"

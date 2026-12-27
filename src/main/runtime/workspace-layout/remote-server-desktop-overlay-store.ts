@@ -66,7 +66,9 @@ export class RemoteServerDesktopOverlayStore {
     readSaved: (id) => this.readSaved(id),
     hooks: () => this.hooks,
     isReadByAllWindows: (id) => this.moved.isReadByAllWindows(id),
-    onChanged: (id) => this.saveChanged(id)
+    onChanged: (id) => this.saveChanged(id),
+    isFileUnread: () => this.file.isUnread,
+    addEntry: (id, entry) => this.entries.set(id, entry)
   })
 
   constructor(
@@ -96,7 +98,7 @@ export class RemoteServerDesktopOverlayStore {
     this.file.initialize(profileDirectory, (environmentIds) => {
       this.mergedCache.clear()
       for (const id of environmentIds) {
-        this.noteRetiredTexts(id)
+        this.moved.noteLoaded(id)
       }
     })
     this.tabSelection.initialize(profileDirectory)
@@ -116,6 +118,7 @@ export class RemoteServerDesktopOverlayStore {
       followSavedSession(existing, readStoredSession(), true)
       this.moved.saveAtOnce(environmentId)
     }
+    delete existing?.isSessionNewer
     if (existing?.draftsInitialized) {
       return
     }
@@ -325,12 +328,12 @@ export class RemoteServerDesktopOverlayStore {
     this.file.flushOrThrow()
   }
 
-  remove(environmentId: string): void {
+  remove(environmentId: string, keepsUnread = false): void {
     this.removedHere.forget(environmentId)
     this.recoveredTexts.forgetServer(environmentId)
     this.mergedCache.delete(environmentId)
     this.moved.forgetServer(environmentId)
-    this.file.remove(environmentId)
+    this.file.remove(environmentId, keepsUnread)
     this.tabSelection.remove(environmentId)
   }
 
