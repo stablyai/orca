@@ -233,6 +233,38 @@ it(
 )
 
 it(
+  'replaces an Apple token Apple refuses while Google issues none',
+  { timeout: 90_000 },
+  async () => {
+    edge = new EdgeHarness()
+    edge.googleDown = true
+    await edge.start()
+    const [ios, android] = [phone(), phone()]
+    let refused = ''
+    edge.reply = (_to, _seq, authorization) => {
+      refused ||= authorization
+      return authorization === refused
+        ? { status: 403, body: '{"reason":"ExpiredProviderToken"}' }
+        : { status: 200 }
+    }
+    const mac = await edge.host([ios])
+    const linux = await edge.host([android], 'android')
+    await linux.send([android], 1)
+    await until(() => edge.tokensServed === 1)
+    // Saved by now, so the new object starts with it.
+    await sleep(1000)
+    // A new object may ask for a replacement at once, but only if Google's failure does not count.
+    await edge.kill()
+    await edge.run()
+    await sleep(1000)
+    await linux.send([android], 2)
+    await sleep(1000)
+    await mac.send([ios], 1)
+    await until(() => edge.deliveries.some((sent) => sent.phone === ios), 40_000)
+  }
+)
+
+it(
   'honours a receipt from another host, on this edge or the gateway',
   { timeout: 90_000 },
   async () => {

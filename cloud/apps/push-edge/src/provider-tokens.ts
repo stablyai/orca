@@ -20,8 +20,6 @@ const apnsAge = (tokens: EdgeProviderTokens, now: number): number =>
   tokens.apns ? now - tokens.apns.issuedAt : 0
 const fcmLeft = (tokens: EdgeProviderTokens, now: number): number =>
   tokens.fcm ? tokens.fcm.expiresAt - now : 0
-const isFresh = (tokens: EdgeProviderTokens, now: number): boolean =>
-  apnsAge(tokens, now) < APNS_REFRESH_MS && fcmLeft(tokens, now) > FCM_MARGIN_MS
 // Judged for one provider, so a failure at the other never holds its alerts back.
 const isUsable = (tokens: EdgeProviderTokens, provider: Provider, now: number): boolean =>
   provider === 'fcm' ? fcmLeft(tokens, now) > 60_000 : apnsAge(tokens, now) < 55 * 60_000
@@ -30,8 +28,10 @@ const isUsable = (tokens: EdgeProviderTokens, provider: Provider, now: number): 
 // one token at a time. The signing keys never leave the gateway.
 export class ProviderTokens extends DurableObject<Env> {
   private tokens: EdgeProviderTokens | null = null
-  private fetchedAt = 0
+  private readonly replacedAt = { apns: 0, fcm: 0 }
   private failedAt = 0
+  // Kept apart, so waiting for Google never delays replacing a refused Apple token.
+  private fcmMissedAt = 0
   private pending: Promise<void> | null = null
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -47,9 +47,14 @@ export class ProviderTokens extends DurableObject<Env> {
     const refused =
       rejected !== undefined &&
       rejected === this.tokens?.[provider]?.token &&
-      now - this.fetchedAt > FORCED_REFRESH_GAP_MS
+      now - this.replacedAt[provider] > FORCED_REFRESH_GAP_MS
     const usable = !refused && this.tokens !== null && isUsable(this.tokens, provider, now)
-    if ((refused || !this.tokens || !isFresh(this.tokens, now)) && now - this.failedAt > RETRY_MS) {
+    const due =
+      refused ||
+      !this.tokens ||
+      apnsAge(this.tokens, now) >= APNS_REFRESH_MS ||
+      (fcmLeft(this.tokens, now) <= FCM_MARGIN_MS && now - this.fcmMissedAt > RETRY_MS)
+    if (due && now - this.failedAt > RETRY_MS) {
       this.pending ??= this.refresh(refused ? provider : undefined).finally(() => {
         this.pending = null
       })
@@ -78,19 +83,23 @@ export class ProviderTokens extends DurableObject<Env> {
         current?.apns && rejected !== 'apns' && apnsAge(current, Date.now()) < APNS_REFRESH_MS
       const keptFcm = rejected === 'fcm' ? null : (current?.fcm ?? null)
       this.tokens = { apns: keepsApns ? current.apns : apns, fcm: fcm ?? keptFcm }
-      this.fetchedAt = Date.now()
-      await this.ctx.storage.put('tokens', this.tokens)
-      if (!fcm) {
-        throw new Error('fcm_token_unavailable')
+      if (!keepsApns) {
+        this.replacedAt.apns = Date.now()
       }
+      if (fcm) {
+        this.replacedAt.fcm = Date.now()
+      } else {
+        this.fcmMissedAt = Date.now()
+        this.report('fcm_token_unavailable')
+      }
+      await this.ctx.storage.put('tokens', this.tokens)
     } catch (error) {
       this.failedAt = Date.now()
-      console.error(
-        JSON.stringify({
-          event: 'orca_push_edge_tokens_failed',
-          error: error instanceof Error ? error.message.slice(0, 80) : 'unknown'
-        })
-      )
+      this.report(error instanceof Error ? error.message.slice(0, 80) : 'unknown')
     }
+  }
+
+  private report(error: string): void {
+    console.error(JSON.stringify({ event: 'orca_push_edge_tokens_failed', error }))
   }
 }

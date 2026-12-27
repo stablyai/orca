@@ -283,12 +283,14 @@ export function createPushServer(
     const hostFingerprint = context.get('hostFingerprint')
     const registrationId = context.req.param('registrationId')
     // Told of every delete, and first: a host that has left the edge can still have alerts queued there.
-    if (!context.get('onEdge')) {
-      void edge?.deleteDeviceEventually(hostFingerprint, registrationId)
-    } else if (!(await edge?.deleteDevice(hostFingerprint, registrationId))) {
+    const onEdge = context.get('onEdge')
+    if (onEdge && !(await edge?.deleteDevice(hostFingerprint, registrationId))) {
       return context.json({ error: 'session_expired' }, 401)
     }
     const deleted = await devices.deleteOwned(hostFingerprint, registrationId)
+    if (!onEdge) {
+      void edge?.deleteDeviceEventually(hostFingerprint, registrationId)
+    }
     if (!deleted) return context.json({ error: 'not_found' }, 404)
     observability.record('device_deleted')
     return context.body(null, 204)
