@@ -21,7 +21,10 @@ import {
   pluginPointsFromManifest,
   pluginTrust
 } from '@/store/plugins/installation/plugin-access-profile'
-import { pluginTrustWarnings } from '@/store/plugins/installation/plugin-consent-copy'
+import {
+  pluginAgentSkillsWarning,
+  pluginTrustWarnings
+} from '@/store/plugins/installation/plugin-consent-copy'
 import { pluginCapabilityDescription } from '../presentation/plugin-capability-presentation'
 import { editorGrowth, type EditorManifest } from './plugin-update-editor-growth'
 
@@ -182,7 +185,10 @@ export function updateChanges(
   const contributions = (growth?.contributions ?? []).flatMap((point) =>
     point === 'customEditors'
       ? editorGrowthLines(installedManifest, preview.manifest, t)
-      : [contributionGrowthLabel(point, t)]
+      : point === 'skills'
+        ? // Why the warning too: adding skills keeps the profile, so no execution warning names them.
+          [contributionGrowthLabel(point, t), pluginAgentSkillsWarning(t)]
+        : [contributionGrowthLabel(point, t)]
   )
   // Why named: "Commands" alone would hide that one takes over an Orca action.
   const replacements = growth?.contributions.includes('commands')

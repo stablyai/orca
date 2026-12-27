@@ -29,6 +29,13 @@ export function pluginTrustLabel(trust: PluginTrust, t: Translate = translate): 
   return t('auto.components.settings.pluginConsentCopy.contentOnly', 'Content only')
 }
 
+export function pluginAgentSkillsWarning(t: Translate = translate): string {
+  return t(
+    'auto.components.settings.PluginConsentDialog.agentSkillsWarning',
+    'Gives your agents its skills, instructions they may follow when they act for you. Orca puts them in the global skill folders of the agents it finds, so agents you start outside Orca get them too.'
+  )
+}
+
 /** Every warning that applies. Panels and editors are the publisher's code, not a sandbox. */
 export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate): string[] {
   const warnings: string[] = []
@@ -55,12 +62,7 @@ export function pluginTrustWarnings(trust: PluginTrust, t: Translate = translate
   }
   // Why apart from the rest: a plugin that also adds commands or servers still gives agents skills.
   if (trust.declarative && trust.skills) {
-    warnings.push(
-      t(
-        'auto.components.settings.PluginConsentDialog.agentSkillsWarning',
-        'Gives your agents its skills, instructions they may follow when they act for you. Orca puts them in the global skill folders of the agents it finds, so agents you start outside Orca get them too.'
-      )
-    )
+    warnings.push(pluginAgentSkillsWarning(t))
   }
   if (trust.panel && !trust.worker) {
     warnings.push(
