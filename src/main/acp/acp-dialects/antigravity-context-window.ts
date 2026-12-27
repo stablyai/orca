@@ -1,5 +1,5 @@
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
-import { parseAntigravityLevelModelId } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { parseAntigravityLevelModelId } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import type { AcpDialect } from './acp-dialect'
 
