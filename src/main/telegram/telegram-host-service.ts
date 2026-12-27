@@ -130,8 +130,7 @@ export class TelegramHostService {
           }
         } catch (error) {
           if (!signal.aborted) {
-            // A retried button must recheck the current pause state and membership.
-            if (d && d.kind !== 'ignore' && d.kind !== 'callback') {
+            if (d && d.kind !== 'ignore') {
               this.retries.set(cred.telegramBotId, { id: update.update_id, d })
             }
             this.warnUpdateError(error)

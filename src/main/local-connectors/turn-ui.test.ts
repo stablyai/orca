@@ -15,11 +15,7 @@ describe('LocalTurnUi', () => {
       meta: null
     })
     ui.bindTurnId('conv:1', 101)
-    expect(ui.resolveStopByToken('other', turn1.stopToken)).toBeUndefined()
-    expect(ui.resolveStopByToken('acc', turn1.stopToken)).toEqual({
-      externalId: 'conv:1',
-      turnId: 101
-    })
+    expect(ui.resolveStopByToken(turn1.stopToken)).toEqual({ externalId: 'conv:1', turnId: 101 })
     expect(ui.resolveStopByStatus('acc', 'conv:1', 'card_1')).toEqual({
       externalId: 'conv:1',
       turnId: 101
@@ -36,15 +32,12 @@ describe('LocalTurnUi', () => {
     ui.bindTurnId('conv:1', 202)
 
     // Retired token is unknown; retired status card keeps its own turnId 101, never 202.
-    expect(ui.resolveStopByToken('acc', turn1.stopToken)).toBeUndefined()
+    expect(ui.resolveStopByToken(turn1.stopToken)).toBeUndefined()
     expect(ui.resolveStopByStatus('acc', 'conv:1', 'card_1')).toEqual({
       externalId: 'conv:1',
       turnId: 101
     })
-    expect(ui.resolveStopByToken('acc', turn2.stopToken)).toEqual({
-      externalId: 'conv:1',
-      turnId: 202
-    })
+    expect(ui.resolveStopByToken(turn2.stopToken)).toEqual({ externalId: 'conv:1', turnId: 202 })
     expect(ui.resolveStopByStatus('acc', 'conv:1', 'card_2')).toEqual({
       externalId: 'conv:1',
       turnId: 202
