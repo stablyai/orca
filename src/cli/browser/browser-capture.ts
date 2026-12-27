@@ -3,8 +3,8 @@ import { printResult } from '../output/command-result-output'
 import { getOptionalPositiveIntegerFlag, getOptionalStringFlag } from '../arguments/flags'
 import { getBrowserCommandTarget } from './browser-command-target'
 import {
-  interceptedRequestId,
   readConsoleEntries,
+  readInterceptedRequests,
   readNetworkEntries
 } from './browser-older-host-replies'
 
@@ -35,8 +35,8 @@ export const BROWSER_CAPTURE_HANDLERS: Record<string, CommandHandler> = {
       if (v.requests.length === 0) {
         return 'No paused requests'
       }
-      return v.requests
-        .map((r) => `[${interceptedRequestId(r)}] ${r.method} ${r.url} (${r.resourceType})`)
+      return readInterceptedRequests(v)
+        .map((r) => `[${r.id}] ${r.method} ${r.url} (${r.resourceType})`)
         .join('\n')
     })
   },
