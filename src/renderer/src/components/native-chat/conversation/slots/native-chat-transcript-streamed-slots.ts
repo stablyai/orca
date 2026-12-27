@@ -52,6 +52,9 @@ function slotIndexById(slots: readonly NativeChatTranscriptSlot[]): Map<string, 
       for (const [member, row] of (slot.workRun ?? []).entries()) {
         index.set(row.id, { at, inRun: true, member })
       }
+      for (const id of slot.imageViewIds ?? []) {
+        index.set(id, { at: -1, inRun: false })
+      }
     }
     slotIndexes.set(slots, index)
   }
@@ -94,7 +97,6 @@ function drawnFacts(message: NativeChatMessage): string {
     message.role,
     content.hasText,
     content.hasImages,
-    content.markdown.trim() !== '',
     // A bot's answer that is only the quiet marker takes no slot.
     isQuietBotResult(content.markdown),
     content.tools.length,

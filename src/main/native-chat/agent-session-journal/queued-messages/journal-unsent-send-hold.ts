@@ -7,48 +7,21 @@ import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
-import type { JournalInputOrder } from '../input-order/journal-input-order'
+
+// Host-held sends prove non-delivery.
+export const STOP_WITHDRAWAL = agentSessionFailureWords(
+  agentSessionFailureFact('cancelled', { neverReachedAgent: true }),
+  { surface: 'rejection' }
+)
 
 export type UnsentSendHold =
   /** Accepted by an earlier process. */
   | { cause: 'hostRestarted' }
   /** Restrict settlement when only part of a close completed. */
   | { cause: 'chatClosed'; which?: (submission: AgentJournalSubmission) => boolean }
-
-type UnsentSendSelection = {
-  hold: UnsentSendHold
-  /** Failed initialization proves these handed-over sends did not run. */
-  unrun?: true | ((submission: AgentJournalSubmission) => boolean)
-}
-
-export function journalUnsentSendBatch(
-  journal: {
-    inputOrder: Pick<JournalInputOrder, 'recoverableSubmissions' | 'recoveryPending'>
-    itemBody: (id: string) => AgentJournalItemBody | null
-  },
-  input: UnsentSendSelection
-): { submission: AgentJournalSubmission; body: AgentJournalMessageItem | null }[] {
-  return journal.inputOrder
-    .recoverableSubmissions()
-    .filter((entry) =>
-      input.unrun
-        ? isUnansweredHandedOverSubmission(entry) && (input.unrun === true || input.unrun(entry))
-        : isQueuedAgentJournalSubmission(entry) &&
-          (input.hold.cause === 'hostRestarted'
-            ? journal.inputOrder.recoveryPending(entry.clientMessageId)
-            : (input.hold.which?.(entry) ?? true))
-    )
-    .sort((a, b) => (a.acceptedSequence ?? 0) - (b.acceptedSequence ?? 0))
-    .map((submission) => ({
-      submission,
-      body: unsentSendKeptAsCard(
-        submission,
-        journal.itemBody(agentJournalSubmissionKey(submission.clientMessageId))
-      )
-    }))
-}
 
 /** The person's send, a direct automation run, or a senderless room post (no origin); never
  *  Orca's own host send or another agent's mail. Failed start and restart both keep these. */

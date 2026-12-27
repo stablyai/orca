@@ -12,7 +12,7 @@ import {
 
 type RetentionRuntime = Pick<
   StoreRuntimeState,
-  'state' | 'terminalScrollbackSnapshotStorage' | 'retainedScrollbackRefsByMigrationId'
+  'state' | 'terminalScrollbackSnapshotStorage' | 'migrationScrollback'
 >
 
 /** Persist signed snapshots until commit/abandonment so tab closes cannot break transfer retries. */
@@ -20,26 +20,24 @@ export function syncOrcadMigrationScrollbackRetention(
   runtime: RetentionRuntime,
   pending: readonly OrcadMigrationManifest[]
 ): void {
-  const held = runtime.retainedScrollbackRefsByMigrationId
-  const pendingIds = new Set(pending.map((manifest) => manifest.migrationId))
-  const released = [...held].filter(([migrationId]) => !pendingIds.has(migrationId))
+  const { migrationScrollback } = runtime
   for (const manifest of pending) {
-    if (held.has(manifest.migrationId)) {
+    if (migrationScrollback.isRetaining(manifest.migrationId)) {
       continue
     }
     const snapshots = manifest.payload.dormantState?.terminalScrollbackSnapshots ?? []
     for (const descriptor of snapshots) {
       persistInlineSnapshot(runtime, descriptor)
     }
-    held.set(manifest.migrationId, new Set(snapshots.map((snapshot) => snapshot.ref)))
+    migrationScrollback.retain(
+      manifest.migrationId,
+      snapshots.map((snapshot) => snapshot.ref)
+    )
   }
-  for (const [migrationId] of released) {
-    held.delete(migrationId)
-  }
-  deleteUnreferencedOrcadMigrationScrollback(
-    runtime,
-    released.flatMap(([, refs]) => [...refs])
+  const released = migrationScrollback.releaseFinished(
+    new Set(pending.map((manifest) => manifest.migrationId))
   )
+  deleteUnreferencedOrcadMigrationScrollback(runtime, released)
 }
 
 function persistInlineSnapshot(

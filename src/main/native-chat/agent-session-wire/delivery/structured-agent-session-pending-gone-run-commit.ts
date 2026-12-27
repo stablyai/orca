@@ -8,7 +8,7 @@ import * as turnRec from '../../../../shared/agent-session/lifecycle/records/age
 import { isStructuredAgentSessionCommandTurnId as isCmdTurn } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { currentPlacement } from '../../../provider-relay/provider-relay-placed-records'
 import * as stopEnd from '../../agent-session-journal/context-epochs/journal-stop-turn-end'
-import type { AgentSessionJournal as Journal } from '../../agent-session-journal/journal-store'
+import type { AgentSessionJournal as Journal } from '../../agent-session-journal/store/journal-store'
 import { isOwnerObservationAtRest } from '../host/structured-agent-session-at-rest-history-refresh'
 import type * as HostTypes from '../host/structured-agent-session-host-types'
 import { heldStructuredAgentSessionWorkAuthority as heldWork } from '../observations/structured-agent-session-host-current-work'

@@ -112,7 +112,7 @@ function Line({ text, children }: { text: string; children: React.ReactNode }) {
   )
 }
 
-/** R38: the moved projects the user's Move to a replaced distro's host could not re-take. */
+/** The moved projects the user's Move to a replaced distro's host could not re-take. */
 export function WslMoveNotFoundLine({
   distro,
   environmentId,

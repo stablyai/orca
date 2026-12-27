@@ -16,6 +16,7 @@ import {
   configurePushAutoSetupRemote,
   persistWorktreeCreationBase,
   resolveWorktreeAddBaseContext,
+  trackReusedBranchRemoteBase,
   trackSameNameRemoteBase,
   type WorktreeAddBaseContext
 } from './worktree-add-base-config'
@@ -29,8 +30,7 @@ export {
   configurePushAutoSetupRemote,
   persistWorktreeCreationBase,
   resolveWorktreeAddBaseContext,
-  trackSameNameRemoteBase,
-  type WorktreeAddBaseContext
+  trackSameNameRemoteBase
 } from './worktree-add-base-config'
 
 type AddWorktreeOutcome = { result: AddWorktreeResult; updateCheckedOutLocalBase?: () => void }
@@ -99,7 +99,6 @@ async function performAddWorktree(
           'Reuse branch requires a remote-tracking ref when the local branch is missing.'
         )
       }
-      // Pin probed or literal full commit OIDs with ^{commit} so an OID-named tag cannot hijack worktree add.
       startPoint = formatWorktreeStartPoint(effectiveBase, baseContext.effectiveBaseOid)
       args.push(startPoint)
     }
@@ -153,6 +152,10 @@ async function performAddWorktree(
   }
 
   if (options.checkoutExistingBranch) {
+    // With checkout work left, a failure must not leave the user's branch with a new upstream.
+    if (!noCheckout) {
+      await trackReusedBranchRemoteBase(worktreePath, branch, options)
+    }
     return { result: {} }
   }
 

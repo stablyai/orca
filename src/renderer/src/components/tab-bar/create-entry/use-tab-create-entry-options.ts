@@ -40,6 +40,7 @@ export function useTabCreateEntryOptions(args: {
         const entryOptions = dropFileEntriesCoveredByTabResults(
           getTabEntryOptions(query, fileList, 4, {
             allowAbsolutePaths,
+            hasWorkspace: worktreePath !== null,
             taskMembers,
             localPlatform,
             searchEngine

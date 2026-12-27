@@ -3,7 +3,7 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../providers/pty/spawn-result'
-import { ptyIncarnationById, ptyOwnership } from '../../ipc/pty/provider/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../../providers/pty/ownership-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { isPtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import {

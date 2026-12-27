@@ -1,12 +1,15 @@
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
-import { botShareUsable } from '../../../../shared/bots/bot-team-shares'
+import { botShareUsable } from '../../../../shared/bots/sharing/bot-team-shares'
 import {
   folderWorkspaceKey,
   workspaceKeyOfRow
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Bot } from '../../../../shared/bot-types'
-import { botOwnerOf, type BotWorkspacePlaceStore } from '../../../bots/bot-workspace-place'
+import {
+  botOwnerOf,
+  type BotWorkspacePlaceStore
+} from '../../../bots/workspaces/bot-workspace-place'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import {

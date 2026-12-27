@@ -145,12 +145,6 @@ function buildSharedCodexRestartIndex({
   }
 }
 
-export function summarizeCodexRestartStatus(
-  input: CodexRestartStatusSummaryInput
-): CodexRestartStatusSummary {
-  return buildSharedCodexRestartIndex(input).summary
-}
-
 let cachedNotices: AppState['codexRestartNoticeByPtyId'] | undefined
 let cachedTabs: AppState['tabsByWorktree'] | undefined
 let cachedPtys: AppState['ptyIdsByTabId'] | undefined

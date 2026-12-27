@@ -42,9 +42,11 @@ const QueuedMessageRenderer = createContext<{
   move: QueuedMessageReorder['move']
 } | null>(null)
 const pointerOptions = { activationConstraint: { distance: 4 } }
-// An automation run is not the person's message, so it keeps its place.
+// Only cards the host holds are places to move to; it does not know a sending one yet.
+const queuedMessageCardPlaced = (card: QueuedMessageCard): boolean => card.hold !== 'sending'
+// An automation run is not the person's message: it cannot be picked up, but theirs move past it.
 const queuedMessageCardMovable = (card: QueuedMessageCard): boolean =>
-  card.hold !== 'sending' && !card.automationRun
+  queuedMessageCardPlaced(card) && !card.automationRun
 
 export function NativeChatQueuedMessageRows(props: Props): ReactNode {
   if (!props.reorder) {
@@ -86,12 +88,12 @@ function SortableQueuedMessages({
     () => ({ screenReaderInstructions: { draggable: reorderHint } }),
     [reorderHint]
   )
-  const movableIds = useShallow((input: QueuedMessageCard[]) =>
-    input.filter(queuedMessageCardMovable).map((card) => card.messageId)
+  const placedIds = useShallow((input: QueuedMessageCard[]) =>
+    input.filter(queuedMessageCardPlaced).map((card) => card.messageId)
   )(cards)
   const [drag, setDrag] = useState<{ from: string; over: string } | null>(null)
-  const fromIndex = drag ? movableIds.indexOf(drag.from) : -1
-  const overIndex = drag ? movableIds.indexOf(drag.over) : -1
+  const fromIndex = drag ? placedIds.indexOf(drag.from) : -1
+  const overIndex = drag ? placedIds.indexOf(drag.over) : -1
   const renderer = useMemo(() => ({ renderCard, move: reorder.move }), [renderCard, reorder.move])
   return (
     <QueuedMessageRenderer.Provider value={renderer}>
@@ -109,8 +111,8 @@ function SortableQueuedMessages({
           if (!mounted.current || !over || active.id === over.id) {
             return
           }
-          const from = movableIds.indexOf(String(active.id))
-          const to = movableIds.indexOf(String(over.id))
+          const from = placedIds.indexOf(String(active.id))
+          const to = placedIds.indexOf(String(over.id))
           if (from !== -1 && to !== -1) {
             void reorder.move(
               String(active.id),
@@ -119,12 +121,12 @@ function SortableQueuedMessages({
           }
         }}
       >
-        <SortableContext items={movableIds} strategy={verticalListSortingStrategy}>
+        <SortableContext items={placedIds} strategy={verticalListSortingStrategy}>
           {cards.map((card) => (
             <SortableQueuedMessage
               key={card.messageId}
               card={card}
-              movableIds={movableIds}
+              placedIds={placedIds}
               pending={reorder.pending}
               insertion={
                 card.messageId === drag?.over && fromIndex !== overIndex
@@ -143,24 +145,25 @@ function SortableQueuedMessages({
 
 const SortableQueuedMessage = memo(function SortableQueuedMessage({
   card,
-  movableIds,
+  placedIds,
   pending,
   insertion
 }: {
   card: QueuedMessageCard
-  movableIds: string[]
+  placedIds: string[]
   pending: boolean
   insertion: QueuedMessageDragPresentation['insertion']
 }): ReactNode {
   useUiLanguageRevision()
   const sortable = useSortable({
     id: card.messageId,
+    // As a boolean this stops only picking the card up; others can still be dropped on it.
     disabled: !queuedMessageCardMovable(card) || pending
   })
   return (
     <QueuedMessagePresentation
       card={card}
-      movableIds={movableIds}
+      placedIds={placedIds}
       pending={pending}
       insertion={insertion}
       sortable={sortable}
@@ -170,13 +173,13 @@ const SortableQueuedMessage = memo(function SortableQueuedMessage({
 
 function QueuedMessagePresentation({
   card,
-  movableIds,
+  placedIds,
   pending,
   insertion,
   sortable
 }: {
   card: QueuedMessageCard
-  movableIds: string[]
+  placedIds: string[]
   pending: boolean
   insertion: QueuedMessageDragPresentation['insertion']
   sortable: ReturnType<typeof useSortable>
@@ -192,7 +195,7 @@ function QueuedMessagePresentation({
   return renderer.renderCard(card, {
     rowRef: setNodeRef,
     rowStyle: {
-      transform: CSS.Transform.toString(transform),
+      transform: CSS.Translate.toString(transform),
       transition
     },
     insertion,
@@ -216,8 +219,8 @@ function QueuedMessagePresentation({
                   return
                 }
                 event.preventDefault()
-                const index = movableIds.indexOf(card.messageId)
-                const neighbor = movableIds[index + (event.key === 'ArrowUp' ? -1 : 1)]
+                const index = placedIds.indexOf(card.messageId)
+                const neighbor = placedIds[index + (event.key === 'ArrowUp' ? -1 : 1)]
                 if (neighbor) {
                   void renderer.move(
                     card.messageId,

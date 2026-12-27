@@ -1,17 +1,3 @@
-import type {
-  BrowserCheckResult,
-  BrowserClearResult,
-  BrowserClickResult,
-  BrowserDragResult,
-  BrowserFillResult,
-  BrowserFocusResult,
-  BrowserHoverResult,
-  BrowserKeypressResult,
-  BrowserSelectAllResult,
-  BrowserSelectResult,
-  BrowserTypeResult,
-  BrowserUploadResult
-} from '../../shared/browser/runtime/runtime-browser-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getFlagOrStdinPayload } from '../arguments/flag-or-stdin-payload'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
@@ -25,10 +11,12 @@ import {
   getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
 import { getBrowserCommandTarget } from './browser-command-target'
+import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
+  atomicMouseClickIncompatibleMessage,
   dispatchPositionedMouseButton,
   getOptionalElementTargetFlag,
   getOptionalMouseClickButtonFlag,
@@ -52,7 +40,8 @@ const mouseButtonHandler =
       button,
       position,
       target,
-      runtimeCapabilities
+      runtimeCapabilities,
+      serverFlag: followUpServerFlag(flags)
     })
     printResult(result, json, () =>
       position.x !== undefined
@@ -66,7 +55,7 @@ const checkHandler =
   async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserCheckResult>('browser.check', {
+    const result = await client.call('browser.check', {
       element,
       checked,
       ...target
@@ -78,7 +67,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   click: async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserClickResult>('browser.click', { element, ...target })
+    const result = await client.call('browser.click', { element, ...target })
     printResult(result, json, (v) => `Clicked ${v.clicked}`)
   },
   dblclick: async ({ flags, client, cwd, json }) => {
@@ -91,7 +80,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const element = getRequiredElementTargetFlag(flags)
     const value = await getFlagOrStdinPayload(flags, 'value', { trimTrailingNewline: true })
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserFillResult>('browser.fill', {
+    const result = await client.call('browser.fill', {
       element,
       value,
       ...target
@@ -101,14 +90,14 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   type: async ({ flags, client, cwd, json }) => {
     const input = getRequiredStringFlag(flags, 'input')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserTypeResult>('browser.type', { input, ...target })
+    const result = await client.call('browser.type', { input, ...target })
     printResult(result, json, () => 'Typed input')
   },
   select: async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
     const value = getRequiredStringFlagAllowingEmpty(flags, 'value')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserSelectResult>('browser.select', {
+    const result = await client.call('browser.select', {
       element,
       value,
       ...target
@@ -120,19 +109,19 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   focus: async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserFocusResult>('browser.focus', { element, ...target })
+    const result = await client.call('browser.focus', { element, ...target })
     printResult(result, json, (v) => `Focused ${v.focused}`)
   },
   clear: async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserClearResult>('browser.clear', { element, ...target })
+    const result = await client.call('browser.clear', { element, ...target })
     printResult(result, json, (v) => `Cleared ${v.cleared}`)
   },
   'select-all': async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserSelectAllResult>('browser.selectAll', {
+    const result = await client.call('browser.selectAll', {
       element,
       ...target
     })
@@ -141,7 +130,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   keypress: async ({ flags, client, cwd, json }) => {
     const key = getRequiredStringFlag(flags, 'key')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserKeypressResult>('browser.keypress', {
+    const result = await client.call('browser.keypress', {
       key,
       ...target
     })
@@ -150,14 +139,14 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
   hover: async ({ flags, client, cwd, json }) => {
     const element = getRequiredElementTargetFlag(flags)
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserHoverResult>('browser.hover', { element, ...target })
+    const result = await client.call('browser.hover', { element, ...target })
     printResult(result, json, (v) => `Hovered ${v.hovered}`)
   },
   drag: async ({ flags, client, cwd, json }) => {
     const from = getRequiredStringFlag(flags, 'from')
     const to = getRequiredStringFlag(flags, 'to')
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserDragResult>('browser.drag', { from, to, ...target })
+    const result = await client.call('browser.drag', { from, to, ...target })
     printResult(result, json, (v) => `Dragged ${v.dragged.from} → ${v.dragged.to}`)
   },
   upload: async ({ flags, client, cwd, json }) => {
@@ -170,7 +159,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
       // A paired runtime's pages read workspace-relative or server paths, so those pass as typed.
       .map((f) => (client.isRemote ? f : resolveRepoPathArgument(f, cwd, false)))
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserUploadResult>('browser.upload', {
+    const result = await client.call('browser.upload', {
       element,
       files,
       ...target
@@ -208,7 +197,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
       selector: element,
       ...target
     })
-    printResult(result, json, (v) => String(v))
+    printResult(result, json, (v) => String(readElementState(v, what)))
   },
   inserttext: async ({ flags, client, cwd, json }) => {
     const text = getRequiredStringFlag(flags, 'text')
@@ -228,7 +217,7 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     if (!runtimeCapabilities?.includes(BROWSER_MOUSE_CLICK_EXPECT_URL_CAPABILITY)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
-        'This Orca runtime is too old for atomic `orca mouse click`. Update Orca on it or use `orca mouse move`, `mouse down`, and `mouse up`.'
+        atomicMouseClickIncompatibleMessage(followUpServerFlag(flags))
       )
     }
     const result = await client.call<unknown>('browser.mouseClick', {
@@ -291,4 +280,10 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<unknown>('browser.highlight', { selector, ...target })
     printResult(result, json, () => `Highlighted ${selector}`)
   }
+}
+
+// Why: the helper answers `{ [what]: boolean, origin }`; printing the object showed `[object Object]`.
+function readElementState(result: unknown, what: string): unknown {
+  const state = typeof result === 'object' && result ? Reflect.get(result, what) : undefined
+  return typeof state === 'boolean' ? state : result
 }

@@ -1,4 +1,4 @@
-// P3/#23429 (fixed by #26022): retain desktop/CLI daemon @@ PTYs beside a serve-minted PTY across serve restart.
+// #23429 (fixed by #26022): retain desktop/CLI daemon @@ PTYs beside a serve-minted PTY across serve restart.
 // Compare host inventory/layout and the reconnected desktop against the baseline.
 import { expect, test } from './helpers/orca-app'
 import { launchHeadlessPairedRuntimeHost } from './helpers/headless-paired-runtime-host'
@@ -14,7 +14,7 @@ import {
   readUntil,
   sessionTabsBaseline
 } from './helpers/layout-compat-baseline'
-import { readTerminalAccessibilityText } from './helpers/terminal-accessibility-tree'
+import { readTerminalAccessibilityText } from '../e2e/terminal/input/terminal-accessibility-tree'
 import type { RuntimeTerminalCreate } from '../../src/shared/terminal/runtime/runtime-terminal-create-contract'
 
 const PANE = '.pane[data-leaf-id]:visible'

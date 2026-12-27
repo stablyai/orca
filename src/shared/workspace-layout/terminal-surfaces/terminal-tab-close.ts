@@ -1,4 +1,3 @@
-import type { ExecutionHostId } from '../../execution-host/execution-host'
 import type { WorkspaceSessionState } from '../../workspace-session/workspace-session-state-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 
@@ -25,11 +24,6 @@ export type TerminalSurfaceCloseIdentity = {
   hasLeaf: boolean
   ptyId: string | null
   incarnationId: string | null
-}
-
-export type TerminalSurfaceCloseCapture = {
-  identity: TerminalSurfaceCloseIdentity
-  holders: { hostId: ExecutionHostId; identity: TerminalSurfaceCloseIdentity | null }[]
 }
 
 export function isRetainedTerminalSurfaceIdentity(
@@ -86,34 +80,4 @@ export function captureTerminalSurfaceIdentity(
     ptyId: layout?.ptyIdsByLeafId?.[leafId] ?? null,
     incarnationId: state.terminalPtyIncarnationsByPaneKey?.[`${tabId}:${leafId}`] ?? null
   }
-}
-
-export function matchesTerminalSurfaceCapture(
-  original: TerminalSurfaceCloseCapture,
-  hostIds: readonly ExecutionHostId[],
-  read: (hostId: ExecutionHostId) => Parameters<typeof captureTerminalSurfaceIdentity>[0]
-): boolean {
-  return (
-    original.identity.hasLeaf &&
-    original.holders.length > 0 &&
-    original.holders.every((holder) =>
-      isRetainedTerminalSurfaceIdentity(original.identity, holder.identity)
-    ) &&
-    [...new Set([...original.holders.map((holder) => holder.hostId), ...hostIds])].every(
-      (hostId) => {
-        const holder = original.holders.find((entry) => entry.hostId === hostId)
-        const next = captureTerminalSurfaceIdentity(
-          read(hostId),
-          original.identity.worktreeId,
-          original.identity.tabId,
-          original.identity.leafId
-        )
-        return holder
-          ? holder.identity
-            ? isRetainedTerminalSurfaceIdentity(holder.identity, next)
-            : next === null
-          : next === null
-      }
-    )
-  )
 }

@@ -30,6 +30,15 @@ export function expectTabFacts(facts: PendingTabFacts): () => void {
   }
 }
 
+export function hasPendingBrowserTabFacts(
+  worktreeId: string,
+  tabId: string,
+  browserTabId: string
+): boolean {
+  const entry = pending.get(tabId)
+  return entry?.worktreeId === worktreeId && entry.browser?.record.id === browserTabId
+}
+
 /** `facts` with the pending tabs of `keys` added where the store had none of their own. */
 export function withPendingTabFacts(
   facts: LayoutContentFacts,

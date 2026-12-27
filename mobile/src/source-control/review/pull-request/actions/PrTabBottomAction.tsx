@@ -156,6 +156,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
                 prNumber: pr.number,
                 provider: isGitLab ? 'gitlab' : 'github',
                 baseRef: pr.conflictSummary?.baseRef ?? pr.baseRefName ?? null,
+                baseRemote: pr.conflictSummary?.baseRemote,
                 files: pr.conflictSummary?.files ?? [],
                 worktreeId: tab.worktreeId
               })

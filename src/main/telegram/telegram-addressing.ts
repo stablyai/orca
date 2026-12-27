@@ -10,20 +10,22 @@ export const telegramReplyAccount = (id: string): string => `telegram:${id}`
 
 export type TelegramBotRef = Pick<
   TelegramBotCredential,
-  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId'
+  'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId' | 'installationId'
 >
 
 export const toTelegramBotRef = (c: TelegramBotCredential): TelegramBotRef => ({
   telegramBotId: c.telegramBotId,
   botId: c.botId,
   botUsername: c.botUsername,
-  ownerUserId: c.ownerUserId
+  ownerUserId: c.ownerUserId,
+  ...(c.installationId ? { installationId: c.installationId } : {})
 })
 
 export type TelegramConversationTarget = {
   telegramBotId: string
   chatId: number
   kind: 'dm' | 'topic' | 'chain'
+  /** The forum topic to post in; a reply chain can be inside one too. */
   threadId?: number
   rootMessageId?: number
 }
@@ -87,9 +89,13 @@ export function isPrivateTelegramChatId(chatId: number | string): boolean {
 
 export function telegramConversationExternalId(t: TelegramConversationTarget): string {
   const base = `telegram:${t.telegramBotId}:${t.chatId}:${t.kind}`
-  return t.kind === 'dm'
-    ? base
-    : `${base}:${t.kind === 'topic' ? (t.threadId ?? 0) : (t.rootMessageId ?? 0)}`
+  if (t.kind === 'dm') {
+    return base
+  }
+  // A chain inside a topic names it too: its saved thread may be gone when the chat posts again.
+  return t.kind === 'topic'
+    ? `${base}:${t.threadId ?? 0}`
+    : `${base}:${t.rootMessageId ?? 0}${t.threadId === undefined ? '' : `:${t.threadId}`}`
 }
 
 /** Resolves the most recently used paired owner DM destination for proactive Telegram posts. */
@@ -136,7 +142,7 @@ export async function resolveTelegramOwnerPlace(
 }
 
 export function parseTelegramConversationExternalId(id: string): TelegramConversationTarget | null {
-  const [prefix, telegramBotId, chatRaw, kind, refRaw] = id.split(':')
+  const [prefix, telegramBotId, chatRaw, kind, refRaw, topicRaw] = id.split(':')
   const chatId = Number(chatRaw)
   if (prefix !== 'telegram' || !telegramBotId || !Number.isFinite(chatId)) {
     return null
@@ -150,7 +156,13 @@ export function parseTelegramConversationExternalId(id: string): TelegramConvers
     : kind === 'topic'
       ? { telegramBotId, chatId, kind: 'topic', threadId: ref }
       : kind === 'chain'
-        ? { telegramBotId, chatId, kind: 'chain', rootMessageId: ref }
+        ? {
+            telegramBotId,
+            chatId,
+            kind: 'chain',
+            rootMessageId: ref,
+            ...(Number(topicRaw) ? { threadId: Number(topicRaw) } : {})
+          }
         : null
 }
 
@@ -183,8 +195,9 @@ export function isBotAddressed(msg: TelegramMessage, botId: string, username: st
       (e.type === 'mention' && s === target) || (e.type === 'bot_command' && s.endsWith(target))
     )
   })
+  // `/@bot` is a link path; a real mention after a slash has its own entity.
   const mentionRe = new RegExp(
-    `(?:^|[^a-z0-9_]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
+    `(?:^|[^a-z0-9_/]|(?<!\\S)/[a-z0-9_]+)${escapeRegex(target)}(?![a-z0-9_])`
   )
   return byEnt || mentionRe.test(text.toLowerCase())
 }
@@ -262,3 +275,47 @@ export const telegramTurnAwayNotice = (
   text,
   unsent
 })
+
+export const telegramGroupBinding = (
+  telegramBotId: string,
+  botId: string,
+  msg: TelegramMessage,
+  topicId: number | undefined,
+  bound: { conversationId: string; rootMessageId?: number } | null,
+  now: number,
+  /** A new one is its own reply chain, though it is in a topic. */
+  asChain = false
+) => {
+  const itemIds = (msg.album ?? [msg]).map((m) => m.message_id)
+  const rootMessageId = bound?.rootMessageId ?? msg.message_id
+  // An existing thread keeps its id, and so its chat, whatever topic this message reports.
+  const target: TelegramConversationTarget =
+    (bound && parseTelegramConversationExternalId(bound.conversationId)) ??
+    (topicId !== undefined && !asChain
+      ? { telegramBotId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
+      : { telegramBotId, chatId: msg.chat.id, kind: 'chain', rootMessageId, threadId: topicId })
+  const externalId = telegramConversationExternalId(target)
+  const { id: chatId } = msg.chat
+  return {
+    target,
+    externalId,
+    itemIds,
+    place: {
+      kind: 'group' as const,
+      chatId: String(chatId),
+      threadId: bound?.conversationId,
+      externalId
+    },
+    thread: {
+      conversationId: externalId,
+      botId,
+      chatId,
+      kind: target.kind,
+      threadId: target.threadId,
+      rootMessageId: target.rootMessageId,
+      messageIds: [...new Set([rootMessageId, ...itemIds])],
+      lastHandledMessageId: msg.message_id,
+      updatedAt: now
+    }
+  }
+}
