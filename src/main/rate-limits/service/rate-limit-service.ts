@@ -20,7 +20,10 @@ import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retr
 import type { UsageReadingsStore } from '../readings/usage-readings-store'
 import { createRateLimitServiceParts } from './rate-limit-service-parts'
 import { isWithinRefetchLimit } from './failure-backoff'
+import { deleteAccountReadingsForParts } from './rate-limit-service-account-readings'
+import { refreshAndRead as refresh, refreshAntigravityForParts } from './rate-limit-service-refresh'
 import type * as config from './service-types'
+import type { ZcodePlanListResolver } from './service-zcode-plans'
 import type { AccountStreamUsage } from './usage-state-publisher'
 
 type Parts = ReturnType<typeof createRateLimitServiceParts>
@@ -40,6 +43,7 @@ export class RateLimitService {
 
   stop(): void {
     this.parts.lifecycle.stop()
+    this.parts.zcodeAdditionalPlans.invalidate()
   }
 
   attach(mainWindow: BrowserWindow, publishToWindows?: (state: RateLimitState) => void): void {
@@ -103,6 +107,7 @@ export class RateLimitService {
       claude && queue.fetchClaude({ force: true, explicit, allowDisabled: true }),
       codex && queue.fetchCodex({ force: true, allowDisabled: true })
     ])
+    await this.parts.zcodeAdditionalPlans.waitForIdle()
     return this.getState()
   }
 
@@ -111,32 +116,22 @@ export class RateLimitService {
     return this.parts.polling.refreshDue()
   }
 
-  private async refreshAndRead(fetch: Promise<void>): Promise<RateLimitState> {
-    await fetch
-    return this.getState()
-  }
-
   refreshGrok = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchGrok({ force: true, allowDisabled: true }))
+    refresh(this.parts, this.parts.queue.fetchGrok({ force: true, allowDisabled: true }))
   refreshKimi = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchKimi({ force: true, allowDisabled: true }))
+    refresh(this.parts, this.parts.queue.fetchKimi({ force: true, allowDisabled: true }))
   refreshCopilot = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchForced('copilot'))
+    refresh(this.parts, this.parts.queue.fetchForced('copilot'))
   refreshOpenCodeGo = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchForced('openCodeGo'))
+    refresh(this.parts, this.parts.queue.fetchForced('openCodeGo'))
   refreshZcode = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchForced('zcode'))
+    refresh(this.parts, this.parts.queue.fetchForced('zcode'), true)
   refreshDeepSeek = (): Promise<RateLimitState> =>
-    this.refreshAndRead(this.parts.queue.fetchForced('deepSeek'))
+    refresh(this.parts, this.parts.queue.fetchForced('deepSeek'))
   refreshCursor = (options?: { desktopPrompt: boolean }): Promise<RateLimitState> =>
     this.parts.cursorSignIn.refresh(options)
   refreshAntigravity = (options?: { allowDisabled?: boolean }): Promise<RateLimitState> =>
-    this.refreshAndRead(
-      this.parts.antigravity.lane.fetch({
-        force: true,
-        allowDisabled: options?.allowDisabled ?? true
-      })
-    )
+    refreshAntigravityForParts(this.parts, options)
 
   setPollingInterval(ms: number): void {
     this.parts.polling.setInterval(ms)
@@ -352,7 +347,11 @@ export class RateLimitService {
     this.parts.siblings.zcode.configResolver = resolver
   }
 
+  setZcodePlanListResolver = (resolver: ZcodePlanListResolver): void =>
+    void (this.parts.zcodeAdditionalPlans.resolver = resolver)
+
   invalidateZcodeCredentialState(): void {
+    this.parts.zcodeAdditionalPlans.invalidate()
     this.parts.siblings.zcode.invalidateCredentialState()
   }
 
@@ -389,9 +388,6 @@ export class RateLimitService {
     accountId: string,
     hostId?: string
   ): void {
-    if (provider === 'antigravity') {
-      this.parts.antigravity.accounts.snapshotGeneration += 1
-    }
-    this.parts.history.deleteAccount(provider, accountId, hostId)
+    deleteAccountReadingsForParts(this.parts, provider, accountId, hostId)
   }
 }

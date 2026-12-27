@@ -1,4 +1,14 @@
 {
+  "glm": {
+    "plan": {
+      "name": "Nombre del plan",
+      "site": "Sitio del plan",
+      "keepKey": "Deja en blanco para conservar la clave API guardada",
+      "saveRemote": "Guardar en {{host}}",
+      "save": "Guardar plan",
+      "cancel": "Cancelar"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "Conéctate al host SSH de este espacio de trabajo e inténtalo de nuevo.",
     "sshUnavailable": "El inicio en terminal no está disponible en este host SSH. Abre un terminal en el espacio de trabajo e inicia el agente allí.",
@@ -14985,8 +14995,23 @@
           "aa914efccf": "Contraste de color"
         },
         "ZcodePlanAccountsSection": {
+          "planSaved": "GLM Coding Plan guardado.",
+          "numberedPlanLabel": "GLM Coding Plan {{count}}",
+          "plansTitle": "Planes de codificación",
+          "plansDescription": "Vincula uno o más planes de Z.AI o Zhipu BigModel para supervisar las ventanas de cuota de cada cuenta. El primer plan alimenta el indicador compacto de la barra de estado.",
+          "addPlan": "Añadir plan",
+          "multiPlanOutdatedHost": "Actualiza Orca en el servidor remoto para añadir varios GLM Coding Plans.",
+          "unreadableBadge": "No legible",
+          "editPlan": "Editar",
+          "removePlan": "Quitar",
+          "plansStoredCount_one": "{{count}} plan de GLM Coding guardado",
+          "plansStoredCount_many": "{{count}} planes de GLM Coding guardados",
+          "plansStoredCount_other": "{{count}} planes de GLM Coding guardados",
+          "siteShort": {
+            "bigmodel": "Zhipu · BigModel",
+            "zai": "Z.AI"
+          },
           "title": "GLM Coding Plan",
-          "forgetKey": "Olvidar clave",
           "site": {
             "bigmodel": "Zhipu · BigModel (open.bigmodel.cn)",
             "zai": "Z.AI (z.ai)"
@@ -14997,7 +15022,6 @@
             "mcp": "MCP mensual"
           },
           "resetIn": "— se reinicia en {{value0}}",
-          "keySaved": "Clave de API de GLM Coding Plan guardada.",
           "keySaveFailed": "Error al actualizar las credenciales de GLM Coding Plan.",
           "subtitle": "Muestra el uso de GLM Coding Plan en la barra de estado con una clave de API de Z.AI o Zhipu. No requiere la CLI de ZCode.",
           "consoleLink": "Obtener clave de API",
@@ -15010,20 +15034,15 @@
           "refreshUsage": "Actualizar uso",
           "siteTitle": "Sitio del plan",
           "keyTitle": "Clave de API",
-          "saved": "Guardada",
-          "notSaved": "Sin guardar",
           "siteDescription": "Elige Z.AI para planes internacionales o Zhipu BigModel para China continental.",
           "keyDescription": "Pega la clave de API que aparece en la página «API Keys» de la consola seleccionada. Se guarda localmente, cifrada cuando el sistema operativo lo admite, y se envía solo a ese sitio para actualizar el uso.",
           "keyPlaceholder": "Pega tu clave de API de GLM Coding Plan",
-          "replace": "Reemplazar",
-          "save": "Guardar",
           "keyHelp": "Usa la clave del plan de tu herramienta de programación. Cambiar de sitio cambia adónde la envía Orca.",
           "usageTitle": "Uso del plan",
           "usageDescription": "Períodos de cuota vigentes del Coding Plan vinculado. Se actualizan junto con los datos de uso de la barra de estado.",
           "planLevel": "Plan: {{value0}}",
           "hostOnly": "Cambia el sitio del plan y la clave de API en la aplicación de escritorio del equipo que ejecuta Orca.",
           "detailsUnavailable": "Los detalles de las credenciales del plan solo se pueden leer en el equipo que ejecuta Orca.",
-          "siteUnavailable": "El sitio del plan del host no está disponible",
           "keyStoredOnHostHelp": "Guardada en {{host}} y enviada desde allí solo al sitio seleccionado para actualizar el uso. Tiene prioridad sobre el inicio de sesión de la CLI de ZCode.",
           "usingCliOnHostHelp": "Orca lee el Coding Plan seleccionado del almacén de credenciales de la CLI de ZCode en {{host}}. Si prefieres vincular el plan allí, guarda una clave de API abajo.",
           "notConfiguredOnHostHelp": "Guarda la clave de API del plan abajo o inicia sesión con la CLI de ZCode en {{host}}.",

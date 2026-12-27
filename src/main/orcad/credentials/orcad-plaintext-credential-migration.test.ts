@@ -37,6 +37,28 @@ describe('migratePlaintextCredentials', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('seals plaintext GLM plans without replacing foreign seals or changing plan order', async () => {
+    const path = join(dir, 'zcode-plans.json')
+    const prefix = 'orca-zcode-plan-api-key:v1:'
+    const plans = [
+      { id: 'a', label: 'First', site: 'zai', apiKey: `${prefix}encrypted:YWJj` },
+      { id: 'b', label: 'Second', site: 'bigmodel', apiKey: `${prefix}plaintext:c2VjcmV0` }
+    ]
+    writeFileSync(path, JSON.stringify({ version: 1, plans }))
+    const targets = [{ path, zcodePlans: true }]
+    expect(await migratePlaintextCredentials(store, targets, log)).toEqual({ sealed: 1, failed: 0 })
+    const migrated = JSON.parse(readFileSync(path, 'utf8')).plans
+    expect(migrated[0]).toEqual(plans[0])
+    expect(migrated[1]).toEqual({
+      ...plans[1],
+      apiKey: expect.stringMatching(/^orca-zcode-plan-api-key:v1:encrypted:/)
+    })
+    expect(store.decryptString(Buffer.from(migrated[1].apiKey.split(':').at(-1), 'base64'))).toBe(
+      'secret'
+    )
+    expect(await migratePlaintextCredentials(store, targets, log)).toEqual({ sealed: 0, failed: 0 })
+  })
+
   it('seals a legacy plaintext token in place without losing it, and tightens its mode', async () => {
     const path = join(dir, 'linear-token.enc')
     writeFileSync(path, 'lin_api_plaintext', 'utf8')

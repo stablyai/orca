@@ -35,7 +35,8 @@ export class ActiveReadings {
   constructor(
     private readonly history: Pick<UsageReadingHistory, 'recordChanges'>,
     private readonly push: () => void,
-    private readonly fetchRuntime: (provider: ApiSpendProvider) => 'host' | 'wsl' | undefined
+    private readonly fetchRuntime: (provider: ApiSpendProvider) => 'host' | 'wsl' | undefined,
+    private readonly onZcodeChange: (reading: ProviderRateLimits | null) => void
   ) {}
 
   // Why here: every active-slot write passes through, so inactive-account readings never start a read.
@@ -70,6 +71,9 @@ export class ActiveReadings {
   private apply(next: InternalRateLimitState): void {
     const previous = this.current
     this.current = next
+    if (previous.zcode !== next.zcode) {
+      this.onZcodeChange(next.zcode)
+    }
     this.push()
     this.history.recordChanges(previous, next)
   }
