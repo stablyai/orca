@@ -247,6 +247,9 @@ export const BOT_COMPOSIO_METHODS = [
     handler: async ({ botId, app, card }, context) => {
       // From a card, the setup's; from Connectors, none.
       await requireSetupCaller(context, 'composio', card && botId)
+      if (card) {
+        instanceOf(context.runtime).setup.forgetCard(botId, app)
+      }
       return composio(context, botId).connect(botId, app, card ?? null)
     }
   }),

@@ -32,6 +32,7 @@ import {
   sessionCallerOf
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { activeCreatorDispatch } from '../../../../orchestration/workers/reports/dispatch-report-mailbox'
+import type { AgentWorkersPart } from '../../../../orchestration/workers/agent-workers-part'
 import type { RpcContext } from '../../../core'
 import { workerApprovalAccess, type WorkerApprovalAccess } from '../access/worker-approval-access'
 import {
@@ -69,8 +70,8 @@ export const ORCHESTRATION_WORKER_APPROVAL_METHODS = [
 
 type ApprovalAnswerRuntime = Pick<
   RpcContext['runtime'],
-  'getOrchestrationDb' | 'notifyMessageArrived' | 'terminalWorkerApprovals'
->
+  'getOrchestrationDb' | 'notifyMessageArrived'
+> & { parts: { workers: Pick<AgentWorkersPart, 'terminalWorkerApprovals'> } }
 
 /** Answers a worker's open approval as Orca, and closes the card at once when the prompt is already
  *  gone; the access check decided who may answer and with what reason. */
@@ -103,7 +104,10 @@ export async function answerWorkerApproval(
   )
   const custody = structuredMailboxCustody(`dispatch:${dispatch.id}`, db)
   // Orca can't tell whether this is a chat worker: answering or closing either way could be wrong.
-  if (custody === 'unverifiable' && !runtime.terminalWorkerApprovals.isHeld(params.prompt)) {
+  if (
+    custody === 'unverifiable' &&
+    !runtime.parts.workers.terminalWorkerApprovals.isHeld(params.prompt)
+  ) {
     throw new OrchestrationError(
       'approval_refused',
       `Orca could not read the worker's chat, so ${params.prompt} was not answered. Try again.`,
@@ -113,7 +117,7 @@ export async function answerWorkerApproval(
   const outcomeDecision: WorkerApprovalDecision = params.decision === 'deny' ? 'deny' : 'allow'
   // A chat worker's prompt is its journal item; a terminal worker's is its waiting hook, if any.
   if (typeof custody !== 'object') {
-    const answered = await runtime.terminalWorkerApprovals.answer({
+    const answered = await runtime.parts.workers.terminalWorkerApprovals.answer({
       dispatchId: dispatch.id,
       approvalId: params.prompt,
       decision: params.decision,
@@ -124,7 +128,7 @@ export async function answerWorkerApproval(
       // A prompt Orca no longer holds (a restart, an ended hook) can never close on its own.
       if (
         answered.code === 'approval_not_open' &&
-        !runtime.terminalWorkerApprovals.isHeld(params.prompt)
+        !runtime.parts.workers.terminalWorkerApprovals.isHeld(params.prompt)
       ) {
         closeReportedApproval(
           db,

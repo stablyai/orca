@@ -311,6 +311,8 @@ it('stays signed in while the service cannot be reached, and ends only on its wo
   service.online = false
   vi.setSystemTime(Date.now() + 61 * 60_000)
   expect(await account.freshToken()).toEqual({ status: 'unavailable' })
+  // It still holds the pass, which a computer may take.
+  expect(account.heldSession()).toMatchObject({ phonePass: { token: 'pass-1' } })
   expect(await settled(account)).toBe('alex@example.com')
 
   vi.stubGlobal('fetch', async () => new Response('<html>Sign in to Wi-Fi</html>', { status: 401 }))
@@ -320,6 +322,7 @@ it('stays signed in while the service cannot be reached, and ends only on its wo
   vi.stubGlobal('fetch', answer)
   Object.assign(service, { online: true, ended: true })
   expect(await account.freshToken()).toEqual({ status: 'signed-out' })
+  expect(account.heldSession()).toBeNull()
   expect(await settled(account)).toBe('signed out')
 })
 
@@ -372,12 +375,13 @@ it('does not expose the previous sign-in’s computers to a running catalog obse
     const { observeHostCatalog } = await import('../host-catalog/host-action')
     const { withoutOtherSignIns } = await import('../host-catalog/host-metadata-store')
     observeHostCatalog()
-    const byCode = { id: 'code', openedBy: undefined }
-    const a = { id: 'a', openedBy: first }
+    const byCode = { publicKeyB64: 'by-code', openedBy: undefined }
+    const a = { publicKeyB64: 'computer-a', openedBy: first }
     expect(await withoutOtherSignIns([a, byCode])).toEqual([a, byCode])
     expect(await front.signIn({ method: 'github' })).toBe('signed-in')
-    const b = { id: 'b', openedBy: front.signInKey() ?? '' }
-    expect(await withoutOtherSignIns([a, b, byCode])).toEqual([b, byCode])
+    const b = { publicKeyB64: 'computer-b', openedBy: front.signInKey() ?? '' }
+    const replaced = { ...b, publicKeyB64: byCode.publicKeyB64 }
+    expect(await withoutOtherSignIns([a, b, byCode, replaced])).toEqual([b, byCode])
     device.locked = true
     expect(await withoutOtherSignIns([a, b, byCode])).toEqual([byCode])
   } finally {

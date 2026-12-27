@@ -1,4 +1,5 @@
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
+import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
 import { randomUUID } from 'node:crypto'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -234,8 +235,8 @@ export async function composeDesktopCore(
   }
   core.rendererCheckpoint = createRendererShutdownCheckpointService(
     store,
-    (session) => runtime.quitResumeRecordsFor(session),
-    (session, partition) => runtime.shutdownReconnectFactsFor(session, partition),
+    (session) => runtime.parts.resume.quitResumeRecordsFor(session),
+    (session, partition) => runtime.parts.resume.shutdownReconnectFactsFor(session, partition),
     {
       ownerOf: (workspace) => runtime.windowOwnership.ownerOf(workspace),
       shareOf: (windowKey, workspace) => runtime.windowOwnership.shareOf(windowKey, workspace),
@@ -298,6 +299,6 @@ export async function composeDesktopCore(
   // Await duplicate-pane repair behind queued writes; all later phases must read the repaired tree.
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
-  runtime.agentCliAutoUpdate().activate()
+  agentCliAutoUpdate(runtime).activate()
   logStartupMilestone('services-initialized')
 }

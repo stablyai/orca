@@ -61,6 +61,8 @@ export type PhoneAccount = {
   startDeletion: (email: string) => Promise<AccountDeletionStartResult>
   /** The one way to a token. Pass the token that was just refused to get a newer one. */
   freshToken: (refusedToken?: string) => Promise<PhoneToken>
+  /** The sign-in as it is stored, without asking the service. Its pass outlives its token by an hour. */
+  heldSession: () => Pick<PhoneSession, 'accessToken' | 'phoneKey' | 'phonePass'> | null
   /**
    * Finishes a sign-in whose page came back through a link; any other link is ignored. Gives the problem
    * to show, once, when no open sheet is waiting to show it.
@@ -84,6 +86,7 @@ const OFF: PhoneAccount = {
   signOut: async () => {},
   ...noAccountDeletion,
   freshToken: async () => ({ status: 'unavailable' }),
+  heldSession: () => null,
   takeReturn: async () => null,
   signInKey: () => undefined,
   load: async () => false,
@@ -93,12 +96,15 @@ const OFF: PhoneAccount = {
 export const phoneAccount = signInServiceUrl ? createServicePhoneAccount(signInServiceUrl) : OFF
 
 // Observers cannot reuse the service's process-local sign-in across account switches.
-export async function storedSignInKey() {
+export async function storedSignIn() {
   if (!signInServiceUrl) {
-    return undefined
+    return null
   }
   const snapshot = new PhoneAccountStore()
-  return (await snapshot.load()) ? snapshot.signInKey() : undefined
+  const session = (await snapshot.load()) && snapshot.current.session
+  return session
+    ? { publicKeyB64: session.phoneKey.publicKeyB64, pass: session.phonePass?.token }
+    : null
 }
 
 export function usePhoneAccountState(): PhoneAccountState {
