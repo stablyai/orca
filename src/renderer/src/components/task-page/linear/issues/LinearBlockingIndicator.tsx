@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Ban, ArrowRightToLine, Ellipsis } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -9,6 +10,7 @@ export function LinearBlockingIndicator({
   issue: LinearIssue
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const [open, setOpen] = useState(false)
   const links = issue.blockingRelations
   if (!links || LINEAR_CLOSED_STATE_TYPES.includes(issue.state.type)) {
     return null
@@ -33,11 +35,17 @@ export function LinearBlockingIndicator({
       : null
   ].filter(Boolean)
   return (
-    <Tooltip>
+    <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger asChild>
-        <span
-          role="img"
-          tabIndex={0}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={(event) => {
+            // A tap has no hover. Keep the detail open without opening the surrounding issue.
+            event.preventDefault()
+            event.stopPropagation()
+            setOpen(true)
+          }}
           aria-label={details.join(' · ')}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-sm font-sans text-xs tabular-nums text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
@@ -54,7 +62,7 @@ export function LinearBlockingIndicator({
             </span>
           ) : null}
           {partial ? <Ellipsis className="size-3.5" /> : null}
-        </span>
+        </button>
       </TooltipTrigger>
       <TooltipContent>
         {details.map((line) => (
