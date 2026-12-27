@@ -140,7 +140,9 @@ it.each([
       if (scenario === 'late stop') {
         vi.setSystemTime(1_800_000_005_000)
       }
-      await runtime.onPtyExit(ptyId, 0, 'mailbox-incarnation', { hostExitConfirmed: true })
+      await runtime.parts.exits.onPtyExit(ptyId, 0, 'mailbox-incarnation', {
+        hostExitConfirmed: true
+      })
       if (scenario === 'superseded') {
         current = false
       }
@@ -196,7 +198,7 @@ it.each([
     })
     if (scenario.startsWith('unsent')) {
       runtime.terminalRunFacts.recordInput(PTY_ID, 'driving', 'unsent text')
-      runtime.onPtyData(PTY_ID, '❯ unsent text', 1)
+      runtime.parts.ingestion.onPtyData(PTY_ID, '❯ unsent text', 1)
     }
     const { snapshot } = await scanAutomaticPaneHolders(terminal, 'b')
     if (scenario === 'idle') {

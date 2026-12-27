@@ -1,4 +1,8 @@
 import { setImmediate } from 'node:timers/promises'
+import type {
+  BrowserInterceptedRequest,
+  BrowserInterceptListResult
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
 import { BrowserError } from '../../browser-error'
 import {
@@ -252,12 +256,12 @@ export async function updateRoutesFromExec(
   return { enabled: keep, active: installed, cleared }
 }
 
-export async function toInterceptList(output: unknown): Promise<{ requests: unknown[] }> {
+export async function toInterceptList(output: unknown): Promise<BrowserInterceptListResult> {
   if (!isPlainRecord(output) || !Array.isArray(output.requests)) {
     throw new BrowserError('browser_error', 'Expected a list of browser requests.')
   }
   // The helper reply is private to this command. Avoid copying a large log and its headers.
-  const requests: unknown[] = output.requests
+  const requests: BrowserInterceptedRequest[] = output.requests
   for (const [index, request] of requests.entries()) {
     if (index > 0 && index % 1024 === 0) {
       await setImmediate()

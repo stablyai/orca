@@ -30,8 +30,8 @@ function decodeEntityToken(entity: string): string | null {
   return null
 }
 
-// The character references the reader decodes.
-const ENTITY = String.raw`#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos`
+/** The character references the reader decodes. */
+export const ENTITY = String.raw`#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos`
 const ENTITY_REFERENCE = new RegExp(`&(${ENTITY});`, 'gi')
 
 // Resolve existing entities before re-escaping so &amp; cannot double-encode; range-check numeric code points to avoid throws, leaving unknown entities literal.

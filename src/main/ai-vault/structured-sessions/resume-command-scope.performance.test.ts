@@ -166,6 +166,7 @@ describe('claude continue resume-command-scope performance contract', () => {
             return [...repos]
           },
           getRepo: (id) => repoById.get(id),
+          getRepoForHost: (id) => repoById.get(id),
           getRepoRegistrations: (id) => {
             const repo = repoById.get(id)
             return repo ? [repo] : []
@@ -178,12 +179,12 @@ describe('claude continue resume-command-scope performance contract', () => {
       const rowLookupSpy = vi.spyOn(hostResolution, 'createRepoRowExecutionHostLookup')
       const execLookupSpy = vi.spyOn(hostResolution, 'createRepoExecutionHostLookup')
       try {
-        // Cold catalog: scoped lookups share one repo-owner index across all W workspaces without cold Git scans.
+        // Cold catalog: every workspace is found through the store's repo index, without cold Git scans.
         await assertLegacyAiVaultResumeCommandAllowed('claude -c', async () => undefined, {
           cwd: unrelatedCwd,
           wslDistro: null
         })
-        expect(rowLookupSpy).toHaveBeenCalledTimes(1)
+        expect(rowLookupSpy).toHaveBeenCalledTimes(0)
         // One batched getRepoRegistrations wrapper (never rebuilt per workspace in RuntimeWorkspaceFileTargets).
         expect(execLookupSpy).toHaveBeenCalledTimes(1)
         expect(scanLocalRepoWorktreesForResolution).toHaveBeenCalledTimes(0)
@@ -213,9 +214,9 @@ describe('claude continue resume-command-scope performance contract', () => {
           cwd: unrelatedCwd,
           wslDistro: null
         })
-        expect(rowLookupSpy).toHaveBeenCalledTimes(1)
+        expect(rowLookupSpy).toHaveBeenCalledTimes(0)
         expect(execLookupSpy).toHaveBeenCalledTimes(1)
-        expect(getReposCalls).toBe(1)
+        expect(getReposCalls).toBe(0)
         expect(scanLocalRepoWorktreesForResolution).toHaveBeenCalledTimes(0)
 
         // Still blocks an owned workspace dir through the batched path.

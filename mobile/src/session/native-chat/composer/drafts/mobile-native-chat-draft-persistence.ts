@@ -40,6 +40,8 @@ export type MobileNativeChatDraftSource = {
   restore: (scope: string, draft: MobileNativeChatSavedDraft) => void
   // Takes everything unsent from one tab scope to another.
   move: (from: string, to: string) => void
+  // Every scope `move` could take something from.
+  held: () => string[]
 }
 
 /** A chat in the host's tab list; reopened, it can come back under another tab id. */
@@ -184,12 +186,15 @@ function markTextPending(workspace: Workspace, tabId: string): void {
 }
 
 /** Unlisted tabs whose chat is listed under another id, with that id. */
-function reopenedTabs({ listedChats, sessions }: Workspace): Map<string, string> {
+function reopenedTabs(
+  { listedChats, sessions }: Workspace,
+  tabIds: Iterable<string> = sessions.keys()
+): Map<string, string> {
   const listed = new Set(listedChats.map((chat) => chat.id))
   const tabOfSession = new Map(listedChats.map((chat) => [chat.sessionId, chat.id]))
   const reopened = new Map<string, string>()
-  for (const [tabId, sessionId] of sessions) {
-    const current = tabOfSession.get(sessionId)
+  for (const tabId of tabIds) {
+    const current = tabOfSession.get(sessions.get(tabId) ?? '')
     if (current !== undefined && !listed.has(tabId)) {
       reopened.set(tabId, current)
     }
@@ -202,6 +207,13 @@ function moveReopened(workspace: Workspace): void {
     return
   }
   const prefix = `${workspace.hostId}\0${workspace.worktreeId}\0`
+  const held = (source?.held() ?? [])
+    .filter((scope) => scope.startsWith(prefix))
+    .map((scope) => scope.slice(prefix.length))
+  // `sessions` keeps every tab id seen, for late text; walk it only when there is something to move.
+  if (reopenedTabs(workspace, held).size === 0) {
+    return
+  }
   for (const [from, to] of reopenedTabs(workspace)) {
     source?.move(`${prefix}${from}`, `${prefix}${to}`)
   }

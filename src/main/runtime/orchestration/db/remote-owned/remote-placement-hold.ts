@@ -180,19 +180,21 @@ export function retireRemotePlacement(db: OrchestrationDb, taskId: string): void
 /**
  * Every send under the reservation's key failed before leaving this Orca. It stays reserved, so a
  * same-key retry resends, but a cancel of the Task may now retire it.
+ * False when a newer send or a reset owns the reservation.
  */
 export function markRemotePlacementNeverSent(
   db: OrchestrationDb,
   taskId: string,
   requestKey: string,
   sendAttempt: number
-): void {
-  db.db
+): boolean {
+  const marked = db.db
     .prepare(
       `UPDATE remote_placements SET never_sent_at = datetime('now')
        WHERE task_id = ? AND request_key = ? AND state = 'reserved' AND send_attempt = ?`
     )
     .run(taskId, requestKey, sendAttempt)
+  return marked.changes === 1
 }
 
 /**
