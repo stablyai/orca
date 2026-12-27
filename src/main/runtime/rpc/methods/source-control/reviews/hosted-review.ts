@@ -1,7 +1,7 @@
 import { readTaskFolderReview } from '../../../../../source-control/task-folder-review'
 import { defineMethod } from '../../../core'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
-import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation'
+import { UNSUPPORTED_HOSTED_REVIEW_PROVIDER } from '../../../../../source-control/hosted-review-creation-blocking'
 import {
   HostedReviewCreate,
   HostedReviewCreationEligibility,

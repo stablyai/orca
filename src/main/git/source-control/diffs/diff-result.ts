@@ -1,11 +1,11 @@
-import { gitDiffExceedsTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
-import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
-import { getLargeDiffRenderLimit } from '../../../../shared/source-control/diff/large-diff-render-limit'
+import { gitDiffExceedsTransportBudget } from '#shared/git/diff/git-diff-transport-budget'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import { getLargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
   filePreviewExtension,
   isRasterImagePath
-} from '../../../../shared/file-preview/file-preview-kind'
+} from '#shared/file-preview/file-preview-kind'
 import type { GitBlobReadResult } from './git-blob-read'
 
 export function buildBlobDiffResult(
