@@ -34,16 +34,19 @@ export function describeDisplacedCoordinator(
   if (address === null || address === mailboxAddressOf(caller)) {
     return undefined
   }
-  // Runs bind their coordinator by pane, so a pane restarted in place is judged at the handle it has now.
+  const liveness = coordinatorLiveness(runtime, db, previous)
+  // A pane restarted in place still coordinates its Run, under a new handle.
   const paneHandle =
-    previous.terminalHandle !== null && previous.paneKey !== null
+    liveness !== 'live' && previous.orcaSessionId === null && previous.paneKey !== null
       ? runtime.getTerminalHandleForPaneKey(previous.paneKey)
       : null
-  const current = paneHandle === null ? previous : { ...previous, terminalHandle: paneHandle }
   return {
-    address: current.terminalHandle ?? address,
+    address: paneHandle ?? address,
     consumerGeneration: before.consumer_generation,
-    liveness: coordinatorLiveness(runtime, db, current)
+    liveness:
+      paneHandle === null
+        ? liveness
+        : coordinatorLiveness(runtime, db, { ...previous, terminalHandle: paneHandle })
   }
 }
 
