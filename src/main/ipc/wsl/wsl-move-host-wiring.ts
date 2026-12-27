@@ -1,8 +1,8 @@
 /** The move driver's connected WSL host: the distro's server, reached through its paired runtime. */
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
-import { getPreferredPairingOffer } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { findWslHostDeployment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { getPreferredPairingOffer } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { findWslHostDeployment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { orcadMigrationDestinationFor } from '../../managed-server/lifecycle/orcad-runtime-conversion-wiring'
 import { ensureWslMoveDestinationBrowserLogins } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'

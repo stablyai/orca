@@ -1,7 +1,7 @@
 import type {
   ClaudeResetGrantsState as GrantRaw,
   ProviderRateLimits as Base
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ClaudeOAuthCredentialReadResult as Cred } from './claude-oauth-credentials'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import * as H from './claude-usage-holds'
@@ -33,8 +33,6 @@ type Res<T> =
   | { kind: 'aborted' }
   | { kind: 'failed'; outcome: Out; error: unknown; retryAtMs?: number }
   | { kind: 'ok'; outcome: Out; value: T; ok: boolean; retryAtMs?: number; cycle?: Cy | null }
-type Snap = ReturnType<typeof invalidateClaudeUsageCacheForReset>
-export type ClaudeResetPostSnapshot = Snap
 type DRes<T> = { kind: 'aborted' } | { kind: 'ok'; value: T; cacheable: boolean; skipped?: boolean }
 type EpArgs<E extends Ep, T> = { ep: E; k: string; d: string; exp: boolean; grant?: boolean } & {
   at?: number
@@ -48,7 +46,6 @@ type Cfg<T> = { live: Map<string, Fl<T>>; get: (s: Slot) => Cached<T> | null } &
   set: (s: Slot, c: Cached<T>) => void
 }
 type CredFn = (signal: AbortSignal) => Promise<Cred>
-type PostOut = 'rateLimited' | 'failed' | 'authError'
 const FLIGHT_ABORT = new DOMException('Aborted', 'AbortError')
 const [MAX_CRED_PRODUCERS, MAX_LIVE] = [8, 128]
 const NO_TOK = { token: null, hasRefreshableCredentials: false } as const
@@ -253,39 +250,10 @@ async function admitEp<T>(a: EpArgs<Ep, T>, cfg: Cfg<T>): Promise<Res<T>> {
   return { ...s, outcome: out, cycle: tracked ? fl.cy : null }
 }
 const decHttp = (g: number) => void (g === gen && (outHttp = Math.max(0, outHttp - 1)))
-export function reserveClaudeResetPostAdmission(i?: H.ClaudeHomeIn, tok = '', t = Date.now()) {
-  const [k, d] = [H.resolveClaudeUsageHomeKey(i), H.hashClaudeUsageToken(tok)]
-  const held = H.checkClaudeEndpointHold(k, d, 'reset-post', true, t)
-  const r =
-    held || outHttp >= MAX_LIVE ? null : H.reserveClaudeHoldCapacity(k, d, 'reset-post', true, t)
-  if (!r?.ok) {
-    const s = (held ?? (r ? r.hold : H.claudeCapacityHold())).error.status
-    const outcome: PostOut = s === 429 ? 'rateLimited' : s === 400 ? 'failed' : 'authError'
-    return { allowed: false as const, outcome }
-  }
-  let [g, done] = [gen, false]
-  outHttp += 1
-  const release = () => void (!done && ((done = true), r.release(), decHttp(g)))
-  return { allowed: true as const, homeKey: k, tokenDigest: d, release }
-}
 export function admitClaudeRead(a: EpArgs<'base', Base>): Promise<Res<Base>>
 export function admitClaudeRead(a: EpArgs<'grant', Grant>): Promise<Res<Grant>>
 export function admitClaudeRead(a: EpArgs<'base', Base> | EpArgs<'grant', Grant>) {
   return a.ep === 'base' ? admitEp(a, bCfg) : admitEp(a, gCfg)
-}
-export const invalidateClaudeUsageCacheForReset = (key: string) => {
-  const drop = (m: Map<string, { k: string; fenced: boolean }>) =>
-    m.forEach((f, fk) => void (f.k === key && ((f.fenced = true), m.delete(fk))))
-  void (drop(bCfg.live), drop(gCfg.live))
-  const s = slots.get(key)
-  const prevBase = s?.b?.epoch === s?.ep ? (s?.b ?? null) : null
-  void (s && ((s.ep += 1), (s.b = null), (s.g = null)))
-  return { homeKey: key, postEpoch: s?.ep ?? 0, prevBase }
-}
-export const restoreClaudeBaseCacheAfterRefusedPost = (s0: Snap, denied?: string) => {
-  const s = s0.prevBase ? slots.get(s0.homeKey) : undefined
-  const ok = s && s.ep === s0.postEpoch && !s.b && (!denied || s0.prevBase!.d !== denied)
-  void (ok && (s.b = { ...s0.prevBase!, epoch: s0.postEpoch }))
 }
 export { getClaudeUsageHostDenialSeq } from './claude-usage-holds'
 export const clearClaudeUsageAdmissionForTests = () => {

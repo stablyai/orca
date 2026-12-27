@@ -1,3 +1,4 @@
+import * as claudeOnward from './claude-terminal-onward-gate'
 import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -34,17 +35,26 @@ import {
 export function takeTerminalOnward(
   map: Map<string, PendingTerminalOnward>,
   paneKey: string,
-  row: Pick<AgentStatusIpcPayload, 'mainAgent' | 'stateStartedAt' | 'turnEndDisposition'> | null,
+  row: AgentStatusIpcPayload | null,
   adapter: { provider: AutomaticSwitchProvider; terminal?: unknown } | undefined,
-  limit?: AutomaticSwitchTerminalLimit | null
-): ActiveTerminalOnward | null {
+  limit?: AutomaticSwitchTerminalLimit | null,
+  matched?: { key: string; pending: PendingTerminalOnward }
+) {
   // Authority transfer removes the working row before the replacement row arrives.
   if (!row || !map.size) {
     return null
   }
-  const key = paneIdentityKey(paneKey)
-  const pending = map.get(key)
-  if (!pending) {
+  const key = matched?.key ?? paneIdentityKey(paneKey)
+  const pending = matched?.pending ?? map.get(key)
+  if (!pending || (!matched && claudeOnward.isPendingClaudeResume(pending, row))) {
+    return null
+  }
+  if (
+    !matched &&
+    pending.provider === 'claude' &&
+    pending.opening &&
+    !claudeOnward.matchesClaudeOpening(pending, row)
+  ) {
     return null
   }
   map.delete(key)
@@ -55,9 +65,11 @@ export function takeTerminalOnward(
   ) {
     return null
   }
+  if (adapter.provider === 'claude' && !limit) {
+    return claudeOnward.takeClaudeTerminalOnward(pending, row)
+  }
   const err = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure?.error : undefined
   const isSignedOut =
-    (adapter.provider === 'claude' && err === 'authentication_failed') ||
     (adapter.provider === 'codex' && err === 'unauthorized') ||
     (adapter.provider === 'antigravity' &&
       (err === 'authentication_failed' || err === 'unauthorized' || err === 'unauthenticated'))
@@ -109,11 +121,17 @@ function rememberTerminalOnward(
     incarnationId: replaced.pty.incarnationId,
     sessionId: replaced.session?.id,
     accountId,
+    hop: args.hop,
+    launchToken:
+      replaced.session?.id === pane.session?.id
+        ? (replaced.pty.launchToken ?? undefined)
+        : undefined,
     sourceAccountId: account
   }
   map.set(key, pending)
   return (accepted: boolean) => {
     pending.accepted = accepted
+    pending.superseded = provider === 'claude' && args.canContinue?.() === false
     const current = terminal?.paneForKey?.(paneKey)?.pty
     if (
       map.get(key) === pending &&
@@ -185,6 +203,7 @@ export function resolveTerminalOnwardAccount(
 }
 
 export async function moveLimitedTerminalPane(args: {
+  hop: number
   pendingOnwardByPane: Map<string, PendingTerminalOnward>
   originalCut: AutomaticAccountSwitchCut['cut']
   originalId: string

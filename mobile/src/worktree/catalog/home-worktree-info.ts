@@ -71,6 +71,7 @@ export type HostWorktreeInfo = {
   staleCounts?: boolean
   // Epoch ms of the last proven counts.
   countsProvenAt?: number
+  catalogRuntimeId?: string
 }
 
 type AgentWorkspace = Pick<
@@ -169,6 +170,7 @@ export function homeWorktreeInfo(
       ? { workspaceLineage: data.folderRecords.records }
       : {}),
     ...(failed ? { catalogUnavailable: true, staleCounts: true } : {}),
+    ...(data.catalog?.runtimeId ? { catalogRuntimeId: data.catalog.runtimeId } : {}),
     countsProvenAt: read.dataUpdatedAt
   }
 }

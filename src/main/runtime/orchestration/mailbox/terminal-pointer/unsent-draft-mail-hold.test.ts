@@ -60,7 +60,7 @@ async function claudeWithMail() {
     }
     return true
   })
-  await runtime.listTerminals()
+  await runtime.parts.queries.listTerminals()
   await paint(claudeComposer())
   await vi.advanceTimersByTimeAsync(4_000)
   const run = createBoundRun(db, 'Unsent draft')

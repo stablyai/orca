@@ -176,13 +176,14 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} 已是主機。",
         "distroStopped": "讀取清單後，{{distro}} 已停止。選擇「啟動並新增」以啟動它。",
+        "distroStoppedInSetUp": "{{distro}} 在 Orca 設定期間停止了。再次新增即可啟動它。",
         "distroUnverifiable": "WSL 沒有回應 {{distro}} 是否正在執行。請重新整理清單，或從對話框新增，系統會視需要啟動它。",
         "distroListUnavailable": "Windows 沒有向 Orca 提供已安裝的 WSL 發行版清單。請稍後再試。",
         "wsl1": "{{distro}} 使用 WSL 1，Orca 已不再支援。請在 Windows 終端機中使用以下命令將其轉換為 WSL 2：{{command}}",
         "notRegistered": "{{distro}} 不是已安裝的 WSL 發行版。請在 Windows 終端機中執行 {{command}} 查看已安裝的發行版，或重新安裝它後再試一次。",
         "sshManaged": "{{distro}} 已在為「{{server}}」執行 Orca 伺服器，此電腦透過 SSH 存取該伺服器。請先移除該伺服器；目前尚不支援將其移轉為 WSL 主機。",
-        "nodeDownload": "Orca 無法為 {{distro}} 主機下載 Node.js。請檢查網路或代理，或設定 Node.js 下載鏡像。",
-        "nodeDownloadMirrorTried": "Orca 無法為 {{distro}} 主機下載 Node.js，使用你設定的 Node.js 下載鏡像也同樣失敗。請檢查網路或代理以及鏡像設定。",
+        "nodeDownload": "Orca 無法為 {{distro}} 主機下載 Node.js。請檢查網路或代理，或設定 Node.js 下載鏡像站。",
+        "nodeDownloadMirrorTried": "Orca 無法為 {{distro}} 主機下載 Node.js，使用你設定的 Node.js 下載鏡像站也同樣失敗。請檢查網路或代理以及鏡像站設定。",
         "diskFull": "{{distro}} 沒有足夠的可用磁碟空間供 Orca 伺服器使用。請釋放 {{distro}} 中的空間，然後重試。",
         "nodeDownloadNoMirror": "Orca 無法為 {{distro}} 主機下載 Node.js。請檢查網路或代理，然後重試。"
       },
@@ -464,6 +465,7 @@
       "explanationUpdated": "Orca 會略過與裝置綁定的 Google Cookie。若登入有問題，請清除目前設定檔中的 Google Cookie，再重新登入。其他網站會保持登入狀態。"
     },
     "loadFailure": {
+      "addressNotConfirmed": "Orca 無法確認伺服器是否已開啟此位址。",
       "connectionNotSecure": "連線不安全",
       "cantReachHost": "無法存取 {{value0}}",
       "cantLoadPage": "無法載入此頁面",
@@ -529,6 +531,8 @@
       "details": "詳細資料",
       "noBrowserTitle": "無法在此開啟此分頁",
       "noBrowserBody": "此伺服器沒有瀏覽器。",
+      "connectionLostTitle": "與此頁面的連線已中斷",
+      "connectionLostBody": "伺服器重新連線後，請重試。",
       "download": {
         "started": "正在下載 {{filename}}…",
         "completed": "已下載 {{filename}}",
@@ -9967,7 +9971,8 @@
               "unstoppedPtyLive": "此工作區仍有正在執行的終端機，因此 Orca 在刪除任何檔案之前就停止了。強制刪除將終止這些終端機，並捨棄其中所有尚未提交的工作。",
               "runningAgentSession": "Orca 無法確認此工作區的所有代理程式工作階段都已關閉。若仍要刪除，請選擇「強制刪除」。",
               "runningAgentSessionLive": "此工作區仍有 Orca 無法關閉且正在執行的代理程式工作階段。「強制刪除」將捨棄這些工作階段保留的所有工作。",
-              "submodules": "此工作區包含子模組，因此 Git 必須透過「強制刪除」才能刪除此工作區。「強制刪除」也會永久移除這些子模組中所有從未推送的內容，包括提交、本機分支和儲藏。"
+              "submodules": "此工作區包含子模組，因此 Git 必須透過「強制刪除」才能刪除此工作區。「強制刪除」也會永久移除這些子模組中所有從未推送的內容，包括提交、本機分支和儲藏。",
+              "unchecked": "Orca 無法檢查此工作區是否有未提交的變更或子模組。強制刪除會永久移除其資料夾中的所有內容，包括未提交的變更和從未推送的子模組工作。"
             },
             "failure": {
               "archive": {
@@ -10043,7 +10048,8 @@
         "useAddRepoLocalFolderFlow": {
           "7ab10e4974": "使用主機路徑從遠端主機新增專案。",
           "skippedBatchFolders": "已跳過部分資料夾",
-          "skippedBatchFoldersDescription": "請單獨新增已跳過的資料夾，以便逐個檢視或確認。"
+          "skippedBatchFoldersDescription": "請單獨新增已跳過的資料夾，以便逐個檢視或確認。",
+          "stoppedByHostChange": "由於您選擇了其他主機，未新增「{{folder}}」。"
         },
         "useAddRepoNestedImportFlow": {
           "680cac2c82": "{{value0}} 失敗",
@@ -10629,7 +10635,6 @@
         "useDaemonActions": {
           "01af244097": "取消",
           "1bbea41a77": "終止所有終端機工作階段？",
-          "01d6b7c64e": "已開啟的終端機和代理程式將重新啟動。遠端主機上的終端機不受影響。",
           "922548bc66": "重新啟動終端機服務？",
           "0e9da1b98e": "常駐程式已重新啟動。",
           "71a8d342b0": "缺少的終端機分頁：{{value0}}/{{value1}}。關閉嘗試失敗：{{value2}}。精確 PTY 關閉請求已接受：{{value3}}；失敗：{{value4}}。",
@@ -21620,7 +21625,6 @@
           "schedule": {
             "label": {
               "086a5a9fe2": "排程無效",
-              "ba20c92073": "自訂排程",
               "a95afb7483": "每小時 :{{minute}}",
               "280ccd2701": "每日 {{time}}",
               "3f1422adc1": "工作日 {{time}}",
@@ -23819,6 +23823,7 @@
         "uploadTooLarge": "{{name}} 太大（上限為 {{limit}}）",
         "uploadMissing": "找不到 {{name}}",
         "uploadUnreadable": "無法讀取 {{name}}",
+        "uploadWslOffline": "無法附加 {{name}}：Orca 不再從 Windows 開啟它在 {{distro}} 中的專案。請先將檔案複製到 Windows 資料夾。",
         "uploadOldHost": "{{host}} 無法接收檔案。請更新該主機上的 Orca。",
         "uploadMoreNotAttached": "另有 {{count}} 個檔案未附加",
         "uploadingLabel": "上傳中",
@@ -24398,6 +24403,7 @@
         "unresolved": "無法在此工作區中解析 {{value0}}",
         "folderUnavailable": "這台電腦無法開啟資料夾 {{value0}}",
         "orcaBrowserFailed": "無法在 Orca 瀏覽器中開啟 {{value0}}",
+        "movedProjectFile": "無法在此處開啟 {{file}}：{{project}} 已移至 {{distro}}。請從那裡的專案中開啟該檔案。",
         "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那裡找不到它。"
       },
       "contextUsage": {
@@ -27245,7 +27251,8 @@
         "adoptedTitle": "要重新啟動執行中的終端機服務嗎？",
         "adoptedDescription": "Orca 已連線至現有的終端機服務。重新啟動這項服務會結束其所有終端機和代理程式，包括沒有開啟分頁的終端機和代理程式。未儲存的工作將會遺失。",
         "killAllSessionsDescription": "結束所有終端機工作階段及其代理程式，包括沒有開啟分頁的工作階段。未儲存的工作將會遺失。",
-        "someSessionsUnchecked": "部分工作階段無法檢查。"
+        "someSessionsUnchecked": "部分工作階段無法檢查。",
+        "restartDescription": "重新啟動會結束已開啟終端機中正在執行的所有內容，包括代理程式。未儲存的工作將會遺失。遠端主機上的終端機不會受到影響。"
       }
     },
     "sidebar": {
@@ -28431,6 +28438,12 @@
       "runHere": "在目前的終端機中立即執行。",
       "insertHere": "插入目前的終端機，等你按下 Enter 再執行。",
       "newTabRun": "從分頁欄執行此命令時，一律會開啟新的終端機。"
+    },
+    "unkeptTerminalsBanner": {
+      "title": "Orca 結束時，新終端機也會結束",
+      "body": "這台電腦上的終端機服務無法讓它們繼續執行。重新啟動服務即可修復。重新啟動也會結束已開啟的終端機和代理程式。",
+      "restart": "重新啟動服務",
+      "dismiss": "關閉"
     }
   },
   "fileExplorer": {
@@ -29073,7 +29086,8 @@
       "lockedWithReason": "已被 Git 鎖定（{{reason}}）。請執行 git worktree unlock <worktree-path> 後重試。",
       "lockedNoReason": "已被 Git 鎖定。請執行 git worktree unlock <worktree-path> 後重試。",
       "reason": {
-        "submodulesNoForce": "此工作區包含子模組。"
+        "submodulesNoForce": "此工作區包含子模組。",
+        "uncheckedNoForce": "Orca 無法檢查此工作區是否有未提交的變更或子模組。"
       },
       "notCheckedCount": "{{count}} 個尚未檢查",
       "notDeletedChildrenChanged": "未刪除工作區：開啟此視窗期間其子工作區已變更。請再試一次。",
@@ -30204,6 +30218,7 @@
     "leaveDefault": "無法再次選取 WSL；你可以改在對應的 WSL 主機上新增專案。使用預設值的專案也會離開 WSL。"
   },
   "wslDriveUnc": {
+    "opensThroughWsl": "Orca 目前會再次透過 WSL 開啟此專案。",
     "chatsBusy": "此專案中的部分聊天正在工作。請等待其完成或將其停止，然後重試。",
     "label": "位置",
     "description": "Orca 目前透過 WSL 開啟此專案。請改在 {{drivePath}} 開啟：Git 會在 Windows 上執行，在這裡快得多，終端機與代理程式仍會留在 {{distro}} 中。",
@@ -30774,6 +30789,11 @@
       "checkAgain": "再次檢查"
     },
     "offline": {
+      "addOnHost": "新增到 {{distro}} 主機…",
+      "workspaceRestart": "WSL 主機已關閉。重新啟動 Orca 即可再次從 Windows 開啟此工作區。你的檔案會保留在原處。",
+      "workspaceFinishRemoval": "Orca 未能完成移除 {{distro}} 主機。請在 WSL 主機設定中再次移除，之後即可在該主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
+      "workspaceAddOnHost": "你也可以在 {{distro}} 主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
+      "workspaceWsl1": "{{distro}} 使用 WSL 1，無法執行 Orca 主機。用 {{command}} 轉換後，即可在其主機上新增此資料夾。其分頁和聊天會保留在此項目中。",
       "title": "離線：在 {{distro}} 中從 Windows 開啟",
       "driveTitle": "離線：透過 {{distro}} 開啟",
       "why": "Orca 不再從 Windows 開啟 WSL 專案。若要繼續使用，請將此專案移到 {{distro}} 主機，或將其從 Orca 中移除。你的檔案會保留在原處。",
@@ -30801,6 +30821,7 @@
       "pausedWhy": "Orca 不再從 Windows 開啟 WSL 專案，且移至 WSL 主機目前處於暫停狀態。你可以從 Orca 中移除此專案。你的檔案會保留在原處。",
       "drivePausedWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的專案，且在磁碟機路徑開啟目前處於暫停狀態。你可以從 Orca 中移除此專案。你的檔案會保留在原處。",
       "wayBack": "若要暫時從 Windows 開啟 WSL 專案，請在設定中關閉 WSL 主機，然後重新啟動 Orca。",
+      "wayBackDisconnects": "這也會中斷您的 WSL 主機及其專案的連線。每次重新啟動後，請自行連線主機以使用其專案。",
       "restart": "重新啟動 Orca",
       "openSettings": "開啟 WSL 主機設定",
       "driveNoPathWhy": "Orca 不再透過 WSL 開啟 Windows 磁碟機上的專案，而此專案沒有 Orca 可以開啟的 Windows 磁碟機路徑。你可以將其從 Orca 中移除。你的檔案會保留在原處。",
@@ -31812,7 +31833,9 @@
         "description": "{{repos}} · 已登入為 @{{login}}",
         "unlinked": "使用 GitHub 登入以連結你的 GitHub 帳戶。",
         "notInstalled": "已登入為 @{{login}}。請將 Orca 應用程式安裝到它可以工作的存放庫上。",
+        "removeLastNote": "大家將無法再在 GitHub 上向它提問，它的 GitHub 人員名單也會被清除。只有擁有者能重新加回 GitHub。",
         "removeNote": "大家將無法再在 GitHub 上向它提問，它的 GitHub 人員名單也會被清除。Orca 應用程式不會被解除安裝。",
+        "removeOrgNote": "{{org}} 中的人將無法再在 GitHub 上向它提問，它在該處的 GitHub 人員名單也會被清除。Orca 應用程式不會從該處解除安裝。",
         "removeConfirm": "移除",
         "finishSetup": "完成設定",
         "orgDescription": "{{repos}} · 已登入為 @{{login}}",
@@ -33711,6 +33734,7 @@
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新連線…",
       "credentialsUnreadable": "無法讀取憑證",
+      "credentialsUnreadableOwner": "無法讀取 {{host}} 上已儲存的憑證。擁有者必須在該電腦上重新設定。",
       "failedToStart": "啟動失敗"
     },
     "webhooks": {
@@ -35146,6 +35170,7 @@
         "installedBy": "由 {{name}} 安裝",
         "yourDefaultHere": "你在此伺服器的預設對象：{{name}}",
         "removeSharedNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。你的帳戶仍與 {{server}} 保持連線。如果其他電腦未使用此連線，可前往「設定 › Discord」中斷連線。",
+        "removeTeammateNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。",
         "removeLastNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。Orca 會中斷 {{server}} 與你帳戶之間的連線。如果仍有其他 Orca 帳戶使用該伺服器，Orca 會留在其中。",
         "removeConfirm": "移除",
         "disconnectRetryHint": "{{error}} 你可以前往「設定 › Discord」，再試一次中斷與 {{server}} 的連線。",
@@ -35349,6 +35374,7 @@
         "tryItDm": "私訊 {{name}}",
         "tryItGroup": "或在 {{name}} 所在的任一群組中提及它",
         "doneNote": "目前只有你能向 {{name}} 提問。你隨時可以在「連接器」中新增人員。",
+        "doneNoteTeammate": "目前只有你能在此向 {{name}} 提問。擁有者可以在「連接器」中新增人員。",
         "hostAwakeLocal": "{{name}} 會在 {{host}} 處於喚醒狀態時監聽。憑證會加密儲存在這台電腦上。",
         "hostAwakeServer": "{{name}} 會在 {{host}} 執行期間監聽。憑證會加密儲存在 {{host}} 上。",
         "openService": "在 {{service}} 中開啟",
@@ -36867,6 +36893,7 @@
       "copied": "已複製路徑",
       "copyFailed": "無法複製路徑",
       "moved": "{{count}} 個工作區現在位於你的 Windows 磁碟機上，且此專案使用 Git for Windows。",
+      "lineEndingsNotSet": "Orca 無法在此專案的儲存庫中設定 core.autocrlf，因此 WSL 終端機中的 Git 可能會將所有檔案顯示為已變更。若要修正，請在該儲存庫中執行 git config core.autocrlf true。",
       "oldFolders": "舊資料夾仍在 {{distro}} 中。現在只會在新資料夾中檢出這些分支。",
       "ignoredFilesEnv": "部分被忽略的檔案只存在於舊資料夾中。請複製你需要的檔案，例如 .env。",
       "ignoredFiles": "部分被忽略的檔案只存在於舊資料夾中。請複製你需要的檔案。",
@@ -36925,7 +36952,8 @@
       "newFolderGone": "{{path}} 已沒有留存的新資料夾。",
       "switchBack": "若要在舊資料夾中繼續使用 {{branch}}，請在沒有其他資料夾使用它時，於該處執行「git switch {{branch}}」。",
       "branchOnWindowsGit": "Orca 已撤銷移動，但因為有資料夾在此期間被變更，無法將 {{branch}} 還原到 {{path}}。",
-      "noBranchOnWindowsGit": "因為有資料夾在此期間被變更，Orca 無法完整撤銷 {{path}} 的移動。"
+      "noBranchOnWindowsGit": "因為有資料夾在此期間被變更，Orca 無法完整撤銷 {{path}} 的移動。",
+      "keptNewFolder": "Orca 已撤銷 {{path}} 的移動，但保留了新資料夾，因為其中的檔案已被新增、修改或正在使用。"
     },
     "first": {
       "distroMissing": "Orca 找不到 {{distro}}，因此無法移動這些工作區：{{paths}}。請讓 {{distro}} 再次可用。如果它已永久移除，請在上方將「專案執行環境」設為 Windows。",

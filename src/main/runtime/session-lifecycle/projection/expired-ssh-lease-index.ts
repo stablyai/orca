@@ -1,4 +1,4 @@
-import { sshRemotePtyLeaseAllowsReattach } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { sshRemotePtyLeaseAllowsReattach } from '#shared/remote-runtime/ssh/ssh-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
 export type SshRemotePtyLeaseRecord = ReturnType<

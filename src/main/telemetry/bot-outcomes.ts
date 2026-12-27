@@ -1,6 +1,6 @@
 // Non-throwing desktop telemetry helpers for bot switches and Slack question cards.
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type * as S from '../../shared/telemetry/schemas/telemetry-bot-outcome-schemas'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type * as S from '#shared/telemetry/schemas/telemetry-bot-outcome-schemas'
 import { isTelemetryEnabled, track } from './client'
 import * as es from './event-sampling'
 

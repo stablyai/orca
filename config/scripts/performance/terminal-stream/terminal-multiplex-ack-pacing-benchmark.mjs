@@ -58,6 +58,15 @@ async function run({
     getRuntimeId: () => 'bench',
     parts: {
       input: { waitForTerminal: () => new Promise(noop) },
+      output: {
+        getPtyOutputSequence: () => 0,
+        isMode2031Subscribed: () => false,
+        subscribeToTerminalData: (_ptyId, next) => {
+          listener = next
+          return noop
+        }
+      },
+      queries: { readTerminal: async () => ({ tail: [], truncated: false }) },
       launches: {
         getPtyExecutionHostMetadata: () => ({}),
         getTerminalLaunchResult: () => undefined
@@ -91,20 +100,13 @@ async function run({
     unregisterRemoteDesktopViewer: async () => true,
     unregisterRemoteDesktopViewers: async () => true,
     getRemoteDesktopFitHold: () => ({ mode: 'desktop-fit', cols: 120, rows: 40 }),
-    getPtyOutputSequence: () => 0,
-    readTerminal: async () => ({ tail: [], truncated: false }),
     getTerminalSize: () => ({ cols: 120, rows: 40 }),
     getMobileDisplayMode: () => 'auto',
     getLayout: () => ({ seq: 1 }),
-    subscribeToTerminalData: (_ptyId, next) => {
-      listener = next
-      return noop
-    },
     subscribeToTerminalResize: () => noop,
     subscribeToFitOverrideChanges: () => noop,
     subscribeToDriverChanges: () => noop,
     getTerminalFitOverride: () => null,
-    isMode2031Subscribed: () => false,
     getDriver: () => ({ kind: 'idle' }),
     ...registry
   }

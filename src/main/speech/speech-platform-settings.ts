@@ -1,4 +1,4 @@
-import { getDefaultVoiceSettings } from '../../shared/orca-profiles/constants'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import type { Store } from '../persistence/loading-store/store'
 import { SPEECH_MODEL_CATALOG } from './model-catalog'
 import { getSupportedSpeechModelSelection } from './speech-platform-support'
