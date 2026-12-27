@@ -3,7 +3,8 @@ import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
 import { isLiveEntry, isViewEntry } from '@/store/slices/ui/workspace-navigation-history'
-import { selectRailPageHidesWorkspaceList, selectWorkspaceListAutoHidden } from './app-rail-layout'
+import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
+import { selectRailPageHidesWorkspaceList } from './app-rail-layout'
 
 type PageCloseActions = Pick<
   UISlice,

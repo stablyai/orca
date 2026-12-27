@@ -10,7 +10,7 @@ import {
   continueBackgroundWorktreeCreation,
   runBackgroundWorktreeCreation
 } from '@/lib/workspace/creation/worktree-creation-flow'
-import { openWorkspaceListUnlessAutoHidden } from '@/components/app-rail/app-rail-layout'
+import { openWorkspaceListUnlessAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 
 // Why: composer preflight (PR fetch, hook checks, settings writes) can stall on
 // the network; past this delay the sidebar row owns the submit so the modal closes.

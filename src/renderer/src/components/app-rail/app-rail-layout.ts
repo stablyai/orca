@@ -1,4 +1,5 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
@@ -84,16 +85,6 @@ export function selectWorkspaceListShown(
 
 type WorkspaceListState = AppRailPageState & Pick<UISlice, 'sidebarOpen'>
 
-/**
- * The collapsed list auto-hides: it stays mounted off the left edge and floats over the content, taking no width.
- * Independent of the view, so a rail that came out with the list stays under the pointer when its click opens a page.
- */
-export function selectWorkspaceListAutoHidden(
-  state: Pick<WorkspaceListState, 'settings' | 'sidebarOpen'>
-): boolean {
-  return state.settings?.leftSidebarAutoHide === true && !state.sidebarOpen && isMainWindow()
-}
-
 /** The list's rows are mounted: docked open, or auto-hidden and one hover away. */
 export function selectWorkspaceListMounted(
   state: Pick<WorkspaceListState, 'settings' | 'sidebarOpen'>
@@ -113,15 +104,6 @@ export function selectWorkspaceListLeft(
   return selectWorkspaceListAutoHidden(state) && selectAppRailAutoHide(state)
     ? 60
     : selectAppRailWidth(state)
-}
-
-/** For flows that open the list on the side (creating a workspace): docking it would end auto-hide and refit terminals. */
-export function openWorkspaceListUnlessAutoHidden(
-  state: Pick<WorkspaceListState, 'settings' | 'sidebarOpen'> & Pick<UISlice, 'setSidebarOpen'>
-): void {
-  if (!selectWorkspaceListAutoHidden(state)) {
-    state.setSidebarOpen(true)
-  }
 }
 
 /** Width the rail and the workspace list take from the window together. */

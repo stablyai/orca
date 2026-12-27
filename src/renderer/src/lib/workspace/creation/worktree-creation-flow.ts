@@ -21,7 +21,7 @@ import {
   getWorktreeCreationIndeterminate
 } from '@/lib/workspace/creation/worktree-creation-flow-startup'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
-import { openWorkspaceListUnlessAutoHidden } from '@/components/app-rail/app-rail-layout'
+import { openWorkspaceListUnlessAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 
 type ContinueBackgroundWorktreeCreationOptions = {
   revealCreationSurface?: boolean

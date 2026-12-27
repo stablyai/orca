@@ -1,6 +1,6 @@
 import React, { useId } from 'react'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectWorkspaceListAutoHidden } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarHeaderActions } from './sidebar-header-actions'
 import { cancelPendingProjectsReveal } from '../worktree-list/navigation/pending-reveal-inputs'

@@ -3,10 +3,8 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { selectProactiveSurfaceBusy } from '@/store/onboarding/onboarding-settled-gate'
-import {
-  selectRailPageHidesWorkspaceList,
-  selectWorkspaceListAutoHidden
-} from '@/components/app-rail/app-rail-layout'
+import { selectRailPageHidesWorkspaceList } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 
 // Keeps the full card for the launch that pitched it, after its seen mark lands.
 let pitchedThisLaunch = false

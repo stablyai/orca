@@ -1,10 +1,8 @@
 import type React from 'react'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  selectWorkspaceListAutoHidden,
-  selectWorkspaceListLeft
-} from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListLeft } from '@/components/app-rail/app-rail-layout'
+import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
 import { LeftColumnFrame } from './LeftColumnFrame'
 import type { AppChromeLayout } from './use-app-chrome-layout'
 
