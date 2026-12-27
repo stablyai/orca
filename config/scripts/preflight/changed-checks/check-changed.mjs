@@ -321,6 +321,15 @@ export function buildTasks(root, plan, { files, mergeBase, maxWorkers, bun, tran
         ])
       ]
     })
+    tasks.push({
+      name: 'CI jobs of moved files',
+      steps: [
+        step(node, [
+          'config/scripts/preflight/changed-checks/check-moved-file-ci-jobs.mjs',
+          mergeBase
+        ])
+      ]
+    })
     if (existing.length > 0) {
       tasks.push({
         name: 'format',

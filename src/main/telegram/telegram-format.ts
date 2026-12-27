@@ -2,6 +2,7 @@
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { nestEmphasisTags } from './telegram-emphasis-nesting'
 import { readFencedCodeBlock } from './telegram-markdown-code'
+import { holdMarkdownEscapes, releaseMarkdownEscapes } from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
@@ -73,14 +74,15 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   // Why: Telegram has no <br> tag; a vertical tab is whitespace that emphasis can still span.
-  let out = escapeTelegramHtml(raw.replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
+  let out = escapeTelegramHtml(holdMarkdownEscapes(raw).replace(/ ?(?<!\\)<br\s*\/?> ?/gi, '\v'))
   // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
   out = out.replace(BOLD, '<b>$1</b>')
   out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
   out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   // Why: each pass above matches on its own, so their tags can overlap.
-  return nestEmphasisTags(out).replaceAll('\v', '\n')
+  const nested = nestEmphasisTags(out).replaceAll('\v', '\n')
+  return releaseMarkdownEscapes(nested, escapeTelegramHtml)
 }
 
 function parseTableRow(line: string): string[] {

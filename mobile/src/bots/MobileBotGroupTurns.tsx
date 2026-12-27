@@ -1,3 +1,5 @@
+import { splitBotGroupAgentSwitch } from '../../../src/shared/bots/groups/bot-group-agent-switch-line'
+import { MobileNativeChatHarnessSwitchedDivider } from '../session/native-chat/transcript/MobileNativeChatDivider'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { memo, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
@@ -111,7 +113,11 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   const messageStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const { items, expanded, toggleExpanded } = useMobileBotGroupTurnRows({
+  const {
+    items: rowItems,
+    expanded,
+    toggleExpanded
+  } = useMobileBotGroupTurnRows({
     client,
     groupId,
     threadId,
@@ -120,6 +126,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     journalItems,
     visible
   })
+  const { agentSwitch, items } = useMemo(() => splitBotGroupAgentSwitch(rowItems), [rowItems])
   const canHide = Boolean(line || detached)
   const quiet = useMemo(
     () => canHide && isQuietBotGroupWake(turn, items, detached),
@@ -214,7 +221,11 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
     fold.foldableTurnKeys.has(turn.operationId) ||
     ((header.hasSavedStatus || turn.revoked) && Boolean(groupId) && turn.frozenItems === undefined)
   if (quiet) {
-    return null
+    return (
+      agentSwitch && (
+        <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
+      )
+    )
   }
   if (openerKeepsTurn && (!working || workingElsewhere)) {
     return line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null
@@ -230,6 +241,9 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
         <MobileNativeChatItemSourceContext.Provider value={itemSource}>
           <MobileNativeChatBotIdentityContext.Provider value={identity}>
             {line ? <MobileBotGroupPeerRequestLine message={line} fontScale={fontScale} /> : null}
+            {agentSwitch ? (
+              <MobileNativeChatHarnessSwitchedDivider look={agentSwitch} fontScale={fontScale} />
+            ) : null}
             <View style={styles.turn}>
               <MobileNativeChatTurnStatus
                 pendingLabel={header.pendingLabel}

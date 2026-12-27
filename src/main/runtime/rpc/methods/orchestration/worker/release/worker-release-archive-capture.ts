@@ -24,7 +24,7 @@ export function captureWorkerReleaseArchive(
   }
 ): { captured: WorkerOutputArchiveCapture } | { receipt: WorkerReleaseReceipt } {
   const { db, resource, dispatchId, ...capture } = args
-  captureWorkerResumeSession(capture.runtime, db, resource, capture.attachedAtMs)
+  captureWorkerResumeSession(capture.workers, db, resource, capture.attachedAtMs)
   try {
     return { captured: captureWorkerOutputReference(capture) }
   } catch (error) {
