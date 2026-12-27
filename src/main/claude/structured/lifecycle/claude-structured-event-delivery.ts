@@ -68,6 +68,7 @@ export function emitClaudeStructuredSessionEvent({
     deps.onEvent?.(event)
   }
   if (event.type === 'ended' || event.type === 'retiring') {
+    session?.recordUsage?.(null)
     session?.delivery.dispose()
     session?.childWork.clear()
     session?.schedules.clear()

@@ -28,7 +28,7 @@ export function translateCodexNotification(input: {
   noteCodexGoalTurn(session, method, params)
   session.turnOpenWaits.observe(session.threadId, method, params)
   if (session.ephemeral && method === CODEX_TOKEN_USAGE_METHOD) {
-    recordCodexBackgroundUsage(params, {
+    recordCodexBackgroundUsage(params, session.threadId, {
       cwd: session.permissions?.cwd,
       ...session.appliedTurnOptions
     })

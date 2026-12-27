@@ -1,6 +1,6 @@
-import { rm } from 'node:fs/promises'
+import { chmod, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterAll, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, expect, it, vi } from 'vitest'
 import type { ClaudeStreamJsonConnectionHandlers } from '../claude/claude-stream-json-connection'
 import type { CodexAppServerConnectionHandlers } from '../codex/app-server/codex-app-server-connection-types'
 import { ClaudeStructuredSessionAdapter } from '../claude/structured/claude-structured-session-adapter'
@@ -8,6 +8,8 @@ import { CLAUDE_STRUCTURED_BASE_OPTIONS } from '../claude/structured/launch/clau
 import { CodexStructuredSessionAdapter } from '../codex/structured/session-lifecycle/codex-structured-session-adapter'
 import { scanClaudeUsageFiles } from '../claude-usage/scanner'
 import { scanCodexUsageFiles } from '../codex-usage/scanner'
+import { resolveCodexAutomationRunUsage } from '../codex-usage/codex-automation-run-attribution'
+import { recordCodexBackgroundUsage } from './background-run-usage'
 
 // The scans read the home folder, some of it at import: it must never be the real one.
 const root = await vi.hoisted(async () => {
@@ -21,7 +23,12 @@ const root = await vi.hoisted(async () => {
   vi.stubEnv('CLAUDE_CONFIG_DIR', '')
   return dir
 })
+const NOW = '2026-12-26T12:00:00.000Z'
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) })
+})
 afterAll(async () => {
+  vi.useRealTimers()
   await rm(root, { recursive: true, force: true })
   vi.unstubAllEnvs()
 })
@@ -84,25 +91,33 @@ async function openClaude(session_id: string, readOnly?: 'look-around' | 'reply-
     }
   })
   await adapter.acquire(acquire('claude', session_id))
-  return (id: string, inputTokens: number, outputTokens: number) => {
+  return (id: string, inputTokens: number, outputTokens: number | 'cancelled') => {
     const frame = { session_id, parent_tool_use_id: null }
-    const usage = { input_tokens: inputTokens, cache_read_input_tokens: 1_000, output_tokens: 1 }
+    const usage = {
+      input_tokens: inputTokens,
+      cache_read_input_tokens: 1_000,
+      output_tokens: 1,
+      inference_geo: 'secret-region'
+    }
     const message = { id, role: 'assistant', model: 'claude-sonnet-4-6', usage }
+    const stream = (event: object) =>
+      handlers.onMessage?.({ ...frame, type: 'stream_event', uuid: `${id}-stream`, event })
+    stream({ type: 'message_start', message })
+    if (outputTokens === 'cancelled') {
+      return
+    }
     // One reply arrives once per content block, then its final count.
-    for (const text of ['Private words', 'More private words']) {
+    for (const text of ['Secret words', 'More secret words']) {
       handlers.onMessage?.({
         ...frame,
         type: 'assistant',
         uuid: `${id}-${text.length}`,
+        request_id: `req-${id}`,
         message: { ...message, content: [{ type: 'text', text }] }
       })
     }
-    handlers.onMessage?.({
-      ...frame,
-      type: 'stream_event',
-      uuid: `${id}-end`,
-      event: { type: 'message_delta', usage: { ...usage, output_tokens: outputTokens } }
-    })
+    stream({ type: 'message_delta', usage: { ...usage, output_tokens: outputTokens } })
+    stream({ type: 'message_stop' })
   }
 }
 
@@ -157,12 +172,51 @@ async function openCodex(threadId: string, ephemeral?: true) {
     })
 }
 
-it('counts a Claude run that saves no transcript once, and leaves a saved chat to its own', async () => {
-  const reply = await openClaude('00000000-0000-4000-8000-0000000000a1', 'look-around')
+/** A session file the agent saved itself. */
+async function saveSession(path: string[], rows: object[]): Promise<void> {
+  await mkdir(join(root, ...path.slice(0, -1)), { recursive: true })
+  await writeFile(join(root, ...path), rows.map((row) => `${JSON.stringify(row)}\n`).join(''))
+}
+
+const savedRollout = (threadId: string, turnId: string, counts: object) => {
+  const timestamp = NOW
+  const info = { total_token_usage: counts, last_token_usage: counts }
+  return saveSession(
+    ['.codex', 'sessions', '2026', '12', '26', `rollout-2026-12-26T10-00-00-${threadId}.jsonl`],
+    [
+      {
+        type: 'session_meta',
+        timestamp,
+        payload: { id: threadId, session_id: threadId, cwd: folder }
+      },
+      { type: 'turn_context', timestamp, payload: { turn_id: turnId, model: 'gpt-5-codex' } },
+      { type: 'event_msg', timestamp, payload: { type: 'token_count', info } }
+    ]
+  )
+}
+
+it('counts a Claude run once, even if its agent also saves it, and leaves a saved chat to its own', async () => {
+  const sessionId = '00000000-0000-4000-8000-0000000000a1'
+  const reply = await openClaude(sessionId, 'look-around')
   reply('msg_1', 100, 40)
+  reply('msg_cancelled', 50, 'cancelled')
   reply('msg_2', 200, 60)
   const savedChat = await openClaude('00000000-0000-4000-8000-0000000000a2')
   savedChat('msg_3', 9_000, 9_000)
+  const usage = { input_tokens: 100, cache_read_input_tokens: 1_000, output_tokens: 40 }
+  await saveSession(
+    ['.claude', 'projects', 'release-notes', `${sessionId}.jsonl`],
+    [
+      {
+        type: 'assistant',
+        sessionId,
+        requestId: 'req-msg_1',
+        timestamp: NOW,
+        cwd: folder,
+        message: { id: 'msg_1', model: 'claude-sonnet-4-6', usage }
+      }
+    ]
+  )
 
   let scan = await scanClaudeUsageFiles(worktrees)
   await vi.waitFor(async () => {
@@ -171,22 +225,31 @@ it('counts a Claude run that saves no transcript once, and leaves a saved chat t
       {
         model: 'claude-sonnet-4-6',
         worktreeId: 'r::release-notes',
-        inputTokens: 300,
-        outputTokens: 100,
-        cacheReadTokens: 2_000
+        inputTokens: 350,
+        outputTokens: 101,
+        cacheReadTokens: 3_000
       }
     ])
   })
   // A restart rescans the same files.
   const again = await scanClaudeUsageFiles(worktrees, scan.processedFiles)
   expect(again.dailyAggregates).toEqual(scan.dailyAggregates)
+  const dir = join(root, 'background-run-usage', 'claude')
+  expect(await readdir(dir)).toEqual([`${sessionId}.jsonl`])
+  expect(await readFile(join(dir, `${sessionId}.jsonl`), 'utf8')).not.toMatch(/secret/i)
 })
 
-it('counts a Codex run that saves no rollout once, and leaves a saved chat to its own', async () => {
+it('counts a Codex run once and keeps the usage of an automation run beside it', async () => {
+  const startedAt = Date.parse(NOW)
+  const counts = { input_tokens: 100, output_tokens: 40, total_tokens: 140 }
+  await savedRollout('thread-automation', 'turn-automation', counts)
   const report = await openCodex('thread-background', true)
   report([100, 40], [100, 40])
   report([100, 40], [100, 40])
   report([300, 100], [200, 60])
+  await savedRollout('thread-background', 'turn-1', counts)
+  const reportBeside = await openCodex('thread-beside', true)
+  reportBeside([10, 4], [10, 4])
   const savedChat = await openCodex('thread-saved')
   savedChat([9_000, 9_000], [9_000, 9_000])
 
@@ -197,12 +260,72 @@ it('counts a Codex run that saves no rollout once, and leaves a saved chat to it
       {
         model: 'gpt-5-codex',
         worktreeId: 'r::release-notes',
-        inputTokens: 300,
-        outputTokens: 100,
-        totalTokens: 400
+        inputTokens: 410,
+        outputTokens: 144,
+        totalTokens: 554
       }
     ])
   })
   const again = await scanCodexUsageFiles(worktrees, scan.processedFiles)
   expect(again.dailyAggregates).toEqual(scan.dailyAggregates)
+
+  const run = { worktreeId: 'r::release-notes', terminalSessionId: null, startedAt }
+  const scanState = {
+    enabled: true,
+    lastScanStartedAt: null,
+    lastScanCompletedAt: null,
+    lastScanError: null
+  }
+  expect(
+    await resolveCodexAutomationRunUsage(
+      { ...run, providerSessionId: 'thread-automation', completedAt: startedAt },
+      {
+        getState: () => ({ schemaVersion: 1, worktreeFingerprint: null, ...scan, scanState }),
+        refresh: async () => scanState,
+        isScanning: () => false
+      }
+    )
+  ).toMatchObject({ status: 'known', totalTokens: 140 })
 })
+
+it('counts a Codex report that lacks its total or its last count', async () => {
+  const [first, second] = [
+    { inputTokens: 100, outputTokens: 40, totalTokens: 140 },
+    { inputTokens: 200, outputTokens: 60, totalTokens: 260 }
+  ]
+  const run = { cwd: folder, model: 'gpt-5-codex' }
+  const report = (threadId: string, tokenUsage: object) =>
+    recordCodexBackgroundUsage({ threadId, turnId: 'turn-1', tokenUsage }, threadId, run)
+  report('thread-total-only', { total: first })
+  report('thread-total-only', { total: second })
+  report('thread-last-only', { last: first })
+  report('thread-last-only', { last: second })
+  await vi.waitFor(async () => {
+    const { sessions } = await scanCodexUsageFiles(worktrees, [])
+    const totalOf = (id: string) => sessions.find((s) => s.sessionId === id)?.totalTokens
+    expect([totalOf('thread-total-only'), totalOf('thread-last-only')]).toEqual([260, 400])
+  })
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'still counts saved sessions when a background file or folder is unreadable',
+  async () => {
+    const dir = join(root, 'background-run-usage')
+    const totals = async () => [
+      (await scanClaudeUsageFiles(worktrees)).dailyAggregates[0]?.inputTokens,
+      (await scanCodexUsageFiles(worktrees, [])).dailyAggregates[0]?.totalTokens
+    ]
+    const locked = [
+      join(dir, 'claude', '00000000-0000-4000-8000-0000000000a1.jsonl'),
+      join(dir, 'codex', 'thread-background.jsonl')
+    ]
+    await Promise.all(locked.map((path) => chmod(path, 0o000)))
+    expect(await totals()).toEqual([100, 954])
+    await chmod(join(dir, 'claude'), 0o000)
+    await chmod(join(dir, 'codex'), 0o000)
+    const withoutFolders = await totals()
+    await chmod(join(dir, 'claude'), 0o700)
+    await chmod(join(dir, 'codex'), 0o700)
+    expect(withoutFolders).toEqual([100, 280])
+  }
+)
