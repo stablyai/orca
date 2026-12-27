@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as gitRunner from '../command-runner/git-exec-file'
 import { listRemoteUrls } from './repo-remote-queries'
 
 // TC-007-2/3 of plan DP-20261201-01: the remote list keeps `.git/config` order, strips credentials
@@ -142,6 +143,16 @@ describe('listRemoteUrls', () => {
     ])
   })
 
+  it('TC-020-1 strips an HTTPS token whose password is empty', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['remote', 'add', 'origin', 'https://TOKEN:@example.com/org/repo.git'])
+
+    // Git's credential helper treats `TOKEN:` as a password; the worker must never see it.
+    await expect(listRemoteUrls(repoPath)).resolves.toEqual([
+      { name: 'origin', url: 'https://example.com/org/repo.git' }
+    ])
+  })
+
   it.each(['true', 'yes', 'on', '1'])(
     'TC-020-2 reads a remote defined only in config.worktree when extensions.worktreeConfig is %s',
     async (value) => {
@@ -154,6 +165,7 @@ describe('listRemoteUrls', () => {
         'https://example.com/wt.git'
       ])
 
+      // Git itself enables worktree config for every true spelling; a literal `true` match misses three.
       await expect(listRemoteUrls(repoPath)).resolves.toContainEqual({
         name: 'worktree-only',
         url: 'https://example.com/wt.git'
@@ -161,11 +173,72 @@ describe('listRemoteUrls', () => {
     }
   )
 
+  it.each(['2', '-1'])(
+    'TC-020-3 treats the non-zero integer %s as enabled, like Git',
+    async (value) => {
+      const repoPath = await createRepo()
+      git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
+      git(repoPath, [
+        'config',
+        '--worktree',
+        'remote.worktree-only.url',
+        'https://example.com/wt.git'
+      ])
+      git(repoPath, ['config', 'extensions.worktreeConfig', value])
+
+      await expect(listRemoteUrls(repoPath)).resolves.toContainEqual({
+        name: 'worktree-only',
+        url: 'https://example.com/wt.git'
+      })
+    }
+  )
+
+  it('TC-020-4 treats an explicit empty value as disabled, like Git', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
+    git(repoPath, [
+      'config',
+      '--worktree',
+      'remote.worktree-only.url',
+      'https://example.com/wt.git'
+    ])
+    git(repoPath, ['config', 'extensions.worktreeConfig', ''])
+
+    await expect(listRemoteUrls(repoPath)).resolves.not.toContainEqual(
+      expect.objectContaining({ name: 'worktree-only' })
+    )
+  })
+
+  it('resolves a relative config.worktree path with Git 2.25 arguments', async () => {
+    const repoPath = await createRepo()
+    git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
+    git(repoPath, [
+      'config',
+      '--worktree',
+      'remote.worktree-only.url',
+      'https://example.com/wt.git'
+    ])
+    const run = vi.spyOn(gitRunner, 'gitExecFileAsync')
+    try {
+      await expect(listRemoteUrls(repoPath)).resolves.toContainEqual({
+        name: 'worktree-only',
+        url: 'https://example.com/wt.git'
+      })
+      expect(run).toHaveBeenCalledWith(
+        ['rev-parse', '--git-path', 'config.worktree'],
+        expect.objectContaining({ cwd: repoPath })
+      )
+    } finally {
+      run.mockRestore()
+    }
+  })
+
   it('TC-020-5 keeps the local remotes when config.worktree does not exist yet', async () => {
     const repoPath = await createRepo()
     git(repoPath, ['remote', 'add', 'origin', 'https://example.com/org/repo.git'])
     git(repoPath, ['config', 'extensions.worktreeConfig', 'true'])
 
+    // Git exits 128 for the worktree scope without the optional file; local remotes still answer.
     await expect(listRemoteUrls(repoPath)).resolves.toEqual([
       { name: 'origin', url: 'https://example.com/org/repo.git' }
     ])

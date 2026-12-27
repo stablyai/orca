@@ -144,7 +144,9 @@ export function createOpenHistoryDiff(
             skippedConflicts: undefined,
             conflictReview: undefined,
             isPreview: updatedPreview,
-            ...(repoPath ? { repoPath } : {}),
+            // Replace, never keep, the previous repository scope: reopening from the root
+            // repository must not keep reading the nested one the tab was opened from.
+            repoPath: repoPath ?? undefined,
             ...contentOwner
           })
           return {

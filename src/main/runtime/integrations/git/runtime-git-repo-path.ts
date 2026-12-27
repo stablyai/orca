@@ -50,20 +50,36 @@ export async function gitRepoRootFor(
   if (!(await isRepositoryRoot(real))) {
     throw new Error('invalid_repo_path')
   }
-  // Git 配置可重定向工作树，须按实际执行主机解析并确认根目录。
-  try {
-    const { stdout } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], {
-      cwd: real,
-      wslDistro: options.wslDistro
-    })
-    const path = translateWslOutputPath(stdout.replace(/\r?\n$/, ''), real, options)
-    if ((await realpath(path)) === real) {
-      return real
-    }
-  } catch {
+  // A repository whose config moves its worktree elsewhere (core.worktree) would run every git
+  // command against that directory instead of the one containment just approved.
+  if (!(await isItsOwnWorktree(real, options))) {
     throw new Error('invalid_repo_path')
   }
-  throw new Error('invalid_repo_path')
+  return real
+}
+
+/**
+ * Whether Git, run in `dir`, names that same directory as its worktree. `core.worktree` can move a
+ * repository's worktree to any path: the `.git` layout checks above still pass, so only Git's own
+ * resolution answers where its commands would actually run. A bare repository has no worktree and
+ * answers nothing, which is likewise not a directory a diff or a write may address.
+ */
+async function isItsOwnWorktree(dir: string, options: { wslDistro?: string }): Promise<boolean> {
+  try {
+    // Probe with the same Git the diff and status calls run: a WSL-owned repository answers in the
+    // guest's spelling, which only the same router can translate back.
+    const { stdout } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], {
+      cwd: dir,
+      ...(options.wslDistro ? { wslDistro: options.wslDistro } : {})
+    })
+    // Strip only the line terminator: a directory name may legitimately end in a space.
+    const reported = stdout.replace(/(?:\r?\n)+$/, '')
+    // WSL Git answers in the guest's spelling; translate it before comparing host paths.
+    const translated = translateWslOutputPath(reported, dir, options)
+    return (await canonicalWorktreePath(translated)) === dir
+  } catch {
+    return false
+  }
 }
 
 /** A path Git may run in, as the filesystem resolves it; a missing one is an invalid repository. */
@@ -73,6 +89,11 @@ async function canonicalWorktreePath(path: string): Promise<string> {
   } catch {
     throw new Error('invalid_repo_path')
   }
+}
+
+/** Whether a resolved repository root is the workspace root itself, `.` and `pkg/..` included. */
+export async function isWorktreeRootPath(worktreePath: string, repoRoot: string): Promise<boolean> {
+  return (await canonicalWorktreePath(worktreePath)) === (await canonicalWorktreePath(repoRoot))
 }
 
 /**
@@ -119,6 +140,7 @@ async function hasRepositoryLayout(gitDir: string): Promise<boolean> {
       return false
     }
     const common = await readFile(join(gitDir, 'commondir'), 'utf8').catch(() => null)
+    // The resolver strips the line terminator itself; `trim()` would also eat a legal trailing space.
     const commonDir = common === null ? gitDir : resolveGitMetadataPath(gitDir, common)
     if (commonDir === null) {
       return false

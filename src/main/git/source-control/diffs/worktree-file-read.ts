@@ -22,6 +22,7 @@ export async function readWorktreeFile(
   return readWorkingTreeFile(
     joinWslUncGitPath(hostWorktreePath, gitReportedPath(filePath, worktreePath, options)) ??
       join(hostWorktreePath, filePath),
-    options
+    options,
+    hostWorktreePath
   )
 }
