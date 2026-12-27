@@ -24,7 +24,8 @@ export const sshWorks = (h) => spawnSync('ssh', ['-i', `${HOME}/key`, '-o', 'Bat
 export const drop = (h, on) => { for (const [c, f] of [['OUTPUT', '-d'], ['INPUT', '-s']]) sudo('iptables', on ? '-I' : '-D', c, f, hosts[h], '-j', 'DROP') }
 /** What really runs on the host, read from /proc and not from the app. */
 export function hostState(h) {
-  const raw = hx(h, `for p in $(ls /proc | grep -E '^[0-9]+$'); do e=$(readlink /proc/$p/exe 2>/dev/null) || continue; [ -n "$e" ] || continue; printf '%s\\t%s\\t%s\\t%s\\n' "$p" "$e" "$(awk '/^Pss:/{print $2}' /proc/$p/smaps_rollup 2>/dev/null)" "$(tr '\\0' ' ' < /proc/$p/cmdline | cut -c1-260)"; done`, { ok: false })
+  const raw = hx(h, `for p in $(ls /proc | grep -E '^[0-9]+$'); do e=$(readlink /proc/$p/exe 2>/dev/null) || continue; [ -n "$e" ] || continue; printf '%s\\t%s\\t%s\\t%s\\n' "$p" "$e" "$(awk '/^Pss:/{print $2}' /proc/$p/smaps_rollup 2>/dev/null)" "$(tr '\\0' ' ' < /proc/$p/cmdline | cut -c1-1500)"; done`, { ok: false })
+  fs.writeFileSync(`${OUT}/procs-${h}.txt`, raw)
   const procs = raw.split('\n').filter(Boolean).map((l) => { const [pid, exe, kb, cmd] = l.split('\t'); return { pid: +pid, exe, kb: +kb, cmd } }).filter((p) => /\.orca|orcad|daemon-entry|orca-/.test(p.exe + p.cmd))
   const kind = (p) => (p ? (/\/orcad( \(deleted\))?$/.test(p.exe) ? 'bun' : /node/.test(p.exe) ? 'node' : p.exe) : 'none')
   const shell = (p) => /\/(ba|da)?sh$/.test(p.exe)
