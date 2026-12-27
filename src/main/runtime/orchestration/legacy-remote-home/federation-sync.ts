@@ -54,8 +54,8 @@ async function syncFederatedDispatchPages(
     return { imported: 0, sent: 0, acknowledgedThrough: 0 }
   }
   const db = runtime.getOrchestrationDb()
-  const federated = db.getFederatedDispatch(dispatchId)
-  const dispatch = db.getDispatchContextById(dispatchId)
+  const federated = db.federatedDispatches.getFederatedDispatch(dispatchId)
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)
   if (!federated || !dispatch) {
     throw new OrchestrationError(
       'dispatch_not_found',
@@ -125,7 +125,7 @@ async function syncFederatedDispatchPages(
       )
     }
     const message = parseRelayedMessage(item.payload)
-    const stored = db.importFederatedRelayItem({
+    const stored = db.relayImports.importFederatedRelayItem({
       dispatchId,
       sequence: item.sequence,
       message: {
@@ -217,7 +217,7 @@ async function syncFederatedDispatchPages(
       ? Math.max(0, delivered.acknowledgedThrough - 1)
       : delivered.acknowledgedThrough
     if (isCurrent()) {
-      db.recordFederatedHomeAcknowledgment({
+      db.federatedDispatches.recordFederatedHomeAcknowledgment({
         dispatchId,
         remoteRuntimeEpoch: pulled.runtimeEpoch,
         sequence: locallyAcknowledgedThrough
@@ -233,7 +233,7 @@ async function syncFederatedDispatchPages(
       federated.peer_fingerprint,
       pulled.runtimeEpoch
     )
-    db.updateFederatedDispatchRuntimeEpoch(dispatchId, pulled.runtimeEpoch)
+    db.federatedDispatches.updateFederatedDispatchRuntimeEpoch(dispatchId, pulled.runtimeEpoch)
     // Best effort: without a deadline the worker keeps manual release, as before.
     await armHomeAutoReleaseForOlderHost(
       runtime,
@@ -243,8 +243,8 @@ async function syncFederatedDispatchPages(
     ).catch(() => undefined)
   }
   const toWorker =
-    db.getWorkerDispatch(dispatchId)?.state === 'ready'
-      ? db.listPendingFederationRelay(dispatchId, 'to_worker')
+    db.workerDispatches.getWorkerDispatch(dispatchId)?.state === 'ready'
+      ? db.relayAcks.listPendingFederationRelay(dispatchId, 'to_worker')
       : []
   let outgoing = toWorker.map(federationRelayWireItem)
   let sent = 0
@@ -276,7 +276,7 @@ async function syncFederatedDispatchPages(
     if (delivered.acknowledgedThrough < outgoing[0]!.sequence) {
       break
     }
-    db.acknowledgeFederationRelay({
+    db.relayAcks.acknowledgeFederationRelay({
       dispatchId,
       direction: 'to_worker',
       throughSequence: delivered.acknowledgedThrough

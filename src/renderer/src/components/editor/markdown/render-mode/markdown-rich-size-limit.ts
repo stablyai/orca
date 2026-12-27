@@ -3,6 +3,9 @@ import { RICH_MARKDOWN_MAX_SIZE_BYTES } from '../../../../../../shared/editor/ma
 // Even overrides build whole documents synchronously; larger previews previously blocked for seconds and retained gigabytes.
 export const MARKDOWN_RENDER_OVERRIDE_MAX_SIZE_BYTES = 1024 * 1024
 
+// Why: eligibility re-runs on every edit, so this caps full-document parser cost.
+export const FULL_ROUND_TRIP_MAX_CODE_UNITS = 50_000
+
 const markdownSizeEncoder = new TextEncoder()
 // Reuse the buffer to avoid allocating large byte arrays on render-time content checks.
 const markdownSizeBuffer = new Uint8Array(

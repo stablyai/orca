@@ -1,11 +1,11 @@
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   readAgentJournalTurn,
   readAgentJournalTurnOutcome
-} from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { JournalWriterCommit } from '../../agent-session-journal/journal-writer-changes'
+} from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { JournalWriterCommit } from '../../agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 import type { TurnCompletionSubscriberRegistry } from './structured-agent-session-turn-completion-subscribers'
 

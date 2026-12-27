@@ -1,12 +1,12 @@
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY as QUEUED_MESSAGES } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { pendingStructuredSessionPrompts } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { structuredAgentSessionQueueEnabled } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import { botQueueFollowUps } from '../../../../../shared/bots/bot-follow-up-behavior'
+import { botQueueFollowUps } from '../../../../../shared/bots/settings/bot-follow-up-behavior'
 import {
   resolveTabSourceHostId,
   resolveWorkspaceAgent,
   workspaceMayHaveAgent
-} from '../../../../../shared/bots/workspace-agent-resolution'
+} from '../../../../../shared/bots/work/workspace-agent-resolution'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
@@ -14,7 +14,7 @@ import {
   lastVerifiedRuntimeStatus
 } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { findStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { readBots, readBotsEnabled, refreshBotHost } from '@/lib/bot-catalog'
 import {
   readBotHostListed,

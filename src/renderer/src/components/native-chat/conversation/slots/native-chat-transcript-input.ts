@@ -16,6 +16,8 @@ export type NativeChatTranscriptSlotsInput = {
   unresolvedRowIds?: ReadonlySet<string>
   typography?: NativeChatRowTypography
   turnKeys: readonly (string | undefined)[]
+  /** The turn with only its tail loaded, so its rows cannot prove it quiet. */
+  partialTurnKey?: string
   /** The current turn owns the running clock and live rows; undefined before a turn opens. */
   liveTurnKey: string | undefined
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt>
@@ -28,6 +30,7 @@ export type NativeChatTranscriptSlotsInput = {
   /** Turns the reader opened. Everything else with a duration stays folded. */
   expandedTurnKeys: ReadonlySet<string>
   isWorking: boolean
+  queueSendsNext?: boolean
   /** Session-level lifecycle, which outlives a transcript that never said "done". */
   lifecycleWorking: boolean
   /** Only where `/btw` listens: find the newest response that offers Fork. */
@@ -54,4 +57,8 @@ export type NativeChatTranscriptSlotsInput = {
   /** Ask messages whose live items no longer wait on that ask, so they fold with updates. */
   resolvedAskMessageIds?: ReadonlySet<string>
   timedRows?: readonly { key: string; at: number }[]
+}
+
+export function parentQueueSendsNext(subagentId: string | null, queueSendsNext?: boolean): boolean {
+  return subagentId === null && Boolean(queueSendsNext)
 }

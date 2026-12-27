@@ -1,6 +1,7 @@
 import type { GitCapabilityCache } from '../commands/git-capability-cache'
 import { getGitErrorText } from '../commands/git-error-text'
 import type { GitBranchCleanupExec } from './git-branch-cleanup'
+import { readTextMergeDriverArgs } from './git-text-merge-drivers'
 
 // One merge can take half a second in a large repository; past this many the branch is kept.
 const MAX_REPEAT_MERGES = 12
@@ -8,43 +9,65 @@ const MAX_PROOF_CHARS = 512 * 1024
 const MAX_BRANCH_COMMITS = 200
 
 type BranchCommit = { parents: string[]; files: string[] }
+export type BranchHistory = { commits: Map<string, BranchCommit>; mergeCount: number }
 
-/** Every commit in `targetOid..branchOid`, children first. */
+/** Every commit in `targetOid..branchOid`, children first; null when unreadable or too many. */
 async function readBranchCommits(
   runGit: GitBranchCleanupExec,
   targetOid: string,
-  branchOid: string
-): Promise<Map<string, BranchCommit>> {
-  const { stdout } = await runGit(
-    [
-      'log',
-      '--topo-order',
-      `--max-count=${MAX_BRANCH_COMMITS + 1}`,
-      '--no-show-signature',
-      // Replaying clean merges would count edits imported from the target as branch edits.
-      '--diff-merges=remerge',
-      '--format=%x00%H %P',
-      '--name-only',
-      '--no-relative',
-      '--no-renames',
-      '--ignore-submodules=none',
-      `${targetOid}..${branchOid}`
-    ],
-    { discardWrittenObjects: true }
-  )
-  const commits = new Map<string, BranchCommit>()
-  if (stdout.length > MAX_PROOF_CHARS || stdout.includes('\uFFFD')) {
-    return commits
+  branchOid: string,
+  mergeDiffs: 'off' | 'remerge'
+): Promise<Map<string, BranchCommit> | null> {
+  let stdout: string
+  try {
+    ;({ stdout } = await runGit(
+      [
+        'log',
+        '--topo-order',
+        `--max-count=${MAX_BRANCH_COMMITS + 1}`,
+        '--no-show-signature',
+        `--diff-merges=${mergeDiffs}`,
+        '--format=%x00%H %P',
+        '--name-only',
+        '--no-relative',
+        '--no-renames',
+        '--ignore-submodules=none',
+        `${targetOid}..${branchOid}`
+      ],
+      // Also keeps the read offline: a partial clone could otherwise fetch each commit's trees.
+      { discardWrittenObjects: true }
+    ))
+  } catch {
+    return null
   }
+  if (stdout.length > MAX_PROOF_CHARS || stdout.includes('\uFFFD')) {
+    return null
+  }
+  const commits = new Map<string, BranchCommit>()
   for (const entry of stdout.split('\0').slice(1)) {
     const [header, ...files] = entry.split(/\r?\n/)
     const [oid, ...parents] = header.trim().split(' ')
     if (!parents.length || parents.length > 2 || commits.has(oid)) {
-      return new Map()
+      return null
     }
     commits.set(oid, { parents, files: files.filter(Boolean) })
   }
-  return commits
+  return commits.size > 0 && commits.size <= MAX_BRANCH_COMMITS ? commits : null
+}
+
+/** One read lists the edits and counts the merges, whose own edits it leaves out. */
+export async function readBranchHistory(
+  runGit: GitBranchCleanupExec,
+  targetOid: string,
+  branchOid: string
+): Promise<BranchHistory | null> {
+  const commits = await readBranchCommits(runGit, targetOid, branchOid, 'off')
+  return (
+    commits && {
+      commits,
+      mergeCount: [...commits.values()].filter(({ parents }) => parents.length > 1).length
+    }
+  )
 }
 
 /** Maps each commit to the last one built on it before the branch next merged its target. */
@@ -67,12 +90,9 @@ function findRunEnds(commits: Map<string, BranchCommit>): Map<string, string> {
 async function listRepeatEditMerges(
   runGit: GitBranchCleanupExec,
   targetOid: string,
-  branchOid: string
-): Promise<string[][] | null> {
-  const commits = await readBranchCommits(runGit, targetOid, branchOid)
-  if (!commits.size || commits.size > MAX_BRANCH_COMMITS) {
-    return null
-  }
+  branchOid: string,
+  commits: Map<string, BranchCommit>
+): Promise<string[][]> {
   const runEnds = findRunEnds(commits)
   const changedFiles = new Set<string>()
   const merged = new Set<string>()
@@ -130,16 +150,25 @@ export async function repeatEditsLanded(
   targetOid: string,
   branchOid: string,
   capabilities: GitCapabilityCache,
-  mergeCount: number
+  mergeCount: number,
+  history?: BranchHistory
 ): Promise<boolean> {
   // --diff-merges=remerge also replays each branch-only merge.
   const budget = MAX_REPEAT_MERGES - mergeCount
   if (budget < 0) {
     return false
   }
+  const commits =
+    history && mergeCount === 0
+      ? history.commits
+      : // Replaying clean merges would count edits imported from the target as branch edits.
+        await readBranchCommits(runGit, targetOid, branchOid, 'remerge')
+  if (!commits) {
+    return false
+  }
   try {
-    const edits = await listRepeatEditMerges(runGit, targetOid, branchOid)
-    if (!edits || edits.length > budget) {
+    const edits = await listRepeatEditMerges(runGit, targetOid, branchOid, commits)
+    if (edits.length > budget) {
       return false
     }
     if (!edits.length) {
@@ -151,13 +180,17 @@ export async function repeatEditsLanded(
     const merges = [`${targetOid} -- ${targetOid} ${targetOid}`, ...choices]
     const stdout = await capabilities.runWithFallback<string | null>(
       'merge-tree-stdin-base',
-      async () =>
-        (
-          await runGit(['merge-tree', '--write-tree', '--stdin', '--no-messages'], {
-            stdin: `${merges.join('\n')}\n`,
-            discardWrittenObjects: true
-          })
-        ).stdout,
+      async () => {
+        const args = [
+          ...(await readTextMergeDriverArgs(runGit)),
+          'merge-tree',
+          '--write-tree',
+          '--stdin',
+          '--no-messages'
+        ]
+        const stdin = `${merges.join('\n')}\n`
+        return (await runGit(args, { stdin, discardWrittenObjects: true })).stdout
+      },
       () => Promise.resolve(null),
       (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
     )

@@ -11,7 +11,7 @@ import {
 import {
   diffCommentSendKey,
   holdNotesForSend
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   enqueueDiffCommentPersist,

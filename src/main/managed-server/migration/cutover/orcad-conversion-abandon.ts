@@ -1,14 +1,14 @@
 /** Registered destinations must abort/prove empty, then unregister before fence release so later starts cannot reclaim the host. Never-registered destinations held nothing. */
-import { removeManagedOrcadEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { removeManagedOrcadEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-managed-orcad-store'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { closeOrcadManagedTunnel } from '../../lifecycle/orcad-managed-tunnel'
 import {
   abortOrcadMigrationCutover,
   type OrcadMigrationAbortResult,
-  type OrcadMigrationCutoverContext,
-  type OrcadMigrationDestinationCatalog
+  type OrcadMigrationCutoverContext
 } from './orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../catalog/orcad-migration-destination-catalog'
 import { findOrcadMigrationSourceCutoverForTarget } from '../../../persistence/migrating-orcad-catalog/cutover-journals/orcad-migration-cutover-journal'
 import {
   releaseOrcadMigrationFence,

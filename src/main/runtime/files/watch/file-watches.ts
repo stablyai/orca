@@ -21,7 +21,7 @@ import { isPathOutsideAllowedDirectoriesError } from '../../../../shared/file-ac
 import type { DirEntry } from '../../../../shared/file-listing/directory-entry'
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import { sortDirEntries } from '../../../../shared/file-listing/file-name-sort'
-import { resolveAuthorizedPath } from '../../../ipc/filesystem/access/filesystem-auth'
+import { resolveAuthorizedPath } from '../../../filesystem/access/filesystem-auth'
 import { resolveRuntimeAuthorizedPath } from '../chat-scratch-file-root'
 import { WindowsRuntimeWatchPool } from './windows-runtime-watch-pool'
 import { beginWatcherInstall } from '../../../workspaces/removal/watcher-removal-gate'
@@ -29,7 +29,7 @@ import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
-import { createRootPathRewriter } from '../../../ipc/filesystem/watcher-process/root-paths/watcher-event-root-path-rewrite'
+import { createRootPathRewriter } from '../../../filesystem/watcher-process/watcher-event-root-path-rewrite'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
 
 type RuntimeFileWatchHost = Pick<

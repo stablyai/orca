@@ -8,9 +8,9 @@ import {
   BOTS_CREATE_OFFER_DESTINATION_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_LAUNCH_RUNTIME_CAPABILITY
 } from '../../shared/bot-runtime-capabilities'
-import type { BotLaunch } from '../../shared/bots/bot-launch'
+import type { BotLaunch } from '../../shared/bots/chats/bot-launch'
 import { applyBotAgentSetupEdit } from './bot-agent-setup-edit'
-import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/bot-templates'
+import { BOT_TEMPLATES, botTemplate } from '../../shared/bots/create/bot-templates'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   getOptionalStringFlag,

@@ -17,7 +17,8 @@ import type {
   AvailableCommand,
   InitializeResponse,
   SessionConfigOption,
-  SessionModelState
+  SessionModelState,
+  SessionModeState
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
@@ -29,6 +30,7 @@ export class AcpStructuredOptions {
   /** As the agent last reported them; replace through `adoptConfigOptions`. */
   configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
+  modes: SessionModeState | null = null
   hasSteerCommand = false
   steerReceipt?: string
   private commands: AgentSessionSlashCommand[] | undefined
@@ -88,11 +90,13 @@ export class AcpStructuredOptions {
     response: {
       configOptions?: SessionConfigOption[] | null
       models?: SessionModelState | null
+      modes?: SessionModeState | null
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
+    this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
     this.resolvesConfig = origin === 'new'
     this.needsModelPin = this.dialect.pinInitialModel === true
     this.appliedInput.clear()
@@ -186,6 +190,9 @@ export class AcpStructuredOptions {
   }
 
   adoptCurrentMode(modeId: string): void {
+    if (this.modes) {
+      this.modes = { ...this.modes, currentModeId: modeId }
+    }
     this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
   }
 
@@ -276,14 +283,8 @@ export class AcpStructuredOptions {
   write = (key: string, value: string): menu.AcpOptionWrite | null =>
     menu.resolveAcpOptionWrite(this.dialect, this.configOptions, this.models, key, value)
 
-  /** Unrunnable Plan is refused, unrunnable Build skipped; only Orca's confirmed write proves the mode. */
-  needsInteractionMode(value: string): boolean {
-    const write = this.write('interactionMode', value)
-    return write?.method === 'config'
-      ? this.appliedInput.get('interactionMode') !== value ||
-          this.select('mode')?.currentValue !== write.value
-      : value === 'plan'
-  }
+  groupedSelection = (model: string, effort?: string) =>
+    menu.acpGroupedSelection(this.dialect, this.configOptions, this.models, model, effort)
 
   /** Native choices never establish an unobserved model's capability or configured default. */
   read = () =>

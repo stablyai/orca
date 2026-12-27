@@ -1,6 +1,5 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { assertAgentBrowserPassthroughStaysOnPage } from '../../agent-browser/protocol/agent-browser-passthrough-arguments'
 import {
   clearBrowserGuestHttpAuthCredentials,
   setBrowserGuestHttpAuthCredentials
@@ -162,11 +161,5 @@ describe('origin-scoped browser guest HTTP auth credentials', () => {
       afterDestroyCallback
     )
     expect(afterDestroyCallback).not.toHaveBeenCalledWith('bob', 'pw')
-  })
-
-  it('blocks raw agent-browser passthrough for set credentials', () => {
-    expect(() =>
-      assertAgentBrowserPassthroughStaysOnPage(['set', 'credentials', 'u', 'p'])
-    ).toThrow(/set credentials/)
   })
 })

@@ -4,7 +4,7 @@ import {
   lookupGitLabWorkItemByPathForSource
 } from '@/lib/work-items/gitlab/gitlab-work-item-source-lookup'
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
-import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
+import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 

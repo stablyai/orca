@@ -6,7 +6,7 @@ import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { parkedMayStart, withNewBuildRetrySpent } from './wsl-move-orchestrator-park'
 import {
   failedAttempt,
@@ -17,7 +17,7 @@ import {
 } from './wsl-move-orchestrator-failures'
 import { withWslMoveOwnMoveNotice } from './wsl-move-orchestrator-notice'
 import { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
 
 export { withWslMoveOrchestratorState } from './wsl-move-orchestrator-record-state'
 export {
@@ -133,7 +133,7 @@ export const applyWslMoveOutcome: typeof outcomeRecord = (record, outcome, conte
 
 function outcomeRecord(
   record: WslMoveOrchestratorRecord,
-  outcome: WslMoveOutcome,
+  outcome: Exclude<WslMoveOutcome, { next: 'distro-replaced' }>,
   context: {
     now: number
     appVersion: string
@@ -171,7 +171,7 @@ function outcomeRecord(
       )
     }
     case 'transient':
-      return failedAttempt(record, outcome.reason, now, appVersion, context.paused === true)
+      return failedAttempt(record, outcome, now, appVersion, context.paused === true)
     case 'parked':
       return outcome.reason === 'not-now'
         ? withWslMoveOrchestratorState(

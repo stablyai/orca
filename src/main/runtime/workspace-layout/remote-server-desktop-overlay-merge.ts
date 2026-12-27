@@ -31,7 +31,11 @@ function mergeDirtyEditorFiles(
         // The overlay's draft replaces the tab's own, which is an older save of it.
         const tab = omitStoredFields(bucket[idx]!, ['dirtyDraftContent', 'lastKnownDiskSignature'])
         bucket[idx] = withUnsavedTexts(
-          { ...tab, runtimeEnvironmentId: environmentId },
+          {
+            ...tab,
+            runtimeEnvironmentId: environmentId,
+            ...(file.fromProjectMove ? { fromProjectMove: true } : {})
+          },
           unsavedDraftFiles([file])
         )
       } else {
