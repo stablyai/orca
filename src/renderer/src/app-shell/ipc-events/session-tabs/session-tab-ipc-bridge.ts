@@ -120,8 +120,7 @@ export function registerSessionTabIpcBridge(unsubs: (() => void)[]): void {
         const unsentNotes = browserTarget
           ? hasUnsentBrowserNotes(currentStore, browserTarget.workspaceId)
           : false
-        // Whoever asked may be away from this window: its pinned-tab confirmation could wait
-        // unseen until the request expires. Answer at once so the requester can explain the pin.
+        // Whoever asked may be away from this window, so its pin dialog could wait unseen.
         if (!unsentNotes && isPinned && shouldConfirmPinnedTabClose(currentStore)) {
           respond(SESSION_TAB_CLOSE_PINNED_ERROR)
           return
