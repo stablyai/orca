@@ -1,9 +1,6 @@
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { mailTakerKey, sessionMailTaker } from '../../orchestration/db/messages/mail-taker'
-import {
-  liveLineageSession,
-  type QuestionPartyReads
-} from '../../orchestration/mailbox/questions/question-party-facts'
+import { liveLineageSession } from '../../orchestration/mailbox/questions/question-party-facts'
 import type { QuestionReconciler } from '../../orchestration/mailbox/questions/question-reconciler'
 import { QuestionTakerHolds } from '../../orchestration/mailbox/questions/question-taker-holds'
 import {
@@ -49,7 +46,7 @@ export class AgentQuestionChecks {
     this.stop = installed.stop
   }
 
-  private partyReads(): Omit<QuestionPartyReads, 'chatRunning'> {
+  private partyReads(): QuestionReconcilerInstall['reads'] {
     const { mail, input, agents, host } = this.deps
     const chatMail = mail().orchestrationStructuredMailboxPointerDelivery
     return {

@@ -166,17 +166,17 @@ export class QuestionReconciler {
   private noteTerminalTake(taker: string, ids: readonly string[], inTurn: boolean): void {
     this.changed(`party:${taker}`)
     const terminal = this.deps.reads.terminal(taker.slice('terminal:'.length))
-    if (!terminal?.takesInput || terminal.asking) {
+    if (!terminal?.takesInput) {
       return
     }
-    const { ptyId, paneKeys, working } = terminal
+    const { ptyId, paneKeys, working, asking } = terminal
     if (working) {
       this.terminalTakers.set(taker, { ptyId, paneKeys, awaitingTurn: new Set() })
       return
     }
     const prior = this.terminalTakers.get(taker)
     const awaitingTurn = prior?.ptyId === ptyId ? prior.awaitingTurn : new Set<string>()
-    if (inTurn) {
+    if (inTurn && !asking) {
       // The read or submit that wakes this terminal can precede its working hook.
       ids.forEach((id) => awaitingTurn.add(id))
     }
@@ -356,6 +356,16 @@ export class QuestionReconciler {
       return
     }
     this.awaiting.add(taker)
+    if (taker.startsWith('terminal:') && !this.terminalTakers.has(taker)) {
+      const terminal = this.deps.reads.terminal(taker.slice('terminal:'.length))
+      if (terminal) {
+        this.terminalTakers.set(taker, {
+          ptyId: terminal.ptyId,
+          paneKeys: terminal.paneKeys,
+          awaitingTurn: new Set()
+        })
+      }
+    }
     for (const party of parties) {
       if (party !== taker) {
         this.add(this.linked, party, taker)

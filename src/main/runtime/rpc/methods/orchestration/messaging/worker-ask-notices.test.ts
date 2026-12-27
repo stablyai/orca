@@ -1,6 +1,9 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { createRootDispatch } from '../../../../orchestration/db/root-dispatch-test-fixture'
-import { retireCoordinatorChatRuns } from '../../../../orchestration/db/runs/retired-coordinator-runs'
+import {
+  retireCoordinatorChatRuns,
+  retireCoordinatorPaneRuns
+} from '../../../../orchestration/db/runs/retired-coordinator-runs'
 import { handOverCoordinatorChatRuns } from '../../../../orchestration/db/runs/run-coordinator-handover'
 import { startRestingQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler.test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
@@ -26,10 +29,11 @@ function setupCoordinator() {
     coordinatorOrcaSessionId: coordinator.orcaSessionId
   })
   let running = true
+  let awaitingPerson = false
   const { reconciler, stop } = startRestingQuestionReconciler(
     db,
     async (taker) => workerAskNotices(runtime, taker),
-    { chatRunning: async () => running }
+    { chatRunning: async () => running, chatAwaitsPerson: async () => awaitingPerson }
   )
   onTestFinished(() => {
     stop()
@@ -47,12 +51,14 @@ function setupCoordinator() {
     )
   async function take(id: string) {
     running = true
+    awaitingPerson = false
     db.inbox.markAsRead([id], { kind: 'session', sessionId: DOCS_CHAT })
     await Promise.resolve()
     await reconciler.settled()
   }
-  async function endTurn() {
+  async function endTurn(asking = false) {
     running = false
+    awaitingPerson = asking
     reconciler.chatObserved(DOCS_CHAT, false)
     await reconciler.settled()
   }
@@ -66,7 +72,7 @@ function setup() {
   const worker = caller(WORKER)
   const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
   const dispatch = createRootDispatch(db, task.id, worker.address)
-  async function ask(hold: Hold, wait = true) {
+  async function ask(hold: Hold, wait = true, asking = false) {
     const answer = harness.call(
       'orchestration.ask',
       { from: worker.address, question: 'Ship?', wait, timeoutMs: 1000 },
@@ -78,10 +84,10 @@ function setup() {
       const type = hold === 'question' ? 'question' : 'handoff'
       await send(dispatch.id, type, hold === 'unthreaded' ? undefined : id)
     }
-    await endTurn()
+    await endTurn(asking)
     return { id, answer }
   }
-  return { db, run, reconciler, ask, reply }
+  return { db, run, reconciler, ask, reply, endTurn }
 }
 
 it('keeps ask --wait open for a threaded hold until the reply, but not for the next ask', async () => {
@@ -139,4 +145,92 @@ it.each([
   await Promise.resolve()
   await reconciler.settled()
   await expect(held.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
+})
+
+it('holds a worker ask while a chat coordinator awaits a person, and releases it when the prompt ends or the Run retires', async () => {
+  const { db, reconciler, ask, endTurn } = setup()
+  const first = await ask('none', true, true)
+  expect(db.questions.getQuestion(first.id)?.told).toBeNull()
+
+  await endTurn(false)
+  await expect(first.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
+
+  const second = await ask('none', true, true)
+  expect(db.questions.getQuestion(second.id)?.told).toBeNull()
+  retireCoordinatorChatRuns(db, DOCS_CHAT)
+  await Promise.resolve()
+  await reconciler.settled()
+  await expect(second.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
+})
+
+it('holds a worker ask while a terminal coordinator awaits a person, and releases it when asking clears, the PTY disconnects, or the Run retires', async () => {
+  const harness = createOrchestrationRpcHarness()
+  const { db, runtime } = harness.setup(false)
+  const paneKey = 'tab-coord:leaf-coord'
+  const handle = 'term_coord'
+  const ptyId = 'pty_coord'
+  const run = db.runs.createRun({
+    objective: 'Review',
+    coordinatorHandle: handle,
+    coordinatorPaneKey: paneKey,
+    coordinatorOrcaSessionId: null
+  })
+  let state: {
+    ptyId: string
+    paneKeys: readonly string[]
+    asking: boolean
+    takesInput: boolean
+    working: boolean
+  } | null = { ptyId, paneKeys: [paneKey], asking: false, takesInput: true, working: true }
+  const { reconciler, stop } = startRestingQuestionReconciler(
+    db,
+    async (taker) => workerAskNotices(runtime, taker),
+    { terminal: (h) => (h === handle ? state : null) }
+  )
+  onTestFinished(() => {
+    stop()
+    harness.cleanup()
+  })
+
+  const worker = caller(WORKER)
+  const task = db.tasks.createTask({ spec: 'Ship', runId: run.id })
+  createRootDispatch(db, task.id, worker.address)
+
+  async function askAndPauseOnPrompt() {
+    state = { ptyId, paneKeys: [paneKey], asking: false, takesInput: true, working: true }
+    const answer = harness.call(
+      'orchestration.ask',
+      { from: worker.address, question: 'Proceed?', wait: true, timeoutMs: 1000 },
+      { runtime, orchestrationCaller: worker }
+    )
+    const id = db.runDeliveries.getUnreadRunMailbox(run.id)[0]!.id
+    db.inbox.markAsRead([id], { kind: 'terminal', handle })
+    await Promise.resolve()
+    await reconciler.settled()
+    state = { ptyId, paneKeys: [paneKey], asking: true, takesInput: true, working: false }
+    reconciler.terminalChanged(`terminal:${handle}`, false)
+    await reconciler.settled()
+    return { id, answer }
+  }
+
+  const first = await askAndPauseOnPrompt()
+  expect(db.questions.getQuestion(first.id)?.told).toBeNull()
+  state = { ptyId, paneKeys: [paneKey], asking: false, takesInput: true, working: false }
+  reconciler.terminalChanged(`terminal:${handle}`, false)
+  await reconciler.settled()
+  await expect(first.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
+
+  const second = await askAndPauseOnPrompt()
+  expect(db.questions.getQuestion(second.id)?.told).toBeNull()
+  state = null
+  reconciler.ptyChanged(ptyId)
+  await reconciler.settled()
+  await expect(second.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
+
+  const third = await askAndPauseOnPrompt()
+  expect(db.questions.getQuestion(third.id)?.told).toBeNull()
+  retireCoordinatorPaneRuns(db, paneKey)
+  await Promise.resolve()
+  await reconciler.settled()
+  await expect(third.answer).resolves.toMatchObject({ told: 'unanswered', timedOut: false })
 })

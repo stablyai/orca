@@ -17,6 +17,8 @@ export type QuestionPartyReads = {
   liveSession(root: string): string
   /** Its lead turn runs now; null when the chat isn't loaded here. */
   chatRunning(sessionId: string): Promise<boolean | null>
+  /** Its chat would run on, but a person is being asked (prompt / async question). */
+  chatAwaitsPerson?(sessionId: string): Promise<boolean>
   /** The chat a structured delivery pass would send this mailbox's mail to now, if it can take it. */
   chatReceiving(mailbox: string): string | null
   chatHandingOver(mailbox: string): boolean
@@ -51,13 +53,15 @@ export async function readQuestionPartyFacts(
   parties: Iterable<string>
 ): Promise<QuestionPartyFacts> {
   const running = new Map<string, boolean>()
+  const awaitingMailboxes = new Map<string, ReadonlySet<string>>()
   const mailboxes = new Map<string, readonly string[]>()
   const ptys = new Map<string, string>()
   for (const party of new Set(parties)) {
     if (party.startsWith('session:')) {
       const root = party.slice('session:'.length)
       const live = reads.liveSession(root)
-      running.set(party, (await reads.chatRunning(live)) === true)
+      const isRunning = (await reads.chatRunning(live)) === true
+      running.set(party, isRunning)
       const ids = [...new Set([root, live])]
       // Mail can name a structured worker by its own handle, which reaches the same chat.
       const worker = resolveStructuredWorkerIdentityForRoot(root, db)
@@ -72,11 +76,15 @@ export async function readQuestionPartyFacts(
               .map((run) => `run:${run.id}`)
           : []
       )
+      const dispatches = openDispatchMailboxes(db, 'assignee_orca_session_id', ids)
+      if (!isRunning && reads.chatAwaitsPerson && (await reads.chatAwaitsPerson(live)) === true) {
+        awaitingMailboxes.set(party, new Set([...runs, ...dispatches]))
+      }
       const all = new Set([
         ...(worker ? [worker.handle] : []),
         ...ids.map((id) => `${ORCA_SESSION_ADDRESS_PREFIX}${id}`),
         ...runs,
-        ...openDispatchMailboxes(db, 'assignee_orca_session_id', ids)
+        ...dispatches
       ])
       mailboxes.set(
         party,
@@ -86,20 +94,23 @@ export async function readQuestionPartyFacts(
       const handle = party.slice('terminal:'.length)
       const terminal = reads.terminal(handle)
       running.set(party, terminal?.working === true)
-      if (terminal && !terminal.asking && terminal.takesInput) {
-        ptys.set(party, terminal.ptyId)
-        mailboxes.set(party, [
-          handle,
-          ...terminal.paneKeys.flatMap((paneKey) =>
-            db.runs.runsBoundToPane(paneKey).map((run) => `run:${run.id}`)
-          ),
-          ...openDispatchMailboxes(db, 'assignee_handle', [handle])
-        ])
+      if (terminal && terminal.takesInput) {
+        const runs = terminal.paneKeys.flatMap((paneKey) =>
+          db.runs.runsBoundToPane(paneKey).map((run) => `run:${run.id}`)
+        )
+        const dispatches = openDispatchMailboxes(db, 'assignee_handle', [handle])
+        if (terminal.asking) {
+          awaitingMailboxes.set(party, new Set([...runs, ...dispatches]))
+        } else {
+          ptys.set(party, terminal.ptyId)
+          mailboxes.set(party, [handle, ...runs, ...dispatches])
+        }
       }
     }
   }
   return {
     running: (party) => running.get(party) ?? false,
+    awaitsPerson: (party, mailbox) => awaitingMailboxes.get(party)?.has(mailbox) === true,
     mailboxes: (party) => mailboxes.get(party) ?? [],
     handingOver: (party, mailbox) => {
       const ptyId = ptys.get(party)

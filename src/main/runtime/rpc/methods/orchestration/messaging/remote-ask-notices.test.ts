@@ -64,9 +64,11 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     }
   }
 
-  function start() {
-    const questions = startRestingQuestionReconciler(db, async (taker) =>
-      remoteAskNotices(runtime, taker)
+  function start(reads?: Parameters<typeof startRestingQuestionReconciler>[2]) {
+    const questions = startRestingQuestionReconciler(
+      db,
+      async (taker) => remoteAskNotices(runtime, taker),
+      reads
     )
     onTestFinished(questions.stop)
     return questions.reconciler
@@ -94,6 +96,25 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     await decided(reconciler)
 
     expect(call.send).toHaveBeenCalledTimes(2)
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'unanswered', awaiting: null })
+  })
+
+  it('holds the notice while the coordinator awaits a person, and sends it once the prompt clears', async () => {
+    call.send.mockResolvedValue({})
+    let awaitingPerson = true
+    const reconciler = start({ chatAwaitsPerson: async () => awaitingPerson })
+    const id = askedFromBox()
+    db.inbox.markAsRead([id], { kind: 'session', sessionId: COORDINATOR })
+    await decided(reconciler)
+
+    expect(call.send).not.toHaveBeenCalled()
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: null, awaiting: 1 })
+
+    awaitingPerson = false
+    reconciler.chatObserved(COORDINATOR, false)
+    await decided(reconciler)
+
+    expect(call.send).toHaveBeenCalledTimes(1)
     expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'unanswered', awaiting: null })
   })
 })

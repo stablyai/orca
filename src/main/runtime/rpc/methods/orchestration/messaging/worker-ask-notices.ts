@@ -56,12 +56,12 @@ export function workerAskNotices(
 ): QuestionNoticeWriter {
   const db = runtime.getOrchestrationDb()
   const dropped = taker.startsWith('dropped:') ? taker.slice('dropped:'.length) : null
-  return ({ messageId }) => {
+  return ({ messageId, awaitsPerson }) => {
     const question = db.questions.getQuestionRaw(messageId)
     if (question?.status !== 'pending' || question.told !== null) {
       return 'told'
     }
-    if (dropped === null && db.db.prepare(COORDINATOR_HOLDS).get(messageId)) {
+    if (dropped === null && (awaitsPerson || db.db.prepare(COORDINATOR_HOLDS).get(messageId))) {
       return 'held'
     }
     db.db

@@ -16,6 +16,8 @@ import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinato
 export type QuestionPartyFacts = {
   /** Its lead turn runs, or owes a queued send, with no person asked. Unreadable → false. */
   running(party: string): boolean
+  /** The party waits on a person (interactive prompt / approval) and still owns `mailbox`. */
+  awaitsPerson?(party: string, mailbox: string): boolean
   /** The mailboxes a delivery pass would hand this party mail from now; none when it can't attach. */
   mailboxes(party: string): readonly string[]
   /** A delivery pass is handing this mailbox's mail to the party right now (in memory, ended in a
@@ -28,7 +30,12 @@ export type QuestionPartyFacts = {
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
-export type QuestionNotice = { messageId: string; taker: string; kind: QuestionKind }
+export type QuestionNotice = {
+  messageId: string
+  taker: string
+  kind: QuestionKind
+  awaitsPerson?: boolean
+}
 
 /** The question tables, worker asks first: telling one can wake a worker started for another. */
 const QUESTION_TABLE: Record<QuestionKind, string> = {
@@ -324,7 +331,13 @@ export function reconcileQuestions(
       if (!still) {
         return null
       }
-      const decided: QuestionNotice = { messageId, taker, kind }
+      const askedTo = kind === 'bot' ? undefined : db.inbox.getMessageById(messageId)?.to_handle
+      const decided: QuestionNotice = {
+        messageId,
+        taker,
+        kind,
+        ...(askedTo && facts.awaitsPerson?.(taker, askedTo) ? { awaitsPerson: true } : {})
+      }
       if (write(decided) !== 'told') {
         return null
       }

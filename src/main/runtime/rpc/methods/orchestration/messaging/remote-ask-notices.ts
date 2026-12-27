@@ -53,7 +53,7 @@ export function remoteAskNotices(
 ): QuestionNoticeWriter {
   const db = runtime.getOrchestrationDb()
   const dropped = taker.startsWith('dropped:') ? taker.slice('dropped:'.length) : null
-  return ({ messageId }) => {
+  return ({ messageId, awaitsPerson }) => {
     const question = getRemoteOwnedQuestion(db, messageId)
     if (!question) {
       return 'told'
@@ -63,6 +63,9 @@ export function remoteAskNotices(
       // The computer no longer runs this Run's workers: no notice can reach the worker.
       endRemoteAsk(db, messageId, 'dropped')
       return 'told'
+    }
+    if (dropped === null && awaitsPerson) {
+      return 'held'
     }
     if (sending.has(messageId)) {
       return 'sending'
