@@ -90,6 +90,9 @@ export default function BrowserAddressBar({
   const pageAddress = useAppStoreKey('browserPagesByWorkspace', (browserPagesByWorkspace) =>
     toDisplayUrl(findPage(browserPagesByWorkspace, pageId)?.url ?? '')
   )
+  const committedAddress = committedValue ?? pageAddress
+  /** The page's address as the bar took focus with it; null when it held an edit. */
+  const addressAtFocusRef = useRef<string | null>(null)
   const closingRef = useRef(false)
   const addressBarClickSelect = useBrowserAddressBarClickSelect()
   const openedAtRef = useRef(0)
@@ -171,7 +174,7 @@ export default function BrowserAddressBar({
     pageId,
     inputRef,
     value,
-    committedValue: committedValue ?? pageAddress,
+    committedValue: committedAddress,
     open: open && !suppressSuggestionsForQuery?.(autocompleteQuery),
     previewing:
       prePreviewValueRef.current !== null && !(inlineText !== null && value === inlineText),
@@ -195,8 +198,23 @@ export default function BrowserAddressBar({
   const selectedRow = suggestions.find((suggestion) => suggestion.url === selectedValue)
   const switchFocused = switchToTab.focusedUrl === selectedValue
 
+  // The panes skip the page's address updates while the bar has focus. An untouched bar catches up afterwards.
+  useEffect(() => {
+    if (focused || open) {
+      return
+    }
+    const addressAtFocus = addressAtFocusRef.current
+    addressAtFocusRef.current = null
+    if (value === addressAtFocus && value !== committedAddress) {
+      onChange(committedAddress)
+    }
+  }, [committedAddress, focused, onChange, open, value])
+
   const handleFocus = useCallback(() => {
     setFocused(true)
+    if (value !== addressAtFocusRef.current) {
+      addressAtFocusRef.current = value === committedAddress ? value : null
+    }
     if (closingRef.current) {
       return
     }
@@ -207,7 +225,7 @@ export default function BrowserAddressBar({
     if (value !== '') {
       setOpen(true)
     }
-  }, [inputRef, value])
+  }, [committedAddress, inputRef, value])
 
   const handleBlur = useCallback(() => {
     setFocused(false)
@@ -228,6 +246,7 @@ export default function BrowserAddressBar({
   const handleSelect = useCallback(
     (url: string) => {
       closingRef.current = true
+      addressAtFocusRef.current = null
       setOpen(false)
       clearSuggestionPreview()
       noteTyped(null)
