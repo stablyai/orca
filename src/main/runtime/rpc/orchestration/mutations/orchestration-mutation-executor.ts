@@ -197,6 +197,10 @@ export class OrchestrationMutationExecutor {
     }
     if (begun.disposition === 'completed') {
       const receipt = JSON.parse(begun.row.receipt ?? 'null')
+      // A refused ask that reconciled earlier questions must stay a refusal when the reader returns.
+      if (method === 'orchestration.ask' && receipt?.refusal?.code === 'recipient_unreachable') {
+        throw new OrchestrationError(receipt.refusal.code, receipt.refusal.message)
+      }
       if (promptBindingChanged) {
         return replayReceipt(markReplayedPromptIncarnationReplaced(receipt))
       }

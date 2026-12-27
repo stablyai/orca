@@ -1,3 +1,4 @@
+import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { dropReaderlessRunQuestions } from '../../../../orchestration/db/questions/readerless-run-questions'
 import { runHasNoQuestionReader } from '../../../../orchestration/mailbox/routing/structured-session-mail-target'
 import { deletedCoordinatorChat } from './deleted-coordinator-chat'
@@ -182,30 +183,40 @@ export const ORCHESTRATION_ASK_METHODS = [
         }
         // An explicit Run or coordinator target still reaches the Run; otherwise the asker's creator.
         const to = params.to && params.to !== reportTo ? `run:${run.id}` : reportTo
-        const noReader =
+        const reconcile = () => dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
+        if (
           !workingDispatch &&
           to === `run:${run.id}` &&
           runHasNoQuestionReader(db, run, runtime.hasMessageWaiterFor(to, 'question'))
-        const created = noReader
-          ? null
-          : db.questions.createQuestion({
-              runId: run.id,
-              dispatchId: askingDispatch.id,
-              askerHandle: from,
-              question: params.question as string,
-              options,
-              to
-            })
-        // Even a refused ask may be the first to discover that earlier questions lost their reader.
-        const reconciled = dropReaderlessRunQuestions(db, run.id, deletedCoordinatorChat(run))
-        if (!created) {
+        ) {
+          const refusal = {
+            code: 'recipient_unreachable',
+            message: `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`
+          }
+          // A refused ask can still be the first to discover that earlier questions lost their reader.
+          const reconciled = runLifecycleWriteTransaction(db.db, 'refuse_unreachable_ask', () => {
+            if (!reconcile()) {
+              return false
+            }
+            recordMutationReceipt?.({ accepted: false, refusal })
+            return true
+          })
           throw new OrchestrationError(
-            'recipient_unreachable',
-            `No coordinator can read your question in Run ${run.id}. No question was sent. If another agent sent you more work, ask it with orca orchestration reply --id <message_id> --body '<question>' using that message's ID.`,
+            refusal.code,
+            refusal.message,
             reconciled ? undefined : { effectsApplied: false }
           )
         }
+        const created = db.questions.createQuestion({
+          runId: run.id,
+          dispatchId: askingDispatch.id,
+          askerHandle: from,
+          question: params.question as string,
+          options,
+          to
+        })
         question = created.question
+        reconcile()
         runtime.notifyMessageArrived(to, created.message.type)
       }
 
