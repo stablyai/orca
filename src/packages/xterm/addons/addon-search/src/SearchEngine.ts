@@ -194,7 +194,8 @@ export class SearchEngine {
     const prevSelectedPos = this._terminal.getSelectionPosition();
     this._terminal.clearSelection();
 
-    let startRow = this._terminal.buffer.active.baseY + this._terminal.rows - 1;
+    const lastRow = this._terminal.buffer.active.baseY + this._terminal.rows - 1;
+    let startRow = lastRow;
     const startCol = this._terminal.cols;
     const isReverseSearch = true;
 
@@ -232,9 +233,13 @@ export class SearchEngine {
         }
       }
     }
-    // If we hit the top and didn't search from the very bottom wrap back down
-    if (!result && startRow !== (this._terminal.buffer.active.baseY + this._terminal.rows - 1)) {
-      for (let y = (this._terminal.buffer.active.baseY + this._terminal.rows - 1); y >= startRow; y--) {
+    if (!result && prevSelectedPos) {
+      // Orca: wrap through the selection's whole line. Reverse search reads it only at its first row.
+      while (startRow > 0 && this._terminal.buffer.active.getLine(startRow)?.isWrapped) {
+        startRow--;
+      }
+      searchPosition.startCol = startCol;
+      for (let y = lastRow; y >= startRow; y--) {
         searchPosition.startRow = y;
         result = this._findInLine(term, searchPosition, searchOptions, isReverseSearch);
         if (result) {
