@@ -8,7 +8,6 @@ import type {
   SkillDiscoverySource
 } from '../../../../shared/skills/discovery/skills'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { skillSourceOwner } from '#shared/skills/discovery/skill-source-owner'
 import { agentReadsSkill } from './agent-skill-coverage'
 import { ORCHESTRATION_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
@@ -57,9 +56,7 @@ export function codexHomeOrchestrationSkill(
 ): 'ready' | 'missing' | 'unknown' {
   const homes = sources.filter(
     (source) =>
-      skillSourceOwner(source) === 'codex' &&
-      source.sourceKind === 'home' &&
-      source.readers !== 'borrowers'
+      source.owner === 'codex' && source.sourceKind === 'home' && source.readers !== 'borrowers'
   )
   const readable = homes.filter((source) => source.exists && !source.skippedReason)
   if (agentHasOrchestrationSkill('codex', skills, readable)) {
