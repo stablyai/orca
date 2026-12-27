@@ -23672,6 +23672,7 @@
         "copied": "Copié",
         "copy": "Copier le message"
       },
+      "scrollMessageToTop": "Revenir au début du message",
       "loadingEarlier": "Chargement…",
       "loadEarlier": "Charger les messages précédents",
       "loadEarlierFailed": "Impossible de charger les messages précédents.",
@@ -23887,7 +23888,7 @@
         "changedInChat": "Modifié dans ce chat · {{when}}",
         "changedAt": "Modifié · {{when}}",
         "automaticSwitchMoved": "Basculé sur {{account}}",
-        "automaticSwitchOnwardMoved": "{{from}} n’est pas connecté. Basculé sur {{to}}",
+        "automaticSwitchOnwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}",
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
         "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
         "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}."
@@ -25007,10 +25008,10 @@
         "signedInNextAccount": "Connecté. Votre prochain message utilisera le compte « {{nextAccount}} ».",
         "notSent": "Non envoyé : {{agent}} n’est pas connecté.",
         "notSignedIn": "{{agent}} n’est pas connecté.",
-        "notSignedInOnAccount": "{{agent}} n’est pas connecté au compte « {{account}} ».",
-        "notSignedInNextAccount": "{{agent}} n’est pas connecté au compte « {{account}} ». Votre prochain message utilisera le compte « {{nextAccount}} ».",
+        "notSignedInOnAccount": "{{account}} est déconnecté.",
+        "notSignedInNextAccount": "{{account}} est déconnecté. Votre prochain message utilisera le compte « {{nextAccount}} ».",
         "notSignedInOnHost": "{{agent}} n’est pas connecté sur {{host}}.",
-        "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui n’est pas connecté.",
+        "switchedAccountNotSignedIn": "Orca a basculé cette conversation sur le compte « {{account}} », qui est déconnecté.",
         "opensAntigravitySettings": "Ouvre Paramètres → Comptes → Antigravity",
         "signIn": "Se connecter",
         "signsInClaudeAccount": "Connecte ce compte Claude",
@@ -25327,7 +25328,9 @@
         "replyingToYouName": "Réponse à <name>votre message</name>"
       },
       "notes": {
-        "add": "Ajouter",
+        "saveNote": "Enregistrer la note",
+        "keep": "Conserver",
+        "discardAll": "Supprimer vos notes ?",
         "addNote": "Ajouter la note",
         "annotate": "Annoter",
         "annotateUnavailable": "Impossible de dessiner des notes sur cette image.",
@@ -25336,7 +25339,6 @@
         "captureFailed": "Impossible de capturer cette image. Marquez de nouveau pour réessayer.",
         "clear": "Effacer",
         "close": "Fermer",
-        "closeEditor": "Fermer l’éditeur",
         "copied": "Copiée en PNG",
         "copy": "Copier l’image",
         "discard": "Supprimer",
@@ -28544,6 +28546,22 @@
     }
   },
   "aiVault": {
+    "sessionType": "Type de session",
+    "allSessions": "Toutes les sessions",
+    "mainSessions": "Sessions principales",
+    "subagentSessions": "Sous-agents",
+    "childSessions_one": "{{count}} session enfant",
+    "childSessions_other": "{{count}} sessions enfants",
+    "childSessions_many": "{{count}} sessions enfants",
+    "currentWorkspaceHint": "(actuel)",
+    "taskAssigned": "Tâche assignée",
+    "prompt": "Prompt",
+    "noMainSessions": "Aucune session principale dans cette liste",
+    "noSubagents": "Aucun sous-agent dans cette liste",
+    "showAllSessions": "Afficher toutes les sessions",
+    "includesOrcaWorkers": "Inclut les workers Orca",
+    "orcaWorker": "Worker Orca",
+    "codexSubagent": "Sous-agent",
     "messageCount_many": "{{count}} messages",
     "messageCount_one": "{{count}} message",
     "messageCount_other": "{{count}} messages",
@@ -29039,8 +29057,8 @@
       "notSignedIn": "{{agent}} n’a plus de quota. Vos autres comptes doivent être reconnectés avant qu’Orca puisse basculer.",
       "couldNotCheck": "Impossible de vérifier les autres comptes {{agent}} ; ce chat reste donc sur celui-ci.",
       "historyCannotMove": "{{agent}} n’a plus de quota, mais ce chat ne peut pas continuer sur un autre compte. Démarrez un nouveau chat pour en utiliser un.",
-      "onwardMoved": "Vous n’êtes pas connecté à {{from}}. Basculé sur {{to}}.",
-      "onwardStopped": "Vous n’êtes pas connecté à {{from}} et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer.",
+      "onwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}.",
+      "onwardStopped": "{{from}} est déconnecté et aucun autre compte {{agent}} n’est prêt. Connectez-vous à {{from}} pour continuer.",
       "staysOnProfile": "Ce chat reste sur {{from}}. Les nouveaux chats utilisent {{to}}."
     },
     "automaticSwitch": {
@@ -32341,6 +32359,15 @@
       "handOver": "Transmettre",
       "menu": "Transmettre à un bot…"
     },
+    "sendTask": {
+      "menu": "Envoyer à un bot…",
+      "title": "Envoyer à un bot dans un nouveau chat",
+      "note": "Que doit-il faire ?",
+      "send": "Envoyer",
+      "moreWorkspaceActions": "Plus d’actions pour l’espace de travail",
+      "notSent": "Impossible d’envoyer cela à {{bot}}. Réessayez.",
+      "unavailable": "{{bot}} ne peut pas s’en charger maintenant. Choisissez un autre bot."
+    },
     "palette": {
       "description": "Rechercher bots, chats, terminaux, espaces de travail, tâches, paramètres et actions",
       "scopedPlaceholder": "Rechercher des bots...",
@@ -34268,7 +34295,6 @@
       "whoAnswers": "Qui répond par défaut",
       "peerAsked": "{{from}} a sollicité {{to}}",
       "peerTold": "{{from}} a informé {{to}}",
-      "peerFollowedUp": "{{bot}} a relancé",
       "handoffsPaused": "En pause après {{count}} transferts. Répondez pour continuer.",
       "peerReplyRead": "{{reader}} a lu la réponse de {{peer}}",
       "deleteTitle": "Supprimer {{name}} ?",

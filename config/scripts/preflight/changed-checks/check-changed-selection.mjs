@@ -60,6 +60,10 @@ const RATCHET_INPUTS = {
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
   'check-host-list-render-ratchet.mjs': ['src/renderer/src/'],
   'check-id-only-store-write-ratchet.mjs': ['src/main/persistence/'],
+  'check-ipc-rpc-twin-ratchet.mjs': [
+    'src/preload/',
+    'src/main/runtime/rpc/callers/declared-rpc-callers.generated.ts'
+  ],
   'check-layout-writer-ratchets.mjs': ['src/main/', 'src/renderer/src/'],
   // Both build the event-loop import graph, so anything that changes graph edges selects them.
   'check-main-blocking-helper-ratchet.mjs': MAIN_BLOCKING_GRAPH_INPUTS,
@@ -76,6 +80,7 @@ const RATCHET_INPUTS = {
     'mobile/src/',
     'mobile/web-entry/'
   ],
+  'check-older-host-reply-ratchet.mjs': ['src/shared/'],
   'check-react-compiler-compat-ratchet.mjs': ['src/renderer/src/'],
   'check-recurring-timer-ratchet.mjs': [
     'src/main/',
@@ -272,7 +277,7 @@ export const VERIFY_CHECKS = [
     name: 'localization extraction',
     args: [
       'config/scripts/localization/source-extraction/verify-localization-extraction.mjs',
-      '--translation-calls-only'
+      '--changed-only'
     ],
     matches: (files, { readVersions }) => {
       const evidence = translationEvidence(readVersions)

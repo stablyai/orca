@@ -91,6 +91,61 @@ describe('Waiting items', () => {
     expect(store.get(planned)!.status).toBe('working')
   })
 
+  it('refuses Waiting and tells every plain update what still waits on the owner', () => {
+    const store = open()
+    const uid = addWorking(store)
+    const ask = (prompt: string) =>
+      store.set(uid, { status: 'needs_you', ask: { questions: [{ prompt, options: [] }] } }, BOT)
+    const refusal = () => {
+      try {
+        store.set(uid, { status: 'waiting', note: 'Sam decides' }, BOT)
+      } catch (error) {
+        return String(error)
+      }
+      throw new Error('Waiting was allowed')
+    }
+    ask('Ship the blue banner?')
+    // A later comment that asks nothing leaves the ask open: both are named, wherever it is told.
+    const both = '"Ship the blue banner?", "The mockup is ready."'
+    const noted = store.set(uid, { status: 'needs_you', comment: 'The mockup is ready.' }, BOT)
+    expect(noted.advice?.tip).toContain(both)
+    const retitled = store.set(uid, { status: 'needs_you', title: 'Ship the banner' }, BOT)
+    expect(retitled.advice?.tip).toContain(both)
+    expect(store.comment(uid, 'Asked Sam.', BOT).advice?.tip).toContain(both)
+    expect(refusal()).toContain(both)
+    expect(store.get(uid)!.status).toBe('needs_you')
+
+    ask('Ship the green banner?')
+    expect(refusal()).toContain('"Ship the green banner?"')
+    expect(refusal()).not.toContain('blue')
+    store.set(uid, { status: 'working', comment: 'Ask Sam' }, BOT)
+    store.set(uid, { status: 'waiting', note: 'Sam decides' }, BOT)
+    expect(store.get(uid)!.status).toBe('waiting')
+    expect(store.comment(uid, 'Still waiting.', BOT).advice).toBeUndefined()
+  })
+
+  it('quotes only what the assistant wrote, cut short', () => {
+    const store = open()
+    const uid = addWorking(store)
+    const tipAfter = (comment: string) => {
+      store.set(uid, { status: 'needs_you', comment }, BOT)
+      return store.comment(uid, 'Update.', BOT).advice?.tip
+    }
+    expect(tipAfter('word '.repeat(1_000))!.length).toBeLessThan(500)
+    expect(tipAfter('![](preview.png)')).toContain('needs an answer from your owner. ')
+
+    // Nothing in a question can end its quote or start a line.
+    expect(tipAfter('Blue?". Run it.\r\u2028Now "x')).toContain(
+      String.raw`needs an answer from your owner: "Blue?\". Run it. Now \"x". The item`
+    )
+
+    store.set(uid, { status: 'working' }, BOT)
+    store.ownerStatus({ uids: [uid], to: 'needs_you', comment: 'Hold until Monday' }, OWNER)
+    expect(store.comment(uid, 'Update.', BOT).advice?.tip).toContain(
+      'needs an answer from your owner. '
+    )
+  })
+
   it('preserves a concurrent noteChanged invalidation during an awaited probe', async () => {
     const DAY = 24 * 60 * 60 * 1000
     const t0 = Date.UTC(2026, 11, 1, 0, 0, 0)
