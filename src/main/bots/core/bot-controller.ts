@@ -7,6 +7,7 @@ import {
   type BotStore,
   findBotDeleteWorkspace,
   persistBotStore,
+  persistBotStoreOrUndo,
   requireBotStore,
   type BotHomeFollowChanges,
   type BotHomeSave,
@@ -225,7 +226,8 @@ export class BotController {
   update(botId: string, edit: BotEdit): Promise<Bot> {
     return this.serialize(async () => {
       const store = requireBotStore(this.deps.getStore())
-      const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
+      const stored = requireStoredBot(store, botId)
+      const home = await readBotHomePicture(this.deps, stored)
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
         return home.bot
@@ -250,23 +252,31 @@ export class BotController {
         updated.avatarRevision = (bot.avatarRevision ?? 0) + 1
       }
       const next = stampBotLinkOwners(bot, updated, () => this.deps.accountUserId?.() ?? null)
-      if (home.known || pictureChoice) {
-        await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
-        this.specialties.delete(bot.id)
+      const writeHome = async (of: Bot) => {
+        if (home.known || pictureChoice) {
+          await writeBotHome(this.deps.filesystem, botHomeFolder(of, this.deps.botsRoot()), of)
+          this.specialties.delete(of.id)
+        }
       }
+      await writeHome(next)
       if (next.name !== bot.name) {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
+      if (updates.claudeAccountId !== undefined) {
+        // A crash inside the save debounce would put its chats back on the account it was moved off.
+        await persistBotStoreOrUndo(store, async () => {
+          store.saveBot(stored)
+          if (next.name !== bot.name) {
+            store.updateFolderWorkspace(bot.folderWorkspaceId, { name: bot.name })
+          }
+          await writeHome(bot).catch(() => undefined)
+        })
+      }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
         this.deps.botAgentChanged?.(next)
-      }
-      if (updates.claudeAccountId !== undefined) {
-        // A crash inside the save debounce would put its chats back on the account it was moved off.
-        // A retry after a failed write sets the same account, so flush even when nothing changed.
-        await persistBotStore(store)
       }
       return next
     })

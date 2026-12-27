@@ -88,9 +88,16 @@ describe('bots.update claudeAccountId', () => {
     } as unknown as RpcContext
     const pinOnDisk = () => readDiskState().bots?.find((bot) => bot.id === 'bot-1')?.claudeAccountId
 
-    const pin = () => updateBot({ botId: 'bot-1', updates: { claudeAccountId: 'work' } }, context)
     vi.spyOn(store, 'flushPendingOrThrowAsync').mockRejectedValueOnce(new Error('disk is full'))
-    await expect(pin()).rejects.toThrow('disk is full')
+    const launch = { model: 'claude-opus-5-6' }
+    await expect(bots.update('bot-1', { claudeAccountId: 'work', launch })).rejects.toThrow(
+      'disk is full'
+    )
+    // Nothing starts on an account whose save failed, and a retry still counts the launch change.
+    expect(store.getBots().find((bot) => bot.id === 'bot-1')).toEqual(RANGER)
+    expect(pinOnDisk()).toBeUndefined()
+
+    const pin = () => updateBot({ botId: 'bot-1', updates: { claudeAccountId: 'work' } }, context)
     await pin()
     expect(pinOnDisk()).toBe('work')
     await updateBot({ botId: 'bot-1', updates: { claudeAccountId: null } }, context)
