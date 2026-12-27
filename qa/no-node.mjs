@@ -99,4 +99,4 @@ const cases = {
     await route(null, null); await working('offline, network back', tag, w, () => offlineMove('offline, network back')) }
 }
 export async function run(...names) { app(); let i = 0; for (const n of names) { const id = `${++i}${Date.now().toString(36).slice(-4)}`; log(`##### ${n}`); try { await cases[n]('nn' + id, 'n' + id) } catch (e) { log(`CASE ${n} THREW ${e.stack}`); await q.shot(`threw-${n}`).catch(() => '') } finally { await route(null, null).catch(() => ''); await q.killApp().catch(() => '') } } process.exit(0) }
-export { AUTO, D, J, NOWHERE, OFF, OFFLINE, again, clear, failed, follow, local, moved, offlineMove, onHost, prepare, promptMove, root, route, shown, states, usable, working }
+export { AUTO, D, J, NOWHERE, OFF, OFFLINE, RELAY, again, clear, failed, follow, local, moved, offlineMove, onHost, prepare, promptMove, root, route, shown, states, usable, working }
