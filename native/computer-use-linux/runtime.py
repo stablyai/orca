@@ -2173,6 +2173,52 @@ def key_name(raw):
     return aliases.get(trimmed.lower(), trimmed)
 
 
+# GDK 3 resolves an unknown name to VoidSymbol rather than 0; both mean "no key".
+GDK_KEY_VOID_SYMBOL = 0xFFFFFF
+
+
+def keysym_is_valid(keysym):
+    return keysym is not None and keysym != 0 and keysym != GDK_KEY_VOID_SYMBOL
+
+
+def gdk_keyval_from_name(name):
+    if Gdk is None or not hasattr(Gdk, "keyval_from_name"):
+        return None
+    try:
+        return int(Gdk.keyval_from_name(name))
+    except (TypeError, ValueError):
+        return 0
+
+
+def x11_string_to_keysym(name):
+    try:
+        x = ctypes.CDLL("libX11.so.6")
+        x.XStringToKeysym.restype = ctypes.c_ulong
+        x.XStringToKeysym.argtypes = [ctypes.c_char_p]
+        return int(x.XStringToKeysym(name.encode("utf-8")))
+    except (OSError, AttributeError, UnicodeEncodeError):
+        return None
+
+
+def key_name_is_known(name):
+    """Whether GDK resolves a key name to a usable keysym; single characters type as text."""
+    if len(name) == 1:
+        return True
+    return keysym_is_valid(gdk_keyval_from_name(name))
+
+
+def x11_key_name_is_known(name):
+    """Whether xdotool's Xlib resolver accepts it; a usable but different GDK answer is refused."""
+    if len(name) == 1:
+        return True
+    keysym = x11_string_to_keysym(name)
+    if not keysym_is_valid(keysym):
+        return False
+    gdk = gdk_keyval_from_name(name)
+    # Xlib is authoritative for xdotool; GDK recognizing nothing (0/VoidSymbol) does not veto it.
+    return not keysym_is_valid(gdk) or gdk == keysym
+
+
 # Why: xdotool resolves a key through XStringToKeysym, which knows "comma" and not ","; an unknown name is
 # dropped, so ctrl+, pressed only Ctrl.
 X11_PUNCTUATION_KEYSYMS = {
@@ -2229,16 +2275,21 @@ def press_key(raw, window=None):
     if len(name) == 1:
         type_text(name, window)
         return
-    if Gdk is None:
+    if Gdk is None or not hasattr(Gdk, "keyval_from_name"):
         raise RuntimeError("GDK is required for non-character key synthesis")
+    keyval = gdk_keyval_from_name(name)
+    if not keysym_is_valid(keyval):
+        raise RuntimeError(f"unsupported key '{raw}'")
     require_idle_keyboard()
-    Atspi.generate_keyboard_event(Gdk.keyval_from_name(name), None, Atspi.KeySynthType.SYM)
+    Atspi.generate_keyboard_event(keyval, None, Atspi.KeySynthType.SYM)
 
 
 def hotkey(raw, window=None):
     key_spec, has_modifiers, key_part = parse_hotkey_spec(raw)
     xdotool = shutil.which("xdotool")
     if xdotool:
+        if not x11_key_name_is_known(key_name(key_part)):
+            raise RuntimeError(f"unsupported key '{raw}'")
         require_idle_keyboard()
         subprocess.run([xdotool, "key", key_spec], check=True)
         return

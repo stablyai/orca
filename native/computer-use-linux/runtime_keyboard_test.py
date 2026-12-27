@@ -15,7 +15,14 @@ def load_runtime():
     repository = types.ModuleType("gi.repository")
     gi.require_version = lambda *_: None
     repository.Atspi = types.SimpleNamespace(init=lambda: 0, set_timeout=lambda *_: None)
-    repository.Gdk = types.SimpleNamespace()
+    known_keyvals = {
+        "Return": 0xFF0D, "Tab": 0xFF09, "space": 0x20, "F5": 0xFFC2,
+        "AudioMute": 0x1008FF12, "Mismatch": 0x42, "XF86AudioMute": 0x1008FF12,
+    }
+    # GDK 3 resolves an unknown name to VoidSymbol, not 0.
+    repository.Gdk = types.SimpleNamespace(
+        keyval_from_name=lambda name: known_keyvals.get(name, 0xFFFFFF)
+    )
     repository.GdkPixbuf = types.SimpleNamespace()
     gi.repository = repository
     sys.modules["gi"] = gi
@@ -53,6 +60,59 @@ class RuntimeKeyboardTest(unittest.TestCase):
             with self.subTest(spec=invalid):
                 with self.assertRaises(RuntimeError):
                     runtime.parse_hotkey_spec(invalid)
+
+    def test_unknown_key_names_are_refused(self):
+        self.assertTrue(runtime.key_name_is_known("a"))
+        self.assertTrue(runtime.key_name_is_known("Return"))
+        self.assertTrue(runtime.key_name_is_known("F5"))
+        self.assertFalse(runtime.key_name_is_known("foo"))
+        self.assertFalse(runtime.key_name_is_known("\u0085q"))
+        with self.assertRaisesRegex(RuntimeError, "unsupported key 'foo'"):
+            runtime.press_key("foo")
+        with self.assertRaisesRegex(RuntimeError, "unsupported key '\u0085q'"):
+            runtime.press_key("\u0085q")
+
+    def test_xdotool_lookup_must_agree_with_gdk(self):
+        keysyms = {
+            "Return": 0xFF0D, "space": 0x20, "F5": 0xFFC2, "Mismatch": 0x41,
+            "XF86FullScreen": 0x1008FFB8, "U00E4": 0xE4,
+        }
+        original = (
+            runtime.x11_string_to_keysym,
+            runtime.shutil.which,
+            runtime.subprocess.run,
+            runtime.require_idle_keyboard,
+        )
+        calls = []
+        runtime.x11_string_to_keysym = lambda name: keysyms.get(name, 0)
+        runtime.shutil.which = lambda name: "/fake/xdotool" if name == "xdotool" else None
+        runtime.subprocess.run = lambda command, **kwargs: calls.append(command) or types.SimpleNamespace(returncode=0)
+        runtime.require_idle_keyboard = lambda: None
+        try:
+            self.assertTrue(runtime.x11_key_name_is_known("F5"))
+            self.assertTrue(runtime.x11_key_name_is_known("XF86FullScreen"))
+            self.assertTrue(runtime.x11_key_name_is_known("U00E4"))
+            self.assertFalse(runtime.x11_key_name_is_known("foo"))
+            self.assertFalse(runtime.x11_key_name_is_known("AudioMute"))
+            self.assertFalse(runtime.x11_key_name_is_known("Mismatch"))
+            runtime.hotkey("ctrl+F5")
+            runtime.hotkey("ctrl+XF86FullScreen")
+            self.assertEqual(calls, [
+                ["/fake/xdotool", "key", "ctrl+F5"],
+                ["/fake/xdotool", "key", "ctrl+XF86FullScreen"],
+            ])
+            with self.assertRaisesRegex(RuntimeError, "unsupported key 'ctrl\\+foo'"):
+                runtime.hotkey("ctrl+foo")
+            with self.assertRaisesRegex(RuntimeError, "unsupported key 'ctrl\\+AudioMute'"):
+                runtime.hotkey("ctrl+AudioMute")
+            self.assertEqual(len(calls), 2)
+        finally:
+            (
+                runtime.x11_string_to_keysym,
+                runtime.shutil.which,
+                runtime.subprocess.run,
+                runtime.require_idle_keyboard,
+            ) = original
 
     @unittest.skipIf(sys.platform == "win32", "the Linux bridge uses POSIX termination")
     def test_termination_stops_the_typing_child(self):
