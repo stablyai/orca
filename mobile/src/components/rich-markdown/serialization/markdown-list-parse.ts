@@ -265,10 +265,16 @@ function joinWrappedLines(lines: string[], startIndex: number, item: ParsedListI
   if (width === null || !item.text.trim() || (item.task === null && openingFence(item.text))) {
     return index
   }
+  let belowHtml = false
   for (; index < lines.length; index += 1) {
-    if (interruptsParagraph(lines[index] ?? '', lines[index + 1] ?? '', width)) {
+    const line = lines[index] ?? ''
+    if (
+      (belowHtml && leadingIndentWidth(line) < width) ||
+      interruptsParagraph(line, lines[index + 1] ?? '', width)
+    ) {
       break
     }
+    belowHtml ||= opensHtmlBlock(removeIndentation(line, width))
   }
   const wrapped = lines.slice(startIndex + 1, index)
   if (wrapped.length) {

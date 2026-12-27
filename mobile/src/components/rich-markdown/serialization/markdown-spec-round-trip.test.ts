@@ -191,7 +191,8 @@ it.each([
   // §4.6: an HTML line indented to an item's content stays in it, and the steps below keep their level
   '1. a\n   - b\n     <!-- c -->\n   - d\n2. e',
   '- [ ] a\n  <details>\n  t\n  </details>\n- [x] b',
-  '- a\n\n  <!-- c -->\noutside'
+  '- a\n\n  <!-- c -->\noutside',
+  '- step\n  <!-- c -->\nTitle\n===\n\ntext'
 ])('saves %j so CommonMark reads the same list items', (markdown) => {
   expect(reference.render(currentMarkdown(load(markdown).scope))).toBe(reference.render(markdown))
 })
