@@ -49,7 +49,7 @@ export type TidyUpPlan = {
   filed: Set<string>
   /** Keys of the lines a newer one replaced. */
   replaced: Set<string>
-  /** It adds all a night allows, so its chats may hold more facts: the next tidy-up reads them again. */
+  /** Orca cut new lines from the draft, so the next tidy-up reads its chats again. */
   moreToAdd?: boolean
   /** Ops only: keys of lines merged into one, of retired lines with why, and of lines it learned. */
   merged?: Set<string>
@@ -190,8 +190,8 @@ export function checkTidyUpDraft(
     return { refused: TIDY_UP_FAILURES.tooManyRemoved }
   }
   const maxAdded = change.removed.length + TIDY_UP_MAX_NEW_FACTS
-  const moreToAdd = change.added.length >= maxAdded
-  if (change.added.length > maxAdded) {
+  const moreToAdd = change.added.length > maxAdded
+  if (moreToAdd) {
     const added = change.added.map(({ line }) => line)
     const pointers = added.filter((line) => POINTER.test(line))
     // A new line may be what a removed one became, so only a draft that just files is cut.
