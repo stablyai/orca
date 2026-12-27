@@ -269,6 +269,10 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
+      messageTriggers: {
+        automations: () => store.listAutomations(),
+        run: (automationId, event, gate) => runtime.runAutomationForEvent(automationId, event, gate)
+      },
       onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
       onOwnerPaired: async (botId, appId, ownerOpenId, metadata) => {
         await runtime.bots

@@ -7,6 +7,9 @@ export type RuntimeBrowserClientPlacement = Readonly<{
   pageHostGeneration: number
 }>
 
+/** Host id of a page restored after a restart: placed nowhere until the desktop that hosted it returns. */
+export const RESTORED_BROWSER_CLIENT_HOST_ID = 'restored-client-host'
+
 export type RuntimeBrowserPlacement = RuntimeBrowserServerPlacement | RuntimeBrowserClientPlacement
 
 export function sameRuntimeBrowserPlacement(

@@ -11,7 +11,7 @@ import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handler
 import {
   DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
   desktopRuntimeCaller
-} from './runtime-client/desktop-renderer-runtime-capabilities'
+} from '../runtime/client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
@@ -23,7 +23,7 @@ import { DesktopRuntimeSenderLifecycle } from './runtime-client/desktop-runtime-
 import { windowOfSender } from '../window/app-window-registry'
 import { runWithWindowWriteAttribution } from '../observability/window-write-attribution'
 import { publishMobileProjectSections } from '../runtime/sidebar-inputs/catalog/mobile-project-sections-snapshot'
-import { setTeammateViewHost } from './runtime-environments/teammate-view/teammate-view-channel'
+import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
 import {
   ensureBundledMobileWebBundleCheckedAsync,
   warmBundledMobileWebBundle
@@ -94,7 +94,7 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
         publishMobileProjectSections(graph.projectSectionCatalog, window.id)
       ) {
         // Why: phones re-read on main's reposChanged before this publish landed (#37067); every client version handles reposChanged.
-        runtime.notifyReposChangedForRemoteClients()
+        runtime.parts.events.notifyReposChangedForRemoteClients()
       }
       return senderDeltaEncoder.encodeReply(
         window.id,

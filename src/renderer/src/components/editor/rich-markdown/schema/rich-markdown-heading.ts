@@ -6,11 +6,11 @@ import { encodeEdgeSpaces } from './rich-markdown-prose-entities'
 const CLOSING_SEQUENCE = / (#+[ \t]*)$/
 
 export const RichMarkdownHeading = Heading.extend({
-  renderMarkdown: (node, helpers, ctx) => {
+  renderMarkdown(node, helpers, ctx) {
     const renderChildren: typeof helpers.renderChildren = (nodes, separator) =>
       encodeEdgeSpaces(helpers.renderChildren(nodes, separator))
     return (
-      Heading.config.renderMarkdown?.(node, { ...helpers, renderChildren }, ctx) ?? ''
+      Heading.config.renderMarkdown?.call(this, node, { ...helpers, renderChildren }, ctx) ?? ''
     ).replace(CLOSING_SEQUENCE, ' \\$1')
   }
 })

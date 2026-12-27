@@ -13,22 +13,8 @@ import {
 } from '../../tools/native-chat-tool-pairing'
 import { isTextBlock, type NativeChatMessage } from '../../native-chat-types'
 import { deriveNativeChatRowContent } from '../row-content/native-chat-row-content'
+import { fromOtherAgent, opensWithoutAsking } from './native-chat-turn-opened-without-asking'
 import type { NativeChatTurnStatus } from './native-chat-turn-status'
-
-function fromOtherAgent(message: NativeChatMessage): boolean {
-  return message.role === 'user' && message.from !== undefined
-}
-
-/** A row that opened the turn for the agent rather than a person typing to it: a hidden card answer,
- *  Orca's own notice, another agent's message (item, worker or chat mail) or an automation's run. */
-function opensWithoutAsking(message: NativeChatMessage): boolean {
-  return (
-    message.orcaNotice === 'card-answer' ||
-    message.orcaNotice === 'bot-created' ||
-    message.automationRun !== undefined ||
-    fromOtherAgent(message)
-  )
-}
 
 /** A row a quiet turn still draws: Orca's cards, another agent's message and the automation run. */
 function staysInQuietTurn(message: NativeChatMessage): boolean {

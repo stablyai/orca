@@ -88,7 +88,7 @@ async function check(signal?: AbortSignal, wait = false): Promise<unknown> {
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
   runtime = new OrcaRuntimeService(null)
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   cards = new Map()
   journalWatchers = new Set()
   lane = Promise.withResolvers<void>()

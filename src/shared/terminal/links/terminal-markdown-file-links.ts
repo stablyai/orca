@@ -117,10 +117,10 @@ export function parseTerminalMarkdownFileHref(
 
 function toMarkdownFileLink(
   text: string,
-  destination: MarkdownDestination
+  destination: MarkdownDestination,
+  href: string
 ): ParsedTerminalFileLink | null {
-  const displayText = text.slice(destination.start, destination.end)
-  const target = parseTerminalMarkdownFileHref(unescapeMarkdownDestination(displayText), {
+  const target = parseTerminalMarkdownFileHref(href, {
     allowUnencodedSpaces: destination.angle
   })
   if (!target) {
@@ -130,17 +130,19 @@ function toMarkdownFileLink(
     ...target,
     startIndex: destination.start,
     endIndex: destination.end,
-    displayText
+    displayText: text.slice(destination.start, destination.end)
   }
 }
 
 export function detectTerminalMarkdownFileLinks(text: string): {
   links: ParsedTerminalFileLink[]
+  guesses: ParsedTerminalFileLink[]
   remainingText: string
 } {
   const links: ParsedTerminalFileLink[] = []
+  const guesses: ParsedTerminalFileLink[] = []
   if (!text.includes('](')) {
-    return { links, remainingText: text }
+    return { links, guesses, remainingText: text }
   }
   const openings: { start: number; isImage: boolean }[] = []
   const maskedRanges: [start: number, end: number][] = []
@@ -169,9 +171,19 @@ export function detectTerminalMarkdownFileLinks(text: string): {
     if (!destination) {
       continue
     }
-    const link = toMarkdownFileLink(text, destination)
+    const written = text.slice(destination.start, destination.end)
+    const href = unescapeMarkdownDestination(written)
+    const link = toMarkdownFileLink(text, destination, href)
     if (link) {
       links.push(link)
+    }
+    // Why: `src\#a.md` may be a Windows folder or an escaped `#`; the host keeps the reading that exists.
+    const literalLink =
+      href !== written && !written.includes('/')
+        ? toMarkdownFileLink(text, destination, written)
+        : null
+    if (literalLink) {
+      guesses.push(literalLink)
     }
     // An enclosing link already covers the image ranges it contains.
     // oxlint-disable-next-line unicorn/prefer-at -- the phone's terminal WebView has no Array#at
@@ -192,5 +204,5 @@ export function detectTerminalMarkdownFileLinks(text: string): {
     unclaimedStart = end
   }
   parts.push(text.slice(unclaimedStart))
-  return { links, remainingText: parts.join('') }
+  return { links, guesses, remainingText: parts.join('') }
 }
