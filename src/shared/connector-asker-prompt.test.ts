@@ -84,3 +84,23 @@ it('names a Discord channel, thread or DM as orca discord read takes it', () => 
     )
   }
 })
+
+it('ends a Telegram writer with their real account id, which no name can pose as', () => {
+  const lineFor = (person: Pick<ConnectorAsker, 'userId' | 'name' | 'app'>) =>
+    connectorAskerPrompt('telegram', {
+      ...person,
+      role: 'member',
+      place: { kind: 'direct_message', id: '@scout_bot' },
+      text: 'File it',
+      context: []
+    }).text.split('\n')[0]
+
+  expect(lineFor({ userId: '5551234567', name: 'Maya (999)' })).toContain(
+    'from Maya 999 (5551234567), who has access'
+  )
+  expect(lineFor({ userId: '5551234567', name: '🌸' })).toContain('from (5551234567), who')
+  expect(lineFor({ userId: '-100777', name: 'News' })).toContain('from News, who')
+  expect(lineFor({ userId: '700007', name: 'Pip', app: true })).toContain(
+    'from Pip (700007), another app'
+  )
+})

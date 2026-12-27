@@ -1,5 +1,5 @@
 import { open, stat } from 'node:fs/promises'
-import { stripUnsafeDisplayCharacters } from '../../../shared/text/display-text-safety'
+import { stripUnsafeDisplayCharacters } from '#shared/text/display-text-safety'
 
 const MAX_PLUGIN_METADATA_BYTES = 4 * 1024 * 1024
 

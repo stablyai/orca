@@ -31,7 +31,7 @@ import {
   readCommittedPartsTree,
   writeCommittedPartsTree
 } from './profile-state-parts-tree-storage'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const handlers = vi.hoisted(() => new Map<string, () => Promise<void>>())
 vi.mock('electron', () => ({

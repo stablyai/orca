@@ -1,16 +1,18 @@
-import { refreshWslHostPairing } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
+import { refreshWslHostPairing } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtime-environment-registry'
 import {
   wslHostInstallLockWaitText,
+  wslHostNodeDownloadText,
   wslHostStatusDetailText,
+  type WslHostCodedText,
   type WslHostCopyParams,
   type WslHostStatusDetailCode
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type {
   WslHostAddProgress,
   WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 import type { WslLivenessUnverifiableReason } from '../orcad/wsl-orcad-liveness-verdict'
@@ -111,6 +113,16 @@ function codedDetail(
   }
 }
 
+/** The named thing a connect waits for: another install's lock, else the Node download. */
+function connectingText(
+  status: Extract<WslOrcadConnectionStatus, { state: 'connecting' }>
+): WslHostCodedText | null {
+  if (status.installLockWait) {
+    return wslHostInstallLockWaitText(status.installLockWait)
+  }
+  return status.nodeDownload ? wslHostNodeDownloadText(status.nodeDownload.totalBytes) : null
+}
+
 function wslHostStatusDetail(
   record: WslHostDeploymentRecord,
   status: WslOrcadConnectionStatus
@@ -122,9 +134,9 @@ function wslHostStatusDetail(
   if (status.state === 'failed') {
     return codedDetail(status.reason, status.reasonCode, status.reasonParams)
   }
-  if (status.state === 'connecting' && status.installLockWait) {
-    const { text, code, params } = wslHostInstallLockWaitText(status.installLockWait)
-    return codedDetail(text, code, params)
+  const waitsFor = status.state === 'connecting' ? connectingText(status) : null
+  if (waitsFor) {
+    return codedDetail(waitsFor.text, waitsFor.code, waitsFor.params)
   }
   const stop = record.pendingStop
   return stop ? codedDetail(stop.reason, stop.reasonCode, stop.reasonParams) : { detail: null }
@@ -138,7 +150,7 @@ export function wslHostAddProgress(
   if (status.state !== 'connecting') {
     return null
   }
-  const coded = status.installLockWait ? wslHostInstallLockWaitText(status.installLockWait) : null
+  const coded = connectingText(status)
   return {
     distro,
     ...(status.addStage ? { stage: status.addStage } : {}),

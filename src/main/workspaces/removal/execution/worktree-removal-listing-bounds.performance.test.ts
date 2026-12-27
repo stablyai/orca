@@ -12,8 +12,8 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { BrowserWindow } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import type { Repo } from '#shared/repository/repo-types'
 import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
 import type * as WorktreeSparseState from '../../../git/worktrees/sparse-checkout/worktree-sparse-state'
 import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
@@ -115,10 +115,12 @@ function createContext(repo: Repo, mainWindow: BrowserWindow): WorktreeRemovalCo
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
-      closeFileWatchersForRemoval: async () => {},
       clearOptimisticReconcileToken: () => {},
       parts: {
+        commands: {
+          acquireFileWatcherRemoval: async () => ({ finish: async () => {} }),
+          closeFileWatchersForRemoval: async () => {}
+        },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
         workspaceRemoval: {
           publishWorktreeRemovalChange: (repoId: string) =>

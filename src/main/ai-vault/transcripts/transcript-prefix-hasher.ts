@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** The slice of node:crypto's Hash the transcript reader uses; both implementations satisfy it. */
 export type PrefixHasher = {

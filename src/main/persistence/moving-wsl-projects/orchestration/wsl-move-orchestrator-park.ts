@@ -2,7 +2,7 @@
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 type Parked = Extract<WslMoveOrchestratorState, { kind: 'parked' }>
 

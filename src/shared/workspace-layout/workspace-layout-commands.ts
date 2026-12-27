@@ -195,7 +195,7 @@ function applyCommand(
     case 'restartPane':
       return restartPane(model, command)
     case 'sleep':
-      return sleep(model, command)
+      return sleep(model, command, context)
     case 'wake':
       return wake(model, command)
   }
