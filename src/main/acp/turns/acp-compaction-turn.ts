@@ -39,6 +39,11 @@ export function acpCompactPrompt(instructions?: string, command?: string): Conte
   return [{ type: 'text', text: agentSessionCompactCommandText(instructions, command) }]
 }
 
+/** The host's `/compact` turn, once it no longer runs. */
+export function isSettledCompactionTurn(turn: string | undefined, running?: string): boolean {
+  return turn?.startsWith('compact:') === true && turn !== running
+}
+
 export type AcpCompaction = AcpCompactionFailures & {
   reply: string
   replayedText?: true

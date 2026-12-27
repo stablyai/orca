@@ -7,7 +7,11 @@ import {
   gitCommitCompareResultSchema
 } from '../branches/git-compare-reply-schema'
 import { gitHistoryResultSchema } from '../history/git-history-reply-schema'
-import { gitStatusHostPayloadSchema, gitStatusProjectionSchema } from './git-status-reply-schema'
+import {
+  gitStatusHostPayloadSchema,
+  gitStatusProjectionSchema,
+  gitUpstreamStatusSchema
+} from './git-status-reply-schema'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from './git-status-reply-schema'
 
 // Changes keeps the host payload; the normalized reader drops rows/nulls malformed status and would alter its display.
@@ -18,6 +22,16 @@ export const gitStatusHostPayloadRead = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('host-status-payload', gitStatusHostPayloadSchema)
+  })
+)
+
+export const gitUpstreamStatusRead = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'git.upstream-status-or-skip',
+    method: 'git.upstreamStatus',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('upstream-status', gitUpstreamStatusSchema)
   })
 )
 

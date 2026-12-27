@@ -17,7 +17,7 @@ import { hasSameManagedHookInvocation, type ClaudeCompatibleHookSettings } from 
 const PLUGIN_MANIFEST = {
   name: CLAUDE_HOOK_PLUGIN_NAME,
   version: '1.0.0',
-  description: 'Orca agent status hooks for Claude config folders Orca does not manage',
+  description: 'Orca agent status hooks for Claude config folders that have none',
   author: { name: 'stablyai' },
   license: 'MIT'
 }
@@ -81,7 +81,7 @@ function buildClaudeHookPluginHooks(
   return hooks
 }
 
-/** A Claude started with a config folder Orca never hooked loads these through its pane's shell function. */
+/** A Claude started with a config folder that has no Orca hooks loads these through its pane's shell function. */
 export function publishClaudeHookPlugin(
   service: { agent: AgentHookInstallStatus['agent']; settings: ClaudeCompatibleHookSettings },
   merged: NonNullable<HooksConfig['hooks']>,

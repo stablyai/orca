@@ -12,7 +12,7 @@ import {
   classifyRemoteImageRefBlock,
   isApprovedRemoteChatImageUrl
 } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
-import { isNativeChatStagedFileInScope } from '../../drafts/native-chat-draft-attachment-staging'
+import { isNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 
 export type ImageRef = NativeChatViewedImage & {
   /** The file an image stands for while `path` is its saved copy. */

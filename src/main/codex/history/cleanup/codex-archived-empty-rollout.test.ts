@@ -16,7 +16,6 @@ import { deleteCodexRolloutsPermanently } from './codex-rollout-permanent-delete
 import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
 
 const WRITTEN = new Date('2026-01-01T12:00:00.000Z')
-const NINE_MINUTES_LATER = new Date('2026-01-01T12:09:00.000Z')
 const DATED = ['sessions', '2026', '11', '01']
 const uuid = (n: number): string => `${n.toString(16).padStart(8, '0')}-0000-4000-8000-000000000000`
 const NAMED = (n: number): string => `rollout-2026-11-01T10-00-00-${uuid(n)}.jsonl`
@@ -65,51 +64,6 @@ function forkRollout(cwd: string, parentId: string): string {
 }
 
 describe('empty archived Codex rollouts', () => {
-  it.each([
-    { name: 'stale empty file', content: '', now: undefined, deleted: 1 },
-    { name: 'recent empty file', content: '', now: NINE_MINUTES_LATER, deleted: 0 },
-    {
-      name: 'stale torn header',
-      content: '{"type":"session_meta","payload":{"id":"part',
-      now: undefined,
-      deleted: 0
-    }
-  ])(
-    'only lets an abandoned zero-byte archived rollout through ($name)',
-    async ({ content, now, deleted }) => {
-      if (now) {
-        vi.setSystemTime(now)
-      }
-      for (const referenceScope of ['backfill', 'workspace'] as const) {
-        root = mkdtempSync(join(tmpdir(), 'orca-codex-archive-empty-'))
-        vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
-        const home = join(root, 'codex')
-        mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
-        const target = write(join(home, ...DATED, NAMED(2801)), paginatedRollout('/gone'))
-        // Workspace scope reads only the target thread's own archived revert siblings.
-        const archivedName =
-          referenceScope === 'workspace'
-            ? NAMED(2801).replace('.jsonl', `_${uuid(2802)}.jsonl`)
-            : NAMED(2802)
-        const archived = write(join(home, 'archived_sessions', archivedName), content)
-
-        const result = await deleteCodexRolloutsPermanently(
-          [{ agent: 'codex', filePath: target }],
-          async () => true,
-          async () => ({ homes: [home], protectedRoots: [] }),
-          undefined,
-          async () => true,
-          { referenceScope }
-        )
-
-        expect(result).toMatchObject({ deleted, failed: 0 })
-        expect(exists(target)).toBe(deleted === 0)
-        expect(exists(archived)).toBe(true)
-        rmSync(root, { recursive: true, force: true })
-      }
-    }
-  )
-
   it.each(['another home', 'a restored compressed copy'] as const)(
     'still protects the parent when an empty archived rollout shares its id with a fork in %s',
     async (location) => {

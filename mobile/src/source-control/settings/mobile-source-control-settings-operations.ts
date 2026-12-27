@@ -27,7 +27,7 @@ const SOURCE_CONTROL_SETTING = {
   sourceControlAi: 'sourceControlAi'
 } as const
 
-export const SOURCE_CONTROL_SETTINGS_KEYS: readonly string[] = Object.values(SOURCE_CONTROL_SETTING)
+export const SOURCE_CONTROL_SETTINGS_KEYS = Object.values(SOURCE_CONTROL_SETTING)
 
 // Older hosts omit these settings; absence reads as desktop's defaults.
 const sourceControlSettingsReader: RpcCompatibleReader<

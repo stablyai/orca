@@ -26,7 +26,7 @@ function isTaskStatus(value: unknown): value is TaskStatus {
 }
 
 /** Counts tasks per status using covering index idx_tasks_status without loading spec blobs. */
-export function countTasksByStatus(this: OrchestrationDb): TaskStatusCounts {
+export function countTasksByStatus(db: OrchestrationDb): TaskStatusCounts {
   const counts: TaskStatusCounts = {
     pending: 0,
     ready: 0,
@@ -35,7 +35,7 @@ export function countTasksByStatus(this: OrchestrationDb): TaskStatusCounts {
     failed: 0,
     blocked: 0
   }
-  const rows = this.db.prepare('SELECT status, COUNT(*) AS count FROM tasks GROUP BY status').all()
+  const rows = db.db.prepare('SELECT status, COUNT(*) AS count FROM tasks GROUP BY status').all()
   for (const row of rows) {
     if (
       typeof row !== 'object' ||
@@ -53,8 +53,8 @@ export function countTasksByStatus(this: OrchestrationDb): TaskStatusCounts {
 }
 
 /** Counts tasks in one status via covering index range seek (O(matching) instead of scanning all tasks). */
-export function countTasksWithStatus(this: OrchestrationDb, status: TaskStatus): number {
-  const row = this.db.prepare('SELECT COUNT(*) AS count FROM tasks WHERE status = ?').get(status)
+export function countTasksWithStatus(db: OrchestrationDb, status: TaskStatus): number {
+  const row = db.db.prepare('SELECT COUNT(*) AS count FROM tasks WHERE status = ?').get(status)
   if (
     typeof row !== 'object' ||
     row === null ||
@@ -67,8 +67,8 @@ export function countTasksWithStatus(this: OrchestrationDb, status: TaskStatus):
 }
 
 /** Returns only task ids matching a status in insertion order without walking spec overflow pages. */
-export function listTaskIdsByStatus(this: OrchestrationDb, status: TaskStatus): string[] {
-  const rows = this.db.prepare('SELECT id FROM tasks WHERE status = ? ORDER BY rowid').all(status)
+export function listTaskIdsByStatus(db: OrchestrationDb, status: TaskStatus): string[] {
+  const rows = db.db.prepare('SELECT id FROM tasks WHERE status = ? ORDER BY rowid').all(status)
   return rows.flatMap((row) =>
     typeof row === 'object' && row !== null && 'id' in row && typeof row.id === 'string'
       ? [row.id]

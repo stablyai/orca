@@ -1,4 +1,4 @@
-import type { AgentSessionTurnActivity } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 
 export type AcpTurnRetryObserver = {
@@ -34,4 +34,5 @@ export type AcpChildSessionObserverFactory = (input: {
   now: () => number
   /** Seed initial cursors at attach start, deferring polling/emission until `start()`. */
   deferred?: boolean
+  isParentTurnOpen?: () => boolean
 }) => AcpChildSessionObserver | null

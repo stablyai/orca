@@ -2,7 +2,8 @@ import {
   configuredDeclarationModels,
   mergedAgentModelCatalogModels,
   relistedLiveListing,
-  withoutDefaultModelFlags
+  withoutDefaultModelFlags,
+  withQoderCnChatKeys
 } from './agent-model-catalog-models'
 import {
   configuredCatalogChoice,
@@ -149,7 +150,9 @@ export function agentModelCatalogEntry(
     live,
     configured,
     models: mergedAgentModelCatalogModels(
-      discovered,
+      agent === 'qoder-cn' && discovered && live
+        ? withQoderCnChatKeys(discovered, live)
+        : discovered,
       live,
       configured,
       modelCatalogOwnership.usesModelSpecificAcpEfforts(agent)
@@ -200,6 +203,13 @@ export function agentModelCatalogEntryWithSuccess(
   }
 }
 
+/** A signed-out probe misses what a login adds; Claude's can still name a newer model, and only a
+ *  stamp shows its saved list came from a signed-in check. */
+function addsNoModel(saved: AgentModelCatalogEntry, { models }: AgentModelCatalogSuccess) {
+  const ids = saved.inputStamp && new Set(saved.discovered?.models.map(({ id }) => id))
+  return !!ids && models.every(({ id }) => ids.has(id))
+}
+
 function buildEntryWithSuccess(
   previous: AgentModelCatalogEntry | undefined,
   identity: { agent: string; fingerprint: string },
@@ -211,7 +221,11 @@ function buildEntryWithSuccess(
     if (source !== 'discovery' || success.models.length === 0) {
       return null
     }
-    if (success.complete !== true && previous?.discovered?.complete === true) {
+    if (
+      previous?.discovered?.complete === true &&
+      (success.complete !== true ||
+        (success.unavailable && (identity.agent !== 'claude' || addsNoModel(previous, success))))
+    ) {
       return previous
     }
     const choice = configuredCatalogChoice(

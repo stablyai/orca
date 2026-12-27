@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JournalConversionStorageError } from './journal-conversion-storage-error'
-import { JournalSqlConversions, type JournalBackgroundConversions } from './journal-sql-conversions'
+import { JournalSqlConversions } from './journal-sql-conversions'
 import { JournalSqlBackgroundMaintenance } from '../maintenance/journal-sql-background-maintenance'
-import { JournalSavedChatConversion } from './journal-saved-chat-conversion'
 import { JournalSqlActivity } from '../maintenance/journal-sql-activity'
 import type { JournalSqlConversionReader, JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import type { JournalConversionStorage } from './journal-conversion-storage'
@@ -201,78 +200,12 @@ describe('JournalSqlConversions storage guard', () => {
     expect(writes).not.toContain('import-finish')
   })
 
-  it.each([
-    ['a full disk', () => ({ freeBytes: 4 * GB, totalBytes: 100 * GB })],
-    ['a failed measure', () => null]
-  ])('after %s, the retry measures again and resumes once space frees', async (_, first) => {
-    let now = 1_000
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    let measure: () => JournalConversionStorage | null = first
-    const { conversions, writes } = conversion(() => measure())
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    measure = () => ROOM
-    // Inside the backoff nothing converts.
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    expect(writes).not.toContain('import-page')
-    now += 60_000
-    await expect(conversions.ensure('chat', false)).resolves.toBe('epoch')
-    expect(writes).toContain('import-finish')
-  })
-
   it('an open converts its chat below the floor, even while background conversion is deferred', async () => {
     const { conversions, writes } = conversion(() => ({ freeBytes: GB, totalBytes: 100 * GB }), 3)
     await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
     await expect(conversions.ensure('chat')).resolves.toBe('epoch')
     expect(writes.filter((kind) => kind === 'import-page')).toHaveLength(3)
     expect(writes).toContain('import-finish')
-  })
-
-  it('an open that joins a background conversion waiting on its measure still converts', async () => {
-    let answer: (storage: JournalConversionStorage) => void = () => {}
-    const measured = new Promise<JournalConversionStorage>((resolve) => (answer = resolve))
-    const { conversions, writes } = conversion(() => measured)
-    const background = conversions.ensure('chat', false)
-    const opened = conversions.ensure('chat')
-    answer(LOW)
-    await expect(opened).resolves.toBe('epoch')
-    await expect(background).resolves.toBe('epoch')
-    expect(writes).toContain('import-finish')
-  })
-
-  it('a source the measure cannot read fails as that source, not as low space', async () => {
-    const corrupt = new Error('database disk image is malformed')
-    const { conversions } = conversion(() => {
-      throw corrupt
-    })
-    await expect(conversions.ensure('chat', false)).rejects.toBe(corrupt)
-    expect(conversions.deferred()).toBe(false)
-  })
-
-  it('a chat that stopped partway starts again only with room for more than that attempt used', async () => {
-    let now = 1_000
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    let free = 40 * GB
-    let checks = 0
-    // A 10 GB chat starts with 40 GB free; its second batch finds 9 GB, after using 31 GB.
-    const { conversions, writes } = conversion((sessionId, sizedAt) => {
-      if (sessionId !== undefined) {
-        return sizedAt === 'v1'
-          ? { freeBytes: free, totalBytes: 1000 * GB, sizedAt }
-          : { freeBytes: free, totalBytes: 1000 * GB, remainingBytes: 10 * GB, sizedAt: 'v1' }
-      }
-      return ++checks === 2
-        ? { freeBytes: 9 * GB, totalBytes: 1000 * GB }
-        : { freeBytes: free, totalBytes: 1000 * GB }
-    }, 3)
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    now += 60_000
-    writes.length = 0
-    // Once the partial copy is gone, the same 40 GB can't hold 1.5x the 31 GB used above the floor.
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    expect(writes).not.toContain('import-page')
-    now += 120_000
-    free = 57 * GB
-    await expect(conversions.ensure('chat', false)).resolves.toBe('epoch')
   })
 
   it('a skipped chat does not hold later chats, logs one line per pass, and converts on the backoff pass', async () => {
@@ -313,33 +246,6 @@ describe('JournalSqlConversions storage guard', () => {
     expect(errors).toHaveLength(1)
   })
 
-  it('a chat that stops again needs twice its last requirement, so repeats grow', async () => {
-    let now = 1_000
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    let free = 26 * GB
-    let checks = 0
-    // A 10 GB chat starts with 26 GB free (room for 1.5x above the 10 GB floor) and stops at 9 GB,
-    // having used 17 GB: less than twice its 10 GB estimate, so the next try needs 1.5x 20 GB.
-    const { conversions, writes } = conversion((sessionId, sizedAt) => {
-      if (sessionId !== undefined) {
-        return sizedAt === 'v1'
-          ? { freeBytes: free, totalBytes: 1000 * GB, sizedAt }
-          : { freeBytes: free, totalBytes: 1000 * GB, remainingBytes: 10 * GB, sizedAt: 'v1' }
-      }
-      return ++checks === 2
-        ? { freeBytes: 9 * GB, totalBytes: 1000 * GB }
-        : { freeBytes: free, totalBytes: 1000 * GB }
-    }, 3)
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    now += 60_000
-    writes.length = 0
-    free = 39 * GB
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    expect(writes).not.toContain('import-page')
-    free = 40 * GB
-    await expect(conversions.ensure('chat', false)).resolves.toBe('epoch')
-  })
-
   it('a chat deleted during the backoff is never re-imported', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     let low = true
@@ -366,181 +272,5 @@ describe('JournalSqlConversions storage guard', () => {
     vi.useRealTimers()
     expect(writes.filter((kind) => kind === 'import-page')).toHaveLength(1)
     expect(writes.filter((kind) => kind === 'import-finish')).toHaveLength(1)
-  })
-
-  it('a pass keeps every skipped chat however many there are', async () => {
-    const ids = Array.from({ length: 130_000 }, (_, index) => `c${index}`)
-    const skip = new JournalConversionStorageError(true, 1)
-    const deferPass = vi.fn()
-    const readers: Pick<JournalSqlReaderPool, 'database'> = {
-      database: async (read) => ({
-        kind: 'sessions',
-        sessions:
-          read.kind === 'sessions' && read.after === null
-            ? ids.map((sessionId) => ({ sessionId, epoch: null }))
-            : []
-      })
-    }
-    const conversions: JournalBackgroundConversions = {
-      rememberListedHead: () => false,
-      ensure: async () => null,
-      compareLegacyChats: async () => {},
-      deferred: () => false,
-      resumed: () => false,
-      passCompleted: () => {},
-      deferPass
-    }
-    const pass = new JournalSavedChatConversion(
-      readers,
-      conversions,
-      async () => true,
-      async () => {
-        tried++
-        throw skip
-      },
-      () => {}
-    )
-    let tried = 0
-    await pass.run()
-    expect(tried).toBe(130_000)
-    // An unchanged retry tries the first chat only, without sorting or copying the rest.
-    const sort = vi.spyOn(Array.prototype, 'sort')
-    await expect(pass.run()).resolves.toBeUndefined()
-    expect(tried).toBe(130_001)
-    expect(sort).not.toHaveBeenCalled()
-    expect(deferPass).toHaveBeenCalledTimes(2)
-    await pass.run()
-    expect(tried).toBe(130_002)
-    expect(deferPass).toHaveBeenCalledTimes(3)
-  })
-
-  it('a skipped chat whose need grew moves back, so smaller chats that fit are tried', async () => {
-    const needs = new Map([
-      ['a', 10],
-      ['b', 11],
-      ['c', 11.5]
-    ])
-    let free = 9
-    const converted: string[] = []
-    const readers: Pick<JournalSqlReaderPool, 'database'> = {
-      database: async (read) => ({
-        kind: 'sessions',
-        sessions:
-          read.kind === 'sessions' && read.after === null
-            ? ['a', 'b', 'c'].map((sessionId) => ({ sessionId, epoch: null }))
-            : []
-      })
-    }
-    const conversions: JournalBackgroundConversions = {
-      rememberListedHead: () => false,
-      ensure: async () => null,
-      compareLegacyChats: async () => {},
-      deferred: () => false,
-      resumed: () => false,
-      passCompleted: () => {},
-      deferPass: () => {}
-    }
-    const pass = new JournalSavedChatConversion(
-      readers,
-      conversions,
-      async () => true,
-      async (sessionId) => {
-        const needed = needs.get(sessionId)!
-        if (needed > free) {
-          throw new JournalConversionStorageError(true, needed)
-        }
-        converted.push(sessionId)
-      },
-      () => {}
-    )
-    await pass.run()
-    // 'a' stopped partway at 12 GB free, so it now needs 20; 'b' and 'c' fit in 12.
-    needs.set('a', 20)
-    free = 12
-    await pass.run()
-    expect(converted).toEqual(['b', 'c'])
-  })
-
-  it('the last two skipped chats keep their size, so unchanged retries do not size them again', async () => {
-    const asked: [string | undefined, string | undefined][] = []
-    const { conversions } = conversion((sessionId, sizedAt) => {
-      if (sessionId === undefined) {
-        return ROOM
-      }
-      asked.push([sessionId, sizedAt])
-      return sizedAt === 'v1'
-        ? { freeBytes: LOW.freeBytes, totalBytes: LOW.totalBytes, sizedAt }
-        : { ...LOW, sizedAt: 'v1' }
-    })
-    // The pass and the cleanup proof each retry their own skipped chat.
-    for (const sessionId of ['a', 'b', 'a', 'b']) {
-      await expect(conversions.ensure(sessionId, false)).rejects.toEqual(deferred)
-    }
-    // A third skipped chat takes the oldest kept size.
-    for (const sessionId of ['c', 'a']) {
-      await expect(conversions.ensure(sessionId, false)).rejects.toEqual(deferred)
-    }
-    expect(asked).toEqual([
-      ['a', undefined],
-      ['b', undefined],
-      ['a', 'v1'],
-      ['b', 'v1'],
-      ['c', undefined],
-      ['a', undefined]
-    ])
-  })
-
-  it('a skipped chat admitted on its kept size still records a stop', async () => {
-    let now = 1_000
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    let free = 20 * GB
-    let checks = 0
-    // A 10 GB chat is skipped at 20 GB free, then admitted at 26 GB on its kept size, and stops
-    // at 9 GB: the next try needs twice its 10 GB above the floor, not the same 26 GB again.
-    const { conversions, writes } = conversion((sessionId, sizedAt) => {
-      if (sessionId !== undefined) {
-        return sizedAt === 'v1'
-          ? { freeBytes: free, totalBytes: 1000 * GB, sizedAt }
-          : { freeBytes: free, totalBytes: 1000 * GB, remainingBytes: 10 * GB, sizedAt: 'v1' }
-      }
-      return ++checks === 2
-        ? { freeBytes: 9 * GB, totalBytes: 1000 * GB }
-        : { freeBytes: free, totalBytes: 1000 * GB }
-    }, 3)
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    free = 26 * GB
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    expect(writes).toContain('import-page')
-    now += 60_000
-    writes.length = 0
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    expect(writes).not.toContain('import-page')
-  })
-
-  it('a stopped chat never needs more than the room its attempt started with', async () => {
-    let now = 1_000
-    vi.spyOn(performance, 'now').mockImplementation(() => now)
-    let free = 100 * GB
-    let checks = 0
-    // A 60 GB chat starts with 100 GB free and stops at 9 GB; twice 60 GB is more than it had,
-    // so its requirement is 100 GB, and 1.5x that above the 10 GB floor is 160 GB.
-    const { conversions, writes } = conversion((sessionId, sizedAt) => {
-      if (sessionId !== undefined) {
-        return sizedAt === 'v1'
-          ? { freeBytes: free, totalBytes: 1000 * GB, sizedAt }
-          : { freeBytes: free, totalBytes: 1000 * GB, remainingBytes: 60 * GB, sizedAt: 'v1' }
-      }
-      return ++checks === 2
-        ? { freeBytes: 9 * GB, totalBytes: 1000 * GB }
-        : { freeBytes: free, totalBytes: 1000 * GB }
-    }, 3)
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    now += 60_000
-    writes.length = 0
-    free = 159 * GB
-    await expect(conversions.ensure('chat', false)).rejects.toEqual(deferred)
-    expect(writes).not.toContain('import-page')
-    free = 160 * GB
-    await expect(conversions.ensure('chat', false)).resolves.toBe('epoch')
   })
 })

@@ -23,6 +23,19 @@ export function readAgentSessionExecutionOptions(
   return parsed.success ? parsed.data : null
 }
 
+/** The options on the chat's model and effort, taken together: a stale effort may not fit the model. */
+export function withChatModel(
+  options: Readonly<Record<string, string>> | undefined,
+  chat: Readonly<Record<string, string>> | undefined
+): Record<string, string> {
+  const { model: _model, effort: _effort, ...rest } = options ?? {}
+  return {
+    ...rest,
+    ...(chat?.model ? { model: chat.model } : {}),
+    ...(chat?.effort ? { effort: chat.effort } : {})
+  }
+}
+
 /** Exact picker domain; personality remains host-captured. */
 export const AgentSessionSelectionSchema = lazyZodSchema(() =>
   AgentSessionExecutionOptionsSchema.omit({

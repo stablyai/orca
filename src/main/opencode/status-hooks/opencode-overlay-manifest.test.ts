@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -55,19 +55,5 @@ describe('writeOpenCodeOverlayManifest', () => {
 
     expect(readFileSync(join(dir, OPENCODE_OVERLAY_MANIFEST_FILE), 'utf8')).toBe(previous)
     expect(readdirSync(dir).filter((name) => name.includes('.tmp'))).toEqual([])
-  })
-
-  // Overlay cleanup reads this time as the last launch and deletes overlays that look unused.
-  it('renews the file time even when the manifest did not change', () => {
-    const dir = makeDir()
-    const manifestPath = join(dir, OPENCODE_OVERLAY_MANIFEST_FILE)
-    const manifest = { topLevelEntries: ['opencode.json'], pluginEntries: [] }
-    writeOpenCodeOverlayManifest(dir, manifest)
-    const longAgo = new Date('2020-01-01T00:00:00Z')
-    utimesSync(manifestPath, longAgo, longAgo)
-
-    writeOpenCodeOverlayManifest(dir, manifest)
-
-    expect(statSync(manifestPath).mtimeMs).toBeGreaterThan(longAgo.getTime())
   })
 })

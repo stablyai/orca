@@ -35,11 +35,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
 import { activityItemStatus } from './activity-bar-item-names'
-import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
+import { useBotForWorkspace, useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import type { Bot } from '../../../../../shared/bot-types'
-import { usePublishedBotsNeedsYou } from '../../bots/bot-needs-you-published'
-import { useBotGroupMembers } from '../../bots/use-bot-group-members'
+import { usePublishedBotsNeedsYou } from '../../bots/needs-you/bot-needs-you-published'
+import { useBotGroupMembers } from '../../bots/groups/use-bot-group-members'
 import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner'
 
 export type RightSidebarActivityItems = {
@@ -71,10 +71,8 @@ const selectOwnerWorktreeId = (s: Pick<AppState, (typeof OWNER_FIELDS)[number]>)
 /** The bot whose page the right sidebar shows; null while the sidebar is closed. */
 export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | null {
   const ownerId = useAppStoreFields(OWNER_FIELDS, selectOwnerWorktreeId)
-  const shownOwnerId = rightSidebarOpen ? ownerId : null
-  const physicalOwnerId = shownOwnerId ? physicalWorkspaceOf(shownOwnerId) : null
-  const isFolderWorkspace = parseWorkspaceKey(physicalOwnerId ?? '')?.type === 'folder'
-  return useBotForWorkspace(isFolderWorkspace ? physicalOwnerId : null)
+  const hostId = useAppStoreKey('activeWorkspaceExecutionHostId') ?? undefined
+  return useBotForWorkspace(rightSidebarOpen ? ownerId : null, hostId)
 }
 
 export function useRightSidebarActivityItems({

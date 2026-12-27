@@ -141,25 +141,22 @@ export function resolveUnattendedSetupDecision(
   return resolveUnattendedSetupLaunch(repo, requested, trust).decision
 }
 
-/** Safely read persisted hook trust from a runtime service; fails closed when UI state is unavailable. */
-export function readUnattendedSetupTrustContext(runtime: {
-  getCommittedTrustedOrcaHooks?: () => PersistedTrustedOrcaHooks
-  getUIState?: () => { trustedOrcaHooks?: PersistedTrustedOrcaHooks }
-  listRepos?: () => readonly { id: string }[]
-}): UnattendedSetupTrustContext | undefined {
+/** Safely reads the saved hook trust; fails closed when it is unavailable. */
+export function readUnattendedSetupTrustContext(
+  commands: { getCommittedTrustedOrcaHooks(): PersistedTrustedOrcaHooks },
+  catalog: { listRepos(): readonly { id: string }[] }
+): UnattendedSetupTrustContext | undefined {
   try {
-    const trustedOrcaHooks =
-      runtime.getCommittedTrustedOrcaHooks?.() ?? runtime.getUIState?.()?.trustedOrcaHooks
-    if (!trustedOrcaHooks) {
-      return undefined
+    return {
+      trustedOrcaHooks: commands.getCommittedTrustedOrcaHooks(),
+      repos: catalog.listRepos()
     }
-    return { trustedOrcaHooks, repos: runtime.listRepos?.() }
   } catch {
     return undefined
   }
 }
 
-type WorkerSetupRuntime = Parameters<typeof readUnattendedSetupTrustContext>[0] & {
+type WorkerSetupRuntime = Parameters<typeof readUnattendedSetupTrustContext>[1] & {
   getRepoHooks: (
     repoSelector: string,
     options: { createSource: SetupHooksCreateSource }
@@ -168,6 +165,7 @@ type WorkerSetupRuntime = Parameters<typeof readUnattendedSetupTrustContext>[0] 
 
 /** An explicit `--setup run` approves the setup its base holds now, as `worktree create` does. */
 export async function resolveWorkerSetupLaunch(
+  commands: Parameters<typeof readUnattendedSetupTrustContext>[0],
   runtime: WorkerSetupRuntime,
   repo: WorkspaceHookOwner,
   request: {
@@ -177,7 +175,7 @@ export async function resolveWorkerSetupLaunch(
     setupSource?: string
   }
 ): Promise<UnattendedSetupLaunch> {
-  const trust = readUnattendedSetupTrustContext(runtime)
+  const trust = readUnattendedSetupTrustContext(commands, runtime)
   const launch = resolveUnattendedSetupLaunch(repo, request.setup, trust)
   // Older coordinators send `run` for a start whose caller chose nothing.
   if (request.setup !== 'run' || request.setupSource === 'orchestration_default') {

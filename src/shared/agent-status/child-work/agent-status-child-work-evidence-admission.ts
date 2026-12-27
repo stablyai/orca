@@ -134,6 +134,7 @@ function liveFields(
     ...(child.startUnsaved ? { startUnsaved: true } : {}),
     ...(operation ? { operation } : {}),
     ...(child.lastMessage !== undefined ? { lastMessage: child.lastMessage } : {}),
+    ...(child.workflow !== undefined ? { workflow: child.workflow } : {}),
     observedAt: at,
     stoppable: child.stoppable,
     provenance: STRUCTURED_CHILD_WORK_PROVENANCE

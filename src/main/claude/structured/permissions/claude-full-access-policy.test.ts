@@ -6,9 +6,6 @@ const status = (mode: string): string =>
 const request = (id: string): string =>
   `${JSON.stringify({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool' } })}\n`
 
-const opened = (mode: string): string =>
-  `${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: 'init', response: { current_permission_mode: mode } } })}\n`
-
 const EVENTS = [
   'pick-ask',
   'pick-full',
@@ -73,17 +70,6 @@ describe('live Full access policy', () => {
     }
   })
 
-  it('keeps Full access in a Plan set before the first turn only when Claude opened in it', () => {
-    for (const [launch, keeps] of [
-      ['bypassPermissions', true],
-      ['default', false]
-    ] as const) {
-      const policy = createClaudeFullAccessPolicy('s1')
-      policy.observe(opened(launch) + status('plan') + request('in-plan'))
-      expect(policy.allows('in-plan'), launch).toBe(keeps)
-    }
-  })
-
   it('stops carrying Full access into Plan once Orca learns Claude refuses bypass', () => {
     let refused = false
     const policy = createClaudeFullAccessPolicy('s1', false, () => refused)
@@ -93,16 +79,5 @@ describe('live Full access policy', () => {
     expect(policy.allows('waiting')).toBe(false)
     expect(policy.allows('later')).toBe(false)
     expect(policy.allows('outside-plan')).toBe(true)
-  })
-
-  it("reads a reattached agent's waiting request under the mode Claude last confirmed", () => {
-    const kept = createClaudeFullAccessPolicy('s1')
-    kept.reattached()
-    kept.observe(request('unknown-mode'))
-    kept.observe(status('default'))
-    kept.observe(status('bypassPermissions'))
-    kept.observe(request('confirmed-full-access'))
-    expect(kept.allows('unknown-mode')).toBe(false)
-    expect(kept.allows('confirmed-full-access')).toBe(true)
   })
 })

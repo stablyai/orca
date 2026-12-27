@@ -15,8 +15,6 @@ import { firefoxInstallLocations } from '../../browser/cookies/sources/firefox-p
 import { createHistorySnapshot } from './browser-history-snapshot'
 import { newestImportableCookieAt } from './browser-site-cookie-query'
 
-export { newestImportableCookieAt }
-
 type ProfileReadResult = { ok: true; newest: number | null } | { ok: false }
 
 function readProfile(

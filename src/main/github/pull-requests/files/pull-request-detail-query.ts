@@ -27,7 +27,7 @@ export function detailContextQuery(includeContext: boolean, readingReviews: bool
       id
       files(first: 100, after: $after) {
         pageInfo { hasNextPage endCursor }
-        nodes { path viewerViewedState }
+        nodes { path additions deletions viewerViewedState }
       }
     }
   }

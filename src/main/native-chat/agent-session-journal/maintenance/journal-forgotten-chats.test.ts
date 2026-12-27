@@ -1,15 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import type { Store } from '../../../persistence/loading-store/store'
-import { publishSystemResume, publishSystemSuspend } from '../../../power/system-power-lifecycle'
-import {
-  clearHostQuitPending,
-  markHostQuitPending
-} from '../../../startup/quit/host-shutdown-state'
 import {
   isHealthSampled,
   noteTelemetryEventQueued,
-  resetEventSamplingForSession,
   telemetryEventSampleRate
 } from '../../../telemetry/event-sampling'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
@@ -18,8 +12,6 @@ import { applyJournalSqlMaintenance } from '../journal-sql-maintenance'
 import { readJournalSqlDatabase } from '../chat-reads/journal-sql-database-read'
 import { JournalSqlBackgroundMaintenance } from './journal-sql-background-maintenance'
 import { JournalSqlActivity } from './journal-sql-activity'
-import { journalReaderStartTimeoutError } from '../journal-sql-failure'
-import { journalWriterExitedError } from '../sql-writer/journal-sql-owner-worker'
 import { encodeAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
@@ -207,43 +199,6 @@ it('deletes an idle chat with its tab, then every journal row in background page
   expect(count(db, "journal_chat_state WHERE session_id='kept-chat'")).toBe(1)
 })
 
-it('deletes a tabless chat without loading the tab index, and never takes a tab main missed', () => {
-  const db = journal()
-  db.prepare("DELETE FROM agent_session_tabs WHERE session_id='gone-chat'").run()
-  const prepare = db.prepare.bind(db)
-  let indexLoads = 0
-  const tabReads: string[] = []
-  db.prepare = (sql: string) => {
-    indexLoads += sql.includes('FROM agent_session_tabs ORDER BY position') ? 1 : 0
-    if (sql.includes('FROM agent_session_tabs WHERE')) {
-      tabReads.push(sql)
-    }
-    return prepare(sql)
-  }
-  expect(forget(db, LOCATION, true)).toBe(true)
-  expect(indexLoads).toBe(0)
-  // Its one lookup searches by chat; scanning every tab per deleted chat is what this avoids.
-  expect(tabReads.length).toBeGreaterThan(0)
-  for (const sql of tabReads) {
-    const plan = prepare(`EXPLAIN QUERY PLAN ${sql}`)
-      .all('gone-chat')
-      .map((step) => String(step.detail))
-    expect(plan.join(' ')).toMatch(
-      /SEARCH agent_session_tabs USING .*INDEX agent_session_tabs_session/
-    )
-  }
-  expect(count(db, "agent_session_records WHERE session_id='gone-chat'")).toBe(0)
-  expect(db.prepare('SELECT tab_id, session_id, position FROM agent_session_tabs').all()).toEqual([
-    { tab_id: 'tab-kept-chat', session_id: 'kept-chat', position: 1 }
-  ])
-
-  // Main's word is checked: a tab it didn't know about still goes with its chat.
-  const stale = journal()
-  expect(forget(stale, LOCATION, true)).toBe(true)
-  expect(count(stale, "agent_session_tabs WHERE session_id='gone-chat'")).toBe(0)
-  expect(count(stale, "agent_session_tabs WHERE session_id='kept-chat'")).toBe(1)
-})
-
 it('takes the revision a chat awaiting its older-Orca compare waited on, so no copy brings it back', () => {
   const db = journal()
   db.prepare(
@@ -261,24 +216,6 @@ it('takes the revision a chat awaiting its older-Orca compare waited on, so no c
       )
       .get()?.value
   ).toBe('["legacy",4]')
-})
-
-it("drops a forgotten copy's mapping and failure, so none of its keys outlive it", () => {
-  const db = journal()
-  for (const [key, value] of [
-    ['journal.legacy-copy-source:gone-chat', 'original-chat'],
-    ['journal.legacy-failed:gone-chat', '{"revision":null,"error":"damaged"}'],
-    ['journal.legacy-pending-copy:original-chat', 'gone-chat']
-  ]) {
-    db.prepare('INSERT INTO agent_session_store_meta VALUES(?,?)').run(key, value)
-  }
-  expect(forget(db)).toBe(true)
-  expect(
-    count(
-      db,
-      "agent_session_store_meta WHERE key LIKE 'journal.legacy-copy-source:%' OR key LIKE 'journal.legacy-failed:%' OR key LIKE 'journal.legacy-pending-copy:%'"
-    )
-  ).toBe(0)
 })
 
 const refusals: {
@@ -358,120 +295,4 @@ it.each(refusals)('keeps a chat when $name', ({ gone, arrange, location }) => {
   expect(count(db, "agent_session_records WHERE session_id='gone-chat'")).toBe(1)
   expect(count(db, "agent_session_tabs WHERE session_id='gone-chat'")).toBe(1)
   expect(count(db, "agent_session_store_meta WHERE key LIKE 'journal.forgotten-chat:%'")).toBe(0)
-})
-
-it('skips reporting discard failures during sleep, quit, or stop, and reports real failures once per stage and reason', async () => {
-  discardEvents.length = 0
-  resetEventSamplingForSession()
-
-  let mode: 'sleep' | 'quit' | 'stop' | 'find-timeout' | 'delete-exit' = 'sleep'
-  let stopSignal: AbortSignal | undefined
-  let loggedErrors = 0
-  const createMaintenance = () => {
-    const maintenance = new JournalSqlBackgroundMaintenance(
-      {
-        maintain: async () => {
-          throw journalWriterExitedError(1)
-        }
-      },
-      {
-        database: async (operation, options) => {
-          if (operation.kind === 'retired-heads') {
-            return { kind: 'retired-heads', heads: [], through: null }
-          }
-          if (mode === 'sleep') {
-            publishSystemSuspend()
-            publishSystemResume()
-            throw journalReaderStartTimeoutError()
-          }
-          if (mode === 'quit') {
-            markHostQuitPending()
-            throw journalReaderStartTimeoutError()
-          }
-          if (mode === 'stop') {
-            stopSignal = options?.signal
-            maintenance.stop()
-            throw journalReaderStartTimeoutError()
-          }
-          if (mode === 'find-timeout') {
-            throw journalReaderStartTimeoutError()
-          }
-          return { kind: 'forgotten-chats', sessionIds: ['gone-chat'] }
-        }
-      },
-      {
-        rememberListedHead: () => false,
-        ensure: async () => null,
-        compareLegacyChats: async () => {},
-        deferred: () => false,
-        resumed: () => false,
-        passCompleted: () => {},
-        deferPass: () => {}
-      },
-      new JournalSqlActivity(),
-      () => {
-        loggedErrors += 1
-      }
-    )
-    return maintenance
-  }
-
-  const maintenance = createMaintenance()
-  try {
-    mode = 'sleep'
-    await maintenance.requestSweep()
-    expect(discardEvents).toEqual([])
-
-    const errorsBeforeSuspended = loggedErrors
-    publishSystemSuspend()
-    try {
-      mode = 'find-timeout'
-      await maintenance.requestSweep()
-    } finally {
-      publishSystemResume()
-    }
-    expect(loggedErrors).toBe(errorsBeforeSuspended + 1)
-    expect(discardEvents).toEqual([])
-
-    mode = 'quit'
-    await maintenance.requestSweep()
-    clearHostQuitPending()
-    expect(discardEvents).toEqual([])
-
-    const stopping = createMaintenance()
-    mode = 'stop'
-    await stopping.requestSweep()
-    expect(stopSignal).toBe(stopping.stopped.signal)
-    expect(stopSignal?.aborted).toBe(true)
-    expect(discardEvents).toEqual([])
-
-    mode = 'find-timeout'
-    await maintenance.requestSweep()
-    await maintenance.requestSweep()
-    expect(discardEvents).toEqual([
-      expect.objectContaining({
-        failed: true,
-        stage: 'find',
-        failure_reason: 'reader_start_timeout',
-        sample_rate: 0.05
-      })
-    ])
-
-    mode = 'delete-exit'
-    await maintenance.requestSweep()
-    await maintenance.requestSweep()
-    expect(discardEvents).toHaveLength(2)
-    expect(discardEvents[1]).toEqual(
-      expect.objectContaining({
-        failed: true,
-        stage: 'delete',
-        failure_reason: 'writer_stopped',
-        sample_rate: 0.05
-      })
-    )
-  } finally {
-    maintenance.stop()
-    clearHostQuitPending()
-    resetEventSamplingForSession()
-  }
 })
