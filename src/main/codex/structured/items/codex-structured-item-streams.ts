@@ -17,7 +17,8 @@ import {
   CodexPendingPatchStore,
   codexStructuredItemKey,
   MAX_CODEX_ITEM_STREAM_PENDING_PATCH_BYTES,
-  codexItemStreamState
+  codexItemStreamState,
+  codexRowStart
 } from './codex-structured-item-stream-bounds'
 import {
   CODEX_ITEM_STREAM_TYPES,
@@ -81,9 +82,8 @@ export function createCodexStructuredItemStreams(
 
   const append = (key: string, state: CodexItemStreamState, text: string): boolean => {
     const body = codexRunningStreamBody(state.item, text)
-    const observed = state.startedAt === undefined ? {} : { observedAt: state.startedAt }
     const committed = codexShowsLiveText(state.item) ? live.committed(key) : undefined
-    const options = { ...attributionOf(key), ...observed }
+    const options = { ...attributionOf(key), ...codexRowStart(state.item, state.startedAt) }
     return (
       !body ||
       appendCodexItemAndPublish(deps.sink, state.identity, body, options, committed).accepted
