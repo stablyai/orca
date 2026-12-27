@@ -8241,13 +8241,13 @@
       "slackWhy": "Slack'ten {{bot}} botuna mesaj gönderin.",
       "googleWhy": "Böylece {{bot}}, posta, takvim ve dosyalarınızı kullanabilir.",
       "linearWhy": "{{bot}} botuna Linear'dan sorunlar verin.",
-      "githubWhy": "Sorunlar ve çekme isteklerinde {{bot}} botundan bahsedin.",
+      "githubWhy": "Sorunlarda ve pull request'lerde {{bot}} botundan bahsedin.",
       "ghSignedOut": "{{host}} üzerinde GitHub oturumu kapatıldı",
       "ghRunLogin": "Orada gh auth login komutunu çalıştırın.",
       "copyCommand": "Komutu kopyala",
       "addAccess": "Erişim ekle",
       "addMore": "{{bot}} botuna {{service}} için daha fazla erişim ver",
-      "moreGitHub": "Daha fazla depo veya kuruluş",
+      "moreGitHub": "Daha fazla repository veya kuruluş",
       "moreWorkspaces": "Başka bir çalışma alanı",
       "connectedCapsule": "{{service}} bağlandı"
     },
@@ -10715,7 +10715,7 @@
       "outdated": "{{author}} yorumu güncelliğini yitirmiş olarak işaretlendi",
       "resolved": "{{author}} yorumu çözüldü olarak işaretlendi",
       "spam": "{{author}} yorumu spam olarak işaretlendi",
-      "hidden": "{{author}} tarafından gizlenen yorum"
+      "hidden": "{{author}} tarafından yazılan gizli yorum"
     }
   }
 }
