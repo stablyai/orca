@@ -29,6 +29,7 @@ import {
   removeDeletedCheckoutMetadataAndTransientState,
   removeWorktreeMetadataAndTransientState
 } from '../../workspaces/removal/execution/worktree-removal-ownership'
+import { recordRemoteLayoutFrame } from '../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import { WindowOwnershipService } from '../../runtime/window-ownership/window-ownership'
 import {
   WINDOW_OWNERSHIP_PAYLOAD_VERSION,
@@ -195,7 +196,17 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     return ipcHandlers.get('worktrees:forgetRemovedForExecutionHost')!
   }
 
-  it('forgets a missing paired layout while preserving a replacement saved after the scan began', () => {
+  const layout = (worktree: string) => ({
+    worktree,
+    publicationEpoch: 'epoch',
+    snapshotVersion: 1,
+    activeGroupId: null,
+    activeTabId: null,
+    activeTabType: null,
+    tabs: []
+  })
+
+  it('uses newer absence evidence while preserving a replacement published after the request scan', () => {
     const state = getDefaultPersistedState('/tmp/orca-paired-layout')
     state.repos = [
       {
@@ -210,15 +221,6 @@ describe('batched session owner & worktree metadata removal invariants', () => {
     const removed = 'repo::/wt/removed'
     const kept = 'repo::/wt/kept'
     const recreated = 'repo::/wt/recreated'
-    const layout = (worktree: string) => ({
-      worktree,
-      publicationEpoch: 'epoch',
-      snapshotVersion: 1,
-      activeGroupId: null,
-      activeTabId: null,
-      activeTabType: null,
-      tabs: []
-    })
     state.remoteLayoutSnapshots = {
       one: {
         workspaces: {
@@ -250,6 +252,14 @@ describe('batched session owner & worktree metadata removal invariants', () => {
       snapshotVersion: 2
     }
     snapshots.setRemoteLayoutSnapshotWorkspace('one', recreated, replacement, 'now')
+    expect(
+      snapshots.recordWorktreeScan('one', snapshots.beginWorktreeScan(), {
+        repoId: 'repo',
+        authoritative: true,
+        source: 'git',
+        worktrees: [{ id: kept }]
+      })
+    ).toBe(true)
     Reflect.apply(getForgetRemovedHandler(store), undefined, [
       undefined,
       {
@@ -264,6 +274,40 @@ describe('batched session owner & worktree metadata removal invariants', () => {
       two: { workspaces: { [removed]: layout(removed) } }
     })
   })
+
+  it.each(['updated', 'snapshots'] as const)(
+    'preserves a paired layout identically republished in a %s frame after an absence scan',
+    (type) => {
+      const state = getDefaultPersistedState('/tmp/orca-paired-layout')
+      const worktreeId = 'repo::/wt/returned'
+      state.remoteLayoutSnapshots = { one: { workspaces: { [worktreeId]: layout(worktreeId) } } }
+      const snapshots = createInMemoryStore(state).parts.remoteLayoutSnapshots
+      const revision = snapshots.beginWorktreeScan()
+      expect(
+        snapshots.recordWorktreeScan('one', revision, {
+          repoId: 'repo',
+          authoritative: true,
+          source: 'git',
+          worktrees: []
+        })
+      ).toBe(true)
+
+      recordRemoteLayoutFrame(snapshots, 'one', 'session.tabs.subscribeAll', {
+        id: 'subscription',
+        ok: true,
+        _meta: { runtimeId: 'one' },
+        result:
+          type === 'updated'
+            ? { type, ...layout(worktreeId) }
+            : { type, snapshots: [layout(worktreeId)] }
+      })
+      snapshots.forgetWorkspaceThroughScan('one', 'repo', worktreeId, revision)
+
+      expect(snapshots.getRemoteLayoutSnapshotWorkspace('one', worktreeId)).toEqual(
+        layout(worktreeId)
+      )
+    }
+  )
 
   it('removeWorktreeMetaBatch preserves sibling fencing rules and other-host identity rows', () => {
     const sshHost: ExecutionHostId = 'ssh:box-1'

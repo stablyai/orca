@@ -104,7 +104,10 @@ export class RemoteLayoutSnapshotPersistence {
     const evidence = this.scanEvidence.get(JSON.stringify([environmentId, repoId]))
     if (
       scanRevision === undefined ||
-      evidence?.revision !== scanRevision ||
+      !Number.isSafeInteger(scanRevision) ||
+      scanRevision <= 0 ||
+      !evidence ||
+      evidence.revision < scanRevision ||
       !evidence.absentWorktreeIds.has(worktreeId)
     ) {
       return
@@ -165,20 +168,17 @@ export class RemoteLayoutSnapshotPersistence {
       this.saveRemoteLayoutSnapshots(save, true)
       return
     }
-    if (hasExisting && JSON.stringify(snapshots![environmentId]) === JSON.stringify(snapshot)) {
+    const existing = hasExisting ? snapshots![environmentId] : undefined
+    const unchanged = existing && JSON.stringify(existing) === JSON.stringify(snapshot)
+    const revision = ++this.revision
+    // A census republishes every workspace it lists, even when its layout is identical.
+    for (const workspace of Object.values(unchanged ? existing.workspaces : snapshot.workspaces)) {
+      this.workspaceRevisions.set(workspace, revision)
+    }
+    if (unchanged) {
       return
     }
     const nextSnapshots = cloneSnapshotRecord(snapshots)
-    // A census can replace the environment without changing this workspace.
-    const revision = ++this.revision
-    for (const [worktreeId, workspace] of Object.entries(snapshot.workspaces)) {
-      const previous = this.getRemoteLayoutSnapshotWorkspace(environmentId, worktreeId)
-      const unchanged = previous && JSON.stringify(previous) === JSON.stringify(workspace)
-      this.workspaceRevisions.set(
-        workspace,
-        unchanged ? (this.workspaceRevisions.get(previous) ?? 0) : revision
-      )
-    }
     writeSnapshotEntry(nextSnapshots, environmentId, snapshot)
     this.runtime.state.remoteLayoutSnapshots = nextSnapshots
     this.saveRemoteLayoutSnapshots(save)
@@ -201,14 +201,14 @@ export class RemoteLayoutSnapshotPersistence {
       }
       nextWorkspaces = cloneSnapshotRecord(currentWorkspaces, worktreeId)
     } else {
-      if (
-        hasWorkspace &&
-        JSON.stringify(currentWorkspaces![worktreeId]) === JSON.stringify(workspace)
-      ) {
+      const previous = hasWorkspace ? currentWorkspaces![worktreeId] : undefined
+      const revision = ++this.revision
+      if (previous && JSON.stringify(previous) === JSON.stringify(workspace)) {
+        this.workspaceRevisions.set(previous, revision)
         return
       }
       nextWorkspaces = cloneSnapshotRecord(currentWorkspaces)
-      this.workspaceRevisions.set(workspace, ++this.revision)
+      this.workspaceRevisions.set(workspace, revision)
       writeSnapshotEntry(nextWorkspaces, worktreeId, workspace)
     }
     const nextSnapshots = cloneSnapshotRecord(snapshots)
