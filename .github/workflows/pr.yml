@@ -85,6 +85,8 @@ jobs:
             /README.md
             /docs/readme/
             /docs/ARCHITECTURE.md
+            /docs/GLOSSARY.md
+            /config/scripts/static-analysis/README.md
             /mobile/README.md
             /src/shared/settings/README.md
             /.github/CONTRIBUTING.md

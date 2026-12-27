@@ -1,6 +1,6 @@
 # Orca architecture
 
-A map of the processes, what each one owns, and where new code goes. For setup, see [`development.md`](./development.md).
+A map of the processes, what each one owns, and where new code goes. For setup, see [`development.md`](./development.md); for words such as pane, leaf, handle and host, the [glossary](./GLOSSARY.md); for a check that failed, [the list of ratchets](../config/scripts/static-analysis/README.md).
 
 The one idea to keep in mind: the **runtime** (`OrcaRuntimeService` in [`src/main/runtime/orca-runtime.ts`](../src/main/runtime/orca-runtime.ts)) owns projects, workspaces, terminals and agents on one machine, and answers one RPC protocol. The desktop app hosts a runtime, and so does the headless server (`orcad`). Windows, the CLI, phones and other computers are clients of it.
 
@@ -87,6 +87,16 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 | Installing, updating or connecting to a remote server            | [`src/main/managed-server/`](../src/main/managed-server) for `orcad` itself, [`src/main/ssh/`](../src/main/ssh) for SSH, [`src/main/wsl/`](../src/main/wsl) for WSL                                                                                                                                                                                                                                                                                                                      |
 | Calls, streams and status with other Orca servers                | [`src/main/runtime/environments/`](../src/main/runtime/environments)                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | CPU-heavy or blocking work in the desktop app                    | A worker, with an entry in [`main-build-entry-points.ts`](../config/build-plugins/main-build-entry-points.ts)                                                                                                                                                                                                                                                                                                                                                                            |
+
+### Naming a component file
+
+In [`src/renderer/src/components/`](../src/renderer/src/components):
+
+- A `.tsx` file named after the component it exports is in PascalCase, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx).
+- A `.ts` file is in kebab-case, hooks included, like [`use-bounded-host-rows.ts`](../src/renderer/src/components/host-picker/use-bounded-host-rows.ts).
+- [`ui/`](../src/renderer/src/components/ui) and a few feature folders, such as [`github-item-dialog/`](../src/renderer/src/components/github-item-dialog), use kebab-case for components too. There, follow the folder.
+
+Do not rename a file only to fit this.
 
 ### Inside the runtime
 

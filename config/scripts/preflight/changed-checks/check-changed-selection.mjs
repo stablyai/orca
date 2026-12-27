@@ -314,6 +314,7 @@ export const VERIFY_CHECKS = [
       'README.md',
       'docs/readme/',
       'docs/ARCHITECTURE.md',
+      'docs/GLOSSARY.md',
       '.github/CONTRIBUTING.md'
     ]
   },

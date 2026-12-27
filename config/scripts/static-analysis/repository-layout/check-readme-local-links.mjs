@@ -6,12 +6,17 @@ import { pathToFileURL } from 'node:url'
 
 // Docs-only CI skips some media owners; check index paths because GitHub cannot render uncommitted docs-site/feature-wall assets.
 const TRANSLATED_README_DIR = path.join('docs', 'readme')
+const RATCHET_GUIDE = 'config/scripts/static-analysis/README.md'
 const CODE_GUIDES = [
   '.github/CONTRIBUTING.md',
+  RATCHET_GUIDE,
   'docs/ARCHITECTURE.md',
+  'docs/GLOSSARY.md',
   'mobile/README.md',
   'src/shared/settings/README.md'
 ]
+const RATCHET_FILE =
+  /^(?:config|mobile)\/(?:.*\/)?(?:check-([^/]+)-ratchets?\.mjs|([^/]+)-(?:baseline\.txt|allowlist\.json))$/
 const REPOSITORY_URL = /^https:\/\/github\.com\/stablyai\/orca\/(?:blob|tree)\/main\//
 const EXTERNAL_TARGET = /^(?:[a-z][a-z0-9+.-]*:|#|\/\/)/i
 const HTML_ATTRIBUTE = /\b(src|srcset|href)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
@@ -132,8 +137,7 @@ function codePaths(markdown) {
     .map((name) => name.replace(/[./]+$/, ''))
 }
 
-function findBrokenPaths(root) {
-  const tracked = trackedPaths(root)
+function findBrokenPaths(root, tracked) {
   const broken = []
   for (const document of documentFiles(root)) {
     const markdown = readFileSync(path.join(root, document), 'utf8')
@@ -157,8 +161,28 @@ function findBrokenPaths(root) {
   return broken
 }
 
+/** Links the ratchet guide lacks, labelled with the name `pnpm check:ratchets` takes. */
+function findMissingRatchetLinks(root, tracked) {
+  const guide = readFileSync(path.join(root, RATCHET_GUIDE), 'utf8')
+  return [...tracked].flatMap((file) => {
+    const match = RATCHET_FILE.exec(file)
+    if (!match) {
+      return []
+    }
+    const target = path.posix.relative(path.posix.dirname(RATCHET_GUIDE), file)
+    const link = `[\`${match[1] ?? match[2]}\`](${target})`
+    return guide.includes(link) ? [] : [link]
+  })
+}
+
 export function main(root = process.cwd()) {
-  const broken = findBrokenPaths(root)
+  const tracked = trackedPaths(root)
+  const missing = findMissingRatchetLinks(root, tracked)
+  if (missing.length > 0) {
+    console.error(`${RATCHET_GUIDE} must have a row for each of these, linked like this:`)
+    console.error(missing.map((link) => `- ${link}`).join('\n'))
+  }
+  const broken = findBrokenPaths(root, tracked)
   if (broken.length > 0) {
     console.error(`Docs path check failed with ${broken.length} broken path(s):`)
     for (const { document, target, resolved } of broken) {
@@ -166,6 +190,8 @@ export function main(root = process.cwd()) {
         `- ${document}: ${target} -> ${resolved ?? 'outside the repository'} is not tracked`
       )
     }
+  }
+  if (missing.length + broken.length > 0) {
     return 1
   }
   console.log('Docs path check passed.')
