@@ -303,6 +303,13 @@ export function handleRequest(
       break
     }
 
+    case 'worktree.rm': {
+      const id = terminalListWorktreeId(request.params?.worktree)
+      fakeWorktrees = fakeWorktrees.filter((worktree) => worktree.worktreeId !== id)
+      respond(success(request.id, { removed: true }))
+      break
+    }
+
     case 'worktree.set':
       // Read state, pins and names the phone writes; the mock takes them without keeping them.
       respond(success(request.id, { ok: true }))
