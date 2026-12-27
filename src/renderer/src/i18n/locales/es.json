@@ -3839,7 +3839,8 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución."
+        "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución.",
+        "managementUnsupported": "El entorno de ejecución conectado aún no admite la gestión de puertos del espacio de trabajo."
       }
     },
     "hooks": {
@@ -36419,6 +36420,10 @@
       "activity": "Ver actividad",
       "loadFailed": "No se pudieron cargar las decisiones pendientes."
     },
+    "offlineSkills": {
+      "inWsl": "No se cargaron habilidades de proyectos WSL sin conexión: {{projects}}. Para usarlas, copia sus carpetas de habilidades en las skills propias de {{bot}} en su configuración.",
+      "onDrive": "No se cargaron habilidades de proyectos sin conexión en una unidad de Windows: {{projects}}. Consulta cada proyecto en la barra lateral para ver cómo abrirlo y luego inicia un chat nuevo."
+    },
     "chatAgentSwitch": {
       "thisChatOnly": "Solo este chat",
       "defaultStays": "El agente predeterminado de {{name}} sigue siendo {{agent}}. Cámbialo en el Home Chat para modificarlo."
@@ -37326,6 +37331,9 @@
     "orcaAccountCertificateFailed": "Orca no pudo verificar el certificado del servidor de inicio de sesión ({{code}}). Revisa la configuración de red o del proxy.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
+    "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
+    "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
+    "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
     "gitAmInProgress": "Finaliza o cancela el git am en curso antes de hacer commit.",
     "noMergeInProgress": "No hay ninguna fusión en curso.",
     "rebaseStateChanged": "El estado del rebase cambió durante la comprobación.",
@@ -37354,7 +37362,17 @@
     "googleReadinessUnreachable": "No se pudo conectar con Google.",
     "claudeUnrenderableContent": "Claude envió contenido que Orca aún no puede mostrar",
     "commandNotStarted": "El comando aún no se ha iniciado.",
-    "piDialogTooLarge": "Pi solicitó un cuadro de diálogo demasiado grande o que superó el límite de cuadros de diálogo abiertos, por lo que Orca lo canceló."
+    "piDialogTooLarge": "Pi solicitó un cuadro de diálogo demasiado grande o que superó el límite de cuadros de diálogo abiertos, por lo que Orca lo canceló.",
+    "workspacePortInvalidTarget": "Proceso o puerto no válido.",
+    "workspacePortCannotStopSelf": "Orca no puede detener su propio proceso.",
+    "workspacePortOwnershipTimeout": "Se agotó el tiempo de verificación de la propiedad del puerto. Vuelve a analizar e inténtalo de nuevo.",
+    "workspacePortNotListening": "El puerto ya no está escuchando.",
+    "workspacePortLocalOwnedOnly": "Aquí solo se pueden detener procesos locales propios del espacio de trabajo.",
+    "workspacePortOwnershipChanged": "Cambió la propiedad del espacio de trabajo. Vuelve a analizar antes de detener el proceso.",
+    "workspacePortStopFailed": "No se pudo detener el proceso.",
+    "workspacePortHostMismatch": "Este puerto se encontró en un host distinto al que ejecuta el espacio de trabajo. Vuelve a analizar primero.",
+    "workspacePortSshStopUnsupported": "Todavía no se admite detener procesos en un host SSH.",
+    "workspacePortNotOnServer": "Este espacio de trabajo no se ejecuta en este servidor."
   },
   "ports": {
     "relayedForwards": {
