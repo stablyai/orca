@@ -14,14 +14,17 @@ export class FederationRelayItemStore extends OrchestrationStore {
   getFederationRelayItem(
     dispatchId: string,
     direction: FederationRelayDirection,
-    sequence: number
+    key: number | { messageId: string }
   ): FederationRelayItemRow | undefined {
+    const bySequence = typeof key === 'number'
     return this.db
       .prepare(
         `SELECT * FROM federation_relay_items
-       WHERE dispatch_id = ? AND direction = ? AND sequence = ?`
+       WHERE dispatch_id = ? AND direction = ? AND ${bySequence ? 'sequence' : 'message_id'} = ?`
       )
-      .get(dispatchId, direction, sequence) as FederationRelayItemRow | undefined
+      .get(dispatchId, direction, bySequence ? key : key.messageId) as
+      | FederationRelayItemRow
+      | undefined
   }
 
   settleRemoteAttachmentInRelayTransaction(

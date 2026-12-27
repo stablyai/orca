@@ -4,7 +4,7 @@ import type { MessageRow, QuestionRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import { exposeQuestionTimestamps } from '../utc-timestamp'
 import { reportedCleanly } from '../dispatch-context/answered-worker-continuation'
-import { generateId } from '../generated-id'
+import { generateId, isGeneratedId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 import { everyColumnOf } from '../row-column-lists'
@@ -13,6 +13,9 @@ import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-
 /** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
 export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
   `msg_question_notice_${dispatchId}`
+
+// The id marks answers committed with their relay, even after maintenance removes acknowledged items.
+const PAIRED_ANSWER = 'ans'
 
 const QUESTION_THREAD_COLUMNS = everyColumnOf<QuestionRow>()([
   'message_id',
@@ -227,17 +230,23 @@ export class QuestionStore extends OrchestrationStore {
           const message =
             inbox
               .getThreadMessagesFor(question.message_id, null, answer.sequence)
-              .findLast((later) => later.reply_to === question.message_id) ?? answer
-          // Older homes could save an answer the relay refused. Only resend it on an exact retry.
-          if (
-            paired &&
-            message.id === answer.id &&
-            !this.orchestration.relayQueue.hasQuestionReply(question)
-          ) {
+              .findLast(
+                (later) =>
+                  later.reply_to === question.message_id ||
+                  (paired &&
+                    isGeneratedId(later.id, PAIRED_ANSWER) &&
+                    later.from_handle === answer.from_handle)
+              ) ?? answer
+          const relay =
+            paired && message.id === answer.id && !isGeneratedId(answer.id, PAIRED_ANSWER)
+              ? this.orchestration.relayQueue.questionReplyState(question, answer)
+              : undefined
+          if (relay === 'missing') {
             unrelayedAnswerId = answer.id
           }
           if (message.body === params.body) {
-            if (unrelayedAnswerId) {
+            // Replaying the original id and body is safe even if the worker already settled it.
+            if (relay === 'missing' || relay === 'unknown') {
               this.orchestration.relayQueue.enqueueQuestionReply(question, message)
             }
             return {
@@ -253,8 +262,17 @@ export class QuestionStore extends OrchestrationStore {
               `Question ${params.messageId} already has a different answer.`
             )
           }
+          if (relay === 'unknown') {
+            throw new OrchestrationError(
+              'answer_conflict',
+              `Relay history is incomplete for question ${question.message_id}. No message was sent. If it is safe to send the original answer again, retry it unchanged before sending a follow-up.`,
+              { effectsApplied: false }
+            )
+          }
         }
 
+        // Older homes interpret every reply_to on this question as another settlement on retry.
+        const pairedFollowUp = paired && question.status === 'answered' && !unrelayedAnswerId
         this.orchestration.workerDockSources.changedDispatchProgress(question.dispatch_id)
         const message = this.orchestration.messages.insertMessage({
           from: byDispatch !== null ? `dispatch:${byDispatch}` : `run:${params.runId}`,
@@ -263,7 +281,8 @@ export class QuestionStore extends OrchestrationStore {
           answerSenderSnapshot: params.captureSender?.(),
           body: params.body,
           threadId: question.message_id,
-          replyTo: question.message_id,
+          id: paired ? generateId(PAIRED_ANSWER) : undefined,
+          replyTo: pairedFollowUp ? undefined : question.message_id,
           runId: params.runId
         })
         // Only a previously unsent answer can be replaced. Later replies are just mail.

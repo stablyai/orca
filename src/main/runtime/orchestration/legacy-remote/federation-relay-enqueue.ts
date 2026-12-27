@@ -20,32 +20,35 @@ import {
   SETTLEABLE_WORKER_STATES
 } from '../workers/reports/worker-report-admission'
 
-export class FederationRelayQueueStore extends OrchestrationStore {
-  private findRelayItem(
-    dispatchId: string,
-    direction: FederationRelayDirection,
-    key: { messageId: string } | { questionId: string }
-  ): FederationRelayItemRow | undefined {
-    // Earlier replies used generated relay ids. Acknowledged items still identify answered questions.
-    const byQuestion = 'questionId' in key
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * from federation_relay_items is exactly its row type.
-    return this.db
-      .prepare(
-        byQuestion
-          ? `SELECT * FROM federation_relay_items
-             WHERE dispatch_id = ? AND direction = ? AND kind = 'reply' AND json_valid(payload)
-               AND json_extract(payload, '$.questionId') = ? LIMIT 1`
-          : 'SELECT * FROM federation_relay_items WHERE dispatch_id = ? AND direction = ? AND message_id = ?'
-      )
-      .get(dispatchId, direction, byQuestion ? key.questionId : key.messageId) as
-      | FederationRelayItemRow
-      | undefined
-  }
+const RELAY_ITEM_MAX_BYTES = 64 * 1024
 
-  hasQuestionReply(question: QuestionRow): boolean {
-    return !!this.findRelayItem(question.dispatch_id, 'to_worker', {
-      questionId: question.message_id
-    })
+function questionReplyPayload(question: QuestionRow, message: MessageRow): string {
+  return JSON.stringify({
+    questionId: question.message_id,
+    answerMessageId: message.id,
+    body: message.body
+  })
+}
+
+export class FederationRelayQueueStore extends OrchestrationStore {
+  questionReplyState(question: QuestionRow, answer: MessageRow): 'queued' | 'missing' | 'unknown' {
+    // Maintenance keeps the newest sequence, so a gap means an acknowledged reply may be gone.
+    const row = this.db
+      .prepare(
+        `SELECT MAX(sequence) > COUNT(*) AS pruned,
+        MAX(CASE WHEN kind = 'reply' AND json_valid(payload)
+          THEN json_extract(payload, '$.questionId') = ? END) AS sent
+       FROM federation_relay_items WHERE dispatch_id = ? AND direction = 'to_worker'`
+      )
+      .get(question.message_id, question.dispatch_id)
+    if (row?.sent) {
+      return 'queued'
+    }
+    // A reply larger than the per-item limit could never have entered this queue.
+    return row?.pruned &&
+      Buffer.byteLength(questionReplyPayload(question, answer)) <= RELAY_ITEM_MAX_BYTES
+      ? 'unknown'
+      : 'missing'
   }
 
   enqueueQuestionReply(question: QuestionRow, message: MessageRow): void {
@@ -74,11 +77,7 @@ export class FederationRelayQueueStore extends OrchestrationStore {
       direction: 'to_worker',
       kind: 'reply',
       answerSenderReport: answerSenderRelayReport(message.answer_sender_snapshot),
-      payload: JSON.stringify({
-        questionId: question.message_id,
-        answerMessageId: message.id,
-        body: message.body
-      })
+      payload: questionReplyPayload(question, message)
     })
   }
 
@@ -96,7 +95,7 @@ export class FederationRelayQueueStore extends OrchestrationStore {
     const answer = readAnswerSenderRelayReport(params.answerSenderReport)
     const byteCount = Buffer.byteLength(params.payload, 'utf8')
     const messageId = params.messageId ?? generateId('relay')
-    if (byteCount > 64 * 1024) {
+    if (byteCount > RELAY_ITEM_MAX_BYTES) {
       throw new OrchestrationError(
         'relay_quota_exceeded',
         'A federated orchestration message cannot exceed 64 KiB.'
@@ -106,7 +105,9 @@ export class FederationRelayQueueStore extends OrchestrationStore {
     return runLifecycleWriteTransaction(this.db, 'federation_relay_enqueue', () => {
       const queued =
         params.messageId &&
-        this.findRelayItem(params.dispatchId, params.direction, { messageId: params.messageId })
+        this.orchestration.relayItems.getFederationRelayItem(params.dispatchId, params.direction, {
+          messageId: params.messageId
+        })
       if (queued) {
         return queued
       }
