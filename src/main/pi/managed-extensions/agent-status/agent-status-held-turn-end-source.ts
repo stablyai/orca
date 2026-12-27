@@ -8,9 +8,15 @@ export function getPiHeldTurnEndHandlerSourceLines(kind: PiAgentKind): string[] 
 
   return [
     // Why: result delivery wakes the lead with a custom message; older Pi fires before_agent_start only for prompts.
+    // Loop extensions continue the session with user messages of their own; only 'input' tells those apart.
     '  let piUserTurnPending = false',
+    '  let piInputFromExtension = false',
     '  let piUserTurnPriorChildren: ReadonlySet<string> | null = null',
     '  let heldTurnEndPostedGeneration = -1',
+    '',
+    "  onStatus('input', (event) => {",
+    "    piInputFromExtension = event?.source === 'extension'",
+    '  })',
     '',
     '  function rememberUserTurnPriorChildren(): void {',
     '    piUserTurnPriorChildren = piUserTurnPending ? new Set(lifecycleState.active) : null',

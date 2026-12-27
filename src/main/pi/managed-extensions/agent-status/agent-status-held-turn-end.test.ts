@@ -86,4 +86,27 @@ describe('Pi reply held only by earlier subagents', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(nextStatuses().at(-1)).toEqual({ state: 'done', turnCompletedAt: expect.any(Number) })
   })
+
+  it('keeps a turn an extension prompted held, but announces the next typed prompt', async () => {
+    const h = createAgentStatusExtensionHarness({ kind: 'pi' })
+    const nextStatuses = trackStatuses(h)
+    const runPromptFrom = async (source: string): Promise<void> => {
+      await h.callHook('input', { source }, idle)
+      await h.callHook('before_agent_start', { messageType: 'user', prompt: 'continue' }, idle)
+      await h.callHook('agent_start', {}, idle)
+      await h.callHook('agent_end', reply, idle)
+      await h.callHook('agent_settled', undefined, idle)
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+
+    await promptStartingWorker(h, 'run-1')
+    await runPromptFrom('extension')
+    expect(nextStatuses().some((status) => status.turnCompletedAt !== undefined)).toBe(false)
+
+    await runPromptFrom('interactive')
+    expect(nextStatuses().at(-1)).toEqual({
+      state: 'working',
+      turnCompletedAt: expect.any(Number)
+    })
+  })
 })

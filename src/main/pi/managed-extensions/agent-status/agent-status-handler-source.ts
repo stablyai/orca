@@ -188,7 +188,9 @@ export function getPiAgentStatusHandlerSourceLines(kind: PiAgentKind, managed = 
     ...(kind === 'omp' ? getPiPrefillHandlerSourceLines('omp', true) : []),
     `  onStatus('before_agent_start', (event${ctxParam}) => {`,
     ...captureSessionMetadata,
-    ...(kind === 'pi' ? ["    piUserTurnPending = event?.messageType !== 'custom'"] : []),
+    ...(kind === 'pi'
+      ? ["    piUserTurnPending = event?.messageType !== 'custom' && !piInputFromExtension"]
+      : []),
     "    post('before_agent_start', { prompt: event.prompt ?? '' })",
     '  })',
     '',
