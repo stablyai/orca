@@ -7,7 +7,6 @@ import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { chatWorkspaceByTabId as findTerminalTabWorktreeId } from '../../../../lib/agent-session/tab-identity/structured-chat-tab-index'
 import type { AgentListResult } from '#shared/agent-conversations/agent-conversation-contracts'
-import type { RuntimeTerminalListResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { NativeChatMentionFiles } from './use-native-chat-mention-files'
 import {
   hostSessionMentions,
@@ -55,7 +54,7 @@ export function useNativeChatHostSessions(
     let live = true
     void Promise.allSettled([
       callRuntimeRpc<AgentListResult>(target, 'agent.list', {}, { timeoutMs: LIST_TIMEOUT_MS }),
-      callRuntimeRpc<RuntimeTerminalListResult>(
+      callRuntimeRpc(
         target,
         'terminal.list',
         { limit: TERMINAL_LIST_LIMIT, includeVisualLayouts: false, includePreview: false },
