@@ -14,16 +14,17 @@ import { readHostBots, subscribeToBotChanges, useHostBots } from '@/lib/bot-cata
 import { callBotRpc } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import type { Bot } from '../../../../../shared/bot-types'
-import { botChangeConcerns } from '../../../../../shared/bots/bot-change-scope'
+import { botChangeConcerns } from '../../../../../shared/bots/core/bot-change-scope'
 import { BOTS_ITEM_REASSIGN_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
   botItemAssignee,
   isOpenBotItemStatus,
   type BotItem
-} from '../../../../../shared/bots/bot-items'
-import { BotAvatar } from '../BotAvatar'
-import { botHostTakes } from '../bot-host-capability'
-import { botErrorMessage } from '../bot-presentation'
+} from '../../../../../shared/bots/items/bot-items'
+import { BotAvatar } from '../avatars/BotAvatar'
+import { botHostTakes } from '../hosts/bot-host-capability'
+import { botErrorMessage } from '../core/bot-presentation'
+import { useBotItemOffline } from './bot-item-offline-context'
 import { rereadBotItemView } from './use-bot-item-view'
 
 type HostIndex = { byId: Map<string, Bot>; names: Map<string, string> }
@@ -125,8 +126,12 @@ function AssigneeOptions(p: {
 export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: boolean }) {
   const { bot, item, disabled = false } = p
   const t = useTranslate()
+  const offline = useBotItemOffline()
   const [pending, setPending] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  if (offline && menuOpen) {
+    setMenuOpen(false)
+  }
   const assignee = botItemAssignee(item)
   const label =
     assignee.kind === 'owner'
@@ -138,6 +143,9 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
     isOpenBotItemStatus(item.status) &&
     botHostTakes(bot, BOTS_ITEM_REASSIGN_CAPABILITY)
   const pick = (choice: Choice): void => {
+    if (offline) {
+      return
+    }
     setPending(true)
     void callBotRpc(bot, 'bots.items.owner.reassign', {
       botId: bot.id,
@@ -156,7 +164,7 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
   )
   const aria = t('bots.items.assignee.pick', 'Assignee: {{name}}', { name: label })
   const menu = menuOpen && (
-    <AssigneeOptions bot={bot} assignee={assignee} pending={pending} onPick={pick} />
+    <AssigneeOptions bot={bot} assignee={assignee} pending={pending || offline} onPick={pick} />
   )
   return (
     <>
@@ -165,12 +173,15 @@ export function BotItemAssigneeRow(p: { bot: Bot; item: BotItem; disabled?: bool
       </dt>
       <dd className="flex h-6 min-w-0 items-center">
         {editable ? (
-          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+          <DropdownMenu
+            open={!offline && menuOpen}
+            onOpenChange={(next) => setMenuOpen(!offline && next)}
+          >
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
                 size="xs"
-                disabled={pending}
+                disabled={pending || offline}
                 aria-label={aria}
                 className="-ml-1.5 max-w-full"
               >

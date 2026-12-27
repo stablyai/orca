@@ -1,3 +1,5 @@
+import { errorMessage } from '../../../../../../../shared/errors/error-message'
+
 function isTransientWorkerTerminalCloseError(reason: string): boolean {
   return /not connected|unavailable/i.test(reason)
 }
@@ -17,7 +19,7 @@ export function classifyWorkerTerminalCloseError(error: unknown): {
   transient: boolean
   alreadyGone: boolean
 } {
-  const reason = error instanceof Error ? error.message : String(error)
+  const reason = errorMessage(error)
   const disposed = isDisposedWorkerTerminalCloseError(reason)
   return {
     reason,

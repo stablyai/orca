@@ -6,6 +6,7 @@ import {
   botTelegramBots,
   type Bot
 } from '../bot-types'
+import type { CoreChatVerb } from './connector-action-metadata'
 import { parseLinearIssueInput } from '../linear/links'
 import {
   CONNECTOR_SOURCE_NAMES,
@@ -13,20 +14,10 @@ import {
   type ConnectorSource
 } from './external-conversation-link'
 
+export { CORE_CHAT_VERBS, type CoreChatVerb } from './connector-action-metadata'
+
 export const CHAT_APP_SOURCES = ['slack', 'discord', 'lark', 'telegram', 'imessage'] as const
 export type ChatAppSource = (typeof CHAT_APP_SOURCES)[number]
-
-export const CORE_CHAT_VERBS = [
-  'find',
-  'check',
-  'read',
-  'post',
-  'attach',
-  'react',
-  'edit',
-  'delete'
-] as const
-export type CoreChatVerb = (typeof CORE_CHAT_VERBS)[number]
 
 export type ChatAppDescriptor = {
   readonly source: ChatAppSource
@@ -46,7 +37,12 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     command: 'slack',
     verbs: ['find', 'check', 'read', 'post', 'react', 'edit', 'delete']
   },
-  discord: { source: 'discord', label: CONNECTOR_SOURCE_NAMES.discord, command: null },
+  discord: {
+    source: 'discord',
+    label: CONNECTOR_SOURCE_NAMES.discord,
+    command: 'discord',
+    verbs: ['read']
+  },
   lark: {
     source: 'lark',
     label: CONNECTOR_SOURCE_NAMES.lark,
@@ -90,9 +86,11 @@ const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [
   [/^https?:\/\/(?:www\.|ptb\.|canary\.)?discord(?:app)?\.com\/channels\//i, 'discord'],
   [/^https?:\/\/(?:[\w-]+\.)*(?:feishu\.cn|larksuite\.com|larkoffice\.com)\//i, 'lark'],
   [/^https?:\/\/t\.me\//i, 'telegram'],
-  [/^https?:\/\/github\.com\//i, 'github'],
-  [/^https?:\/\/linear\.app\//i, 'linear']
+  [/^https?:\/\/(?:www\.)?github\.com\//i, 'github'],
+  [/^https?:\/\/(?:www\.)?linear\.app\//i, 'linear']
 ]
+// "teams:" also starts ordinary titles, so only a ref naming a company counts as Teams.
+const TEAMS_REF = /^teams:[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?::|$)/
 const GITHUB_ISSUE_SHORTHAND = /^[\w.-]+\/[\w.-]+#\d+$/
 
 /** Identifies a connector source only from an explicit `<source>:` prefix or URL (never bare names). */
@@ -105,7 +103,7 @@ export function explicitRefSourceOf(input: string): ConnectorSource | null {
   if (colon > 0) {
     const prefix = trimmed.slice(0, colon)
     const matched = CONNECTOR_SOURCES.find((source) => source === prefix)
-    if (matched) {
+    if (matched && (matched !== 'teams' || TEAMS_REF.test(trimmed))) {
       return matched
     }
   }

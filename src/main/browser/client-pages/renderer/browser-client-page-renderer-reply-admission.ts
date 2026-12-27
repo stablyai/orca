@@ -1,7 +1,7 @@
 import type {
   BrowserClientPageRendererReply as RendererReply,
   BrowserClientPageRendererRequest as RendererRequest
-} from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 
 export type BrowserClientPageRendererFrame = object
 
@@ -60,6 +60,10 @@ export function rendererReplyMatchesRequest(
         reply.nextPage.browserPageId === request.nextPage.browserPageId &&
         reply.nextPage.pageHostGeneration === request.nextPage.pageHostGeneration))
   )
+}
+
+export function rendererReplyFailure(reply: RendererReply, code: string): Error {
+  return new Error(reply.type === 'failed' ? reply.errorCode : code)
 }
 
 export function clearPendingEntry<

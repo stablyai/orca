@@ -21,7 +21,7 @@ import type {
   WorktreeOperationRouteState
 } from '../../workspace/ownership/worktree-operation-route'
 import { resolveExplicitWorktreeOperationRouteResult } from '../../workspace/ownership/worktree-operation-catalog-route'
-import { resolveQualifiedIndexedFolderWorkspace } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   selectFolderWorkspaces,
   selectDetectedWorktreesByRepo,
@@ -156,7 +156,7 @@ export function resolveEditorOwnerRoute(
 ): WorktreeOperationRouteResolution & {
   ownershipProjection: EditorFileOperationProvenance['ownershipProjection']
 } {
-  const fixedRoute = getFixedWorkspaceOperationRoute(worktreeId)
+  const fixedRoute = getFixedWorkspaceOperationRoute(worktreeId, state)
   if (fixedRoute) {
     return { kind: 'resolved', route: fixedRoute, ownershipProjection: 'explicit' }
   }
@@ -214,6 +214,7 @@ export function focusFreeRouteStateOf(
       detectedWorktreesByRepo: selectDetectedWorktreesByRepo(state),
       runtimeEnvironmentCatalogHydrated: state.runtimeEnvironmentCatalogHydrated,
       removedRuntimeEnvironmentIds: state.removedRuntimeEnvironmentIds,
+      wslMovedProjects: state.wslMovedProjects,
       activeWorktreeId: null,
       activeWorkspaceExecutionHostId: null
     }

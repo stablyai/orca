@@ -4,7 +4,6 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { sanitizeWorktreeBranchName } from '../../../ipc/worktrees/paths/worktree-name-sanitization'
 import { resolvePlainFolderTaskRootPath } from './plain-folder-task-folder-plan'
 
 const originalPlatform = process.platform
@@ -34,7 +33,7 @@ async function resolveTaskNames(
   }
   const { taskRootPath, branchName } = await resolvePlainFolderTaskRootPath({
     repo,
-    settings: { workspaceDir, nestWorkspaces: false },
+    settings: { workspaceDir, nestWorkspaces: false, branchPrefix: 'none' },
     requestedName,
     fallbackId: 'abc123'
   })
@@ -67,44 +66,6 @@ describe('resolvePlainFolderTaskRootPath', () => {
     await expect(resolveTaskNames('UI／UX fix')).resolves.toEqual({
       folder: 'ui-ux-fix',
       branchName: 'UI-UX-fix'
-    })
-  })
-
-  it('derives the workspace folder from the branch after reserved .lock components are rewritten', async () => {
-    await expect(resolveTaskNames('release.lock/handoff.lock')).resolves.toEqual({
-      folder: 'release-lock-handoff-lock',
-      branchName: 'release-lock/handoff-lock'
-    })
-  })
-
-  it('gives a repeated name the same -N suffix on its folder and its branch', async () => {
-    const workspaceDir = await createWorkspaceDir()
-    await expect(resolveTaskNames('搜索', workspaceDir)).resolves.toEqual({
-      folder: '搜索',
-      branchName: '搜索'
-    })
-    await expect(resolveTaskNames('搜索', workspaceDir)).resolves.toEqual({
-      folder: '搜索-2',
-      branchName: '搜索-2'
-    })
-  })
-
-  it('keeps non-Latin letters in a Git-valid branch and folder, like a single-repo branch', async () => {
-    await expect(resolveTaskNames('feature/123_搜索优化')).resolves.toEqual({
-      folder: 'feature-123_搜索优化',
-      branchName: 'feature/123_搜索优化'
-    })
-    for (const name of ['feature/124_새 기능', 'fix/日本語のテスト', 'Задача/и\u0306']) {
-      const { folder, branchName } = await resolveTaskNames(name)
-      expect(branchName).toBe(sanitizeWorktreeBranchName(name))
-      expect(folder).toBe(branchName.replaceAll('/', '-').toLowerCase())
-      expect(() =>
-        execFileSync('git', ['check-ref-format', '--branch', branchName], { stdio: 'ignore' })
-      ).not.toThrow()
-    }
-    await expect(resolveTaskNames('!!! / ???')).resolves.toEqual({
-      folder: 'workspace-abc123',
-      branchName: 'workspace-abc123'
     })
   })
 

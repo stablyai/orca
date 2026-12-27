@@ -5,10 +5,11 @@
  * reset leaves this record; the next move into the distro aborts that stage by identity first.
  */
 import type { OrcadMigrationCatalogReferenceAbortResult } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { isRecord } from '../../../../shared/orcad-migration/orcad-migration-manifest-fields'
 import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
 import { createMigrationJournalDirectory } from '../../migrating-orcad-catalog/cutover-journals/migration-journal-directory'
-import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
+import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/catalog/orcad-migration-destination-catalog'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type WslMoveOwedHostAbort = {
   migrationId: string
@@ -26,7 +27,7 @@ const owed = createMigrationJournalDirectory<WslMoveOwedHostAbort>({
 
 function parseOwedAbort(value: unknown): WslMoveOwedHostAbort {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     typeof value.migrationId !== 'string' ||
     typeof value.manifestSha256 !== 'string' ||
     !/^[a-f0-9]{64}$/.test(value.manifestSha256) ||
@@ -71,7 +72,7 @@ export async function settleWslMoveOwedHostAborts(
   try {
     pending = owed.list(userDataPath).filter((entry) => entry.journalKey === journalKey)
   } catch (error) {
-    warn(`[wsl-move] Could not read the owed host aborts: ${describe(error)}`)
+    warn(`[wsl-move] Could not read the owed host aborts: ${errorMessage(error)}`)
     return
   }
   for (const entry of pending) {
@@ -79,7 +80,7 @@ export async function settleWslMoveOwedHostAborts(
     try {
       answer = await destination.abortByReference(entry)
     } catch (error) {
-      warn(`[wsl-move] Could not abort a leftover stage on the host: ${describe(error)}`)
+      warn(`[wsl-move] Could not abort a leftover stage on the host: ${errorMessage(error)}`)
       continue
     }
     if (answer.state === 'committed') {
@@ -88,8 +89,4 @@ export async function settleWslMoveOwedHostAborts(
     }
     owed.remove(userDataPath, entry.migrationId)
   }
-}
-
-function describe(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }

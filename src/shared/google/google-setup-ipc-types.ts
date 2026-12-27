@@ -7,4 +7,4 @@ export type GoogleSetupFoundKey = { name: string; text: string; modifiedAt: numb
  */
 export type GoogleSetupFileResult =
   | { ok: true; text: string }
-  | { ok: false; message: string; unwatchable?: true }
+  | { ok: false; message: string; unwatchable?: true; stopped?: true }

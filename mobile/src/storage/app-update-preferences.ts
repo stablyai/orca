@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as z from 'zod'
+import { createStoredSetting } from './create-stored-setting'
 
 const LAST_CHECKED_AT_KEY = 'orca:appUpdate:lastCheckedAt'
 const LATEST_KEY = 'orca:appUpdate:latest'
@@ -61,19 +62,14 @@ export async function saveDismissedAppUpdateVersion(version: string): Promise<vo
   await AsyncStorage.setItem(DISMISSED_VERSION_KEY, version)
 }
 
-const KEPT_RETIRED_APP_AT_KEY = 'orca:appUpdate:keptRetiredAppAt'
-
 /** When the person last chose to keep the retired GitHub app, or null. */
-export async function loadKeptRetiredAppAt(): Promise<number | null> {
-  try {
-    const raw = await AsyncStorage.getItem(KEPT_RETIRED_APP_AT_KEY)
+export const { load: loadKeptRetiredAppAt, save: saveKeptRetiredAppAt } = createStoredSetting<
+  number | null
+>({
+  key: 'orca:appUpdate:keptRetiredAppAt',
+  decode: (raw) => {
     const keptAt = raw === null ? null : Number(raw)
     return keptAt !== null && Number.isFinite(keptAt) ? keptAt : null
-  } catch {
-    return null
-  }
-}
-
-export async function saveKeptRetiredAppAt(keptAt: number): Promise<void> {
-  await AsyncStorage.setItem(KEPT_RETIRED_APP_AT_KEY, String(keptAt))
-}
+  },
+  encode: String
+})

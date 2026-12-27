@@ -1,18 +1,21 @@
 /**
- * WSL Git worktree links in a project already on Git for Windows (D1c, or Use Git for Windows):
- * listed and repaired with D1c's pair rewrite, never `git worktree repair`, which (Git 2.48+) also
- * makes every converted worktree's relative `.git` absolute, so WSL Git loses them. A record whose
- * folder is gone from a present drive is inert and not listed. Drive files only, never a share (E9).
+ * WSL Git worktree links in a project already on Git for Windows (converted from a UNC drive path,
+ * or Use Git for Windows): listed and repaired with the conversion's pair rewrite, never `git
+ * worktree repair`, which (Git 2.48+) also makes every converted worktree's relative `.git`
+ * absolute, so WSL Git loses them. A record whose folder is gone from a present drive is inert and
+ * not listed. Drive files only, never a share.
  */
-import { normalizeProjectRuntimePreference } from '../../../shared/execution-host/project-runtime-preference'
+import { projectRunsWindowsGit } from '../../../shared/execution-host/project-runtime-preference'
 import type { Project } from '../../../shared/project/project-types'
 import type {
   WslDriveProjectWorktreeRepairRequest,
   WslWorktreeRepairResult
 } from '../../../shared/wsl-move/wsl-worktree-repair-types'
 import { checkWorktreeFolder } from '../../git/worktrees/removal/worktree-git-file-link'
+import { WorktreeLinksUnreadableError } from '../../git/worktrees/removal/worktree-prune-guard'
 import {
   repairWslDriveProjectWorktrees,
+  withoutDistroWorktrees,
   type WslDriveProjectRepairDeps
 } from './wsl-drive-project-worktree-repair'
 import {
@@ -32,16 +35,8 @@ export type ConvertedWorktreeLinkDeps = Omit<WslDriveProjectRepairDeps, 'getProj
   worktreeLinkIo?: WorktreeLinkIo
 }
 
-/** Orca's Git already runs on Windows while terminals stay in WSL. */
-export function projectRunsWindowsGit(
-  project: Pick<Project, 'localWindowsRuntimePreference'>
-): boolean {
-  const preference = normalizeProjectRuntimePreference(project.localWindowsRuntimePreference)
-  return preference.kind === 'wsl' && preference.git === 'windows-host'
-}
-
 /** A drive mapped into a distro is never read: it would start that distro. */
-function guardedPlanDeps(deps: ConvertedWorktreeLinkDeps) {
+export function guardedWorktreeLinkPlanDeps(deps: ConvertedWorktreeLinkDeps) {
   const io = deps.worktreeLinkIo ?? nodeWorktreeLinkIo
   const checkFolder = deps.checkFolder ?? checkWorktreeFolder
   const mapped = (path: string): boolean => deps.driveMapsIntoWsl?.(path) === true
@@ -60,7 +55,7 @@ export async function convertedWslAuthoredWorktreePaths(
   deps: ConvertedWorktreeLinkDeps,
   repoPath: string
 ): Promise<string[]> {
-  const plan = await planWslDriveUncWorktreeLinks(guardedPlanDeps(deps), repoPath)
+  const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repoPath)
   return [
     ...plan.links.map((link) => link.record.from.replace(/\/\.git$/, '')),
     ...plan.blocked.map((record) => record.path)
@@ -69,6 +64,20 @@ export async function convertedWslAuthoredWorktreePaths(
 
 /** Repair on the user's click: the pair rewrite for a project on Git for Windows, else Git's own. */
 export async function repairWslDriveProjectWorktreesForRuntime(
+  deps: ConvertedWorktreeLinkDeps,
+  request: WslDriveProjectWorktreeRepairRequest
+): Promise<WslWorktreeRepairResult> {
+  try {
+    return await repairWorktreesForRuntime(deps, request)
+  } catch (error) {
+    if (!(error instanceof WorktreeLinksUnreadableError)) {
+      throw error
+    }
+    return { outcome: 'records-unreadable', path: error.adminPath }
+  }
+}
+
+async function repairWorktreesForRuntime(
   deps: ConvertedWorktreeLinkDeps,
   request: WslDriveProjectWorktreeRepairRequest
 ): Promise<WslWorktreeRepairResult> {
@@ -85,17 +94,31 @@ export async function repairWslDriveProjectWorktreesForRuntime(
   ) {
     return { outcome: 'failed', detail: 'repo-not-in-project' }
   }
-  const plan = await planWslDriveUncWorktreeLinks(guardedPlanDeps(deps), repo.path)
-  if (plan.blocked.length > 0) {
-    return { outcome: 'blocked', createdBy: 'wsl-git', records: plan.blocked }
+  const plan = await planWslDriveUncWorktreeLinks(guardedWorktreeLinkPlanDeps(deps), repo.path)
+  const { blocked, skipped } = withoutDistroWorktrees(plan.blocked)
+  const left = skipped.length > 0 ? { skipped } : {}
+  if (blocked.length > 0) {
+    return { outcome: 'blocked', createdBy: 'wsl-git', records: blocked }
   }
   if (plan.links.length === 0) {
-    return { outcome: 'repaired', repaired: 0 }
+    return { outcome: 'repaired', repaired: 0, ...left }
   }
   // Per pair, only sides still reading as WSL Git wrote them; already-converted pairs aren't planned.
-  const pending = await applyWslDriveUncWorktreeLinks(plan.links, deps.worktreeLinkIo)
-  if (pending.length === plan.links.length) {
+  const { written } = await applyWslDriveUncWorktreeLinks(plan.links, deps.worktreeLinkIo)
+  if (written === plan.links.length) {
+    return { outcome: 'repaired', repaired: written, ...left }
+  }
+  // Trust the records: a locked pair, or one changed since the plan, may still name a Linux path.
+  const remaining = (await convertedWslAuthoredWorktreePaths(deps, repo.path)).filter(
+    (path) => !skipped.includes(path)
+  )
+  if (written === 0 && remaining.length > 0) {
     return { outcome: 'failed', detail: 'links-unchanged' }
   }
-  return { outcome: 'repaired', repaired: plan.links.length - pending.length }
+  return {
+    outcome: 'repaired',
+    repaired: written,
+    ...(remaining.length > 0 ? { remaining } : {}),
+    ...left
+  }
 }

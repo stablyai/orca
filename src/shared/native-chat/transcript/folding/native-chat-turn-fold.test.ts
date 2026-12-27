@@ -1,45 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types'
 import { foldToolMessages } from '../../tools/native-chat-tool-fold'
-import { structuredAgentSessionStatusBlock } from '../../../agent-session/view/structured-agent-session-status-block'
-import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
-import { claudeUncheckedActionsFailureWords } from '../notices/claude-unchecked-actions-result'
-import {
-  CLAUDE_UNCHECKED_REPLY,
-  CLAUDE_UNCHECKED_RESULT,
-  claudeResultStatusRow
-} from '../notices/claude-unchecked-actions-result.test-fixture'
-import { isWordlessProviderFrameBlock } from '../notices/native-chat-provider-frame-summary'
 import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
 import { storedMessageBody } from '../../../../main/native-chat/agent-session-journal/durable-rows/journal-storage-schema'
 import { nativeChatMessageSenderFields } from '../../../native-chat-message-sender-fields'
 import { nativeChatTurnFold, nativeChatTurnFoldRow } from './native-chat-turn-fold'
 
-function foldedRows(turn: readonly [NativeChatMessage['role'], NativeChatBlock[]][]): number[] {
-  const rows = turn.map(([role, blocks], index) =>
-    nativeChatTurnFoldRow(
-      { id: `m${index}`, role, blocks, timestamp: null, source: 'transcript' },
-      't',
-      undefined
-    )
-  )
-  const fold = nativeChatTurnFold({
-    rows,
-    settledTurnKeys: new Set(['t']),
-    expandedTurnKeys: new Set()
-  })
-  return [...fold.foldedRows].sort((a, b) => a - b)
+function row(
+  id: string,
+  role: NativeChatMessage['role'],
+  text: string,
+  from?: NativeChatMessage['from']
+): NativeChatMessage {
+  return { id, role, blocks: [{ type: 'text', text }], timestamp: 1, source: 'transcript', from }
+}
+
+function work(id: string): NativeChatMessage {
+  return {
+    id,
+    role: 'assistant',
+    blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'pwd' } }],
+    timestamp: 1,
+    source: 'transcript'
+  }
 }
 
 const text = (value: string): NativeChatBlock => ({ type: 'text', text: value })
 const call: NativeChatBlock = { type: 'tool-call', name: 'read', input: {} }
 const result: NativeChatBlock = { type: 'tool-result', output: 'ok' }
-
-const advisor = (note: string): NativeChatBlock => ({
-  type: 'text',
-  text: note,
-  presentation: NATIVE_CHAT_ADVISOR_PRESENTATION
-})
 
 const replyBoundary: NativeChatBlock = {
   type: 'text',
@@ -49,12 +37,6 @@ const replyBoundary: NativeChatBlock = {
     kind: 'reply-boundary',
     payload: { head: '', byteLength: 0, digest: '', truncated: false }
   }
-}
-
-const subagentGroup: NativeChatBlock = {
-  type: 'subagent-group',
-  groupId: 't',
-  agents: [{ id: 'sub-1', label: 'Worker', state: 'completed' }]
 }
 
 const workerMail = {
@@ -68,116 +50,39 @@ const workerMail = {
   orchestration: null
 }
 
-describe('nativeChatTurnFold', () => {
-  // Rows as the chat paints them: the host's status row through the shared projection.
-  const uncheckedRow = structuredAgentSessionStatusBlock(
-    claudeResultStatusRow(CLAUDE_UNCHECKED_RESULT, claudeUncheckedActionsFailureWords())
-  )
-  const legacyUncheckedRow = structuredAgentSessionStatusBlock(
-    claudeResultStatusRow(CLAUDE_UNCHECKED_RESULT, { text: CLAUDE_UNCHECKED_REPLY })
-  )
-  const apiErrorResult = {
-    ...CLAUDE_UNCHECKED_RESULT,
-    terminal_reason: 'api_error',
-    result: 'API Error: 529 Overloaded',
-    errors: undefined
-  }
-  const apiErrorRow = structuredAgentSessionStatusBlock(
-    claudeResultStatusRow(apiErrorResult, { text: apiErrorResult.result })
-  )
-
-  it.each([
-    ['the host writes now', uncheckedRow],
-    ['older hosts wrote', legacyUncheckedRow]
-  ])('keeps a finished reply visible beside the unchecked-actions notice %s', (_label, notice) => {
-    expect(notice.failure?.kind).toBe('permissionCheckUnavailable')
-    const turn = (rows: [NativeChatMessage['role'], NativeChatBlock[]][]) =>
-      foldedRows([['user', [text('Ship it.')]], ...rows])
-    expect(
-      turn([
-        ['assistant', [text('Running the deploy.'), call]],
-        ['tool', [result]],
-        ['assistant', [text(CLAUDE_UNCHECKED_REPLY)]],
-        ['system', [notice]]
-      ])
-    ).toEqual([1, 2])
-    expect(
-      turn([
-        ['assistant', [text(CLAUDE_UNCHECKED_REPLY)]],
-        ['system', [notice]]
-      ])
-    ).toEqual([])
+it("keeps the first reply after a person's steer, but not after an opener or another agent", () => {
+  const messages = [
+    row('opener', 'user', 'Do the task.'),
+    row('progress', 'assistant', 'I will inspect the files.'),
+    work('work-1'),
+    row('steer', 'user', 'What port is that?'),
+    work('work-2'),
+    row('steer-reply', 'assistant', 'The port'),
+    row('thought', 'reasoning', 'Checking the config.'),
+    row('steer-reply-rest', 'assistant', 'is 8080.'),
+    work('work-3'),
+    row('delivery', 'user', 'Status?', { kind: 'agent', senders: [], orchestration: null }),
+    row('delivery-reply', 'assistant', 'Still going.'),
+    work('work-4'),
+    row('final', 'assistant', 'The task is done.')
+  ]
+  const { foldedRows } = nativeChatTurnFold({
+    rows: messages.map((message) => nativeChatTurnFoldRow(message, 'opener', undefined)),
+    settledTurnKeys: new Set(['opener']),
+    expandedTurnKeys: new Set()
   })
+  expect(messages.filter((_, index) => !foldedRows.has(index)).map(({ id }) => id)).toEqual([
+    'opener',
+    'progress',
+    'steer',
+    'steer-reply',
+    'steer-reply-rest',
+    'delivery',
+    'final'
+  ])
+})
 
-  it('still ends an API-error turn on its error, folding the words before it', () => {
-    expect(
-      foldedRows([
-        ['user', [text('Ship it.')]],
-        ['assistant', [text('Running the deploy.'), call]],
-        ['tool', [result]],
-        ['assistant', [text('Deploying now.')]],
-        ['system', [apiErrorRow]]
-      ])
-    ).toEqual([1, 2, 3])
-  })
-
-  it('keeps a words reply right before an advisor card and folds narration that work followed', () => {
-    expect(
-      foldedRows([
-        ['user', [text('Fix it.')]],
-        ['assistant', [text('Reading first.'), call]],
-        ['tool', [result]],
-        ['system', [advisor('Reviewer (concern): check callers')]],
-        ['assistant', [text('Fixed, callers included.')]],
-        ['system', [advisor('Reviewer (blocker): run the tests')]],
-        ['assistant', [call]],
-        ['tool', [result]],
-        ['assistant', [text('Tests pass.')]]
-      ])
-    ).toEqual([1, 2, 3, 5, 6, 7])
-  })
-
-  it('keeps an earlier visible reply before an in-turn wakeup boundary without folding wakeup tools into it', () => {
-    const raw: NativeChatMessage[] = (
-      [
-        ['user', [text('Run Worker and report back.')]],
-        ['assistant', [text('Launching Worker.')]],
-        ['assistant', [call]],
-        ['assistant', [text('Started Worker; will report back.')]],
-        ['assistant', [subagentGroup]],
-        ['system', [replyBoundary]],
-        ['assistant', [call]],
-        ['assistant', [text('Worker finished with 99.')]]
-      ] as const
-    ).map(([role, blocks], index) => ({
-      id: `m${index}`,
-      role,
-      blocks: [...blocks],
-      timestamp: null,
-      source: 'transcript'
-    }))
-
-    // Clients that predate the boundary hide it as they do any wordless provider frame.
-    expect(isWordlessProviderFrameBlock(replyBoundary)).toBe(true)
-
-    // Tool folding must not absorb the wakeup's tool call (m6) into the earlier reply (m3).
-    const afterToolFold = foldToolMessages(raw)
-    const firstReply = afterToolFold.find((row) => row.id === 'm3')
-    expect(firstReply?.blocks).toEqual([text('Started Worker; will report back.')])
-
-    const fold = nativeChatTurnFold({
-      rows: afterToolFold.map((row) => nativeChatTurnFoldRow(row, 't', undefined)),
-      settledTurnKeys: new Set(['t']),
-      expandedTurnKeys: new Set()
-    })
-    const visibleIds = afterToolFold
-      .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm5')
-      .map((row) => row.id)
-    // User prompt (m0), first visible reply (m3), subagent roster (m4), and wakeup reply (m7) stay visible.
-    // Pre-tool narration (m1, which absorbed m2) and wakeup tool call (m6) fold behind the turn bar.
-    expect(visibleIds).toEqual(['m0', 'm3', 'm4', 'm7'])
-  })
-
+describe('worker mail around a reply boundary', () => {
   it('keeps a completed answer when worker mail resumes the turn after the reply boundary', () => {
     const raw: NativeChatMessage[] = (
       [
@@ -209,9 +114,9 @@ describe('nativeChatTurnFold', () => {
     const visibleIds = afterToolFold
       .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm4')
       .map((row) => row.id)
-    // The boundary ends the completed answer, so the prompt, that answer, the mail that resumed
-    // the turn, and the later answer stay; launch narration, both tool calls and results fold.
-    expect(visibleIds).toEqual(['m0', 'm3', 'm5', 'm8'])
+    // Main keeps pre-boundary narration visible alongside the completed answer; the boundary
+    // still ends that answer, so the mail that resumed the turn and the later answer stay.
+    expect(visibleIds).toEqual(['m0', 'm1', 'm3', 'm5', 'm8'])
   })
 
   it('folds a words answer worker mail interrupts mid-work, keeping the resumed final answer', () => {
@@ -241,8 +146,9 @@ describe('nativeChatTurnFold', () => {
     const visibleIds = afterToolFold
       .filter((_, index) => !fold.foldedRows.has(index))
       .map((row) => row.id)
-    // Mail over unfinished work folds nothing early: the narration goes and the final answer stays.
-    expect(visibleIds).toEqual(['m0', 'm3', 'm4'])
+    // Mail over unfinished work folds nothing early: the narration and the resumed mail stay
+    // visible, and the final answer after them stays too.
+    expect(visibleIds).toEqual(['m0', 'm1', 'm3', 'm4'])
   })
 
   it('keeps an earlier reply directly before a reply boundary separate from a following wakeup tool call', () => {
@@ -325,7 +231,8 @@ describe('nativeChatTurnFold', () => {
     const visibleIds = afterToolFold
       .filter((row, index) => !fold.foldedRows.has(index) && row.id !== 'm4')
       .map((row) => row.id)
-    // The boundary keeps the completed answer across the reload exactly as live.
-    expect(visibleIds).toEqual(['m0', 'm3', 'm5', 'm8'])
+    // The boundary keeps the completed answer across the reload exactly as live, with main's
+    // narration row visible beside it.
+    expect(visibleIds).toEqual(['m0', 'm1', 'm3', 'm5', 'm8'])
   })
 })

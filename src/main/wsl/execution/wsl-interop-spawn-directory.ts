@@ -7,15 +7,13 @@ import { tmpdir } from 'node:os'
 let cachedSpawnCwd: string | null = null
 let pendingSpawnCwdAsync: Promise<string | undefined> | null = null
 
-function candidateDirectories(): (string | undefined)[] {
+function systemDirectories(): (string | undefined)[] {
   const env = process.env
-  return [
-    env.SystemRoot,
-    env.windir,
-    env.SystemDrive ? `${env.SystemDrive}\\` : undefined,
-    'C:\\',
-    tmpdir()
-  ]
+  return [env.SystemRoot, env.windir, env.SystemDrive ? `${env.SystemDrive}\\` : undefined, 'C:\\']
+}
+
+function candidateDirectories(): (string | undefined)[] {
+  return [...systemDirectories(), tmpdir()]
 }
 
 function isExistingDirectory(path: string | undefined | null): path is string {
@@ -40,11 +38,6 @@ async function isExistingDirectoryAsync(path: string | undefined | null): Promis
   }
 }
 
-export function resetWslInteropSpawnDirectoryCache(): void {
-  cachedSpawnCwd = null
-  pendingSpawnCwdAsync = null
-}
-
 export function resolveWslInteropSpawnCwd(): string | undefined {
   if (isExistingDirectory(cachedSpawnCwd)) {
     return cachedSpawnCwd
@@ -61,6 +54,10 @@ export function resolveWslInteropSpawnCwd(): string | undefined {
 }
 
 export function resolveWslInteropSpawnCwdAsync(): Promise<string | undefined> {
+  // A found system folder outlives the app, so later runs need no free file thread; only tmpdir() can vanish.
+  if (cachedSpawnCwd && systemDirectories().includes(cachedSpawnCwd)) {
+    return Promise.resolve(cachedSpawnCwd)
+  }
   pendingSpawnCwdAsync ??= (async () => {
     if (cachedSpawnCwd && (await isExistingDirectoryAsync(cachedSpawnCwd))) {
       return cachedSpawnCwd

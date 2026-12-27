@@ -25,6 +25,7 @@ import {
   mergeOwnedWorkspaceMaps,
   type WorkspaceOwnerLookup
 } from './window-view-record-fence'
+import { withSharedSplitSelection } from './window-view-shared-split'
 import type { WorkspaceShareLookup } from './window-view-split-fence'
 
 export { type WorkspaceOwnerLookup } from './window-view-record-fence'
@@ -50,6 +51,7 @@ const UNKEYED_SELECTION_KEYS: readonly (keyof WorkspaceSessionPatch)[] = [
 export type FencedWindowViewUpdate = {
   readonly activeWorkspace?: WindowOwnershipView['activeWorkspace']
   readonly activeRepoId?: WindowOwnershipView['activeRepoId']
+  readonly split?: WindowOwnershipView['split']
 }
 
 export function extractWindowSelectionUpdate(
@@ -167,7 +169,12 @@ export function fenceWindowSessionStateSave(
 
   let windowViewUpdate: FencedWindowViewUpdate | null = null
   if (senderWindowKey !== MAIN_WINDOW_KEY) {
-    windowViewUpdate = extractWindowSelectionUpdate(incoming, partition)
+    windowViewUpdate = withSharedSplitSelection(
+      extractWindowSelectionUpdate(incoming, partition),
+      incoming.activeGroupIdByWorktree,
+      splitShare,
+      ownsWorkspace
+    )
     for (const key of UNKEYED_SELECTION_KEYS) {
       Object.assign(next, { [key]: stored[key] })
     }
@@ -260,7 +267,12 @@ export function fenceWindowSessionPatch(
 
   let windowViewUpdate: FencedWindowViewUpdate | null = null
   if (senderWindowKey !== MAIN_WINDOW_KEY) {
-    windowViewUpdate = extractWindowSelectionUpdate(incoming, partition)
+    windowViewUpdate = withSharedSplitSelection(
+      extractWindowSelectionUpdate(incoming, partition),
+      incoming.activeGroupIdByWorktree,
+      splitShare,
+      ownsWorkspace
+    )
     for (const key of UNKEYED_SELECTION_KEYS) {
       Reflect.deleteProperty(next, key)
     }

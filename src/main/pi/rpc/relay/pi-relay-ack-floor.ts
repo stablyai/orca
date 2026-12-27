@@ -1,5 +1,6 @@
 import { leadingJsonEnvelope } from '../../../../shared/json-stream/json-rpc-record-prefix'
 import type { ProviderRelayAckFloor } from '../../../provider-relay/relayed-provider-output'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 const TYPE_PREFIX = '{"type":"'
 const ENVELOPE_SCAN_CHARS = 4096
@@ -12,10 +13,6 @@ const UNORDERED_NEEDLES = [
   '"agent_end"'
 ]
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function readToolCallId(line: string): string | null {
   const { properties } = leadingJsonEnvelope(line.slice(0, ENVELOPE_SCAN_CHARS), {
     stopAtContainer: true,
@@ -27,7 +24,9 @@ function readToolCallId(line: string): string | null {
   }
   try {
     const parsed: unknown = JSON.parse(line)
-    return isRecord(parsed) && typeof parsed.toolCallId === 'string' && parsed.toolCallId.length > 0
+    return isPlainRecord(parsed) &&
+      typeof parsed.toolCallId === 'string' &&
+      parsed.toolCallId.length > 0
       ? parsed.toolCallId
       : null
   } catch {
@@ -56,7 +55,7 @@ function readFloorEvent(line: string): { type: string; toolCallId?: string } | n
   }
   try {
     const parsed: unknown = JSON.parse(line)
-    if (!isRecord(parsed) || typeof parsed.type !== 'string') {
+    if (!isPlainRecord(parsed) || typeof parsed.type !== 'string') {
       return null
     }
     const toolCallId =

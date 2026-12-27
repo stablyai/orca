@@ -14,28 +14,46 @@ export function filterWorkspaceSessionTabs(
 ): WorkspaceSessionState {
   const removedByOwner = new Map<string, Set<string>>()
   const keptTypesByOwner = new Map<string, Set<string>>()
-  const unifiedTabs: Record<string, Tab[]> = {}
-  for (const [owner, tabs] of Object.entries(session.unifiedTabs ?? {})) {
-    const kept = tabs.filter((tab) => keepTab(owner, tab))
-    unifiedTabs[owner] = kept.length === tabs.length ? tabs : kept
-    if (kept.length !== tabs.length) {
-      const keptIds = new Set(kept.map((tab) => tab.id))
-      removedByOwner.set(
-        owner,
-        new Set(tabs.filter((tab) => !keptIds.has(tab.id)).map((tab) => tab.id))
-      )
-      keptTypesByOwner.set(owner, new Set(kept.map((tab) => toVisibleTabType(tab.contentType))))
+  let unifiedTabs: Record<string, Tab[]> | undefined
+  const byOwner = session.unifiedTabs ?? {}
+  for (const owner of Object.keys(byOwner)) {
+    const tabs = byOwner[owner]!
+    let kept: Tab[] | undefined
+    for (let i = 0; i < tabs.length; i++) {
+      const tab = tabs[i]!
+      if (i in tabs && keepTab(owner, tab)) {
+        kept?.push(tab)
+      } else {
+        kept ??= tabs.slice(0, i)
+      }
+    }
+    if (kept) {
+      unifiedTabs ??= { ...byOwner }
+      unifiedTabs[owner] = kept
+      const removed = new Set<string>()
+      tabs.forEach((tab) => removed.add(tab.id))
+      const types = new Set<string>()
+      for (const tab of kept) {
+        // A kept duplicate still owns this id.
+        removed.delete(tab.id)
+        types.add(toVisibleTabType(tab.contentType))
+      }
+      removedByOwner.set(owner, removed)
+      keptTypesByOwner.set(owner, types)
     }
   }
-  if (removedByOwner.size === 0) {
+  if (!unifiedTabs) {
     return session
   }
-  const tabGroups = mapOwners(session.tabGroups, removedByOwner, (groups, removed) =>
-    groups.flatMap((group) => {
-      const kept = withoutTabs(group, removed)
-      return kept.tabOrder.length === 0 && group.tabOrder.length > 0 ? [] : [kept]
+  const tabGroups =
+    session.tabGroups &&
+    filterOwners(session.tabGroups, removedByOwner, (groups, owner) => {
+      const removed = removedByOwner.get(owner)!
+      return groups.flatMap((group) => {
+        const kept = withoutTabs(group, removed)
+        return kept.tabOrder.length === 0 && group.tabOrder.length > 0 ? [] : [kept]
+      })
     })
-  )
   const groupIds = (owner: string): Set<string> =>
     new Set((tabGroups?.[owner] ?? []).map((group) => group.id))
   return {
@@ -92,36 +110,23 @@ function withoutTabs(group: TabGroup, tabIds: ReadonlySet<string>): TabGroup {
   return { ...group, tabOrder, activeTabId, ...(recentTabIds ? { recentTabIds } : {}) }
 }
 
-/** Each owner that lost tabs mapped; the rest as they were. */
-function mapOwners<T>(
-  record: Record<string, T> | undefined,
-  removedByOwner: ReadonlyMap<string, ReadonlySet<string>>,
-  map: (value: T, removed: ReadonlySet<string>) => T
-): Record<string, T> | undefined {
-  if (!record) {
-    return undefined
-  }
-  return Object.fromEntries(
-    Object.entries(record).map(([owner, value]) => {
-      const removed = removedByOwner.get(owner)
-      return [owner, removed ? map(value, removed) : value]
-    })
-  )
-}
-
-/** Like `mapOwners`, but an owner mapped to nothing is dropped. */
+/** Map owners that lost tabs, dropping an owner only when mapped to no value. */
 function filterOwners<T>(
   record: Record<string, T>,
   removedByOwner: ReadonlyMap<string, ReadonlySet<string>>,
   map: (value: T, owner: string) => T | null | undefined
 ): Record<string, T> {
-  return Object.fromEntries(
-    Object.entries(record).flatMap(([owner, value]) => {
-      if (!removedByOwner.has(owner) || value === null) {
-        return [[owner, value]]
-      }
-      const mapped = map(value, owner)
-      return mapped === undefined || mapped === null ? [] : [[owner, mapped]]
-    })
-  )
+  const kept: [string, T][] = []
+  for (const owner of Object.keys(record)) {
+    const value = record[owner]!
+    if (!removedByOwner.has(owner) || value === null) {
+      kept.push([owner, value])
+      continue
+    }
+    const mapped = map(value, owner)
+    if (mapped !== undefined && mapped !== null) {
+      kept.push([owner, mapped])
+    }
+  }
+  return Object.fromEntries(kept)
 }

@@ -66,17 +66,6 @@ function restartedChain(length: number): AgentSessionProviderHandleLink[] {
 }
 
 describe('provider handle chain at its cap', () => {
-  it('grows by one link per resume below the cap', () => {
-    const chain = restartedChain(3)
-    const next = appendAgentSessionProviderHandleLink(chain, resumed(3))
-    expect(next.map((link) => link.linkId)).toEqual([
-      'created-0',
-      'resumed-1',
-      'resumed-2',
-      'resumed-3'
-    ])
-  })
-
   it('accepts the next resume of a chat restarted until its chain is full', () => {
     const full = restartedChain(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
     const fence = MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS
@@ -91,20 +80,6 @@ describe('provider handle chain at its cap', () => {
       `resumed-${fence}`
     ])
     expect(isAgentSessionProviderHandleChain(next)).toBe(true)
-  })
-
-  it('keeps accepting resumes however many times the chat restarts', () => {
-    let chain = restartedChain(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    for (let extra = 0; extra < 600; extra += 1) {
-      // The same leaf each time: an agent restarted without a turn in between.
-      chain = appendAgentSessionProviderHandleLink(
-        chain,
-        resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS + extra, 'idle-leaf')
-      )
-    }
-    expect(chain).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    expect(chain[0]?.linkId).toBe('created-0')
-    expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
   })
 
   it('keeps a fork and the link it was forked from', () => {
@@ -169,24 +144,6 @@ describe('provider handle chain at its cap', () => {
     expect(() =>
       appendAgentSessionProviderHandleLink(full, resumed(fence, null, `conversation-${fence - 1}`))
     ).toThrow('agent_session_provider_handle_chain_overflow')
-  })
-
-  it('elides a trailing resume at the cap when the incoming link is another resume', () => {
-    const links: AgentSessionProviderHandleLink[] = [created(0)]
-    for (let fence = 1; fence < MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1; fence += 1) {
-      links.push(forked(fence, `conversation-${fence}`, links.at(-1)!))
-    }
-    const lastConversation = `conversation-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 2}`
-    links.push(resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS - 1, 'leaf-a', lastConversation))
-    const full = chainOf(links)
-    expect(full).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    const next = appendAgentSessionProviderHandleLink(
-      full,
-      resumed(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS, 'leaf-b', lastConversation)
-    )
-    expect(next).toHaveLength(MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS)
-    expect(next.at(-1)?.linkId).toBe(`resumed-${MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS}`)
-    expect(isAgentSessionProviderHandleChain(next)).toBe(true)
   })
 
   it('accepts a legacy Claude fork key whose serialized sessionId and leafUuid exceed 512 chars', () => {

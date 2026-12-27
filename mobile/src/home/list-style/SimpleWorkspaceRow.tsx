@@ -1,7 +1,6 @@
 import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff } from 'lucide-react-native'
-import { memo, useId } from 'react'
+import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
@@ -29,10 +28,10 @@ import type {
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
 import { workspaceActivityAt } from './simple-workspace-fold'
+import { LINEAGE_STEP, LineageRail } from './LineageRail'
 
 const MAX_FACES = 3
-// One lineage step puts a child's state under its parent's name; deeper steps stop growing.
-export const LINEAGE_STEP = LIST_LEADING_SLOT + spacing.md
+// Deeper lineage steps stop growing.
 const MAX_LINEAGE_STEPS = 2
 
 export type SimpleRowSwipe = {
@@ -203,7 +202,12 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
             ]}
           >
             <View style={styles.lane}>
-              <AgentSpinner status={status} workingMode={item.workingMode} sleeping={sleeping} />
+              <AgentSpinner
+                status={status}
+                workingMode={item.workingMode}
+                sleeping={sleeping}
+                largeQuestion
+              />
             </View>
             <View style={styles.text}>
               <View style={styles.titleLine}>
@@ -310,35 +314,6 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   )
 }, areStructurallyEqual)
 
-/** The faint line from a parent down its children, under the parent's state; the last child fades it out. */
-function LineageRail(props: { depth: number; fades: boolean; top?: number }) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const gradientId = `rail-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
-  const left =
-    Math.round(spacing.lg + (props.depth - 1) * LINEAGE_STEP + LIST_LEADING_SLOT / 2) -
-    RAIL_WIDTH / 2
-  return (
-    // Each row's piece overlaps the next by a hair so fractional row heights leave no seam.
-    <View pointerEvents="none" style={[styles.rail, { left, top: props.top ?? -0.5 }]}>
-      {props.fades ? (
-        <Svg width={RAIL_WIDTH} height="100%">
-          <Defs>
-            <LinearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={colors.lineageRail} stopOpacity={1} />
-              <Stop offset="1" stopColor={colors.lineageRail} stopOpacity={0} />
-            </LinearGradient>
-          </Defs>
-          <Rect width={RAIL_WIDTH} height="100%" fill={`url(#${gradientId})`} />
-        </Svg>
-      ) : (
-        <View style={styles.railSolid} />
-      )}
-    </View>
-  )
-}
-
-const RAIL_WIDTH = 1
 // Below the parent's 21 pt state lane, which starts 11 pt down, with a small gap.
 const RAIL_PARENT_TOP = 11 + 21 + 6
 const CHILDREN_HIT_SLOP = { top: 6, bottom: 6 } as const
@@ -358,8 +333,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { backgroundColor: colors.translucentFill },
   dimmed: { opacity: 0.6 },
-  rail: { position: 'absolute', bottom: -0.5, width: RAIL_WIDTH },
-  railSolid: { flex: 1, backgroundColor: colors.lineageRail },
   lane: {
     width: LIST_LEADING_SLOT,
     height: type.rowTitle.lineHeight,

@@ -1,4 +1,4 @@
-import { terminalPendingReason } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import { terminalPendingReason } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { searchAgentPickerSetups } from '../../../../../shared/agent-launch/picker/agent-launch-picker-search'
 import type {
   AgentPickerDraft,
@@ -11,11 +11,8 @@ import {
   rowStatusLabel,
   entrySetupLabel
 } from '../../agent/launch-menu/agent-menu-row-presentation'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import {
-  orderAgentLaunchPickerAgents,
-  type NewTabAgentMenuRow
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
+import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '@/i18n/use-translate'
@@ -42,28 +39,15 @@ export type TabAgentLaunchOption = {
 export const BOT_CHAT_OPTION_ID_PREFIX = 'bot-chat:'
 
 function normalizeAgentAlias(value: string): string {
-  return value.trim().toLowerCase()
+  return normalizeMatchQuery(value)
 }
 
 function compactAgentAlias(value: string): string {
   return normalizeAgentAlias(value).replace(/[\s_-]+/g, '')
 }
 
-function getCatalogEntry(agent: TuiAgent): {
-  id: TuiAgent
-  label: string
-  cmd: string
-  searchAliases?: readonly string[]
-} | null {
+function getCatalogEntry(agent: TuiAgent): AgentCatalogEntry | null {
   return getAgentCatalog().find((entry) => entry.id === agent) ?? null
-}
-
-export function orderTabLaunchAgents(
-  defaultAgent: TuiAgent | 'blank' | null | undefined,
-  detected: readonly TuiAgent[],
-  disabled?: Iterable<unknown> | null
-): TuiAgent[] {
-  return orderAgentLaunchPickerAgents(defaultAgent, detected, disabled)
 }
 
 export function buildTabAgentLaunchOptions(
@@ -79,9 +63,10 @@ export function buildTabAgentLaunchOptions(
       compactAgentAlias(agent),
       compactAgentAlias(label)
     ])
-    if (entry?.cmd) {
-      aliases.add(normalizeAgentAlias(entry.cmd))
-      aliases.add(compactAgentAlias(entry.cmd))
+    const cmd = entry?.searchCmd ?? entry?.cmd
+    if (cmd) {
+      aliases.add(normalizeAgentAlias(cmd))
+      aliases.add(compactAgentAlias(cmd))
     }
     for (const searchAlias of entry?.searchAliases ?? []) {
       aliases.add(normalizeAgentAlias(searchAlias))

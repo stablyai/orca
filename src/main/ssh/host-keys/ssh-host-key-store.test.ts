@@ -66,7 +66,7 @@ describe('a host key store written by a newer version', () => {
     await writeFile(storeFile, future, 'utf-8')
 
     try {
-      expect(await loadTrustedHostKeys(storeFile)).toEqual([])
+      expect(await loadTrustedHostKeys(storeFile)).toEqual({ records: [], unreadable: true })
 
       await trustHostKey(
         { host: 'build-01', port: 22, keyType: 'ssh-ed25519', key: Buffer.from('key') },
