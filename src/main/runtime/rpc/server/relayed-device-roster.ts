@@ -1,8 +1,8 @@
 import {
   DELEGATED_PHONE_NAME_MAX_CHARS,
   type DelegatedPhone
-} from '../../../../shared/remote-runtime/pairing/delegated-mobile-device-contract'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/remote-runtime/pairing/delegated-mobile-device-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { DeviceRegistry } from './pairing/device-registry'
 
 /** This desktop's own paired phones, as every relayed server is told of them. Null when the

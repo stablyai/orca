@@ -46,10 +46,19 @@ export type AgentStatusOrchestrationContext = {
   displayName?: string
   parentTerminalHandle?: string
   parentPaneKey?: string
+  /** Sidebar nesting only. A past assignment does not route notifications to a coordinator. */
+  restoredParentPaneKey?: string
   coordinatorHandle?: string
   orchestrationRunId?: string
   /** Durable orchestration categories combined with the current push-fed status observation. */
   attention?: OrchestrationFleetAttention
+}
+
+/** A past assignment kept only to nest its row; the chat no longer reports to a coordinator. */
+export function isRestoredLineage(
+  orchestration: Pick<AgentStatusOrchestrationContext, 'restoredParentPaneKey'>
+): boolean {
+  return orchestration.restoredParentPaneKey !== undefined
 }
 
 /** True while a worker's Dispatch has not been runtime-confirmed settled (omitted status fails closed). */

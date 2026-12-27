@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { bundledSkillNudgeEntries } from '../../../shared/skills/bundled/bundled-skill-summary'
+import { bundledSkillNudgeEntries } from '#shared/skills/bundled/bundled-skill-summary'
 
 import {
   nativeBundledSkillFilesystem,

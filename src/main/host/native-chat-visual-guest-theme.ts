@@ -6,7 +6,7 @@ import {
   nativeChatVisualGuestTheme,
   type NativeChatVisualTheme,
   type NativeChatVisualGuestTheme
-} from '../../shared/native-chat/visuals/native-chat-visual-shell'
+} from '#shared/native-chat/visuals/native-chat-visual-shell'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { nativeChatScratchRootFor } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import { getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'

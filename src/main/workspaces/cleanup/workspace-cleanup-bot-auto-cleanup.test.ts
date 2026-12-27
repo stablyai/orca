@@ -310,6 +310,25 @@ describe('bot worktree auto-cleanup policy defaults and opt-out preservation', (
       cause: 'unpushed-commits',
       reason: 'merged'
     })
+    // Edits hidden from git status are uncommitted work under every rule and policy.
+    const atRiskLocalFiles = {
+      count: 1,
+      samplePaths: ['a'],
+      complete: true,
+      trackedEdits: true as const
+    }
+    expect(
+      evaluateWorkspaceCleanup(
+        {
+          ...base,
+          git: { ...base.git, atRiskLocalFiles },
+          reasons: ['bot-workspace'],
+          blockers: ['ignored-files']
+        },
+        { ...policy, rules: getDefaultWorkspaceCleanupRules() },
+        NOW
+      )
+    ).toEqual({ action: 'keep', cause: 'uncommitted-changes', reason: 'bot-workspace' })
   })
 })
 
