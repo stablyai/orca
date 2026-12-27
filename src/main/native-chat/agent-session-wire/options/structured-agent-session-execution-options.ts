@@ -34,7 +34,7 @@ export function captureStructuredExecutionOptions(
     candidate.fastMode = 'false'
   }
   const options = readAgentSessionExecutionOptions(candidate)
-  if (!options) {
+  if (!options || (options.serviceTierFallback && !options.serviceTier)) {
     return {
       refusal: refuse(
         'agent_session_operation_invalid',
@@ -47,7 +47,9 @@ export function captureStructuredExecutionOptions(
     ctx.agents,
     ctx.agent,
     Object.fromEntries(
-      Object.entries(options).filter(([key]) => !(ctx.agent === 'codex' && key === 'fastMode'))
+      Object.entries(options).filter(
+        ([key]) => ctx.agent !== 'codex' || (key !== 'fastMode' && key !== 'serviceTierFallback')
+      )
     )
   )
   return refusal ? { refusal } : { options }

@@ -113,7 +113,9 @@ export function compileCodexMessageOptions(
       compiled[key] = choices[key]
     }
   }
-  if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
+  if (choices.serviceTierFallback === STANDARD_SERVICE_TIER && compiled.serviceTier) {
+    compiled.serviceTier = STANDARD_SERVICE_TIER
+  } else if (choices.serviceTier === undefined && choices.fastMode !== undefined) {
     const model = input.models.find((entry) => entry.id === (compiled.model ?? input.active.model))
     compiled.serviceTier = codexServiceTierForFastMode(choices.fastMode, model?.fastServiceTier)
   }
