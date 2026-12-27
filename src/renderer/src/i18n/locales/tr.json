@@ -23637,6 +23637,7 @@
         "permissionAsk": "Onay iste",
         "permissionAskDescription": "Ayarlarınızın izin vermediği düzenleme ve komutlardan önce sorar",
         "permissionAskSharedDescription": "Önceden izin verilmemiş düzenleme veya komutlardan önce sorar",
+        "permissionAskMiniMaxDescription": "Proje dosyalarını sormadan düzenler; diğer düzenlemelerden ve daha riskli komutlardan önce sorar",
         "permissionAcceptEdits": "Düzenlemeleri kabul et",
         "permissionAcceptEditsDescription": "Dosya düzenlemelerini ve dosya komutlarını onaylar; diğer işlemler için sorar",
         "permissionAcceptEditsAntigravityDescription": "Dosya düzenlemelerini onaylar; diğer işlemler için sorar",

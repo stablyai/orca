@@ -99,6 +99,9 @@ export function getAgentSessionOptionLaunchCatalog(
   if (agent === 'mistral-vibe') {
     return MISTRAL_VIBE_LAUNCH_OPTIONS
   }
+  if (agent === 'minimax-code') {
+    return { supportsWorkerLaunchPreferences: true, models: [], modelApply: {} }
+  }
   return agent === 'copilot'
     ? COPILOT_LAUNCH_OPTION_CATALOG
     : agent === 'opencode'

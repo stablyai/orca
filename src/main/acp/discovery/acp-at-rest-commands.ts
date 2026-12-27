@@ -239,7 +239,7 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
                   checkSession()
                   check()
                 },
-                disposableStorage: folder !== undefined || discardSessions !== null,
+                disposableStorage: !!(folder || discardSessions || listing.persistsOnPrompt),
                 onSession: gate?.onSession(started),
                 auth: { spec: launchSpec, env: launch.env, antigravityChatAuth: auth },
                 logger: deps.logger

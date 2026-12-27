@@ -71,6 +71,7 @@ export type AcpStructuredConnection = Pick<
     sessionId: string
     mapping: VibeForkMapping
   }>
+  setMode?: AcpAgentConnection['setMode']
   sideCommand?: AcpAgentConnection['sideCommand']
   steerSession?: AcpAgentConnection['steerSession']
   probeSteerSession?: AcpAgentConnection['probeSteerSession']
