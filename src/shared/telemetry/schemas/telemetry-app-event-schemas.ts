@@ -98,6 +98,13 @@ export const appEventSchemas = {
       enabled: z.boolean()
     })
   ),
+  account_page_action: lazyZodSchema(() =>
+    z.strictObject({
+      provider: z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS),
+      action: z.enum(['switch', 'pause', 'resume', 'sign_in_again']),
+      from: z.enum(['account_row', 'provider_row', 'menu'])
+    })
+  ),
   main_window_launch_failed: mainWindowLaunchFailedSchema,
   open_performance_summary: openPerformanceSummarySchema
 } as const

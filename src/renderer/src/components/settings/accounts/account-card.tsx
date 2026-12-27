@@ -7,6 +7,7 @@ import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
+import { useTrackAccountAction } from './account-action-telemetry'
 import { returnFocusToCard } from './account-card-focus'
 import { AccountTextTooltip } from './account-cut-text'
 import { AccountFactsLine, useCutLine } from './account-facts-line'
@@ -89,6 +90,7 @@ export function AccountCard({
   selectDisabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const trackAction = useTrackAccountAction()
   const [nameCut, measureName] = useNativeChatClippedLine(false)
   const [factsCut, measureFacts] = useCutLine()
   const plainTitle = typeof title === 'string' ? title : null
@@ -248,6 +250,7 @@ export function AccountCard({
                   if (event.currentTarget === document.activeElement) {
                     returnFocusToCard(event.currentTarget)
                   }
+                  trackAction('switch')
                   onSelect()
                 }}
                 className="relative min-w-16"
