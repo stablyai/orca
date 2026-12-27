@@ -19,7 +19,7 @@ import { larkRequests, notePagedAnswers } from './lark-own-answers'
 import type { LarkReplyDrainerDeps } from './lark-reply-drainer-deps'
 import { isLarkLastingRefusal, runLarkOutboxSend } from './lark-send-permission'
 import type { LarkRestClient } from './lark-rest-client'
-import { deletePendingStatusCard } from './lark-status-card-patch'
+import { deletePendingStatusCard, releaseFoldedCard } from './lark-status-card-patch'
 import { deliverDirectLarkTurnEnd, deliverLarkTurnReply } from './lark-status-card-updater'
 import { keptCardOf } from './lark-unsent-cards'
 
@@ -141,6 +141,7 @@ export class LarkReplyDrainer {
           }
           const recall = () => this.deps.recallStatusCard(client, externalId, ids).catch(() => {})
           if (isHeld && Date.now() - first.fill.filledAt > HELD_REPLY_MAX_AGE_MS) {
+            releaseFoldedCard(this.deps.stateStore, appId, externalId, first.fill.answerDeliveryId)
             await recall()
             return true
           }

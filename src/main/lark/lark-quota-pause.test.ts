@@ -14,6 +14,7 @@ import { LarkReplyDrainer } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 import { acquireStatusCardUpdate } from './lark-status-card-patch'
+import { bindStatusCardDrainerCallbacks, createLarkTurnUi } from './lark-status-cards'
 
 const HOUR_MS = 60 * 60 * 1_000
 
@@ -253,7 +254,9 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     const [app, secondApp] = ['cli_held_app_0001', 'cli_held_app_0002']
     let overQuota = true
+    let refusesPatches = true
     const posted: string[] = []
+    const deleted: string[] = []
     const clientOf = (appId: string) =>
       new LarkRestClient({
         appId,
@@ -263,10 +266,15 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
           if (String(input).includes('/tenant_access_token/')) {
             return jsonResp({ code: 0, tenant_access_token: 'tok_held', expire: 7200 })
           }
-          if (overQuota && appId === app) {
+          const method = init?.method
+          if (overQuota && appId === app && (method !== 'PATCH' || refusesPatches)) {
             return jsonResp({ code: 99991403, msg: 'monthly api quota exceeded' }, 429)
           }
-          posted.push(String(init?.body))
+          if (method === 'DELETE') {
+            deleted.push(String(input))
+          } else if (method === 'POST') {
+            posted.push(String(init?.body))
+          }
           return jsonResp({ code: 0, data: { message_id: `om_held_${posted.length}` } })
         }
       })
@@ -303,6 +311,13 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     // A new one stands for Orca started again: it knows of no pause until Lark refuses.
     const startDrainer = () => {
       const clients = new Map([app, secondApp].map((id) => [id, clientOf(id)]))
+      const turnUi = createLarkTurnUi({
+        stateStore: store,
+        getClient: (id) => clients.get(id) ?? null,
+        replyInThreadDisabled: new Set(),
+        now: Date.now,
+        patchThrottleMs: 0
+      })
       return new LarkReplyDrainer({
         stateStore: store,
         getClient: (id) => clients.get(id) ?? null,
@@ -310,7 +325,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
         getBotNameForApp: () => 'Scout',
         replyJournal: () => journal,
         replyInThreadDisabled: new Set(),
-        recallStatusCard: async () => {},
+        ...bindStatusCardDrainerCallbacks(turnUi, store),
         isBusy: (externalId) => externalId === busyChat
       })
     }
@@ -349,6 +364,27 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       await drainer.drain()
       expect(rows).toEqual([])
       expect(posted).toHaveLength(2)
+
+      // The card already said Done when the limit refused the answer under it.
+      drainer.stop()
+      drainer = startDrainer()
+      refusesPatches = false
+      store.upsertPendingStatusCard({
+        appId: app,
+        externalId: `${app}:oc_d1`,
+        messageId: 'om_done_card',
+        deliveryIds: ['d1'],
+        createdAt: Date.now()
+      })
+      owe('d1', 'Refused after its card', 0)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['d1'])
+      vi.setSystemTime(Date.now() + 25 * HOUR_MS)
+      overQuota = false
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted).toHaveLength(2)
+      expect(deleted).toEqual([expect.stringContaining('/messages/om_done_card')])
     } finally {
       drainer.stop()
       store.close()
