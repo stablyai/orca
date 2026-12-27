@@ -1,4 +1,14 @@
 {
+  "glm": {
+    "plan": {
+      "name": "プラン名",
+      "site": "プランのサイト",
+      "keepKey": "保存済みの API キーを保持する場合は空欄のままにしてください",
+      "saveRemote": "{{host}} に保存",
+      "save": "プランを保存",
+      "cancel": "キャンセル"
+    }
+  },
   "agentLaunch": {
     "connectSsh": "このワークスペースのSSHホストに接続してから、もう一度お試しください。",
     "sshUnavailable": "この SSH ホストではターミナル起動を利用できません。ワークスペースでターミナルを開き、そこで Agent を起動してください。",
@@ -14932,6 +14942,20 @@
           "body": "{{credential}} は暗号化されずに保存されています。このシステムには Orca が使用できる OS キーリングがありません。ディスクまたはそのバックアップを読み取ることができる人は誰でも、認証情報を読み取ることができます。gnome-keyring または kwallet をインストールしてロックを解除し、再度保存して保護してください。"
         },
         "ZcodePlanAccountsSection": {
+          "planSaved": "コーディングプランを保存しました。",
+          "numberedPlanLabel": "コーディングプラン {{count}}",
+          "plansTitle": "コーディングプラン",
+          "plansDescription": "Z.AI または Zhipu BigModel のプランを 1 つ以上連携して、アカウントごとの使用量ウィンドウを確認できます。最初のプランがステータスバーのコンパクトなメーターに表示されます。",
+          "addPlan": "プランを追加",
+          "multiPlanOutdatedHost": "複数のコーディングプランを追加するには、リモートサーバー上の Orca を更新してください。",
+          "unreadableBadge": "読み取れません",
+          "editPlan": "編集",
+          "removePlan": "削除",
+          "plansStoredCount_other": "{{count}} 件のコーディングプランを保存済み",
+          "siteShort": {
+            "bigmodel": "Zhipu・BigModel",
+            "zai": "Z.AI"
+          },
           "site": {
             "bigmodel": "Zhipu・BigModel (open.bigmodel.cn)",
             "zai": "Z.AI (z.ai)"
@@ -14942,7 +14966,6 @@
             "mcp": "月間 MCP"
           },
           "resetIn": " — {{value0}} 後にリセット",
-          "keySaved": "GLM コーディングプラン API キーが保存されました。",
           "keySaveFailed": "GLM コーディングプランの認証情報の更新に失敗しました。",
           "title": "GLM コーディングプラン",
           "subtitle": "Z.AI または Zhipu の API キーで、GLM コーディングプランの使用量をステータスバーに表示します。ZCode CLI は不要です。",
@@ -14958,19 +14981,13 @@
           "siteDescription": "国際向けプランは Z.AI、中国本土向けは Zhipu BigModel を選択してください。",
           "keyTitle": "API キー",
           "keyDescription": "選択したコンソールの API キーページから API キーを貼り付けます。ローカルに保存され、OS がサポートする場合は暗号化され、使用状況を更新するためにそのサイトにのみ送信されます。",
-          "saved": "保存済み",
-          "notSaved": "未保存",
           "keyPlaceholder": "GLM コーディングプラン API キーを貼り付けます",
-          "replace": "置換",
-          "save": "保存",
-          "forgetKey": "キーを削除",
           "keyHelp": "コーディングツールのプランキーを使ってください。サイトを変更すると、Orca がキーを送信する宛先も変わります。",
           "usageTitle": "プランの使用状況",
           "usageDescription": "リンクされたコーディングプランのライブクォータウィンドウ。ステータスバーの使用サイクルに応じて更新されます。",
           "planLevel": "プラン: {{value0}}",
           "hostOnly": "Orca を実行しているコンピュータ上のデスクトップアプリでプランサイトと API キーを変更します。",
           "detailsUnavailable": "プランの認証情報の詳細は、Orca を実行しているコンピュータでのみ読み取ることができます。",
-          "siteUnavailable": "ホストのプランサイト設定を確認できません",
           "keyStoredOnHostHelp": "{{host}} に保存され、使用量の更新時にそこから、選択したサイトにのみ送信されます。ZCode CLI のサインインより優先されます。",
           "usingCliOnHostHelp": "Orca は {{host}} の ZCode CLI の認証情報ストアから、選択したコーディングプランを読み取ります。代わりにそちらでプランをリンクするには、下で API キーを保存してください。",
           "notConfiguredOnHostHelp": "下でプランの API キーを保存するか、{{host}} で ZCode CLI にサインインしてください。",

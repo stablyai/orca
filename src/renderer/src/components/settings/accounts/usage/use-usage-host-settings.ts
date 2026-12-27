@@ -17,7 +17,7 @@ type UsageHostSettings = Partial<
 export type UsageHostSettingsModel = {
   /** Null while a remote host's values are unknown (loading or unreachable). */
   settings: UsageHostSettings | null
-  update: (updates: UsageHostSettings) => Promise<void>
+  update: (updates: UsageHostSettings) => Promise<boolean>
 }
 
 function pickUsageHostSettings(settings: UsageHostSettings): UsageHostSettings {
@@ -73,7 +73,13 @@ export function useUsageHostSettings(
     return {
       settings: pickUsageHostSettings(localSettings),
       update: async (updates) => {
-        await updateLocalSettings(updates)
+        try {
+          await updateLocalSettings(updates)
+          return true
+        } catch (error) {
+          toast.error(errorMessage(error))
+          return false
+        }
       }
     }
   }
@@ -91,6 +97,7 @@ export function useUsageHostSettings(
           environmentId: ownerEnvironmentId,
           settings: pickUsageHostSettings(result.settings)
         })
+        return true
       } catch (error) {
         toast.error(
           hostNamed
@@ -105,6 +112,7 @@ export function useUsageHostSettings(
               ),
           { description: errorMessage(error) }
         )
+        return false
       }
     }
   }

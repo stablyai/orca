@@ -200,7 +200,7 @@ export function AccountsPane({
     remoteServerLabel,
     usageCredentialHostNamed,
     settings,
-    updateSettings
+    updateSettingsOrThrow
   )
 
   // One construction site: each runner reads the owner ref only when its action settles.

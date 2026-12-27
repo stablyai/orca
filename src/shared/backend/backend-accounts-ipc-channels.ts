@@ -45,7 +45,10 @@ export const MINIMAX_CREDENTIALS_CHANNELS = [
 export const ZCODE_PLAN_CREDENTIALS_CHANNELS = [
   'zcodePlanCredentials:getStatus',
   'zcodePlanCredentials:saveApiKey',
-  'zcodePlanCredentials:clearApiKey'
+  'zcodePlanCredentials:clearApiKey',
+  'zcodePlanCredentials:savePlan',
+  'zcodePlanCredentials:removePlan',
+  'zcodePlanCredentials:selectPlan'
 ] as const
 
 export const DEEPSEEK_CREDENTIALS_CHANNELS = [

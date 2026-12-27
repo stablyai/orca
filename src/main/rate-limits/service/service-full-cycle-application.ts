@@ -207,23 +207,24 @@ export class FullUsageCycle {
       prepared.cursorResultPromise,
       prepared.zcodeResultPromise
     ])
+    const canApplyZcode = () =>
+      !signal.aborted &&
+      !prepared.zcodeSkipped &&
+      isCurrent('zcode') &&
+      prepared.zcodeGeneration === siblings.zcode.generation.current
+    const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
+    const credentialChanged =
+      canApplyZcode() && !(await isZcodeUsageCredentialCurrent(settledZcode))
     if (signal.aborted) {
       deepseekTask.restoreIfAborted()
       return
     }
     const shouldApplyGemini = !prepared.geminiDisabled && isCurrent('gemini')
     const shouldApplyCursor = !prepared.cursorDisabled && isCurrent('cursor')
-    const shouldApplyZcode =
-      !prepared.zcodeSkipped &&
-      isCurrent('zcode') &&
-      prepared.zcodeGeneration === siblings.zcode.generation.current
+    const shouldApplyZcode = canApplyZcode()
     const gemini = settleSiblingProviderResult('gemini', geminiSettled)
     const cursor = settleSiblingProviderResult('cursor', cursorSettled)
-    const settledZcode = settleSiblingProviderResult('zcode', zcodeSettled)
-    const zcode =
-      shouldApplyZcode && !isZcodeUsageCredentialCurrent(settledZcode)
-        ? zcodeAccountChangedReading(settledZcode)
-        : settledZcode
+    const zcode = credentialChanged ? zcodeAccountChangedReading(settledZcode) : settledZcode
     if (shouldApplyGemini) {
       backoff.track('gemini', gemini)
     }

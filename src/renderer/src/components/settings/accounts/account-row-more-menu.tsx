@@ -25,6 +25,7 @@ export function AccountRowMoreMenu({
 }: {
   accountLabel: string
   rename?: {
+    label?: string
     disabled: boolean
     pending: boolean
     onRename: () => void
@@ -121,7 +122,7 @@ export function AccountRowMoreMenu({
             }}
           >
             <Pencil className="size-3.5" />
-            {t('accounts.rename.action', 'Rename')}
+            {rename.label ?? t('accounts.rename.action', 'Rename')}
           </DropdownMenuItem>
         ) : null}
         {signInAgain ? (
