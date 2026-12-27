@@ -33,7 +33,7 @@ import { UsageUnitLabel, usageChipShowsPercentage } from './usage/usage-unit-lab
 import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { usageRowShape, useLastShownUsageRows } from './usage/usage-row-shape'
+import { useWaitingUsageRows } from './usage/usage-row-shape'
 import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
 import { getUsageOwnerHostScope } from './usage/use-owner-usage-rate-limits'
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
@@ -107,19 +107,12 @@ export function StatusBarUsageArea({
       usageChipShowsPercentage(p, levelMode(2), t)
     ]
   }))
-  const lastShown = useLastShownUsageRows(
-    rosterProviders.flatMap((p, index) => {
-      const chip = chipFacts[index]
-      return chip ? [usageRowShape(p, chip)] : []
-    }),
-    usageLoading
-  )
-  // Agents keep their place while the machine answers; an answered one shows its own reading.
-  const waiting = lastShown.filter(
-    ({ provider }) =>
-      pendingUsageProviders.includes(provider) &&
-      !rosterProviders.some((p) => p.provider === provider)
-  )
+  const { lastShown, waiting } = useWaitingUsageRows({
+    providers: rosterProviders,
+    chips: chipFacts,
+    loading: usageLoading,
+    pending: pendingUsageProviders
+  })
   const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, allChips)

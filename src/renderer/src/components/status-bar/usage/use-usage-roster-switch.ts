@@ -1,11 +1,16 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { track } from '@/diagnostics/telemetry/telemetry'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import type { WaitingUsageRow } from './UsageRosterSkeleton'
 import type { UsageRowShape } from './usage-row-shape'
 
 const GLIDE = { duration: 200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' } as const
-const UNKNOWN_ROWS: readonly WaitingUsageRow[] = [{ shape: null }, { shape: null }, { shape: null }]
+const unknownRow = (height: number | undefined, index: number): WaitingUsageRow => ({
+  key: `unknown-${index}`,
+  shape: null,
+  height
+})
+const UNKNOWN_ROWS = [undefined, undefined, undefined].map(unknownRow)
 
 export type UsageRosterLoading = {
   isLoading: boolean
@@ -104,12 +109,13 @@ export function useUsageRosterSwitch({
   const waitingRows =
     waiting.length > 0
       ? waiting.map((shape) => ({
+          key: shape.provider,
           shape,
           height: held?.heights[held.order.indexOf(shape.provider)]
         }))
       : order.length > 0
         ? []
-        : (held?.heights.map((height) => ({ shape: null, height })) ?? UNKNOWN_ROWS)
+        : (held?.heights.map(unknownRow) ?? UNKNOWN_ROWS)
   return {
     bodyRef,
     beforeChange,

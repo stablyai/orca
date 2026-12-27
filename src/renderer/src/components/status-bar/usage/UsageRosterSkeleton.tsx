@@ -1,7 +1,8 @@
 import React from 'react'
 import { menuItemVariants } from '@/components/ui/menu-item'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { ProviderIcon } from './provider-usage-labels'
 import type { UsageRowShape } from './usage-row-shape'
 
@@ -26,7 +27,7 @@ const LIMIT_LINE_PX = 20
 const LIMITS_PER_LINE = 3
 
 /** A row that waits: a known agent's shape, or null when no agent is known yet. */
-export type WaitingUsageRow = { shape: UsageRowShape | null; height?: number }
+export type WaitingUsageRow = { key: string; shape: UsageRowShape | null; height?: number }
 
 function Bars({ className, children }: { className?: string; children: React.ReactNode }) {
   return (
@@ -112,7 +113,6 @@ function SkeletonRow({
         {compact
           ? null
           : limitLines(row).map((count, line) => (
-              // oxlint-disable-next-line react/no-array-index-key -- identical bars have no other identity.
               <Bars key={line} className="flex h-4 items-center pl-[30px]">
                 {Array.from({ length: count }, (_, bar) => (
                   <span key={bar} className={cn(BAR, 'h-2', bar === 0 ? 'w-[70px]' : 'w-19')} />
@@ -126,7 +126,7 @@ function SkeletonRow({
 }
 
 /** Rows whose machine has not answered: names stay, and grey bars stand where its numbers will land. */
-export function UsageRosterSkeleton({
+function UsageRosterSkeleton({
   rows,
   mode
 }: {
@@ -136,10 +136,33 @@ export function UsageRosterSkeleton({
   return (
     <>
       {rows.map((row, index) => (
-        <SkeletonRow key={row.shape?.provider ?? index} row={row} index={index} mode={mode} />
+        <SkeletonRow key={row.key} row={row} index={index} mode={mode} />
       ))}
     </>
   )
+}
+
+/** What follows the answered rows: the waiting ones, or a line saying a settled machine has none. */
+export function UsageRosterRest({
+  isLoading,
+  isEmpty,
+  rows,
+  mode
+}: {
+  isLoading: boolean
+  isEmpty: boolean
+  rows: readonly WaitingUsageRow[]
+  mode: StatusBarUsageMode
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (isLoading) {
+    return <UsageRosterSkeleton rows={rows} mode={mode} />
+  }
+  return isEmpty ? (
+    <div className="flex h-10 items-center px-3.5 text-[11px] text-muted-foreground">
+      {t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')}
+    </div>
+  ) : null
 }
 
 /** A status bar chip that keeps its icon and width while its number waits. */

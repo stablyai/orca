@@ -35,7 +35,7 @@ import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-l
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
-import { UsageRosterSkeleton } from './UsageRosterSkeleton'
+import { UsageRosterRest } from './UsageRosterSkeleton'
 import { useUsageRosterSwitch, type UsageRosterLoading } from './use-usage-roster-switch'
 
 type ProviderId = ProviderRateLimits['provider']
@@ -405,13 +405,12 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         })}
-        {loading.isLoading ? (
-          <UsageRosterSkeleton rows={waitingRows} mode={statusBarUsageMode} />
-        ) : sorted.length === 0 ? (
-          <div className="flex h-10 items-center px-3.5 text-[11px] text-muted-foreground">
-            {t('auto.components.status.bar.UsageRosterPanel.noUsageData', 'No usage data')}
-          </div>
-        ) : null}
+        <UsageRosterRest
+          isLoading={loading.isLoading}
+          isEmpty={sorted.length === 0}
+          rows={waitingRows}
+          mode={statusBarUsageMode}
+        />
       </div>
       <div className="border-t border-border/70" />
       <DropdownMenuItem

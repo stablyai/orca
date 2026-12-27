@@ -3,12 +3,12 @@ import type { AppState } from '../../../store/types'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { StatusBarUsageArea } from '../StatusBarUsageArea'
 import { useStatusBarController } from '../composition/use-status-bar-controller'
 
