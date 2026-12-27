@@ -27071,7 +27071,7 @@
         "sshManaged": "{{distro}} ではすでに「{{server}}」の Orca サーバーが実行されており、このコンピュータは SSH 経由で接続しています。先にそのサーバーを削除してください。WSL ホストへの移行はまだサポートされていません。",
         "nodeDownload": "Orca は {{distro}} ホスト用の Node.js をダウンロードできませんでした。ネットワークまたはプロキシを確認するか、Node.js のダウンロードミラーを設定してください。",
         "nodeDownloadMirrorTried": "Orca は {{distro}} ホスト用の Node.js をダウンロードできませんでした。Node.js のダウンロードミラーからもダウンロードできませんでした。ネットワークまたはプロキシ、ミラーの設定を確認してください。",
-        "diskFull": "{{distro}} には Orca のサーバーに必要な空きディスク容量がありません。{{distro}} の空き容量を増やしてから、もう一度お試しください。",
+        "diskFull": "{{distro}} には Orca のサーバー用の空きディスク容量が足りません。{{distro}} の空き容量を増やしてから、もう一度お試しください。",
         "nodeDownloadNoMirror": "Orca は {{distro}} ホスト用の Node.js をダウンロードできませんでした。ネットワークまたはプロキシを確認してから、もう一度お試しください。"
       },
       "statusDetails": {
