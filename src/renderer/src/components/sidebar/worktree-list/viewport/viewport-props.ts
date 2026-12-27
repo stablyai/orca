@@ -52,7 +52,7 @@ export type VirtualizedWorktreeViewportProps = {
   recordSectionToggleScrollAnchorRef?: React.Ref<() => void>
   collapsedGroups: Set<string>
   handleCreateForRepo: (repo: Repo, options: { pinHost: boolean; hostLocalized?: boolean }) => void
-  handleOpenRepoSettings: (projectId: string, sectionId?: string) => void
+  handleOpenRepoSettings: (repo: Repo, sectionId?: string) => void
   handleOpenWorktreeVisibility: (repo: Repo) => void
   handleShowImportedWorktrees: (repo: Repo) => void
   handleKeepImportedWorktreesHidden: (repo: Repo) => void

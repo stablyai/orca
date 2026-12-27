@@ -35,5 +35,5 @@ export type PluginMarketplaceInstallResult = PluginInstallResult & { repositoryM
 
 export type PluginMarketplacePreviewIdentity = Pick<
   PluginMarketplaceInstallPreview,
-  'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit'
+  'marketplaceSourceId' | 'marketplaceCommit' | 'pluginKey' | 'resolvedCommit' | 'source'
 >

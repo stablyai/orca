@@ -94,7 +94,9 @@ export function writeOpenCodePluginConfig(options: {
   if (target.contents !== source) {
     writeCanonicalOpenCodePluginAtomically(nest ? paths.nested : paths.flat, source)
   }
-  if (previous.contents !== null && !previous.isLink && !previous.isForeign) {
+  // The user can link the flat file to the nested one; equal contents may be that one file.
+  const mayBeSameFile = flat.isLink && flat.contents === nested.contents
+  if (previous.contents !== null && !previous.isLink && !previous.isForeign && !mayBeSameFile) {
     rmSync(nest ? paths.flat : paths.nested, { force: true })
   }
 }

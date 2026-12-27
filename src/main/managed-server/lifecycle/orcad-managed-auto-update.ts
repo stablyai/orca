@@ -9,10 +9,15 @@ import {
   OrcadHostUnsupportedError
 } from '../../orcad/diagnostics/orcad-host-unavailable'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
-import { ORCAD_ACTIVATION_FENCE_BUSY_CODE } from '../activation/orcad-activation-fence-hold'
+import {
+  ORCAD_ACTIVATION_FENCE_BUSY_CODE,
+  ORCAD_ACTIVATION_RECOVERY_REQUIRED_CODE
+} from '../activation/orcad-activation-fence-hold'
 import { managedOrcadSlot, resolveLinkedOrcadContext } from './orcad-managed-runtime-context'
 import { withReclaimableOrcadFence } from './orcad-managed-wake'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
+import { readOrcadActivationTransaction } from '../activation/orcad-activation-transaction-store'
+import { readOrcadHeldBuild } from '../activation/orcad-failed-starts'
 import { noteOrcadLeavesBun } from '../activation/orcad-runtime-fallback-store'
 import { runManagedOrcadUpdate } from './orcad-runtime-maintenance'
 import { installedFormOfOrcad } from './orcad-bun-deploy'
@@ -24,10 +29,19 @@ import { errorMessage } from '../../../shared/errors/error-message'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
+  /** This build never became ready on this host, twice. */
+  | { outcome: 'skipped'; reason: 'start-failed'; detail: string }
   | { outcome: 'updated'; activeVersion: string }
   | { outcome: 'deferred'; code: string; reason: string }
   /** Candidate rejection or update failure; consult host state before assuming the incumbent serves. */
-  | { outcome: 'failed'; reason: string }
+  | {
+      outcome: 'failed'
+      reason: string
+      /** An earlier update never finished, so this one did not start. */
+      interrupted?: true
+      /** The host stays locked until recovery settles this update. */
+      hostLocked?: true
+    }
 
 const WAITING_CODES: ReadonlySet<string> = new Set<
   OrcadUpdateDeferCode | typeof ORCAD_ACTIVATION_FENCE_BUSY_CODE
@@ -78,6 +92,20 @@ export async function autoUpdateManagedOrcadEnvironment(
       appVersion: args.appVersion,
       failedBefore: args.failedBefore()
     })
+    const slot = managedOrcadSlot(context, managed.deployment.remotePort)
+    // A stopped host has nothing else to serve, so it still tries.
+    if (
+      candidateVersion &&
+      record.active &&
+      (plan.action === 'update' || plan.reason === 'rolled-back')
+    ) {
+      const held = await readOrcadHeldBuild(slot, candidateVersion)
+      if (held) {
+        return held.held === 'start-failed'
+          ? { outcome: 'skipped', reason: 'start-failed', detail: held.reason }
+          : { outcome: 'skipped', reason: 'rolled-back' }
+      }
+    }
     if (plan.action === 'skip') {
       return { outcome: 'skipped', reason: plan.reason }
     }
@@ -85,7 +113,7 @@ export async function autoUpdateManagedOrcadEnvironment(
     let lockedSkip: ManagedOrcadAutoUpdateSkip | null = null
     try {
       if (leavesBun) {
-        await noteLeavesBun(managedOrcadSlot(context, managed.deployment.remotePort), leavesBun)
+        await noteLeavesBun(slot, leavesBun)
       }
       const result = await runManagedOrcadUpdate(userDataPath, managed, context, {
         ...(switchesRuntime
@@ -114,15 +142,27 @@ export async function autoUpdateManagedOrcadEnvironment(
       }
       return isWaitingOrcadUpdateDeferral(result.code)
         ? { outcome: 'deferred', code: result.code, reason: result.reason }
-        : { outcome: 'failed', reason: result.reason }
+        : {
+            outcome: 'failed',
+            reason: result.reason,
+            ...(result.code === ORCAD_ACTIVATION_RECOVERY_REQUIRED_CODE
+              ? { interrupted: true as const }
+              : await hostLocked(slot))
+          }
     } catch (error) {
       // The host already runs this build; the brake's reason shows on its server status instead.
       if (error instanceof OrcadCrashLoopError) {
         return { outcome: 'skipped', reason: 'current' }
       }
-      return { outcome: 'failed', reason: errorMessage(error) }
+      return { outcome: 'failed', reason: errorMessage(error), ...(await hostLocked(slot)) }
     }
   })
+}
+
+/** Whether a failed update left its journal, which only recovery clears. An unanswered read may hide one. */
+async function hostLocked(slot: OrcadSlotOptions): Promise<{ hostLocked?: true }> {
+  const unfinished = await readOrcadActivationTransaction(slot).catch(() => true)
+  return unfinished ? { hostLocked: true } : {}
 }
 
 /** Best effort: a host that cannot save the mark must still get off Bun. */

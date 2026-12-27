@@ -1,6 +1,6 @@
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { openDirectory } from '../../../../shared/open-directory'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { openDirectory } from '#shared/open-directory'
 import { sleep } from '#shared/timers/sleep'
 
 export type CodexSessionBridgeIncrementalOptions = {

@@ -13,7 +13,7 @@ import { stageRemoteOrcadMigrationBlobChunk } from '../../managed-server/migrati
 import { listRemoteOrcadFolderCatalog } from '../../managed-server/migration/linking/orcad-server-folder-workspaces'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
-import { getRuntimeEnvironmentStatus } from '../runtime-environments/status/runtime-environment-status-probe'
+import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'
 import {
   connectWslMoveHostService,
   wslMoveHostServerState,
@@ -25,7 +25,7 @@ export async function connectWslMoveHost(
   userDataPath: string,
   distro: string,
   mode: WslMoveHostConnectMode
-): Promise<WslMoveHost | null> {
+): Promise<WslMoveHost | 'no-answer' | null> {
   const service = getWslHostService()
   const environmentId = defaultWslOrcadEnvironmentId(distro)
   if (!service || !(await connectWslMoveHostService(service, userDataPath, distro, mode))) {
@@ -41,7 +41,7 @@ export async function connectWslMoveHost(
   })
   const status = await getRuntimeEnvironmentStatus(userDataPath, environmentId)
   if (!status.ok) {
-    return null
+    return 'no-answer'
   }
   // A connect can start a new server; the saved id is still the last one's until this answer is stored.
   const environment = { ...saved, runtimeId: status.result.runtimeId }

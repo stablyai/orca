@@ -17,7 +17,10 @@ import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle
 import type { AgentProviderSessionMetadata } from '../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { HostUsageLimitCut } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import type {
+  HostUsageLimitCut,
+  HostUsageLimitOnwardCause
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import {
   createProviderRecoveryCheck,
   DEFAULT_ACCOUNT_COOLDOWN_MS
@@ -81,8 +84,11 @@ export function cutMarks(
   const updates = codec.cooldownUpdatesFromCut(p, payer, cut, now)
   for (const id of renewed) {
     const [, at, key, until] = /^renewed:(\d+):(v1:.+):(\d+)$/.exec(id) ?? []
-    if (cut.turnEndedAt < Number(at) && updates.explicit[key] <= Number(until)) {
+    const end = updates.explicit[key] ?? updates.guessed[key]
+    if (cut.turnEndedAt < Number(at) && end <= Number(until)) {
       delete updates.explicit[key]
+      delete updates.guessed[key]
+      delete updates.refusedAt[key]
     }
   }
   return updates
@@ -99,9 +105,9 @@ export function provenManagedSwitchCooldown(
     rateLimits?: Pick<RateLimitService, 'cachedAccountUsage'> | null
     hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   }
-): { explicit: Record<string, number>; guessed: Record<string, number>; resetAt: number } {
+): codec.CooldownUpdates & { resetAt: number } {
   if (onward) {
-    return { explicit: {}, guessed: {}, resetAt: 0 }
+    return { ...codec.emptyCooldownUpdates(), resetAt: 0 }
   }
   const proven = affected.filter(isProvenChargeCut)
   const resetSource = proven.length > 0 ? proven : affected
@@ -109,7 +115,7 @@ export function provenManagedSwitchCooldown(
     e.cut.resetsAt !== undefined || Boolean(e.cut.blockers?.some((b) => b.resetsAt !== undefined))
   const ex = resetSource.filter(hasEx)
   const ds = ex.length > 0 ? ex : resetSource
-  const acc: Record<'explicit' | 'guessed', Record<string, number>> = { explicit: {}, guessed: {} }
+  const acc = codec.emptyCooldownUpdates()
   const renewed = renewals(handled)
   const fallback = proven.length ? sourcePayer() : undefined
   for (const entry of proven) {
@@ -130,7 +136,7 @@ export function provenManagedSwitchCooldown(
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
-export type AutomaticSwitchOnwardCause = 'signed-out' | 'quota' | 'prediction-denied'
+export type AutomaticSwitchOnwardCause = HostUsageLimitOnwardCause
 
 export type AutomaticAccountSwitchTerminalSubject = {
   kind: 'terminal'
@@ -164,6 +170,9 @@ export type AutomaticAccountSwitchCut = {
     resetsAt?: number
   }
 }
+
+export const recoverySubject = ({ record, home, subject }: AutomaticAccountSwitchCut) =>
+  record ? { record } : { accountHome: home, model: subject?.model }
 
 export type AutomaticSwitchStop =
   | AutomaticAccountSwitchReason
@@ -219,6 +228,7 @@ export type AutomaticSwitchTerminalPane = {
 }
 
 export type AutomaticSwitchTerminalLimit = AgentSessionUsageLimit & {
+  refused?: HostUsageLimitCut['refused']
   group?: string
   cause?: 'quota' | 'prediction-denied'
 }
@@ -253,7 +263,10 @@ export type AutomaticSwitchTerminalAdapter = {
     pane: AutomaticSwitchTerminalPane,
     ptyId: string
   ): Promise<string | undefined>
-  paneStillMoves?(pane: AutomaticSwitchTerminalPane): boolean | Promise<boolean>
+  paneStillMoves?(
+    pane: AutomaticSwitchTerminalPane,
+    move?: 'initial' | 'retry'
+  ): boolean | Promise<boolean | 'foreground_unknown' | 'foreground_other'>
   noteRestarted?(
     ptyId: string,
     accountId: string | null | undefined,
@@ -263,12 +276,18 @@ export type AutomaticSwitchTerminalAdapter = {
 
 export type AutomaticSwitchAdapter = {
   provider: AutomaticSwitchProvider
+  liveAccount?(
+    id: string | null | undefined,
+    model: string | undefined,
+    now: number
+  ): 'spent' | 'healthy' | 'unknown' | undefined
   /** Undefined when available, null when spent with no known reset. */
   targetHold?(
     account: string | null | undefined,
     group: string | AccountQuotaDemand | undefined,
     now: number
   ): number | null | undefined
+  standing?(refused: HostUsageLimitCut['refused'], now: number): Set<string | null>
   label: string
   after(): number
   idle(): boolean
