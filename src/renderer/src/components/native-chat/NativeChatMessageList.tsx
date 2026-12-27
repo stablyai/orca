@@ -286,6 +286,9 @@ export function NativeChatMessageList({
     isVisible,
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
+    // An older window pages on its own; only the live tail has newer rows to wait for.
+    awaitsCurrent: session.readCurrent === false && session.returnToLive === undefined,
+    catchUpFailed: session.catchUpFailed,
     onManualLoad: readerLeavesEnd,
     loadingEarlier: paging,
     loadEarlier

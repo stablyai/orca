@@ -145,6 +145,11 @@ export function useNativeChatHistoryJump({
         ) {
           return 'budget-exhausted'
         }
+        // A bookmark's own paging must not draw older rows ahead of the newest ones.
+        if (budget && committedRef.current.readCurrent === false) {
+          await nextCommit(signal, false)
+          continue
+        }
         if (budget) {
           budget.pages -= 1
         }
