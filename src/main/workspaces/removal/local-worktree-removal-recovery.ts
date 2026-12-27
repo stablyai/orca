@@ -1,4 +1,5 @@
 import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import {
   assertWorktreeUnlockedForRemoval,
@@ -25,7 +26,8 @@ import { getLocalWorktreePathAccess, removeLocalWorktreePath } from './local-wor
 import { readCheckoutMarkerState, readCheckoutRootState } from './worktree-removal-gitdir-identity'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
-  isWorktreePathMissing
+  isWorktreePathMissing,
+  ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from './worktree-removal-safety'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
@@ -216,6 +218,10 @@ export async function recoverPartialLocalWorktreeRemoval(
     marker: await readCheckoutMarkerState(args.canonicalWorktreePath, args.localWorktreeGitOptions)
   }
   throwIfSignalAborted(args.signal)
+  // Git's record can vanish after Git refused, so a missing row alone doesn't prove that deleting had begun.
+  if (!args.force && leftover.marker.kind !== 'absent' && !gitBeganDeleting(args.error)) {
+    throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
+  }
   // Release watcher handles before recursively finishing Git’s partial removal; abort if closing fails.
   await args.closeWatcher(args.canonicalWorktreePath)
   throwIfSignalAborted(args.signal)
@@ -284,6 +290,11 @@ export async function recoverPartialLocalWorktreeRemoval(
   )
 }
 
+/** `git worktree remove` prints this only for a file it could not delete, after all its refusals. */
+function gitBeganDeleting(error: unknown): boolean {
+  return /^error: failed to delete '/m.test(readGitCommandFailureText(error))
+}
+
 async function isRecoverablePartialRemovalFailure(
   args: LocalPartialRemovalRecoveryArgs
 ): Promise<boolean> {
@@ -293,10 +304,6 @@ async function isRecoverablePartialRemovalFailure(
     args.error === null ||
     isOrphanedWorktreeError(args.error)
   ) {
-    return false
-  }
-  // Git exits 128 before deleting anything, so no check vouches for the files that are still there.
-  if (!args.force && 'code' in args.error && args.error.code === 128) {
     return false
   }
 

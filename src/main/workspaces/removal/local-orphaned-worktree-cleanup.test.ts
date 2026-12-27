@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -21,65 +21,86 @@ beforeEach(async () => {
 
 afterEach(() => removeTree(scratchDir))
 
-async function checkoutWithVanishedRecord(): Promise<{ repo: string; checkout: string }> {
+const LEFTOVER_MESSAGE = 'Worktree is no longer registered with Git but its directory remains.'
+
+const git = (...args: string[]) =>
+  execFileAsync('git', [
+    '-c',
+    'user.name=Orphan',
+    '-c',
+    'user.email=orphan@example.invalid',
+    ...args
+  ])
+
+async function checkoutWithSubfolder() {
   const repo = join(scratchDir, 'repo')
   const checkout = join(scratchDir, 'side')
-  const git = (...args: string[]) =>
-    execFileAsync('git', [
-      '-c',
-      'user.name=Orphan',
-      '-c',
-      'user.email=orphan@example.invalid',
-      ...args
-    ])
   await git('init', '-q', repo)
-  await writeFile(join(repo, 'seed.txt'), 'seed\n')
+  await mkdir(join(repo, 'sub'))
+  await writeFile(join(repo, 'sub', 'seed.txt'), 'seed\n')
   await git('-C', repo, 'add', '-A')
   await git('-C', repo, 'commit', '-qm', 'seed')
   await git('-C', repo, 'worktree', 'add', '-q', checkout, '-b', 'side')
-  await writeFile(join(checkout, 'seed.txt'), 'edited\n')
-  await writeFile(join(checkout, 'new.txt'), 'untracked\n')
-  await rm(join(repo, '.git', 'worktrees', 'side'), { recursive: true })
-  return { repo, checkout }
+  return { repo, checkout, record: join(repo, '.git', 'worktrees', 'side') }
 }
 
-async function expectWorkKept(checkout: string): Promise<void> {
-  expect(await readFile(join(checkout, 'seed.txt'), 'utf8')).toBe('edited\n')
-  expect(await readFile(join(checkout, 'new.txt'), 'utf8')).toBe('untracked\n')
+function recoverUnforced(repo: string, checkout: string, error: unknown) {
+  return recoverPartialLocalWorktreeRemoval({
+    error,
+    force: false,
+    canonicalWorktreePath: checkout,
+    repoPath: repo,
+    localWorktreeGitOptions: {},
+    registeredWorktree: { branch: 'refs/heads/side', head: '' },
+    deleteBranch: false,
+    closeWatcher: async () => {}
+  })
 }
+
+const gitRemoveError = (repo: string, checkout: string): Promise<unknown> =>
+  git('-C', repo, 'worktree', 'remove', checkout).then(
+    () => expect.unreachable('git worktree remove should fail'),
+    (error: unknown) => error
+  )
 
 it('keeps uncommitted work in a checkout whose Git record vanished until the deletion is forced', async () => {
-  const { repo, checkout } = await checkoutWithVanishedRecord()
+  const { repo, checkout, record } = await checkoutWithSubfolder()
+  await writeFile(join(checkout, 'sub', 'seed.txt'), 'edited\n')
+  await writeFile(join(checkout, 'new.txt'), 'untracked\n')
+  await rm(record, { recursive: true })
   const cleanup = (force: boolean) =>
     cleanupLocalOrphanedWorktreeDirectory(repo, checkout, {}, force, async () => {})
 
-  await expect(cleanup(false)).rejects.toThrow(
-    'Worktree is no longer registered with Git but its directory remains.'
-  )
-  await expectWorkKept(checkout)
+  await expect(cleanup(false)).rejects.toThrow(LEFTOVER_MESSAGE)
+  expect(await readFile(join(checkout, 'sub', 'seed.txt'), 'utf8')).toBe('edited\n')
+  expect(await readFile(join(checkout, 'new.txt'), 'utf8')).toBe('untracked\n')
 
   await cleanup(true)
   expect(existsSync(checkout)).toBe(false)
 })
 
-it('finishes an unforced deletion only if Git had begun it, whatever language Git speaks', async () => {
-  const { repo, checkout } = await checkoutWithVanishedRecord()
-  const recover = (code: number) =>
-    recoverPartialLocalWorktreeRemoval({
-      error: Object.assign(new Error("'side' ist kein Arbeitsverzeichnis"), { code }),
-      force: false,
-      canonicalWorktreePath: checkout,
-      repoPath: repo,
-      localWorktreeGitOptions: {},
-      registeredWorktree: { branch: 'refs/heads/side', head: '' },
-      deleteBranch: false,
-      closeWatcher: async () => {}
-    })
+it('keeps a file written after the checks when Git refuses and its record then vanishes', async () => {
+  const { repo, checkout, record } = await checkoutWithSubfolder()
+  await writeFile(join(checkout, 'new.txt'), 'untracked\n')
+  const refusal = await gitRemoveError(repo, checkout)
+  await rm(record, { recursive: true })
 
-  // `git worktree remove` exits 128 when it refuses and 255 when it could not delete every file.
-  expect(await recover(128)).toBeUndefined()
-  await expectWorkKept(checkout)
-
-  await recover(255)
-  expect(existsSync(checkout)).toBe(false)
+  await expect(recoverUnforced(repo, checkout, refusal)).rejects.toThrow(LEFTOVER_MESSAGE)
+  expect(await readFile(join(checkout, 'new.txt'), 'utf8')).toBe('untracked\n')
 })
+
+it.skipIf(process.platform === 'win32')(
+  'finishes a deletion that Git began and could not complete',
+  async () => {
+    const { repo, checkout, record } = await checkoutWithSubfolder()
+    await chmod(join(checkout, 'sub'), 0o555)
+    const failure = await gitRemoveError(repo, checkout)
+    await chmod(join(checkout, 'sub'), 0o755)
+    expect(existsSync(record)).toBe(false)
+    // Git may leave its link file for last; the leftover must be finished in that state too.
+    await writeFile(join(checkout, '.git'), `gitdir: ${record}\n`)
+
+    await recoverUnforced(repo, checkout, failure)
+    expect(existsSync(checkout)).toBe(false)
+  }
+)
