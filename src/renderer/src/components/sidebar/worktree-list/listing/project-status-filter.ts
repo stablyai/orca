@@ -1,4 +1,6 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import type { SidebarProjectStatusFilter } from '#shared/sidebar-list/sidebar-feed-extras'
@@ -13,7 +15,7 @@ import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import {
-  forgetRemovedStatuses,
+  createStatusCatalogObserver,
   readProjectStatusPreferences,
   useProjectStatusPreferences
 } from './project-status-preferences'
@@ -45,15 +47,12 @@ export function createProjectStatusFilter(
     : undefined
 }
 
-function readStatusCatalogs() {
-  const { workspaceStatuses, hostWorkspaceStatuses } = useAppStore.getState()
-  return { workspaceStatuses, hostWorkspaceStatuses }
-}
-
 export function useProjectStatusFilter(
   repoMap: ReadonlyMap<string, Repo>,
   grouping: ProjectGroupingModel,
-  groupBy: WorktreeGroupBy
+  groupBy: WorktreeGroupBy,
+  currentWorktreeId: string | null,
+  currentHostId: ExecutionHostId | null
 ) {
   const preferences = useProjectStatusPreferences()
   const { statusesForWorktree } = useContextWorkspaceStatuses([])
@@ -63,15 +62,28 @@ export function useProjectStatusFilter(
       return
     }
     // Observe cache clears even if React batches the replacement catalog into the same render.
-    let previous = readStatusCatalogs()
+    const observe = createStatusCatalogObserver(useAppStore.getState())
     return subscribeAppStoreKeys(['workspaceStatuses', 'hostWorkspaceStatuses'], () => {
-      const current = readStatusCatalogs()
-      forgetRemovedStatuses(previous, current)
-      previous = current
+      observe(useAppStore.getState())
     })
   }, [hasPreferences])
-  return useMemo(
+  const filter = useMemo(
     () => createProjectStatusFilter(repoMap, grouping, groupBy, statusesForWorktree, preferences),
     [repoMap, grouping, groupBy, statusesForWorktree, preferences]
   )
+  const [revealed, revealProjectStatus] = useState<Worktree | null>(null)
+  useEffect(() => {
+    revealProjectStatus(null)
+  }, [currentWorktreeId, currentHostId, groupBy, preferences])
+  const projectStatusFilter = useMemo(() => {
+    if (!filter || !revealed) {
+      return filter
+    }
+    const identity = getWorktreeHostIdentity(revealed)
+    return (row: Worktree) =>
+      (row.workspaceStatus === revealed.workspaceStatus &&
+        getWorktreeHostIdentity(row) === identity) ||
+      filter(row)
+  }, [filter, revealed])
+  return { projectStatusFilter, revealProjectStatus }
 }

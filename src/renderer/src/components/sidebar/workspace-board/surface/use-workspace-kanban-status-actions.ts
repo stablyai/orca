@@ -1,4 +1,5 @@
 import { useCallback } from 'react'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store'
 import {
   getWorkspaceStatus,
@@ -79,8 +80,8 @@ export function useWorkspaceKanbanStatusActions(args: {
   )
   const handleAddStatus = useCallback(() => {
     const number = args.workspaceStatuses.length + 1
-    // Ids stay ASCII slugs; only the visible default label follows the UI language.
-    const idSeed = `Status ${number}`
+    // A disconnected peer may never see the deletion of the previous last column.
+    const idSeed = `status-${createNonSecureContextUuid()}`
     args.setWorkspaceStatuses([
       ...args.workspaceStatuses,
       {

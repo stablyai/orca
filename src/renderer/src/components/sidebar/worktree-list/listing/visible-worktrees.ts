@@ -35,7 +35,7 @@ import {
   shouldSkipBotHiddenFilter,
   type ProjectWindowScope
 } from '../../../../../../shared/sidebar-list/project-window-scope'
-import { applySidebarWindowMarkers } from '../../../../../../shared/sidebar-list/windows/sidebar-window-markers'
+import { createAgentSendTargetSelector } from './use-agent-send-target'
 import {
   canHidePoppedOut,
   currentWindowBotClaims,
@@ -167,8 +167,12 @@ function computeUnmountedWorkspaceRows(
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
   const hasFilters =
     !projectScope && sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain })
+  const agentTarget = state.agentSendPopoverTargetMode
+    ? createAgentSendTargetSelector()(state, statuses)
+    : null
   const options = {
     ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
+    forcedVisibleWorktreeIds: agentTarget ? [agentTarget] : undefined,
     ...filters,
     hasFilters,
     windowOwnership: ownership,
@@ -191,21 +195,7 @@ function computeUnmountedWorkspaceRows(
     options,
     collapsedGroups
   )
-  if (projectScope) {
-    return filterRowsForProjectWindow(rawRows, projectScope)
-  }
-  return applySidebarWindowMarkers({
-    rows: rawRows,
-    visibleWorktrees,
-    groupBy: state.groupBy,
-    thisWindowKey,
-    ownership,
-    repoMap,
-    repos: state.repos,
-    collapsedGroups: collapsedGroups ?? state.collapsedGroups,
-    hasFilters,
-    hidePoppedOut
-  })
+  return projectScope ? filterRowsForProjectWindow(rawRows, projectScope) : rawRows
 }
 
 /** `onlyHeldHere` leaves out what main lists but other windows hold. */

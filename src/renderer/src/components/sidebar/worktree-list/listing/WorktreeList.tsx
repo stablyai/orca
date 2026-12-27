@@ -162,7 +162,15 @@ const WorktreeList = React.memo(function WorktreeList({
 
   const agentSendTargetWorktreeId = useAgentSendTargetWorktreeId()
   const projectWindowScope = useCurrentWindowProjectScope()
-  const projectStatusFilter = useProjectStatusFilter(repoMap, projectGrouping, groupBy)
+  const { projectStatusFilter: statusFilter, revealProjectStatus } = useProjectStatusFilter(
+    repoMap,
+    projectGrouping,
+    groupBy,
+    currentSidebarWorktreeId,
+    activeWorkspaceExecutionHostId
+  )
+  const projectStatusFilter =
+    !projectWindowScope || projectWindowScope.kind === 'project' ? statusFilter : undefined
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters()
   const { visibleWorktrees, visibleScope, externalWorktreeCards, rowModel } = useSidebarListModel({
@@ -183,10 +191,7 @@ const WorktreeList = React.memo(function WorktreeList({
     projectGroups,
     folderWorkspaces,
     projectGrouping,
-    projectStatusFilter:
-      !projectWindowScope || projectWindowScope.kind === 'project'
-        ? projectStatusFilter
-        : undefined,
+    projectStatusFilter,
     detectedWorktreesByRepo,
     prCache,
     agentSendTargetWorktreeId,
@@ -237,6 +242,8 @@ const WorktreeList = React.memo(function WorktreeList({
     worktrees: allWorktrees,
     folderWorkspaces,
     hasFilters,
+    projectStatusFilter,
+    revealProjectStatus,
     revealWorkspaceFilters
   })
 

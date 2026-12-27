@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
-  forgetRemovedStatuses,
+  createStatusCatalogObserver,
   parseProjectStatusPreferences,
   readProjectStatusPreferences,
   setProjectStatusVisibility
@@ -58,10 +58,12 @@ it('preserves another window’s changes when toggling, deleting a status and re
     ])
   )
   const todo = { id: 'todo', label: 'Todo' }
-  forgetRemovedStatuses(
-    { workspaceStatuses: [todo, { id: 'qa', label: 'QA' }], hostWorkspaceStatuses: {} },
-    { workspaceStatuses: [todo], hostWorkspaceStatuses: {} }
-  )
+  const observe = createStatusCatalogObserver({
+    workspaceStatuses: [todo, { id: 'qa', label: 'QA' }],
+    hostWorkspaceStatuses: {},
+    runtimeEnvironments: []
+  })
+  observe({ workspaceStatuses: [todo], hostWorkspaceStatuses: {}, runtimeEnvironments: [] })
   expect(readProjectStatusPreferences()).toEqual(new Map([['project:b', new Set(['completed'])]]))
   setProjectStatusVisibility('project:a', { id: 'qa', visible: false })
   setProjectStatusVisibility('project:b')
@@ -73,18 +75,50 @@ it('keeps hidden statuses across a host cache reset but forgets confirmed column
   const qa = { id: 'qa', label: 'QA' }
   const shared = { id: 'shared', label: 'Shared' }
   const workspaceStatuses = [shared]
-  const paired = { workspaceStatuses, hostWorkspaceStatuses: { peer: [qa, shared] } }
-  forgetRemovedStatuses(paired, { workspaceStatuses, hostWorkspaceStatuses: {} })
-  forgetRemovedStatuses(paired, { workspaceStatuses, hostWorkspaceStatuses: { peer: [] } })
+  const peer = { id: 'peer', createdAt: 1, hostKeyFingerprint: 'first' }
+  const observe = createStatusCatalogObserver({
+    workspaceStatuses,
+    hostWorkspaceStatuses: { peer: [qa, shared] },
+    runtimeEnvironments: [peer]
+  })
+  observe({ workspaceStatuses, hostWorkspaceStatuses: {}, runtimeEnvironments: [] })
+  observe({ workspaceStatuses, hostWorkspaceStatuses: { peer: [] }, runtimeEnvironments: [peer] })
   expect(readProjectStatusPreferences()).toEqual(
     new Map([
       ['repo:a', new Set(['qa', 'shared'])],
       ['repo:b', new Set(['qa'])]
     ])
   )
-  forgetRemovedStatuses(paired, {
+  observe({
     workspaceStatuses,
+    runtimeEnvironments: [{ ...peer, createdAt: 2 }],
     hostWorkspaceStatuses: { peer: [{ id: 'todo', label: 'Todo' }] }
   })
   expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['shared'])]]))
+})
+
+it('does not treat a replacement host or a shared column on a disconnected host as a deletion', () => {
+  stubPreferences('{"repo:a":["qa","shared"]}')
+  const qa = { id: 'qa', label: 'QA' }
+  const shared = { id: 'shared', label: 'Shared' }
+  const workspaceStatuses = [{ id: 'todo', label: 'Todo' }]
+  const first = { id: 'first', createdAt: 1, hostKeyFingerprint: 'a' }
+  const second = { id: 'second', createdAt: 2, hostKeyFingerprint: 'b' }
+  const observe = createStatusCatalogObserver({
+    workspaceStatuses,
+    hostWorkspaceStatuses: { first: [qa, shared], second: [shared] },
+    runtimeEnvironments: [first, second]
+  })
+  observe({ workspaceStatuses, hostWorkspaceStatuses: {}, runtimeEnvironments: [] })
+  observe({
+    workspaceStatuses,
+    hostWorkspaceStatuses: { second: workspaceStatuses },
+    runtimeEnvironments: [second]
+  })
+  observe({
+    workspaceStatuses,
+    hostWorkspaceStatuses: { first: workspaceStatuses, second: workspaceStatuses },
+    runtimeEnvironments: [{ ...first, hostKeyFingerprint: 'replacement' }, second]
+  })
+  expect(readProjectStatusPreferences()).toEqual(new Map([['repo:a', new Set(['qa', 'shared'])]]))
 })

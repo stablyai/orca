@@ -52,6 +52,7 @@ import { folderWorkspacesForRows } from './rank-folder-workspaces'
 import { getEmptyProjectPlaceholderRepoIds } from '../../../../../../shared/sidebar-list/catalog/empty-project-placeholder-repos'
 import { getHiddenMainCheckouts } from '#shared/sidebar-list/selection/hidden-main-checkouts'
 import { applyProjectStatusFilter } from '#shared/sidebar-list/selection/visible-worktrees'
+import { applySidebarWindowMarkers } from '#shared/sidebar-list/windows/sidebar-window-markers'
 import { readHiddenVmCheckouts } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import {
   selectWorkspaceBoardStatuses,
@@ -87,6 +88,7 @@ export function computeRenderedSidebarRows(
   projectWindowScope?: ProjectWindowScope,
   visibility?: {
     readonly hasFilters: boolean
+    readonly forcedVisibleWorktreeIds?: readonly string[]
     readonly hideWorkspacesFromOtherDevices: boolean
     readonly botListedWorktreeIdentities?: ReadonlySet<string>
     readonly relayedWslCopies?: RelayedWslCopies
@@ -137,7 +139,8 @@ export function computeRenderedSidebarRows(
       : undefined
   const { visibleWorktrees, statusFilteredRepoIds } = applyProjectStatusFilter(
     listedWorktrees,
-    projectStatusFilter
+    projectStatusFilter,
+    visibility?.forcedVisibleWorktreeIds
   )
   const worktreesByRepo = selectWorktreesByRepo(state)
   const hiddenProjects =
@@ -290,7 +293,7 @@ export function computeRenderedSidebarRows(
   })
 
   // Same collapse flow as the mounted list, so shortcuts never target a row it hides.
-  return hostScoped
+  const rows = hostScoped
     ? renderSidebarFeedRows(
         {
           plan,
@@ -317,4 +320,19 @@ export function computeRenderedSidebarRows(
         effectiveCollapsedGroups
       ).sectionRows
     : plan.render(effectiveCollapsedGroups)
+  if (projectWindowScope || !visibility) {
+    return rows
+  }
+  return applySidebarWindowMarkers({
+    rows,
+    visibleWorktrees,
+    groupBy,
+    thisWindowKey: visibility.thisWindowKey,
+    ownership: visibility.windowOwnership,
+    repoMap,
+    repos: state.repos,
+    collapsedGroups: effectiveCollapsedGroups,
+    hasFilters: visibility.hasFilters,
+    hidePoppedOut: visibility.hidePoppedOutWorkspaces
+  })
 }
