@@ -13,13 +13,16 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
     path: ['repo', 'add'],
     summary: 'Add a project to Orca by filesystem path',
     rootHelp: { section: 'Repos' },
-    usage: 'orca repo add --path <path> [--kind git|folder] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind'],
+    usage:
+      'orca repo add --path <path> [--kind git|folder] [--group <id-or-name>] [--display-name <name>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind', 'group', 'display-name'],
     notes: [
       'Defaults to git. Use --kind folder for an ordinary directory, including a parent of separate Git repositories; worktrees attached to a folder workspace appear in its Source Control panel, one section each.',
       'With --environment, --path must be an absolute path on that Orca server.'
     ],
-    examples: ['orca repo add --path /abs/path/to/folder --kind folder --json']
+    examples: [
+      'orca repo add --path /abs/path/to/folder --kind folder --group research --display-name docs --json'
+    ]
   },
   {
     path: ['repo', 'show'],
@@ -31,16 +34,18 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'set'],
     summary:
-      "Clear a repo's GitHub project link, or set its non-Orca worktree visibility or browser profile",
+      "Clear a repo's GitHub project link, or set its project group, worktree visibility or browser profile",
     rootHelp: {
       section: 'Repos',
-      summary: "Clear a repo's GitHub link, or set worktree visibility or browser profile"
+      summary:
+        "Clear a repo's GitHub link, or set its project group, worktree visibility or browser profile"
     },
     usage:
-      'orca repo set --repo <selector> [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
+      'orca repo set --repo <selector> [--group <id-or-name>] [--upstream none] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'repo',
+      'group',
       'upstream',
       'external-worktree-visibility',
       'browser-profile'
@@ -56,6 +61,13 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
       'orca repo set --repo name:acme-web --browser-profile <profileId> --json',
       'orca repo set --repo id:<repoId> --upstream none --json'
     ]
+  },
+  {
+    path: ['repo', 'group', 'list'],
+    summary: 'List project groups available to repo commands',
+    rootHelp: { section: 'Repos' },
+    usage: 'orca repo group list [--json]',
+    allowedFlags: [...GLOBAL_FLAGS]
   },
   {
     path: ['repo', 'hide'],

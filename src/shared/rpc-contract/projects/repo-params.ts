@@ -66,7 +66,7 @@ export const RepoSetBaseRef = lazyZodSchema(() =>
   })
 )
 
-export const RepoUpdate = createRepoUpdateSchema(RepoSelector.shape)
+export const RepoUpdate = createRepoUpdateSchema(RepoWithHost.shape)
 
 /** `repo.setHidden`: sidebar-only; `repoHostId` picks one host's copy of a repo id set up on several. */
 export const RepoSetHidden = lazyZodSchema(() =>
