@@ -229,7 +229,7 @@ export class BotController {
       const home = await readBotHomePicture(this.deps, requireStoredBot(store, botId))
       const updates = typeof edit === 'function' ? edit(home.bot) : edit
       if (updates === null) {
-        // A retry after a failed flush may already see the requested value in memory.
+        // A matching value can still be waiting for a background save.
         if (recordOnly) {
           await persistBotStore(store)
         }
@@ -265,7 +265,24 @@ export class BotController {
       store.saveBot(next)
       this.shareNames.saved(bot, next)
       if (recordOnly) {
-        await persistBotStore(store)
+        await persistBotStore(store).catch(async (error: unknown) => {
+          // A later background save must not apply a rejected budget or undo unrelated edits.
+          const current = store.getBots().find((entry) => entry.id === botId)
+          if (
+            current &&
+            current.createdAt === next.createdAt &&
+            current.memoryBudgetBytes === next.memoryBudgetBytes
+          ) {
+            const { memoryBudgetBytes: _rejected, ...rest } = current
+            const restored =
+              bot.memoryBudgetBytes === undefined
+                ? rest
+                : { ...rest, memoryBudgetBytes: bot.memoryBudgetBytes }
+            store.saveBot(current === next ? bot : restored)
+            await persistBotStore(store).catch(() => undefined)
+          }
+          throw error
+        })
       }
       this.deps.notifyBotsWritten(next.name !== bot.name)
       if (next.agent !== bot.agent) {
