@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '../../../../src/shared/worktree/removal/archive-hook-removal-gate'
 import { translate } from '../../i18n/mobile-i18n'
@@ -162,6 +162,14 @@ export function useHostWorktreeDelete(args: {
     setWorktrees(putBack)
     setLastKnownWorktrees(putBack)
   }, [])
+
+  // A prompt its replaced client left behind can't be answered, so a list drawn elsewhere gets the row back.
+  useEffect(() => {
+    if (onRowTaken && archiveTrustRequest && !onThisDesktop(archiveTrustRequest)) {
+      setArchiveTrustRequest(null)
+      onRowTaken(archiveTrustRequest.item, false)
+    }
+  }, [archiveTrustRequest, onRowTaken, onThisDesktop, setArchiveTrustRequest])
 
   const removeWorktree = useCallback(
     async (

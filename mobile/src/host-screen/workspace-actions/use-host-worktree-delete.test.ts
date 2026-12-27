@@ -34,6 +34,7 @@ let rows: Worktree[]
 let taken: boolean[]
 let deletes: ReturnType<typeof useHostWorktreeDelete>
 let renderer: ReactTestRenderer | undefined
+let replaceClient: () => void
 
 beforeEach(() => {
   connected = true
@@ -62,9 +63,9 @@ beforeEach(() => {
     setLastKnownWorktrees: () => {},
     setWorktrees: setRows
   })
-  const Screen = () => {
+  const Screen = (props: { client: RpcClient }) => {
     deletes = useHostWorktreeDelete({
-      client,
+      client: props.client,
       clientForRow: () => client,
       fetchWorktrees: async () => {},
       onRowTaken: (_row, isTaken) => taken.push(isTaken),
@@ -73,8 +74,9 @@ beforeEach(() => {
     return null
   }
   act(() => {
-    renderer = create(createElement(Screen))
+    renderer = create(createElement(Screen, { client }))
   })
+  replaceClient = () => renderer?.update(createElement(Screen, { client: { ...client } }))
 })
 
 afterEach(() => {
@@ -181,4 +183,15 @@ it('gives a taken row back when the computer refuses the delete', async () => {
   )
   expect(taken.at(-1)).toBe(false)
   expect(deletes.deleteFailure?.message).toBe('Git is busy')
+})
+
+it('gives a taken row back when a replaced connection leaves its script prompt behind', async () => {
+  await pressDelete()
+  await reply(0, SCRIPT)
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
+  expect(taken.at(-1)).toBe(true)
+  await settle(replaceClient)
+  expect(taken.at(-1)).toBe(false)
+  expect(deletes.archiveTrustRequest).toBeNull()
+  expect(sent()).not.toContain('worktree.rm')
 })

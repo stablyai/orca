@@ -50,6 +50,11 @@ function ComputerRowSheets(props: ComponentProps<typeof HostRowSheets>) {
   const { client, state: connState } = useHostClient(hostId)
   const gates = useHostStatusGates({ hostId, client, connState })
   const blocked = gates.compatVerdict.kind === 'blocked'
+  // Only the first answer: a reconnect asks again, and must not drop a running delete's sheets.
+  const [answered, setAnswered] = useState(false)
+  if (!answered && client && !gates.statusPending) {
+    setAnswered(true)
+  }
   useEffect(() => {
     if (blocked && open) {
       onOpenChange(hostId, false)
@@ -57,7 +62,7 @@ function ComputerRowSheets(props: ComponentProps<typeof HostRowSheets>) {
       router.push(`/h/${encodeURIComponent(hostId)}`)
     }
   }, [blocked, hostId, onOpenChange, open, router])
-  return blocked ? null : (
+  return blocked || !answered ? null : (
     <HostStatusGatesContext.Provider value={gates}>
       <Suspense fallback={null}>
         <RowSheets {...props} />

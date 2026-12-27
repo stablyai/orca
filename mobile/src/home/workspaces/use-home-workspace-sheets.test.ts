@@ -11,7 +11,10 @@ import type { MobileHomeData } from '../use-mobile-home-data'
 import { useHomeWorkspaceSheets, withoutTakenRows } from './use-home-workspace-sheets'
 
 type SheetsProps = ComponentProps<typeof HostRowSheets>
-const page = vi.hoisted(() => ({ mounted: new Map<string, SheetsProps>() }))
+const page = vi.hoisted(() => ({
+  mounted: new Map<string, SheetsProps>(),
+  gates: { compatVerdict: { kind: 'ok' }, statusPending: false }
+}))
 
 vi.mock('expo-router', () => ({ useRouter: () => ({ push: () => {} }) }))
 vi.mock('../../components/list/SwipeRowActions', () => ({ closeSwipedRow: () => {} }))
@@ -22,10 +25,10 @@ vi.mock('../../host-screen/host-screen-view', () => ({
   }
 }))
 vi.mock('../../transport/connection/host-client-hooks', () => ({
-  useHostClient: () => ({ client: null, state: 'connected' })
+  useHostClient: () => ({ client: {}, state: 'connected' })
 }))
 vi.mock('../../transport/connection/host-status-gates', () => ({
-  useHostStatusGates: () => ({ compatVerdict: { kind: 'ok' } })
+  useHostStatusGates: () => page.gates
 }))
 
 const row = mountFixture<Worktree>({
@@ -68,6 +71,7 @@ const deleteOnB = (isTaken: boolean) =>
   act(() => page.mounted.get('b')?.onRowTaken('b', row, isTaken))
 
 beforeEach(() => {
+  page.gates.statusPending = false
   page.mounted.clear()
   infos = { a: lists('a', [row]), b: lists('b', [row]) }
   act(() => {
@@ -105,4 +109,13 @@ it('stops hiding a row once its computer no longer lists it', async () => {
   infos = { ...infos, b: lists('b', [row]) }
   act(() => renderer?.update(createElement(Home)))
   expect(listed('b')).toEqual([row])
+})
+
+it('shows no sheet until the computer first says whether it is compatible', async () => {
+  page.gates.statusPending = true
+  await swipeOnB()
+  expect(page.mounted.has('b')).toBe(false)
+  page.gates.statusPending = false
+  await act(async () => renderer?.update(createElement(Home)))
+  expect(page.mounted.has('b')).toBe(true)
 })
