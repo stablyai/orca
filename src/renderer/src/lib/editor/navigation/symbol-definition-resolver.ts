@@ -3,6 +3,7 @@ import type {
   SearchOptions,
   SearchResult
 } from '../../../../../shared/file-search/code-search-types'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 import { escapeRegex } from '../../../../../shared/text/regex-escaping'
 import {
   buildDeclarationPattern,
@@ -13,6 +14,7 @@ import {
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
+import { matchesGoPackageQualifier, type GoPackageQualifier } from './go-package-qualifier'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
   extractImportSpecifierAtColumn,
@@ -26,6 +28,7 @@ import {
   type TreeSitterGrammarId
 } from './language-grammar-registry'
 import { findNamedReexportAtCursor } from './named-reexport-specifiers'
+import { extractGoPackageName, resolvePackageSiblingDefinitions } from './package-sibling-resolver'
 import { lookupSameFileDefinitions, type SameFileDefinitions } from './same-file-definition-scan'
 import { findDefinitionsInText, scanSameFileDefinitions } from './navigation-worker-client'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
@@ -199,6 +202,14 @@ export async function resolveSymbolDefinitions(
   if (request.signal?.aborted) {
     return []
   }
+  const goPackage = await resolveImportedGoPackage(sameFile, request, cacheScopeKey, host, findDefs)
+  if (request.signal?.aborted) {
+    return []
+  }
+  // `store.New` names the imported package's `New`, never one in this file or package.
+  if (sameFile && goPackage) {
+    sameFile = { ...sameFile, targets: [], ownDeclTargets: [], outOfScopeTargets: [] }
+  }
   const sameFileResult = sameFile && !cursorOnImportLine ? pickSameFileResult(sameFile) : null
   if (sameFileResult) {
     resolutionCache.set(cacheKey, sameFileResult)
@@ -206,7 +217,7 @@ export async function resolveSymbolDefinitions(
   }
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
-  if (hasWorktree) {
+  if (hasWorktree && !goPackage) {
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -296,6 +307,9 @@ export async function resolveSymbolDefinitions(
         ) {
           return []
         }
+        if (!canDeclareInGoPackage(goPackage, request, candidate.relativePath, fileData.content)) {
+          return []
+        }
         const sites = await findDefs(candidate.grammar.id, fileData.content, request.symbolName)
         return sites.map((site) => ({
           filePath: candidate.filePath,
@@ -336,6 +350,52 @@ export async function resolveSymbolDefinitions(
     resolutionCache.set(cacheKey, results)
   }
   return results
+}
+
+/** Drops an inferred package when a sibling file declares the qualifier, as in `var logger = ...`. */
+async function resolveImportedGoPackage(
+  sameFile: SameFileDefinitions | null,
+  request: ResolveDefinitionRequest,
+  cacheScopeKey: string,
+  host: DefinitionSearchHost,
+  findDefs: typeof findDefinitionsInText
+): Promise<GoPackageQualifier | null> {
+  const qualifier = sameFile?.goPackageQualifier ?? null
+  if (!qualifier?.isInferred || !request.worktreePath) {
+    return qualifier
+  }
+  const siblingHits = await resolvePackageSiblingDefinitions({
+    ...request,
+    family: 'go',
+    symbolName: qualifier.name,
+    cacheScopeKey,
+    host,
+    findDefs
+  })
+  return siblingHits.length > 0 ? null : qualifier
+}
+
+/** Every file can, unless the symbol is qualified by an imported package that the file is not part of. */
+function canDeclareInGoPackage(
+  qualifier: GoPackageQualifier | null,
+  request: ResolveDefinitionRequest,
+  relativePath: string,
+  content: string
+): boolean {
+  if (!qualifier) {
+    return true
+  }
+  const packageName = extractGoPackageName(content)
+  const directory = directoryOf(relativePath)
+  // An external test (`package store_test`) shares its directory with the package it imports.
+  const isOwnPackage =
+    directory === directoryOf(normalizeRelativePath(request.relativePath, request.worktreePath)) &&
+    packageName === extractGoPackageName(request.sourceText)
+  return !isOwnPackage && matchesGoPackageQualifier(qualifier, packageName, directory)
+}
+
+function directoryOf(relativePath: string): string {
+  return relativePath.slice(0, Math.max(relativePath.lastIndexOf('/'), 0))
 }
 
 function buildCacheKey(request: ResolveDefinitionRequest): string {

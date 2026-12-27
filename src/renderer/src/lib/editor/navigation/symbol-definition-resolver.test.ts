@@ -12,6 +12,7 @@ import {
   resolveSymbolDefinitions,
   type DefinitionSearchHost
 } from './symbol-definition-resolver'
+import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { findDefinitionsInText } from './tree-sitter-runtime'
 import { searchWorkspaceSymbols } from './workspace-symbol-resolver'
 
@@ -439,4 +440,107 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
     expect(symbol).toMatchObject({ name: query, relativePath, line })
   }
+})
+
+it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {
+  const caller = `package api
+import "errors"
+import (
+	st "shop/store"
+	"shop/store"
+	"shop/yaml/v3"
+	"shop/odd"
+	. "shop/dot"
+	_ "shop/blank"
+)
+type box struct{}
+func (box) New() int { return 1 }
+func a() { _ = store.New() }
+func b() { _ = st.New() }
+func c() { _ = yaml.New() }
+func d() { _ = weird.New() }
+func e() { _ = errors.New("x") }
+func f() { store := store.New(); _ = store }
+func g(store box) { _ = store.New() }
+func h() { store := box{}; _ = store.New() }
+func i() { for _, store := range []box{} { _ = store.New() } }
+func j() { _ = logger.New() }
+func k(b box) { _ = b.New() }
+func l() { _ = New() }
+func m(store box, n store.New) {}
+`
+  const files: Record<string, string> = {
+    '/repo/api/caller.go': caller,
+    '/repo/api/logger.go': 'package api\nvar logger box\n',
+    '/repo/api/server.go': 'package api\nfunc New() int { return 2 }\n',
+    '/repo/odd/odd.go': 'package weird\nfunc New() int { return 3 }\n',
+    '/repo/store/store.go': 'package store\n// New opens it.\nfunc New() int { return 4 }\n',
+    '/repo/store/store_test.go':
+      'package store_test\nimport "shop/store"\nfunc New() int { return 5 }\nvar _ = store.New()\n',
+    '/repo/yaml/v3/yaml.go': 'package yaml\nfunc New() int { return 6 }\n'
+  }
+  const host: DefinitionSearchHost = {
+    searchFiles: async ({ query }) => {
+      const hits = Object.keys(files).filter((filePath) => files[filePath].includes(query))
+      return {
+        files: hits.map((filePath) => ({
+          filePath,
+          relativePath: filePath.slice('/repo/'.length),
+          matches: []
+        })),
+        totalMatches: hits.length,
+        truncated: false
+      }
+    },
+    readFile: async (filePath) => ({ content: files[filePath] }),
+    pathsExist: async (paths) => paths.map((path) => path in files),
+    listDir: async (dirPath) =>
+      Object.keys(files)
+        .filter((path) => path.slice(0, path.lastIndexOf('/')) === dirPath)
+        .map((path) => ({ name: path.slice(path.lastIndexOf('/') + 1), isDirectory: false }))
+  }
+  const requestNewOnLine = (relativePath: string, lineNumber: number) => {
+    const sourceText = files[`/repo/${relativePath}`]
+    const lineText = sourceText.split('\n')[lineNumber - 1]
+    return {
+      worktreePath: '/repo',
+      filePath: `/repo/${relativePath}`,
+      relativePath,
+      languageId: 'go',
+      sourceText,
+      lineText,
+      lineNumber,
+      column: lineText.lastIndexOf('New') + 1,
+      symbolName: 'New'
+    }
+  }
+
+  const expected: [string, number, string[]][] = [
+    ['api/caller.go', 13, ['store/store.go:3']],
+    ['api/caller.go', 14, ['store/store.go:3']],
+    ['api/caller.go', 15, ['yaml/v3/yaml.go:2']],
+    ['api/caller.go', 16, ['odd/odd.go:2']],
+    ['api/caller.go', 17, []],
+    ['api/caller.go', 18, ['store/store.go:3']],
+    ['api/caller.go', 25, ['store/store.go:3']],
+    ['store/store_test.go', 4, ['store/store.go:3']],
+    // Values, including ones that shadow the import, keep the caller's own method.
+    ['api/caller.go', 19, ['api/caller.go:12']],
+    ['api/caller.go', 20, ['api/caller.go:12']],
+    ['api/caller.go', 21, ['api/caller.go:12']],
+    ['api/caller.go', 22, ['api/caller.go:12']],
+    ['api/caller.go', 23, ['api/caller.go:12']],
+    ['api/caller.go', 24, ['api/caller.go:12']]
+  ]
+  const actual: typeof expected = []
+  for (const [relativePath, line] of expected) {
+    const targets = await resolveSymbolDefinitions(requestNewOnLine(relativePath, line), host)
+    actual.push([relativePath, line, targets.map((t) => `${t.relativePath}:${t.line}`)])
+  }
+  expect(actual).toEqual(expected)
+
+  const hoverNewOnLine = (line: number) =>
+    resolveSymbolHoverPreview(requestNewOnLine('api/caller.go', line), host, () => 'go')
+  expect(await hoverNewOnLine(13)).toBeNull()
+  expect((await hoverNewOnLine(19))?.locationLabel).toBe('api/caller.go:12')
 })
