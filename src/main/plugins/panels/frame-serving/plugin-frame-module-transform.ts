@@ -158,9 +158,13 @@ export function createPluginSourceModuleCompiler(
         )
       }
       if (resolution.kind === 'rewrite') {
-        const quoted = code[entry.start - 1] === '"' || code[entry.start - 1] === "'"
-        const replacement = quoted ? resolution.specifier : JSON.stringify(resolution.specifier)
-        code = code.slice(0, entry.start) + replacement + code.slice(entry.end)
+        const openQuote = code[entry.start - 1]
+        const closeQuote = code[entry.end]
+        const quoted = (openQuote === '"' || openQuote === "'") && closeQuote === openQuote
+        const replacement = JSON.stringify(resolution.specifier)
+        code = quoted
+          ? code.slice(0, entry.start - 1) + replacement + code.slice(entry.end + 1)
+          : code.slice(0, entry.start) + replacement + code.slice(entry.end)
       }
     }
     // A hashbang must stay first; such a module just keeps Chromium's transpiled columns.
