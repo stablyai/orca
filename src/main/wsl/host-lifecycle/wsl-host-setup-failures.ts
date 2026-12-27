@@ -22,6 +22,7 @@ import { confirmedRunning, onlyRegistered } from './wsl-host-setup-distro-checks
 import {
   ALL_MOVES,
   heldProjectDistros,
+  isMoveKey,
   knownIn,
   leftKey,
   lostKey,
@@ -146,8 +147,17 @@ class WslHostSetupFailures {
     }
   }
 
+  /** Whether the distro still has bridge projects a move could take. */
+  hasProjects(distro: string): boolean {
+    return this.projectDistros([wslDistroHolderKey(distro)]).size > 0
+  }
+
   async keep(key: string, hold: Hold): Promise<void> {
     await this.loaded
+    // A saved move is told again after its last project left another way.
+    if (isMoveKey(key) && this.projectDistros([key]).size === 0) {
+      return
+    }
     // Told again with every change to any distro's move: only news is written.
     const told = JSON.stringify(reasonsOf(this.failed.get(key))) === JSON.stringify(reasonsOf(hold))
     if (!told) {
@@ -260,8 +270,11 @@ export async function noteWslMoveLeftBehind(
   await failures?.noteKnown(distro)
 }
 
-/** Nothing of the distro is left for a move to take. */
-export async function noteWslMoveFinished(distro: string): Promise<void> {
+/** Nothing of the distro is left for a move to take; without `whole`, only if no project is. */
+export async function noteWslMoveFinished(distro: string, whole = true): Promise<void> {
+  if (!whole && failures?.hasProjects(distro)) {
+    return
+  }
   await failures?.drop([moveKey(distro), leftKey(distro), lostKey(distro), openWorkKey(distro)])
   await failures?.noteKnown(distro)
 }

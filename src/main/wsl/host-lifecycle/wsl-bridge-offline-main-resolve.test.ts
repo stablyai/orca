@@ -6,7 +6,15 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { phoneHoldsWslMoves } from '../../ipc/wsl/wsl-move-phone-hold-at-launch'
 import { initDataPath } from '../../persistence/loading-store/user-data-path'
-import { resetWslBridgeOfflineForTests, wslBridgeOffline } from './wsl-bridge-offline'
+import { wslMoveCutoverFixture } from '../../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
+import { seedWslMoveCutover } from '../../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import { loadWslMoveFence } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { wslBridgeHoldProjectRoots } from './wsl-bridge-hold-project-roots'
+import {
+  resetWslBridgeOfflineForTests,
+  wslBridgeOffline,
+  type WslBridgeOfflineRoot
+} from './wsl-bridge-offline'
 import { resolveMainWslBridgeOffline } from './wsl-bridge-offline-main-resolve'
 import { noteWslBridgeOfflineAtLaunch, wslBridgeOfflineState } from './wsl-bridge-offline-rollout'
 import {
@@ -89,8 +97,11 @@ const phone = (lastSeenAt: number) => ({
   lastSeenAt
 })
 
-async function launch(percent = 100): Promise<void> {
-  const hostSetupFailed = loadWslHostSetupFailures(userData, () => projects)
+async function launch(
+  percent = 100,
+  roots: () => readonly WslBridgeOfflineRoot[] = () => projects
+): Promise<void> {
+  const hostSetupFailed = loadWslHostSetupFailures(userData, roots)
   noteWslMoveAutoMoveAtLaunch(100, true)
   noteWslBridgeOfflineAtLaunch({ percent })
   await resolveMainWslBridgeOffline(
@@ -231,6 +242,48 @@ it('stays online for a project a move left behind, until none is left', async ()
   await vi.waitFor(() => expect(wslBridgeHoldReasons()).toEqual([]))
   await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
   await launch()
+  expect(wslBridgeOfflineState()).toBe('on')
+})
+
+// A move keeps its local rows, so the bridge would never go offline again.
+it("ends every hold once the user's own moves or a removal leave no project", async () => {
+  const repo = (id: string) => ({ id, path: `${REPO}-${id}`, displayName: id, badgeColor: '#000' })
+  let repos = ['a', 'b', 'c'].map((id) => ({ ...repo(id), addedAt: 0 }))
+  const roots = () =>
+    wslBridgeHoldProjectRoots({
+      getRepos: () => repos,
+      getFolderWorkspaces: () => [],
+      getAllWorktreeMeta: () => ({})
+    })
+  const parked = moveIn({ kind: 'parked', reason: 'manifest-too-large' })
+  const moves = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  const userMoves = (id: string, supersedesMigrationId?: string) => {
+    const extra = supersedesMigrationId ? { supersedesMigrationId } : {}
+    seedWslMoveCutover(userData, wslMoveCutoverFixture(id, 'retained', extra, { repoIds: [id] }))
+    notingLeftBehind(
+      'Ubuntu',
+      { outcome: 'moved', migrationId: id, phase: 'retained', reloadRequired: true },
+      false
+    )
+  }
+  loadWslMoveFence(userData)
+  await launch(100, roots)
+  moves.save(parked)
+  notingLeftBehind('Ubuntu', leaving('mixed-locations'))
+  await vi.waitFor(() => expect(savedFailures()).toContain('left:ubuntu'))
+
+  userMoves('a')
+  await launch(100, roots)
+  expect(wslBridgeOfflineState()).toBe('setup_hold')
+
+  repos = repos.filter(({ id }) => id !== 'b')
+  userMoves('c', 'a')
+  await vi.waitFor(() => expect(savedFailures()).toBe('{}'))
+  // The orchestrator's record stays parked and is told again.
+  moves.save(parked)
+  await noteWslMoveStopped('Ubuntu', 'stuck')
+  expect(savedFailures()).toBe('{}')
+  await launch(100, roots)
   expect(wslBridgeOfflineState()).toBe('on')
 })
 

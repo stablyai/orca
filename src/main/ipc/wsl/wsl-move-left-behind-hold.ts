@@ -23,7 +23,7 @@ function leftReason(reason: string): WslMoveLeftReason {
   return WSL_MOVE_LEFT_REASON_VALUES.find((known) => known === code) ?? 'left_other'
 }
 
-/** `whole`: the user picked no projects, so a result that leaves none proves none is left. */
+/** `whole`: the user picked no projects, so a result that leaves none proves none is left; else the project list tells. */
 export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
   distro: string,
   result: T,
@@ -42,8 +42,8 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     (result.outcome === 'refused' && result.code === 'wsl_move_nothing_new')
   if (left.size > 0) {
     void noteWslMoveLeftBehind(distro, [...left])
-  } else if (ended && whole) {
-    void noteWslMoveFinished(distro)
+  } else if (ended) {
+    void noteWslMoveFinished(distro, whole)
   } else if (result.outcome === 'ready' && whole) {
     void noteWslMoveGitReadable(distro)
   }
