@@ -60,6 +60,41 @@ import { useMobileBotChatDelete } from '../chat-tree/MobileBotChatDelete'
 
 export type { BotPanelOpen } from '../items/use-bot-items-page-landing'
 
+type OpenItemChat = (
+  item: BotItem,
+  chatId: string | undefined,
+  from: {
+    showToast: ReturnType<typeof useTransientToast>['showToast']
+    /** The page moved on before the chat was ready. */
+    isCancelled: () => boolean
+  }
+) => void | Promise<void>
+
+/** An item's chat being readied, while the page it was asked from is still in `front`. */
+function useItemChatOpening(
+  shown: boolean,
+  front: string,
+  open: (item: BotItem, chatId: string) => void | Promise<void>
+) {
+  const [opening, setOpening] = useState<{ uid: string; chatId: string; front: string } | null>(
+    null
+  )
+  const openingNow = shown && opening?.front === front ? opening : null
+  const openItemChat = (item: BotItem, chatId = item.chat.id) => {
+    if (openingNow?.uid === item.uid && openingNow.chatId === chatId) {
+      return
+    }
+    const opened = open(item, chatId)
+    if (opened) {
+      const mine = { uid: item.uid, chatId, front }
+      setOpening(mine)
+      // A newer open has already taken the mark.
+      void opened.finally(() => setOpening((now) => (now === mine ? null : now)))
+    }
+  }
+  return { openingNow, openItemChat }
+}
+
 export function MobileBotPanel(props: {
   /** What the page opens on. */
   open: BotPanelOpen
@@ -92,15 +127,7 @@ export function MobileBotPanel(props: {
   /** Opens the room a group member's chat is answered in, over the page. */
   onOpenRoom: (room: MobileGroupRoomTarget) => void
   /** Opens an item's chat, or another chat of its agent by id, over the page (docked, beside it). */
-  onOpenItemChat: (
-    item: BotItem,
-    chatId: string | undefined,
-    from: {
-      showToast: ReturnType<typeof useTransientToast>['showToast']
-      /** The page moved on before the chat was ready. */
-      isCancelled: () => boolean
-    }
-  ) => void | Promise<void>
+  onOpenItemChat: OpenItemChat
   /** Opens a file an item links or comments on; Links chips and shared-bot teammates stay confined. */
   onOpenFile: BotPanelOpenFile
   home: Parameters<typeof MobileBotSettingsTab>[0]['home']
@@ -319,11 +346,10 @@ export function MobileBotPanel(props: {
   const page = pager.page
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
   const front = `${page ?? ''}\n${shownItem?.uid ?? ''}`
-  // An item's chat being readied, while the page it was asked from is still in front.
-  const [opening, setOpening] = useState<{ uid: string; chatId: string; front: string } | null>(
-    null
+  const stillInFront = () => shownRef.current && frontRef.current === front
+  const { openingNow, openItemChat } = useItemChatOpening(props.shown, front, (item, chatId) =>
+    props.onOpenItemChat(item, chatId, { showToast, isCancelled: () => !stillInFront() })
   )
-  const openingNow = props.shown && opening?.front === front ? opening : null
   const openingFromList = useRefreshHint(openingNow !== null && !shownItem)
   const main = (
     <View style={styles.root}>
@@ -357,24 +383,8 @@ export function MobileBotPanel(props: {
   useEffect(() => {
     frontRef.current = front
   })
-  const stillInFront = () => shownRef.current && frontRef.current === front
   const fileOpener: BotItemFileOpener = (path, options) =>
     props.onOpenFile(path, showToast, stillInFront, options)
-  const openItemChat = (item: BotItem, chatId = item.chat.id) => {
-    if (openingNow?.uid === item.uid && openingNow.chatId === chatId) {
-      return
-    }
-    const opened = props.onOpenItemChat(item, chatId, {
-      showToast,
-      isCancelled: () => !stillInFront()
-    })
-    if (opened) {
-      const mine = { uid: item.uid, chatId, front }
-      setOpening(mine)
-      // A newer open has already taken the mark.
-      void opened.finally(() => setOpening((now) => (now === mine ? null : now)))
-    }
-  }
   const pageNode =
     page === 'settings' ? (
       <SheetPageScroll style={styles.scroll}>
