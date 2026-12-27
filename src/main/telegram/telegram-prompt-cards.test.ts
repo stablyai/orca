@@ -265,6 +265,16 @@ it('refuses a stale Telegram tap without reopening the card', async () => {
   ).toHaveLength(1)
 })
 
+it('keeps a question from before masking open on a tap, and takes its token out', async () => {
+  const h = await createHarness()
+  const token = `Bearer ${'FAKE1token2'.repeat(3)}`
+  h.setOpenAsync({ itemId: 'a-1', text: 'Is Bearer [login token removed] right?' })
+  await h.tap('', { data: 'p:before-update:0', messageText: `Is ${token} right?` })
+  expect(h.edits('right?')).toEqual([
+    'Is Bearer [login token removed] right?\n\nReply in this chat to answer.'
+  ])
+})
+
 it('never rewrites a settled Telegram card on double tap, two people, or after Orca answers', async () => {
   const h = await createHarness()
   h.bot.members.push({

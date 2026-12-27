@@ -20,7 +20,10 @@ import {
 } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
 import { subscribeRuntimeClientEvents } from '@/runtime/rpc/subscriptions/runtime-client-events'
 import { hostsBrowserPagesFor } from '@/runtime/browser/client-hosting/browser-client-host-request-answer'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toClientPaneKey } from '@/runtime/activity-marks/activity-mark-client-pane-key'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
@@ -64,6 +67,17 @@ import {
 
 const readSyncState = () =>
   pickRuntimeEnvironmentSyncState(useAppStore.getState(), readRuntimeStatuses())
+
+/** Panes here know a host terminal by its handle, not the host's PTY id; the pane key is what both sides share. */
+function clientPtyIdOf(batch: TerminalSideEffectBatch, environmentId: string): string | null {
+  const pane = parsePaneKey(toClientPaneKey(batch.paneKey ?? ''))
+  if (!pane) {
+    return null
+  }
+  const layout = useAppStore.getState().terminalLayoutsByTabId[pane.tabId]
+  const ptyId = layout?.ptyIdsByLeafId?.[pane.leafId]
+  return ptyId && parseRemoteRuntimePtyId(ptyId)?.environmentId === environmentId ? ptyId : null
+}
 
 export function registerRuntimeClientIpcBridge(
   unsubs: (() => void)[],
@@ -112,10 +126,10 @@ export function registerRuntimeClientIpcBridge(
       return
     }
     if (event.type === 'terminalSideEffects') {
-      enqueueTerminalSideEffectBatch({
-        ...event.batch,
-        ptyId: toRemoteRuntimePtyId(event.batch.ptyId, environmentId)
-      })
+      const ptyId = clientPtyIdOf(event.batch, environmentId)
+      if (ptyId) {
+        enqueueTerminalSideEffectBatch({ ...event.batch, ptyId })
+      }
       return
     }
     if (event.type === 'nativeChatLaunchDraftResolved') {

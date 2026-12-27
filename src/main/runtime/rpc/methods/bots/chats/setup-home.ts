@@ -11,6 +11,7 @@ import { actingTeammateOf } from '../../../../../bots/team-share/bot-share-chats
 import { botHomeOfChat } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
+import type { ComposioSetupChat } from '../../../../../composio/composio-setup'
 import { composioSetupHomes } from '../../../../../composio/composio-setup-homes'
 import { googleSetupRuns } from '../../../../../google/google-setup-runs'
 import { isAgentRpcCaller } from '../../../callers/rpc-caller-identity'
@@ -41,9 +42,9 @@ function setupHomesRead(kind: SetupKind, botId: string): Promise<void> {
 export function setupChatOf(
   runtime: OrcaRuntimeService,
   kind: SetupKind,
-  botId: string
+  botId: string,
+  home: BotHomeOf | null = setupHomeOf(kind, botId)
 ): string | undefined {
-  const home = setupHomeOf(kind, botId)
   const bot = home ? runtime.bots.list().find((entry) => entry.id === botId) : undefined
   return (bot && home && botHome(bot, home)) ?? undefined
 }
@@ -148,14 +149,32 @@ export async function requireSetupCaller(
   }
 }
 
-/** The Composio setup's chat deps, through the same Home. */
-export function composioSetupChatDeps(runtime: OrcaRuntimeService): {
-  tellBot: (botId: string, line: string) => Promise<{ sessionId: string }>
-  chatOf: (botId: string) => string | undefined
-} {
+/** The Home a press on a Composio card answers in: the presser's own, made first if they have none.
+ *  Null for an agent, whose press answers in the running setup's. */
+export async function composioPresserHome(
+  context: RpcContext,
+  botId: string
+): Promise<BotHomeOf | null> {
+  await setupHomesRead('composio', botId)
+  const home = callerSetupHome(context, botId)
+  if (home && !setupChatOf(context.runtime, 'composio', botId, home)) {
+    await runtimeBotChats(context.runtime).ensure(botId, home)
+  }
+  return home
+}
+
+/** The Composio setup's chat deps, through the same Home, or the one `in` names. */
+export function composioSetupChatDeps(
+  runtime: OrcaRuntimeService
+): Pick<ComposioSetupChat, 'tellBot' | 'chatOf' | 'in'> {
   void composioSetupHomes().load()
   return {
     tellBot: (botId, line) => tellSetupHome(runtime, 'composio', botId, line),
-    chatOf: (botId) => setupChatOf(runtime, 'composio', botId)
+    chatOf: (botId) => setupChatOf(runtime, 'composio', botId),
+    in: (home) => ({
+      tellBot: (botId, line) =>
+        runtimeBotChats(runtime).sendToChat(botId, home, line, 'card-answer'),
+      chatOf: (botId) => setupChatOf(runtime, 'composio', botId, home)
+    })
   }
 }

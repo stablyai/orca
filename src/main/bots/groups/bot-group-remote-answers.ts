@@ -10,6 +10,9 @@ import { continuedRequest } from './bot-group-late-answer'
 import { rootOf } from './bot-group-mail-root'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
+import { markGroupUnread } from './bot-group-unread'
+import { quietBotResultText } from '#shared/bot-quiet-result'
+import { exposeUtcTimestamp } from '../../runtime/orchestration/db/utc-timestamp'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // How remote members' answers, which come back by mail, reach their posts and the room's readers.
@@ -69,7 +72,10 @@ export function presentPageAnswers(messages: readonly BotGroupMessage[]): BotGro
   return messages.map((message) => shown.get(message.id) ?? message)
 }
 
-type WaitingAnswer = { postId: string; requestId: string; row: MessageRow }
+/** Mail that waited longer is history, such as what an older version left unread. */
+const NEWS_MAX_AGE_MS = 24 * 60 * 60_000
+
+type WaitingAnswer = { groupId: string; postId: string; requestId: string; row: MessageRow }
 
 /**
  * Places answers that came back by mail, in the order they arrived, each saved with its read mark.
@@ -94,21 +100,25 @@ export function placeRemoteAnswers(
               requestId,
               reply?.kind === 'answer'
             )
-            .map((row) => ({ postId, requestId, row }))
+            .map((row) => ({ groupId, postId, requestId, row }))
         : []
     )
   )
   let outdated = false
   for (const answer of waiting.sort((a, b) => a.row.sequence - b.row.sequence)) {
     try {
-      let changed = false
+      let placed: Placed = { changed: false }
       groups.store.transaction(() => {
-        changed = placeAnswer(groups, answer)
+        placed = placeAnswer(groups, answer)
         if (answer.row.read === 0) {
           db.inbox.markAsRead([answer.row.id], { kind: 'orca' })
         }
       })
-      outdated ||= changed
+      outdated ||= placed.changed
+      // The read mark saved with it keeps an answer from being news twice.
+      if (placed.news && answer.row.read === 0) {
+        noteAnswerNews(groups, answer)
+      }
     } catch (error) {
       console.warn('[bot-groups] could not place a remote member answer', error)
     }
@@ -116,17 +126,34 @@ export function placeRemoteAnswers(
   return { outdated, tried: new Set(waiting.map(({ row }) => row.id)) }
 }
 
+/** When this computer took the mail in; now, if its clock was set back since. */
+function receivedAt(row: MessageRow): number {
+  return Math.min(Date.parse(exposeUtcTimestamp(row.created_at) ?? '') || 0, Date.now())
+}
+
+/** No turn ends here for a member on another computer, so its mail raises the group's row. */
+function noteAnswerNews({ runtime, store }: BotGroupRuntime, answer: WaitingAnswer): void {
+  const at = receivedAt(answer.row)
+  if (Date.now() - at <= NEWS_MAX_AGE_MS) {
+    void markGroupUnread(runtime, store.get(answer.groupId).folderWorkspaceId, at).catch(
+      (error: unknown) => console.warn('[bot-groups] could not mark a room unread', error)
+    )
+  }
+}
+
+type Placed = { changed: boolean; news?: boolean }
+
 /** The first answer stands under its post while that is the room's newest line, as a local member's
  *  does; any other is a line of its own at the bottom. An answer replaces a notice, never the
- *  reverse. False when the post stays as it was. */
+ *  reverse. Not `changed` when the post stays as it was. */
 function placeAnswer(
   { store }: BotGroupRuntime,
   { postId, requestId, row }: WaitingAnswer
-): boolean {
+): Placed {
   const post = store.message(postId)
   const ask = post?.remoteAsks?.find((candidate) => candidate.requestId === requestId)
   if (!post || !ask) {
-    return false
+    return { changed: false }
   }
   const { groupId, threadId } = post
   const save = (reply: BotGroupRemoteAsk['reply']) =>
@@ -140,21 +167,31 @@ function placeAnswer(
   if (!isBotAnswer(row, requestId)) {
     if (!ask.reply) {
       save({ kind: 'notice' })
+      return { changed: true, news: true }
     }
-    return !first || !ask.reply
+    return { changed: !first }
   }
   // Read mail was placed already, or left out by a release that kept only the first answer.
   if (!first && row.read !== 0) {
-    return true
+    return { changed: true }
   }
   const reply = {
     kind: 'answer' as const,
     text: sliceAtCodeUnitLimit(row.body, SAVED_ANSWER_MAX),
     ...(row.body.length > SAVED_ANSWER_MAX ? { truncated: true as const } : {})
   }
+  const text = quietBotResultText(row.body).trim()
+  const news = text !== ''
+  const showLatest = () => {
+    if (news && row.read === 0) {
+      const latest = { authorName: ask.name, text, at: receivedAt(row) }
+      store.setLatest(groupId, latest, { mail: store.reserveReplyOrder() })
+    }
+  }
   if (first && store.roomMessages(groupId, threadId, 1)[0]?.sequence === post.sequence) {
     save(reply)
-    return true
+    showLatest()
+    return { changed: true, news }
   }
   if (first) {
     // What stays marks the question as answered; its words are on the line below.
@@ -174,7 +211,8 @@ function placeAnswer(
     // Not `sent`, which would say its author has read the room to here.
     remoteAsks: [{ ...member, requestId: answerId, state: 'unknown', reply }]
   })
-  return true
+  showLatest()
+  return { changed: true, news }
 }
 
 /** Where a room mail goes: onto its post; settled, when no post will ever take it (none, another

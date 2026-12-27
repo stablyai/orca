@@ -15,6 +15,7 @@ import {
   agentSessionPromptQuestions
 } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
+import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
@@ -122,7 +123,8 @@ export function pendingChatPrompt(
   chat: ConversationChat | null,
   link: ExternalConversationLink
 ): PendingPrompt | null {
-  const item = pendingItem(chat, link)
+  // Before any of its text is cut; an answer is read from the item itself.
+  const item = redactPostStrings(pendingItem(chat, link))
   if (!item) {
     return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
