@@ -50,6 +50,7 @@ export function SidebarSectionsSetting({
           control={
             <DebouncedSettingsTextInput
               aria-label={labelTitle}
+              maxLength={1000}
               className="w-44"
               placeholder={t('bots.section.title', 'Bots')}
               value={settings.botSectionLabel ?? ''}
