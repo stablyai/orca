@@ -7,7 +7,6 @@ import {
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import {
-  ARCHIVED_ROLLOUT_NAME,
   claimsCodexRolloutLayout,
   rolloutRoots,
   rolloutTail,
@@ -67,7 +66,8 @@ async function resolveTrustedCodexSessionResume(args: {
       : null
   }
 
-  for (const { homePath, folder, sessionsRoot, layout } of rolloutRoots(args.trustedCodexHomes)) {
+  const roots = rolloutRoots(args.trustedCodexHomes)
+  for (const { homePath, sessionsRoot, layout } of roots) {
     if (!rolloutTail(sessionsRoot, persistedPath, layout)) {
       continue
     }
@@ -75,15 +75,21 @@ async function resolveTrustedCodexSessionResume(args: {
     if (transcriptPath) {
       return accept(homePath, sessionsRoot, transcriptPath, layout)
     }
-    if (folder === 'sessions') {
-      const archiveRoot = join(homePath, 'archived_sessions')
-      const candidate = join(archiveRoot, getRuntimePathBasename(persistedPath))
-      const archived =
-        rolloutTail(archiveRoot, candidate, ARCHIVED_ROLLOUT_NAME) &&
-        (await resolveExistingRolloutPath(candidate, fileIsRegular))
-      if (archived) {
-        return accept(homePath, archiveRoot, archived, ARCHIVED_ROLLOUT_NAME)
-      }
+    if (sessionsRoot !== join(homePath, 'sessions')) {
+      continue
+    }
+    const archive = roots.find(
+      (root) => root.homePath === homePath && root.sessionsRoot !== sessionsRoot
+    )
+    if (!archive) {
+      continue
+    }
+    const candidate = join(archive.sessionsRoot, getRuntimePathBasename(persistedPath))
+    const archived =
+      rolloutTail(archive.sessionsRoot, candidate, archive.layout) &&
+      (await resolveExistingRolloutPath(candidate, fileIsRegular))
+    if (archived) {
+      return accept(homePath, archive.sessionsRoot, archived, archive.layout)
     }
   }
   return args.fileIsRegular
