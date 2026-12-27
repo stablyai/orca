@@ -14,6 +14,7 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
+import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
@@ -67,6 +68,7 @@ export async function connectForWslHostAdd(
       ok: false,
       kind: connectFailureKind(error),
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
+      failureReason: wslHostFailureReason(error),
       ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }

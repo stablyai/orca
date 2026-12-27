@@ -12,7 +12,7 @@ import {
   startTerminalsOnTheHost,
   type Rig as TerminalsRig
 } from './teammate-terminals.test-support'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
   B,
   C,
@@ -39,7 +39,7 @@ import {
 import { closeClientHostedBrowserPagesForWorktree } from '../../runtime/workspaces/removal/worktree-browser-client-page-close'
 import { retainRuntimeBrowserClientPageRecord } from '../../runtime/browser/client-pages/runtime-browser-client-page-release'
 import { BROWSER_HOST_WEBVIEW_CAPABILITY } from '../../runtime/browser-host/leases/browser-host-capability-selection'
-import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import '../../agent-hooks/runtime/hook-status-session-tabs-republish'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -49,10 +49,10 @@ import { randomUUID } from 'node:crypto'
 import { adoptStablePane } from '../../ipc/pty/pane/adopt-stable'
 import { persistFreshPaneBinding } from '../../ipc/pty/pane/fresh-pane-binding'
 import { resolveStablePaneOwner } from '../../ipc/pty/pane/stable-owner'
-import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../providers/pty/registry'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   answerTeammateViewCall,
   setTeammateViewHost
@@ -62,7 +62,7 @@ import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc
 import {
   paneSessionPartition,
   TEAMMATE_HOMES_SESSION_PARTITION as TEAM
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/workspace-session/teammate-homes-session-partition'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 
 describe('teammate own tabs', () => {

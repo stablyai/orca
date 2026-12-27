@@ -25,6 +25,8 @@ export type WorkerStartInput = z.infer<typeof WorkerStartParams> & {
   archivedResume?: ArchivedWorkerResume
   /** Set internally for an attached tester or reviewer: its role's git guard and own directories. */
   attachEnv?: Record<string, string>
+  /** Set internally when `forQuestion` is the caller's only open question, never supplied by callers. */
+  questionInferred?: boolean
 }
 
 export type LocalWorkerStartRequest = {

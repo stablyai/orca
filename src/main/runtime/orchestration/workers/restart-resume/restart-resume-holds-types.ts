@@ -33,12 +33,13 @@ export type TerminalWorkerRestartResumeDeps = {
   paneSessions: (paneKey: string) => readonly string[]
   /** Resolves once the resumed agent's composer takes input; false when it never does. */
   waitForAgentReady: (handle: string, agent: TuiAgent) => Promise<boolean>
-  /** False when the agent provably did not start the turn; the hold when Orca left it unsubmitted. */
+  /** False when the agent provably did not start the turn, 'unobserved' when nothing shows either
+   *  way; the hold when Orca left it unsubmitted. */
   sendPrompt: (
     handle: string,
     prompt: string,
     operationId: string
-  ) => Promise<boolean | { withheldFor: RuntimeTerminalPromptSubmitHold }>
+  ) => Promise<boolean | 'unobserved' | { withheldFor: RuntimeTerminalPromptSubmitHold }>
   /** The continue prompt waits unsent behind a dialog or typing: its coordinator is told once. */
   reportContinueWithheld: (
     dispatchId: string,

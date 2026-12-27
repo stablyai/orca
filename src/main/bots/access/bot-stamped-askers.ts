@@ -1,12 +1,12 @@
 // The people the cloud stamped on a message, as the askers its turn acts for.
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ConnectorMessageAsker } from '../../../shared/connector-message-asker'
-import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../../shared/bots/access/bot-acts-for'
-import { storedConnectorAsker } from '../../../shared/connector-message-asker'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { ConnectorMessageAsker } from '#shared/connector-message-asker'
+import { OWNER_ACTS_FOR, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { storedConnectorAsker } from '#shared/connector-message-asker'
 import {
   slackPlaceOfConversation,
   type SlackConversationLike
-} from '../../../shared/connectors/slack-place'
+} from '#shared/connectors/slack-place'
 import type { ConversationOpener } from '../../external-conversations/external-conversation-types'
 
 /** The workspace of a conversation: validated Slack team id for Slack (never an opaque `trigger:`

@@ -10,6 +10,7 @@ import { readWorkerPresence, type WorkerPresence } from '../worker-presence/work
 import type { OrchestrationDb } from '../orchestration-db'
 import { isSessionArchiveDispatchFenced } from '../session-archive/session-archive-records'
 import { takeMailHandedToCutTurn } from './restart-cut-mail'
+import { noteQuestionEdge } from '../messages/question-edges'
 import { workerTerminalProcessBootId } from '../../terminal-authority/release/worker-terminal-boot-exit-proof'
 
 /** Marks a Dispatch whose worker was resumed after a restart; a second loss is not resumed again. */
@@ -228,6 +229,7 @@ export function rebindRestartedWorkerTerminal(
     hostScope?: string | null
   }
 ): boolean {
+  let from: string | null
   db.db.exec('BEGIN IMMEDIATE')
   try {
     const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
@@ -240,6 +242,7 @@ export function rebindRestartedWorkerTerminal(
       db.db.exec('COMMIT')
       return false
     }
+    from = dispatch.assignee_handle
     db.db
       .prepare(
         `UPDATE dispatch_contexts
@@ -295,6 +298,9 @@ export function rebindRestartedWorkerTerminal(
   } catch (error) {
     db.db.exec('ROLLBACK')
     throw error
+  }
+  if (from) {
+    noteQuestionEdge({ kind: 'rebound', from, to: params.handle })
   }
   // Committed: open islands that count this worker from another chat look at its new pane. Outside
   // the transaction's error path, and a listener's error never undoes the committed rebind.

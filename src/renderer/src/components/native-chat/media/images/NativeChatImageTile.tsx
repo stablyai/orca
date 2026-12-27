@@ -330,7 +330,7 @@ function NativeChatImageTileContent({
     )
   }
   return (
-    <div ref={ref} className={cn('relative shrink-0', className, viewed && 'mb-5')}>
+    <div ref={ref} className={cn('relative shrink-0', className)}>
       <button
         type="button"
         aria-label={`${viewImageLabel}: ${label}`}

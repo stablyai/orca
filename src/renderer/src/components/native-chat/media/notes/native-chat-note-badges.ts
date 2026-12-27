@@ -26,9 +26,11 @@ export function layOutNativeChatNoteBadges(
 ): NativeChatNoteBadge[] {
   const half = (NATIVE_CHAT_NOTE_BADGE_HEIGHT / 2 + 1) * unit
   const keepInside = (badge: NativeChatNoteBadge): void => {
-    const side = badge.width / 2 + unit - overhang
-    badge.x = Math.max(side, Math.min(size.width - side, badge.x))
-    badge.y = Math.max(half - overhang, Math.min(size.height - half + overhang, badge.y))
+    // Across a picture too thin for a number, its middle.
+    const across = Math.min(badge.width / 2 + unit - overhang, size.width / 2)
+    const down = Math.min(half - overhang, size.height / 2)
+    badge.x = Math.max(across, Math.min(size.width - across, badge.x))
+    badge.y = Math.max(down, Math.min(size.height - down, badge.y))
   }
   const badges = notes.map(({ id, number, mark }) => {
     const spot = { x: mark.x * size.width, y: mark.y * size.height }

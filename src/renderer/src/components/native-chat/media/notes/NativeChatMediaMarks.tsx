@@ -40,6 +40,7 @@ export function NativeChatMediaMarks({
   size,
   selectedId,
   annotating,
+  movable,
   onPlace,
   onOpen,
   onMove
@@ -49,7 +50,10 @@ export function NativeChatMediaMarks({
   /** The picture as shown, in pixels. */
   size: { width: number; height: number }
   selectedId: string | null
+  /** The picture takes clicks: to make a note, or to close the list over it. */
   annotating: boolean
+  /** Notes can change, so a number can be dragged. */
+  movable: boolean
   onPlace: (mark: NativeChatNoteMark) => void
   onOpen: (id: string) => void
   onMove: (id: string, mark: NativeChatNoteMark) => void
@@ -151,7 +155,7 @@ export function NativeChatMediaMarks({
             selected={note.id === selectedId || note.id === reading?.id}
             onPoint={(on) => setPointedId(on ? note.id : null)}
             onFocusRead={(on) => setFocusedId(on ? note.id : null)}
-            annotating={annotating}
+            movable={movable}
             onOpen={() => {
               if (suppressClickRef.current) {
                 suppressClickRef.current = false
@@ -165,7 +169,7 @@ export function NativeChatMediaMarks({
             onPointerDown={(event) => {
               event.stopPropagation()
               suppressClickRef.current = false
-              if (!annotating || event.button !== 0 || event.altKey) {
+              if (!movable || event.button !== 0 || event.altKey) {
                 return
               }
               event.currentTarget.setPointerCapture(event.pointerId)
@@ -278,7 +282,7 @@ function NoteMark({
   badge,
   unadded,
   selected,
-  annotating,
+  movable,
   onPoint,
   onFocusRead,
   onOpen,
@@ -292,7 +296,7 @@ function NoteMark({
   badge: NativeChatNoteBadge
   unadded: boolean
   selected: boolean
-  annotating: boolean
+  movable: boolean
   onPoint: (on: boolean) => void
   onFocusRead: (on: boolean) => void
   onOpen: () => void
@@ -347,7 +351,7 @@ function NoteMark({
         ArrowDown: [0, step]
       }
       const move = moves[event.key]
-      if (move && event.currentTarget.dataset.quiet === undefined) {
+      if (move && movable && event.currentTarget.dataset.quiet === undefined) {
         event.preventDefault()
         event.stopPropagation()
         onMove(...move)
@@ -357,7 +361,7 @@ function NoteMark({
   const ring = selected
     ? 'outline-2 outline-media-note-edge outline-offset-1 ring-4 ring-media-note-selected'
     : ''
-  const grab = annotating ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
+  const grab = movable ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'
   return (
     <>
       {note.mark.kind === 'box' ? (

@@ -1,9 +1,9 @@
 import type {
   AgentJournalPromptCancelCause,
   AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { agentSessionPromptQuestions } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentSessionPromptQuestions } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import type {
   ConversationEvent,
   ConversationEventsDeps,
@@ -11,7 +11,7 @@ import type {
 } from './external-conversation-events'
 import { findLinkForPane } from './external-conversation-links'
 import { conversationWorking } from './external-conversation-turn-state'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { PROMPT_ATTENTION_HOLD_MS } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-hold'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import { isAsyncQuestionPrompt } from './external-conversation-chat-prompts'
