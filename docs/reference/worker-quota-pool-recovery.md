@@ -2,12 +2,12 @@
 
 Per-bot opt-in recovery resumes interrupted workers across approved fallback candidates grouped by owner-configured quota pools, without switching the coordinating bot.
 
-## Configuration
+## Configuration (CLI / RPC)
 
-Set `workerFallback` on a bot record (owner-only in `bots.update`; omitted or `enabled: false` preserves existing behavior):
+Configure `workerFallback` on a bot (owner-only in `bots.update`; omitted or `enabled: false` preserves existing behavior):
 
-```json
-{
+```sh
+orca bot set --bot "<bot-name>" --worker-fallback '{
   "enabled": true,
   "candidates": [
     { "agent": "codex", "model": "model-a", "quotaPool": "shared-pool" },
@@ -16,44 +16,67 @@ Set `workerFallback` on a bot record (owner-only in `bots.update`; omitted or `e
     { "agent": "antigravity", "model": "model-d", "quotaPool": "pool-d" },
     { "agent": "grok", "quotaPool": "pool-e" }
   ]
-}
+}'
+
+# Disable and clear:
+orca bot set --bot "<bot-name>" --worker-fallback off
 ```
 
 - Quota pool IDs are opaque owner-defined strings (lowercase `a-z`, `0-9`, `.`, `_`, `:`, `-`, up to 64 chars). Orca does not hardcode vendor or account groupings.
 - When `quotaPool` is omitted on a candidate, it defaults to `agent:<agent>`.
 - Up to 16 candidates per bot; duplicate `(agent, model, effort)` entries are rejected.
-- `workerFallback` is never mutated by agents or teammates.
+- `workerFallback` is owner-only and never mutated by agents or teammates.
 
 ## Exhaustion, Reset, and Reactivation
 
 - Only confirmed quota exhaustion (`failureKind === "usageLimitReached"`) marks a pool exhausted and triggers pool-skipping recovery.
 - Transient failures, failed tests, auth failures (`notSignedIn`, `antigravityAuthUnreachable`), ordinary turn errors, and user stops never mark a pool exhausted.
 - Pool state is persisted in `orchestration.db` (`worker_quota_pools`) keyed by `(scope_id, pool_id)`.
-- An exhausted pool stays skipped for every candidate in that pool until `resetsAt` passes or the owner manually reactivates it via `orchestration.quotaPoolReactivate`.
+- An exhausted pool stays skipped for every candidate in that pool until `resetsAt` passes or the owner manually reactivates it.
 - Exhaustion without a reset time stays skipped across restarts until manual reactivation.
 - The coordinating bot's `agent`, `launch`, `chatAgent`, and Home Chat default are never changed.
 
-## Durable Task and Worktree Checkpoints
+## Status, Checkpoints, and Manual Reset (CLI)
 
-Checkpoints are stored in `orchestration.db` (`worker_task_checkpoints`), keyed by `(task_id, revision)` and indexed by `worktree_id`. Because they live outside coordinator session memory, they remain readable after a manual coordinator switch.
+```sh
+# Show quota pool states (and optional task recovery outcome):
+orca orchestration quota-pools --scope "<bot-id>" [--task "<task-id>"] --json
 
-Each checkpoint tracks:
+# Manually reactivate an exhausted pool before its reset time (owner-only):
+orca orchestration quota-pool-reset --scope "<bot-id>" --pool "<pool-id>" --json
 
-- `completedSteps`
-- `pendingChanges`
-- `verification` (`passed`, `failed`, `not_run`, `unknown`)
-- `externalEffects` (`git_push`, `pull_request`, `merge`, `deploy`, `external_write`, `other` with `confirmed`, `not_started`, or `uncertain`)
-- `branch`, `headSha`, `dirty`, `summary`, `recordedBy`
-- `exhaustedPool` and `successor`
+# Record a durable checkpoint during a task:
+orca orchestration checkpoint-record \
+  --task "<task-id>" \
+  --worktree "<worktree-id>" \
+  --completed "Implemented core logic" \
+  --pending "Run final checks" \
+  --check "pnpm tc:node:passed:0 errors" \
+  --effect "git_push:uncertain:origin/feat/demo:<sha>" \
+  --summary "Core done, push outcome uncertain"
 
-Use `orchestration.checkpointRecord` and `orchestration.checkpointRead` to write or inspect checkpoints by `task` or `worktree`.
+# Read latest checkpoint and recovery record (works after a manual coordinator switch):
+orca orchestration checkpoint-read --task "<task-id>" --json
+orca orchestration checkpoint-read --worktree "<worktree-id>" --json
+```
 
-## Reconciliation, Safety, and Atomicity
+## Runtime Pipeline
 
-- **Atomic single active worker:** `worker_quota_recoveries` enforces idempotency by `event_key` (`<dispatchId>:<turnKey>`) and mutual exclusion per `task_id` via a partial unique index on `status = 'claiming'` inside `BEGIN IMMEDIATE` transactions. Concurrent triggers launch at most one successor. Stale `'claiming'` rows from a prior `runtime_epoch` are superseded safely on restart.
-- **External side-effect reconciliation:** Before launching a successor, every `uncertain` external effect is passed to `reconcileExternalEffect`. If any effect cannot be confirmed (`uncertain`, no reconciler, or error), recovery pauses with `paused_uncertain_side_effect`, saves the checkpoint, and reports to the coordinator without launching a retry. Confirmed effects are listed in the successor brief as do-not-repeat.
-- **Unchanged permissions:** Candidate selection verifies permission compatibility via `resolvePreservedPermissionMode`. Successors never escalate above the interrupted worker's permission mode and fail closed (`paused_no_safe_candidate`) when unchanged permissions cannot be preserved.
-- **Reporting:** Recovery reports and persisted recovery rows record both the exhausted pool and the successor worker (or pause reason and skipped candidates).
+When a chat worker hits a confirmed `usageLimitReached` turn failure, `escalateChatWorkerError` invokes the host-wired `createWorkerQuotaRecoveryRuntimeHook`:
+
+1. Resolves the owning bot from the dispatch creator or run coordinator session workspace (`botOfHomeWorkspace`) and checks its live `workerFallback` policy.
+2. Acquires an atomic recovery claim in `worker_quota_recoveries` (`event_key` idempotency + partial unique index on `task_id WHERE status = 'claiming'`; stale claims from prior `runtime_epoch` values are superseded on restart).
+3. Persists exhaustion for the candidate's entire `quotaPool` in `worker_quota_pools`.
+4. Automatically captures live git/worktree facts (`branch`, `headSha`, `dirty`, `pendingChanges`) into `worker_task_checkpoints` while preserving worker-recorded steps, checks, and external effects.
+5. Reconciles every `uncertain` external effect before retry:
+   - `git_push`: compares local HEAD/reference against `git ls-remote --heads <remote> <branch>` and `git merge-base --is-ancestor` (`confirmed`, `not_started`, or fail-closed `uncertain` on diverged/unreachable remotes).
+   - `pull_request`: queries an injected provider probe or `gh pr list` on GitHub remotes (`confirmed`, `not_started`, or fail-closed `uncertain` on non-GitHub remotes without a probe, CLI/network errors, invalid JSON, or ambiguous matches).
+   - Other effect kinds fail closed as `uncertain`.
+   - Any remaining `uncertain` effect pauses recovery with `paused_uncertain_side_effect`, saves the checkpoint, leaves the interrupted dispatch unfenced, and reports to the coordinator.
+6. Selects the first approved candidate outside exhausted pools whose permission mode preserves the interrupted worker's exact ceiling (`resolvePreservedPermissionMode`, failing closed on `own` or unsupported modes).
+7. Atomically fences and retires the exhausted dispatch (`status = 'failed'`, `capability_revoked_at` set, `consumer_generation` incremented, `worker_dispatches.state = 'abandoned'`, `tasks.status = 'failed'`).
+8. Launches the successor via `startLocalWorker` in the same worktree with unchanged `parentPermission` and the durable checkpoint `resumeBrief` (recorded in `brief_context.extraSpec` and included in the initial task spec).
+9. Reports exhausted pool, successor worker/dispatch, and `coordinatorSwitched: false`.
 
 ## RPC Surface
 

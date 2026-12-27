@@ -14,6 +14,7 @@ import { ORCHESTRATION_SEND_HANDLER } from './messages/message-send-handler'
 import { ORCHESTRATION_TASK_HANDLERS } from './tasks/task-handlers'
 import { ORCHESTRATION_WORKER_LAUNCH_HANDLER } from './workers/worker-launch-handler'
 import { ORCHESTRATION_WORKER_OBSERVATION_HANDLERS } from './workers/worker-observation-handlers'
+import { ORCHESTRATION_WORKER_RECOVERY_HANDLERS } from './workers/worker-recovery-handlers'
 import { ORCHESTRATION_WORKER_TERMINAL_HANDLERS } from './workers/worker-terminal-handlers'
 
 export const ORCHESTRATION_HANDLERS: Record<string, CommandHandler> = {
@@ -24,6 +25,7 @@ export const ORCHESTRATION_HANDLERS: Record<string, CommandHandler> = {
   ...ORCHESTRATION_TASK_HANDLERS,
   ...ORCHESTRATION_WORKER_LAUNCH_HANDLER,
   ...ORCHESTRATION_WORKER_OBSERVATION_HANDLERS,
+  ...ORCHESTRATION_WORKER_RECOVERY_HANDLERS,
   ...ORCHESTRATION_WORKER_TERMINAL_HANDLERS,
   ...ORCHESTRATION_DISPATCH_HANDLER,
   ...ORCHESTRATION_QUESTION_HANDLER,

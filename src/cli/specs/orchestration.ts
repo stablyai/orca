@@ -8,6 +8,7 @@ import {
 import { CANCELLED_TASK_RESULT } from '../../shared/orchestration/orchestration-task-cancellation'
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
+import { ORCHESTRATION_WORKER_RECOVERY_COMMAND_SPECS } from './orchestration-worker-recovery-specs'
 
 const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-request']
 
@@ -202,6 +203,7 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     ]
   },
   ...ORCHESTRATION_WORKER_COMMAND_SPECS,
+  ...ORCHESTRATION_WORKER_RECOVERY_COMMAND_SPECS,
   {
     path: ['orchestration', 'dispatch'],
     summary: 'Dispatch a task to a terminal',

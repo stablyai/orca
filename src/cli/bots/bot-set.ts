@@ -1,4 +1,8 @@
 import { BOT_AGENTS, BOT_HELD_BACK_AGENTS, isBotAgent, type Bot } from '../../shared/bot-types'
+import {
+  BotWorkerFallbackPolicySchema,
+  type BotWorkerFallbackPolicy
+} from '../../shared/bots/core/bot-worker-fallback'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { BotSetupEditSchema, type BotSetupEdit } from '../../shared/rpc-contract/bots-params'
 import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
@@ -39,6 +43,25 @@ function parseBotSetSetupEdit(flags: Map<string, string | boolean>): BotSetupEdi
   return parsed.data
 }
 
+function parseWorkerFallbackFlag(raw: string): BotWorkerFallbackPolicy | null {
+  if (raw.trim().toLowerCase() === 'off') {
+    return null
+  }
+  let parsedJson: unknown
+  try {
+    parsedJson = JSON.parse(raw)
+  } catch {
+    invalid(
+      'Invalid --worker-fallback JSON. Pass off or a JSON object with enabled and candidates.'
+    )
+  }
+  const parsed = BotWorkerFallbackPolicySchema.safeParse(parsedJson)
+  if (!parsed.success) {
+    invalid(parsed.error.issues[0]?.message ?? 'Invalid --worker-fallback policy.')
+  }
+  return parsed.data
+}
+
 const isUnsupportedSetupEditError = (error: unknown) =>
   error instanceof RuntimeClientError &&
   error.code === 'invalid_argument' &&
@@ -46,15 +69,29 @@ const isUnsupportedSetupEditError = (error: unknown) =>
 
 export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
   'bot set': async ({ flags, client, json }) => {
-    const setupEdit = parseBotSetSetupEdit(flags)
+    const rawWorkerFallback = getPresentNonBlankStringFlag(flags, 'worker-fallback')
+    const hasSetupFlags =
+      getPresentNonBlankStringFlag(flags, 'agent') !== undefined ||
+      getPresentNonBlankStringFlag(flags, 'model') !== undefined ||
+      getPresentNonBlankStringFlag(flags, 'effort') !== undefined
+    if (!hasSetupFlags && rawWorkerFallback === undefined) {
+      invalid('Pass --agent, --model, --effort, --worker-fallback, or a combination.')
+    }
+    const setupEdit = hasSetupFlags ? parseBotSetSetupEdit(flags) : undefined
+    const workerFallback =
+      rawWorkerFallback !== undefined ? parseWorkerFallbackFlag(rawWorkerFallback) : undefined
     const bot = await findBot(client, getRequiredStringFlag(flags, 'bot'))
     const botToken = !client.isRemote ? readInjectedBotToken() : undefined
+    const updates = {
+      ...(setupEdit ? { setupEdit } : {}),
+      ...(rawWorkerFallback !== undefined ? { workerFallback } : {})
+    }
     let result: Awaited<ReturnType<typeof callBots<{ bot: Bot }>>>
     try {
       result = await callBots<{ bot: Bot }>(client, 'bots.update', {
         botId: bot.id,
         ...(botToken ? { botToken } : {}),
-        updates: { setupEdit }
+        updates
       })
     } catch (error) {
       if (isUnsupportedSetupEditError(error)) {
@@ -66,9 +103,23 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       throw error
     }
     printResult(result, json, ({ bot: updated }) => {
-      const model = updated.launch?.model ?? 'the default model'
-      const effort = updated.launch?.options?.effort
-      return `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+      const parts: string[] = []
+      if (setupEdit) {
+        const model = updated.launch?.model ?? 'the default model'
+        const effort = updated.launch?.options?.effort
+        parts.push(
+          `Updated ${updated.name}'s default for future chats and automations to ${updated.agent} with ${model}${effort ? ` (effort ${effort})` : ''}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+        )
+      }
+      if (rawWorkerFallback !== undefined) {
+        const policy = updated.workerFallback
+        parts.push(
+          policy
+            ? `Updated ${updated.name}'s worker quota-pool fallback (${policy.enabled ? 'enabled' : 'disabled'}, ${policy.candidates.length} candidate(s)).`
+            : `Cleared ${updated.name}'s worker quota-pool fallback policy.`
+        )
+      }
+      return parts.join(' ')
     })
   }
 }
