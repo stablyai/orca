@@ -114,6 +114,9 @@ export function markNativeChatTurnContinuations(
         continue
       }
       slot.continuesTurn = true
+      if (next.message.botItemNote !== undefined) {
+        slot.continuesIntoItem = true
+      }
       if (endsBlock) {
         slot.endsBlock = true
       }
