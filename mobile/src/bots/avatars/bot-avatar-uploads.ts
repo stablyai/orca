@@ -125,6 +125,7 @@ function readUpload(id: string, picture: Picture): void {
     waiting.set(id, picture)
     return
   }
+  waiting.delete(id)
   upload.asked.add(avatar)
   uploads.set(id, upload)
   // One read at a time: a long list must not pull every multi-MB picture over the link at once.
@@ -142,7 +143,7 @@ function readUpload(id: string, picture: Picture): void {
     )
     .catch(() => null)
     .then((read) => {
-      if (read?.kind !== 'answered') {
+      if (read?.kind !== 'answered' || (group && !read.value.png)) {
         // Asked again once the host lists the bot again.
         upload.asked.delete(avatar)
         if (uploads.get(id) === upload && (!group || drawn.has(id))) {
@@ -151,12 +152,6 @@ function readUpload(id: string, picture: Picture): void {
         if (group) {
           uploads.delete(id)
         }
-        return
-      }
-      // A stale group version can be absent during a replacement. Don't cache the miss:
-      // choosing that same picture again must be able to read it.
-      if (group && !read.value.png) {
-        uploads.delete(id)
         return
       }
       upload.uri = read.value.png ? `data:image/png;base64,${read.value.png}` : null

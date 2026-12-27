@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Text, View, type ViewStyle } from 'react-native'
+import { Image, Text, View, type ViewStyle } from 'react-native'
 import Animated from 'react-native-reanimated'
 import {
   BOT_GROUP_FACE_GAP,
@@ -42,9 +42,8 @@ export function MobileBotFaceStack({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const uri = useBotAvatarUpload(group?.id ?? null, group?.avatar ?? null, hostKey, true)
-  if (uri) {
-    return <MobileBotAvatar avatar={{ kind: 'image', uri }} size={slot} circular />
-  }
+  const [loaded, setLoaded] = useState<string | null>(null)
+  const showPicture = uri !== null && loaded === uri
   const surface = ringColor ?? colors.bgBase
   const scale = slot / BOT_GROUP_FACE_SLOT
   const gap = BOT_GROUP_FACE_GAP * scale
@@ -80,7 +79,24 @@ export function MobileBotFaceStack({
       accessibilityElementsHidden
       importantForAccessibility="no"
     >
-      {pop ? (
+      {uri && (
+        <Image
+          key={group?.avatar}
+          source={{ uri }}
+          accessibilityIgnoresInvertColors
+          onLoad={() => setLoaded(uri)}
+          onError={() => setLoaded(null)}
+          style={{
+            position: 'absolute',
+            width: slot,
+            height: slot,
+            borderRadius: slot / 2,
+            backgroundColor: colors.bgRaised,
+            opacity: showPicture ? 1 : 0
+          }}
+        />
+      )}
+      {showPicture ? null : pop ? (
         <PoppingFaces drawn={drawn} />
       ) : (
         drawn.map((face) => (

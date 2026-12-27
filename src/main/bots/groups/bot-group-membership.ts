@@ -1,6 +1,7 @@
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import { botAvatarUploadLabel } from '../avatars/bot-avatar-revision'
+import { isCompleteBotAvatarPng } from '../avatars/bot-avatar-png'
 import { removeBotGroupAvatar, writeBotGroupAvatar } from './bot-group-avatar'
 import type { z } from 'zod'
 import {
@@ -93,6 +94,9 @@ export async function updateBotGroup(
     }
     const png =
       typeof input.avatarPng === 'string' ? Buffer.from(input.avatarPng, 'base64') : input.avatarPng
+    if (png && !(await isCompleteBotAvatarPng(png))) {
+      throw new Error('bot_avatar_invalid')
+    }
     const avatar = png ? botAvatarUploadLabel(png) : png
     const botIds = input.botIds ?? previous.members.map(({ botId }) => botId)
     const bots = requireGroupBots(groups, botIds)

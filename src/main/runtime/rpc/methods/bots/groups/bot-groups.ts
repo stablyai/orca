@@ -15,7 +15,8 @@ import { discoverStoredBotGroups } from '../../../../../bots/groups/bot-group-ru
 import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { loadOrchestrationDbClass } from '../../../../orchestration/db/orchestration-db-class'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { defineMethod, type RpcContext } from '../../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
+import { isPersonRpcCaller } from '../../../callers/rpc-caller-identity'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 
 async function botGroups(runtime: OrcaRuntimeService) {
@@ -32,6 +33,12 @@ export function assertBotGroupOwner(context: Pick<RpcContext, 'caller'>): void {
   throw new Error(
     'Use the group chat as its human owner. Bots use the explicit question or handoff action.'
   )
+}
+
+function assertGroupPictureOwner(context: RpcContext): void {
+  if (!isPersonRpcCaller(context) || context.orchestrationCaller !== undefined) {
+    throw new InvalidArgumentError('Only a person using Orca can access group pictures.')
+  }
 }
 
 /** Bots on other computers join or leave only from this computer's own window. */
@@ -73,7 +80,7 @@ export const BOT_GROUP_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotGroupAvatarRead,
     handler: async ({ groupId, avatar }, context) => {
-      assertBotGroupOwner(context)
+      assertGroupPictureOwner(context)
       context.runtime.bots.assertEnabled()
       const groups = await botGroups(context.runtime)
       const png = await groups.readAvatar(groupId, avatar)
@@ -106,6 +113,9 @@ export const BOT_GROUP_METHODS = [
     params: BotGroupUpdate,
     handler: async (params, context) => {
       assertBotGroupOwner(context)
+      if (params.avatarPng !== undefined) {
+        assertGroupPictureOwner(context)
+      }
       assertRemoteRosterCaller(context, params.remoteBots)
       const groups = await botGroups(context.runtime)
       return { group: await groups.update(params) }

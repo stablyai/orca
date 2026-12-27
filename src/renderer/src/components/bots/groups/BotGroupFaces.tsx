@@ -21,16 +21,30 @@ export function BotGroupPicture({
   className: string
   children: React.ReactElement
 }): React.JSX.Element {
-  const { src } = useUploadSrc({
+  const { src, held } = useUploadSrc({
     hostId: group.hostId,
     id: group.id,
     avatar: group.avatar,
     group: true
   })
-  return src ? (
-    <BotAvatarTile src={src} fallback={null} className={cn('rounded-full', className)} />
-  ) : (
-    children
+  const [loaded, setLoaded] = React.useState<string | null>(null)
+  if (!src || held) {
+    return children
+  }
+  return (
+    <>
+      <img
+        key={group.avatar}
+        src={src}
+        alt=""
+        draggable={false}
+        decoding="async"
+        className={cn('shrink-0 rounded-full object-cover', className, loaded !== src && 'hidden')}
+        onLoad={() => setLoaded(src)}
+        onError={() => setLoaded(null)}
+      />
+      {loaded !== src && children}
+    </>
   )
 }
 

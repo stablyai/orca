@@ -1,5 +1,6 @@
 import { missingText } from './bot-group-pick-copy'
 import { botErrorText } from '../core/bot-presentation'
+import { botFailure, botFailureText } from '#shared/bots/core/bot-failure-copy'
 import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import { callBotGroupRpc, createBotGroup } from '@/lib/bot-group-rpc'
@@ -58,6 +59,29 @@ import {
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 
+function useGroupRosterDraft(group: BotGroup | undefined) {
+  const saved = useMemo(
+    () => ({ name: group?.name ?? '', botIds: group ? groupMemberKeys(group) : [] }),
+    [group]
+  )
+  const [baseline, setBaseline] = useState(saved)
+  const [name, setName] = useState(baseline.name)
+  // In pick order, by host-qualified key: the picture and the suggested name follow it.
+  const [selected, setSelected] = useState(baseline.botIds)
+  const order = botGroupPickOrder(baseline.botIds, selected)
+  const sameRoster = group !== undefined && botGroupUnchanged(baseline, name, order)
+  const changedElsewhere =
+    baseline !== saved && !botGroupUnchanged(baseline, saved.name, saved.botIds)
+  // A picture-only edit follows roster changes from another window without writing them back.
+  if (changedElsewhere && sameRoster) {
+    setBaseline(saved)
+    setName(saved.name)
+    setSelected(saved.botIds)
+  }
+  const conflict = changedElsewhere && !sameRoster
+  return { name, setName, selected, setSelected, order, sameRoster, conflict }
+}
+
 export function BotGroupMembersDialog({
   dismissRef,
   group,
@@ -86,11 +110,9 @@ export function BotGroupMembersDialog({
     () => !isPairedWebClientWindow() && new Set(allBots.map((bot) => bot.hostId)).size > 1,
     [allBots]
   )
-  const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
-  const [name, setName] = useState(group?.name ?? '')
-  // In pick order, by host-qualified key: the picture and the suggested name follow it.
-  const [selected, setSelected] = useState<string[]>(savedKeys)
+  const { name, setName, selected, setSelected, order, sameRoster, conflict } =
+    useGroupRosterDraft(group)
   const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
@@ -106,7 +128,6 @@ export function BotGroupMembersDialog({
       : null
   const removedDefault = defaultKey !== null && !selected.includes(defaultKey)
   const defaultName = allBots.find((bot) => botRefKey(bot) === defaultKey)?.name
-  const order = botGroupPickOrder(savedKeys, selected)
   const picked = order.flatMap((key) => allBots.find((bot) => botRefKey(bot) === key) ?? [])
   const pickHosts = new Set(picked.map((bot) => bot.hostId))
   // Bots on several computers make a room here, which needs one of this computer's own.
@@ -119,9 +140,7 @@ export function BotGroupMembersDialog({
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
-  const sameRoster =
-    group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
-  const saveBlocked = picture.reading || (sameRoster && !picture.changed)
+  const saveBlocked = conflict || picture.reading || (sameRoster && !picture.changed)
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
   const showFilter = allBots.length > FILTER_FROM || (!group && (query !== '' || filterUsed))
@@ -358,9 +377,9 @@ export function BotGroupMembersDialog({
           )}
         </p>
       ) : null}
-      {error ? (
+      {conflict || error ? (
         <p role="alert" className="text-sm text-destructive">
-          {error}
+          {conflict ? botFailureText(botFailure('groupChanged'), t) : error}
         </p>
       ) : null}
       <DialogFooter
