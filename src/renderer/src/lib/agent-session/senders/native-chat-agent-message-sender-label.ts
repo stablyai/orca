@@ -8,7 +8,7 @@ import {
   createSameHostBotIndexCache,
   isLocalBotSender,
   resolveSameHostSenderBot
-} from '../../../../../shared/agent-session/view/messages/agent-message-sender-bot'
+} from '#shared/bots/core/agent-message-sender-bot'
 import {
   useLeasedSenderSelector,
   useStableSenderTarget

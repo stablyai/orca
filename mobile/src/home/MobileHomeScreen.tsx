@@ -1,5 +1,5 @@
 import { useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, BackHandler, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
@@ -81,10 +81,15 @@ export function MobileHomeScreen() {
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
+  // The newest bot tap: an older one, or one Home was left during, opens nothing once its store read lands.
+  const botTap = useRef(0)
   useFocusEffect(
     useCallback(() => {
       setFocused(true)
-      return () => setFocused(false)
+      return () => {
+        botTap.current += 1
+        setFocused(false)
+      }
     }, [])
   )
   // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
@@ -179,7 +184,7 @@ export function MobileHomeScreen() {
     [router]
   )
   const openSettings = useCallback(() => router.push('/settings'), [router])
-  const openBot = useHomeOpenBot()
+  const openBot = useHomeOpenBot(botTap)
   // + shows only when a connected computer takes a new bot; the tab's lines say why not.
   const canCreateBot = useMemo(
     () => homeNewBotComputers(bots, t).some((computer) => computer.refusal === undefined),

@@ -11,6 +11,8 @@ export const AUTOMATION_EVENT_SOURCE_NAMES: Record<AutomationRunEvent['source'],
   slack: 'Slack',
   github: 'GitHub',
   linear: 'Linear',
+  lark: 'Feishu / Lark',
+  telegram: 'Telegram',
   webhook: 'Webhook',
   gmail: 'Gmail',
   calendar: 'Google Calendar',
@@ -122,6 +124,9 @@ export function automationRunPrompt(
   const header = [
     `[Orca event: ${AUTOMATION_EVENT_SOURCE_NAMES[event.source]} · ${event.event.replaceAll('_', ' ')} · ${new Date(event.occurredAt).toISOString()}]`,
     ...(event.source === 'slack' ? slackLines(event) : []),
+    ...(event.messageRef
+      ? [`${AUTOMATION_EVENT_SOURCE_NAMES[event.source]} message ${event.messageRef}`]
+      : []),
     ...(event.webhook ? webhookLines(event.webhook) : []),
     ...googleLines(event),
     ...(asker ? [ASKER_LINES[asker]] : [])

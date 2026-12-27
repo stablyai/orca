@@ -77,7 +77,7 @@ async function createOwnerBot(
     bot = await runtime.bots.create(params)
   }
   if (bot.projectId) {
-    runtime.notifyMcpServersChanged?.()
+    runtime.parts.events.notifyMcpServersChanged()
   }
   // Made in Hand to bot: its first turn is the hand-over, once the workspace is under its home.
   if (!takingOver) {

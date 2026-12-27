@@ -1,4 +1,4 @@
-import type { OrcaRuntimeService } from '../../../../../orca-runtime'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { readWorkerResumeSession } from '../../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
@@ -15,7 +15,7 @@ import { recordedStartOption } from '../../../../../orchestration/workers/sessio
  * resting worker is judged as it is now.
  */
 export async function whyTurnCannotMove(
-  runtime: Pick<OrcaRuntimeService, 'getExactWorkerProviderSession'>,
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>,
   db: OrchestrationDb,
   dispatchId: string,
   basis: readonly string[] | null,
@@ -32,7 +32,7 @@ export async function whyTurnCannotMove(
   if (resource && isStructuredWorkerHandle(resource.terminal_handle)) {
     await captureStructuredWorkerResumeSession(db, resource)
   } else {
-    captureReportedWorkerResumeSession(runtime, db, dispatchId)
+    captureReportedWorkerResumeSession(workers, db, dispatchId)
   }
   const session = readWorkerResumeSession(
     db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)

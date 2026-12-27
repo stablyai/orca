@@ -29,7 +29,7 @@ it("sends a reply to a paired server's worker's mail to its Dispatch there", asy
   const call = vi
     .spyOn(runtime, 'callOrchestrationWorkerServer')
     .mockResolvedValue({ message: { id: 'msg_there' } })
-  runtime.setOrchestrationDb(db)
+  runtime.parts.crew.setOrchestrationDb(db)
   const run = db.runs.createRun({
     objective: 'o',
     coordinatorHandle: 'term_lead',

@@ -7,6 +7,7 @@ import {
   runtimeGatewayPaused,
   runtimeWakeHolds
 } from '../../../orchestration/federation/wake/runtime-host-wake-freeze'
+import { agentCliAutoUpdate } from '../../../construction/runtime-agent-cli-auto-update'
 import { getRemoteServerUpdaterSnapshot } from '../../../hosts/management/remote-server-updater'
 import { getPublishedHostDescriptor } from '../../../hosts/platform-probe/host-descriptor'
 import { StatusGetParams } from '../../../../../shared/rpc-contract/host-management/status-params'
@@ -24,7 +25,7 @@ import { isWorkerFleetOn } from '../../../orchestration/federation/worker-fleet-
 import { readOwnComputerUse } from '../../../hosts/host-computer-use'
 
 export function receiptStatus(context: RpcContext) {
-  const token = isConsentDesktop(context) && context.runtime.agentCliAutoUpdate().loaded?.token()
+  const token = isConsentDesktop(context) && agentCliAutoUpdate(context.runtime).loaded?.token()
   return token ? { agentCliReceiptToken: token } : {}
 }
 

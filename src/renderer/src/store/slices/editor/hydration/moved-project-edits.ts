@@ -13,14 +13,14 @@ export function noteUnsavedTextShown(fileId: string): void {
   shownFileIds.add(fileId)
 }
 
+/** Unsaved text typed or kept here; a dirty flag without a draft is only the host's. */
+export function holdsUnsavedEdit(file: OpenFile, drafts: Drafts): boolean {
+  return file.isDirty && drafts?.[file.id] !== undefined && !isEditDroppedOnClose(file.id)
+}
+
 /** Unsaved text a project move brought along. A starting host's list can omit its tab for a moment; drawn again, the tab must find its text. */
 export function holdsMovedEdit(file: OpenFile, drafts: Drafts): boolean {
-  return (
-    file.fromProjectMove === true &&
-    file.isDirty &&
-    drafts?.[file.id] !== undefined &&
-    !isEditDroppedOnClose(file.id)
-  )
+  return file.fromProjectMove === true && holdsUnsavedEdit(file, drafts)
 }
 
 /** Only an unseen move can need recovery when its tab is missing. */

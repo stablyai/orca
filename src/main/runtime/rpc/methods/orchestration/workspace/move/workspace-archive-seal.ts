@@ -121,7 +121,7 @@ export async function sealWorkspaceForMove(
   )
   // Closed first, so nothing writes to the files packed below.
   for (const handle of place.terminalHandles) {
-    await runtime.closeTerminal(handle).catch((error: unknown) => {
+    await runtime.parts.tabClose.closeTerminal(handle).catch((error: unknown) => {
       console.warn('[workspace-move] a terminal did not close for the move', error)
     })
   }

@@ -192,6 +192,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'itemActivityMarks'
     | 'shares'
     | 'slackPending'
+    | 'teamsCompanies'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait
@@ -226,6 +227,21 @@ function applyBotMemberUpdates(
     throw botMembersFullError(plan.full)
   }
   return plan.members
+}
+
+/** The people but those of `source` in a workspace the bot is no longer in. */
+function membersStillIn(
+  members: readonly BotMember[],
+  source: string,
+  workspaceIds: readonly string[]
+): BotMember[] {
+  const kept = new Set(workspaceIds)
+  return members.filter(
+    (member) =>
+      botMemberSource(member) !== source ||
+      member.workspaceId === undefined ||
+      kept.has(member.workspaceId)
+  )
 }
 
 /** A null permission mode clears the override, so the bot's chats follow the native chat default. */
@@ -290,53 +306,36 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     // A workspace's people go with it, so a removed workspace never hands them to another.
     // Untagged people are the first workspace's as it was before this update.
     const first = botSlackApps(bot)[0] ?? botSlackApps(next)[0]
-    const teams = new Set(next.slackApps.map((app) => app.teamId))
     const tagged = withSlackMembersTagged({
       members: next.members,
       slack: null,
       slackApps: first ? [first] : []
     }).members
-    next.members = tagged.filter(
-      (member) =>
-        botMemberSource(member) !== 'slack' ||
-        member.workspaceId === undefined ||
-        teams.has(member.workspaceId)
-    )
+    const teamIds = next.slackApps.map((app) => app.teamId)
+    next.members = membersStillIn(tagged, 'slack', teamIds)
   }
   if (rest.linearWorkspaces) {
     next.linear = rest.linearWorkspaces[0] ?? null
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
   }
+  // People go with their server, company or app, as Slack's go with their workspace.
   if (rest.discordServers) {
-    // Drop Discord access entries for servers removed from this record.
-    const guilds = new Set(rest.discordServers.map((server) => server.guildId))
-    next.members = next.members.filter(
-      (member) =>
-        botMemberSource(member) !== 'discord' ||
-        member.workspaceId === undefined ||
-        guilds.has(member.workspaceId)
-    )
+    const guildIds = rest.discordServers.map((server) => server.guildId)
+    next.members = membersStillIn(next.members, 'discord', guildIds)
+  }
+  if (next.teamsCompanies) {
+    // On every update, as Slack's: an add that lands after a disconnect lets nobody in later.
+    const companyIds = next.teamsCompanies.map((company) => company.companyId)
+    next.members = membersStillIn(next.members, 'teams', companyIds)
   }
   if (rest.telegramBots) {
-    // Drop Telegram access entries for bots removed from this record.
-    const telegramBotIds = new Set(rest.telegramBots.map((entry) => entry.telegramBotId))
-    next.members = next.members.filter(
-      (member) =>
-        botMemberSource(member) !== 'telegram' ||
-        member.workspaceId === undefined ||
-        telegramBotIds.has(member.workspaceId)
-    )
+    const telegramBotIds = rest.telegramBots.map((entry) => entry.telegramBotId)
+    next.members = membersStillIn(next.members, 'telegram', telegramBotIds)
   }
   if (rest.larkApps) {
-    // Drop Lark access entries for apps removed from this record.
-    const appIds = new Set(rest.larkApps.map((app) => app.appId))
-    next.members = next.members.filter(
-      (member) =>
-        botMemberSource(member) !== 'lark' ||
-        member.workspaceId === undefined ||
-        appIds.has(member.workspaceId)
-    )
+    const appIds = rest.larkApps.map((app) => app.appId)
+    next.members = membersStillIn(next.members, 'lark', appIds)
   }
   if (permissionMode === null) {
     delete next.permissionMode

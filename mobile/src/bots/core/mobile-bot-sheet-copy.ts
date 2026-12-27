@@ -67,6 +67,12 @@ const EVENT_LABELS: Partial<Record<string, Partial<Record<string, (t: Translate)
     host_back: (t) => t('bots.events.fleet.hostBack', 'When a fleet host is back online'),
     pool_full: (t) => t('bots.events.fleet.poolFull', 'When a fleet pool is full'),
     pipeline_finished: (t) => t('bots.events.fleet.pipelineFinished', 'When a pipeline finishes')
+  },
+  lark: {
+    message: (t) => t('bots.events.lark.message', 'On a Feishu / Lark message')
+  },
+  telegram: {
+    message: (t) => t('bots.events.telegram.message', 'On a Telegram message')
   }
 }
 

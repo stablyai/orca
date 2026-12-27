@@ -82,13 +82,13 @@ function localCalls(runtime: OrcaRuntimeService): JobTerminalCalls {
   return {
     create: async ({ worktree, command, title, jobId }) =>
       (
-        await runtime.dedupeTerminalCreate(
+        await runtime.parts.launches.dedupeTerminalCreate(
           LOCAL_JOB_CLIENT,
           worktree,
           jobId,
           true,
           (selector, handle) =>
-            runtime.createTerminal(selector, {
+            runtime.parts.launches.createTerminal(selector, {
               command,
               title,
               ...(handle ? { preAllocatedHandle: handle } : {})

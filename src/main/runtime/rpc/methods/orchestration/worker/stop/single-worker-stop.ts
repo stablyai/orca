@@ -258,7 +258,7 @@ async function closeWorkerTerminal(
     }
   }
   archiveWorkerOutputBeforeStop({
-    runtime,
+    workers: runtime.parts.workers,
     db,
     dispatchId,
     terminalHandle,
@@ -268,7 +268,7 @@ async function closeWorkerTerminal(
   if (structured) {
     return stopStructuredDispatch(runtime, db, dispatchId, structured)
   }
-  const closed = await runtime
+  const closed = await runtime.parts.tabClose
     .closeTerminal(terminalHandle)
     .then((close) => ({ close }) as const)
     .catch((error: unknown) => ({ error: errorMessage(error) }) as const)

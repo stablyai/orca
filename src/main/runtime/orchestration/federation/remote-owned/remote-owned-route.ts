@@ -233,7 +233,12 @@ async function routeServerCall(
       : stringField(values, 'request')
   if (
     holdsLocalMutationReceipt(db, ctx, requestId) ||
-    !(await serverOwnsPlacedWorkers(runtime, server))
+    !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {
+      // Only a status read went out.
+      throw request.method === 'orchestration.workerStart'
+        ? inServerTerms(error, { server: server.name, neverSent: true })
+        : error
+    }))
   ) {
     // Local receipts and older paired servers stay on this Orca's ordinary path.
     return LOCAL

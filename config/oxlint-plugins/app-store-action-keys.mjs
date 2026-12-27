@@ -167,7 +167,7 @@ const ACTION_KEY_LIST = [
   'runAgentCliUpdate runtimeAgentInventoryOutcome saveSparsePreset',
   'saveWorktreeVisibilityDefaults scanNestedRepos scanWorkspaceCleanup',
   'scheduleAgentStatusFreshness searchJiraIssues searchLinearIssues',
-  'seedActiveWorktreeLastVisitedIfMissing seedCacheTimersForIdleTabs seedNativeChatLaunchDraft',
+  'seedActiveWorktreeLastVisitedIfMissing seedNativeChatLaunchDraft',
   'seedNativeChatLaunchPrompt seedReposFromHostCatalogSnapshots selectBotTemplate',
   'selectJiraSite selectLinearWorkspace selectOrcaProfileOrg sendPromptToSidebarAgentTarget',
   'setActiveBrowserPage setActiveBrowserTab setActiveFile setActiveFolderWorkspace',

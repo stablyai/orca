@@ -100,7 +100,13 @@ export async function sealWorkerForMove(
     )
   }
   // Read before anything stops: a worker whose turn cannot be archived keeps running here.
-  const uncarriable = await whyTurnCannotMove(runtime, db, dispatchId, basis, targetOs)
+  const uncarriable = await whyTurnCannotMove(
+    runtime.parts.workers,
+    db,
+    dispatchId,
+    basis,
+    targetOs
+  )
   if (uncarriable) {
     throw new OrchestrationError(
       'worker_not_movable',

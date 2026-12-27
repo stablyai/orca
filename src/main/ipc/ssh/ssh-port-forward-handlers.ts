@@ -151,10 +151,10 @@ export function registerSshPortForwardHandlers(handle: RegisterSshRequest): void
             // The caller opens the address next; a slow SSH login must not hand it a port nothing answers yet.
             listening: {
               timeoutMs: FORWARD_LISTENER_TIMEOUT_MS,
-              isOpen: (started) =>
+              isOpen: async (started) =>
                 connectionManager!.getConnection(targetId) === conn &&
                 !conn.isDisposed() &&
-                portForwardManager!.isForwardServing(started.id, conn)
+                portForwardManager!.isForwardOpen(started.id, conn)
             }
           })
         } catch (error) {

@@ -82,7 +82,7 @@ export const ORCHESTRATION_PEER_ACCOUNT_GRANT_METHODS = [
       return switchWorkerAccount(
         {
           getOrchestrationDb: () => runtime.getOrchestrationDb(),
-          closeTerminal: (handle) => runtime.closeTerminal(handle),
+          closeTerminal: (handle) => runtime.parts.tabClose.closeTerminal(handle),
           resumeWorkerOnSwitchedAccount: (dispatchId, change) =>
             runtime.parts.recovery.resumeWorkerOnSwitchedAccount(dispatchId, change)
         },

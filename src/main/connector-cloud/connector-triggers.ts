@@ -8,7 +8,8 @@ import type { Bot } from '../../shared/bot-types'
 import {
   isWebhookTrigger,
   takesOwnEvents,
-  type AutomationConnectorEventTrigger,
+  isLocalChatTrigger,
+  type AutomationCloudEventTrigger,
   type AutomationWebhookTrigger,
   type AutomationRunEvent
 } from '../../shared/automation-event-triggers'
@@ -16,9 +17,10 @@ import { isGoogleTrigger } from '../../shared/automation-google-triggers'
 import { isFleetTrigger } from '#shared/automation-fleet-triggers'
 import { hookIdOfRule, webhookActorId } from '../../shared/connector-webhook-contract'
 
-type CloudRule = AutomationConnectorEventTrigger | AutomationWebhookTrigger
+type CloudRule = AutomationCloudEventTrigger | AutomationWebhookTrigger
 
-type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
+/** `account`: the Orca account whose cloud delivered it. */
+export type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }> & { account?: string }
 
 // Names are only for showing a rule here; the cloud matches by refs and ids.
 function withoutNames(trigger: CloudRule): CloudRule {
@@ -31,8 +33,8 @@ function withoutNames(trigger: CloudRule): CloudRule {
 }
 
 /**
- * Enabled bot automations' rules; a paused one lists none, so nothing is queued for it. Google and
- * fleet rules are checked on this host and never sent. Its webhook
+ * Enabled bot automations' rules; a paused one lists none, so nothing is queued for it. Google,
+ * Feishu/Lark and fleet rules are checked on this host and never sent. Its webhook
  * rule stays only until the cloud confirms the hook's own pause, so the pause, not the hello, stops it.
  */
 export function connectorTriggers(
@@ -46,7 +48,8 @@ export function connectorTriggers(
     bot
       ? (on ?? [])
           .filter(
-            (trigger): trigger is CloudRule => !isGoogleTrigger(trigger) && !isFleetTrigger(trigger)
+            (trigger): trigger is CloudRule =>
+              !isGoogleTrigger(trigger) && !isLocalChatTrigger(trigger) && !isFleetTrigger(trigger)
           )
           .filter((trigger) => enabled || pausing(hookIdOfRule(trigger.id) ?? ''))
           .map((trigger) => ({
@@ -66,7 +69,7 @@ export function connectorTriggers(
  *  their own events; never anyone its `exceptFrom` names. The owner's own pull request only ever
  *  reaches a rule that still takes theirs, never one from=me came off while it was on its way. */
 function fromPeople(
-  trigger: AutomationConnectorEventTrigger,
+  trigger: AutomationCloudEventTrigger,
   actorId: string,
   fromOwner: boolean
 ): boolean {
@@ -92,7 +95,7 @@ export function triggerRunEvent(
   automations: readonly Pick<Automation, 'id' | 'bot' | 'on'>[],
   bots: readonly Pick<Bot, 'id'>[],
   delivery: Pick<TriggerDelivery, 'automationId' | 'triggerId' | 'botId' | 'event'> &
-    Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner'>>
+    Partial<Pick<TriggerDelivery, 'conversation' | 'inThread' | 'owner' | 'account'>>
 ): AutomationRunEvent | null {
   // The PR's head is not part of the run's event.
   const { actorId, fromOwner, onOwnerMessage, webhook, pr: _head, ...event } = delivery.event
@@ -102,8 +105,14 @@ export function triggerRunEvent(
     bot && automation?.bot?.botId === bot.id
       ? automation.on?.find((rule) => rule.id === delivery.triggerId)
       : undefined
-  // The cloud never has a Google or fleet rule, so it can't deliver one.
-  if (!trigger || !bot || isGoogleTrigger(trigger) || isFleetTrigger(trigger)) {
+  // The cloud never has a rule this host checks itself, so it can't deliver one.
+  if (
+    !trigger ||
+    !bot ||
+    isGoogleTrigger(trigger) ||
+    isLocalChatTrigger(trigger) ||
+    isFleetTrigger(trigger)
+  ) {
     return null
   }
   const hookId = hookIdOfRule(trigger.id)
@@ -126,7 +135,7 @@ export function triggerRunEvent(
     ...(trigger.source === 'webhook' ? {} : { actorId, ...(fromOwner ? { fromOwner } : {}) })
   }
   // Only a conversation the cloud bound to the event's thread is one a run may answer in.
-  const { conversation, owner } = delivery
+  const { conversation, owner, account } = delivery
   if (
     trigger.source === 'webhook' ||
     !delivery.inThread ||
@@ -137,6 +146,7 @@ export function triggerRunEvent(
   return {
     ...run,
     conversation: { source: trigger.source, externalId: conversation.externalId },
+    ...(account ? { account } : {}),
     ...(owner?.conversation.source === trigger.source
       ? {
           threadOwner: {

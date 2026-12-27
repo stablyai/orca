@@ -206,7 +206,10 @@ async function openTerminals(
   let opened = 0
   for (let index = 0; index < count; index += 1) {
     try {
-      await runtime.createTerminal(`id:${worktreeId}`, { focus: false, presentation: 'background' })
+      await runtime.parts.launches.createTerminal(`id:${worktreeId}`, {
+        focus: false,
+        presentation: 'background'
+      })
       opened += 1
     } catch (error) {
       console.warn('[workspace-move] a terminal did not open in the moved workspace', error)

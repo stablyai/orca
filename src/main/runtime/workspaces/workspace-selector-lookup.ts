@@ -14,7 +14,6 @@ import {
 import { pickRepoSelectorMatch } from './catalog/repo-selector-match'
 import type { ScopedWorktreeReads } from './catalog/scoped-worktree-row-resolution'
 import {
-  WORKSPACE_SELECTOR_NOT_FOUND,
   selectSingleWorktreeCandidate,
   filterWorktreesByHost,
   type WorkspaceSelectorOptions,
@@ -23,7 +22,8 @@ import {
   selectWorkspaceCandidate,
   folderCandidate,
   resolveKeyedFolderWorkspace,
-  matchFolderWorkspaceRows
+  matchFolderWorkspaceRows,
+  isWorkspaceSelectorNotFound
 } from './catalog/workspace-selector-candidates'
 import { outdateRowsMissingCheckout } from './catalog/missed-checkout-refresh'
 import { resolveSshWorktreeIdFallback } from './catalog/resolved-worktree-row'
@@ -65,7 +65,7 @@ export class WorkspaceSelectorLookup {
     try {
       return await this.lookUpGitWorktree(selector, requiredHostId, reads)
     } catch (error) {
-      if (!(error instanceof Error && error.message === WORKSPACE_SELECTOR_NOT_FOUND)) {
+      if (!isWorkspaceSelectorNotFound(error)) {
         throw error
       }
       const worktreeId = await outdateRowsMissingCheckout({

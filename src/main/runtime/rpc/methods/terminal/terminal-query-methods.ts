@@ -249,7 +249,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      clear: await runtime.clearTerminalBuffer(params.terminal)
+      clear: await runtime.parts.screens.clearTerminalBuffer(params.terminal)
     })
   }),
   defineMethod({
@@ -259,7 +259,7 @@ export const TERMINAL_QUERY_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalHandle,
     handler: async (params, { runtime }) => ({
-      reset: await runtime.resetTerminalInputModes(params.terminal)
+      reset: await runtime.parts.screens.resetTerminalInputModes(params.terminal)
     })
   }),
   defineMethod({

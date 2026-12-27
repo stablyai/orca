@@ -50,7 +50,6 @@ export function createTelegramTurnUi(p: {
   onGone?: (slot: TelegramTurnSlot) => void | Promise<void>
 }): TelegramTurnUi {
   const { stateStore, now, getClient, statusThrottleMs, liveness, onGone } = p
-  const topicOf = (t: TelegramConversationTarget) => (t.kind === 'topic' ? t.threadId : undefined)
   const isTurnGone = (externalId: string, slot: TelegramTurnSlot): boolean => {
     const seam = slot.meta.admitted ? liveness?.seam() : null
     const chatHost = liveness?.host().chat
@@ -74,7 +73,7 @@ export function createTelegramTurnUi(p: {
           .sendChatAction({
             chatId: target.chatId,
             action: 'typing',
-            messageThreadId: topicOf(target)
+            messageThreadId: target.threadId
           })
           .catch(() => undefined)
       sendTyping()
@@ -111,7 +110,7 @@ export function createTelegramTurnUi(p: {
         .sendMessage({
           chatId: target.chatId,
           text: TELEGRAM_WORKING_TEXT,
-          messageThreadId: topicOf(target),
+          messageThreadId: target.threadId,
           replyToMessageId,
           replyMarkup: buildStopKeyboard(s.stopToken),
           disableNotification: true
