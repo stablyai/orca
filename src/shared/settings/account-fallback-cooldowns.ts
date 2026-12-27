@@ -13,6 +13,8 @@ import {
 } from '../agent-usage/rate-limits/without-reset-windows'
 import type { AccountCooldowns, AutomaticAccountSwitchProvider as P } from './host-owned-settings'
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
+// Burst Antigravity refusals under 60 s share one save, so a reading must beat the whole window.
+const AGY_REFUSAL_COALESCE_MS = 60_000
 type CS = { accountCooldowns?: AccountCooldowns; accountFallbackCooldowns?: AccountCooldowns }
 type UsageObs = AccountUsageObservations<ProviderRateLimits> | undefined
 type Reading = ProviderRateLimits | null | undefined
@@ -91,7 +93,10 @@ export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) =
   const bucket = decodeKey(p, k)?.bucket
   if (p === 'antigravity') {
     return (
-      !fin(fb) || !r || r.updatedAt <= fb - DEFAULT_ACCOUNT_COOLDOWN_MS || !agyRoom(r, now, bucket)
+      !fin(fb) ||
+      !r ||
+      r.updatedAt <= fb - DEFAULT_ACCOUNT_COOLDOWN_MS + AGY_REFUSAL_COALESCE_MS ||
+      !agyRoom(r, now, bucket)
     )
   }
   // Marks saved by older versions have no refusal time, and every reading held is newer than those.
@@ -167,8 +172,14 @@ export const effectiveProviderCooldowns = (
       until = Math.min(until, u)
     }
   }
+  const cache = (cd: CM, exp = until) => {
+    if (svc && rev !== undefined) {
+      shared.set(svc, { ...shared.get(svc), [p]: { raw, fb, rev, at: now, until: exp, cd } })
+    }
+    return cd
+  }
   if (!hasActive) {
-    return raw
+    return cache({}, Infinity)
   }
   const prebuilt =
     p !== 'antigravity' && svc && indexed && indexed.service === svc && indexed.revision === rev
@@ -194,10 +205,7 @@ export const effectiveProviderCooldowns = (
           return cooldownHolds(s, p, k, reading, now)
         })
       )
-  if (svc && rev !== undefined) {
-    shared.set(svc, { ...shared.get(svc), [p]: { raw, fb, rev, at: now, until, cd } })
-  }
-  return cd
+  return cache(cd)
 }
 export const activeCooldownKeys = (s: CS, p: P, obsArg: ObsArg, now: number) =>
   Object.entries(effectiveProviderCooldowns(s, p, obsArg, now) ?? {})
@@ -252,8 +260,8 @@ export function applyManagedCooldownUpdates(
       const end = replace ? u : prior
       const stamp = Math.max(nextM[k] ?? 0, refusedAt[k] + DEFAULT_ACCOUNT_COOLDOWN_MS)
       const mark = isGuess && wasGuess ? end : stamp === end ? stamp + 1 : stamp
-      // Coalesce burst Antigravity refusals on an unchanged end while still saving later repeats.
-      const agySoon = p === 'antigravity' && nextM[k] !== undefined && mark - nextM[k] < 60_000
+      const agySoon =
+        p === 'antigravity' && nextM[k] !== undefined && mark - nextM[k] < AGY_REFUSAL_COALESCE_MS
       if (prior === end && (nextM[k] === mark || agySoon)) {
         continue
       }

@@ -90,6 +90,7 @@ async function setup(
     agyReadings?: Record<string, Parameters<typeof agyFixture.storedAccount>[2]>
     extraFb?: Record<string, number>
     startedAt?: readonly number[]
+    now?: () => number
   }
 ) {
   const { provider } = o
@@ -102,13 +103,18 @@ async function setup(
   const spent = o.spent ?? (host ? [host] : [])
   let settings: GlobalSettings = { ...getDefaultSettings(root), automaticAccountSwitching: true }
   let agy: Awaited<ReturnType<typeof agyFixture.createAgyHarness>> | undefined
+  let [rev, cooldownSaves] = [1, 0]
+  const agyReadings = o.agyReadings ? { ...o.agyReadings } : undefined
 
   const getSettings = () => settings
   const updateSettings = (p: Partial<GlobalSettings>) => {
+    if ('accountCooldowns' in p || 'accountFallbackCooldowns' in p) {
+      cooldownSaves += 1
+    }
     settings = { ...settings, ...p }
   }
   const store = { getSettings, updateSettings, flushPendingOrThrowAsync: async () => {} }
-  const now = () => NOW
+  const now = o.now ?? (() => NOW)
   const isEnabled = () => settings.automaticAccountSwitching === true
   const cd = Object.fromEntries(
     spent.map((id) => [isAgy ? agyCooldownKey(id, 'gemini') : `v1:m:${id}:all`, B_CD])
@@ -263,16 +269,16 @@ async function setup(
           cachedUsageRevision: () => 1,
           cachedAntigravityAccounts: () => []
         }
-      : o.agyReadings && isAgy
+      : agyReadings && isAgy
         ? {
             cachedAccountUsage: () => new Map(),
-            cachedUsageRevision: () => 1,
+            cachedUsageRevision: () => rev,
             cachedAntigravityAccounts: () =>
               order.map((accountId) => ({
                 accountId,
                 email: `${accountId}@example.invalid`,
                 active: hostAccount() === accountId,
-                rateLimits: o.agyReadings?.[accountId] ?? null
+                rateLimits: agyReadings[accountId] ?? null
               }))
           }
         : null
@@ -363,7 +369,7 @@ async function setup(
     hostLaunchHome: hostHome,
     readHookRow: (k) => rows.get(k) ?? null,
     phaseOf: () => 'done',
-    readCooldowns: () => effectiveProviderCooldowns(settings, provider, usage, NOW),
+    readCooldowns: () => effectiveProviderCooldowns(settings, provider, usage, now()),
     now
   })
   return {
@@ -374,12 +380,37 @@ async function setup(
     hostAccount,
     settings: getSettings,
     setSettings: updateSettings,
+    saves: () => cooldownSaves,
+    setAgyReading: async (id: string, reading: Parameters<typeof agyFixture.storedAccount>[2]) => {
+      if (agyReadings) {
+        agyReadings[id] = reading
+      }
+      rev += 1
+      await agy?.service.runPromptFreeUsageOp(async ({ store: vaultStore }) => {
+        const vault = await vaultStore.read()
+        const acc = vault.accounts.find((a) => a.id === id)
+        if (acc) {
+          acc.usage = reading
+            ? [
+                {
+                  target: { runtime: 'host', wslDistro: null },
+                  rateLimits: reading,
+                  source: 'active'
+                }
+              ]
+            : []
+          await vaultStore.write(vault)
+        }
+      })
+    },
     paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
-    stop: (i = 0, turn = 0, signedOut = false) => {
+    stop: (i = 0, turn = 0, signedOut = false, failureMessage?: string) => {
       const row = rows.get(panes[i]!.paneKey)!
       if (signedOut) {
         const error = provider === 'claude' ? 'authentication_failed' : 'unauthorized'
         row.mainAgent!.failure = { error, message: 'Signed out' }
+      } else if (failureMessage !== undefined) {
+        row.mainAgent!.failure = { error: 'error', message: failureMessage }
       }
       row.stateStartedAt = row.mainAgent!.stateStartedAt = at(i) + turn
       trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
@@ -655,4 +686,94 @@ it('continues an Antigravity terminal once on A after an early quota return, inc
   expect(await h2.stop(1)).toEqual(MOVED)
   expect([h2.hostAccount(), h2.paneAccount(1)]).toEqual(['a', 'a'])
   expect(h2.switchSpy).toHaveBeenCalledTimes(1)
+})
+
+it('keeps burst Antigravity terminal refusals under 60 s blocked until a reading after 61 s, then re-blocks at 70 s', async () => {
+  let now = NOW
+  const setNow = (at: number) => {
+    now = at
+    vi.setSystemTime(at)
+  }
+  const end = NOW + 96 * HOUR
+  const waitMsg = (ms: number) => {
+    const s = Math.round(ms / 1000)
+    return `Individual quota reached. Resets in ${Math.floor(s / 3600)}h${Math.floor((s % 3600) / 60)}m${s % 60}s.`
+  }
+  const mkReading = (updatedAt: number) => {
+    const session = {
+      id: 'gemini-5h',
+      name: 'Gemini · 5h',
+      group: 'Gemini',
+      usedPercent: 0,
+      windowMinutes: 300,
+      resetsAt: updatedAt + 5 * HOUR,
+      resetDescription: null
+    }
+    const weekly = {
+      id: 'gemini-weekly',
+      name: 'Gemini · Weekly',
+      group: 'Gemini',
+      usedPercent: 64,
+      windowMinutes: 10_080,
+      resetsAt: end,
+      resetDescription: null
+    }
+    return {
+      provider: 'antigravity' as const,
+      session,
+      weekly,
+      buckets: [session, weekly],
+      updatedAt,
+      error: null,
+      status: 'ok' as const
+    }
+  }
+  const h = await setup({
+    provider: 'antigravity',
+    order: ['a', 'b'],
+    host: 'b',
+    spent: [],
+    paneCount: 6,
+    accounts: ['a', 'a', 'a', 'b', 'a', 'b'],
+    startedAt: [NOW, NOW, NOW, NOW, NOW, NOW],
+    agyReadings: {},
+    now: () => now
+  })
+
+  expect(await h.stop(0, 0, false, waitMsg(end - now))).toEqual(MOVED)
+  const initialFb = h.settings().accountFallbackCooldowns?.antigravity?.['v1:m:a:a.gemini']
+  expect(initialFb).toBeDefined()
+
+  await h.setAgyReading('a', mkReading(NOW + 1))
+  setNow(NOW + 2_000)
+  const savesBefore2 = h.saves()
+  expect(await h.stop(1, 2_000, false, waitMsg(end - now))).toEqual(MOVED)
+  expect(h.saves()).toBe(savesBefore2)
+  expect(h.settings().accountFallbackCooldowns?.antigravity?.['v1:m:a:a.gemini']).toBe(initialFb)
+  expect(await h.stop(3, 2_000, false, waitMsg(8_000))).toMatchObject({ outcome: 'unmoved' })
+  expect(h.hostAccount()).toBe('b')
+
+  await h.setAgyReading('a', mkReading(NOW + 30_000))
+  setNow(NOW + 59_000)
+  const savesBefore59 = h.saves()
+  expect(await h.stop(2, 59_000, false, waitMsg(end - now))).toEqual(MOVED)
+  expect(h.saves()).toBe(savesBefore59)
+  expect(h.settings().accountFallbackCooldowns?.antigravity?.['v1:m:a:a.gemini']).toBe(initialFb)
+  expect(await h.stop(3, 59_000, false, waitMsg(2_000))).toMatchObject({ outcome: 'unmoved' })
+  expect(h.hostAccount()).toBe('b')
+
+  await h.setAgyReading('a', mkReading(NOW + 61_001))
+  setNow(NOW + 62_000)
+  expect(await h.stop(3, 62_000, false, waitMsg(6_000))).toEqual(MOVED)
+  expect([h.hostAccount(), h.paneAccount(3)]).toEqual(['a', 'a'])
+
+  setNow(NOW + 70_000)
+  expect(await h.stop(4, 70_000, false, waitMsg(end - now))).toEqual(MOVED)
+  expect([h.hostAccount(), h.paneAccount(4)]).toEqual(['b', 'b'])
+  expect(h.settings().accountFallbackCooldowns?.antigravity?.['v1:m:a:a.gemini']).toBeGreaterThan(
+    initialFb!
+  )
+  setNow(NOW + 71_000)
+  expect(await h.stop(5, 71_000, false, waitMsg(end - now))).toMatchObject({ outcome: 'unmoved' })
+  expect(h.hostAccount()).toBe('b')
 })

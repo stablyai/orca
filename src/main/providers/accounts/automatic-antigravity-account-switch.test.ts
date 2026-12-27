@@ -33,6 +33,7 @@ import type * as telemetryClient from '../../telemetry/client'
 import { validate } from '../../telemetry/validator'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
+import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import {
   DESTINATION,
@@ -699,4 +700,84 @@ it('keeps A blocked when 5h is full, reading predates refusal, or the same messa
     })
     expect(h.vault().selectedAccountId).toBe('b')
   }
+})
+
+it('keeps burst Antigravity refusals under 60 s blocked through the recorder until a reading after 61 s, then re-blocks at 70 s', async () => {
+  let [now, saves] = [NOW, 0]
+  const end = NOW + 4 * DAY
+  const h = await createAgyHarness({
+    accounts: [storedAccount('a', SOURCE), storedAccount('b', DESTINATION)],
+    selectedAccountId: 'a',
+    now: () => now,
+    onSaveState: () => void (saves += 1)
+  })
+  const cutAt = async (id: string, accountId: string, at: number, resetsAt: number) => {
+    const entry = await h.makeCut(id, accountId, MODEL, resetsAt)
+    entry.cut.turnEndedAt = at
+    return entry
+  }
+  const recordA = async (id: string, at: number) => {
+    const trigger = await cutAt(id, 'a', at, end)
+    const before = saves
+    recordAgySourceCooldowns(
+      [{ trigger, source: 'a', group: 'gemini' }],
+      automaticAccountSwitchAfter(h.settings(), 'antigravity'),
+      at,
+      new Set(['a', 'b']),
+      trigger.home,
+      () => true,
+      {
+        settings: h.settings,
+        saveState: (patch) => {
+          saves += 1
+          Object.assign(h.settings(), patch)
+        }
+      }
+    )
+    return saves - before
+  }
+
+  expect(await h.runSwitch([await cutAt('chat-burst-a0', 'a', NOW, end)], now)).toMatchObject({
+    movedTo: 'b@example.invalid'
+  })
+  const initialFb = h.settings().accountFallbackCooldowns?.antigravity?.['v1:m:a:a.gemini']
+  expect(initialFb).toBeDefined()
+
+  await saveAgyReading(h, 'a', agyReading(NOW + 1, 0, 64, NOW + 5 * HOUR, end))
+  now = NOW + 2_000
+  expect(await recordA('chat-burst-a2', now)).toBe(0)
+  expect(h.settings().accountFallbackCooldowns?.antigravity?.['v1:m:a:a.gemini']).toBe(initialFb)
+  expect(
+    await h.runSwitch([await cutAt('chat-burst-b2', 'b', now, NOW + 10_000)], now)
+  ).toMatchObject({ reasons: [expect.objectContaining({ reason: 'all-cooling-down' })] })
+  expect(h.vault().selectedAccountId).toBe('b')
+
+  await saveAgyReading(h, 'a', agyReading(NOW + 30_000, 0, 64, NOW + 5 * HOUR, end))
+  now = NOW + 59_000
+  expect(await recordA('chat-burst-a59', now)).toBe(0)
+  expect(h.settings().accountFallbackCooldowns?.antigravity?.['v1:m:a:a.gemini']).toBe(initialFb)
+  expect(
+    await h.runSwitch([await cutAt('chat-burst-b59', 'b', now, NOW + 61_000)], now)
+  ).toMatchObject({ reasons: [expect.objectContaining({ reason: 'all-cooling-down' })] })
+  expect(h.vault().selectedAccountId).toBe('b')
+
+  await saveAgyReading(h, 'a', agyReading(NOW + 61_001, 0, 64, NOW + 5 * HOUR, end))
+  now = NOW + 62_000
+  expect(
+    await h.runSwitch([await cutAt('chat-burst-b62', 'b', now, NOW + 68_000)], now)
+  ).toMatchObject({ movedTo: 'a@example.invalid' })
+  expect(h.vault().selectedAccountId).toBe('a')
+
+  now = NOW + 70_000
+  expect(await h.runSwitch([await cutAt('chat-burst-a70', 'a', now, end)], now)).toMatchObject({
+    movedTo: 'b@example.invalid'
+  })
+  expect(h.settings().accountFallbackCooldowns?.antigravity?.['v1:m:a:a.gemini']).toBeGreaterThan(
+    initialFb!
+  )
+  now = NOW + 71_000
+  expect(await h.runSwitch([await cutAt('chat-burst-b71', 'b', now, end)], now)).toMatchObject({
+    reasons: [expect.objectContaining({ reason: 'all-cooling-down' })]
+  })
+  expect(h.vault().selectedAccountId).toBe('b')
 })
