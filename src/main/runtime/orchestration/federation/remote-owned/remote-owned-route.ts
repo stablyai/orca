@@ -222,7 +222,8 @@ async function routeServerCall(
       db,
       start,
       ctx.orchestrationCaller,
-      attemptHereRetriedOnServer(db, start.retryOf)
+      attemptHereRetriedOnServer(db, start.retryOf),
+      remoteForwardKey(runtime, ctx, start.from, requestId)?.key
     ))
   if (
     !(await serverOwnsPlacedWorkers(runtime, server).catch((error: unknown) => {

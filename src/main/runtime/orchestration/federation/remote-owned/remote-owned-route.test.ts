@@ -211,4 +211,50 @@ describe('worker-start --item --on', () => {
       callServer.mock.calls.filter(([, method]) => method === 'orchestration.workerStart')
     ).toHaveLength(0)
   })
+
+  it('answers the same request again after its item closed, and still refuses a new one', async () => {
+    callServer.mockImplementation(async (_envId: string, method: string) =>
+      method === 'status.get'
+        ? {
+            runtimeId: 'runtime_studio',
+            capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY]
+          }
+        : { dispatchId: 'ctx_remote_item_1', run: { id: 'run_peer_1' }, state: 'ready' }
+    )
+    const params = {
+      from: caller.address,
+      objective: 'Validate a remote worker on Studio',
+      spec: 'run tests on Studio',
+      on: 'Mac Studio',
+      worktree: 'id:repo::/wt',
+      agent: 'codex',
+      origin: 'bot-item:1'
+    }
+    const start = (orchestrationRequestId: string) =>
+      routeRemoteOwnedCall(
+        makeRuntime(),
+        eraseRpcMethods(ORCHESTRATION_WORKER_START_METHODS)[0]!,
+        {
+          id: 'r3',
+          authToken: '',
+          method: 'orchestration.workerStart',
+          params,
+          orchestrationRequestId
+        },
+        params,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: local bot session caller.
+        { runtime: makeRuntime(), orchestrationCaller: caller } as unknown as RpcContext
+      )
+    await start('req_first')
+    itemsStore.close(openUid, 'done', undefined, {
+      kind: 'bot',
+      botId: 'bot-1',
+      chatId: 'chat-1'
+    })
+
+    expect(await start('req_first')).toMatchObject({
+      result: { dispatchId: 'ctx_remote_item_1', linkedItem: { number: 1 } }
+    })
+    await expect(start('req_second')).rejects.toThrow(/is done/)
+  })
 })

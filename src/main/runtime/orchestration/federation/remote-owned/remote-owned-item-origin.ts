@@ -19,11 +19,19 @@ export async function resolveRemoteItemOrigin(
   db: OrchestrationDb,
   params: { origin?: string; retryOf?: string },
   orchestrationCaller: RpcContext['orchestrationCaller'],
-  attemptHere: DispatchContextRow | undefined
+  attemptHere: DispatchContextRow | undefined,
+  requestKey?: string
 ): Promise<RemoteItemOrigin> {
+  // The same request sent again: its worker may already run for the item it reserved.
+  const reserved = requestKey ? db.dispatches.reservedRemoteOrigin(requestKey) : undefined
   const checked =
     params.origin !== undefined
-      ? await checkedWorkerOrigin(params.origin, { runtime, orchestrationCaller })
+      ? await checkedWorkerOrigin(
+          params.origin,
+          { runtime, orchestrationCaller },
+          undefined,
+          reserved
+        )
       : undefined
   const originRef =
     checked?.origin ??
