@@ -1,6 +1,10 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { subscribeAppStoreKeys, useAppStoreKey } from '@/store/use-app-store-keys'
+import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { useOwnerUsageRateLimits } from '@/components/status-bar/usage/use-owner-usage-rate-limits'
+import { useUsageMachine } from '@/components/status-bar/usage/use-usage-host-options'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { subscribeToBotChanges } from '@/lib/bot-catalog'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -8,6 +12,7 @@ import { revealDashboardAgent } from '@/components/dashboard/navigation/reveal-d
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import { buildNotchHudState, nextNotchHudUpdateAt } from './notch-hud-snapshot'
+import { notchHudIcon } from './notch-hud-icons'
 
 function scheduleBoundary(callback: () => void, delay: number): ReturnType<typeof setTimeout> {
   return setTimeout(callback, delay)
@@ -17,7 +22,27 @@ function scheduleBoundary(callback: () => void, delay: number): ReturnType<typeo
  * Publishes the sidebar's live agent and usage state to the native notch helper, and turns its
  * open-session action into the same pane reveal a sidebar click uses.
  */
-export function NotchHudBridge(): null {
+export function NotchHudBridge(): React.JSX.Element | null {
+  const enabled = useAppStoreKey('settings', (settings) => settings?.showNotchHud !== false)
+  if (!enabled || getRendererAppPlatform() !== 'darwin' || isWebClientLocation()) {
+    return null
+  }
+  return <NotchHudPublisher />
+}
+
+function NotchHudPublisher(): null {
+  const localRateLimits = useAppStoreKey('rateLimits')
+  const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const usageMachine = useUsageMachine(false)
+  const ownerUsage = useOwnerUsageRateLimits(
+    localRateLimits,
+    usageMachine.pickedHostId,
+    !statusBarVisible
+  )
+  const remoteOwned = ownerUsage.remoteOwner !== null
+  const isWslOwner = ownerUsage.remoteOwner?.wslDistro !== undefined
+  const ownerLabel = ownerUsage.remoteOwner?.label
+  const usageRateLimits = ownerUsage.rateLimits
   const languageRevision = useUiLanguageRevision()
 
   useEffect(() => {
@@ -27,6 +52,9 @@ export function NotchHudBridge(): null {
     let timer: ReturnType<typeof setTimeout> | null = null
     let lastJson = ''
     let boundaryTimer: ReturnType<typeof setTimeout> | null = null
+    let active = true
+    const resolvedIcons = new Map<string, string | null>()
+    const pendingIcons = new Set<string>()
 
     const publish = (): void => {
       const state = useAppStore.getState()
@@ -43,7 +71,8 @@ export function NotchHudBridge(): null {
         clearTimeout(boundaryTimer)
       }
       const now = Date.now()
-      const next = nextNotchHudUpdateAt(state, now)
+      const usage = { rateLimits: usageRateLimits, remoteOwned, isWslOwner, ownerLabel }
+      const next = nextNotchHudUpdateAt(state, now, usage)
       if (next !== undefined) {
         boundaryTimer = scheduleBoundary(
           () => {
@@ -53,7 +82,28 @@ export function NotchHudBridge(): null {
           Math.min(next - now, 2_147_483_647)
         )
       }
-      const snapshot = buildNotchHudState(state)
+      const snapshot = buildNotchHudState(state, usage)
+      const applyIcon = (kind: 'agent' | 'provider', id: string): string | undefined => {
+        const key = `${kind}:${id}`
+        if (!resolvedIcons.has(key) && !pendingIcons.has(key)) {
+          pendingIcons.add(key)
+          void notchHudIcon(kind, id).then((icon) => {
+            pendingIcons.delete(key)
+            if (!active) {
+              return
+            }
+            resolvedIcons.set(key, icon)
+            schedule()
+          })
+        }
+        return resolvedIcons.get(key) ?? undefined
+      }
+      for (const session of snapshot.sessions) {
+        session.iconPng = applyIcon('agent', session.agent)
+      }
+      for (const usage of snapshot.usage) {
+        usage.iconPng = applyIcon('provider', usage.provider)
+      }
       const json = JSON.stringify(snapshot)
       if (json === lastJson) {
         return
@@ -63,7 +113,7 @@ export function NotchHudBridge(): null {
     }
     const schedule = (): void => {
       if (timer == null) {
-        timer = setTimeout(() => {
+        timer = scheduleBoundary(() => {
           timer = null
           publish()
         }, 120)
@@ -94,6 +144,7 @@ export function NotchHudBridge(): null {
     const stopBots = subscribeToBotChanges(schedule)
     publish()
     return () => {
+      active = false
       stopStore()
       stopBots()
       if (timer != null) {
@@ -103,7 +154,7 @@ export function NotchHudBridge(): null {
         clearTimeout(boundaryTimer)
       }
     }
-  }, [languageRevision])
+  }, [languageRevision, usageRateLimits, remoteOwned, isWslOwner, ownerLabel])
 
   useEffect(() => {
     if (!window.api.notchHud) {

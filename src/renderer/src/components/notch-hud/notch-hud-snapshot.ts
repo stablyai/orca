@@ -15,7 +15,10 @@ import {
 import { isSpendWithoutLimit } from '#shared/agent-usage/display/usage-provider-windows'
 import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import type {
   NotchHudSession,
@@ -25,15 +28,9 @@ import type {
   NotchHudUsage
 } from '#shared/notch-hud/notch-hud-types'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
-import {
-  isAntigravityStatusBarItemAvailable,
-  isStatusBarItemAvailable,
-  isZcodeStatusBarItemAvailable
-} from '@/components/status-bar/composition/status-bar-agent-gating'
-import {
-  buildStatusBarUsageSettings,
-  getVisibleUsageProvider
-} from '@/components/status-bar/composition/status-bar-provider-visibility'
+import { buildStatusBarUsageSettings } from '@/components/status-bar/composition/status-bar-provider-visibility'
+import { selectStatusBarUsageRoster } from '@/components/status-bar/composition/status-bar-usage-roster'
+import { getUsageRowProviderName } from '@/components/status-bar/usage/usage-chip-title'
 import { formatBalanceOnlyLabel } from '@/components/status-bar/usage/format-compact-extra-usage'
 import { getUsageHealthTone } from '@/components/status-bar/usage/usage-health-tone'
 import {
@@ -123,6 +120,7 @@ function sessionSnapshot(
   return {
     id: paneKey,
     agent,
+    agentLabel: formatAgentTypeLabel(agent),
     title: clip(title, TITLE_LIMIT),
     state: status,
     ...((entry.firstStateStartedAt ?? entry.stateStartedAt)
@@ -137,74 +135,36 @@ function sessionSnapshot(
 }
 
 /** Build the exact same filtered & sorted provider roster that StatusBarUsageArea / UsageRosterPanel renders. */
-function selectRosterProviders(state: AppState, now: number): ProviderRateLimits[] {
-  const { rateLimits, settings, statusBarItems, detectedAgentIds } = state
+export type NotchHudUsageContext = {
+  rateLimits: RateLimitState
+  remoteOwned: boolean
+  isWslOwner: boolean
+  ownerLabel?: string
+}
+
+function selectRosterProviders(
+  state: AppState,
+  now: number,
+  usage: NotchHudUsageContext
+): ProviderRateLimits[] {
+  const { settings, statusBarItems } = state
+  const { rateLimits, remoteOwned, isWslOwner } = usage
+  const detectedAgentIds = remoteOwned ? null : state.detectedAgentIds
   const usageSettings = buildStatusBarUsageSettings({
     rateLimits,
     settings,
-    remoteOwned: false,
-    isWslOwner: false,
+    remoteOwned,
+    isWslOwner,
     detectedAgentIds
   })
-  const visibleClaude = getVisibleUsageProvider('claude', rateLimits.claude, usageSettings)
-  const visibleCodex = getVisibleUsageProvider('codex', rateLimits.codex, usageSettings)
-  const visibleGemini = getVisibleUsageProvider('gemini', rateLimits.gemini, usageSettings)
-  const visibleKimi = getVisibleUsageProvider('kimi', rateLimits.kimi, usageSettings)
-  const visibleAntigravity = getVisibleUsageProvider(
-    'antigravity',
-    rateLimits.antigravity,
-    usageSettings
+  return sortUsageRosterProviders(
+    selectStatusBarUsageRoster({
+      rateLimits,
+      settings: usageSettings,
+      statusBarItems,
+      detectedAgentIds
+    }).map((provider) => usageAfterReset(provider, now))
   )
-  const visibleGrok = getVisibleUsageProvider('grok', rateLimits.grok, usageSettings)
-  const visibleZcode = getVisibleUsageProvider('zcode', rateLimits.zcode, usageSettings)
-  const visibleMuse = getVisibleUsageProvider('muse', rateLimits.muse, usageSettings)
-
-  const showCliProvider = (
-    id: 'claude' | 'codex' | 'gemini' | 'kimi' | 'grok' | 'muse',
-    visible: ProviderRateLimits | null
-  ): boolean =>
-    visible !== null &&
-    statusBarItems.includes(id) &&
-    isStatusBarItemAvailable(id, detectedAgentIds)
-
-  const showAntigravity =
-    visibleAntigravity !== null &&
-    statusBarItems.includes('antigravity') &&
-    isAntigravityStatusBarItemAvailable(
-      detectedAgentIds,
-      visibleAntigravity,
-      rateLimits.antigravityTarget,
-      usageSettings.antigravityConfigured
-    )
-  const showZcode =
-    visibleZcode !== null &&
-    statusBarItems.includes('zcode') &&
-    isZcodeStatusBarItemAvailable(detectedAgentIds, rateLimits.zcodePlanApiKeyConfigured)
-
-  const credentialUsage = (
-    id: ProviderRateLimits['provider'],
-    limits: ProviderRateLimits | null
-  ): ProviderRateLimits | null =>
-    statusBarItems.includes(id) ? getVisibleUsageProvider(id, limits, usageSettings) : null
-
-  const readings = [
-    showCliProvider('claude', visibleClaude) ? visibleClaude : null,
-    showCliProvider('codex', visibleCodex) ? visibleCodex : null,
-    showCliProvider('gemini', visibleGemini) ? visibleGemini : null,
-    showAntigravity ? visibleAntigravity : null,
-    credentialUsage('opencode-go', rateLimits.opencodeGo),
-    showCliProvider('kimi', visibleKimi) ? visibleKimi : null,
-    credentialUsage('minimax', rateLimits.minimax),
-    showCliProvider('grok', visibleGrok) ? visibleGrok : null,
-    credentialUsage('cursor', rateLimits.cursor),
-    credentialUsage('copilot', rateLimits.copilot),
-    showZcode ? visibleZcode : null,
-    showCliProvider('muse', visibleMuse) ? visibleMuse : null,
-    credentialUsage('deepseek', rateLimits.deepseek),
-    credentialUsage('mistral-vibe', rateLimits.mistralVibe)
-  ].filter((p): p is ProviderRateLimits => p !== null)
-
-  return sortUsageRosterProviders(readings.map((p) => usageAfterReset(p, now)))
 }
 
 function mapProviderUsageRow(
@@ -222,6 +182,7 @@ function mapProviderUsageRow(
       : undefined
     return {
       provider: p.provider,
+      providerLabel: getUsageRowProviderName(p),
       ...(plan ? { plan } : {}),
       ...(scopedFlag ? { scopedFlag } : {}),
       note: formatBalanceOnlyLabel(p, translate)
@@ -233,6 +194,7 @@ function mapProviderUsageRow(
     if (only) {
       return {
         provider: p.provider,
+        providerLabel: getUsageRowProviderName(p),
         ...(plan ? { plan } : {}),
         model: only.label,
         percent: clampUsedPercent(only.window.usedPercent),
@@ -242,6 +204,7 @@ function mapProviderUsageRow(
     const rowState = getUsageRosterRowState(p, false, translate, 'compact')
     return {
       provider: p.provider,
+      providerLabel: getUsageRowProviderName(p),
       ...(plan ? { plan } : {}),
       note:
         rowState.statusLabel ??
@@ -267,6 +230,7 @@ function mapProviderUsageRow(
 
   return {
     provider: p.provider,
+    providerLabel: getUsageRowProviderName(p),
     ...(plan ? { plan } : {}),
     ...(poolLabel ? { model: poolLabel } : {}),
     ...(scopedFlag ? { scopedFlag } : {}),
@@ -277,9 +241,13 @@ function mapProviderUsageRow(
   }
 }
 
-function usageSnapshot(state: AppState, display: UsagePercentageDisplay): NotchHudUsage[] {
+function usageSnapshot(
+  state: AppState,
+  display: UsagePercentageDisplay,
+  usage: NotchHudUsageContext
+): NotchHudUsage[] {
   const now = Date.now()
-  return selectRosterProviders(state, now).map((p) => mapProviderUsageRow(p, display))
+  return selectRosterProviders(state, now, usage).map((p) => mapProviderUsageRow(p, display))
 }
 
 function buildNotchHudStrings(
@@ -351,7 +319,10 @@ function buildNotchHudStrings(
 }
 
 /** The compact state the native notch helper draws. */
-export function buildNotchHudState(state: AppState): NotchHudState {
+export function buildNotchHudState(
+  state: AppState,
+  usageContext: NotchHudUsageContext
+): NotchHudState {
   const sessions: NotchHudSession[] = []
   const now = Date.now()
   for (const [paneKey, entry] of state.agentStatusByPaneKey) {
@@ -362,18 +333,30 @@ export function buildNotchHudState(state: AppState): NotchHudState {
     sessions.push(sessionSnapshot(state, paneKey, entry))
   }
   const display = normalizeUsagePercentageDisplay(state.usagePercentageDisplay)
-  const usage = usageSnapshot(state, display)
+  const usage = usageSnapshot(state, display, usageContext)
+  const strings = buildNotchHudStrings(sessions, usage.length, display)
   return {
     type: 'state',
     language: getIntlLocale(),
-    strings: buildNotchHudStrings(sessions, usage.length, display),
+    strings: {
+      ...strings,
+      ...(usageContext.remoteOwned && usageContext.ownerLabel
+        ? {
+            usageTitle: `${strings.usageTitle} · ${usageContext.ownerLabel}`
+          }
+        : {})
+    },
     sessions,
     usage
   }
 }
 
 /** Next time-dependent status or quota boundary, including while the main window is hidden. */
-export function nextNotchHudUpdateAt(state: AppState, now: number): number | undefined {
+export function nextNotchHudUpdateAt(
+  state: AppState,
+  now: number,
+  usage: NotchHudUsageContext
+): number | undefined {
   let next = Infinity
   for (const entry of state.agentStatusByPaneKey.values()) {
     const expiry = agentRowStateDecaysAfter(entry)
@@ -381,7 +364,7 @@ export function nextNotchHudUpdateAt(state: AppState, now: number): number | und
       next = Math.min(next, expiry + 1)
     }
   }
-  for (const provider of selectRosterProviders(state, now)) {
+  for (const provider of selectRosterProviders(state, now, usage)) {
     for (const window of [
       provider.session,
       provider.weekly,

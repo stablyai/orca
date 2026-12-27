@@ -16,7 +16,7 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { WslProviderState } from './wsl-owner-rate-limits'
-import { USAGE_PROVIDER_KEYS } from './owner-usage-rate-limits'
+import { USAGE_PROVIDER_KEYS } from '#shared/agent-usage/rate-limits/usage-provider-registry'
 
 const EXPIRY_SLACK_MS = 50
 

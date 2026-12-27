@@ -4,6 +4,8 @@ export type NotchHudSessionState = 'working' | 'waiting' | 'done'
 export type NotchHudSession = {
   id: string
   agent: string
+  agentLabel?: string
+  iconPng?: string
   title: string
   state: NotchHudSessionState
   startedAt?: number
@@ -18,6 +20,8 @@ export type NotchHudSession = {
 
 export type NotchHudUsage = {
   provider: string
+  providerLabel?: string
+  iconPng?: string
   plan?: string
   /** Primary grouped pool label (e.g. "Gemini"), matching UsageRosterRowSummary. */
   model?: string

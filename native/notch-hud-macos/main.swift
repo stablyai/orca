@@ -28,6 +28,8 @@ import Darwin
 struct Session: Identifiable, Decodable, Equatable {
   let id: String
   let agent: String
+  var agentLabel: String?
+  var iconPng: String?
   let title: String
   /// "working" | "waiting" | "done"
   var state: String
@@ -48,6 +50,8 @@ struct Session: Identifiable, Decodable, Equatable {
 struct Usage: Identifiable, Decodable, Equatable {
   var id: String { provider }
   let provider: String
+  var providerLabel: String?
+  var iconPng: String?
   var plan: String?
   var model: String?
   var scopedFlag: String?
@@ -325,6 +329,15 @@ enum IconStore {
   private static var cache: [String: NSImage] = [:]
   private static let aliases: [String: String] = ["claude-agent-teams": "claude", "opencode2": "opencode", "dsb": "dsh"]
 
+  static func png(_ encoded: String?) -> NSImage? {
+    guard let encoded, encoded.count <= 32768 else { return nil }
+    if let hit = cache[encoded] { return hit }
+    guard let data = Data(base64Encoded: encoded), let image = NSImage(data: data) else { return nil }
+    if cache.count > 256 { cache.removeAll() }
+    cache[encoded] = image
+    return image
+  }
+
   static func image(_ rawId: String) -> NSImage? {
     let id = aliases[rawId] ?? rawId
     if let hit = cache[id] { return hit }
@@ -343,10 +356,11 @@ enum IconStore {
 
 struct AgentGlyph: View {
   let id: String
+  var iconPng: String? = nil
   var size: CGFloat = 16
   var body: some View {
     Group {
-      if let image = IconStore.image(id) {
+      if let image = IconStore.png(iconPng) ?? IconStore.image(id) {
         Image(nsImage: image).resizable().interpolation(.high).aspectRatio(contentMode: .fit)
       } else {
         Text(String(displayName(id).prefix(1)))
@@ -360,6 +374,7 @@ struct AgentGlyph: View {
 
 struct AgentBadge: View {
   let id: String
+  var iconPng: String? = nil
   var size: CGFloat = 26
   var body: some View {
     RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
@@ -368,7 +383,7 @@ struct AgentBadge: View {
         RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
           .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
       )
-      .overlay(AgentGlyph(id: id, size: size * 0.58))
+      .overlay(AgentGlyph(id: id, iconPng: iconPng, size: size * 0.58))
       .frame(width: size, height: size)
   }
 }
@@ -467,7 +482,7 @@ struct LeftWing: View {
           if let bot = s.bot {
             BotGlyph(name: bot, size: 16)
           } else {
-            AgentGlyph(id: s.agent, size: 16)
+            AgentGlyph(id: s.agent, iconPng: s.iconPng, size: 16)
           }
           Circle()
             .fill(Palette.forState(s.state))
@@ -538,7 +553,7 @@ struct SessionRow: View {
   @State private var hover = false
 
   private var meta: String {
-    var parts = [displayName(session.agent)]
+    var parts = [(session.agentLabel ?? displayName(session.agent))]
     if let workspace = session.workspace { parts.append(workspace) }
     if let branch = session.branch { parts.append(branch) }
     return parts.joined(separator: " · ")
@@ -550,7 +565,7 @@ struct SessionRow: View {
         if let bot = session.bot {
           BotGlyph(name: bot, size: 28)
         } else {
-          AgentBadge(id: session.agent, size: 28)
+          AgentBadge(id: session.agent, iconPng: session.iconPng, size: 28)
         }
         ZStack {
           Circle().fill(Color.black.opacity(0.88)).frame(width: 14, height: 14)
@@ -590,7 +605,7 @@ struct SessionRow: View {
             .foregroundColor(.white.opacity(hover ? 0.72 : 0.22))
         }
         HStack(spacing: 4) {
-          AgentGlyph(id: session.agent, size: 10.5)
+          AgentGlyph(id: session.agent, iconPng: session.iconPng, size: 10.5)
           Text(meta)
             .font(.system(size: 11))
             .foregroundColor(.white.opacity(0.48))
@@ -636,9 +651,9 @@ struct UsageRow: View {
   @State private var hover = false
   var body: some View {
     HStack(spacing: 10) {
-      AgentBadge(id: usage.provider, size: 24)
+      AgentBadge(id: usage.provider, iconPng: usage.iconPng, size: 24)
       HStack(spacing: 0) {
-        Text(displayName(usage.provider))
+        Text(usage.providerLabel ?? displayName(usage.provider))
           .font(.system(size: 12.5, weight: .semibold))
           .foregroundColor(.white)
         if let plan = usage.plan {
@@ -951,7 +966,7 @@ struct CompletionPanel: View {
   let session: Session
 
   private var meta: String {
-    var parts = [displayName(session.agent)]
+    var parts = [(session.agentLabel ?? displayName(session.agent))]
     if let workspace = session.workspace { parts.append(workspace) }
     if let branch = session.branch { parts.append(branch) }
     return parts.joined(separator: " · ")
@@ -997,7 +1012,7 @@ struct CompletionPanel: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundColor(.white.opacity(0.9))
             }
-            AgentGlyph(id: session.agent, size: 14)
+            AgentGlyph(id: session.agent, iconPng: session.iconPng, size: 14)
             Text(session.title)
               .font(.system(size: 13, weight: .semibold))
               .foregroundColor(.white)

@@ -1,3 +1,8 @@
+import {
+  USAGE_PROVIDER_IDS,
+  USAGE_PROVIDER_KEYS,
+  type UsageProviderKey
+} from '#shared/agent-usage/rate-limits/usage-provider-registry'
 import type {
   OwnerNotSetUpPlaceholder,
   ProviderRateLimits,
@@ -34,31 +39,6 @@ export type OwnerUsageState =
     }
 
 export type OwnerUsageFailureReason = OwnerAccountsFailure | 'unsupported-owner'
-
-type UsageProviderKey = {
-  [K in keyof RateLimitState]-?: RateLimitState[K] extends ProviderRateLimits | null ? K : never
-}[keyof RateLimitState]
-
-// Why a Record: a new provider is a compile error here, not a silent leak of local numbers.
-const USAGE_PROVIDER_IDS: Record<UsageProviderKey, ProviderRateLimits['provider']> = {
-  claude: 'claude',
-  codex: 'codex',
-  gemini: 'gemini',
-  opencodeGo: 'opencode-go',
-  kimi: 'kimi',
-  minimax: 'minimax',
-  grok: 'grok',
-  antigravity: 'antigravity',
-  cursor: 'cursor',
-  copilot: 'copilot',
-  zcode: 'zcode',
-  muse: 'muse',
-  deepseek: 'deepseek',
-  mistralVibe: 'mistral-vibe'
-}
-
-// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the keys of a Record<UsageProviderKey, …>.
-export const USAGE_PROVIDER_KEYS = Object.keys(USAGE_PROVIDER_IDS) as UsageProviderKey[]
 
 export function mapProviders(
   build: (key: UsageProviderKey) => ProviderRateLimits | null
