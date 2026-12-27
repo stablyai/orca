@@ -102,14 +102,16 @@ async function runsRelease(
   installed: string,
   latest: string
 ): Promise<boolean> {
-  if (
-    source.kind !== 'npm' ||
-    !isNpmInstall(cli.realPath) ||
-    compareAppVersions(installed, latest) >= 0
-  ) {
+  const pkg =
+    source.kind === 'npm'
+      ? source.package
+      : source.kind === 'claude-npm'
+        ? '@anthropic-ai/claude-code'
+        : null
+  if (!pkg || !isNpmInstall(cli.realPath) || compareAppVersions(installed, latest) >= 0) {
     return true
   }
-  const range = npmReleaseNodeRange(source.package, latest)
+  const range = npmReleaseNodeRange(pkg, latest)
   return !range || cliNodeSatisfies(cli, range)
 }
 
