@@ -40,12 +40,14 @@ export function isPlainStartRefusedOffline(
 export function startOnceBridgeIsOnline(
   session: OfflineRefusedStartSession,
   message: string,
+  wasOfflineAtStart: boolean,
   start: () => Promise<string | null>
 ): void {
   const generation = session.transportStreamGeneration
   // The window may hear that the bridge is back before it hears of this refusal.
   const missedIt =
-    !useAppStore.getState().wslBridgeOffline && !refusedPaneKeys.has(session.cacheKey)
+    !useAppStore.getState().wslBridgeOffline &&
+    (wasOfflineAtStart || !refusedPaneKeys.has(session.cacheKey))
   refusedPaneKeys.add(session.cacheKey)
   const run = (): void => {
     if (
