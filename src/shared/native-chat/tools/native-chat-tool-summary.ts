@@ -114,7 +114,7 @@ function normalizedToolInputHasDetail(input: unknown, label: string): boolean {
 
 // A Grok link target doesn't establish that a tool read an image from disk.
 function toolLinkPath(input: unknown): string | null {
-  const path = normalizedToolFilePath(input)
+  const path = normalizedToolFilePath(input, 'link')
   if (path || !isPlainRecord(input)) {
     return path
   }
@@ -127,22 +127,22 @@ function toolLinkPath(input: unknown): string | null {
 }
 
 export function toolFilePath(input: unknown): string | null {
-  return normalizedToolFilePath(normalizeToolInput(input))
+  return normalizedToolFilePath(normalizeToolInput(input), 'read')
 }
 
-function normalizedToolFilePath(input: unknown): string | null {
+function normalizedToolFilePath(input: unknown, purpose: 'link' | 'read'): string | null {
   if (!isPlainRecord(input)) {
     // Copilot sends apply_patch's whole envelope as a bare string; name the file it edits.
     return typeof input === 'string' ? beginPatchFirstPath(input) : null
   }
   // Search path is usually a scan root. Suppress file links, accepting lost file-scoped links over dead folder links on most searches.
   const directory = isSearchToolInput(input) ? undefined : input.path
-  const path =
-    input.file_path ??
-    input.filePath ??
-    directory ??
-    input.notebook_path ??
-    firstPatchChangePath(input)
+  const file = input.file_path ?? input.filePath
+  // Skipping a link-only target must not promote a different path to an automatic image read.
+  if (purpose === 'read' && file == null && input.target_file != null) {
+    return null
+  }
+  const path = file ?? directory ?? input.notebook_path ?? firstPatchChangePath(input)
   return typeof path === 'string' && path.length > 0 ? path : null
 }
 
