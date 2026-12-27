@@ -443,7 +443,7 @@ describe.skipIf(process.platform === 'win32')('a Claude whose command line hides
         { ...running, ppid: OTHER_PID, tpgid: CLAUDE_PID, tty: 'ttys002' }
       ]
     ],
-    ['a one-shot Claude', CLAUDE_PID, [claude("company-ai --system-prompt don't stop -- -p")]],
+    ['a one-shot Claude', CLAUDE_PID, [claude("company-ai don't stop -- -p")]],
     [
       'a pager beside a Claude',
       CLAUDE_PID,
