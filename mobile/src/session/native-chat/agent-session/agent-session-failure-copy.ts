@@ -84,12 +84,35 @@ export function mobileAgentSessionFailureSay(t: Translate): AgentSessionFailureS
           "Answer the agent's question or approval, then run /{{command}}.",
           values
         ),
-      contextFull: (values) =>
-        t('session.failure.contextFull', 'Context is full. Start a new thread.', values),
+      contextFull: (values) => t('session.failure.contextFull', 'Context is full.', values),
+      contextFullNotFreed: (values) =>
+        t(
+          'session.failure.contextFullNotFreed',
+          'Context is full, and compacting could not free enough space.',
+          values
+        ),
       compactionFailed: (values) =>
         t('session.failure.compactionFailed', 'Compaction failed.', values),
       compactionFailedQuoted: (values) =>
         t('session.failure.compactionFailedQuoted', 'Compaction failed: {{detail}}.', values),
+      compactionTooFewMessages: (values) =>
+        t(
+          'session.failure.compactionTooFewMessages',
+          'Compaction failed: there are too few earlier messages to compact.',
+          values
+        ),
+      compactionNotEnoughFreed: (values) =>
+        t(
+          'session.failure.compactionNotEnoughFreed',
+          'Compaction failed: it could not free enough space.',
+          values
+        ),
+      compactionMediaTooLarge: (values) =>
+        t(
+          'session.failure.compactionMediaTooLarge',
+          'Compaction failed: the attached images or files are too large.',
+          values
+        ),
       compactionUnconfirmed: (values) =>
         t('session.failure.compactionUnconfirmed', 'Compaction completion is unconfirmed.', values),
       cancelUnconfirmed: (values) =>

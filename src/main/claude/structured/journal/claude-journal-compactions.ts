@@ -7,7 +7,8 @@ import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import {
   agentSessionFailureFact,
-  providerDiagnostic
+  providerDiagnostic,
+  type ProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { providerContextFullFailure } from '#shared/agent-session/failures/provider-context-full'
@@ -73,8 +74,7 @@ type HeldCompactionFailure = {
   turnId: string | null
   identity: AgentJournalItemIdentity
   body: AgentJournalItemBody
-  /** Claude tried to compact and could not; its other reasons leave the chat able to go on. */
-  exhausted: boolean
+  detail: ProviderDiagnostic | undefined
 }
 
 /** Per turn writer: the automatic compaction failure its turn's ending decides on. */
@@ -96,7 +96,7 @@ function holdClaudeAutoCompactionFailure(
   heldFailures.set(turn, {
     turnId: turn.id,
     identity: { provider: 'claude', sessionId, uuid },
-    exhausted: words === 'exhausted',
+    detail,
     body: {
       kind: 'status',
       ...agentSessionFailureWords(agentSessionFailureFact('compactionFailed', { detail }), {
@@ -123,9 +123,14 @@ export function writeClaudeAutoCompactionFailure(
   // Claude also reports compactions it declined (too_few_groups) or a Stop cut as failed and
   // carries on; only a turn that then failed was hurt by it.
   if (claudeResultOutcome(message) === 'failure') {
-    const full = held.exhausted && providerContextFullFailure({ message: message.result })
+    // Claude's other reasons leave the chat able to go on.
+    const full =
+      held.detail?.text === 'exhausted' && providerContextFullFailure({ message: message.result })
     if (full) {
-      return { display: { ...agentSessionFailureWords(full, { surface: 'row' }), tone: 'error' } }
+      const failure = { ...full, detail: held.detail }
+      return {
+        display: { ...agentSessionFailureWords(failure, { surface: 'row' }), tone: 'error' }
+      }
     }
     sink.appendItem(held.identity, held.body, { turnScope: turn.turnScope })
   }

@@ -38,16 +38,17 @@ function errorsAfterFailedCompaction(compactError: string, result: string): stri
 }
 
 it('says the context is full, as the last error, only when Claude could not compact', () => {
-  const full = 'Context is full. Start a new thread.'
+  const full =
+    'Context is full, and compacting could not free enough space. Start a new chat to continue.'
   // One row: a folded turn shows only its last error.
   expect(errorsAfterFailedCompaction('exhausted', 'Prompt is too long')).toEqual([full])
   // One oversized message in a fresh chat: there was nothing to compact.
   expect(errorsAfterFailedCompaction('too_few_groups', 'Prompt is too long')).toEqual([
-    'Compaction failed: too_few_groups.',
+    'Compaction failed: there are too few earlier messages to compact.',
     'Prompt is too long'
   ])
   expect(errorsAfterFailedCompaction('exhausted', 'API Error: 529 Overloaded')).toEqual([
-    'Compaction failed: exhausted.',
+    'Compaction failed: it could not free enough space.',
     'API Error: 529 Overloaded'
   ])
 })

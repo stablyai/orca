@@ -184,7 +184,7 @@ it('says the context is full only once compacting has failed too', () => {
   const { send, rows } = textTurnRecorder()
   const contextCompaction = (id: string) => ({ item: { type: 'contextCompaction', id } })
   const general = "Codex couldn't finish this response."
-  const full = 'Context is full. Start a new thread.'
+  const full = 'Context is full. Start a new chat to continue.'
   const refuse = (turnId: string): string | undefined => {
     const error = {
       message: "Codex ran out of room in the model's context window.",
