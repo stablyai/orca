@@ -2,15 +2,15 @@
 // skill-only folder its chats load them from.
 import { lstat, open, realpath } from 'node:fs/promises'
 import { basename, dirname, join, sep } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotSkillProjectView } from '../../../shared/bots/skills/bot-skill-projects'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Bot } from '#shared/bot-types'
+import type { BotSkillProjectView } from '#shared/bots/skills/bot-skill-projects'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { skillDirectoryMaxDepth } from '../../../shared/skills/discovery/skill-discovery-depth'
-import { declaredSkillMetadata } from '../../../shared/skills/discovery/skill-metadata'
+} from '#shared/execution-host/execution-host'
+import { skillDirectoryMaxDepth } from '#shared/skills/discovery/skill-discovery-depth'
+import { declaredSkillMetadata } from '#shared/skills/discovery/skill-metadata'
 import { findSkillFiles } from '../../skills/discovery/skill-root-file-walk'
 import type {
   LinkedProjectSkill,
@@ -20,12 +20,12 @@ import type {
 import { syncSkillLinks } from './bot-skill-links'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   blockedWslDistroForPath,
   type BlockedWslDistro
 } from '../../wsl/filesystem/wsl-path-blocked-distro'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** Where a project keeps skills for every agent, then Claude's own folder. */
 const SKILL_FOLDERS = ['.agents', '.claude'] as const

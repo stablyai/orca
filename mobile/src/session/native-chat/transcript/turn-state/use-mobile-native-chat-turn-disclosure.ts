@@ -105,7 +105,14 @@ export function useMobileNativeChatTurnDisclosure({
     partialTurnKey,
     { liveTurnKey, isWorking, hostWorking: turnJournal?.working }
   )
-  const quiet = useMobileNativeChatQuietTurns(enabled, rows, turnKeys, completedByTurn, turnDiffs)
+  const quiet = useMobileNativeChatQuietTurns(
+    enabled,
+    rows,
+    turnKeys,
+    completedByTurn,
+    turnDiffs,
+    partialTurnKey
+  )
   const waiting = useMemo(
     () => mobileNativeChatListedRows(enabled, rows, quiet, stopping, turnJournal),
     [enabled, quiet, rows, stopping, turnJournal]
@@ -304,6 +311,12 @@ export function useMobileNativeChatTurnDisclosure({
     waitingRows: waiting.waitingRows,
     liveLine,
     footerGap,
-    onToggleReasoning: toggleReasoning
+    onToggleReasoning: toggleReasoning,
+    foldedPartialTurnKey:
+      partialTurnKey !== undefined &&
+      fold.foldableTurnKeys.has(partialTurnKey) &&
+      !expandedTurnIds.has(partialTurnKey)
+        ? partialTurnKey
+        : undefined
   }
 }

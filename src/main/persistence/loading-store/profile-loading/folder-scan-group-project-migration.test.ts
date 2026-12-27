@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { FolderScanGroupMigrationState } from './folder-scan-group-project-migration'
 import {
   autoMigrateHookFreeFolderScanGroups,

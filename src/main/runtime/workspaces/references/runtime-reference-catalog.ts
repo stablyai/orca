@@ -29,6 +29,10 @@ import {
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { branchSelectorMatches, runtimePathsEqual } from '../catalog/runtime-worktree-path-identity'
 import { storedNameMatcher } from '../../../../shared/text/typed-name-normalization'
+import {
+  WORKSPACE_SELECTOR_NOT_FOUND,
+  isWorkspaceSelectorNotFound
+} from '../catalog/workspace-selector-candidates'
 
 export function listReferenceWorkspaces(
   store: Pick<
@@ -117,7 +121,7 @@ export function listReferenceWorkspaces(
     })
   }
   const groups = new Map(store.getProjectGroups().map((group) => [group.id, group]))
-  for (const folder of store.getFolderWorkspaces?.() ?? []) {
+  for (const folder of store.getFolderWorkspaces()) {
     const worktree = folderWorkspaceToWorktree(folder)
     result.push({
       ...worktree,
@@ -171,7 +175,7 @@ export async function selectWarmedReferenceWorkspace(
       cwd
     )
   } catch (error) {
-    if (!cached || !(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!cached || !isWorkspaceSelectorNotFound(error)) {
       throw error
     }
     return selectReferenceWorkspace(
@@ -244,7 +248,7 @@ export function selectReferenceWorkspace(
     return matches[0]
   }
   if (matches.length !== 1) {
-    throw new Error(matches.length ? 'selector_ambiguous' : 'selector_not_found')
+    throw new Error(matches.length ? 'selector_ambiguous' : WORKSPACE_SELECTOR_NOT_FOUND)
   }
   return matches[0]
 }

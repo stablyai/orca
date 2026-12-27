@@ -138,6 +138,7 @@ function Pane({
   state = 'working',
   waiting,
   tallPrompt = false,
+  takesReply = false,
   height = 620
 }: {
   paneKey: string
@@ -145,13 +146,15 @@ function Pane({
   waiting?: string | null
   /** The waiting approval carries a long plan, as a plan approval does. */
   tallPrompt?: boolean
+  /** The waiting approval carries the reply field. */
+  takesReply?: boolean
   height?: number
 }) {
   return (
     <div
       data-native-chat-root="true"
       tabIndex={-1}
-      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col overflow-hidden`}
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} relative flex flex-col overflow-hidden [container-type:size]`}
       style={{ ...nativeChatAppearanceStyle({}), height }}
     >
       <NativeChatSubagentSheetLayer
@@ -192,6 +195,19 @@ function Pane({
                 ]
               }}
               onChoose={() => {}}
+              declineWords={
+                takesReply
+                  ? {
+                      optionId: 'decline',
+                      value: '',
+                      disabled: false,
+                      onChange: () => {},
+                      onSend: () => {},
+                      sendLabel: 'Deny and send',
+                      placeholder: 'Or tell Claude what to do instead…'
+                    }
+                  : undefined
+              }
             />
           </NativeChatSubagentSheetPromptSlot>
         )}
@@ -242,6 +258,12 @@ export const needsYouHere560 = sheet('needsYouHere560', { waiting: 'a1' })
 export const shortPaneTallApproval = sheet('shortTall', {
   waiting: 'a1',
   tallPrompt: true,
+  height: 380
+})
+export const shortPaneReplyApproval = sheet('shortReply', {
+  waiting: 'a1',
+  tallPrompt: true,
+  takesReply: true,
   height: 380
 })
 export const mainNeedsYou = sheet('mainNeedsYou', { waiting: null })

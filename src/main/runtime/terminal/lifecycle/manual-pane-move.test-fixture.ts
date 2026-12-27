@@ -47,7 +47,7 @@ export async function setupMove(
     foregroundProcess: agent
   })
   const store = runtime.parts.host.store!
-  withDurableRuntimeStore(Object.assign(store, { flushOrThrow: () => {} }))
+  withDurableRuntimeStore(store)
   const busy = initial === 'working' || initial === 'needs-you'
   const id = ['ordinary', 'failed create'].includes(scenario)
     ? null
@@ -70,8 +70,8 @@ export async function setupMove(
   const launchConfig = { agentEnv: {}, agentArgs: '--model opus --permission-mode plan' }
   if (['failed create', 'idle', 'drag', 'stop failed'].includes(scenario)) {
     pane.pty.launchEvidence = undefined
-    const layout = store.getWorkspaceSession!('local')
-    store.parts!.sessionSnapshots!.setWorkspaceSession!(
+    const layout = store.getWorkspaceSession('local')
+    store.parts.sessionSnapshots.setWorkspaceSession(
       {
         ...layout,
         sleepingAgentSessionsByPaneKey: {
@@ -150,9 +150,9 @@ export async function setupMove(
   const dragged = `${SECOND_TAB_ID}:${LEAF_ID}`
   if (scenario === 'drag') {
     controller.claimStablePaneCreate = () => {
-      const layout = store.getWorkspaceSession!('local')
+      const layout = store.getWorkspaceSession('local')
       const record = layout.sleepingAgentSessionsByPaneKey![PANE_KEY]
-      store.parts!.sessionSnapshots!.setWorkspaceSession!(
+      store.parts.sessionSnapshots.setWorkspaceSession(
         {
           ...layout,
           sleepingAgentSessionsByPaneKey: {
