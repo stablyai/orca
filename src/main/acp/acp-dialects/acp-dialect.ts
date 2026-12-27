@@ -420,6 +420,8 @@ export type AcpDialect = AcpDialectBase & {
   compactCommand?: string
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */
   chatModelIds?: ReadonlyMap<string, string>
+  /** The listed row for a running model the agent reports under another id. */
+  reportedModelId?(value: string, isListed: (id: string) => boolean): string
   /** The CLI's `model#variant` is `model/variant` on the chat server's model option. */
   chatModelSplitsVariant?: true
   /** Resolves a CLI model id or name the chat server does not list to a listed model plus its

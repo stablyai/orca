@@ -4,6 +4,7 @@ import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { CODEBUDDY_ACP_DIALECT } from '../acp/acp-dialects/codebuddy-dialect'
 import { directoryAccountBinding, type AcpAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverCodeBuddyInstructions } from '../acp/launch/acp-instructions'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import {
   resumeInvocationFromOptions,
@@ -80,10 +81,29 @@ export const CODEBUDDY_LAUNCH_SPEC: AcpLaunchSpec = {
       'full-access': 'fullAccess'
     }
   },
-  // Only a session lists models, and CodeBuddy cannot delete a listing session.
   modelDiscovery: {
-    kind: 'unavailable',
-    reason: 'CodeBuddy lists its models only inside a session it cannot delete'
+    kind: 'session',
+    listingNamesConfiguredModel: true,
+    listsOnDemand: true,
+    startsInChatFolder: true,
+    ephemeralSession: {
+      // Null hooks skip SessionStart commands but keep the sign-in and endpoint settings chats use.
+      args: ['--no-session-persistence', '--strict-mcp-config', '--settings', '{"hooks":null}'],
+      // A model CodeBuddy cached before a models.json edit would still be listed.
+      env: { CODEBUDDY_DISABLE_PRODUCT_CACHE: '1' },
+      supportsVersion: (version) => hasReachedAppVersion(version, '2.125.5')
+    }
+  },
+  modelConfigFiles: ({ env, homePath, directory }) => {
+    const account = env.CODEBUDDY_CONFIG_DIR ?? join(homePath, '.codebuddy')
+    const project = join(directory, '.codebuddy')
+    return [
+      join(account, 'models.json'),
+      join(account, 'settings.json'),
+      join(project, 'models.json'),
+      join(project, 'settings.json'),
+      join(project, 'settings.local.json')
+    ]
   },
   instructions: deliverCodeBuddyInstructions,
   instructionsInWorkspace: true,
