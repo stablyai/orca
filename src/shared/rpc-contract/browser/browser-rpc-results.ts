@@ -1,11 +1,11 @@
 import type {
   BrowserExtensionReloadResult,
   BrowserExtensionSummaryListResult
-} from '#shared/browser/extensions/browser-extension-types'
+} from '../../browser/extensions/browser-extension-types'
 import type {
   BrowserIdentityModeSetResult,
   BrowserIdentityModeStatus
-} from '#shared/browser/identity/browser-user-agent-mode'
+} from '../../browser/identity/browser-user-agent-mode'
 import type {
   BrowserBackResult,
   BrowserCaptureStartResult,

@@ -1,4 +1,4 @@
-import type { ComputerUsePermissionSetupResult } from '#shared/computer/computer-use-permissions-types'
+import type { ComputerUsePermissionSetupResult } from '../../computer/computer-use-permissions-types'
 import type {
   ComputerActionResult,
   ComputerLaunchAppResult,
@@ -6,7 +6,7 @@ import type {
   ComputerListWindowsResult,
   ComputerProviderCapabilities,
   ComputerSnapshotResult
-} from '#shared/computer/computer-use-runtime-types'
+} from '../../computer/computer-use-runtime-types'
 
 export type ComputerRpcResults = {
   'computer.capabilities': ComputerProviderCapabilities

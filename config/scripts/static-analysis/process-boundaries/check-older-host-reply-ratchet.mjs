@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
@@ -35,7 +34,10 @@ function createBaseReader(root, base) {
   const changed = new Map(changes.flatMap(({ file }) => (file ? [[file, undefined]] : [])))
   for (const { basePath, baseSource } of changes) {
     if (basePath) {
-      changed.set(basePath, baseSource ?? undefined)
+      if (baseSource === null) {
+        throw new Error(`Cannot read ${basePath} at ${base}, so its replies cannot be compared.`)
+      }
+      changed.set(basePath, baseSource)
     }
   }
   const read = (file) =>
@@ -104,14 +106,14 @@ export function findRepliesOlderHostsBreak(root, base) {
   if (changed.size === 0) {
     return []
   }
-  const maps = listTrackedFiles(root, ['src/shared/rpc-contract']).filter(isReplyMap)
-  const baseMaps = new Set([...maps, ...[...changed.keys()].filter(isReplyMap)])
-  const baseMethods = replyMapMethods([...baseMaps].map((file) => read(file) ?? ''))
-  const methods = [
-    ...replyMapMethods(maps.map((file) => readFileSync(path.join(root, file), 'utf8')))
-  ]
-    .filter((method) => baseMethods.has(method))
-    .sort()
+  const files = [...listTrackedFiles(root, ['src/shared/rpc-contract']), ...changed.keys()]
+  // Either side may lack a map: a moved one is listed under both names until it is staged.
+  const maps = [...new Set(files)].filter(isReplyMap)
+  const nowMethods = replyMapMethods(
+    maps.map((file) => ts.sys.readFile(path.posix.join(root, file)) ?? '')
+  )
+  const baseMethods = replyMapMethods(maps.map((file) => read(file) ?? ''))
+  const methods = [...nowMethods.intersection(baseMethods)].sort()
   if (methods.length === 0) {
     throw new Error(
       'No RPC reply is typed both here and at the base; the check would check nothing.'

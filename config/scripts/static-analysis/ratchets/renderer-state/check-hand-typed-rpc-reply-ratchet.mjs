@@ -55,6 +55,13 @@ function methodNames(node) {
   return [ts.isStringLiteralLike(literal) ? literal.text : undefined]
 }
 
+/** Whether a type is exactly the method name, or names, that the call passes. */
+function namesCalledMethod(type, method) {
+  const typed = new Set(methodNames(type))
+  const called = new Set(methodNames(method))
+  return !called.has(undefined) && typed.size === called.size && typed.isSubsetOf(called)
+}
+
 /**
  * `RpcResultByMethod['git.status']` on a `git.status` call: checked, unlike a hand-written type.
  * `Extract` and `Exclude` may pick the arm the params ask for.
@@ -63,16 +70,12 @@ function takesReplyFromMap(type, method) {
   if (ts.isTypeReferenceNode(type) && /^(?:Extract|Exclude)$/.test(type.typeName.text)) {
     return takesReplyFromMap(type.typeArguments[0], method)
   }
-  if (
-    !ts.isIndexedAccessTypeNode(type) ||
-    !ts.isTypeReferenceNode(type.objectType) ||
-    type.objectType.typeName.text !== 'RpcResultByMethod'
-  ) {
-    return false
-  }
-  const typed = new Set(methodNames(type.indexType))
-  const called = new Set(methodNames(method))
-  return !called.has(undefined) && typed.size === called.size && typed.isSubsetOf(called)
+  return (
+    ts.isIndexedAccessTypeNode(type) &&
+    ts.isTypeReferenceNode(type.objectType) &&
+    type.objectType.typeName.text === 'RpcResultByMethod' &&
+    namesCalledMethod(type.indexType, method)
+  )
 }
 
 /** Calls with a hand-written reply type; `<unknown>` claims nothing about the reply. */
@@ -90,6 +93,7 @@ export function countHandTypedReplies(text, file, domains) {
       if (
         method &&
         !takesReplyFromMap(node.typeArguments[0], method) &&
+        !namesCalledMethod(node.typeArguments[0], method) &&
         [...method.getText(source).matchAll(/['"`](\w+)\./g)].some(([, domain]) =>
           domains.has(domain)
         )
@@ -116,7 +120,7 @@ function collect(root) {
         ['callRuntimeRpc'],
         isProductTypeScriptPath
       ),
-      ...readTrackedSourcesMatching(root, [CLI_ROOT], ['.call<'], isProductTypeScriptPath)
+      ...readTrackedSourcesMatching(root, [CLI_ROOT], ['.call'], isProductTypeScriptPath)
     ]),
     (text, file) =>
       countHandTypedReplies(text, file, file.startsWith(`${CLI_ROOT}/`) ? CLI_DOMAINS : domains)

@@ -67,9 +67,10 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   },
   forward: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<unknown>('browser.forward', target)
+    const result = await client.call('browser.forward', target)
     printResult(result, json, (v) => {
-      const url = (v as { url?: string } | null | undefined)?.url
+      // Older hosts pass on their browser helper's answer unchecked, so it may have no url.
+      const url = v?.url
       return url ? `Navigated forward to ${url}` : 'Navigated forward'
     })
   },
