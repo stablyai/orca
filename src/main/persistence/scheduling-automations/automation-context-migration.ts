@@ -1,23 +1,31 @@
+import type { AutomationDefinitionOperations } from './automation-definition-operations'
+
 import type {
   Automation,
+  AutomationSchedulerOwner,
+  AutomationUpdateInput
+} from '../../../shared/automations/automation-definition'
+import type {
   AutomationPrecheckResult,
-  AutomationRun,
-  AutomationRunOutputSnapshot,
-  AutomationSchedulerOwner
-} from '../../../shared/automations-types'
-import type { PersistedState } from '../../../shared/persisted-state-types'
-import type { ProjectHostSetup } from '../../../shared/project-types'
-import type { Repo } from '../../../shared/repo-types'
-import { normalizeAutomationPrecheck } from '../../../shared/automation-precheck'
-import { hasExtraAgentArgs } from '../../../shared/automation-extra-agent-args'
-import { getAutomationLegacyRepoId } from '../../../shared/automation-run-identity'
-import { projectHostSetupProjectionFromRepos } from '../../../shared/project-host-setup-projection'
+  AutomationRunOutputSnapshot
+} from '../../../shared/automations/history/automation-run'
+import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import type { ProjectHostSetup } from '../../../shared/project/project-types'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
+import { hasExtraAgentArgs } from '../../../shared/agent-launch/startup/automation-extra-agent-args'
+import { getAutomationLegacyRepoId } from '../../../shared/automations/history/automation-run-identity'
+import { projectHostSetupProjectionFromRepos } from '../../../shared/project/host-setup/project-host-setup-projection'
 import {
+  type WorkspaceRunContext,
   buildTaskSourceContextFromRepo,
   buildWorkspaceRunContext
-} from '../../../shared/task-source-context'
-import { getRepoExecutionHostId, parseExecutionHostId } from '../../../shared/execution-host'
-import { parsePaneKey } from '../../../shared/stable-pane-id'
+} from '../../../shared/work-items/task-source-context'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../shared/execution-host/execution-host'
+import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 
 export function normalizeAutomationRunWorkspaceDisplayName(value: string | null): string | null {
   const trimmed = value?.trim()
@@ -97,14 +105,37 @@ export function normalizeAutomationSessionReuse(automation: Automation): Automat
     automation.workspaceMode,
     automation.setupDecision
   )
-  const { extraAgentArgs, ...rest } = automation
+  const { extraAgentArgs, setupTrustHash, ...rest } = automation
   return {
     ...rest,
     ...(hasExtraAgentArgs(extraAgentArgs) ? { extraAgentArgs } : {}),
     precheck: normalizeAutomationPrecheck(automation.precheck),
     setupDecision,
+    ...automationSetupTrustHash(setupDecision, setupTrustHash),
     reuseSession: automation.workspaceMode === 'existing' && automation.reuseSession === true
   }
+}
+
+/** The approved setup hash only means something beside a saved `run`. */
+function automationSetupTrustHash(
+  setupDecision: Automation['setupDecision'],
+  setupTrustHash: unknown
+): Pick<Automation, 'setupTrustHash'> {
+  return setupDecision === 'run' && typeof setupTrustHash === 'string' && setupTrustHash
+    ? { setupTrustHash }
+    : {}
+}
+
+/** A write naming the setup decision or hash replaces the approval; CLI `--setup run` sends none, so runs behave as before. */
+export function applyAutomationSetupTrust(
+  automation: Automation,
+  write: Pick<AutomationUpdateInput, 'setupDecision' | 'setupTrustHash'>,
+  current?: Pick<Automation, 'setupTrustHash'>
+): void {
+  const replaces = Object.hasOwn(write, 'setupDecision') || Object.hasOwn(write, 'setupTrustHash')
+  const setupTrustHash = replaces ? write.setupTrustHash : current?.setupTrustHash
+  delete automation.setupTrustHash
+  Object.assign(automation, automationSetupTrustHash(automation.setupDecision, setupTrustHash))
 }
 
 export function normalizeAutomationSetupDecisionForWorkspaceMode(
@@ -134,9 +165,7 @@ export function getAutomationContextsForRepo(
   const setup =
     projectHostSetups.find(
       (candidate) => candidate.repoId === repo.id && candidate.hostId === repoHostId
-    ) ??
-    projectHostSetups.find((candidate) => candidate.repoId === repo.id) ??
-    projectedSetup
+    ) ?? projectedSetup
   const runContext = setup
     ? buildWorkspaceRunContext({
         projectId: setup.projectId,
@@ -182,7 +211,8 @@ export function backfillLegacyAutomationContexts(
   state: Pick<PersistedState, 'automations' | 'automationRuns' | 'repos' | 'projectHostSetups'>
   changed: boolean
 } {
-  let changed = false
+  let automationsChanged = false
+  let runsChanged = false
   const contextsByAutomationId = new Map<string, Pick<Automation, 'runContext' | 'sourceContext'>>()
   // Ambiguous same-ID repos remain unresolved so dispatch can refuse safely.
   const reposById = new Map<string, Repo | undefined>()
@@ -198,11 +228,11 @@ export function backfillLegacyAutomationContexts(
     if (!Object.hasOwn(next, 'runContext')) {
       // Backfill legacy repo-only targets once so dispatch/precheck no longer infer ownership.
       next.runContext = contexts.runContext
-      changed = true
+      automationsChanged = true
     }
     if (!Object.hasOwn(next, 'sourceContext')) {
       next.sourceContext = contexts.sourceContext
-      changed = true
+      automationsChanged = true
     }
     contextsByAutomationId.set(next.id, {
       runContext: next.runContext ?? null,
@@ -210,36 +240,70 @@ export function backfillLegacyAutomationContexts(
     })
     return next
   })
-  const automationRuns = (state.automationRuns ?? []).map((run) => {
+  const existingRuns = state.automationRuns ?? []
+  const automationRuns = existingRuns.map((run) => {
+    const missingRunContext = !Object.hasOwn(run, 'runContext')
+    const missingSourceContext = !Object.hasOwn(run, 'sourceContext')
+    const missingPaneKey = !Object.hasOwn(run, 'terminalPaneKey')
+    const missingPtyId = !Object.hasOwn(run, 'terminalPtyId')
+    if (!missingRunContext && !missingSourceContext && !missingPaneKey && !missingPtyId) {
+      return run
+    }
+    runsChanged = true
     const automationContexts = contextsByAutomationId.get(run.automationId)
-    const next: AutomationRun = { ...run }
-    if (!Object.hasOwn(next, 'runContext')) {
-      next.runContext = automationContexts?.runContext ?? null
-      changed = true
+    return {
+      ...run,
+      ...(missingRunContext ? { runContext: automationContexts?.runContext ?? null } : {}),
+      ...(missingSourceContext ? { sourceContext: automationContexts?.sourceContext ?? null } : {}),
+      ...(missingPaneKey ? { terminalPaneKey: null } : {}),
+      ...(missingPtyId ? { terminalPtyId: null } : {})
     }
-    if (!Object.hasOwn(next, 'sourceContext')) {
-      next.sourceContext = automationContexts?.sourceContext ?? null
-      changed = true
-    }
-    if (!Object.hasOwn(next, 'terminalPaneKey')) {
-      next.terminalPaneKey = null
-      changed = true
-    }
-    if (!Object.hasOwn(next, 'terminalPtyId')) {
-      next.terminalPtyId = null
-      changed = true
-    }
-    return next
   })
-  if (!changed) {
+  if (!automationsChanged && !runsChanged) {
     return { state, changed: false }
   }
   return {
     state: {
       ...state,
-      automations,
-      automationRuns
+      ...(automationsChanged ? { automations } : {}),
+      ...(runsChanged ? { automationRuns } : {})
     },
     changed: true
   }
+}
+
+/**
+ * Writes the run target a legacy record resolved to, once: a record that already has one keeps it,
+ * so a stamp can never retarget an automation the user or a migration placed.
+ */
+export function stampLegacyAutomationRunContext(
+  operations: AutomationDefinitionOperations,
+  id: string,
+  runContext: WorkspaceRunContext
+): boolean {
+  const current = (operations.state.automations ?? []).find((entry) => entry.id === id)
+  if (!current || current.runContext) {
+    return false
+  }
+  // Replaced, not patched in place: the list projection caches on array identity.
+  operations.state.automations = operations.state.automations.map((entry) =>
+    entry.id === id ? { ...entry, runContext } : entry
+  )
+  operations.flush()
+  return true
+}
+
+export function automationContextAfterUpdate<T>(
+  saved: T | null | undefined,
+  update: T | null | undefined,
+  registry: T | null | undefined,
+  retargeted: boolean
+): T | null | undefined {
+  return update === null
+    ? null
+    : retargeted
+      ? (registry ?? update ?? null)
+      : saved === undefined
+        ? registry
+        : saved
 }

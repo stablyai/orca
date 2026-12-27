@@ -1,25 +1,28 @@
-// Restore reownership proposes IDs to main (same-workspace reownership is rename); move frames atomically rekey content (F42).
+// Restore reownership proposes IDs to main (same-workspace reownership is rename); move frames atomically rekey content.
 
-import type { Tab } from '../../../../../../shared/tab-types'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/resolve-owner'
-import { sendLayoutApply, type WindowLayoutCommand } from '@/runtime/layout-apply-send'
+import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import {
+  sendLayoutApply,
+  type WindowLayoutCommand
+} from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
   expectContentRekey,
   framesShowTabRekeys,
   type TabRekey
-} from '@/runtime/layout-owner-content-rekeys'
-import type { AppState } from '../../../types'
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
+} from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFile } from '../types/open-file'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
 } from '../types/restored-editor-owner'
-import { resolveRestoredEditorOwnerDestination } from '../actions/restored-editor-owner-destination'
+import { resolveRestoredEditorOwnerDestination } from '../hydration/restored-editor-owner-destination'
 import {
   buildRestoredEditorOwnerTransition,
   restoredEditorTargetGroupId
-} from '../actions/restored-editor-owner-transition'
+} from '../hydration/restored-editor-owner-transition'
 import { restorableEditorFile } from './editor-tab-layout-owner'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
 
@@ -95,8 +98,8 @@ function moveCommand(
 
 /** Send move and promise its result; return null when impossible/tabless/paired-owned for direct caller fallback. today handles twins main routes paired. */
 export function reparentRestoredEditorThroughLayoutOwner(
-  set: EditorSet,
-  get: EditorGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   args: RestoredEditorOwnerMigration,
   activatesTarget: boolean,
   today: () => void
@@ -104,11 +107,18 @@ export function reparentRestoredEditorThroughLayoutOwner(
   const state = get()
   const destination = resolveRestoredEditorOwnerDestination(state, args)
   const to = args.targetWorktreeId
-  if (!destination.ok || runtimeEnvironmentIdUnlessTwin(state, to)) {
+  if (!destination.ok) {
     return null
   }
   const { source, newFileId, previewIdMigrations } = destination
   const from = source.worktreeId
+  const toEnv = runtimeEnvironmentIdUnlessTwin(state, to)
+  if (toEnv) {
+    const fromEnv = runtimeEnvironmentIdUnlessTwin(state, from)
+    if (fromEnv !== toEnv || !isRemoteClientLayoutWorkspace(fromEnv, from)) {
+      return null
+    }
+  }
   const migrations = new Map([[source.id, newFileId], ...previewIdMigrations])
   const moves: TabMove[] = (state.unifiedTabsByWorktree[from] ?? []).flatMap((tab) => {
     const newEntityId = migrations.get(tab.entityId)

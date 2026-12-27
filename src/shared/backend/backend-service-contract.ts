@@ -1,0 +1,122 @@
+import { z } from 'zod'
+import { lazyZodSchema } from '../schema/lazy-zod-schema'
+export {
+  BACKEND_CAPABILITIES,
+  BACKEND_CONNECTION_CHANGED,
+  BACKEND_PORT_DELIVERY,
+  BACKEND_PORT_REQUEST,
+  BACKEND_PUBLIC_USAGE_METHOD,
+  BACKEND_STALL_REPORT,
+  BACKEND_UTILITY_PROCESS_NAME,
+  backendBootstrapRequirements,
+  type AutomationUsageClient,
+  type AutomationUsageInput,
+  type BackendBootstrap,
+  type BackendConnectionListener,
+  type BackendConnectionPurpose,
+  type BackendConnectionState,
+  type BackendDesktopOwner,
+  type BackendDocumentAdmission,
+  type BackendDocumentBinding,
+  type BackendDocumentRetirement,
+  type BackendDocumentRole,
+  type BackendPortDelivery,
+  type BackendStartupProgressMessage,
+  type BackendSupervisorRole,
+  type UsageCall,
+  type UsageProviderKey
+} from './backend-service-constants'
+
+/** Main reports the renderer page a port serves; the document never names itself. */
+export const BackendDocumentRoleSchema = lazyZodSchema(() => z.enum(['main', 'space', 'popout']))
+/** Main's private admission of one document port, bound to the backend incarnation it was minted for. */
+export const BackendDocumentAdmissionSchema = lazyZodSchema(() =>
+  z
+    .object({
+      type: z.literal('client'),
+      incarnation: z.string().min(1).max(128),
+      document: z
+        .object({
+          id: z.string().uuid(),
+          role: BackendDocumentRoleSchema,
+          webContentsId: z.number().int().positive(),
+          windowKey: z.string().min(1),
+          trust: z.enum(['full', 'companion'])
+        })
+        .strip()
+    })
+    .strip()
+)
+
+export const UsageProviderSchema = lazyZodSchema(() =>
+  z.enum(['claudeUsage', 'codexUsage', 'openCodeUsage', 'museUsage'])
+)
+export const UsageActionSchema = lazyZodSchema(() =>
+  z.enum([
+    'getScanState',
+    'setEnabled',
+    'refresh',
+    'getSnapshot',
+    'getSummary',
+    'getDaily',
+    'getBreakdown',
+    'getRecentSessions'
+  ])
+)
+/** A renderer-privileged usage call (`<provider>:<action>`); the usage service rejects anything else. */
+export const UsageCallParams = lazyZodSchema(() =>
+  z.object({
+    method: z.string().min(1).max(128),
+    params: z.unknown().optional()
+  })
+)
+
+export const BackendServiceSchema = lazyZodSchema(() => z.enum(['usage', 'runtime']))
+
+export const BackendBootstrapSchema = lazyZodSchema(() =>
+  z
+    .object({
+      protocol: z.literal(1),
+      requiredCapabilities: z.array(z.string().max(128)).max(32),
+      services: z.array(BackendServiceSchema).min(1).max(8),
+      build: z.string().max(256),
+      paths: z.object({
+        userData: z.string().min(1)
+      }),
+      appPath: z.string().min(1),
+      isPackaged: z.boolean(),
+      agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
+      // Shared by all runtime children of one desktop process.
+      desktopLaunchId: z.string().uuid().optional(),
+      preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),
+      // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
+      wslHostsGate: z
+        .object({
+          state: z.enum(['open', 'serve-only', 'closed']),
+          policy: z.enum(['allow', 'block', 'missing']).nullable(),
+          movedProjects: z.enum(['keep', 'bring-back']),
+          bridgeOffline: z.boolean().optional()
+        })
+        .optional(),
+      // Linux only: lets the backend stop once main is gone.
+      desktopOwner: z
+        .object({
+          pid: z.number().int().positive(),
+          startTicks: z.string().regex(/^\d{1,20}$/),
+          pidNamespace: z.string().min(1).max(64),
+          socketPath: z.string().min(1).max(256).optional()
+        })
+        .optional()
+    })
+    .strip()
+)
+
+export const BackendRequestSchema = lazyZodSchema(() =>
+  z
+    .object({
+      id: z.string().min(1).max(128),
+      method: z.string().min(1).max(128),
+      params: z.unknown().optional()
+    })
+    .strip()
+)

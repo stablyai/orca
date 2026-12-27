@@ -1,20 +1,28 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Label } from '@/components/ui/label'
-import type { ProjectExecutionRuntimeResolution } from '../../../../shared/project-execution-runtime'
-import type { ProjectUpdateArgs } from '../../../../shared/project-types'
-import type { WslDriveProjectPreview } from '../../../../shared/wsl-drive-project-types'
-import { SettingsRow } from '../settings/SettingsFormControls'
-import { wslDriveProjectBlockerMessage } from './wsl-drive-project-copy'
+import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
+import type { ProjectUpdateArgs } from '../../../../shared/project/project-types'
+import { SettingsRow } from '../settings/form-controls/SettingsFormControls'
+import { checkWslDriveProject, type WslDriveProjectCheck } from './wsl-drive-project-check'
+import { WslDriveLineEndingsChoice } from './WslDriveLineEndingsChoice'
+import { WslDriveProjectBlockers } from './WslDriveProjectBlockers'
+import { WslDriveWorktreeMoveCard } from './WslDriveWorktreeMoveCard'
+import { WslDriveConvertedWorktreeLinks } from './WslDriveConvertedWorktreeLinks'
+import {
+  reportWslWorktreeRepair,
+  reportWslWorktreeRepairThrew
+} from '../wsl-move/wsl-worktree-repair-feedback'
+import { isWslDriveLegacyGitRepo } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { appStoreActions } from '@/store/actions'
 
 type Step =
   | { kind: 'idle' }
   | { kind: 'checking' }
-  | { kind: 'review'; preview: WslDriveProjectPreview }
-  | { kind: 'converting'; preview: WslDriveProjectPreview }
+  | { kind: 'review' | 'checking-again' | 'converting'; found: WslDriveProjectCheck }
 
 /**
  * Git row of a WSL-runtime project on a Windows drive: WSL Git there is ~300x slower and misses
@@ -22,135 +30,199 @@ type Step =
  */
 export function WslDriveProjectGitRow({
   projectId,
+  repoIds,
   repoPath,
   resolution,
-  updateProject
+  runsWindowsGit,
+  acceptsNewWork,
+  updateProject,
+  onMoveResultCleared
 }: {
   projectId: string
+  /** The project's repos, for leaving the pre-rollout Git split. */
+  repoIds: readonly string[]
   repoPath: string
   resolution: ProjectExecutionRuntimeResolution
+  /** The saved preference runs Orca's Git on Windows, even while `resolution` needs its distro back. */
+  runsWindowsGit: boolean
+  /** False in serve-only, after a live block or with the setting off: no new conversion. */
+  acceptsNewWork: boolean
   updateProject: (
     projectId: string,
     updates: ProjectUpdateArgs['updates']
   ) => void | Promise<unknown>
+  onMoveResultCleared: () => void
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const [step, setStep] = useState<Step>({ kind: 'idle' })
   const [alignLineEndings, setAlignLineEndings] = useState(true)
+  // Pre-rollout project: Git on Windows except worktree commands, until a route is picked here.
+  const legacy = useAppStoreKey('settings', (settings) =>
+    repoIds.some((id) => isWslDriveLegacyGitRepo(settings, id))
+  )
+  const updateSettings = appStoreActions.updateSettings
+  // The pick is the project's, so every repo of it leaves the set.
+  const leaveLegacy = (): void => {
+    const ids = useAppStore.getState().settings?.wslDriveLegacyGitRepoIds ?? []
+    void updateSettings({ wslDriveLegacyGitRepoIds: ids.filter((id) => !repoIds.includes(id)) })
+  }
   if (!isWslDriveProject(resolution, repoPath)) {
-    return null
+    // Its distro is missing, but links on the Windows drive are still repairable without it.
+    return resolution.status === 'repair-required' &&
+      runsWindowsGit &&
+      isWindowsDrivePath(repoPath) ? (
+      <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
+    ) : null
   }
   if (resolution.runtime.git === 'windows-host') {
     return (
-      <SettingsRow
-        label={translate('wslDriveProject.label', 'Git')}
-        description={translate(
-          'wslDriveProject.converted',
-          'Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.',
-          { distro: resolution.runtime.distro }
-        )}
-        control={null}
-      />
+      <div className="space-y-2">
+        <SettingsRow
+          label={t('wslDriveProject.label', 'Git')}
+          description={t(
+            'wslDriveProject.converted',
+            'Orca runs Git on Windows for this project. Terminals and agents still run in {{distro}}.',
+            { distro: resolution.runtime.distro }
+          )}
+          control={null}
+        />
+        <WslDriveConvertedWorktreeLinks key={projectId} projectId={projectId} />
+      </div>
     )
   }
-  const check = async (): Promise<void> => {
-    setStep({ kind: 'checking' })
+  // The converted state above always shows, since its preference still applies; the offer does not.
+  if (!acceptsNewWork) {
+    return null
+  }
+  const check = async ({ startDistro } = { startDistro: false }): Promise<void> => {
+    const shown = 'found' in step ? step.found : null
+    setStep(shown ? { kind: 'checking-again', found: shown } : { kind: 'checking' })
     try {
-      setStep({ kind: 'review', preview: await window.api.wslDriveProject.preview(projectId) })
+      setStep({ kind: 'review', found: await checkWslDriveProject(projectId, startDistro) })
     } catch {
-      setStep({ kind: 'idle' })
-      toast.error(translate('wslDriveProject.checkFailed', 'Orca could not check this project.'))
+      setStep(shown ? { kind: 'review', found: shown } : { kind: 'idle' })
+      toast.error(t('wslDriveProject.checkFailed', 'Orca could not check this project.'))
     }
   }
-  const convert = async (preview: WslDriveProjectPreview): Promise<void> => {
-    setStep({ kind: 'converting', preview })
+  const convert = async (found: WslDriveProjectCheck): Promise<void> => {
+    setStep({ kind: 'converting', found })
     try {
       const result = await window.api.wslDriveProject.convert({ projectId, alignLineEndings })
       if (!result.ok) {
-        setStep({ kind: 'review', preview: { ...preview, blockers: result.blockers } })
+        // Checked again, as workspaces in the distro have a card of their own.
+        setStep({ kind: 'review', found: await checkWslDriveProject(projectId, false) })
         return
       }
       await updateProject(projectId, { localWindowsRuntimePreference: result.preference })
+      if (legacy) {
+        leaveLegacy()
+      }
       setStep({ kind: 'idle' })
     } catch {
-      setStep({ kind: 'review', preview })
-      toast.error(translate('wslDriveProject.convertFailed', 'Orca could not switch Git.'))
+      setStep({ kind: 'review', found })
+      toast.error(t('wslDriveProject.convertFailed', 'Orca could not switch Git.'))
     }
   }
-  const preview = step.kind === 'review' || step.kind === 'converting' ? step.preview : null
-  const offersLineEndings = preview?.repos.some(
-    (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
-  )
+  // Git for Windows rewrites the WSL-made links, then the project is checked again.
+  const repairWorktrees = async (repoId: string): Promise<void> => {
+    try {
+      const result = await window.api.wslDriveProject.repairWorktrees({ projectId, repoId })
+      if (reportWslWorktreeRepair(result, t)) {
+        await check()
+      }
+    } catch {
+      reportWslWorktreeRepairThrew(t)
+    }
+  }
+  const found = 'found' in step ? step.found : null
+  const preview = found?.preview ?? null
+  const offersLineEndings =
+    preview?.repos.some(
+      (repo) => repo.windowsAutocrlf === 'true' && repo.localAutocrlf === null
+    ) === true
   return (
     <div className="space-y-2">
       <SettingsRow
-        label={translate('wslDriveProject.label', 'Git')}
+        label={t('wslDriveProject.label', 'Git')}
         alignTop
-        description={translate(
-          'wslDriveProject.description',
-          'This project is on a Windows drive, where Git in WSL is slow and misses changes made in Windows. Use Git for Windows instead; terminals and agents stay in {{distro}}.',
-          { distro: resolution.runtime.distro }
-        )}
+        description={
+          legacy
+            ? t(
+                'wslDriveProject.legacyDescription',
+                'Orca runs Git for this project on Windows, except workspace commands, which run in {{distro}}. Pick one Git for all of it; terminals and agents stay in {{distro}}.',
+                { distro: resolution.runtime.distro }
+              )
+            : t(
+                'wslDriveProject.description',
+                'This project is on a Windows drive, where Git in WSL is slow and misses changes made in Windows. Use Git for Windows instead; terminals and agents stay in {{distro}}.',
+                { distro: resolution.runtime.distro }
+              )
+        }
         control={
           preview ? null : (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={step.kind === 'checking'}
-              onClick={() => void check()}
-            >
-              {translate('wslDriveProject.useWindowsGit', 'Use Git for Windows')}
-            </Button>
+            <div className="flex gap-2">
+              {legacy ? (
+                <Button type="button" variant="ghost" size="sm" onClick={leaveLegacy}>
+                  {t('wslDriveProject.useWslGit', 'Use WSL Git')}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={step.kind === 'checking'}
+                onClick={() => void check()}
+              >
+                {t('wslDriveProject.useWindowsGit', 'Use Git for Windows')}
+              </Button>
+            </div>
           )
         }
       />
-      {preview && preview.blockers.length > 0 ? (
-        <div role="alert" className="space-y-1 text-xs text-muted-foreground">
-          {preview.blockers.map((blocker) => (
-            <p key={`${blocker.kind}:${'repoId' in blocker ? blocker.repoId : ''}`}>
-              {wslDriveProjectBlockerMessage(blocker)}
-            </p>
-          ))}
-        </div>
+      {found && found.otherBlockers.length > 0 ? (
+        <WslDriveProjectBlockers blockers={found.otherBlockers} onRepair={repairWorktrees} />
+      ) : null}
+      {found?.worktreeMoves ? (
+        <WslDriveWorktreeMoveCard
+          projectId={projectId}
+          plan={found.worktreeMoves}
+          isChecking={step.kind !== 'review'}
+          hasOtherBlockers={found.otherBlockers.length > 0}
+          offersLineEndings={offersLineEndings}
+          onCheck={check}
+          onResultCleared={onMoveResultCleared}
+        />
       ) : null}
       {preview && preview.blockers.length === 0 ? (
         <div className="space-y-2">
           <p className="text-xs text-muted-foreground">
-            {translate(
+            {t(
               'wslDriveProject.review',
               'Nothing in Orca changes for this project: its tabs, terminals, chats and workspaces stay as they are. Running terminals keep going.'
             )}
           </p>
           {offersLineEndings ? (
-            <div className="flex items-start gap-2">
-              <Checkbox
-                id={`wsl-drive-line-endings-${projectId}`}
-                checked={alignLineEndings}
-                onCheckedChange={(checked) => setAlignLineEndings(checked === true)}
-              />
-              <Label htmlFor={`wsl-drive-line-endings-${projectId}`}>
-                {translate(
-                  'wslDriveProject.lineEndings',
-                  'Also set core.autocrlf in this repo, so git in WSL terminals stops showing every file as changed.'
-                )}
-              </Label>
-            </div>
+            <WslDriveLineEndingsChoice
+              id={`wsl-drive-line-endings-${projectId}`}
+              checked={alignLineEndings}
+              onChange={setAlignLineEndings}
+            />
           ) : null}
         </div>
       ) : null}
-      {preview ? (
+      {found ? (
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" size="sm" onClick={() => setStep({ kind: 'idle' })}>
-            {translate('wslDriveProject.cancel', 'Cancel')}
+            {t('wslDriveProject.cancel', 'Cancel')}
           </Button>
-          {preview.blockers.length === 0 ? (
+          {found.preview.blockers.length === 0 ? (
             <Button
               type="button"
               size="sm"
-              disabled={step.kind === 'converting'}
-              onClick={() => void convert(preview)}
+              disabled={step.kind !== 'review'}
+              onClick={() => void convert(found)}
             >
-              {translate('wslDriveProject.confirm', 'Use Git for Windows')}
+              {t('wslDriveProject.confirm', 'Use Git for Windows')}
             </Button>
           ) : null}
         </div>
@@ -168,6 +240,10 @@ export function isWslDriveProject(
   return (
     resolution.status === 'resolved' &&
     resolution.runtime.kind === 'wsl' &&
-    /^[A-Za-z]:[\\/]/.test(repoPath)
+    isWindowsDrivePath(repoPath)
   )
+}
+
+function isWindowsDrivePath(path: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(path)
 }

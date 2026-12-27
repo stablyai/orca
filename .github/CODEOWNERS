@@ -6,3 +6,6 @@
 /cloud/ @Jinwoo-H
 /.github/workflows/cloud-*.yml @Jinwoo-H
 /.github/actions/cloud-sql-rollout-lease/ @Jinwoo-H
+
+/docs/site/public/docs/oauth/ @Jinwoo-H
+/docs/site/scripts/check-oauth-client.mjs @Jinwoo-H

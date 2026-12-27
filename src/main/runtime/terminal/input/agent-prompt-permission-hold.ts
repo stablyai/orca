@@ -1,3 +1,5 @@
+import type { AgentPromptActivity } from './agent-prompt-submission-verification'
+
 /** Opt-in permission holds re-read the writer's predicate until clear, exit or abort; the writer owns binding validity. */
 
 /** A title- or screen-only answer moves no hook row, so the predicate is also re-read on a timer. */
@@ -14,10 +16,28 @@ export class AgentPromptPermissionReturnedError extends Error {
 export type AgentPromptPermissionHold = {
   /** The writer's predicate; throws when the write must not happen at all (binding changed). */
   isBlocked: () => boolean
+  /** Brings screen evidence current before a timed re-read; undefined when nothing needs reading. */
+  refresh?: () => Promise<void> | undefined
   /** Hook-store changes for the pane; absent when the pane has no key. */
   subscribeStatus?: (wake: () => void) => () => void
   subscribeExit: (exited: () => void) => () => void
   signal?: AbortSignal
+}
+
+export function isAgentPromptPermissionBlocked(
+  baseline: AgentPromptActivity,
+  current: AgentPromptActivity
+): boolean {
+  return current.status === 'permission' || current.permissionSequence > baseline.permissionSequence
+}
+
+export function assertAgentPromptPermissionSafe(
+  baseline: AgentPromptActivity,
+  current: AgentPromptActivity
+): void {
+  if (isAgentPromptPermissionBlocked(baseline, current)) {
+    throw new Error('agent_prompt_blocked')
+  }
 }
 
 /** No timeout: lost SSH contact does not prove exit or end the hold. */
@@ -71,9 +91,17 @@ export function waitWhileAgentPromptBlocked(hold: AgentPromptPermissionHold): Pr
       signal.addEventListener('abort', onAbort)
       own(() => signal.removeEventListener('abort', onAbort))
     }
-    check()
+    const recheck = (): void => {
+      const refreshed = hold.refresh?.()
+      if (refreshed) {
+        void refreshed.then(check, check)
+      } else {
+        check()
+      }
+    }
+    recheck()
     if (!done) {
-      const timer = setInterval(check, AGENT_PROMPT_PERMISSION_RECHECK_MS)
+      const timer = setInterval(recheck, AGENT_PROMPT_PERMISSION_RECHECK_MS)
       own(() => clearInterval(timer))
     }
   })

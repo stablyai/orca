@@ -1,14 +1,15 @@
 import { useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ImageOff } from 'lucide-react'
 import type { PluginHostImages } from '../../../../../shared/plugins/images/plugin-image-url'
-import { translate } from '@/i18n/i18n'
+import { useTranslate } from '@/i18n/use-translate'
 import { PluginCardArt, type PluginArtPalette } from '../list/PluginCardArt'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { pluginArtShortcut, pluginArtTypes } from '../list/PluginRowArt'
+import { PluginImage } from '../presentation/PluginImage'
 import { Button } from '../../ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../ui/dialog'
 
-/** The page's 16:10 picture: the author's cover, else the card's drawn art. Space is reserved. */
+/** The page's 16:10 picture: the author's cover, else (also when it fails to load) the card's drawn art. Space is reserved. */
 export function PluginPageHero({
   entry,
   images,
@@ -18,30 +19,23 @@ export function PluginPageHero({
   images: PluginHostImages | undefined
   palettes: readonly PluginArtPalette[]
 }): React.JSX.Element {
-  const cover = images?.cover
   return (
-    // Why capped: the decision below the header must stay in view at 1280×800 and 900×700; a
-    // taller column crops the 16:10 picture from its centre instead of growing.
-    <div className="relative aspect-[16/10] max-h-64 w-full overflow-hidden rounded-xl border border-border/70 bg-muted/40">
-      {cover ? (
-        <img
-          src={cover.url}
-          alt={cover.alt}
-          width={cover.width}
-          height={cover.height}
-          decoding="async"
-          className="absolute inset-0 size-full object-cover"
-        />
-      ) : (
-        <PluginCardArt
-          types={pluginArtTypes(entry)}
-          shortcut={pluginArtShortcut(entry)}
-          fileType={entry.listing?.release?.fileTypes?.[0] ?? null}
-          palettes={palettes}
-          tintKey={entry.pluginKey}
-          fill
-        />
-      )}
+    <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-border/70 bg-muted/40">
+      <PluginImage
+        image={images?.cover}
+        alt={images?.cover?.alt}
+        className="absolute inset-0 size-full"
+        fallback={
+          <PluginCardArt
+            types={pluginArtTypes(entry)}
+            shortcut={pluginArtShortcut(entry)}
+            fileType={entry.listing?.release?.fileTypes?.[0] ?? null}
+            palettes={palettes}
+            tintKey={entry.pluginKey}
+            fill
+          />
+        }
+      />
     </div>
   )
 }
@@ -53,6 +47,7 @@ export function PluginScreenshots({
 }: {
   images: PluginHostImages | undefined
 }): React.JSX.Element | null {
+  const t = useTranslate()
   const [open, setOpen] = useState<number | null>(null)
   const thumbs = useRef<(HTMLButtonElement | null)[]>([])
   const returnTo = useRef<number | null>(null)
@@ -61,6 +56,11 @@ export function PluginScreenshots({
   if (shots.length === 0) {
     return null
   }
+  const missingShot = (
+    <span className="flex aspect-[16/10] items-center justify-center text-muted-foreground">
+      <ImageOff className="size-5" aria-hidden="true" />
+    </span>
+  )
   const shown = open === null ? null : shots[open]
   const step = (delta: number): void =>
     setOpen((current) =>
@@ -69,7 +69,7 @@ export function PluginScreenshots({
   return (
     <section className="mt-6">
       <h3 className="mb-2 flex items-baseline gap-2 px-0.5 text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
-        {translate('auto.components.settings.PluginPageHero.screenshots', 'Screenshots')}
+        {t('auto.components.settings.PluginPageHero.screenshots', 'Screenshots')}
         <span className="font-normal tracking-normal normal-case">{shots.length}</span>
       </h3>
       <ul className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 scrollbar-sleek">
@@ -80,8 +80,8 @@ export function PluginScreenshots({
                 thumbs.current[index] = node
               }}
               type="button"
-              className="block w-full overflow-hidden rounded-lg border border-border/70 bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={translate(
+              className="relative block w-full overflow-hidden rounded-lg border border-border/70 bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={t(
                 'auto.components.settings.PluginPageHero.openScreenshot',
                 'Open screenshot: {{value0}}',
                 { value0: shot.alt }
@@ -91,14 +91,11 @@ export function PluginScreenshots({
                 setOpen(index)
               }}
             >
-              <img
-                src={shot.url}
-                alt=""
-                width={shot.width}
-                height={shot.height}
-                loading="lazy"
-                decoding="async"
-                className="block aspect-[16/10] w-full object-cover"
+              <PluginImage
+                image={shot}
+                lazy
+                className="block aspect-[16/10] w-full"
+                fallback={missingShot}
               />
             </button>
           </li>
@@ -127,11 +124,14 @@ export function PluginScreenshots({
           {shown ? (
             <>
               {/* Why the top margin: the close button sits above the image, never over it. */}
-              <img
-                src={shown.url}
-                alt={shown.alt}
-                className="mt-6 block max-h-[calc(100vh-14rem)] w-full rounded-lg object-contain"
-              />
+              <div className="relative mt-6 overflow-hidden rounded-lg">
+                <PluginImage
+                  image={shown}
+                  alt={shown.alt}
+                  className="block max-h-[calc(100vh-14rem)] w-full object-contain"
+                  fallback={missingShot}
+                />
+              </div>
               <div className="flex items-center gap-2">
                 <DialogDescription className="min-w-0 flex-1">
                   {shown.caption ?? shown.alt}
@@ -139,7 +139,7 @@ export function PluginScreenshots({
                 {shots.length > 1 ? (
                   <>
                     <span className="text-xs text-muted-foreground tabular-nums">
-                      {translate(
+                      {t(
                         'auto.components.settings.PluginPageHero.position',
                         '{{value0}} of {{value1}}',
                         { value0: (open ?? 0) + 1, value1: shots.length }
@@ -148,7 +148,7 @@ export function PluginScreenshots({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={translate(
+                      aria-label={t(
                         'auto.components.settings.PluginPageHero.previous',
                         'Previous screenshot'
                       )}
@@ -159,7 +159,7 @@ export function PluginScreenshots({
                     <Button
                       variant="ghost"
                       size="icon-sm"
-                      aria-label={translate(
+                      aria-label={t(
                         'auto.components.settings.PluginPageHero.next',
                         'Next screenshot'
                       )}

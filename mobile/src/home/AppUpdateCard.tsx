@@ -1,9 +1,9 @@
 import { ArrowUpFromLine, X } from 'lucide-react-native'
 import { Pressable, Text, View } from 'react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, radii, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { radii, spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useMobileColors } from '../theme/use-mobile-color-scheme'
 
 export function AppUpdateCard(props: {
   version: string
@@ -11,7 +11,8 @@ export function AppUpdateCard(props: {
   onDismiss: () => void
 }) {
   const t = useMobileTranslation()
-  useMobileColorScheme()
+  const colors = useMobileColors()
+  const styles = useThemedStyles(stylesSheet)
   const title = t('home.appUpdateCard.title', 'Orca {{version}} is available', {
     version: props.version
   })
@@ -27,16 +28,12 @@ export function AppUpdateCard(props: {
         style={({ pressed }) => [styles.cardMain, pressed && styles.cardPressed]}
         onPress={props.onPress}
       >
-        <View style={styles.icon}>
-          <ArrowUpFromLine size={20} strokeWidth={1.75} color={colors.textPrimary} />
-        </View>
-        <View style={styles.main}>
-          <Text style={styles.title} numberOfLines={1}>
-            {title}
-          </Text>
-          <Text style={styles.subtitle} numberOfLines={1}>
-            {t('home.appUpdateCard.updateHint', 'Tap to update')}
-          </Text>
+        <ArrowUpFromLine size={20} color={colors.accentBlue} />
+        <Text style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+        <View style={styles.updateButton}>
+          <Text style={styles.updateLabel}>{t('home.appUpdateCard.update', 'Update')}</Text>
         </View>
       </Pressable>
       <Pressable
@@ -50,20 +47,19 @@ export function AppUpdateCard(props: {
         style={({ pressed }) => [styles.dismissButton, pressed && styles.dismissPressed]}
         onPress={props.onDismiss}
       >
-        <X size={16} color={colors.textSecondary} />
+        <X size={17} color={colors.textMuted} />
       </Pressable>
     </View>
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: radii.card,
-    backgroundColor: colors.bgPanel,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+    marginTop: spacing.lg,
+    borderRadius: radii.surface,
+    backgroundColor: colors.sheetGroup,
     overflow: 'hidden'
   },
   cardMain: {
@@ -71,29 +67,27 @@ const styles = themedStyleSheet(() => ({
     minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingLeft: spacing.md,
-    paddingVertical: 12
+    gap: spacing.md,
+    paddingLeft: spacing.lg,
+    paddingVertical: spacing.md
   },
-  cardPressed: { backgroundColor: colors.bgRaised },
-  icon: {
-    width: 46,
-    height: 46,
-    borderRadius: 13,
-    alignItems: 'center',
+  cardPressed: { backgroundColor: colors.translucentFill },
+  title: { flex: 1, minWidth: 0, color: colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  updateButton: {
+    minHeight: 32,
     justifyContent: 'center',
-    backgroundColor: colors.bgRaised,
-    marginRight: 14
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.control,
+    backgroundColor: colors.translucentFill
   },
-  main: { flex: 1, minWidth: 0, marginRight: spacing.sm },
-  title: { color: colors.textPrimary, fontSize: 15, fontWeight: '600', lineHeight: 20 },
-  subtitle: { color: colors.textSecondary, fontSize: 12, lineHeight: 16 },
+  updateLabel: { color: colors.accentBlue, fontSize: 15, fontWeight: '600' },
   dismissButton: {
     width: 40,
     height: 40,
     marginHorizontal: spacing.xs,
-    borderRadius: radii.row,
+    borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
   },
-  dismissPressed: { backgroundColor: colors.bgRaised }
+  dismissPressed: { backgroundColor: colors.translucentFill }
 }))

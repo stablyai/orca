@@ -1,28 +1,53 @@
 import { assertRuntimeFileMutationExpectation } from './file-mutation-expectation'
+import { formatEditorText } from '../../editor/format-editor-text'
 import {
   requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
   resolveFileExplorerPath,
-  resolveFileExplorerPaths
+  resolveFileExplorerPaths,
+  runtimeFileRouteForTarget
 } from './file-target'
 import type { RuntimeFileCommandHost } from './file-command-host'
 import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 import { constants, copyFile, mkdir, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import type { FileBytesWritePrecondition } from '../../../shared/file-bytes-write'
-import { replaceLocalFileBytesIfUnchanged } from '../../ipc/filesystem/local-disk-bytes-replace'
+import type { FileBytesWritePrecondition } from '../../../shared/file-write/file-bytes-write'
+import { replaceLocalFileBytesIfUnchanged } from '../../filesystem/local-file-io/local-disk-bytes-replace'
+import { assertWindowsUsableNewPath } from '../../filesystem/windows-entry-name'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write-disk-precondition'
+} from '../../../shared/file-write/file-write-disk-precondition'
 
 type RuntimeFileMutationHost = Pick<
   RuntimeFileCommandHost,
-  'requireStore' | 'resolveRuntimeFileTarget'
+  'requireStore' | 'resolveRuntimeFileTarget' | 'beforeEditorSave'
 >
 
 export class RuntimeFileMutations {
   constructor(private readonly host: RuntimeFileMutationHost) {}
+
+  async formatFileExplorerText(
+    worktreeSelector: string,
+    relativePath: string,
+    text: string,
+    expectedSshConnectionGeneration?: number,
+    expectedSshTargetId?: string,
+    expectedExecutionHostId?: string
+  ) {
+    const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
+    assertRuntimeFileMutationExpectation(
+      target.executionHostId,
+      expectedExecutionHostId,
+      expectedSshTargetId,
+      expectedSshConnectionGeneration
+    )
+    return formatEditorText(this.host.requireStore(), target, text, () => {
+      if (runtimeFileRouteForTarget(target).kind !== 'local') {
+        throw new Error('Format on Save does not support SSH-hosted files yet.')
+      }
+    })
+  }
 
   async writeFileExplorerFile(
     worktreeSelector: string,
@@ -31,7 +56,9 @@ export class RuntimeFileMutations {
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
     expectedExecutionHostId?: string,
-    diskPrecondition?: FileWriteDiskPrecondition
+    diskPrecondition?: FileWriteDiskPrecondition,
+    /** A teammate's save: never the owner's memory change, which only the owner makes. */
+    teammate = false
   ): Promise<FileWriteResult> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     assertRuntimeFileMutationExpectation(
@@ -40,11 +67,21 @@ export class RuntimeFileMutations {
       expectedSshTargetId,
       expectedSshConnectionGeneration
     )
-    return requireRuntimeFileProvider(target, this.host).writeFileWithDiskPrecondition(
+    const provider = requireRuntimeFileProvider(target, this.host)
+    let saved: ((saved: string) => void) | null | undefined
+    // Only an authorized path is looked at, as the desktop save does.
+    const result = await provider.writeFileWithDiskPrecondition(
       target.path,
       content,
-      diskPrecondition
+      diskPrecondition,
+      async (path) => {
+        saved = teammate ? null : await this.host.beforeEditorSave?.(path)
+      }
     )
+    if (result.ok) {
+      saved?.(content)
+    }
+    return result
   }
 
   async writeFileExplorerFileBase64(
@@ -73,7 +110,8 @@ export class RuntimeFileMutations {
     append: boolean,
     expectedSshConnectionGeneration?: number,
     expectedSshTargetId?: string,
-    expectedExecutionHostId?: string
+    expectedExecutionHostId?: string,
+    createMode?: number
   ): Promise<{ ok: true }> {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     assertRuntimeFileMutationExpectation(
@@ -82,11 +120,8 @@ export class RuntimeFileMutations {
       expectedSshTargetId,
       expectedSshConnectionGeneration
     )
-    await requireRuntimeFileProvider(target, this.host).writeFileBase64Chunk(
-      target.path,
-      contentBase64,
-      append
-    )
+    const provider = requireRuntimeFileProvider(target, this.host)
+    await provider.writeFileBase64Chunk(target.path, contentBase64, append, createMode)
     return { ok: true }
   }
 
@@ -167,6 +202,7 @@ export class RuntimeFileMutations {
     const store = this.host.requireStore()
     const tempPath = await resolveRuntimeAuthorizedPath(tempTarget.path, store)
     const finalPath = await resolveRuntimeAuthorizedPath(finalTarget.path, store)
+    await assertWindowsUsableNewPath(finalPath)
     await mkdir(dirname(finalPath), { recursive: true })
     await copyFile(tempPath, finalPath, constants.COPYFILE_EXCL)
     await rm(tempPath, { force: true })

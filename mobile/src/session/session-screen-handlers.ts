@@ -1,18 +1,22 @@
-import { useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import { useWorkspaceExecutionHost } from '../navigation/workspace-execution-host'
+import { WorkspacePeerContext } from '../navigation/workspace-peer-route'
 
 export type SessionScreenHandlers = {
-  onFileOpenStart: () => void
-  onOpenedFileDiff: (relativePath: string) => void
   onResumedTerminal: (handle: string) => void
 }
 
-// The session keeps its own tab pick over host snapshots, so a screen pushed over it must hand opened diffs and resumed terminals to it like the dock does.
+// The session keeps its own tab pick over host snapshots, so a screen pushed over it must hand resumed terminals to it.
 // A stack per key: the same worktree's session can be pushed twice; the top one owns them.
 const handlersBySession = new Map<string, SessionScreenHandlers[]>()
 
-function sessionKey(hostId: string, executionHost: string | undefined, worktreeId: string): string {
-  return JSON.stringify([hostId, executionHost ?? null, worktreeId])
+function sessionKey(
+  hostId: string,
+  executionHost: string | undefined,
+  worktreeId: string,
+  peer: string | undefined
+): string {
+  return JSON.stringify([hostId, executionHost ?? null, worktreeId, peer ?? null])
 }
 
 export function useProvideSessionScreenHandlers(
@@ -21,17 +25,16 @@ export function useProvideSessionScreenHandlers(
   current: SessionScreenHandlers
 ): void {
   const executionHost = useWorkspaceExecutionHost()
-  const { onFileOpenStart, onOpenedFileDiff, onResumedTerminal } = current
+  const peer = useContext(WorkspacePeerContext)?.expectedPeerFingerprint
+  const { onResumedTerminal } = current
   const latestRef = useRef(current)
   useEffect(() => {
-    latestRef.current = { onFileOpenStart, onOpenedFileDiff, onResumedTerminal }
-  }, [onFileOpenStart, onOpenedFileDiff, onResumedTerminal])
+    latestRef.current = { onResumedTerminal }
+  }, [onResumedTerminal])
   // Register once per mount so a lower session's new callbacks cannot jump it above the visible one.
   useEffect(() => {
-    const key = sessionKey(hostId, executionHost, worktreeId)
+    const key = sessionKey(hostId, executionHost, worktreeId, peer)
     const handlers: SessionScreenHandlers = {
-      onFileOpenStart: () => latestRef.current.onFileOpenStart(),
-      onOpenedFileDiff: (relativePath) => latestRef.current.onOpenedFileDiff(relativePath),
       onResumedTerminal: (handle) => latestRef.current.onResumedTerminal(handle)
     }
     handlersBySession.set(key, [...(handlersBySession.get(key) ?? []), handlers])
@@ -43,7 +46,7 @@ export function useProvideSessionScreenHandlers(
         handlersBySession.delete(key)
       }
     }
-  }, [executionHost, hostId, worktreeId])
+  }, [executionHost, hostId, worktreeId, peer])
 }
 
 export function useSessionScreenHandlers(
@@ -51,7 +54,8 @@ export function useSessionScreenHandlers(
   worktreeId: string | undefined
 ): SessionScreenHandlers | undefined {
   const executionHost = useWorkspaceExecutionHost()
+  const peer = useContext(WorkspacePeerContext)?.expectedPeerFingerprint
   return hostId && worktreeId
-    ? handlersBySession.get(sessionKey(hostId, executionHost, worktreeId))?.at(-1)
+    ? handlersBySession.get(sessionKey(hostId, executionHost, worktreeId, peer))?.at(-1)
     : undefined
 }

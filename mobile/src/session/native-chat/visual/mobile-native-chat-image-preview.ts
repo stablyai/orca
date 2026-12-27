@@ -1,10 +1,14 @@
-import { buildImageDataUri } from '../../../../../src/shared/image-data-uri'
-import { isAgentSessionAttachmentStorePath } from '../../../../../src/shared/agent-session-attachments'
-import { PrioritySemaphore } from '../../../../../src/shared/priority-semaphore'
-import { filePreviewImageSchema } from '../../../files/file-preview-reply-schema'
-import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc-operation'
-import { rpcResultVariant } from '../../../transport/rpc-operation-result-reader'
-import type { RpcClient } from '../../../transport/rpc-client'
+import { buildImageDataUri } from '../../../../../src/shared/file-preview/image-data-uri'
+import { isAgentSessionAttachmentStorePath } from '../../../../../src/shared/agent-session/agent-session-attachments'
+import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
+import { filePreviewImageSchema } from '../../../files/preview/file-preview-reply-schema'
+import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
+import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { readAttachmentBase64InRanges } from '../../../../../src/shared/agent-session/agent-session-attachment-paged-read'
+import { IMAGE_FILE_MIME_TYPES } from '../../../../../src/shared/file-preview/image-mime-types'
+import { filePreviewExtension } from '../../../../../src/shared/file-preview/file-preview-kind'
+import { createMobileChatAttachmentReader } from '../../../files/attachments/mobile-chat-attachment-read'
 
 // Accept device-loadable URI schemes only; a bare host/SSH path must remain a text placeholder.
 const RENDERABLE_IMAGE_URI = /^(file:|data:|https?:|content:|blob:)/i
@@ -39,31 +43,184 @@ export type MobileNativeChatImageSource = {
   worktreeId: string
 }
 
+// A phone holds the whole image as a data URI string, so it pages fewer bytes than a desktop does.
+const PAGED_STORED_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+
 // Each reply can be megabytes; a burst over a slow link overflows the host's outbound queue, which drops the socket.
 const hostImageReads = new PrioritySemaphore(2)
 
-// Null on any failure, including older hosts that refuse these methods to phones: the row keeps its placeholder.
-export async function readHostChatImage(
-  { client, worktreeId }: MobileNativeChatImageSource,
-  path: string,
-  signal: AbortSignal
-): Promise<string | null> {
-  const release = await hostImageReads.acquire(0, signal).catch(() => null)
-  if (!release || signal.aborted) {
-    release?.()
-    return null
-  }
+// One host read at a time per slot; throws when aborted so a caller never runs without one.
+async function withImageReadSlot<T>(signal: AbortSignal, read: () => Promise<T>): Promise<T> {
+  const release = await hostImageReads.acquire(0, signal)
   try {
-    const options = { timeoutMs: 15_000, budgetSpansConnect: true }
-    const image = isAgentSessionAttachmentStorePath(path)
-      ? storedImageRead.interpret(await storedImageRead.request(client, { path }, options))
-      : hostImageRead.interpret(
-          await hostImageRead.request(client, { worktree: `id:${worktreeId}`, path }, options)
-        )
-    return image?.isImage && image.content ? buildImageDataUri(image.mimeType, image.content) : null
-  } catch {
-    return null
+    signal.throwIfAborted()
+    return await read()
   } finally {
     release()
   }
+}
+
+const TOO_LARGE = Symbol('too large for one reply')
+const MAX_CACHED_CHAT_IMAGES = 40
+const MAX_CACHED_CHAT_IMAGE_CHARS = 24 * 1024 * 1024
+
+type InFlightImageRead = {
+  promise: Promise<string | null>
+  controller: AbortController
+  waiters: number
+}
+
+type ClientImageCache = {
+  entries: Map<string, string>
+  chars: number
+  inFlight: Map<string, InFlightImageRead>
+}
+
+// Per-client bounded LRU (for immutable attachment-store paths) + ref-counted in-flight dedup
+// avoids re-downloading multi-MB stored images across FlatList recycling without serving stale mutable files.
+const chatImageCacheByClient = new WeakMap<RpcClient, ClientImageCache>()
+
+function cacheForClient(client: RpcClient): ClientImageCache {
+  let cache = chatImageCacheByClient.get(client)
+  if (!cache) {
+    cache = { entries: new Map(), chars: 0, inFlight: new Map() }
+    chatImageCacheByClient.set(client, cache)
+  }
+  return cache
+}
+
+function readCachedChatImage(cache: ClientImageCache, key: string): string | undefined {
+  const cached = cache.entries.get(key)
+  if (cached === undefined) {
+    return undefined
+  }
+  cache.entries.delete(key)
+  cache.entries.set(key, cached)
+  return cached
+}
+
+function writeCachedChatImage(cache: ClientImageCache, key: string, uri: string): void {
+  if (uri.length > MAX_CACHED_CHAT_IMAGE_CHARS / 2) {
+    return
+  }
+  const existing = cache.entries.get(key)
+  if (existing !== undefined) {
+    cache.chars -= existing.length
+    cache.entries.delete(key)
+  }
+  cache.entries.set(key, uri)
+  cache.chars += uri.length
+  while (cache.entries.size > MAX_CACHED_CHAT_IMAGES || cache.chars > MAX_CACHED_CHAT_IMAGE_CHARS) {
+    const oldestKey = cache.entries.keys().next().value
+    if (oldestKey === undefined) {
+      break
+    }
+    const oldestValue = cache.entries.get(oldestKey)
+    cache.entries.delete(oldestKey)
+    if (oldestValue !== undefined) {
+      cache.chars -= oldestValue.length
+    }
+  }
+}
+
+// Null on any failure, including older hosts that refuse these methods to phones: the row keeps its placeholder.
+export async function readHostChatImage(
+  source: MobileNativeChatImageSource,
+  path: string,
+  signal: AbortSignal
+): Promise<string | null> {
+  if (signal.aborted) {
+    return null
+  }
+  const immutable = isAgentSessionAttachmentStorePath(path)
+  const cache = cacheForClient(source.client)
+  const cacheKey = `${source.worktreeId}\0${path}`
+  if (immutable) {
+    const cached = readCachedChatImage(cache, cacheKey)
+    if (cached !== undefined) {
+      return cached
+    }
+  }
+  let entry = cache.inFlight.get(cacheKey)
+  if (!entry || entry.controller.signal.aborted) {
+    const controller = new AbortController()
+    const sharedSignal = controller.signal
+    const promise = (async (): Promise<string | null> => {
+      const { client, worktreeId } = source
+      try {
+        const options = { timeoutMs: 15_000, budgetSpansConnect: true }
+        const image = await withImageReadSlot(sharedSignal, async () => {
+          if (!immutable) {
+            return hostImageRead.interpret(
+              await hostImageRead.request(client, { worktree: `id:${worktreeId}`, path }, options)
+            )
+          }
+          const reply = await storedImageRead.request(client, { path }, options)
+          return !reply.ok && reply.error.message === 'file_too_large'
+            ? TOO_LARGE
+            : storedImageRead.interpret(reply)
+        })
+        const uri =
+          image === TOO_LARGE
+            ? await readStoredImageInRanges(client, path, sharedSignal)
+            : image?.isImage && image.content
+              ? buildImageDataUri(image.mimeType, image.content)
+              : null
+        if (immutable && uri !== null) {
+          writeCachedChatImage(cache, cacheKey, uri)
+        }
+        return uri
+      } catch {
+        return null
+      } finally {
+        if (cache.inFlight.get(cacheKey)?.controller === controller) {
+          cache.inFlight.delete(cacheKey)
+        }
+      }
+    })()
+    entry = { promise, controller, waiters: 0 }
+    cache.inFlight.set(cacheKey, entry)
+  }
+  const activeEntry = entry
+  activeEntry.waiters += 1
+  let released = false
+  const releaseWaiter = (): void => {
+    if (released) {
+      return
+    }
+    released = true
+    activeEntry.waiters -= 1
+    if (activeEntry.waiters <= 0) {
+      activeEntry.controller.abort()
+    }
+  }
+  signal.addEventListener('abort', releaseWaiter, { once: true })
+  try {
+    const result = await activeEntry.promise
+    return signal.aborted ? null : result
+  } finally {
+    signal.removeEventListener('abort', releaseWaiter)
+    releaseWaiter()
+  }
+}
+
+/** A stored image too large for one reply, from hosts that read attachments in ranges; older hosts
+ *  refuse in the reader and the row keeps its placeholder. Each range takes its own slot, so smaller
+ *  images load between them. */
+async function readStoredImageInRanges(
+  client: RpcClient,
+  path: string,
+  signal: AbortSignal
+): Promise<string | null> {
+  const mimeType = IMAGE_FILE_MIME_TYPES[filePreviewExtension(path)]
+  if (!mimeType) {
+    return null
+  }
+  const read = createMobileChatAttachmentReader(client)
+  const content = await readAttachmentBase64InRanges(
+    (request) => withImageReadSlot(signal, () => read(request, signal)),
+    path,
+    PAGED_STORED_IMAGE_MAX_BYTES
+  )
+  return content === null ? null : buildImageDataUri(mimeType, content)
 }

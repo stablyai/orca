@@ -1,4 +1,4 @@
-import { runRelayBackgroundOperation } from '../relay-background-operation.js'
+import { runRelayBackgroundOperation } from '../process-lifecycle/relay-background-operation.js'
 
 // Each 30s sweep is idempotent and re-derives DB state, so isolate failures per step. Log sweep errors without spending dispatch-failure budget or disabling rehoming.
 export type AssignmentCleanupStore = {
@@ -18,7 +18,7 @@ export type AssignmentCleanupStore = {
 
 function assignmentCleanupSteps(
   assignments: AssignmentCleanupStore
-): ReadonlyArray<readonly [string, () => Promise<unknown>]> {
+): readonly (readonly [string, () => Promise<unknown>])[] {
   return [
     ['refresh-regional-rehome-leases', () => assignments.refreshRegionalRehomeLeases()],
     ['complete-ready-evacuations', () => assignments.completeReadyEvacuations()],
@@ -28,10 +28,7 @@ function assignmentCleanupSteps(
     ['abort-expired-regional-rehomes', () => assignments.abortExpiredRegionalRehomes()],
     ['reap-regional-rehome-attempts', () => assignments.reapRegionalRehomeAttempts()],
     ['release-expired-activity-leases', () => assignments.releaseExpiredActivityLeases()],
-    [
-      'prune-released-control-reservations',
-      () => assignments.pruneReleasedControlReservations()
-    ],
+    ['prune-released-control-reservations', () => assignments.pruneReleasedControlReservations()],
     ['release-expired-activity', () => assignments.releaseExpiredActivity()],
     ['release-expired-region-preferences', () => assignments.releaseExpiredRegionPreferences()],
     ['evacuate-dead-cells', () => assignments.evacuateDeadCells()]

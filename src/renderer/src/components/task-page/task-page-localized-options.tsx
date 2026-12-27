@@ -14,9 +14,12 @@ import {
   type LinearOrderBy,
   type LinearViewMode
 } from '../../../../shared/linear/issue-view-resume-state'
-import { getTaskPresetQuery } from '../../../../shared/task-preset-query'
-import type { TaskProvider } from '../../../../shared/task-providers'
-import type { TaskViewPresetId } from '../../../../shared/ui-chrome-types'
+import { getTaskPresetQuery } from '../../../../shared/work-items/task-preset-query'
+import type { GitLabMRInvolvement } from '../../../../shared/gitlab/gitlab-types'
+import type { GitHubPRStateChip, GitHubPRWhoChip } from './github/listing/task-page-pr-chips'
+import type { TaskProvider } from '../../../../shared/work-items/task-providers'
+import type { TaskViewPresetId } from '../../../../shared/ui-chrome/ui-chrome-types'
+import { LinearIcon } from '@/components/icons/LinearIcon'
 
 export type GitLabTaskFilter = 'opened' | 'merged' | 'closed' | 'all'
 export type GitLabIssueFilter = 'opened' | 'assigned-to-me'
@@ -43,20 +46,27 @@ export type GitHubModeButton = { id: GitHubTaskKind | 'project'; label: string }
 
 export type LinearMode = 'issues' | 'projects' | 'views' | 'in-orca'
 
-export function LinearIcon({ className }: { className?: string }): React.JSX.Element {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden className={className} fill="currentColor">
-      <path d="M2.886 4.18A11.982 11.982 0 0 1 11.99 0C18.624 0 24 5.376 24 12.009c0 3.64-1.62 6.903-4.18 9.105L2.887 4.18ZM1.817 5.626l16.556 16.556c-.524.33-1.075.62-1.65.866L.951 7.277c.247-.575.537-1.126.866-1.65ZM.322 9.163l14.515 14.515c-.71.172-1.443.282-2.195.322L0 11.358a12 12 0 0 1 .322-2.195Zm-.17 4.862 9.823 9.824a12.02 12.02 0 0 1-9.824-9.824Z" />
-    </svg>
-  )
-}
-
 export const getGitLabMRFilters = createLocalizedCatalog(
   (): { id: GitLabTaskFilter; label: string }[] => [
     { id: 'opened', label: translate('auto.components.TaskPage.606a85c774', 'Open') },
     { id: 'merged', label: translate('auto.components.TaskPage.37a82eaaf8', 'Merged') },
     { id: 'closed', label: translate('auto.components.TaskPage.d09bf34db7', 'Closed') },
     { id: 'all', label: translate('auto.components.TaskPage.c2268a9982', 'All') }
+  ]
+)
+
+// Who the MR list is narrowed to, chosen alongside its state; null lists everyone's.
+export const getGitLabMRInvolvementFilters = createLocalizedCatalog(
+  (): { id: GitLabMRInvolvement | null; label: string }[] => [
+    {
+      id: null,
+      label: translate('auto.components.TaskPage.gitlabInvolvementEveryone', 'Everyone')
+    },
+    { id: 'authored', label: translate('auto.components.TaskPage.7698af5263', 'Mine') },
+    {
+      id: 'reviewing',
+      label: translate('auto.components.TaskPage.gitlabInvolvementReviewing', 'Reviewing')
+    }
   ]
 )
 
@@ -70,7 +80,7 @@ export const getGitLabIssueFilters = createLocalizedCatalog(
   ]
 )
 
-const getIssueTaskQueryPresets = createLocalizedCatalog((): TaskQueryPreset[] => [
+export const getIssueTaskQueryPresets = createLocalizedCatalog((): TaskQueryPreset[] => [
   {
     id: 'issues',
     label: translate('auto.components.TaskPage.606a85c774', 'Open'),
@@ -83,27 +93,29 @@ const getIssueTaskQueryPresets = createLocalizedCatalog((): TaskQueryPreset[] =>
   }
 ])
 
-const getPRTaskQueryPresets = createLocalizedCatalog((): TaskQueryPreset[] => [
-  {
-    id: 'prs',
-    label: translate('auto.components.TaskPage.606a85c774', 'Open'),
-    query: getTaskPresetQuery('prs')
-  },
-  {
-    id: 'my-prs',
-    label: translate('auto.components.TaskPage.7698af5263', 'Mine'),
-    query: getTaskPresetQuery('my-prs')
-  },
-  {
-    id: 'review',
-    label: translate('auto.components.TaskPage.524f095d55', 'Needs review'),
-    query: getTaskPresetQuery('review')
-  }
-])
+export const getGitHubPRStateChips = createLocalizedCatalog(
+  (): { id: GitHubPRStateChip; label: string }[] => [
+    { id: 'open', label: translate('auto.components.TaskPage.606a85c774', 'Open') },
+    { id: 'merged', label: translate('auto.components.TaskPage.37a82eaaf8', 'Merged') },
+    { id: 'closed', label: translate('auto.components.TaskPage.d09bf34db7', 'Closed') },
+    { id: 'all', label: translate('auto.components.TaskPage.c2268a9982', 'All') }
+  ]
+)
 
-export function getGitHubTaskKindPresets(kind: GitHubTaskKind): TaskQueryPreset[] {
-  return kind === 'prs' ? getPRTaskQueryPresets() : getIssueTaskQueryPresets()
-}
+// Same who choices and labels as GitLab MRs.
+export const getGitHubPRWhoChips = createLocalizedCatalog(
+  (): { id: GitHubPRWhoChip; label: string }[] => [
+    {
+      id: 'everyone',
+      label: translate('auto.components.TaskPage.gitlabInvolvementEveryone', 'Everyone')
+    },
+    { id: 'mine', label: translate('auto.components.TaskPage.7698af5263', 'Mine') },
+    {
+      id: 'reviewing',
+      label: translate('auto.components.TaskPage.gitlabInvolvementReviewing', 'Reviewing')
+    }
+  ]
+)
 
 export const getSourceOptions = createLocalizedCatalog((): SourceOption[] => [
   {
@@ -136,8 +148,8 @@ export const getJiraPresets = createLocalizedCatalog((): JiraPreset[] => [
 ])
 
 export const getGitHubModeButtons = createLocalizedCatalog((): GitHubModeButton[] => [
-  { id: 'issues', label: translate('auto.components.TaskPage.dfc0c79bd8', 'Issues') },
   { id: 'prs', label: translate('auto.components.TaskPage.137e2a8a01', 'PRs') },
+  { id: 'issues', label: translate('auto.components.TaskPage.dfc0c79bd8', 'Issues') },
   { id: 'project', label: translate('auto.components.TaskPage.727069bee5', 'Projects') }
 ])
 

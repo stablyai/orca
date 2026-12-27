@@ -1,13 +1,18 @@
-import i18next, { type TOptions } from 'i18next'
-import { resolvePluralFamilyKey } from '../../../src/shared/i18n-plural-family'
-import { pseudoLocalizeString } from '../../../src/shared/pseudo-localization'
-import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/ui-locale'
+import i18next, { type i18n, type TOptions } from 'i18next'
+import {
+  resolvePluralFamilyKey,
+  withEnglishPluralDefault
+} from '../../../src/shared/i18n/i18n-plural-family'
+import { installKoreanParticles } from '../../../src/shared/i18n/korean-particles'
+import { pseudoLocalizeString } from '../../../src/shared/i18n/pseudo-localization'
+import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
 import enRuntimeRequired from './en-runtime-required.json'
-import { importLocaleCatalog } from './locale-catalog-imports'
+import { importLocaleCatalog, onLocaleCatalogArrival } from './locale-catalog-imports'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 export type Translate = (key: string, fallback: string, options?: TOptions) => string
 
-export const mobileI18n = i18next.createInstance()
+export const mobileI18n: i18n = i18next.createInstance()
 
 void mobileI18n.init({
   lng: DEFAULT_UI_LOCALE,
@@ -21,11 +26,12 @@ void mobileI18n.init({
   returnEmptyString: false,
   interpolation: { escapeValue: false }
 })
+installKoreanParticles(mobileI18n)
 
 let activeLocale: SupportedUiLocale = DEFAULT_UI_LOCALE
 let pseudoLocalization = false
 let revision = 0
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 // Bounded: re-rendered chrome resolves the same option-free strings repeatedly between language changes.
 const PLAIN_TRANSLATION_CACHE_LIMIT = 4000
@@ -34,15 +40,12 @@ const plainTranslations = new Map<string, string>()
 function publish(): void {
   revision += 1
   plainTranslations.clear()
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 
 function translateUncached(key: string, fallback: string, options?: TOptions): string {
   const value = mobileI18n.t(resolvePluralFamilyKey(key, options), {
-    defaultValue: fallback,
-    ...options,
+    ...withEnglishPluralDefault(fallback, options),
     // Catalog text never nests keys; interpolated values must not either.
     nest: false
   })
@@ -75,18 +78,15 @@ export function getMobileUiRevision(): number {
   return revision
 }
 
-export function subscribeMobileUiLanguage(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
+export const subscribeMobileUiLanguage = listeners.subscribe
 
 let activationRequest = 0
+let requestedLocale: SupportedUiLocale = DEFAULT_UI_LOCALE
 
 // Latest request wins: an older catalog import that settles later must not replace a newer choice.
 export async function activateMobileUiLocale(locale: SupportedUiLocale): Promise<void> {
   const request = ++activationRequest
+  requestedLocale = locale
   try {
     if (locale !== 'en' && !mobileI18n.hasResourceBundle(locale, 'translation')) {
       const catalog = await importLocaleCatalog(locale)
@@ -114,6 +114,16 @@ export async function activateMobileUiLocale(locale: SupportedUiLocale): Promise
   }
   publish()
 }
+
+// Switch in place, without a reload: a newer copy replaces the shown one, a first copy replaces the English fallback.
+// Install it even when another language is up now, so switching back shows the newer copy.
+onLocaleCatalogArrival((locale, catalog) => {
+  mobileI18n.removeResourceBundle(locale, 'translation')
+  mobileI18n.addResourceBundle(locale, 'translation', catalog, false, true, { skipCopy: true })
+  if (locale === requestedLocale) {
+    void activateMobileUiLocale(locale)
+  }
+})
 
 // Development-only layout check: accents and pads every string so clipping shows on device.
 export function setMobilePseudoLocalization(enabled: boolean): void {

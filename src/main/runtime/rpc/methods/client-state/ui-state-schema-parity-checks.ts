@@ -1,0 +1,64 @@
+import type { z } from 'zod'
+import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import type { WorkspaceCleanupUIState } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { UiUpdateFieldsSchema } from './client-ui-schemas'
+import type { AssertNoMissingKeys, AssertNoMissingValues } from './ui-state-schema-parity'
+
+// Main-only UI fields never arrive from clients; parity checks enforce their deliberate omission from the strict schema.
+type MainOwnedUIState =
+  | 'botSidebarFolders'
+  | 'jiraSavedFilterState'
+  | 'jiraQuickFilterState'
+  | '_explorerDisplayRootMigrated'
+  | 'trayMinimizeNoticeShown'
+  | 'dashboardPopoutBounds'
+  | 'petWindowAnchor'
+  | 'windowFullScreen'
+  | '_expandedWorktreeCardPropertiesDefaulted'
+  | '_jiraIssueWorktreeCardPropertyDefaulted'
+  | '_hostWorktreeCardPropertyDefaulted'
+  | 'starNagBaselineAgents'
+  | 'starNagAppVersion'
+  | 'starNagNextThreshold'
+  | 'starNagCompleted'
+  | 'starNagDeferredUntil'
+  | 'starNagAgentValueMomentAppVersion'
+  | 'starNagCleanAgentRuns'
+  // Decided by the desktop at launch; a paired client must not mark onboarding settled.
+  | 'onboardingSettled'
+  | 'launchesSinceOnboardingClosed'
+  | 'onboardingLastLaunchId'
+  // Desktop-local replay queue: a paired client must not overwrite it.
+  | 'pendingRuntimeRepoRemovals'
+  // The moved-to-WSL list exists only on the desktop that moved the projects.
+  | 'wslMovedSectionCollapsed'
+  | 'hiddenWslMovedProjectKeys'
+  // The usage machine pick names this desktop's hosts, which a paired client's catalog does not share.
+  | 'usageMachine'
+  // Teammates' own Activity marks: written only through agentActivity.mark on the host.
+  | 'teammateActivityMarks'
+const _uiUpdateParity: AssertNoMissingKeys<
+  Omit<PersistedUIState, MainOwnedUIState>,
+  z.infer<UiUpdateFieldsSchema>
+> = true
+void _uiUpdateParity
+
+// Check every shared key's z.input domain: key parity alone missed enum values, and transforms narrow z.infer.
+const _uiUpdateValueParity: AssertNoMissingValues<
+  Omit<PersistedUIState, MainOwnedUIState>,
+  z.input<UiUpdateFieldsSchema>
+> = true
+void _uiUpdateValueParity
+
+// Check nested keys too: structural extends permits extras that strict workspaceCleanup would reject, including newer filter groups.
+type WorkspaceCleanupSchema = NonNullable<z.input<UiUpdateFieldsSchema>['workspaceCleanup']>
+const _workspaceCleanupParity: AssertNoMissingKeys<
+  WorkspaceCleanupUIState,
+  WorkspaceCleanupSchema
+> = true
+void _workspaceCleanupParity
+const _workspaceCleanupValueParity: AssertNoMissingValues<
+  WorkspaceCleanupUIState,
+  WorkspaceCleanupSchema
+> = true
+void _workspaceCleanupValueParity

@@ -1,16 +1,16 @@
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import { BrowserFavicon } from '@/components/browser-favicon'
-import { useLocalhostLabelRouteForPort } from '@/lib/workspace-port-localhost-label-selector'
-import { addressForPort } from '@/lib/workspace-port-urls'
+import { useTranslate } from '@/i18n/use-translate'
+import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
+import { useLocalhostLabelRouteForPort } from '@/lib/workspace-ports/workspace-port-localhost-label-selector'
+import { addressForPort } from '@/lib/workspace-ports/workspace-port-urls'
 import {
   openWorkspacePortInBrowser,
   resolveWorkspacePortBrowserUrl
-} from '@/lib/workspace-port-actions'
-import type { RuntimeClientTarget } from '../../../../../shared/runtime-client-target'
+} from '@/lib/workspace-ports/workspace-port-actions'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { BrowserNewTabRow } from './browser-new-tab-row'
 import type { BrowserNewTabServer } from './use-browser-new-tab-servers'
+import { appStoreActions } from '@/store/actions'
 
 export function BrowserNewTabServerRow({
   server,
@@ -27,10 +27,11 @@ export function BrowserNewTabServerRow({
   showOwner?: boolean
   onOpenUrl: (url: string) => void
 }): React.JSX.Element {
+  const t = useTranslate()
   const { port, title, faviconDataUrl } = server
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
-  const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const setRemoteBrowserPageHandle = appStoreActions.setRemoteBrowserPageHandle
   const address = addressForPort(port)
   const context = showOwner && port.kind === 'workspace' ? port.owner.displayName : port.processName
 
@@ -47,10 +48,9 @@ export function BrowserNewTabServerRow({
       localhostLabelRoute
     })
     if (!result.ok) {
-      toast.error(
-        translate('browser.newTab.openServerFailed', 'Couldn’t open {{address}}', { address }),
-        { description: result.reason }
-      )
+      toast.error(t('browser.newTab.openServerFailed', 'Couldn’t open {{address}}', { address }), {
+        description: result.reason
+      })
     }
   }
 

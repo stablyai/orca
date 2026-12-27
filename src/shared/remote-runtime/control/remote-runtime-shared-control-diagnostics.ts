@@ -1,3 +1,4 @@
+import type { ChannelClose } from './remote-runtime-authenticated-channel'
 import type {
   RemoteRuntimeSharedConnectionDiagnostics,
   RemoteRuntimeSharedControlConnectionOptions,
@@ -15,6 +16,7 @@ type SharedControlDiagnosticsCounts = {
   pendingRequestCount: number
   subscriptionCount: number
   reconnectAttempt: number
+  unresponsiveSince: number | null
 }
 
 export class SharedControlDiagnosticsTracker {
@@ -31,7 +33,7 @@ export class SharedControlDiagnosticsTracker {
     private readonly counts: () => SharedControlDiagnosticsCounts
   ) {}
 
-  markClose(close: DiagnosticClose): void {
+  markClose({ wireReason: _wireReason, ...close }: ChannelClose): void {
     this.lastClose = close
   }
 
@@ -94,7 +96,8 @@ export class SharedControlDiagnosticsTracker {
       lastClose: this.lastClose,
       lastError: this.lastError,
       ...(this.lastCloseCause ? { lastCloseCause: this.lastCloseCause } : {}),
-      ...(this.lastRttMs === null ? {} : { lastRttMs: this.lastRttMs })
+      ...(this.lastRttMs === null ? {} : { lastRttMs: this.lastRttMs }),
+      ...(args.unresponsiveSince === null ? {} : { unresponsiveSince: args.unresponsiveSince })
     }
   }
 
@@ -113,6 +116,7 @@ export class SharedControlDiagnosticsTracker {
       previous.lastConnectedAt === diagnostics.lastConnectedAt &&
       closeUnchanged &&
       previous.lastCloseCause === diagnostics.lastCloseCause &&
+      previous.unresponsiveSince === diagnostics.unresponsiveSince &&
       previous.lastError === diagnostics.lastError
     ) {
       return

@@ -1,10 +1,12 @@
-import { BoundedMap } from '../../../shared/bounded-map'
-import type { GitDiffResult } from '../../../shared/git-diff-compare-types'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { unrefTimer } from '../../../shared/timers/unref-timer'
+import type { GitDiffResult } from '../../../shared/git/diff/git-diff-compare-types'
+import type { GitLineStats } from '../../../shared/git/status/git-uncommitted-line-stats'
 import {
   canProveUnchangedByStamp,
   isDiffStampClockSkewed,
   type WorktreeDiffStamp
-} from './worktree-diff-stamp'
+} from './input-stamps/worktree-diff-stamp'
 
 /** Reuse diffs only with matching input stamps; decline unknown, recent, failed or mutation-overlapped reads. */
 
@@ -20,9 +22,9 @@ export type SettledDiffCacheStats = {
   /** No stamp could be taken, so the read could never be cached. */
   unprovable: number
   stores: number
-  /** Store declined because a write was too recent for its mtime to be conclusive. */
+  /** Store declined because a write was too recent for its timestamp (mtime or ctime) to be conclusive. */
   racyWrites: number
-  /** Future mtimes also increment racyWrites; count them separately to expose clock skew. */
+  /** Future timestamps (mtime or ctime) also increment racyWrites; count them separately to expose clock skew. */
   clockSkewedWrites: number
   /** Store declined because a mutation invalidated the cache while the read ran. */
   invalidatedDuringRead: number
@@ -30,15 +32,43 @@ export type SettledDiffCacheStats = {
   retainedCharacters: number
 }
 
-type CacheEntry = { stamp: string; result: GitDiffResult; characters: number }
+export type SettledDiffCacheLimits<T> = {
+  maxEntries: number
+  maxCharacters: number
+  maxEntryCharacters: number
+  characterCount: (result: T) => number
+}
 
-export class SettledDiffCache {
-  private readonly entries = new BoundedMap<string, CacheEntry>({
-    maxEntries: MAX_SETTLED_DIFF_CACHE_ENTRIES,
-    maxBytes: MAX_SETTLED_DIFF_CACHE_TOTAL_CHARACTERS,
-    maxEntryBytes: MAX_SETTLED_DIFF_CACHE_RESULT_CHARACTERS,
-    sizeOf: (entry) => entry.characters
-  })
+export const FILE_DIFF_CACHE_LIMITS: SettledDiffCacheLimits<GitDiffResult> = {
+  maxEntries: MAX_SETTLED_DIFF_CACHE_ENTRIES,
+  maxCharacters: MAX_SETTLED_DIFF_CACHE_TOTAL_CHARACTERS,
+  maxEntryCharacters: MAX_SETTLED_DIFF_CACHE_RESULT_CHARACTERS,
+  characterCount: (result) => result.originalContent.length + result.modifiedContent.length
+}
+
+/** Status numstat passes: two per worktree, each a path-keyed count map. */
+export const NUMSTAT_CACHE_LIMITS: SettledDiffCacheLimits<Map<string, GitLineStats>> = {
+  maxEntries: 256,
+  maxCharacters: 8_000_000,
+  maxEntryCharacters: 1_000_000,
+  // Paths dominate; the counts are a few digits each.
+  characterCount: (stats) => {
+    let characters = 0
+    for (const filePath of stats.keys()) {
+      characters += filePath.length + 16
+    }
+    return characters
+  }
+}
+
+type CacheEntry<T> = { stamp: string; result: T; characters: number }
+
+const SETTLED_DIFF_CACHE_IDLE_EVICT_MS = 10 * 60_000
+
+export class SettledDiffCache<T> {
+  private readonly entries: BoundedMap<string, CacheEntry<T>>
+  private readonly characterCount: (result: T) => number
+  private idleTimer: ReturnType<typeof setTimeout> | null = null
   private generation = 0
   private hits = 0
   private misses = 0
@@ -48,12 +78,31 @@ export class SettledDiffCache {
   private clockSkewedWrites = 0
   private invalidatedDuringRead = 0
 
+  constructor(limits: SettledDiffCacheLimits<T>) {
+    this.characterCount = limits.characterCount
+    this.entries = new BoundedMap<string, CacheEntry<T>>({
+      maxEntries: limits.maxEntries,
+      maxBytes: limits.maxCharacters,
+      maxEntryBytes: limits.maxEntryCharacters,
+      sizeOf: (entry) => entry.characters
+    })
+  }
+
   /** Capture before reading; a generation change prevents publishing across a mutation. */
   beginRead(): number {
     return this.generation
   }
 
-  get(key: string, stamp: WorktreeDiffStamp | null): GitDiffResult | undefined {
+  /** For results whose stamp inputs are derived from the result itself; skips stats and LRU order. */
+  peek(key: string): T | undefined {
+    const result = this.entries.peek(key)?.result
+    if (result !== undefined) {
+      this.armIdleEviction()
+    }
+    return result
+  }
+
+  get(key: string, stamp: WorktreeDiffStamp | null): T | undefined {
     if (!stamp) {
       this.unprovable += 1
       return undefined
@@ -64,15 +113,11 @@ export class SettledDiffCache {
       return undefined
     }
     this.hits += 1
+    this.armIdleEviction()
     return entry.result
   }
 
-  set(
-    key: string,
-    stamp: WorktreeDiffStamp | null,
-    result: GitDiffResult,
-    readGeneration: number
-  ): void {
+  set(key: string, stamp: WorktreeDiffStamp | null, result: T, readGeneration: number): void {
     if (!stamp) {
       return
     }
@@ -87,16 +132,37 @@ export class SettledDiffCache {
       }
       return
     }
-    const characters = resultCharacterCount(result)
+    const characters = this.characterCount(result)
     if (this.entries.set(key, { stamp: stamp.value, result, characters })) {
       this.stores += 1
+      this.armIdleEviction()
     }
   }
 
   clear(): void {
+    this.clearIdleTimer()
     this.entries.clear()
     // Prevent pre-mutation reads from repopulating the cleared cache.
     this.generation += 1
+  }
+
+  private clearIdleTimer(): void {
+    if (this.idleTimer !== null) {
+      clearTimeout(this.idleTimer)
+      this.idleTimer = null
+    }
+  }
+
+  private armIdleEviction(): void {
+    this.clearIdleTimer()
+    if (this.entries.size === 0) {
+      return
+    }
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = null
+      this.entries.clear()
+    }, SETTLED_DIFF_CACHE_IDLE_EVICT_MS)
+    unrefTimer(this.idleTimer)
   }
 
   /** Expose counters to distinguish unstable stamps and miss storms from cold starts. */
@@ -123,8 +189,4 @@ export class SettledDiffCache {
     this.clockSkewedWrites = 0
     this.invalidatedDuringRead = 0
   }
-}
-
-function resultCharacterCount(result: GitDiffResult): number {
-  return result.originalContent.length + result.modifiedContent.length
 }

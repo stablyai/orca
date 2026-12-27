@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Text } from 'react-native'
+import { AppState } from 'react-native'
 import { useFocusEffect } from 'expo-router'
-import { NotificationDeliverySection } from '../notifications/NotificationDeliverySection'
+import { NotificationDeliverySection } from '../notifications/delivery-policy/NotificationDeliverySection'
 import {
   DEFAULT_NOTIFICATION_DELIVERY,
   loadNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
-} from '../notifications/notification-delivery-preferences'
+} from '../notifications/delivery-policy/notification-delivery-preferences'
 import { setNotificationDeliveryPreferences } from '../notifications/push-registration'
-import { useRemotePushCapableHosts } from '../notifications/use-remote-push-capable-hosts'
-import { colors, spacing, typography } from '../theme/mobile-theme'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { useRemotePushCapableHosts } from '../notifications/push-registration/use-remote-push-capable-hosts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { SettingsNote } from './settings-screen-frame'
+import { ListGroup } from '../components/list/ListGroup'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
 export function NativeNotificationDeliverySettings({ enabled }: { enabled: boolean }) {
-  useMobileColorScheme()
   const t = useMobileTranslation()
   const [delivery, setDelivery] = useState(DEFAULT_NOTIFICATION_DELIVERY)
   const [loaded, setLoaded] = useState(false)
@@ -84,31 +84,38 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
       setSaving(false)
     }
   }
-  const hintStyle = {
-    color: colors.textMuted,
-    fontSize: typography.metaSize,
-    marginTop: spacing.md
-  }
   return (
     <>
-      <NotificationDeliverySection
-        value={delivery}
-        disabled={!enabled || !loaded || saving}
-        onChange={(value) => void change(value)}
-      />
-      {error && (
-        <Text accessibilityRole="alert" style={hintStyle}>
-          {error}
-        </Text>
-      )}
-      {support.resolved && !support.supported && (
-        <Text style={hintStyle}>
+      {enabled ? (
+        <NotificationDeliverySection
+          value={delivery}
+          disabled={!loaded || saving}
+          onChange={(value) => void change(value)}
+        />
+      ) : null}
+      {error ? <SettingsNote error>{error}</SettingsNote> : null}
+      {enabled && support.resolved && !support.supported && support.outdatedHostIds.length > 0 ? (
+        <ListGroup>
+          {support.outdatedHostIds.map((hostId) => (
+            <HostUpdateNotice
+              key={hostId}
+              hostId={hostId}
+              variant="row"
+              feature={t(
+                'settings.nativeNotificationDeliverySettings.needsNewerOrca',
+                'Notifications on this phone need a newer version.'
+              )}
+            />
+          ))}
+        </ListGroup>
+      ) : enabled && support.resolved && !support.supported ? (
+        <SettingsNote>
           {t(
             'settings.nativeNotificationDeliverySettings.updateDesktopHint',
-            'Pair an updated desktop to receive notifications on this phone.'
+            'Pair an updated host to receive notifications on this phone.'
           )}
-        </Text>
-      )}
+        </SettingsNote>
+      ) : null}
     </>
   )
 }

@@ -1,13 +1,13 @@
-import { BoundedMap } from '../../../../shared/bounded-map'
-import { isDefaultGitHubHost } from '../../../../shared/github/repository-identity-key'
-import type { OwnerRepo } from '../../gh-utils'
-import type { GitHubRepoExecOptions } from '../../github-api-repository'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { isDefaultGitHubHost } from '../../../../shared/github/repositories/repository-identity-key'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import {
   requestWorkItemSearch,
-  workItemSearchScope,
   WORK_ITEM_SEARCH_CACHE_MS,
   type WorkItemSearchType
 } from './work-item-search-batch'
+import { codeHostReadExecutionScope as workItemSearchScope } from '../../../source-control/code-host-read-execution-scope'
 
 type PageInfo = { endCursor: string | null; hasNextPage: boolean }
 export type SearchConnection<T> = { issueCount: number; pageInfo: PageInfo; nodes: T[] }
@@ -46,6 +46,7 @@ export async function searchWorkItemCount(
 
 export async function searchWorkItemPage<T>(args: {
   search: string
+  repository?: { owner: string; repo: string }
   searchType?: WorkItemSearchType
   nodeSelection: string
   limit: number
@@ -100,6 +101,7 @@ export async function searchWorkItemPage<T>(args: {
     const first = Math.min(100, offset - position)
     const { value: skipped, at } = await requestWorkItemSearch<SearchConnection<never>>({
       search,
+      repository: args.repository,
       searchType: args.searchType,
       countSearch: args.search,
       first,
@@ -125,6 +127,7 @@ export async function searchWorkItemPage<T>(args: {
   }
   const { value: result, at } = await requestWorkItemSearch<SearchConnection<T>>({
     search,
+    repository: args.repository,
     searchType: args.searchType,
     first: offset - position + limit,
     countSearch: args.search,

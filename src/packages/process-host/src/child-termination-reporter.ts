@@ -3,7 +3,10 @@ export type ChildTerminationReporter = {
   reportIf: (confirmed: boolean) => void
 }
 
-export function createChildTerminationReporter(callback?: () => void): ChildTerminationReporter {
+export function createChildTerminationReporter(
+  callback?: () => void,
+  secondary?: () => void
+): ChildTerminationReporter {
   let reported = false
   const report = (): void => {
     if (reported) {
@@ -11,6 +14,7 @@ export function createChildTerminationReporter(callback?: () => void): ChildTerm
     }
     reported = true
     callback?.()
+    secondary?.()
   }
   return { report, reportIf: (confirmed) => (confirmed ? report() : undefined) }
 }

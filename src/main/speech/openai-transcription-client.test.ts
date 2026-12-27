@@ -35,8 +35,10 @@ describe('OpenAiTranscriptionSession', () => {
       if (!(form instanceof FormData)) {
         throw new Error('Expected multipart body')
       }
-      expect(form.get('model')).toBe('gpt-4o-mini-transcribe')
-      expect(form.get('response_format')).toBe('json')
+      expect(form.get('model')).toBe('gpt-transcribe')
+      expect(form.getAll('languages[]')).toEqual(['de'])
+      expect(form.has('language')).toBe(false)
+      expect(form.getAll('keywords[]')).toEqual(['Orca', 'transcribe.cpp'])
       const file = form.get('file')
       if (!(file instanceof File)) {
         throw new Error('Expected WAV upload')
@@ -47,8 +49,15 @@ describe('OpenAiTranscriptionSession', () => {
       return new Response(JSON.stringify({ text: ' complete dictation ' }))
     })
     const session = new OpenAiTranscriptionSession(
-      'openai-gpt-4o-mini-transcribe',
-      () => 'test-key'
+      () => ({
+        url: 'https://api.openai.com/v1/audio/transcriptions',
+        model: 'gpt-transcribe',
+        apiKey: 'test-key',
+        label: 'OpenAI',
+        supportsKeywords: true
+      }),
+      'de',
+      ['Orca', 'Vec<T>', 'two\nlines', 'two\rlines', '   ', 'transcribe.cpp']
     )
     const input = new Float32Array([
       -2,

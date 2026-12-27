@@ -4,8 +4,8 @@ import {
   type OrcadManagedStopTarget
 } from './orcad-managed-remote-stop'
 import { settleOrcadDecommissionStop } from './orcad-decommission-stop'
-import type { OrcadSlotOptions } from '../../ssh/orcad-recovery-slot'
-import type { OrcadManagedStopContext } from '../../../shared/orcad-stop-request'
+import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
+import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
 type OrcadRollbackBarrier =
   | { state: 'retired' }
@@ -33,15 +33,10 @@ export async function readOrcadRollbackBarrierTarget(
 
 export async function stopIncumbentBehindTerminalBarrier(
   options: OrcadSlotOptions,
-  transactionId: string,
-  context: OrcadManagedStopContext
+  request: OrcadManagedStopRequest,
+  stillFenced: () => boolean
 ): Promise<OrcadRollbackBarrier> {
-  const settlement = await settleOrcadDecommissionStop(options, {
-    schemaVersion: 1,
-    transactionId,
-    ...context,
-    retireIdleDaemon: true
-  })
+  const settlement = await settleOrcadDecommissionStop(options, request, stillFenced)
   if (settlement.state === 'withdrawn' || settlement.state === 'unsettled') {
     return { state: settlement.state, reason: settlement.reason }
   }
@@ -51,7 +46,7 @@ export async function stopIncumbentBehindTerminalBarrier(
   return {
     state: 'unproven',
     reason:
-      `orcad ${context.version} stopped, but its terminal daemon reported ` +
+      `orcad ${request.version} stopped, but its terminal daemon reported ` +
       `${settlement.retirement} work at the stop, so the older snapshot was not restored.`
   }
 }

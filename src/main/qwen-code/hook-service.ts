@@ -1,5 +1,8 @@
+import { homedir } from 'node:os'
 import { ClaudeHookService } from '../claude/hook-service'
-import type { ClaudeManagedHookPlan } from '../claude/claude-managed-hook-events'
+import type { ClaudeManagedHookPlan } from '../claude/hooks/claude-managed-hook-events'
+import type { ClaudeCompatibleHookSettings } from '../claude/hooks/hook-settings'
+import { qwenHomeConfigDir } from './qwen-config-dir'
 
 // Qwen's hook enum is authoritative; Claude's version table and statusline do not apply.
 export const QWEN_CODE_HOOK_EVENTS = [
@@ -23,15 +26,18 @@ export const QWEN_CODE_MANAGED_HOOK_PLAN: ClaudeManagedHookPlan = {
   statusLine: 'leave'
 }
 
+export const QWEN_CODE_HOOK_SETTINGS: ClaudeCompatibleHookSettings = {
+  configDirName: '.qwen',
+  scriptBaseName: 'qwen-code-hook',
+  usesWindowsCompatLauncher: true,
+  windowsHookShell: 'powershell',
+  defaultConfigDir: () => qwenHomeConfigDir(process.env, homedir())
+}
+
 export const qwenCodeHookService = new ClaudeHookService({
   agent: 'qwen-code',
   source: 'qwen-code',
   displayName: 'Qwen Code',
-  settings: {
-    configDirName: '.qwen',
-    scriptBaseName: 'qwen-code-hook',
-    usesWindowsCompatLauncher: true,
-    windowsHookShell: 'powershell'
-  },
+  settings: QWEN_CODE_HOOK_SETTINGS,
   hookPlan: QWEN_CODE_MANAGED_HOOK_PLAN
 })
