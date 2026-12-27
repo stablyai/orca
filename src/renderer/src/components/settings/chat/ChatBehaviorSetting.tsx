@@ -70,6 +70,7 @@ export function ChatBehaviorSetting({
     entries.idleCompaction,
     entries.backgroundCompaction,
     entries.claudeArtifactTool,
+    entries.claudeCodeMode,
     entries.sendShortcut,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
@@ -218,6 +219,21 @@ export function ChatBehaviorSetting({
           label={entries.claudeArtifactTool.title}
           description={entries.claudeArtifactTool.description}
           ariaLabel={entries.claudeArtifactTool.title}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.claudeCodeMode}
+        id={entries.claudeCodeMode.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatClaudeCodeMode"
+          label={entries.claudeCodeMode.title}
+          description={entries.claudeCodeMode.description}
+          ariaLabel={entries.claudeCodeMode.title}
         />
       </SearchableSetting>
       <SearchableSetting

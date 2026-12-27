@@ -67,6 +67,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   }
   /** This host's opt-in to Claude's Artifact tool in Claude chats, read at each Claude process start. */
   nativeChatClaudeArtifactTool?: () => boolean
+  nativeChatClaudeCodeMode?: () => boolean
   /** This host's opt-in to background compaction while an agent works where supported. */
   nativeChatBackgroundCompaction?: () => boolean
   /** How this host delivers Pi Chat subagent status. */

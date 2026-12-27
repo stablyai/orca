@@ -164,6 +164,7 @@ function createClaudeAdapter(
           ...(deps.nativeChatClaudeArtifactTool
             ? { artifactTool: deps.nativeChatClaudeArtifactTool }
             : {}),
+          ...(deps.nativeChatClaudeCodeMode ? { codeMode: deps.nativeChatClaudeCodeMode } : {}),
           ...(deps.claudeCliFlags ? { cliFlags: deps.claudeCliFlags } : {}),
           ...(deps.nativeChatPromptSuggestions
             ? { promptSuggestions: deps.nativeChatPromptSuggestions }

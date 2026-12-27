@@ -60,6 +60,7 @@ export type ClaudeStructuredLaunch = {
   /** Host opt-in for Claude's native `precomputeCompactionEnabled` flag; false disables it at spawn,
    *  true enables it after startup settings unless a non-flag Claude settings source opted out. */
   backgroundCompaction?: boolean
+  codeMode?: true
 }
 
 export type ClaudeStructuredInvocation = {

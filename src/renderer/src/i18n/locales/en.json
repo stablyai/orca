@@ -26263,7 +26263,12 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "claudeCodeModeTitle": "Claude Code Mode (experimental)",
+        "claudeCodeModeCopy": "Let Claude write code that calls its tools in new chats. While on, every Claude chat uses your plan's 5-hour limit faster, up to about 2x, starting with the next agent launch.",
+        "claudeCodeModeSearchRepl": "repl",
+        "claudeCodeModeSearchUsage": "usage",
+        "claudeCodeModeSearchExperimental": "experimental"
       },
       "voice": {
         "dictationLanguage": {

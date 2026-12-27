@@ -5,6 +5,7 @@ import type {
   CanUseTool,
   McpServerConfig,
   OnElicitation,
+  Options as ClaudeAgentSdkOptions,
   SpawnOptions as ClaudeAgentSdkSpawnOptions
 } from '@anthropic-ai/claude-agent-sdk'
 import { spawnProcess } from '@orca/process-host'
@@ -34,6 +35,7 @@ import {
   claudeAgentEndedCanUseTool,
   claudeAgentEndedOnElicitation
 } from '../claude-agent-ended-abort'
+import { runsClaudeCodeMode } from '../structured/launch/claude-code-mode-settings'
 
 export type ClaudeCodeProcessSpawn = {
   /** SDK spawn hook; Orca retains process ownership. */
@@ -103,6 +105,7 @@ export function createClaudeCodeProcessSpawn(
     options?: {
       mcpServers?: Readonly<Record<string, McpServerConfig>>
       perTaskStopAffordance?: boolean
+      settings?: ClaudeAgentSdkOptions['settings']
     }
   },
   onStdout?: (chunk: Buffer | string) => void
@@ -123,7 +126,11 @@ export function createClaudeCodeProcessSpawn(
         args,
         ...(options.cwd === undefined ? {} : { cwd: options.cwd })
       }
-      const inheritedEnv = withOrcaClaudeChatEntrypoint(definedEnv(options.env), platform)
+      const inheritedEnv = withOrcaClaudeChatEntrypoint(
+        definedEnv(options.env),
+        platform,
+        runsClaudeCodeMode(launch?.options)
+      )
       // SDK abort would kill the child outside Orca's ladder, losing observed exit proof.
       const direct = (): ManagedProviderProcess =>
         spawnManagedProviderProcess(processLaunch, {
