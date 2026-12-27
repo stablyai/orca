@@ -171,10 +171,10 @@ async function manualPickChat({
     ready,
     rest,
     hostContinues,
-    pickB: async (offset: number) => {
+    pickB: async (offset: number, manual = true) => {
       selected = 'b'
       homePath = nextHome
-      floor = NOW + offset
+      floor = manual ? NOW + offset : 0
       readingSource = { home: nextHome, provenance: 'fixture' }
       settings = {}
       await rest()
@@ -446,4 +446,82 @@ it('still releases group mail after the group wait on a resetless limit with swi
     expect((await current.handoff(mailCard))?.handedOverAt).toBeDefined()
   )
   expect((await publishedQueue(host, sessionId)).messages).toEqual([])
+})
+
+const MINUTE = 60_000
+
+it.each([SESSION, 'bot-group-member-scout'])(
+  'tries mail held by a limit that names no reset once per wait, one card at a time (%s)',
+  async (sessionId) => {
+    const { current, fence, journal, queueAgent, pass } = await manualPickChat({
+      sessionId,
+      reset: null
+    })
+    const first = await queueAgent('first', mailNotice())
+    const second = await queueAgent('second', mailNotice())
+    const sent = async (card: string) => (await current.handoff(card))?.handedOverAt !== undefined
+    const passes = async (from: number) => {
+      for (const minutes of [0, 5, 9]) {
+        expect(await pass(from + minutes * MINUTE, null)).toEqual([])
+      }
+    }
+
+    await passes(0)
+    expect([await sent(first), await sent(second)]).toEqual([false, false])
+    // The clock moves on with each pass: after the wait the host allows two minutes for a reading.
+    let minute = 10
+    await eventually(async () => {
+      await pass(++minute * MINUTE, null)
+      expect(await sent(first)).toBe(true)
+    })
+    expect(await sent(second)).toBe(false)
+
+    const id = await current.handoffId(first)
+    await current.settleAccepted(id, 'still-out')
+    await appendUsageLimitedTurn(await journal(), {
+      fence: fence(),
+      resetsAt: null,
+      name: 'still-out',
+      at: NOW + minute * MINUTE,
+      userItemId: agentJournalSubmissionKey(id)
+    })
+    await passes(minute * MINUTE)
+    minute += 9
+    expect(await sent(second)).toBe(false)
+    await eventually(async () => {
+      await pass(++minute * MINUTE, null)
+      expect(await sent(second)).toBe(true)
+    })
+  }
+)
+
+it('continues the stopped turn before its mail when switching moves a limit that names no reset', async () => {
+  const { current, fence, journal, pickB, queueAgent, ready, pass } = await manualPickChat({
+    reset: null,
+    switchingOn: true
+  })
+  const mail = await queueAgent('check the build', mailNotice())
+  await pickB(1_000, false)
+  await pass(1_000, reading(0, NOW + 1_000))
+  const continued = await pass(20_000, reading(0, NOW + 20_000))
+  expect(continued).toHaveLength(1)
+  await ready()
+  await pass(15 * MINUTE, reading(0, NOW + 15 * MINUTE))
+  expect(await current.handoff(mail)).toBeUndefined()
+
+  const id = continued[0]!.clientMessageId
+  await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+  await completeTurn(current, await journal(), fence, id, NOW + 15 * MINUTE, 'continued')
+  await eventually(async () => expect((await current.handoff(mail))?.handedOverAt).toBeDefined())
+})
+
+it('releases mail when Orca first looks more than a day after the reset', async () => {
+  const { current, queueAgent, pass } = await manualPickChat()
+  const mail = await queueAgent('check the build', mailNotice())
+  const day = 24 * 60 * MINUTE
+  let minute = 69
+  await eventually(async () => {
+    expect(await pass(day + ++minute * MINUTE, null)).toEqual([])
+    expect((await current.handoff(mail))?.handedOverAt).toBeDefined()
+  })
 })

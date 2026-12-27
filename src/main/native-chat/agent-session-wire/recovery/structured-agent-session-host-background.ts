@@ -1,3 +1,4 @@
+import { AUTO_CONTINUE_GRACE_MS } from '#shared/bots/core/bot-usage-limit-stop'
 import { groupWaitOver } from './structured-agent-session-usage-limit-published'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
@@ -158,12 +159,12 @@ export function start(
       const binding = holds.attributionBinding(id)
       const key = attemptIdentity(cut)
       const manualDeps = { host: context.deps, now: context.now }
+      const waitEnds = Math.max(cut.resetsAt ?? 0, cut.turnEndedAt ?? 0) + AUTO_CONTINUE_GRACE_MS
+      // A limit that names no reset is never continued, so its mail gets a try after the wait.
+      const resetsAt = cut.resetsAt ?? waitEnds
       const current = (sweep = false) => {
-        if (cut.resetsAt === undefined) {
-          return false
-        }
         // Queued mail never spends the one early try: its turn would start a new chain.
-        const wait = { ...cut, resetsAt: cut.resetsAt, chain: Math.max(cut.chain, 1) }
+        const wait = { ...cut, resetsAt, chain: Math.max(cut.chain, 1) }
         if (groupWaitOver(id, wait, holds, context.now())) {
           return true
         }
@@ -176,7 +177,9 @@ export function start(
           (usageLimitCutDisposition({
             cut,
             turnItemId: cut.turnItemId,
-            continuable: auto?.isEnabled() !== false,
+            continuable:
+              auto?.isEnabled() !== false &&
+              (context.now() <= waitEnds || holds.schedulable(id, cut, context.now())),
             cancel: record?.usageLimitContinueCancel,
             attempt
           }) === 'ended' ||
@@ -233,17 +236,16 @@ export function start(
         }
       }
       try {
-        const resetsAt = cut.resetsAt
         const session = context.sessions.get(id)
         if (!session) {
-          if (resetsAt === undefined || emptyCuts.has(saved) || !current(true)) {
+          if (emptyCuts.has(saved) || !current(true)) {
             return undefined
           }
           return { resetsAt, wake }
         }
         const queue = session.journal.queuedMessages
         const previous = queue.releasedMailTurn
-        if (resetsAt === undefined || !current(true)) {
+        if (!current(true)) {
           queue.mailRelease = undefined
           if (previous !== undefined && queue.waitingCount() !== 0) {
             host.queued.refresh(id)
