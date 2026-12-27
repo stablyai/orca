@@ -34,6 +34,8 @@ export type CodexHistoryJournalView = {
   hasRows: boolean
   /** Proven transcript origin, independent of subsequently imported provider identities. */
   importedAt: number | null
+  /** The newest turn, when the rollout import captured its start but no end. */
+  unfinishedImport?: string
   covered?: ReadonlySet<string>
   /** Settled turns are told by Codex's order, not the journal's (a helper's rows are in arrival order). */
   newestOpen?: boolean

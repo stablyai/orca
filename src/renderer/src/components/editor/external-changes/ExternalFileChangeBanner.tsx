@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
-import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
@@ -23,7 +23,7 @@ import {
   trackEditorBaselineRestamp
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
-import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
+import { notifyEditorFileCacheStale } from '@/lib/editor/autosave/editor-autosave'
 import { EXTERNAL_CHANGE_BANNER_FILE_ATTR } from './reload-from-disk/editor-reload-from-disk-feedback'
 
 // External writes preserve unsaved drafts and mark a conflict; expose recovery before a later save can overwrite the newer disk content.
@@ -98,7 +98,7 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
     return
   }
   // Track the read so an immediate save compares against the disk the user chose to overwrite.
-  const restamp = readRuntimeFileContent({
+  const restamp = readEditorRuntimeFileContent({
     target,
     filePath: file.filePath,
     relativePath: file.relativePath,
@@ -204,8 +204,8 @@ export function ExternalFileChangeBanner({
     >
       {/* Announce asynchronous external-write conflicts to screen readers. */}
       <div role="alert" className="border-b border-amber-500/20 bg-amber-500/10 px-4 py-2 text-xs">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="flex flex-wrap items-center gap-y-1.5">
+          <div className="flex min-w-0 grow basis-80 items-center gap-2">
             <TriangleAlert className="size-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
             {/* Wrap the overwrite warning so truncation cannot hide it. */}
             <span className="min-w-0 font-medium text-foreground">
@@ -215,7 +215,7 @@ export function ExternalFileChangeBanner({
               )}
             </span>
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1 pl-5.5">
             {binary || readOnly ? null : (
               <Button type="button" size="xs" variant="outline" onClick={handleCompare}>
                 {t('auto.components.editor.ExternalFileChangeBanner.90b2ce7d43', 'Compare')}

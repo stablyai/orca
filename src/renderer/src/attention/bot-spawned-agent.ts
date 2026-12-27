@@ -151,7 +151,7 @@ export function executionHostIdForNotificationOwner(
 }
 
 function runtimePaneTitleForPaneKey(
-  state: Partial<Pick<AppState, 'runtimePaneTitlesByTabId'>>,
+  state: { runtimePaneTitlesByTabId?: Record<string, Record<string, string>> },
   paneKey: string | undefined
 ): string | undefined {
   const parsed = paneKey ? parsePaneKey(paneKey) : null

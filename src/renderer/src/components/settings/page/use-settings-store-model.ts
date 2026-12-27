@@ -14,7 +14,7 @@ import { useProjectHostSetupProjection } from '@/store/projects/use-project-host
 import { usePluginFontFamilies } from '@/store/plugins/appearance/plugin-fonts'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   COMPUTER_USE_SKILL_NAME,
@@ -44,7 +44,7 @@ import {
   buildSettingsProjectList,
   removeSettingsProjectFromAllHosts
 } from '../navigation/settings-project-list'
-import { resolveSettingsHostScope } from '../host-scope/settings-host-scope'
+import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { useSettingsHostNavigation } from '../host-scope/use-settings-host-navigation'
 import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import {

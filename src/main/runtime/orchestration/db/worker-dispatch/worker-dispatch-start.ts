@@ -15,6 +15,7 @@ import {
   assertWorkerFollowUpUnclaimed,
   takeFollowUpMail
 } from '../dispatch-context/worker-follow-up-lineage'
+import { assertAnswerContinuesWorker } from '../dispatch-context/answered-worker-continuation'
 import { requireRetainedWorkerTerminal } from '../worker-terminal/worker-terminal-transfer'
 import type { StartingWorkerDispatchParams } from './starting-worker-dispatch-params'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
@@ -57,6 +58,13 @@ export class WorkerStartStore extends OrchestrationStore {
       try {
         if (params.followUpOf) {
           assertWorkerFollowUpUnclaimed(this.orchestration, params.followUpOf)
+          if (params.answersDispatch) {
+            assertAnswerContinuesWorker(
+              this.orchestration,
+              params.followUpOf,
+              params.answersDispatch
+            )
+          }
         }
         const retained = params.retainedChat
         if (retained) {

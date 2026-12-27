@@ -14,6 +14,11 @@ import {
 } from './codex-launch-option-names'
 import { GROK_LAUNCH_SWITCHES, GROK_LAUNCH_VALUE_OPTIONS } from './grok-launch-option-names'
 import { PI_LAUNCH_SWITCHES, PI_LAUNCH_VALUE_OPTIONS } from './pi-launch-option-names'
+import { OMP_LAUNCH_SWITCHES, OMP_LAUNCH_VALUE_OPTIONS } from './omp-launch-option-names'
+import {
+  OPENCODE_LAUNCH_SWITCHES,
+  OPENCODE_LAUNCH_VALUE_OPTIONS
+} from './opencode-launch-option-names'
 import {
   COPILOT_LAUNCH_SWITCHES,
   COPILOT_LAUNCH_VALUE_OPTIONS,
@@ -96,7 +101,9 @@ const EXTRA_VALUES: Partial<Record<TuiAgent, readonly string[]>> = {
   gemini: ['--approval-mode'],
   grok: GROK_LAUNCH_VALUE_OPTIONS,
   copilot: COPILOT_LAUNCH_VALUE_OPTIONS,
-  pi: PI_LAUNCH_VALUE_OPTIONS
+  pi: PI_LAUNCH_VALUE_OPTIONS,
+  omp: OMP_LAUNCH_VALUE_OPTIONS,
+  opencode: OPENCODE_LAUNCH_VALUE_OPTIONS
 }
 const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   claude: CLAUDE_SWITCHES,
@@ -106,7 +113,9 @@ const EXTRA_SWITCHES: Partial<Record<TuiAgent, readonly string[]>> = {
   grok: GROK_LAUNCH_SWITCHES,
   copilot: COPILOT_LAUNCH_SWITCHES,
   antigravity: ANTIGRAVITY_LAUNCH_SWITCHES,
-  pi: PI_LAUNCH_SWITCHES
+  pi: PI_LAUNCH_SWITCHES,
+  omp: OMP_LAUNCH_SWITCHES,
+  opencode: OPENCODE_LAUNCH_SWITCHES
 }
 const MODEL_VALUES = ['--model', '--effort']
 export const CLAUDE_VARIADIC = [

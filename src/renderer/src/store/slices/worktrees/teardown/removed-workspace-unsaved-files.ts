@@ -33,12 +33,23 @@ export type ClosedUnsavedFile = {
   content: string
   /** Where it reopens; the active workspace when absent. */
   workspace?: { worktreeId: string; executionHostId: ExecutionHostId }
-  /** A paired server's: main may keep the text for when its workspace returns. */
+  /** The gone project or workspace the text is from, for the new file's name. */
+  recoveredFrom?: string
+  /** As main or this window may keep it for when its workspace returns. */
   draft?: PersistedOpenFile
 }
 
 /** File id -> the exact text a removal dialog listed when the user confirmed discarding it. */
 export type ConfirmedUnsavedDiscards = ReadonlyMap<string, string>
+
+const confirmedRemovals = new Set<{ discards?: ConfirmedUnsavedDiscards }>()
+
+/** Until the returned release: main's frame can close the files before the removal returns. */
+export function holdConfirmedDiscards(discards?: ConfirmedUnsavedDiscards): () => void {
+  const removal = { discards }
+  confirmedRemovals.add(removal)
+  return () => confirmedRemovals.delete(removal)
+}
 
 let pendingNotice: {
   token: number
@@ -46,6 +57,7 @@ let pendingNotice: {
   keeps: boolean
   files: Map<string, { file: ClosedUnsavedFile; workspace: string }>
   discarded: Set<string>
+  tooLargeToKeep: Set<string>
 } | null = null
 let lastNoticeToken = 0
 
@@ -120,7 +132,10 @@ export function noticeRemovedUnsavedFiles(
         continue
       }
       notice = pendingNotice ??= startNotice()
-      if (confirmed?.get(file.id) === content) {
+      if (
+        confirmed?.get(file.id) === content ||
+        [...confirmedRemovals].some(({ discards }) => discards?.get(file.id) === content)
+      ) {
         notice.files.delete(file.id)
         notice.discarded.add(file.id)
         continue
@@ -134,7 +149,7 @@ export function noticeRemovedUnsavedFiles(
             fileId: file.id,
             filePath: file.filePath,
             content,
-            ...(file.runtimeEnvironmentId ? { draft: movedDraft(file, content) } : {})
+            draft: movedDraft(file, content)
           },
           workspace: workspaceLabel(s, file.worktreeId)
         })
@@ -157,7 +172,19 @@ export function noticeRemovedUnsavedFiles(
 function startNotice(): NonNullable<typeof pendingNotice> {
   queueMicrotask(showPendingNotice)
   lastNoticeToken += 1
-  return { token: lastNoticeToken, keeps: false, files: new Map(), discarded: new Set() }
+  return {
+    token: lastNoticeToken,
+    keeps: false,
+    files: new Map(),
+    discarded: new Set(),
+    tooLargeToKeep: new Set()
+  }
+}
+
+/** The notice of the same purge then says it holds the only copy. */
+export function noteTextTooLargeToKeep(fileId: string): void {
+  pendingNotice ??= startNotice()
+  pendingNotice.tooLargeToKeep.add(fileId)
 }
 
 function showPendingNotice(): void {
@@ -181,8 +208,10 @@ function showPendingNotice(): void {
     filePaths: closed.map((file) => file.filePath)
   })
   // Why lazy: keeps toast and editor-open code out of the store's import graph.
-  void import('@/components/editor/model-lifetime/retention/closed-unsaved-files-toast')
-    .then((module) => module.showClosedUnsavedFilesToast(closed, label, token))
+  void import('@/lib/editor/unsaved-files/closed-unsaved-files-toast')
+    .then((module) =>
+      module.showClosedUnsavedFilesToast(closed, label, token, notice.tooLargeToKeep.size)
+    )
     .catch((error) => {
       console.error('[editor] showing the unsaved edits notice failed', error)
       // Why: with no notice to dismiss, nothing else would ever release the kept records.

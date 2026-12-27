@@ -51,14 +51,14 @@ import { ownsHostReadMarks } from '../bots/team-share/teammate-rules'
 import type { RpcCallerScope } from '../runtime/rpc/callers/rpc-caller-scope'
 import { runtimeChatHost } from './external-conversation-chat'
 import { wakeReplyDrainers } from './connector-replies-filled'
-import { LocalTurnReplyQueue } from './local-turn-reply-queue'
+import { LocalTurnReplyQueue, type EnqueueLocalTurnReply } from './local-turn-reply-queue'
 
 /** The seam is local and subscribes to nothing until watched, so it lives for the process, built on first use. */
 export function installExternalConversations(
   store:
     | (ExternalConversationLinkStore & {
         getBots?: () => readonly Bot[]
-        flushPendingOrThrowAsync?: RuntimeStore['flushPendingOrThrowAsync']
+        flushPendingOrThrowAsync: RuntimeStore['flushPendingOrThrowAsync']
       })
     | null,
   runtime: {
@@ -129,15 +129,8 @@ export function installExternalConversations(
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
       ),
-      ...(store.flushPendingOrThrowAsync
-        ? {
-            flush: () =>
-              store.flushPendingOrThrowAsync!({
-                drainToStableGeneration: false,
-                trackedOnly: true
-              })
-          }
-        : {})
+      flush: () =>
+        store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
@@ -299,13 +292,13 @@ function connectorReplyOutbox(
   })
   boot()
   return {
-    fill: async (turn) => {
+    fill: async (turn: Parameters<typeof fill>[0]) => {
       const filledTurn = await fill(turn)
       recovery.turnEnded(turn.sessionId)
       return filledTurn
     },
-    admitted: (sessionId) => recovery.admitted(sessionId),
-    enqueueLocalTurnReply: (event, mode) =>
+    admitted: (sessionId: string) => recovery.admitted(sessionId),
+    enqueueLocalTurnReply: (event: Parameters<EnqueueLocalTurnReply>[0], mode?: string) =>
       mode === 'watched' ? localTurnReplies.persistWatched(event) : localTurnReplies.enqueue(event),
     flushLocalTurnReplies: () => void localTurnReplies.flush()
   }

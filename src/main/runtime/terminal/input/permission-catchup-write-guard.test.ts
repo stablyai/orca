@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 
 const FIXTURES_DIR = join(process.cwd(), 'src/main/runtime/__fixtures__')
 const READY_COMPOSER_RAW = readFileSync(
@@ -33,21 +34,9 @@ function createDeferred() {
   return { promise, resolve }
 }
 
-type RuntimeInternals = {
-  registerPty: (ptyId: string, worktreeId: string) => void
-  issuePtyHandle: (pty: unknown) => void
-  ptysById: Map<string, { launchAgent?: string; incarnationId?: string | null }>
-  handles: Map<string, unknown>
-  headlessTerminals: Map<string, { writeChain: Promise<void>; outputSequence: number }>
-  readCurrentTerminalWaitScreen: (ptyId: string) => Promise<unknown>
-  agentPromptWritability: {
-    assertExpectedBinding: (handle: string, expected: unknown) => void
-  }
-}
-
 async function createSeededRuntime(opts?: {
   echoPaste?: boolean
-  launchAgent?: string
+  launchAgent?: TuiAgent
   initialChunks?: string[]
 }) {
   let now = 10_000
@@ -57,9 +46,9 @@ async function createSeededRuntime(opts?: {
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (opts?.echoPaste !== false && data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)) {
-        runtime.onPtyData('pty-agy', PASTE_ECHO, ++now)
+        runtime.parts.ingestion.onPtyData('pty-agy', PASTE_ECHO, ++now)
       } else if (data === '\r') {
-        runtime.onPtyData('pty-agy', TURN_START_ECHO, ++now)
+        runtime.parts.ingestion.onPtyData('pty-agy', TURN_START_ECHO, ++now)
       }
       return true
     },
@@ -67,45 +56,44 @@ async function createSeededRuntime(opts?: {
     getForegroundProcess: async () => opts?.launchAgent ?? 'agy',
     getSize: () => ({ cols: 120, rows: 40 })
   })
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matches runtime PTY test harness internals.
-  const internals = runtime as unknown as RuntimeInternals
-  internals.registerPty('pty-agy', 'wt-agy')
-  const pty = internals.ptysById.get('pty-agy')!
+  const { records, screens } = runtime.parts
+  runtime.registerPty('pty-agy', 'wt-agy')
+  const pty = records.ptysById.get('pty-agy')!
   pty.launchAgent = opts?.launchAgent ?? 'antigravity'
-  pty.incarnationId = 'inc-1'
-  internals.issuePtyHandle(pty)
-  const [handle] = internals.handles.keys()
+  records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
+  records.issuePtyHandle(pty)
+  const [handle] = records.handles.keys()
   const chunks = opts?.initialChunks ?? [APPROVAL_PROMPT, `\x1b[2J\x1b[H${READY_COMPOSER}`]
   for (const chunk of chunks) {
-    runtime.onPtyData('pty-agy', chunk, ++now)
+    runtime.parts.ingestion.onPtyData('pty-agy', chunk, ++now)
   }
-  await internals.headlessTerminals.get('pty-agy')!.writeChain
+  await screens.headlessTerminals.get('pty-agy')!.writeChain
   return {
     runtime,
-    internals,
     pty,
     handle,
     writes,
-    feed: (chunk: string) => runtime.onPtyData('pty-agy', chunk, ++now)
+    feed: (chunk: string) => runtime.parts.ingestion.onPtyData('pty-agy', chunk, ++now)
   }
 }
 
 /** Holds the headless writeChain behind a gate so a subsequent onPtyData leaves the grid lagging until released. */
-function holdHeadlessWriteChain(internals: RuntimeInternals, ptyId: string): () => void {
-  const state = internals.headlessTerminals.get(ptyId)!
+function holdHeadlessWriteChain(runtime: OrcaRuntimeService, ptyId: string): () => void {
+  const state = runtime.parts.screens.headlessTerminals.get(ptyId)!
   const gate = createDeferred()
   state.writeChain = state.writeChain.then(() => gate.promise)
   return gate.resolve
 }
 
-/** Runs a transition on the next readCurrentTerminalWaitScreen entry (inside permission catch-up). */
+/** Runs a transition on the next wait-screen read (inside permission catch-up). */
 function interceptNextWaitScreenRead(
-  internals: RuntimeInternals,
+  runtime: OrcaRuntimeService,
   onEnter: () => void | Promise<void>
 ): void {
-  const original = internals.readCurrentTerminalWaitScreen.bind(internals)
+  const { terminalScreens } = runtime.parts.screens
+  const original = terminalScreens.readForWait.bind(terminalScreens)
   let fired = false
-  internals.readCurrentTerminalWaitScreen = async (ptyId: string) => {
+  terminalScreens.readForWait = async (ptyId) => {
     const resultPromise = original(ptyId)
     if (!fired) {
       fired = true
@@ -116,11 +104,11 @@ function interceptNextWaitScreenRead(
 }
 
 /** Fires right after the 5th assertWritable (the final pre-paste check after prepareWindowsAntigravityPromptWrite). */
-function afterFinalPrePasteAssertWritable(internals: RuntimeInternals, onCall: () => void): void {
-  const writability = internals.agentPromptWritability
+function afterFinalPrePasteAssertWritable(runtime: OrcaRuntimeService, onCall: () => void): void {
+  const { writability } = runtime.parts.input['prompts']
   const original = writability.assertExpectedBinding.bind(writability)
   let calls = 0
-  writability.assertExpectedBinding = (handle: string, expected: unknown) => {
+  writability.assertExpectedBinding = (handle, expected) => {
     original(handle, expected)
     calls += 1
     if (calls === 5) {
@@ -140,7 +128,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
     {
       label: 'PTY incarnation changed',
       mutate: (ctx: Awaited<ReturnType<typeof createSeededRuntime>>) => {
-        ctx.pty.incarnationId = 'inc-2'
+        ctx.runtime.parts.records.terminalIdentity.setPtyIncarnationId(ctx.pty, 'inc-2')
       },
       expectedError: 'terminal_handle_stale'
     }
@@ -150,10 +138,10 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
       const ctx = await createSeededRuntime()
       try {
         let hitFinalCatchUp = false
-        afterFinalPrePasteAssertWritable(ctx.internals, () => {
-          const release = holdHeadlessWriteChain(ctx.internals, 'pty-agy')
+        afterFinalPrePasteAssertWritable(ctx.runtime, () => {
+          const release = holdHeadlessWriteChain(ctx.runtime, 'pty-agy')
           ctx.feed(PASTE_ECHO)
-          interceptNextWaitScreenRead(ctx.internals, () => {
+          interceptNextWaitScreenRead(ctx.runtime, () => {
             hitFinalCatchUp = true
             mutate(ctx)
             release()
@@ -180,7 +168,7 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
     {
       label: 'PTY incarnation changed',
       mutate: (ctx: Awaited<ReturnType<typeof createSeededRuntime>>) => {
-        ctx.pty.incarnationId = 'inc-2'
+        ctx.runtime.parts.records.terminalIdentity.setPtyIncarnationId(ctx.pty, 'inc-2')
       },
       expectedError: 'terminal_handle_stale'
     }
@@ -197,9 +185,9 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
             beforeWrite: () => {
               beforeWriteCalls += 1
               if (beforeWriteCalls === 2) {
-                const release = holdHeadlessWriteChain(ctx.internals, 'pty-agy')
+                const release = holdHeadlessWriteChain(ctx.runtime, 'pty-agy')
                 ctx.feed(HEADER_REDRAW)
-                interceptNextWaitScreenRead(ctx.internals, () => {
+                interceptNextWaitScreenRead(ctx.runtime, () => {
                   caughtUp = true
                   mutate(ctx)
                   release()
@@ -248,13 +236,13 @@ describe('permission catch-up re-checks writability and submit holds before PTY 
           beforeWrite: () => {
             beforeWriteCalls += 1
             if (beforeWriteCalls === 2) {
-              const release = holdHeadlessWriteChain(ctx.internals, 'pty-agy')
+              const release = holdHeadlessWriteChain(ctx.runtime, 'pty-agy')
               ctx.feed(PASTE_ECHO)
-              interceptNextWaitScreenRead(ctx.internals, async () => {
+              interceptNextWaitScreenRead(ctx.runtime, async () => {
                 caughtUp = true
                 release()
                 await duringCatchUp(ctx)
-                await ctx.internals.headlessTerminals.get('pty-agy')!.writeChain
+                await ctx.runtime.parts.screens.headlessTerminals.get('pty-agy')!.writeChain
               })
             }
           }

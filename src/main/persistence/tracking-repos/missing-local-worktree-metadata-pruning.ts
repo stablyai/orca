@@ -126,6 +126,10 @@ export function isValidCandidateId(
   )
 }
 
+/** The row is the receipt of tabs taken after a move; without it a repeat would reopen closed ones. */
+const holdsStayedTabsReceipt = (state: PersistedState, worktreeId: string): boolean =>
+  state.worktreeMeta[worktreeId]?.stayedTabsFromMigration !== undefined
+
 /** Prefilter before stat; authoritative deletion rechecks everything, so this cannot widen removal. */
 export function selectProbeableLocalWorktreeMetadataCandidates(
   state: PersistedState,
@@ -141,6 +145,7 @@ export function selectProbeableLocalWorktreeMetadataCandidates(
   return scan.metadata.filter(
     ({ worktreeId }) =>
       isValidCandidateId(scan.repo.id, worktreeId, platform) &&
+      !holdsStayedTabsReceipt(state, worktreeId) &&
       !sessionOwners.has(worktreeId) &&
       isLocallyRemovableWorktreeMetadataRow(
         state,
@@ -173,6 +178,7 @@ export function pruneSessionlessMissingLocalWorktreeMetadataForRepo(
     const { worktreeId } = expectation
     if (
       !isValidCandidateId(scan.repo.id, worktreeId, platform) ||
+      holdsStayedTabsReceipt(state, worktreeId) ||
       sessionOwners.has(worktreeId) ||
       !removeRevalidatedLocalWorktreeMetadata(
         state,

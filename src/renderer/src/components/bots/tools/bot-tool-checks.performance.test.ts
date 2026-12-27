@@ -4,7 +4,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
-import type { BotChangeScope } from '../../../../../shared/bots/bot-change-scope'
+import type { BotChangeScope } from '../../../../../shared/bots/core/bot-change-scope'
 import { useBotTools } from './bot-tool-checks'
 
 let lists = 0

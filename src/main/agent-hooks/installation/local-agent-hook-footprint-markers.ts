@@ -1,7 +1,7 @@
 import { ORCA_SCRUB_SAFE_PANE_ENV } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
-import { ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES } from '../../antigravity/hook-events'
-import { ANTIGRAVITY_TUI_STATE_SCRIPT_NAMES } from '../../antigravity/tui-state-settings'
+import { ANTIGRAVITY_MANAGED_SCRIPT_FILE_NAMES } from '../../antigravity/hooks/hook-events'
+import { ANTIGRAVITY_TUI_STATE_SCRIPT_NAMES } from '../../antigravity/hooks/tui-state-settings'
 import {
   CURSOR_HOOK_RESPONSE_ENV,
   CURSOR_WINDOWS_PROMPT_WRAPPER_FILE_NAME
@@ -21,6 +21,7 @@ import {
 } from './opencode-pi-plugin-hook-files'
 import { HOOK_PARENT_CAPTURE } from './scripts/hook-process-capture'
 import { MANAGED_HOOK_SCRIPTS_DIR_NAME } from './scripts/managed-hook-script-path'
+import { escapeRegex } from '#shared/text/regex-escaping'
 
 export type LocalAgentHookFootprint = 'absent' | 'present' | 'unknown'
 
@@ -57,9 +58,8 @@ const WHOLE_NAME_MARKERS = [
   'ORCA_COPILOT_HOOK_EVENT'
 ]
 const PREFIX_MARKERS = [OPENCODE_MARKER, 'orca-agent-status', 'orca-agent-hook-form=']
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const alternation = (values: readonly string[]): string =>
-  [...new Set(values.map((value) => escapeRegExp(value.toLowerCase())))].join('|')
+  [...new Set(values.map((value) => escapeRegex(value.toLowerCase())))].join('|')
 const NAME_MARKER_RE = new RegExp(
   `(?<![a-z0-9_-])(?:(?:${alternation(WHOLE_NAME_MARKERS)})(?![a-z0-9_-])|${alternation(PREFIX_MARKERS)})`,
   'i'

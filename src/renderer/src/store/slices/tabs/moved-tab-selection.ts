@@ -1,4 +1,4 @@
-import { retireRemovedNativeChatTabs } from '@/components/native-chat/session/native-chat-removed-tab-retirement'
+import { retireRemovedNativeChatTabs } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-retirement'
 // Select moved and newly created tabs with the frame showing them; a later reply may already be superseded.
 
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'

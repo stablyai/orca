@@ -29,7 +29,7 @@ const loadWorkspaceSetupTrust = () =>
   })
 const loadFolderWorkspaceComposerSubmit = () =>
   loadChunkWithRetry(
-    () => import('@/components/sidebar/workspace-creation/folder/folder-workspace-composer-submit'),
+    () => import('@/lib/workspace/creation/folder/folder-workspace-composer-submit'),
     { reloadKey: 'folder-workspace-composer-submit', canRecover: () => false }
   )
 

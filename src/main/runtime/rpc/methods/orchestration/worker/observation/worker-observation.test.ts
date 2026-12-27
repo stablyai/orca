@@ -47,13 +47,13 @@ function callFederationMethod(
 describe('starting worker terminal observation before handover binding', () => {
   it('observes and reads a fresh federated worker while in terminal_readying, and flags replaced incarnations', async () => {
     const { db, runtime } = setupLocalFixture()
-    vi.spyOn(runtime, 'detectProjectLaunchContext').mockResolvedValue({
+    vi.spyOn(runtime.parts.catalog, 'detectProjectLaunchContext').mockResolvedValue({
       agents: ['antigravity'],
       workspaceKind: 'git-worktree',
       executionContext: { kind: 'ssh' }
     })
     const readiness = deferred<RuntimeTerminalWait>()
-    vi.spyOn(runtime, 'waitForTerminal').mockImplementation(() => readiness.promise)
+    vi.spyOn(runtime.parts.input, 'waitForTerminal').mockImplementation(() => readiness.promise)
 
     const dispatchId = 'ctx_fedstart0001'
     const attachCtx: RpcContext = {
@@ -128,22 +128,23 @@ describe('starting worker terminal observation before handover binding', () => {
 
     // Process replacement must still report identity_changed, reject reads, and never bind on readiness.
     const replacedIncarnation = 'pty-worker:88888888-8888-4888-8888-888888888888'
-    vi.spyOn(runtime, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
+    vi.spyOn(runtime.parts.records, 'getTerminalProcessIncarnation').mockImplementation((handle) =>
       handle === 'term_worker' ? replacedIncarnation : null
     )
-    vi.spyOn(runtime, 'getOrchestrationDispatchAuthority').mockImplementation((handle) =>
-      handle === 'term_worker'
-        ? {
-            runtimeId: runtime.getRuntimeId(),
-            terminalHandle: handle,
-            ptyId: 'pty_worker',
-            worktreeId: 'repo::worktree',
-            paneKey: workerPaneKey,
-            processIncarnation: replacedIncarnation,
-            launchTokenHash: null,
-            hostScope: { kind: 'local', hostId: 'local' }
-          }
-        : null
+    vi.spyOn(runtime.parts.orchestration, 'getOrchestrationDispatchAuthority').mockImplementation(
+      (handle) =>
+        handle === 'term_worker'
+          ? {
+              runtimeId: runtime.getRuntimeId(),
+              terminalHandle: handle,
+              ptyId: 'pty_worker',
+              worktreeId: 'repo::worktree',
+              paneKey: workerPaneKey,
+              processIncarnation: replacedIncarnation,
+              launchTokenHash: null,
+              hostScope: { kind: 'local', hostId: 'local' }
+            }
+          : null
     )
     const shownReplaced = await callFederationMethod(
       ORCHESTRATION_FEDERATION_CONTROL_METHODS,
@@ -190,14 +191,14 @@ describe('starting worker terminal observation before handover binding', () => {
 
   it('fences pre-bind observation once another active dispatch binds the same pane, and rejects drifted federated creation identity', async () => {
     const { db, runtime } = setupLocalFixture()
-    vi.spyOn(runtime, 'detectProjectLaunchContext').mockResolvedValue({
+    vi.spyOn(runtime.parts.catalog, 'detectProjectLaunchContext').mockResolvedValue({
       agents: ['antigravity'],
       workspaceKind: 'git-worktree',
       executionContext: { kind: 'ssh' }
     })
 
     // 1. Drifted process between createTerminal and pre-readiness custody must fail without recording custody, while preserving residualResources.
-    vi.spyOn(runtime, 'createTerminal').mockResolvedValueOnce({
+    vi.spyOn(runtime.parts.launches, 'createTerminal').mockResolvedValueOnce({
       handle: 'term_worker',
       worktreeId: 'repo::worktree',
       title: 'worker',
@@ -236,7 +237,7 @@ describe('starting worker terminal observation before handover binding', () => {
 
     // 2. If a second active remote attachment binds the same pane, the earlier unbound start can no longer read it.
     const readiness = deferred<RuntimeTerminalWait>()
-    vi.spyOn(runtime, 'waitForTerminal').mockImplementation(() => readiness.promise)
+    vi.spyOn(runtime.parts.input, 'waitForTerminal').mockImplementation(() => readiness.promise)
     const firstId = 'ctx_fedfirst0001'
     const firstStart = callFederationMethod(
       ORCHESTRATION_FEDERATION_ATTACH_METHODS,

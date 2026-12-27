@@ -87,8 +87,10 @@ export type CodexAppServerConnection = {
     readonly reattached: boolean
     /** The app-server runs for this chat alone, so every thread it loads is one of the chat's. */
     readonly ownServer: boolean
-    /** Lets the kept output through once the chat can route it. */
-    releaseOutput: () => void
+    /** Lets the kept output through once the chat can route it; settles once all is handed on. */
+    releaseOutput: () => Promise<void>
+    /** Kept output isn't all handed on yet, though answers to new requests already pass it. */
+    holdsOutput?: () => boolean
     /** Work the daemon saw end while no app was attached, keyed per marker group. */
     endedWork: () => Record<string, string[][]> | undefined
     /** Work the daemon carried open across the restart, keyed per marker group. */

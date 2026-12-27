@@ -4,7 +4,7 @@ import type { BotItemCommentMail } from './bot-item-comment-wait'
 import type { AutomationLabelTrigger } from '../../automations/automation-wait-label'
 import type { BotItemDescriptionFields } from './bot-item-description-snippet'
 import type { BotItemQuestion } from './bot-item-question-view'
-import type { BotChatPerson } from '../bot-chat-tree'
+import type { BotChatPerson } from '../chat-tree/bot-chat-tree'
 
 /** Waiting: its work waits on something outside the bot and its owner; Needs you waits on the owner. */
 export const BOT_ITEM_STATUSES = [

@@ -1,5 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
-import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/native-account-host'
+import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
   ensureAgentHookBirthProof,
@@ -24,8 +24,8 @@ import { normalizeClaudeRuntimeSelection } from '../../claude-accounts/selection
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../shared/agent-accounts/host-system-default-usage'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { AGY_HOST_SELECTION } from '../../antigravity/agy-account-selection'
-import { onAntigravityChatAuthChanged } from '../../antigravity/antigravity-chat-route'
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import { onAntigravityChatAuthChanged } from '../../antigravity/chat/antigravity-chat-route'
 import { AntigravityChatAuthConfigSchema } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
 import {

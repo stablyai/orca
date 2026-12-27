@@ -5,7 +5,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../shared/execution-host/execution-host'
-import { connectorStateFolder } from '../bots/profile-state-root'
+import { connectorStateFolder } from '../bots/core/profile-state-root'
 import { googleTriggerStatePath } from '../google/google-trigger-state-path'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { getActiveOrcaProfileAccount } from '../orca-profiles/cloud-auth/active-team-capabilities'

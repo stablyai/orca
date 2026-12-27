@@ -5,9 +5,11 @@ import {
   getCodexAccountErrorDescription,
   isCodexAccountCancellation
 } from './provider-account-action-errors'
+import { beginSignInAttempt } from './sign-in-retry-toast'
 
 /** Sign in again with the Accounts settings login for this account; toast failures and keep cancellation silent. */
 export async function signInToCodexAccount(accountId: string): Promise<boolean> {
+  beginSignInAttempt('codex')
   try {
     await window.api.codexAccounts.reauthenticate({ accountId })
     // Why: the account rows other surfaces read come from settings, which the sign-in rewrote.

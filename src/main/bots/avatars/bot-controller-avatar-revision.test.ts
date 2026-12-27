@@ -6,7 +6,7 @@ import { closeTestStores, createStore, testState } from '../../persistence/persi
 import type { Store } from '../../persistence/loading-store/store'
 import { BOT_AVATAR_FILE, mascotAvatar } from '../../../shared/bot-avatar'
 import { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
-import { BotController } from '../bot-controller'
+import { BotController } from '../core/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
 
 /** A PNG header for a square image; `salt` changes the bytes without changing the size. */

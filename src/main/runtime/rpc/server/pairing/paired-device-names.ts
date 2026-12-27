@@ -1,4 +1,4 @@
-import { botShareGivenName } from '../../../../../shared/bots/bot-home-of'
+import { botShareGivenName } from '../../../../../shared/bots/chats/bot-home-of'
 import { viewerDeviceOfView } from '../../../../bots/team-share/teammate-view-caller'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { DeclaredDesktopClients } from './declared-desktop-clients'

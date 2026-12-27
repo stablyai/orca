@@ -19,7 +19,7 @@ import {
   type BotItemLinkInput,
   type BotItemOwnerActor,
   type BotItemWriteOutcome
-} from '../bot-items-input'
+} from './bot-items-input'
 import type { ItemWaitFacts } from '../../../shared/automations/item-wait-events'
 import { reassignEventData, relativeFileLinkResolutions } from './bot-items-rows'
 import type { BotItemReassignOptions, BotItemReassignTarget } from './bot-items-schema'

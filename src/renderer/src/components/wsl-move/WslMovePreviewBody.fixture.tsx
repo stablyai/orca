@@ -123,6 +123,16 @@ export const projectsLeftForSavedState = defineFixture({
   render: () => <PreviewLeavingProjects preview={PREVIEW_LEAVING_TWO} />
 })
 
+export const relayedPhonesLoseProjects = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <PreviewLeavingProjects
+      preview={{ ...PREVIEW_LEAVING_TWO, refused: [], relayedPhonesLoseProjects: true }}
+    />
+  )
+})
+
 const PREVIEW_WITH_OUTSIDE_FOLDERS: WslMovePreview = {
   ...PREVIEW_LEAVING_TWO,
   refused: [

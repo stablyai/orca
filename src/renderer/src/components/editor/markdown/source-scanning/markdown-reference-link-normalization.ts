@@ -22,8 +22,14 @@ const REFERENCE_DEFINITION_PATTERN =
   /^ {0,3}\[((?!\])[^[\]\\]*(?:\\.[^[\]\\]*)*)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
 
 // Unrolled loops and the lookahead keep long whitespace runs and data URIs from backtracking.
-const LINK_DESTINATION =
-  /<[^<>\n]*>|(?=[^\s)])[^\s()<>\\]*(?:(?:\\\S|\([^\s()<>\\]*(?:\\\S[^\s()<>\\]*)*\))[^\s()<>\\]*)*/
+const DESTINATION_TEXT = String.raw`[^\s()<>\\]*(?:\\\S[^\s()<>\\]*)*`
+// Every unclosed link is scanned this deep, so the limit stays small.
+const MAX_DESTINATION_PAREN_DEPTH = 3
+let balancedDestination = DESTINATION_TEXT
+for (let depth = 0; depth < MAX_DESTINATION_PAREN_DEPTH; depth += 1) {
+  balancedDestination = String.raw`${DESTINATION_TEXT}(?:\(${balancedDestination}\)${DESTINATION_TEXT})*`
+}
+const LINK_DESTINATION = String.raw`<[^<>\n]*>|(?=[^\s)])${balancedDestination}`
 const LINK_TITLE_SEPARATOR = /[ \t]+(?:\r?\n[ \t]*)?|\r?\n[ \t]*/
 const LINK_TITLE =
   /"[^"\\]*(?:\\[^][^"\\]*)*"|'[^'\\]*(?:\\[^][^'\\]*)*'|\([^()\\]*(?:\\[^][^()\\]*)*\)/
@@ -31,7 +37,7 @@ const AUTOLINK = /<[A-Za-z][A-Za-z\d+.-]+:[^\s<>]*>/
 
 // Matches from a link text's closing bracket through its closing parenthesis, or a whole autolink.
 const LINK_TARGET_PATTERN = new RegExp(
-  `\\]\\([ \\t]*(?:(?:${LINK_DESTINATION.source})(?:(?:${LINK_TITLE_SEPARATOR.source})(?:${LINK_TITLE.source}))?[ \\t]*)?\\)|${AUTOLINK.source}`,
+  `\\]\\([ \\t]*(?:(?:${LINK_DESTINATION})(?:(?:${LINK_TITLE_SEPARATOR.source})(?:${LINK_TITLE.source}))?[ \\t]*)?\\)|${AUTOLINK.source}`,
   'y'
 )
 

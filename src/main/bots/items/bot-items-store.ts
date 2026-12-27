@@ -7,8 +7,8 @@ import {
   type BotPrWatchSyncScope
 } from '../automations/bot-pr-watch-tables'
 import type { BotPrWatchPatch } from '../automations/bot-pr-watch-triggers'
-import { hasKeptWaitingAsks } from '../bot-item-waiting-ask-keep'
-import { BotItemsReads, type BotItemListQuery } from '../bot-items-reads'
+import { hasKeptWaitingAsks } from './bot-item-waiting-ask-keep'
+import { BotItemsReads, type BotItemListQuery } from './bot-items-reads'
 import { BotItemMailOutbox } from './bot-item-mail-outbox'
 import { BotItemNeedsYouCounts } from './bot-item-needs-you-counts'
 import { BotItemOrcaWrites } from './bot-item-orca-writes'
@@ -19,9 +19,13 @@ import { BotItemTransactions } from './bot-item-transactions'
 import { BotItemsEdits } from './bot-items-edits'
 import { openBotItemsFile } from './bot-items-file'
 import { BotItemsOwner } from './bot-items-owner'
+import { siblingChatOfAsk } from './bot-item-chat-questions'
+import type { BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
 import { readOwnerStatusTargets } from './bot-items-view-rows'
 import { BotItemsWrites } from './bot-items-writes'
+
+type AnswerChats = { chatId: string; sibling: string | null }
 
 /** The items file's calls, each answered by the part that owns it; `BOT_ITEMS_OPS` names those a worker runs. */
 export class BotItemsStore {
@@ -87,7 +91,24 @@ export class BotItemsStore {
   }
 
   // One item
-  get: BotItemsTables['get'] = (...args) => this.tables.get(...args)
+  /** Resolve the current question and its sibling in one worker read only for explicit opens. */
+  get(uid: string, answerForBot: string): AnswerChats | null
+  get(uid: string): BotItemRecord | null
+  get(uid: string, answerForBot?: string): BotItemRecord | AnswerChats | null {
+    const item = this.tables.get(uid)
+    if (!item || answerForBot === undefined) {
+      return item
+    }
+    if (
+      item.ownerBotId !== answerForBot ||
+      item.status !== 'needs_you' ||
+      item.source.kind === 'automation'
+    ) {
+      return null
+    }
+    return { chatId: item.chatId, sibling: siblingChatOfAsk(this.db, item.questionEvent, item) }
+  }
+
   getStatus: BotItemsTables['getStatus'] = (...args) => this.tables.getStatus(...args)
   byNumber: BotItemsTables['byNumber'] = (...args) => this.tables.byNumber(...args)
   newestNumber: BotItemsTables['newestNumber'] = (...args) => this.tables.newestNumber(...args)
@@ -118,6 +139,7 @@ export class BotItemsStore {
   closes: BotItemsReads['closes'] = (...args) => this.reads.closes(...args)
   viewRows: BotItemsReads['viewRows'] = (...args) => this.reads.viewRows(...args)
   showRows: BotItemsReads['showRows'] = (...args) => this.reads.showRows(...args)
+  ownerShowRows: BotItemsReads['ownerShowRows'] = (...args) => this.reads.ownerShowRows(...args)
   latestEventId: BotItemsReads['latestEventId'] = (...args) => this.reads.latestEventId(...args)
 
   /** Resolves owner-status targets in one worker call without reading descriptions or events. */
@@ -167,6 +189,8 @@ export class BotItemsStore {
   markMailSent: BotItemMailOutbox['markMailSent'] = (...args) => this.mail.markMailSent(...args)
   owedCommentAttachmentUploads: BotItemMailOutbox['owedCommentAttachmentUploads'] = (...args) =>
     this.mail.owedCommentAttachmentUploads(...args)
+  commentAttachmentUploads: BotItemMailOutbox['commentAttachmentUploads'] = (...args) =>
+    this.mail.commentAttachmentUploads(...args)
 
   // Pull requests bots watch
   prWatchByPr = (prSubject: string) => this.prWatches.byPr(prSubject)

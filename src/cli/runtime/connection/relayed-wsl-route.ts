@@ -2,9 +2,9 @@
 // desktop reaches it (runtime.client-relay.v1) — each call goes to that machine naming the host in
 // `executionHost`. An older machine ignores `executionHost` and would run the call on itself, so
 // every call first reads the machine's own status on the same socket and goes out only if it relays.
-import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { RUNTIME_CLIENT_RELAY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { RuntimeClientError } from './types'
 
 /** The paired machine's own status (no `executionHost`) must vouch that it relays this socket. */

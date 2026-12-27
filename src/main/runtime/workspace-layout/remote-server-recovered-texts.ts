@@ -7,41 +7,14 @@ import {
   isStagedDraftsKey,
   type PersistedServerOverlay
 } from './remote-server-desktop-overlay-parse'
-import type { StoredDraft } from './remote-server-draft-origins'
-import {
-  applyOverlayPatchToEntry,
-  type OverlayHeldOutsideWindow
-} from './remote-server-desktop-overlay-mutate'
+import { withoutTexts } from './remote-server-draft-origins'
+import { applyOverlayPatchToEntry } from './remote-server-desktop-overlay-mutate'
+import type { OverlayHeldOutsideWindow } from './remote-server-draft-hand-over'
 
 type TextsByFile = Map<string, ReadonlySet<string>>
 
 /** Per window: the texts its page still holds, which it would send again. */
 type RecoveredTextsByPage = Map<string, TextsByFile>
-
-/** `draft` without `texts`; `inTab`: its own text is a tab's, which stays. */
-function withoutTexts(
-  draft: StoredDraft,
-  texts: ReadonlySet<string>,
-  inTab: boolean
-): StoredDraft | null {
-  const isKept = (text: string | undefined): boolean => text === undefined || !texts.has(text)
-  const { strandedDrafts = [], ...own } = draft
-  const waiting = strandedDrafts.filter((file) => isKept(file.dirtyDraftContent))
-  if (inTab || isKept(own.dirtyDraftContent)) {
-    return waiting.length === strandedDrafts.length
-      ? draft
-      : { ...own, ...(waiting.length > 0 ? { strandedDrafts: waiting } : {}) }
-  }
-  const [next, ...others] = waiting
-  return next
-    ? {
-        ...own,
-        dirtyDraftContent: next.dirtyDraftContent,
-        lastKnownDiskSignature: next.lastKnownDiskSignature,
-        ...(others.length > 0 ? { strandedDrafts: others } : {})
-      }
-    : null
-}
 
 /** Drops the texts `windowKey` reopened from every other copy; that window's own patch states its own. */
 function dropRecoveredTexts(
