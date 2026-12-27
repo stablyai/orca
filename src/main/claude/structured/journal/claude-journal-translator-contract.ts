@@ -76,6 +76,7 @@ export type ClaudeJournalTranslator = {
     | 'ownsLiveProviderCycle'
     | 'confirmProviderCycle'
     | 'command'
+    | 'allowReopen'
     | 'identity'
     | 'userItemId'
   >
