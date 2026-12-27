@@ -1,6 +1,6 @@
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { withoutResetWindows } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { isMuseUsageNotReported } from '../../../shared/agent-usage/status-copy/usage-waiting-for-cli'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { withoutResetWindows } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { isMuseUsageNotReported } from '#shared/agent-usage/status-copy/usage-waiting-for-cli'
 import { disabledUsageSnapshot, providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import {
   settleSiblingProviderFetch,

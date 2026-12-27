@@ -52,6 +52,7 @@ type Props = Pick<
   | 'emptyStateView'
   | 'onScroll'
   | 'onNearTop'
+  | 'onUnderfilled'
 > & {
   tail: MobileNativeChatTailFollow
   rowKeys: MobileNativeChatRowKeys
@@ -126,7 +127,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
     [visibility]
   )
   if (Platform.OS === 'web') {
-    const { roots, runs, resolveRow, layoutKey, onNearTop, itemJump } = props
+    const { roots, runs, resolveRow, layoutKey, onNearTop, onUnderfilled, itemJump } = props
     return (
       <MobileNativeChatPinchZoom gesture={props.pinchGesture}>
         <MobileNativeChatPageList
@@ -141,7 +142,7 @@ function MobileNativeChatRows(props: Props): ReactElement {
             contentContainerStyle,
             layoutKey
           }}
-          {...{ header, footer, emptyStateView, onScroll, onNearTop, itemJump }}
+          {...{ header, footer, emptyStateView, onScroll, onNearTop, onUnderfilled, itemJump }}
         />
       </MobileNativeChatPinchZoom>
     )

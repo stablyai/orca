@@ -5,21 +5,18 @@ import {
   type WslMoveCutoverPhase,
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import {
   onWslMoveJournalChange,
   scanWslMoveCutovers
 } from '../cutover-recovery/wsl-move-cutover-journal'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
-import type {
-  WslMappedDrive,
-  WslMoveDriveFolder
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMappedDrive, WslMoveDriveFolder } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
 import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automations-rewrite'
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   isDistroWorktreeMoveSettled,
   listDistroWorktreeMoves,

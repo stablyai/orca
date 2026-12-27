@@ -2,14 +2,14 @@
 
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
 import type { ManagedAgentCli, ManagedRuntimePin } from '../node-runtime/managed-runtime-release'
 import { followLatestRelease } from '../node-runtime/managed-runtime-latest-release'
 import { requireRuntimeAnswersVersion } from '../node-runtime/managed-runtime-version-check'
 import { runtimeDownloadBytes } from '../node-runtime/runtime-download-size'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
-import { isValidAppVersion, parseCliVersion } from '../../shared/app-lifecycle/identity/app-version'
+import { isValidAppVersion, parseCliVersion } from '#shared/app-lifecycle/identity/app-version'
 
 const LABEL = 'Kimi Code'
 const RELEASES = 'https://code.kimi.com/kimi-code'

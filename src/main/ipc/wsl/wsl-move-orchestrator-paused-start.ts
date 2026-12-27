@@ -8,7 +8,7 @@
 import {
   WSL_MOVE_THREW_AFTER_PAUSE,
   type WslMoveResult
-} from '../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type { WslMoveStartResult } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-ports'
 

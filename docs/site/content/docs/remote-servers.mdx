@@ -67,7 +67,7 @@ Tailscale gives the server a private address that usually starts with `100.`. Or
 On the computer that should keep the sessions running:
 
 1. Open the Orca desktop app.
-1. Open **Settings → Remote Orca Servers**.
+1. Open **Settings → Remote hosts**.
 1. Under **This computer**, click **Share** beside **Share this computer**. Once links exist, the button reads **Manage**.
 1. Under **Who will open the link**, choose **Another device**.
 1. For **Address**, select the Tailscale address. It usually looks like `100.x.y.z`.
@@ -90,7 +90,7 @@ If the Tailscale address is missing, confirm Tailscale is connected and click th
 
 On the computer you want to use as the client:
 
-1. Open **Settings → Remote Orca Servers**.
+1. Open **Settings → Remote hosts**.
 1. Click **Add server**.
 1. Paste the access link from the server into **Access link**.
 1. Optionally enter a recognizable **Name**, such as `Remote Server`.
@@ -104,7 +104,7 @@ You can also add it from the sidebar: in the add-project menu, open the project 
   caption="On the client: name the server, paste its access link, and add it. The pairing code is redacted in this example."
 />
 
-Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote Orca Servers** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
+Adding a server saves it without forcing every new project onto it. Change **New projects open on** in **Settings → Remote hosts** only when you want server-routed projects, terminals, provider checks, and browser or mobile handoff to use that server by default.
 
 ## Use the remote server
 
@@ -136,7 +136,7 @@ An SSH host can host a bot too, once Orca has set up its [managed server](/docs/
 
 ## Access and security
 
-Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote Orca Servers → Share this computer** to see them under **Active links**.
+Orca creates a separate, revocable token for each paired client. On the server, open **Settings → Remote hosts → Share this computer** to see them under **Active links**.
 
 - Click **Revoke** beside a link to revoke it. Active clients using that link are disconnected immediately.
 - Creating another link replaces the previous **unused** link. Clients that already paired keep their own grants until you revoke them.
@@ -190,7 +190,7 @@ The command:
 - prints the bound endpoint and a runtime pairing URL;
 - uses `--pairing-address` only for the address clients should dial.
 
-Paste the printed pairing URL into **Settings → Remote Orca Servers → Add server** on the client.
+Paste the printed pairing URL into **Settings → Remote hosts → Add server** on the client.
 
 `orca serve` accepts clients from localhost, LAN and Tailscale addresses, including addresses on one of the server's own network prefixes (for example a same-network global IPv6 address). It refuses other public internet addresses unless:
 
@@ -384,7 +384,7 @@ Keep the Orca desktop app open and the PC awake while you use it as a server. `o
 
 ### The access link was shared with the wrong person
 
-On a desktop server, open **Settings → Remote Orca Servers → Share this computer** and click **Revoke** beside the link under **Active links**.
+On a desktop server, open **Settings → Remote hosts → Share this computer** and click **Revoke** beside the link under **Active links**.
 
 On a headless server (or from an SSH shell on the server as the user running Orca — a paired desktop CLI cannot manage server access through `--environment <server>`), run:
 

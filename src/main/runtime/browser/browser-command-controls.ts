@@ -104,6 +104,8 @@ function createBrowserCommandHost(
     markHeadlessBrowserSessionTabActive: (
       ...page: Parameters<CreatedBrowserTabSelection['select']>
     ) => tabEdits().markHeadlessBrowserSessionTabActive(...page),
+    notifyBrowserDefaultProfileSet: () =>
+      deps.events.emitClientEvent({ type: 'browserProfilesChanged', defaultProfileSet: true }),
     notifyHeadlessBrowserSessionTabsChanged: (worktreeId) =>
       tabs().notifyMobileSessionTabsChanged(worktreeId),
     notifyBrowserPageList: (page) => owner.notifyBrowserPageList(page),

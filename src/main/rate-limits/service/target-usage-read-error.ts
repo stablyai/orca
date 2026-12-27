@@ -1,8 +1,8 @@
 import type {
   ProviderRateLimits,
   TargetUsageReadProvider
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** A runtime-target read that failed, shown in its own slot without blanking the others. */
 export function usageReadError(
