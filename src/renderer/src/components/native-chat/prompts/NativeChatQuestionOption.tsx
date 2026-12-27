@@ -1,11 +1,13 @@
+import { useRef } from 'react'
 import { Check } from 'lucide-react'
 import { hasTextSelectionInside } from '@/lib/dom/text-selection-containment'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { NativeChatCopyButton } from '../messages/actions/NativeChatCopyButton'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
 import { nativeChatQuestionOptionLabel } from '../../../../../shared/native-chat/input/questions/native-chat-question-option-label'
 import { detectMarkdownTextDirection } from '@/components/comment-markdown/markdown-text-direction'
+
+const TEXT_DRAG_THRESHOLD_PX = 4
 
 // Stable, so it runs when the preview opens rather than on every render; the option list is height-capped.
 function revealPreview(element: HTMLDivElement | null): void {
@@ -36,24 +38,33 @@ export function NativeChatQuestionOption({
   onEnter: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const pointerDownRef = useRef<{ x: number; y: number } | null>(null)
   const { shown, recommended } = nativeChatQuestionOptionLabel(label)
-  const copyText = [label, description].filter(Boolean).join('\n')
   return (
     // One root whether or not the preview shows, so selecting never remounts the focused row.
     <div
       className={cn(
-        'relative rounded-lg text-foreground transition-colors has-[>button:first-child:focus-visible]:ring-2 has-[>button:first-child:focus-visible]:ring-ring has-[>button:first-child:focus-visible]:ring-inset',
+        'rounded-lg text-foreground transition-colors has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-ring has-[>button:focus-visible]:ring-inset',
         selected ? 'bg-foreground/8' : 'has-[>button:hover:not(:disabled)]:bg-foreground/5'
       )}
     >
       <button
         type="button"
         disabled={disabled}
+        onPointerDown={(event) => {
+          pointerDownRef.current = { x: event.clientX, y: event.clientY }
+        }}
         onClick={(event) => {
-          // Releasing a text drag also fires a click. Keyboard activation has no click count.
-          if (event.detail === 0 || !hasTextSelectionInside(event.currentTarget)) {
-            onSelect()
+          // Releasing a text drag also clicks; keyboard clicks have detail 0.
+          const start = pointerDownRef.current
+          const dragged =
+            event.detail > 0 &&
+            start !== null &&
+            Math.hypot(event.clientX - start.x, event.clientY - start.y) > TEXT_DRAG_THRESHOLD_PX
+          if (dragged && hasTextSelectionInside(event.currentTarget)) {
+            return
           }
+          onSelect()
         }}
         // On the row, not the card's key hook, so Enter works when the card did not take focus;
         // preventDefault stops the native Enter click from toggling the row instead.
@@ -74,7 +85,7 @@ export function NativeChatQuestionOption({
         }}
         data-native-chat-question-option
         aria-pressed={selected}
-        className="flex w-full items-start gap-2.5 rounded-lg py-1.75 ps-2 pe-8 text-start focus-visible:outline-none disabled:pointer-events-none"
+        className="flex w-full items-start gap-2.5 rounded-lg px-2 py-1.75 text-start focus-visible:outline-none disabled:pointer-events-none"
       >
         <span
           aria-hidden="true"
@@ -95,7 +106,7 @@ export function NativeChatQuestionOption({
             )
           ) : null}
         </span>
-        <span className="min-w-0 flex-1 cursor-text select-text">
+        <span className="min-w-0 flex-1 select-text">
           <span
             dir={detectMarkdownTextDirection(shown)}
             className="block break-words text-sm font-normal"
@@ -131,15 +142,6 @@ export function NativeChatQuestionOption({
           </span>
         ) : null}
       </button>
-      {copyText && (
-        <NativeChatCopyButton
-          className="absolute end-1 top-1"
-          label={t('components.native-chat.composerWorkspace.copyIdentity', 'Copy {{value0}}', {
-            value0: shown || description || label
-          })}
-          text={copyText}
-        />
-      )}
       {/* Indented to the label column (padding + indicator + gap). */}
       {preview && selected ? (
         <div
