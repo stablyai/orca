@@ -10,7 +10,6 @@ import { RUNTIME_BOTS_API } from '../agent-session/runtime-bots-contract'
 import { AGENT_MAIL_API } from '../orchestration/mailbox/agent-mail-contract'
 import { RUNTIME_BROWSER_API } from '../browser/runtime-browser-contract'
 import { SESSION_TAB_LISTS_API } from '../session-tabs/publication/session-tab-lists-contract'
-import { TERMINAL_QUERIES_API } from '../terminal/query/terminal-queries-contract'
 import { STRUCTURED_CHAT_HOST_API } from '../session-tabs/chat/structured-chat-host-contract'
 import { CHAT_TABS_API } from '../session-tabs/chat/chat-tabs-contract'
 import { RUNTIME_WORKSPACES_API } from '../workspaces/runtime-workspaces-contract'
@@ -30,7 +29,6 @@ export const RUNTIME_API = {
   mail: AGENT_MAIL_API,
   browser: RUNTIME_BROWSER_API,
   tabs: SESSION_TAB_LISTS_API,
-  queries: TERMINAL_QUERIES_API,
   chatHost: STRUCTURED_CHAT_HOST_API,
   chats: CHAT_TABS_API,
   workspaces: RUNTIME_WORKSPACES_API
