@@ -119,6 +119,52 @@ it.each(['working', 'reported', 'stopping', 'failed'] as const)(
   }
 )
 
+it('relays a later reply as mail without replacing the paired worker’s first answer', async () => {
+  const { db, runtime, activeRunId, call } = createWorkerReleaseFixture()
+  try {
+    vi.spyOn(runtime.parts.orchestration, 'ensureOrchestrationFederationRelay').mockImplementation(
+      () => {}
+    )
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
+      creator: { kind: 'system' },
+      maxDepth: 3,
+      taskRunId: activeRunId,
+      taskSpec: 'Plan a deployment',
+      startOptions: {},
+      federation: {
+        environmentId: 'env',
+        environmentName: 'Lab',
+        peerFingerprint: 'peer',
+        protocolVersion: 2
+      }
+    })
+    db.workerDispatches.markWorkerDispatchReady(dispatch.id)
+    const { message } = db.questions.createQuestion({
+      runId: activeRunId,
+      dispatchId: dispatch.id,
+      askerHandle: `dispatch:${dispatch.id}`,
+      question: 'Which bucket?'
+    })
+    const reply = (body: string) =>
+      call('orchestration.reply', { from: 'term_coord', id: message.id, body })
+    await reply('Please wait.')
+    await reply('Please wait.')
+    await reply(ANSWER)
+    await reply(ANSWER)
+    const queue = db.relayAcks.listPendingFederationRelay(dispatch.id, 'to_worker')
+    expect(queue.map((item) => item.kind)).toEqual(['reply', 'control_message'])
+    expect(JSON.parse(queue[1]!.payload)).toMatchObject({
+      threadId: message.id,
+      body: ANSWER,
+      from: `run:${activeRunId}`,
+      type: 'status'
+    })
+    expect(db.questions.getQuestion(message.id)?.answer_body).toBe('Please wait.')
+  } finally {
+    db.close()
+  }
+})
+
 it('hands the late answer to the follow-up already running instead of starting another', async () => {
   const { db, call, dispatchId, answer, finish } = await askingWorker()
   try {

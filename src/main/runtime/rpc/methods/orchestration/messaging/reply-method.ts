@@ -6,7 +6,6 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { answerSenderRelayReport } from '../../../../orchestration/mailbox/senders/answer-sender-relay-report'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -146,17 +145,6 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         duplicate: answered.duplicate
       })
       if (federated) {
-        db.relayQueue.enqueueFederationRelay({
-          dispatchId: question.dispatch_id,
-          direction: 'to_worker',
-          kind: 'reply',
-          answerSenderReport: answerSenderRelayReport(answered.message.answer_sender_snapshot),
-          payload: JSON.stringify({
-            questionId: question.message_id,
-            answerMessageId: answered.message.id,
-            body: params.body
-          })
-        })
         return recordReceiptBeforeNudge(
           recordMutationReceipt,
           receipt,

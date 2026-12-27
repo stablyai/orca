@@ -1,6 +1,12 @@
 import { OrchestrationStore } from '../db/orchestration-store'
-import { readAnswerSenderRelayReport } from '../mailbox/senders/answer-sender-relay-report'
+import { encodeFederatedControlMessage } from './federation-control-message'
+import {
+  answerSenderRelayReport,
+  readAnswerSenderRelayReport
+} from '../mailbox/senders/answer-sender-relay-report'
 import type {
+  MessageRow,
+  QuestionRow,
   WorkerReportOutcome,
   FederationRelayDirection,
   FederationRelayItemRow
@@ -15,6 +21,41 @@ import {
 } from '../workers/reports/worker-report-admission'
 
 export class FederationRelayQueueStore extends OrchestrationStore {
+  enqueueQuestionReply(question: QuestionRow, message: MessageRow): void {
+    const dispatchId = question.dispatch_id
+    // The execution host settles a question once. Later replies travel as mail in its thread.
+    if (question.answer_message_id !== null && question.answer_message_id !== message.id) {
+      this.enqueueFederationRelay({
+        dispatchId,
+        direction: 'to_worker',
+        kind: 'control_message',
+        messageId: message.id,
+        payload: encodeFederatedControlMessage({
+          from: message.from_handle,
+          subject: message.subject,
+          body: message.body,
+          type: message.type,
+          priority: message.priority,
+          threadId: question.message_id,
+          payload: null
+        })
+      })
+      return
+    }
+    this.enqueueFederationRelay({
+      dispatchId,
+      direction: 'to_worker',
+      kind: 'reply',
+      retryQuestionReply: question.answer_message_id === message.id,
+      answerSenderReport: answerSenderRelayReport(message.answer_sender_snapshot),
+      payload: JSON.stringify({
+        questionId: question.message_id,
+        answerMessageId: message.id,
+        body: message.body
+      })
+    })
+  }
+
   enqueueFederationRelay(params: {
     dispatchId: string
     direction: FederationRelayDirection
@@ -23,6 +64,7 @@ export class FederationRelayQueueStore extends OrchestrationStore {
     messageId?: string
     settleRemoteOutcome?: WorkerReportOutcome
     answerSenderReport?: unknown
+    retryQuestionReply?: boolean
     remoteQuestion?: true
     onInserted?: (sequence: number) => void
   }): FederationRelayItemRow {
@@ -37,17 +79,19 @@ export class FederationRelayQueueStore extends OrchestrationStore {
     }
     // Nests as a savepoint, so a caller can commit its own record of the report with it.
     return runLifecycleWriteTransaction(this.db, 'federation_relay_enqueue', () => {
-      // A stable message id makes a repeated report a no-op.
+      // Older replies have a generated relay id. Their payload includes the stable answer id.
+      const retryKey = params.retryQuestionReply ? params.payload : params.messageId
       const queued =
-        params.messageId &&
+        retryKey &&
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT * from federation_relay_items is exactly its row type.
         (this.db
           .prepare(
-            'SELECT * FROM federation_relay_items WHERE dispatch_id = ? AND direction = ? AND message_id = ?'
+            params.retryQuestionReply
+              ? `SELECT * FROM federation_relay_items
+                 WHERE dispatch_id = ? AND direction = ? AND kind = 'reply' AND payload = ?`
+              : 'SELECT * FROM federation_relay_items WHERE dispatch_id = ? AND direction = ? AND message_id = ?'
           )
-          .get(params.dispatchId, params.direction, params.messageId) as
-          | FederationRelayItemRow
-          | undefined)
+          .get(params.dispatchId, params.direction, retryKey) as FederationRelayItemRow | undefined)
       if (queued) {
         return queued
       }
