@@ -197,6 +197,24 @@ describe('blocks inside ordered list items', () => {
       ]
     ],
     [
+      'steps after text and after a quote in a task that start at 2 or with an empty step',
+      '1. a\n   - [ ] b\n     1. c\n\n     note\n\n     2. d\n   - [ ] e\n\n     > q\n\n     3. f\n\n     more\n\n     1.\n     2. h\n2. g',
+      [
+        `${item}paragraph: a`,
+        `${task}paragraph: b`,
+        `${task}${item}paragraph: c`,
+        `${task}paragraph: note`,
+        `${task}${item}paragraph: d`,
+        `${task}paragraph: e`,
+        `${task}blockquote>paragraph: q`,
+        `${task}${item}paragraph: f`,
+        `${task}paragraph: more`,
+        `${task}${item}paragraph: `,
+        `${task}${item}paragraph: h`,
+        `${item}paragraph: g`
+      ]
+    ],
+    [
       'an ordered marker inside a fenced code block inside an ordered item',
       '1. a\n   ```md\n   2. not an item\n   ```\n2. b',
       [`${item}paragraph: a`, `${item}codeBlock: 2. not an item`, `${item}paragraph: b`]
