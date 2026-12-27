@@ -14,6 +14,7 @@ import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import { createAbortError } from '../../command-runner/process-capture/abort-error'
 import { openDirectory } from '../../../../shared/open-directory'
 import { readGitAdminFile } from '#shared/git/metadata/git-common-directory'
+import { isFullGitObjectId } from '../../refs/resolution/commit-object-ref'
 import { withRepositoryGitCause } from '../../repository-git-cause'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 import { listHiddenTrackedEdits } from './hidden-tracked-edits'
@@ -46,6 +47,7 @@ const MAX_RETURNED_PATHS = 200
 
 /** saved: a copy survives removal; unsaved: removal loses it; unknown: a budget or deadline cut the check. */
 type EntryVerdict = 'saved' | 'unsaved' | 'unknown'
+type PathListing = { paths: string[]; complete: boolean }
 type ComparisonBudget = {
   entries: number
   bytes: number
@@ -71,7 +73,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   }
   const deadlineMs = args.deadlineMs ?? DEFAULT_DEADLINE_MS
   // Git's own timer starts after admission, so queueing behind other git work cannot cut the listing short.
-  const [listing, hiddenEdits, autostashedPaths] = await withRepositoryGitCause(
+  const [listing, hiddenEdits, autostash] = await withRepositoryGitCause(
     args.worktreePath,
     args.gitOptions ?? {},
     { family: 'status', reason: 'at-risk-files', cache: 'uncached' },
@@ -83,7 +85,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
           ? []
           : listHiddenTrackedEdits(args.worktreePath, args.gitOptions, deadlineMs),
         args.mainCheckoutPath === null
-          ? []
+          ? { paths: [], complete: true }
           : listAutostashedPaths(args.worktreePath, args.gitOptions, deadlineMs)
       ])
   )
@@ -105,7 +107,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     }
     // With a main checkout, only compared paths are at risk; the rest stay unverified.
     return summarizeAtRiskPaths(
-      args.mainCheckoutPath === null ? listing.paths : autostashedPaths,
+      args.mainCheckoutPath === null ? listing.paths : autostash.paths,
       false
     )
   }
@@ -123,7 +125,7 @@ export async function readWorktreeAtRiskLocalFiles(args: {
     worktreeRealPath: worktreeRealPath === 'unknown' ? args.worktreePath : worktreeRealPath
   }
   // The file on disk no longer holds these edits, so comparing it with the main checkout proves nothing.
-  const atRiskPaths = new Set(autostashedPaths)
+  const atRiskPaths = new Set(autostash.paths)
   let unverified = false
   for (const relativePath of [...listedPaths, ...hiddenEdits]) {
     if (!hasBudgetLeft(budget)) {
@@ -147,14 +149,17 @@ export async function readWorktreeAtRiskLocalFiles(args: {
   if (parentSignal?.aborted) {
     throw createAbortError()
   }
-  return summarizeAtRiskPaths([...atRiskPaths], listing.complete && !unverified)
+  return summarizeAtRiskPaths(
+    [...atRiskPaths],
+    listing.complete && autostash.complete && !unverified
+  )
 }
 
 async function listIgnoredPaths(
   worktreePath: string,
   options: GitRuntimeOptions = {},
   timeoutMs: number
-): Promise<{ paths: string[]; complete: boolean }> {
+): Promise<PathListing> {
   const paths: string[] = []
   const addPath = (relativePath: string): boolean => {
     if (relativePath.length > 0 && !isRegenerablePath(relativePath)) {
@@ -202,20 +207,23 @@ async function readAutostashCommit(
   return stashes.find((oid) => oid !== null)?.trim()
 }
 
-/** Best effort, like the hidden edits: deleting the worktree's Git directory drops the only pointer to the stash. */
+/** Removing the worktree can drop the only pointer to these edits. Only absent markers mean no stash. */
 async function listAutostashedPaths(
   worktreePath: string,
   options: GitRuntimeOptions = {},
   timeoutMs: number
-): Promise<string[]> {
+): Promise<PathListing> {
   try {
     const signal = abortSignalWithTimeout(options.signal, timeoutMs)
     const stash = await waitForPromiseWithSignal(
       readAutostashCommit(worktreePath, options, signal),
       signal
     )
-    if (!stash) {
-      return []
+    if (stash === undefined) {
+      return { paths: [], complete: true }
+    }
+    if (!isFullGitObjectId(stash)) {
+      return { paths: [], complete: false }
     }
     const { stdout } = await gitExecFileAsync(
       // -m also compares with the stashed index, for staged edits the file on disk no longer had.
@@ -226,12 +234,12 @@ async function listAutostashedPaths(
         timeout: timeoutMs
       }
     )
-    return [...new Set(stdout.split('\0').filter(Boolean))]
+    return { paths: [...new Set(stdout.split('\0').filter(Boolean))], complete: true }
   } catch (error) {
     if (options.signal?.aborted) {
       throw error
     }
-    return []
+    return { paths: [], complete: false }
   }
 }
 
