@@ -229,6 +229,7 @@ export async function adoptStablePane(
           ...(keptOwner ? { replacedOwner: keptOwner } : {}),
           acquisition: { key, reservation, settle: (outcome) => settle(outcome, operation) }
         }
+        console.error('[proof] FRESH SHELL START')
         const result = await args.spawnFresh(operation)
         settle(
           {

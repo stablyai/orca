@@ -65,6 +65,9 @@ export async function attemptStablePaneAttach(
       onPtySpawnCommitted: undefined
     })
   } catch (error) {
+    console.error(
+      `[proof] attach missed through ${provider.constructor.name} viewOnly=${args.attachOnlyView === true}: ${String(error).slice(0, 40)}`
+    )
     if (error instanceof TerminalSessionOwnerUnverifiedError) {
       throw new Error('terminal_pane_owner_unverified')
     }

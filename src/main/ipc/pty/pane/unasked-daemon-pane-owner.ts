@@ -28,9 +28,13 @@ export async function mayUnaskedDaemonOwnMissedPane(provider: IPtyProvider): Pro
       }),
       monotonicNow() + UNASKED_DAEMON_CHECK_MS
     )
+    console.error(
+      `[proof] ownership check: verdict=${String(verdict)} asked=${[...asked].join(',')} installed=${daemon !== null}`
+    )
     // A passed deadline is not false: it holds.
     return verdict !== false
-  } catch {
+  } catch (error) {
+    console.error('[proof] ownership check threw', String(error))
     return true
   }
 }
